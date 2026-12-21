@@ -96,6 +96,10 @@ export interface AgentLine {
   /** Only the runner's receipt or a provider-labelled transcript can confirm a route. */
   via?: "queued" | "steered";
   steering?: boolean;
+  /** What became of the visitor's message to a desktop session, as its host says it. */
+  step?: "kept" | "unheard" | "read" | "answered";
+  /** When it was sent, where `at` is when its session read it. */
+  sentAt?: number;
   /** Latest already visible occurrence of the same words when Send was pressed. */
   priorAt?: number;
   priorCount?: number;
@@ -565,7 +569,7 @@ export function createAgents(o: AgentsOptions): Agents {
         const when = t.at ? { at:t.at } : { at, undated:true };
         const id = `${k}-${place}-${i}`;
         if (t.by && t.words) lines.push({ key: `${id}-by`, who: "note", starter: true, text: starterWords(t.by), ...when });
-        if (t.words) lines.push({ key: id, who: t.who, ...(t.via ? {via:t.via} : {}), ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, ...when, ...(t.command ? { command: true } : {}) });
+        if (t.words) lines.push({ key: id, who: t.who, ...(t.via ? {via:t.via} : {}), ...(t.inbox ? { sentAt:t.inbox.sent, ...(t.inbox.step ? { step:t.inbox.step } : {}) } : {}), ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, ...when, ...(t.command ? { command: true } : {}) });
         for (const [j, step] of t.steps.entries()) lines.push({ key: `${id}-s${j}`, who: "note", text: step, ...when });
         if (t.interrupted) lines.push({ key: `${id}-stopped`, who: "note", text: "Stopped here.", ...when });
         if (t.asks && i === m.turns.length - 1) asks = t.asks;
@@ -582,7 +586,7 @@ export function createAgents(o: AgentsOptions): Agents {
       if ((messagesAt.get(k) ?? 0) > stamp) return;
       messagesAt.set(k, stamp);
       const pending: AgentLine[] = (m.pending ?? []).map(p => ({
-        key: k + "-queue-" + p.id, at:p.at, who:"user", sent:p.steered ? "steered" : p.receipt ? "accepted" : "queued",
+        key: k + "-queue-" + p.id, at:p.at, who:"user", sent:p.steered ? "steered" : p.receipt ? "accepted" : "queued", ...(p.inbox ? {step:p.inbox} : {}),
         text:p.cut ? p.words + " (" + p.cut + " more characters on the computer)" : p.words,
       }));
       if (m.queueIncomplete) pending.push({key:k+"-queue-more", who:"note", at,

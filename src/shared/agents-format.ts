@@ -74,6 +74,8 @@ export interface HostState {
   missing: Record<string, string>;
   /** Fewer sessions than there are: the rest wouldn't fit. */
   cut: boolean;
+  /** Its desktop sessions have inboxes, and none has listened for a while (nswp-agents D360). */
+  inboxesUnheard?: true;
 }
 
 /** A host's answer to a command, or a later word on it (started, completed). */
@@ -94,6 +96,8 @@ export type AgentAsks = { kind: "question"; questions: { question: string; optio
  */
 export interface AgentTurn {
   via?: "queued" | "steered";
+  /** The visitor's message as its session read it from its inbox (nswp-agents D361): when it was sent, and what came of it. */
+  inbox?: { sent: number; step?: "read" | "answered" };
   who: "agent" | "user";
   replyMs?: number;
   /** Seconds; 0 where the host gave no time. */
@@ -175,7 +179,7 @@ export interface ThreadDetail {
   suggestion?: string;
 }
 export interface HostMessages extends ThreadDetail {
-  pending?: {id:string; at:number; words:string; receipt:boolean; steered:boolean; cut:number}[];
+  pending?: {id:string; at:number; words:string; receipt:boolean; steered:boolean; cut:number; inbox?:"kept" | "unheard"}[];
   snapshotMs?: number;
   queueIncomplete?: boolean;
   session: string;
@@ -331,7 +335,8 @@ export function readState(c: Record<string, unknown>): HostState | null {
   const next = cursor && isSessionId(cursor.id) && Number.isSafeInteger(cursor.time) && Number(cursor.time) >= 0
     ? { time: Number(cursor.time), id: cursor.id } : null;
   return { ...(c.browse === true ? { browse: true } : {}), ...(c.history === true ? { history: true } : {}),
-    ...(next ? { next } : {}), host: plainWords(c.host, 40), at: num(c.at), sessions, started: c.started === true, missing, cut: c.cut === true };
+    ...(next ? { next } : {}), host: plainWords(c.host, 40), at: num(c.at), sessions, started: c.started === true, missing, cut: c.cut === true,
+    ...(c.inboxesUnheard === true ? { inboxesUnheard: true } : {}) };
 }
 
 /** A host's result, read. */
@@ -356,6 +361,12 @@ function readAsks(v: unknown): AgentAsks | null {
   return questions.length ? { kind: "question", questions } : null;
 }
 
+function readInbox(v: unknown): AgentTurn["inbox"] | null {
+  const x = v as Record<string, unknown> | null | undefined;
+  if (!x || typeof x !== "object" || !Number.isSafeInteger(x.sent) || Number(x.sent) <= 0) return null;
+  return { sent: Number(x.sent), ...(x.step === "read" || x.step === "answered" ? { step: x.step } : {}) };
+}
+
 /** A session's newest entries, as a host sends them answering `open` (agents-hosts.md §2). */
 export function readMessages(c: Record<string, unknown>): HostMessages | null {
   if (!isSessionId(c.session) || !Array.isArray(c.turns)) return null;
@@ -367,7 +378,8 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     const words = plainText(p.words,AGENTS_MOST_TEXT);
     if (!words) continue;
     ids.add(p.id);
-    pending.push({id:p.id, at:Math.floor(p.at/1000), words, receipt:p.receipt===true, steered:p.receipt===true && p.steered===true, cut:count(p.cut,1e9)});
+    pending.push({id:p.id, at:Math.floor(p.at/1000), words, receipt:p.receipt===true, steered:p.receipt===true && p.steered===true, cut:count(p.cut,1e9),
+      ...(p.receipt===true && (p.inbox==="kept" || p.inbox==="unheard") ? {inbox:p.inbox} : {})});
   }
   const turns: AgentTurn[] = [];
   for (const v of c.turns.slice(-40)) {
@@ -383,6 +395,7 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     if (words || steps.length || asks)
       turns.push({ who: t.who,
         ...(t.who==="user" && !t.command && (t.via==="queued" || t.via==="steered") ? {via:t.via} : {}), ...(t.who === "agent" && words && ms > 0 ? { replyMs: ms } : {}), at: Number.isFinite(when) ? Math.floor(when / 1000) : 0, words, cut: count(t.cut, 1e9), steps, asks, command: t.who === "user" && t.command === true, interrupted: t.who === "agent" && t.interrupted === true,
+        ...(t.who === "user" && !t.command && readInbox(t.inbox) ? { inbox: readInbox(t.inbox)! } : {}),
         ...(t.who === "agent" && readStarter(t.by) ? { by: readStarter(t.by) } : {}) });
   }
   const state = c.state === "working" || c.state === "asks" || c.state === "idle" || c.state === "stopped" || c.state === "unknown" ? c.state : null;

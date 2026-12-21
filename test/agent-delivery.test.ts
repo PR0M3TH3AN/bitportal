@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
-import { activeSteer, cantReply, closedToReplies, deliveryLabel } from "../src/shared/agent-delivery.js";
-import { readSession, readMessages } from "../src/shared/agents-format.js";
+import { activeSteer, cantReply, closedToReplies, deliveryLabel, messageStep, STEP_WORDS, UNHEARD } from "../src/shared/agent-delivery.js";
+import { computerWords } from "../src/shared/agents-controls.js";
+import { readSession, readMessages, readState } from "../src/shared/agents-format.js";
 const session="a4444444-4444-4444-8444-444444444444";
 
 it("only offers steering on an active, writable Desktop turn",()=>{
@@ -38,4 +39,28 @@ it("says in a few words why a session can't be answered from here, and only last
   expect([cantReply(busy),closedToReplies(busy)]).toEqual(["its computer is finishing a turn",false]);
   for (const o of [{},{state:"stopped"},{where:"cli"},{state:"unknown"}]) expect(cantReply(read(o))).not.toMatch(/remote-control|run |close /i);
   expect(deliveryLabel({key:"k",who:"user",text:"x",at:1,sent:"accepted"},open)).toBe("Delivered to its inbox");
+});
+
+it("says where a message to a desktop session is, and only takes a step it knows", () => {
+  const app=readSession({id:session,kind:"claude",where:"app",state:"idle",can:["send"]})!;
+  const mine={key:"k",who:"you" as const,text:"x",at:1,sent:"waiting" as const};
+  expect(messageStep(mine,app)).toBe("sent");
+  expect(messageStep({...mine,via:"queued"},app)).toBe("kept");
+  expect(messageStep({...mine,delivery:"failed"},app)).toBe("");
+  expect(messageStep(mine,{...app,kind:"codex",where:"desktop"})).toBe("");
+  expect(messageStep({key:"k",who:"user",text:"x",at:1,sent:"accepted"},app)).toBe("");
+  expect(messageStep({key:"k",who:"user",text:"x",at:1,step:"unheard"},app)).toBe("unheard");
+  expect(STEP_WORDS.unheard).toMatch(/Kept on the computer.*isn’t listening/);
+  const m=readMessages({session,turns:[{who:"user",words:"a",inbox:{sent:5,step:"read"}},{who:"user",words:"b",inbox:{sent:5,step:"lost"}},
+    {who:"user",words:"c",inbox:{sent:"5"}},{who:"agent",words:"d",inbox:{sent:5,step:"read"}}],
+    pending:[{id:"a",at:1000,words:"a",receipt:true,inbox:"unheard"},{id:"b",at:1000,words:"b",receipt:true,inbox:"gone"}]})!;
+  expect(m.turns.map(t=>t.inbox)).toEqual([{sent:5,step:"read"},{sent:5},undefined,undefined]);
+  expect(m.pending?.map(p=>p.inbox)).toEqual(["unheard",undefined]);
+});
+
+it("says by the computer's name that no desktop session is listening, and nothing for a host that doesn't say", () => {
+  const view=(o:object)=>({host:{pubkey:"a",owner:"b",name:"Laptop",relays:[],addedAt:1},state:readState({host:"laptop",at:1,sessions:[],...o})!,
+    trouble:"",silent:false,seenAt:0,heardAt:1000}) as unknown as Parameters<typeof computerWords>[0];
+  expect(computerWords(view({inboxesUnheard:true}),1000)).toContain(UNHEARD);
+  for (const o of [{},{inboxesUnheard:"yes"}]) expect(computerWords(view(o),1000)).not.toContain(UNHEARD);
 });

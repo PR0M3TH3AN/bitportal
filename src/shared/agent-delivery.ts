@@ -30,7 +30,29 @@ export function cantReply(s: AgentSession): string {
 export const closedToReplies = (s: AgentSession) =>
   !!cantReply(s) && (s.unavailable || s.state === "unknown" || ["app","cli","terminal"].includes(s.where));
 
+export type MessageStep = "sent" | NonNullable<AgentLine["step"]>;
+/** Where the visitor's message to a desktop session is now, or "" for any other line and for a host that doesn't say. */
+export function messageStep(line: AgentLine, s?: AgentSession | null): MessageStep | "" {
+  if (line.step) return line.step;
+  if (line.who !== "you" || line.sent !== "waiting" || s?.kind !== "claude" || s.where !== "app") return "";
+  return line.via === "queued" ? "kept" : line.delivery === "failed" || line.delivery === "unknown" ? "" : "sent";
+}
+/** The step in a sentence, under the message. */
+export const STEP_WORDS: Record<MessageStep, string> = {
+  sent: "Sent. Waiting for the computer to have it.",
+  kept: "On the computer. Not read yet.",
+  unheard: "Kept on the computer. This session isn’t listening now, so it will read this when it next runs.",
+  read: "Read. No answer yet.",
+  answered: "Read and answered.",
+};
+/** The step in a few words, where there is only room for a label. */
+const STEP_LABEL: Record<MessageStep, string> = {
+  sent: "Sent", kept: "On the computer", unheard: "Kept · session not listening", read: "Read", answered: "Answered",
+};
+
 export function deliveryLabel(line: AgentLine, s?: AgentSession | null) {
+  const step = messageStep(line, s);
+  if (step) return STEP_LABEL[step];
   if (line.sent==="steered" || line.via==="steered") return "Steered";
   if (line.sent==="queued") return "Queued on your computer";
   if (line.sent==="accepted" && s?.kind==="claude" && s.where==="app") return "Delivered to its inbox";
@@ -41,3 +63,6 @@ export function deliveryLabel(line: AgentLine, s?: AgentSession | null) {
   if (line.steering && line.sent==="waiting") return "Steer · awaiting confirmation";
   return "";
 }
+
+/** No desktop session on a computer is listening (nswp-agents D360): said by the computer's name, before they write. */
+export const UNHEARD = "No Claude desktop session is listening there now. Messages are kept until one next runs";

@@ -782,6 +782,36 @@ describe("a session's record, in step with its app (D337)", () => {
     } finally { agents.stop(); }
   });
 
+  it("follows a message to a desktop session: kept, not listening, read, answered; and an older host's as before", async () => {
+    const { s, agents } = await ready();
+    try {
+      const at = now()+1, words = "Merge the menu.";
+      const kept = {id:"inbox-0-"+at, at:at*1000, words, receipt:true};
+      let n = 0;
+      const update = (pending:unknown[], turns:unknown[]=[]) => s.reply(OWNER,"messages",
+        {session:SESSION,at,snapshotMs:at*1000+ ++n,state:"idle",turns,pending});
+      const mine = () => agents.lines(HOST,SESSION).filter(l=>l.text===words).map(l=>[l.sent,l.step,l.sentAt]);
+      await agents.send(HOST,SESSION,words);
+      expect(mine()).toEqual([["waiting",undefined,undefined]]);
+      // An older host names no step.
+      await update([kept]);
+      await until(()=>mine()[0]?.[0]==="accepted");
+      expect(mine()).toEqual([["accepted",undefined,undefined]]);
+      await update([{...kept,inbox:"kept"}]);
+      await until(()=>mine()[0]?.[1]==="kept");
+      await update([{...kept,inbox:"unheard"}]);
+      await until(()=>mine()[0]?.[1]==="unheard");
+      // Read four minutes on: one line, at the moment it was read, that still knows when it was sent.
+      const read = {who:"user",words,at:iso(at+240),inbox:{sent:at,step:"read"}};
+      await update([],[read]);
+      await until(()=>mine()[0]?.[1]==="read");
+      expect(mine()).toEqual([["here","read",at]]);
+      await update([],[{...read,inbox:{sent:at,step:"answered"}},{who:"agent",words:"Merged.",at:iso(at+260)}]);
+      await until(()=>mine()[0]?.[1]==="answered");
+      expect(shown(agents)).toEqual([["here",words],["agent","Merged."]]);
+    } finally { agents.stop(); }
+  });
+
   it("does not mistake an existing queue item or prior transcript line for a new identical send", async () => {
     const {s,agents} = await ready();
     try {

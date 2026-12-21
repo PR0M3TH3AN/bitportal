@@ -28,7 +28,7 @@ import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, type AgentSession } from "../shared/agents-format.js";
 import { messageHeading } from "../shared/agent-time.js";
-import { cantReply, steerUnavailable, activeSteer, deliveryLabel } from "../shared/agent-delivery.js";
+import { cantReply, steerUnavailable, activeSteer, deliveryLabel, messageStep, STEP_WORDS, UNHEARD } from "../shared/agent-delivery.js";
 import type { Agents } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
 
@@ -552,6 +552,12 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         rows.append(older);
       }
     }
+    for (const v of views) if (v.state?.inboxesUnheard && !v.trouble && (!machine || v.host.pubkey === machine)) {
+      const said = document.createElement("p");
+      said.className = "unheard";
+      said.textContent = (v.state.host || v.host.name) + ": " + UNHEARD + ".";
+      rows.prepend(said);
+    }
     if (!entries.length) {
       const empty = document.createElement("h2");
       const chosen = views.find(v => v.host.pubkey === machine);
@@ -711,7 +717,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       }).lastIndexOf(true);
       if (i >= 0) {
         const note = lines.slice(i+1).reverse().find(l => l.who === "note" && l.of && l.of === lines[i].of);
-        if (lines[i].sent === "steered" || lines[i].via==="steered") status.textContent = "Steered · accepted in the active turn.";
+        const step = messageStep(lines[i], s);
+        if (step && step !== "sent") status.textContent = STEP_WORDS[step];
+        else if (lines[i].sent === "steered" || lines[i].via==="steered") status.textContent = "Steered · accepted in the active turn.";
         else if (lines[i].sent === "here") status.textContent = "Delivered · confirmed in the conversation.";
         else if (lines[i].sent === "queued") status.textContent = "Queued on your computer.";
         else if (lines[i].sent === "accepted" && s.kind === "claude" && s.where === "app") status.textContent = note?.text || "Delivered to its inbox.";
@@ -769,6 +777,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const exports = accountForFiles && (downloads ??= exportActions(agents,accountForFiles,host,id,
       ()=>selected===selection && owner===accountForFiles && !panel.hidden));
     const nextDocuments = new Map<string, HTMLElement[]>();
+    const lastStep = lines.slice().reverse().find(l => messageStep(l, s));
     for (const line of lines) {
       const row = document.createElement("article");
       row.className = line.starter ? "note starter" : line.who;
@@ -778,8 +787,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         latestReply = row;
       }
       const author = document.createElement("b");
-      const route = deliveryLabel(line, s);
-      if (route) row.dataset.route = line.via==="steered" || line.sent==="steered" || line.steering ? "steered" : "queued";
+      const step = messageStep(line, s);
+      const route = step ? "You" : deliveryLabel(line, s);
+      if (step) row.dataset.step = step;
+      else if (route) row.dataset.route = line.via==="steered" || line.sent==="steered" || line.steering ? "steered" : "queued";
       author.textContent = route || (line.who === "agent" ? provider(s) : line.who === "note" ? "Computer" :
         line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" ? "You" : line.command ? "Command" : "Sent in");
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
@@ -792,7 +803,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const display = received?.text ?? text;
       const outcome = outcomes.get(line.key);
       if (!route && seal && line.who === "you") author.textContent = "You";
-      const heading = messageHeading(author, line.undated ? 0 : line.at);
+      const heading = messageHeading(author, line.undated ? 0 : line.sentAt ?? line.at);
       row.append(heading);
       if (line.who === "note" || line.command) row.append(display);
       else {
@@ -887,6 +898,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
           };
           tools.append(add);
         }
+      }
+      // An answered message says so only while it is the newest: further up, the answer below it is enough.
+      if (step && (step !== "answered" || line === lastStep)) {
+        const said = document.createElement("small");
+        said.className = "step";
+        said.textContent = STEP_WORDS[step];
+        row.append(said);
       }
       fragment.append(row);
     }

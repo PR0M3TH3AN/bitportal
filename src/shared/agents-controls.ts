@@ -17,7 +17,7 @@ import { commands, runCommand, slash } from "./agent-commands.js";
 import { xrLaunch } from "./agents-xr-launch.js";
 import { worldQuestions } from "./agent-questions.js";
 import { messageClock } from "./agent-time.js";
-import { cantReply, activeSteer, deliveryLabel } from "./agent-delivery.js";
+import { cantReply, activeSteer, deliveryLabel, UNHEARD } from "./agent-delivery.js";
 import { fileReceipt, fileLabel } from "./agents-file-receipt.js";
 import { workspace } from "./agents-workspace.js";
 import { agentsPane, type Conversation, type Filter, type Selection } from "./agents-pane.js";
@@ -120,7 +120,8 @@ export function computerWords(v: HostView, nowMs: number): string {
   const heard = nowMs - v.heardAt < 10 * 60_000 ? "online" : `last heard ${ago(Math.floor(v.heardAt / 1000), Math.floor(nowMs / 1000))}`;
   const missing = Object.values(v.state.missing);
   const old = v.outdated ? ". Its host is out of date: update BitPortal Agents' host on it, for adding and unlinking from here" : "";
-  return `${name}: ${heard}, ${n} session${n === 1 ? "" : "s"}${v.state.cut ? " (more than fit)" : ""}${missing.length ? `. ${missing.join(" ")}` : ""}${old}`;
+  const deaf = v.state.inboxesUnheard ? ". " + UNHEARD : "";
+  return `${name}: ${heard}, ${n} session${n === 1 ? "" : "s"}${v.state.cut ? " (more than fit)" : ""}${deaf}${missing.length ? `. ${missing.join(" ")}` : ""}${old}`;
 }
 
 /** A session's row: its name, its kind, and its state. */

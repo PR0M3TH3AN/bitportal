@@ -306,6 +306,9 @@
 #threads #delivery #steer[aria-pressed=true] { color:#b4ccff; background:#1a2944 }
 #threads #delivery svg { width:18px; height:18px }
 #threads #delivery-help { flex:1; margin:0 4px 0 6px; line-height:1.25; font-size:14px }
+#lines article .step { display:block; margin-top:6px; font-size:15px; color:var(--quiet) }
+#lines article[data-step=unheard] .step { color:#f0cb89 }
+#threads #groups .unheard { margin:12px 14px 4px; font-size:15px; line-height:1.4; color:#f0cb89; white-space:normal }
 #lines article[data-route=queued] .message-heading b { color:#f0cb89 }
 #lines article[data-route=steered] .message-heading b { color:#b4ccff }
 #threads #send.steering { background:#b4ccff; color:#0b1a31 }
