@@ -4,7 +4,7 @@ import { buildCatalog, type StarterBundle, type Entry } from "../src/shared/cata
 import bundle from "../src/starter/starter-set.json";
 import forge from "../src/starter/announcements/forge.event.json";
 import { hallPicture } from "../src/shared/preview.js";
-import { currentDoors, FURTHER_PAGES, furtherFilter, furtherPage, pagesOf, POOL_FILTER, POOL_FRESH_MS, POOL_MOST, poolFull, poolStale, search, tidyPool } from "../src/shared/cyberspace.js";
+import { currentDoors, FURTHER_PAGES, furtherFilter, furtherPage, pagesOf, POOL_FILTER, POOL_FRESH_MS, POOL_MOST, poolFull, poolStale, restoreWorlds, search, tidyPool } from "../src/shared/cyberspace.js";
 
 const key = (n: number) => new Uint8Array(32).fill(n);
 const ALICE = key(1);
@@ -186,4 +186,17 @@ describe("Further back: older pages, only when the pool came back full", () => {
     expect(tidyPool(many).length).toBe(POOL_MOST);
     // Over a thousand signatures made and checked.
   }, 60_000);
+});
+
+it("lets the browser run during a cold pool read and still checks every revision across slices", async () => {
+  const old = world("first", ALICE);
+  const newer = world("first", ALICE, {}, T + 1);
+  const other = world("other", ALICE);
+  const forged = { ...newer, created_at: T + 10 };
+  const events = [old, ...Array(32).fill(null), other, newer, forged];
+  let pauses = 0;
+  const restored = await restoreWorlds(structuredClone(events), async () => { pauses++; });
+  expect(pauses).toBeGreaterThanOrEqual(2);
+  expect(restored).toEqual([newer, other]);
+  expect(restored).toEqual(tidyPool(events));
 });

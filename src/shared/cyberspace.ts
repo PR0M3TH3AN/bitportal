@@ -81,15 +81,46 @@ const worldOf = (e: NostrEvent): string => `${e.pubkey}:${e.tags.find((t) => t[0
 /** The newest good announcement of each world, newest first, at most `most` (the pool's `POOL_MOST`). Anything that doesn't check out is dropped. */
 export function tidyPool(events: readonly unknown[], most: number = POOL_MOST): NostrEvent[] {
   const newest = new Map<string, NostrEvent>();
-  for (const e of events) {
-    if (!verifyEvent(e) || e.kind !== WORLD_KIND) continue;
-    const parsed = parseWorldEvent(e);
-    if (!parsed.ok) continue;
-    const id = coordinate({ kind: WORLD_KIND, pubkey: e.pubkey, identifier: parsed.value.d });
-    const had = newest.get(id);
-    if (!had || e.created_at > had.created_at) newest.set(id, e);
-  }
+  for (const e of events) rememberWorld(newest, e);
+  return newestWorlds(newest, most);
+}
+
+function rememberWorld(newest: Map<string, NostrEvent>, e: unknown): void {
+  if (!verifyEvent(e) || e.kind !== WORLD_KIND) return;
+  const parsed = parseWorldEvent(e);
+  if (!parsed.ok) return;
+  const id = coordinate({ kind: WORLD_KIND, pubkey: e.pubkey, identifier: parsed.value.d });
+  const had = newest.get(id);
+  if (!had || e.created_at > had.created_at) newest.set(id, e);
+}
+
+function newestWorlds(newest: Map<string, NostrEvent>, most: number): NostrEvent[] {
   return [...newest.values()].sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id)).slice(0, most);
+}
+
+// IndexedDB returns fresh objects. Checking several hundred signatures in one
+// success callback can hold the XR loop for seconds. Yield to a browser task
+// (a microtask alone never gives rendering or input a turn).
+function yieldToBrowser(): Promise<void> {
+  const scheduler = (globalThis as { scheduler?: { yield?(): Promise<void> } }).scheduler;
+  return scheduler?.yield?.() ?? new Promise((resume) => setTimeout(resume, 0));
+}
+
+/** Same validation, ordering and limit as tidyPool, for a private snapshot read from disk. */
+export async function restoreWorlds(events: readonly unknown[], pause = yieldToBrowser): Promise<NostrEvent[]> {
+  const newest = new Map<string, NostrEvent>();
+  let until = performance.now() + 3;
+  let count = 0;
+  for (const event of events) {
+    if (count && (count >= 16 || performance.now() >= until)) {
+      await pause();
+      until = performance.now() + 3;
+      count = 0;
+    }
+    rememberWorld(newest, event);
+    count++;
+  }
+  return newestWorlds(newest, POOL_MOST);
 }
 
 /** Whether the pool is to be asked for again. */
@@ -132,8 +163,12 @@ export async function loadPool(): Promise<Pool> {
       const req = db.transaction(STORE, "readonly").objectStore(STORE).get("worlds");
       req.onsuccess = () => {
         const kept = req.result as Partial<Pool> | undefined;
-        done({ at: typeof kept?.at === "number" ? kept.at : 0, events: tidyPool(Array.isArray(kept?.events) ? kept.events : []) });
         db.close();
+        const at = typeof kept?.at === "number" ? kept.at : 0;
+        void restoreWorlds(Array.isArray(kept?.events) ? kept.events : []).then(
+          (events) => done({ at, events }),
+          () => done({ at: 0, events: [] }),
+        );
       };
       req.onerror = () => {
         done({ at: 0, events: [] });

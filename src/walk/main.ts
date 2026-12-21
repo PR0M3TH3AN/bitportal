@@ -1196,7 +1196,9 @@ async function start(): Promise<void> {
   const makeDoor = (entry: Entry, why: string, wall: Wall, slot: number): Door => {
     const group = new THREE.Group();
     place(group, slot);
-    const view = new THREE.Mesh(doorGeo, new THREE.MeshBasicMaterial({ map: viewTexture(entry.id), transparent: true, alphaTest: 0.5 }));
+    // A ray target and texture owner only. The masked glass already shows
+    // the fallback until decode succeeds. Drawing both can flash through it.
+    const view = new THREE.Mesh(doorGeo, new THREE.MeshBasicMaterial({ map: viewTexture(entry.id), visible: false }));
     view.position.y = DOOR_H / 2;
     const water = waterOver((view.material as THREE.MeshBasicMaterial).map!, "flat");
     view.add(water);
@@ -2857,6 +2859,9 @@ async function start(): Promise<void> {
     const box = new THREE.Box3().setFromObject(doorway, true);
     return { main: cyberDoor.main, height: Math.round(box.max.y * 100) / 100, aimed: cyberDoor.aimed, url: cyberDoor.destination.url ?? "" };
   };
+  // Direct arrival builds the return room first. Consume that verified snapshot once.
+  // A later doorway crossing still reads the latest pool, including changes in other tabs.
+  let arrivalPool: Awaited<ReturnType<typeof loadPool>> | undefined;
   let cyberPool: NostrEvent[] = [];
   let cyberPoolAt = 0;
   let asking: Promise<void> | null = null;
@@ -3116,7 +3121,9 @@ async function start(): Promise<void> {
     });
     if (!trip) return;
     try {
-      const [{ createCyberspace }, kept] = await Promise.all([import("./cyberspace.js"), loadPool()]);
+      const pool = arrivalPool ?? loadPool();
+      arrivalPool = undefined;
+      const [{ createCyberspace }, kept] = await Promise.all([import("./cyberspace.js"), pool]);
       if (!trip.current()) return;
       cyberPool = kept.events;
       poolCatalog = null;
@@ -3355,6 +3362,7 @@ async function start(): Promise<void> {
   // the lobby leaves them out, and nothing blocked passes buildDoors' strangersThrough.
   if (!catalog.policy.allowListOnly) {
     const kept = await loadPool().catch(() => ({ at: 0, events: [] }));
+    if (startsInCyberspace) arrivalPool = kept;
     if (kept.events.length) keptStrangers = buildCatalog(bundleJson as unknown as StarterBundle, kept.events, { followed, showStarter: settings.showStarter, operatorLists: loadOperatorLists() }).unlisted;
   }
   await buildDoors();

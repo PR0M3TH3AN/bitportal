@@ -111,13 +111,8 @@ try {
     await until(async () => ((await cyber())?.inside ? true : null), 120000);
     const feed = await until(async () => { const d = ((await cyber())?.doorsAt ?? []).filter((x) => x.arm === "feed"); return [...PLAIN_BEFORE, SOFT_OWN].every((t) => d.some((x) => x.title === t)) ? d : null; }, 60000);
     check(`${device}: the Feed stands with the two doors and The Grove`, !!feed, ((await cyber())?.doorsAt ?? []).filter((x) => x.arm === "feed").map((x) => x.title));
-    for (const [n, title] of [...PLAIN_BEFORE, SOFT_OWN].entries()) {
-      // Each from a fresh arrival: pictures held from the door before aren't this door's (the kit keeps a full picture
-      // while its door is near the nearest few, so on a phone four held ones can keep a fifth, nearer, waiting).
-      if (n > 0) {
-        await page.goto(`${PORTAL}/walk/cyberspace/`, { timeout: 120000 });
-        await until(async () => ((await cyber())?.inside ? true : null), 120000);
-      }
+    for (const title of [...PLAIN_BEFORE, SOFT_OWN]) {
+      // Visit all three in the same hall so previously held pictures compete with the next one.
       const d = (await until(async () => ((await cyber())?.doorsAt ?? []).find((x) => x.arm === "feed" && x.title === title) ?? null, 60000)) ?? null;
       if (!d) { check(`${device}: ${title} stands in the Feed`, false); continue; }
       // In front of it, near, facing it.
@@ -130,13 +125,6 @@ try {
       if (SHOTS) await page.screenshot({ path: join(SHOTS, `${device}-${title.replace(/[^A-Za-z]+/g, "-").replace(/-+$/, "")}.png`) });
       const own = title === SOFT_OWN;
       const feedNow = (await cyber())?.halls?.feed ?? null;
-      // The kit's, not the look's: on a phone (four full pictures at most) pictures held for doors a little further off
-      // can keep the nearest one's from coming at all (NSWP door-hall.ts, the hold kept before the nearest is filled;
-      // sent to the builder). Then nothing shows plainly either: said here, and not counted.
-      if (!look && at && at.full < 0.01 && at.soft < 0.01 && device === "phone" && feedNow?.pictures === 4) {
-        console.log(`known (kit) ${device}: ${title}: no picture came, four held for doors further off ${JSON.stringify({ look: at, feed: feedNow })}`);
-        continue;
-      }
       check(`${device}: ${title}, seen near, shows its full picture as it is${own ? " (its own soft picture only a stand-in)" : " (it gives no soft picture)"}`, !!look && shownPlain(at), { look: at, feed: feedNow });
     }
 
