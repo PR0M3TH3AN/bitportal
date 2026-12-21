@@ -59,11 +59,14 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 - [ ] Check Quick chat on a physical Quest with a disposable paired host. Verify keyboard, scrolling, one deliberate send, disconnect and sign-out.
 - [ ] Verify the queued turn runs to completion with a live provider after the first turn disconnects. The regression check uses a stand-in.
 
+- [ ] On hold: verify chat links, claim recovery and activity with the owner's registered computers, approved MCP clients and a physical Quest. Requires compatible Portal and runner releases.
+
 #### Completed work
 
 - [x] Keep the wrist tab open during updates, retain drafts per thread and page long replies. Tested with simulated controllers on the VR branches (Portal b3e74ad, kit 99163776). These checks cover the previous layout.
 - [x] Replace the immersive button grid with the website thread list on the left and the active conversation and composer on the right. The browser fixture verified independent scrolling, a fixed composer, modal isolation and sign-out.
 - [x] Check the new controller targets and keyboard in Room. The paired trial passed 32 checks on December 21 with Portal d68de95 and kit 16c366ba, including switching drafts, filtering, commands, download and Wake. Portal passed 1,017 tests.
+- [x] Show task origin and assignment separately. Link a message without copying its text, open a working thread, choose an existing conversation or a new one and show agent reports for owner review. See the [task links checks](plans/agents-workspace.md#task-links-and-progress).
 
 - [x] Share the standalone Agents layout with the full BitBrowser panel. Compare sign-in, list, new thread and chat against the website in the panel trial. Keep the world menu separate.
 - [x] Reuse a live BitLogin file approval for subsequent attachments in the same visit. Keep the scope out of sign-in defaults and device preferences. Each upload still needs a fresh signature.

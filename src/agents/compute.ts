@@ -27,8 +27,8 @@ export function candidates(views: readonly HostView[]): Candidate[] {
 }
 
 /** The best computer for this, by name and why; or why there is none. */
-export function placeFor(agents: Agents, needs: Needs, job?: string): { pubkey: string; name: string; why: string } | { none: string } {
-  const { choices, not } = rank(candidates(agents.computers()), needs, Date.now(), job);
+export function placeFor(agents: Agents, needs: Needs, job?: string, host?: string): { pubkey: string; name: string; why: string } | { none: string } {
+  const { choices, not } = rank(candidates(agents.computers()).filter(v=>!host || v.pubkey === host), needs, Date.now(), job);
   if (choices[0]) return choices[0];
   return { none: not.length ? not.map((n) => `${n.name}: ${n.why}`).join("; ") : "No computers are paired yet." };
 }
