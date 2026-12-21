@@ -179,12 +179,37 @@ export function sameAsLast<A extends readonly unknown[], R>(make: (...args: A) =
   };
 }
 
+/**
+ * Messages kept back while `busy`, and said in their order once it isn't. This page draws its messages above the frame,
+ * so over a note open inside it they covered the note's words and its button on a narrow screen (2026-12-21).
+ */
+export function saidAfter<A extends unknown[]>(say: (...a: A) => void, busy: () => boolean, every = 200): (...a: A) => void {
+  const waiting: A[] = [];
+  const next = (): void => {
+    if (busy()) return void setTimeout(next, every);
+    for (const a of waiting.splice(0)) say(...a);
+  };
+  return (...a) => {
+    if (!waiting.length && !busy()) return say(...a);
+    if (waiting.push(a) === 1) setTimeout(next, every);
+  };
+}
+
 export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Before any part of the kit starts here: what a world last reported is what each begins from. The kit cleans
   // it as it cleans a link's settings, so nothing kept here can turn on what a link couldn't.
   arriveWith({ ...keptReport(storage()), intense: shellSettings().intense });
   // The visitor's own tabs. Display comes with the controls.
   const controls = createControls({ title: "BitPortal" });
+  // Not over the first visit's note (shared/notice.ts), which only this site's own pages have: another site's page in
+  // the frame can't be read from here, and holds nothing back.
+  controls.say = saidAfter(controls.say.bind(controls), () => {
+    try {
+      return !!o.view.contentDocument?.querySelector("dialog.notice[open]");
+    } catch {
+      return false;
+    }
+  });
   // Made further down, once there are controls to hang its rows on; asked for before then, nothing is playing.
   let sounds: Sounds | null = null;
   const below = portBelow(o.view, {

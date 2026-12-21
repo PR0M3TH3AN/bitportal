@@ -445,6 +445,10 @@ says so.
 npm run build && npm run trial -- trials/panel-no-storage.mjs
 ```
 
+On a first visit the room opens with a note, "This is an early prototype". The
+page that keeps the screen holds its messages until the note is closed, since it
+draws them above the frame (`trials/first-note.mjs`).
+
 ### On a home screen
 
 Where a browser won't start 3D, the room and Cyberspace say so in words, with
