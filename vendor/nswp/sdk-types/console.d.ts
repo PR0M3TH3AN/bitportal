@@ -36,12 +36,14 @@
  *   // on select:         if (hit) xrConsole.press(hit);
  */
 import * as THREE from "three";
-import { type SliderGrab } from "./console-sheet.js";
+import { type SheetMenu, type SliderGrab } from "./console-sheet.js";
 import { type Controls } from "./ui/model.js";
 export interface XrConsole {
     readonly gameAnchor?: THREE.Group;
     /** For opt-in wrist workspaces only. Grab immediately after pick. */
     readonly workspaceSurface?: THREE.Mesh | null;
+    /** Visible sheet and panel bounds for an editor aim guide. Exclude the supporting wrist. */
+    guideSheet?(slot: number): Pick<SheetMenu, "surface" | "layout"> | null;
     grabSlider?(hit: string): SliderGrab | null;
     /** Add this to the scene (not to the camera or the rig). */
     group: THREE.Group;
@@ -115,6 +117,7 @@ export declare function createConsole(controls: Controls, opts: {
      * Whether a hand is busy with something of the world's (a held blaster being aimed): its palm turned up then
      * doesn't bring the arch up. A hand pressing any of its buttons never does.
      */
+    localPanel?: (section: string) => import("./ui/model.js").ConsolePanel | undefined;
     busy?: (hand: "left" | "right") => boolean;
     /** Keep a non-modal workspace on the same tracked arm until explicitly dismissed. */
     keepWrist?: (section: string) => boolean;

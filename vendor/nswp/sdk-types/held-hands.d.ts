@@ -23,7 +23,7 @@ export interface HeldModel {
     /** The hand and its controller, in grip space. */
     readonly group: THREE.Group;
     /** Move them as the controller is held now (nothing is done when it is held just as it was last time). */
-    pose(pad: PadLike | null | undefined): void;
+    pose(pad: PadLike | null | undefined, solid?: boolean): void;
     /**
      * The hand's palm node (the artist's `palm`: -Y out of the palm, -Z the way the fingers run), where a held thing
      * goes by its grip; null where the hand's file has none.

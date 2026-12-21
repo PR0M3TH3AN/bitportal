@@ -24,7 +24,7 @@ export declare const holdFullscreen: (on: boolean) => void;
  * `arrival.read()` calls it. A client's own page calls it itself, after
  * saying what the visitor arrived with (`arriveWith`).
  */
-export declare function resumeFullscreen(presenting?: () => boolean): void;
+export declare function resumeFullscreen(presenting?: () => boolean, mode?: "resume" | "manual"): void;
 /** Current screen state for world-owned controls. The enclosing client may own the screen. */
 export declare function fullscreenState(): "unavailable" | "windowed" | "fullscreen";
 /** Whether the screen is still waiting for a press to fill it again. */

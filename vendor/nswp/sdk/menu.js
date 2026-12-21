@@ -17,7 +17,7 @@ import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-MAGAE4DK.js";
+} from "./shared-ADERXPSJ.js";
 import "./shared-37SWHOGB.js";
 import {
   helpWords
@@ -48,7 +48,7 @@ import "./shared-W7K55XR5.js";
 import {
   fullscreenAction,
   watchEscape
-} from "./shared-KN6B4H3F.js";
+} from "./shared-U4WGXM2Q.js";
 import {
   arriveWith,
   changeSettings,

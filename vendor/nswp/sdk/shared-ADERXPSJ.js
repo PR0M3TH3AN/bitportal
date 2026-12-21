@@ -35,7 +35,7 @@ import {
   fullscreenButton,
   leaveFullscreen,
   onBrowserLeftFullscreen
-} from "./shared-KN6B4H3F.js";
+} from "./shared-U4WGXM2Q.js";
 import {
   onClientSignIn,
   setMenuPlace,

@@ -20,6 +20,7 @@ export interface MenuBox {
 }
 /** The sheet, laid out for one tab. */
 export interface SheetLayout {
+    local?: import("./ui/model.js").ConsolePanel;
     workspace?: true;
     workspacePanels?: readonly {
         x: number;
@@ -163,6 +164,7 @@ export interface MenuDrawingOptions {
     /** Whether it can be seen just now: nothing is drawn that nobody sees. */
     shown?: () => boolean;
     /** Local XR console only. Never draw a world's workspace on a client tab. */
+    localPanel?: (section: string) => import("./ui/model.js").ConsolePanel | undefined;
     workspace?: boolean;
     /** Told each time a picture has been drawn anew. */
     painted?: (what: "sheet" | "bar") => void;
@@ -235,6 +237,8 @@ export interface ChatLayout {
      * sends it with one press; the box still asks for other words.
      */
     write: MenuBox;
+    /** Display copy fitted to the field. Keep the complete recipient prompt on the control. */
+    writeLabel: string;
     send: MenuBox;
     /** The box shows a suggestion, not what to write. */
     suggested: boolean;
