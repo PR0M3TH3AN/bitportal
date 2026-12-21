@@ -7,81 +7,104 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 
 ## To do
 
-- [ ] Qualify the native Conversations menu on a physical Quest with the corresponding BitBrowser build. Check keyboard, scrolling, disconnect, sign-out and one deliberate test send with a disposable paired host.
-
 - [ ] Verify particle crossings on a physical Quest 3S in BitBrowser. Compare 20 warm and cold trips with legacy travel at the same refresh rate. Record missed frames, memory, temperature and time to usable input. Check both eyes while turning, backing out, refusing and retrying.
 
 ### [Agents in VR](plans/agents-workspace.md)
-- [x] Share the standalone Agents layout with the full BitBrowser panel. Compare sign-in, list, new thread and chat against the website in the panel trial. Keep the world menu separate.
+
+Update this checklist in the PR that finishes each task. Split remaining work into its own row,
+especially physical device checks. Link the release or test evidence in the [workspace notes](plans/agents-workspace.md#release-checkpoints).
+The signed Backlog in the app is managed separately by the owner. Keep one request per line.
+
+#### Remaining work
+
 - [ ] On a physical headset check focus, BitLogin approval and return, project selection, keyboard, microphone, upload, save and reopening the full panel while in a world.
-- [x] Reuse a live BitLogin file approval for subsequent attachments in the same visit. Keep the scope out of sign-in defaults and device preferences. Each upload still needs a fresh signature.
-- [x] Display verified agent PNG, JPEG, GIF and WebP exports inline on request. A gallery can supply a companion PNG. Keep active HTML download-only. Run `trials/agents.mjs --chat-only --image-preview` with the paired runner.
-- [x] Share the chat workspace and controls across the site, the in-world flat Agents tab and the BitBrowser panel, with distinct local styling.
-- [x] Add a native immersive picker for New thread, Continue in…, project search and model choice.
-- [x] Provide a wrist-menu recording review, separate computer dictation, usage refresh, copy and hardware information on supported sessions.
-- [ ] Close remaining immersive differences including file picking, rich previews, job execution and backlog controls. Verify voice, permissions and controller navigation on a real headset.
+- [ ] Add file picking, job execution and backlog controls to the immersive wrist menu. Check controller navigation and permission prompts on a physical headset.
 - [ ] Keep approvals recoverable only while a live, authenticated provider request can still be answered.
 - [ ] Preview per-turn changes in isolated worktrees and relate them to a world revision and spatial annotations before any selective restore.
+- [ ] Query a runner for a missing delivery result when relay replay has no receipt. Keep uncertain sends separate from confirmed delivery.
+- [ ] Link a continuation to its original thread across visits and computers.
+- [ ] On hold: support later turns, Claude prompts and desktop-owned requests when providers expose a supported decision channel. Desktop browser permission prompts still require the desktop.
+- [ ] Verify New thread, recording, prompts and approvals with live providers on the phone and headset.
+- [ ] Verify saving HTML, PDF and ZIP from a real Android PWA and Quest 3S. Check storage prompts and browser download history.
+- [ ] Bring rich in-world previews to the headset HUD with the kit. Evaluate textured GLB support and local preview limits.
+- [ ] Verify remembered access across a Brave restart and Quest sleep with an actual BitLogin account.
+- [ ] Verify mobile Brave microphone access and headset dictation with the actual paired computer.
+- [ ] Verify Claude usage and reset indicators against a real provider limit event.
+- [ ] Evaluate a separate encrypted offline outbox and an explicit retry flow. Existing receipts cover requests already submitted.
+- [ ] Evaluate branch selection for parallel tasks in isolated worktrees.
+- [ ] Check the updated sync on the original Android Brave profile and two physical runners. Test the private peer channels and their expiry in a personal inbox.
+- [ ] In the Cathedral on a physical Quest, use BitLogin to open an existing Codex thread and verify one send and one reply in that same laptop thread.
+- [ ] On hold: verify direct same-thread replies while Claude Desktop owns the conversation. Wait for a supported channel to its active writer.
+- [ ] Capture, replay and resolve spatial comments in Forge and every world. Preserve the world revision, pose, pointer hits and drawing geometry so the agent can identify the selected object.
+- [ ] Verify the keyboard mic button, transcript placement and explicit Send on a physical Quest. Evaluate direct native dictation in BitBrowser separately.
+- [ ] Verify media recording, picker selection and transfer on a physical phone and headset. Finish in-world media controls.
+- [ ] Show provider progress summaries when available.
+- [ ] Track the status and outcome of each subagent task after the request.
+- [ ] Keep a model selection for the conversation when the provider supports a persistent change.
+- [ ] Discover additional native skills and slash commands when the runner can list and execute them in the same session.
+- [ ] Test the Linux runner on a clean account and verify installer, migrations and removal.
+- [ ] Test sleep and reconnect across worlds and BitBrowser. Check thread selection, drafts and queue receipts.
+- [ ] Test BitRelay inbox activation, privacy, retention and sustained traffic on both sides.
+- [ ] On hold: check Hardware and jobs on both computers. Requires two compatible hosts and a configured job. Check GPU reporting, placement, progress, completion and Stop.
+- [ ] Look at Hardware and jobs and a request card in BitBrowser and on a phone (no DOM test covers the layout).
+- [ ] On hold: verify a live signed roster, two runners, competing claims, relay failure and single-computer operation. Requires enabled runners, agent mailboxes and an owner-approved roster.
+- [ ] On hold: review historical proposals and private export with the owner. Wait for compatible releases of Portal #598, runner #210 and BitLogin #256. Keep any desktop broker opt-in (runner #209).
+- [ ] Read the backlog straight from the relays (read only, opened by the visitor's signer) when none of their computers is on.
+- [ ] On hold: add the request line to the Sessions channel, mailbox or owner instructions after owner approval.
+- [ ] Check Quick chat on a physical Quest with a disposable paired host. Verify keyboard, scrolling, one deliberate send, disconnect and sign-out.
+- [ ] Verify the queued turn runs to completion with a live provider after the first turn disconnects. The regression check uses a stand-in.
+
+#### Completed work
+
+- [x] Share the standalone Agents layout with the full BitBrowser panel. Compare sign-in, list, new thread and chat against the website in the panel trial. Keep the world menu separate.
+- [x] Reuse a live BitLogin file approval for subsequent attachments in the same visit. Keep the scope out of sign-in defaults and device preferences. Each upload still needs a fresh signature.
+- [x] Display verified agent PNG, JPEG, GIF and WebP exports inline on request. A gallery can supply a companion PNG. Keep active HTML download-only. Run `trials/agents.mjs --chat-only --image-preview` with the paired runner.
+- [x] Reuse the chat controls in the in-world flat Agents tab while keeping its world menu style.
+- [x] Add a native immersive picker for New thread, Continue in…, project search and model choice.
+- [x] Provide a wrist-menu recording review, separate computer dictation, usage refresh, copy and hardware information on supported sessions.
 - [x] Offer recent or exact model IDs for a new thread, and an editable, opt-in text continuation across computers, projects and providers.
 - [x] Match interrupted Queue and Steer requests on this browser to verified receipts by exact request ID.
-- [ ] Add explicit runner status lookup for results missing from relay replay, link related threads and review world edits per turn.
 - [x] Start a thread on a chosen paired computer with Codex or Claude Code, a shared project folder, permissions and a first message. Keep automatic placement under Hardware and jobs.
 - [x] Keep dictation separate from a recorded WebM voice note. Preview the audio as an attachment before sending.
 - [x] Answer supported live questions and one-command approvals on the first turn of a runner-started Codex thread. Bind answers to the initiating account and the pending request.
-- [ ] Support later turns, Claude prompts and requests already owned by the desktop when their providers expose a supported decision channel. Desktop browser permission prompts still require the desktop.
-- [ ] Verify New thread, recording, prompts and approvals with live providers on the phone and headset.
 - [x] Download approved exports from the paired computer in encrypted parts, verify the original bytes and offer Save.
 - [x] Keep an active download and its Save control available when a live reply moves the original message out of view.
-- [ ] Verify saving HTML, PDF and ZIP from a real Android PWA and Quest 3S. Check storage prompts and browser download history.
 - [x] Read prose without speaking Markdown syntax, code blocks or URL destinations.
 - [x] Render Markdown, copy code and preview static SVG and OBJ wireframes in the dedicated chat.
 - [x] Keep visit-only BitLogin access through sign-in without a reload. Explain its lifetime.
 - [x] Add a focused standalone chat test alongside the full Agents trial.
-- [ ] Bring rich in-world previews to the headset HUD with the kit. Evaluate textured GLB support and local preview limits.
-- [ ] Verify remembered access across a Brave restart and Quest sleep with an actual BitLogin account.
 - [x] Support explicit Codex steering when the runner can reach the active turn. Show when a connection only queues.
 - [x] Copy messages and code in the Agents site. Keep Return for newlines and require Send for drafts.
 - [x] Show reported account limits and reset times. Let the owner refresh Codex usage on a compatible computer.
 - [x] Add opt-in local English dictation on an equipped computer with draft and receipt feedback.
-- [ ] Verify mobile Brave microphone access and headset dictation with the actual paired computer.
-- [ ] Verify an active steer in a dedicated desktop thread, and check Claude usage reporting with a real provider limit event.
-- [ ] Evaluate an encrypted offline queue, per-turn diffs, annotations and branch selection for parallel tasks.
+- [x] Verify an active Codex steer in a dedicated desktop thread. The revised answer reached the same thread.
 - [x] Show thread previews and sync status. Load roughly 20 conversation entries on open, with bounded automatic paging and manual earlier history.
 - [x] Dedicated phone, desktop and BitBrowser interface with its own sign-in screen and home-screen launch. Keep the world menu intact.
-
 - [x] Restore paired computers on BitLogin sign-in, including a late login in a running panel and a fresh headset. Retry temporary failures automatically.
 - [x] Pair BitAgents and reconcile the encrypted computer list between browsers. Offer Find my computers on a new device.
 - [x] Choose all computers or a single computer. Review and forward one reply to another eligible thread.
-- [ ] Check the updated sync on the original Android Brave profile and two physical runners. Test the private peer channels and their expiry in a personal inbox.
 - [x] Group threads and filter by provider in the headset and on desktop.
 - [x] Open a saved Codex thread from the standalone 480-pixel panel and verify one reply on the same laptop thread.
-- [ ] Repeat on a physical Quest in the Cathedral with BitLogin and the paired computer.
-- [ ] Verify same-thread replies with running Claude Desktop before enabling writes.
-- [ ] Capture, replay and resolve spatial comments in Forge and every world.
+- [x] Resume a saved Claude Code session when its writer is free. Offer Continue in Claude for a host-reported Remote Control session.
+- [x] Include the current view in a message from Room or Cyberspace and preview imported Forge drawings in the standalone composer.
 - [x] Route BitBrowser’s Agents page to keyboard dictation and keep the draft for explicit Send. Offer the keyboard after Web Speech fails elsewhere.
-- [ ] Verify the keyboard mic button, transcript placement and explicit Send on a physical Quest. Evaluate direct native dictation in BitBrowser separately.
 - [x] Read replies aloud with distinct local CHIMERA profiles, stop and local browser fallback.
 - [x] Send encrypted temporary media from the dedicated client and open a runner export. Require 24-hour retention on both ends.
-- [ ] Add recording controls, native agent file selection and full in-world media controls. Qualify on actual phone and headset hardware.
-- [ ] Show, edit and accept the native suggested next prompt.
-- [ ] Show live work, waiting and progress summaries.
-- [ ] Show subagent tasks and their status.
+- [x] Offer native file selection in the full BitBrowser panel. The Dev picker supports Grid and Large previews with explicit selection.
+- [x] Show, edit and accept suggested prompts supplied by Codex or Claude. Keep existing drafts intact and require an explicit send.
+- [x] Show working and waiting states, a spinner and the tool steps reported by the runner.
+- [x] Show a subagent request and its description when the runner reports a delegation.
 - [x] Return to sessions on mobile browser Back from a full-screen chat and keep the in-tab draft.
 - [x] Offer slash commands based on the active provider, reported model and runner capabilities on the site and in the in-world Agents menu.
 - [x] Select a runner-approved model for the next message in a supported conversation.
-- [ ] Keep a model selection for the conversation when the provider supports a persistent change.
-- [ ] Discover additional native skills and slash commands when the runner can list and execute them in the same session.
-- [ ] Test the Linux runner on a clean account and verify installer, migrations and removal.
-- [ ] Browse older local threads and recover from sleep or reconnect across worlds and BitBrowser.
-- [ ] Test BitRelay inbox activation, privacy, retention and sustained traffic on both sides.
+- [x] Browse earlier pages of eligible local threads and use Show earlier in an open conversation.
 - [x] Show each computer's hardware (cores and load, memory, GPUs, disk, toolchains, repositories) and its named jobs, and place a job or a new session on the best one (nswp-agents D346).
 - [x] Show an agent's request for a job, a new session or a summary of the computers under its reply; nothing runs until Approve.
-- [ ] Check Hardware and jobs on the laptop and desktop: the desktop's GPU shows, a named job runs on the computer it picks, its lines and its end show, and Stop works. Waits for each computer's host on nswp-agents D346 and a job in its host.json.
-- [ ] Look at Hardware and jobs and a request card in BitBrowser and on a phone (no DOM test covers the layout).
 - [x] Show the shared backlog by area and status, set its roster (signed here), add items, mark them ready or done, release a claim, and start a session on the best computer with an item handed to it (nswp-agents D348, no keeper).
-- [ ] Check the backlog live: the roster signed by BitLogin's signer (kind 30441 may need its permission), the laptop and desktop as runners, an agent claims a ready item, a second is refused, one relay of three down, and Backlog with only one computer on. Waits for nswp-agents D348 hosts and mailboxes, and for BitRelay to take the backlog's kinds.
-- [ ] Read the backlog straight from the relays (read only, opened by the visitor's signer) when none of their computers is on.
-- [ ] Teach agents the request line: add it to the Sessions channel's and mailbox's instructions, or the owner's agent instructions. Waits for the owner's word.
+- [x] Collapse projects by default. Support Recent, unread dots, stars, custom groups and pinned threads or groups.
+- [x] Show local message timestamps and distinguish queued, steered and delivered messages.
+- [x] Restore queued text and attachment receipts after restart without replaying the send. Keep the runner connected when the next queued turn starts.
+- [x] Preserve a failed attachment draft for explicit retry and display upload and delivery state beside the message.
 
 ### Other work
 
