@@ -510,12 +510,16 @@ worth. What was counted is kept on the device for 30 minutes and shown at once o
 Signed in, "Played by people you follow" sits above the grid: worlds that people you follow rated, listed, reacted to
 or zapped, most of them first.
 
-### One model of a world, meant for the kit
+### One model of a world, the kit's
 
-[`src/shared/world-details.ts`](src/shared/world-details.ts) turns one signed announcement into one plain record: where
-it runs, input and comfort in words, rooms, price, keywords, previews, and empty `media` and `logo` for the kit's
-coming tags. It is pure (no DOM, no three, no network), so the in-world details panel can read the same record. It is
-meant to move into the kit.
+A world's details are the kit's own (`worldDetails` in `@nswp/core`, NSWP PR 1900, where this site's first version
+moved), so the Library and the panel a door opens in a world never say different things. [`src/shared/world-details.ts`](src/shared/world-details.ts)
+reads them into the Library's shape: where it runs, input and comfort in words, whether people meet there, price,
+keywords, previews, and the pictures, clips and logo a world announces. The Library's own reading (cover marks, the
+feature chips, the top keywords) stays there.
+
+The menu's glass is never shown empty: since the kit's NSWP PR 1903 its sheet fades in with its rows.
+`trials/menu-glass.mjs` presses the front page's Sign in and reads the menu every 100 ms for 4 s, three times.
 
 ## Whether a world suits your device
 
