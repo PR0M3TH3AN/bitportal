@@ -656,8 +656,8 @@ describe("a whole exchange with a computer, sealed for real", () => {
     // The record, in time order, with this page's own delivery steps kept; its words sent before the record are in it.
     expect(lines.map((l) => [l.who, l.text])).toEqual([
       ["user", "Paint the door."],
+      ["note", "1 step: Read: doors/art.md"],
       ["agent", "Which art?"],
-      ["note", "Read: doors/art.md"],
       ["you", "Run the gate, please."],
       ["note", "It has started on it."],
       ["note", "It has finished its turn."],

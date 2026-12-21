@@ -29,7 +29,7 @@ import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, type AgentSession } from "../shared/agents-format.js";
 import { messageHeading } from "../shared/agent-time.js";
 import { steerUnavailable, activeSteer, deliveryLabel } from "../shared/agent-delivery.js";
-import type { Agents } from "../shared/agents.js";
+import { stepsLabel, type AgentLine, type Agents } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
 
 const provider = (s: AgentSession) => s.kind === "codex" ? "Codex" : "Claude";
@@ -162,6 +162,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   // History refreshes can change the page cursor (and therefore every row key).
   // Keep only the current thread's unchanged documents, never its attachment grants.
   let downloads: ReturnType<typeof exportActions> | undefined;
+  const openSteps = new Set<string>();
   let documents = new Map<string, HTMLElement[]>();
   let hint = "";
   let loading = false;
@@ -429,6 +430,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     recent.querySelector("span")!.textContent = "";
     if (hadSelection) agents.close();
     documents.clear();
+    openSteps.clear();
     downloads?.clear();
     downloads = undefined;
     picker.reset();
@@ -753,7 +755,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const outcomes = new Map(lines.filter(l=>l.of && l.delivery).map(l=>[l.of,l]));
     // A refreshed snapshot can give identical rows new transport keys and
     // fallback times. Keep open previews and speech until visible data changes.
-    const signature = JSON.stringify([cardVersion,uploading?.stage,lines], function (field, value) {
+    const working = s.state === "working" && !offline;
+    const signature = JSON.stringify([cardVersion,uploading?.stage,working,lines], function (field, value) {
       return field === "key" || (field === "at" && this.undated) ? undefined : value;
     });
     requestAnimationFrame(readVisible);
@@ -787,6 +790,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" ? "You" : line.command ? "Command" : "Sent in");
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
       if (line.starter) author.textContent = "Turn";
+      if (line.steps) {
+        fragment.append(stepsRow(line));
+        continue;
+      }
       const {text: said, seal} = splitFile(line.text);
       // An agent's request (nswp-agents D346): its own words, shown as a request that does nothing until Approve.
       const asked = line.who === "agent" && !seal ? readRequest(said) : null;
@@ -893,6 +900,15 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       }
       fragment.append(row);
     }
+    // While it works, what it is doing now: its newest step, in words, where the next reply will come.
+    const newest = working ? lines.map(l => !!l.steps).lastIndexOf(true) : -1;
+    const doing = newest >= 0 && !lines.slice(newest).some(l => l.who === "user") && lines[newest]!.steps!.at(-1);
+    if (doing) {
+      const row = document.createElement("article");
+      row.className = "note doing";
+      row.textContent = "Now · " + doing;
+      fragment.append(row);
+    }
     if (uploading) {
       const row = document.createElement("article");
       row.className = "you";
@@ -936,6 +952,27 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (latestReply) visibleReply.observe(latestReply);
     if (first && lines.findIndex(l => l.key === first) > 0) record.scrollTop += record.scrollHeight - height;
     else if (bottom) record.scrollTop = record.scrollHeight;
+  }
+  /** A turn's tool steps, folded to one quiet line. Opened, they stay open while the thread redraws. */
+  function stepsRow(line: AgentLine) {
+    const row = document.createElement("article");
+    row.className = "note steps";
+    row.dataset.key = line.key;
+    const box = document.createElement("details");
+    const at = line.at + "/" + line.text;
+    box.open = openSteps.has(at);
+    box.ontoggle = () => { if (box.isConnected) openSteps[box.open ? "add" : "delete"](at); };
+    const summary = document.createElement("summary");
+    summary.textContent = stepsLabel(line.steps!.length);
+    const list = document.createElement("ul");
+    for (const step of line.steps!) {
+      const item = document.createElement("li");
+      item.textContent = step;
+      list.append(item);
+    }
+    box.append(summary, list);
+    row.append(box);
+    return row;
   }
   function readVisible() {
     if (document.hidden || panel.hidden || !selected || !owner || !latestReply || !record.clientHeight) return;

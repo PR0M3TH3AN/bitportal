@@ -72,10 +72,18 @@ export interface AgentsOptions {
 }
 
 /** A line of a session's conversation, as Agents shows it. */
+const SUBAGENT = "↳ Subagent";
+/** A host sends a turn's last four steps at most (nswp-agents), so four may be the end of more. */
+export const stepsLabel = (n: number): string => (n === 1 ? "1 step" : n < 4 ? `${n} steps` : `Last ${n} steps`);
+/** A turn's steps in one line, for a surface that has no way to open them. */
+export const stepsWords = (steps: string[]): string => `${stepsLabel(steps.length)}: ${steps.join(" · ")}`;
+
 export interface AgentLine {
   replyMs?: number;
   /** A note saying who started the turn the next reply answers (nswp-agents D354). */
   starter?: boolean;
+  /** One quiet note for the tool steps of a turn, above its reply, however many there were. */
+  steps?: string[];
   key: string;
   /**
    * "you": the visitor's words, sent from this page. "user": what its record says was typed or sent into the session
@@ -565,8 +573,11 @@ export function createAgents(o: AgentsOptions): Agents {
         const when = t.at ? { at:t.at } : { at, undated:true };
         const id = `${k}-${place}-${i}`;
         if (t.by && t.words) lines.push({ key: `${id}-by`, who: "note", starter: true, text: starterWords(t.by), ...when });
+        // A turn's steps ran before its last words: one note above the reply, so a reply is never pushed away by them.
+        const tools = t.steps.filter((x) => !x.startsWith(SUBAGENT));
+        if (tools.length) lines.push({ key: `${id}-steps`, who: "note", steps: tools, text: stepsWords(tools), ...when });
         if (t.words) lines.push({ key: id, who: t.who, ...(t.via ? {via:t.via} : {}), ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, ...when, ...(t.command ? { command: true } : {}) });
-        for (const [j, step] of t.steps.entries()) lines.push({ key: `${id}-s${j}`, who: "note", text: step, ...when });
+        for (const [j, step] of t.steps.entries()) if (step.startsWith(SUBAGENT)) lines.push({ key: `${id}-s${j}`, who: "note", text: step, ...when });
         if (t.interrupted) lines.push({ key: `${id}-stopped`, who: "note", text: "Stopped here.", ...when });
         if (t.asks && i === m.turns.length - 1) asks = t.asks;
       });

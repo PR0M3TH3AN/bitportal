@@ -224,6 +224,10 @@ old envelopes so yesterday's snapshots do not consume the entire opening allowan
 The runner skips updates for activity that leaves the visible conversation unchanged.
 No automatic agent turn, new cloud history store or persistent browser transcript.
 
+**A turn's tool steps are one quiet line** above its reply ("3 steps"), which opens to list them. They used to follow
+the reply, one row each, and pushed it off the screen. The runner sends a turn's last four at most, so four reads
+"Last 4 steps". While a thread works, its newest step shows at the end as "Now · …". A subagent's note stays a row of
+its own. No reply is folded.
 
 ### Automatic computer recovery · 18 December 2026
 

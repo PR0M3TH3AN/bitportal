@@ -60,6 +60,12 @@
 #lines article.user, #lines article.you { width: fit-content; max-width: 93%; background: #172530; margin-left: auto; padding: 10px 15px; clip-path: var(--notch); }
 #lines article.note { color: var(--quiet); font-size: 15px; }
 #lines article.note.starter { font-size: 13px; margin-bottom: 6px; }
+#lines article.note.steps, #lines article.note.doing { font-size: 14px; }
+#lines article.note.steps { margin-bottom: 4px; white-space: normal; }
+#lines article.note.steps summary { color: var(--quiet); padding: 8px 0; width: fit-content; }
+#lines article.note.steps summary:hover { color: var(--bitportal-ink); }
+#lines article.note.steps ul { margin: 0 0 10px; padding-left: 18px; }
+#lines article.note.doing { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #threads .message-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 10px; margin-bottom:4px; color:var(--quiet); }
 #threads .message-heading time { order:1; font-size:14px; font-variant-numeric:tabular-nums; white-space:normal; }
 #lines .message-heading b { font-size:15px; }
