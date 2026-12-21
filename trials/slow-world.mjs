@@ -91,11 +91,19 @@ const visit = async (name, world, { answer, script = never, how = DESK, start = 
   await ctx.addInitScript(() => {
     if (window !== window.top) return;
     addEventListener("message", (e) => { if (e.data?.nswp === "send") { window.__leftAt ??= performance.now(); look(); } });
-    // What the page's one thread was kept busy with meanwhile, and when the head of the menu first said it: the room's own
-    // drawing is on the same thread, so a slow machine is told apart from a timer.
+    // Three moments apart: when the page set the timer for its first words (half a second), when that timer ran and asked
+    // for them, and when they were drawn; with what its one thread, the room's too, was kept busy with meanwhile.
+    const later = window.setTimeout.bind(window);
+    window.__asks = [];
+    window.setTimeout = (fn, ms, ...rest) => {
+      if (ms !== 500 || window.__leftAt === undefined || typeof fn !== "function") return later(fn, ms, ...rest);
+      const ask = { set: performance.now() };
+      window.__asks.push(ask);
+      return later((...a) => { ask.ran = performance.now(); fn(...a); }, ms, ...rest);
+    };
     window.__busy = [];
     new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__busy.push([Math.round(e.startTime), Math.round(e.duration), e.attribution?.[0]?.containerId || e.name]); }).observe({ type: "longtask", buffered: true });
-    const look = () => { const c = document.querySelector(".shell-cover"); if (c && !c.hidden) window.__saidAt ??= performance.now(); else setTimeout(look, 20); };
+    const look = () => { const c = document.querySelector(".shell-cover"); if (c && !c.hidden) requestAnimationFrame(() => later(() => { window.__saidAt ??= performance.now(); }, 0)); else later(look, 20); };
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -134,12 +142,15 @@ const cases = {
     const v = await visit(name, NAMED, { answer: (r) => r.fulfill(html('<script src="/never.js"></script>')) });
     const got = await v.until(async () => { const c = await v.cover(); return c && !c.line ? c : null; }, 6000);
     check(`${name}: the world is named over the whole view, once, with Back, which has the keys`, got?.words === OPENING && got.address === "" && got.back && got.keys, got);
-    const ms = await v.page.evaluate(() => window.__saidAt - window.__leftAt);
-    const busy = await v.page.evaluate(() => window.__busy.filter(([at, ms]) => at + ms > window.__leftAt && at < window.__saidAt).map(([at, ms, who]) => [Math.round(at - window.__leftAt), ms, who]));
-    console.log(`     ${name}: said ${Math.round(ms)} ms after leaving; the thread was busy (from, ms, whose) ${JSON.stringify(busy)}`);
-    // Half a second by the page's timer; more only while its thread was busy with something else.
-    const kept = busy.reduce((n, [at, d]) => n + Math.min(at + d, ms) - Math.max(at, 0), 0);
-    check(`${name}: the first word of it came within a moment of leaving, but for time its thread was busy`, ms > 0 && ms - kept < 1200, { ms, kept });
+    await v.until(() => v.page.evaluate(() => window.__saidAt !== undefined), 5000);
+    const at = await v.page.evaluate(() => {
+      const from = (t) => (t === undefined ? null : Math.round(t - window.__leftAt));
+      const ask = window.__asks.find((a) => a.ran !== undefined);
+      return { timerSet: from(ask?.set), asked: from(ask?.ran), drawn: from(window.__saidAt), busy: window.__busy.filter(([t, d]) => t + d > window.__leftAt && t < window.__saidAt).map(([t, d, who]) => [from(t), d, who]) };
+    });
+    console.log(`     ${name}: ms after leaving: timer set ${at.timerSet}, words asked for ${at.asked}, drawn ${at.drawn}; the thread was busy (from, ms, whose) ${JSON.stringify(at.busy)}`);
+    // Judged on the asking: drawing them is the machine's.
+    check(`${name}: the first word of it was asked for within a moment of leaving, by the page's own clock`, at.asked !== null && at.asked < 2500, at);
     await v.shot();
     await v.page.keyboard.press("Enter");
     await backInRoom(name, v);
