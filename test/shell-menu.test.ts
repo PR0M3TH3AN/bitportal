@@ -78,6 +78,14 @@ describe("the frame is on its way before the menu is loaded", () => {
   });
 });
 
+describe("Back, on the cover over a place that is opening", () => {
+  it("keeps its keys: the menu doesn't hand them to the frame as Enter goes down", async () => {
+    const menu = await read("src/shell/menu.ts");
+    expect(menu).toContain('const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover");');
+    expect(menu).toContain("!menu.open && !menu.chatOpen && !o.panelOpen() && !onCover();");
+  });
+});
+
 describe("the panel is always above the menu", () => {
   it("keeps the menu in a place of its own, under the scrim and the panel", async () => {
     const css = await read("public/bitportal.css");

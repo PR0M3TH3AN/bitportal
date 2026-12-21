@@ -198,7 +198,7 @@ const sayOpening = (): void => {
   const { name, at, since, until } = awaited;
   const now = Date.now();
   const words = until - now <= LAST_MS ? `${name} is taking a while. Opening it on its own…` : now - since >= STILL_MS ? `Still opening ${name}…` : `Opening ${name}…`;
-  covered(words, backFrom(at) !== null, { line: leavingStill(), address: hostOf(at) });
+  covered(words, backFrom(at) !== null, { line: leavingStill(), address: name === hostOf(at) ? "" : hostOf(at) });
   clearTimeout(awaited.slow);
   awaited.slow = setTimeout(sayOpening, 250);
 };

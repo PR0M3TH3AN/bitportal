@@ -369,7 +369,7 @@ body.shell { overflow: hidden; background: var(--bitportal-paper); min-height: 1
 .shell-cover-address { font: 0.85rem/1.3 var(--mono, monospace); opacity: 0.75; overflow-wrap: anywhere; }
 /* While the place they are leaving is still in sight: a line over it, near the top, clear of the bar, the thumb controls
    and what the place says at the bottom. It fades in, so a quick crossing shows next to nothing of it. */
-.shell-cover.line { inset: 5rem auto auto 50%; transform: translateX(-50%); display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; width: max-content; max-width: min(92vw, 36rem); padding: 0.5rem 0.6rem 0.5rem 1rem; border-radius: 0.6rem; background: rgba(10, 14, 20, 0.9); text-align: left; animation: shell-line-in 0.4s ease-out; }
+.shell-cover.line { inset: 5rem auto auto 50%; transform: translateX(-50%); display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; width: max-content; max-width: min(92vw, 36rem); padding: 0.5rem 0.6rem 0.5rem 1rem; border: 1px solid var(--bitportal-line); border-radius: 0.6rem; background: var(--bitportal-surface); text-align: left; animation: shell-line-in 0.4s ease-out; }
 .shell-cover.line[hidden] { display: none; }
 .shell-cover.line .button { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 @keyframes shell-line-in { from { opacity: 0; } }

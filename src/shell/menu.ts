@@ -482,8 +482,10 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
 
   // Who has the keys (the plan, 17.2). While the sheet and the panel are down, the frame has them. The kit hands
   // them back after a press on the bar and as the sheet closes; these are the ways left for this page to come to
-  // have them when it shouldn't.
-  const frameShouldHaveKeys = (): boolean => !menu.open && !menu.chatOpen && !o.panelOpen();
+  // have them when it shouldn't. Not from Back, on the cover over a place that is opening (main.ts): Enter there is
+  // Back's own, and giving the keys away as it went down meant Back was never pressed.
+  const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover");
+  const frameShouldHaveKeys = (): boolean => !menu.open && !menu.chatOpen && !o.panelOpen() && !onCover();
   const giveBack = (): void => {
     if (frameShouldHaveKeys() && document.activeElement !== o.view) o.view.focus();
   };

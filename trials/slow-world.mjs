@@ -85,6 +85,12 @@ const visit = async (name, world, { answer, script = never, how = DESK, start = 
   });
   // Someone else's world is shown in the frame once the Airlock has let them through to it, in this tab.
   await ctx.addInitScript((o) => { try { if (!sessionStorage.getItem("bitportal:shell-shown")) sessionStorage.setItem("bitportal:shell-shown", JSON.stringify([o])); } catch { /* a page with no storage */ } }, world);
+  // When the page that keeps the screen was told they were leaving, and when it first said so, by its own clock.
+  await ctx.addInitScript(() => {
+    if (window !== window.top) return;
+    addEventListener("message", (e) => { if (e.data?.nswp === "send") { window.__leftAt ??= performance.now(); look(); } });
+    const look = () => { const c = document.querySelector(".shell-cover"); if (c && !c.hidden) window.__saidAt ??= performance.now(); else setTimeout(look, 20); };
+  });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -121,9 +127,9 @@ const cases = {
   "scripts-slow": async (name) => {
     const v = await visit(name, NAMED, { answer: (r) => r.fulfill(html('<script src="/never.js"></script>')) });
     const got = await v.until(async () => { const c = await v.cover(); return c && !c.line ? c : null; }, 6000);
-    const ms = Date.now() - v.t0;
-    check(`${name}: the world is named over the whole view, with Back, which has the keys`, got?.words === OPENING && got.address === "forge.bitblocks.network" && got.back && got.keys, got);
-    check(`${name}: within a moment of leaving`, ms < 2500, ms);
+    check(`${name}: the world is named over the whole view, once, with Back, which has the keys`, got?.words === OPENING && got.address === "" && got.back && got.keys, got);
+    const ms = await v.page.evaluate(() => window.__saidAt - window.__leftAt);
+    check(`${name}: the first word of it came within a moment of leaving, by the page's own clock`, ms > 0 && ms < 2500, ms);
     await v.shot();
     await v.page.keyboard.press("Enter");
     await backInRoom(name, v);
@@ -199,7 +205,7 @@ const serverSlow = async (name, how) => {
   check(`${name}: a line names the world, with Back, and doesn't take the keys`, got?.words === OPENING && got.line === true && got.back && !got.keys, got);
   check(`${name}: it is near the top, on the screen, clear of the controls at the bottom`, !!got && got.top > 40 && got.bottom < height / 3 && got.left >= 0 && got.right <= how.viewport.width, got);
   const head = await v.head();
-  check(`${name}: the head of the menu says what is opening, and not where they were`, head.includes(OPENING) && !head.includes("Your room"), head.slice(0, 160));
+  check(`${name}: the head of the menu says what is opening, and not where they were`, head.trim().startsWith(OPENING), head.slice(0, 160));
   await v.shot();
   await (how.hasTouch ? v.page.locator(".shell-cover button").tap() : v.page.locator(".shell-cover button").click());
   await backInRoom(name, v);
