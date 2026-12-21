@@ -180,7 +180,11 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
     }
     if (!query) {
       if (sections.needs.length) heading("Waiting on you", "asks");
-      for (const x of sections.needs) out.append(row(x,true));
+      for (const x of sections.needs) {
+        const waiting = row(x,true);
+        waiting.classList.add("waiting");
+        out.append(waiting);
+      }
       if (sections.pinned.length || sections.pinnedFolders.length) heading("Pinned");
       for (const x of sections.pinned) out.append(row(x,true));
       for (const f of sections.pinnedFolders) folder(f);
@@ -211,7 +215,6 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
       const text = rowTime(Date.parse(time.dateTime) / 1000, "working" in time.dataset);
       if (time.textContent === text) continue;
       time.textContent = text;
-      time.classList.toggle("quiet", text.startsWith("quiet "));
     }
   }
   return { rows, tick, reset, state: () => [getLibrary(owner() || ""), getSeen(owner() || "")] as const };

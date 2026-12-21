@@ -257,7 +257,8 @@ headset storage and use only a throwaway account and an isolated relay.
   same threads lead the in-world tab's short list. A thread on a computer that is off isn't listed there: its last
   word may be out of date.
 - Each row says how long ago its thread last wrote. A working thread with nothing new for 15 minutes says "quiet 20
-  min" in amber: it may be stuck, or on one long step.
+  min", as a plain fact: a long build is quiet too.
+- While something waits, New thread is an outline, so the first question is the loudest thing on the page.
 - Recent covers the last seven days of activity in the loaded directory. The sidebar shows five first with Show all
   recent. On a headset use the Agents menu. The active session has Star thread and Pin thread actions.
 - A shortcut references a computer key plus the session UUID. It becomes available when that computer lists the
