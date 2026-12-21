@@ -101,7 +101,7 @@ function newestWorlds(newest: Map<string, NostrEvent>, most: number): NostrEvent
 // IndexedDB returns fresh objects. Checking several hundred signatures in one
 // success callback can hold the XR loop for seconds. Yield to a browser task
 // (a microtask alone never gives rendering or input a turn).
-function yieldToBrowser(): Promise<void> {
+export function yieldToBrowser(): Promise<void> {
   const scheduler = (globalThis as { scheduler?: { yield?(): Promise<void> } }).scheduler;
   return scheduler?.yield?.() ?? new Promise((resume) => setTimeout(resume, 0));
 }

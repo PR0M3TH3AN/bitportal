@@ -12,10 +12,10 @@ function setup() {
   const walk = createDoorWalk(scene, camera, rig, { xr: { isPresenting: false } } as THREE.WebGLRenderer);
   const gate = new THREE.Group();
   scene.add(gate);
-  const frame = (z: number) => {
+  const frame = (z: number, pane?: THREE.Object3D) => {
     rig.position.z = z;
     walk.begin();
-    walk.include(gate);
+    walk.include(gate, pane);
     return walk.sample(camera.getWorldPosition(new THREE.Vector3()), 1/72);
   };
   return { scene, gate, walk, frame };
@@ -41,6 +41,17 @@ describe("Portal door binding", () => {
     walk.add(gate, { entry, ask: false });
     expect(walk.match(hit)).toBeNull();
     expect(gate.children).toHaveLength(1);
+  });
+  it.each([0, 0.004])("commits on the visible pane at inset %s from either side", (inset) => {
+    for (const side of [-1, 1]) {
+      const { gate, walk, frame } = setup();
+      const pane = new THREE.Object3D();
+      pane.position.z = inset;
+      walk.add(gate, { entry: { id: "hall" } as Entry, ask: false });
+      frame(0.6 * side, pane);
+      const hit = frame(-0.6 * side, pane).commit!;
+      expect(hit.point.z).toBeCloseTo(inset, 6);
+    }
   });
   it("S01 and V02 cover both eyes at risk without early travel, then dispatch just once", () => {
     const { gate, walk, frame } = setup();

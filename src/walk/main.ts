@@ -90,7 +90,7 @@ import { accessOf, askAccess, denyRead, denyUnread, itemsRefused, keepAccess, li
 const LISTS_REFRESH_S = 300;
 const LISTS_UNREAD_WORDS = "This copy's block list couldn't be read from any relay, so worlds from people you don't follow aren't shown. The starter set and your saved doors are here as always.";
 import { loadTastes } from "../shared/tastes.js";
-import { currentDoors, FURTHER_PAGES, furtherFilter, furtherPage, loadPool, POOL_FILTER, POOL_MOST, POOL_RETRY_MS, poolAnswered, poolFull, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
+import { currentDoors, FURTHER_PAGES, furtherFilter, furtherPage, loadPool, POOL_FILTER, POOL_MOST, POOL_RETRY_MS, poolAnswered, poolFull, poolStale, search as searchWorlds, storePool, tidyPool, yieldToBrowser } from "../shared/cyberspace.js";
 import { searchFromHash } from "../shared/search-arrival.js";
 import { DOOR_SURFACE, drawnSmall, keepDoorLook } from "./door-look.js";
 import type { Cyberspace } from "./cyberspace.js";
@@ -524,6 +524,9 @@ async function start(): Promise<void> {
   let searchOnArrival = startsInCyberspace ? arrivedSearching.text : null;
   if (startsInCyberspace) {
     renderer.domElement.style.visibility = "hidden";
+    // Context creation is synchronous. Give the browser a turn before
+    // baking the return room's skyline and again before building controls.
+    await yieldToBrowser();
   }
 
   const scene = new THREE.Scene();
@@ -546,6 +549,7 @@ async function start(): Promise<void> {
   const furniture = createHome(room.layout, { lights: false, textColor: INK });
   scene.add(furniture.group);
   state.furniture = room.layout.items.length;
+  if (startsInCyberspace) await yieldToBrowser();
 
   // ---------------------------------------------------------- controls
   // One list of what a visitor can do in the room (the NSWP controls kit). The
@@ -3616,7 +3620,7 @@ async function start(): Promise<void> {
     xrConsole.update(dt, camera, renderer.xr.isPresenting);
     // The console's own button sits where the keyboard comes up, and shows through it: away while typing.
     if (panels!.keyboard.open) xrConsole.group.visible = false;
-    furniture.update(t, dt);
+    if (furniture.group.visible) furniture.update(t, dt);
     // Their body beside the headset's menu while "Your look" is open there; nothing otherwise.
     lookBeside?.update(dt, xrConsole, camera, floorY);
     presence.setTransit(travelHeld() || crossing.frameMode() === "cover");

@@ -23,7 +23,7 @@ export function createDoorWalk(scene: THREE.Scene, camera: THREE.Camera, rig: TH
   };
   const add = (frame: THREE.Object3D, target: WalkTarget, pane?: THREE.Object3D, large = false) => {
     const key = frame.uuid;
-    // Glass sits just in front of the gate. Keep a floor-centred plane at the real inset.
+    // Use the original Room inset until the first visible pane is supplied.
     const plane = large ? frame : new THREE.Object3D();
     if (plane !== frame) {
       plane.position.z = 0.004;
@@ -51,6 +51,9 @@ export function createDoorWalk(scene: THREE.Scene, camera: THREE.Camera, rig: TH
     include(frame: THREE.Object3D, pane?: THREE.Object3D) {
       const b = bindings.get(frame.uuid);
       if (!b || !visible(frame)) return;
+      // The Room glass has a small inset. A hall window can sit exactly
+      // on its target now. Both hang from floor-aligned, unturned targets.
+      if (pane && b.frame !== frame) b.frame.position.z = pane.position.z;
       b.pane = pane;
       surfaces.push(b);
     },
