@@ -57,6 +57,8 @@ const up = async (name, how, path = "/walk/") => {
   const { ctx, page, errors } = await open(how, `/shell/#to=${encodeURIComponent(path)}`);
   const room = () => page.frames().find((f) => f !== page.mainFrame() && new URL(f.url()).pathname.startsWith("/walk/"));
   if (!(await until(() => room().evaluate(() => window.__bitportalTest?.state?.ready === true), 90000))) throw new Error("the place didn't come up");
+  // Cyberspace is up some time after the room it is drawn from is ready.
+  if (path.includes("cyberspace") && !(await until(() => room().evaluate(() => window.__bitportalTest.state.place === "cyberspace"), 60000))) throw new Error("Cyberspace didn't come up");
   const card = () => room().evaluate(() => document.querySelector(".no-graphics")?.innerText ?? null);
   /** Whether a frame drawn now has the place in it: read back from the canvas, inside the frame that drew it. */
   const drawn = () => room().evaluate(() => new Promise((done) => {

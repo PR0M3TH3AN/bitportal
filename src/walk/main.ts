@@ -3151,6 +3151,9 @@ async function start(): Promise<void> {
       restore();
       if (side) kitThree.stepOutOfDoor(doorway, rig, camera, side);
       state.place = "room";
+      // Opened at Cyberspace's own address, the head of the menu says Cyberspace from the start: it is the room now.
+      controls.setTitle("Your room");
+      document.title = "Your room · BitPortal";
       if (startsInCyberspace && location.pathname !== "/walk/") history.replaceState(history.state, "", `/walk/${location.search}`);
     });
     if (!trip) return;
