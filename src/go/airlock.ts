@@ -531,7 +531,8 @@ async function render(): Promise<void> {
           el("legend", {}, "Go as"),
           who && !signsThere ? option("name", `Yourself, by name: ${who.name ?? label(who.pubkey)}${testKey ? " (testing: a throwaway identity)" : ""}${verified ? "" : " (only for verified worlds)"}`, canName) : "",
           mine ? option("look", who && !signsThere ? "A guest, wearing your look" : "Wearing your look") : "",
-          option("plain", "Plain: no look and no name"),
+          // A guest has no name to leave behind (UX walk, 2026-12-16, item 6): plain is said as what it is for them.
+          option("plain", who && !signsThere ? "Plain: no look and no name" : "Plain: a different figure every visit"),
           note,
           el("p", { class: "small" }, el("a", { href: "/walk/#look" }, mine ? "Change your look" : "Make a look"), ...(who || signsThere ? [] : [". To go by name, ", el("a", { href: "/account/?back=history" }, "sign in first"), "."])),
           signsThere ? el("p", { class: "small", id: "sign-in-there" }, SIGN_IN_THERE) : "",

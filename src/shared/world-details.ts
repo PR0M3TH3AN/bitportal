@@ -1,26 +1,20 @@
 /**
- * A world's details, as a store page and a details panel show them: one signed announcement (NSWP-01, kind 37300) in,
- * one plain record out. The Library's store page (src/library/main.ts) is the first reader. The in-world details
- * panel is meant to be the next.
+ * A world's details, as the Library's store page shows them (src/library/main.ts): the kit's `worldDetails` (NSWP PR
+ * 1900, where this file's first version moved), read into the shape the Library's covers, filters and page use.
  *
- * Pure: no DOM, no three, no network, no storage. What it can't know from the announcement (whether the world's own
- * site vouches for it, what people thought of it) is handed in. That keeps it fit to move into the kit as the one
- * shared model of "what a world says about itself" (the orchestrator, 2026-12-16: "pure, no DOM. Say in the PR that
- * it's meant for the kit").
- *
- * v1 reads today's tags. `logo`, `media` and `price` are here, empty or plain, for the tags the kit is adding: a reader
- * written against this shape keeps working when they land.
+ * Pure: no DOM, no three, no network, no storage. Whether the world's own site vouches for it is handed in.
  */
-import type { Preview, World } from "@nswp/core";
+import { comfortWords, hostOf, inputWords, RUNS_ON, RUNS_ON_WORDS, worldDetails as coreDetails, type Preview, type RunsOn, type World } from "@nswp/core";
 
-/** The three places a world can run, as the Library's switches name them. */
-export type RunsOn = "desktop" | "mobile" | "vr";
-export const RUNS_ON: readonly RunsOn[] = ["desktop", "mobile", "vr"];
-export const RUNS_ON_WORDS: Readonly<Record<RunsOn, string>> = { desktop: "Desktop", mobile: "Mobile", vr: "VR" };
+// The world's details themselves are the kit's (`worldDetails`, NSWP PR 1900): one model for this Library and the
+// panel a door opens in a world, so the two never say different things. What is here is the Library's own reading of
+// them: its covers' marks, its feature chips and its keywords.
+export { comfortWords, hostOf, inputWords, RUNS_ON, RUNS_ON_WORDS, type RunsOn };
+
 /** The short marks on a cover. */
 export const RUNS_ON_MARKS: Readonly<Record<RunsOn, string>> = { desktop: "DESK", mobile: "PHONE", vr: "VR" };
 
-/** One picture or clip of the world, beyond its 360. Empty until the kit's `media` tag lands. */
+/** One picture or clip of the world, beyond its 360. */
 export interface WorldMedia {
   type: "image" | "video";
   url: string;
@@ -38,9 +32,9 @@ export interface WorldDetails {
   description: string;
   /** The 360 first, then a flat picture, as the world announced them. */
   previews: Preview[];
-  /** Pictures and clips beyond the previews. Always empty in v1. */
+  /** Pictures and clips beyond the previews, in the kit's gallery order. */
   media: WorldMedia[];
-  /** A logo to set over the cover's foot. Always null in v1. */
+  /** A logo to set over the cover's foot, or null. */
   logo: string | null;
   runsOn: RunsOn[];
   /** Its input, in words: "controllers", "keyboard and mouse". */
@@ -51,7 +45,7 @@ export interface WorldDetails {
   intensity: string | null;
   /** It says it can be played seated. */
   seated: boolean;
-  /** It has shared rooms: people can meet there. */
+  /** People can meet there: its rooms, multiplayer or voice (the kit's `together`). */
   rooms: boolean;
   /** `alpha`, `beta`, `live` … as the world says it, or "". */
   status: string;
@@ -65,76 +59,34 @@ export interface WorldDetails {
   createdAt: number;
 }
 
-/** Where a world runs, from its `mode`, `input` and `perf` tags. */
-export function runsOnOf(world: Pick<World, "modes" | "inputs" | "perf">): RunsOn[] {
-  const modes = world.modes;
-  const flat = modes.length === 0 || modes.some((m) => m === "inline-3d" || m === "2d");
-  const out: RunsOn[] = [];
-  // `perf` is the weakest device a world targets (NSWP-01): one made for a standalone headset runs at a desk too.
-  if (flat && world.perf !== "mobile-only") out.push("desktop");
-  // On a phone: a world shown in the page, unless it says it needs more than a phone has.
-  if (flat && world.perf !== "desktop" && world.perf !== "standalone") out.push("mobile");
-  if (modes.includes("immersive-vr")) out.push("vr");
-  return out;
-}
-
-const INPUT_WORDS: Readonly<Record<string, string>> = { "keyboard-mouse": "keyboard and mouse", controllers: "controllers", hands: "hands", gaze: "gaze", touch: "touch", gamepad: "gamepad", voice: "voice" };
-const LOCOMOTION_WORDS: Readonly<Record<string, string>> = { teleport: "teleport movement", smooth: "smooth movement", stationary: "you stay put", vehicle: "you ride in something", flying: "flying" };
-
-export function inputWords(world: Pick<World, "inputs">): string[] {
-  return [...new Set(world.inputs.map((i) => INPUT_WORDS[i] ?? i.replace(/-/g, " ")))];
-}
-
-export function comfortWords(world: Pick<World, "comfort">): string[] {
-  const c = world.comfort;
-  const out: string[] = [];
-  if (c.locomotion) out.push(LOCOMOTION_WORDS[c.locomotion] ?? c.locomotion.replace(/-/g, " "));
-  if (c.intensity) out.push(`${c.intensity} intensity`);
-  if (c.seated === "supported" || c.seated === "yes" || c.seated === "required") out.push(c.seated === "required" ? "played seated" : "seated works");
-  return out;
-}
-
-export function hostOf(url: string): string {
-  try {
-    const u = new URL(url);
-    return `${u.host}${u.pathname === "/" ? "" : u.pathname}`;
-  } catch {
-    return url;
-  }
-}
-
-/** The previews in the order a store page shows them: the 360 first. */
-function orderedPreviews(previews: readonly Preview[]): Preview[] {
-  const rank = (p: Preview) => (p.type === "pano" ? 0 : p.type === "flat" ? 1 : 2);
-  return [...previews].filter((p) => p.type !== "pano-soft").sort((a, b) => rank(a) - rank(b));
-}
-
-/** The details of one world. `id` is its coordinate; `by` the key that signed it. */
+/** The details of one world, from the kit's: `id` is its coordinate; `by` the key that signed it. */
 export function worldDetails(entry: { id: string; world: World; by: string }, opts: { verified?: boolean } = {}): WorldDetails {
   const w = entry.world;
-  const seated = w.comfort.seated === "supported" || w.comfort.seated === "yes" || w.comfort.seated === "required";
+  const d = coreDetails(w, { verified: opts.verified === true });
+  const previews = d.gallery.flatMap((g) => (g.kind === "pano" || g.kind === "flat" ? [g.preview] : []));
+  const media = d.gallery.flatMap((g): WorldMedia[] => (g.kind === "picture" || g.kind === "clip" ? [{ type: g.kind === "clip" ? "video" : "image", url: g.media.url, ...(g.media.sha256 ? { sha256: g.media.sha256 } : {}) }] : []));
   return {
     id: entry.id,
-    title: w.title,
-    url: w.url,
-    host: hostOf(w.url),
-    summary: w.summary ?? "",
-    description: w.description ?? "",
-    previews: orderedPreviews(w.previews),
-    media: [],
-    logo: null,
-    runsOn: runsOnOf(w),
-    input: inputWords(w),
-    comfort: comfortWords(w),
-    intensity: w.comfort.intensity ?? null,
-    seated,
-    rooms: w.capabilities.includes("rooms"),
-    status: w.status ?? "",
-    keywords: [...new Set(w.topics)],
+    title: d.title,
+    url: d.url,
+    host: d.host,
+    summary: d.summary ?? "",
+    description: d.description,
+    previews,
+    media,
+    logo: d.logo?.url ?? null,
+    runsOn: d.runsOn,
+    input: d.inputWords,
+    comfort: d.comfortWords,
+    intensity: d.intensity ?? null,
+    seated: d.seated,
+    rooms: d.together,
+    status: d.status,
+    keywords: [...new Set(d.topics)],
     price: w.access && w.access.length ? { free: false, listings: [...w.access] } : { free: true },
     by: entry.by,
-    verified: opts.verified === true,
-    createdAt: w.createdAt,
+    verified: d.verified,
+    createdAt: d.createdAt,
   };
 }
 

@@ -258,7 +258,9 @@ the same check runs there (`docs/plans/airlock-in-vr.md`, step 2):
   are its switches: whether to block people you blocked elsewhere, whether to
   stay in the room (and keep the microphone on, only with it), "Skip this
   screen next time" and "Always stop here". Where there is more than one way
-  to go there is "Go as": by name, wearing your look, or plain. It has Back
+  to go there is "Go as": by name, wearing your look, or plain ("no look and
+  no name" where there is a name to leave; "a different figure every visit"
+  for a guest, who has none). It has Back
   and Go, and a three-second countdown to a world you ticked to skip, which
   stops while you change anything.
 - "More about this place" is the card's page (step 3): the address, what the
@@ -510,12 +512,16 @@ worth. What was counted is kept on the device for 30 minutes and shown at once o
 Signed in, "Played by people you follow" sits above the grid: worlds that people you follow rated, listed, reacted to
 or zapped, most of them first.
 
-### One model of a world, meant for the kit
+### One model of a world, the kit's
 
-[`src/shared/world-details.ts`](src/shared/world-details.ts) turns one signed announcement into one plain record: where
-it runs, input and comfort in words, rooms, price, keywords, previews, and empty `media` and `logo` for the kit's
-coming tags. It is pure (no DOM, no three, no network), so the in-world details panel can read the same record. It is
-meant to move into the kit.
+A world's details are the kit's own (`worldDetails` in `@nswp/core`, NSWP PR 1900, where this site's first version
+moved), so the Library and the panel a door opens in a world never say different things. [`src/shared/world-details.ts`](src/shared/world-details.ts)
+reads them into the Library's shape: where it runs, input and comfort in words, whether people meet there, price,
+keywords, previews, and the pictures, clips and logo a world announces. The Library's own reading (cover marks, the
+feature chips, the top keywords) stays there.
+
+The menu's glass is never shown empty: since the kit's NSWP PR 1903 its sheet fades in with its rows.
+`trials/menu-glass.mjs` presses the front page's Sign in and reads the menu every 100 ms for 4 s, three times.
 
 ## Whether a world suits your device
 

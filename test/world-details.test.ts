@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseWorldEvent, type NostrEvent } from "@nswp/core";
+import { parseWorldEvent, playsOf, RUNS_ON, type NostrEvent } from "@nswp/core";
 import bundle from "../src/starter/starter-set.json";
-import { descriptionHeading, hasFeature, runsOnOf, topKeywords, worldDetails } from "../src/shared/world-details.js";
+import { descriptionHeading, hasFeature, topKeywords, worldDetails } from "../src/shared/world-details.js";
+
+// Where a world runs is the kit's reading now (`playsOf`, under its `worldDetails`): the Library shows it as is.
+const runsOnOf = (w: { modes: string[]; inputs: string[]; perf: string | undefined }) => RUNS_ON.filter((r) => playsOf(w as Parameters<typeof playsOf>[0])[r]);
 
 const events = (bundle as unknown as { worlds: NostrEvent[] }).worlds;
 const details = events.map((e) => {
@@ -21,7 +24,7 @@ describe("a world's details", () => {
     expect(grove.price).toEqual({ free: true });
     expect(grove.previews[0]?.type).toBe("pano");
     expect(grove.previews.some((p) => p.type === "pano-soft")).toBe(false);
-    // Empty until the kit's tags land, so a reader written now keeps working.
+    // The Grove announces no pictures, clips or logo beyond its previews.
     expect(grove.media).toEqual([]);
     expect(grove.logo).toBeNull();
     expect(JSON.parse(JSON.stringify(grove))).toEqual(grove);
