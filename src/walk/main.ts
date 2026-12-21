@@ -29,7 +29,7 @@ import { ownPanelOffered, showOwnPanel } from "../shared/own-panel.js";
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/travel.js";
 import { forgetRoomRecord } from "../shared/room-record.js";
-import { sayNoGraphics } from "./no-graphics.js";
+import { sayNoGraphics, watchGraphics } from "./no-graphics.js";
 import { enterShell, goFrom, hereAgain, inShell, linksLeaveWhole, markShown } from "../shared/shell.js";
 import { linesAsOne, oneLine } from "../shared/one-line.js";
 import { inBitBrowser } from "../shared/shell-way.js";
@@ -515,6 +515,7 @@ async function start(): Promise<void> {
     console.warn("BitPortal: the browser wouldn't start 3D; the doors are offered as a list", e);
     return sayNoGraphics(/^\/walk\/cyberspace\/?$/.test(location.pathname) ? MAIN_PLACE_TITLE : "Your room");
   }
+  watchGraphics(renderer.domElement, () => (state.place === "cyberspace" ? MAIN_PLACE_TITLE : "your room"));
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(innerWidth, innerHeight);
   renderer.xr.enabled = true;
