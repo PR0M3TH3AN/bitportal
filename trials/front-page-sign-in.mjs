@@ -4,8 +4,9 @@
 //   - closed without signing in, the menu is on You with "Sign in" first, bright, and saying neither On nor Off, and no
 //     "Your account", "Your files" or "Your purchases" there;
 //   - a link to /walk/#you with no press on this site's page brings up the menu, never the panel;
-//   - in a tab without the page that keeps the screen (as BitBrowser is), where no panel can come, the same press opens
-//     the menu on You as soon as the room is up, with no wait and no window;
+//   - in a tab without the page that keeps the screen (as BitBrowser is), where no panel can come, the same press
+//     brings one large Sign in as soon as the room is up, with no window until it is pressed; pressed, BitLogin's window
+//     opens; put off (Escape), it goes, and the menu doesn't come up in its place;
 //   - loading the page again after the press doesn't bring the panel back.
 // BitLogin is stood in (its panel says it is up and closes at Escape); nothing is fetched from anywhere else. It can't
 // show BitLogin's own page, or anyone signing in.
@@ -121,10 +122,27 @@ const walk = async (name, how) => {
   await (how.hasTouch ? plainLink.tap() : plainLink.click());
   await until(() => plain.evaluate(() => window.__bitportalTest?.state?.ready === true), 90000);
   const upAt = Date.now();
-  const plainMenu = await until(() => sheetUp(plain), 10000);
+  const card = plain.locator("dialog.sign-in-card[open]");
+  const go = card.locator("button.primary");
+  const plainCard = await until(() => go.isVisible(), 10000);
   const took = Date.now() - upAt;
-  check(`${name}: with no page that keeps the screen, the menu comes with the room, not after a wait`, plainMenu && took < 2500, { plainMenu, took, at: plain.url() });
-  check(`${name}: and no window or panel is tried`, windows.length === 0 && (await plain.locator(".shell-panel").count()) === 0, windows);
+  check(`${name}: with no page that keeps the screen, one large Sign in comes with the room, not after a wait`, plainCard && took < 2500, { plainCard, took, at: plain.url() });
+  const box = await go.boundingBox();
+  check(`${name}: on the screen, large, naming BitLogin's address, with the menu not up behind it`, !!box && box.height >= 48 && box.x >= 0 && box.x + box.width <= how.viewport.width && box.y + box.height <= how.viewport.height && (await go.innerText()) === `Sign in, at ${new URL(SIGN_IN).host}` && !(await sheetUp(plain)), { box, says: await go.innerText().catch(() => null) });
+  await shot(plain, "card");
+  check(`${name}: and no window or panel is tried before a press`, windows.length === 0 && (await plain.locator(".shell-panel").count()) === 0, windows);
+  await (how.hasTouch ? go.tap() : go.click());
+  check(`${name}: pressed, BitLogin's window opens, and the card is away`, (await until(() => windows.length === 1, 10000)) === true && (await card.count()) === 0, { windows, cards: await card.count() });
+  // And put off: the room, with a word on where to find it.
+  const later = await ctx.newPage();
+  await later.goto(`${PORTAL}/?plain=1`, { timeout: 60000 });
+  const laterNotice = later.locator("dialog.notice[open] button").last();
+  if (await laterNotice.isVisible().catch(() => false)) await laterNotice.click();
+  await (how.hasTouch ? later.locator("#account-link").tap() : later.locator("#account-link").click());
+  await until(() => later.locator("dialog.sign-in-card[open]").isVisible(), 90000);
+  await later.keyboard.press("Escape");
+  await later.waitForTimeout(1500);
+  check(`${name}: put off, the card goes and nothing comes in its place`, (await later.locator("dialog.sign-in-card").count()) === 0 && !(await sheetUp(later)) && later.url().includes("/walk/"), later.url());
   check(`${name}: nothing went wrong on the page`, errors.length === 0, errors);
   check(`${name}: nothing was asked of anywhere else`, elsewhere.size === 0, [...elsewhere]);
   await ctx.close();

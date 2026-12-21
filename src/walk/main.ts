@@ -30,6 +30,7 @@ import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { takeSignInPress } from "../shared/sign-in-press.js";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/travel.js";
 import { forgetRoomRecord } from "../shared/room-record.js";
+import { signInCard } from "./sign-in-card.js";
 import { enterShell, goFrom, hereAgain, inShell, linksLeaveWhole, markShown } from "../shared/shell.js";
 import { linesAsOne, oneLine } from "../shared/one-line.js";
 import { inBitBrowser } from "../shared/shell-way.js";
@@ -2451,12 +2452,18 @@ async function start(): Promise<void> {
    * allows only at a press on this page, or in a headset; and where they closed it without signing in.
    */
   const signInOnArrival = async (): Promise<void> => {
-    // Outside the page that keeps the screen (BitBrowser, a plain tab) no panel can come: the menu, at once.
+    // Outside the page that keeps the screen (BitBrowser, a plain tab) no panel can come: one large button, at once.
     if (inShell() && !renderer.xr.isPresenting) {
       controls.say(`Opening ${signInHost()}…`);
       // That page says a moment after this one does whether it can show the panel.
       for (const end = Date.now() + 4000; !panelHere() && Date.now() < end; ) await new Promise((done) => setTimeout(done, 100));
       if (panelHere() && (await signIn())) return void chooseAgain("after a press of theirs");
+    } else if (!inShell() && !renderer.xr.isPresenting) {
+      // The notice a first visit gets is read and put away first.
+      while (document.querySelector("dialog.notice[open]")) await new Promise((done) => setTimeout(done, 100));
+      if (renderer.xr.isPresenting) return hud.setOpen(true, "you");
+      signInCard({ host: signInHost(), signIn: () => void signInHere(), notNow: () => controls.say("Sign in is in the menu, under You.") });
+      return;
     }
     hud.setOpen(true, "you");
   };
