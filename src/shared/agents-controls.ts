@@ -1,3 +1,4 @@
+import { xrHistory } from "./agents-xr-history.js";
 import { xrDrafts } from "./agents-xr-drafts.js";
 import { xrVoice } from "./agents-xr-voice.js";
 import { allowance, readUsage, type Usage } from "./agent-usage.js";
@@ -275,7 +276,13 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       // Its record as its computer has it, in that order. The visitor's own words: "Sent from here", and "waiting for
       // its record" until the session has them. A slash command as typed. Drawn as the record's (the kit names every
       // line of the visitor's own "You", which would hide which have landed).
-      lines: () => messages(false),
+      lines: () => {
+        const lines=messages(false);
+        if (!o.presenting()) return lines;
+        // A reply taller than the chat would otherwise hide every message.
+        return lines.slice(-12).map(line=>line.text.length>160 ?
+          {...line,text:[...line.text].slice(0,140).join("")+"… (Read history)"} : line);
+      },
       ordered: true,
       suggestion: () => {
         if (o.presenting()) {
@@ -391,6 +398,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     say:message=>controls.say(message), refresh:()=>refresh(),
     edit:words=>o.ask!("Review transcript",words),
   }) : null;
+  const history = xrHistory(a,()=>refresh());
   const drafts = xrDrafts(a,()=>refresh(),message=>controls.say(message));
   const refresh = (): void => {
     const next: UiAction[] = [];
@@ -526,6 +534,10 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     if (review?.xr) add(...review.rows());
     else if (launchRows) return add(...launchRows);
     else if (voiceRows) return add(...voiceRows);
+    if (xr && toolsVisible && open && !review) {
+      const reading=history.rows(id+"-history",open);
+      if (reading) return add(...reading);
+    } else history.clear();
     const launchButton = () => {
       if (launch && o.presenting() && !offer && !review && views.length) add({
         id:id+"-new", icon:"chat", label:"New thread", tone:xr ? "normal" : "primary", act:()=>launch.begin(me),
@@ -644,6 +656,24 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         }
         tools({id:id+"-commands",icon:"list",label:target.showCommands ? "Hide commands" : "/ Commands",
           act:()=>{ if(open===target) { target.showCommands=!target.showCommands; refresh(); } }});
+        if (!review && a.lines(target.host,target.session).length)
+          tools({id:id+"-history",icon:"list",label:"Read history",act:()=>{
+            if (live() && open===target) history.begin(target);
+          }});
+        const models = target.commandMenu()?.items.filter(item => item.name.startsWith("/model ")) ?? [];
+        if (models.length) {
+          add({id:id+"-models",icon:"list",label:"Model",detail:target.model || a.detail?.(target.host,target.session)?.model || "Session default",
+            act:()=>{ if (open===target && live()) { modelsOpen=!modelsOpen; refresh(); } }});
+          if (modelsOpen) for (const [i,item] of models.entries()) {
+            const model = item.name.slice(7);
+            add({id:id+"-model-"+i, label:model==="--reset" ? "Session default" : model,
+              on:()=>target.model===model, act:()=>{
+                if (open!==target || !live()) return;
+                modelsOpen=false;
+                controls.say(target.execute(item.name).said);
+              }});
+          }
+        }
         if (target.showCommands) {
           const menu = target.commandMenu();
           for (const [i,item] of (menu?.items ?? []).entries()) tools({
@@ -705,7 +735,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     };
     function category(name: string, ref: string, count: number, index: number) {
       add({ id: id + "-category-" + index, icon:"list", label: name + " (" + count + ")",
-        on: () => folder === ref, act: () => { folder = folder === ref ? "" : ref; refresh(); } });
+        ...(xr && folder!==ref ? {} : {on: () => folder === ref}), act: () => { folder = folder === ref ? "" : ref; refresh(); } });
     }
     const computersInfo = () => {
       for (const v of views)
@@ -813,20 +843,6 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
             }});
         }
         if (launch) add({id:id+"-continue-in", icon:"chat", label:"Continue in…", act:()=>launch.begin(me,target)});
-        const models = target.commandMenu()?.items.filter(item => item.name.startsWith("/model ")) ?? [];
-        if (models.length) {
-          add({id:id+"-models",icon:"list",label:"Model",detail:target.model || a.detail?.(target.host,target.session)?.model || "Session default",
-            act:()=>{ if (current()) { modelsOpen=!modelsOpen; refresh(); } }});
-          if (modelsOpen) for (const [i,item] of models.entries()) {
-            const model = item.name.slice(7);
-            add({id:id+"-model-"+i, label:model==="--reset" ? "Session default" : model,
-              on:()=>target.model===model, act:()=>{
-                if (!current()) return;
-                modelsOpen=false;
-                controls.say(target.execute(item.name).said);
-              }});
-          }
-        }
       }
       tools({id:id+"-star",icon:"list",label:prefs.stars.includes(ref) ? "Remove star" : "Star thread",
         act: () => store(() => toggleRef(prefs.stars,ref)) },

@@ -15,13 +15,14 @@ function fixture() {
   const ask=vi.fn<(title:string,value:string,limit?:number)=>Promise<string|null>>().mockResolvedValue(null);
   const send=vi.fn().mockResolvedValue({ok:true,said:"Sent."});
   const open=vi.fn();
+  const lines: {who:string; key:string; text:string; at:number}[]=[];
   const agents={
     computers:()=>[{host:{pubkey:host,owner:state.owner,name:"Desk",addedAt:state.addedAt},
       state:{sessions,host:"Desk",missing:{}}}],
     session:(_:string,id:string)=>sessions.find(x=>x.id===id),
     detail:()=>({model:"standard",models:["standard","small"],steerTurn:state.steerTurn,suggestion:state.suggestion}),
     send, open, onChange:vi.fn(),start:vi.fn(),close:vi.fn(),asking:()=>0,asks:()=>null,
-    offers:()=>[],lines:()=>[],earlier:()=>false,looking:vi.fn(),
+    offers:()=>[],lines:()=>lines,earlier:()=>false,looking:vi.fn(),
   } as unknown as Agents;
   const tab=addAgentsControls(controls,{agents,pubkey:()=>state.owner,allowed:()=>state.allowed,
     allow:()=>"",now:()=>100000,presenting:()=>true,ask});
@@ -34,7 +35,7 @@ function fixture() {
     await Promise.resolve();
     await Promise.resolve();
   };
-  return {controls,send,open,ask,tab,find,press,state,host};
+  return {controls,send,open,ask,tab,find,press,state,host,lines};
 }
 
 it("shows the site's recent five and clean previews, combines provider, activity and editable search",async()=>{
@@ -208,4 +209,24 @@ it("refreshes a stable thread list with one section update and one batch of rows
   tab.refresh();
   stop();
   expect(update.mock.calls.length).toBeLessThanOrEqual(2);
+});
+
+it("keeps a long reply readable and holds its place when a new message arrives",async()=>{
+  const {press,find,lines,controls,tab}=fixture();
+  lines.push({who:"agent",key:"first",text:"First",at:10},
+    {who:"agent",key:"long",text:"A".repeat(320)+"last part",at:20});
+  await press("Thread 0");
+  expect(controls.letters.view().lines.at(-1)?.text).toContain("Read history");
+  await press("Read history");
+  await press("Next page");
+  expect(find("last part")).toBeDefined();
+  lines.push({who:"agent",key:"latest",text:"New reply",at:30});
+  tab.refresh();
+  expect(find("last part")).toBeDefined();
+  await press("Previous message");
+  expect(find("First")).toBeDefined();
+  await press("Latest");
+  expect(find("New reply")).toBeDefined();
+  await press("Thread tools");
+  expect(find("Draft message")).toBeDefined();
 });
