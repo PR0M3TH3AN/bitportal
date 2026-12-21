@@ -1,6 +1,8 @@
 # Conversations in the native menu
 
-Local draft for an opt-in conversation view. The existing page-actions/1 remains navigation only. There is no change to NSWP, relay messages, the signer or permissions.
+The full workspace uses a dedicated top-level browser surface in the menu, loading the normal HTTPS `/agents/` URL. It has no surrounding web frame or tab. It uses the page’s own BitLogin client, account, relay and attachment handling. The page never needs a conversation port to render or send. Browser support for the dedicated surface, including input, permission prompts and file dialogs, is required. Keep the trusted address visible and use a separate approval surface for BitLogin.
+
+The following limited interface is for Quick chat on browsers without that surface or when explicitly chosen. The existing page-actions/1 remains navigation only. There is no change to NSWP, relay messages, the signer or permissions.
 
 When the user selects Conversations, BitBrowser draws the frontmost menu and identifies the provider by its exact HTTPS origin. For this shortcut the provider is https://portal.bitblocks.network/agents/. The browser runs its normal top-level client for the lifetime of the view, using the normal profile. This document has no tab, opener, history entry in the shell, input surface or window of its own. Only the menu is drawn. A private window never starts it. The menu closes the connection on exit, account or document change, loss of focus to another session, timeout or withdrawal. No conversation is saved by the browser menu.
 

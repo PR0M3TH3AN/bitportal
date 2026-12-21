@@ -29,6 +29,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 // the matching development runner. The pinned compatibility run stays the default.
 const runner = process.env.AGENTS_CHECKOUT;
 const interactionTrial = process.argv.includes("--interactions");
+const projectTrial = interactionTrial || (!!runner && process.argv.includes("--panel-resume"));
 if (interactionTrial && !runner) throw Error("Use the matching local runner to test pending requests.");
 const HOSTS = path.join(HERE, "stand-ins", "agents");
 await import(path.join(HOSTS, "nostr-tools.mjs"));
@@ -83,12 +84,12 @@ const HOST = hostKey.me;
 fs.writeFileSync(path.join(RELAY_KEYS, "host-laptop.key.npub"), core.encodeNpub(HOST) + "\n");
 const config = path.join(conf, "host.json");
 fs.writeFileSync(config, JSON.stringify({ name: "laptop", turnModels: { claude: ["small", "large"] }, owners: [core.encodeNpub(OWNER)], relays: [relay.url], claude: path.join(bin, "claude"), codex: path.join(bin, "codex") }));
-if (interactionTrial) {
+if (projectTrial) {
   const project=mk("laptop","GitHub","Cathedral");
   const git=(...args)=>execFileSync("/usr/bin/git",args,{cwd:project,env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}});
   git("init","-q","-b","main");
   git("-c","user.name=Trial","-c","user.email=trial@example.invalid","commit","--allow-empty","-qm","Initial");
-  fs.writeFileSync(path.join(STANDIN,"start.interaction"),"");
+  if (interactionTrial) fs.writeFileSync(path.join(STANDIN,"start.interaction"),"");
   fs.writeFileSync(config,JSON.stringify({...JSON.parse(fs.readFileSync(config,"utf8")),
     startIn:[path.dirname(project)],git:"/usr/bin/git",worktrees:path.join(home,"worktrees")}));
 }
@@ -131,6 +132,12 @@ const SAVED = path.join(home, ".claude", "projects", "-project", `${ids.saved}.j
 fs.appendFileSync(SAVED, line({ type: "user", cwd: proj, timestamp: iso(Date.now() - 3500e3), message: { role: "user", content: "<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>opus</command-args>" } }));
 for (let i = 1; i <= 12; i++)
   fs.appendFileSync(SAVED, line({ type: "user", cwd: proj, timestamp: iso(Date.now() - 3400e3 + i * 1000), message: { role: "user", content: `Step ${i}.` } }) + line({ type: "assistant", timestamp: iso(Date.now() - 3400e3 + i * 1000 + 500), message: { role: "assistant", model: "small", content: [{ type: "text", text: i === 11 ? "**Done 11.** See `door.ts`" : `Done ${i}.` }] } }));
+if (process.argv.includes("--panel-resume")) {
+  fs.appendFileSync(SAVED, line({ type:"user", cwd:proj, timestamp:iso(Date.now()-120e3),
+    message:{ role:"user", content:"Can we keep the main arch visible from the courtyard?" } }) +
+    line({ type:"assistant", timestamp:iso(Date.now()-60e3), message:{ role:"assistant", model:"small",
+      content:[{ type:"text", text:"I moved the two lanterns beside the west doors. The **central arch** is clear from the fountain." }] } }));
+}
 // A session open in a terminal, whose question to the visitor (AskUserQuestion) has no answer yet: it asks.
 fs.writeFileSync(
   path.join(mk("laptop", ".claude", "projects", "-project"), `${ids.ask}.jsonl`),
@@ -157,7 +164,7 @@ if (runner) {
 }
 const host = spawn(process.execPath, ["--import", path.join(HOSTS, "seal.mjs"), "--import", path.join(HOSTS, "nostr-tools.mjs"), ...(runner ? ["--import", path.join(HERE,"stand-ins","agent-file-store.mjs")] : []), runner ? path.join(runner, "sessions-channel", "host.mjs") : path.join(HOSTS, "host.mjs"), "--config", config], {
   env: { PATH: `${bin}:${process.env.PATH}`, HOME: home, CODEX_HOME: codexHome, CLAUDE_CONFIG_DIR: claudeHome, NSWP_STANDIN_DIR: STANDIN, NSWP: NSWP,
-    ...(interactionTrial ? {NSWP_SEAL_EXEC:bin,NSWP_SEAL_SYSTEM:"git",GIT_CONFIG_NOSYSTEM:"1"} : {}) },
+    ...(projectTrial ? {NSWP_SEAL_EXEC:bin,NSWP_SEAL_SYSTEM:"git",GIT_CONFIG_NOSYSTEM:"1"} : {}) },
   stdio: ["ignore", "ignore", "pipe"],
 });
 let hostLog = "";
@@ -205,6 +212,15 @@ export function createBitLoginClient({ permissions }) {
     state: () => state,
     onChange: (fn) => (fns.add(fn), () => fns.delete(fn)),
     signIn: async () => {
+      // Mirror BitLogin's separate approval window with a local, inert /connect/ page.
+      if (kept("trial:cancel-login")) {
+        localStorage.removeItem("trial:cancel-login");
+        const prompt = window.open("${SIGN_IN_ORIGIN}/connect/", "bitlogin-connect", "popup,width=480,height=760");
+        if (prompt) await new Promise(resolve => {
+          const watch = setInterval(() => { if (prompt.closed) { clearInterval(watch); resolve(); } }, 50);
+        });
+        return false;
+      }
       if (permissions.sign.includes(24242) && kept("trial:pause-files")) {
         Object.assign(state,{ signedIn:false, needsMore:true });
         await new Promise(resolve=>addEventListener("trial:approve-file",resolve,{once:true}));
@@ -568,7 +584,7 @@ async function queueRestart() {
 }
 
 // Simulate Desktop owning this thread. No real provider, profile or socket is used.
-async function deliveryTrial() {
+async function deliveryTrial(panel = false) {
   const {createServer}=await import("node:http");
   const {WebSocketServer}=await import(path.join(runner,"node_modules","ws","wrapper.mjs"));
   const socket=createServer();
@@ -596,7 +612,8 @@ async function deliveryTrial() {
   const input=(turn,text)=>event("item_completed",turn,{item:{type:"UserMessage",content:[{type:"text",text}]}});
   const seed={...SIGNED_IN,"bitportal:asks":'["messages"]',"trial:auth":"true",
     "bitportal:agent-hosts":JSON.stringify([{pubkey:HOST,owner:OWNER,name:"laptop",relays:[RELAY],addedAt:nowS()}])};
-  const profile=await contextWith(seed,{width:390,height:844});
+  const profile=await contextWith(seed,panel ? {width:1104,height:608} : {width:390,height:844});
+  if (panel) await profile.addInitScript(() => { window.nswp = { navigate() {} }; });
   const sent=calls().length;
   const dispatches=()=>calls().slice(sent).filter(x=>x.step==="steer" || x.step==="queue" || x.step==="turn");
   const steer="Keep the arch blue.", queued="Now check the frame.";
@@ -2133,7 +2150,13 @@ try {
   check("the host starts, on the relay here, for the visitor alone", !!(await until(() => /on 1 relay/.test(hostLog), 30000)), hostLog.slice(-400));
   if (process.argv.includes("--panel-resume")) {
     await ctx.close();
+    const before = calls().filter(c => c.step === "turn").length;
+    const { compareWorkspace } = await import("./agents-browser.mjs");
+    await compareWorkspace({ contextWith, check, url:PORTAL + "/agents/", title:titles.saved, hasRunner:!!runner,
+      hosts:[{ pubkey:HOST, owner:OWNER, name:"laptop", relays:[RELAY], addedAt:nowS() }] });
+    check("panel: opening a dialog, drafting and cancelling never dispatch a turn", calls().filter(c => c.step === "turn").length === before);
     await panelResume();
+    if (runner) await deliveryTrial(true);
   } else if (runner && process.argv.includes("--delivery-only")) {
     await ctx.close();
   } else if (process.argv.includes("--menu-only")) {
