@@ -1,10 +1,23 @@
 import { type BagAddRefusal, type OwnerListChange, type Receipt, type NostrEvent, type Message, type SealedMessage, type SignerMore } from "@nswp/core";
+import { type FileBatchReason } from "@nswp/core";
 import { type ItemFile, type ItemRefusal, type MadeDescription, type MadeFiles } from "@nswp/core";
 import { type LookAskModel, type LookAskParts, type LookRefusal } from "@nswp/core";
 import { type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
 import { type SessionsRumor } from "@nswp/core";
 /** "none": the visitor has no client here that offers one. "locked": there is one, and it hasn't been unlocked for this world. */
 export type SignerState = "none" | "locked" | "unlocked";
+/** What `saveFiles` saved: each file in the order given, or null where it wasn't; and, where not all were, why. */
+export interface FilesSaved {
+    files: ({
+        sha256: string;
+        url: string;
+        size: number;
+        already: boolean;
+    } | null)[];
+    partial: boolean;
+    /** The signer's reason, or "not-these-bytes" where what it named wasn't a file that was given. */
+    reason: FileBatchReason | "not-these-bytes" | null;
+}
 export interface WorldSigner {
     readonly state: SignerState;
     /** Whose key it holds, once unlocked. */
@@ -240,6 +253,30 @@ export interface WorldSigner {
         private: boolean;
         url: string | null;
     } | null>;
+    /**
+     * Whether `saveFiles` can be asked: the signer saves many public files at one press. False for one that doesn't
+     * (a guest, a headset's own key, an older sign-in address): then save them one at a time, with `saveFile`.
+     */
+    readonly filesAtOnce: boolean;
+    /**
+     * Offer the visitor many public files to keep at one press (the Forge's publish, 2026-12-21: the owner was asked
+     * once for each of up to ~160 files). Their sign-in address shows `title`, how many files and how much, where they
+     * go, and "then one post" with `post`; at their press it saves every one, telling `progress` after each. With
+     * `post`, the next note this world asks to sign, within 10 minutes, isn't asked about again. Call it from a press.
+     * Public files only, at most `FILE_BATCH` (200 files, 200 MB, 25 MB each). Resolves null where it can't be asked
+     * (`filesAtOnce` false, or a file that isn't sound), or they said no; else each file in the order given, where it
+     * is kept, or null where it wasn't saved (`partial`, with why). An address is passed on only if it names exactly
+     * that file's bytes. Nothing else may be asked of them while it runs: a new question ends this one.
+     */
+    saveFiles(batch: {
+        title: string;
+        files: {
+            name: string;
+            type?: string;
+            bytes: Uint8Array | ArrayBuffer;
+        }[];
+        post?: boolean;
+    }, progress?: (done: number, total: number) => void): Promise<FilesSaved | null>;
     /**
      * Ask the visitor to hand this world one of their files: they browse
      * their own files on their sign-in address's page, choose one, and say
