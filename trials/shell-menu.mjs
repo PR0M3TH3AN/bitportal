@@ -703,7 +703,7 @@ await press(hud.getByRole("button", { name: /^Every door, as a list/ }));
 check("'Every door, as a list', pressed in the menu, takes the menu to the room's Doors tab, and leaves it up", (await until(async () => (await tabNow()) === "Doors", 6000)) && (await sheetOpen()), { tab: await tabNow(), sheetOpen: await sheetOpen() });
 await goTab("You");
 const youRows = await rowsNow();
-check("You is the room's own there: its rows once, and none of this page's beside them", youRows.filter((r) => r.startsWith("Your account")).length === 1 && youRows.some((r) => r.startsWith("Sign in")) && youRows.includes("Change how you look"), youRows.filter((r) => /account|Sign in|look/i.test(r)));
+check("You is the room's own there: its rows once, and none of this page's beside them", youRows.filter((r) => r.startsWith("Change how you look")).length === 1 && youRows.filter((r) => r.startsWith("Sign in")).length === 1 && !youRows.some((r) => r.startsWith("Your account")) && youRows.includes("Change how you look"), youRows.filter((r) => /account|Sign in|look/i.test(r)));
 // "Change how you look" brings the menu up on Your look (the owner's second mend: it used only to bring the menu up).
 await press(hud.getByRole("button", { name: /^Change how you look/ }));
 check("'Change how you look', pressed in the menu, takes the menu to Your look, and leaves it up", (await until(async () => (await tabNow()) === "Your look", 6000)) && (await sheetOpen()), { tab: await tabNow(), sheetOpen: await sheetOpen() });

@@ -11,8 +11,8 @@
 //   - Home comes back to the room;
 //   - Enter VR (the made-up headset) presents.
 // All along: no new window or tab opens, and the tab itself never leaves the portal.
-// Then on a phone (a phone's screen and touch, every press a tap): from the front page's "Sign in", the menu's Sign in
-// row opens BitLogin's panel over the app, on the screen, and no window; a tap beside it closes it.
+// Then on a phone (a phone's screen and touch, every press a tap): from the front page's "Sign in", one tap
+// opens BitLogin's panel over the app, on the screen, and no window; a tap beside it closes it.
 //
 // What is real: this checkout's build under its built rules (trials/served.mjs), the kit. Made up: the relays,
 // BitLogin (a blank page), the world's page, the headset (iwer). Nothing reaches the network.
@@ -190,7 +190,7 @@ try {
   await ctx.close();
 
   // ---- On a phone (BitLogin's touch layout is drawn in this panel): a phone's screen and touch, every press a tap.
-  // From the front page's own "Sign in" (the room, with the menu up at You), its Sign in row: BitLogin's panel over
+  // From the front page's own "Sign in" (the room, with nothing more to press): BitLogin's panel over
   // the app, never a window; a tap beside it closes it.
   const phone = await sealed(await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, reducedMotion: "reduce" }));
   const tab = await phone.newPage();
@@ -198,7 +198,6 @@ try {
   phone.on("page", (p) => phoneOpened.push(p));
   const phoneErrors = [];
   tab.on("pageerror", (e) => phoneErrors.push(String(e).slice(0, 200)));
-  const phoneHud = tab.locator(".shell-menu nswp-hud");
   const tap = async (locator) => {
     let was = "";
     let box = null;
@@ -216,13 +215,10 @@ try {
   const phoneUntil = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await tab.waitForTimeout(150); } };
   await tab.goto(`${PORTAL}/`, { timeout: 120000 });
   await tap(tab.locator("#account-link"));
-  const phoneRow = phoneHud.getByRole("button", { name: /^Sign in/ }).first();
-  const phoneRowThere = await phoneUntil(() => phoneRow.isVisible(), 90000);
-  if (phoneRowThere) await tap(phoneRow);
   const phonePanel = tab.locator(".shell-panel:not([data-kept])");
-  const phoneUp = await phoneUntil(async () => (await phonePanel.count()) === 1 && (await phonePanel.isVisible()), 15000);
+  const phoneUp = await phoneUntil(async () => (await phonePanel.count()) === 1 && (await phonePanel.isVisible()), 90000);
   const fits = phoneUp ? await phonePanel.boundingBox() : null;
-  check("on a phone: the menu's Sign in opens BitLogin's panel over the app, on the screen, not a window", !!phoneRowThere && !!phoneUp && phoneOpened.length === 0 && !!fits && fits.x >= -1 && fits.x + fits.width <= 391, { phoneRowThere, phoneUp, fits, opened: phoneOpened.map((p) => p.url()) });
+  check("on a phone: the front page's Sign in opens BitLogin's panel over the app, on the screen, not a window", !!phoneUp && phoneOpened.length === 0 && !!fits && fits.x >= -1 && fits.x + fits.width <= 391, { phoneUp, fits, opened: phoneOpened.map((p) => p.url()) });
   // A tap beside the panel, on the scrim behind it (looked at first: a tap on anything else would be another press).
   const beside = fits && fits.y > 40 ? [195, Math.round(fits.y / 2)] : [195, 832];
   const onTop = await tab.evaluate(([x, y]) => document.elementFromPoint(x, y)?.className ?? "", beside);
