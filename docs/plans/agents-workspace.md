@@ -226,8 +226,12 @@ No automatic agent turn, new cloud history store or persistent browser transcrip
 
 **A turn's tool steps are one quiet line** above its reply ("3 steps"), which opens to list them. They used to follow
 the reply, one row each, and pushed it off the screen. The runner sends a turn's last four at most, so four reads
-"Last 4 steps". While a thread works, its newest step shows at the end as "Now · …". A subagent's note stays a row of
-its own. No reply is folded.
+"Last 4 steps". While the turn runs, the same line says its newest step: "3 steps · now: Bash: npm test". A subagent's
+note stays a row of its own. No reply is folded.
+
+**A thread opens at the start of its newest reply,** or of the first one they haven't seen since they last read it here.
+It stays there while its history comes in, until they scroll. "Subscription usage unavailable" is gone: the line shows
+only when there's a figure, or a Refresh button for one.
 
 ### Automatic computer recovery · 18 December 2026
 

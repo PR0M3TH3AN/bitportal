@@ -15,7 +15,7 @@ export function readUsage(raw: unknown): Usage | undefined {
 }
 
 export function allowance(usage?: Usage, now = Date.now()/1000) {
-  const unavailable = { limited:false, text:"Subscription usage unavailable" };
+  const unavailable = { limited:false, none:true, text:"Subscription usage unavailable" };
   if (!usage || usage.at > now + 300) return unavailable;
   const stamp = (sec:number) => new Date(sec*1000).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
   const parts = usage.windows.filter(w => w.reset > now);
@@ -28,5 +28,5 @@ export function allowance(usage?: Usage, now = Date.now()/1000) {
   if (usage.exhausted && !usage.reset) text.push("Last reported limit reached · reset unknown");
   if (limited && usage.reset) text.push("Resets " + stamp(usage.reset));
   if (!text.length) return unavailable;
-  return { limited, text:(limited ? "Limit reached · " : "") + text.join(" / ") + " · as of " + stamp(usage.at) };
+  return { limited, none:false, text:(limited ? "Limit reached · " : "") + text.join(" / ") + " · as of " + stamp(usage.at) };
 }

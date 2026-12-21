@@ -24,7 +24,7 @@ import { backlogView } from "./backlog.js";
 import { readRequest } from "../shared/agent-compute.js";
 import { pullRefresh } from "./refresh.js";
 import { sidebar } from "./library.js";
-import { markSeen, type Entry } from "../shared/agent-library.js";
+import { getSeen, markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, type AgentSession } from "../shared/agents-format.js";
 import { messageHeading } from "../shared/agent-time.js";
@@ -163,6 +163,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   // Keep only the current thread's unchanged documents, never its attachment grants.
   let downloads: ReturnType<typeof exportActions> | undefined;
   const openSteps = new Set<string>();
+  /** The newest reply they had seen when they opened this thread, while its view is still being placed. */
+  let landing: number | undefined;
   let documents = new Map<string, HTMLElement[]>();
   let hint = "";
   let loading = false;
@@ -468,9 +470,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (saved) stage(saved);
     updateInk();
     if (!xr && narrow()) showChat();
+    const had = getSeen(owner ?? "")[key];
+    // Never opened: its newest reply, not the start of a history they haven't asked for.
+    landing = had ?? Infinity;
     void agents.open(host, s.id);
     draw();
-    record.scrollTop = record.scrollHeight;
   }
   // Native browser actions belong only to the dedicated trusted page.
   const revoke = embedded ? () => {} : pageActions(() => {
@@ -689,7 +693,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     refresh.hidden = s.kind !== "codex" || !agents.computers().some(v => v.host.pubkey === host && v.codexUsage);
     refresh.disabled = refreshing.has(host) || !!offline;
     refresh.textContent = refreshing.has(host) ? "Checking…" : failedUsage.has(host) ? "Refresh failed · Retry" : "Refresh usage";
-    budget.hidden = false;
+    // Nothing to say about their allowance: no line at all. Codex keeps it, for Refresh usage beside it.
+    budget.hidden = refresh.hidden && usage.none;
     budget.classList.toggle("limited",usage.limited);
     const budgetText = provider(s) + " · " + usage.text;
     const report = budget.querySelector("span")!;
@@ -767,6 +772,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     previousLines = signature;
     clearPreviews();
     speech.stop();
+    const newest = working ? lines.map(l => !!l.steps).lastIndexOf(true) : -1;
+    const doing = newest >= 0 && !lines.slice(newest).some(l => l.who === "user") ? lines[newest] : undefined;
     const fragment = document.createDocumentFragment();
     visibleReply.disconnect();
     latestReply = undefined;
@@ -791,7 +798,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
       if (line.starter) author.textContent = "Turn";
       if (line.steps) {
-        fragment.append(stepsRow(line));
+        fragment.append(stepsRow(line, line === doing));
         continue;
       }
       const {text: said, seal} = splitFile(line.text);
@@ -900,15 +907,6 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       }
       fragment.append(row);
     }
-    // While it works, what it is doing now: its newest step, in words, where the next reply will come.
-    const newest = working ? lines.map(l => !!l.steps).lastIndexOf(true) : -1;
-    const doing = newest >= 0 && !lines.slice(newest).some(l => l.who === "user") && lines[newest]!.steps!.at(-1);
-    if (doing) {
-      const row = document.createElement("article");
-      row.className = "note doing";
-      row.textContent = "Now · " + doing;
-      fragment.append(row);
-    }
     if (uploading) {
       const row = document.createElement("article");
       row.className = "you";
@@ -950,20 +948,25 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       });
     }
     if (latestReply) visibleReply.observe(latestReply);
-    if (first && lines.findIndex(l => l.key === first) > 0) record.scrollTop += record.scrollHeight - height;
+    if (landing !== undefined) land();
+    else if (first && lines.findIndex(l => l.key === first) > 0) record.scrollTop += record.scrollHeight - height;
     else if (bottom) record.scrollTop = record.scrollHeight;
   }
-  /** A turn's tool steps, folded to one quiet line. Opened, they stay open while the thread redraws. */
-  function stepsRow(line: AgentLine) {
+  /**
+   * A turn's tool steps, folded to one quiet line. Opened, they stay open while the thread redraws. While the turn runs,
+   * the line says its newest step too.
+   */
+  function stepsRow(line: AgentLine, now: boolean) {
     const row = document.createElement("article");
     row.className = "note steps";
     row.dataset.key = line.key;
     const box = document.createElement("details");
-    const at = line.at + "/" + line.text;
-    box.open = openSteps.has(at);
-    box.ontoggle = () => { if (box.isConnected) openSteps[box.open ? "add" : "delete"](at); };
+    // A running turn's steps and time change as it goes, so its line is known by being the one that runs.
+    const which = now ? "now" : line.at + "/" + line.text;
+    box.open = openSteps.has(which);
+    box.ontoggle = () => { if (box.isConnected) openSteps[box.open ? "add" : "delete"](which); };
     const summary = document.createElement("summary");
-    summary.textContent = stepsLabel(line.steps!.length);
+    summary.textContent = stepsLabel(line.steps!.length) + (now ? " · now: " + line.steps!.at(-1) : "");
     const list = document.createElement("ul");
     for (const step of line.steps!) {
       const item = document.createElement("li");
@@ -974,6 +977,21 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     row.append(box);
     return row;
   }
+  /**
+   * Where an opened thread starts: at the first reply they haven't seen, or the newest one, from its first line. Kept
+   * there as its history comes in, until they move it themselves or it has all come.
+   */
+  function land() {
+    const replies = Array.from(el("lines").querySelectorAll<HTMLElement>(":scope > article[data-reply]"));
+    let at = replies.find(r => Number(r.dataset.reply) > landing!) ?? replies.at(-1);
+    if (at) {
+      // With the small lines that belong to it: who started its turn, and its steps.
+      while (at.previousElementSibling?.matches(".starter,.steps")) at = at.previousElementSibling as HTMLElement;
+      record.scrollTop += at.getBoundingClientRect().top - record.getBoundingClientRect().top - 12;
+    } else record.scrollTop = record.scrollHeight;
+    if (selected && replies.length && !agents.historyStatus?.(selected.host,selected.id)?.loading) landing = undefined;
+  }
+  for (const name of ["wheel","touchstart","pointerdown","keydown"]) record.addEventListener(name, () => { landing = undefined; }, {passive:true});
   function readVisible() {
     if (document.hidden || panel.hidden || !selected || !owner || !latestReply || !record.clientHeight) return;
     const {host,id,key} = selected;
