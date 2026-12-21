@@ -416,10 +416,10 @@ npm run build && npm run trial -- trials/stranger-framed.mjs
 ```
 
 While a place is opening, the head of the menu says so ("Opening *the world*…",
-its name from the door, its address by our own reading), and after half a second
-so does the view, with Back: a line near the top while the page they left is
-still in sight, the whole view once it has gone, since what is there then is
-blank. Back goes to the last place that came up, or the room, and nothing the
+its name from the door, its address by our own reading). So does the view, with
+Back: a line near the top after a second and a half while the page they left is
+still in sight, so an ordinary crossing has none, and the whole view after half
+a second once that page has gone, since what is there then is blank. Back goes to the last place that came up, or the room, and nothing the
 slow one says after that is heard. The whole tab goes there after 15 seconds
 (4, for a page that loaded and said nothing), as before, and the last three say
 "*The world* is taking a while. Opening it on its own…". Someone else's site

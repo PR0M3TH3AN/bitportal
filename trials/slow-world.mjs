@@ -10,6 +10,7 @@
 //     goes, and the site isn't noted as refusing to be framed;
 //   - silent (it loads and never says it is up): the same words before the tab goes, at 4 s;
 //   - quick (it says it came up at once): never covered;
+//   - ordinary (its server takes a second): no line is flashed over the place they are leaving;
 //   - a real crossing: the Airlock, Continue pressed, to a world three seconds slow: named by its door while it opens, at
 //     the head of the menu too, and then it is up.
 //
@@ -189,6 +190,14 @@ const cases = {
     let whole = null;
     while (Date.now() - v.t0 < 5000) { const c = await v.cover(); if (c && !c.line) whole ??= c; await sleep(60); }
     check(`${name}: never covered, and nothing left over it`, whole === null && (await v.cover()) === null && v.page.frames().some((f) => f.url().startsWith(NAMED)), { whole, now: await v.cover(), frames: v.page.frames().map((f) => f.url()) });
+    return v;
+  },
+  ordinary: async (name) => {
+    const v = await visit(name, NAMED, { answer: async (r) => { await sleep(1000); await r.fulfill(html('<script>parent.postMessage({ nswp: "here", at: "/" }, "*")</script>')).catch(() => {}); } });
+    const up = await v.until(() => v.page.frames().some((f) => f.url().startsWith(NAMED)), 15000);
+    await sleep(800);
+    const seen = await v.page.evaluate(() => ({ ms: window.__saidAt === undefined ? null : Math.round(window.__saidAt - window.__leftAt) }));
+    check(`${name}: a world a second away comes up with no line flashed by`, !!up && seen.ms === null && (await v.cover()) === null, { up: !!up, ...seen });
     return v;
   },
   crossing: async (name) => {

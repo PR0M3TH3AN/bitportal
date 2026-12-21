@@ -47,6 +47,8 @@ const HELLO_MS = 4000;
 const AT_MOST_MS = 15_000;
 /** How long a place may take before this page says over the view which one is opening, with a way back. */
 const SLOW_MS = 500;
+/** And while the place they are leaving is still in sight: later, so an ordinary crossing doesn't flash a line by. */
+const LINE_MS = 1500;
 /** After this long it is "still" opening. */
 const STILL_MS = 5000;
 /** The last stretch before the whole tab goes to it, said beforehand: the jump looked like a fault. */
@@ -197,10 +199,12 @@ const sayOpening = (): void => {
   if (!awaited) return;
   const { name, at, since, until } = awaited;
   const now = Date.now();
-  const words = until - now <= LAST_MS ? `${name} is taking a while. Opening it on its own…` : now - since >= STILL_MS ? `Still opening ${name}…` : `Opening ${name}…`;
-  covered(words, backFrom(at) !== null, { line: leavingStill(), address: name === hostOf(at) ? "" : hostOf(at) });
   clearTimeout(awaited.slow);
   awaited.slow = setTimeout(sayOpening, 250);
+  const line = leavingStill();
+  if (line && now - since < LINE_MS) return;
+  const words = until - now <= LAST_MS ? `${name} is taking a while. Opening it on its own…` : now - since >= STILL_MS ? `Still opening ${name}…` : `Opening ${name}…`;
+  covered(words, backFrom(at) !== null, { line, address: name === hostOf(at) ? "" : hostOf(at) });
 };
 
 /**
