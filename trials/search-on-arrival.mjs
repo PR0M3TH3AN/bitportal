@@ -51,6 +51,10 @@ try {
     ["BitBrowser", { viewport: { width: 1280, height: 800 } }, true],
   ]) {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...options });
+    // A mouse click at a screen coordinate uses Casual. Intense targets the reticle.
+    if (!options.hasTouch) await ctx.addInitScript((site) => {
+      if (location.origin === site) localStorage.setItem("bitportal:fps", "0");
+    }, PORTAL);
     if (bridge)
       await ctx.addInitScript(() => {
         if (window.top !== window) return;
@@ -80,7 +84,14 @@ try {
     const cyber = () => ev(() => window.__bitportalTest?.cyberspace?.() ?? null).catch(() => null);
     const arrived = () => until(async () => ((await cyber())?.inside ? true : null), 120000);
     const pressBox = async () => {
-      await ev(() => { window.__bitportalTest.teleport(0, 602.4); window.__bitportalTest.face(0); });
+      // While the cover opens, screenOf can still project from the spawn
+      // camera. Wait for a rendered view from the new position before tapping.
+      if (!(await until(() => ev(() => window.__bitportalTest.crossing() === "none")))) return false;
+      await ev(() => {
+        window.__bitportalTest.teleport(0, 602.4);
+        window.__bitportalTest.face(0);
+        return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))));
+      });
       // Where the box is on the screen once the view has drawn there: the same place twice running.
       let last = null;
       const box = await until(async () => { const at = await ev(() => window.__bitportalTest.screenOf?.("cyberspace-box") ?? null); const steady = at && last && Math.abs(at[0] - last[0]) < 1 && Math.abs(at[1] - last[1]) < 1; last = at; return steady ? at : null; }, 8000);
