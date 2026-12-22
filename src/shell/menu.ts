@@ -201,15 +201,6 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   arriveWith({ ...keptReport(storage()), intense: shellSettings().intense });
   // The visitor's own tabs. Display comes with the controls.
   const controls = createControls({ title: "BitPortal" });
-  // Not over the first visit's note (shared/notice.ts), which only this site's own pages have: another site's page in
-  // the frame can't be read from here, and holds nothing back.
-  controls.say = saidAfter(controls.say.bind(controls), () => {
-    try {
-      return !!o.view.contentDocument?.querySelector("dialog.notice[open]");
-    } catch {
-      return false;
-    }
-  });
   // Made further down, once there are controls to hang its rows on; asked for before then, nothing is playing.
   let sounds: Sounds | null = null;
   const below = portBelow(o.view, {
@@ -249,6 +240,16 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       o.goHome();
     },
   });
+  // Not over the first visit's note (shared/notice.ts), which only this site's own pages have: another site's page in
+  // the frame can't be read from here, and holds nothing back. Held where they are drawn, so it is the room's own words
+  // too, which never pass through `controls.say` here.
+  const noteOpen = (): boolean => {
+    try {
+      return !!o.view.contentDocument?.querySelector("dialog.notice[open]");
+    } catch {
+      return false;
+    }
+  };
   // The room as the place in the frame last reported it, and as this menu drew it: what it showed is what this page
   // saw, kept while the place's description is up and through the moment the frame leaves it.
   let roomSeen: SeenRoom | null = null;
@@ -413,6 +414,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   const port = Object.create(below.port, {
     signal: { value: conversation.signal },
     view: { value: () => shown(below.port.view(), below.origin, below.world ? below.world.title : null) },
+    onSay: { value: (fn: Parameters<typeof below.port.onSay>[0]) => below.port.onSay(saidAfter(fn, noteOpen)) },
   }) as typeof below.port;
   const menu = mountMenu(port, { parent: place });
   agentsHere.tab.mount(menu);

@@ -1,7 +1,8 @@
 // The first visit's note ("This is an early prototype") on a narrow screen, in a real Chrome: the page that keeps the
 // screen draws its messages above the frame, so they must wait until the note in it is closed.
-//   - with the note open, a message is waiting and none is drawn, and the note's button is what is under its middle;
-//   - pressed there, the note goes, and the message is said.
+//   - with the note open, none is drawn, neither the room's own ("You are in the room", the first hint) nor this page's,
+//     and the note's button is what is under its middle;
+//   - pressed there, the note goes, and both are said.
 // Made up: the relays and BitLogin (a blank page). Nothing reaches the network.
 //
 //   npm run build && npm run trial -- trials/first-note.mjs      (SHOTS=<folder> keeps pictures)
@@ -51,16 +52,17 @@ const visit = async (name, viewport) => {
   const room = () => page.frames().find((f) => f.url().startsWith(`${PORTAL}/walk/`));
   await until(() => room().evaluate(() => window.__bitportalTest?.state?.ready === true), 60000);
   await page.evaluate((t) => window.__bitportalShell.controls.say(t), LINE);
-  await sleep(1500);
-  // Every word this page draws, over the frame.
-  const drawn = () => page.evaluate(() => { const h = document.querySelector(".shell-menu nswp-hud, .shell-menu > *"); return (h?.shadowRoot ?? h)?.textContent ?? ""; });
+  // Past the room's own first words: its hint comes 2.5 s after it is ready.
+  await sleep(4000);
+  /** The messages alone, whoever said them. */
+  const lines = () => page.evaluate(() => { const h = document.querySelector(".shell-menu nswp-hud, .shell-menu > *"); return [...(h?.shadowRoot ?? h).querySelectorAll(".say")].map((l) => l.textContent); });
   const box = await go.boundingBox();
   const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id, [box.x + box.width / 2, box.y + box.height / 2]);
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `first-note-${name}.png`) });
-  check(`${name}: no message over it, though one is waiting`, !(await drawn()).includes(LINE), await drawn());
+  check(`${name}: no message is drawn while it is open, the room's or this page's`, (await lines()).length === 0, await lines());
   check(`${name}: its button is the frame's, with nothing of this page's over it`, under === "view", under);
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  check(`${name}: pressed, it goes, and the message is said`, await until(async () => !(await go.isVisible()) && (await drawn()).includes(LINE), 8000), await drawn());
+  check(`${name}: pressed, it goes, and the waiting messages are said, the room's too`, await until(async () => { const l = await lines(); return !(await go.isVisible()) && l.some((t) => t.includes(LINE)) && l.some((t) => t.startsWith("Your room: ")); }, 8000), await lines());
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `first-note-${name}-after.png`) });
   check(`${name}: no page errors`, errors.length === 0, errors);
 };
