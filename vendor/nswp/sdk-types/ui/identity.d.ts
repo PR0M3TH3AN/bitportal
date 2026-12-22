@@ -36,18 +36,32 @@ export declare function hereAs(): ReturnType<typeof arrival.identity>;
 /** Be told when who the visitor is here may have changed: a pass arrived from their signer. Returns how to stop. */
 export declare function onHereAs(fn: () => void): () => void;
 /**
- * The waits, in minutes, after a pass refused only because this site asked for much in a short while (`passSlow`).
+ * The waits, in minutes, after a pass refused only because this site asked for much in a short while (`passSlow`), or
+ * asked of a signer that isn't answering (`passSilent`).
  * The first is a minute, never less; together they outlast an hour, the longest a signer counts over
  * (protocol/10-identity.md, "Limits"). After the last, a no is a no.
  */
 export declare const PASS_WAITS_MIN: readonly [1, 2, 5, 15, 40];
+/** Why somebody signed in has no pass just now, though one may come; `over` once it has been asked for the last time. */
+export interface PassWait {
+    why: "slow" | "silent";
+    over: boolean;
+}
+/**
+ * What is waited for, for the visitor who is signed in here now, or null: nothing for a guest account, which has no name to
+ * lose, nor for somebody the room already knows.
+ */
+export declare function passWait(): PassWait | null;
+/** What a world says of it, in one line and in You: the words BitPortal's own room has. */
+export declare function passWaitWords(wait: PassWait, host: string): string;
 /**
  * A pass from the signer (protocol/10-identity.md, "A pass from the signer"). Signed in here with no pass for
  * that key (their client sent none, or one for someone else, or it ran out), the signer is asked for one: for a
  * session key made here, for this site. What comes back is checked and kept as an arrival's pass is. A signer
- * that makes none never answers, and the visitor stays a guest. One that said "not so fast" is asked again by
- * itself, a few times and ever more slowly (`PASS_WAITS_MIN`), with nothing said to the visitor: once it comes, they
- * are known here, and whoever listens to `onHereAs` hears it.
+ * that makes none never answers, and the visitor stays a guest. One that said "not so fast", or isn't answering at
+ * all, is asked again by itself, a few times and ever more slowly (`PASS_WAITS_MIN`); the visitor is told once that the
+ * room sees a guest meanwhile, and why (`passWait`). Once it comes, they are known here, and whoever listens to
+ * `onHereAs` hears it.
  */
 export declare function seekPass(): Promise<void>;
 /**
@@ -165,6 +179,12 @@ export declare function onPageRules(fn: () => void): () => void;
  * Nothing is asked of a relay about them until this is used.
  */
 export declare function worldPeople(): People;
+/**
+ * Whether a payment is open, so that a press that would open another of the sign-in address's pages does nothing: the
+ * payment comes to the front, and the kit says to finish it first (`WorldSigner.paymentFirst`). False for a signer of
+ * an older shape, handed over.
+ */
+export declare const paymentIsOpen: (signer: WorldSigner) => boolean;
 /**
  * The control that unlocks the visitor's signer for this world, and locks it
  * again (protocol/10-identity.md, "Signing from a world"). Unlocking opens a

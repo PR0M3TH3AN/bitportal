@@ -122,5 +122,12 @@ export declare function createConsole(controls: Controls, opts: {
     busy?: (hand: "left" | "right") => boolean;
     /** Keep a non-modal workspace on the same tracked arm until explicitly dismissed. */
     keepWrist?: (section: string) => boolean;
+    /**
+     * The boards of your world that people read: a lectern, a search panel, a wall of text. While somebody reads one,
+     * what the kit says in a headset comes over its top edge, never over the board, and the first-time hint for the menu on
+     * the wrist waits (board-read.ts, arm-hint.ts). The kit's own panels and keyboard count by themselves. Asked ten times
+     * a second while something is being said or that hint is still to come, and never else.
+     */
+    reading?: () => Iterable<THREE.Object3D | null | undefined>;
 }): XrConsole;
 export { ARM_MENU, ARM_TILE } from "./arm-up.js";
