@@ -20,6 +20,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
+import { intoCyberspace } from "./into-cyberspace.mjs";
 import { SIGN_IN_ORIGIN } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
@@ -44,7 +45,7 @@ const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors 
 const relay = [...LISTS];
 const subs = new Set();
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-features=WebRtcHideLocalIpsWithMdns", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--allow-loopback-in-peer-connection", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-features=WebRtcHideLocalIpsWithMdns", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
 async function visitor(name) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
@@ -160,8 +161,9 @@ try {
   check("both arrive in the Room and are in its room together", !!roomFirst && roomFirst.a.name === "lobby" && roomFirst.b.name === "lobby", seen["both in the Room"]);
 
   // Ada into Cyberspace, by a real press on its doorway.
-  await ada.pressThing("cyberspace-doorway-press");
-  await ada.until(() => ada.inside(), 20000);
+  const adaWent = await intoCyberspace({ press: () => ada.pressThing("cyberspace-doorway-press"), ev: ada.ev, until: ada.until });
+  check("Ada's press on the door takes them into Cyberspace", adaWent.how === "there", adaWent);
+  console.log(`     Ada: ${JSON.stringify(adaWent)}`);
   const split = await apart(ada, ben);
   seen["Ada in Cyberspace, Ben in the Room"] = split ?? { ada: await ada.company(), ben: await ben.company() };
   check("Ada walks into Cyberspace: in Cyberspace's room, no longer in the Room's with Ben", !!split && (await ada.company())?.name === "cyberspace" && (await ben.company())?.name === "lobby", seen["Ada in Cyberspace, Ben in the Room"]);
@@ -173,8 +175,9 @@ try {
   check("Ada can leave and rejoin Cyberspace", !!rejoined, await ada.company());
 
   // Ben follows.
-  await ben.pressThing("cyberspace-doorway-press");
-  await ben.until(() => ben.inside(), 20000);
+  const benWent = await intoCyberspace({ press: () => ben.pressThing("cyberspace-doorway-press"), ev: ben.ev, until: ben.until });
+  check("Ben's press on the door takes them into Cyberspace", benWent.how === "there", benWent);
+  console.log(`     Ben: ${JSON.stringify(benWent)}`);
   const cyberTogether = await together(ada, ben);
   seen["both in Cyberspace"] = cyberTogether ?? { ada: await ada.company(), ben: await ben.company() };
   check("Ben follows: the two are in Cyberspace's room together", !!cyberTogether && cyberTogether.a.name === "cyberspace" && cyberTogether.b.name === "cyberspace", seen["both in Cyberspace"]);
