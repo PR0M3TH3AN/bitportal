@@ -76,7 +76,19 @@ async function open(options, path = "/walk/", casual = false, early = null) {
     window.__holdDrawing = () => { held = true; };
     window.__drawAgain = () => { held = false; for (const f of waiting.splice(0)) window.requestAnimationFrame(f); };
     if (!at) return;
-    window.addEventListener("mousedown", () => { if (seen.ms === null) { seen.ms = Math.round(performance.now()); seen.pictures = pictures; } }, { capture: true });
+    // How far the click got (`whereItStopped`). The kit asks for the mouse only after it has handed the click to the room.
+    // `onDoor`: whether the middle of the last picture drawn was on the door; `screenAt` reads the camera as it was drawn,
+    // as a press does, and doesn't bring it up to date.
+    const realLock = Element.prototype.requestPointerLock;
+    Element.prototype.requestPointerLock = function (...a) { seen.handed = true; return realLock.apply(this, a); };
+    window.addEventListener("mousedown", (e) => {
+      if (seen.ms !== null) return;
+      const h = window.__bitportalTest;
+      const [x, z] = [at[0], at[1] - 2.5];
+      const edges = [h.screenAt(x - 0.5, 1.2, z), h.screenAt(x + 0.5, 1.2, z)];
+      Object.assign(seen, { ms: Math.round(performance.now()), pictures, on: e.target?.tagName ?? null, handed: false, before: h.crossing(), lit: /Cyberspace/.test(String(h.state.pointed || "")), edges, onDoor: !!edges[0] && !!edges[1] && edges[0][0] < e.clientX && edges[1][0] > e.clientX });
+      setTimeout(() => { seen.after = h.crossing(); }, 0);
+    }, { capture: true });
     const look = setInterval(() => {
       const h = window.__bitportalTest;
       if (!ready() || h.crossing() !== "none") return;
@@ -210,15 +222,23 @@ try {
    * that, so they tell apart "nothing drawn yet" from "too early in the page's life". All of it is done in the page, by
    * itself: asking it from here, a step at a time, takes longer than the second in question.
    */
+  const whereItStopped = (went, e) =>
+    went === "in" ? "went in"
+    : e.ms === null ? "LOST: the page never got the click"
+    : e.on !== "CANVAS" ? `LOST: something lay over the room (${e.on})`
+    : !e.handed ? "NOT HANDED ON: the kit got the click and didn't give it to the room"
+    : !e.onDoor ? "MISSED: the room got the click, and in its last picture the middle wasn't on the door"
+    : "REFUSED: the room got the click, on the door in its last picture, and didn't open it";
   const earlyClick = async (drawnFirst, n) => {
     const c = await open({ viewport: { width: 1280, height: 800 } }, "/walk/", false, { at: [stands[0], stands[2] + 2.5], drawnFirst });
     const went = await c.until(async () => ((await c.ev(() => window.__bitportalTest.crossing())) !== "none" || (await c.inside()) ? "in" : null), drawnFirst ? 10000 : 1500) ?? "nothing";
     const early = await c.ev(() => window.__early);
+    const stopped = whereItStopped(went, early);
     const told = `pressed ${early.ms} ms after the page opened, ${early.pictures} pictures drawn from there; they had arrived at ${JSON.stringify(early.from)}, the door is at ${JSON.stringify([stands[0], stands[2]].map((x) => Math.round(x * 100) / 100))}`;
-    console.log(`     early click ${n}, ${drawnFirst ? "drawn" : "not drawn"}: ${went}; ${told}`);
-    if (drawnFirst) check(`early click ${n}: in the room's first moments, with a picture drawn from where they stand, it takes them in`, went === "in" && early.pictures >= 1, { went, early, errors: c.errors });
+    console.log(`     early click ${n}, ${drawnFirst ? "drawn" : "not drawn"}: ${stopped}; ${told}; ${JSON.stringify(early)}`);
+    if (drawnFirst) check(`early click ${n}: in the room's first moments, with a picture drawn from where they stand, it takes them in`, went === "in" && early.pictures >= 1, { stopped, early, errors: c.errors });
     else {
-      check(`early click ${n}: before anything is drawn from there, it opens nothing`, went === "nothing" && early.pictures === 0, { went, early });
+      check(`early click ${n}: before anything is drawn from there, it opens nothing, for that reason alone`, stopped.startsWith("MISSED") && early.pictures === 0, { stopped, early });
       await c.ev(() => window.__drawAgain());
       await drawn(c);
       await c.page.mouse.click(640, 400);
