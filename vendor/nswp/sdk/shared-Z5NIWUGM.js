@@ -5,7 +5,7 @@ import {
   arrivedSettings,
   reportSettings,
   sayWorldLook
-} from "./shared-GREYRXEQ.js";
+} from "./shared-KHPXV2L6.js";
 
 // packages/sdk/src/ui/icons.ts
 var ICONS = {
@@ -534,6 +534,7 @@ function createUiFeed(changed, now = () => Date.now()) {
   let posts = [];
   let loading = false;
   let said = "";
+  let unsent = "";
   let version = 0;
   let count = 0;
   let asked = 0;
@@ -550,6 +551,7 @@ function createUiFeed(changed, now = () => Date.now()) {
     attach(next) {
       opts = next;
       posts = [];
+      unsent = "";
       loading = false;
       said = "";
       asked = 0;
@@ -559,6 +561,7 @@ function createUiFeed(changed, now = () => Date.now()) {
       if (!opts) return;
       opts = null;
       posts = [];
+      unsent = "";
       loading = false;
       said = "";
       bump();
@@ -592,14 +595,17 @@ function createUiFeed(changed, now = () => Date.now()) {
       const words = cleanChat2(text);
       if (!words) return null;
       const post = { key: `new-${++count}`, text: words, at: Math.floor(now() / 1e3), state: "sending" };
+      if (unsent === words) posts = posts.filter((p) => p.state !== "failed" || p.text !== words);
       posts.unshift(post);
       said = "";
+      unsent = "";
       bump();
       void mine.send(words).catch(() => ({ ok: false, said: "That wasn't sent." })).then((how) => {
         if (opts !== mine) return;
         post.state = how.ok ? "out" : "failed";
         if (how.ok && how.id) post.id = how.id;
         said = how.said;
+        if (!how.ok && how.again) unsent = words;
         bump();
       });
       return null;
@@ -625,7 +631,7 @@ function createUiFeed(changed, now = () => Date.now()) {
       const who = typeof opts?.who === "function" ? opts.who() : opts?.who ?? "";
       const back = opts?.remove ? "and deleting it later only asks relays to drop it: copies may remain" : "and it can't be taken back";
       const lead = `Public, like a tweet: anyone can read what you send out here, as ${who}, ${back}.${opts?.marked ? ` Each post is marked as sent from ${opts.marked}.` : ""}`;
-      return { ready: !!opts, title: "My public feed", who, posts, loading, said, lead, limit: CHAT_LIMITS2.chars, removable: !!opts?.remove, version };
+      return { ready: !!opts, title: "My public feed", who, posts, loading, said, lead, unsent, limit: CHAT_LIMITS2.chars, removable: !!opts?.remove, version };
     }
   };
 }

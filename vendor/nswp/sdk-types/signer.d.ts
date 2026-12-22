@@ -384,6 +384,11 @@ export interface WorldSigner {
         device?: NostrEvent;
     } | null>;
     /**
+     * The last pass asked for was refused only because this site has asked for much in a short while (`why: "slow"`):
+     * a pass may come later. `seekPass` waits and asks again by itself. False, or missing, for any other no.
+     */
+    readonly passSlow?: boolean;
+    /**
      * Ask for something to be kept for this world, in a slot (protocol/12-saves.md). What comes back is a signed
      * save that only the visitor can read: this page sends it to their relays. Null if it is locked, or it
      * refused, or it is a signer that keeps nothing, or what came back isn't a save by the key it holds.

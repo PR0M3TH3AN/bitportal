@@ -36,10 +36,18 @@ export declare function hereAs(): ReturnType<typeof arrival.identity>;
 /** Be told when who the visitor is here may have changed: a pass arrived from their signer. Returns how to stop. */
 export declare function onHereAs(fn: () => void): () => void;
 /**
+ * The waits, in minutes, after a pass refused only because this site asked for much in a short while (`passSlow`).
+ * The first is a minute, never less; together they outlast an hour, the longest a signer counts over
+ * (protocol/10-identity.md, "Limits"). After the last, a no is a no.
+ */
+export declare const PASS_WAITS_MIN: readonly [1, 2, 5, 15, 40];
+/**
  * A pass from the signer (protocol/10-identity.md, "A pass from the signer"). Signed in here with no pass for
  * that key (their client sent none, or one for someone else, or it ran out), the signer is asked for one: for a
  * session key made here, for this site. What comes back is checked and kept as an arrival's pass is. A signer
- * that makes none never answers, and the visitor stays a guest.
+ * that makes none never answers, and the visitor stays a guest. One that said "not so fast" is asked again by
+ * itself, a few times and ever more slowly (`PASS_WAITS_MIN`), with nothing said to the visitor: once it comes, they
+ * are known here, and whoever listens to `onHereAs` hears it.
  */
 export declare function seekPass(): Promise<void>;
 /**
@@ -122,6 +130,15 @@ export declare function useWorldSigner(signer: WorldSigner): void;
  * visitor who is signed in here. One for the page, using the page's one signer.
  */
 export declare function worldSaves(): Saves;
+/**
+ * The way back to a save that was set aside (saves.ts, `others`), under You, and the words said when one is: a row for
+ * each, there only while there is one. Two presses, as the world opens again with it. `addViewControls` adds these.
+ */
+export declare function addSavesControls(controls: Controls, opts?: {
+    presenting?: () => boolean;
+    saves?: () => Saves;
+    reload?: () => void;
+}): void;
 /**
  * A gate for a paid world (front-room.ts; protocol/10-identity.md, "The front room"), using the page's one signer
  * and the world's own manifest. A world puts it where it likes and reads `open`.

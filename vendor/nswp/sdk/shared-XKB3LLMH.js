@@ -4,10 +4,15 @@ import {
   setSoundNudge
 } from "./shared-FS7S2K2X.js";
 import {
+  checkReport,
+  checkSchema,
+  describe
+} from "./shared-7UJ77GFS.js";
+import {
   arrivedSettings,
   handUp,
   reportSettings
-} from "./shared-GREYRXEQ.js";
+} from "./shared-KHPXV2L6.js";
 
 // packages/sdk/src/save-file.ts
 function download(blob, name) {
@@ -2099,7 +2104,46 @@ function addWavlakeControls(controls, sounds, opts = {}) {
   };
 }
 
+// packages/sdk/src/log-lines.ts
+import { MENU_LOG_PARTS } from "@nswp/core";
+var newestLines = (part, most) => part.split("\n").slice(1).filter((l) => /^\d/.test(l)).reverse().slice(0, most).map((l) => l.replace(/ · \d+ draws( · \d+ triangles)?$/, ""));
+var PARTS = {
+  now: { title: "", copied: "", most: 4 },
+  before: { title: "The page before this one:", copied: ", the page before this one", most: 3 },
+  door: { title: "The last door:", copied: ", the last door", most: 3 }
+};
+var CLIENT_LOG_LINES = PARTS.now.most + PARTS.before.most + PARTS.door.most + 2;
+function clientLogShown(name, parts) {
+  const lines = [];
+  const copy = [];
+  for (const { which, words, report } of parts) {
+    const { title, copied, most } = PARTS[which];
+    const text = describe(report, words, which === "now" ? "ago" : "before it closed");
+    const newest = newestLines(text, most);
+    if (newest.length) lines.push(...title ? [title] : [], ...newest);
+    copy.push(`${name}${copied}
+${text}`);
+  }
+  return { lines: lines.length ? lines : ["Nothing has been noted yet."], copy: copy.join("\n\n") };
+}
+function checkedParts(said) {
+  const parts = said.flatMap(({ which, words, report }) => {
+    try {
+      const schema = words;
+      checkSchema(schema);
+      return checkReport(report, schema) ? [{ which, words: schema, report }] : [];
+    } catch {
+      return [];
+    }
+  });
+  return MENU_LOG_PARTS.flatMap((which) => parts.filter((p) => p.which === which));
+}
+
 export {
+  newestLines,
+  CLIENT_LOG_LINES,
+  clientLogShown,
+  checkedParts,
   download,
   saveFile,
   setKeptElsewhere,

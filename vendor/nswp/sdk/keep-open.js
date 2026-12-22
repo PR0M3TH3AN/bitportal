@@ -5,8 +5,8 @@ import {
 import {
   canHoldKeys,
   holdKeys
-} from "./shared-GQYY5ZF5.js";
-import "./shared-GREYRXEQ.js";
+} from "./shared-WPMH4MWO.js";
+import "./shared-KHPXV2L6.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/keep-open.ts
