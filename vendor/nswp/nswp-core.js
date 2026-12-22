@@ -14,7 +14,7 @@ var VISITOR_DEFAULTS = Object.freeze({
   notificationSounds: false
 });
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.171.0";
+var KIT_VERSION = "0.172.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -8226,6 +8226,13 @@ var FILE_LIMITS = {
   /** The most characters in its name. */
   name: 120
 };
+var FILE_BATCH = { files: 200, bytes: 200 * 1024 * 1024, title: 120 };
+var FILE_BATCH_REASONS = ["server-refused", "payment-needed", "full", "too-big", "no-server", "window-closed"];
+function cleanBatchTitle(input) {
+  if (typeof input !== "string") return "";
+  const line3 = [...input].map((c) => hidden(c.codePointAt(0)) ? " " : c).join("").replace(/\s+/g, " ").trim();
+  return [...line3].slice(0, FILE_BATCH.title).join("").trim();
+}
 var hidden = (c) => c < 32 || c >= 127 && c <= 159 || c >= 8203 && c <= 8207 || c >= 8232 && c <= 8238 || c >= 8288 && c <= 8297 || c === 65279;
 function cleanFileName(input) {
   if (typeof input !== "string") return "";
@@ -8251,9 +8258,13 @@ function cleanFileUrl(input) {
   }
 }
 function fileUrlNames(url, bytes) {
+  return urlNamesHash(url, fileHash(bytes));
+}
+var fileHash = (bytes) => bytesToHex(sha256(bytes));
+function urlNamesHash(url, hash) {
   const clean3 = cleanFileUrl(url);
   const named = /\/([0-9a-f]{64})(\.[a-z0-9]{1,10})?$/.exec(clean3 ? new URL(clean3).pathname : "")?.[1];
-  return !!named && named === bytesToHex(sha256(bytes));
+  return !!named && named === hash;
 }
 
 // packages/core/src/vr-way.ts
@@ -10548,6 +10559,21 @@ function readSignerRequest(data) {
   if (d.t === "tip" && cleanTip(d.sats) !== null && (d.to === void 0 || isHex64(d.to))) return { t: "tip", id: d.id, sats: cleanTip(d.sats), ...isHex64(d.to) ? { to: d.to } : {} };
   const listing = d.t === "buy" || d.t === "have" ? cleanListing(d.listing) || cleanThingSold(d.listing) : "";
   if ((d.t === "buy" || d.t === "have") && listing) return { t: d.t, id: d.id, listing };
+  if (d.t === "file-save-batch") {
+    const title = cleanBatchTitle(d.title);
+    const asked = Array.isArray(d.files) ? d.files : [];
+    if (!title || !asked.length || asked.length > FILE_BATCH.files) return null;
+    const files = [];
+    for (const f of asked) {
+      const o = f && typeof f === "object" ? f : {};
+      const name = cleanFileName(o.name);
+      const bytes = cleanFileBytes(o.bytes);
+      if (!name || !bytes || o.private === true) return null;
+      files.push({ name, type: cleanFileType(o.type), bytes });
+    }
+    if (files.reduce((sum, f) => sum + f.bytes.length, 0) > FILE_BATCH.bytes) return null;
+    return { t: "file-save-batch", id: d.id, title, files, ...d.post === true ? { post: true } : {} };
+  }
   if (d.t === "file-save" && cleanFileName(d.name) && cleanFileBytes(d.bytes)) return { t: "file-save", id: d.id, name: cleanFileName(d.name), type: cleanFileType(d.type), bytes: cleanFileBytes(d.bytes), private: d.private !== false };
   if (d.t === "sessionsAuth" && typeof d.relay === "string" && d.relay.length <= 300 && cleanChallenge(d.challenge)) return { t: "sessionsAuth", id: d.id, relay: d.relay, challenge: d.challenge };
   if (d.t === "sessionsSeal" && isHex64(d.to) && cleanSessionsText(d.text) && (d.replyTo === void 0 || isHex64(d.replyTo))) return { t: "sessionsSeal", id: d.id, to: d.to, text: cleanSessionsText(d.text), ...isHex64(d.replyTo) ? { replyTo: d.replyTo } : {} };
@@ -10593,7 +10619,9 @@ function readSignerReply(data) {
       // The VR way: the parts of BitLogin the kit may draw in VR, where the visitor chose it at the pairing.
       ...pubkey && d.unlocked && cleanVr(d.vr).length ? { vr: cleanVr(d.vr) } : {},
       // That this world's Allow may be asked inside VR, at the visitor's press (`allow`), locked or not.
-      ...d.allowInVr === true ? { allowInVr: true } : {}
+      ...d.allowInVr === true ? { allowInVr: true } : {},
+      // That it saves many public files at one press (`file-save-batch`). Left out by one that doesn't: one at a time.
+      ...pubkey && d.unlocked && d.supportsFileBatch === true ? { supportsFileBatch: true } : {}
     };
   }
   if (typeof d.id !== "string" || !ID.test(d.id)) return null;
@@ -10617,6 +10645,20 @@ function readSignerReply(data) {
     const delivery = d.t === "bought" && typeof d.delivery === "string" && d.delivery.length > 0 && d.delivery.length <= DELIVERY_LIMIT ? d.delivery : void 0;
     const proof = parseProofWord(d.proof) ? { proof: d.proof } : {};
     return d.t === "bought" ? { t: "bought", id: d.id, receipt: d.receipt, ...delivery !== void 0 ? { delivery } : {}, ...proof } : { t: "receipt", id: d.id, receipt: d.receipt, ...proof };
+  }
+  if (d.t === "files-saving" && Number.isSafeInteger(d.done) && Number.isSafeInteger(d.total) && d.done >= 0 && d.done <= d.total && d.total <= FILE_BATCH.files) {
+    return { t: "files-saving", id: d.id, done: d.done, total: d.total };
+  }
+  if (d.t === "files-saved" && Array.isArray(d.files) && d.files.length <= FILE_BATCH.files) {
+    const files = [];
+    for (const f of d.files) {
+      const o = f && typeof f === "object" ? f : {};
+      const url = cleanFileUrl(o.url);
+      if (!isHex64(o.sha256) || !url || !Number.isSafeInteger(o.size) || o.size < 0) return null;
+      files.push({ sha256: o.sha256, url, size: o.size, ...o.already === true ? { already: true } : {} });
+    }
+    const reason = FILE_BATCH_REASONS.includes(d.reason) ? { reason: d.reason } : {};
+    return { t: "files-saved", id: d.id, files, ...d.partial === true ? { partial: true, ...reason } : {} };
   }
   if (d.t === "file-saved" && cleanFileName(d.name) && typeof d.size === "number" && Number.isSafeInteger(d.size) && d.size >= 0) {
     const kept = d.private !== false;
@@ -14311,6 +14353,8 @@ export {
   ENTRY_PLACES_ROOMS,
   ENTRY_RING,
   FACE_EMOJI_MS,
+  FILE_BATCH,
+  FILE_BATCH_REASONS,
   FILE_HOSTS,
   FILE_HOST_LIMITS,
   FILE_HOST_LIST_KIND,
@@ -14595,6 +14639,7 @@ export {
   cleanAchievementId,
   cleanAcoustics,
   cleanAsk,
+  cleanBatchTitle,
   cleanBoard,
   cleanChallenge,
   cleanChat,
@@ -14678,6 +14723,7 @@ export {
   fetchManifest,
   fileAt,
   fileExtension,
+  fileHash,
   fileUrlNames,
   filesAt,
   finalizeEvent,
@@ -14959,6 +15005,7 @@ export {
   uiProblems,
   unheardPerformers,
   unpackPose,
+  urlNamesHash,
   verifyBridgeGrant,
   verifyCounts,
   verifyEntryAssertion,

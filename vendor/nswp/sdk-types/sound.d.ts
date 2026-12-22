@@ -109,6 +109,12 @@ export interface Sounds {
      * sound where it named one, silent where it silenced it, and at the visitor's own volume for effects.
      */
     jumped(): void;
+    /**
+     * They landed: the same as a jump's sound, two footsteps back to back, a little louder (the owner, 2026-12-17: "can
+     * we make the landing sound the same as the jumping sound"). The world's own `land` sound where it named one, and
+     * silent where it silenced `land` or its steps.
+     */
+    landed(): void;
     readonly levels: SoundLevels;
     setLevels(patch: Partial<SoundLevels>): void;
     /** The visitor's own music. */

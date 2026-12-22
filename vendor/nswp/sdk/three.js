@@ -226,7 +226,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-KATMRMXX.js";
+} from "./shared-52E263TT.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -283,7 +283,7 @@ import {
   searchWavlake,
   wavlakeMatch,
   wavlakeSong
-} from "./shared-OGEAELGX.js";
+} from "./shared-TXSZVB5W.js";
 import "./shared-FS7S2K2X.js";
 import "./shared-37SWHOGB.js";
 import {
@@ -323,9 +323,10 @@ import {
   setLookScale,
   setVisitorFov,
   strideOf,
+  takingMouse,
   visitorFov,
   watchFov
-} from "./shared-FURJTE7K.js";
+} from "./shared-SHICRBKA.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -752,6 +753,7 @@ export {
   takeArrival,
   takePicture,
   takeSelfie,
+  takingMouse,
   talkHeardFrom,
   talkLines,
   textSprite,

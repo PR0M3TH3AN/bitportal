@@ -37,5 +37,4 @@ it("says in a few words why a session can't be answered from here, and only last
   const busy=read({kind:"codex",where:"runner"});
   expect([cantReply(busy),closedToReplies(busy)]).toEqual(["its computer is finishing a turn",false]);
   for (const o of [{},{state:"stopped"},{where:"cli"},{state:"unknown"}]) expect(cantReply(read(o))).not.toMatch(/remote-control|run |close /i);
-  expect(deliveryLabel({key:"k",who:"user",text:"x",at:1,sent:"accepted"},open)).toBe("Delivered to its inbox");
 });

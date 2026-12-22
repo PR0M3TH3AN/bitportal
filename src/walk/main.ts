@@ -27,16 +27,21 @@ import { guestName, SECURE, SECURE_ELSEWHERE, SECURE_FIRST } from "../shared/gue
 import { ownPanelOffered, showOwnPanel } from "../shared/own-panel.js";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
+import { takeSignInPress } from "../shared/sign-in-press.js";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/travel.js";
 import { forgetRoomRecord } from "../shared/room-record.js";
+import { sayNoGraphics, watchGraphics } from "./no-graphics.js";
+import { signInCard } from "./sign-in-card.js";
 import { enterShell, goFrom, hereAgain, inShell, linksLeaveWhole, markShown } from "../shared/shell.js";
 import { linesAsOne, oneLine } from "../shared/one-line.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { crossInVr, moveWhileHeld } from "./vr-airlock.js";
+import { whenStopped } from "../shared/stopped.js";
 import { isMenuKey } from "../shared/menu-keys.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, createPortalGate, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
+import { MOUSE_REFUSED, mouseHold } from "./mouse-hold.js";
 import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { createPlaceChange } from "./place-change.js";
 import { createDoorWalk } from "./door-walk.js";
@@ -65,7 +70,7 @@ import { agentsMe, homeAgents } from "../shared/agents-home.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
-import { signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
+import { knownSignedIn, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
 import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
@@ -507,7 +512,14 @@ async function start(): Promise<void> {
   const device: Device = { vr, tier: detectTier(navigator.userAgent, (navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData?.mobile) };
 
   // ------------------------------------------------------------- scene
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  let renderer: THREE.WebGLRenderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+  } catch (e) {
+    console.warn("BitPortal: the browser wouldn't start 3D; the doors are offered as a list", e);
+    return sayNoGraphics(/^\/walk\/cyberspace\/?$/.test(location.pathname) ? MAIN_PLACE_TITLE : "Your room");
+  }
+  watchGraphics(renderer.domElement, () => (state.place === "cyberspace" ? MAIN_PLACE_TITLE : "your room"));
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(innerWidth, innerHeight);
   renderer.xr.enabled = true;
@@ -984,6 +996,8 @@ async function start(): Promise<void> {
     leaving = true;
     crossing.coverNow();
     presence.setTransit(true);
+    // Stopped before the Airlock came: they are still here.
+    whenStopped(() => leaving && stayed(), window, () => renderer.xr.getSession());
     try { location.assign(target); } catch { stayed(); }
   };
   try {
@@ -1510,9 +1524,16 @@ async function start(): Promise<void> {
    * BitBrowser's next build carries). Elsewhere nothing carries a session: it is ended, and the world is gone to as
    * `/go/` goes to it.
    */
-  const moveHeld = async (arrival: string, real: string, a: { onList: boolean; verification: { verified?: boolean } | null }): Promise<void> => {
+  const moveHeld = async (arrival: string, real: string, a: { onList: boolean; verification: { verified?: boolean } | null; world?: { title?: string } | null }): Promise<void> => {
     document.body.classList.add("leaving");
-    await moveWhileHeld(arrival, real, a, () => renderer.xr.getSession(), (m) => (state.moved = m));
+    const id = departure;
+    await moveWhileHeld(arrival, real, a, () => renderer.xr.getSession(), (m) => (state.moved = m), () => {
+      // They went back while the world was still on its way: the room is where they are, as at the card's own Back.
+      if (id !== departure || !leaving) return;
+      ++departure;
+      state.vrAirlock = "stopped";
+      stayed();
+    });
   };
   const travelHeld = () => leaving || places.pending || (crossing.state !== "none" && crossing.state !== "opening");
   type Trip = { entry: Entry; how: "chosen" | "walked"; ask?: boolean; contact?: kitThree.Contact };
@@ -2016,7 +2037,17 @@ async function start(): Promise<void> {
   }
   /** Which of the two ways the visitor is moving now, on the device they are using: it goes with them through a door. */
   movingNow = () => ((renderer.xr.isPresenting ? xrInput.intense : fps?.enabled) ? "intense" : "casual");
+  // A browser that won't let the page hold the mouse: the casual way here, where a click works (mouse-hold.ts).
+  const hold = mouseHold();
+  renderer.domElement.addEventListener("pointerdown", () => hold.pressed(performance.now()), { capture: true });
+  document.addEventListener("pointerlockchange", () => document.pointerLockElement && hold.held());
+  document.addEventListener("pointerlockerror", () => {
+    if (!gameControls() || !hold.failed(performance.now())) return;
+    camera.rotation.x = 0;
+    controls.say(MOUSE_REFUSED);
+  });
   fps = createFps({
+    freeCursor: () => hold.refused,
     // "How you move at a desk" is asked by whoever draws the menu: not here, where the page above does.
     mayAsk: () => !above.has,
     dom: renderer.domElement,
@@ -2444,6 +2475,35 @@ async function start(): Promise<void> {
       return false;
     }
   };
+  /** The menu on You, where Sign in is first: on the page, and in a headset, where the page's own can't be seen. */
+  const openYou = (): void => {
+    hud.setOpen(true, "you");
+    // The kit's word for its headset menu: open, on this tab (its console's `show:`).
+    if (renderer.xr.isPresenting) controls.signal("show:you");
+  };
+  /**
+   * They pressed Sign in on this site's own page to come here, so BitLogin's panel comes up with no second press. The
+   * menu on You, with Sign in first, is what they get where it can't: where BitLogin opens in a window, which a browser
+   * allows only at a press on this page, or in a headset; and where they closed it without signing in.
+   */
+  const signInOnArrival = async (): Promise<void> => {
+    // Outside the page that keeps the screen (BitBrowser, a plain tab) no panel can come: one large button, at once.
+    if (inShell() && !renderer.xr.isPresenting) {
+      controls.say(`Opening ${signInHost()}…`);
+      // That page says a moment after this one does whether it can show the panel.
+      for (const end = Date.now() + 4000; !panelHere() && Date.now() < end; ) await new Promise((done) => setTimeout(done, 100));
+      if (panelHere() && (await signIn())) return void chooseAgain("after a press of theirs");
+    } else if (!inShell() && !renderer.xr.isPresenting) {
+      // The notice a first visit gets is read and put away first.
+      while (document.querySelector("dialog.notice[open]")) await new Promise((done) => setTimeout(done, 100));
+      if (renderer.xr.isPresenting) return openYou();
+      const putAway = signInCard({ host: signInHost(), signIn: () => void signInHere(), notNow: () => controls.say("Sign in is in the menu, under You.") });
+      // In VR before they answered it (BitBrowser can start a session by itself): the menu there, in its place.
+      renderer.xr.addEventListener("sessionstart", () => void (putAway() && setTimeout(openYou, 0)));
+      return;
+    }
+    openYou();
+  };
   const signOutHere = async (): Promise<void> => {
     await signOut();
     await chooseAgain("signed out");
@@ -2732,6 +2792,8 @@ async function start(): Promise<void> {
   const cameForLook = back.includes("look");
   // Or to sign in: the menu comes up on who they are, where the one press that opens the sign-in window is.
   const cameToSignIn = back.includes("you");
+  // Pressed on this site's own front page, the lobby or the Library: BitLogin's panel comes up by itself (below).
+  const pressedSignIn = takeSignInPress() && cameToSignIn;
   // Or to their agents, from a world's "Agents · opens in your room" (NSWP 1726, way 3): the menu comes up on Agents,
   // and the way back is the door the Airlock kept, offered as after a look.
   const cameForAgents = back.includes("agents");
@@ -3143,6 +3205,9 @@ async function start(): Promise<void> {
       restore();
       if (side) kitThree.stepOutOfDoor(doorway, rig, camera, side);
       state.place = "room";
+      // Opened at Cyberspace's own address, the head of the menu says Cyberspace from the start: it is the room now.
+      controls.setTitle("Your room");
+      document.title = "Your room · BitPortal";
       if (startsInCyberspace && location.pathname !== "/walk/") history.replaceState(history.state, "", `/walk/${location.search}`);
     });
     if (!trip) return;
@@ -3437,7 +3502,9 @@ async function start(): Promise<void> {
     state.hint = true;
     setTimeout(() => {
       // A phone has no pointer to point: a tap, said as one (UX walk, 2026-12-16, item 5).
-      if (!renderer.xr.isPresenting) controls.say(matchMedia("(pointer: coarse)").matches ? "Tap a door. You'll see where it leads before you go." : "Point at a door and click it. You'll see where it leads before you go.");
+      // Where the mouse looks round, as a desk starts, every door is walked into; a click opens none but Cyberspace's.
+      const how = matchMedia("(pointer: coarse)").matches ? "Tap a door." : fps?.enabled ? "Walk into a door with W, A, S and D." : "Point at a door and click it.";
+      if (!renderer.xr.isPresenting) controls.say(`${how} You'll see where it leads before you go.`);
     }, 2500);
   }
 
@@ -3674,7 +3741,8 @@ async function start(): Promise<void> {
           };
           renderer.xr.addEventListener("sessionstart", once);
         }
-      } else hud.setOpen(true, "you");
+      } else if (pressedSignIn && !knownSignedIn()) void signInOnArrival();
+      else openYou();
     }, 200);
   }
   state.ready = true;

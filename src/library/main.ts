@@ -26,6 +26,7 @@ import { label, pictureOf, profileOf, PROFILES_EVENT, wantProfiles } from "../sh
 import { fetchRatings, followsIn, followsOf, keptFollows } from "../shared/ratings.js";
 import { addSaved, isSaved, loadSaved, refreshSaved, rememberLeft, removeSaved, savedEntries, savedUrls, storeSaved } from "../shared/saved.js";
 import { knownSignedIn, readSignedIn } from "../shared/session.js";
+import { noteSignInPress } from "../shared/sign-in-press.js";
 import { loadSettings } from "../shared/settings.js";
 import { INSTANCE } from "../shared/instance.js";
 import { cachedVerification, verifyWorld, vouchedNow } from "../shared/verify.js";
@@ -569,6 +570,7 @@ function start(): void {
   });
   addEventListener("hashchange", draw);
   attachJumpList($<HTMLButtonElement>("jump-button"), { relays: () => settings.relays, from: "list" });
+  noteSignInPress($("account-link"));
   draw();
   void (async () => {
     try {

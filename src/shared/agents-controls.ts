@@ -237,9 +237,9 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         }
         text = cachedLine.text;
       }
-      const who = deliveryLabel(l, a.session(host,session)) || (
+      const who = deliveryLabel(l) || (
         l.sent === "waiting" ? "Sent from here · waiting for its record" :
-        l.sent === "here" ? "Sent from here" : l.command ? "Command" :
+        l.sent === "here" || l.sent === "delivered" ? "Sent from here" : l.command ? "Command" :
         agent ? nameOf() : l.starter ? "Turn" : l.who === "note" ? "Its computer" : "Sent in");
       // The headset draws the relative age itself. Keep the inline clock
       // compact and leave the full thread title in the panel header.

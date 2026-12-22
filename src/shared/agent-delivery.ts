@@ -30,10 +30,10 @@ export function cantReply(s: AgentSession): string {
 export const closedToReplies = (s: AgentSession) =>
   !!cantReply(s) && (s.unavailable || s.state === "unknown" || ["app","cli","terminal"].includes(s.where));
 
-export function deliveryLabel(line: AgentLine, s?: AgentSession | null) {
+export function deliveryLabel(line: AgentLine) {
   if (line.sent==="steered" || line.via==="steered") return "Steered";
   if (line.sent==="queued") return "Queued on your computer";
-  if (line.sent==="accepted" && s?.kind==="claude" && s.where==="app") return "Delivered to its inbox";
+  if (line.sent==="delivered") return line.replied ? "" : "Delivered to its inbox";
   if (line.sent==="accepted") return "Queue accepted · awaiting confirmation";
   if (line.via==="queued") return line.who==="user" ? "Delivered from queue" : "Queued";
   if (line.steering && line.delivery==="failed") return "Steer failed";

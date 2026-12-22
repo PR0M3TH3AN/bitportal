@@ -5,6 +5,7 @@ import * as core from "@nswp/core";
 import { AGENTS_KIND, buildCommand, deliveryWords, readMessages, readReply, readSession, readState } from "../src/shared/agents-format.js";
 import { withLegacyRelays, addAgentHost, hostsOf, parseAgentHosts, readHostLine, removeAgentHost, AGENT_HOST_LIMIT } from "../src/shared/agent-hosts.js";
 import { createAgents, type AgentsSocket, type AgentsVault } from "../src/shared/agents.js";
+import { deliveryLabel } from "../src/shared/agent-delivery.js";
 import { computerWords, sessionWords } from "../src/shared/agents-controls.js";
 import pinned from "./fixtures/agents-format-e1cf7d2.json";
 
@@ -171,7 +172,7 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean } = {}) {
+function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean } = {}) {
   const stored: core.NostrEvent[] = [];
   const lists: string[] = [];
   const sends: string[] = [];
@@ -208,7 +209,7 @@ function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolea
       lists.push(rumor.id);
       if (o.manualLists) return;
     }
-    if (verb === "list") await reply(rumor.pubkey, "state", { host: "laptop", at: now(), sessions: [{ id: SESSION, kind: "claude", where: "saved", title: "Saved: the menu text", folder: "/home/x", state: "stopped", updated: now() - 60, can: ["send", "wake"] }, { id: "b2222222-2222-4222-8222-222222222222", kind: "codex", where: "desktop", title: "Asks", folder: "/home/x", state: "asks", updated: now(), can: ["send"] }] }, rumor.id);
+    if (verb === "list") await reply(rumor.pubkey, "state", { host: "laptop", at: now(), sessions: [{ id: SESSION, kind: "claude", where: "saved", title: "Saved: the menu text", folder: "/home/x", state: "stopped", updated: now() - 60, can: ["send", "wake"], ...(o.desktop ? { where: "app", state: "idle", remote: "https://claude.ai/code/session_01ExistingDesktopThread" } : {}) }, { id: "b2222222-2222-4222-8222-222222222222", kind: "codex", where: "desktop", title: "Asks", folder: "/home/x", state: "asks", updated: now(), can: ["send"] }] }, rumor.id);
     if (verb === "answer") await reply(rumor.pubkey,"result",{ok:true},rumor.id);
     if (verb === "open" && o.questionTTL !== undefined) {
       await reply(rumor.pubkey, "messages", {session:content.session,state:"asks",at:now(),turns:[],
@@ -241,6 +242,7 @@ function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolea
     if (verb === "send") {
       sends.push(rumor.id);
       if (o.deferSend) return;
+      if (o.desktop) return void await reply(rumor.pubkey, "result", { ok: true, how: "inbox", delivery: "queued" }, rumor.id);
       await reply(rumor.pubkey, "result", { ok: true, how: "resume", delivery: "started" }, rumor.id);
       await reply(rumor.pubkey, "result", { ok: true, how: "resume", delivery: "completed" }, rumor.id);
     }
@@ -745,8 +747,8 @@ describe("a session's record, in step with its app (D337)", () => {
   const hosts = () => [{ pubkey: HOST, owner: OWNER, name: "A computer", relays: ["wss://relay.stand-in.test"], addedAt: 1 }];
   const iso = (s: number) => new Date(s * 1000).toISOString();
   const now = () => Math.floor(Date.now() / 1000);
-  const ready = async () => {
-    const s = standIns();
+  const ready = async (o?: Parameters<typeof standIns>[0]) => {
+    const s = standIns(o);
     const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
     agents.start();
     await agents.list();
@@ -779,6 +781,45 @@ describe("a session's record, in step with its app (D337)", () => {
       await update(5,[],[first,first]);
       await until(()=>agents.lines(HOST,SESSION).filter(l=>l.sent==="here").length===2);
       expect(shown(agents)).toEqual([["here","Again."],["here","Again."]]);
+    } finally { agents.stop(); }
+  });
+
+  it("a message to a desktop session's inbox stands where it was sent, and a later reply settles it, on a host that never says it was read", async () => {
+    const { s, agents } = await ready({ desktop:true });
+    try {
+      const at = now()+1, first = "Is the menu merged?", second = "And the door?";
+      const inbox = (id:string, words:string, t:number) => ({id, at:t*1000, words, receipt:true});
+      const agent = (words:string, t:number) => ({who:"agent", words, at:iso(t)});
+      let n = 0;
+      const update = (turns:unknown[], pending:unknown[]) => s.reply(OWNER,"messages",
+        {session:SESSION,at,snapshotMs:at*1000+ ++n,state:"idle",turns,pending});
+      const seen = () => agents.lines(HOST,SESSION).filter(l=>l.who!=="note").map(l=>[l.text, l.who==="agent" ? "" : deliveryLabel(l)]);
+      const before = agent("Earlier work.", at-60);
+      await agents.send(HOST,SESSION,first);
+      await update([before],[inbox("a",first,at)]);
+      await until(()=>seen().length===2 && seen()[1]![1]!=="");
+      expect(seen()).toEqual([["Earlier work.",""],[first,"Delivered to its inbox"]]);
+      // Its reply comes. The host never names the message as read: the receipt stays, as the older ones keep it.
+      await update([before,agent("Yes, merged.",at+4)],[inbox("a",first,at)]);
+      await until(()=>seen().length===3);
+      expect(seen()).toEqual([["Earlier work.",""],[first,""],["Yes, merged.",""]]);
+      // One more message and its answer, then a refresh: nothing sinks to the bottom, nothing still waits.
+      await update([before,agent("Yes, merged.",at+4),agent("The door too.",at+34)],[inbox("a",first,at),inbox("b",second,at+30)]);
+      await until(()=>seen().length===5);
+      const whole = [["Earlier work.",""],[first,""],["Yes, merged.",""],[second,""],["The door too.",""]];
+      expect(seen()).toEqual(whole);
+      await agents.open(HOST,SESSION);
+      expect(seen()).toEqual(whole);
+      // Only what has no reply under it says where it is; and one whose receipt the computer couldn't keep stands by
+      // when the computer took it.
+      await update([agent("Yes, merged.",at+4)],[inbox("b",second,at+30)]);
+      await until(()=>seen().at(-1)![1]!=="");
+      expect(seen()).toEqual([[first,""],["Yes, merged.",""],[second,"Delivered to its inbox"]]);
+      // From before the oldest turn shown, it waits for that part of the record.
+      await s.reply(OWNER,"messages",{session:SESSION,at,snapshotMs:at*1000+ ++n,state:"idle",older:500,
+        turns:[agent("The door too.",at+34)],pending:[inbox("a",first,at),inbox("c","An older one.",at-90)]});
+      await until(()=>seen().at(-1)![0]==="The door too.");
+      expect(seen()).toEqual([["The door too.",""]]);
     } finally { agents.stop(); }
   });
 
