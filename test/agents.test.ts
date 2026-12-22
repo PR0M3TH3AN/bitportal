@@ -696,6 +696,86 @@ describe("a whole exchange with a computer, sealed for real", () => {
     expect(agents.lines(HOST, SESSION).filter((l) => l.text === "Run the gate, please.").map((l) => l.who)).toEqual(["user"]);
     agents.stop();
   });
+  it("a computer that's off isn't on because a relay still holds its old list: rows stay, and nothing is sent to it", async () => {
+    const o = { manualLists: true };
+    const s = standIns(o);
+    let clock = Date.now();
+    const sentAt = Math.floor(clock / 1000) - 3 * 3600;
+    const kept = { host: "laptop", at: sentAt, sessions: [{ id: SESSION, kind: "claude", where: "saved", title: "Menu", state: "asks", updated: sentAt, can: ["send", "wake"] }] };
+    await s.reply(OWNER, "state", kept, "f".repeat(64), sentAt);
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket, now: () => clock });
+    const it = () => agents.computers()[0]!;
+    agents.start();
+    try {
+      await agents.list();
+      expect(await until(() => !!it().state)).toBe(true);
+      expect(it()).toMatchObject({ silent: false, heardAt: sentAt * 1000, seenAt: sentAt });
+      expect(computerWords(it(), clock)).toBe("laptop: last heard 3 h ago, 1 session");
+      clock += 11_000;
+      expect(it()).toMatchObject({ silent: true, seenAt: sentAt });
+      expect(computerWords(it(), clock)).toBe("laptop: no answer. It last answered 3 h ago. 1 session, as it last said.");
+      expect(agents.asking()).toBe(0);
+
+      // Its words don't go, no line says they did, and it was asked once more first.
+      const asked = s.lists.length;
+      const sending = agents.send(HOST, SESSION, "Run the gate, please.");
+      expect(await until(() => s.lists.length === asked + 1)).toBe(true);
+      clock += 11_000;
+      expect(await sending).toEqual({ ok: false, said: "Nothing was sent: laptop isn't answering. It last answered 3 h ago." });
+      expect(agents.lines(HOST, SESSION)).toEqual([]);
+      expect(s.heard.some((h) => h.verb === "send")).toBe(false);
+
+      // Back on: the same press asks it, it answers, and they go.
+      o.manualLists = false;
+      expect((await agents.send(HOST, SESSION, "Run the gate, please.")).ok).toBe(true);
+      expect(it().silent).toBe(false);
+      expect(await until(() => s.sends.length === 1)).toBe(true);
+    } finally { agents.stop(); }
+  });
+  it("signing out and back in while an unanswering computer is asked sends nothing", async () => {
+    const s = standIns({ manualLists: true });
+    const state = { host: "laptop", sessions: [{ id: SESSION, kind: "claude", where: "saved", title: "Menu", state: "idle", updated: 1, can: ["send"] }] };
+    await s.reply(OWNER, "state", state, undefined, Math.floor(Date.now() / 1000) - 7200);
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
+    agents.start();
+    try {
+      expect(await until(() => !!agents.session(HOST, SESSION))).toBe(true);
+      const sending = agents.send(HOST, SESSION, "Run the gate, please.");
+      expect(await until(() => s.lists.length === 1)).toBe(true);
+      agents.stop();
+      agents.start();
+      expect(await until(() => !!agents.session(HOST, SESSION))).toBe(true);
+      expect(await sending).toEqual({ ok: false, said: "Account or computer changed. Nothing sent." });
+      expect(s.sends).toEqual([]);
+    } finally { agents.stop(); }
+  });
+  it("one lost answer doesn't mark a computer off; two do, and any word sent since shows it's there", async () => {
+    const o = { manualLists: false };
+    const s = standIns(o);
+    let clock = Date.now();
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket, now: () => clock });
+    const it = () => agents.computers()[0]!;
+    agents.start();
+    try {
+      await agents.list();
+      expect(await until(() => !!it().state)).toBe(true);
+      o.manualLists = true;
+      clock += 240_000;
+      await agents.list();
+      clock += 11_000;
+      expect(it().silent).toBe(false);
+      await agents.list();
+      clock += 11_000;
+      expect(it()).toMatchObject({ silent: true, state: { host: "laptop" } });
+      // An older word from before it was asked changes nothing; a new one does.
+      const state = { host: "laptop", sessions: [] };
+      await s.reply(OWNER, "state", state, undefined, Math.floor(clock / 1000) - 120);
+      await new Promise((r) => setTimeout(r, 50));
+      expect(it().silent).toBe(true);
+      await s.reply(OWNER, "state", state, undefined, Math.floor(clock / 1000));
+      expect(await until(() => !it().silent)).toBe(true);
+    } finally { agents.stop(); }
+  });
   it("never sends to a session its computer says can't take it, and sends nothing for nobody signed in", async () => {
     const s = standIns();
     let me: string | null = OWNER;

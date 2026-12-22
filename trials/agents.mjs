@@ -291,6 +291,7 @@ async function contextWith(seed, viewport, shelf, mobile = false) {
   }, seed);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
     if (ws.url().startsWith(PAIR_RELAY)) return pairRelay(ws);
+    if (ws.url().startsWith(KEPT_RELAY)) return keptRelay(ws);
     if (!ws.url().startsWith(RELAY)) {
       ws.onMessage((raw) => {
         let m;
@@ -1785,6 +1786,69 @@ async function addPage() {
   await ctx2.close();
 }
 
+// ---- A computer that's off, whose relay still holds the list it sent two hours ago ----
+const KEPT_RELAY = "wss://kept.agents.test";
+const KEPT_SK = new Uint8Array(32).fill(61);
+const keptHost = { on: false, asked: [] };
+const keptId = (n) => `c${n}111111-1111-4111-8111-111111111111`;
+function keptRelay(ws) {
+  const subs = new Map();
+  const list = (at, state, answers) => {
+    const session = (n, title, st) => ({ id: keptId(n), kind: "claude", where: "saved", title, folder: "/home/x/walls", state: st, updated: at - n * 60, can: ["send", "wake"] });
+    const rumor = { ...createRumor({ kind: 24140, created_at: at, content: JSON.stringify({ host: "attic", at, sessions: [session(1, "Paint the wall", state), session(2, "Hang the door", "idle")] }),
+      tags: [["p", OWNER], ["verb", "state"], ...(answers ? [["e", answers]] : [])] }, KEPT_SK) };
+    return createWrap(createSeal(rumor, KEPT_SK, OWNER), OWNER);
+  };
+  const old = list(nowS() - 7200, "working");
+  ws.onMessage((raw) => {
+    let m;
+    try { m = JSON.parse(String(raw)); } catch { return; }
+    if (m[0] === "REQ") return subs.set(m[1], 1), ws.send(JSON.stringify(["EVENT", m[1], old])), ws.send(JSON.stringify(["EOSE", m[1]]));
+    if (m[0] !== "EVENT") return;
+    ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
+    let rumor;
+    try { rumor = unwrapEvent(m[1], KEPT_SK); } catch { return; }
+    const verb = rumor.tags.find((t) => t[0] === "verb")?.[1];
+    keptHost.asked.push(verb);
+    if (keptHost.on && verb === "list") for (const id of subs.keys()) ws.send(JSON.stringify(["EVENT", id, list(nowS(), "idle", rumor.id)]));
+  });
+}
+
+/** It isn't shown as on: its rows stay, it says Offline and since when, and a message waits until it answers. */
+async function offPage() {
+  for (const [size, viewport] of [["phone", { width: 390, height: 844 }], ["wide", { width: 1104, height: 608 }]]) {
+    Object.assign(keptHost, { on: false, asked: [] });
+    const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true",
+      "bitportal:agent-hosts": JSON.stringify([{ pubkey: core.getPublicKey(KEPT_SK), owner: OWNER, name: "attic", relays: [KEPT_RELAY], addedAt: nowS() }]) }, viewport);
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+    const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `off-${name}-${size}.png`) }); };
+    const words = (id) => page.locator(id).innerText().catch(() => "");
+    await page.goto(`${PORTAL}/agents/`, { timeout: 60000 });
+    const row = page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: "Paint the wall" }).first();
+    check(`off, ${size}: the rows its relay still held are there`, await until(() => row.isVisible(), 30000), await words("body"));
+    check(`off, ${size}: they say Offline, not Working`, await until(async () => /Offline/.test(await row.innerText()) && !/Working/i.test(await row.innerText()), 20000), await row.innerText().catch(() => ""));
+    await shot("list");
+    await row.click();
+    check(`off, ${size}: the thread says Offline, and when it last answered`, await until(async () => /Offline · last answered 2 h ago/.test(await words("#detail")), 5000), await words("#detail"));
+    await shot("thread");
+    const draft = page.locator("#draft");
+    await draft.fill("Use the oak.");
+    await page.locator("#send").click();
+    check(`off, ${size}: Send says nothing was sent, and why`, await until(async () => /Nothing was sent: attic isn't answering\. It last answered 2 h ago\./.test(await words("body")), 20000), (await words("body")).slice(-500));
+    check(`off, ${size}: the words stay in the box, and none went to it`, await draft.inputValue() === "Use the oak." && !keptHost.asked.includes("send"), keptHost.asked);
+    await shot("not-sent");
+    keptHost.on = true;
+    await page.locator("#send").click();
+    check(`off, ${size}: back on, the same press sends them, once`, await until(() => keptHost.asked.includes("send"), 20000) && await until(async () => !await draft.inputValue(), 5000) && keptHost.asked.filter((v) => v === "send").length === 1, keptHost.asked);
+    check(`off, ${size}: and it no longer says Offline`, await until(async () => !/Offline/.test(await words("#detail")), 5000), await words("#detail"));
+    await shot("back");
+    check(`off, ${size}: no page errors`, errors.length === 0, errors);
+    await ctx.close();
+  }
+}
+
 /**
  * In a headset: the room alone (no shell over it), in a made-up Quest 3 (iwer, the room's `?xr=emulate`), its menu
  * opened and pressed as headset-sign-in-press.mjs does it: the left palm turned up shows the arch on its wrist, and the
@@ -2473,6 +2537,10 @@ try {
     const settingsShelf = {};
     await phoneRestore(settingsShelf);
     await headset(settingsShelf);
+  } else if (process.argv.includes("--off-only")) {
+    console.log("Focused trial of a computer that's off only.");
+    await ctx.close();
+    await offPage();
   } else if (pictureTrial) {
     console.log("Focused picture trial only.");
     await ctx.close();
@@ -2506,6 +2574,7 @@ try {
     const settingsShelf = {};
     await phoneRestore(settingsShelf);
     await addPage();
+    await offPage();
     await headset(settingsShelf);
   }
   if (runner && !interactionTrial && !pictureTrial && !process.argv.includes("--headset-only") && !process.argv.includes("--menu-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();

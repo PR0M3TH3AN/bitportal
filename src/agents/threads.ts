@@ -30,7 +30,7 @@ import { keepPlace, type Row } from "./place.js";
 import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
-import { messageHeading } from "../shared/agent-time.js";
+import { ago, messageHeading } from "../shared/agent-time.js";
 import { cantReply, steerUnavailable, activeSteer, deliveryLabel } from "../shared/agent-delivery.js";
 import { stepsLabel, type AgentLine, type Agents } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
@@ -567,7 +567,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     const q = search.value.trim().toLowerCase();
     const prefs = library.state();
-    const signature = JSON.stringify([prefs,views.map(v => [v.host.pubkey, v.state, v.trouble]), machineList, machine, filter, q, selected?.key]);
+    const signature = JSON.stringify([prefs,views.map(v => [v.host.pubkey, v.state, v.trouble, v.silent]), machineList, machine, filter, q, selected?.key]);
     if (previousList === signature) return library.tick(groups);
     revoke();
     previousList = signature;
@@ -580,7 +580,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       for (const s of v.state?.sessions ?? []) {
         if (filter !== "all" && filter !== s.kind) continue;
         if (q && ![s.title,s.folder,provider(s)].some(val => val.toLowerCase().includes(q))) continue;
-        entries.push({ host, key: host + "/" + s.id, s, machine: v.state?.host || v.host.name, offline: !!v.trouble });
+        entries.push({ host, key: host + "/" + s.id, s, machine: v.state?.host || v.host.name, offline: !!v.trouble || v.silent });
       }
     }
     const rows = library.rows(entries, selected?.key, q, ...prefs);
@@ -692,9 +692,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     el("title").title = label(s);
     const computer=agents.computers().find(v=>v.host.pubkey===host);
     el("detail").textContent = [provider(s),computer?.state?.host || computer?.host.name,stateWords(s.state)].filter(Boolean).join(" · ");
-    const offline = agents.computers().find(v => v.host.pubkey === host)?.trouble;
+    const offline = !!computer?.trouble || !!computer?.silent;
     el("detail").classList.toggle("spinning", s.state === "working" && !offline);
-    if (offline) el("detail").textContent = provider(s) + " · Offline";
+    if (offline) el("detail").textContent = provider(s) + " · Offline" + (computer?.seenAt ? " · last answered " + ago(computer.seenAt) : "");
     remote.hidden = !s.remote || can;
     if (s.remote) remote.href = s.remote;
     else remote.removeAttribute("href");
@@ -703,7 +703,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     status.textContent = !can
       ? selected.remote !== s.remote ? "Connection changed. Reopen this thread to verify the destination."
         : `Can’t reply here: ${cantReply(s) || "its connection is changing"}. Your draft stays here.`
-      : hint;
+      : hint || (computer?.silent && !computer.trouble ? "This computer isn’t answering. Send asks it again first, and keeps your draft if it doesn’t." : "");
     const listening = voice?.state === "listening";
     mic.setAttribute("aria-pressed", String(listening));
     mic.querySelector("span")!.textContent = keyboardMic() ? "Keyboard mic" : listening ? "Stop" : voice?.state === "asking" ? "Allow voice" : "Dictate";
@@ -732,7 +732,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const fresh = s.kind === "codex" ? remaining.get(host) : undefined;
     const usage = allowance(fresh && fresh.at >= (info.usage?.at ?? 0) ? fresh : info.usage);
     refresh.hidden = s.kind !== "codex" || !agents.computers().some(v => v.host.pubkey === host && v.codexUsage);
-    refresh.disabled = refreshing.has(host) || !!offline;
+    refresh.disabled = refreshing.has(host) || offline;
     refresh.textContent = refreshing.has(host) ? "Checking…" : failedUsage.has(host) ? "Refresh failed · Retry" : "Refresh usage";
     budget.hidden = false;
     budget.classList.toggle("limited",usage.limited);
@@ -787,7 +787,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const history = agents.historyStatus?.(host,id);
     const lastReply = lines.slice().reverse().find(l => l.who === "agent")?.replyMs;
     const token = JSON.stringify([lastReply, info.suggestion]);
-    suggest.hidden = !!attachment || !can || !!offline || !!draft.value || pending.has(key) || !!voice && voice.state !== "idle" ||
+    suggest.hidden = !!attachment || !can || offline || !!draft.value || pending.has(key) || !!voice && voice.state !== "idle" ||
       !!history?.loading || !!history?.retry || local.busy() || (s.state !== "idle" && s.state !== "stopped") ||
       !info.suggestion || token === used.get(key);
     draft.placeholder = !suggest.hidden ? info.suggestion! : can ? "Message" : "Draft a reply";
@@ -1254,6 +1254,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         if (!account || !active()) return { ok:false, said:"Reconnect or update this computer to send files." };
         if (words.length > AGENTS_MOST_TEXT-2000) return { ok:false, said:"Shorten the message to leave room for the attachment." };
         if (await (asked ?? askFor("agent-files")) !== "allowed") return { ok:false, said:"File sharing needs BitLogin permission. Try Send again." };
+        const off = await agents.notThere?.(host);
+        if (off) return { ok:false, said:off };
         const vault = await quietVault(account);
         // A background refresh can disconnect the relay while BitLogin is
         // asking for the extra permission. Reconnect before touching the file.

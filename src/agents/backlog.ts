@@ -185,7 +185,7 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
       threads.setAttribute("aria-label","Working thread");
       const choices: {host:string; link:TaskLink; addedAt:number}[] = [];
       for (const v of agents.computers()) for (const s of v.state?.sessions ?? []) {
-        if (!s.can.includes("send") || s.unavailable || v.trouble || v.host.owner !== owner()) continue;
+        if (!s.can.includes("send") || s.unavailable || v.trouble || v.silent || v.host.owner !== owner()) continue;
         const machine = v.state?.host || v.host.name;
         const link = taskLink({machine, thread:s.id, provider:s.kind, repo:s.folder.split(/[\\/]/).pop()});
         if (!link?.thread) continue;

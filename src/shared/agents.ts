@@ -21,6 +21,7 @@ import { joinPages, olderThan, trimPages, type Page } from "./agents-record.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
 import { peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
 import { cleanHostName, type AgentHost } from "./agent-hosts.js";
+import { ago } from "./agent-time.js";
 import { readJobs, readResources, readRun, type JobInfo, type Resources, type RunView } from "./agent-compute.js";
 
 /** The NIP-32 namespace every agent wrap carries outside (nswp-agents D345): BitRelay's category for it. */
@@ -145,11 +146,11 @@ export interface HostView {
   host: AgentHost;
   /** Its host's latest list, or null until one is heard. */
   state: HostState | null;
-  /** When that list was heard, in milliseconds (0: never). */
+  /** When its computer sent that list, in milliseconds (0: never). A relay may still hold one from hours ago. */
   heardAt: number;
   /** Something keeps it from being reached: in a few words. "" for nothing. */
   trouble: string;
-  /** Asked, and no answer in 10 s: it is off, or its host isn't running. */
+  /** Asked, and no answer: it is off, or its host isn't running. Its rows, if a relay still held some, stay. */
   silent: boolean;
   /** When it last answered, on this device, in seconds (0: never). */
   seenAt: number;
@@ -234,6 +235,8 @@ export interface Agents {
   open(host: string, session: string): Promise<void>;
   /** No session is shown: none is followed any more. */
   close(): void;
+  /** Asks a computer that hasn't answered lately whether it is there: "" for yes, else why nothing was sent. */
+  notThere?(host: string): Promise<string>;
   /** The visitor's words for a session, as they typed them. */
   browse?(host: string): Promise<void>;
   historyStatus?(host: string, session: string): { text: string; loading: boolean; retry: boolean };
@@ -294,6 +297,8 @@ const NOT_OURS_KEPT = 3000;
 
 /** A computer asked and not answered in this long is said to be off. */
 export const SILENT_MS = 10_000;
+/** How often a computer that isn't answering is asked again while they look, so it shows as on soon after it is. */
+const ASK_AGAIN_MS = 60_000;
 /** When each computer last answered, on this device: what "last answered" says once it is off. */
 const SEEN_KEY = "bitportal:agent-hosts-seen";
 const seenAll = (): Record<string, number> => {
@@ -348,7 +353,41 @@ export function createAgents(o: AgentsOptions): Agents {
   const offered = new Map<string, HostOffer>();
   const ignored = new Set<string>();
   /** Commands sent from this page, by rumor id: whose, and for which session. */
-  const sent = new Map<string, { host: string; session: string | null; verb: AgentVerb; line?: string }>();
+  const sent = new Map<string, { host: string; session: string | null; verb: AgentVerb; at: number; line?: string }>();
+  /**
+   * Whether each computer is there. A relay keeps its lists for hours, so hearing one proves nothing: what counts is
+   * when it was sent, or, for an answer to this page, when this page asked. `waiting` is what it hasn't answered.
+   */
+  const answeredAt = new Map<string, number>();
+  const waiting = new Map<string, { since: number; second: number; last: number }>();
+  const asksIt = (host: string): void => {
+    const w = waiting.get(host);
+    // Long since the last one: this page slept in between, and what it missed then says nothing.
+    if (!w || now() - w.last > 2 * ASK_AGAIN_MS) waiting.set(host, { since: now(), second: 0, last: now() });
+    else (w.second ||= now()), (w.last = now());
+    setTimeout(changed, SILENT_MS + 200);
+  };
+  /** In seconds, from this device's memory or, in a private window, from this page. */
+  const lastAnswer = (host: string) => Math.max(seenOf(host), Math.floor((answeredAt.get(host) ?? 0) / 1000));
+  const isSilent = (host: string): boolean => {
+    const w = waiting.get(host);
+    if (!w) return false;
+    // One answer can be lost on the way. A computer that was there minutes ago is asked twice before it counts as off.
+    if (now() - (answeredAt.get(host) ?? 0) < 2 * RELIST_MS) return !!w.second && now() - w.second > SILENT_MS;
+    return now() - w.since > SILENT_MS;
+  };
+  const heardFrom = (host: string, at: number, answers?: string): number => {
+    const when = Math.min(now(), Math.max((answers && sent.get(answers)?.at) || 0, at * 1000));
+    if (when > (answeredAt.get(host) ?? 0)) answeredAt.set(host, when);
+    markSeen(host, Math.floor(when / 1000));
+    const w = waiting.get(host);
+    if (w && when >= Math.floor(w.since / 1000) * 1000) {
+      const was = isSilent(host);
+      waiting.delete(host);
+      if (was) changed();
+    }
+    return when;
+  };
   /** The newest messages heard for each session, by its host's time, so an older answer doesn't replace a newer. */
   const details = new Map<string, ThreadDetail>();
   const submitted = new Map<string, number>();
@@ -489,6 +528,7 @@ export function createAgents(o: AgentsOptions): Agents {
     if (!reply) return keepNotOurs(wrap.id);
     if (me !== o.me() || !running) return;
     if (reply.answers && sent.has(reply.answers) && sent.get(reply.answers)?.host !== reply.from) return;
+    const when = ours ? heardFrom(reply.from, reply.at, reply.answers ?? undefined) : 0;
     if (reply.verb === "result" && reply.answers && sent.get(reply.answers)?.host === reply.from && answered(reply.answers ?? undefined, reply.content)) return;
     if (!ours) {
       if (reply.verb !== "state") return;
@@ -496,9 +536,9 @@ export function createAgents(o: AgentsOptions): Agents {
       if (st && Math.abs(sec() - reply.at) < 3600) offered.set(reply.from, { pubkey: reply.from, name: cleanHostName(st.host), at: reply.at });
       return changed();
     }
-    take(reply.from, reply, dates.length ? expiry : Infinity);
+    take(reply.from, reply, dates.length ? expiry : Infinity, when);
   };
-  const take = (host: string, reply: NonNullable<ReturnType<typeof readReply>>, expiry: number): void => {
+  const take = (host: string, reply: NonNullable<ReturnType<typeof readReply>>, expiry: number, when: number): void => {
     const asked = reply.answers ? sent.get(reply.answers) : undefined;
     if (reply.verb === "state") {
       const st = readState(reply.content);
@@ -553,10 +593,9 @@ export function createAgents(o: AgentsOptions): Agents {
               }
             }
           }
-          states.set(host, { state: mergeHistory(host, current), heardAt: now(), at: reply.at });
+          states.set(host, { state: mergeHistory(host, current), heardAt: when, at: reply.at });
         }
       }
-      if (st) markSeen(host, sec());
     } else if (reply.verb === "result") {
       // A result from a previous page can only update a local recovery note,
       // never an active callback, pending approval, transcript or send route.
@@ -947,7 +986,7 @@ export function createAgents(o: AgentsOptions): Agents {
     }
     if (!wrap) return { ok: false, said: "That couldn't be sent privately." };
     if (!current()) return cancelled;
-    sent.set(rumor.id, { host: host.pubkey, session, verb, ...(line ? { line } : {}) });
+    sent.set(rumor.id, { host: host.pubkey, session, verb, at: now(), ...(line ? { line } : {}) });
     onId?.(rumor.id);
     const urls = relaysOf(host);
     await waitOpen(urls);
@@ -1045,12 +1084,30 @@ export function createAgents(o: AgentsOptions): Agents {
         if (!firstAsked.has(h.pubkey)) firstAsked.set(h.pubkey, now()), setTimeout(changed, SILENT_MS + 200);
         const watch = { request: "", addedAt: h.addedAt, until: 0, recent: new Set<string>() };
         menuLists.set(h.pubkey, watch);
-        await command(h, "list", { watch: WATCH_S }, null, undefined, id => { watch.request = id; });
+        const r = await command(h, "list", { watch: WATCH_S }, null, undefined, id => { watch.request = id; asksIt(h.pubkey); });
+        // No relay took it: it was never asked.
+        if (!r.ok && !waiting.get(h.pubkey)?.second) waiting.delete(h.pubkey);
         if (menuLists.get(h.pubkey) !== watch) return;
         askStatus(h);
         void askCompute(h);
       }),
     );
+  };
+  /**
+   * Before their words go: "" when its computer is there, else why nothing was sent. One that was there minutes ago
+   * isn't asked. Otherwise it is asked for its list, which every host answers, so a slow computer still gets them.
+   */
+  const notThere = async (h: AgentHost): Promise<string> => {
+    const there = () => !waiting.has(h.pubkey) && now() - (answeredAt.get(h.pubkey) ?? 0) < 2 * RELIST_MS;
+    if (there()) return "";
+    const started = generation;
+    await list(h.pubkey);
+    const end = now() + SILENT_MS;
+    while (now() < end && waiting.has(h.pubkey) && started === generation) await new Promise((r) => setTimeout(r, 100));
+    // Not asked at all (their signer, or no relay): the send itself says why.
+    if (!waiting.has(h.pubkey) || started !== generation) return "";
+    const seen = lastAnswer(h.pubkey);
+    return `Nothing was sent: ${states.get(h.pubkey)?.state.host || h.name} isn't answering. ${seen ? `It last answered ${ago(seen, sec())}.` : "It hasn't answered here yet."}`;
   };
   const open = async (host: string, session: string) => {
     const h = hostBy(host);
@@ -1079,6 +1136,10 @@ export function createAgents(o: AgentsOptions): Agents {
   let ticker: ReturnType<typeof setInterval> | null = null;
 
   return {
+    notThere: async (host) => {
+      const h = hostBy(host);
+      return h ? notThere(h) : "That computer isn't one of yours here any more.";
+    },
     copies: () => [...copies.values()].filter(c => c.expires > sec()).sort((a, b) => b.at - a.at),
     computers: () =>
       o.hosts().map((host) => {
@@ -1092,8 +1153,8 @@ export function createAgents(o: AgentsOptions): Agents {
           state: st?.state ?? null,
           heardAt: st?.heardAt ?? 0,
           trouble,
-          silent: !trouble && !st && !!asked && now() - asked > SILENT_MS,
-          seenAt: seenOf(host.pubkey),
+          silent: !trouble && (isSilent(host.pubkey) || (!st && !!asked && now() - asked > SILENT_MS)),
+          seenAt: lastAnswer(host.pubkey),
           outdated: !!st && status === false,
           version: status ? status.version : "",
           codexUsage: !!status && status.codexUsage,
@@ -1234,7 +1295,7 @@ export function createAgents(o: AgentsOptions): Agents {
       return st.state.sessions.find(s => s.id === session && !s.unavailable) ?? null;
     },
     session: (host, session) => states.get(host)?.state.sessions.find((s) => s.id === session) ?? null,
-    asking: () => [...states.entries()].filter(([h]) => hostKeys().has(h)).reduce((n, [, s]) => n + s.state.sessions.filter((x) => x.state === "asks").length, 0),
+    asking: () => [...states.entries()].filter(([h]) => hostKeys().has(h) && !isSilent(h)).reduce((n, [, s]) => n + s.state.sessions.filter((x) => x.state === "asks").length, 0),
     offers: () => [...offered.values()].filter((x) => !hostKeys().has(x.pubkey) && !ignored.has(x.pubkey)),
     ask,
     ignore: (pubkey) => {
@@ -1291,6 +1352,10 @@ export function createAgents(o: AgentsOptions): Agents {
       if (!h) return { ok: false, said: "That computer isn't one of yours here any more." };
       if (!words) return { ok: false, said: "Nothing to send." };
       if (words.length > AGENTS_MOST_TEXT) return { ok: false, said: `At most ${AGENTS_MOST_TEXT} characters.` };
+      const started = generation;
+      const off = states.get(host)?.state.sessions.find((x) => x.id === session)?.can.includes("send") ? await notThere(h) : "";
+      if (off) return { ok: false, said: off };
+      if (started !== generation || h.owner !== o.me() || hostBy(host)?.addedAt !== h.addedAt) return { ok: false, said: "Account or computer changed. Nothing sent." };
       const s = states.get(host)?.state.sessions.find((x) => x.id === session);
       if (!s || !s.can.includes("send")) return { ok: false, said: "It can't be sent to from here just now: its computer says why under its name." };
       if (model !== undefined && !details.get(keyOf(host, session))?.models?.includes(model))
@@ -1315,6 +1380,8 @@ export function createAgents(o: AgentsOptions): Agents {
     wake: async (host, session) => {
       const h = hostBy(host);
       if (!h) return { ok: false, said: "That computer isn't one of yours here any more." };
+      const off = await notThere(h);
+      if (off) return { ok: false, said: off };
       push(host, session, { who: "note", text: "You woke it: it reads its messages.", at: sec() });
       changed();
       return command(h, "wake", { session }, session);
@@ -1360,7 +1427,7 @@ export function createAgents(o: AgentsOptions): Agents {
     runs: (host) => [...(runsOf.get(host)?.values() ?? [])].reverse(),
     backlog: async (content) => {
       const part = (x: AgentHost) => { const st = statusOf.get(x.pubkey); return st ? st.backlog ?? null : null; };
-      const on = (x: AgentHost) => (states.get(x.pubkey)?.heardAt ?? 0) > 0;
+      const on = (x: AgentHost) => (states.get(x.pubkey)?.heardAt ?? 0) > 0 && !isSilent(x.pubkey);
       const hosts = o.hosts();
       const h = hosts.find((x) => part(x)?.runner && on(x)) ?? hosts.find((x) => part(x)?.runner) ?? (content.op === "roster" ? hosts.find((x) => part(x) && on(x)) ?? hosts.find((x) => part(x)) : undefined);
       if (!h) return { answered: false, ok: false, why: content.op === "roster" ? "None of your computers takes part in the backlog yet: add \"backlog\": {} to its host.json." : "None of your computers is a runner in the backlog's roster yet, or none has answered. Set the roster first.", content: {} };
@@ -1415,6 +1482,8 @@ export function createAgents(o: AgentsOptions): Agents {
         sent.clear();
         asking.clear();
         firstAsked.clear();
+        answeredAt.clear();
+        waiting.clear();
         statusOf.clear();
         awaitingStatus.clear();
         compute.clear();
@@ -1437,7 +1506,10 @@ export function createAgents(o: AgentsOptions): Agents {
         const f = following;
         if (f?.waiting && now() > f.waiting) { f.waiting = 0; f.retry = true; changed(); }
         renew(REOPEN_MS);
-        for (const h of o.hosts()) if (now() - (listedAt.get(h.pubkey) ?? 0) >= RELIST_MS) void list(h.pubkey);
+        for (const h of o.hosts()) {
+          const w = waiting.get(h.pubkey);
+          if (now() - (listedAt.get(h.pubkey) ?? 0) >= (!w ? RELIST_MS : w.second ? ASK_AGAIN_MS : SILENT_MS)) void list(h.pubkey);
+        }
       }, 5_000);
       changed();
     },
@@ -1445,6 +1517,8 @@ export function createAgents(o: AgentsOptions): Agents {
       generation++;
       interrupted.reset();
       sent.clear();
+      answeredAt.clear();
+      waiting.clear();
       seenWraps.clear();
       running = false;
       lookedAt = -Infinity;
