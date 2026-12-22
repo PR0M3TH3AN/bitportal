@@ -85,7 +85,7 @@ import { addComputers, type Computers } from "./computers.js";
 import { doorOffers, plateMarks } from "../shared/plate.js";
 import { decidePreview, hallPicture, loadPreview, pickPreview } from "../shared/preview.js";
 import { loadRoom } from "../shared/room.js";
-import { addSaved, isSaved, loadSaved, readLeft, refreshSaved, rememberLeft, removeSaved, restoreSaved, savedEntries, storeSaved, WALL_DOORS, type SavedPlace } from "../shared/saved.js";
+import { addSaved, isSaved, loadSaved, readLeft, refreshSaved, rememberLeft, takeOff, restoreSaved, savedEntries, storeSaved, WALL_DOORS, type SavedPlace } from "../shared/saved.js";
 import { morePlace, ROOM_RADIUS, wallPlace } from "../shared/wall.js";
 import { followedAuthors, loadFollowed, refreshFollowed, storeFollowed } from "../shared/lists.js";
 import { loadSettings, saveSettings } from "../shared/settings.js";
@@ -1476,7 +1476,7 @@ async function start(): Promise<void> {
       const removed = saved.find((x) => x.id === door.entry.id);
       if (!removed) return;
       lastRemoved = { place: removed, title };
-      keep(removeSaved(saved, door.entry.id));
+      keep(takeOff(saved, door.entry.id, Date.now() / 1000));
       say(`Removed ${title}`);
     } else {
       const next = addSaved(saved, door.entry, Math.floor(Date.now() / 1000));

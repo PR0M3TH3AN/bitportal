@@ -58,6 +58,24 @@ describe("the note kept with a profile, as the relays answer for it", () => {
     await syncOnce({ store: second, vault, shelf: relayShelf(), now: 4000, find: (id) => [1, 2, 3].map(door).find((d) => d.id === id)?.event as never });
     expect(doorsIn(second)).toHaveLength(4);
   });
+  it("loses no door and no setting even where every relay is wrong that there is no note", async () => {
+    const [first, second] = [browser(), browser()];
+    const find = (id: string) => [1, 2, 3, 4].map(door).find((d) => d.id === id)?.event as never;
+    first.setItem("bitportal:saved", JSON.stringify([door(1), door(2), door(3)]));
+    first.setItem("nswp:comfort", "theirs");
+    await syncOnce({ store: first, vault, shelf: relayShelf(), now: 1000 });
+    second.setItem("bitportal:saved", JSON.stringify([door(4)]));
+    second.setItem("nswp:comfort", "a new browser's");
+    await syncOnce({ store: second, vault, shelf: relayShelf(), now: 2000, find });
+    for (const [store, now] of [[first, 3000], [second, 4000]] as const) {
+      held = [sent.at(-1)!];
+      await syncOnce({ store, vault, shelf: relayShelf(), now, find });
+    }
+    for (const store of [first, second]) {
+      expect(doorsIn(store)).toEqual([1, 2, 3, 4].map((n) => door(n).id));
+      expect(store.getItem("nswp:comfort")).toBe("theirs");
+    }
+  });
   it("says there is none where every one of their relays says so", async () => {
     expect(await fetch()).toBeNull();
   });
