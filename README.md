@@ -1489,11 +1489,10 @@ of them. The Feed's and Saved Doors' halls arrive the same way. With motion
 turned down everything stands in place at once. Every door is water from its
 first frame, with its world's own soft picture under it (`pano-soft`, at most
 256 × 128 and 16 KB, checked against its own hash; BitPortal mirrors the ones
-worlds announce and never makes one). It stays soft: no full picture is fetched
-by a hall door at any distance (the kit's `sharpen: "never"`; the owner chose it
-from films of both, 2026-12-04, "always soft seems to load in better"). A door
-whose world announces no soft picture has its full one fetched near, and it is
-drawn the same as every other (below).
+worlds announce and never makes one). The soft picture is a stand-in: the full
+one is fetched as the visitor nears the door (the kit's `sharpen: "near"`; the
+owner went back to clear doors on 2026-12-16, after "always soft" since
+2026-12-04).
 `trials/cyberspace-arriving.mjs` tries it at a desk,
 on an upright phone, in the made-up headset and with motion turned down, walks
 the whole hall checking what was fetched, and films it:
