@@ -1,7 +1,7 @@
 // Typing into Cyberspace's search box (the owner, 2026-12-07: "in Cyberspace on mobile, the text filed for the search box
 // enters the text in the reverse order"). The box takes its keys in an unseen field of the page; at 1 px across, a phone's
 // keyboard, which commits each letter as it is typed, put every letter before the last: "grove" came out "evorg". At an
-// upright phone and at a desk, a real tap (or press) on the box, then "grove":
+// upright phone and at a desk, a real tap (or press: at a desk in Intense, the dot aimed at the box) on the box, then "grove":
 //   1. by key presses;
 //   2. one letter at a time as a phone's keyboard commits them (the browser's own text input, as an on-screen keyboard
 //      gives it);
@@ -31,7 +31,7 @@ const seen = {};
 const check = (name, ok, got) => {
   results[name] = ok ? "ok" : { failed: got ?? null };
   if (!ok) fail.push(name);
-  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 700)}`}`);
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 6000)}`}`);
 };
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
@@ -60,6 +60,22 @@ try {
     await until(() => ev(() => typeof window.__bitportalTest.state.relays === "number"), 30000);
     await page.waitForTimeout(1500);
     const cdp = await ctx.newCDPSession(page);
+    // Pressed only once the stars have gone, as a visitor would who sees what they press.
+    await until(() => ev(() => window.__bitportalTest.crossing() === "none"), 30000);
+    // Who had the keys and when, for a check that fails: the field's own focus, every key and what it did, the mouse held.
+    await ev(() => {
+      const input = document.querySelector(".cyberspace-input");
+      const kept = (window.__keysSeen = []);
+      const note = (what, more = "") => { if (kept.length < 160) kept.push(`${Math.round(performance.now())} ${what}${more && ` ${more}`}`); };
+      for (const type of ["focus", "blur"]) input.addEventListener(type, () => note(type));
+      input.addEventListener("input", (e) => note("input", `${e.inputType} "${input.value}"`));
+      window.addEventListener("mousedown", (e) => setTimeout(() => note("mousedown", e.defaultPrevented ? "its default not done" : "")), { capture: true });
+      window.addEventListener("keydown", (e) => note("key", `${e.key} at ${document.activeElement?.className || document.activeElement?.tagName}`), { capture: true });
+      for (const type of ["pointerdown", "touchend"]) window.addEventListener(type, (e) => note(type, String(e.target?.tagName ?? "")), { capture: true });
+      document.addEventListener("pointerlockchange", () => note(document.pointerLockElement ? "mouse held" : "mouse let go"));
+    });
+    const keysSeen = () => ev(() => { const s = window.__keysSeen.splice(0); return s; });
+    const hasKeys = () => ev(() => document.activeElement?.className === "cyberspace-input");
 
     /** A real tap (a press at a desk) on the box, standing at it, and the field emptied by the keys as a visitor would. */
     const pressBox = async () => {
@@ -70,10 +86,37 @@ try {
       if (!box) return false;
       const [x, y] = [frame[0] + box[0], frame[1] + box[1]];
       if (options.hasTouch) await page.touchscreen.tap(x, y);
-      else await page.mouse.click(x, y);
-      await page.waitForTimeout(400);
-      for (let i = 0; i < 20; i++) await page.keyboard.press("Backspace");
-      return true;
+      else {
+        // At a desk the kit starts in Intense (its VISITOR_DEFAULTS.deskIntense, adopted with kit 0.170.1, PR 591): the
+        // first click takes the mouse, and a press is where the dot in the middle points. So the box is pressed as such a
+        // visitor presses it: a click, the mouse moved until the dot is on the box, and a click.
+        await page.mouse.click(x, y);
+        await page.waitForTimeout(600);
+        if (await ev(() => !!document.pointerLockElement)) {
+          let [mx, my] = [x, y];
+          for (let k = 0; k < 40; k++) {
+            const b = await ev(() => window.__bitportalTest.screenOf?.("cyberspace-box") ?? null);
+            const c = await ev(() => [innerWidth / 2, innerHeight / 2]);
+            if (!b) break;
+            const [dx, dy] = [b[0] - c[0], b[1] - c[1]];
+            if (Math.abs(dx) < 6 && Math.abs(dy) < 6) break;
+            mx += Math.sign(dx) * Math.min(20, Math.abs(dx) / 2);
+            my += Math.sign(dy) * Math.min(20, Math.abs(dy) / 2);
+            await page.mouse.move(mx, my);
+            await page.waitForTimeout(120);
+          }
+          await page.mouse.down();
+          await page.mouse.up();
+        }
+      }
+      // The box lights when it has the keys, and a visitor types then: how long that takes is said. What stood in it from
+      // before is taken out key by key until it is empty.
+      const from = Date.now();
+      const has = await until(hasKeys, 5000);
+      await page.waitForTimeout(200);
+      console.log(`     ${device}: the box ${has ? `had the keys ${Date.now() - from - 200} ms after the press` : "never had the keys"}`);
+      for (let i = 0; i < 40 && (await ev(() => document.querySelector(".cyberspace-input").value)) !== ""; i++) await page.keyboard.press("Backspace");
+      return !!has;
     };
     /** What was typed, as the field holds it and as the box is drawn from it. */
     const typed = () => ev(() => ({ field: document.querySelector(".cyberspace-input")?.value ?? null, box: window.__bitportalTest.cyberspace().query, focused: document.activeElement?.className === "cyberspace-input" }));
@@ -87,7 +130,8 @@ try {
       await page.waitForTimeout(400);
       const got = await typed();
       seen[`${device}, ${how}`] = got;
-      check(`${device}: "grove" typed ${how} reads "grove" in the field and on the box`, pressed && got.field === "grove" && got.box === "grove" && got.focused, { pressed, ...got });
+      check(`${device}: "grove" typed ${how} reads "grove" in the field and on the box`, pressed && got.field === "grove" && got.box === "grove" && got.focused, { pressed, ...got, keys: await keysSeen() });
+      await keysSeen();
     }
     await page.keyboard.press("Enter");
     const searched = await until(async () => { const c = await ev(() => window.__bitportalTest.cyberspace()); return c?.query === "grove" && c.halls?.search?.doors > 0 ? c.shown : null; }, 15000);
