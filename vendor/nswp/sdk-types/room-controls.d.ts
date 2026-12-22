@@ -177,6 +177,23 @@ export declare function carriedOver(arrived: {
     joined?: boolean;
     mic?: boolean;
 } | null | undefined, kept: string | null): Carried | null;
+/**
+ * Whether their microphone is opened here with no press: on a refresh, as this page kept it; or arriving from another
+ * world, where two say so. Their client's own word that it was on there (`clientRoomWord`), since a link can be
+ * anyone's; and the arrival's `mic`, which is what they let travel at the door, since they may have said no there after
+ * the client made its record.
+ */
+export declare function opensMic(carried: Carried, word: {
+    mic?: boolean;
+} | null): boolean;
+/**
+ * What they are told of (`carriedWords`): their microphone on; or off here and one press away, where the frame wasn't
+ * lent it, and where their client said it was on but the arrival doesn't say it may come. It is never left behind
+ * without a word: they said so at the door, or came by a client that writes only half of it.
+ */
+export declare function carriedSaid(carried: Carried, word: {
+    mic?: boolean;
+} | null, lent: boolean): Carried;
 /** What a visitor is told once they are among people again: where their microphone stands, and the one press. */
 export declare function carriedWords(carried: Carried, heard: boolean): string;
 /**
