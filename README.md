@@ -592,7 +592,9 @@ no press and opens the menu on You, where "Sign in" is the first row, and so
 does closing the panel without signing in. Where BitLogin opens in a window
 (BitBrowser, or a tab without the page that keeps the screen), a window needs a
 press on the page itself: the room comes with one large "Sign in" in the middle
-of the view (`src/walk/sign-in-card.ts`), and "Not now". "Your account", "Your files" and
+of the view (`src/walk/sign-in-card.ts`), and "Not now". A headset session that
+starts while it is up can't show it, so it goes and the headset's own menu comes
+up on You (`trials/sign-in-card-vr.mjs`). "Your account", "Your files" and
 "Your purchases" are in You once someone is signed in; a guest has "Secure this
 account" there. `trials/front-page-sign-in.mjs` tries it at a
 desk and on a phone.
