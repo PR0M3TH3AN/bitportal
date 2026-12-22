@@ -35,7 +35,7 @@ import { createPanel, isPanelMode, readMenuPlace, type Panel, type PanelMode } f
 import { handOver } from "../shared/moved.js";
 import { DebugLog } from "../shared/debug/log.js";
 import { bitportal } from "../shared/debug/bitportal.js";
-import { deviceHere } from "../shared/debug/device.js";
+import { buildHere, deviceHere } from "../shared/debug/device.js";
 import { SIGN_IN_PRESS_MS, signInPressedAt } from "../shared/sign-in-press.js";
 
 const view = document.getElementById("view") as HTMLIFrameElement;
@@ -43,7 +43,7 @@ const view = document.getElementById("view") as HTMLIFrameElement;
  * What this page saw of the places it opened, in listed words and times: never which world, or who (shared/debug/). It
  * is kept in this tab over a page of its own, read under Help in the menu, and sent nowhere.
  */
-const log = new DebugLog(bitportal, { device: deviceHere() }, undefined, (() => {
+const log = new DebugLog(bitportal, { device: deviceHere(), build: buildHere() }, undefined, (() => {
   try {
     return sessionStorage;
   } catch {

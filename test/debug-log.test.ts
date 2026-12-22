@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bitportal, bitportalDoor } from "../src/shared/debug/bitportal.js";
 import { checkSchema, DebugLog } from "../src/shared/debug/log.js";
+import { buildHere } from "../src/shared/debug/device.js";
 import { debugText } from "../src/shell/debug-sheet.js";
 
 const store = () => {
@@ -30,6 +31,12 @@ describe("the debug log", () => {
     expect(text.indexOf("menu · result ready")).toBeGreaterThan(-1);
     expect(text.indexOf("door · way headset · result no-session")).toBeGreaterThan(text.indexOf("The last door"));
     expect(debugText(page, null)).not.toContain("The last door");
+  });
+  it("names the build by the mark every page carries, and says nothing of seconds nobody counted", () => {
+    const page = (content?: string) => ({ querySelector: () => (content === undefined ? null : { content }) }) as unknown as Document;
+    const log = new DebugLog(bitportal, { device: "desktop", build: buildHere(page("9a49fc7ba8f5f41c722c947c67b104ea")) }, () => 500);
+    expect(debugText(log, null).split("\n")[0]).toBe("bitportal · build 9a49fc7b · desktop");
+    expect(buildHere(page())).toBeUndefined();
   });
   it("has nothing in its files that could send it", async () => {
     const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };

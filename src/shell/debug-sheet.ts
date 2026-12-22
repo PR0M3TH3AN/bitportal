@@ -11,7 +11,9 @@ export const DEBUG_WORDS = "What this page did in the last few minutes, for find
 /** Everything there is to read: this page's log, then the last door's. */
 export function debugText(log: { text(): string }, store: Pick<Storage, "getItem"> | null): string {
   const door = store ? readKept(bitportalDoor, store) : undefined;
-  return door ? `${log.text()}\n\nThe last door\n${describe(door.report, bitportalDoor, "before it closed")}` : log.text();
+  const text = door ? `${log.text()}\n\nThe last door\n${describe(door.report, bitportalDoor, "before it closed")}` : log.text();
+  // Neither page draws a world, so neither counts smooth seconds: "0 of 0" would read as a fault.
+  return text.replaceAll(" · 0 of 0 seconds smooth", "");
 }
 
 /** Whether it is up: the mouse is this page's then, never the room's. */

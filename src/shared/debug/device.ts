@@ -7,3 +7,7 @@ export function deviceHere(ua = navigator.userAgent, coarse = matchMedia("(point
   if (!coarse) return "desktop";
   return /Mobi/.test(ua) ? "phone" : null;
 }
+
+/** Which build this page is from: the start of the mark the build puts on every page (`nswp-build`), so a copied log can be matched to one. */
+export const buildHere = (page: Pick<Document, "querySelector"> = document): string | undefined =>
+  page.querySelector<HTMLMetaElement>('meta[name="nswp-build"]')?.content.slice(0, 8);

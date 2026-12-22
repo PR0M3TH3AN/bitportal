@@ -132,6 +132,8 @@ try {
   check("it says how the menu and the room came up", /menu · result ready · ms \d+/.test(text) && /place · what room · result came-up · ms \d+/.test(text), text);
   check("and the page before it: the door page, and the world", /The page before this one[\s\S]*place · what (listed-world|other) · result came-up/.test(text), text);
   check("and the last door's steps", /The last door[\s\S]*asked · from screen · for world[\s\S]*check · by nostr · result ready[\s\S]*door · way page · result went/.test(text), text);
+  const mark = await page.evaluate(() => document.querySelector('meta[name="nswp-build"]')?.content.slice(0, 8) ?? null);
+  check("it names the build every page is marked with, and counts no seconds", !!mark && text.split(`· build ${mark} ·`).length === 4 && !/build \?|seconds smooth/.test(text), { mark, text });
   check("it names no world, address or person", !/moss|hollow|example|https?:|wss?:|npub|naddr|[0-9a-f]{16}/i.test(text), text);
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "debug-log.png") });
   await page.keyboard.press("Enter");

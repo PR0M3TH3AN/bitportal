@@ -51,7 +51,7 @@ import { blocksToAsk, loadBlockedEverywhere, loadPendingBlocks, storeBlockedEver
 import { handOver } from "../shared/moved.js";
 import { DebugLog } from "../shared/debug/log.js";
 import { bitportalDoor } from "../shared/debug/bitportal.js";
-import { deviceHere } from "../shared/debug/device.js";
+import { buildHere, deviceHere } from "../shared/debug/device.js";
 import {
   approvalKeyOf,
   arrivalOf,
@@ -148,7 +148,7 @@ function entryFromFragment(): string | undefined {
  * This door's steps, in listed words and times: never which world, who, or why one isn't opened (shared/debug/). This
  * page is gone a moment later, so it is left on this device as the page goes, the last door only, for the menu's Help.
  */
-const log = new DebugLog(bitportalDoor, { device: deviceHere() });
+const log = new DebugLog(bitportalDoor, { device: deviceHere(), build: buildHere() });
 let logged = false;
 const asked = (way: (typeof bitportalDoor.events.asked.for)[number], headset: boolean): void => {
   logged = true;
