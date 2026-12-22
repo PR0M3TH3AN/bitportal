@@ -14,6 +14,8 @@
  * coming home from a world, and never over a headset session, which a page
  * can't be seen from anyway.
  */
+import type { UsageWords } from "./usage.js";
+
 const KEY = "bitportal:told-prototype";
 /** How long someone who has been told is not told again: ninety days. */
 export const TOLD_FOR = 90 * 24 * 60 * 60 * 1000;
@@ -60,6 +62,60 @@ export interface NoticeOptions {
   midVisit?: boolean;
   /** Larger things to press: read on a headset's flat panel with a controller's ray. */
   large?: boolean;
+  /** What BitPulse counts, where they still have to be told (shared/usage.ts, `usageWords`): said in the same sheet. */
+  usage?: UsageWords | null;
+}
+
+/** Where the choice is, after the words on counting. */
+export const MANAGE = "Manage sharing in lobby Settings or the View menu.";
+
+/** Asked for by the address, which is how it is looked at. */
+const askedFor = (): boolean => new URLSearchParams(location.search).get("notice") === "1";
+
+/** Whether `prototypeNotice` would tell them now, so that a page can fetch the words on counting first. */
+export const noticeDue = (): boolean => askedFor() || !(toldLately() || navigator.webdriver);
+
+/** A sheet over the page with one thing to press. `done` runs once, however it is put away. */
+function openSheet(title: string, words: readonly string[], large: boolean, done: () => void): void {
+  const sheet = document.createElement("dialog");
+  sheet.className = `sheet notice${large ? " large" : ""}`;
+  sheet.setAttribute("aria-labelledby", "notice-title");
+  const head = document.createElement("h2");
+  head.id = "notice-title";
+  head.textContent = title;
+  const go = document.createElement("button");
+  go.type = "button";
+  go.className = "button primary";
+  go.textContent = NOTICE.go;
+  // At the press itself, not when the browser gets round to saying the sheet has closed.
+  let over = false;
+  const finish = () => {
+    if (over) return;
+    over = true;
+    done();
+    sheet.remove();
+  };
+  go.addEventListener("click", () => {
+    sheet.close();
+    finish();
+  });
+  sheet.append(head, ...words.map((w) => Object.assign(document.createElement("p"), { textContent: w })));
+  sheet.append(go);
+  // However it is put away (the button, Escape, a headset's back), they have been told.
+  sheet.addEventListener("close", finish);
+  document.body.append(sheet);
+  sheet.showModal();
+  go.focus();
+}
+
+/**
+ * What BitPulse may count, to someone told about the prototype before these words were written: a sheet of its own, once.
+ * Only as they arrive on the front page or the lobby, and never over anything else that is open.
+ */
+export function usageNotice(usage: UsageWords | null, opts: { large?: boolean } = {}): boolean {
+  if (!usage || navigator.webdriver || document.querySelector("dialog[open]")) return false;
+  openSheet("What may be counted here", [usage.text, MANAGE], !!opts.large, () => usage.shown());
+  return true;
 }
 
 /**
@@ -71,45 +127,18 @@ export interface NoticeOptions {
  * anyone, which is how it is looked at.
  */
 export function prototypeNotice(opts: NoticeOptions = {}): boolean {
-  const asked = new URLSearchParams(location.search).get("notice") === "1";
-  if (opts.midVisit) return false;
-  if (!asked && (toldLately() || navigator.webdriver)) return false;
+  if (opts.midVisit || !noticeDue()) return false;
   if (document.querySelector("dialog.notice")) return false;
-  const sheet = document.createElement("dialog");
-  sheet.className = `sheet notice${opts.large ? " large" : ""}`;
-  sheet.setAttribute("aria-labelledby", "notice-title");
-  const title = document.createElement("h2");
-  title.id = "notice-title";
-  title.textContent = NOTICE.title;
-  const go = document.createElement("button");
-  go.type = "button";
-  go.className = "button primary";
-  go.textContent = NOTICE.go;
-  // Remembered at the press itself, not when the browser gets round to saying the sheet has closed.
-  let told = false;
-  const done = () => {
-    if (told) return;
-    told = true;
-    rememberTold();
-    sheet.remove();
-  };
-  go.addEventListener("click", () => {
-    sheet.close();
-    done();
-  });
-  sheet.append(title, ...NOTICE.words.map((w) => Object.assign(document.createElement("p"), { textContent: w })), go);
   // Use the existing arrival sheet on the public front page and lobby. Never interrupt a crossing.
-  if (location.origin === "https://portal.bitblocks.network" && ["/", "/doors/"].includes(location.pathname) &&
-      !location.search && !location.hash && window === window.top) {
-    const privacy = document.createElement("p");
-    privacy.className = "small";
-    privacy.textContent = "BitPulse can count public visits without names or page addresses. Manage sharing in lobby Settings or the View menu.";
-    sheet.insertBefore(privacy, go);
-  }
-  // However it is put away (the button, Escape, a headset's back), they have been told.
-  sheet.addEventListener("close", done);
-  document.body.append(sheet);
-  sheet.showModal();
-  go.focus();
+  const counted = location.origin === "https://portal.bitblocks.network" && ["/", "/doors/"].includes(location.pathname) &&
+      !location.search && !location.hash && window === window.top;
+  // They are told what is counted only by a sheet that says it.
+  const usage = counted ? (opts.usage ?? null) : null;
+  // What is counted is as easy to read as the rest.
+  const counting = counted ? [usage?.text ?? "BitPulse can count public visits without names or page addresses.", MANAGE] : [];
+  openSheet(NOTICE.title, [...NOTICE.words, ...counting], !!opts.large, () => {
+    rememberTold();
+    usage?.shown();
+  });
   return true;
 }
