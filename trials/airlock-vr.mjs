@@ -9,6 +9,8 @@
 //   - the door again, and Go: the world is asked for while the session is still presenting (the page moves first; it
 //     never ends the session and moves after), at an arrival address that says it comes from a headset;
 //   - home again, the same door: a known world goes straight through, with only Stop, and the walls show the address;
+//   - the same with a world three seconds away, and meanwhile this page writes its own address (`replaceState`), then its
+//     hash, or the door is pressed again: the crossing holds each time, and the world arrives;
 //   - in the shell's frame (`?plain=0`), the same: it is the top page that moves to the world.
 // "While presenting" is what the room's page says at the moment it moves (its test aid's `state.moved`, watched from
 // the page itself): the session still presenting then, and the page moved by `location.assign`, not by ending first.
@@ -81,6 +83,8 @@ try {
   const worldAsked = [];
   /** While true, a world's page is asked for and never answered. */
   let worldSilent = false;
+  /** How long a world's page takes to answer. */
+  let worldTakes = 0;
   await ctx.route("**/*", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -101,6 +105,7 @@ try {
     if (worlds.length && req.resourceType() === "document") {
       worldAsked.push({ url: req.url(), top: req.frame() === req.frame().page().mainFrame() });
       if (worldSilent) return;
+      if (worldTakes) await new Promise((r) => setTimeout(r, worldTakes));
       return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in world</title><h1>A stand-in world</h1>" });
     }
     if (worlds.length) return route.fulfill({ status: 404, body: "" });
@@ -294,6 +299,32 @@ try {
   check("and the walls show the real address, whole", straight?.card?.sign?.address === address, { sign: straight?.card?.sign, want: address });
 
   await atWorld();
+
+  // ---- Something else done on the way to a slow world: not a stop, though the browser ends the first move's event.
+  const heardErrors = () => ev(() => window.__trialErrors);
+  for (const [what, act] of [
+    ["this page writes its address", () => ev(() => history.replaceState(history.state, "", `${location.pathname}${location.search}&written=1`))],
+    ["this page changes its hash", () => ev(() => { location.hash = "written"; })],
+    ["the door is pressed again", (d) => pointAndPress([d.position[0], 1.3, d.position[2]])],
+  ]) {
+    await intoVr(`${PORTAL}/walk/?xr=emulate`);
+    const d = (await ev(() => window.__bitportalTest.doors())).find((x) => x.id === door.id);
+    await ev(() => { window.__trialErrors = 0; window.navigation.addEventListener("navigateerror", () => window.__trialErrors++); });
+    const n = worldAsked.length;
+    worldTakes = 3000;
+    await pressDoor(d);
+    const asked = await until(() => worldAsked.length > n, 30000);
+    const pressedAt = Date.now();
+    await act(d);
+    await wait(500);
+    // Asked before the world can have answered.
+    const s = { ...(await stands()), errors: await heardErrors(), ms: Date.now() - pressedAt };
+    check(`${what} on the way to a slow world: the crossing holds`, !!asked && s.crossing !== "none" && s.leaving === door.id && s.vr !== "stopped", s);
+    await atWorld();
+    check(`${what} on the way to a slow world: and the world arrives, asked for once`, new URL(page.url()).origin === new URL(address).origin && worldAsked.length === n + 1, { at: page.url(), asked: worldAsked.length - n });
+    console.log(`     ${what}: navigateerror heard ${s.errors} time(s)`);
+    worldTakes = 0;
+  }
 
   // ---- In the shell's frame: the top page moves.
   const framed = await intoVr(`${PORTAL}/walk/?plain=0&xr=emulate`);

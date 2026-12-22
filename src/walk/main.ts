@@ -993,7 +993,7 @@ async function start(): Promise<void> {
     crossing.coverNow();
     presence.setTransit(true);
     // Stopped before the Airlock came: they are still here.
-    whenStopped(() => leaving && stayed());
+    whenStopped(() => leaving && stayed(), window, () => renderer.xr.getSession());
     try { location.assign(target); } catch { stayed(); }
   };
   try {

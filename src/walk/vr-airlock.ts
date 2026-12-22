@@ -397,7 +397,7 @@ export async function moveWhileHeld(
   said?.({ presenting: !!session(), carried: inBitBrowser(), to: there });
   if (inBitBrowser()) {
     const tab = inShell() ? window.top! : window;
-    if (stopped) whenStopped(stopped, tab);
+    if (stopped) whenStopped(stopped, tab, session);
     return void tab.location.assign(there);
   }
   try {
