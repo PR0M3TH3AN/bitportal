@@ -401,6 +401,21 @@ describe("over a page of this site's own, what the page fills is labelled as thi
     expect(ours.title).toBe("Your room");
   });
 
+  it("takes off the look the kit gives a world's rows, keys and cards, and leaves another's as it is", () => {
+    const marked = {
+      title: "Your room",
+      sections: [{ id: "travel", label: "Travel", icon: null, note: "", pinned: false, card: { title: "A door", tag: "", world: "Your room" }, items: [{ id: "a", from: "Your room", world: "Your room" }, { id: "b", world: "The Grove" }] }],
+      hotbar: [{ id: "world:cyber", world: "Your room" }, { id: "home" }],
+      pins: [],
+    } as never;
+    const ours = asOurOwn(marked, "Your room") as unknown as { sections: { card: object; items: object[] }[]; hotbar: object[] };
+    expect(ours.hotbar).toEqual([{ id: "world:cyber" }, { id: "home" }]);
+    expect(ours.sections[0]!.card).toEqual({ title: "A door", tag: "" });
+    expect(ours.sections[0]!.items).toEqual([{ id: "a" }, { id: "b", world: "The Grove" }]);
+    const theirs = asOurOwn(marked, "The Grove") as unknown as typeof ours;
+    expect(theirs.hotbar).toEqual([{ id: "world:cyber", world: "Your room" }, { id: "home" }]);
+  });
+
   it("leaves alone anything said under another name, and everything where there is no name", () => {
     const other = asOurOwn(view, "The Grove") as unknown as { sections: { label: string; said?: unknown; items: { from?: string }[] }[] };
     expect(other.sections.map((s) => s.label)).toEqual(["Travel", "Help", "Doors · Your room"]);

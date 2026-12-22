@@ -1,0 +1,65 @@
+// The buttons over your own room are drawn as BitPortal's own (src/shell/own-labels.ts), not as a stranger's world's: no
+// broken edge, no slanted name, and no "from Your room" to a screen reader. On an upright phone and at a desk, in the
+// page that keeps the screen. Sealed: this checkout's build, nobody signed in.
+// Run: npm run build && SHOTS=<folder> npm run trial -- trials/own-room-look.mjs
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { servedFrom, ICE_FROM, iceStandIn, SIGN_IN_ORIGIN } from "./served.mjs";
+import { SEALED } from "./sealed.mjs";
+
+const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const PORTAL = "https://portal.bitblocks.network";
+const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+if (!existsSync(join(DIST, "shell", "index.html"))) throw new Error("Build first: npm run build");
+const portal = servedFrom(DIST);
+setTimeout(() => { console.log("FAIL the trial took more than three minutes"); process.exit(1); }, 180_000).unref();
+const fail = [];
+let count = 0;
+const check = (name, ok, got) => {
+  count++;
+  if (!ok) fail.push(name);
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 500)}`}`);
+};
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const visit = async (name, options) => {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...options });
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); }));
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    if (url.origin === ICE_FROM) return iceStandIn(route);
+    return url.origin === PORTAL ? portal(route, url.pathname) : route.abort();
+  });
+  const page = await ctx.newPage();
+  await page.goto(`${PORTAL}/`, { timeout: 90000 });
+  // The bar as the page that keeps the screen draws it, once the room's own buttons are on it.
+  const bar = () => page.evaluate(() => {
+    const root = document.querySelector(".shell-menu")?.firstElementChild?.shadowRoot;
+    if (!root) return null;
+    return [...root.querySelectorAll(".bar .key")].filter((k) => k.getClientRects().length).map((k) => ({
+      name: k.querySelector(".name")?.textContent ?? "",
+      said: k.getAttribute("aria-label"),
+      slanted: getComputedStyle(k.querySelector(".name") ?? k).fontStyle,
+      edge: getComputedStyle(k.querySelector(".arch") ?? k).outlineStyle,
+    }));
+  }).catch(() => null);
+  let keys = null;
+  for (const end = Date.now() + 90000; Date.now() < end; await page.waitForTimeout(250)) {
+    keys = await bar();
+    if (keys?.some((k) => k.name.startsWith("Cyberspace"))) break;
+  }
+  await page.waitForTimeout(2000);
+  keys = await bar();
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `own-room-look-${name.replace(/ /g, "-")}.png`) });
+  check(`${name}: the room's buttons are on the bar`, (keys?.length ?? 0) >= 4, keys);
+  check(`${name}: none has the broken edge or the slanted name of somebody else's world`, !!keys?.length && keys.every((k) => k.edge === "none" && k.slanted === "normal"), keys);
+  check(`${name}: none is said to be "from" the room`, !!keys?.length && keys.every((k) => !/, from /.test(k.said ?? "")), keys);
+  await ctx.close();
+};
+await Promise.all([visit("an upright phone", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }), visit("a desk", { viewport: { width: 1280, height: 800 } })]);
+await browser.close();
+console.log(fail.length ? `${fail.length} of ${count} checks failed:\n- ${fail.join("\n- ")}` : `all ${count} checks passed`);
+process.exit(fail.length ? 1 : 0);
