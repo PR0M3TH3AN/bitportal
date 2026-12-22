@@ -25,7 +25,8 @@ describe("the shell's menu is the kit's, from this site's own copy, and nothing 
     // ../shared/one-line.js: one function, a long line of its own said as the kit's one line with More (kit 0.158.0).
     // ../shared/agents-home.js: Agents, the sessions on the visitor's computers, a tab of the kit's controls drawn
     // here over every world (2026-12-15, BitPortal Agents phase 2).
-    expect(from.sort()).toEqual(["../shared/agents-home.js", "../shared/computers.js", "./computers-window.js", "./conversation.js", "../shared/look.js", "../shared/main-place.js", "../shared/menu-keys.js", "../shared/one-line.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./settings.js", "@nswp/core", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"].sort());
+    expect(from.sort()).toEqual(["../shared/agents-home.js", "../shared/computers.js", "./computers-window.js", "./conversation.js", "./debug-sheet.js", "../shared/look.js", "../shared/main-place.js", "../shared/menu-keys.js", "../shared/one-line.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./settings.js", "@nswp/core", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"].sort());
+    // ./debug-sheet.js: this page's own debug log, read and copied (2026-12-21); it sends nothing.
     // The panel's code stays apart: the menu knows its modes by name, as a type, and asks this page to show it.
     expect(menu).toContain('import type { PanelMode } from "./panel.js";');
   });
@@ -81,7 +82,7 @@ describe("the frame is on its way before the menu is loaded", () => {
 describe("Back, on the cover over a place that is opening", () => {
   it("keeps its keys: the menu doesn't hand them to the frame as Enter goes down", async () => {
     const menu = await read("src/shell/menu.ts");
-    expect(menu).toContain('const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover");');
+    expect(menu).toContain('const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, dialog[open]");');
     expect(menu).toContain("!menu.open && !menu.chatOpen && !o.panelOpen() && !onCover();");
   });
 });

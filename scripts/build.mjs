@@ -2,9 +2,10 @@
 import { build } from "esbuild";
 import { particleField } from "./particle-field.mjs";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHUNK_LICENCES, CHUNK_SCRIPTS, KEPT_FOR_GOOD, keptForGoodFaults } from "./kept-for-good.mjs";
+import { loadedAtStart, nameCode } from "./named-code.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "dist");
@@ -208,6 +209,16 @@ for (const page of ["walk", "walk/cyberspace", ...(shellMenu ? ["shell"] : [])])
   const html = readFileSync(file, "utf8");
   if (!html.includes("</body>")) throw Error("Missing body in " + page);
   writeFileSync(file, html.replace("</body>", () => '<template id="agent-workspace">' + workspace + '</template></body>'));
+}
+
+// The room and the page that keeps the screen name their code files themselves, so a browser asks for them with the page
+// (scripts/named-code.mjs).
+for (const [page, entry] of [["walk", "walk/main.js"], ["walk/cyberspace", "walk/main.js"], ["shell", "shell/main.js"]]) {
+  const file = join(out, page, "index.html");
+  const at = (f) => relative(out, resolve(f)).split(sep).join("/");
+  const start = Object.keys(built.metafile.outputs).find((f) => at(f) === entry);
+  if (!start) throw new Error(`Not built: ${entry}`);
+  writeFileSync(file, nameCode(readFileSync(file, "utf8"), `/${entry}`, loadedAtStart(built.metafile.outputs, start).map((f) => `/${at(f)}`)));
 }
 
 // Everything is same-origin except what the visitor asks for: relays (wss)

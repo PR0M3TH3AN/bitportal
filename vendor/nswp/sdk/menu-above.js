@@ -3,7 +3,7 @@ import {
 } from "./shared-EGXGKKYY.js";
 import {
   visitorsOwnRow
-} from "./shared-6WOGTCFP.js";
+} from "./shared-YZIZXAP7.js";
 import {
   barWheel,
   overWorld
@@ -16,7 +16,7 @@ import {
   loadPicture,
   plainPress,
   viewCovers
-} from "./shared-5IOSNYD4.js";
+} from "./shared-6L5CYHIP.js";
 import "./shared-W7K55XR5.js";
 import {
   changeSettings,

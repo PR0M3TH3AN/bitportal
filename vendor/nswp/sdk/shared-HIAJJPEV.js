@@ -4342,6 +4342,52 @@ var listenForStaying = (answer, stayed, session2, saysWhy, went) => {
     if (seen >= GO_UNANSWERED_S * 1e3) once("unanswered");
   }, STEP);
 };
+var lastWayOut = null;
+var leaveFor = (to, stayed, went = () => {
+}) => {
+  lastWayOut?.();
+  if (typeof addEventListener !== "function" || typeof document === "undefined") return leavingOnPurpose(), location.assign(to);
+  let over = false;
+  let seen = 0;
+  const STEP = 250;
+  const navigation = globalThis.navigation;
+  const stop = () => {
+    over = true;
+    if (lastWayOut === stop) lastWayOut = null;
+    clearInterval(timer);
+    removeEventListener("pagehide", gone);
+    navigation?.removeEventListener?.("navigate", hear);
+  };
+  const still = () => {
+    if (over) return;
+    stop();
+    stayed("unanswered");
+  };
+  const gone = () => {
+    if (over) return;
+    stop();
+    went();
+  };
+  const hear = (e) => {
+    const { destination, signal } = e;
+    if (destination?.url !== new URL(to, location.href).href) return;
+    navigation?.removeEventListener("navigate", hear);
+    signal?.addEventListener("abort", () => setTimeout(still, STEP), { once: true });
+  };
+  const timer = setInterval(() => {
+    if (document.visibilityState === "visible") seen += STEP;
+    if (seen >= GO_UNANSWERED_S * 1e3) still();
+  }, STEP);
+  lastWayOut = stop;
+  addEventListener("pagehide", gone);
+  navigation?.addEventListener?.("navigate", hear);
+  leavingOnPurpose();
+  location.assign(to);
+};
+var leaveNoted = (how, way, opts) => {
+  const note = noteDoor(how);
+  leaveFor(way, (why) => (note(why), opts.stayed?.(why)), () => note("went"));
+};
 var portal = {
   /** Which Airlock `go()` would use right now, or null for the built-in screen. */
   airlockFor(opts = {}) {
@@ -4391,9 +4437,7 @@ var portal = {
     if (airlock) {
       const to = await toLocal(buildAirlockUrl(airlock, dest, carried(opts, immersive)));
       if (lastWords) await lastWords;
-      note("went");
-      leavingOnPurpose();
-      location.assign(to);
+      leaveFor(to, stay, () => note("went"));
       return;
     }
     showFallback(dest, stay);
@@ -4415,9 +4459,7 @@ var portal = {
     }
     const way = await toLocal(buildWayUrl(airlock, carried(opts, immersive)));
     await sendLastWords();
-    noteDoor("home")("went");
-    leavingOnPurpose();
-    location.assign(way);
+    leaveNoted("home", way, opts);
     return true;
   },
   /**
@@ -4436,9 +4478,7 @@ var portal = {
     }
     const way = await toLocal(buildWayUrl(main.url, carried(opts, immersive)));
     await sendLastWords();
-    noteDoor("main")("went");
-    leavingOnPurpose();
-    location.assign(way);
+    leaveNoted("main", way, opts);
     return true;
   },
   /**
@@ -4500,8 +4540,7 @@ var portal = {
     }
     const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "identity" ? true : what }));
     await sendLastWords();
-    leavingOnPurpose();
-    location.assign(to);
+    leaveFor(to, (why) => opts.stayed?.(why));
     return true;
   },
   /**
@@ -4522,8 +4561,7 @@ var portal = {
     }
     const doors = await toLocal(buildWayUrl(airlock, { ...carried(opts, immersive), doors: true }));
     await sendLastWords();
-    leavingOnPurpose();
-    location.assign(doors);
+    leaveFor(doors, (why) => opts.stayed?.(why));
     return true;
   }
 };
@@ -4569,8 +4607,7 @@ function showFallback(dest, stayed) {
     go.disabled = true;
     void toLocal(buildArrivalUrl(chk.value.url, { ...dest.entryPoint ? { entry: dest.entryPoint } : {}, ...dest.item ? { item: dest.item } : {} })).then((to) => {
       if (cancelled) return;
-      leavingOnPurpose();
-      location.assign(to);
+      leaveFor(to, () => go.disabled = false);
     }).catch(() => {
       go.disabled = false;
     });

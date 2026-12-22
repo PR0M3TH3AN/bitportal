@@ -1,6 +1,13 @@
+/** How long the cover stands without a word: an ordinary crossing is over by then, and says nothing. */
+export const WORDS_AFTER = 1000;
+/** How long a crossing may take to be ready before it is undone. */
+export const GIVES_UP_AFTER = 15000;
+
 /** One local trip. The source stays available until the destination has drawn under cover. */
 export function createPlaceChange(layer: {
   cover(): void;
+  /** Still not ready after WORDS_AFTER: what the visitor is waiting for is said, over the cover. */
+  waiting?(): void;
   probe(prepared: () => void): void;
   recover(): void;
 }) {
@@ -16,6 +23,7 @@ export function createPlaceChange(layer: {
         fail() {
           if (!attempt.current()) return;
           clearTimeout(timer);
+          clearTimeout(words);
           active = null;
           try { restore(); } finally { layer.recover(); }
         },
@@ -24,6 +32,7 @@ export function createPlaceChange(layer: {
           probing = true;
           // A headset offer can legitimately outlive the preparation timeout.
           clearTimeout(timer);
+          clearTimeout(words);
           layer.probe(() => {
             if (!attempt.current()) return;
             commit();
@@ -32,7 +41,8 @@ export function createPlaceChange(layer: {
         },
       };
       active = attempt;
-      const timer = setTimeout(attempt.fail, 15000);
+      const timer = setTimeout(attempt.fail, GIVES_UP_AFTER);
+      const words = setTimeout(() => layer.waiting?.(), WORDS_AFTER);
       layer.cover();
       return attempt;
     },

@@ -22,15 +22,17 @@ import { address, consult, writable } from "./consult.js";
 import { hardware, requestBox } from "./compute.js";
 import { locator, messageLocator, taskLink } from "../shared/agent-backlog.js";
 import { backlogView } from "./backlog.js";
+import { contextMenus, fingerSized, quoted, type MenuItem } from "./menu.js";
 import { readRequest } from "../shared/agent-compute.js";
 import { pullRefresh } from "./refresh.js";
 import { sidebar } from "./library.js";
+import { keepPlace, type Row } from "./place.js";
 import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
 import { messageHeading } from "../shared/agent-time.js";
-import { steerUnavailable, activeSteer, deliveryLabel } from "../shared/agent-delivery.js";
-import type { Agents } from "../shared/agents.js";
+import { cantReply, steerUnavailable, activeSteer, deliveryLabel } from "../shared/agent-delivery.js";
+import { stepsLabel, type AgentLine, type Agents } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
 
 const provider = (s: AgentSession) => s.kind === "codex" ? "Codex" : "Claude";
@@ -120,7 +122,29 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   const remote = el<HTMLAnchorElement>("remote");
   const filters = panel.querySelectorAll<HTMLButtonElement>("nav button");
   const drafts = new Map<string, string>();
-  const library = sidebar(() => owner, () => { previousList = ""; list(); }, x => choose(x.host,x.s),root);
+  // On the page and in the lobby's menu. In a world the panel is drawn on a sheet, where this isn't shown yet.
+  const menus = xr ? undefined : contextMenus(panel, beside => place.wait(!!beside && record.contains(beside)));
+  if (menus) {
+    panel.classList.add("menus");
+    fingerSized(panel, inBitBrowser());
+  }
+  /** What each message drawn says, as it was written: for its menu. */
+  const messageWords = new WeakMap<HTMLElement, string>();
+  /** A short word on what a menu just did. It goes by itself, and what stood there ("Not sent…", "Sending…") is back. */
+  let said = "", before = "", saying: ReturnType<typeof setTimeout> | undefined;
+  function say(words: string) {
+    if (!said || hint !== said) before = hint;
+    said = hint = words;
+    draw();
+    clearTimeout(saying);
+    saying = setTimeout(() => {
+      said = "";
+      if (hint !== words) return;
+      hint = before;
+      draw();
+    }, 2500);
+  }
+  const library = sidebar(() => owner, () => { previousList = ""; list(); }, x => choose(x.host,x.s),root,menus,say);
   const pending = new Set<string>();
   const used = new Map<string, string>();
   const model = el<HTMLSelectElement>("model");
@@ -163,6 +187,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   // History refreshes can change the page cursor (and therefore every row key).
   // Keep only the current thread's unchanged documents, never its attachment grants.
   let downloads: ReturnType<typeof exportActions> | undefined;
+  /** Each steps line, by what it is known by, and how many were ever made. */
+  let stepRows = new Map<string, HTMLElement>();
+  let stepsMade = 0;
   let documents = new Map<string, HTMLElement[]>();
   let hint = "";
   let loading = false;
@@ -317,6 +344,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const toggle = button("toggle");
     toggle.title = on ? "Show threads" : "Hide threads";
     toggle.setAttribute("aria-label", toggle.title);
+    // At once: a headset's page draws no frames, so nothing else would tell that the conversation is back.
+    place.settle();
   }
   // Give a phone's full-screen conversation one Back step above the list.
   // Never put the account, thread, draft or pairing link in the history entry.
@@ -388,7 +417,17 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     outgoing.append(remove);
   }
   let release: (() => void) | undefined;
-  const previews = new Set<() => void>();
+  /** What each message's row has to put away when it goes: open previews, and their timers. */
+  const previews = new WeakMap<HTMLElement, Set<() => void>>();
+  /** The words each row shows, laid out: a row drawn again with the same words takes them over. */
+  const proses = new WeakMap<HTMLElement, { identity: string; prose: HTMLElement }>();
+  let speaker: HTMLElement | undefined;
+  const place = keepPlace(record, el("lines"), button("new-messages"), row => {
+    for (const fn of previews.get(row) ?? []) fn();
+    if (speaker === row) speech.stop();
+    const kept = proses.get(row);
+    if (kept) documents.set(kept.identity, [...documents.get(kept.identity) ?? [], kept.prose]);
+  });
   function removeFile() {
     picking++;
     blocked = false;
@@ -396,10 +435,6 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     outgoing.replaceChildren();
     attachment = release = undefined;
     outgoing.hidden = true;
-  }
-  function clearPreviews() {
-    for (const fn of previews) fn();
-    previews.clear();
   }
   function noFiles() {
     if (!selected) return "Open a thread first.";
@@ -409,11 +444,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   }
   const supportsFiles = () => !noFiles();
   function clear() {
+    menus?.close();
     wantedMessage = undefined;
     const hadSelection = !!selected;
     releaseEditor();
     removeFile();
-    clearPreviews();
     peer.clear();
     generation++;
     stopAudio();
@@ -436,6 +471,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     recent.querySelector("span")!.textContent = "";
     if (hadSelection) agents.close();
     documents.clear();
+    stepRows.clear();
     downloads?.clear();
     downloads = undefined;
     picker.reset();
@@ -444,7 +480,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     updateInk();
     visibleReply.disconnect();
     latestReply = undefined;
-    el("lines").replaceChildren();
+    place.clear();
+    documents.clear();
     status.textContent = "";
     remote.removeAttribute("href");
     model.replaceChildren();
@@ -479,7 +516,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (!xr && narrow()) showChat();
     void agents.open(host, s.id);
     draw();
-    record.scrollTop = record.scrollHeight;
+    place.end();
   }
   // Native browser actions belong only to the dedicated trusted page.
   const revoke = embedded ? () => {} : pageActions(() => {
@@ -660,14 +697,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     button("recheck").hidden = button("copy-draft").hidden = can;
     status.textContent = !can
       ? selected.remote !== s.remote ? "Connection changed. Reopen this thread to verify the destination."
-        : s.remote ? "Claude Desktop owns this conversation. Copy your draft and continue in Claude."
-        : s.unavailable ? "Codex can’t find this transcript. Restore it on the paired computer, then check again."
-        : s.where === "app" && s.state === "stopped" ? "Update the runner or reopen this conversation in Claude Desktop to verify it."
-        : s.where === "app" ? "In Claude Desktop, run /remote-control in this thread, then check again for its link."
-        : s.where === "cli" || s.where === "terminal" ? "Another terminal holds this session. Close it there, then check again."
-        : s.state === "unknown" ? "The runner can’t verify the last turn. Your draft stays here."
-        : "The runner is finishing a turn. Your draft stays here until you press Send."
-      : hint || (s.remote ? "Send uses Claude Remote Control." : "");
+        : `Can’t reply here yet: ${cantReply(s) || "its connection is changing"}. Your draft stays here.`
+      : hint;
     const listening = voice?.state === "listening";
     mic.setAttribute("aria-pressed", String(listening));
     mic.querySelector("span")!.textContent = keyboardMic() ? "Keyboard mic" : listening ? "Stop" : voice?.state === "asking" ? "Allow voice" : "Dictate";
@@ -730,6 +761,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         else if (lines[i].sent === "here") status.textContent = "Delivered · confirmed in the conversation.";
         else if (lines[i].sent === "delivered") status.textContent = lines[i].replied ? "Delivered." : "Delivered to its inbox.";
         else if (lines[i].sent === "queued") status.textContent = "Queued on your computer.";
+        else if (lines[i].sent === "accepted" && s.kind === "claude" && s.where === "app") status.textContent = note?.text || "Delivered to its inbox.";
         else if (lines[i].sent === "accepted") status.textContent = "Queue accepted · waiting for the conversation.";
         else if (note) status.textContent = note.text;
       }
@@ -765,33 +797,29 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const outcomes = new Map(lines.filter(l=>l.of && l.delivery).map(l=>[l.of,l]));
     // A refreshed snapshot can give identical rows new transport keys and
     // fallback times. Keep open previews and speech until visible data changes.
-    const signature = JSON.stringify([cardVersion,uploading?.stage,lines], function (field, value) {
+    const working = s.state === "working" && !offline;
+    const signature = JSON.stringify([cardVersion,uploading?.stage,working,lines], function (field, value) {
       return field === "key" || (field === "at" && this.undated) ? undefined : value;
     });
     requestAnimationFrame(readVisible);
-    if (signature === previousLines) return;
-    const bottom = !previousLines || record.scrollHeight - record.scrollTop - record.clientHeight < 60;
-    const height = record.scrollHeight;
-    const first = el("lines").firstElementChild?.getAttribute("data-key");
+    // Show earlier, above the messages, may just have come or gone.
+    if (signature === previousLines) return place.settle();
+    if (!previousLines) place.end();
     previousLines = signature;
-    clearPreviews();
-    speech.stop();
-    const fragment = document.createDocumentFragment();
+    const newest = lines.map(l => !!l.steps).lastIndexOf(true);
+    const doing = working && newest >= 0 && !lines.slice(newest).some(l => l.who === "user") ? lines[newest] : undefined;
     visibleReply.disconnect();
     latestReply = undefined;
     const accountForFiles = owner;
     const selection = selected;
     const exports = accountForFiles && (downloads ??= exportActions(agents,accountForFiles,host,id,
       ()=>selected===selection && owner===accountForFiles && !panel.hidden));
-    const nextDocuments = new Map<string, HTMLElement[]>();
-    for (const line of lines) {
+    const make = (line: AgentLine) => {
       const row = document.createElement("article");
+      const put = new Set<() => void>();
+      previews.set(row, put);
       row.className = line.starter ? "note starter" : line.who;
-      row.dataset.key = line.key;
-      if (line.replyMs) {
-        row.dataset.reply = String(line.replyMs);
-        latestReply = row;
-      }
+      if (line.replyMs) row.dataset.reply = String(line.replyMs);
       const author = document.createElement("b");
       const route = deliveryLabel(line);
       if (route) row.dataset.route = line.via==="steered" || line.sent==="steered" || line.steering ? "steered" : "queued";
@@ -809,13 +837,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (!route && seal && line.who === "you") author.textContent = "You";
       const heading = messageHeading(author, line.undated ? 0 : line.at);
       row.append(heading);
+      const tools = document.createElement("div");
+      tools.className = "reply-tools";
       if (line.who === "note" || line.command) row.append(display);
       else {
         const identity = line.who + "/" + display;
         const prose = documents.get(identity)?.shift() ?? richText(display,line.who==="agent" && exports ? exports.button : undefined);
-        const copies = nextDocuments.get(identity) ?? [];
-        copies.push(prose);
-        nextDocuments.set(identity, copies);
+        proses.set(row, { identity, prose });
         row.append(prose);
       }
       if (seal && line.who === "agent" && seal.pubkey === host && owner) {
@@ -836,7 +864,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
             box.replaceChildren("Expires " + new Date(result.expires*1000).toLocaleString());
             const free = previewFile(box, result.file, result.file.type);
             const timer = setTimeout(() => { free(); box.textContent = "Expired"; }, result.expires*1000-Date.now());
-            previews.add(() => { clearTimeout(timer); free(); });
+            put.add(() => { clearTimeout(timer); free(); });
           } catch {
             open.disabled = false;
             open.textContent = "Expired or unavailable · Retry";
@@ -845,7 +873,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         box.append(open);
         row.append(box);
       } else if (received || (seal && seal.pubkey === owner && line.who === "you")) {
-        cards.render(row,key,received?.id ?? seal!.id,received,outcome,previews,line.sent==="queued" || line.sent==="accepted");
+        cards.render(row,key,received?.id ?? seal!.id,received,outcome,put,line.sent==="queued" || line.sent==="accepted");
       } else if (seal) row.append(" [Encrypted attachment]");
       const tail = line.text.split("\n").at(-1);
       if (tail?.startsWith('{"type":"forge-review"')) try {
@@ -874,21 +902,21 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         read.textContent = "Read aloud";
         read.onclick = () => {
           if (loading || voice && voice.state !== "idle") return;
-          void speech.read(text, read, s.kind, active => { read.textContent = active ? "Stop reading" : "Read aloud"; }, key);
+          void speech.read(text, read, s.kind, active => {
+            read.textContent = active ? "Stop reading" : "Read aloud";
+            speaker = active ? row : undefined;
+            row.classList.toggle("reading", active);
+          }, key);
         };
         const ask = document.createElement("button");
         ask.type = "button";
         ask.className = "peer";
         ask.textContent = "Ask another agent";
         ask.onclick = () => { stopAudio(); peer.ask(address(host, s), text); };
-        const tools = document.createElement("div");
-        tools.className = "reply-tools";
         tools.append(read, ask);
-        row.append(tools);
       }
       if (line.who !== "note" && display.trim()) {
         const copy = copyMessage(display);
-        const tools = row.querySelector(".reply-tools") ?? row;
         tools.append(copy);
         if ((line.who === "agent" || line.who === "user" && (!line.sent || line.sent === "here")) && crypto.subtle) {
           const add = document.createElement("button");
@@ -902,27 +930,64 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
           };
           tools.append(add);
         }
+        if (menus) {
+          messageWords.set(row, display);
+          const more = document.createElement("button");
+          more.type = "button";
+          more.className = "message-more";
+          more.textContent = "•••";
+          more.title = "Message actions";
+          more.setAttribute("aria-label", more.title);
+          more.setAttribute("aria-haspopup", "menu");
+          more.onclick = e => menus.under(more, messageMenu(row), !e.detail, focusMessage(row));
+          heading.append(more);
+        }
       }
-      fragment.append(row);
-    }
+      if (tools.childElementCount) row.append(tools);
+      return row;
+    };
+    const wereSteps = stepRows;
+    stepRows = new Map();
+    // A new reply would take a list of steps they have open away from under their pointer.
+    if (stepsInView()) place.stay();
+    const rows = lines.map((line): Row => {
+      if (line.steps) return stepsRow(line, line === doing, line === lines[newest], wereSteps);
+      // All a row is made from but its key, and the time of one without a time of its own: a refreshed snapshot may
+      // change those and nothing else.
+      const { key: _, at, ...said } = line;
+      const { seal } = splitFile(line.text);
+      const carded = !!seal || !!fileReceipt(line.text);
+      return { key: line.key, news: line.who === "agent" ? line.text : undefined, make: () => make(line),
+        same: JSON.stringify([said, line.undated ? 0 : at, outcomes.get(line.key)?.text, outcomes.get(line.key)?.delivery, carded && cardVersion, s.remote]) };
+    });
     if (uploading) {
-      const row = document.createElement("article");
-      row.className = "you";
-      const heading = document.createElement("b");
-      heading.textContent = "You · sending";
-      const box = document.createElement("section");
-      box.className = "attachment file-card";
-      const stage = document.createElement("span");
-      stage.setAttribute("role","status");
-      stage.textContent = uploading.stage;
-      box.append(stage);
-      previews.add(previewFile(box,uploading.file,mediaType(uploading.file)));
-      row.append(messageHeading(heading,uploading.at),uploading.text,box);
-      fragment.append(row);
+      const { file, text, stage: word, at } = uploading;
+      rows.push({ key: "sending", same: "sending " + at + word, make() {
+        const row = document.createElement("article");
+        const put = new Set<() => void>();
+        previews.set(row, put);
+        row.className = "you";
+        const heading = document.createElement("b");
+        heading.textContent = "You · sending";
+        const box = document.createElement("section");
+        box.className = "attachment file-card";
+        const stage = document.createElement("span");
+        stage.setAttribute("role","status");
+        stage.textContent = word;
+        box.append(stage);
+        put.add(previewFile(box,file,mediaType(file)));
+        row.append(messageHeading(heading,at),text,box);
+        return row;
+      } });
     }
-    documents = nextDocuments;
-    el("lines").replaceChildren(fragment);
-    if (exports) exports.restore(el("lines"));
+    documents.clear();
+    place.draw(rows);
+    documents.clear();
+    latestReply = [...el("lines").querySelectorAll<HTMLElement>(":scope > article[data-reply]")].pop();
+    if (exports) {
+      exports.restore(el("lines"));
+      place.settle();
+    }
     if (wantedMessage && crypto.subtle) {
       const digest = wantedMessage;
       const rows = Array.from(el("lines").querySelectorAll<HTMLElement>(":scope > article"));
@@ -937,6 +1002,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
           wantedMessage = undefined;
           hits[0].classList.add("backlog-highlight");
           hits[0].scrollIntoView({block:"center"});
+          place.stay();
           status.textContent = "Original backlog message";
         } else if (hits.length > 1) {
           status.textContent = "Multiple matching messages. Select the original in chat.";
@@ -946,9 +1012,94 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       });
     }
     if (latestReply) visibleReply.observe(latestReply);
-    if (first && lines.findIndex(l => l.key === first) > 0) record.scrollTop += record.scrollHeight - height;
-    else if (bottom) record.scrollTop = record.scrollHeight;
   }
+  /** Whether a list of steps they have open is in view. */
+  function stepsInView() {
+    const view = record.getBoundingClientRect();
+    return [...el("lines").querySelectorAll(".steps details[open]")].some(d => {
+      const r = d.getBoundingClientRect();
+      return r.bottom > view.top && r.top < view.bottom;
+    });
+  }
+  /** What the session did between its words, folded to one quiet line. It keeps its own element while steps come in and
+   *  as the turn ends, so an open one stays open, under the same pointer and with the keyboard on it. */
+  function stepsRow(line: AgentLine, now: boolean, last: boolean, was: Map<string, HTMLElement>): Row {
+    // The steps and time of a running turn change as it goes: its line is known by being the one that runs.
+    const own = (line.undated ? "" : line.at) + "/" + line.steps![0];
+    let which = now ? "now" : own;
+    // An older computer sends no times, so two lines may start alike.
+    for (let i = 2; stepRows.has(which); i++) which = own + "/" + i;
+    let row = was.get(which) ?? (last && !now ? was.get("now") : undefined);
+    if (!row) {
+      row = document.createElement("article");
+      row.className = "note steps";
+      row.dataset.steps = String(++stepsMade);
+      const box = document.createElement("details");
+      box.append(document.createElement("summary"), document.createElement("ul"));
+      box.ontoggle = () => { if (!box.open && box.isConnected && !stepsInView()) place.rejoin(); };
+      row.append(box);
+    }
+    was.delete(which);
+    if (row === was.get("now")) was.delete("now");
+    stepRows.set(which, row);
+    const box = row.querySelector("details")!, words = JSON.stringify([line.steps, line.more, now]);
+    if (row.dataset.words !== words) {
+      row.dataset.words = words;
+      box.querySelector("summary")!.textContent = (now ? "Working: " : "Worked: ") + stepsLabel(line) + (now ? " · now " + line.steps!.at(-1) : "");
+      box.querySelector("ul")!.replaceChildren(...line.steps!.map(step => {
+        const item = document.createElement("li");
+        item.textContent = step;
+        return item;
+      }));
+      box.querySelector("small")?.remove();
+      if (line.more) {
+        const missing = document.createElement("small");
+        missing.textContent = "Some earlier steps aren’t listed.";
+        box.append(missing);
+      }
+    }
+    const made = row;
+    return { key: line.key, same: "steps " + row.dataset.steps, make: () => made };
+  }
+  // ---- A message's menu: the same actions as the row under it, and two more ----
+  /** The same message, in the chat as it is drawn now. */
+  const nowDrawn = (row: HTMLElement) => row.isConnected ? row :
+    [...el("lines").querySelectorAll<HTMLElement>(":scope > article")].find(r => r.dataset.key === row.dataset.key && messageWords.get(r) === messageWords.get(row));
+  const focusMessage = (row: HTMLElement) => () => nowDrawn(row)?.querySelector<HTMLElement>(".message-more")?.focus({ preventScroll: true });
+  function messageMenu(row: HTMLElement) {
+    const words = messageWords.get(row) ?? "";
+    const copy = (text: string) => void navigator.clipboard.writeText(text).then(() => say("Copied."), () => say("Copy blocked by this browser."));
+    const items: MenuItem[] = [{ label: "Copy", act: () => copy(words) },
+      { label: "Copy as plain text", act: () => copy((nowDrawn(row)?.querySelector<HTMLElement>(".prose")?.innerText ?? words).trim()) }];
+    // A held finger opens this menu, so choosing words with one starts here. Not in BitBrowser's Agents panel, which
+    // has nothing yet to copy chosen words with.
+    if (panel.classList.contains("finger") && document.body.dataset.agentsSurface !== "bitbrowser") items.push({ label: "Select text", act: () => {
+      const prose = nowDrawn(row)?.querySelector<HTMLElement>(".prose");
+      if (!prose) return;
+      for (const r of el("lines").querySelectorAll(".selecting")) r.classList.remove("selecting");
+      prose.closest("article")!.classList.add("selecting");
+      getSelection()?.selectAllChildren(prose);
+    } });
+    // Each of these presses the message's own button, so there is one way it is done.
+    [".read", ".peer", ".task-link"].forEach((which, i) => {
+      const own = row.querySelector<HTMLButtonElement>(".reply-tools " + which);
+      if (own) items.push({ label: own.textContent!, apart: !i, act: () => nowDrawn(row)?.querySelector<HTMLButtonElement>(".reply-tools " + which)?.click() });
+    });
+    if (!form.hidden) items.push({ label: "Reply with a quote", act: () => {
+      const next = [draft.value.trimEnd(), quoted(words)].filter(Boolean).join("\n\n") + "\n\n";
+      if (next.length > draft.maxLength) return say("This won’t fit in one message.");
+      draft.value = next;
+      draft.dispatchEvent(new Event("input"));
+      draft.focus();
+      draft.setSelectionRange(next.length, next.length);
+      draft.scrollTop = draft.scrollHeight;
+    } });
+    return { name: "Message actions", items };
+  }
+  menus?.on(el("lines"), at => {
+    const row = at.closest<HTMLElement>("article");
+    return row && messageWords.has(row) ? { menu: messageMenu(row), refocus: focusMessage(row) } : undefined;
+  });
   function readVisible() {
     if (document.hidden || panel.hidden || !selected || !owner || !latestReply || !record.clientHeight) return;
     const {host,id,key} = selected;
@@ -1075,7 +1226,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       uploading = { at, file:item, text:value, stage:canShareAgentFiles() ? "Preparing encrypted attachment…" : "Waiting for BitLogin approval…" };
     }
     draw();
-    if (item) record.scrollTop = record.scrollHeight;
+    place.end();
     let confirm: ((ok:boolean)=>void) | undefined;
     const current = selected;
     const sameDraft = () => owner === account && selected === current && item === attachment;
@@ -1144,7 +1295,6 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (result.ok) model.value = "";
     updateInk();
     draw();
-    if (result.ok && item) record.scrollTop = record.scrollHeight;
   };
   // Send was pressed for a file that hasn't gone yet: the browser asks before the page closes and loses both.
   if (!embedded) window.addEventListener("beforeunload", e => {
