@@ -245,6 +245,8 @@ steps stand above the reply they led to; they used to follow it, one row each un
 between them share one line. The runner sends a turn's last four steps at most, so four or more reads "4+ steps". While
 the session works its line says the newest one: "Working: 4+ steps · now Bash: npm test". A subagent's note stays a row
 of its own. No reply is folded.
+Opening a line never moves it: its list grows downwards, and the thread doesn't follow new words while an open list is in
+view, so a second press closes it. The open list says when earlier steps aren't in it.
 
 
 ### Automatic computer recovery · 18 December 2026

@@ -773,7 +773,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     });
     requestAnimationFrame(readVisible);
     if (signature === previousLines) return;
-    const bottom = !previousLines || record.scrollHeight - record.scrollTop - record.clientHeight < 60;
+    // Following the newest words would move a list of steps they have open away from under their pointer.
+    const bottom = !previousLines || record.scrollHeight - record.scrollTop - record.clientHeight < 60 && !stepsInView();
     const height = record.scrollHeight;
     const first = el("lines").firstElementChild?.getAttribute("data-key");
     previousLines = signature;
@@ -958,6 +959,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (first && lines.findIndex(l => l.key === first) > 0) record.scrollTop += record.scrollHeight - height;
     else if (bottom) record.scrollTop = record.scrollHeight;
   }
+  function stepsInView() {
+    const view = record.getBoundingClientRect();
+    return [...el("lines").querySelectorAll(".steps details[open]")].some(d => {
+      const r = d.getBoundingClientRect();
+      return r.bottom > view.top && r.top < view.bottom;
+    });
+  }
   /** What the session did between its words, folded to one quiet line. Opened, it stays open as the thread redraws. */
   function stepsRow(line: AgentLine, now: boolean, last: boolean) {
     const row = document.createElement("article");
@@ -978,6 +986,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       list.append(item);
     }
     box.append(summary, list);
+    if (line.more) {
+      const missing = document.createElement("small");
+      missing.textContent = "Some earlier steps aren’t listed.";
+      box.append(missing);
+    }
     row.append(box);
     return row;
   }
