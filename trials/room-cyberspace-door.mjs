@@ -141,49 +141,51 @@ try {
   // ---- The whole way as a stranger goes it, nobody placed or turned by the trial: a click where they arrive (the mouse is
   // held from then on), the mouse turned until the dot is on the door, W in short steps to about two and a half metres,
   // the view turned off the door and back over it from edge to edge, and a click with the dot on it.
-  const s = await open({ viewport: { width: 1280, height: 800 } });
-  await s.until(() => s.ev(() => window.__bitportalTest.crossing() === "none" && !!window.__bitportalTest.cyberDoor?.()), 20000);
-  const seesDoor = () => s.ev(() => { const h = window.__bitportalTest; const [l, r] = h.cyberDoor().across; const at = h.thing("cyberspace-doorway").world; const [x, z] = h.where(); return { l, r, mid: (l + r) / 2, far: Math.hypot(at[0] - x, at[2] - z), lit: /Cyberspace/.test(String(h.state.pointed || "")), inside: !!h.cyberspace?.()?.inside }; });
-  await s.page.mouse.move(640, 400);
-  await s.page.mouse.click(640, 400);
-  const held = await s.until(() => s.ev(() => !!document.pointerLockElement), 5000);
-  check("a stranger's first click holds the mouse, and they are still in the room", !!held && !(await s.inside()), { held });
-  let mouseAt = 640;
-  const turnMouse = async (px) => { mouseAt = Math.min(1270, Math.max(10, mouseAt + px)); await s.page.mouse.move(mouseAt, 400, { steps: 3 }); await s.page.waitForTimeout(120); };
-  /** Turns by the mouse alone until `mid`, a place in the picture across the door (0 its left edge, 1 its right), is under the dot. */
-  const dotOn = async (part) => {
-    let last = null;
-    for (let i = 0; i < 40; i++) {
-      const d = (last = await seesDoor());
-      const off = d.l + (d.r - d.l) * part - 0.5;
-      if (Math.abs(off) < 0.012) return d;
-      await turnMouse(Math.sign(off) * Math.max(2, Math.min(60, Math.abs(off) * 400)));
+  {
+    const s = await open({ viewport: { width: 1280, height: 800 } });
+    await s.until(() => s.ev(() => window.__bitportalTest.crossing() === "none" && !!window.__bitportalTest.cyberDoor?.()), 20000);
+    const seesDoor = () => s.ev(() => { const h = window.__bitportalTest; const [l, r] = h.cyberDoor().across; const at = h.thing("cyberspace-doorway").world; const [x, z] = h.where(); return { l, r, mid: (l + r) / 2, far: Math.hypot(at[0] - x, at[2] - z), lit: /Cyberspace/.test(String(h.state.pointed || "")), inside: !!h.cyberspace?.()?.inside }; });
+    await s.page.mouse.move(640, 400);
+    await s.page.mouse.click(640, 400);
+    const held = await s.until(() => s.ev(() => !!document.pointerLockElement), 5000);
+    check("a stranger's first click holds the mouse, and they are still in the room", !!held && !(await s.inside()), { held });
+    let mouseAt = 640;
+    const turnMouse = async (px) => { mouseAt = Math.min(1270, Math.max(10, mouseAt + px)); await s.page.mouse.move(mouseAt, 400, { steps: 3 }); await s.page.waitForTimeout(120); };
+    /** Turns by the mouse alone until `mid`, a place in the picture across the door (0 its left edge, 1 its right), is under the dot. */
+    const dotOn = async (part) => {
+      let last = null;
+      for (let i = 0; i < 40; i++) {
+        const d = (last = await seesDoor());
+        const off = d.l + (d.r - d.l) * part - 0.5;
+        if (Math.abs(off) < 0.012) return d;
+        await turnMouse(Math.sign(off) * Math.max(2, Math.min(60, Math.abs(off) * 400)));
+      }
+      return { ...last, missed: true };
+    };
+    const onDoor = await dotOn(0.5);
+    check("the held mouse, turned, puts the dot on the door", !onDoor.missed, onDoor);
+    let near = await seesDoor();
+    for (let i = 0; i < 80 && near.far > 2.8 && !near.inside; i++) {
+      await s.page.keyboard.down("w");
+      await s.page.waitForTimeout(near.far > 5 ? 350 : 90);
+      await s.page.keyboard.up("w");
+      await s.page.waitForTimeout(120);
+      near = await dotOn(0.5);
     }
-    return { ...last, missed: true };
-  };
-  const onDoor = await dotOn(0.5);
-  check("the held mouse, turned, puts the dot on the door", !onDoor.missed, onDoor);
-  let near = await seesDoor();
-  for (let i = 0; i < 80 && near.far > 2.8 && !near.inside; i++) {
-    await s.page.keyboard.down("w");
-    await s.page.waitForTimeout(near.far > 5 ? 350 : 90);
-    await s.page.keyboard.up("w");
-    await s.page.waitForTimeout(120);
-    near = await dotOn(0.5);
+    check("W takes them to within three metres of it, still in the room", near.far <= 3 && !near.inside, near);
+    // Where on the door the dot may be for a press to count: from its left foot to its right, a tenth at a time.
+    const lit = [];
+    for (let part = 0; part <= 1.001; part += 0.1) { const d = await dotOn(part); await s.page.waitForTimeout(150); lit.push([Math.round(part * 10) / 10, (await seesDoor()).lit, !!d.missed]); }
+    console.log(`     from ${near.far.toFixed(2)} m, the door is lit with the dot at these parts of its width: ${lit.filter((x) => x[1]).map((x) => x[0]).join(" ") || "none"} (0 its left foot, 1 its right)`);
+    check("up close, the dot anywhere on its opening lights it", lit.filter(([part]) => part >= 0.3 && part <= 0.7).every((x) => x[1] && !x[2]), lit);
+    await dotOn(-0.6);
+    await dotOn(0.5);
+    await s.page.mouse.down();
+    await s.page.mouse.up();
+    check("turned back to it and pressed, they are in Cyberspace", !!(await s.until(() => s.inside(), 60000)), await seesDoor());
+    check("no page errors on the stranger's way", s.errors.length === 0, s.errors);
+    await s.ctx.close();
   }
-  check("W takes them to within three metres of it, still in the room", near.far <= 3 && !near.inside, near);
-  // Where on the door the dot may be for a press to count: from its left foot to its right, a tenth at a time.
-  const lit = [];
-  for (let part = 0; part <= 1.001; part += 0.1) { const d = await dotOn(part); await s.page.waitForTimeout(150); lit.push([Math.round(part * 10) / 10, (await seesDoor()).lit, !!d.missed]); }
-  console.log(`     from ${near.far.toFixed(2)} m, the door is lit with the dot at these parts of its width: ${lit.filter((x) => x[1]).map((x) => x[0]).join(" ") || "none"} (0 its left foot, 1 its right)`);
-  check("up close, the dot anywhere on its opening lights it", lit.filter(([part]) => part >= 0.3 && part <= 0.7).every((x) => x[1] && !x[2]), lit);
-  await dotOn(-0.6);
-  await dotOn(0.5);
-  await s.page.mouse.down();
-  await s.page.mouse.up();
-  check("turned back to it and pressed, they are in Cyberspace", !!(await s.until(() => s.inside(), 60000)), await seesDoor());
-  check("no page errors on the stranger's way", s.errors.length === 0, s.errors);
-  await s.ctx.close();
 
   // ---- On an upright phone, from where they arrive: one tap on it goes in.
   const t = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
