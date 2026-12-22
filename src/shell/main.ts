@@ -33,10 +33,10 @@ import type { ShellMenu } from "./menu.js";
 import { shellSettings } from "shell-first-settings";
 import { createPanel, isPanelMode, readMenuPlace, type Panel, type PanelMode } from "./panel.js";
 import { handOver } from "../shared/moved.js";
-import { DebugLog } from "../shared/debug/log.js";
+import { DebugLog } from "nswp-sdk/debug-log";
 import { bitportal } from "../shared/debug/bitportal.js";
 import { followSwitch, LOG_SWITCH } from "../shared/debug/switch.js";
-import { buildHere, deviceHere } from "../shared/debug/device.js";
+import { madeHere } from "../shared/debug/device.js";
 import { SIGN_IN_PRESS_MS, signInPressedAt } from "../shared/sign-in-press.js";
 
 const view = document.getElementById("view") as HTMLIFrameElement;
@@ -44,14 +44,14 @@ const view = document.getElementById("view") as HTMLIFrameElement;
  * What this page saw of the places it opened, in listed words and times: never which world, or who (shared/debug/). It
  * is kept in this tab over a page of its own, read under Help in the menu, and sent nowhere.
  */
-const log = new DebugLog(bitportal, { device: deviceHere(), build: buildHere() }, undefined, (() => {
+const log = new DebugLog(bitportal, madeHere(), undefined, (() => {
   try {
     return sessionStorage;
   } catch {
     return undefined;
   }
 })());
-// The kit's "Keep a fault log" is this log's switch too: as it is now, and when it is changed in the room.
+// "Keep a fault log" is one switch for this log and the world's: as it is now, and when another of this site's pages changes it.
 followSwitch(log, () => localStorage);
 addEventListener("storage", (e: StorageEvent) => (e.key === LOG_SWITCH || e.key === null) && followSwitch(log, () => localStorage));
 addEventListener("pagehide", () => log.on && log.keep());
@@ -453,7 +453,7 @@ const answerPlace = (): void => {
     // starts fast can speak before the menu's file has come, and must not be kept waiting on it.
     const at = (said.data as { at?: unknown }).at;
     const room = roomFor({ origin: said.origin, path: typeof at === "string" ? at : "" });
-    view.contentWindow?.postMessage({ nswp: "menu", has: true, v, settings: shellSettings(), ...(room ? { room } : {}) }, said.origin);
+    view.contentWindow?.postMessage({ nswp: "menu", has: true, v, settings: { ...shellSettings(), faultLog: log.on }, ...(room ? { room } : {}) }, said.origin);
   } else {
     // With the menu's switch off, or its file not come: "this page hasn't the menu", and the place draws its own at
     // once. Otherwise the place waits for an answer that never comes, and its menu is late for every visitor.

@@ -51,6 +51,11 @@ describe("what goes through a door", () => {
     // "Arrive unseen" (kit 0.132.0): theirs, said both ways, from the kit's own key.
     expect(keptSettings(store({ "nswp:unseen": "1" })).unseen).toBe(true);
     expect(keptSettings(store({})).unseen).toBe(false);
+    // "Keep a fault log" (kit 0.174.0): off goes along, whatever the world they leave says; on is never said.
+    const off = keptSettings(store({ "nswp:debug-log": "0" }));
+    expect(off.faultLog).toBe(false);
+    expect(settingsToCarry(off, { faultLog: true }).faultLog).toBe(false);
+    expect("faultLog" in keptSettings(store({}))).toBe(false);
     // What was last in their hand here goes on through a door opened from here; put away by their own hand, that
     // is said; and anything that isn't an item's address is as if nothing were kept.
     const item = `37303:${"a".repeat(64)}:dart-blaster`;
