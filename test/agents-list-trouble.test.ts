@@ -36,5 +36,5 @@ it("is there for someone whose computers never came, too", () => {
   const { state, labels } = fixture([]);
   state.why = "unreadable";
   const all = labels();
-  expect(all[all.indexOf("Find my computers") - 1]).toContain("couldn't be read");
+  expect(all[all.indexOf("Find my computers") - 1]).toContain("Nothing is lost");
 });

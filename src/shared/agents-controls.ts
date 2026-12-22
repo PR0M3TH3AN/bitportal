@@ -108,7 +108,7 @@ export function listTroubleWords(why: string): string {
   if (why === "unsent") return "Changes here aren't in your account yet, so your other devices may show another list. Press the button below to try again.";
   if (why === "capacity") return "This list and your account's don't fit together: there are too many computers. Forget one you no longer use, then press the button below.";
   if (why === "locked") return "This list may be missing a computer: BitLogin didn't open your account's copy. Unlock BitLogin, then press the button below.";
-  return "This list may be missing a computer: your account's copy couldn't be read. Press the button below to try again.";
+  return "Your account's copy of this list couldn't be checked just now, so a computer you added elsewhere may not show yet. Nothing is lost, and it's tried again by itself.";
 }
 
 /** A computer's line: its name, and whether it is there. */
