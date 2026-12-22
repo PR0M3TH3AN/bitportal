@@ -1364,6 +1364,10 @@ press away from anywhere, in every mode: "Home: your room" in the menu's places 
 on the bar, in Cyberspace and over any world. It stays at `/walk/`, so old links
 still work, and it keeps its door into Cyberspace.
 
+Behind the arrival, where no hall goes, a city in lines stands on the horizon
+(`src/walk/cyber-city.ts`): one draw, past the fog, with nothing to press.
+`trials/cyberspace-horizon.mjs` takes its pictures and measures what it costs.
+
 Cyberspace keeps its own draws few, for a headset's processor (the kit's budget
 for a world is 50 draws an eye). The places you press on the lectern and the
 Feed board are hit by your aim but never drawn (`visible: false` on their
