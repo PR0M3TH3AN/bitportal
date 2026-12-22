@@ -194,6 +194,12 @@ export function createBitLoginClient({ permissions }) {
   // Signed out (\`trial:out\`): nobody is signed in here until they press to.
   const state = short() ? { signedIn: false, needsMore: true, canAsk: true } : kept("trial:out") ? { signedIn: false, canAsk: true } : { signedIn: true, pubkey: ME, canAsk: true };
   const fns = new Set();
+  // BitLogin's frames tell one another: allowed on one page of this site (the shell), this one knows it too.
+  if (short()) addEventListener("storage", (e) => {
+    if (e.key !== "trial:grant" || !state.needsMore || short()) return;
+    Object.assign(state, { signedIn: true, pubkey: ME, needsMore: false });
+    for (const fn of fns) fn(state);
+  });
   if (kept("trial:late")) addEventListener("trial:login", () => {
     localStorage.removeItem("trial:out");
     Object.assign(state, { signedIn:true, pubkey:ME, needsMore:false });
@@ -463,7 +469,7 @@ async function allowAgain() {
   check(
     "allow again: one press allows the grown set, relay sign-in with it, and the computer's sessions come with no other press",
     await until(async () => /laptop: online, 4 sessions/.test(await text()), 45000),
-    { menu: (await text()).slice(0, 700), signer: await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]")) },
+    { known: await page.evaluate(() => !!localStorage.getItem("bitportal:signed-in")), menu: (await text()).slice(0, 700), signer: await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]")) },
   );
   const notes = await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]"));
   check("allow again: BitLogin was asked for 22242 and signed the relay's sign-in", notes.some((n) => /^allowed .*\b22242\b/.test(n)) && notes.includes("signed 22242"), notes);
