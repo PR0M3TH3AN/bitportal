@@ -20,7 +20,7 @@ import { fileReceipt } from "./agents-file-receipt.js";
 import { joinPages, olderThan, trimPages, type Page } from "./agents-record.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
 import { peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
-import { cleanHostName, type AgentHost } from "./agent-hosts.js";
+import { cleanHostName, cleanHostRelays, type AgentHost } from "./agent-hosts.js";
 import { ago } from "./agent-time.js";
 import { readJobs, readResources, readRun, type JobInfo, type Resources, type RunView } from "./agent-compute.js";
 
@@ -63,6 +63,8 @@ export interface AgentsOptions {
   hosts(): AgentHost[];
   /** Where to listen for a computer that names no relays: the Agents default. */
   relays(): string[];
+  /** One of their computers has moved (nswp-agents D390): keep these relays for it. False where they can't be kept. */
+  moved?(pubkey: string, relays: string[]): boolean;
   /** Whether their signer may open and seal for Agents yet: no relay is joined before. */
   ready?(): boolean;
   socket?: (url: string) => AgentsSocket;
@@ -488,9 +490,10 @@ export function createAgents(o: AgentsOptions): Agents {
   };
   const seenWraps = new Set<string>();
   const hostKeys = () => new Set(o.hosts().map((h) => h.pubkey));
-  const onWrap = async (wrap: NostrEvent): Promise<void> => {
+  const onWrap = async (wrap: NostrEvent, url: string): Promise<void> => {
     const me = o.me();
     const started = generation;
+    if (moves.size && me && wrap.kind === WRAP_KIND && seenWraps.has(wrap.id) && verifyEvent(wrap)) return noteCame(wrap.id, url);
     if (!me || wrap.kind !== WRAP_KIND || seenWraps.has(wrap.id) || notOurs.has(wrap.id) || !verifyEvent(wrap)) return;
     const dates = wrap.tags.filter(t => t[0] === "expiration");
     const expiry = Number(dates[0]?.[1]);
@@ -528,6 +531,7 @@ export function createAgents(o: AgentsOptions): Agents {
     if (!reply) return keepNotOurs(wrap.id);
     if (me !== o.me() || !running) return;
     if (reply.answers && sent.has(reply.answers) && sent.get(reply.answers)?.host !== reply.from) return;
+    if (reply.answers && sent.has(reply.answers)) noteCame(wrap.id, url, reply.from);
     const when = ours ? heardFrom(reply.from, reply.at, reply.answers ?? undefined) : 0;
     if (reply.verb === "result" && reply.answers && sent.get(reply.answers)?.host === reply.from && answered(reply.answers ?? undefined, reply.content)) return;
     if (!ours) {
@@ -543,6 +547,9 @@ export function createAgents(o: AgentsOptions): Agents {
     if (reply.verb === "state") {
       const st = readState(reply.content);
       const was = states.get(host);
+      // It has just started again, perhaps as another version, or to move: asked once more what it is.
+      const back = st?.started && was && reply.at > was.at && Math.abs(sec() - reply.at) < 120 ? hostBy(host) : null;
+      if (back && statusOf.has(host)) askStatus(back, true);
       if (st?.history) {
         if (asked?.verb !== "list" || asked.line !== "history" || !was) return;
         const previous = history.get(host);
@@ -737,7 +744,45 @@ export function createAgents(o: AgentsOptions): Agents {
       return false;
     }
   };
-  const relaysOf = (h: AgentHost): string[] => (h.relays.length ? h.relays : o.relays()).slice(0, 8);
+  const keptRelays = (h: AgentHost): string[] => (h.relays.length ? h.relays : o.relays()).slice(0, 8);
+  // ---- A computer that moves to other relays (nswp-agents D390) ----
+  // It says where to (`moveTo`, in its answer to `status`), and is on both meanwhile. So is this page, until each new
+  // relay has taken a command and brought an answer to one. Only then are the new ones kept, and the old ones left.
+  type Move = { to: string[]; sent: Set<string>; came: Set<string>; done: boolean };
+  const moves = new Map<string, Move>();
+  /** While one moves: the relays each wrap came by, and whose answer it was. */
+  const cameBy = new Map<string, { urls: Set<string>; from: string }>();
+  const relaysOf = (h: AgentHost): string[] => {
+    const kept = keptRelays(h), move = moves.get(h.pubkey);
+    return move ? [...new Set([...move.to, ...kept])] : kept;
+  };
+  const hearMove = (h: AgentHost, given: unknown): void => {
+    const kept = keptRelays(h), to = cleanHostRelays(given);
+    if (!to.length || new Set([...to, ...kept]).size > 8 || (to.length === kept.length && to.every((u) => kept.includes(u)))) return void moves.delete(h.pubkey);
+    const was = moves.get(h.pubkey);
+    if (was && was.to.join() === to.join()) return;
+    moves.set(h.pubkey, { to, sent: new Set(), came: new Set(), done: false });
+    sync();
+  };
+  const proveMove = (host: string, what: "sent" | "came", urls: Iterable<string>): void => {
+    const move = moves.get(host), h = move && hostBy(host);
+    if (!move || !h || move.done) return;
+    for (const u of urls) if (move.to.includes(u)) move[what].add(u);
+    const kept = keptRelays(h), works = (u: string) => move.sent.has(u) && move.came.has(u);
+    if (!move.to.some(works) || !move.to.every((u) => kept.includes(u) || works(u))) return;
+    move.done = true;
+    // Where it can't be kept (a private window), this page stays on both.
+    if (o.moved?.(host, move.to)) moves.delete(host), sync();
+  };
+  const noteCame = (id: string, url: string, from = ""): void => {
+    if (!moves.size) return;
+    const c = cameBy.get(id) ?? { urls: new Set<string>(), from: "" };
+    c.urls.add(url);
+    c.from ||= from;
+    cameBy.set(id, c);
+    if (cameBy.size > 200) cameBy.delete(cameBy.keys().next().value!);
+    if (c.from) proveMove(c.from, "came", c.urls);
+  };
   // NIP-59 creation times are randomized. Old snapshots cannot establish current state.
   // Bound the historical replay on both the initial and authenticated subscriptions.
   // Live replies to list/open still arrive without limits on the subscription.
@@ -772,7 +817,7 @@ export function createAgents(o: AgentsOptions): Agents {
     const endReplay = () => {
       const batch = replay;
       resetReplay();
-      if (batch && current()) for (const wrap of batch) void onWrap(wrap);
+      if (batch && current()) for (const wrap of batch) void onWrap(wrap, c.url);
     };
     const subscribe = () => {
       if (!current()) return;
@@ -799,7 +844,7 @@ export function createAgents(o: AgentsOptions): Agents {
       if (!Array.isArray(m)) return;
       if (m[0] === "EVENT" && m[1] === sub && m[2] && typeof m[2] === "object") {
         const wrap = m[2] as NostrEvent;
-        if (!replay) return void onWrap(wrap);
+        if (!replay) return void onWrap(wrap, c.url);
         if (replay.length === replayLimit) replay.shift();
         replay.push(wrap);
         // A legacy relay may omit EOSE. Release after a pause in its initial burst.
@@ -917,7 +962,8 @@ export function createAgents(o: AgentsOptions): Agents {
       connect(c);
     }
   };
-  const publish = (urls: string[], wrap: NostrEvent): Promise<number> =>
+  /** Which of them took it. */
+  const publish = (urls: string[], wrap: NostrEvent): Promise<string[]> =>
     Promise.all(
       urls.map(
         (url) =>
@@ -947,7 +993,7 @@ export function createAgents(o: AgentsOptions): Agents {
             if (!put(c.ws, ["EVENT", wrap])) (clearTimeout(t), c.waiting.delete(wrap.id), done(false));
           }),
       ),
-    ).then((took) => took.filter(Boolean).length);
+    ).then((took) => urls.filter((_, i) => took[i]));
   const waitOpen = async (urls: string[], ms = 5000): Promise<void> => {
     const end = now() + ms;
     while (now() < end && !urls.some((u) => conns.get(u)?.open && !conns.get(u)?.authing)) await new Promise((r) => setTimeout(r, 100));
@@ -995,7 +1041,8 @@ export function createAgents(o: AgentsOptions): Agents {
     // itself and its plaintext are never stored or retried on a later visit.
     if (session && (verb === "send" || verb === "steer")) interrupted.remember(host,session,verb,rumor.id);
     const took = await publish(urls, wrap);
-    return took ? { ok: true, said: "" } : { ok: false, said: `None of ${host.name}'s relays took it. Is one of them reachable from here?` };
+    proveMove(host.pubkey, "sent", took);
+    return took.length ? { ok: true, said: "" } : { ok: false, said: `None of ${host.name}'s relays took it. Is one of them reachable from here?` };
   };
   const ask = async (host: AgentHost, verb: AskVerb | "answer", content: Record<string, unknown>, ms = 10_000, current?:()=>boolean): Promise<HostAnswer> => {
     // What a key that isn't theirs yet says is opened only while they look: they are, now.
@@ -1023,12 +1070,14 @@ export function createAgents(o: AgentsOptions): Agents {
     }
   };
   /** Ask a computer's host what it is, once a page: a host older than `status` answers its list and not this. */
-  const askStatus = (h: AgentHost): void => {
-    if (statusOf.has(h.pubkey) || awaitingStatus.has(h.pubkey)) return;
+  const askStatus = (h: AgentHost, again = false): void => {
+    if ((statusOf.has(h.pubkey) && !again) || awaitingStatus.has(h.pubkey)) return;
     awaitingStatus.add(h.pubkey);
     void ask(h, "status", {}).then((r) => {
       awaitingStatus.delete(h.pubkey);
       statusOf.set(h.pubkey, r.answered && r.ok ? { compute:typeof r.content.protocol === "number" && r.content.protocol >= 4, codexUsage:r.content.codexUsage === 1, dictation:r.content.dictation === 1, temporaryFiles: r.content.temporaryFiles === 1, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "", backlog: readBacklogPart(r.content.backlog) } : false);
+      const mine = hostBy(h.pubkey);
+      if (r.answered && r.ok && running && mine) hearMove(mine, r.content.moveTo);
       if (running && hostBy(h.pubkey)) void askCompute(h);
       changed();
     });
@@ -1485,6 +1534,8 @@ export function createAgents(o: AgentsOptions): Agents {
         answeredAt.clear();
         waiting.clear();
         statusOf.clear();
+        moves.clear();
+        cameBy.clear();
         awaitingStatus.clear();
         compute.clear();
         awaitingCompute.clear();
