@@ -522,6 +522,84 @@ try {
     check(n("no page errors"), s.errors.length === 0, s.errors);
     await s.ctx.close();
   }
+  // ---------------------------------------------------------------- the room's own door to Cyberspace, the blaster in hand
+  // With an empty hand one tap or trigger on it goes in from anywhere (trials/room-cyberspace-door.mjs). With something
+  // to use in hand it is a door like any other: from across the room the press fires, or walks nearer, and never opens it.
+  for (const xr of [false, true].filter((x) => ONLY.includes(x ? "headset" : "touch"))) {
+    const s = await open(xr ? "headset, the room" : "touch, the room", { touch: !xr, xr, holding: heldMark });
+    const n = (t) => `the room, ${xr ? "headset" : "touch"}, the dart blaster in hand: ${t}`;
+    await s.page.goto(`${PORTAL}/walk/${xr ? "?xr=emulate" : ""}`, { timeout: 120000 });
+    await s.until(() => s.room()?.evaluate(() => window.__bitportalTest?.state?.ready === true && window.__bitportalTest.crossing() === "none"), 120000);
+    if (xr) {
+      await s.ev(() => window.__bitportalTest.hud?.setOpen?.(true, "view"));
+      await s.until(async () => {
+        for (const f of s.page.frames()) for (const b of [f.getByRole("button", { name: /Enter VR/ }).first(), f.locator("#nswp-enter-vr")]) {
+          const box = (await b.isVisible().catch(() => false)) ? await b.boundingBox() : null;
+          if (box) { await s.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); return true; }
+        }
+        return false;
+      }, 10000);
+      check(n("a session starts"), !!(await s.until(() => s.ev(() => window.__bitportalTest.state.xr === "presenting"), 30000)));
+      await s.ev(() => window.__bitportalTest.hud?.setOpen?.(false));
+    }
+    check(n("it is in hand, and ready to fire"), await s.blasterReady(), await s.ev(() => window.__bitportalTest.state.holding));
+    const heldSide = xr ? await s.until(() => s.ev(() => window.__bitportalTest.heldSide?.() ?? null), 20000) : null;
+    const from = async (m) => {
+      await s.ev((m) => { const h = window.__bitportalTest; const d = h.thing("cyberspace-doorway").world; h.teleport(d[0], d[2] + m); h.face(0); }, m);
+      await s.wait(900);
+    };
+    const inRoom = () => s.ev(() => window.__bitportalTest.crossing() === "none" && location.pathname === "/walk/" && !window.__bitportalTest.cyberspace?.()?.inside);
+    /** Still in the room for four seconds after a press. */
+    const stays = async () => { for (const end = Date.now() + 4000; Date.now() < end; await s.wait(150)) if (!(await inRoom())) return false; return true; };
+    const inside = () => s.until(() => s.ev(() => !!window.__bitportalTest.cyberspace?.()?.inside), 15000);
+    const fired = () => s.ev(() => window.__bitportalTest.state.itemPresses ?? 0);
+    const press = async (side) => {
+      if (!xr) {
+        const at = await s.ev(() => window.__bitportalTest.screenOf("cyberspace-doorway-press"));
+        return s.page.touchscreen.tap(at[0], at[1]);
+      }
+      await s.ev(() => {
+        const h = window.__bitportalTest;
+        let top = h.console.group;
+        while (top.parent) top = top.parent;
+        let cam = null;
+        top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; });
+        const rig = cam.parent;
+        rig.updateMatrixWorld(true);
+        const eyes = cam.getWorldPosition(cam.position.clone());
+        const to = h.thing("cyberspace-doorway-press").world;
+        for (const [hand, dx] of [["left", -0.15], ["right", 0.15]]) {
+          const a = rig.worldToLocal(eyes.clone().set(eyes.x + dx, eyes.y - 0.25, eyes.z));
+          const v = rig.worldToLocal(eyes.clone().set(to[0], to[1], to[2])).sub(a).normalize();
+          const w = 1 - v.z;
+          const len = Math.hypot(v.y, -v.x, w) || 1;
+          const c = h.device.controllers[hand];
+          c.position.x = a.x; c.position.y = a.y; c.position.z = a.z;
+          c.quaternion.x = v.y / len; c.quaternion.y = -v.x / len; c.quaternion.z = 0; c.quaternion.w = w / len;
+        }
+      });
+      await s.wait(400);
+      await s.ev((side) => window.__bitportalTest.device.controllers[side].updateButtonValue("trigger", 1), side);
+      await s.wait(150);
+      await s.ev((side) => window.__bitportalTest.device.controllers[side].updateButtonValue("trigger", 0), side);
+    };
+    const free = heldSide === "left" ? "right" : "left";
+    if (xr) {
+      await from(9.9);
+      const before = await fired();
+      await press(heldSide);
+      check(n("from across the room, the trigger of the hand that holds it fires, and doesn't open Cyberspace's door"), (await stays()) && (await fired()) > before, { heldSide, before, after: await fired() });
+    }
+    await from(9.9);
+    await press(free);
+    check(n(`from across the room, ${xr ? "the other hand's trigger" : "a tap"} on Cyberspace's door doesn't open it`), await stays(), await s.ev(() => window.__bitportalTest.where()));
+    await from(2.4);
+    await press(free);
+    check(n(`from up close, ${xr ? "the other hand's trigger" : "a tap"} opens it`), !!(await inside()), await s.ev(() => window.__bitportalTest.where()));
+    check(n("no page errors"), s.errors.length === 0, s.errors);
+    await s.ctx.close();
+  }
+
   check("nothing was asked of anywhere else", elsewhere.size === 0, [...elsewhere]);
 } finally {
   await browser.close();
