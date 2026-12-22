@@ -32,10 +32,11 @@ import {
 import {
   escapeDoes,
   escapeHeld,
+  fullPlace,
   fullscreenButton,
   leaveFullscreen,
   onBrowserLeftFullscreen
-} from "./shared-U4WGXM2Q.js";
+} from "./shared-GQYY5ZF5.js";
 import {
   onClientSignIn,
   setMenuPlace,
@@ -148,6 +149,54 @@ function keysKept(keyOf, make, patch) {
   };
 }
 
+// packages/sdk/src/ui/bar-stays.ts
+import { hypot } from "@nswp/core";
+var BAR_STAYS = { ms: 1500, most: 8e3, frame: 250, pressed: 1e3 };
+function createNearing() {
+  let last = null;
+  return (at, box) => {
+    if (!at) return false;
+    const far = hypot(Math.max(box.left - at.x, 0, at.x - box.right), Math.max(box.top - at.y, 0, at.y - box.bottom));
+    const nearer = last !== null && far < last;
+    last = far;
+    return nearer;
+  };
+}
+function createBarStays() {
+  let was = false;
+  let staying = false;
+  let gone = 0;
+  let all = 0;
+  return {
+    drawn(shown, sincePress) {
+      if (shown) staying = false;
+      else if (was && sincePress > BAR_STAYS.pressed) {
+        staying = true;
+        gone = all = 0;
+      }
+      was = shown;
+      return shown || staying;
+    },
+    frame(ms, pointed) {
+      if (!staying) return false;
+      const counted = Math.min(ms, BAR_STAYS.frame);
+      all += counted;
+      gone = pointed ? 0 : gone + counted;
+      if (gone < BAR_STAYS.ms && all < BAR_STAYS.most) return false;
+      staying = false;
+      return true;
+    },
+    pressedWorld() {
+      const it = staying;
+      staying = false;
+      return it;
+    },
+    get staying() {
+      return staying;
+    }
+  };
+}
+
 // packages/sdk/src/ui/sheet-box.ts
 var sheets = /* @__PURE__ */ new WeakMap();
 function keepSheet(menu, now) {
@@ -204,6 +253,8 @@ svg { width: ${SHEET_LOOK.text.icon}em; height: ${SHEET_LOOK.text.icon}em; fill:
 .mark { width: ${A.w}px; height: ${A.h}px; border-radius: ${A.top}px ${A.top}px ${A.bottom}px ${A.bottom}px; flex: none; position: relative;
   background: linear-gradient(rgba(var(--accent), ${MARK.fill.top}), rgba(var(--accent), ${MARK.fill.foot})); box-shadow: 0 0 ${MARK.glow}px rgba(var(--accent), ${MARK.glowAlpha}); }
 .mark::after { content: ""; position: absolute; left: -${L.over}px; right: -${L.over}px; bottom: -${L.below}px; height: ${L.h}px; background: rgb(var(--ink)); border-radius: ${L.h / 2}px; }
+/* Without this a long name was as wide as its words, out of its box and under the menu's tile, never cut short. */
+.id > div { min-width: 0; }
 .id b { display: block; font-weight: 650; font-size: 1.12em; letter-spacing: .005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .id .mono { display: block; font-size: .86em; color: rgba(var(--ink), .68); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -231,6 +282,15 @@ svg { width: ${SHEET_LOOK.text.icon}em; height: ${SHEET_LOOK.text.icon}em; fill:
 .full svg { width: 16px; height: 16px; }
 .full:hover, .full:focus-visible { border-color: rgb(var(--accent)); color: rgb(var(--accent)); }
 .full[hidden] { display: none; }
+/* Where the middle would be over the place's name (\`placeFull\`): the icon alone, a tile like the menu's, beside the menu's;
+   and where the name takes that room too, under it. The words are still its name, for a screen reader and on hover. */
+.full:is([data-at="beside"], [data-at="under"]) { left: auto; right: var(--full-right, 12px); translate: none; justify-content: center; gap: 0;
+  width: ${T.w}px; height: ${T.h}px; padding: 0; border-radius: ${T.top}px ${T.top}px ${T.bottom}px ${T.bottom}px; }
+.full:is([data-at="beside"], [data-at="under"]) span { display: none; }
+.full:is([data-at="beside"], [data-at="under"]) svg { width: 18px; height: 18px; }
+.full[data-at="under"] { top: calc(max(12px, env(safe-area-inset-top)) + ${T.h + 8}px); }
+/* The hints of the tiles above it are read over it. */
+:is(.menu, .world-tile):hover { z-index: 1; }
 kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-align: center; border-radius: 5px;
   border: 1px solid rgba(var(--ink), .3); color: rgba(var(--ink), .75); }
 
@@ -613,7 +673,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* A world's skin with the bar on top: the bar, what is pointed at and what is loading, along the top edge, under the
    world's name and the menu's mark where the screen is narrow. */
 :host([data-bar-top]) .low { bottom: auto; top: max(10px, env(safe-area-inset-top)); flex-direction: column-reverse; }
-@media (max-width: 760px) { :host([data-bar-top]) .low { top: calc(max(12px, env(safe-area-inset-top)) + 60px * var(--s)); } }
+@media (max-width: 760px) { :host([data-bar-top]) .low { top: calc(max(12px, env(safe-area-inset-top)) + 60px * var(--s)); }
+  :host([data-bar-top]) .full[data-at="under"]:not([hidden]) ~ .low { top: calc(max(12px, env(safe-area-inset-top)) + ${2 * (T.h + 8) + 4}px); } }
 /* A touch screen's stick and buttons up (touch-pad.ts): what is said stands over the stick, left of the buttons. */
 :host([data-pad]) .says { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 160px); max-width: min(calc(100vw - 150px), 360px); }
 /* Keys the world has switched off aren't advertised. */
@@ -675,6 +736,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* ---- a phone: the same things, closer together */
 @media (max-width: 640px) {
   .id { max-width: calc(100vw - 86px); padding: 6px 10px 6px 8px; }
+  /* The world's own tile beside the menu's: the name ends before it. */
+  .id:has(~ .world-tile:not([hidden])) { max-width: calc(100vw - ${86 + T.w + 8}px); }
   .key .num { display: none; }
   .hotbar { gap: 4px; padding: 10px 8px 6px; }
   .bar .more { width: 26px; }
@@ -762,7 +825,26 @@ function mountMenu(port, opts = {}) {
   const asLead = el("small");
   const asName = el("b");
   const asWho = el("div", { class: "as glass", role: "status" }, asFace, el("span", { class: "who" }, asLead, asName));
-  const full = el("button", { class: "full glass", type: "button", hidden: "" }, icon("full"), el("span", {}, fullscreenButton.label));
+  const full = el("button", { class: "full glass", type: "button", "aria-label": fullscreenButton.label, hidden: "" }, icon("full"), el("span", {}, fullscreenButton.label));
+  const FULL_GAP = 8;
+  let fullAt = "middle";
+  const placeFull = () => {
+    if (full.hidden || !full.isConnected) return;
+    const all = host.getBoundingClientRect();
+    full.removeAttribute("data-at");
+    const own = full.getBoundingClientRect();
+    const tiles = [menu, worldTile, quiet].map((t) => t.getBoundingClientRect()).filter((t) => t.width > 0 && t.top < own.bottom && t.left > all.left + all.width / 2);
+    const name = [id, quiet].map((t) => t.getBoundingClientRect()).filter((t) => t.width > 0 && t.top < own.bottom && t.left <= all.left + all.width / 2);
+    const from = Math.max(all.left, ...name.map((t) => t.right));
+    const to = Math.min(all.right, ...tiles.map((t) => t.left));
+    fullAt = fullPlace({ from, to, left: own.left, right: own.right, tile: T.w, gap: FULL_GAP });
+    if (fullAt === "middle") return void full.removeAttribute("title");
+    full.dataset.at = fullAt;
+    full.title = fullscreenButton.label;
+    const edge = fullAt === "beside" ? to - FULL_GAP : Math.max(all.left, ...tiles.map((t) => t.right));
+    full.style.setProperty("--full-right", `${Math.round(all.right - edge)}px`);
+    if (open && fullAt === "under") full.hidden = true;
+  };
   const tabs = el("div", { class: "tabs", role: "tablist" });
   tabs.addEventListener("click", (e) => {
     const b = e.target?.closest?.("button[data-tab]");
@@ -1695,6 +1777,8 @@ function mountMenu(port, opts = {}) {
     }, 120);
   };
   addEventListener("resize", onWindowSize);
+  const topWatch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(placeFull);
+  for (const thing of [host, id, menu, worldTile, quiet]) topWatch?.observe(thing);
   const fitSays = () => {
     if (!sheet.hidden && heldTall > 0) return;
     sheet.style.height = "";
@@ -1730,6 +1814,31 @@ function mountMenu(port, opts = {}) {
   const PRESS_ENDS = ["pointerup", "pointercancel", "blur"];
   for (const type of PRESS_ENDS) addEventListener(type, pressOver, true);
   document.addEventListener("visibilitychange", pressOver);
+  const barStays = createBarStays();
+  let lastPress = -Infinity;
+  let stayFrame = 0;
+  let stayAt = 0;
+  const stayOn = (now) => {
+    stayFrame = 0;
+    const ms = stayAt ? now - stayAt : 0;
+    stayAt = now;
+    const coming = nearing(pointerAt, bar.getBoundingClientRect());
+    if (barStays.frame(ms, coming || bar.matches(":hover"))) draw();
+    if (barStays.staying) stayFrame = requestAnimationFrame(stayOn);
+    else stayAt = 0;
+  };
+  const onAnyPress = (e) => {
+    lastPress = performance.now();
+    if (e.type === "pointerdown" && !e.composedPath().includes(host) && barStays.pressedWorld()) draw();
+  };
+  const nearing = createNearing();
+  let pointerAt = null;
+  const onPointerAt = (e) => {
+    if (e.pointerType !== "touch") pointerAt = { x: e.clientX, y: e.clientY };
+  };
+  addEventListener("pointermove", onPointerAt, { capture: true, passive: true });
+  const PRESSES = ["pointerdown", "keydown"];
+  for (const type of PRESSES) addEventListener(type, onAnyPress, { capture: true, passive: true });
   const draw = () => {
     if (pressing()) return void (owed = true);
     owed = false;
@@ -1739,6 +1848,10 @@ function mountMenu(port, opts = {}) {
     const view = ofSheet(whole);
     if (up && view.presence !== "quiet") up = false;
     if (up) view.presence = "full";
+    else if (barStays.drawn(view.presence === "full", view.presence === "quiet" && view.hud !== "own" ? performance.now() - lastPress : 0) && view.presence === "quiet") {
+      view.presence = "full";
+      if (!stayFrame) stayFrame = requestAnimationFrame(stayOn);
+    }
     const t = view.theme;
     host.style.setProperty("--accent", rgb(t.accent));
     host.style.setProperty("--ink", rgb(t.ink));
@@ -1775,7 +1888,12 @@ function mountMenu(port, opts = {}) {
     address.textContent = view.address;
     const you = whole.sections.find((section2) => section2.id === "you")?.card ?? null;
     sayWho(you && you.copy && you.tag !== "Guest" ? you : null);
-    full.hidden = view.presence === "quiet" && !whole.world?.press && archSwaps(whole) || !fullscreenButton.shown() || view.presence === "hidden" || asWho.classList.contains("shown");
+    const noFull = view.presence === "quiet" && !whole.world?.press && archSwaps(whole) || !fullscreenButton.shown() || view.presence === "hidden" || asWho.classList.contains("shown");
+    if (full.hidden && !noFull) {
+      full.hidden = false;
+      placeFull();
+    }
+    full.hidden = noFull || open && fullAt === "under";
     const loads = view.loading;
     loadingLine.hidden = !loads || open;
     if (loads) {
@@ -2408,6 +2526,7 @@ function mountMenu(port, opts = {}) {
       stopAsking();
       removeEventListener("focus", onPageFocus);
       removeEventListener("resize", onWindowSize);
+      topWatch?.disconnect();
       for (const type of INPUTS) removeEventListener(type, onInput, { capture: true });
       removeEventListener("blur", onBlurKeys);
       if (resized) clearTimeout(resized);
@@ -2425,6 +2544,9 @@ function mountMenu(port, opts = {}) {
       document.removeEventListener("fullscreenchange", draw);
       removeEventListener("keydown", onSummonKey, listening);
       removeEventListener("pointerdown", onGamePress, true);
+      for (const type of PRESSES) removeEventListener(type, onAnyPress, true);
+      removeEventListener("pointermove", onPointerAt, true);
+      cancelAnimationFrame(stayFrame);
       rowsSized?.disconnect();
       removeEventListener("keydown", onTabKey, true);
       removeEventListener("keyup", swallow, listening);

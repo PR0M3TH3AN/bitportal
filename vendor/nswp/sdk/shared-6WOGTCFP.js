@@ -353,6 +353,12 @@ function createStroll(o) {
 // packages/sdk/src/fps.ts
 import { VISITOR_DEFAULTS } from "@nswp/core";
 
+// packages/sdk/src/headset-browser.ts
+var HEADSET_BROWSERS = /\b(?:BitBrowser|OculusBrowser|Wolvic|PicoBrowser|Quest|Mobile VR)\b/i;
+function headsetBrowser(agent = typeof navigator === "undefined" ? "" : navigator.userAgent ?? "") {
+  return HEADSET_BROWSERS.test(agent);
+}
+
 // packages/sdk/src/ask-once.ts
 function mayAskDeskMoving() {
   return new URLSearchParams(globalThis.location?.search ?? "").get("ask") === "moving";
@@ -412,7 +418,7 @@ var DESK_WORDS = {
   nowIntense: "Intense: the mouse looks round. W, A, S, D walk, Shift runs, Space jumps, F uses what is in front of you, and Escape brings up this menu.",
   nowCasual: "Casual: click where you want to stand, twice to run there, and drag to look round. W, A, S, D walk, Shift runs and Space jumps."
 };
-var hasMouse = () => startingForm() === "desk";
+var hasMouse = () => startingForm() === "desk" && !headsetBrowser();
 function startsIntense(arrived, key = DESK_KEY) {
   if (!hasMouse()) return false;
   const prefers = arrivedSettings().intense;
@@ -437,6 +443,8 @@ function keptIntense(key = DESK_KEY) {
     return false;
   }
 }
+var mouseNote = (key) => `The mouse looks round now. Press ${key ? `${key.toUpperCase()} or ` : ""}Esc for the menu.`;
+var MOUSE_NOTED_KEY = "nswp:mouse-noted";
 var DESK_QUESTION = {
   casual: "Casual: click to walk, drag to look",
   intense: "Intense: the mouse looks, keys walk"
@@ -458,6 +466,27 @@ function createFps(o) {
     if (typeof arrivedSettings().intense === "boolean" || o.arrived) keepIntense(enabled, key);
     reportSettings("moving", () => answered ? { intense: enabled } : {}, (now) => void (typeof now.intense === "boolean" && setEnabled(now.intense)));
   }
+  let noted = false;
+  try {
+    noted = localStorage.getItem(MOUSE_NOTED_KEY) === "1";
+  } catch {
+  }
+  const noteTold = () => {
+    if (noted) return;
+    noted = true;
+    try {
+      localStorage.setItem(MOUSE_NOTED_KEY, "1");
+    } catch {
+    }
+  };
+  if (mouse) reportSettings("mouse-noted", () => noted || arrivedSettings().mouseNoted ? { mouseNoted: true } : {}, (now) => void (now.mouseNoted && noteTold()));
+  const tellMouse = () => {
+    if (arrivedSettings().mouseNoted) noteTold();
+    if (noted || gameMenu()) return;
+    noteTold();
+    const { keys, presence } = o.controls.view();
+    o.controls.say(mouseNote(presence === "hidden" ? null : keys.menu));
+  };
   const held = {};
   let pitch = 0;
   let weLetGo = false;
@@ -521,6 +550,7 @@ function createFps(o) {
     clicked = false;
     if (now) {
       if (!active() || panelUp() || o.hud?.open || afterPress && boxHasKeys()) letGo();
+      else tellMouse();
       return;
     }
     for (const k of Object.keys(held)) held[k] = false;
@@ -617,6 +647,7 @@ function createFps(o) {
     label: () => enabled ? DESK_WORDS.intense : DESK_WORDS.casual,
     act: () => {
       setEnabled(!enabled);
+      if (enabled) noteTold();
       o.controls.say(enabled ? DESK_WORDS.nowIntense : DESK_WORDS.nowCasual);
     }
   });
@@ -624,6 +655,7 @@ function createFps(o) {
   const answer = (intense) => {
     asking = false;
     setEnabled(intense);
+    if (intense) noteTold();
     o.controls.say(intense ? DESK_WORDS.nowIntense : DESK_WORDS.nowCasual);
   };
   o.controls.addSection({ id: "how-you-move-desk", label: "How you move", icon: "step", note: () => asking ? "You can change this whenever you like, in Moving." : "" });
