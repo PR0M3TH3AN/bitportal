@@ -23,8 +23,11 @@ if (typeof addEventListener === "function")
  * button, not as a row to find in a menu (the orchestrator, 2026-12-21: BitBrowser is where the headset visitors are).
  *
  * `signIn` is called inside the press itself, which is what lets the window open.
+ *
+ * What comes back puts the card away with nothing said, for a headset session that starts while it is up, where a page's
+ * card can't be seen. It answers whether the card was still up.
  */
-export function signInCard(o: { host: string; signIn(): void; notNow(): void }): HTMLDialogElement {
+export function signInCard(o: { host: string; signIn(): void; notNow(): void }): () => boolean {
   const sheet = document.createElement("dialog");
   sheet.className = "sheet notice sign-in-card large";
   sheet.setAttribute("aria-labelledby", "sign-in-card-title");
@@ -41,9 +44,9 @@ export function signInCard(o: { host: string; signIn(): void; notNow(): void }):
   not.type = "button";
   not.className = "button";
   not.textContent = "Not now";
-  let pressed = false;
+  let answered = false;
   go.addEventListener("click", () => {
-    pressed = true;
+    answered = true;
     o.signIn();
     sheet.close();
   });
@@ -55,7 +58,7 @@ export function signInCard(o: { host: string; signIn(): void; notNow(): void }):
   sheet.addEventListener("close", () => {
     if (up === sheet) up = null;
     sheet.remove();
-    if (!pressed) o.notNow();
+    if (!answered) o.notNow();
   });
   const actions = document.createElement("div");
   actions.className = "actions";
@@ -64,5 +67,10 @@ export function signInCard(o: { host: string; signIn(): void; notNow(): void }):
   document.body.append(sheet);
   sheet.showModal();
   go.focus();
-  return sheet;
+  return () => {
+    if (!sheet.open) return false;
+    answered = true;
+    sheet.close();
+    return true;
+  };
 }

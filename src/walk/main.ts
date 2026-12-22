@@ -2464,6 +2464,12 @@ async function start(): Promise<void> {
       return false;
     }
   };
+  /** The menu on You, where Sign in is first: on the page, and in a headset, where the page's own can't be seen. */
+  const openYou = (): void => {
+    hud.setOpen(true, "you");
+    // The kit's word for its headset menu: open, on this tab (its console's `show:`).
+    if (renderer.xr.isPresenting) controls.signal("show:you");
+  };
   /**
    * They pressed Sign in on this site's own page to come here, so BitLogin's panel comes up with no second press. The
    * menu on You, with Sign in first, is what they get where it can't: where BitLogin opens in a window, which a browser
@@ -2479,11 +2485,13 @@ async function start(): Promise<void> {
     } else if (!inShell() && !renderer.xr.isPresenting) {
       // The notice a first visit gets is read and put away first.
       while (document.querySelector("dialog.notice[open]")) await new Promise((done) => setTimeout(done, 100));
-      if (renderer.xr.isPresenting) return hud.setOpen(true, "you");
-      signInCard({ host: signInHost(), signIn: () => void signInHere(), notNow: () => controls.say("Sign in is in the menu, under You.") });
+      if (renderer.xr.isPresenting) return openYou();
+      const putAway = signInCard({ host: signInHost(), signIn: () => void signInHere(), notNow: () => controls.say("Sign in is in the menu, under You.") });
+      // In VR before they answered it (BitBrowser can start a session by itself): the menu there, in its place.
+      renderer.xr.addEventListener("sessionstart", () => void (putAway() && setTimeout(openYou, 0)));
       return;
     }
-    hud.setOpen(true, "you");
+    openYou();
   };
   const signOutHere = async (): Promise<void> => {
     await signOut();
@@ -3721,7 +3729,7 @@ async function start(): Promise<void> {
           renderer.xr.addEventListener("sessionstart", once);
         }
       } else if (pressedSignIn && !knownSignedIn()) void signInOnArrival();
-      else hud.setOpen(true, "you");
+      else openYou();
     }, 200);
   }
   state.ready = true;
