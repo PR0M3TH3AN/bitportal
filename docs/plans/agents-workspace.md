@@ -523,3 +523,14 @@ the owner didn't type carries `by`: another session's message (with its name), a
 app itself. Every surface shows it as a small "Turn" line above the reply: "From BitAgents", "After a background task
 finished" or "Started by the app". On the page it's smaller than other notes. Older hosts send no `by`, and nothing
 changes.
+
+### Where a message to a Claude desktop session stands, December 21
+
+A Claude desktop session reads its messages from an inbox (nswp-agents D351), so they never enter its record as typed
+words. The page used to wait for them there, and kept the message last, under its own reply, as "awaiting
+confirmation". Now, once the computer has it, the message stands by the time it was sent and says "Delivered to its
+inbox". When a reply of the session's comes after it, it says nothing more. "Delivered" doesn't mean read: a host
+before nswp-agents D361 can't tell, so the page doesn't claim it. Codex messages keep their queue words.
+
+Still open, seen on the live page the same day: "Checking BitLogin…" stands alone on the page for several seconds
+while it opens, and two threads of the same name, one Claude and one Codex, differ only in the small line under them.

@@ -371,6 +371,10 @@ holds the visitor in the headset only a moment for that page to ask.
   only one its `arriveFromHeadset` is called for. With no such word (a desk
   visitor's `#back`) nothing is asked.
 
+Nobody is put in the room before they can see it: the join made on arrival waits for the first picture of the place
+(`src/walk/first-picture.ts`), or six seconds where nothing is being drawn. `trials/join-after-picture.mjs` checks it at a
+desk and in a made-up headset, and prints the times.
+
 `trials/arrive-in-vr.mjs` checks it: VR entered and left with real presses in
 the room and in Cyberspace, and the room carried in with a grant asks once,
 with no press, before it is ready. Carried in to the room and to Cyberspace
@@ -1586,9 +1590,12 @@ headset: casual and intense, changed in the menu under Moving. A desk with a
 mouse starts intense: the mouse looks, W A S D walk, Shift runs, F or a click
 uses the button or person in the middle of the view, and Escape brings up the
 menu. A door is walked into then, and the room's first line says so. A click opens
-none but Cyberspace's, which the room keeps as one of its own buttons. Casual, at a desk, is: click where you want to stand, drag to look
-round, or walk with W A S D. In a headset,
-casual is stepping and intense is walking and turning smoothly. Each device
+none but Cyberspace's in the room, from within ten feet (with nothing to use
+in hand, a tap or a headset's trigger opens that one from anywhere). Where the
+browser won't let the page hold the mouse, that page goes the casual way
+(`src/walk/mouse-hold.ts`). Casual, at a desk, is: click where you
+want to stand, drag to look round, or walk with W A S D. In a headset, casual is
+stepping and intense is walking and turning smoothly. Each device
 keeps its own choice.
 
 Use the key left of 1 at a desk or hold two fingers still on a touch
