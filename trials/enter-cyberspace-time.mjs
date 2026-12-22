@@ -1,0 +1,106 @@
+// How long "Enter Cyberspace" takes, from the real press on the front page to standing in the hall, and what the time
+// goes to. A first visit (nothing kept) and a second one (every file kept, and asked about again: the site's files are
+// `no-cache`), each on a home line and on a phone's. It prints times and checks only that the visitor gets there.
+//
+// What is real: the build under its built rules (trials/served.mjs), the press, the room, the kit. Made up: the line (a
+// wait per file and a shared speed, by each file's gzipped size, a little more than the site sends), the relays (empty),
+// BitLogin (blank: a guest). Nothing reaches the network. The times are this machine's: with software drawing (the
+// default) the drawing steps are far slower than on a graphics card. GPU=1 draws with this machine's own.
+//
+//   npm run build && npm run trial -- trials/enter-cyberspace-time.mjs
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
+import { ICE_FROM, iceStandIn, servedFrom, SIGN_IN_ORIGIN } from "./served.mjs";
+import { SEALED } from "./sealed.mjs";
+
+const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const PORTAL = "https://portal.bitblocks.network";
+const DIST = process.env.ENTER_DIST ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
+const portal = servedFrom(DIST);
+const drawing = process.env.GPU ? ["--ignore-gpu-blocklist", "--enable-gpu"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
+/** Milliseconds before a file starts, and megabits a second for all of them together. */
+const LINES = { home: { wait: 30, mbps: 50 }, phone: { wait: 80, mbps: 10 } };
+const ROUNDS = Number(process.env.ROUNDS ?? 1);
+setTimeout(() => { console.log("FAIL not over in five minutes"); process.exit(1); }, 300000).unref();
+
+const sizes = new Map();
+const sizeOf = (path) => {
+  if (!sizes.has(path)) { const on = join(DIST, path.endsWith("/") ? `${path}index.html` : path); sizes.set(path, existsSync(on) ? gzipSync(readFileSync(on)).length : 300); }
+  return sizes.get(path);
+};
+/** In every frame: when the room is ready, when Cyberspace is the place, and when its second frame has been drawn. */
+const watch = () => {
+  const seen = (globalThis.__enterTimes = {});
+  const look = () => {
+    const s = globalThis.__bitportalTest?.state;
+    const now = performance.timeOrigin + performance.now();
+    if (s?.ready && !seen.ready) seen.ready = now;
+    if (s?.place === "cyberspace" && !seen.place) seen.place = now;
+    if (s?.firstPicture?.by) { seen.there = now; seen.by = s.firstPicture.by; return; }
+    requestAnimationFrame(look);
+  };
+  if (location.pathname.startsWith("/walk/")) requestAnimationFrame(look);
+};
+
+let failed = 0;
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...drawing] });
+try {
+  for (let n = 0; n < ROUNDS; n++) for (const [line, { wait, mbps }] of Object.entries(LINES)) {
+    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
+    await ctx.addInitScript(watch);
+    await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); }));
+    const kept = new Set();
+    let free = 0;
+    let asked = [];
+    await ctx.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+      if (url.origin === ICE_FROM) return iceStandIn(route);
+      if (url.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+      if (url.origin !== PORTAL) return route.abort();
+      const bytes = kept.has(url.pathname) ? 0 : sizeOf(url.pathname);
+      kept.add(url.pathname);
+      const from = Date.now() + wait;
+      free = Math.max(free, from) + (bytes * 8) / (mbps * 1000);
+      const at = bytes ? free : from;
+      asked.push({ path: url.pathname, bytes, at });
+      await new Promise((done) => setTimeout(done, at - Date.now()));
+      return portal(route, url.pathname).catch(() => {});
+    });
+    for (const visit of ["first visit", "second visit"]) {
+      const page = await ctx.newPage();
+      await page.goto(`${PORTAL}/`, { timeout: 60000, waitUntil: "load" });
+      await page.waitForTimeout(1500);
+      asked = [];
+      const box = await page.locator("#walk-in").boundingBox();
+      const pressed = Date.now();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
+      let t = null;
+      while (Date.now() - pressed < 60000) {
+        t = await Promise.resolve().then(() => room()?.evaluate(() => ({ ...globalThis.__enterTimes, start: performance.timeOrigin }))).catch(() => null);
+        if (t?.there) break;
+        await page.waitForTimeout(250);
+      }
+      const name = `${line}, ${visit}`;
+      if (!t?.there) { failed++; console.log(`FAIL ${name}: not in the hall within a minute ${JSON.stringify(t)}`); await page.close(); continue; }
+      const s = (ms) => (ms / 1000).toFixed(2);
+      const before = asked.filter((a) => a.at <= t.ready);
+      const code = Math.max(...before.filter((a) => a.path.endsWith(".js")).map((a) => a.at));
+      const after = asked.filter((a) => a.at > t.ready && a.at <= t.there);
+      const kb = (l) => Math.round(l.reduce((k, a) => k + a.bytes, 0) / 1024);
+      console.log(`ok   ${name}: ${s(t.there - pressed)} s from the press to standing in the hall (by ${t.by})`);
+      console.log(`       page in the frame begun ${s(t.start - pressed)} | last code file before ready ${s(code - pressed)} (${before.length} files, ${kb(before)} KB) | room ready ${s(t.ready - pressed)} | Cyberspace is the place ${s(t.place - pressed)} (${after.length} more files, ${kb(after)} KB) | drawn ${s(t.there - pressed)}`);
+      await page.close();
+    }
+    await ctx.close();
+  }
+} finally {
+  await browser.close();
+}
+console.log(failed ? `${failed} never got there` : "every visit got there");
+process.exit(failed ? 1 : 0);
