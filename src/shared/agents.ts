@@ -305,6 +305,7 @@ const SEEN_KEY = "bitportal:agent-hosts-seen";
 const WENT = "the relay went";
 /** How long the same message can go again, in ms: a host takes none older than two minutes, and runs each id once. */
 const SAME_MS = 100_000;
+const LOOK_FIRST = "It may have arrived. Look at the session before you send it again.";
 const seenAll = (): Record<string, number> => {
   try {
     const v = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}") as unknown;
@@ -357,7 +358,7 @@ export function createAgents(o: AgentsOptions): Agents {
   const offered = new Map<string, HostOffer>();
   const ignored = new Set<string>();
   /** Commands sent from this page, by rumor id: whose, and for which session. */
-  const sent = new Map<string, { host: string; session: string | null; verb: AgentVerb; at: number; line?: string; heard?: boolean }>();
+  const sent = new Map<string, { host: string; session: string | null; verb: AgentVerb; at: number; line?: string; heard?: boolean; note?: string }>();
   /**
    * Whether each computer is there. A relay keeps its lists for hours, so hearing one proves nothing: what counts is
    * when it was sent, or, for an answer to this page, when this page asked. `waiting` is what it hasn't answered.
@@ -622,10 +623,11 @@ export function createAgents(o: AgentsOptions): Agents {
       asked.heard = true;
       for (const [k, m] of maybe) if (m.id === reply.answers) {
         // It did arrive. Where the computer said no, the next press is a new message.
-        unpush(host, asked.session, m.note);
-        if (r.ok) m.arrived = true;
+        // Where its turn has ended, the same words are a new message too.
+        if (r.ok && !["completed", "failed", "stopped"].includes(r.delivery)) m.arrived = true;
         else maybe.delete(k);
       }
+      if (asked.note) unpush(host, asked.session, asked.note), (asked.note = undefined);
       if (asked.verb !== "open") push(host, asked.session, { who: "note", text: deliveryWords(r, states.get(host)?.state.sessions.find(x => x.id === asked.session)?.state), at: reply.at, delivery: r.delivery === "unknown" ? "unknown" : !r.ok ? "failed" : r.delivery || "accepted", ...(asked.line ? { of: asked.line } : {}) }, reply.id);
       else if (!r.ok && asked.line === "page") push(host, asked.session, { who: "note", text: `Earlier entries can't be shown just now${r.why ? `: ${r.why}` : "."}`, at: reply.at }, reply.id);
       else if (!r.ok) {
@@ -1051,7 +1053,13 @@ export function createAgents(o: AgentsOptions): Agents {
       : r.unsure ? { ok: false, said: "The connection went while it was being sent, so it may have arrived.", unsure: made }
       : { ok: false, said: `None of ${host.name}'s relays took it. Is one of them reachable from here?` };
   /** Messages that may have arrived, by what they say and where: pressed again, the same one goes, or none if it did. */
-  const maybe = new Map<string, Made & { line: string; note: string; arrived: boolean }>();
+  const maybe = new Map<string, Made & { line: string; note: string; arrived: boolean; last: string | null }>();
+  /** The agent's newest words in a thread, to see that they changed; null where the thread isn't known here. */
+  const lastWords = (host: string, session: string): string | null => {
+    const r = record.get(keyOf(host, session));
+    const l = r?.latest.filter((x) => x.who === "agent").at(-1);
+    return r ? `${l?.at ?? ""} ${l?.text ?? ""}` : null;
+  };
   const ask = async (host: AgentHost, verb: AskVerb | "answer", content: Record<string, unknown>, ms = 10_000, current?:()=>boolean): Promise<HostAnswer> => {
     // What a key that isn't theirs yet says is opened only while they look: they are, now.
     lookedAt = now();
@@ -1420,7 +1428,9 @@ export function createAgents(o: AgentsOptions): Agents {
         return {ok:false,said:"That turn changed. Nothing queued. Review before sending."};
       const same = JSON.stringify([h.owner, host, session, words, model ?? "", steerTurn ?? ""]);
       const held = maybe.get(same);
-      if (held?.arrived && now() - held.at < 600_000) {
+      const last = held ? held.last : lastWords(host, session);
+      // Held back only until the agent has said something since: after that, "continue" once more means once more.
+      if (held?.arrived && now() - held.at < SAME_MS && (last === null || last === lastWords(host, session))) {
         maybe.delete(same);
         return { ok: true, said: "It had arrived already, so it wasn't sent again." };
       }
@@ -1439,14 +1449,22 @@ export function createAgents(o: AgentsOptions): Agents {
       if (h.owner !== o.me()) return r;
       if (r.ok) maybe.delete(same);
       else {
-        const m = r.unsure ?? kept, note = `unsent-${++sends}`;
+        const m = r.unsure ?? kept, note = `unsent-${++sends}`, asked = m && sent.get(m.id);
         // Its computer may have answered while this was waiting: then it arrived, whatever the relay left unsaid.
-        if (m && sent.get(m.id)?.heard) return maybe.delete(same), changed(), { ok: true, said: "Your computer has it." };
-        const said = m ? `${r.said} If you send it again, it won't run twice.` : r.said;
-        if (m) maybe.set(same, { id: m.id, wrap: m.wrap, at: m.at, line, note, arrived: false });
-        push(host, session, { who: "note", text: m ? said : `Not sent: ${said}`, delivery:"unknown", at: sec(), of: line }, note);
+        if (asked?.heard) return maybe.delete(same), changed(), { ok: true, said: "Your computer has it." };
+        const left = m ? m.at + SAME_MS - now() : 0;
+        push(host, session, { who: "note", text: !m ? `Not sent: ${r.said}` : left > 0 ? `${r.said} You can send it again now: it won't run twice.` : LOOK_FIRST, delivery:"unknown", at: sec(), of: line }, note);
+        if (m) {
+          maybe.set(same, { id: m.id, wrap: m.wrap, at: m.at, line, note, arrived: false, last });
+          if (asked) asked.note = note;
+          // That holds only while its computer would take the same message. Then the note says to look first.
+          if (left > 0) setTimeout(() => {
+            const shown = lineMap.get(keyOf(host, session))?.find((l) => l.key === note);
+            if (shown) (shown.text = LOOK_FIRST), changed();
+          }, left);
+        }
         changed();
-        return { ok: false, said };
+        return m ? { ok: false, said: `${r.said} The note in the conversation says whether to send it again.` } : { ok: false, said: r.said };
       }
       changed();
       return r.ok ? {ok:true,said:"Sent to the relay. Waiting for your computer."} : r;
