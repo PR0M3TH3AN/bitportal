@@ -536,7 +536,7 @@ describe("a whole exchange with a computer, sealed for real", () => {
    *  `takes`: whether it had it all the same. Then it is away for `downMs`. */
   const dropping = (s: ReturnType<typeof standIns>, o: { cuts: number; takes: boolean; downMs?: number }) => {
     const wrote: string[] = [];
-    let cuts = o.cuts, downUntil = 0, host: ((m: unknown[]) => void) | null = null;
+    let cuts = o.cuts, downUntil = 0;
     const socket = (url: string): AgentsSocket => {
       if (Date.now() < downUntil) {
         const dead = { readyState: 3, onopen: null, onmessage: null, onclose: null as (() => void) | null, onerror: null, send() {}, close() {} };
@@ -547,10 +547,10 @@ describe("a whole exchange with a computer, sealed for real", () => {
       const send = ws.send.bind(ws), deliver = ws.deliver;
       let gone = false;
       ws.deliver = (m) => { if (!gone) deliver(m); };
-      host = ws.deliver;
       ws.send = (data: string) => {
         const m = JSON.parse(data);
-        if (m[0] !== "EVENT" || !armed) return send(data);
+        // Only a message with words, as its label says: what the page asks by itself meanwhile isn't cut.
+        if (m[0] !== "EVENT" || !m[1].tags.some((t: string[]) => t[0] === "l" && t[1] === "message")) return send(data);
         wrote.push(m[1].id);
         if (cuts <= 0) return send(data);
         cuts--;
@@ -561,39 +561,39 @@ describe("a whole exchange with a computer, sealed for real", () => {
       };
       return ws;
     };
-    let armed = false;
-    return { socket, wrote, arm: () => (armed = true), host: () => host };
+    return { socket, wrote };
   };
-  const openTo = async (s: ReturnType<typeof standIns>, d: ReturnType<typeof dropping>) => {
+  const openTo = async (d: ReturnType<typeof dropping>) => {
     const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: d.socket });
     agents.start();
     agents.looking();
+    for (let i = 0; i < 50 && !agents.session(HOST, codex)?.can.includes("send"); i++) await vi.advanceTimersByTimeAsync(100);
+    expect(agents.session(HOST, codex)?.can).toContain("send");
     return agents;
   };
   const wordsOf = (a: ReturnType<typeof createAgents>) => a.lines(HOST, codex).filter((l) => l.who === "you").length;
   for (const takes of [true, false])
     it(`sends the same message again by itself where the relay went before answering (it had it: ${takes})`, async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
       const s = standIns(), d = dropping(s, { cuts: 1, takes });
-      const agents = await openTo(s, d);
-      expect(await until(() => !!agents.session(HOST, codex)?.can.includes("send"))).toBe(true);
-      d.arm();
-      expect(await agents.send(HOST, codex, "Once, please")).toMatchObject({ ok: true });
+      const agents = await openTo(d);
+      const sending = agents.send(HOST, codex, "Once, please");
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await sending).toMatchObject({ ok: true });
       expect(d.wrote).toHaveLength(2);
       expect(new Set(d.wrote).size).toBe(1);
       expect(new Set(s.sends).size).toBe(1);
       expect(wordsOf(agents)).toBe(1);
       expect(agents.lines(HOST, codex).some((l) => /Not sent|may have arrived/.test(l.text))).toBe(false);
       agents.stop();
+      vi.useRealTimers();
     });
   it("a second press of Send sends the very same message, and nothing at all once its computer has said it came", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       for (const answers of [false, true]) {
         const s = standIns({ deferSend: true }), d = dropping(s, { cuts: 1, takes: true, downMs: 20_000 });
-        const agents = await openTo(s, d);
-        await vi.advanceTimersByTimeAsync(500);
-        expect(agents.session(HOST, codex)?.can).toContain("send");
-        d.arm();
+        const agents = await openTo(d);
         const first = agents.send(HOST, codex, "Once, please");
         await vi.advanceTimersByTimeAsync(16_000);
         expect(await first).toMatchObject({ ok: false, said: expect.stringMatching(/may have arrived.*won't run twice/) });
