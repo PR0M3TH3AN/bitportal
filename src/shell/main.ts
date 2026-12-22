@@ -36,6 +36,7 @@ import { handOver } from "../shared/moved.js";
 import { DebugLog } from "../shared/debug/log.js";
 import { bitportal } from "../shared/debug/bitportal.js";
 import { deviceHere } from "../shared/debug/device.js";
+import { SIGN_IN_PRESS_MS, signInPressedAt } from "../shared/sign-in-press.js";
 
 const view = document.getElementById("view") as HTMLIFrameElement;
 /**
@@ -267,6 +268,19 @@ const dressFor = (to: string): void => {
   else view.removeAttribute("sandbox");
 };
 /**
+ * "Sign in", pressed on this site's own front page (src/shared/sign-in-press.ts): read as this page opens, since the
+ * browser forgets the press with the page it was on. It stands for one press, once, and only for this site's own room
+ * asking for BitLogin's question.
+ */
+let signInPress = signInPressedAt();
+const pressedBefore = (origin: string, mode: PanelMode): boolean => {
+  if (signInPress === null || origin !== location.origin || mode !== "ask") return false;
+  const fresh = Date.now() - signInPress < SIGN_IN_PRESS_MS;
+  signInPress = null;
+  return fresh;
+};
+
+/**
  * The cover: this page's own, over the frame, so a page that hasn't proven where it is can't be pressed or read as
  * ours (the plan, 1). Up while a page that came into the frame hasn't said where it is; and, where what came is not a
  * world BitPortal shows, it stays up saying so, with the way back, and the frame is cleared.
@@ -470,6 +484,9 @@ addEventListener("message", (e: MessageEvent) => {
   const said = e.data as { nswp?: unknown; fill?: unknown; at?: unknown; to?: unknown } | null;
   if (!said || typeof said !== "object") return;
   if (said.nswp === "here") {
+    // Another place is up, so nothing of the one given up on can still be coming: from here it is a place like any other,
+    // and heard if this one sends its own frame there.
+    givenUp = null;
     // The same place again (a reload, or its own page's `here` said twice) is no arrival: the room it showed isn't
     // carried into itself. The world's own storage keeps what the visitor pressed there.
     const samePlace = !!lastHere && lastHere.origin === e.origin && (lastHere.data as { at?: unknown }).at === said.at;
@@ -547,8 +564,10 @@ addEventListener("message", (e: MessageEvent) => {
     void (said.fill ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => tell());
   } else if (said.nswp === "sign-in" && isPanelMode((said as { mode?: unknown }).mode)) {
     // Only at the visitor's own press in the frame: a world doesn't get to put a sign-in in front of someone.
-    if (!panel || panel.open || !pressed()) return;
+    // (Or at the press on this site's own Sign in that brought them here, for this site's own room.)
+    if (!panel || panel.open) return;
     const mode = (said as { mode: PanelMode }).mode;
+    if (!pressedBefore(e.origin, mode) && !pressed()) return;
     const menu = readMenuPlace((said as { menu?: unknown }).menu);
     const asker = e.origin;
     // And only for a place that may be shown here: this site's own pages, and the worlds named.

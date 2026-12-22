@@ -5,8 +5,8 @@
 //     that same press (by its own name, "bitlogin-connect", then BitLogin's client puts /connect/ in it), not the
 //     panel, and nothing says "Leave VR for a moment" in place of doing it;
 //   - "Back into VR" is up, and can't be pressed while that window is open; closed, one real press goes back in;
-//   - "Your account, at login.bitportal.network" pressed in the headset: out of VR too, and BitLogin's panel is asked for
-//     (the kit's identity rows do the same); "Be someone else" opens the window, as Sign in does.
+//   - "Your account" and "Your files" aren't offered, since nobody is signed in; "Be someone else" opens the window, as
+//     Sign in does.
 //
 // What it can't say: whether a real controller press inside a real headset counts as a press for a window. The rows
 // pressed inside the headset are pressed by the room's own menu call (`controls.run`), which a browser here counts
@@ -176,19 +176,9 @@ try {
   await pressOffer();
   check("one real press on it goes back into VR", await until(presenting, 15000), { xr: await room().evaluate(() => window.__bitportalTest.state.xr), offer: await offer(), atOffer: await (async () => { const f = room(); const box = await f.locator("#nswp-enter-vr").boundingBox({ timeout: 1000 }).catch(() => null); if (!box) return "no offer on the page"; return page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? `${e.tagName}.${e.className}#${e.id} ${(e.getAttribute("src") ?? "").slice(0, 60)}` : null; }, [box.x + box.width / 2, box.y + box.height / 2]); })(), frames: await page.evaluate(() => [...document.querySelectorAll("iframe")].map((f) => { const r = f.getBoundingClientRect(); const cs = getComputedStyle(f); return `${f.src.slice(0, 50)} ${Math.round(r.width)}x${Math.round(r.height)} ${cs.visibility} pe=${cs.pointerEvents}`; })) });
 
-  // ---- Your account, pressed in the headset: out of VR, and BitLogin's panel asked for.
-  const accountRan = await room().evaluate(() => window.__bitportalTest.controls.run("account"));
-  await until(async () => !(await presenting()), 8000);
-  check("Your account, pressed in the headset, leaves VR too", accountRan === true && !(await presenting()), { accountRan, xr: await room().evaluate(() => window.__bitportalTest.state.xr) });
-  const accountWords = await said();
-  check("and doesn't say Leave VR in place of doing it", !accountWords.some((w) => /Leave VR for a moment/.test(w)), accountWords);
-  const accountOffer = await until(() => offer(), 5000);
-  check("with Back into VR (or Open BitLogin) offered", accountOffer?.go === "Back into VR" || accountOffer?.go === "Open BitLogin", accountOffer);
-  // Back in, by whatever the panel stand-in left: its page is blank, so the panel is put away by the room's Escape.
-  await page.keyboard.press("Escape");
-  await until(async () => { const o = await offer(); return o && !o.disabled ? o : null; }, 8000);
-  if ((await offer())?.go === "Back into VR") await pressOffer();
-  await until(presenting, 15000);
+  // ---- Your account and Your files are for someone signed in: nobody is, so neither is offered.
+  const forSignedIn = await room().evaluate(() => window.__bitportalTest.controls.view().sections.find((s) => s.id === "you")?.items.filter((i) => i.id === "account" || i.id === "files").map((i) => i.label) ?? null);
+  check("Your account and Your files aren't offered to someone signed out", forSignedIn?.length === 0, forSignedIn);
 
   // ---- Be someone else, pressed in the headset: the window, as Sign in.
   const another = await room().evaluate(() => window.__bitportalTest.controls.view().sections.find((s) => s.id === "you")?.items.find((i) => i.id === "identity-another")?.id ?? null);
