@@ -14,7 +14,7 @@ export interface MenuFor {
 }
 const HOLD_MS = 480;
 const MOVED = 10;
-/** The menu stays while what it belongs to has scrolled less than this. */
+/** The menu stays while what it belongs to has moved less than this. */
 const SCROLLED = 12;
 
 /** Where the menu goes: beside the point, turned back or up where it would leave the page, never off it. */
@@ -53,7 +53,8 @@ export function fingerSized(panel: HTMLElement, always: boolean) {
   mark();
 }
 
-export function contextMenus(panel: HTMLElement) {
+/** `stands`: told what the menu that is up belongs to, and with nothing once it has gone. */
+export function contextMenus(panel: HTMLElement, stands?: (beside?: Element) => void) {
   const box = document.createElement("div");
   box.className = "context-menu";
   box.setAttribute("role", "menu");
@@ -62,8 +63,9 @@ export function contextMenus(panel: HTMLElement) {
   panel.append(box);
   let back: (() => void) | undefined;
   let openedAt = 0;
-  /** What the menu's place scrolls in, and where each stood as it opened. */
+  /** What the menu's place scrolls in, and where each stood as it opened; the place itself, and how high it stood. */
   let stood = new Map<EventTarget, number>();
+  let place: { on: Element; top: number } | undefined;
   /** The ••• whose menu is up, and one whose press has just closed it. */
   let opener: HTMLElement | undefined, shut: HTMLElement | undefined;
   const rows = () => [...box.querySelectorAll<HTMLButtonElement>("button")];
@@ -75,13 +77,16 @@ export function contextMenus(panel: HTMLElement) {
     const to = back;
     back = opener = undefined;
     if (refocus) to?.();
+    stands?.();
   }
   function open(menu: MenuFor, at: { x: number; y: number }, byKey: boolean, refocus: () => void, beside: Element) {
     if (!menu.items.length) return;
     close();
     stood = new Map();
     for (let up = beside.parentElement; up; up = up.parentElement) stood.set(up, up.scrollTop);
+    place = { on: beside, top: beside.getBoundingClientRect().top };
     back = refocus;
+    stands?.(beside);
     openedAt = performance.now();
     box.setAttribute("aria-label", menu.name);
     for (const item of menu.items) {
@@ -125,11 +130,15 @@ export function contextMenus(panel: HTMLElement) {
     shut = opener && path.includes(opener) ? opener : undefined;
     if (!path.includes(box)) close();
   }, true);
-  // A scroll event may tell of no move, or of one from before the menu opened: a list drawn again sends one. And a
-  // conversation that follows its newest reply has nothing to do with a menu on the list.
+  // A scroll event may tell of no move, or of one from before the menu opened: a list drawn again sends one. A
+  // conversation is also scrolled to keep its words where they are, as older messages come in above. So what counts is
+  // where the menu's place stands now; where it has been drawn anew, how far its list has scrolled. And a conversation
+  // that follows its newest reply has nothing to do with a menu on the list.
   panel.addEventListener("scroll", (e) => {
     const was = stood.get(e.target!);
-    if (was !== undefined && Math.abs((e.target as Element).scrollTop - was) > SCROLLED) close();
+    if (was === undefined || !place) return;
+    const off = place.on.isConnected ? place.on.getBoundingClientRect().top - place.top : (e.target as Element).scrollTop - was;
+    if (Math.abs(off) > SCROLLED) close();
   }, true);
   addEventListener("resize", () => close());
   addEventListener("blur", () => close());

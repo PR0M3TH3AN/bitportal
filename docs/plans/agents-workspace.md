@@ -235,6 +235,9 @@ space allows. Only opening a conversation requests the actual transcript. The in
 read targets 20 conversation entries and looks past large tool runs. The panel can
 follow up to four more byte cursors on a short page. Older material remains available
 through Show earlier. A thread count excludes local pending messages and tool steps.
+Earlier messages stay while the session goes on: its newest page starts later each time, and what it leaves behind is
+kept above it wherever the two surely meet (`src/shared/agents-record.ts`). Where they don't, as after a long sleep, the
+earlier ones go and Show earlier brings them back, so a gap is never hidden.
 The web panel shows progress, an empty state, or Retry. A fresh subscription limits
 old envelopes so yesterday's snapshots do not consume the entire opening allowance.
 The runner skips updates for activity that leaves the visible conversation unchanged.
@@ -533,6 +536,29 @@ the paired runner. Add `--cyberspace` for the map entrance. Save the actual shee
 original controls until the vendor update. A full panel test alone cannot
 verify the menu in a world. Keep release and physical Quest checks open in
 [the checklist](../TODO.md) until confirmed.
+
+### Where the reader is, December 21
+
+New messages are followed only while the reader is at the end. Any scroll up
+stops that. The end, or sending something, starts it again. In
+between, the words at the top of the view stay where they are when a reply
+arrives or grows, a refreshed snapshot brings other keys, older messages come
+in above, a picture loads, or the list takes the conversation's place for a
+while. A finger on the page is never moved under.
+
+`src/agents/place.ts` does this for the page, the panel and the in-world menu.
+A message that says what it said before keeps its row, so chosen text, an open
+preview and a reading aloud outlast somebody else's new line. A message that
+changes itself is drawn anew and loses those.
+
+When an agent says something below, a round arrow over the end of the
+conversation says so. It moves nobody by itself. A press goes to the end. It
+goes once the last message is in view. In the in-world menu it has a row of its
+own between the conversation and the composer.
+
+`npm run trial -- trials/agents-place.mjs` checks each of these at desktop and
+phone size with a made-up thread. `--page <file.html>` only writes the page,
+to open and look at.
 
 ### Who started a reply, December 21
 
