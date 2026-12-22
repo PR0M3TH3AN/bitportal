@@ -66,6 +66,15 @@ describe("Your computers in the shell's menu, over every world (shell/computers-
   it("lists only the signed-in visitor's computers, under a tab of its own, and none of it in a headset", async () => {
     const menu = await read("src/shell/menu.ts");
     expect(menu).toContain('controls.addSection({ id: "computers", label: "Your computers", icon: "panel",');
+    // What opens the window puts the menu away, after it: the place has heard by then to leave the mouse free.
+    expect(menu).toMatch(/computersWindow\.show\(pubkey\);\s+menu\.setOpen\(false\);/);
+    expect(menu.match(/computersWindow\.show\(/g)?.length).toBe(1);
+    expect(menu).toContain("if (!computersWindow.open && !menu.open) o.view.focus();");
+    const shell = await read("src/shell/main.ts");
+    expect(shell).toContain("computersChanged: tell,");
+    // In the one place that says the word, so that no word about the screen goes without it while the window is up.
+    expect(shell).toContain('...(shellMenu?.computersUp() ? { mouse: "free" } : {})');
+    expect(shell.match(/nswp: "screen", holds/g)?.length).toBe(1);
     expect(menu).toContain("const mine = who ? computersOf(loadComputers(), who) : [];");
     expect(menu.match(/hidden: presenting,|hidden: \(\) => presenting\(\) \|\|/g)?.length).toBe(4);
     expect(menu).toContain('hidden: () => !presenting(), act: () => {} },');
