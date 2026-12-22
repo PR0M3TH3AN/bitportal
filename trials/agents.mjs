@@ -699,6 +699,52 @@ async function deliveryTrial(panel = false) {
   }
 }
 
+/** The menu on a thread and on a message: right click, the menu key, and its ••• button. */
+async function threadMenus(page, hud) {
+  const menu = hud.locator(".context-menu"), names = () => menu.getByRole("menuitem").allInnerTexts();
+  const open = async (at) => { await at.click({ button: "right" }); return until(() => menu.isVisible(), 2000); };
+  let shown = [];
+  const chat = await hud.locator("#title").innerText();
+  const other = hud.locator("#groups .entry:visible").filter({ hasText: titles.cx }).first();
+  check("menu: a right click on a thread shows its actions and opens nothing", await open(other) && (shown = await names()) && ["Open", "Pin", "Star", "Copy name"].every((n) => shown.includes(n)) && await hud.locator("#title").innerText() === chat, await names());
+  await page.keyboard.press("Escape");
+  check("menu: Escape closes it and gives the keyboard back to that thread", !(await menu.isVisible()) && await other.locator("button").first().evaluate((b) => b.matches(":focus")));
+  await page.keyboard.press("Shift+F10");
+  const byKey = await until(() => menu.isVisible(), 2000);
+  await page.keyboard.press("End");
+  check("menu: by keyboard it opens on the first action and End goes to the last", byKey && await menu.getByRole("menuitem").last().evaluate((b) => b.matches(":focus")), await names());
+  await page.mouse.click(2, 2);
+  check("menu: a press elsewhere closes it", !(await menu.isVisible()));
+  const reply = hud.locator("#lines article.agent").filter({ has: page.locator(".message-more") }).last();
+  await reply.scrollIntoViewIfNeeded();
+  check("menu: a message has its own", await open(reply.locator(".prose")) && (shown = await names()) && ["Copy", "Copy as plain text", "Read aloud", "Ask another agent", "Reply with a quote"].every((n) => shown.includes(n)), await names());
+  const box = await menu.boundingBox(), view = page.viewportSize();
+  check("menu: it stands wholly on the page", box.x >= 0 && box.y >= 0 && box.x + box.width <= view.width && box.y + box.height <= view.height, box);
+  const draft = hud.locator("#draft"), before = await draft.inputValue();
+  await draft.fill("");
+  await reply.locator(".message-more").click();
+  await menu.getByRole("menuitem", { name: "Reply with a quote", exact: true }).click();
+  check("menu: a quote is put in the message box, ready to write under", /^> \S[^]*\n\n$/.test(await draft.inputValue()) && await draft.evaluate((d) => d.matches(":focus")), await draft.inputValue());
+  await draft.fill(before);
+  const more = reply.locator(".message-more");
+  await more.click();
+  await more.click();
+  check("menu: a second press on ••• closes it", !(await menu.isVisible()));
+  const own = await reply.locator(".prose").evaluate((prose) => {
+    getSelection().selectAllChildren(prose);
+    const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, composed: true, button: 2 });
+    (prose.firstElementChild ?? prose).dispatchEvent(e);
+    getSelection().removeAllRanges();
+    return !e.defaultPrevented;
+  });
+  check("menu: chosen text keeps the browser's own menu", own && !(await menu.isVisible()));
+  await page.mouse.move(2, 2);
+  const row = reply.locator(".reply-tools"), seen = () => row.evaluate((r) => getComputedStyle(r).opacity);
+  await page.evaluate(() => document.activeElement?.blur());
+  const quiet = await seen();
+  await reply.hover();
+  check("menu: the row under a reply shows only near the pointer", quiet === "0" && await seen() === "1", [quiet, await seen()]);
+}
 async function agentsPage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
   const ctx = await contextWith({ "trial:out": "true", "trial:visit":"true", "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 480, height: 760 });
@@ -878,11 +924,13 @@ async function agentsPage() {
   }
   const organizeSaved = () => hud.locator("#groups .entry:visible").filter({hasText:titles.saved}).first().locator(".options").click();
   const option = name => hud.locator("#organize").getByRole("button",{name,exact:true}).click();
+  const fromMenu = name => hud.locator(".context-menu").getByRole("menuitem",{name,exact:true}).click();
   await organizeSaved();
-  await option("Star thread");
+  await fromMenu("Star");
   await organizeSaved();
-  await option("Pin thread");
+  await fromMenu("Pin");
   await organizeSaved();
+  await fromMenu("New group…");
   await hud.locator("#organize input").fill("World edits");
   await option("Create group and add");
   const custom = hud.locator("#groups details").filter({hasText:"World edits"});
@@ -895,7 +943,7 @@ async function agentsPage() {
   check("page: the custom group opens to the right conversation", await custom.locator(".entry").innerText().then(t=>t.includes(titles.saved)));
   await custom.locator("summary").click({position:{x:11,y:16}});
   await organizeSaved();
-  await option("Unpin thread");
+  await fromMenu("Unpin");
   // The lightweight announcement precedes the authenticated directory with previews.
   if (runner) check("page: unseen agent reply has a dot", await until(async () =>
     await hud.locator("[data-shortcut].unread").filter({hasText:titles.saved}).count() > 0, 6000),
@@ -1157,7 +1205,8 @@ async function agentsPage() {
   check("page: its reply arrives once in place with one send", await until(async () =>
     await reply("Raised it 10 cm.").count() === 1 && (await hud.locator("#lines").innerText()).split(followUp).length === 2 &&
     !(await hud.locator("#draft").inputValue()), 20000) && followUps().length === 1);
-  await hud.locator("#lines article.user, #lines article.you").filter({hasText:followUp}).last().getByRole("button",{name:"Copy message"}).click();
+  await hud.locator("#lines article.user, #lines article.you").filter({hasText:followUp}).last().locator(".message-more").click();
+  await hud.locator(".context-menu").getByRole("menuitem",{name:"Copy",exact:true}).click();
   check("chat: copy my whole message", await page.evaluate(()=>window.copied) === followUp);
   check("chat: an open drawing survives a new reply", await content.locator(".art svg circle").isVisible());
   await press(hud.locator("[data-kind=claude]"));
@@ -1221,6 +1270,7 @@ async function agentsPage() {
       await hud.locator("#lines article.user, #lines article.agent").count() === 20), await hud.locator("#recent").innerText());
   }
   const beforeVoice = calls().filter(c => c.step === "turn").length;
+  await threadMenus(page, hud);
   await hud.locator(".read").last().click();
   check("page: CHIMERA creates real local audio without using the browser voice", await until(() =>
     page.evaluate(() => window.chimera && !window.spoken), 15000));
