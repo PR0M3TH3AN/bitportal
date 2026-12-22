@@ -617,6 +617,16 @@ export type SignerReply = {
     delivery?: string;
     proof?: string;
 }
+/**
+ * Answers `buy` where money went and there is no receipt this world can be given yet: a part was paid, or all of it
+ * with the selling service not answering. Never a no: whoever reads it must not say nothing was charged. `order` is
+ * the service's name for it, where the signer knows it.
+ */
+ | {
+    t: "unconfirmed";
+    id: string;
+    order?: string;
+}
 /** Answers `have`: the visitor's receipt for that listing, and its `proof` where there is one. */
  | {
     t: "receipt";
@@ -632,12 +642,14 @@ export type SignerReply = {
 /**
  * It said no. Never why, except where it may say in `words` what to do instead: a signer holding only a device key
  * (NSWP-10, "A device's own key": "Do this from your phone"), and the VR way ("Do this on BitLogin's own page.").
+ * To a `buy`, a no with no `why` may also mean the question ran out, so it doesn't prove nothing was paid; `declined`
+ * does: the person said no, before any payment.
  */
  | {
     t: "refused";
     id: string;
     words?: string;
-    why?: BagAddRefusal | LookRefusal | ItemRefusal | "not-sessions";
+    why?: BagAddRefusal | LookRefusal | ItemRefusal | "not-sessions" | "declined";
 }
 /**
  * Answers `bagAdd`: the visitor's bag with the item in it, signed, for the world to publish; `had` where it was in
@@ -692,8 +704,8 @@ export declare const signerMessage: <T extends SignerRequest | SignerReply>(mess
 };
 /** Read what a world sent the signer. Null for anything else. The event is checked later, by `prepareForWorld`. */
 export declare function readSignerRequest(data: unknown): SignerRequest | null;
-/** The most a refusal's `words` may say: one line. */
-export declare const REFUSED_WORDS = 160;
+/** The most a refusal's `words` may say: one line. Long enough for what a sign-in address says of a part-paid purchase. */
+export declare const REFUSED_WORDS = 360;
 export declare function readSignerReply(data: unknown): SignerReply | null;
 export declare const HANDOFF_PROTOCOL = "nswp-handoff";
 export type HandoffMessage = 

@@ -375,7 +375,7 @@ export declare function cleanMenuSettings(input: unknown): MenuSettings;
  * size (`size`), which only a headset reads, and so only the world they wear it in: their own client keeps it for
  * the next world. "Drawn at my own size" (`ownSize`) is taken from a report only as off.
  */
-export declare const MENU_REPORTED: readonly ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size"];
+export declare const MENU_REPORTED: readonly ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size", "mouseNoted"];
 /** What a client takes from the settings a world reported: the ones named in `MENU_REPORTED`, cleaned. Never throws. */
 export declare function reportedSettings(input: unknown): TravelSettings;
 /**

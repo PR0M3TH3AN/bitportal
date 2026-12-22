@@ -6,6 +6,7 @@ import { type Messaging, type MessagingHand } from "./messaging.js";
 import type { Panels } from "./panels.js";
 import type { Sounds } from "./sound.js";
 import type { Presence } from "./presence.js";
+import { type PayAnswer } from "./pay-answer.js";
 export interface Travelling {
     /** They are in this place's open room. A private room doesn't travel: the next place's open room is other people. */
     joined: boolean;
@@ -121,13 +122,14 @@ export declare function addRoomControls(controls: Controls, presence: Presence, 
     /**
      * What sends a tip when the visitor asks (docs/plans/paying-for-things.md, 7.5): a person, by their key, or
      * with no `to` this place itself. Left out, the page's own signer, which puts it to the visitor at their
-     * sign-in address. A visitor's own client gives its own. Resolves whether it went, and never why not. Null
+     * sign-in address. A visitor's own client gives its own. Resolves what became of it (`PayAnswer`), or only
+     * whether it went: a false then reads as one that wasn't finished, never as money that didn't go. Null
      * where nothing here can send one: then no tip is offered at all.
      */
     tip?: ((o: {
         to?: string;
         sats: number;
-    }) => Promise<boolean>) | null;
+    }) => Promise<boolean | PayAnswer>) | null;
     /**
      * Whether this place takes tips. Left out, it is read from the place's own `/.well-known/nswp.json`, which
      * names an address for them (`tip`) if it does: the same file the visitor's sign-in address reads the address
