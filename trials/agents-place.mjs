@@ -90,6 +90,27 @@ for (const [name, options] of [["desk", { viewport: { width: 1104, height: 608 }
     await page.screenshot({ path: path.join(process.env.SHOTS, `place-${name}.png`) });
   }
 }
+// Someone speaking through their keyboard's microphone, who brings the list back: beside the list the box keeps the
+// focus, so the keyboard stays up. A finger's press, as on a tablet or in a headset; a phone's list takes the chat's place.
+for (const [name, width, height, stays] of [["a headset's panel", 1104, 608, true], ["a tablet", 820, 1180, true], ["a phone", 390, 844, false]]) {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+  await context.addInitScript(() => { delete window.SpeechRecognition; delete window.webkitSpeechRecognition; });
+  const page = await context.newPage();
+  await page.goto("file://" + file);
+  await page.waitForTimeout(500);
+  const hide = page.getByRole("button", { name: "Hide threads" });
+  if (await hide.count()) await hide.tap();
+  await page.locator("#voice").tap();
+  await page.keyboard.type("one ");
+  await page.evaluate(() => { window.left = 0; document.getElementById("draft").addEventListener("blur", () => window.left++); });
+  await page.getByRole("button", { name: "Show threads" }).tap();
+  await page.waitForTimeout(400);
+  await page.keyboard.type("two");
+  const got = await page.evaluate(() => ({ words: document.getElementById("draft").value, left: window.left, list: document.getElementById("groups").getClientRects().length > 0 }));
+  tell(name, stays ? "speaking, then Show threads: the message box never loses the focus" : "speaking, then Show threads: the message box lets go",
+    got.list && (stays ? got.left === 0 && got.words === "one two" : got.left > 0 && got.words === "one "), got);
+  await context.close();
+}
 await browser.close();
 fs.rmSync(path.dirname(file), { recursive: true });
 console.log(wrong ? `${wrong} wrong` : "all right");
