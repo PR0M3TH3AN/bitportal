@@ -42,3 +42,13 @@ export function asOurOwn(view: UiView, title: string): UiView {
     pins: view.pins.map((p) => (p.label.endsWith(suffix) ? { ...p, label: p.label.slice(0, -suffix.length) } : p)),
   };
 }
+
+/**
+ * A message of the page below, without its name in front ("Your room: You are in the room"). `title` is what the kit
+ * put there. The caller says whose page it is, by the browser's word for its origin: a world that calls itself
+ * "Your room" keeps its name in front of everything it says.
+ */
+export function inOurOwnWords(text: string, title: string): string {
+  const front = `${title}: `;
+  return title && text.startsWith(front) && text.length > front.length ? text.slice(front.length) : text;
+}

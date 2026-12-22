@@ -29,7 +29,7 @@ import { conversationSignals } from "./conversation.js";
 import { addShellBag } from "./bag.js";
 import { framedPictures, type FramedPictures } from "./bag-pictures.js";
 import { keepReport, keptReport, shellSettings, storage } from "./settings.js";
-import { asOurOwn } from "./own-labels.js";
+import { asOurOwn, inOurOwnWords } from "./own-labels.js";
 import { computersOf, loadComputers } from "../shared/computers.js";
 import { createComputersWindow } from "./computers-window.js";
 import { agentsMe, homeAgents } from "../shared/agents-home.js";
@@ -420,7 +420,13 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   const port = Object.create(below.port, {
     signal: { value: conversation.signal },
     view: { value: () => titled(shown(below.port.view(), below.origin, below.world ? below.world.title : null), openingNow) },
-    onSay: { value: (fn: Parameters<typeof below.port.onSay>[0]) => below.port.onSay(saidAfter(fn, noteOpen)) },
+    onSay: {
+      value: (fn: Parameters<typeof below.port.onSay>[0]) => {
+        const say = saidAfter(fn, noteOpen);
+        // Whose page it is, is asked as it speaks, not once a note has gone: the next place could be up by then.
+        return below.port.onSay((text, more) => say(below.origin === location.origin && below.world ? inOurOwnWords(text, below.world.title || location.host) : text, more));
+      },
+    },
   }) as typeof below.port;
   const menu = mountMenu(port, { parent: place });
   agentsHere.tab.mount(menu);
