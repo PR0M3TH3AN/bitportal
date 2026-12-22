@@ -19,6 +19,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
+import { intoCyberspace } from "./into-cyberspace.mjs";
 import { SEALED } from "./sealed.mjs";
 import { SIGN_IN_ORIGIN } from "./served.mjs";
 
@@ -131,11 +132,23 @@ try {
 
   const c = await open({ viewport: { width: 1280, height: 800 } });
   await standOff(c, 2.5);
-  await c.page.mouse.click(640, 400);
-  await c.page.waitForTimeout(150);
-  const holding = await c.ev(() => !!document.pointerLockElement);
-  check("a first click on it from two and a half metres takes them in", !!(await c.until(() => c.inside(), 15000)), { holding });
-  console.log(`     the room held the mouse just after that click: ${holding}`);
+  // What the room was told and what the dot was on, from the pointer's first move to the press itself: before the mouse is
+  // held a move turns the view, and this click begins with one, from wherever the browser last had the pointer.
+  await c.ev(() => {
+    const seen = (window.__clickSeen = []);
+    const h = window.__bitportalTest;
+    const note = (e) => { const [l, r] = h.cyberDoor().across; seen.push({ e: e.type, by: [e.movementX, e.movementY], lit: /Cyberspace/.test(String(h.state.pointed || "")), door: [l, r].map((n) => Math.round(n * 100) / 100), at: h.where().map((n) => Math.round(n * 100) / 100), crossing: h.crossing() }); };
+    // The window hears it before the room does, so a move's turn shows in the line after it.
+    for (const type of ["mousemove", "mousedown", "mouseup"]) window.addEventListener(type, note, { capture: true });
+  });
+  let holding = false;
+  const went = await intoCyberspace({
+    press: async () => { await c.page.mouse.click(640, 400); await c.page.waitForTimeout(150); holding = await c.ev(() => !!document.pointerLockElement); return true; },
+    ev: c.ev, until: c.until,
+  });
+  const clickSeen = await c.ev(() => window.__clickSeen).catch(() => null);
+  check("a first click on it from two and a half metres takes them in", went.how === "there", { went, holding, clickSeen });
+  console.log(`     that click: ${went.how}${went.why ? ` (${went.why})` : ""}, ${went.seconds} s; the mouse held just after it: ${holding}; ${JSON.stringify(clickSeen)}`);
   await c.ctx.close();
 
   // ---- The whole way as a stranger goes it, nobody placed or turned by the trial: a click where they arrive (the mouse is
