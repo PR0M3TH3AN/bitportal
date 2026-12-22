@@ -452,7 +452,8 @@ body.agents-page { zoom:.75 }
 /* What arrived below while they read further up (src/agents/place.ts). It stands over the end of the conversation. */
 /* Both in the one column: given one of its own, the button would narrow the conversation and wrap every line anew. */
 #threads #record, #threads #new-messages { grid-column: 1; }
-#threads #new-messages { grid-row: 3; align-self: end; justify-self: center; z-index: 2; min-height: 44px; margin-bottom: 12px; padding: 6px 18px; border-radius: 99px; background: #132b2b; border: 1px solid #3b5060; color: var(--lit); box-shadow: 0 6px 18px #0008; }
+#threads #new-messages { grid-row: 3; align-self: end; justify-self: center; z-index: 2; display: grid; place-items: center; width: 52px; height: 52px; min-height: 0; margin-bottom: 12px; padding: 0; border-radius: 50%; background: #132b2b; border: 1px solid #3b5060; color: var(--lit); box-shadow: 0 6px 18px #0008; }
+#threads #new-messages svg { width: 24px; height: 24px; margin: 0; }
 #threads #new-messages:hover { border-color: var(--lit); }
 #threads #new-messages[hidden] { display: none; }
-@media (pointer: coarse), (max-width: 620px) { #threads #new-messages { min-height: 59px; } }
+@media (pointer: coarse), (max-width: 620px) { #threads #new-messages { width: 60px; height: 60px; } }

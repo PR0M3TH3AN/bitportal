@@ -61,6 +61,8 @@ export function keepPlace(record: HTMLElement, list: HTMLElement, news: HTMLButt
     away = true;
     return false;
   };
+  /** Whether the last message is wholly in view: the arrow would point at nothing, and stand over its last line. */
+  const allSeen = () => !rows.length || rows[rows.length - 1]!.el.getBoundingClientRect().bottom <= record.getBoundingClientRect().bottom + 1;
   const atEnd = () => record.scrollHeight - record.scrollTop - record.clientHeight <= END;
   // The page may be drawn smaller than it is laid out: boxes are measured as drawn, scrolling as laid out.
   const drawn = () => record.getBoundingClientRect().height / record.offsetHeight || 1;
@@ -107,7 +109,7 @@ export function keepPlace(record: HTMLElement, list: HTMLElement, news: HTMLButt
     top = now;
     tall = high;
     view = open;
-    if (following) news.hidden = true;
+    if (following || allSeen()) news.hidden = true;
   }
   /** Puts them back: at the end, or with the same words where they were. Nothing is written where nothing has moved. */
   function back() {
@@ -121,7 +123,7 @@ export function keepPlace(record: HTMLElement, list: HTMLElement, news: HTMLButt
     top = record.scrollTop;
     tall = record.scrollHeight;
     view = record.clientHeight;
-    if (following) news.hidden = true;
+    if (following || allSeen()) news.hidden = true;
   }
   function settle() {
     moved();

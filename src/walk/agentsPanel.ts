@@ -41,7 +41,7 @@ export function agentsPanel(o:Options) {
     #threads :is(#groups,#record,#chat footer,dialog) {scrollbar-width:none}
     /* A row of its own, not over the messages: a press there would find theirs beneath it. */
     #threads #chat {grid-template-rows:auto auto minmax(0,1fr) auto auto}
-    #threads #chat #new-messages {grid-row:4;margin:6px 0;box-shadow:none}
+    #threads #chat #new-messages {grid-row:4;width:60px;height:60px;margin:6px 0;box-shadow:none}
     #threads #chat footer {grid-row:5}
     #threads dialog[open] {position:fixed;left:-20000px;top:0;margin:0;max-height:650px!important;
       width:700px!important;max-width:1040px;overflow:auto}

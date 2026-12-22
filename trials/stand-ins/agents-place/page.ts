@@ -69,7 +69,7 @@ export async function run(): Promise<Seen[]> {
   let moved = eye();
   reply("A short new reply."); await frames();
   say("(a) a reply arrives below: nothing under the eye moves", still(moved()), moved());
-  say("(a) and New messages is offered", fresh(), fresh());
+  say("(a) and the arrow shows", fresh(), fresh());
   await bottom(); await middle();
   reply("A short new reply."); await frames();
   say("(a) and again when it says the same words again", fresh(), fresh());
@@ -124,16 +124,26 @@ export async function run(): Promise<Seen[]> {
   say("30 px above the end: nothing moves", still(moved()), moved());
 
   await bottom();
-  say("at the end the offer is gone", !fresh(), fresh());
+  say("at the end the arrow is gone", !fresh(), fresh());
   reply("Followed. " + long(50)); await frames();
   say("at the end: a new reply is followed", end() <= 2, end());
   await wheel(-4);
   reply("Not followed."); await frames();
   say("a scroll of 4 px up stops that", end() > 2, end());
   document.getElementById("new-messages")?.click(); await frames();
-  say("New messages goes to the end", end() <= 2 && !fresh(), end());
+  say("the arrow goes to the end", end() <= 2 && !fresh(), end());
   reply("Followed again."); await frames();
   say("and following starts again", end() <= 2, end());
+
+  await wheel(-300);
+  reply("Below what they read."); await frames();
+  const shown = fresh();
+  const button = document.getElementById("new-messages"), box = button?.getBoundingClientRect();
+  const under = document.querySelector("#chat footer")!.getBoundingClientRect().top;
+  say("the arrow is big enough, says what it does and stays off the message box", !!box && box.width >= 38 && box.height >= 38 && box.bottom <= under &&
+    button!.getAttribute("aria-label") === "New message, go to the end" && !button!.textContent!.trim(), box && [box.width, box.height, under - box.bottom]);
+  await wheel(record.scrollHeight - record.scrollTop - record.clientHeight - 6);
+  say("it goes once the last message is in view, short of the very end", shown && !fresh() && end() > 2, [shown, fresh(), end()]);
 
   await middle();
   const draft = document.getElementById("draft") as HTMLTextAreaElement;
