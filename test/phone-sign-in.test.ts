@@ -14,7 +14,7 @@ describe("signing in from a phone, in a headset", () => {
   it("is BitLogin's own, through its client, and nothing of it is shown on this site", async () => {
     const session = await read("src/shared/session.ts");
     expect(session).toContain("if (!made?.signInFromPhone) return null;");
-    expect(session).toContain("return { opened: p.opened, done: p.done.catch(() => false) };");
+    expect(session).toContain("return { opened: p.opened, done: whileOpen(p.done).catch(() => false) };");
     expect(session).toContain('return typeof made?.signInFromPhone === "function";');
   });
   it("is offered under You only in a headset, to nobody signed in or a guest, where the sign-in address can", async () => {
@@ -88,7 +88,7 @@ describe("signing in from a phone, in a headset", () => {
     const room = await read("src/walk/main.ts");
     // Read again after the phone: the guest it was is gone, since BitLogin's client then says nobody's guest.
     // Chosen again in place: an account first, the guest only where nobody's account is known.
-    expect(room).toContain("const guest = who ? null : await readGuest();");
+    expect(room).toContain("const guest = who || unheard ? null : await readGuest();");
     expect(room).toContain("guestKey = who ? null : guest;");
     expect(room).toContain("    needsAllow,");
     const you = await read("src/walk/you.ts");

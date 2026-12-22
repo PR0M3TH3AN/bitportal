@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { countUsage, permitsTotals, publicWorld } from "../src/shared/usage.js";
+import { countUsage, permitsTotals, publicWorld, usageWords } from "../src/shared/usage.js";
 import { DEFAULTS } from "../src/shared/settings.js";
 
 vi.mock("../src/shared/usage-client.js", () => ({}));
@@ -87,4 +87,26 @@ it("lets a top-level visitor adjust the local preference without starting any co
   host.top = {};
   expect(bindUsage(input)).toBeUndefined();
   expect(bind).toHaveBeenCalledTimes(1);
+});
+
+it("the words are given only to someone counted here who hasn't been shown them, and a closed sheet says so", () => {
+  const noticeShown = vi.fn();
+  let needs = true;
+  (window as unknown as { BitPulseUsage: object }).BitPulseUsage = { install, words: "What is counted.", needsNotice: () => needs, noticeShown };
+  const given = usageWords("lobby");
+  expect(given?.text).toBe("What is counted.");
+  expect(noticeShown).not.toHaveBeenCalled();
+  given!.shown();
+  expect(noticeShown).toHaveBeenCalledTimes(1);
+  needs = false;
+  expect(usageWords("lobby")).toBeNull();
+  needs = true;
+  prefs.set("bitportal:settings", '{"relays":["wss://other.test"]}');
+  expect(usageWords("lobby")).toBeNull();
+  prefs.clear();
+  // Its script didn't come, or is the older one without the words.
+  (window as unknown as { BitPulseUsage?: object }).BitPulseUsage = { install };
+  expect(usageWords("lobby")).toBeNull();
+  (window as unknown as { BitPulseUsage?: object }).BitPulseUsage = undefined;
+  expect(usageWords("lobby")).toBeNull();
 });
