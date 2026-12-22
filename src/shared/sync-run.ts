@@ -107,6 +107,13 @@ async function fetchWanted(all: DoorPointer[], missing: DoorPointer[]): Promise<
   }
 }
 
+/**
+ * Paused: no round is made on any page. The note isn't asked for, opened or sent, nobody's signer is asked for anything,
+ * and what this browser remembers of the last round stays as it was. So each browser goes on with its own lists, notes
+ * what is taken off them as always, and the first round after the pause joins them as if it had only been away.
+ */
+export const PAUSED: boolean = true;
+
 let running: Promise<SyncOutcome> | null = null;
 /**
  * One round, if someone is signed in here: their settings are kept with their
@@ -114,6 +121,7 @@ let running: Promise<SyncOutcome> | null = null;
  * arrived (`bitportal:synced`) so it can say so.
  */
 export function runSync(afterPending = false): Promise<SyncOutcome> {
+  if (PAUSED) return Promise.resolve({ took: [], sent: false, wanted: null, why: "paused" });
   // A press during startup must observe edits made after the first snapshot.
   if (running) return afterPending ? running.then(() => runSync()) : running;
   running = (async (): Promise<SyncOutcome> => {

@@ -972,6 +972,7 @@ function openSettings(): void {
       "These are what you prefer, not what you last did. Every world you enter starts this way, and pressing Escape or switching for a moment in one world doesn't change the next. Each has a control in any world's menu too, and changing it there changes it everywhere. A browser fills the screen only on a press, so it happens at your first key or click in each world. In a headset none of these apply.",
     ),
     el("h3", {}, "Your settings, on your other devices"),
+    el("p", {}, "Paused for now: each browser keeps its own, and what you change here isn't sent to your others until this is back."),
     el(
       "p",
       { class: "small" },
