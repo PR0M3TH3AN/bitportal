@@ -40,7 +40,7 @@
  * key.
  */
 import type { EventTemplate, NostrEvent } from "@nswp/core";
-import { parseComputers } from "./computers.js";
+import { computersOf, FORGOTTEN_COMPUTERS_KEY, parseComputers, parseForgottenComputers, type ForgottenComputer } from "./computers.js";
 import { librarySection, seenSection, mergeSeen } from "./agent-library.js";
 import { cleanBlockedEverywhere, parseUnblocked, UNBLOCKED_KEY, type BlockedEverywhere } from "./blocked.js";
 import { joinDated, type TakenOff } from "./dated-list.js";
@@ -167,13 +167,22 @@ export const SECTIONS: Section[] = [
     key: "bitportal:computers",
     pack(kept, _store, who) {
       if (!who) return null;
-      const theirs = parseComputers(json(kept)).filter((c) => c.owner === who);
+      const theirs = computersOf(parseComputers(json(kept)), who);
       return theirs.length || kept !== null ? JSON.stringify(theirs) : null;
     },
     unpack(arrived, kept, who) {
       const others = parseComputers(json(kept)).filter((c) => c.owner !== who);
-      const theirs = parseComputers(json(arrived)).filter((c) => c.owner === who);
-      return JSON.stringify([...others, ...theirs]);
+      return JSON.stringify([...others, ...computersOf(parseComputers(json(arrived)), who)]);
+    },
+  },
+  // Which of them were forgotten, and when: what takes one off the list in their other browsers.
+  {
+    name: "computers-removed",
+    key: FORGOTTEN_COMPUTERS_KEY,
+    pack: (kept, _store, who) => offText(parseForgottenComputers(json(kept)).filter((f) => f.owner === who).map(({ id, at }) => ({ id, at }))),
+    unpack(arrived, kept, who) {
+      const others = parseForgottenComputers(json(kept)).filter((f) => f.owner !== who);
+      return JSON.stringify([...others, ...forgottenComputers(who, arrived)]);
     },
   },
   // The computers Agents talks to (agent-hosts.ts), the owner's of 2026-12-17: added once, on any device, they follow
@@ -212,6 +221,12 @@ export const SECTIONS: Section[] = [
 function forgottenBy(who: string, value: string | null | undefined): ForgottenHost[] {
   const list = json(value ?? null);
   return parseForgotten(Array.isArray(list) ? list.map((f: unknown) => ({ ...(f as object), owner: who })) : []);
+}
+
+/** Which computers for worlds a section says `who` forgot. */
+function forgottenComputers(who: string, value: string | null | undefined): ForgottenComputer[] {
+  const list = json(value ?? null);
+  return parseForgottenComputers(Array.isArray(list) ? list.map((f: unknown) => ({ ...(f as object), owner: who })) : []);
 }
 
 /** What was taken off, as it travels: the oldest left out first where it would be too long. */
@@ -363,7 +378,7 @@ export function snapshot(store: Store | null, state: SyncState, now: number): Sn
  * nothing of when its own settings were made, and a fresh browser's defaults
  * must not wipe out what the profile already has. So that once, whatever the
  * profile has is taken, and only what it doesn't have is sent. The saved doors,
- * blocked people and the computers of Agents aren't joined here, but one by
+ * blocked people and both kinds of computers aren't joined here, but one by
  * one (`syncOnce`).
  */
 export function merge(mine: Snapshot, theirs: Snapshot, first: boolean): { result: Snapshot; take: string[]; send: boolean } {
@@ -493,11 +508,11 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
   // A laptop may be added while we are waiting on the relay, or while another computer pairs.
   // The two lists are joined computer by computer, by date (`joinHosts`): one that is left out of either says nothing,
   // since a device that never heard of it saves its list without it. Only a forgetting takes one away.
-  const section = "agent-hosts", gone = "agent-hosts-forgotten", off = "saved-removed", unblocks = "blocked-removed";
+  const section = "agent-hosts", gone = "agent-hosts-forgotten", off = "saved-removed", unblocks = "blocked-removed", noPc = "computers-removed";
   const current = dated(snapshot(o.store, fresh, now));
   const local = current[section]!, localGone = current[gone]!;
   for (const {name} of [librarySection, seenSection]) mine[name] = current[name]!;
-  const others = (all: Snapshot): Snapshot => Object.fromEntries(Object.entries(all).filter(([name]) => ![section, gone, "saved", off, "blocked", unblocks].includes(name)));
+  const others = (all: Snapshot): Snapshot => Object.fromEntries(Object.entries(all).filter(([name]) => ![section, gone, "saved", off, "blocked", unblocks, "computers", noPc].includes(name)));
   const { result, take, send: otherSend } = merge(others(mine), others(theirs), first);
   let send = otherSend;
   const seen = seenSection.name;
@@ -555,6 +570,13 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
   const blockedNow = blocked.length || blockedThere?.value ? blockedText(blocked) : current.blocked!.value;
   put("blocked", blockedNow, { ...current.blocked!, value: blockedSame ? blockedNow : null }, blockedThere);
   put(unblocks, offText(unblocked), unblocksHere, theirs[unblocks]);
+  // Their computers for worlds, the same way. What was forgotten is kept with whose it was, so it holds on any account.
+  const who = o.vault.pubkey;
+  const pcs = (value: string | null | undefined) => computersOf(parseComputers(json(value ?? null)), who);
+  const noPcs = parseForgottenComputers([...forgottenComputers(who, current[noPc]!.value), ...forgottenComputers(who, theirs[noPc]?.value)]);
+  const joinedPcs = computersOf(joinDated(pcs(current.computers!.value), pcs(theirs.computers?.value), noPcs, { id: (c) => c.pubkey, date: (c) => c.addedAt }), who);
+  put("computers", current.computers!.value === null && !theirs.computers?.value ? null : JSON.stringify(joinedPcs), current.computers!, theirs.computers);
+  put(noPc, offText(noPcs.map(({ id, at }) => ({ id, at }))), current[noPc]!, theirs[noPc]);
   for (const s of SECTIONS) {
     if (!take.includes(s.name)) continue;
     const arrived = result[s.name]!.value;
