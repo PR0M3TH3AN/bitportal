@@ -41,7 +41,7 @@ import { whenStopped } from "../shared/stopped.js";
 import { isMenuKey } from "../shared/menu-keys.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
-import { createDoorOffers, createHome, createPortalGate, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
+import { createDoorOffers, createEnvironment, createHome, createPortalGate, type Alloy, type DoorOffers, type Environment, type PortalGate } from "nswp-sdk/home";
 import { MOUSE_REFUSED, mouseHold } from "./mouse-hold.js";
 import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { createPlaceChange } from "./place-change.js";
@@ -271,6 +271,7 @@ interface TestHooks {
   cyberspaceBench?: (size: number, query: string) => number;
   renderInfo?: () => { calls: number; triangles: number; geometries: number; textures: number };
   coverOf?: (name: string) => number | null;
+  surroundings?: (whole?: boolean) => { points: number; sum: number } | null;
   /** Turn the visitor to face this way, in degrees. For tests. */
   face?: (degrees: number) => void;
   device?: unknown;
@@ -567,8 +568,17 @@ async function start(): Promise<void> {
   // §4.5). Only built-in furniture is drawn, which costs nothing to load, so it
   // goes up with the floor. Anything a layout has to fetch must wait for the doors.
   const room = loadRoom();
-  const furniture = createHome(room.layout, { lights: false, textColor: INK });
+  // Opened at Cyberspace's own address, the room is hidden before it is ever seen: its sky, ground and city (the largest
+  // single piece of building the room, about 0.4 s on a slow device, 2026-12-22) wait until it is to be shown.
+  const furniture = createHome(room.layout, { lights: false, textColor: INK, environment: !startsInCyberspace });
   scene.add(furniture.group);
+  let surroundings: Environment | null = null;
+  /** The room's sky, ground and city, exactly as `createHome` makes them, where they were left for later. */
+  const standSurroundings = (): void => {
+    if (!startsInCyberspace || surroundings) return;
+    surroundings = createEnvironment(new THREE.Color(room.layout.room.accent), { ground: new THREE.Color(room.layout.room.color) });
+    furniture.group.add(surroundings.group);
+  };
   state.furniture = room.layout.items.length;
 
   // ---------------------------------------------------------- controls
@@ -3252,6 +3262,33 @@ async function start(): Promise<void> {
     const listedBy = list ? listEvents().get(list.id) : undefined;
     return { destination: { naddr, url: entry.world.url }, label: entry.world.title, ...(why ? { why } : {}), ...(picture ? { picture } : {}), ...(soft ? { soft } : {}), pictureNow, announcement: entry.event, ...(listedBy ? { listedBy } : {}) };
   };
+  const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+  /** Frames of the room's loop so far, and a wait for `n` more: half a second at most, should the page stop drawing. */
+  let frameCount = 0;
+  const framesDrawn = async (n: number): Promise<void> => {
+    const [to, until] = [frameCount + n, performance.now() + 500];
+    while (frameCount < to && performance.now() < until) await pause(4);
+  };
+  /** The longest their programs are waited for; what isn't made by then is made in the room's first picture. */
+  const WARM_WITHIN_MS = 1000;
+  /**
+   * The programs of something the scene gained, made between frames on the browser's own threads, as the kit's
+   * `holdUntilWarm` makes them. That one starts at a drawn frame of the scene, and under the stars none is drawn; the kit's
+   * `warmPrograms` does nothing in a headset. Never throws: what isn't made here is made in the first picture.
+   */
+  const programsFor = async (object: THREE.Object3D): Promise<void> => {
+    if (!renderer.extensions.has("KHR_parallel_shader_compile")) return;
+    try {
+      await renderer.compileAsync(object, camera, scene);
+      object.traverse((o) => {
+        const m = (o as THREE.Mesh).material;
+        for (const material of Array.isArray(m) ? m : m ? [m] : []) {
+          const program = (renderer.properties.get(material) as { currentProgram?: { isReady?(): boolean; getUniforms?(): unknown } }).currentProgram;
+          if (program && program.isReady?.() !== false) program.getUniforms?.();
+        }
+      });
+    } catch { /* made in the first picture */ }
+  };
   const roomThings = (): (THREE.Object3D | null)[] => [walls.shortcuts, furniture.group, doorway];
   let roomLook: { fog: THREE.Scene["fog"]; background: THREE.Scene["background"] } | null = null;
   const releaseCyber = (was: Cyberspace) => {
@@ -3263,6 +3300,7 @@ async function start(): Promise<void> {
     was.dispose();
   };
   const showRoom = () => {
+    standSurroundings();
     for (const o of roomThings()) if (o) o.visible = true;
     if (roomLook) {
       scene.fog = roomLook.fog;
@@ -3416,7 +3454,7 @@ async function start(): Promise<void> {
       trip.fail();
     }
   };
-  const leaveCyber = () => {
+  const leaveCyber = async () => {
     if (!cyber || travelHeld()) return;
     const was = cyber;
     const restore = sourcePose();
@@ -3432,6 +3470,22 @@ async function start(): Promise<void> {
     });
     if (!trip) return;
     try {
+      // The first time back from Cyberspace's own address, the room's surroundings are made now, once the stars are up over
+      // everything. Under them a stop isn't seen, but in a headset it is felt: in one go with the room's first picture it
+      // was 183 ms where it had been 100 (the desktop, 2026-12-22). So a step at a time, with frames drawn between: they
+      // are built; their programs are made; the room is shown.
+      // The loop's own frames are counted, as a headset's page has none of the window's.
+      if (startsInCyberspace && !surroundings) {
+        await framesDrawn(3);
+        if (!trip.current()) return;
+        standSurroundings();
+        await framesDrawn(2);
+        if (!trip.current()) return;
+        const made = (surroundings as Environment | null)?.group;
+        if (made) await Promise.race([programsFor(made), pause(WARM_WITHIN_MS)]);
+        await framesDrawn(2);
+        if (!trip.current()) return;
+      }
       was.group.visible = false;
       cyber = null;
       showRoom();
@@ -3499,6 +3553,22 @@ async function start(): Promise<void> {
   hooks.cyberspace = () => (cyber && !places.pending ? { inside: true, ...cyber.state, halls: cyber.halls(), walls: cyber.walls(), doorsAt: cyber.doorsAt(), searchEnd: cyber.endOf("search") } : { inside: false });
   // For trials: what drawing a frame costs now (the kit's hall trial reads the same numbers).
   hooks.renderInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures });
+  // For trials: whether the room's sky, ground and city stand, and with `whole`, a sum over every number they are made of.
+  hooks.surroundings = (whole = false) => {
+    const group = scene.getObjectByName("environment");
+    if (!group) return null;
+    let points = 0;
+    let sum = 0;
+    if (whole) group.traverse((o) => {
+      const attributes = (o as THREE.Mesh).geometry?.attributes ?? {};
+      for (const name of Object.keys(attributes).sort()) {
+        const from = attributes[name]!.array;
+        if (name === "position") points += from.length / 3;
+        for (let i = 0; i < from.length; i++) sum = (sum * 31 + Math.round(from[i]! * 1000)) % 2147483647;
+      }
+    });
+    return { points, sum };
+  };
   // For trials: how much of the view a named thing covers, 0 to 1, from the corners of the box round it.
   hooks.coverOf = (name) => {
     const object = scene.getObjectByName(name);
@@ -3652,7 +3722,11 @@ async function start(): Promise<void> {
   // 3 s; it never throws.
   await kitThree.warmPrograms(renderer, scene, camera);
   crossing.warm(renderer);
-  if (startsInCyberspace) void enterCyber();
+  if (startsInCyberspace) {
+    void enterCyber();
+    // It couldn't begin (something else holds the way): the room is what they see, so it is whole.
+    if (!places.pending) standSurroundings();
+  }
   const drawWorld = () => renderer.render(scene, camera);
   const includeHall = (gate: PortalGate, pane?: THREE.Object3D) => walkDoors.include(gate.group, pane);
   window.addEventListener("pageshow", (event) => {
@@ -3663,6 +3737,7 @@ async function start(): Promise<void> {
     else if (leaving) stayed();
   });
   renderer.setAnimationLoop(() => {
+    frameCount++;
     // How the visitor plays, said to the controls each frame, as the kit's own page and the template say it: what the
     // kit reads from it (the look editor leaves its card's small view out in a headset, where the body stands beside the
     // menu) follows the device. Without it, a headset was "casual" too.
@@ -3843,6 +3918,7 @@ async function start(): Promise<void> {
     // The console's own button sits where the keyboard comes up, and shows through it: away while typing.
     if (panels!.keyboard.open) xrConsole.group.visible = false;
     furniture.update(t, dt);
+    surroundings?.update(t);
     // Their body beside the headset's menu while "Your look" is open there; nothing otherwise.
     lookBeside?.update(dt, xrConsole, camera, floorY);
     presence.setTransit(travelHeld() || crossing.frameMode() === "cover");
