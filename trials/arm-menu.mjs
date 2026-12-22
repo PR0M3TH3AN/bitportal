@@ -90,7 +90,14 @@ export async function openArmMenu(ev, wait, until) {
 export async function lookAt(ev, at, near = 0.55) {
   await ev(([at, near]) => {
     const h = window.__bitportalTest;
-    const { rig, camera } = h.view;
+    // Found as `pointRight` finds them.
+    let { rig, camera } = h.view ?? {};
+    if (!camera || !rig) {
+      let top = h.console.group;
+      while (top.parent) top = top.parent;
+      top.traverse((o) => { if (!camera && o.isPerspectiveCamera && o.parent && o.parent !== top) camera = o; });
+      rig = camera.parent;
+    }
     rig.updateMatrixWorld(true);
     const eyes = camera.getWorldPosition(camera.position.clone());
     const from = rig.worldToLocal(eyes.clone());
