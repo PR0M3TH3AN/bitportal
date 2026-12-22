@@ -268,7 +268,7 @@ headset storage and use only a throwaway account and an isolated relay.
 
 ## Session organization and reply coverage · December 18, evening
 
-- A session that can't be answered from here says so on its row, with one reason: "Can't reply here yet: it isn't
+- A session that can't be answered from here says so on its row, with one reason: "Can't reply here: it isn't
   taking messages yet" (it hasn't opened its inbox). It never asks for something to be done at a computer they may not be at.
 - A Claude desktop session takes a reply through its inbox (nswp-agents D351), with or without a Remote Control link.
   After a send: "Delivered. It will read this when its current step ends."

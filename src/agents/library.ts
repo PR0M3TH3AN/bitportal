@@ -169,7 +169,7 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
       if (!x.offline && closedToReplies(s)) {
         const closed = document.createElement("small");
         closed.className = "closed";
-        closed.textContent = closed.title = "Can’t reply here yet: " + cantReply(s);
+        closed.textContent = closed.title = "Can’t reply here: " + cantReply(s);
         item.append(closed);
       }
       const more = menu(title(x), () => edit(x));

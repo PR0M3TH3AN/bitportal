@@ -116,6 +116,9 @@ describe("the messages, as nswp-agents writes them (its own message(), at e1cf7d
     expect(m.turns[1]).toMatchObject({ steps: ["Bash: npm run kit-status"], cut: 120 });
     expect(m.turns[2]!.asks).toEqual({ kind: "question", questions: [{ question: "Which door art?", options: ["Oak", "Iron"] }] });
     expect(m).toMatchObject({ at: 1797370100, state: "asks", earlier: 3 });
+    // Where it can't be answered, reading it whole is all they can do.
+    const long = "Which door art? ".repeat(60).trim();
+    expect(readMessages({ session: SESSION, turns: [{ who: "agent", words: "", asks: { kind: "question", questions: [{ question: long }] } }] })!.turns[0]!.asks).toEqual({ kind: "question", questions: [{ question: long, options: [] }] });
     expect(readMessages({ session: SESSION, turns: [{ who: "agent", words: "", asks: { kind: "plan", words: "1. Paint\n2. Hang" } }] })!.turns[0]!.asks).toEqual({ kind: "plan", words: "1. Paint\n2. Hang" });
     expect(readMessages({ session: SESSION, turns: [] })!.turns).toEqual([]);
     expect(readMessages({ session: "x", turns: [] })).toBeNull();

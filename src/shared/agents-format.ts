@@ -363,7 +363,7 @@ function readAsks(v: unknown): AgentAsks | null {
     .slice(0, 4)
     .map((q) => {
       const x = q as Record<string, unknown> | null;
-      return { question: plainWords(x?.question, 300), options: Array.isArray(x?.options) ? x.options.map((o) => plainWords(o, 80)).filter(Boolean).slice(0, 6) : [] };
+      return { question: plainWords(x?.question, 2000), options: Array.isArray(x?.options) ? x.options.map((o) => plainWords(o, 80)).filter(Boolean).slice(0, 6) : [] };
     })
     .filter((q) => q.question);
   return questions.length ? { kind: "question", questions } : null;
