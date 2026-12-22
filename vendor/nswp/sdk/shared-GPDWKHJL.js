@@ -67,7 +67,6 @@ import {
 } from "./shared-OWXL2DL4.js";
 import {
   CLIENT_LOG_LINES,
-  DebugLog,
   LEVEL_WORDS,
   MUSIC_DUCK,
   MUSIC_RANGE,
@@ -91,7 +90,10 @@ import {
   setKeptElsewhere,
   sizeSwitch,
   stepsHeard
-} from "./shared-OFSY6ICI.js";
+} from "./shared-XKB3LLMH.js";
+import {
+  DebugLog
+} from "./shared-7UJ77GFS.js";
 import {
   FAINT_KEY,
   MARK,

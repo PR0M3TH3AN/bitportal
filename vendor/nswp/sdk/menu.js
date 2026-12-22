@@ -13,8 +13,9 @@ import {
   setDrawnAtOwnSize,
   sizeSwitch,
   soundNoteAbove
-} from "./shared-OFSY6ICI.js";
+} from "./shared-XKB3LLMH.js";
 import "./shared-FS7S2K2X.js";
+import "./shared-7UJ77GFS.js";
 import {
   mountMenu,
   portHere,

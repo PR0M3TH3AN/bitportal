@@ -1,10 +1,10 @@
 /**
- * "Keep a fault log", in Help: the kit's own switch (its `createWorldLog`), which it keeps on this device under this name,
- * "0" when it is off. The room is this site's, so what it is set to there is read here, and BitPortal's own logs follow it.
- * A stranger's world keeps its own on its own site, which nobody else can read.
+ * "Keep a fault log", in Help: one switch for the world's log and BitPortal's, kept on this device under the kit's own
+ * name (its `createWorldLog`), "0" when it is off. The room is this site's, so it and this page read the same one. Other
+ * worlds are told of it by the page that keeps the screen.
  */
+import { forgetKept, type DebugLog, type Events } from "nswp-sdk/debug-log";
 import { bitportalDoor } from "./bitportal.js";
-import type { DebugLog, Events } from "./log.js";
 
 export const LOG_SWITCH = "nswp:debug-log";
 
@@ -17,13 +17,23 @@ export function logsKept(store: () => Pick<Storage, "getItem">): boolean {
   }
 }
 
+/** Keep what the visitor set it to, as the kit keeps it: on is nothing kept. */
+export function setSwitch(on: boolean, store: () => Pick<Storage, "setItem" | "removeItem">): void {
+  try {
+    if (on) store().removeItem(LOG_SWITCH);
+    else store().setItem(LOG_SWITCH, "0");
+  } catch {
+    /* for this page only */
+  }
+}
+
 /** Set `log` by the switch as it is now. Off, it notes nothing more, and what it held, the last door's with it, is gone. */
 export function followSwitch<E extends Events>(log: Pick<DebugLog<E>, "on" | "clear">, store: () => Pick<Storage, "getItem" | "removeItem">): void {
   log.on = logsKept(store);
   if (log.on) return;
   log.clear();
   try {
-    store().removeItem(`bitpulse.debug.${bitportalDoor.app}`);
+    forgetKept(bitportalDoor, store());
   } catch {
     /* nothing was kept */
   }

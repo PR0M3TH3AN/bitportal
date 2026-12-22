@@ -467,17 +467,28 @@ the headset session still on, and the same door can be taken again. On `/go/`
 they go back to the world they came from (`src/shared/stopped.ts`;
 `trials/airlock-vr.mjs`).
 
-### The debug log
+### The fault log
 
-Help in the menu has "Debug log, kept on this device": what the page that keeps
-the screen saw in the last few minutes (each place it opened, the menu, BitLogin's
-panel) and the steps of the last door (`/go/`), to read, copy or clear. It holds
-only words from a fixed list (`src/shared/debug/bitportal.ts`) and times: never
-which world, an address or who. It is kept in this tab, and the last door's for a
-day at most on this device. Nothing sends it. The kit's own "Keep a fault log", in
-the same place, is its switch too (`src/shared/debug/switch.ts`): off, nothing is
-noted, what was is gone, and the row goes. `trials/debug-log.mjs` reads it as a
-visitor would.
+Help in the menu has one fault log for two pages: the world's own, and under it
+BitPortal's. The rows are the kit's (Read, Copy, Clear and "Keep a fault log",
+kit 0.174.0), and `src/shell/fault-log.ts` hands it our part: what the page that
+keeps the screen saw in the last few minutes (each place it opened, the menu,
+BitLogin's panel), the page before it in this tab, and the steps of the last door
+(`/go/`). It holds only words from a fixed list (`src/shared/debug/bitportal.ts`),
+times, the build, and which browser and device: never which world, an address or
+who. It is kept in this tab, and the last door's for a day at most on this device.
+
+- **At a desk and on a phone** it never leaves this page.
+- **In a headset** the world draws the menu, so a world on one of our own sites is
+  handed our part when the visitor presses Read there. The lines about BitLogin's
+  panel are left out. Anyone else's world gets nothing.
+- **The switch** covers both (`src/shared/debug/switch.ts`). Off, nothing is noted
+  and what was is gone. Off also goes along through a door.
+
+Nothing here sends it anywhere else. `trials/debug-log.mjs` reads it as a visitor
+would.
+It also asks for it as a world in a headset does: one of our own sites is given
+BitPortal's part without the sign-in panel's lines, a stranger's is given nothing.
 
 ### On a home screen
 
