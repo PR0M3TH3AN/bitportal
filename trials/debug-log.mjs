@@ -150,8 +150,18 @@ try {
   const row = hud.getByRole("button", { name: /^Debug log/ });
   const keepIt = hud.getByRole("button", { name: /^Keep a fault log/ });
   const heldNow = () => page.evaluate(() => ({ switch: localStorage.getItem("nswp:debug-log"), door: localStorage.getItem("bitpulse.debug.bitportal-door") }));
-  await hud.getByRole("button", { name: /^Menu/ }).click();
-  for (let n = 0; n < 24 && (await tab()) !== "Help"; n++) { await page.keyboard.press("ArrowRight"); await sleep(400); }
+  // At a desk the room takes the mouse back as the sheet closes, so a click on Menu would be a press in the room: by its
+  // key, as a visitor would.
+  const locked = () => Promise.all(page.frames().map((f) => f.evaluate(() => !!document.pointerLockElement).catch(() => false))).then((all) => all.some(Boolean));
+  console.log(`     the room holds the mouse again after Close: ${!!(await until(locked, 3000))}`);
+  const openTab = hud.locator('[role="tab"][aria-selected="true"]:visible').first();
+  await page.keyboard.press("m");
+  check("M brings the menu back after it", (await until(() => openTab.isVisible(), 8000)) === true, await page.evaluate(() => document.activeElement?.id ?? null));
+  for (let n = 0; n < 24 && (await tab()) !== "Help"; n++) {
+    if (n === 0) await openTab.click();
+    await page.keyboard.press("ArrowRight");
+    await sleep(400);
+  }
   // Something for the switch to take away: the last door's, as the door page leaves it.
   await page.evaluate(() => localStorage.setItem("bitpulse.debug.bitportal-door", "{}"));
   await keepIt.click();
