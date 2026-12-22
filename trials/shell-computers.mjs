@@ -156,12 +156,16 @@ const pressBar = async (words, done) => {
   got.ok = !!(await until(done, 15000));
   got.ms = Date.now() - from;
   if (!got.ok) Object.assign(got, { after: await onTop(button).catch(() => "gone"), menuBack: await outsideUp(), heldAfter: await holder() });
-  // Not answered: the mouse let go by whoever holds it, and the same press once more. This says why; it is no pass.
+  // Not answered: the same press once more with no page able to hold the mouse (letting it go brings the menu up, which
+  // is closed again first). This says why; it is no pass.
   if (!got.ok && got.heldAfter) {
-    for (const f of page.frames()) await f.evaluate(() => document.exitPointerLock()).catch(() => {});
+    for (const f of page.frames()) await f.evaluate(() => { Element.prototype.requestPointerLock = () => Promise.resolve(); document.exitPointerLock(); }).catch(() => {});
     await wait(600);
+    const menuGone = await shutMenu();
+    await wait(600);
+    const heldThen = await holder();
     await press(button);
-    got.afterLettingGo = { ok: !!(await until(done, 5000)), held: await holder(), menu: await outsideUp() };
+    got.mouseFree = { menuGone, heldThen, ok: !!(await until(done, 5000)) };
   }
   console.log(`     ${words}: ${JSON.stringify(got)}`);
   return got;
