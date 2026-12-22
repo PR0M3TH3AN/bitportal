@@ -136,15 +136,33 @@ const onTop = async (locator) => {
     return e ? (inner ? `${e.tagName} > ${said(inner)}` : said(e)) : "nothing there";
   }, [b.x + b.width / 2, b.y + b.height / 2]);
 };
+/** Which frame holds the mouse, if any: every press goes to it then, whatever the mouse is over. */
+const holder = async () => {
+  for (const f of page.frames()) {
+    const on = await f.evaluate(() => (document.pointerLockElement ? document.pointerLockElement.tagName : null)).catch(() => null);
+    if (on) return { frame: new URL(f.url()).pathname, on };
+  }
+  return null;
+};
 /** A press on a button of the window's bar with the menu gone, and what came of it: how long, and what lay on top. */
 const pressBar = async (words, done) => {
   const button = page.locator(".shell-computers-bar button", { hasText: words });
   const got = { menuGone: await shutMenu(), before: await onTop(button) };
+  // The world asks for the mouse a moment after the menu closes.
+  await wait(600);
+  got.held = await holder();
   got.pressed = await press(button);
   const from = Date.now();
   got.ok = !!(await until(done, 15000));
   got.ms = Date.now() - from;
-  if (!got.ok) Object.assign(got, { after: await onTop(button).catch(() => "gone"), menuBack: await outsideUp() });
+  if (!got.ok) Object.assign(got, { after: await onTop(button).catch(() => "gone"), menuBack: await outsideUp(), heldAfter: await holder() });
+  // Not answered: the mouse let go by whoever holds it, and the same press once more. This says why; it is no pass.
+  if (!got.ok && got.heldAfter) {
+    for (const f of page.frames()) await f.evaluate(() => document.exitPointerLock()).catch(() => {});
+    await wait(600);
+    await press(button);
+    got.afterLettingGo = { ok: !!(await until(done, 5000)), held: await holder(), menu: await outsideUp() };
+  }
   console.log(`     ${words}: ${JSON.stringify(got)}`);
   return got;
 };
