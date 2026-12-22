@@ -699,7 +699,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     button("recheck").hidden = button("copy-draft").hidden = can;
     status.textContent = !can
       ? selected.remote !== s.remote ? "Connection changed. Reopen this thread to verify the destination."
-        : `Can’t reply here yet: ${cantReply(s) || "its connection is changing"}. Your draft stays here.`
+        : `Can’t reply here: ${cantReply(s) || "its connection is changing"}. Your draft stays here.`
       : hint;
     const listening = voice?.state === "listening";
     mic.setAttribute("aria-pressed", String(listening));
@@ -809,7 +809,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (!previousLines) place.end();
     previousLines = signature;
     const newest = lines.map(l => !!l.steps).lastIndexOf(true);
-    const doing = working && newest >= 0 && !lines.slice(newest).some(l => l.who === "user") ? lines[newest] : undefined;
+    // A new turn that has done nothing yet: the newest line is still the finished one's.
+    const over = newest >= 0 && stepRows.get(stepsKey(lines[newest]!))?.dataset.words === stepsSaid(lines[newest]!, false);
+    const doing = working && newest >= 0 && !over && !lines.slice(newest).some(l => l.who === "user") ? lines[newest] : undefined;
     visibleReply.disconnect();
     latestReply = undefined;
     const accountForFiles = owner;
@@ -1023,11 +1025,14 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       return r.bottom > view.top && r.top < view.bottom;
     });
   }
+  /** What a finished line of steps is known by. A long thread sends its steps cut short, so by the start of the first. */
+  const stepsKey = (line: AgentLine) => (line.undated ? "" : line.at) + "/" + line.steps![0]!.slice(0, 40);
+  const stepsSaid = (line: AgentLine, now: boolean) => JSON.stringify([line.steps, line.more, now]);
   /** What the session did between its words, folded to one quiet line. It keeps its own element while steps come in and
    *  as the turn ends, so an open one stays open, under the same pointer and with the keyboard on it. */
   function stepsRow(line: AgentLine, now: boolean, last: boolean, was: Map<string, HTMLElement>): Row {
     // The steps and time of a running turn change as it goes: its line is known by being the one that runs.
-    const own = (line.undated ? "" : line.at) + "/" + line.steps![0];
+    const own = stepsKey(line);
     let which = now ? "now" : own;
     // An older computer sends no times, so two lines may start alike.
     for (let i = 2; stepRows.has(which); i++) which = own + "/" + i;
@@ -1044,7 +1049,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     was.delete(which);
     if (row === was.get("now")) was.delete("now");
     stepRows.set(which, row);
-    const box = row.querySelector("details")!, words = JSON.stringify([line.steps, line.more, now]);
+    const box = row.querySelector("details")!, words = stepsSaid(line, now);
     if (row.dataset.words !== words) {
       row.dataset.words = words;
       box.querySelector("summary")!.textContent = (now ? "Working: " : "Worked: ") + stepsLabel(line) + (now ? " · now " + line.steps!.at(-1) : "");

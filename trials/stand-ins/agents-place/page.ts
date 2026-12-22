@@ -295,6 +295,19 @@ export async function run(): Promise<Seen[]> {
       say("closed at the end, the next reply is followed", !is() && end() <= 2, [is(), end()]);
     } else say("closed, with a reply under it: it stays", !is() && still(spot()), [is(), spot()]);
   }
+  // The next turn begins: at first the session only says that it works, then it takes a step of its own. In a long
+  // thread the finished line's steps then come cut short.
+  const did = ["Bash: npm run build and then a good deal more, to be cut short later on", "Edit: path.md"];
+  lines = [...lines, steps(...did), line("agent", "Built.", 1_790_030_500)]; draw(); await bottom();
+  const done = summary();
+  done.click(); await frames();
+  const at = done.getBoundingClientRect().top, off = () => Math.round((done.getBoundingClientRect().top - at) * 10) / 10;
+  working(true); draw(); await frames();
+  say("a new turn that has done nothing yet: the finished line still says Worked", summary() === done && done.textContent === "Worked: 2 steps", summary().textContent);
+  lines = [...lines.map((l) => l.steps?.[0] === did[0] ? { ...l, steps: [did[0]!.slice(0, 59) + "…", did[1]!] } : l), { ...steps("Read: gate.md"), at: 1_790_030_900 }]; draw(); await frames();
+  say("its first step has a line of its own, and the finished one stays open and in place", done.isConnected && (done.parentElement as HTMLDetailsElement).open && still(off()) &&
+    done.textContent === "Worked: 2 steps" && summary() !== done && summary().textContent === "Working: 1 step · now Read: gate.md", [done.isConnected, off(), done.textContent, summary().textContent]);
+  done.click(); working(false); draw(); await frames();
   // Scrolled to the end with the open list still in view: a second press may be on its way there.
   lines = [...lines, steps("Read: path.md", "Edit: path.md")]; draw(); await bottom();
   summary().click(); await frames(); await bottom();
