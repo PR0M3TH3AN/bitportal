@@ -1,79 +1,114 @@
-import { y as S, aE as k } from "./bitlogin-shared-B-t_eccn.js";
-import { s as m, g as P } from "./bitlogin-shared-B4PX-w19.js";
-import { K as g, C as O, a as R, L as b, b as v } from "./bitlogin-shared-BnaL8t5B.js";
-const A = ["/connect/", "/sites/", "/pair/", "/signer/", "/headset/", "/device/", "/speed/", "/demo.html"];
-function L() {
+import { f as R, g as O, d as v } from "./bitlogin-shared-nnVoJ1vN.js";
+import { z as A, aF as L } from "./bitlogin-shared-BFCcnf05.js";
+import { K as m, C as E, s as B, a as C, P as F, b as K, L as D, c as P } from "./bitlogin-shared-Cv-9n-J_.js";
+import { l as N } from "./bitlogin-shared-PoPVOL8o.js";
+const T = ["/connect/", "/sites/", "/pair/", "/signer/", "/headset/", "/device/", "/speed/", "/demo.html"];
+function M() {
   try {
-    return S(location.origin) && A.some((c) => location.pathname.startsWith(c));
+    return A(location.origin) && T.some((c) => location.pathname.startsWith(c));
   } catch {
     return !1;
   }
 }
-const y = 6e4, h = 26e4, E = 32e4, K = /* @__PURE__ */ new Set(["ecashLoad", "driveLoad", "receiptsLoad", "paySettingsLoad", "blossomServers", "ecashMints"]), D = /* @__PURE__ */ new Set(["ecashPeek", "drivePeek", "receiptsPeek", "lockStatus"]);
-function f(c, e, n) {
+const f = 6e4, y = 26e4, I = 32e4, G = /* @__PURE__ */ new Set(["ecashLoad", "driveLoad", "receiptsLoad", "paySettingsLoad", "blossomServers", "ecashMints"]), _ = /* @__PURE__ */ new Set(["ecashPeek", "drivePeek", "receiptsPeek", "lockStatus"]);
+function b(c, e, s) {
   try {
-    const i = c(new URL(R, e), { name: b, extendedLifetime: !0 });
-    return i.addEventListener("error", n, { once: !0 }), i.port;
+    const n = c(new URL(K, e), { name: D, extendedLifetime: !0 });
+    return n.addEventListener("error", s, { once: !0 }), n.port;
   } catch {
     return null;
   }
 }
-const C = () => typeof SharedWorker == "function" && typeof location < "u" && k(location.origin);
-function p(c) {
-  const e = new Worker(c, { type: "module" }), n = C() ? f((i, a) => new SharedWorker(i, a), c, () => e.postMessage({ t: v })) : null;
-  return n && e.postMessage({ t: g }, [n]), {
-    post: (i) => e.postMessage(i),
-    listen: (i) => e.addEventListener("message", i),
-    failed: (i, a) => {
-      e.addEventListener("error", i), e.addEventListener("messageerror", a);
+const U = () => typeof SharedWorker == "function" && typeof location < "u" && L(location.origin);
+function w(c) {
+  const e = new Worker(c, { type: "module" });
+  let s = null;
+  if (B()) {
+    const { port1: l, port2: a } = new MessageChannel();
+    s = C(l), e.postMessage({ t: F }, [a]);
+  }
+  const n = U() ? b((l, a) => new SharedWorker(l, a), c, () => e.postMessage({ t: P })) : null;
+  return n && e.postMessage({ t: m }, [n]), {
+    post: (l) => e.postMessage(l),
+    listen: (l) => e.addEventListener("message", l),
+    failed: (l, a) => {
+      e.addEventListener("error", l), e.addEventListener("messageerror", a);
     },
-    end: () => e.terminate()
+    end: () => {
+      e.terminate(), s?.();
+    }
   };
 }
-function w(c, e) {
-  const n = `bitlogin-frame-${crypto.randomUUID()}`, i = c.SharedWorker(e, { type: "module", name: n }), a = i.port, t = f((r, s) => c.SharedWorker(r, s), e, () => a.postMessage({ t: v }));
-  return t && a.postMessage({ t: g }, [t]), {
-    post: (r) => a.postMessage(r),
-    listen: (r) => {
-      a.addEventListener("message", r), a.start();
+function S(c, e) {
+  const s = `bitlogin-frame-${crypto.randomUUID()}`, n = c.SharedWorker(e, { type: "module", name: s }), l = n.port, a = b((t, r) => c.SharedWorker(t, r), e, () => l.postMessage({ t: P }));
+  return a && l.postMessage({ t: m }, [a]), {
+    post: (t) => l.postMessage(t),
+    listen: (t) => {
+      l.addEventListener("message", t), l.start();
     },
-    failed: (r, s) => {
-      i.addEventListener("error", r), a.addEventListener("messageerror", s);
+    failed: (t, r) => {
+      n.addEventListener("error", t), l.addEventListener("messageerror", r);
     },
     // A SharedWorker can't be ended from outside: it is asked to let its session go and close, and the port closed.
     end: () => {
-      a.postMessage(O), a.close();
+      l.postMessage(E), l.close();
     }
   };
 }
-const F = { id: "bitlogin-worker-started", action: "bitlogin-worker-started" };
-function N(c, e, n) {
-  let i = c, a = !1, t = [], r = null, s = null, o = null;
-  const d = () => {
-    if (!(a || i !== c)) {
-      c.end(), i = e(), n(!1), r && i.listen(r), s && o && i.failed(s, o);
-      for (const u of t.splice(0)) i.post(u);
+const k = { id: "bitlogin-worker-started", action: "bitlogin-worker-started" }, x = 8e3;
+function H(c, e, s) {
+  let n = c, l = !1, a = !1;
+  const t = [];
+  let r = null, i = null, u = null;
+  const p = () => {
+    for (const h of t.splice(0)) n.post(h);
+  }, d = () => {
+    if (!(a || l || n !== c)) {
+      clearTimeout(o), c.end(), s(!1);
+      try {
+        n = e();
+      } catch {
+        a = !0, t.length = 0, i?.();
+        return;
+      }
+      r && n.listen(r), i && u && n.failed(i, u), p();
+    }
+  }, o = setTimeout(d, x);
+  c.failed(
+    () => {
+      if (!a && n === c) return l ? i?.() : d();
+    },
+    () => {
+      if (!a && n === c) return l ? u?.() : d();
+    }
+  ), c.listen((h) => {
+    if (!(a || n !== c)) {
+      if (l) return r?.(h);
+      h.data?.id === k.id && (clearTimeout(o), l = !0, s(!0), p());
+    }
+  });
+  try {
+    c.post(k);
+  } catch {
+    d();
+  }
+  return {
+    post: (h) => {
+      if (a) return i?.();
+      !l && n === c ? t.push(h) : n.post(h);
+    },
+    listen: (h) => {
+      r = h, n !== c && n.listen(h);
+    },
+    failed: (h, g) => {
+      i = h, u = g, a ? h() : n !== c && n.failed(h, g);
+    },
+    end: () => {
+      a || (a = !0, clearTimeout(o), t.length = 0, !l && n === c && s(!1), n.end());
     }
   };
-  return c.failed(
-    () => a ? s?.() : d(),
-    () => o?.()
-  ), c.listen((u) => {
-    i === c && (a || (a = !0, t = [], n(!0)), r?.(u));
-  }), c.post(F), {
-    post: (u) => {
-      !a && i === c && t.push(u), i.post(u);
-    },
-    listen: (u) => {
-      r = u, i !== c && i.listen(u);
-    },
-    failed: (u, l) => {
-      s = u, o = l, i !== c && i.failed(u, l);
-    },
-    end: () => i.end()
-  };
 }
-class B {
+class W {
   /**
    * The worker, once it is known whether this frame has BitLogin's own storage: at once where that can't apply (not
    * framed, or not a browser that gives a handle); otherwise after the browser has said. Messages wait for it, in order.
@@ -99,106 +134,106 @@ class B {
   onLocked = null;
   /** `ownStorage: false`: on this frame's own store whatever it was given (the world's side of a carry-over, SA6). */
   constructor(e = {}) {
-    const n = ["cryptoWorker", ".js"].join(""), i = new URL(n, import.meta.url);
+    const s = ["cryptoWorker", ".js"].join(""), n = new URL(s, import.meta.url);
     if (e.handle) {
-      this.onOwnStorage = Promise.resolve(!0), this.attach(w(e.handle, i));
+      this.onOwnStorage = Promise.resolve(!0), this.attach(S(e.handle, n));
       return;
     }
-    if (e.ownStorage === !1 || !m()) {
-      this.onOwnStorage = Promise.resolve(!1), this.attach(p(i));
+    if (e.ownStorage === !1 || !R()) {
+      this.onOwnStorage = Promise.resolve(!1), this.attach(w(n));
       return;
     }
-    const a = P().catch(() => null);
-    let t;
-    this.onOwnStorage = new Promise((r) => t = r), a.then((r) => {
-      let s = null;
-      if (r)
+    const l = O().catch(() => null);
+    let a;
+    this.onOwnStorage = new Promise((t) => a = t), l.then((t) => {
+      let r = null;
+      if (t)
         try {
-          s = N(w(r, i), () => p(i), t);
+          r = H(S(t, n), () => w(n), a);
         } catch {
         }
-      s || t(!1), this.attach(s ?? p(i));
+      r || a(!1), this.attach(r ?? w(n));
     });
   }
   attach(e) {
     if (this.dead) return e.end();
     this.channel = e;
-    for (const i of this.early.splice(0)) e.post(i);
-    e.listen((i) => {
-      const a = i.data;
-      if (!a || typeof a != "object") return;
-      const t = a;
-      if (t.notify === "nip46-auth-url" && typeof t.url == "string") {
-        this.onNotification?.(t);
+    for (const n of this.early.splice(0)) e.post(n);
+    e.listen((n) => {
+      const l = n.data;
+      if (!l || typeof l != "object") return;
+      const a = l;
+      if (a.notify === "nip46-auth-url" && typeof a.url == "string") {
+        this.onNotification?.(a);
         return;
       }
-      if (t.notify === "signed-out") {
+      if (a.notify === "signed-out") {
         this.onSignedOut?.("storage-cleared");
         return;
       }
-      if (t.notify === "locked") {
+      if (a.notify === "locked") {
         this.onLocked?.();
         return;
       }
-      if (t.notify === "taken-back") {
+      if (a.notify === "taken-back") {
         this.onTakenBack?.();
         return;
       }
-      if (t.notify === "ecash-sealed") {
-        const s = t.id;
-        typeof s == "string" && this.sealed.get(s)?.();
+      if (a.notify === "ecash-sealed") {
+        const r = a.id;
+        typeof r == "string" && this.sealed.get(r)?.();
         return;
       }
-      if (typeof a.id != "string") return;
-      const r = this.pending.get(a.id);
-      if (r)
-        if (this.pending.delete(a.id), clearTimeout(r.timer), a.ok)
-          r.resolve(a.result);
+      if (typeof l.id != "string") return;
+      const t = this.pending.get(l.id);
+      if (t)
+        if (this.pending.delete(l.id), clearTimeout(t.timer), l.ok)
+          t.resolve(l.result);
         else {
-          const s = new Error(a.error);
-          s.name = a.errorName ?? "Error", typeof a.errorCode == "string" && (s.code = a.errorCode), r.reject(s);
+          const r = new Error(l.error);
+          r.name = l.errorName ?? "Error", typeof l.errorCode == "string" && (r.code = l.errorCode), t.reject(r);
         }
     });
-    const n = (i) => () => this.failAll(i);
-    e.failed(n("The BitLogin crypto worker stopped unexpectedly."), n("The BitLogin crypto worker sent an unreadable message."));
+    const s = (n) => () => this.failAll(n);
+    e.failed(s("The BitLogin crypto worker stopped unexpectedly."), s("The BitLogin crypto worker sent an unreadable message."));
   }
   /** Settles every outstanding call with an error. Idempotent. */
   failAll(e) {
-    const n = [...this.pending.values()];
+    const s = [...this.pending.values()];
     this.pending.clear();
-    for (const i of n)
-      clearTimeout(i.timer), i.reject(new Error(e));
+    for (const n of s)
+      clearTimeout(n.timer), n.reject(new Error(e));
   }
   /** Loads asked again while the same one is still on its way: the panel shown twice shares one answer, not two in line. */
   inFlight = /* @__PURE__ */ new Map();
   /** Calls to be told when their ecash is sealed in this browser, by call id. */
   sealed = /* @__PURE__ */ new Map();
-  call(e, n, i = y) {
-    if (!K.has(e))
-      return D.has(e) ? this.send(e, n, i) : (this.inFlight.clear(), this.send(e, n, i));
-    const a = `${e}:${JSON.stringify(n ?? null)}`, t = this.inFlight.get(a);
-    if (t) return t;
-    const r = this.send(e, n, i);
-    this.inFlight.set(a, r);
-    const s = () => this.inFlight.delete(a);
-    return r.then(s, s), r;
+  call(e, s, n = f) {
+    if (!G.has(e))
+      return _.has(e) ? this.send(e, s, n) : (this.inFlight.clear(), this.send(e, s, n));
+    const l = `${e}:${JSON.stringify(s ?? null)}`, a = this.inFlight.get(l);
+    if (a) return a;
+    const t = this.send(e, s, n);
+    this.inFlight.set(l, t);
+    const r = () => this.inFlight.delete(l);
+    return t.then(r, r), t;
   }
-  send(e, n, i, a) {
+  send(e, s, n, l) {
     if (this.dead)
       return Promise.reject(new Error(this.deadReason));
-    const t = `${Date.now().toString(36)}-${(this.counter++).toString(36)}`;
-    a && this.sealed.set(t, a);
-    const r = new Promise((o, d) => {
-      const u = setTimeout(() => {
-        this.pending.delete(t), d(new Error(`BitLogin's ${e} call timed out.`));
-      }, i);
-      this.pending.set(t, { resolve: o, reject: d, timer: u });
-      const l = { id: t, action: e, payload: n };
-      this.channel ? this.channel.post(l) : this.early.push(l);
+    const a = `${Date.now().toString(36)}-${(this.counter++).toString(36)}`;
+    l && this.sealed.set(a, l);
+    const t = new Promise((i, u) => {
+      const p = setTimeout(() => {
+        this.pending.delete(a), u(new Error(`BitLogin's ${e} call timed out.`));
+      }, n);
+      this.pending.set(a, { resolve: i, reject: u, timer: p });
+      const d = { id: a, action: e, payload: s };
+      this.channel ? this.channel.post(d) : this.early.push(d);
     });
-    if (!a) return r;
-    const s = () => this.sealed.delete(t);
-    return r.then(s, s), r;
+    if (!l) return t;
+    const r = () => this.sealed.delete(a);
+    return t.then(r, r), t;
   }
   configure(e) {
     return this.call("configure", e);
@@ -227,6 +262,15 @@ class B {
   getPublicKey() {
     return this.call("getPublicKey", {});
   }
+  previewBacklogImport(e) {
+    return this.call("previewBacklogImport", e);
+  }
+  postBacklogImport(e) {
+    return this.call("postBacklogImport", e);
+  }
+  signBacklog(e) {
+    return this.call("signBacklog", e);
+  }
   signEvent(e) {
     return this.call("signEvent", e);
   }
@@ -248,8 +292,20 @@ class B {
   buildRecoveryExport() {
     return this.call("buildRecoveryExport", {});
   }
-  repairReplicas() {
-    return this.call("repairReplicas", {});
+  repairReplicas(e) {
+    return this.call("repairReplicas", e ? { to: e } : {});
+  }
+  relaysChange(e) {
+    return this.call("relaysChange", e);
+  }
+  relaysAdd(e) {
+    return this.call("relaysAdd", { url: e });
+  }
+  publicRelays() {
+    return this.call("publicRelays", {});
+  }
+  publicRelaysSave(e) {
+    return this.call("publicRelaysSave", { id: e });
   }
   previewPhraseRebuild(e) {
     return this.call("previewPhraseRebuild", e);
@@ -374,8 +430,8 @@ class B {
   signerRestore(e) {
     return this.call("signerRestore", e);
   }
-  liftReady(e, n) {
-    return this.call("liftReady", { site: e, ...n ? { family: n } : {} });
+  liftReady(e, s) {
+    return this.call("liftReady", { site: e, ...s ? { family: s } : {} });
   }
   liftSeal(e) {
     return this.call("liftSeal", e);
@@ -398,8 +454,8 @@ class B {
   moveReady() {
     return this.call("moveReady", {});
   }
-  moveSeal(e, n) {
-    return this.call("moveSeal", { to: e, for: n });
+  moveSeal(e, s) {
+    return this.call("moveSeal", { to: e, for: s });
   }
   moveOpen(e) {
     return this.call("moveOpen", { sealed: e });
@@ -413,14 +469,14 @@ class B {
   noAskList() {
     return this.call("noAskList", {});
   }
-  noAskForget(e, n) {
-    return this.call("noAskForget", { site: e, ...n ? { pubkey: n } : {} });
+  noAskForget(e, s) {
+    return this.call("noAskForget", { site: e, ...s ? { pubkey: s } : {} });
   }
   guestStatus(e) {
     return this.call("guestStatus", { family: e });
   }
-  pairBegin(e, n) {
-    return this.call("pairBegin", { site: e, device: n });
+  pairBegin(e, s) {
+    return this.call("pairBegin", { site: e, device: s });
   }
   pairPoll() {
     return this.call("pairPoll", {});
@@ -428,8 +484,8 @@ class B {
   pairCancel() {
     return this.call("pairCancel", {});
   }
-  headsetBegin(e, n, i, a, t, r, s) {
-    return this.call("headsetBegin", { site: e, device: n, ...i ? { to: i } : {}, ...a ? { create: !0 } : {}, ...t != null ? { wants: t } : {}, ...r ? { account: r } : {}, ...s !== void 0 ? { scanned: s } : {} });
+  headsetBegin(e, s, n, l, a, t, r) {
+    return this.call("headsetBegin", { site: e, device: s, ...n ? { to: n } : {}, ...l ? { create: !0 } : {}, ...a != null ? { wants: a } : {}, ...t ? { account: t } : {}, ...r !== void 0 ? { scanned: r } : {} });
   }
   accountAccept(e) {
     return this.call("accountAccept", { sealed: e });
@@ -440,8 +496,8 @@ class B {
   guestSeal(e) {
     return this.call("guestSeal", { to: e });
   }
-  pairPick(e, n) {
-    return this.call("pairPick", { offer: e, number: n });
+  pairPick(e, s) {
+    return this.call("pairPick", { offer: e, number: s });
   }
   headsetPoll() {
     return this.call("headsetPoll", {});
@@ -458,8 +514,8 @@ class B {
   vrProposeCheck(e) {
     return this.call("vrProposeCheck", { event: e });
   }
-  vrDelete(e, n, i) {
-    return this.call("vrDelete", { ids: e, reason: n, ...i ? { dry: !0 } : {} });
+  vrDelete(e, s, n) {
+    return this.call("vrDelete", { ids: e, reason: s, ...n ? { dry: !0 } : {} });
   }
   signedInList() {
     return this.call("signedInList", {});
@@ -497,14 +553,14 @@ class B {
   pairEnd(e) {
     return this.call("pairEnd", { offer: e });
   }
-  pairAnswer(e, n, i, a) {
-    return this.call("pairAnswer", { offer: e, number: n, ...i ? { family: i } : {}, ...a ? { vr: !0 } : {} });
+  pairAnswer(e, s, n, l) {
+    return this.call("pairAnswer", { offer: e, number: s, ...n ? { family: n } : {}, ...l ? { vr: !0 } : {} });
   }
   pairOutcome() {
     return this.call("pairOutcome", {});
   }
-  signerTouch(e) {
-    return this.call("signerTouch", e);
+  signerCount(e) {
+    return this.call("signerCount", e);
   }
   signerForget(e) {
     return this.call("signerForget", e);
@@ -551,6 +607,12 @@ class B {
   blossomServers(e = !1) {
     return this.call("blossomServers", e ? { ranked: !0 } : {});
   }
+  ecashBegun(e) {
+    return this.call("ecashBegun", e);
+  }
+  ecashFunding(e) {
+    return this.call("ecashFunding", e);
+  }
   ecashPeek() {
     return this.call("ecashPeek", {});
   }
@@ -566,11 +628,17 @@ class B {
   blossomSetServers(e) {
     return this.call("blossomSetServers", { servers: e });
   }
+  publicProfileRead() {
+    return this.call("publicProfileRead", {});
+  }
+  publicProfileSave(e) {
+    return this.call("publicProfileSave", e);
+  }
   profileContent() {
     return this.call("profileContent", {});
   }
-  signerWatch(e, n) {
-    return this.call("signerWatch", n ? { on: e, widget: !0 } : { on: e });
+  signerWatch(e, s) {
+    return this.call("signerWatch", s ? { on: e, widget: !0 } : { on: e });
   }
   /** The widget inside an application: whether its own session was taken back (docs/take-back.md TB11). */
   widgetCheck(e) {
@@ -585,14 +653,20 @@ class B {
   carryReady(e) {
     return this.call("carryReady", { site: e });
   }
-  carrySeal(e, n) {
-    return this.call("carrySeal", { site: e, to: n });
+  carrySeal(e, s) {
+    return this.call("carrySeal", { site: e, to: s });
   }
-  carryOpen(e, n) {
-    return this.call("carryOpen", { site: e, sealed: n });
+  carryOpen(e, s) {
+    return this.call("carryOpen", { site: e, sealed: s });
   }
   lookCurrent() {
     return this.call("lookCurrent", {});
+  }
+  itemCurrent(e) {
+    return this.call("itemCurrent", { d: e });
+  }
+  itemSave(e) {
+    return this.call("itemSave", { event: e });
   }
   lookSave(e) {
     return this.call("lookSave", { event: e });
@@ -606,8 +680,8 @@ class B {
   unlockAuth(e) {
     return this.call("unlockAuth", e);
   }
-  paySettingsLoad() {
-    return this.call("paySettingsLoad", {});
+  paySettingsLoad(e = !1) {
+    return this.call("paySettingsLoad", e ? { unsentOnly: !0 } : {});
   }
   paySettingsSave(e) {
     return this.call("paySettingsSave", e);
@@ -636,33 +710,33 @@ class B {
   ecashLaneGet(e) {
     return this.call("ecashLaneGet", { keysetId: e });
   }
-  ecashDraw(e, n) {
-    return this.call("ecashDraw", { keysetId: e, lane: n });
+  ecashDraw(e, s) {
+    return this.call("ecashDraw", { keysetId: e, lane: s });
   }
-  ecashReserve(e, n, i) {
-    return this.call("ecashReserve", { keysetId: e, amounts: n, keyset: i });
+  ecashReserve(e, s, n) {
+    return this.call("ecashReserve", { keysetId: e, amounts: s, keyset: n });
   }
-  ecashForward(e, n) {
-    return this.call("ecashForward", { keysetId: e, next: n });
+  ecashForward(e, s) {
+    return this.call("ecashForward", { keysetId: e, next: s });
   }
-  ecashBlinded(e, n, i) {
-    return this.call("ecashBlinded", { keysetId: e, from: n, count: i });
+  ecashBlinded(e, s, n) {
+    return this.call("ecashBlinded", { keysetId: e, from: s, count: n });
   }
-  ecashUnblind(e, n, i) {
-    return this.call("ecashUnblind", { keysetId: e, keyset: n, found: i });
+  ecashUnblind(e, s, n) {
+    return this.call("ecashUnblind", { keysetId: e, keyset: s, found: n });
   }
-  ecashTrialOutput(e, n) {
-    return this.call("ecashTrialOutput", { keysetId: e, keyset: n });
+  ecashTrialOutput(e, s) {
+    return this.call("ecashTrialOutput", { keysetId: e, keyset: s });
   }
-  ecashRepin(e, n) {
-    return this.call("ecashRepin", { keysetId: e, keyset: n });
+  ecashRepin(e, s) {
+    return this.call("ecashRepin", { keysetId: e, keyset: s });
   }
   ecashSetMints(e) {
     return this.call("ecashSetMints", { mints: e });
   }
   /** `sealed` is called when the new proofs are sealed in this browser, before relays are asked. */
-  ecashRoll(e, n) {
-    return this.inFlight.clear(), this.send("ecashRoll", e, y, n);
+  ecashRoll(e, s) {
+    return this.inFlight.clear(), this.send("ecashRoll", e, f, s);
   }
   vaultFindForOrigin(e = {}) {
     return this.call("vaultFindForOrigin", e);
@@ -681,28 +755,28 @@ class B {
   }
   // ---- NIP-46 remote-signer session (§LM5) ----
   nip46Connect(e) {
-    return this.call("nip46Connect", e, h);
+    return this.call("nip46Connect", e, y);
   }
   nip46NostrconnectStart(e) {
     return this.call("nip46NostrconnectStart", e);
   }
   nip46NostrconnectAwait() {
-    return this.call("nip46NostrconnectAwait", {}, E);
+    return this.call("nip46NostrconnectAwait", {}, I);
   }
   nip46SignEvent(e) {
-    return this.call("nip46SignEvent", e, h);
+    return this.call("nip46SignEvent", e, y);
   }
   nip46Nip44Encrypt(e) {
-    return this.call("nip46Nip44Encrypt", e, h);
+    return this.call("nip46Nip44Encrypt", e, y);
   }
   nip46Nip44Decrypt(e) {
-    return this.call("nip46Nip44Decrypt", e, h);
+    return this.call("nip46Nip44Decrypt", e, y);
   }
   nip46Nip04Encrypt(e) {
-    return this.call("nip46Nip04Encrypt", e, h);
+    return this.call("nip46Nip04Encrypt", e, y);
   }
   nip46Nip04Decrypt(e) {
-    return this.call("nip46Nip04Decrypt", e, h);
+    return this.call("nip46Nip04Decrypt", e, y);
   }
   nip46Disconnect() {
     return this.call("nip46Disconnect", {});
@@ -714,30 +788,52 @@ class B {
     this.dead = !0, e && (this.deadReason = e), this.channel?.end(), this.early.length = 0, this.failAll(this.deadReason);
   }
 }
-const T = "BitLogin: no session is unlocked. Call restore() first, or have the user sign in once via <bitlogin-auth>.";
-async function _(c = {}) {
-  const e = new B(c.storageHandle ? { handle: c.storageHandle } : c.ownStorage === !1 ? { ownStorage: !1 } : {});
-  await e.configure({
+async function Q(c, e, s) {
+  const n = c.events.map(({ id: t }) => ({ id: t, status: "not-tried" })), l = new TextEncoder();
+  let a = 0;
+  for (; a < c.events.length; ) {
+    let t = Math.min(a + 20, c.events.length);
+    for (; t > a && l.encode(JSON.stringify({ events: c.events.slice(a, t) })).length > 1024 * 1024; ) t--;
+    if (t === a || !await e().catch(() => !1)) break;
+    const r = c.events.slice(a, t);
+    let i = null;
+    try {
+      i = N(r, await s({ ...c, events: r }));
+    } catch {
+    }
+    if (!i) {
+      for (let u = a; u < t; u++) n[u].status = "unknown";
+      break;
+    }
+    if (n.splice(a, i.length, ...i), i.some(({ status: u }) => u !== "stored" && u !== "duplicate")) break;
+    a = t;
+  }
+  return { results: n };
+}
+const $ = "BitLogin: no session is unlocked. Call restore() first, or have the user sign in once via <bitlogin-auth>.";
+async function Y(c = {}) {
+  const e = new W(c.storageHandle ? { handle: c.storageHandle } : c.ownStorage === !1 ? { ownStorage: !1 } : {}), { signal: s } = c;
+  s?.aborted ? e.terminate() : s?.addEventListener("abort", () => e.terminate(), { once: !0 }), await e.configure({
     vaultRelayUrls: c.vaultRelays ?? [],
     discoveryRelayUrls: c.discoveryRelays ?? [],
     ...c.deviceKeys === !0 ? { deviceKeys: !0 } : {},
     ...c.vrWay === !0 ? { vrWay: !0 } : {},
-    ...L() ? { ownPage: !0 } : {}
+    ...M() ? { ownPage: !0 } : {}
   });
-  let n = null, i;
+  let n = null, l;
   const a = async () => {
     if (n) return n;
     const t = await e.getSessionStatus();
-    if (!t.unlocked || !t.everydayPublicKey) throw new Error(T);
+    if (!t.unlocked || !t.everydayPublicKey) throw new Error($);
     return n = t.everydayPublicKey, n;
   };
   return {
     async restore() {
       const t = await e.restoreSession();
-      return n = t.restored && t.everydayPublicKey ? t.everydayPublicKey : null, i = n ? void 0 : t.why, n ? { pubkey: n } : null;
+      return n = t.restored && t.everydayPublicKey ? t.everydayPublicKey : null, l = n ? void 0 : t.why, n ? { pubkey: n } : null;
     },
     whyNotRestored() {
-      return i;
+      return l;
     },
     onSignedOut(t) {
       e.onSignedOut = (r) => {
@@ -755,12 +851,12 @@ async function _(c = {}) {
     async accounts() {
       return (await e.accountsList()).accounts;
     },
-    async switchAccount(t) {
-      const r = await e.accountsSwitch(t);
-      return r.locked ? { locked: !0 } : (n = r.restored && r.everydayPublicKey ? r.everydayPublicKey : null, n ? { pubkey: n } : null);
+    async switchAccount(t, r) {
+      const i = await v(() => e.accountsSwitch(t), { waiting: r, save: () => e.paySettingsLoad() });
+      return i.locked ? { locked: !0 } : (n = i.restored && i.everydayPublicKey ? i.everydayPublicKey : null, n ? { pubkey: n } : null);
     },
-    async addAccount() {
-      await e.accountsAdd(), n = null;
+    async addAccount(t) {
+      await v(() => e.accountsAdd(), { waiting: t, save: () => e.paySettingsLoad() }), n = null;
     },
     async isUnlocked() {
       if (n) return !0;
@@ -769,6 +865,15 @@ async function _(c = {}) {
     },
     getPublicKey() {
       return a();
+    },
+    async previewBacklogImport(t) {
+      return await a(), e.previewBacklogImport(t);
+    },
+    async importBacklog(t, r) {
+      return await a(), Q(t, r, (i) => e.postBacklogImport(i));
+    },
+    async signBacklog(t) {
+      return await a(), e.signBacklog(t);
     },
     async signEvent(t) {
       return await a(), e.signEvent(t);
@@ -782,8 +887,8 @@ async function _(c = {}) {
     async beginHandoff() {
       return (await e.handoffBegin()).recipientPublicKey;
     },
-    async exportHandoff(t, r, s, o, d, u) {
-      return await a(), e.handoffExport({ recipientPublicKey: t, ...r ? { app: r } : {}, ...s ? { site: s } : {}, ...o ? { remember: !0 } : {}, ...d ? { family: d } : {}, ...u?.length ? { more: [...u] } : {} });
+    async exportHandoff(t, r, i, u, p, d) {
+      return await a(), e.handoffExport({ recipientPublicKey: t, ...r ? { app: r } : {}, ...i ? { site: i } : {}, ...u ? { remember: !0 } : {}, ...p ? { family: p } : {}, ...d?.length ? { more: [...d] } : {} });
     },
     async lockStatus() {
       return e.lockStatus();
@@ -794,6 +899,12 @@ async function _(c = {}) {
     },
     async loadProfile(t = {}) {
       return await a(), (await e.loadProfile(t)).profile ?? null;
+    },
+    async publicProfileRead() {
+      return await a(), e.publicProfileRead();
+    },
+    async publicProfileSave(t) {
+      return await a(), e.publicProfileSave(t);
     },
     async profileContent() {
       return await a(), e.profileContent();
@@ -819,12 +930,18 @@ async function _(c = {}) {
     async lookSave(t) {
       return await a(), e.lookSave(t);
     },
+    async itemCurrent(t) {
+      return await a(), e.itemCurrent(t);
+    },
+    async itemSave(t) {
+      return await a(), e.itemSave(t);
+    },
     guests: {
       async find(t, r) {
         return await a(), e.guestListFind({ subject: t, scope: r });
       },
-      async sign(t, r, s, o) {
-        return await a(), (await e.guestListSign({ subject: t, scope: r, people: s, ...o !== void 0 ? { replaces: o } : {} })).event;
+      async sign(t, r, i, u) {
+        return await a(), (await e.guestListSign({ subject: t, scope: r, people: i, ...u !== void 0 ? { replaces: u } : {} })).event;
       }
     },
     pay: {
@@ -857,6 +974,12 @@ async function _(c = {}) {
       },
       async dropOrder(t) {
         return await a(), e.paySettingsSave({ removeOrder: t });
+      },
+      async notePaid(t, r) {
+        return await a(), e.paySettingsSave({ paidPart: { order: t, part: r } });
+      },
+      async noteTried(t, r) {
+        return await a(), e.paySettingsSave({ triedPart: { order: t, part: r } });
       }
     },
     drive: {
@@ -866,8 +989,8 @@ async function _(c = {}) {
       async save(t) {
         return await a(), e.driveSave(t);
       },
-      async auth(t, r, s) {
-        return await a(), (await e.blossomAuth({ verb: t, server: r, sha256: s })).token;
+      async auth(t, r, i) {
+        return await a(), (await e.blossomAuth({ verb: t, server: r, sha256: i })).token;
       },
       async servers(t) {
         return await a(), e.blossomServers(t === !0);
@@ -898,6 +1021,12 @@ async function _(c = {}) {
       async peek() {
         return await a(), e.ecashPeek();
       },
+      async begun(t) {
+        return (await e.ecashBegun(t)).begun;
+      },
+      async funding(t) {
+        return (await e.ecashFunding(t)).funding;
+      },
       seed: {
         async lane(t) {
           return await a(), (await e.ecashLaneGet(t)).state;
@@ -905,17 +1034,17 @@ async function _(c = {}) {
         async draw(t, r) {
           return await a(), (await e.ecashDraw(t, r)).state;
         },
-        async reserve(t, r, s) {
-          return await a(), e.ecashReserve(t, r, s);
+        async reserve(t, r, i) {
+          return await a(), e.ecashReserve(t, r, i);
         },
         async forward(t, r) {
           return await a(), (await e.ecashForward(t, r)).state;
         },
-        async blinded(t, r, s) {
-          return await a(), (await e.ecashBlinded(t, r, s)).blinded;
+        async blinded(t, r, i) {
+          return await a(), (await e.ecashBlinded(t, r, i)).blinded;
         },
-        async unblind(t, r, s) {
-          return await a(), (await e.ecashUnblind(t, r, s)).proofs;
+        async unblind(t, r, i) {
+          return await a(), (await e.ecashUnblind(t, r, i)).proofs;
         },
         async trialOutput(t, r) {
           return await a(), (await e.ecashTrialOutput(t, r)).output;
@@ -949,8 +1078,8 @@ async function _(c = {}) {
     async worldFollow(t, r) {
       return e.worldFollow({ list: t, ...r });
     },
-    async worldBagAdd(t, r, s) {
-      return e.worldBagAdd({ item: t, ...r ? { bag: r } : {}, ...s?.length ? { hints: [...s] } : {} });
+    async worldBagAdd(t, r, i) {
+      return e.worldBagAdd({ item: t, ...r ? { bag: r } : {}, ...i?.length ? { hints: [...i] } : {} });
     },
     async worldSeal(t, r) {
       return e.worldSeal({ to: t, text: r });
@@ -967,8 +1096,8 @@ async function _(c = {}) {
     async sessionsAuth(t, r) {
       return e.sessionsAuth({ relay: t, challenge: r });
     },
-    async sessionsSeal(t, r, s) {
-      return e.sessionsSeal({ to: t, text: r, ...s ? { replyTo: s } : {} });
+    async sessionsSeal(t, r, i) {
+      return e.sessionsSeal({ to: t, text: r, ...i ? { replyTo: i } : {} });
     },
     async sessionsOpen(t) {
       return e.sessionsOpen({ event: t });
@@ -979,21 +1108,21 @@ async function _(c = {}) {
     async sessionsRelaySave(t) {
       return await a(), e.sessionsRelaySave(t);
     },
-    async worldScore(t, r, s, o = {}) {
-      return e.worldScore({ world: t, board: r, score: s, ...o.title ? { title: o.title } : {}, ...o.format === "time" ? { format: "time" } : {} });
+    async worldScore(t, r, i, u = {}) {
+      return e.worldScore({ world: t, board: r, score: i, ...u.title ? { title: u.title } : {}, ...u.format === "time" ? { format: "time" } : {} });
     },
-    async worldAchieve(t, r, s) {
-      return e.worldAchieve({ world: t, achievement: r, title: s });
+    async worldAchieve(t, r, i) {
+      return e.worldAchieve({ world: t, achievement: r, title: i });
     },
     async acceptHandoff(t) {
       const r = await e.handoffAccept(t);
       return n = r.identity ?? r.everydayPublicKey, { pubkey: n, ...r.deviceGrant ? { deviceGrant: r.deviceGrant, devicePubkey: r.everydayPublicKey } : {}, ...r.vr ? { vr: !0 } : {}, ...r.app ? { app: r.app } : {}, ...r.site ? { site: r.site } : {}, ...r.profile ? { profile: r.profile } : {}, ...r.remember ? { remember: !0 } : {}, ...r.family ? { family: r.family } : {}, ...r.more?.length ? { more: r.more } : {} };
     },
-    async appEncrypt(t, r, s = "nip44") {
-      return (await e.appEncrypt({ peerPublicKey: t, text: r, scheme: s })).text;
+    async appEncrypt(t, r, i = "nip44") {
+      return (await e.appEncrypt({ peerPublicKey: t, text: r, scheme: i })).text;
     },
-    async appDecrypt(t, r, s = "nip44") {
-      return (await e.appDecrypt({ peerPublicKey: t, text: r, scheme: s })).text;
+    async appDecrypt(t, r, i = "nip44") {
+      return (await e.appDecrypt({ peerPublicKey: t, text: r, scheme: i })).text;
     },
     async appDecryptEvent(t) {
       return (await e.appDecryptEvent({ event: t })).text;
@@ -1004,29 +1133,27 @@ async function _(c = {}) {
     async keepSignerGrant(t) {
       return (await e.signerKeep(t)).kept;
     },
-    async restoreSignerGrant(t, r, s, o, d, u) {
-      const l = await e.signerRestore({ site: t, ...r ? { family: r } : {}, ...s ? { guest: !0 } : {}, ...o ? { asApplication: !0 } : {}, ...d ? { visitor: !0 } : {}, ...o && u ? { permissions: u } : {} });
-      return !l.restored || !l.everydayPublicKey || typeof l.until != "number" ? null : (n = l.identity ?? l.everydayPublicKey, {
+    async restoreSignerGrant(t, r, i, u, p, d) {
+      const o = await e.signerRestore({ site: t, ...r ? { family: r } : {}, ...i ? { guest: !0 } : {}, ...u ? { asApplication: !0 } : {}, ...p ? { visitor: !0 } : {}, ...u && d ? { permissions: d } : {} });
+      return !o.restored || !o.everydayPublicKey || typeof o.until != "number" ? null : (n = o.identity ?? o.everydayPublicKey, {
         pubkey: n,
-        ...l.deviceGrant ? { deviceGrant: l.deviceGrant, devicePubkey: l.everydayPublicKey } : {},
-        ...l.vr ? { vr: !0 } : {},
-        until: l.until,
-        ...l.name ? { name: l.name } : {},
-        ...l.profile ? { profile: l.profile } : {},
-        signed: l.signed ?? [],
-        ...l.signedPass ? { signedPass: l.signedPass } : {},
-        ...l.check ? { check: l.check } : {},
-        ...l.family ? { family: l.family } : {},
-        ...l.memberOf ? { memberOf: l.memberOf } : {},
-        ...l.more?.length ? { more: l.more } : {},
-        ...l.permissions ? { permissions: l.permissions, signedSensitive: l.signedSensitive ?? [] } : {},
-        ...l.guest ? { guest: !0 } : {},
-        ...l.visitor ? { visitor: !0 } : {},
-        ...l.noAsk ? { noAsk: !0 } : {}
+        ...o.deviceGrant ? { deviceGrant: o.deviceGrant, devicePubkey: o.everydayPublicKey } : {},
+        ...o.vr ? { vr: !0 } : {},
+        until: o.until,
+        ...o.name ? { name: o.name } : {},
+        ...o.profile ? { profile: o.profile } : {},
+        ...o.check ? { check: o.check } : {},
+        ...o.family ? { family: o.family } : {},
+        ...o.memberOf ? { memberOf: o.memberOf } : {},
+        ...o.more?.length ? { more: o.more } : {},
+        ...o.permissions ? { permissions: o.permissions } : {},
+        ...o.guest ? { guest: !0 } : {},
+        ...o.visitor ? { visitor: !0 } : {},
+        ...o.noAsk ? { noAsk: !0 } : {}
       });
     },
-    async touchSignerGrant(t, r, s, o) {
-      await e.signerTouch({ site: t, signed: r, ...s ? { signedSensitive: s } : {}, ...o ? { signedPass: o } : {} });
+    async countSigned(t, r) {
+      return (await e.signerCount({ site: t, what: r })).answer;
     },
     async holdReceipts(t, r) {
       await e.signerHold({ site: t, receipts: r });
@@ -1065,8 +1192,8 @@ async function _(c = {}) {
       return (await e.moveReady()).to;
     },
     async moveSeal(t, r) {
-      const s = await e.moveSeal(t, r);
-      return s.locked ? "locked" : s.sealed;
+      const i = await e.moveSeal(t, r);
+      return i.locked ? "locked" : i.sealed;
     },
     moveOpen(t) {
       return e.moveOpen(t);
@@ -1097,8 +1224,8 @@ async function _(c = {}) {
     async pairCancel() {
       await e.pairCancel();
     },
-    async headsetBegin(t, r, s, o, d, u, l) {
-      return e.headsetBegin(t, r, s, o, d, u, l);
+    async headsetBegin(t, r, i, u, p, d, o) {
+      return e.headsetBegin(t, r, i, u, p, d, o);
     },
     async acceptAccount(t) {
       return e.accountAccept(t);
@@ -1147,8 +1274,8 @@ async function _(c = {}) {
     async vrProposeCheck(t) {
       await e.vrProposeCheck(t);
     },
-    async vrDelete(t, r, s) {
-      return e.vrDelete(t, r, s === !0);
+    async vrDelete(t, r, i) {
+      return e.vrDelete(t, r, i === !0);
     },
     async signedInList() {
       return await a(), (await e.signedInList()).apps;
@@ -1168,8 +1295,8 @@ async function _(c = {}) {
     async signOutDevice(t) {
       return await a(), e.devicesOut(t);
     },
-    async pairAnswer(t, r, s, o) {
-      return await a(), e.pairAnswer(t, r, s, o);
+    async pairAnswer(t, r, i, u) {
+      return await a(), e.pairAnswer(t, r, i, u);
     },
     async pairOutcome() {
       return (await e.pairOutcome()).signedIn;
@@ -1183,7 +1310,7 @@ async function _(c = {}) {
   };
 }
 export {
-  B as W,
-  _ as c,
-  L as i
+  W,
+  Y as c,
+  M as i
 };

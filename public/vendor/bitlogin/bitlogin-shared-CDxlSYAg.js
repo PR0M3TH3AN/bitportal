@@ -1,14 +1,12 @@
-import { ai as x, aE as N, aJ as k, aM as R, aU as S, aL as v, aK as f, y as A, aN as D } from "./bitlogin-shared-B-t_eccn.js";
-import { c as F } from "./bitlogin-shared-BZxuzITF.js";
+import { u as k, h as N, j as S, k as v, f, g as R } from "./bitlogin-shared-PoPVOL8o.js";
+import { j as B, aF as D, z as A } from "./bitlogin-shared-BFCcnf05.js";
+import { c as F } from "./bitlogin-shared-2sFNjI4F.js";
 import { a as o } from "./bitlogin-shared-PTIqjWaJ.js";
-import { a as M, M as U } from "./bitlogin-shared-DZWGGAoc.js";
-function de(e) {
-  return /\b(?:BitBrowser|Wolvic|OculusBrowser|PicoBrowser)\//u.test(e) || /\bQuest\b/u.test(e);
-}
+import { a as M, M as U } from "./bitlogin-shared-Dqo13Yj8.js";
 const V = 64;
-function W() {
+function $() {
   try {
-    if (typeof window > "u" || window.top !== window || !N(location.origin)) return null;
+    if (typeof window > "u" || window.top !== window || !D(location.origin)) return null;
     const e = window.nswp;
     return typeof e?.signedIn == "function" ? e.signedIn.bind(e) : null;
   } catch {
@@ -16,13 +14,13 @@ function W() {
   }
 }
 function fe(e, t = {}) {
-  const n = W();
+  const n = $();
   if (!n) return;
   let r = null;
   if (e !== null) {
     if (!/^[0-9a-f]{64}$/u.test(e)) return;
     const c = (t.name ?? "").trim().slice(0, V), l = F(t.picture);
-    r = { npub: x(e), ...c ? { name: c } : {}, ...l ? { picture: l } : {} };
+    r = { npub: B(e), ...c ? { name: c } : {}, ...l ? { picture: l } : {} };
   }
   try {
     Promise.resolve(n(r)).catch(() => {
@@ -30,14 +28,14 @@ function fe(e, t = {}) {
   } catch {
   }
 }
-const C = k("bitlogin:passkey-credential:v1"), $ = k("bitlogin:passkey-derive:v1"), j = "bitlogin passkey login-name v1", q = "bitlogin passkey password v1";
+const C = k("bitlogin:passkey-credential:v1"), W = k("bitlogin:passkey-derive:v1"), j = "bitlogin passkey login-name v1", q = "bitlogin passkey password v1";
 function w(e) {
   return Uint8Array.from(e);
 }
 function pe(e) {
   if (e.length !== 32)
     throw new Error(`Passkey PRF output must be 32 bytes, got ${e.length}.`);
-  const t = R($, e), n = `pk-${S(v(t, j, 6))}`, r = f(v(t, q, 32));
+  const t = N(W, e), n = `pk-${S(v(t, j, 6))}`, r = f(v(t, q, 32));
   return { loginName: n, password: r };
 }
 function Y(e = window) {
@@ -58,11 +56,11 @@ async function ye(e = window) {
   }
   return !1;
 }
-const G = "bitlogin.network", H = ["https://bitlogin.network", "https://login.bitportal.network"];
-function X(e) {
-  return typeof e == "string" && H.includes(e) ? G : void 0;
+const G = "bitlogin.network", z = ["https://bitlogin.network", "https://login.bitportal.network"];
+function H(e) {
+  return typeof e == "string" && z.includes(e) ? G : void 0;
 }
-const a = () => typeof location > "u" ? void 0 : X(location.origin);
+const a = () => typeof location > "u" ? void 0 : H(location.origin);
 function E(e, t) {
   return {
     publicKey: {
@@ -77,7 +75,7 @@ function E(e, t) {
     }
   };
 }
-function z(e, t) {
+function X(e, t) {
   const n = `${e} (${S(o(2))})`;
   return {
     publicKey: {
@@ -111,7 +109,7 @@ function p(e) {
   return r.length === 32 ? r : null;
 }
 async function we(e) {
-  const t = e === "get" ? await navigator.credentials.get(E(a())) : await navigator.credentials.create(z("BitLogin", a()));
+  const t = e === "get" ? await navigator.credentials.get(E(a())) : await navigator.credentials.create(X("BitLogin", a()));
   if (!t) throw new Error("The passkey ceremony returned nothing.");
   const n = p(t);
   if (n || e !== "create") return n;
@@ -121,7 +119,7 @@ async function we(e) {
 function ge(e) {
   return !/Linux/u.test(e) || /Android/u.test(e) ? "" : "On Linux, a passkey kept by the Bitwarden browser extension, or a security key such as a YubiKey, works here. KeePassXC's passkeys can't be used yet.";
 }
-const I = "bitlogin-passkey", ke = ["sign-in", "sign-up", "lock-open", "lock-add"], Z = /^[A-Za-z0-9_-]{43}$/u, L = /^[A-Za-z0-9_-]{16,1400}$/u;
+const I = "bitlogin-passkey", ke = ["sign-in", "sign-up", "lock-open", "lock-add"], Z = /^[A-Za-z0-9_-]{43}$/u, _ = /^[A-Za-z0-9_-]{16,1400}$/u;
 function J(e, t) {
   if (e === M) return U;
   if (t && A(e) && A(t) && t !== e)
@@ -146,22 +144,22 @@ async function te() {
   }
 }
 h() && !b() && te();
-function O() {
+function L() {
   return h() ? b() ? !0 : g !== !0 : !1;
 }
 function ne(e) {
   if (!e || typeof e != "object") return null;
   const t = e;
-  return typeof t.prf != "string" || !Z.test(t.prf) || t.credentialId !== void 0 && (typeof t.credentialId != "string" || !L.test(t.credentialId)) ? null : { prf: t.prf, ...typeof t.credentialId == "string" ? { credentialId: t.credentialId } : {} };
+  return typeof t.prf != "string" || !Z.test(t.prf) || t.credentialId !== void 0 && (typeof t.credentialId != "string" || !_.test(t.credentialId)) ? null : { prf: t.prf, ...typeof t.credentialId == "string" ? { credentialId: t.credentialId } : {} };
 }
-function _(e, t) {
+function O(e, t) {
   const n = h();
-  if (t !== void 0 && !L.test(t)) return Promise.reject(new Error("That isn't a passkey this lock knows."));
+  if (t !== void 0 && !_.test(t)) return Promise.reject(new Error("That isn't a passkey this lock knows."));
   const r = n ? window.open(`${n}/connect/#passkey`, "bitlogin-passkey", "popup,width=460,height=560") : null;
   return r ? new Promise((c, l) => {
     let m = !1;
     const y = () => {
-      removeEventListener("message", P), clearInterval(B);
+      removeEventListener("message", P), clearInterval(x);
     }, P = (i) => {
       if (i.source !== r || i.origin !== n || !i.data || typeof i.data != "object" || i.data.bitlogin !== I) return;
       const s = i.data;
@@ -180,7 +178,7 @@ function _(e, t) {
         const u = new Error(typeof s.why == "string" && s.why ? s.why.slice(0, 200) : "The passkey didn't work.");
         s.name === "NotAllowedError" && (u.name = "NotAllowedError"), l(u);
       }
-    }, B = setInterval(() => {
+    }, x = setInterval(() => {
       r.closed && (y(), c(null));
     }, 300);
     addEventListener("message", P);
@@ -196,7 +194,7 @@ function ie(e) {
       challenge: d(o(32)),
       ...a() ? { rpId: a() } : {},
       // Exactly the passkey the lock was made with, and no other.
-      allowCredentials: [{ type: "public-key", id: d(D(e)) }],
+      allowCredentials: [{ type: "public-key", id: d(R(e)) }],
       userVerification: "required",
       extensions: K
     }
@@ -231,15 +229,15 @@ async function oe() {
 }
 async function be(e) {
   try {
-    return O() ? (await _("lock-open", e))?.prf ?? null : await T(e);
+    return L() ? (await O("lock-open", e))?.prf ?? null : await T(e);
   } catch {
     return null;
   }
 }
 async function he() {
   try {
-    if (O()) {
-      const e = await _("lock-add");
+    if (L()) {
+      const e = await O("lock-add");
       return e?.credentialId ? { credentialId: e.credentialId, prfOutput: e.prf } : null;
     }
     return await oe();
@@ -248,20 +246,19 @@ async function he() {
   }
 }
 export {
-  L as C,
+  _ as C,
   I as P,
   we as a,
   oe as b,
   ke as c,
   be as d,
-  _ as e,
+  O as e,
   pe as f,
   he as g,
   ye as h,
-  de as i,
-  Y as j,
+  Y as i,
   T as l,
   ge as p,
   fe as t,
-  O as u
+  L as u
 };

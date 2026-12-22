@@ -1,4 +1,4 @@
-import { z as y } from "./bitlogin-shared-B-t_eccn.js";
+import { v as y } from "./bitlogin-shared-PoPVOL8o.js";
 const k = 0, B = 5, O = 10002, T = 10050, I = 22242, D = 24133, C = 30078, M = "bitlogin:password:v1", P = "bitlogin:recovery:v1", V = "bitlogin:bootstrap-relays:v1", x = "bitlogin.credential.v1", $ = "bitlogin.recovery.v1", w = "bitlogin.recovery-export.v3";
 class u extends Error {
   constructor(e) {
@@ -68,7 +68,7 @@ function Y(n) {
   return e;
 }
 const E = "https://relay.bitblocks.network", a = { usage: "/v1/me/usage", challenge: "/v1/enrollment/challenge", claim: "/v1/enrollment/claim" }, N = Object.values(a);
-function z(n, e, t, i, s) {
+function F(n, e, t, i, s) {
   if (typeof n != "string" || !N.includes(n)) throw new Error("Not a BitRelay call BitLogin makes.");
   const r = n !== a.usage, o = r ? "POST" : "GET";
   if (e !== o) throw new Error("Not a BitRelay call BitLogin makes.");
@@ -81,7 +81,7 @@ function z(n, e, t, i, s) {
     tags: [["u", `${E}${n}`], ["method", o], ...t !== null ? [["payload", t]] : [], ["nonce", i]]
   };
 }
-function F(n, e) {
+function G(n, e) {
   if (n === a.challenge) return e === "{}";
   if (n !== a.claim) return !1;
   try {
@@ -114,7 +114,7 @@ function R(n, e, t, i, s = Date.now()) {
   }
   return n === a.claim && (e === 200 || e === 201) && (h?.enrolled === !0 || r.alreadyEnrolled === !0) ? { t: "claimed", plan: m(h?.plan) } : { t: "unavailable" };
 }
-function G(n) {
+function z(n) {
   try {
     const e = JSON.parse(n ?? "{}");
     if (e.enrolled === !0) return { enrolled: !0 };
@@ -252,12 +252,12 @@ export {
   U as i,
   P as j,
   E as k,
-  G as l,
+  z as l,
   J as m,
   b as n,
-  F as o,
+  G as o,
   Y as p,
   a as q,
-  z as r,
+  F as r,
   K as s
 };
