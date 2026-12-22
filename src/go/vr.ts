@@ -168,7 +168,11 @@ export async function crossInHeadset(o: {
       self: o.self,
       assess: () => o.assessing,
       ...(o.entry ? { entry: o.entry } : {}),
-      move: (arrival, real, a) => moveWhileHeld(arrival, real, a, () => renderer.xr.getSession(), (m) => (hooks.state.moved = m)),
+      move: (arrival, real, a) => moveWhileHeld(arrival, real, a, () => renderer.xr.getSession(), (m) => (hooks.state.moved = m), () => {
+        // They went back while the world was still on its way: back to the world they came from, as at the card's Back.
+        hooks.state.outcome = { back: true };
+        history.back();
+      }),
     });
   } catch {
     return end({ flat: "failed" });

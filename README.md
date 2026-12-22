@@ -419,14 +419,18 @@ that isn't one leaves full screen on that step.
 npm run build && npm run trial -- trials/stranger-framed.mjs
 ```
 
-A place that takes more than two seconds to come up is named, with a way back:
-"Still opening *its address*…" and Back. Over the whole view once the page they
-left has gone, since what is there then is blank; until then as a line over it,
-so the room or the crossing stays in sight. Back goes to the last place that
-came up, and the slow one is then never gone to. After 15 seconds (4, for a page
-that loaded and said nothing) the whole tab goes there, as before; someone
-else's site that hadn't answered by then is slow, and isn't noted on this device
-as one that refuses to be framed. `trials/slow-world.mjs` tries each.
+While a place is opening, the head of the menu says so ("Opening *the world*…",
+its name from the door, its address by our own reading). So does the view, with
+Back: a line near the top after a second and a half while the page they left is
+still in sight, so an ordinary crossing has none, and the whole view after half
+a second once that page has gone, since what is there then is blank. Back goes to the last place that came up, or the room, and nothing the
+slow one says after that is heard. The whole tab goes there after 15 seconds
+(4, for a page that loaded and said nothing), as before, and the last three say
+"*The world* is taking a while. Opening it on its own…". Someone else's site
+that hadn't answered by then is slow, and isn't noted on this device as one that
+refuses to be framed. A headset's session ends before a door is gone through
+here, so all this is on the browser's flat page; BitBrowser has no such page and
+shows its own. `trials/slow-world.mjs` tries each.
 
 In BitBrowser there is no page that keeps the screen. BitBrowser puts
 `window.nswp` in every page and does the shell's two jobs itself: it carries
@@ -449,12 +453,25 @@ says so.
 npm run build && npm run trial -- trials/panel-no-storage.mjs
 ```
 
+On a first visit the room opens with a note, "This is an early prototype". The
+page that keeps the screen holds its messages until the note is closed, since it
+draws them above the frame (`trials/first-note.mjs`).
+
+In BitBrowser, Go back while the next world is still slow to answer stops the
+load and leaves this page running. The room then comes out of the crossing, with
+the headset session still on, and the same door can be taken again. On `/go/`
+they go back to the world they came from (`src/shared/stopped.ts`;
+`trials/airlock-vr.mjs`).
+
 ### On a home screen
 
 Where a browser won't start 3D, the room and Cyberspace say so in words, with
 the doors as a list and "Try again" (`src/walk/no-graphics.ts`). The front
 page's film is shown once a picture of it has been drawn, and taken away if it
 fails, so the still is what's left. `trials/failures-in-words.mjs` tries both.
+Where the browser takes the picture away later and hasn't brought it back after
+four seconds in view, the same card says so, and goes if it does come back
+(`trials/graphics-lost.mjs`).
 
 BitPortal can be added to a phone's home screen, or installed from a desktop
 browser, as an app (`public/manifest.webmanifest`, named by every page). It
@@ -539,7 +556,7 @@ keywords, previews, and the pictures, clips and logo a world announces. The Libr
 feature chips, the top keywords) stays there.
 
 The menu's glass is never shown empty: since the kit's NSWP PR 1903 its sheet fades in with its rows.
-`trials/menu-glass.mjs` presses the front page's Sign in and reads the menu every 100 ms for 4 s, three times.
+`trials/menu-glass.mjs` opens the room's menu on You from the front page and reads it every 100 ms for 4 s, three times.
 
 ## Whether a world suits your device
 
@@ -575,6 +592,23 @@ application to BitLogin's signer: it says what it asks for, the window
 lists it, you allow it once, and the signer signs that and nothing else.
 BitPortal holds no key and no session. "Be someone else" opens that window
 at BitLogin's account chooser.
+
+"Sign in" on the front page, the lobby and the Library is one press: the room
+opens and brings BitLogin's panel up by itself. The page that keeps the screen
+shows the panel only at a press, so a world can't put it in front of anyone,
+and a browser forgets a press when the page changes. So the press is noted for
+that tab by this site alone (`src/shared/sign-in-press.ts`), is good once and
+for a minute, and only for this site's own room. A link to `/walk/#you` carries
+no press and opens the menu on You, where "Sign in" is the first row, and so
+does closing the panel without signing in. Where BitLogin opens in a window
+(BitBrowser, or a tab without the page that keeps the screen), a window needs a
+press on the page itself: the room comes with one large "Sign in" in the middle
+of the view (`src/walk/sign-in-card.ts`), and "Not now". A headset session that
+starts while it is up can't show it, so it goes and the headset's own menu comes
+up on You (`trials/sign-in-card-vr.mjs`). "Your account", "Your files" and
+"Your purchases" are in You once someone is signed in; a guest has "Secure this
+account" there. `trials/front-page-sign-in.mjs` tries it at a
+desk and on a phone.
 
 It is the same page on a phone, a computer and a headset's own screen. The
 room's menu leads to it ("You", then "You are a guest. Sign in"), and it

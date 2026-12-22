@@ -703,7 +703,7 @@ async function render(): Promise<void> {
     // `real` is where it really leads: a local copy's address stands for its world's (the kit's `fromLocal`), which is
     // what says whether it is shown in the frame (on a development server, the door to a named world left the page
     // that keeps the screen: runner job 27b, 2026-12-16).
-    goFrom(await toLocal(arrivalOf(target, { entry, airlock: await selfForWorlds(), signer: INSTANCE.signer, look, pass, immersive: !!req.immersive, carry })), { real: await fromLocal(target) });
+    goFrom(await toLocal(arrivalOf(target, { entry, airlock: await selfForWorlds(), signer: INSTANCE.signer, look, pass, immersive: !!req.immersive, carry })), { real: await fromLocal(target), title: w?.title });
     return true;
   };
   go.addEventListener("click", () => void leave());
