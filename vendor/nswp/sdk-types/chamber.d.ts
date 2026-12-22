@@ -1,34 +1,3 @@
-/**
- * The chamber: the small round room a visitor leaves from and arrives in.
- *
- * Going from one world to another means leaving one website for another, and
- * a browser shows flat pages in between: the Airlock, then the new world's
- * own page. Nothing a world draws can change that. What it can do is make the
- * two ends of the trip the same place. Walls rise round the visitor as they
- * leave; they arrive standing in the same room, and its doors open onto the
- * new world once that world is ready. Whatever was loading is behind the doors.
- *
- * **It is scenery, and proves nothing.** The world a visitor is in draws it,
- * so a dishonest world could draw it any way it liked. The check on where a
- * door really leads is the Airlock, which is the visitor's own page and which
- * no world can draw. So a world's chamber never asks for anything, never says
- * "verified", and has nothing in it to press (protocol/02-doors.md).
- *
- * **The client's own chamber can hold the Airlock's card.** Where the page is
- * the visitor's own client (BitPortal's room, its `/go/`), the Airlock itself
- * asks in the chamber, in a headset, with no flat moment: `crossing.ask(card)`
- * (crossing-card.ts), `crossing.stop()` while a known world goes straight
- * through. A world's page never calls them: there they would be a world
- * pretending to be an Airlock.
- *
- *   const crossing = createCrossing({ scene, camera, accent });
- *   crossing.arrive({ title, ready: worldLoaded, hold: () => waitingToEnterVr });
- *   await crossing.leave({ title: "The Grove", address: "grove.example" }); portal.go(...);
- *   // each frame: crossing.update(t, dt)
- *   // a client's Airlock in a headset (docs/backlog/crossing-chamber-card.md):
- *   const answer = await crossing.ask({ title, address, lines, switches, choices, pages, buttons, lead, countdown });
- *   // and route its presses as the console's: const hit = crossing.pick(raycaster); crossing.aim(hit); crossing.press(hit)
- */
 import * as THREE from "three";
 import { type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
 import type { DoorSurface } from "./portal-threshold.js";

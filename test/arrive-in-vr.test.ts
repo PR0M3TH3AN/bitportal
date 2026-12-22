@@ -96,7 +96,7 @@ describe("/walk/ arriving from a headset", () => {
     const main = await read("src/walk/main.ts");
     const at = main.indexOf("  arriveImmersive({ title: ");
     expect(at).toBeGreaterThan(main.indexOf("if (enterShell()) return;"));
-    expect(at).toBeLessThan(main.indexOf("const renderer = new THREE.WebGLRenderer("));
+    expect(at).toBeLessThan(main.indexOf("renderer = new THREE.WebGLRenderer("));
     expect(at).toBeLessThan(main.indexOf("await Promise.all([document.fonts.load("));
   });
 });

@@ -61,5 +61,11 @@ export interface SaidLine {
 export interface SaidBeside {
     at: THREE.Vector3;
     up: boolean;
+    /**
+     * The way the menu lies, in the room, for one that lies along an arm: the line lies the same way, below the menu's own
+     * lower edge. Upright and turned to the eyes, it stood slanted across a menu looked down on (seen 2026-12-21). Left
+     * out for an upright menu.
+     */
+    lies?: THREE.Quaternion | null;
 }
 export declare function createSaidLine(controls: Controls): SaidLine;

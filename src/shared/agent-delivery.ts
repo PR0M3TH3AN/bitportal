@@ -16,6 +16,7 @@ export function steerUnavailable(s: AgentSession) {
 export function deliveryLabel(line: AgentLine) {
   if (line.sent==="steered" || line.via==="steered") return "Steered";
   if (line.sent==="queued") return "Queued on your computer";
+  if (line.sent==="delivered") return line.replied ? "" : "Delivered to its inbox";
   if (line.sent==="accepted") return "Queue accepted · awaiting confirmation";
   if (line.via==="queued") return line.who==="user" ? "Delivered from queue" : "Queued";
   if (line.steering && line.delivery==="failed") return "Steer failed";

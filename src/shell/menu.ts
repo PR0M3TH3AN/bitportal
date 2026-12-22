@@ -29,7 +29,7 @@ import { conversationSignals } from "./conversation.js";
 import { addShellBag } from "./bag.js";
 import { framedPictures, type FramedPictures } from "./bag-pictures.js";
 import { keepReport, keptReport, shellSettings, storage } from "./settings.js";
-import { asOurOwn } from "./own-labels.js";
+import { asOurOwn, inOurOwnWords } from "./own-labels.js";
 import { computersOf, loadComputers } from "../shared/computers.js";
 import { createComputersWindow } from "./computers-window.js";
 import { agentsMe, homeAgents } from "../shared/agents-home.js";
@@ -98,7 +98,7 @@ export interface ShellMenu {
    * loading: that can be many seconds later on a slow line, by when the visitor may have the sheet open in the new
    * place, and it would close under their hand (found by this page's trial on a busy machine, 2026-11-23).
    */
-  arrived(): void;
+  arrived(origin: string): void;
   /**
    * The sign-in address's panel has gone. Where it was asked for from the sheet, the sheet comes back up on the tab
    * it was on, as a world's own menu does (the owner, 2026-11-25: "Yes"). Says whether it did: the keys are then the
@@ -113,6 +113,8 @@ export interface ShellMenu {
   aside(): void;
   /** This page is going by a way out of its own: the browser isn't to ask first, though a round is being played. */
   leaving(): void;
+  /** The place being opened, named at the head of the menu in place of the one they left, until it is up; then null. */
+  opening(place: { name: string; address: string } | null): void;
   readonly below: MenuBelow;
 }
 
@@ -179,6 +181,22 @@ export function sameAsLast<A extends readonly unknown[], R>(make: (...args: A) =
   };
 }
 
+/**
+ * Messages kept back while `busy`, and said in their order once it isn't. This page draws its messages above the frame,
+ * so over a note open inside it they covered the note's words and its button on a narrow screen (2026-12-21).
+ */
+export function saidAfter<A extends unknown[]>(say: (...a: A) => void, busy: () => boolean, every = 200): (...a: A) => void {
+  const waiting: A[] = [];
+  const next = (): void => {
+    if (busy()) return void setTimeout(next, every);
+    for (const a of waiting.splice(0)) say(...a);
+  };
+  return (...a) => {
+    if (!waiting.length && !busy()) return say(...a);
+    if (waiting.push(a) === 1) setTimeout(next, every);
+  };
+}
+
 export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Before any part of the kit starts here: what a world last reported is what each begins from. The kit cleans
   // it as it cleans a link's settings, so nothing kept here can turn on what a link couldn't.
@@ -224,6 +242,16 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       o.goHome();
     },
   });
+  // Not over the first visit's note (shared/notice.ts), which only this site's own pages have: another site's page in
+  // the frame can't be read from here, and holds nothing back. Held where they are drawn, so it is the room's own words
+  // too, which never pass through `controls.say` here.
+  const noteOpen = (): boolean => {
+    try {
+      return !!o.view.contentDocument?.querySelector("dialog.notice[open]");
+    } catch {
+      return false;
+    }
+  };
   // The room as the place in the frame last reported it, and as this menu drew it: what it showed is what this page
   // saw, kept while the place's description is up and through the moment the frame leaves it.
   let roomSeen: SeenRoom | null = null;
@@ -384,10 +412,33 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   const shown = sameAsLast((view: ReturnType<typeof below.port.view>, origin: string | null | undefined, title: string | null) =>
     sameHud(asksFirst(origin === location.origin && title !== null ? asOurOwn(view, title || location.host) : view, asksTrusted(origin, location.origin)), origin === location.origin),
   );
+  // While a place is opening, the name at the head of the menu is its, and its address: the last place's name stood over
+  // a blank view as if they were still there. The name is the door's; the address is this page's own reading.
+  let openingNow: { name: string; address: string } | null = null;
+  const titled = sameAsLast((view: ReturnType<typeof shown>, place: typeof openingNow) => (place ? { ...view, title: `Opening ${place.name}…`, address: place.address } : view));
   const conversation = conversationSignals((name) => below.port.signal(name), () => menu.open || menu.chatOpen);
+  // The room's own messages as they are drawn, with no name in front. They go as somebody else's world arrives
+  // (`arrived`): over it, "You are in the room" would be BitPortal speaking of that world.
+  const roomLines = new Set<HTMLElement>();
   const port = Object.create(below.port, {
     signal: { value: conversation.signal },
-    view: { value: () => shown(below.port.view(), below.origin, below.world ? below.world.title : null) },
+    view: { value: () => titled(shown(below.port.view(), below.origin, below.world ? below.world.title : null), openingNow) },
+    onSay: {
+      value: (fn: Parameters<typeof below.port.onSay>[0]) => {
+        const say = saidAfter((text: string, more: string | undefined, unnamed: boolean) => {
+          // One of the room's kept behind a note until they were somewhere else: not said there, where it has no name.
+          if (unnamed && below.origin !== location.origin) return;
+          fn(text, more);
+          const line = unnamed && (menu.element.shadowRoot ?? menu.element).querySelector<HTMLElement>(".says > :last-child");
+          if (line) roomLines.add(line);
+        }, noteOpen);
+        // Whose page it is, is asked as it speaks, not once a note has gone: the next place could be up by then.
+        return below.port.onSay((text, more) => {
+          const words = below.origin === location.origin && below.world ? inOurOwnWords(text, below.world.title || location.host) : text;
+          say(words, more, words !== text);
+        });
+      },
+    },
   }) as typeof below.port;
   const menu = mountMenu(port, { parent: place });
   agentsHere.tab.mount(menu);
@@ -476,8 +527,10 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
 
   // Who has the keys (the plan, 17.2). While the sheet and the panel are down, the frame has them. The kit hands
   // them back after a press on the bar and as the sheet closes; these are the ways left for this page to come to
-  // have them when it shouldn't.
-  const frameShouldHaveKeys = (): boolean => !menu.open && !menu.chatOpen && !o.panelOpen();
+  // have them when it shouldn't. Not from Back, on the cover over a place that is opening (main.ts): Enter there is
+  // Back's own, and giving the keys away as it went down meant Back was never pressed.
+  const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover");
+  const frameShouldHaveKeys = (): boolean => !menu.open && !menu.chatOpen && !o.panelOpen() && !onCover();
   const giveBack = (): void => {
     if (frameShouldHaveKeys() && document.activeElement !== o.view) o.view.focus();
   };
@@ -509,18 +562,28 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     get shown() {
       return below.speaks;
     },
-    arrived: () => {
+    arrived: (origin) => {
       // A new place: nothing comes back up for the last one. What the last one showed of its room is told, once.
       o.leftPlace?.(roomSeen);
       roomSeen = null;
       asideFor = null;
       menu.setOpen(false);
+      if (origin !== location.origin) {
+        // A press on a line is the kit's own way of putting it away, its timers with it.
+        for (const line of roomLines) if (line.isConnected) line.click();
+      }
+      for (const line of roomLines) if (!line.isConnected) roomLines.delete(line);
     },
     aside: () => {
       asideFor = menu.open ? "you" : asideFor;
       menu.setOpen(false);
     },
     leaving: () => leavingOnPurpose(),
+    opening: (place) => {
+      if (place?.name === openingNow?.name && place?.address === openingNow?.address) return;
+      openingNow = place;
+      controls.add();
+    },
     panelClosed: () => {
       const at = asideFor;
       asideFor = null;

@@ -115,9 +115,10 @@ export function showsInShell(address: string, here: string = location.origin): b
 /**
  * Go to an address from a page that may be in the frame. `real` is where it really leads, which is what says
  * whether it can be shown there (on a development server `address` is a local copy of it). A place that can't be
- * framed is gone to by the whole page, the ordinary way.
+ * framed is gone to by the whole page, the ordinary way. `title` is the world's name as its door had it, for the page
+ * that keeps the screen to say while it opens.
  */
-export function goFrom(address: string, o: { real?: string; replace?: boolean } = {}): void {
+export function goFrom(address: string, o: { real?: string; replace?: boolean; title?: string } = {}): void {
   const whole = inShell() && !showsInShell(o.real ?? address);
   // The whole tab, by asking the page that keeps the screen: a frame may be sandboxed with no way to move the tab itself.
   if (whole) return leaveWhole(address);
@@ -126,7 +127,7 @@ export function goFrom(address: string, o: { real?: string; replace?: boolean } 
   // the place doesn't come up there, it is gone to the ordinary way instead.
   if (inShell()) {
     try {
-      window.parent.postMessage({ nswp: "send", to: new URL(address, location.href).href, real: new URL(o.real ?? address, location.href).href, replace: !!o.replace }, location.origin);
+      window.parent.postMessage({ nswp: "send", to: new URL(address, location.href).href, real: new URL(o.real ?? address, location.href).href, replace: !!o.replace, ...(o.title ? { title: o.title } : {}) }, location.origin);
       return;
     } catch {
       /* the ordinary way */

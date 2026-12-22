@@ -8,6 +8,7 @@ import { STATUSES, byArea, holderWords, readItem, readList, relayWords, rosterRe
 import type { Agents } from "../shared/agents.js";
 import { quietVault } from "../shared/session.js";
 import { placeFor } from "./compute.js";
+import { linkLabel, locator, taskLink, type TaskLink } from "../shared/agent-backlog.js";
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = ""): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -22,13 +23,22 @@ const button = (text: string, act: () => unknown): HTMLButtonElement => {
   return b;
 };
 
-export function backlogView(agents: Agents, owner: () => string | null, root: Document | ShadowRoot = document) {
+export function backlogView(agents: Agents, owner: () => string | null, root: Document | ShadowRoot = document, navigate?: (link: TaskLink, draft?: string) => Promise<boolean>) {
   const dialog = root.getElementById("backlog") as HTMLDialogElement;
   const body = dialog.querySelector<HTMLDivElement>("#backlog-body")!;
   const status = dialog.querySelector<HTMLParagraphElement>("#backlog-status")!;
   const area = dialog.querySelector<HTMLSelectElement>("#backlog-area")!;
   const state = dialog.querySelector<HTMLSelectElement>("#backlog-state")!;
   const form = dialog.querySelector<HTMLFormElement>("#backlog-add")!;
+  let source: TaskLink | undefined;
+  const origin = make("div");
+  form.prepend(origin);
+  function setSource(link?: TaskLink) {
+    source = link;
+    origin.replaceChildren();
+    if (link) origin.append(make("p", "From " + linkLabel(link) + ". The roster can read this reference. Message text stays in chat."),
+      button("Remove link", () => setSource()));
+  }
   let items: BacklogItem[] = [];
   let total = 0;
   let next: string | undefined;
@@ -61,10 +71,14 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
 
   /** One change on the keeper, then the list again. */
   async function change(content: Record<string, unknown>, done: string) {
+    const account = owner();
+    const request = sequence;
     const r = await agents.backlog?.(content);
+    if (account !== owner() || request !== sequence || !dialog.open) return false;
     if (!r?.ok) return say(r?.why || "No computer answered."), false;
-    say(done);
     await load();
+    if (account !== owner() || sequence !== request+1 || !dialog.open) return false;
+    if (!status.textContent) say(done);
     return true;
   }
 
@@ -79,36 +93,54 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
     repo.setAttribute("aria-label", "Repository");
     const sorted = [...repos].sort();
     repo.append(...sorted.map((n) => new Option(n, n)));
-    repo.value = sorted.find((n) => n.toLowerCase() === it.area.toLowerCase()) ?? sorted[0] ?? "";
+    repo.value = sorted.find((n) => n.toLowerCase() === (it.target?.repo || it.area).toLowerCase()) ?? sorted[0] ?? "";
+    const computer = make("select");
+    computer.setAttribute("aria-label", "Computer");
+    computer.append(new Option("Best available", ""));
+    for (const v of agents.computers()) computer.append(new Option(v.state?.host || v.host.name, v.host.pubkey));
     const where = make("small");
     const choose = () => {
-      const best = placeFor(agents, { repo: repo.value });
+      const best = placeFor(agents, { repo: repo.value }, undefined, computer.value);
       where.textContent = "none" in best ? `No computer can take it now. ${best.none}` : `It would start on ${best.name}: ${best.why}. It asks before it acts.`;
       return best;
     };
-    repo.onchange = () => void choose();
+    computer.onchange = repo.onchange = () => void choose();
     choose();
     const go = button("Start", async () => {
       const best = choose();
       if ("none" in best) return;
       const folder = agents.computers().find((v) => v.host.pubkey === best.pubkey)?.resources?.repos.find((r) => r.name === repo.value)?.folder;
       if (!folder) return say(`${repo.value} isn't on ${best.name}. Refresh Hardware and jobs.`);
-      go.disabled = true;
+      const account = owner();
+      const pairing = agents.computers().find(v=>v.host.pubkey===best.pubkey && v.host.owner===account)?.host.addedAt;
+      const current = () => dialog.open && row.isConnected && account === owner() && pairing !== undefined &&
+        agents.computers().some(v=>v.host.pubkey===best.pubkey && v.host.owner===account && v.host.addedAt===pairing);
+      const provider = kind.value as "claude" | "codex";
+      go.disabled = computer.disabled = repo.disabled = kind.disabled = true;
+      const target = {provider, project:it.area, repo: repo.value, machine:best.name, computer:await locator(best.pubkey)};
+      if (!current()) return;
       // Held for the new session first, so no agent takes it meanwhile; the hold's number goes in its first message.
-      const hold = await agents.backlog?.({ op: "assign", id: it.id, to: { session: `new ${kind.value} session`, machine: best.name } });
+      const hold = await agents.backlog?.({ op: "assign", id: it.id, expectReady:true, to: { target, session: `new ${provider} session`, machine: best.name } });
       const holdId = String(hold?.content.hold ?? "");
-      if (!hold?.ok || !/^[0-9a-f]{64}$/.test(holdId)) return (go.disabled = false), say(hold?.why || "It couldn't be held for the new session.");
-      const r = await agents.startSession?.(best.pubkey, { kind: kind.value as "claude" | "codex", folder, text: startText(it, holdId), autonomy: "ask" });
-      if (!r?.ok) {
-        await agents.backlog?.({ op: "release", id: it.id });
-        go.disabled = false;
-        return say(`It didn't start on ${best.name}: ${r?.why || "no answer in time"}. The item is ready again.`);
+      if (!current()) return;
+      if (!hold?.ok || !/^[0-9a-f]{64}$/.test(holdId)) {
+        go.disabled = computer.disabled = repo.disabled = kind.disabled = false;
+        return say(hold?.why || "Hold unconfirmed. Refresh before retrying.");
       }
-      say(`Started on ${best.name}, with "${it.title}" handed to it.`);
+      const r = await agents.startSession?.(best.pubkey, { kind: provider, folder, text: startText(it, holdId), autonomy: "ask" });
+      if (!current()) return;
+      if (!r?.ok) {
+        // A timeout cannot prove the session failed. A blind release could undo a later assignment.
+        return say(`Start unconfirmed on ${best.name}. ${r?.why || ""} Refresh and check the computer before releasing the hold.`);
+      }
+      const link = taskLink({...target,thread:r.content.session});
+      const linked = link?.thread && await agents.backlog?.({op:"link", id:it.id, hold:holdId, target:link});
+      if (!current()) return;
       await load();
+      if (account === owner() && dialog.open) say(linked && linked.ok ? `Started on ${best.name}.` : "Started. The working thread link was not confirmed. Refresh before retrying.");
     });
     if (!sorted.length) box.append(make("small", "No repositories reported yet. Open Hardware and jobs first."));
-    else box.append(kind, repo, where, go);
+    else box.append(kind, repo, computer, where, go);
     row.append(box);
   }
 
@@ -117,6 +149,19 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
     const sum = make("summary");
     sum.append(make("span", it.title, "backlog-title"), make("small", ` · ${it.status} · P${it.priority}${it.claim ? ` · ${holderWords(it)}` : ""}${it.requester !== "owner" ? ` · proposed by ${it.requester.replace(/^agent /, "")}` : ""}`));
     row.append(sum);
+    function reference(title:string, who:string, link?: TaskLink, container:HTMLElement = row) {
+      const section = make("div","","backlog-reference");
+      section.append(make("strong",title),make("span",[who,linkLabel(link)].filter(Boolean).join(" · ")));
+      if (link?.thread && navigate) section.append(button(link.message ? "Open message" : "Open thread", async () => {
+        if (await navigate(link)) dialog.close();
+        else say("This exact thread is unavailable. Sync the paired computer or browse older threads first.");
+      }));
+      container.append(section);
+    }
+    reference("From", it.requester === "owner" ? "You" : it.requester, it.source);
+    const assigned = it.claim?.holder === "owner" ? (it.target?.thread ? "Held for thread" : it.claim.session || "You") : it.claim?.holder;
+    reference("Assigned to", assigned || "Unassigned", it.target);
+    if (it.progress) row.append(make("p",it.progress));
     if (it.body) row.append(make("p", it.body));
     if (it.checks.length) {
       const ul = make("ul");
@@ -132,11 +177,45 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
       row.append(a);
     }
     const acts = make("div", "", "backlog-actions");
-    if (it.status === "proposed") acts.append(button("Mark ready", () => change({ op: "edit", id: it.id, item: { status: "ready" } }, `"${it.title}" is ready for agents.`)));
-    if (it.status === "ready") acts.append(button("Start on the best computer", () => (acts.hidden = true, startOn(it, row))));
+    if (it.status === "proposed") acts.append(button("Mark ready", () => change({ op: "ready", id: it.id }, `"${it.title}" is ready for agents.`)));
+    if (it.status === "ready") acts.append(button("Start a new thread", () => (acts.hidden = true, startOn(it, row))));
+    if (it.status === "ready" && navigate) acts.append(button("Assign to a thread", () => {
+      const box = make("div","","backlog-start");
+      const threads = make("select");
+      threads.setAttribute("aria-label","Working thread");
+      const choices: {host:string; link:TaskLink; addedAt:number}[] = [];
+      for (const v of agents.computers()) for (const s of v.state?.sessions ?? []) {
+        if (!s.can.includes("send") || s.unavailable || v.trouble || v.host.owner !== owner()) continue;
+        const machine = v.state?.host || v.host.name;
+        const link = taskLink({machine, thread:s.id, provider:s.kind, repo:s.folder.split(/[\\/]/).pop()});
+        if (!link?.thread) continue;
+        threads.append(new Option(`${machine} · ${s.kind} · ${link.repo || it.area} · ${s.title || s.id}`, String(choices.length)));
+        choices.push({host:v.host.pubkey, link, addedAt:v.host.addedAt});
+      }
+      if (!choices.length) return say("No writable threads available. Sync your computers first.");
+      const prepare = button("Hold and prepare draft", async () => {
+        const choice = choices[threads.selectedIndex];
+        if (!choice) return;
+        const account = owner();
+        prepare.disabled = threads.disabled = true;
+        const target = {...choice.link,project:it.area,computer:await locator(choice.host)};
+        const current = () => dialog.open && account === owner() && row.isConnected &&
+          agents.computers().some(v=>v.host.owner===account && v.host.pubkey===choice.host && v.host.addedAt===choice.addedAt);
+        if (!current()) return;
+        const hold = await agents.backlog?.({op:"assign",id:it.id,expectReady:true,to:{target,session:target.thread,machine:target.machine}});
+        if (!current()) return;
+        const token = String(hold?.content.hold ?? "");
+        if (!hold?.ok || !/^[a-f0-9]{64}$/.test(token)) return say(hold?.why || "Hold unconfirmed. Refresh before retrying.");
+        if (await navigate(target,startText(it,token))) dialog.close();
+        else say("Held, but the thread is unavailable or has a draft. Nothing sent. Refresh to review the hold.");
+      });
+      box.append(threads,prepare);
+      acts.hidden = true;
+      row.append(box);
+    }));
     if (["claimed", "in progress", "review"].includes(it.status)) acts.append(button("Release", () => change({ op: "release", id: it.id }, `"${it.title}" is ready again.`)));
-    if (it.status !== "done" && it.status !== "proposed") acts.append(button("Mark done", () => change({ op: "edit", id: it.id, item: { status: "done" } }, `"${it.title}" is done.`)));
-    if (it.status === "done") acts.append(button("Reopen", () => change({ op: "edit", id: it.id, item: { status: "ready" } }, `"${it.title}" is ready again.`)));
+    if (it.status !== "done" && it.status !== "proposed") acts.append(button("Mark done", () => change({ op: "done", id: it.id }, `"${it.title}" is done.`)));
+    if (it.status === "done") acts.append(button("Reopen", () => change({ op: "ready", id: it.id }, `"${it.title}" is ready again.`)));
     if (it.status === "proposed" || it.status === "done") {
       const rm = button("Remove", () => {
         if (rm.dataset.sure !== "1") return (rm.dataset.sure = "1"), (rm.textContent = "Press again to remove");
@@ -144,7 +223,25 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
       });
       acts.append(rm);
     }
-    row.append(acts);
+    const history = make("div");
+    const show = button("Activity",async()=>{
+      if (history.childElementCount) {
+        history.hidden = !history.hidden;
+        return;
+      }
+      const account = owner();
+      show.disabled = true;
+      const reply = await agents.backlog?.({op:"get",id:it.id});
+      show.disabled = false;
+      if (!dialog.open || !row.isConnected || owner() !== account) return;
+      const latest = reply?.ok && itemOf(reply.content);
+      if (!latest || latest.id !== it.id) return say("Could not load activity for this task.");
+      if (!latest.history?.length) history.append(make("small","No activity recorded yet."));
+      for (const event of (latest.history ?? []).slice().reverse()) {
+        reference(new Date(event.at*1000).toLocaleString(), [event.who,event.what].filter(Boolean).join(" · "),event.target,history);
+      }
+    });
+    row.append(acts,show,history);
     return row;
   }
 
@@ -169,14 +266,14 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
     const title = String(f.get("title") ?? "").trim();
     if (!title) return say("Give it a title.");
     const item = {
-      title,
+      title, source: source && taskLink({...source,project:String(f.get("area") ?? "").trim()}),
       area: String(f.get("area") ?? "").trim() || "general",
       priority: Number(f.get("priority") ?? 2),
       body: String(f.get("body") ?? ""),
       checks: String(f.get("checks") ?? "").split("\n").map((s) => s.trim()).filter(Boolean),
       ...(f.get("ready") ? { status: "ready" } : {}),
     };
-    if (await change({ op: "add", item }, `Added "${title}".`)) form.reset();
+    if (await change({ op: "add", item }, `Added "${title}".`)) { form.reset(); setSource(); }
   };
   dialog.querySelector<HTMLButtonElement>("#backlog-refresh")!.onclick = () => void load();
 
@@ -270,11 +367,20 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
       total = 0;
       next = undefined;
       form.reset();
+      setSource();
       area.replaceChildren();
       state.selectedIndex = 0;
       roster.querySelector("div")!.replaceChildren();
       body.replaceChildren();
       say("");
+    },
+    fromMessage(link: TaskLink) {
+      setSource(link);
+      const areaInput = form.querySelector<HTMLInputElement>('[name="area"]')!;
+      if (!areaInput.value && link.repo && /^[A-Za-z0-9][\w .+-]{0,39}$/.test(link.repo)) areaInput.value = link.repo;
+      dialog.querySelector<HTMLDetailsElement>("#backlog-new")!.open = true;
+      this.open();
+      form.querySelector<HTMLInputElement>('[name="title"]')!.focus();
     },
     open() {
       say("");

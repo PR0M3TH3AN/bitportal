@@ -16,6 +16,7 @@ import { detectTier } from "../shared/device.js";
 import { inBitBrowser, SHELL_PATH, shellWanted } from "../shared/shell-way.js";
 import { oldLinkTarget } from "./forward.js";
 import { handOver } from "../shared/moved.js";
+import { noteSignInPress } from "../shared/sign-in-press.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -36,6 +37,8 @@ function start(): void {
   const enter = $<HTMLAnchorElement>("walk-in");
   if (shellWanted()) enter.href = ENTER_CYBERSPACE;
   addLoop();
+  // The room it opens brings BitLogin up by itself.
+  noteSignInPress($("account-link"));
   // Once the page has loaded and is idle; or at once, should "Your doors" be pressed before then, which then opens.
   const jump = $<HTMLButtonElement>("jump-button");
   let asked = false;
@@ -69,8 +72,13 @@ function addLoop(): void {
   video.setAttribute("aria-hidden", "true");
   video.poster = "/landing/cyberspace.webp";
   video.src = "/landing/cyberspace.mp4";
-  // Shown once it plays; the still stays under it until then, and if it never does.
-  video.addEventListener("playing", () => video.classList.add("on"), { once: true });
+  // Shown once a picture of it has been drawn; the still stays under it until then, and if it never is. Playing isn't
+  // enough: a browser that couldn't decode it said it was playing, and drew plain white over the still.
+  const show = (): void => video.classList.add("on");
+  if ("requestVideoFrameCallback" in video) video.requestVideoFrameCallback(show);
+  else (video as HTMLVideoElement).addEventListener("playing", show, { once: true });
+  // Failed at any point, its first moments or later: back to the still.
+  video.addEventListener("error", () => video.remove());
   $("hero-stage").append(video);
   void video.play().catch(() => video.remove());
   // Turned down while here: back to the still.
