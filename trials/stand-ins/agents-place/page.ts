@@ -214,6 +214,27 @@ export async function run(): Promise<Seen[]> {
   }
   draft.value = ""; draft.dispatchEvent(new Event("input"));
 
+  // The same on the messages Show earlier brought, near the start of what is loaded.
+  const older = (k: number) => [0, 1, 2].flatMap((i) => [line("user", `Earlier question ${k}.${i}?`, 1_780_000_000 - k * 1000 + i * 60),
+    line("agent", `Early ${k}.${i}. ` + long(200 + k * 10 + i), 1_780_000_030 - k * 1000 + i * 60)]);
+  lines = [...older(1), ...lines]; draw(); await frames();
+  await scrollTo(0); await wheel(40);
+  const early = [...list.querySelectorAll<HTMLElement>("article.agent .prose")].find((e) => e.textContent!.startsWith("Early 1.0"))!;
+  opens(early);
+  const raised = menu();
+  moved = eye();
+  lines = [...older(2), ...lines]; draw(); await frames();
+  say("an earlier message's menu is up and older ones load above: it stays, and nothing moves under it", raised && menu() && still(moved()), [raised, menu(), moved()]);
+  reply("Said far below. " + long(70)); await frames();
+  say("and a reply far below: still up, with the arrow showing", menu() && still(moved()) && fresh(), [menu(), moved(), fresh()]);
+  item("Reply with a quote")?.click(); await frames();
+  say("it is still that earlier message's menu", early.isConnected && draft.value.startsWith("> Early 1.0."), draft.value.slice(0, 40));
+  draft.value = ""; draft.dispatchEvent(new Event("input"));
+  early.closest("article")!.querySelector<HTMLElement>(".message-more")!.click();
+  const again = menu();
+  await wheel(200);
+  say("their own scroll still closes it", again && !menu(), [again, menu()]);
+
   await middle();
   moved = eye();
   const chat = document.getElementById("chat")!.style;
