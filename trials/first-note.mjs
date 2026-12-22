@@ -62,7 +62,7 @@ const visit = async (name, viewport) => {
   check(`${name}: no message is drawn while it is open, the room's or this page's`, (await lines()).length === 0, await lines());
   check(`${name}: its button is the frame's, with nothing of this page's over it`, under === "view", under);
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  check(`${name}: pressed, it goes, and the waiting messages are said, the room's too`, await until(async () => { const l = await lines(); return !(await go.isVisible()) && l.some((t) => t.includes(LINE)) && l.some((t) => t.startsWith("Your room: ")); }, 8000), await lines());
+  check(`${name}: pressed, it goes, and the waiting messages are said, the room's too`, await until(async () => { const l = await lines(); return !(await go.isVisible()) && l.some((t) => t.includes(LINE)) && l.some((t) => t.startsWith("You are in the room")); }, 8000), await lines());
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `first-note-${name}-after.png`) });
   check(`${name}: no page errors`, errors.length === 0, errors);
 };
