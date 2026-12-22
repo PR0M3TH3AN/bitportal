@@ -11,7 +11,7 @@
  */
 import { changeFollows } from "@nswp/core";
 import { createPeople, type RoomFollows } from "nswp-sdk/three";
-import { askFor, asks, signInHost, type quietSigner } from "./session.js";
+import { askFor, asks, signInHost, stillOpenWords, type quietSigner } from "./session.js";
 
 export interface HomeFollowsOptions {
   /** Who is signed in, or null: a guest, or someone going about as one. */
@@ -51,6 +51,8 @@ export function homeFollows(o: HomeFollowsOptions): RoomFollows {
     pubkey: o.me,
     allowed,
     ask(then) {
+      const open = stillOpenWords();
+      if (open) return open;
       const where = signInHost();
       if (o.presenting()) return `Following is one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`;
       void askFor("people").then((answer) => {

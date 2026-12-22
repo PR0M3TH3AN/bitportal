@@ -363,6 +363,7 @@ const SAID_YES_MS = 4000;
  */
 const ask = (c: SignInClient, mode: "ask" | "switch"): Promise<boolean> => whileOpen(askWindow(c, mode));
 async function askWindow(c: SignInClient, mode: "ask" | "switch"): Promise<boolean> {
+  if (theirs.length) return false;
   if (!panel?.offered()) return mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn();
   const yes = (): boolean => {
     const state = c.state();
@@ -536,7 +537,9 @@ export const signInSilent = (): boolean => silent;
 /**
  * What a person has open on BitLogin's own page just now, asked through this page's client: signing in, in a window or
  * the panel or from a phone, securing an account, a note put to them, a tip. The answer comes back to that client and no
- * other, so it is never replaced under them: a tip could be paid with this page told that it wasn't.
+ * other, so it is never replaced under them. Each ends by
+ * itself: a tip or a note in BitLogin's client after five minutes and ten seconds, a window's or a phone's question once
+ * its window is closed.
  */
 let withPerson = 0;
 const whileOpen = <T>(asked: Promise<T>): Promise<T> => {
@@ -545,6 +548,19 @@ const whileOpen = <T>(asked: Promise<T>): Promise<T> => {
   asked.then(end, end);
   return asked;
 };
+/** The tips and notes the person has in progress just now: kept open, so nothing else is asked at BitLogin meanwhile. */
+const theirs: ("tip" | "note")[] = [];
+const whileTheirs = <T>(what: "tip" | "note", asked: Promise<T>): Promise<T> => {
+  theirs.push(what);
+  const end = (): void => void theirs.splice(theirs.indexOf(what), 1);
+  asked.then(end, end);
+  return whileOpen(asked);
+};
+/** What to say, in place of asking for anything else, while their own tip or note is open; "" where none is. */
+export const stillOpenWords = (): string => (theirs.length ? `Your ${theirs[0]} is still open at ${signInHost()}. Finish it there first, then press this again.` : "");
+/** Whether a tip of theirs is open there just now. */
+export const tipOpen = (): boolean => theirs.includes("tip");
+
 /** Whether the client may be replaced: nobody is using it, and nothing is being changed about it. */
 export const signInFree = (): boolean => !changing && !waitingFor && withPerson === 0;
 
@@ -634,7 +650,7 @@ export function watchSignIn(onChange: (session: Session | null, error?: SessionE
  */
 export function signInWindow(mode: "ask" | "switch" = "ask"): { shown: boolean; done: Promise<boolean> } | null {
   const c = made;
-  if (!c) return null;
+  if (!c || theirs.length) return null;
   let opened: Window | null = null;
   try {
     opened = window.open("", "bitlogin-connect", "popup,width=480,height=760");
@@ -672,7 +688,7 @@ export async function signIn(): Promise<boolean> {
  */
 export async function secureAccount(own?: { offered(): boolean; show(mode: "secure"): Promise<{ up: boolean; allowed: boolean }> }): Promise<"secured" | "not" | "no-panel"> {
   const c = made ?? (await signInClient());
-  if (!c) return "not";
+  if (!c || theirs.length) return "not";
   const shown = panel?.offered() ? panel.ask("secure") : own?.offered() ? own.show("secure") : null;
   if (!shown) return "no-panel";
   const { up } = await whileOpen(shown);
@@ -705,16 +721,18 @@ let waitingFor: Ask | null = null;
  * - "declined": they said no, or closed the window. They are signed in as they were, with what they had allowed.
  * - "blocked": the window couldn't be opened while the press lasted (the sign-in address had to be loaded again
  *   first, and some browsers only open a window at once). Press again: it is ready now.
+ * - "open": their own tip or note is still open there, which is kept open: nothing was asked (`stillOpenWords`).
  *
  * The sign-in address shows a site one question, for everything it asks. So this page's frame of it is put away
  * and one that asks for the more is put in its place, before the window opens: two frames would be two questions,
  * and the window would not know which to show. While that is done nothing on the page is told that anyone signed
  * out, because nobody did.
  */
-export async function askFor(what: Ask): Promise<"allowed" | "declined" | "blocked"> {
+export async function askFor(what: Ask): Promise<"allowed" | "declined" | "blocked" | "open"> {
   const old = made;
   if (!old || !factory) return "declined";
   if (what === "agent-files" && canShareAgentFiles()) return "allowed";
+  if (theirs.length) return "open";
   const settle = (c: SignInClient): void => {
     changing = null;
     const state = c.state();
@@ -814,7 +832,7 @@ export function canSignInFromPhone(): boolean {
  * someone is signed in. Null where this page's sign-in address can't.
  */
 export function signInFromPhone(): { opened: boolean; done: Promise<boolean> } | null {
-  if (!made?.signInFromPhone) return null;
+  if (!made?.signInFromPhone || theirs.length) return null;
   try {
     const p = made.signInFromPhone();
     return { opened: p.opened, done: whileOpen(p.done).catch(() => false) };
@@ -848,7 +866,7 @@ export function canCreateFromPhone(): boolean {
  * immersive VR. Null where this page's sign-in address can't.
  */
 export function createFromPhone(): { opened: boolean; done: Promise<boolean> } | null {
-  if (!made?.createFromPhone) return null;
+  if (!made?.createFromPhone || theirs.length) return null;
   try {
     const p = made.createFromPhone();
     return { opened: p.opened, done: whileOpen(p.done).catch(() => false) };
@@ -868,9 +886,9 @@ export function createFromPhone(): { opened: boolean; done: Promise<boolean> } |
  */
 export async function proposeToPerson(note: { kind: number; content: string; tags: string[][] }): Promise<NostrEvent | null> {
   const c = made;
-  if (!c?.propose) return null;
+  if (!c?.propose || theirs.length) return null;
   try {
-    return await whileOpen(c.propose(note, { show: showAsking }));
+    return await whileTheirs("note", c.propose(note, { show: showAsking }));
   } catch {
     return null;
   }
@@ -884,25 +902,32 @@ function showAsking(): boolean {
   return true;
 }
 
+/** What became of a tip, in the kit's words for it (its `PayAnswer`). */
+export type TipAnswer = { is: "paid"; preimage: string | null; proven: boolean } | { is: "declined" } | { is: "refused"; words: string } | { is: "unanswered" };
+
 /**
  * Ask the visitor's sign-in address to send a tip to a person in the room, by their key. Call it from the
  * visitor's press, on a page that is already watching (`watchSignIn`). BitLogin's own page says who it is for and
  * how much, and pays from the visitor's own wallet only at their press there: its panel inside the page that
- * keeps the screen, its window otherwise. True if it went. Never why not: they said no, it took too long, the
- * person has nowhere to be paid, or this sign-in address can't.
+ * keeps the screen, its window otherwise. Once it was asked, anything but a yes is "unanswered": BitLogin's client gives
+ * one answer for a no, for no answer in time and for all else, so the room says that it isn't known, and to look in
+ * their wallet before sending again (the kit's `tipEnded`).
  *
  * BitPortal names a key and an amount and nothing else: no invoice, no address, no wallet. It takes no share,
  * and it gates nothing on the answer, which is only something to tell the visitor. Only ever to a person: the
  * room is no world and has no address of its own to be tipped at.
  */
-export async function tipPerson(o: { to?: string; sats: number }): Promise<boolean> {
+export async function tipPerson(o: { to?: string; sats: number }): Promise<TipAnswer> {
   const c = made;
   const sats = cleanTip(o.sats);
-  if (!c?.tip || !sats || !isHex64(o.to)) return false;
+  // Nothing was asked of anyone: that much is sure.
+  if (!c?.tip || !sats || !isHex64(o.to)) return { is: "declined" };
+  if (theirs.length) return { is: "refused", words: stillOpenWords() };
   try {
-    return (await whileOpen(c.tip({ to: o.to, sats }, { show: showAsking }))) !== null;
+    const paid = await whileTheirs("tip", c.tip({ to: o.to, sats }, { show: showAsking }));
+    return paid ? { is: "paid", preimage: paid.preimage ?? null, proven: false } : { is: "unanswered" };
   } catch {
-    return false;
+    return { is: "unanswered" };
   }
 }
 

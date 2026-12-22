@@ -48,6 +48,7 @@ import { createPlaceChange } from "./place-change.js";
 import { askAgain } from "../shared/ask-again.js";
 import { arrivalTurn, doorEdges, nearestViewFirst, phoneLanding } from "./arrival-turn.js";
 import { createDoorWalk } from "./door-walk.js";
+import { keepTipLine } from "./tip-line.js";
 import * as kitThree from "nswp-sdk/three";
 import { poseOf } from "../shared/hand-pose.js";
 import { forgetLook, goesAsGuest, inlineLook, keptOf, loadLook, lookOf, newSeed, storeLook, type KeptLook } from "../shared/look.js";
@@ -73,7 +74,7 @@ import { agentsMe, homeAgents } from "../shared/agents-home.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
-import { askSignInAfresh, signInFree, signInSilent, whyUnsigned, knownSignedIn, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
+import { stillOpenWords, tipOpen, askSignInAfresh, signInFree, signInSilent, whyUnsigned, knownSignedIn, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
 import { askPastSilence, createPassAgain, passWaitWords } from "./pass-again.js";
@@ -714,6 +715,7 @@ async function start(): Promise<void> {
    */
   hooks.propose = (note: { kind: number; content: string; tags: string[][] }) => proposeHere(note);
   const proposeHere = async (note: { kind: number; content: string; tags: string[][] }): Promise<NostrEvent | null> => {
+    if (stillOpenWords()) return controls.say(stillOpenWords()), null;
     if (!vrSigner.vr.includes("post")) return carefulHere("allow", () => proposeToPerson(note));
     // Only BitLogin's "do this on my own page" sends it there: "Nothing was done." after a No is a no.
     let refused = false;
@@ -1525,6 +1527,7 @@ async function start(): Promise<void> {
     // asked for now, in this press, in BitLogin's panel (out of VR for it in a headset), and the rating is then sent.
     // Not "your sign-in didn't answer", which it did (BitBrowser's review of b0945db).
     if (!quiet && (knownByWorldOnly || needsAllow())) {
+      if (stillOpenWords()) return say(stillOpenWords());
       say(`A rating is signed by BitPortal at ${signInHost()}. Allow BitPortal there, once, and it is sent.`);
       const allowed = renderer.xr.isPresenting ? await asideFor("sign-in", () => ({ shown: true, done: signIn() })) : await signIn();
       if (allowed) quiet = await quietSigner(signedInKey);
@@ -2479,6 +2482,7 @@ async function start(): Promise<void> {
     });
   /** A page of their own, BitLogin's panel over the room: out of VR first in a headset, as the kit's identity rows do. */
   const ownPageHere = (mode: "account" | "files" | "library", why: VrAsideWhy): void => {
+    if (stillOpen()) return;
     const show = (): boolean => askClientForSignIn(mode);
     if (!renderer.xr.isPresenting) {
       if (!show()) controls.say(`${signInHost()} couldn't be shown here just now.`);
@@ -2497,7 +2501,14 @@ async function start(): Promise<void> {
    */
   const carefulHere = <T,>(why: VrAsideWhy, ask: () => Promise<T>): Promise<T> =>
     renderer.xr.isPresenting ? asideFor(why, () => ({ shown: true, done: ask() })) : ask();
+  /** Their own tip or note is still open at BitLogin: said, and nothing else is asked there until it is done. */
+  const stillOpen = (): boolean => {
+    const words = stillOpenWords();
+    if (words) controls.say(words);
+    return !!words;
+  };
   const signInHere = async (): Promise<void> => {
+    if (stillOpen()) return;
     // In a headset, under the page that keeps the screen: BitLogin's panel over the room, out of VR in this press, as
     // every world's sign-in is (the Forge's, 2026-12-16), and "Back into VR" once it has gone. Never a window: in
     // BitBrowser a window is a page of its own beside the world, and a sign-in it holds isn't the panel's (the owner,
@@ -2527,6 +2538,7 @@ async function start(): Promise<void> {
   // The kit runs the opening when it's ready, not always at once (in a browser that doesn't show windows in VR it says
   // why first and holds a moment), so all that follows the page's opening is done in it, never after `outOfVr` returns.
   const phoneSignInHere = (create = false): void => {
+    if (stillOpen()) return;
     if (!(create ? canCreateFromPhone() : canSignInFromPhone())) {
       return void controls.say(create ? `${signInHost()} can't make an account from a phone just now.` : `${signInHost()} can't sign you in from a phone just now.`);
     }
@@ -2563,6 +2575,7 @@ async function start(): Promise<void> {
   // where one does, else by the room itself at BitPortal's own address (own-panel.ts); never a window, which can't
   // see the guest. Once secured, the room is read again: they are an account now, by the same key.
   const secureHere = async (): Promise<void> => {
+    if (stillOpen()) return;
     // Never a window, even in a headset: a window can't see the guest (BitLogin G6). Out of VR, the panel instead.
     const secure = () => secureAccount({ offered: ownPanelOffered, show: (mode) => showOwnPanel(mode) });
     const said = renderer.xr.isPresenting ? await asideFor("secure", () => ({ shown: true, done: secure() })) : await secure();
@@ -2623,10 +2636,12 @@ async function start(): Promise<void> {
     openYou();
   };
   const signOutHere = async (): Promise<void> => {
+    if (tipOpen()) keepTipLine(controls);
     await signOut();
     await chooseAgain("signed out");
   };
   const beSomeoneElse = async (): Promise<void> => {
+    if (stillOpen()) return;
     if (renderer.xr.isPresenting) {
       const changed = await asideFor("sign-in", () => signInWindow("switch") ?? { shown: false, done: Promise.resolve(false) });
       if (changed) return void chooseAgain("after a press of theirs");

@@ -118,14 +118,20 @@ const visit = async (kind) => {
   const where = () => ask(() => window.__bitportalTest.where());
   const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `pass-${kind}-${name}.png`) }); };
   const all = async () => ((await ask(() => window.__said)) ?? []).map((s) => `${Math.round((s.at - opened) / 100) / 10}s ${s.text}`);
-  const WAITS = /You're here as a guest for a moment/;
+  const WAITS = /The room sees you as a guest for a moment/;
   const joined = await until(() => ask(() => window.__bitportalTest?.controls?.view().sections.flatMap((x) => x.items).some((i) => i.label === "Leave the room")), 50000);
   check(`${kind}: in the room`, !!joined);
   if (kind === "slow" || kind === "silent") {
     const line = await until(() => said(WAITS), 40000);
-    // Said is not yet drawn: the picture waits for the words on the page that keeps the screen.
-    const drawn = (words) => page.getByText(words).first().waitFor({ state: "visible", timeout: 5000 }).then(() => true, () => false);
-    check(`${kind}: the line is on the screen`, await drawn(WAITS));
+    // Said is not yet seen: a line fades in over a moment on the page that keeps the screen. Counted once nothing it
+    // stands in is see-through any more, and all of it is on the screen.
+    const drawn = (words) => until(() => page.getByText(words).evaluateAll((els) => els.some((el) => {
+      const r = el.getBoundingClientRect();
+      if (!r.width || r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) return false;
+      for (let n = el; n; n = n.parentElement ?? n.getRootNode().host ?? null) if (Number(getComputedStyle(n).opacity) < 0.99 || getComputedStyle(n).visibility !== "visible") return false;
+      return true;
+    })).catch(() => false), 5000);
+    check(`${kind}: the line is on the screen`, !!(await drawn(WAITS)));
     await shot("line");
     check(`${kind}: told at once that the room sees a guest, and why`, !!line && (kind === "slow" ? /is busy, trying again/ : /isn't answering, trying again/).test(line.text), { line, all: await all() });
     if (line) console.log(`     ${kind}: said ${Math.round((line.at - opened) / 100) / 10} s after the page was opened`);

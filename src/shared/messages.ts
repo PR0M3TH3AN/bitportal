@@ -11,7 +11,7 @@
  */
 import { buildMessage, buildMessageRelays, readMessage, readSeal, sealTemplate } from "@nswp/core";
 import { createMessages, type MessagingHand } from "nswp-sdk/three";
-import { askFor, asks, signInHost, type quietVault } from "./session.js";
+import { askFor, asks, signInHost, stillOpenWords, type quietVault } from "./session.js";
 
 export interface HomeMessagesOptions {
   /** Who is signed in, or null: a guest, or someone going about as one. */
@@ -95,6 +95,8 @@ export function homeMessages(o: HomeMessagesOptions): MessagingHand {
     pubkey: o.me,
     allowed,
     ask(then) {
+      const open = stillOpenWords();
+      if (open) return open;
       const where = signInHost();
       if (o.presenting()) return `Private messages are one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`;
       void askFor("messages").then((answer) => {
