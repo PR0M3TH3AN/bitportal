@@ -29,7 +29,7 @@ import { shortNpub } from "@nswp/core";
 import { signInHere, type Controls, type Hud, type UiAction } from "nswp-sdk/ui";
 import { AGENTS_MOST_TEXT, kindWords, stateWords, type AgentSession } from "./agents-format.js";
 import type { Agents, HostView } from "./agents.js";
-import { addAgentHost, loadAgentHosts, readHostLine, removeAgentHost, storeAgentHosts } from "./agent-hosts.js";
+import { addAgentHost, forgetAgentHost, loadAgentHosts, loadForgotten, readHostLine, storeAgentHosts } from "./agent-hosts.js";
 
 function attachmentSummary(line: {who:string; text:string; sent?:string}) {
   const file = line.who === "user" ? fileReceipt(line.text) : undefined;
@@ -976,7 +976,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   const keep = (pubkey: string, name: string, relays: string[], said = "Added. Asking it for its sessions.", paired = false): void => {
     const me = o.pubkey();
     if (!me) return;
-    const got = addAgentHost(loadAgentHosts(), { pubkey, owner: me, name: name || "A computer", relays }, now() / 1000);
+    const got = addAgentHost(loadAgentHosts(), { pubkey, owner: me, name: name || "A computer", relays }, now() / 1000, loadForgotten());
     if ("why" in got) return controls.say(got.why);
     if (!storeAgentHosts(got.list)) return controls.say("This browser won't keep it: is it a private window?");
     if (paired) o.paired?.(true);
@@ -989,7 +989,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   const forget = (pubkey: string): void => {
     const me = o.pubkey();
     if (!me) return;
-    if (storeAgentHosts(removeAgentHost(loadAgentHosts(), me, pubkey))) void o.syncComputers?.();
+    if (forgetAgentHost(me, pubkey, now() / 1000)) void o.syncComputers?.();
     if (pin?.host === pubkey) pin = null;
     if (open?.host === pubkey) releaseLetters(), a.close(), (open = null);
     a.start();
