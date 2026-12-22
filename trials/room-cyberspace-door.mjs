@@ -103,6 +103,29 @@ try {
   check("no page errors, first at a desk", f.errors.length === 0, f.errors);
   await f.ctx.close();
 
+  // ---- The same, in a browser that won't let a page hold the mouse: they can still look round, and walk in.
+  const n = await open({ viewport: { width: 1280, height: 800 } });
+  await n.until(() => n.ev(() => !!window.__bitportalTest.cyberDoor?.()), 15000);
+  await n.ev(() => { window.__refused = 0; Element.prototype.requestPointerLock = () => { window.__refused++; return Promise.reject(new DOMException("refused", "NotAllowedError")); }; });
+  await n.ev(([x, z]) => { const h = window.__bitportalTest; h.teleport(x, z + 2.4); h.face(0); }, [stands[0], stands[2]]);
+  await n.page.waitForTimeout(600);
+  const doorFrom = () => n.ev(() => window.__bitportalTest.thing("cyberspace-doorway").local[0]);
+  await n.page.mouse.move(640, 400);
+  await n.page.mouse.click(640, 400);
+  const before = await doorFrom();
+  await n.page.mouse.move(760, 400, { steps: 6 });
+  await n.page.waitForTimeout(300);
+  const aside = await doorFrom();
+  check("where the browser won't hold the mouse, moving it still turns the view", (await n.ev(() => window.__refused)) > 0 && Math.abs(aside - before) > 0.1, { before, aside });
+  await n.page.mouse.move(640, 400, { steps: 6 });
+  await n.page.waitForTimeout(300);
+  await n.page.keyboard.down("w");
+  const refusedIn = await n.until(() => n.inside(), 15000);
+  await n.page.keyboard.up("w");
+  check("and the door is walked into there too", !!refusedIn, await n.ev(() => window.__bitportalTest.where()));
+  check("no page errors there", n.errors.length === 0, n.errors);
+  await n.ctx.close();
+
   // ---- At a desk, the casual way.
   const d = await open({ viewport: { width: 1280, height: 800 } }, "/walk/", true);
   const door = await d.until(() => d.ev(() => window.__bitportalTest.cyberDoor?.() ?? null), 15000);
