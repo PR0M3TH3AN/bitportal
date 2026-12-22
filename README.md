@@ -415,14 +415,18 @@ that isn't one leaves full screen on that step.
 npm run build && npm run trial -- trials/stranger-framed.mjs
 ```
 
-A place that takes more than two seconds to come up is named, with a way back:
-"Still opening *its address*…" and Back. Over the whole view once the page they
-left has gone, since what is there then is blank; until then as a line over it,
-so the room or the crossing stays in sight. Back goes to the last place that
-came up, and the slow one is then never gone to. After 15 seconds (4, for a page
-that loaded and said nothing) the whole tab goes there, as before; someone
-else's site that hadn't answered by then is slow, and isn't noted on this device
-as one that refuses to be framed. `trials/slow-world.mjs` tries each.
+While a place is opening, the head of the menu says so ("Opening *the world*…",
+its name from the door, its address by our own reading). So does the view, with
+Back: a line near the top after a second and a half while the page they left is
+still in sight, so an ordinary crossing has none, and the whole view after half
+a second once that page has gone, since what is there then is blank. Back goes to the last place that came up, or the room, and nothing the
+slow one says after that is heard. The whole tab goes there after 15 seconds
+(4, for a page that loaded and said nothing), as before, and the last three say
+"*The world* is taking a while. Opening it on its own…". Someone else's site
+that hadn't answered by then is slow, and isn't noted on this device as one that
+refuses to be framed. A headset's session ends before a door is gone through
+here, so all this is on the browser's flat page; BitBrowser has no such page and
+shows its own. `trials/slow-world.mjs` tries each.
 
 In BitBrowser there is no page that keeps the screen. BitBrowser puts
 `window.nswp` in every page and does the shell's two jobs itself: it carries

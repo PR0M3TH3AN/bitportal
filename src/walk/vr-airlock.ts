@@ -387,7 +387,7 @@ export interface HeldMove {
 export async function moveWhileHeld(
   arrival: string,
   real: string,
-  a: { onList: boolean; verification: { verified?: boolean } | null },
+  a: { onList: boolean; verification: { verified?: boolean } | null; world?: { title?: string } | null },
   session: () => XRSession | null | undefined,
   said?: (m: HeldMove) => void,
   stopped?: () => void,
@@ -405,6 +405,6 @@ export async function moveWhileHeld(
   } catch {
     /* already ended */
   }
-  goFrom(there, { real });
+  goFrom(there, { real, title: a.world?.title });
 }
 

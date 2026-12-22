@@ -78,6 +78,14 @@ describe("the frame is on its way before the menu is loaded", () => {
   });
 });
 
+describe("Back, on the cover over a place that is opening", () => {
+  it("keeps its keys: the menu doesn't hand them to the frame as Enter goes down", async () => {
+    const menu = await read("src/shell/menu.ts");
+    expect(menu).toContain('const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover");');
+    expect(menu).toContain("!menu.open && !menu.chatOpen && !o.panelOpen() && !onCover();");
+  });
+});
+
 describe("the panel is always above the menu", () => {
   it("keeps the menu in a place of its own, under the scrim and the panel", async () => {
     const css = await read("public/bitportal.css");
@@ -261,7 +269,9 @@ describe("the Airlock is under the visitor's menu too", () => {
     expect(heard.indexOf("shellMenu?.arrived();")).toBeGreaterThan(0);
     expect(heard.indexOf("shellMenu?.arrived();")).toBeLessThan(heard.indexOf("for (const fn of [...menuHears]) fn(e);"));
     // And a page that finishes loading late doesn't take the keys from under an open sheet.
-    expect(shell.split("if (!shellMenu?.open) view.focus();").length - 1).toBe(2);
+    // (Nor from Back, where the view is covered while a slow place opens.)
+    expect(shell.split("if (!shellMenu?.open) view.focus();").length - 1).toBe(1);
+    expect(shell.split("if (!shellMenu?.open && document.activeElement !== coverBack) view.focus();").length - 1).toBe(1);
     // And a page of this site's own holds nothing of the visitor's to be left behind.
     expect(menu).toContain("if (left && below.origin !== location.origin) controls.say(");
   });
@@ -403,7 +413,7 @@ describe("over a page of this site's own, what the page fills is labelled as thi
     const menu = await read("src/shell/menu.ts");
     expect(menu).toContain("sameHud(asksFirst(origin === location.origin && title !== null ? asOurOwn(view, title || location.host) : view, asksTrusted(origin, location.origin)), origin === location.origin),");
     // Made from what the browser said of the page below, each time it is asked: its origin and the world it announced.
-    expect(menu).toContain("view: { value: () => shown(below.port.view(), below.origin, below.world ? below.world.title : null) },");
+    expect(menu).toContain("view: { value: () => titled(shown(below.port.view(), below.origin, below.world ? below.world.title : null), openingNow) },");
     expect(menu.split("asOurOwn(").length - 1).toBe(1);
   });
 });

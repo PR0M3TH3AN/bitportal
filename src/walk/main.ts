@@ -1523,7 +1523,7 @@ async function start(): Promise<void> {
    * BitBrowser's next build carries). Elsewhere nothing carries a session: it is ended, and the world is gone to as
    * `/go/` goes to it.
    */
-  const moveHeld = async (arrival: string, real: string, a: { onList: boolean; verification: { verified?: boolean } | null }): Promise<void> => {
+  const moveHeld = async (arrival: string, real: string, a: { onList: boolean; verification: { verified?: boolean } | null; world?: { title?: string } | null }): Promise<void> => {
     document.body.classList.add("leaving");
     const id = departure;
     await moveWhileHeld(arrival, real, a, () => renderer.xr.getSession(), (m) => (state.moved = m), () => {
