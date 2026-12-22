@@ -359,7 +359,8 @@ const press = async (locator) => {
     b = next;
   }
   if (!b) return false;
-  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+  // Its own page's mouse: a step may have a page of its own, and the first one closed.
+  await one.page().mouse.click(b.x + b.width / 2, b.y + b.height / 2);
   await wait(350);
   return true;
 };
@@ -718,7 +719,8 @@ async function picturePage() {
   let picker = false;
   page.on("filechooser", () => (picker = true));
   await page.goto(PORTAL + "/agents/");
-  const row = hud.locator("[data-thread]").filter({ hasText: titles.app });
+  // A recent thread is there twice: under Recent, and in its project, which starts closed. Press the one that shows.
+  const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.app }).first();
   await row.waitFor({ timeout: 20000 });
   await press(row);
   await press(hud.locator("#attach"));
@@ -752,7 +754,8 @@ async function picturePage() {
     fs.writeFileSync(path.join(STANDIN, hash), stored);
     await route.fulfill({ status: 200, headers, json: { sha256: hash, size: stored.length, expires: nowS() + 86400 } });
   });
-  const offered = await until(() => hud.locator("#attach").isEnabled(), 15000);
+  // Queue shows once the computer has said this thread takes messages now. Attach can be pressed before that.
+  const offered = await until(async () => await hud.locator("#delivery").isVisible() && await hud.locator("#attach").isEnabled(), 15000);
   const chooser = page.waitForEvent("filechooser", { timeout: 15000 });
   await press(hud.locator("#attach"));
   await (await chooser).setFiles({ name: "IMG_0042.JPG", mimeType: "image/jpeg", buffer: photo });
