@@ -59,47 +59,72 @@ export function samplesOf(events, pid, tid) {
   return { nodes, samples: samples.filter((s) => s.for) };
 }
 
-export function report(trace, read) {
+const SHADERS = /^(compileShader|linkProgram|shaderSource|createProgram|createShader|attachShader|getProgramParameter|getProgramInfoLog|getShaderInfoLog|getShaderParameter|getShaderPrecisionFormat|getActiveUniform|getActiveAttrib|getUniformLocation|getAttribLocation|getExtension)$/;
+const TEXTURES = /^(texImage[23]D|texSubImage[23]D|texStorage[23]D|compressedTex\w*|generateMipmap|createImageBitmap|readPixels)$/;
+const PAINTED = /^(fillText|strokeText|measureText|drawImage|getImageData|putImageData|fillRect|clearRect|strokeRect|fill|stroke|clip|createLinearGradient|createRadialGradient|createPattern|toDataURL|toBlob|convertToOffscreen)$/;
+const READING = /^(v8\.(compile|parse|produce|consume|deserialize)|V8\.(Compile|Parse|Deserialize|FinalizeDeserialization|CodeCache))/;
+/** The kinds of work kept apart, for one sample: the innermost function that says which, or where the outermost began. */
+const kindOf = (stack, reading) => {
+  if (stack[0].functionName === "(garbage collector)") return "tidying memory";
+  if (reading) return "reading the code (compiling)";
+  for (const n of stack) {
+    if (n.url) break;
+    if (SHADERS.test(n.functionName)) return "shaders: compiled, linked, asked about";
+    if (TEXTURES.test(n.functionName)) return "textures: handed to the graphics card";
+    if (PAINTED.test(n.functionName)) return "pictures painted on canvases (signs, labels)";
+  }
+  if (stack.some((n) => /WebGLRenderer|renderObjects?|renderBufferDirect|setProgram/.test(n.functionName))) return "drawing: three.js's own work in a draw";
+  const outer = stack.findLast((n) => n.url);
+  if (!outer) return "the browser's own (layout, frames, the rest)";
+  // A module's own top, before any function: a file being started. The room's entry builds the room there, so it isn't one.
+  if (/^$|^\(anonymous\)$/.test(outer.functionName) && (outer.lineNumber ?? 0) <= 1 && !/\/walk\/main\.js$/.test(outer.url)) return "starting the code (each file's own top)";
+  return "building and running the place";
+};
+
+/** `begins`: the mark it is counted from, `pressed` on the front page or `opened` for a place opened by its address. */
+export function report(trace, read, begins = "pressed") {
   const events = trace.traceEvents;
   const mark = (name) => events.filter((e) => e.name === `enter:${name}` && /user_timing/.test(e.cat)).sort((a, b) => a.ts - b.ts)[0];
-  const [pressed, ready, place, moves] = ["pressed", "ready", "place", "moves"].map(mark);
-  if (!pressed || !moves) return ["no marks for the press and the arrival in the recording: nothing to say"];
+  const [start, drawn, ready, place, moves] = [begins, "drawn", "ready", "place", "moves"].map(mark);
+  if (!start || !drawn || !ready || !moves) return [`not every mark is in the recording (${JSON.stringify({ start: !!start, drawn: !!drawn, ready: !!ready, moves: !!moves })}): nothing to say`];
   const { pid, tid } = moves;
-  const from = pressed.ts;
-  const to = moves.ts;
-  const out = [`from the press: ready ${ms((ready?.ts ?? NaN) - from)} ms, Cyberspace is the place ${ms((place?.ts ?? NaN) - from)} ms, can move ${ms(to - from)} ms`];
-  if (pressed.pid !== pid) out.push("(the front page ran in another process: its own work isn't counted)");
+  const from = start.ts;
+  const out = [`first drawn picture ${ms(drawn.ts - from)} ms, ready ${ms(ready.ts - from)} ms,${place ? ` Cyberspace is the place ${ms(place.ts - from)} ms,` : ""} can move ${ms(moves.ts - from)} ms`];
+  if (start.pid !== pid) out.push("(it began in another process: the work there isn't counted)");
   const thread = events.filter((e) => e.ph === "X" && e.dur && e.pid === pid && e.tid === tid);
+  const readings = thread.filter((e) => READING.test(e.name));
+  const { nodes, samples } = samplesOf(events, pid, tid);
+  if (!samples.length) out.push("(the profiler said nothing of the page's thread: only the browser's kinds of work below)");
+  const source = sourceOf(read);
+  const label = (n) => `${n.functionName || "(no name)"}  ${n.url ? `${source(n.url, n.lineNumber ?? 0)}  ${new URL(n.url).pathname}:${(n.lineNumber ?? 0) + 1}` : ""}`;
   const top = (map, n, words) => {
     out.push(`-- ${words}`);
-    for (const [name, t] of [...map].sort((a, b) => b[1] - a[1]).slice(0, n)) if (t > 0) out.push(`${ms(t)} ms  ${name}`);
+    for (const [name, t] of [...map].sort((a, b) => b[1] - a[1]).slice(0, n)) if (t > 500) out.push(`${ms(t)} ms  ${name}`);
   };
-  const { nodes, samples } = samplesOf(events, pid, tid);
-  if (!samples.length) out.push("(the profiler said nothing of the page's thread: only the kinds of work below)");
-  const source = sourceOf(read);
-  const label = (n) => `${n.functionName || "(no name)"}  ${n.url ? `${source(n.url, n.lineNumber ?? 0)} ${new URL(n.url).pathname}:${(n.lineNumber ?? 0) + 1}` : ""}`;
-  for (const [words, a, b] of [["press to ready", from, ready?.ts ?? to], ["ready to moving", ready?.ts ?? to, to]]) {
-    out.push(`\n== ${words}: ${ms(b - a)} ms`);
-    top(selfTimes(thread, a, b), 14, "the browser's own kinds of work, each without what ran inside it");
-    const own = new Map();
-    const whole = new Map();
-    const files = new Map();
-    const add = (map, k, t) => map.set(k, (map.get(k) ?? 0) + t);
+  const add = (map, k, t) => map.set(k, (map.get(k) ?? 0) + t);
+  const spans = [["from the start to the first drawn picture", from, drawn.ts], ["from ready to moving", ready.ts, moves.ts]];
+  if (drawn.ts < ready.ts) spans.splice(1, 0, ["from the first drawn picture to ready", drawn.ts, ready.ts]);
+  for (const [words, a, b] of spans) {
+    const [own, whole, files, kinds] = [new Map(), new Map(), new Map(), new Map()];
+    let idle = 0;
     for (const s of samples) {
       const t = Math.min(b, s.at + s.for) - Math.max(a, s.at);
-      const n = nodes.get(s.node);
-      if (t <= 0 || !n || /^\((idle|root)\)$/.test(n.functionName)) continue;
+      if (t <= 0 || !nodes.has(s.node)) continue;
+      const stack = [];
+      for (let k = s.node; k && nodes.get(k); k = nodes.get(k).over) if (nodes.get(k).functionName !== "(root)") stack.push(nodes.get(k));
+      if (!stack.length || stack[0].functionName === "(idle)") { idle += t; continue; }
+      const n = stack[0];
       add(own, label(n), t);
       add(files, n.url ? source(n.url, n.lineNumber ?? 0) : n.functionName, t);
-      const met = new Set();
-      for (let k = s.node; k && nodes.get(k); k = nodes.get(k).over) {
-        const l = label(nodes.get(k));
-        if (nodes.get(k).functionName !== "(root)" && !met.has(l)) { met.add(l); add(whole, l, t); }
-      }
+      for (const l of new Set(stack.map(label))) add(whole, l, t);
+      add(kinds, kindOf(stack, readings.some((e) => e.ts <= s.at && s.at < e.ts + e.dur)), t);
     }
-    top(files, 18, "by source file, its own work only (a name with no file is the browser's)");
-    top(own, 22, "functions, their own work only");
-    top(whole, 40, "functions, with all they called");
+    out.push("", `== ${words}: ${ms(b - a).trim()} ms, of which ${ms(idle).trim()} ms waiting`);
+    top(kinds, 12, "kinds of work, each moment counted once");
+    top(own, 10, "the ten functions with the most work of their own");
+    top(whole, 25, "functions with all they called (a caller and what it called are both here)");
+    top(files, 10, "source files, their own work");
+    top(selfTimes(thread, a, b), 10, "the browser's own account, each kind without what ran inside it");
   }
   return out;
 }

@@ -7,6 +7,7 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 
 ## To do
 
+- [ ] Code the room loads as it starts that could probably come later, measured 2026-12-22 on the build at 47994259 (60 files, 2,713 KB unpacked, 929 KB on the line): Agents' shared code and pages (at least 110 KB) with `marked` (60 KB), BitFeed (85 KB) and the kit's use of three.js's model loader (44 KB). About 300 KB unpacked, a ninth. Size isn't time: first see what fills the slow seconds (`trials/enter-cyberspace-work.mjs`). Agents is BitAgents' to change, the loader the kit's.
 - [ ] Verify particle crossings on a physical Quest 3S in BitBrowser. Compare 20 warm and cold trips with legacy travel at the same refresh rate. Record missed frames, memory, temperature and time to usable input. Check both eyes while turning, backing out, refusing and retrying.
 
 ### [Agents in VR](plans/agents-workspace.md)
