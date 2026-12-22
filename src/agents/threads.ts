@@ -15,7 +15,8 @@ import { inBitBrowser } from "../shared/shell-way.js";
 import { richText } from "./rich.js";
 import { shortNpub } from "@nswp/core";
 import { askFor, canShareAgentFiles, quietVault, onSignedInChange, needsAllow, asks } from "../shared/session.js";
-import { download, mediaType, previewFile, splitFile, upload } from "./attachments.js";
+import { MOST_FILE, download, mediaType, previewFile, splitFile, upload } from "./attachments.js";
+import { isPicture, photoToSend } from "./photo.js";
 import { describeDrawing, readDrawing, inkPreview } from "./spatial.js";
 import { address, consult, writable } from "./consult.js";
 import { hardware, requestBox } from "./compute.js";
@@ -26,7 +27,7 @@ import { pullRefresh } from "./refresh.js";
 import { sidebar } from "./library.js";
 import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
-import { AGENTS_MOST_TEXT, stateWords, type AgentSession } from "../shared/agents-format.js";
+import { AGENTS_MOST_TEXT, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
 import { messageHeading } from "../shared/agent-time.js";
 import { steerUnavailable, activeSteer, deliveryLabel } from "../shared/agent-delivery.js";
 import type { Agents } from "../shared/agents.js";
@@ -361,7 +362,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     hint = "Attachment removed.";
     draw();
   };
-  function stage(value: File|string) {
+  function stage(value: File|string, said = "") {
     if (!selected) return;
     removeFile();
     pendingFiles.set(selected.key,value);
@@ -376,7 +377,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       notice.textContent = fileLabel(mime) + " ready · " + formatSize(value.size) + " · not sent";
       release = previewFile(outgoing,value,mime);
       const detail = document.createElement("small");
-      detail.textContent = "Encrypted on send · expires in 24 hours";
+      detail.textContent = (said ? said + " · " : "") + "Encrypted on send · expires in 24 hours";
       outgoing.append(detail);
     }
     outgoing.append(remove);
@@ -395,12 +396,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     for (const fn of previews) fn();
     previews.clear();
   }
-  function supportsFiles() {
-    if (!selected || selected.remote) return false;
+  function noFiles() {
+    if (!selected) return "Open a thread first.";
     const s = agents.session(selected.host,selected.id);
-    return s && s.where !== "app" && !s.remote && s.can.includes("send") &&
-      agents.computers().some(v => v.host.pubkey === selected?.host && v.host.owner === owner && v.temporaryFiles && !v.trouble);
+    if (s && s.remote !== selected.remote) return "Connection changed. Reopen this thread first.";
+    return whyNoFiles(s, agents.computers().find(v => v.host.pubkey === selected?.host && v.host.owner === owner));
   }
+  const supportsFiles = () => !noFiles();
   function clear() {
     wantedMessage = undefined;
     const hadSelection = !!selected;
@@ -1037,6 +1039,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     pending.add(key);
     hint = steer ? "Steering…" : "Sending…";
     const item = attachment;
+    if (!item) removeFile(); // only a note on why pictures can’t go
     let sealed = "", envelope = "";
     const at = Math.floor(Date.now()/1000);
     if (item) {
@@ -1124,9 +1127,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (files.length !== 1) throw Error("Choose one file at a time.");
       const item = files[0]!;
       if (!/\.(md|txt|json|obj|svg)$/i.test(item.name)) {
-        mediaType(item);
-        if (!supportsFiles()) throw Error("Use a connected runner with file support and a local thread.");
-        stage(item);
+        const why = noFiles();
+        if (why) throw Error(why);
+        if (isPicture(item)) { hint = "Preparing your picture…"; draw(); }
+        const ready = await photoToSend(item, MOST_FILE);
+        if (selected !== here || picking !== pick || form.hidden) return;
+        mediaType(ready.file);
+        stage(ready.file, ready.said);
         hint = "Review your attachment before sending.";
         draw();
         return;
@@ -1154,9 +1161,33 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     draw();
   }
+  // Said before anything is chosen. A text file still works: its words go in the message itself.
+  function explain(why: string) {
+    const again = !!outgoing.querySelector("[data-why]");
+    removeFile();
+    if (again) return;
+    const title = document.createElement("strong"), reason = document.createElement("small"), text = document.createElement("button");
+    title.dataset.why = "";
+    title.setAttribute("role","status");
+    title.textContent = "Pictures can’t go to this thread yet";
+    reason.textContent = why;
+    text.type = "button";
+    text.textContent = "Choose a text file";
+    text.onclick = () => { removeFile(); browse(TEXT_FILES); };
+    outgoing.append(title,reason,text);
+    outgoing.hidden = false;
+  }
+  const ANY_FILE = file.accept, TEXT_FILES = ".txt,.md,.json,.svg,.obj";
   button("attach").onclick = () => {
     if (!selected || form.hidden) return;
+    const why = noFiles();
+    if (why && !attachment && !blocked) return explain(why);
+    browse(why ? TEXT_FILES : ANY_FILE);
+  };
+  function browse(accept: string) {
+    if (!selected || form.hidden) return;
     const here = selected;
+    file.accept = accept;
     file.value = "";
     file.onchange = () => {
       const files = Array.from(file.files ?? []);
@@ -1164,7 +1195,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (selected === here && files.length) void chooseFile(files);
     };
     file.click();
-  };
+  }
   draft.addEventListener("paste",e=>{
     const data = e.clipboardData;
     if (!data || (!data.files.length && !data.types.includes("Files"))) return;

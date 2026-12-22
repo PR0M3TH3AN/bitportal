@@ -197,6 +197,13 @@ a different account, stop and correct the sign-in before pairing anything again.
   but Agents uses upload only. An updated local runner is required. A runner can return a file
   with the explicit share-file command documented in sessions-channel/README.md. Text and Forge
   JSON inserted into chat stay in the transcript. Local agent history has its own retention.
+- **Pictures of any size** (21 December 2026). A photo is made smaller on the device before it is encrypted: 2,000
+  pixels on its long side, as a JPEG, without its camera details or where it was taken. One short line says so. A
+  screenshot (PNG) under the limit keeps its picture exactly and only loses notes written beside it. Where a browser
+  can't open HEIC, it says to save a JPEG. A GIF still has to fit as it is.
+- **A thread the Claude app holds takes pictures too,** where its computer's list says `files: true` (nswp-agents
+  D370). Where a thread takes none, Attach says why before a file is chosen, and still offers a text file. The
+  headset's Voice note follows the same rule: it was offered for these threads and then refused.
 - Fresh AES-GCM ciphertext including overhead must fit in 2,000,000 bytes. A signed file proof
   must be accepted for temporary storage before any bytes are uploaded. Both directions require
   a verified 24-hour receipt from blossom.bitblocks.network. Neither side uses ordinary permanent

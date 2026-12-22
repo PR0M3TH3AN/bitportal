@@ -5,6 +5,8 @@ type Vault = NonNullable<Awaited<ReturnType<typeof quietVault>>>;
 const SITE = "https://blossom.bitblocks.network";
 const BINARY = "application/octet-stream";
 const MAX = 2_000_000;
+/** The largest file sent, before the bytes encryption adds. */
+export const MOST_FILE = MAX - 28;
 const http = { credentials: "omit", redirect: "error", cache: "no-store", referrerPolicy: "no-referrer" } as const;
 const now = () => Math.floor(Date.now() / 1000);
 const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
@@ -24,7 +26,7 @@ function ensure(ok: unknown): asserts ok {
 export function mediaType(file: File) {
   const mime = format(file.name, file.type);
   if (!mime || file.name.length > 120) throw Error("Choose a picture, audio clip, short video, text or Forge review.");
-  if (!file.size || file.size > MAX - 28) throw Error("Choose a non-empty file under 2 MB.");
+  if (!file.size || file.size > MOST_FILE) throw Error("Choose a non-empty file under 2 MB.");
   return mime;
 }
 
