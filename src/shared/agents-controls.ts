@@ -350,7 +350,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         if (s?.remote && s.can.includes("send")) return where + " What you write reaches it in the Claude app, privately.";
         if (s?.unavailable) return where + " Codex can’t find this transcript. Restore it on the paired computer, then refresh Agents.";
         if (s?.where === "app" && s.state === "stopped") return where + " The runner couldn’t verify this stopped conversation. Check its folder on the computer.";
-        if (s?.where === "app" && !s.can.includes("send")) return where + ` Can’t reply here yet: ${cantReply(s)}.` +
+        if (s?.where === "app" && !s.can.includes("send")) return where + ` Can’t reply here: ${cantReply(s)}.` +
           (s.remote ? " Continue in Claude on the Agents tab opens it there." : "");
         const can = !s ? "" : s.can.includes("send") ? " What you write goes in as if you typed it there, privately, to that computer alone." : ` It can't be written to from here now${s.where === "terminal" ? ": it's open in a terminal. Write to it there, or give it the Sessions channel" : s.where === "cli" ? ": another Codex holds it. Write to it there" : s.state === "unknown" ? ": its computer can't tell what it is doing" : ""}.`;
         return pin?.host === host && pin.session === session
@@ -806,7 +806,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const elsewhere = () => controls.say("Answer it on the computer. Answering from here comes later.");
         if (waits?.kind === "question")
           waits.questions.forEach((q, i) =>
-            q.options.forEach((opt, j) => add({ id: `${id}-ask-${key}-${s.id}-${i}-${j}`, icon: "help", label: `${opt}: ${q.question}`, short: opt, act: elsewhere })),
+            q.options.forEach((opt, j) => add({ id: `${id}-ask-${key}-${s.id}-${i}-${j}`, icon: "help", label: `${opt}: ${q.question.length > 300 ? q.question.slice(0, 299) + "…" : q.question}`, short: opt, act: elsewhere })),
           );
         if (waits?.kind === "plan") add({ id: `${id}-ask-${key}-${s.id}-plan`, icon: "help", label: "Approve its plan", short: "Approve", act: elsewhere });
         // More of its record, before what is shown (the host's `older`): a page at a time, as he scrolls back in the app.
