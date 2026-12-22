@@ -24,6 +24,12 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 /** Cyberspace, in the page that keeps the screen, filling it at the visitor's first press there. */
 export const ENTER_CYBERSPACE = `${SHELL_PATH}#to=${encodeURIComponent("/walk/cyberspace/")}&fill=1`;
 
+/**
+ * How long the first notice waits for the words on what is counted, before it goes up without them. Set above `start()`'s
+ * call: below it, the wait was none at all, and every new visitor got the older sentence.
+ */
+const WORDS_WITHIN = 1500;
+
 // A link someone kept to the lobby, when it was here: the same thing, where it is now.
 const onward = oldLinkTarget(location.search, location.hash);
 // At BitPortal's old address after the move's switch: handed over, or sent on, to the new (shared/moved.ts).
@@ -84,9 +90,6 @@ function start(): void {
     { once: true },
   );
 }
-
-/** How long the first notice waits for the words on what is counted, before it goes up without them. */
-const WORDS_WITHIN = 1500;
 
 /** The notice on arriving, with what BitPulse counts in it: that code is fetched only for someone who is due the notice. */
 async function tell(large: boolean): Promise<void> {

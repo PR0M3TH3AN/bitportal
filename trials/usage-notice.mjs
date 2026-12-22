@@ -146,7 +146,7 @@ cases.push(async () => {
   await v.ctx.close();
 });
 try {
-  // The first by itself: beside others on a busy machine the words can take longer than the page waits for them (1.5 s),
+  // The first by itself: beside others on a busy machine the words could take longer than the page waits for them (1.5 s),
   // and then it is the late script's case, which has its own below.
   const alone = (c) => c().catch((e) => check("a case ran to its end", false, String(e).slice(0, 400)));
   await alone(cases.shift());
