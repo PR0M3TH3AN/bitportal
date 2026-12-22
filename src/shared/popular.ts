@@ -42,6 +42,7 @@ export interface SignalEvent {
 
 export const REACTION_KIND = 7;
 export const ZAP_KIND = 9735;
+const ZAP_REQUEST_KIND = 9734;
 export const LIST_KIND = 30004;
 
 /** How near a key is to the root, and what it weighs. */
@@ -154,11 +155,14 @@ export function countSignals(input: CountInput): Map<string, WorldSignals> {
     // The zap's sender is the key that signed the request inside the receipt; a trusted one is checked.
     const sender = zapSender(e);
     if (!sender) continue;
+    // Which world it is for, and when, are read from that request.
+    let from: SignalEvent = e;
     if (trusted(sender)) {
       const request = zapRequest(e);
-      if (!request || request.pubkey !== sender || !input.verify(request)) continue;
+      if (!request || request.kind !== ZAP_REQUEST_KIND || request.pubkey !== sender || !input.verify(request)) continue;
+      from = request;
     }
-    for (const w of worldsOf(e, true)) note(seen.zaps, w, sender, e.created_at);
+    for (const w of worldsOf(from, true)) note(seen.zaps, w, sender, from.created_at);
   }
   for (const r of input.ratings) {
     const w = byCoord.get(r.world);

@@ -474,7 +474,7 @@ async function refresh(): Promise<void> {
 
 // ------------------------------------------------------------------ popularity
 
-const SIGNALS_KEY = "bitportal:library:signals:v2";
+const SIGNALS_KEY = "bitportal:library:signals:v3";
 /** Counted signals are kept this long, then counted afresh as the page comes up (they're shown at once meanwhile). */
 const SIGNALS_FRESH_MS = 30 * 60 * 1000;
 
