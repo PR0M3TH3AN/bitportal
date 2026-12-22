@@ -222,7 +222,8 @@ async function visitor(name, signedIn) {
     // A page taken away by the press has answered it as well.
     return pressed && (typeof heard === "string" || heard.heard.includes(id));
   };
-  const signedIn_ = () => rows("you").then((all) => all.some((r) => r.id === "identity-out" && r.label.startsWith(`Signed in as ${name}.`)));
+  /** Signed in, under this name: You has its one way out, and the card at its head says who. */
+  const signedIn_ = async () => (await rows("you")).some((r) => r.id === "identity-out") && (await ev(() => window.__bitportalTest.controls.view().sections.find((x) => x.id === "you")?.card?.title)) === name;
   return { page, until, ev, ready, said, rows, row, tab, menuText, panelUp, inPanel, signedIn: signedIn_, errors, shot: (what) => page.screenshot({ path: join(SHOTS, `tip-${what}.png`) }) };
 }
 
@@ -289,7 +290,7 @@ try {
 
   // ---- 5. Signing out.
   await ada.tab("You");
-  await ada.row(/^Signed in as Ada\. Sign out here/);
+  await ada.row(/^Sign out here and be a guest/);
   check("signed out by its row: Sign in is there again", !!(await ada.until(async () => !(await ada.signedIn()) && (await ada.rows("you")).some((r) => r.id === "identity"), 30000)), await ada.rows("you"));
   check("no page errors", ada.errors.length === 0 && ben.errors.length === 0, { ada: ada.errors, ben: ben.errors });
 } catch (e) {
