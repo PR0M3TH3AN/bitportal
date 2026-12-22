@@ -115,6 +115,12 @@ export function starterCatalog(): Catalog | null {
   }
 }
 
+/**
+ * Where a world's announcement is looked for: the visitor's own relays first, six at most, then the door's own hints.
+ * Two places are always left for those, however many relays the visitor has: a world may be announced nowhere else.
+ */
+export const doorRelays = (own: readonly string[], hints: readonly string[]): string[] => [...new Set([...own.slice(0, 6), ...hints])].slice(0, 8);
+
 /** Check a door: where it leads, whether its site proves its publisher, and everything known of it here. */
 export async function assessDoor(req: AirlockRequest, store: Storage | null = localStore()): Promise<DoorAssessment | { fatal: Issue }> {
   const warnings: Issue[] = [];
@@ -125,8 +131,7 @@ export async function assessDoor(req: AirlockRequest, store: Storage | null = lo
   // 1. Resolve the world announcement, if the portal named one.
   if (req.to.startsWith("naddr1") && !req.naddr) return { fatal: { code: "naddr_invalid", path: "to", message: "The portal's world reference is malformed." } };
   if (req.naddr) {
-    // The visitor's own relays first; the portal's hints are only extra places to look.
-    const relays = [...new Set([...loadSettings().relays, ...(req.naddr.relays ?? [])])].slice(0, 6);
+    const relays = doorRelays(loadSettings().relays, req.naddr.relays ?? []);
     const res = await queryRelays(relays, { kinds: [WORLD_KIND], authors: [req.naddr.pubkey], "#d": [req.naddr.identifier] });
     relayStatus = res.relays;
     const bundled = starter?.entries.find((e) => e.event.pubkey === req.naddr!.pubkey && e.world.d === req.naddr!.identifier)?.event;
