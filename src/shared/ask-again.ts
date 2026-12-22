@@ -5,9 +5,10 @@
  *
  * The first go is the plain `import()`. After a failure, each further go asks for the same file with `?again=2`, `3`, ….
  * The file that failed never ran, so there is no second copy of it, and what it imports keeps its own addresses: whatever
- * the page already has of that is shared as ever. Where a file IT imports is the one that failed, Chrome asks for that one
- * again too (measured by BitAgents, 2026-12-22, on a small page); Firefox and WebKit are not known. So a second go may still
- * fail until the page is opened again, and where somebody is waiting that is offered (`Reload`, on the front page).
+ * the page already has of that is shared as ever. Where a file IT imports is the one that failed, Chrome and Firefox ask
+ * for that one again too, and WebKit never does within the page (measured 2026-12-22, trials/ask-again.mjs). So a second
+ * go may still fail until the page is opened again, and where somebody is waiting that is offered (`Reload`, on the front
+ * page).
  *
  *   const cyberspace = askAgain(() => import("./cyberspace.js"), import.meta.url);
  *   const { createCyberspace } = await cyberspace();
