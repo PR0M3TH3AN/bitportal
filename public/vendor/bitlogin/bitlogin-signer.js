@@ -1,800 +1,937 @@
-import { z as Me, a5 as it, o as ut, y as at, a6 as ft, a7 as wt, a8 as pt, P as ht, a9 as mt, w as Je, aa as D, ab as fe, l as yt, U as Ye, ac as Ce, ad as gt, A as je, Q as vt, ae as ze, af as kt, ag as bt, ah as St, ai as At, aj as Tt, ak as Ot, al as Nt, B as Dt, I as Re, D as Rt, am as qe, an as _t, ao as Lt, ap as Et, aq as Pt, ar as Mt, as as It, at as $t, au as Qe, k as He, p as Xe, av as Be, C as Gt, aw as Bt, ax as Vt, ay as Ft, az as Y, a as Wt, aA as we, aB as Ct, M as qt } from "./bitlogin-shared-B-t_eccn.js";
-import { c as Ze } from "./bitlogin-shared-BmMSMdbK.js";
-import { d as Ht, V as Ve, k as Ut, S as et, F as xt } from "./bitlogin-shared-CMppqBWS.js";
-import { d as tt, f as ge } from "./bitlogin-shared-Bd-8ywqz.js";
-import { c as Kt, r as Jt, a as st, V as Yt, b as Ue, d as jt } from "./bitlogin-shared-1wkAgxJP.js";
-import { g as zt } from "./bitlogin-shared-B4PX-w19.js";
-const xe = "Do this on BitLogin's own page.", Qt = /* @__PURE__ */ new Set(["walletState", "walletReceive", "walletClaim", "walletSend", "walletToken", "walletTake", "filesList", "fileOpen", "fileSave", "confirmed"]), Xt = (p) => Qt.has(p.t), Zt = /* @__PURE__ */ new Set(["buy", "pay", "file-save", "file-pick", "propose", "guests"]), en = (p) => Zt.has(p.t), ve = (p) => `${p.toLocaleString("en-US")} ${p === 1 ? "sat" : "sats"}`, Fe = (p) => {
+import { d as lt, f as Me, n as Xe, m as Lt, u as ct, h as dt, a as ut, w as Bt, b as Gt, c as $t, T as Wt } from "./bitlogin-shared-BzDqIMJF.js";
+import { v as $e, b as Ze, i as ft, e as Ut } from "./bitlogin-shared-PoPVOL8o.js";
+import { K as Et, o as Vt, z as Pt, Q as Ft, V as qt, W as Ht, P as Ct, X as xt, y as wt, Y as W, m as Yt, U as ht, Z as et, _ as pt, $ as Kt, B as mt, a0 as jt, a1 as gt, a2 as Jt, a3 as zt, a4 as yt, a5 as Qt, a6 as Xt, j as Zt, a7 as en, a8 as tn, J as Ae, a9 as nn, aa as an, C as sn, E as rn, ab as on, ac as tt, ad as ln, ae as cn, af as dn, ag as un, ah as fn, ai as wn, aj as hn, ak as pn, al as vt, n as nt, s as kt, am as qe, an as bt, D as mn, ao as St, ap as gn, aq as yn, ar as vn, as as Y, a as kn, at as At, au as it, M as bn } from "./bitlogin-shared-BFCcnf05.js";
+import { c as Tt } from "./bitlogin-shared-D89jh-En.js";
+import { d as Sn, V as He, k as An, S as Dt, F as Tn } from "./bitlogin-shared-B_cJ-_vd.js";
+import { w as Dn, t as On } from "./bitlogin-shared-fs9gNCGC.js";
+import { c as _n, r as Rn, a as Mt, V as Nn, b as at, d as En } from "./bitlogin-shared-o3LCi0Ku.js";
+import { p as Ot, S as _t, a as Rt, g as Pn } from "./bitlogin-shared-nnVoJ1vN.js";
+const st = "Do this on BitLogin's own page.", Mn = /* @__PURE__ */ new Set(["walletState", "walletReceive", "walletClaim", "walletSend", "walletToken", "walletTake", "filesList", "fileOpen", "fileSave", "confirmed"]), In = (w) => Mn.has(w.t), Ln = /* @__PURE__ */ new Set(["buy", "pay", "file-save", "file-pick", "propose", "guests"]), Bn = (w) => Ln.has(w.t), Ie = (w) => `${w.toLocaleString("en-US")} ${w === 1 ? "sat" : "sats"}`, Ce = (w) => {
   try {
-    return new URL(p).host;
+    return new URL(w).host;
   } catch {
-    return p;
+    return w;
   }
 };
-function tn(p) {
-  const E = rt ?? (typeof globalThis.fetch == "function" ? globalThis.fetch.bind(globalThis) : null);
-  return E ? We.readWorldFile(E, p) : Promise.resolve(null);
+function Gn(w) {
+  const B = It ?? (typeof globalThis.fetch == "function" ? globalThis.fetch.bind(globalThis) : null);
+  return B ? xe.readWorldFile(B, w) : Promise.resolve(null);
 }
-const We = Kt(typeof location > "u" ? "" : location.origin);
-let nt = !1, rt = null;
-function nn() {
-  nt || typeof globalThis.fetch != "function" || (nt = !0, rt = globalThis.fetch.bind(globalThis), globalThis.fetch = We.wrap(globalThis.fetch.bind(globalThis)), Jt(globalThis));
+const xe = _n(typeof location > "u" ? "" : location.origin);
+let Nt = !1, It = null;
+function $n() {
+  Nt || typeof globalThis.fetch != "function" || (Nt = !0, It = globalThis.fetch.bind(globalThis), globalThis.fetch = xe.wrap(globalThis.fetch.bind(globalThis)), Rn(globalThis));
 }
-function an(p) {
-  nn();
-  let E = null, o = null, h = [];
-  const s = /* @__PURE__ */ new Map(), _ = st(), k = (n, a = xe) => p.say({ t: "refused", id: n, words: a }), C = () => (p.services?.() ?? []).map((n) => n.endpoint), j = () => p.lists?.() ?? Ue, G = () => j() ? { site: p.site() } : {}, V = (n) => We.set(n ? { vr: !0, signedIn: !!p.signer(), mints: E?.state().mints ?? [], servers: h, services: C(), ...G() } : null);
-  let F = null;
-  const X = async (n) => (F && Date.now() - F.at < 6e4 || (F = { sats: await n.pay.settings().then((a) => a.limitSats).catch(() => ht.default), at: Date.now() }), F.sats), ae = (n, a) => a > 0 && setTimeout(() => void n.vrNotice(a).catch(() => {
-  }), 0), H = async (n) => {
-    const { createEcashWallet: a } = await import("./bitlogin-shared-C2y6C9qL.js"), c = await n.ecash.load();
-    We.set({ vr: !0, signedIn: !0, mints: c.mints, servers: h, services: C(), ...G() });
-    const y = E ?? a(n.ecash);
-    return await y.open({ check: !1 }), E = y, y;
-  }, se = async (n) => {
-    if (o) return o;
-    const { createFiles: a } = await import("./bitlogin-shared-DA074vEC.js").then((y) => y.f);
-    h = await n.drive.servers().then((y) => Array.isArray(y) ? y : y?.mine ?? []).catch(() => []), V(!0);
-    const c = a(n.drive, { confirmPay: async () => !1 });
-    return await c.open(), o = c, c;
-  }, de = (n) => {
-    const a = n.state();
-    return { t: "wallet-state", balance: n.balance(), mints: a.mints.map((c) => ({ mint: c, sats: a.tokens.filter((y) => y.mint === c).reduce((y, b) => y + b.proofs.reduce((O, l) => O + l.amount, 0), 0) })) };
-  }, S = async (n, a, c) => {
-    const b = await (await H(n)).quote(c), O = await X(n);
-    if (ut(b.amount, O)) return k(a, `That is over the ${ve(O)} a site may ask for at once. Do this on BitLogin's own page.`);
-    const l = { what: "pay", id: a, quoted: b, sats: b.amount, fee: b.feeReserve };
-    return p.say({ t: "confirm", id: a, confirm: _.issue(l), what: "pay", sats: b.amount, fee: b.feeReserve });
-  }, Z = async (n, a) => {
-    await se(n);
-    const c = { what: "save", id: a.id, name: a.name, type: a.type, bytes: a.bytes, private: a.private };
-    return p.say({ t: "confirm", id: a.id, confirm: _.issue(c), what: "save", name: a.name, size: a.bytes.length, private: a.private });
-  }, ke = async (n) => (await (await se(n)).open()).folders.flatMap((c) => (c.files ?? []).map((y) => ({ id: y.id, name: y.name, size: y.size, type: y.type, private: !!y.key, folder: c.name }))), Ie = async (n, a, c) => {
-    const y = p.pubkey?.() ?? null, b = p.services?.() ?? [];
-    if (!y || b.length === 0) return k(a);
-    const [{ bestReceipt: O, readListing: l, readReceipt: v, receiptGood: g, underFloor: N, LEAST_PRICE_SATS: P }, { createUnlockClient: L, holdToListing: U, newOrderKey: x }] = await Promise.all([import("./bitlogin-shared-B-t_eccn.js").then((w) => w.de), import("./bitlogin-shared-BgYYxKO_.js")]);
-    V(!0);
-    const be = p.site(), B = { pubkey: y, auth: (w) => n.pay.auth(w), open: (w, T) => n.nip44Decrypt(w, T) }, M = b.map((w) => ({ service: w, client: L(w, B) })), J = Promise.all(M.map(({ client: w }) => w.policy().catch(() => null))), ee = () => Date.now() / 1e3;
-    let oe = !1;
-    const ue = (w, T, Ne) => T === be && p.tookReceipt?.(w, c) ? (p.say({ t: "bought", id: a, receipt: w }), !0) : (p.showsElsewhere?.() ?? Yt) && p.holds?.(c) && p.tookReceipt?.(w, c) ? (p.say({ t: "bought", id: a, receipt: w }), !0) : (oe = !0, !1), z = (await n.pay.receipts()).receipts.map((w) => ({ receipt: v(w.event, b), via: w.via, title: w.title })).filter((w) => w.receipt?.buyer === y), ne = O(z.filter((w) => w.receipt.listing === c).map((w) => w.receipt), { buyer: y, listing: c, now: ee() });
-    if (ne) {
-      const w = z.find((T) => T.receipt.event.id === ne.event.id);
-      if (ue(ne.event, w?.via ?? "", w?.title ?? "")) return;
-    }
-    const Q = await J, $e = typeof document < "u" && at(location.origin) ? (document.documentElement.dataset.listingRelays ?? "").split(",").map((w) => w.trim()).filter(Boolean).slice(0, 3) : [], Se = await n.pay.listing(c, [...$e, ...Q.flatMap((w) => w?.relays ?? [])]), R = l(Se.event, c, b);
-    if (!R) return k(a, Se.event ? "This world asked to sell something BitLogin can't check: its listing isn't signed by its seller, or names a service BitLogin doesn't buy from. Nothing was spent." : Se.answered ? "This world asked to sell something no relay knows of. Nothing was spent." : "No relay answered just now, so this couldn't be looked up. Nothing was spent.");
-    if (R.shared) return k(a, "This is sold with its price shared between several people. Do this on BitLogin's own page.");
-    if (N(R)) return k(a, `This is listed at ${ve(R.priceSats)}, under the ${ve(P)} that is the least anything in a world is sold for. Nothing was spent.`);
-    const Ae = M.findIndex(({ service: w }) => w.pubkey === R.service.pubkey), Le = Q[Ae];
-    if (!Le) return k(a, `${Fe(R.service.endpoint)}, which sells this, didn't answer. Nothing was spent.`);
-    if (Le.sandbox) return k(a, "This names a test service, which is tried only on BitLogin's own page. Nothing was spent.");
-    const Te = M[Ae].client, pe = (await Te.receipts().catch(() => [])).find((w) => w.status === "active" && g(w.receipt, { buyer: y, listing: R.coordinate, now: ee() }));
-    if (pe && (await n.pay.keep([{ event: pe.receipt.event, title: R.title, via: "" }]).catch(() => null), ue(pe.receipt.event, "", R.title)))
-      return;
-    const ie = await H(n);
-    let K = (await n.pay.settings().catch(() => ({ orders: [] }))).orders.find((w) => w.listing === R.coordinate && w.service === R.service.endpoint) ?? null, te = null;
-    try {
-      te = K ? await Te.resume(R, K.order) : null, K && !te && (await n.pay.dropOrder(K.order).catch(() => null), K = null);
-    } catch (w) {
-      if (w?.code !== "withdrawn") throw w;
-      return K && await n.pay.dropOrder(K.order).catch(() => null), k(a, `${K?.title || R.title} was withdrawn by its seller, and can't be finished. Anything you paid toward it went to the seller or to ${Fe(R.service.endpoint)}, and can't be taken back from here: ask the seller.`);
-    }
-    const Ge = K?.key ?? x();
-    try {
-      te ??= await Te.quote(R, Ge, "");
-    } catch (w) {
-      if (oe) return k(a, "This isn't for sale just now. Nothing was spent.");
-      throw w;
-    }
-    if (U(te, R, { client: "", ...y ? { buyer: y } : {}, fee: Le.fee }), ie.state().mints.length === 0) return k(a, "You have no ecash wallet yet. Add a mint on BitLogin's own page first.");
-    const he = te.legs.filter((w) => w.status !== "settled"), f = /* @__PURE__ */ new Map();
-    let le = 0;
-    for (const w of he) {
-      const T = await ie.quote(w.invoice);
-      if (T.amount !== w.sats) return k(a, "The seller's service answered with a payment plan that doesn't match what was asked. Nothing was spent.");
-      f.set(w.hash, T), le += T.feeReserve;
-    }
-    const me = he.reduce((w, T) => w + T.sats, 0);
-    if (ie.balance() < me + le) return k(a, `This needs up to ${ve(me + le)}, and you hold ${ve(ie.balance())}. Add sats, then ask again.`);
-    const ye = await n.pay.profile(R.seller).catch(() => ({ name: "" })), Ee = { what: "buy", id: a, listing: R, plan: te, client: Te, key: Ge, quotes: f, ...oe ? { held: !0 } : {} };
-    return p.say({
-      t: "confirm",
-      id: a,
-      confirm: _.issue(Ee),
-      what: "buy",
-      title: R.title,
-      seller: ye.name,
-      sellerKey: R.seller,
-      // What is still to pay, the whole price, and the most the mint may keep for routing.
-      sats: me,
-      total: te.totalSats,
-      fee: le,
-      service: Fe(R.service.endpoint),
-      mint: Fe([...f.values()][0]?.mint ?? ""),
-      lasts: R.termSeconds ?? 0,
-      lines: te.legs.map((w) => ({ role: w.role, sats: w.sats, paid: w.status === "settled", ...w.label ? { label: w.label } : {} }))
+function Wn(w) {
+  $n();
+  let B = null, l = null, g = [];
+  const r = /* @__PURE__ */ new Map(), $ = Mt(), T = (n, i = st) => w.say({ t: "refused", id: n, words: i }), K = () => (w.services?.() ?? []).map((n) => n.endpoint), he = () => w.lists?.() ?? at, H = () => he() ? { site: w.site() } : {}, te = (n) => xe.set(n ? { vr: !0, signedIn: !!w.signer(), mints: B?.state().mints ?? [], servers: g, services: K(), ...H() } : null);
+  let Z = null;
+  const le = async (n) => (Z && Date.now() - Z.at < 6e4 || (Z = { sats: await n.pay.settings().then((i) => i.limitSats).catch(() => Ct.default), at: Date.now() }), Z.sats), ge = /* @__PURE__ */ new Set(), D = /* @__PURE__ */ new Map();
+  let z = 0;
+  const We = "You're signing out of BitLogin, so nothing was paid. Sign in again to pay.", Ue = async (n, i) => {
+    const s = z ? null : await Ot();
+    if (!s || z) return s?.(), T(n, We);
+    const u = [], k = {}, O = i((b) => (u.push(b), b)), p = O.catch(() => {
+    }).then(() => Promise.allSettled(u)).then(() => Promise.allSettled([...ge])).then(() => {
+      D.delete(k), s();
     });
-  }, W = async (n, a, c) => {
-    if (c.held) return k(a);
-    const { completePurchase: y } = await import("./bitlogin-shared-BgYYxKO_.js"), { listing: b, plan: O, client: l } = c, v = p.site(), g = await H(n);
-    try {
-      await n.pay.keepOrder({ listing: b.coordinate, order: O.order, key: c.key, service: b.service.endpoint, title: b.title, via: v, client: "" });
-    } catch {
-      return k(a, "This purchase couldn't be written down first, so nothing was paid. Ask again.");
+    return D.set(k, { over: p, until: Date.now() + _t + Rt }), O;
+  }, Q = async () => {
+    const n = z ? null : await Ot(), i = {};
+    let s = () => {
+    };
+    return D.set(i, { over: new Promise((u) => s = u), until: Date.now() + _t + Rt }), () => {
+      D.delete(i), s(), n?.();
+    };
+  }, X = (n, i) => {
+    if (i <= 0) return;
+    const s = new Promise((u) => setTimeout(u, 0)).then(async () => void await n.vrNotice(i)).catch(() => {
+    }).finally(() => ge.delete(s));
+    ge.add(s);
+  }, ae = async (n) => {
+    const { createEcashWallet: i } = await import("./bitlogin-shared-VkIBh5Au.js").then((k) => k.w), s = await n.ecash.load();
+    xe.set({ vr: !0, signedIn: !0, mints: s.mints, servers: g, services: K(), ...H() });
+    const u = B ?? i(n.ecash);
+    return await u.open({ check: !1 }), B = u, u;
+  }, ce = async (n) => {
+    if (l) return l;
+    const { createFiles: i } = await import("./bitlogin-shared-5NQMUnQl.js").then((u) => u.f);
+    g = await n.drive.servers().then((u) => Array.isArray(u) ? u : u?.mine ?? []).catch(() => []), te(!0);
+    const s = i(n.drive, { confirmPay: async () => !1 });
+    return await s.open(), l = s, s;
+  }, Te = (n) => {
+    const i = n.state();
+    return { t: "wallet-state", balance: n.balance(), mints: i.mints.map((s) => ({ mint: s, sats: i.tokens.filter((u) => u.mint === s).reduce((u, k) => u + k.proofs.reduce((O, p) => O + p.amount, 0), 0) })) };
+  }, Ye = async (n, i, s) => {
+    const k = await (await ae(n)).quote(s), O = await le(n);
+    if (Vt(k.amount, O)) return T(i, `That is over the ${Ie(O)} a site may ask for at once. Do this on BitLogin's own page.`);
+    const p = { what: "pay", id: i, quoted: k, sats: k.amount, fee: k.feeReserve };
+    return w.say({ t: "confirm", id: i, confirm: $.issue(p), what: "pay", sats: k.amount, fee: k.feeReserve });
+  }, Re = async (n, i) => {
+    await ce(n);
+    const s = { what: "save", id: i.id, name: i.name, type: i.type, bytes: i.bytes, private: i.private };
+    return w.say({ t: "confirm", id: i.id, confirm: $.issue(s), what: "save", name: i.name, size: i.bytes.length, private: i.private });
+  }, Le = async (n) => (await (await ce(n)).open()).folders.flatMap((s) => (s.files ?? []).map((u) => ({ id: u.id, name: u.name, size: u.size, type: u.type, private: !!u.key, folder: s.name }))), Ne = async (n, i, s) => {
+    const u = w.pubkey?.() ?? null, k = w.services?.() ?? [];
+    if (!u || k.length === 0) return T(i);
+    const [{ bestReceipt: O, readListing: p, readReceipt: b, receiptGood: A, underFloor: E, LEAST_PRICE_SATS: P }, { createUnlockClient: I, holdToListing: U, newOrderKey: N }] = await Promise.all([import("./bitlogin-shared-BFCcnf05.js").then((h) => h.cV), import("./bitlogin-shared-CMR6Ge62.js")]);
+    te(!0);
+    const oe = w.site(), J = { pubkey: u, auth: (h) => n.pay.auth(h), open: (h, x) => n.nip44Decrypt(h, x) }, F = k.map((h) => ({ service: h, client: I(h, J) })), se = Promise.all(F.map(({ client: h }) => h.policy().catch(() => null))), ne = () => Date.now() / 1e3;
+    let ye = !1;
+    const De = (h, x, Fe) => x === oe && w.tookReceipt?.(h, s) ? (w.say({ t: "bought", id: i, receipt: h }), !0) : (w.showsElsewhere?.() ?? Nn) && w.holds?.(s) && w.tookReceipt?.(h, s) ? (w.say({ t: "bought", id: i, receipt: h }), !0) : (ye = !0, !1), ve = (await n.pay.receipts()).receipts.map((h) => ({ receipt: b(h.event, k), via: h.via, title: h.title })).filter((h) => h.receipt?.buyer === u), ke = O(ve.filter((h) => h.receipt.listing === s).map((h) => h.receipt), { buyer: u, listing: s, now: ne() });
+    if (ke) {
+      const h = ve.find((x) => x.receipt.event.id === ke.event.id);
+      if (De(ke.event, h?.via ?? "", h?.title ?? "")) return;
     }
-    let N = 0;
+    const be = await se, je = typeof document < "u" && Pt(location.origin) ? (document.documentElement.dataset.listingRelays ?? "").split(",").map((h) => h.trim()).filter(Boolean).slice(0, 3) : [], Se = await n.pay.listing(s, [...je, ...be.flatMap((h) => h?.relays ?? [])]), M = p(Se.event, s, k);
+    if (!M) return T(i, Se.event ? "This world asked to sell something BitLogin can't check: its listing isn't signed by its seller, or names a service BitLogin doesn't buy from. Nothing was spent." : Se.answered ? "This world asked to sell something no relay knows of. Nothing was spent." : "No relay answered just now, so this couldn't be looked up. Nothing was spent.");
+    if (M.shared) return T(i, "This is sold with its price shared between several people. Do this on BitLogin's own page.");
+    if (E(M)) return T(i, `This is listed at ${Ie(M.priceSats)}, under the ${Ie(P)} that is the least anything in a world is sold for. Nothing was spent.`);
+    const Oe = F.findIndex(({ service: h }) => h.pubkey === M.service.pubkey), L = be[Oe];
+    if (!L) return T(i, `${Ce(M.service.endpoint)}, which sells this, didn't answer. Nothing was spent.`);
+    if (L.sandbox) return T(i, "This names a test service, which is tried only on BitLogin's own page. Nothing was spent.");
+    const de = F[Oe].client, Ve = (await de.receipts()).find((h) => h.status === "active" && A(h.receipt, { buyer: u, listing: M.coordinate, now: ne() }));
+    if (Ve && (await n.pay.keep([{ event: Ve.receipt.event, title: M.title, via: "" }]).catch(() => null), De(Ve.receipt.event, "", M.title)))
+      return;
+    const ue = await ae(n);
+    let C = (await n.pay.settings()).orders.find((h) => h.listing === M.coordinate && h.service === M.service.endpoint) ?? null, ie = null, Pe = { paid: [], open: [] };
     try {
-      const P = await y({
-        client: l,
-        listing: b,
-        plan: O,
-        pay: async (L) => {
-          const U = c.quotes.get(L.hash) ?? await g.quote(L.invoice);
-          if (U.amount !== L.sats) throw new Error("A part of the payment plan changed. Nothing more was spent.");
-          const x = await g.pay(U);
-          return N += x.paid + x.fee, x;
+      if (C) {
+        const h = C;
+        Pe = await Dn(h, { ask: (x, Fe) => ue.ended(x, Fe), notePaid: (x) => n.pay.notePaid(h.order, x) }), ie = await de.resume(M, h.order, Pe);
+      }
+      C && !ie && (await n.pay.dropOrder(C.order).catch(() => null), C = null), ie ??= await de.resume(M);
+    } catch (h) {
+      if (h?.code !== "withdrawn") throw h;
+      return C && await n.pay.dropOrder(C.order).catch(() => null), T(i, `${C?.title || M.title} was withdrawn by its seller, and can't be finished. Anything you paid toward it went to the seller or to ${Ce(M.service.endpoint)}, and can't be taken back from here: ask the seller.`);
+    }
+    const _e = C?.key ?? N();
+    try {
+      ie ??= await de.quote(M, _e, "");
+    } catch (h) {
+      if (ye) return T(i, "This isn't for sale just now. Nothing was spent.");
+      throw h;
+    }
+    if (U(ie, M, { client: "", ...u ? { buyer: u } : {}, fee: L.fee }), ue.state().mints.length === 0) return T(i, "You have no ecash wallet yet. Add a mint on BitLogin's own page first.");
+    const Be = ie.legs.filter((h) => h.status !== "settled"), Ge = /* @__PURE__ */ new Map();
+    let G = 0;
+    for (const h of Be) {
+      const x = await ue.quote(h.invoice);
+      if (x.amount !== h.sats) return T(i, "The seller's service answered with a payment plan that doesn't match what was asked. Nothing was spent.");
+      Ge.set(h.hash, x), G += x.feeReserve;
+    }
+    const fe = Be.reduce((h, x) => h + x.sats, 0);
+    if (ue.balance() < fe + G) return T(i, `This needs up to ${Ie(fe + G)}, and you hold ${Ie(ue.balance())}. Add sats, then ask again.`);
+    const ze = await n.pay.profile(M.seller).catch(() => ({ name: "" })), Qe = { what: "buy", id: i, listing: M, plan: ie, client: de, key: _e, quotes: Ge, ...ye ? { held: !0 } : {}, ...C ? { begun: !0, paid: Pe.paid } : {} };
+    return w.say({
+      t: "confirm",
+      id: i,
+      confirm: $.issue(Qe),
+      what: "buy",
+      title: M.title,
+      seller: ze.name,
+      sellerKey: M.seller,
+      // What is still to pay, the whole price, and the most the mint may keep for routing.
+      sats: fe,
+      total: ie.totalSats,
+      fee: G,
+      service: Ce(M.service.endpoint),
+      mint: Ce([...Ge.values()][0]?.mint ?? ""),
+      lasts: M.termSeconds ?? 0,
+      lines: ie.legs.map((h) => ({ role: h.role, sats: h.sats, paid: h.status === "settled", ...h.label ? { label: h.label } : {} }))
+    });
+  }, S = (n) => n?.code === "unsaved", Ke = (n, i, s) => Ue(i, async (u) => {
+    const { answersWithin: k, NEVER_ASKED: O, PAY_WAIT_MS: p } = await import("./bitlogin-shared-CMR6Ge62.js"), b = await ae(n), A = u(b.pay(s));
+    try {
+      const E = await k(A, w.payWaitMs ?? p);
+      return X(n, E.paid + E.fee), w.say({ t: "paid", id: i, ...E.preimage ? { preimage: E.preimage } : {} });
+    } catch (E) {
+      const P = String(E?.code ?? "");
+      if (O.includes(P)) throw E;
+      return S(E) ? (X(n, s.amount), w.say({ t: "paid", id: i })) : (A.then((I) => X(n, I.paid + I.fee), (I) => S(I) && X(n, s.amount)), T(i, "Your mint didn't say whether this was paid. Check your wallet in a few minutes before you pay it again."));
+    }
+  }), pe = async (n, i, s) => s.held ? T(i) : Ue(i, (u) => j(n, i, s, u)), j = async (n, i, s, u) => {
+    const { completePurchase: k } = await import("./bitlogin-shared-CMR6Ge62.js"), { listing: O, plan: p, client: b } = s, A = w.site(), E = await ae(n);
+    try {
+      await n.pay.keepOrder({ listing: O.coordinate, order: p.order, key: s.key, service: O.service.endpoint, title: O.title, via: A, client: "" });
+    } catch {
+      return T(i, "This purchase couldn't be written down first, so nothing was paid. Ask again.");
+    }
+    let P = 0, I = !1;
+    try {
+      const U = await k({
+        ...w.payWaitMs ? { payWaitMs: w.payWaitMs } : {},
+        client: b,
+        listing: O,
+        plan: p,
+        paid: s.paid ?? [],
+        notePaid: (N) => n.pay.notePaid(p.order, N),
+        pay: async (N) => {
+          const oe = s.quotes.get(N.hash) ?? await E.quote(N.invoice);
+          if (oe.amount !== N.sats) throw new Error("A part of the payment plan changed. Nothing more was spent.");
+          await n.pay.noteTried(p.order, On(N, oe)).catch(() => {
+            throw new Error("This payment couldn't be written down first, so it wasn't made.");
+          });
+          const J = await u(E.pay(oe)).catch((F) => {
+            throw S(F) && X(n, N.sats), F;
+          });
+          return I ? X(n, J.paid + J.fee) : P += J.paid + J.fee, J;
         }
       });
-      return await n.pay.keep([{ event: P.receipt.event, title: b.title, via: v }]).catch(() => null), await n.pay.dropOrder(O.order).catch(() => null), ae(n, N), p.tookReceipt?.(P.receipt.event, b.coordinate) ? p.say({ t: "bought", id: a, receipt: P.receipt.event, ...P.delivery ? { delivery: P.delivery } : {} }) : k(a, "It is paid, and its receipt is kept with your account. Ask again from the world.");
-    } catch (P) {
-      ae(n, N);
-      const L = P;
-      return L?.name === "PartPaidError" && L.cause_?.code === "withdrawn" ? k(a, `${ve(L.paidSats ?? 0)} of this was paid, and then its seller withdrew it, so it can't be finished. What was paid can't be taken back from here: ask the seller.`) : L?.name === "PartPaidError" ? k(a, `${ve(L.paidSats ?? 0)} of this was paid, and the rest didn't go. You have no receipt yet, and what was paid can't be taken back from here. It is kept under Purchases on BitLogin's own page as not finished: finish it there, or ask again. What was paid is counted, and never charged twice.`) : L?.code === "receipt" || L?.code === "delivery" ? k(a, `${L.message} It is kept under Purchases on BitLogin's own page as not finished.`) : (O.legs.every((U) => U.status !== "settled") && await n.pay.dropOrder(O.order).catch(() => null), k(a, String(L?.message || "That didn't work, and nothing was paid.").slice(0, 300)));
+      return await n.pay.keep([{ event: U.receipt.event, title: O.title, via: A }]).catch(() => null), await n.pay.dropOrder(p.order).catch(() => null), X(n, P), w.tookReceipt?.(U.receipt.event, O.coordinate) ? w.say({ t: "bought", id: i, receipt: U.receipt.event, ...U.delivery ? { delivery: U.delivery } : {} }) : T(i, "It is paid, and its receipt is kept with your account. Ask again from the world.");
+    } catch (U) {
+      I = !0, X(n, P), n.pay.settings().catch(() => null);
+      const N = U;
+      return N?.name === "PartPaidError" && N.cause_?.code === "withdrawn" ? T(i, `${Ie(N.paidSats ?? 0)} of this was paid, and then its seller withdrew it, so it can't be finished. What was paid can't be taken back from here: ask the seller.`) : N?.name === "PartPaidError" ? T(i, `${Ie(N.paidSats ?? 0)} of this was paid, and the rest didn't go. You have no receipt yet, and what was paid can't be taken back from here. It is kept under Purchases on BitLogin's own page as not finished: finish it there, or ask again. What was paid is counted, and never charged twice.`) : N?.code === "receipt" || N?.code === "delivery" ? T(i, `${N.message} It is kept under Purchases on BitLogin's own page as not finished.`) : N?.code === "unclear" ? T(i, String(N.message).slice(0, 300)) : (!s.begun && p.legs.every((oe) => oe.status !== "settled") && await n.pay.dropOrder(p.order).catch(() => null), T(i, String(N?.message || "That didn't work, and nothing was paid.").slice(0, 300)));
     }
-  }, re = async (n, a, c) => {
-    let y = c;
-    if (y.kind === 5) {
-      const l = Ht(y.tags);
-      if (!l) return k(a, Ve);
-      const v = await n.vrDelete(l, y.content, !0), g = tt(y);
-      return p.say({ t: "confirm", id: a, confirm: _.issue({ what: "delete", id: a, ids: l, reason: y.content }), what: "sign", title: g.title, warning: g.warning, words: v.lines });
+  }, Ee = async (n, i, s) => {
+    let u = s;
+    if (u.kind === 5) {
+      const p = Sn(u.tags);
+      if (!p) return T(i, He);
+      const b = await n.vrDelete(p, u.content, !0), A = lt(u);
+      return w.say({ t: "confirm", id: i, confirm: $.issue({ what: "delete", id: i, ids: p, reason: u.content }), what: "sign", title: A.title, warning: A.warning, words: b.lines });
     }
-    let b;
-    if (y.kind === 0) {
-      const l = await Promise.race([n.profileContent(), new Promise((g) => setTimeout(() => g(null), 5e3))]).catch(() => null);
-      if (!l?.answered) return k(a, `Your profile as it is now couldn't be read, so it can't be changed from here. Try again, or ${Ve[0].toLowerCase()}${Ve.slice(1)}`);
-      b = l.content ?? "{}";
-      const v = Ut(y.content, b);
-      if (v === null) return k(a, Ve);
-      y = { ...y, content: v };
+    let k;
+    if (u.kind === 0) {
+      const p = await Promise.race([n.profileContent(), new Promise((A) => setTimeout(() => A(null), 5e3))]).catch(() => null);
+      if (!p?.answered) return T(i, `Your profile as it is now couldn't be read, so it can't be changed from here. Try again, or ${He[0].toLowerCase()}${He.slice(1)}`);
+      k = p.content ?? "{}";
+      const b = An(u.content, k);
+      if (b === null) return T(i, He);
+      u = { ...u, content: b };
     }
-    await n.vrProposeCheck(y);
-    const O = tt(y, b);
-    return p.say({ t: "confirm", id: a, confirm: _.issue({ what: "sign", id: a, event: y }), what: "sign", title: O.title, warning: O.warning, words: O.lines });
-  }, _e = async (n, a) => {
-    const c = p.pubkey?.() ?? null, y = p.site(), b = (Q) => k(a.id, Q);
-    if (!c || !j()) return k(a.id);
-    V(!0);
-    const { world: O, change: l, key: v } = a, g = a.list ?? null, N = mt(l);
+    await n.vrProposeCheck(u);
+    const O = lt(u, k);
+    return w.say({ t: "confirm", id: i, confirm: $.issue({ what: "sign", id: i, event: u }), what: "sign", title: O.title, warning: O.warning, words: O.lines });
+  }, me = async (n, i) => {
+    const s = w.pubkey?.() ?? null, u = w.site(), k = (be) => T(i.id, be);
+    if (!s || !he()) return T(i.id);
+    te(!0);
+    const { world: O, change: p, key: b } = i, A = i.list ?? null, E = xt(p);
     let P = null;
     try {
-      const Q = await fetch(`${y}/.well-known/nswp.json`, { credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" });
-      P = Q.ok ? await Q.json() : null;
+      const be = await fetch(`${u}/.well-known/nswp.json`, { credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" });
+      P = be.ok ? await be.json() : null;
     } catch {
       P = null;
     }
-    const L = ft(P, y, O);
-    if (!L) return b("This site's own file doesn't say it is that world, so its list can't be changed from here. Nothing was changed.");
-    if (!L.keepers.includes(c)) return b("This account doesn't keep that world's lists, by the world's own file. Nothing was changed.");
-    if (v === c) return b("You keep this world: you can't be put on or taken off its lists. Nothing was changed.");
-    const U = g ? wt(g, { root: [c] }) : null;
-    if (g && (!U?.ok || U.subject !== O || U.scope !== N)) return b("The list this world handed over isn't your list for it. Nothing was changed.");
-    const [x, be] = await Promise.all([n.guests.find(O, N).catch(() => ({ event: null, answered: !1 })), n.pay.profile(v).catch(() => ({ name: "" }))]), B = g;
-    if (x.event && (!B || x.event.id !== B.id) && (!B || x.event.created_at >= (B.created_at ?? 0))) return b("There is a newer list for this world than the one it handed over. Ask again from the world. Nothing was changed.");
-    const M = pt(U?.ok ? U.entries : [], l, v);
-    if (!M) return b("That changes nothing: they are already as asked. Nothing was changed.");
-    const J = be.name || "an account with no name", ee = L.d, oe = N === "user-allow" ? "guest" : "block", ue = !g, z = [
-      `${J} (${v.slice(0, 8)}…${v.slice(-4)})`,
-      `Your ${oe} list for ${ee} will name ${M.length} ${M.length === 1 ? "person" : "people"}.`,
+    const I = Ft(P, u, O);
+    if (!I) return k("This site's own file doesn't say it is that world, so its list can't be changed from here. Nothing was changed.");
+    if (!I.keepers.includes(s)) return k("This account doesn't keep that world's lists, by the world's own file. Nothing was changed.");
+    if (b === s) return k("You keep this world: you can't be put on or taken off its lists. Nothing was changed.");
+    const U = A ? qt(A, { root: [s] }) : null;
+    if (A && (!U?.ok || U.subject !== O || U.scope !== E)) return k("The list this world handed over isn't your list for it. Nothing was changed.");
+    const [N, oe] = await Promise.all([n.guests.find(O, E).catch(() => ({ event: null, answered: !1 })), n.pay.profile(b).catch(() => ({ name: "" }))]), J = A;
+    if (N.event && (!J || N.event.id !== J.id) && (!J || N.event.created_at >= (J.created_at ?? 0))) return k("There is a newer list for this world than the one it handed over. Ask again from the world. Nothing was changed.");
+    const F = Ht(U?.ok ? U.entries : [], p, b);
+    if (!F) return k("That changes nothing: they are already as asked. Nothing was changed.");
+    const se = oe.name || "an account with no name", ne = I.d, ye = E === "user-allow" ? "guest" : "block", De = !A, ve = [
+      `${se} (${b.slice(0, 8)}…${b.slice(-4)})`,
+      `Your ${ye} list for ${ne} will name ${F.length} ${F.length === 1 ? "person" : "people"}.`,
       // No list was handed over: starting one is said, so a relay that was down can't wipe a list unseen.
-      ...ue ? [`No ${oe} list for ${ee} was found${x.answered ? "" : ", and no relay answered"}. This starts a new one, naming only ${J}.`] : []
-    ], ne = { what: "list", id: a.id, world: O, scope: N, after: M, ...B?.created_at !== void 0 ? { replaces: B.created_at } : {}, ask: { world: O, change: l, key: v, list: g } };
-    return p.say({
+      ...De ? [`No ${ye} list for ${ne} was found${N.answered ? "" : ", and no relay answered"}. This starts a new one, naming only ${se}.`] : []
+    ], ke = { what: "list", id: i.id, world: O, scope: E, after: F, ...J?.created_at !== void 0 ? { replaces: J.created_at } : {}, ask: { world: O, change: p, key: b, list: A } };
+    return w.say({
       t: "confirm",
-      id: a.id,
-      confirm: _.issue(ne),
+      id: i.id,
+      confirm: $.issue(ke),
       what: "list",
-      title: { allow: `Let ${J} into ${ee}?`, unallow: `Take ${J} off the list for ${ee}?`, block: `Block ${J} from ${ee}?`, unblock: `Unblock ${J} in ${ee}?` }[l],
-      words: z,
-      ...ue ? { starting: !0 } : {}
+      title: { allow: `Let ${se} into ${ne}?`, unallow: `Take ${se} off the list for ${ne}?`, block: `Block ${se} from ${ne}?`, unblock: `Unblock ${se} in ${ne}?` }[p],
+      words: ve,
+      ...De ? { starting: !0 } : {}
     });
   };
   return {
+    /** Once this frame's payments are over, or have been waited for long enough. None begins meanwhile. */
+    async paymentsOver() {
+      if (D.size === 0) return;
+      z++;
+      let n;
+      try {
+        const i = [...D.values()], s = new Promise((u) => n = setTimeout(u, Math.max(0, Math.max(...i.map((k) => k.until)) - Date.now())));
+        await Promise.race([Promise.all(i.map((u) => u.over)), s]);
+      } finally {
+        clearTimeout(n), z--;
+      }
+    },
     /** Forget what this frame held for VR way: the person turned it off, or the grant went. */
     reset() {
-      E = null, o = null, s.clear(), F = null, V(!1);
+      B = null, l = null, r.clear(), Z = null, te(!1);
     },
     async handle(n) {
-      const a = p.signer();
-      if (!a) return k(n.id);
+      const i = w.signer();
+      if (!i) return T(n.id);
       try {
-        if (n.t === "walletState") return p.say({ ...de(await H(a)), id: n.id });
+        if (n.t === "walletState") return w.say({ ...Te(await ae(i)), id: n.id });
         if (n.t === "walletReceive") {
-          const l = await H(a), v = n.mint ?? l.state().mints[0];
-          if (!v || !l.state().mints.includes(v)) return k(n.id, "Add a mint on BitLogin's own page first.");
-          const g = await l.fund(v, n.sats);
-          return s.set(g.quote, g), p.say({ t: "invoice", id: n.id, invoice: g.invoice, quote: g.quote, sats: g.amount });
+          const p = await ae(i), b = n.mint ?? p.state().mints[0];
+          if (!b || !p.state().mints.includes(b)) return T(n.id, "Add a mint on BitLogin's own page first.");
+          const A = await p.fund(b, n.sats);
+          return r.set(A.quote, A), w.say({ t: "invoice", id: n.id, invoice: A.invoice, quote: A.quote, sats: A.amount });
         }
         if (n.t === "walletClaim") {
-          const l = await H(a), v = s.get(n.quote);
-          if (!v) return k(n.id);
-          const g = await l.claim(v);
-          return g && s.delete(n.quote), p.say({ ...de(l), id: n.id, claimed: g });
+          const p = await ae(i), b = r.get(n.quote);
+          if (!b) return T(n.id);
+          const A = await p.claim(b, void 0, Q);
+          return A && r.delete(n.quote), w.say({ ...Te(p), id: n.id, claimed: A });
         }
-        if (n.t === "walletSend" || n.t === "pay") return await S(a, n.id, n.invoice);
-        if (n.t === "buy") return await Ie(a, n.id, n.listing);
-        if (n.t === "propose") return await re(a, n.id, n.event);
-        if (n.t === "guests") return await _e(a, n);
-        if (n.t === "walletToken") return k(n.id);
+        if (n.t === "walletSend" || n.t === "pay") return await Ye(i, n.id, n.invoice);
+        if (n.t === "buy") return await Ne(i, n.id, n.listing);
+        if (n.t === "propose") return await Ee(i, n.id, n.event);
+        if (n.t === "guests") return await me(i, n);
+        if (n.t === "walletToken") return T(n.id);
         if (n.t === "walletTake") {
-          const l = await H(a), { getTokenMetadata: v } = await import("./bitlogin-shared-BooorIKj.js"), g = v(n.token);
-          if (!l.state().mints.includes(g.mint)) return k(n.id, "That token is from a mint you haven't added. Add it on BitLogin's own page first.");
-          const N = { what: "take", id: n.id, token: n.token, sats: Number(g.amount), mint: g.mint };
-          return p.say({ t: "confirm", id: n.id, confirm: _.issue(N), what: "take", sats: N.sats, mint: N.mint });
+          const p = await ae(i), { getTokenMetadata: b } = await import("./bitlogin-shared-BooorIKj.js"), A = b(n.token);
+          if (!p.state().mints.includes(A.mint)) return T(n.id, "That token is from a mint you haven't added. Add it on BitLogin's own page first.");
+          const E = { what: "take", id: n.id, token: n.token, sats: Number(A.amount), mint: A.mint };
+          return w.say({ t: "confirm", id: n.id, confirm: $.issue(E), what: "take", sats: E.sats, mint: E.mint });
         }
-        if (n.t === "filesList") return p.say({ t: "files", id: n.id, files: await ke(a) });
+        if (n.t === "filesList") return w.say({ t: "files", id: n.id, files: await Le(i) });
         if (n.t === "file-pick") {
-          const l = await ke(a);
-          return p.say({ t: "confirm", id: n.id, confirm: _.issue({ what: "pick", id: n.id, files: l.map((v) => v.id) }), what: "pick", files: l });
+          const p = await Le(i);
+          return w.say({ t: "confirm", id: n.id, confirm: $.issue({ what: "pick", id: n.id, files: p.map((b) => b.id) }), what: "pick", files: p });
         }
         if (n.t === "fileOpen") {
-          const v = await (await se(a)).get(n.file);
-          return p.say({ t: "file", id: n.id, name: v.name, type: v.type, bytes: v.bytes });
+          const b = await (await ce(i)).get(n.file);
+          return w.say({ t: "file", id: n.id, name: b.name, type: b.type, bytes: b.bytes });
         }
-        if (n.t === "fileSave" || n.t === "file-save") return await Z(a, n);
-        const c = _.answer(n.confirm, n.yes);
-        if (!c) return k(n.id, "Nothing was done.");
-        if (c.what === "pay") {
-          const l = await (await H(a)).pay(c.quoted);
-          return ae(a, l.paid + l.fee), p.say({ t: "paid", id: n.id, ...l.preimage ? { preimage: l.preimage } : {} });
+        if (n.t === "fileSave" || n.t === "file-save") return await Re(i, n);
+        const s = $.answer(n.confirm, n.yes);
+        if (!s) return T(n.id, "Nothing was done.");
+        if (s.what === "pay")
+          return await Ke(i, n.id, s.quoted);
+        if (s.what === "buy") return await pe(i, n.id, s);
+        if (s.what === "delete") {
+          const p = w.pubkey?.() ?? null, A = (await i.vrDelete(s.ids, s.reason)).event, E = A ? A.tags.filter((P) => P[0] === "e").map((P) => P[1]) : [];
+          return !A || !$e(A) || A.pubkey !== p || A.kind !== 5 || JSON.stringify(E) !== JSON.stringify(s.ids) || A.tags.some((P) => P[0] === "a") ? T(n.id, "Nothing was done.") : w.say({ t: "signed", id: n.id, event: A });
         }
-        if (c.what === "buy") return await W(a, n.id, c);
-        if (c.what === "delete") {
-          const l = p.pubkey?.() ?? null, g = (await a.vrDelete(c.ids, c.reason)).event, N = g ? g.tags.filter((P) => P[0] === "e").map((P) => P[1]) : [];
-          return !g || !Me(g) || g.pubkey !== l || g.kind !== 5 || JSON.stringify(N) !== JSON.stringify(c.ids) || g.tags.some((P) => P[0] === "a") ? k(n.id, "Nothing was done.") : p.say({ t: "signed", id: n.id, event: g });
+        if (s.what === "sign") {
+          const p = w.pubkey?.() ?? null, b = await i.signEvent({ kind: s.event.kind, content: s.event.content, tags: s.event.tags, created_at: Math.floor(Date.now() / 1e3) });
+          return $e(b) && b.pubkey === p && b.kind === s.event.kind && b.content === s.event.content && JSON.stringify(b.tags) === JSON.stringify(s.event.tags) && Math.abs(b.created_at - Date.now() / 1e3) < 600 ? w.say({ t: "signed", id: n.id, event: b }) : T(n.id, "Nothing was done.");
         }
-        if (c.what === "sign") {
-          const l = p.pubkey?.() ?? null, v = await a.signEvent({ kind: c.event.kind, content: c.event.content, tags: c.event.tags, created_at: Math.floor(Date.now() / 1e3) });
-          return Me(v) && v.pubkey === l && v.kind === c.event.kind && v.content === c.event.content && JSON.stringify(v.tags) === JSON.stringify(c.event.tags) && Math.abs(v.created_at - Date.now() / 1e3) < 600 ? p.say({ t: "signed", id: n.id, event: v }) : k(n.id, "Nothing was done.");
+        if (s.what === "list") {
+          const p = w.pubkey?.() ?? null, b = await i.guests.sign(s.world, s.scope, s.after, s.replaces);
+          return !p || !Et(b, { pubkey: p, ...s.ask, now: Date.now() / 1e3 }) ? T(n.id, "Nothing was done.") : w.say({ t: "signed", id: n.id, event: b });
         }
-        if (c.what === "list") {
-          const l = p.pubkey?.() ?? null, v = await a.guests.sign(c.world, c.scope, c.after, c.replaces);
-          return !l || !it(v, { pubkey: l, ...c.ask, now: Date.now() / 1e3 }) ? k(n.id, "Nothing was done.") : p.say({ t: "signed", id: n.id, event: v });
+        if (s.what === "pick") {
+          if (!n.file || !s.files.includes(n.file)) return T(n.id, "Nothing was done.");
+          const p = await (await ce(i)).get(n.file);
+          return w.say({ t: "file", id: n.id, name: p.name, type: p.type, bytes: p.bytes });
         }
-        if (c.what === "pick") {
-          if (!n.file || !c.files.includes(n.file)) return k(n.id, "Nothing was done.");
-          const l = await (await se(a)).get(n.file);
-          return p.say({ t: "file", id: n.id, name: l.name, type: l.type, bytes: l.bytes });
+        if (s.what === "take") {
+          const p = await ae(i);
+          return await p.receive(s.token), w.say({ ...Te(p), id: n.id });
         }
-        if (c.what === "take") {
-          const l = await H(a);
-          return await l.receive(c.token), p.say({ ...de(l), id: n.id });
-        }
-        const y = await se(a), b = await y.worldFolder(p.site()), O = await y.put(b.id, { name: c.name, type: c.type, bytes: c.bytes }, { private: c.private });
-        return p.say({ t: "file-saved", id: n.id, name: O.name, size: O.size, private: !!O.key });
-      } catch (c) {
-        return k(n.id, String(c?.message || xe).slice(0, 200));
+        const u = await ce(i), k = await u.worldFolder(w.site()), O = await u.put(k.id, { name: s.name, type: s.type, bytes: s.bytes }, { private: s.private });
+        return w.say({ t: "file-saved", id: n.id, name: O.name, size: O.size, private: !!O.key });
+      } catch (s) {
+        return T(n.id, String(s?.message || st).slice(0, 200));
       }
     }
   };
 }
-function sn(p) {
-  let E = null;
+function Un(w) {
+  let B = null;
   return {
-    for(o, h) {
-      if (!E || E.nonce !== o || E.from !== h) {
-        const s = p(), _ = { nonce: o, from: h, key: s };
-        E = _, s.catch(() => {
-          E === _ && (E = null);
+    for(l, g) {
+      if (!B || B.nonce !== l || B.from !== g) {
+        const r = w(), $ = { nonce: l, from: g, key: r };
+        B = $, r.catch(() => {
+          B === $ && (B = null);
         });
       }
-      return E.key;
+      return B.key;
     },
     forget() {
-      E = null;
+      B = null;
     }
   };
 }
-const rn = { follows: "Change who you follow", messages: "Send and read your private messages", items: "Put things it offers in your bag" }, on = { follows: "People", messages: "Messages", items: "Your bag" }, ln = "It may", cn = "Worth a second look", dn = { burst: 10, perMs: 6e4, hourly: 60 }, un = 5 * 6e4;
-function gn(p = {}) {
+const Vn = { follows: "Change who you follow", messages: "Send and read your private messages", items: "Put things it offers in your bag" }, Fn = { follows: "People", messages: "Messages", items: "Your bag" }, qn = "It may", Hn = "Worth a second look", Cn = "This browser couldn't save. Free some space, or try again.", xn = { burst: 10, perMs: 6e4, hourly: 60 }, Yn = 5 * 6e4;
+function ti(w = {}) {
   if (typeof window > "u" || window.parent === window) return { embedded: !1, stop() {
   } };
-  const E = location.origin;
-  let o = Je(location.ancestorOrigins?.[0] ?? ""), h = null, s = null, _ = null, k = null, C = !1, j = null, G = null, V = 0, F = !1, X = !1, ae = !1, H = D();
-  const se = { burst: fe.passBurst, perMs: fe.perMs, hourly: fe.passHourly };
-  let de = D(se), S = null, Z = null, ke = !1, Ie = !1, W = [], re = [], _e = null;
-  const n = st();
-  let a = null;
-  const c = D(Y);
-  let y = !1, b = { quiet: D(we.quiet), public: D(we.public), sensitive: D(we.sensitive), read: D(we.read) };
-  const O = (d = [], t = []) => ({
-    quiet: D(we.quiet),
-    public: D(we.public, d),
-    sensitive: D(we.sensitive, t),
-    read: D(we.read)
-  });
-  let l = null;
-  const v = { look: D(Y), sign: D(Y), wallet: D(Y), pay: D(Y), tip: D(Y), buy: D(Y), guests: D(dn), save: D(Y), pick: D(Y), post: D(Y), follow: D(Y), unseal: D(Y) }, g = () => {
-    if (!l) return;
-    clearTimeout(l.timer);
-    const { id: d } = l;
-    l = null, o && window.parent.postMessage(Ce({ t: "refused", id: d }), o);
+  const B = location.origin;
+  let l = wt(location.ancestorOrigins?.[0] ?? ""), g = null, r = null, $ = null, T = null, K = !1, he = null, H = null, te = 0, Z = !1, le = !1, ge = !1, D = null, z = null, We = !1, Ue = !1, Q = [], X = [], ae = null;
+  const ce = Mt();
+  let Te = null;
+  const Ye = W(Y);
+  let Re = !1;
+  const Le = () => ({ quiet: W(pt.quiet), read: W(pt.read) });
+  let Ne = Le(), S = null;
+  const Ke = { import: W(Y), roster: W(Y), propose: W(Y), export: W(Y) }, pe = { look: W(Y), sign: W(Y), wallet: W(Y), pay: W(Y), tip: W(Y), buy: W(Y), guests: W(xn), save: W(Y), pick: W(Y), post: W(Y), follow: W(Y), unseal: W(Y), item: W(Y) }, j = () => {
+    if (!S) return;
+    clearTimeout(S.timer);
+    const { id: o, begun: t, ask: e } = S;
+    S = null, l && window.parent.postMessage(et({ t: "refused", id: o, ...t ? ct(e.what) : {} }), l);
+  }, Ee = () => S && { what: S.ask.what, at: S.at, begun: S.begun === !0, shownIn: S.shownIn ?? null }, me = (o) => {
+    if (S?.id === o) {
+      if (!Bt(Ee())) return j();
+      i().then((t) => {
+        S?.id === o && (ut(t) ? S.timer = setTimeout(() => me(o), 5e3) : j());
+      });
+    }
+  }, n = /* @__PURE__ */ new Set(), i = () => Gt(() => $t(Ee()), s), s = () => new Promise((o) => {
+    const [t, e] = [S?.shownIn, S?.shownAs];
+    if (!t || !e) return o(null);
+    const m = (c) => {
+      clearTimeout(R), n.delete(ee), o(c);
+    }, ee = (c, _, v) => void (c === t && _ === e && m(v)), R = setTimeout(() => m(null), Wt);
+    n.add(ee), t.postMessage(At({ t: "there", nonce: e }), B);
+  }), u = async () => {
+    if (!dt(Ee())) return null;
+    const o = ut(await i());
+    return dt(Ee()) ? o : null;
   };
-  let N = null;
-  const P = sn(() => z().then((d) => d.beginHandoff()));
-  let L = null, U = !1, x = null;
-  const be = at(E) ? yt(document.documentElement.dataset.unlockService) : null, B = be ? [...Ye, be] : Ye;
-  let M = [];
-  const J = () => {
-    F && s && o && h?.holdReceipts(o, M).catch(() => {
+  let k = null;
+  const O = Un(() => F().then((o) => o.beginHandoff()));
+  let p = null, b = !1, A = null;
+  const E = Pt(B) ? Yt(document.documentElement.dataset.unlockService) : null, P = E ? [...ht, E] : ht;
+  let I = [];
+  const U = () => {
+    Z && r && l && g?.holdReceipts(l, I).catch(() => {
     });
-  }, ee = async () => {
-    M = [], !(!s || !o || !h) && (M = Be(await h.heldReceipts(o).catch(() => []), s, B));
+  }, N = async () => {
+    I = [], !(!r || !l || !g) && (I = qe(await g.heldReceipts(l).catch(() => []), r, P));
   }, oe = () => {
-    M = [];
-  }, ue = (d) => s ? Wt(M.map((t) => He(t, B)).filter((t) => !!t), { buyer: s, listing: d, now: Date.now() / 1e3 }) : null, z = async () => {
-    if (h) return h;
-    const d = await Ze(p);
-    return h ? (d.destroy(), h) : (d.onSignedOut(() => {
-      h === d && (R(un), f(T()));
-    }), d.onTakenBack(() => {
-      h === d && (R(), f(T()));
-    }), h = d);
+    I = [];
+  }, J = (o) => r ? kn(I.map((t) => nt(t, P)).filter((t) => !!t), { buyer: r, listing: o, now: Date.now() / 1e3 }) : null, F = async () => {
+    if (g) return g;
+    const o = await Tt(w);
+    return g ? (o.destroy(), g) : (o.onSignedOut(() => {
+      g === o && (ve(Yn), f(G()));
+    }), o.onTakenBack(() => {
+      g === o && (ve(), f(G()));
+    }), g = o);
   };
-  let ne = null;
-  const Q = () => {
-    const d = ne;
-    ne = null, d && d.watchTakenBack(!1).catch(() => {
+  let se = null;
+  const ne = () => {
+    const o = se;
+    se = null, o && o.watchTakenBack(!1).catch(() => {
     });
-  }, $e = () => {
-    if (document.visibilityState !== "visible" || !h || !s || !F || I || !o || _) return Q();
-    ne !== h && (ne = h, h.watchTakenBack(!0).catch(() => {
+  }, ye = () => {
+    if (document.visibilityState !== "visible" || !g || !r || !Z || L || !l || $) return ne();
+    se !== g && (se = g, g.watchTakenBack(!0).catch(() => {
     }));
   };
-  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" ? $e() : Q());
-  const Se = () => {
-    g(), Q(), s = null, j = null, G = null, V = 0, F = !1, S = null, M = [], _ = null, k = null, C = !1;
-  }, R = (d) => {
-    Se();
-    const t = h;
-    h = null, P.forget(), d && t ? setTimeout(() => t.destroy(), d) : t?.destroy();
-  }, Ae = async (d = !1) => {
-    const t = h;
-    if (!t || !s || !F || !o) return;
-    const e = await t.checkTakenBack(o, d).catch(() => "ok");
-    if (!(e === "ok" || h !== t)) {
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" ? ye() : ne());
+  const De = () => {
+    j(), ne(), r = null, he = null, H = null, te = 0, Z = !1, D = null, I = [], $ = null, T = null, K = !1;
+  }, ve = (o) => {
+    De();
+    const t = g;
+    g = null, O.forget(), o && t ? setTimeout(() => t.destroy(), o) : t?.destroy();
+  }, ke = async (o = !1) => {
+    const t = g;
+    if (!t || !r || !Z || !l) return;
+    const e = await t.checkTakenBack(l, o).catch(() => "ok");
+    if (!(e === "ok" || g !== t)) {
       if (e === "vr-off")
-        return C = !1, Ne.reset(), f(T());
-      R(), f(T());
+        return K = !1, fe.reset(), f(G());
+      ve(), f(G());
     }
   };
-  let Le = null;
-  const Te = D(Y), Oe = () => {
-    g(), Q();
-    const d = h, t = o, e = ge(o) || void 0;
-    return h = null, s = null, j = null, G = null, V = 0, F = !1, S = null, W = [], I = !1, _ = null, k = null, C = !1, oe(), d ? (t ? d.forgetSignerGrant(t, e) : Promise.resolve()).catch(() => {
-    }).finally(() => (d.destroy(), ye())) : Promise.resolve();
+  let be = null;
+  const je = W(Y), Se = () => {
+    j(), ne();
+    const o = g, t = l, e = Me(l) || void 0;
+    return g = null, r = null, he = null, H = null, te = 0, Z = !1, D = null, Q = [], L = !1, $ = null, T = null, K = !1, oe(), o ? (t ? o.forgetSignerGrant(t, e) : Promise.resolve()).catch(() => {
+    }).finally(() => (o.destroy(), _e())) : Promise.resolve();
   };
-  let pe = null, ie = !1, I = !1, K = null;
-  const te = async (d = !1) => {
-    if (!o) return;
-    const t = await (await z()).restoreSignerGrant(o, ge(o) || void 0, d, ie, Bt, ie && Z ? Z : void 0);
-    t && (X = t.visitor === !0, ae = X && t.noAsk === !0, I = t.guest === !0, _ = t.deviceGrant ?? null, C = t.vr === !0, _e = t.family ?? t.memberOf ?? null, k = t.devicePubkey ?? null, s = t.pubkey, j = t.name ?? null, G = t.profile ?? null, V = t.until, F = !I && !X, S = t.permissions ?? null, W = S ? [] : t.more ?? [], S ? b = O(t.signed, t.signedSensitive) : H = D(fe, t.signed), t.check === "overdue" ? await Ae() : t.check === "due" && Ae(), de = D(se, t.signedPass), await ee(), $e());
-  }, Ge = async () => {
-    if (!o) return;
-    const d = await z();
-    if (!await d.onOwnStorage()) return;
-    const t = ge(o) || void 0;
+  let M = null, Oe = !1, L = !1, de = null;
+  const Je = async (o = !1) => {
+    if (!l) return;
+    const t = await (await F()).restoreSignerGrant(l, Me(l) || void 0, o, Oe, gn, Oe && z ? z : void 0);
+    t && (le = t.visitor === !0, ge = le && t.noAsk === !0, L = t.guest === !0, $ = t.deviceGrant ?? null, K = t.vr === !0, ae = t.family ?? t.memberOf ?? null, T = t.devicePubkey ?? null, r = t.pubkey, he = t.name ?? null, H = t.profile ?? null, te = t.until, Z = !L && !le, D = t.permissions ?? null, Q = D ? [] : t.more ?? [], D && (Ne = Le()), t.check === "overdue" ? await ke() : t.check === "due" && ke(), await N(), ye());
+  }, Ve = async () => {
+    if (!l) return;
+    const o = await F();
+    if (!await o.onOwnStorage()) return;
+    const t = Me(l) || void 0;
     let e = null;
     try {
-      const m = await d.liftReady(o, t);
+      const m = await o.liftReady(l, t);
       if (!m.to) return;
-      e = await Ze({ ...p, ownStorage: !1 });
-      const q = await e.liftSeal({ site: o, ...t ? { family: t } : {}, to: m.to, grant: m.grant, familyGrant: m.familyGrant, guest: m.guest });
-      if (!q) return;
-      const u = await d.liftOpen({ site: o, ...t ? { family: t } : {}, sealed: q });
-      await e.liftDone({ site: o, ...t ? { family: t } : {}, kept: u.kept, guest: u.guest !== null });
+      e = await Tt({ ...w, ownStorage: !1 });
+      const ee = await e.liftSeal({ site: l, ...t ? { family: t } : {}, to: m.to, grant: m.grant, familyGrant: m.familyGrant, guest: m.guest });
+      if (!ee) return;
+      const R = await o.liftOpen({ site: l, ...t ? { family: t } : {}, sealed: ee });
+      await e.liftDone({ site: l, ...t ? { family: t } : {}, kept: R.kept, guest: R.guest !== null });
     } catch {
     } finally {
       e?.destroy();
     }
-  }, he = () => pe ??= (async () => {
+  }, ue = () => M ??= (async () => {
     try {
-      await Ge().catch(() => {
-      }), await te(), K = s ? null : await (await z()).knownVisitor().catch(() => null);
+      await Ve().catch(() => {
+      }), await Je(), de = r ? null : await (await F()).knownVisitor().catch(() => null);
     } catch {
     }
-  })(), f = (d) => {
-    o && window.parent.postMessage(Ce(d), o);
-  }, le = async (d = !1) => {
-    Ne.reset(), d ? Se() : R(), I = !1, X = !1, ae = !1, W = [], pe = null, await he();
+  })(), f = (o) => {
+    l && window.parent.postMessage(et(o), l);
+  }, C = (o, t) => f({ t: "refused", id: o, why: "open", words: t }), ie = async (o = !1) => {
+    fe.reset(), o ? De() : ve(), L = !1, le = !1, ge = !1, Q = [], M = null, await ue();
   };
-  let me = null;
-  const ye = () => {
-    o && me?.postMessage({ site: o });
+  let Pe = null;
+  const _e = () => {
+    l && Pe?.postMessage({ site: l });
   };
-  zt().catch(() => null).then((d) => {
-    const t = d?.BroadcastChannel ? d.BroadcastChannel(et) : typeof BroadcastChannel > "u" ? null : new BroadcastChannel(et);
-    t && (me = t, me.onmessage = (e) => {
-      if (!o || !pe) return;
+  Pn().catch(() => null).then((o) => {
+    const t = o?.BroadcastChannel ? o.BroadcastChannel(Dt) : typeof BroadcastChannel > "u" ? null : new BroadcastChannel(Dt);
+    t && (Pe = t, Pe.onmessage = (e) => {
+      if (!l || !M) return;
       const m = e.data;
-      if (m?.account === !0) return void le(!0).then(() => f(T()));
-      m?.site === o && le().then(() => f(T()));
+      if (m?.account === !0) return void fe.paymentsOver().then(() => ie(!0)).then(() => f(G()));
+      m?.site === l && ie().then(() => f(G()));
     });
   });
-  const Ee = () => !!s && !_ && !S && !!o && Ft(ge(o)) && (I || C && _e === ge(o)), w = async () => {
-    X && (ae = !0, await h?.noAskSet().catch(() => !1));
-  }, T = (d) => (s && Date.now() / 1e3 >= V && Oe(), {
+  const Be = () => !!r && !$ && !D && !!l && vn(Me(l)) && (L || K && ae === Me(l)), Ge = async () => {
+    le && (ge = !0, await g?.noAskSet().catch(() => !1));
+  }, G = (o) => (r && Date.now() / 1e3 >= te && Se(), {
     t: "state",
-    ...d ? { id: d } : {},
-    unlocked: !!s,
-    ...s ? { pubkey: s, until: V, remembered: F } : {},
-    ...s && I ? { guest: !0 } : {},
+    ...o ? { id: o } : {},
+    unlocked: !!r,
+    ...r && D && !L && Ze(l) && ft(B) ? { supportsBacklogImport: !0 } : {},
+    ...r ? { pubkey: r, until: te, remembered: Z } : {},
+    ...r && L ? { guest: !0 } : {},
     // The name in their own signed profile, where they have one; else the name the sign-in address knew them by.
-    ...s && (G?.name || j) ? { name: G?.name || j } : {},
-    ...s && G?.picture ? { picture: G.picture } : {},
-    ...s && G?.about ? { about: G.about } : {},
+    ...r && (H?.name || he) ? { name: H?.name || he } : {},
+    ...r && H?.picture ? { picture: H.picture } : {},
+    ...r && H?.about ? { about: H.about } : {},
     // The banner, with the look (2026-12-04, the owner): so a world can draw it before any pass. Never a guest's.
-    ...s && !I && G?.banner ? { banner: G.banner } : {},
+    ...r && !L && H?.banner ? { banner: H.banner } : {},
     // An application is told what it was approved for, so it can tell that from what it now wants.
-    ...s && S ? { permissions: S } : {},
+    ...r && D ? { permissions: D } : {},
     // A world is told what more it was let do, so it asks for nothing that isn't there.
-    ...s && !S && W.length ? { more: W } : {},
+    ...r && !D && Q.length ? { more: Q } : {},
     // What can be asked for here at all, said locked or unlocked. Not to an application: it is held to its set.
-    ...S ? {} : { offers: [...Vt] },
+    ...D ? {} : { offers: [...yn] },
     // Who the visitor is, where nothing is allowed here yet and they let BitLogin's frame keep its own storage.
-    ...!s && K ? { known: K } : {},
-    ...s && _ ? { device: !0 } : {},
-    ...s && C ? { vr: jt.filter((t) => (t !== "buy" || je(E)) && (t !== "lists" || Ue)) } : {},
-    ...Ee() ? { allowInVr: !0 } : {}
-  }), Ne = an({
-    signer: () => h,
-    site: () => o,
+    ...!r && de ? { known: de } : {},
+    ...r && $ ? { device: !0 } : {},
+    ...r && K ? { vr: En.filter((t) => (t !== "buy" || mt(B)) && (t !== "lists" || at)) } : {},
+    ...Be() ? { allowInVr: !0 } : {}
+  }), fe = Wn({
+    signer: () => g,
+    site: () => l,
     say: f,
-    pubkey: () => s,
-    services: () => B,
+    pubkey: () => r,
+    services: () => P,
     // As a receipt from BitLogin's page is taken: only one a known service signed, for this account, not run out,
     // and for the listing asked about where one was. Then it is among what `have` answers from.
-    holds: (d) => ue(d) !== null,
-    tookReceipt: (d, t) => {
-      const e = He(d, B);
-      return !s || !e || !Xe(e, { buyer: s, listing: t || e.listing, now: Date.now() / 1e3 }) ? !1 : (M = Be([e.event, ...M.filter((m) => m.id !== e.event.id)], s, B), J(), !0);
+    holds: (o) => J(o) !== null,
+    tookReceipt: (o, t) => {
+      const e = nt(o, P);
+      return !r || !e || !kt(e, { buyer: r, listing: t || e.listing, now: Date.now() / 1e3 }) ? !1 : (I = qe([e.event, ...I.filter((m) => m.id !== e.event.id)], r, P), U(), !0);
     }
-  }), ot = async (d) => {
-    const t = Je(d.origin);
-    if (!t || (o ||= t, t !== o)) return;
-    const e = gt(d.data);
-    if (!e || e.t === "buy" && !je(E)) return;
-    if (await he(), e.t === "state") return f(T(e.id));
+  }), ze = async (o) => {
+    const t = wt(o.origin);
+    if (!t || (l ||= t, t !== l) || o.data?.t === "backlog" && !Ze(l)) return;
+    const e = Kt(o.data);
+    if (!e || e.t === "buy" && !mt(B)) return;
+    if (await ue(), e.t === "state") return f(G(e.id));
+    if (e.t === "standing") return f({ t: "standing", id: e.id, open: await u() !== null });
     if (e.t === "lock")
-      return await Oe(), f(T(e.id));
+      return await fe.paymentsOver(), await Se(), f(G(e.id));
     if (e.t === "wantFamily")
-      return y = !!e.family && e.family === ge(o) && vt(e.family), e.guest && y && !s && !K && await te(!0).catch(() => {
-      }), f({ ...T(e.id), familyTaken: y, ...e.guest ? { guestTaken: y && I && !!s } : {} });
+      return Re = !!e.family && e.family === Me(l) && jt(e.family), e.guest && Re && !r && !de && await Je(!0).catch(() => {
+      }), f({ ...G(e.id), familyTaken: Re, ...e.guest ? { guestTaken: Re && L && !!r } : {} });
     if (e.t === "wantMore")
-      return re = e.more, f(T(e.id));
+      return X = e.more, f(G(e.id));
     if (e.t === "want") {
-      const i = ze(o, e.permissions);
-      return Z = i ? e.permissions : null, ke = e.asks === !0, Ie = !i, i && !ie && (ie = !0, S || await le()), f({ ...T(e.id), taken: i });
+      const a = gt(l, e.permissions);
+      return z = a ? e.permissions : null, We = e.asks === !0, Ue = !a, a && !Oe && (Oe = !0, D || await ie()), f({ ...G(e.id), taken: a });
     }
     if (e.t === "pairCancel")
-      return Le?.id, e.id, f(T(e.id));
+      return be?.id, e.id, f(G(e.id));
     if (e.t === "pair")
       return f({ t: "pairing-expired", id: e.id, why: "paused" });
     if (e.t === "carryReady" || e.t === "carrySeal" || e.t === "carryOpen") {
-      const i = (r) => f({ t: "refused", id: e.id, ...r ? { why: r } : {} });
-      if (!o || !(e.t === "carrySeal" ? kt : bt).includes(o)) return i("address");
+      const a = (d) => f({ t: "refused", id: e.id, ...d ? { why: d } : {} });
+      if (!l || !(e.t === "carrySeal" ? Jt : zt).includes(l)) return a("address");
       try {
-        const r = await z();
-        if (e.t === "carryReady") return f({ t: "carryTo", id: e.id, to: await r.carryReady(o) });
-        if (e.t === "carrySeal") return f({ t: "carrySealed", id: e.id, sealed: await r.carrySeal(o, e.to) });
-        const A = await r.carryOpen(o, e.sealed);
-        return f({ t: "carried", id: e.id, pubkey: A });
-      } catch (r) {
-        const A = r.code;
-        return i(typeof A == "string" && A.startsWith("carry-") ? A.slice(6) : void 0);
+        const d = await F();
+        if (e.t === "carryReady") return f({ t: "carryTo", id: e.id, to: await d.carryReady(l) });
+        if (e.t === "carrySeal") return f({ t: "carrySealed", id: e.id, sealed: await d.carrySeal(l, e.to) });
+        const y = await d.carryOpen(l, e.sealed);
+        return f({ t: "carried", id: e.id, pubkey: y });
+      } catch (d) {
+        const y = d.code;
+        return a(typeof y == "string" && y.startsWith("carry-") ? y.slice(6) : void 0);
       }
     }
-    const m = () => f({ t: "refused", id: e.id });
-    if (s && Date.now() / 1e3 >= V && Oe(), !h || !s) return m();
-    if (_ && e.t !== "pass") return f({ t: "refused", id: e.id, words: xt });
+    const m = () => f({ t: "refused", id: e.id }), ee = (a) => {
+      Xe({ site: l, why: "It asked BitLogin to sign more often than BitLogin allows a site, so the rest were refused for a while.", fix: "wait" }), f({ t: "refused", id: a, why: "slow" });
+    }, R = async (a, d, y) => {
+      const q = await a.countSigned(l, y);
+      return g !== a ? (m(), !1) : q === "slow" ? (ee(d), !1) : q !== "ok" ? (f({ t: "refused", id: d, why: "unsaved", words: Cn }), !1) : !0;
+    };
+    if (r && Date.now() / 1e3 >= te && Se(), !g || !r)
+      return Xe(de ? { site: l, why: "BitLogin is locked on this browser, so it signed nothing for this site.", fix: "unlock" } : { site: l, why: "Nobody is signed in to BitLogin on this browser, so it signed nothing for this site.", fix: "sign-in" }), m();
+    if (e.t === "driveHashes") {
+      const a = Object.hasOwn(yt, l) ? yt[l] : null;
+      if (!D || !a || !Ne.read.take(Date.now())) return m();
+      const d = await g.drive.peek().catch(() => null);
+      if (!d) return m();
+      const y = /* @__PURE__ */ new Set();
+      for (const q of d.folders) for (const re of q.files) re.servers.includes(a) && y.add(re.sha256);
+      return f({ t: "hashes", id: e.id, hashes: [...y].slice(0, Qt) });
+    }
+    if ($ && e.t !== "pass") return f({ t: "refused", id: e.id, words: Tn });
     if (e.t === "vrOff")
-      return C && (C = !1, Ne.reset(), await h.vrOff().catch(() => {
-      }), ye()), f(T(e.id));
+      return K && (K = !1, fe.reset(), await g.vrOff().catch(() => {
+      }), _e()), f(G(e.id));
     if (e.t === "allow") {
-      const i = Z && ie && !I ? Z : null, r = i ? [] : re.filter((ce) => !W.includes(ce));
-      if (!Ee() || (i ? St(i) || !ze(o, i) : !r.length) || !c.take(Date.now())) return m();
-      const A = G?.name || j || (I ? "Guest" : ""), Pe = At(s);
-      a && n.forget(a), a = n.issue({ site: o, more: r, ...i ? { app: i } : {} });
-      const De = i ? Tt(i, o) : null;
+      const a = z && Oe && !L ? z : null, d = a ? [] : X.filter((we) => !Q.includes(we));
+      if (!Be() || (a ? Xt(a) || !gt(l, a) : !d.length) || !Ye.take(Date.now())) return m();
+      const y = H?.name || he || (L ? "Guest" : ""), q = Zt(r);
+      Te && ce.forget(Te), Te = ce.issue({ site: l, more: d, ...a ? { app: a } : {} });
+      const re = a ? en(a, l) : null;
       return f({
         t: "confirm",
         id: e.id,
-        confirm: a,
+        confirm: Te,
         what: "allow",
-        site: o,
-        lines: De ? [...De.ordinary.map((ce) => ({ group: ln, words: ce })), ...De.sensitive.map((ce) => ({ group: cn, words: ce, sensitive: !0 }))] : r.map((ce) => ({ group: on[ce], words: rn[ce], ...ce === "messages" ? { sensitive: !0 } : {} })),
-        accounts: [{ n: 1, name: A || `${Pe.slice(0, 12)}…`, short: `${Pe.slice(0, 12)}…`, ...G?.picture ? { picture: G.picture } : {} }],
+        site: l,
+        lines: re ? [...re.ordinary.map((we) => ({ group: qn, words: we })), ...re.sensitive.map((we) => ({ group: Hn, words: we, sensitive: !0 }))] : d.map((we) => ({ group: Fn[we], words: Vn[we], ...we === "messages" ? { sensitive: !0 } : {} })),
+        accounts: [{ n: 1, name: y || `${q.slice(0, 12)}…`, short: `${q.slice(0, 12)}…`, ...H?.picture ? { picture: H.picture } : {} }],
         chosen: 1
       });
     }
-    if (e.t === "confirmed" && n.has(e.confirm)) {
-      const i = e.yes && e.answer === "allow" && e.account === 1, r = n.answer(e.confirm, i);
-      if (!r && n.has(e.confirm)) return m();
-      if (!r || !Ee() || r.site !== o) return f(T(e.id));
-      if (r.app)
-        return await h.vrAllowApp(r.app).catch(() => !1) && (await le(), ye()), f(T(e.id));
+    if (e.t === "confirmed" && ce.has(e.confirm)) {
+      const a = e.yes && e.answer === "allow" && e.account === 1, d = ce.answer(e.confirm, a);
+      if (!d && ce.has(e.confirm)) return m();
+      if (!d || !Be() || d.site !== l) return f(G(e.id));
+      if (d.app)
+        return await g.vrAllowApp(d.app).catch(() => !1) && (await ie(), _e()), f(G(e.id));
       try {
-        W = await h.vrAllowMore(r.more);
+        Q = await g.vrAllowMore(d.more);
       } catch {
-        return f(T(e.id));
+        return f(G(e.id));
       }
-      return re = re.filter((A) => !W.includes(A)), ye(), f(T(e.id));
+      return X = X.filter((y) => !Q.includes(y)), _e(), f(G(e.id));
     }
-    if (Xt(e))
-      return !C || S ? f({ t: "refused", id: e.id, words: xe }) : Ne.handle(e);
+    if (In(e))
+      return !K || D ? f({ t: "refused", id: e.id, words: st }) : fe.handle(e);
     if (e.t === "have") {
-      if (e.listings) return f({ t: "receipts", id: e.id, receipts: s ? Ot(M, e.listings, s, B, Date.now() / 1e3) : [] });
-      const i = e.listing ? ue(e.listing) : null;
-      return f(i ? { t: "receipt", id: e.id, receipt: i.event } : { t: "none", id: e.id });
+      if (e.listings) return f({ t: "receipts", id: e.id, receipts: r ? tn(I, e.listings, r, P, Date.now() / 1e3) : [] });
+      const a = e.listing ? J(e.listing) : null;
+      return f(a ? { t: "receipt", id: e.id, receipt: a.event } : { t: "none", id: e.id });
+    }
+    if (e.t === "backlog") {
+      if (!D || !z || !Ze(l) || e.request.op === "import" && !ft(B) || L || r !== e.request.owner || S || !Ke[e.request.op].take(Date.now())) return m();
+      const a = e.id, d = crypto.randomUUID(), y = { what: "backlog", request: e.request, review: d };
+      return S = { id: a, ask: y, at: Date.now(), reviewUntil: Math.min(te * 1e3, Date.now() + Ae), timer: setTimeout(() => S?.ask === y && j(), Ae) }, f({ t: "asking", id: a });
     }
     if (e.t === "look") {
-      const i = (Pe, De) => f({ t: "refused", id: e.id, ...Pe ? { why: Pe } : {}, ...De ? { words: De } : {} });
-      if (!s) return i();
-      if (I) return i("guest");
-      if (C && !S) return i(void 0, Nt.inVr);
-      const r = Dt(e.look, e.model);
-      if ("why" in r) return i(r.why);
-      if (!v.look.take(Date.now())) return i("slow");
-      g();
-      const A = e.id;
-      return l = { id: A, ask: { what: "look", event: Rt(r.parts, r.model, Date.now() / 1e3) }, timer: setTimeout(() => l?.id === A && g(), Re) }, f({ t: "asking", id: A });
+      const a = (rt, ot) => f({ t: "refused", id: e.id, ...rt ? { why: rt } : {}, ...ot ? { words: ot } : {} });
+      if (!r) return a();
+      if (L) return a("guest");
+      if (K && !D) return a(void 0, nn.inVr);
+      const y = !!e.model && typeof e.model == "object" && e.model.bytes !== void 0 ? await an(e.look, e.model, Date.now() / 1e3) : sn(e.look, e.model);
+      if ("why" in y) return a(y.why);
+      if (!pe.look.take(Date.now())) return a("slow");
+      const q = await u();
+      if (q) return C(e.id, q);
+      j();
+      const re = e.id, we = "event" in y ? { what: "look", event: y.event, ...y.files.length ? { files: y.files } : {} } : { what: "look", event: rn(y.parts, y.model, Date.now() / 1e3) };
+      return S = { id: re, ask: we, at: Date.now(), timer: setTimeout(() => me(re), Ae) }, f({ t: "asking", id: re });
     }
-    if (C && !S && en(e) && (e.t !== "guests" || Ue)) {
-      const i = e.t === "file-save" ? "save" : e.t === "file-pick" ? "pick" : e.t === "propose" ? "sign" : e.t, r = e.t === "propose" ? qe(e.event, o, Date.now() / 1e3) : null;
-      return !s || e.t === "propose" && !r || !v[i].take(Date.now()) ? m() : Ne.handle(r ? { t: "propose", id: e.id, event: r } : e);
+    if (e.t === "item") {
+      const a = (re) => f({ t: "refused", id: e.id, ...re ? { why: re } : {} });
+      if (!r) return a();
+      if (L) return a("guest");
+      if (K && !D) return a();
+      const d = await on(e.item, e.model, e.thumb, Date.now() / 1e3);
+      if ("why" in d) return a(d.why);
+      if (!pe.item.take(Date.now())) return a("slow");
+      const y = await u();
+      if (y) return C(e.id, y);
+      j();
+      const q = e.id;
+      return S = { id: q, ask: { what: "item", event: d.event, files: d.files }, at: Date.now(), timer: setTimeout(() => me(q), Ae) }, f({ t: "asking", id: q });
+    }
+    if (K && !D && Bn(e) && (e.t !== "guests" || at)) {
+      const a = e.t === "file-save" ? "save" : e.t === "file-pick" ? "pick" : e.t === "propose" ? "sign" : e.t, d = e.t === "propose" ? tt(e.event, l, Date.now() / 1e3) : null;
+      return !r || e.t === "propose" && !d || !pe[a].take(Date.now()) ? m() : fe.handle(d ? { t: "propose", id: e.id, event: d } : e);
     }
     if (e.t === "propose" || e.t === "wallet" || e.t === "pay" || e.t === "tip" || e.t === "buy" || e.t === "guests" || e.t === "file-save" || e.t === "file-pick") {
-      const i = S && e.t === "wallet" ? null : e.t === "wallet" ? { what: "wallet" } : e.t === "pay" ? { what: "pay", invoice: e.invoice } : e.t === "tip" ? { what: "tip", sats: e.sats, ...e.to ? { to: e.to } : {} } : e.t === "buy" ? { what: "buy", listing: e.listing } : e.t === "guests" ? S ? null : { what: "guests", world: e.world, list: e.list ?? null, change: e.change, key: e.key, none: e.none } : e.t === "file-pick" ? { what: "pick" } : e.t === "file-save" ? { what: "save", name: e.name, type: e.type, bytes: e.bytes, private: e.private } : /* @__PURE__ */ ((A) => A ? { what: "sign", event: A } : null)(qe(e.event, o, Date.now() / 1e3));
-      if (!i || !v[i.what].take(Date.now())) return m();
-      g();
-      const r = e.id;
-      return l = { id: r, ask: i, timer: setTimeout(() => l?.id === r && g(), Re) }, f({ t: "asking", id: r });
+      const a = D && e.t === "wallet" ? null : e.t === "wallet" ? { what: "wallet" } : e.t === "pay" ? { what: "pay", invoice: e.invoice } : e.t === "tip" ? { what: "tip", sats: e.sats, ...e.to ? { to: e.to } : {} } : e.t === "buy" ? { what: "buy", listing: e.listing } : e.t === "guests" ? D ? null : { what: "guests", world: e.world, list: e.list ?? null, change: e.change, key: e.key, none: e.none } : e.t === "file-pick" ? { what: "pick" } : e.t === "file-save" ? { what: "save", name: e.name, type: e.type, bytes: e.bytes, private: e.private } : /* @__PURE__ */ ((q) => q ? { what: "sign", event: q } : null)(tt(e.event, l, Date.now() / 1e3)), d = a && await u();
+      if (d) return C(e.id, d);
+      if (!a || !pe[a.what].take(Date.now())) return m();
+      j();
+      const y = e.id;
+      return S = { id: y, ask: a, at: Date.now(), timer: setTimeout(() => me(y), Ae) }, f({ t: "asking", id: y });
     }
     if (e.t === "encrypt" || e.t === "decrypt" || e.t === "read") {
-      if (!S || e.t !== "encrypt" && !b.read.take(Date.now())) return m();
-      const i = e.t === "read" && typeof e.event == "object" && e.event ? e.event : null;
-      if (X && i && typeof i.kind == "number" && qt.includes(i.kind)) {
-        if (!ke || !s || !v.unseal.take(Date.now())) return m();
-        g();
-        const r = e.id, A = typeof i.created_at == "number" && Number.isInteger(i.created_at) && i.created_at >= 0 ? i.created_at : 0;
-        return l = { id: r, ask: { what: "unseal", kind: i.kind, created: A }, sealed: i, timer: setTimeout(() => l?.id === r && g(), Re) }, f({ t: "asking", id: r });
+      if (!D || e.t !== "encrypt" && !Ne.read.take(Date.now())) return m();
+      const a = e.t === "read" && typeof e.event == "object" && e.event ? e.event : null;
+      if (le && a && typeof a.kind == "number" && bn.includes(a.kind)) {
+        if (!We || !r || !pe.unseal.take(Date.now())) return m();
+        const d = await u();
+        if (d) return C(e.id, d);
+        j();
+        const y = e.id, q = typeof a.created_at == "number" && Number.isInteger(a.created_at) && a.created_at >= 0 ? a.created_at : 0;
+        return S = { id: y, ask: { what: "unseal", kind: a.kind, created: q }, sealed: a, at: Date.now(), timer: setTimeout(() => me(y), Ae) }, f({ t: "asking", id: y });
       }
       try {
-        const r = e.t === "read" ? await h.appDecryptEvent(e.event) : e.t === "encrypt" ? await h.appEncrypt(e.peer, e.text, e.scheme) : await h.appDecrypt(e.peer, e.text, e.scheme);
-        return f({ t: "text", id: e.id, text: r });
+        const d = e.t === "read" ? await g.appDecryptEvent(e.event) : e.t === "encrypt" ? await g.appEncrypt(e.peer, e.text, e.scheme) : await g.appDecrypt(e.peer, e.text, e.scheme);
+        return f({ t: "text", id: e.id, text: d });
       } catch {
         return m();
       }
     }
     if (e.t === "save" || e.t === "find" || e.t === "open") {
-      if (S) return m();
+      if (D) return m();
       try {
-        if (e.t === "find") return f({ t: "found", id: e.id, d: await h.worldFind(e.slot) });
-        if (e.t === "open") return f({ t: "opened", id: e.id, ...await h.worldOpen(e.event) });
-        const i = await h.worldSave(e.slot, e.data);
-        return i.pubkey !== s ? m() : f({ t: "signed", id: e.id, event: i });
+        if (e.t === "find") return f({ t: "found", id: e.id, d: await g.worldFind(e.slot) });
+        if (e.t === "open") return f({ t: "opened", id: e.id, ...await g.worldOpen(e.event) });
+        const a = await g.worldSave(e.slot, e.data);
+        return a.pubkey !== r ? m() : f({ t: "signed", id: e.id, event: a });
       } catch {
         return m();
       }
     }
     if (e.t === "follow") {
-      if (S || !W.includes("follows")) return m();
-      if (X && !ae) {
-        if (!v.follow.take(Date.now())) return m();
-        g();
-        const i = e.id;
-        return l = { id: i, ask: { what: "follow", ...e.add ? { add: e.add } : { remove: e.remove } }, list: e.list, timer: setTimeout(() => l?.id === i && g(), Re) }, f({ t: "asking", id: i });
+      if (D || !Q.includes("follows")) return m();
+      if (le && !ge) {
+        if (!pe.follow.take(Date.now())) return m();
+        const a = await u();
+        if (a) return C(e.id, a);
+        j();
+        const d = e.id;
+        return S = { id: d, ask: { what: "follow", ...e.add ? { add: e.add } : { remove: e.remove } }, list: e.list, at: Date.now(), timer: setTimeout(() => me(d), Ae) }, f({ t: "asking", id: d });
       }
       try {
-        const i = await h.worldFollow(e.list, e.add ? { add: e.add } : { remove: e.remove });
-        return i.pubkey !== s ? m() : f({ t: "signed", id: e.id, event: i });
+        const a = await g.worldFollow(e.list, e.add ? { add: e.add } : { remove: e.remove });
+        return a.pubkey !== r ? m() : f({ t: "signed", id: e.id, event: a });
       } catch {
         return m();
       }
     }
     if (e.t === "bagAdd") {
-      if (S || !(I || W.includes("items"))) return m();
-      const i = (A) => f({ t: "refused", id: e.id, why: A }), r = _t(await tn(o)).find((A) => A.item === e.item);
-      if (!r) return i("item");
+      if (D || !(L || Q.includes("items"))) return m();
+      const a = (y) => f({ t: "refused", id: e.id, why: y }), d = ln(await Gn(l)).find((y) => y.item === e.item);
+      if (!d) return a("item");
       try {
-        const A = await h.worldBagAdd(e.item, e.bag, r.relays);
-        return "why" in A ? i(A.why) : A.event.pubkey !== s ? m() : f({ t: "bagAdded", id: e.id, event: A.event, ...A.had ? { had: !0 } : {} });
+        const y = await g.worldBagAdd(e.item, e.bag, d.relays);
+        return "why" in y ? a(y.why) : y.event.pubkey !== r ? m() : f({ t: "bagAdded", id: e.id, event: y.event, ...y.had ? { had: !0 } : {} });
       } catch {
         return m();
       }
     }
     if (e.t === "score" || e.t === "achieve") {
-      if (S) return m();
+      if (D) return m();
       try {
-        const i = e.t === "score" ? await h.worldScore(e.world, e.board, e.score, { ...e.title ? { title: e.title } : {}, ...e.format ? { format: e.format } : {} }) : await h.worldAchieve(e.world, e.achievement, e.title);
-        return i.pubkey !== s ? m() : f({ t: "signed", id: e.id, event: i });
+        const a = e.t === "score" ? await g.worldScore(e.world, e.board, e.score, { ...e.title ? { title: e.title } : {}, ...e.format ? { format: e.format } : {} }) : await g.worldAchieve(e.world, e.achievement, e.title);
+        return a.pubkey !== r ? m() : f({ t: "signed", id: e.id, event: a });
       } catch {
         return m();
       }
     }
     if (e.t === "seal" || e.t === "unwrap" || e.t === "reach" || e.t === "messagesAuth") {
-      if (S || !W.includes("messages")) return m();
+      if (D || !Q.includes("messages")) return m();
       try {
         if (e.t === "messagesAuth") {
-          if (I) return m();
-          const r = await h.messagesAuth(e.relay, e.challenge);
-          return r.pubkey !== s || r.kind !== 22242 ? m() : f({ t: "signed", id: e.id, event: r });
+          if (L) return m();
+          const d = await g.messagesAuth(e.relay, e.challenge);
+          return d.pubkey !== r || d.kind !== 22242 ? m() : f({ t: "signed", id: e.id, event: d });
         }
-        if (e.t === "unwrap") return f({ t: "message", id: e.id, message: await h.worldUnwrap(e.event) });
+        if (e.t === "unwrap") return f({ t: "message", id: e.id, message: await g.worldUnwrap(e.event) });
         if (e.t === "reach") {
-          const r = await h.worldReach(e.relays);
-          return r.pubkey !== s ? m() : f({ t: "signed", id: e.id, event: r });
+          const d = await g.worldReach(e.relays);
+          return d.pubkey !== r ? m() : f({ t: "signed", id: e.id, event: d });
         }
-        const i = await h.worldSeal(e.to, e.text);
-        return i.message.pubkey !== s || i.seals.some((r) => r.pubkey !== s) ? m() : f({ t: "sealed", id: e.id, message: i.message, seals: i.seals });
+        const a = await g.worldSeal(e.to, e.text);
+        return a.message.pubkey !== r || a.seals.some((d) => d.pubkey !== r) ? m() : f({ t: "sealed", id: e.id, message: a.message, seals: a.seals });
       } catch {
         return m();
       }
     }
     if (e.t === "sessionsAuth" || e.t === "sessionsSeal" || e.t === "sessionsOpen") {
-      if (S) return m();
+      if (D) return m();
       try {
         if (e.t === "sessionsAuth") {
-          const r = await h.sessionsAuth(e.relay, e.challenge);
-          return r.pubkey !== s || r.kind !== 22242 ? m() : f({ t: "signed", id: e.id, event: r });
+          const d = await g.sessionsAuth(e.relay, e.challenge);
+          return d.pubkey !== r || d.kind !== 22242 ? m() : f({ t: "signed", id: e.id, event: d });
         }
         if (e.t === "sessionsSeal") {
-          const r = await h.sessionsSeal(e.to, e.text, e.replyTo);
-          return r.message.pubkey !== s || r.seals.some((A) => A.pubkey !== s) ? m() : f({ t: "sessionsSealed", id: e.id, message: r.message, seals: r.seals });
+          const d = await g.sessionsSeal(e.to, e.text, e.replyTo);
+          return d.message.pubkey !== r || d.seals.some((y) => y.pubkey !== r) ? m() : f({ t: "sessionsSealed", id: e.id, message: d.message, seals: d.seals });
         }
-        const i = await h.sessionsOpen(e.event);
-        return "refused" in i ? f({ t: "refused", id: e.id, ...i.refused === "not-sessions" ? { why: "not-sessions" } : {} }) : f({ t: "sessionsMessage", id: e.id, message: i.message });
+        const a = await g.sessionsOpen(e.event);
+        return "refused" in a ? f({ t: "refused", id: e.id, ...a.refused === "not-sessions" ? { why: "not-sessions" } : {} }) : f({ t: "sessionsMessage", id: e.id, message: a.message });
       } catch {
         return m();
       }
     }
     if (e.t === "pass") {
-      if (!Lt(S) || e.session === s || !de.take(Date.now())) return m();
+      if (!cn(D) || e.session === r) return m();
+      const a = g;
       try {
-        const i = await h.roomPass(e.session);
-        if (i.pubkey !== (_ ? k : s)) return m();
-        f({ t: "signed", id: e.id, event: i, ..._ ? { device: _ } : {} }), h.touchSignerGrant(o, H.times(), void 0, de.times()).catch(() => {
-        });
+        if (!await R(a, e.id, "pass")) return;
+        const d = await a.roomPass(e.session);
+        if (d.pubkey !== ($ ? T : r)) return m();
+        f({ t: "signed", id: e.id, event: d, ...$ ? { device: $ } : {} });
       } catch {
         m();
       }
       return;
     }
-    const q = Date.now(), u = S ? Et(S, e.event, o, q / 1e3) : I ? Pt(e.event, o, q / 1e3) : Mt(e.event, o, q / 1e3);
-    if (!u) return m();
-    if (X && S && u.kind === 5) {
-      const i = qe(e.event, o, q / 1e3);
-      if (!ke || !i || !v.sign.take(q)) return m();
-      g();
-      const r = e.id;
-      return l = { id: r, ask: { what: "sign", event: i }, timer: setTimeout(() => l?.id === r && g(), Re) }, f({ t: "asking", id: r });
+    const c = Date.now(), _ = D ? dn(D, e.event, l, c / 1e3) : L ? un(e.event, l, c / 1e3) : fn(e.event, l, c / 1e3);
+    if (!_)
+      return Xe({ site: l, why: D ? wn(D, e.event, l) : "What it asked to sign isn't something BitLogin signs for a site.", fix: "site" }), m();
+    if (le && D && _.kind === 5) {
+      const a = tt(e.event, l, c / 1e3);
+      if (!We || !a || !pe.sign.take(c)) return m();
+      const d = await u();
+      if (d) return C(e.id, d);
+      j();
+      const y = e.id;
+      return S = { id: y, ask: { what: "sign", event: a }, at: Date.now(), timer: setTimeout(() => me(y), Ae) }, f({ t: "asking", id: y });
     }
-    if (X && !ae && !S && !I && u.kind === 1) {
-      if (!v.post.take(q)) return m();
-      g();
-      const i = e.id;
-      return l = { id: i, ask: { what: "post", event: u }, timer: setTimeout(() => l?.id === i && g(), Re) }, f({ t: "asking", id: i });
+    if (le && !ge && !D && !L && _.kind === 1) {
+      if (!pe.post.take(c)) return m();
+      const a = await u();
+      if (a) return C(e.id, a);
+      j();
+      const d = e.id;
+      return S = { id: d, ask: { what: "post", event: _ }, at: Date.now(), timer: setTimeout(() => me(d), Ae) }, f({ t: "asking", id: d });
     }
-    const $ = S ? It(u.kind) : null;
-    if (!($ ? b[$] : H).take(q)) return m();
+    const v = D ? hn(_.kind) : "note", V = g;
     try {
-      const i = await h.signEvent(u);
-      if (i.pubkey !== s) return m();
-      f({ t: "signed", id: e.id, event: i }), $ ? $ !== "quiet" && h.touchSignerGrant(o, b.public.times(), b.sensitive.times()).catch(() => {
-      }) : h.touchSignerGrant(o, H.times()).catch(() => {
-      });
+      if (v === "quiet") {
+        if (!Ne.quiet.take(c)) return ee(e.id);
+      } else if (!await R(V, e.id, v)) return;
+      const a = await V.signEvent(_);
+      if (a.pubkey !== r) return m();
+      f({ t: "signed", id: e.id, event: a });
     } catch {
       m();
     }
-  }, lt = async (d, t, e) => {
-    if (t.app && t.app.site !== o || t.site && t.site !== o) throw new Error("for another site");
-    if (t.family && t.family !== ge(o)) throw new Error("for another family");
-    G = t.profile ?? null, I = !1, _ = t.deviceGrant ?? null, C = t.vr === !0, _e = t.family ?? null, k = t.devicePubkey ?? null, S = t.app?.permissions ?? null, W = S || t.family ? [] : t.more ?? [], b = O(), s = t.pubkey, j = e ?? null, H = D(), de = D(se), g(), oe();
-    const m = Math.floor(Date.now() / 1e3);
-    V = t.remember ? W.includes("messages") ? m + fe.messagesSec : fe.openUntil : m + fe.visitSec, _ && (V = Math.min(V, Number(_.tags.find((q) => q[0] === "expiration")?.[1]) || 0)), F = t.remember === !0 && await d.keepSignerGrant({ site: o, until: V, ...j ? { name: j } : {} }).catch(() => !1), U = t.remember === !0 && !F, ye(), F || (V = Math.min(V, Math.floor(Date.now() / 1e3) + fe.visitSec)), J();
-  }, ct = async (d) => {
-    const t = $t(d.data);
-    if (!t || !d.source) return;
-    const e = (u) => d.source.postMessage(Ct(u), E);
+  }, Qe = async (o, t, e) => {
+    if (t.app && t.app.site !== l || t.site && t.site !== l) throw new Error("for another site");
+    if (t.family && t.family !== Me(l)) throw new Error("for another family");
+    const m = t.app || t.family ? [] : t.more ?? [], ee = Math.floor(Date.now() / 1e3), R = ee + it.visitSec;
+    let c = t.remember ? m.includes("messages") ? ee + it.messagesSec : it.openUntil : R;
+    t.deviceGrant && (c = Math.min(c, Number(t.deviceGrant.tags.find((v) => v[0] === "expiration")?.[1]) || 0));
+    const _ = t.remember === !0 && await o.keepSignerGrant({ site: l, until: c, ...e ? { name: e } : {} }).catch(() => !1);
+    if (g !== o) return void await ue();
+    H = t.profile ?? null, L = !1, $ = t.deviceGrant ?? null, K = t.vr === !0, ae = t.family ?? null, T = t.devicePubkey ?? null, D = t.app?.permissions ?? null, Q = m, Ne = Le(), r = t.pubkey, he = e ?? null, j(), oe(), te = _ ? c : Math.min(c, R), Z = _, b = t.remember === !0 && !_, _e(), U();
+  }, h = async (o) => {
+    const t = pn(o.data);
+    if (!t || !o.source) return;
+    const e = (R) => o.source.postMessage(At(R), B);
     if (t.t === "hello") {
-      if (!o) return;
-      await he();
+      if (!l) return;
+      await ue();
       try {
-        const u = await P.for(t.nonce, d.source);
-        N = { nonce: t.nonce, from: d.source }, x = N, e({ t: "frame", nonce: t.nonce, world: o, recipient: u, ...I && s ? { guest: !0 } : {}, ...C && s ? { vr: !0 } : {}, ...Z ? { wants: Z } : {}, ...Ie ? { turnedDown: !0 } : {}, ...!Z && re.length ? { more: re } : {}, ...!Z && s && !S && W.length ? { has: W } : {}, ...y && !re.length ? { family: !0 } : {}, ...s && l ? { ask: l.ask, pubkey: s } : {} });
+        const R = await O.for(t.nonce, o.source);
+        if (S?.reviewUntil !== void 0 && Date.now() >= S.reviewUntil && j(), k = { nonce: t.nonce, from: o.source }, A = k, S?.begun && S.shownIn === o.source && S.shownAs !== t.nonce) {
+          const c = S;
+          i().then((_) => _ === null && S === c && j());
+        }
+        S && r && !S.begun && Object.assign(S, { shownIn: o.source, shownAs: t.nonce }), e({ t: "frame", nonce: t.nonce, world: l, recipient: R, begins: !0, ...L && r ? { guest: !0 } : {}, ...K && r ? { vr: !0 } : {}, ...z ? { wants: z } : {}, ...Ue ? { turnedDown: !0 } : {}, ...!z && X.length ? { more: X } : {}, ...!z && r && !D && Q.length ? { has: Q } : {}, ...Re && !X.length ? { family: !0 } : {}, ...r && S && !S.begun ? { ask: S.ask, pubkey: r } : {} });
       } catch {
       }
       return;
     }
+    if (t.t === "there") {
+      for (const R of [...n]) R(o.source, t.nonce, t.how ?? "shown");
+      return;
+    }
+    if (t.t === "begin") {
+      const R = S?.shownAs === t.nonce && t.world === l && !!r && Lt(Ee(), o.source, Date.now());
+      return R && (S.begun = !0), e({ t: "begun", nonce: t.nonce, ok: R });
+    }
     if (t.t === "answer") {
-      if (!N || N.nonce !== t.nonce || N.from !== d.source || t.world !== o) return;
-      const u = l;
-      if (!u || !s) return e({ t: "done", nonce: t.nonce, ok: !1 });
-      clearTimeout(u.timer), l = null;
-      let $ = { t: "refused", id: u.id };
-      if (u.ask.what === "wallet" && Qe(t.wallet) && ($ = { t: "wallet", id: u.id, uri: Qe(t.wallet) }), u.ask.what === "pay" && t.paid?.invoice === u.ask.invoice && ($ = { t: "paid", id: u.id, ...t.paid.preimage ? { preimage: t.paid.preimage } : {} }), u.ask.what === "tip" && t.tipped?.sats === u.ask.sats && ($ = { t: "paid", id: u.id, ...t.tipped.preimage ? { preimage: t.tipped.preimage } : {} }), u.ask.what === "buy" && t.bought) {
-        const i = He(t.bought.receipt, B);
-        Xe(i, { buyer: s, listing: u.ask.listing, now: Date.now() / 1e3 }) && ($ = { t: "bought", id: u.id, receipt: i.event, ...t.bought.delivery ? { delivery: t.bought.delivery } : {} }, M = Be([i.event, ...M.filter((r) => r.id !== i.event.id)], s, B), J());
+      if (!(!!S?.begun && S.shownIn === o.source && S.shownAs === t.nonce) && (!k || k.nonce !== t.nonce || k.from !== o.source || S?.begun) || t.world !== l) return;
+      const c = S;
+      if (!c || !r || t.review !== (c.ask.what === "backlog" ? c.ask.review : void 0)) return e({ t: "done", nonce: t.nonce, ok: !1 });
+      clearTimeout(c.timer), S = null;
+      let _ = { t: "refused", id: c.id, ...t.declined ? { why: "declined" } : c.begun ? ct(c.ask.what) : {} };
+      if (c.ask.what === "backlog" && t.backlog && c.ask.request.owner === r && Date.now() / 1e3 < te) {
+        const v = Ut(c.ask.request, t.backlog);
+        v && (_ = { t: "backlog-result", id: c.id, result: v });
       }
-      if (u.ask.what === "guests" && t.listed && it(t.listed, { pubkey: s, world: u.ask.world, change: u.ask.change, key: u.ask.key, list: u.ask.list, now: Date.now() / 1e3 }) && ($ = { t: "signed", id: u.id, event: t.listed }), u.ask.what === "save" && t.saved && ($ = { t: "file-saved", id: u.id, ...t.saved }), u.ask.what === "pick" && t.file && ($ = { t: "file", id: u.id, ...t.file }), u.ask.what === "look" && t.event) {
-        const i = t.event, r = u.ask.event;
-        Me(i) && i.pubkey === s && i.kind === r.kind && i.content === "" && JSON.stringify(i.tags) === JSON.stringify(r.tags) && Gt(i) && Math.abs(i.created_at - Date.now() / 1e3) < 600 && ($ = { t: "signed", id: u.id, event: i });
+      if (c.ask.what === "wallet" && vt(t.wallet) && (_ = { t: "wallet", id: c.id, uri: vt(t.wallet) }), c.ask.what === "pay" && t.paid?.invoice === c.ask.invoice && (_ = { t: "paid", id: c.id, ...t.paid.preimage ? { preimage: t.paid.preimage } : {} }), c.ask.what === "tip" && t.tipped?.sats === c.ask.sats && (_ = { t: "paid", id: c.id, ...t.tipped.preimage ? { preimage: t.tipped.preimage } : {} }), c.ask.what === "buy" && t.bought) {
+        const v = nt(t.bought.receipt, P);
+        kt(v, { buyer: r, listing: c.ask.listing, now: Date.now() / 1e3 }) ? (_ = { t: "bought", id: c.id, receipt: v.event, ...t.bought.delivery ? { delivery: t.bought.delivery } : {} }, I = qe([v.event, ...I.filter((V) => V.id !== v.event.id)], r, P), U()) : _ = { t: "unconfirmed", id: c.id };
       }
-      if (u.ask.what === "post" && t.event) {
-        const i = t.event, r = u.ask.event;
-        Me(i) && i.pubkey === s && i.kind === r.kind && i.content === r.content && JSON.stringify(i.tags) === JSON.stringify(r.tags) && Math.abs(i.created_at - Date.now() / 1e3) < 600 && ($ = { t: "signed", id: u.id, event: i }, await w());
+      if (c.ask.what === "buy" && t.unconfirmed && (_ = { t: "unconfirmed", id: c.id, order: t.unconfirmed.order }), c.ask.what === "guests" && t.listed && Et(t.listed, { pubkey: r, world: c.ask.world, change: c.ask.change, key: c.ask.key, list: c.ask.list, now: Date.now() / 1e3 }) && (_ = { t: "signed", id: c.id, event: t.listed }), c.ask.what === "save" && t.saved && (_ = { t: "file-saved", id: c.id, ...t.saved }), c.ask.what === "pick" && t.file && (_ = { t: "file", id: c.id, ...t.file }), c.ask.what === "look" && t.event) {
+        const v = t.event, V = c.ask.event;
+        $e(v) && v.pubkey === r && v.kind === V.kind && v.content === "" && (c.ask.files ? bt(V.tags, v.tags) : JSON.stringify(v.tags) === JSON.stringify(V.tags)) && mn(v) && Math.abs(v.created_at - Date.now() / 1e3) < 600 && (_ = { t: "signed", id: c.id, event: v, ...c.ask.files ? { files: St(c.ask.files, V.tags, v.tags) } : {} });
       }
-      if (u.ask.what === "unseal" && t.confirmed && h)
+      if (c.ask.what === "item" && t.event) {
+        const v = t.event, V = c.ask.event;
+        $e(v) && v.pubkey === r && v.kind === 37303 && v.content === "" && bt(V.tags, v.tags) && Math.abs(v.created_at - Date.now() / 1e3) < 600 && (_ = { t: "signed", id: c.id, event: v, files: St(c.ask.files, V.tags, v.tags) });
+      }
+      if ((c.ask.what === "item" || c.ask.what === "look") && t.failed === "host" && (_ = { t: "refused", id: c.id, why: "host" }), c.ask.what === "post" && t.event) {
+        const v = t.event, V = c.ask.event;
+        $e(v) && v.pubkey === r && v.kind === V.kind && v.content === V.content && JSON.stringify(v.tags) === JSON.stringify(V.tags) && Math.abs(v.created_at - Date.now() / 1e3) < 600 && (_ = { t: "signed", id: c.id, event: v }, await Ge());
+      }
+      if (c.ask.what === "unseal" && t.confirmed && g)
         try {
-          $ = { t: "text", id: u.id, text: await h.appDecryptEvent(u.sealed) };
+          _ = { t: "text", id: c.id, text: await g.appDecryptEvent(c.sealed) };
         } catch {
         }
-      if (u.ask.what === "follow" && t.confirmed && h)
+      if (c.ask.what === "follow" && t.confirmed && g)
         try {
-          const i = await h.worldFollow(u.list, u.ask.add ? { add: u.ask.add } : { remove: u.ask.remove });
-          i.pubkey === s && ($ = { t: "signed", id: u.id, event: i }, await w());
+          const v = await g.worldFollow(c.list, c.ask.add ? { add: c.ask.add } : { remove: c.ask.remove });
+          v.pubkey === r && (_ = { t: "signed", id: c.id, event: v }, await Ge());
         } catch {
         }
-      if (u.ask.what === "sign" && t.event) {
-        const i = t.event, r = u.ask.event;
-        Me(i) && i.pubkey === s && i.kind === r.kind && i.content === r.content && JSON.stringify(i.tags) === JSON.stringify(r.tags) && Math.abs(i.created_at - Date.now() / 1e3) < 600 && ($ = { t: "signed", id: u.id, event: i });
+      if (c.ask.what === "sign" && t.event) {
+        const v = t.event, V = c.ask.event;
+        $e(v) && v.pubkey === r && v.kind === V.kind && v.content === V.content && JSON.stringify(v.tags) === JSON.stringify(V.tags) && Math.abs(v.created_at - Date.now() / 1e3) < 600 && (_ = { t: "signed", id: c.id, event: v });
       }
-      return f($), e({ t: "done", nonce: t.nonce, ok: $.t !== "refused" || !t.event && !t.wallet && !t.paid && !t.saved && !t.file && !t.tipped && !t.bought && !t.listed && !t.confirmed });
+      return f(_), e({ t: "done", nonce: t.nonce, ok: _.t !== "refused" || !t.backlog && !t.event && !t.wallet && !t.paid && !t.saved && !t.file && !t.tipped && !t.bought && !t.listed && !t.confirmed });
     }
     if (t.t === "held") {
-      if (!x || x.nonce !== t.nonce || x.from !== d.source || t.world !== o || !s) return;
-      M = Be(t.receipts, s, B), J();
+      if (!A || A.nonce !== t.nonce || A.from !== o.source || t.world !== l || !r) return;
+      I = qe(t.receipts, r, P), U();
       return;
     }
     if (t.t === "guestSeal") {
-      if (!N || N.nonce !== t.nonce || N.from !== d.source || t.world !== o) return;
-      const u = I && s && Te.take(Date.now()) ? await (await z()).sealGuest(t.to).catch(() => null) : null;
-      return e({ t: "guestSealed", nonce: t.nonce, sealed: u });
+      if (!k || k.nonce !== t.nonce || k.from !== o.source || t.world !== l) return;
+      const R = L && r && je.take(Date.now()) ? await (await F()).sealGuest(t.to).catch(() => null) : null;
+      return e({ t: "guestSealed", nonce: t.nonce, sealed: R });
     }
     if (t.t !== "grant") return;
-    if (L && L.from === d.source && L.nonce === t.nonce && L.payload === t.sealed.payload) {
-      const u = await L.ok;
-      return e({ t: "done", nonce: t.nonce, ok: u.ok, ...u.ok && u.forVisit ? { forVisit: !0 } : {} });
+    if (p && p.from === o.source && p.nonce === t.nonce && p.payload === t.sealed.payload) {
+      const R = await p.ok;
+      return e({ t: "done", nonce: t.nonce, ok: R.ok, ...R.ok && R.forVisit ? { forVisit: !0 } : {} });
     }
-    if (!N || N.nonce !== t.nonce || N.from !== d.source || t.world !== o) return;
-    N = null;
+    if (!k || k.nonce !== t.nonce || k.from !== o.source || t.world !== l) return;
+    k = null;
     const m = (async () => {
       try {
-        const u = await z();
-        return await lt(u, await u.acceptHandoff(t.sealed), t.name), { ok: !0, forVisit: U };
+        const R = await F();
+        return await Qe(R, await R.acceptHandoff(t.sealed), t.name), { ok: !0, forVisit: b };
       } catch {
-        return Oe(), { ok: !1, forVisit: !1 };
+        return Se(), { ok: !1, forVisit: !1 };
       }
     })();
-    L = { from: d.source, nonce: t.nonce, payload: t.sealed.payload, ok: m };
-    const q = await m;
-    e({ t: "done", nonce: t.nonce, ok: q.ok, ...q.ok && q.forVisit ? { forVisit: !0 } : {} }), f(T());
-  }, Ke = (d) => {
-    if (d.source === window.parent) return void ot(d);
-    d.origin === E && d.source !== window && ct(d);
+    p = { from: o.source, nonce: t.nonce, payload: t.sealed.payload, ok: m };
+    const ee = await m;
+    e({ t: "done", nonce: t.nonce, ok: ee.ok, ...ee.ok && ee.forVisit ? { forVisit: !0 } : {} }), f(G());
+  }, x = (o) => {
+    if (o.source === window.parent) return void ze(o);
+    o.origin === B && o.source !== window && h(o);
   };
-  window.addEventListener("message", Ke);
-  const dt = setInterval(() => void Ae(), 36e5);
-  return o && (window.parent.postMessage(Ce({ t: "ready" }), o), he().then(() => {
-    s && f(T());
+  window.addEventListener("message", x);
+  const Fe = setInterval(() => void ke(), 36e5);
+  return l && (window.parent.postMessage(et({ t: "ready" }), l), ue().then(() => {
+    r && f(G());
   })), {
     embedded: !0,
     stop() {
-      clearInterval(dt), window.removeEventListener("message", Ke), Oe();
+      clearInterval(Fe), window.removeEventListener("message", x), Se();
     }
   };
 }
 export {
-  gn as startEmbeddedSigner
+  ti as startEmbeddedSigner
 };
