@@ -139,6 +139,8 @@ export interface CyberspaceDeps {
   say(words: string): void;
   /** In a headset: the kit's keyboard, in the scene. Null if they gave up. */
   ask(title: string, value: string): Promise<string | null>;
+  /** The search box has just been given the keys by a press: whatever the browser does next with that press mustn't take them. */
+  keysTaken?(): void;
   presenting(): boolean;
   /** Something to point at and select, as the room's own are. */
   addClickable(c: { mesh: THREE.Mesh; say: string; act(): void }): void;
@@ -675,6 +677,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     }
     input.value = state.query;
     input.focus({ preventScroll: true });
+    deps.keysTaken?.();
   };
 
   // ---- The halls. Each arm is one, fed a page at a time from what is here. When what feeds it changes (a search, a

@@ -69,6 +69,7 @@ try {
       const note = (what, more = "") => { if (kept.length < 160) kept.push(`${Math.round(performance.now())} ${what}${more && ` ${more}`}`); };
       for (const type of ["focus", "blur"]) input.addEventListener(type, () => note(type));
       input.addEventListener("input", (e) => note("input", `${e.inputType} "${input.value}"`));
+      window.addEventListener("mousedown", (e) => setTimeout(() => note("mousedown", e.defaultPrevented ? "its default not done" : "")), { capture: true });
       window.addEventListener("keydown", (e) => note("key", `${e.key} at ${document.activeElement?.className || document.activeElement?.tagName}`), { capture: true });
       for (const type of ["pointerdown", "touchend"]) window.addEventListener(type, (e) => note(type, String(e.target?.tagName ?? "")), { capture: true });
       document.addEventListener("pointerlockchange", () => note(document.pointerLockElement ? "mouse held" : "mouse let go"));
