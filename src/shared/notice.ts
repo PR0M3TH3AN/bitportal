@@ -109,12 +109,12 @@ function openSheet(title: string, words: readonly string[], large: boolean, done
 }
 
 /**
- * What BitPulse counts, to someone told about the prototype before these words were written: a sheet of its own, once.
+ * What BitPulse may count, to someone told about the prototype before these words were written: a sheet of its own, once.
  * Only as they arrive on the front page or the lobby, and never over anything else that is open.
  */
 export function usageNotice(usage: UsageWords | null, opts: { large?: boolean } = {}): boolean {
   if (!usage || navigator.webdriver || document.querySelector("dialog[open]")) return false;
-  openSheet("What is counted here", [usage.text, MANAGE], !!opts.large, () => usage.shown());
+  openSheet("What may be counted here", [usage.text, MANAGE], !!opts.large, () => usage.shown());
   return true;
 }
 
