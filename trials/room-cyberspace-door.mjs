@@ -178,8 +178,13 @@ try {
     for (let part = 0; part <= 1.001; part += 0.1) { const d = await dotOn(part); await s.page.waitForTimeout(150); lit.push([Math.round(part * 10) / 10, (await seesDoor()).lit, !!d.missed]); }
     console.log(`     from ${near.far.toFixed(2)} m, the door is lit with the dot at these parts of its width: ${lit.filter((x) => x[1]).map((x) => x[0]).join(" ") || "none"} (0 its left foot, 1 its right)`);
     check("up close, the dot anywhere on its opening lights it", lit.filter(([part]) => part >= 0.3 && part <= 0.7).every((x) => x[1] && !x[2]), lit);
-    await dotOn(-0.6);
-    await dotOn(0.5);
+    // The dot is at the door's right foot now. A little further off it, no more: with the door out of the picture, its
+    // edges' places in the picture mean nothing.
+    await turnMouse(40);
+    const off = await seesDoor();
+    const back = await dotOn(0.5);
+    await s.page.waitForTimeout(150);
+    check("off the door it isn't lit, and turned back to, it is", !off.lit && !back.missed && (await seesDoor()).lit, { off, back });
     await s.page.mouse.down();
     await s.page.mouse.up();
     check("turned back to it and pressed, they are in Cyberspace", !!(await s.until(() => s.inside(), 60000)), await seesDoor());
