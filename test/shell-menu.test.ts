@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asOurOwn } from "../src/shell/own-labels.js";
+import { asOurOwn, inOurOwnWords } from "../src/shell/own-labels.js";
 import { bagOwner } from "../src/shell/bag.js";
 import { shellSettings } from "../src/shell/settings.js";
 
@@ -399,6 +399,29 @@ describe("over a page of this site's own, what the page fills is labelled as thi
     expect(ours.hotbar.every((i) => !("from" in i))).toBe(true);
     expect(ours.pins).toEqual([{ id: "doors", label: "Doors", icon: null, key: "3" }]);
     expect(ours.title).toBe("Your room");
+  });
+
+  it("takes off the look the kit gives a world's rows, keys and cards, and leaves another's as it is", () => {
+    const marked = {
+      title: "Your room",
+      sections: [{ id: "travel", label: "Travel", icon: null, note: "", pinned: false, card: { title: "A door", tag: "", world: "Your room" }, items: [{ id: "a", from: "Your room", world: "Your room" }, { id: "b", world: "The Grove" }] }],
+      hotbar: [{ id: "world:cyber", world: "Your room" }, { id: "home" }],
+      pins: [],
+    } as never;
+    const ours = asOurOwn(marked, "Your room") as unknown as { sections: { card: object; items: object[] }[]; hotbar: object[] };
+    expect(ours.hotbar).toEqual([{ id: "world:cyber" }, { id: "home" }]);
+    expect(ours.sections[0]!.card).toEqual({ title: "A door", tag: "" });
+    expect(ours.sections[0]!.items).toEqual([{ id: "a" }, { id: "b", world: "The Grove" }]);
+    const theirs = asOurOwn(marked, "The Grove") as unknown as typeof ours;
+    expect(theirs.hotbar).toEqual([{ id: "world:cyber", world: "Your room" }, { id: "home" }]);
+  });
+
+  it("says the room's messages without its name in front, by the origin the browser gives and never by the name", async () => {
+    expect(inOurOwnWords("Your room: You are in the room", "Your room")).toBe("You are in the room");
+    expect(inOurOwnWords("Moss Hollow: hello", "Your room")).toBe("Moss Hollow: hello");
+    expect(inOurOwnWords("Your room: ", "Your room")).toBe("Your room: ");
+    expect(inOurOwnWords(": x", "")).toBe(": x");
+    expect(await read("src/shell/menu.ts")).toContain("say(below.origin === location.origin && below.world ? inOurOwnWords(text, below.world.title || location.host) : text, more)");
   });
 
   it("leaves alone anything said under another name, and everything where there is no name", () => {
