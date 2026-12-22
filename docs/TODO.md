@@ -175,6 +175,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 - [ ] **On hold: the relays' wait runs from the last event.** The kit's `queryRelays` times its wait from the call, so a
   relay whose socket opens late gets little time. The builder's, after the release: the window from the last event,
   with a hard cap. Comes by vendoring; then `trials/feed-stays.mjs`'s late answers can be held longer.
+- [x] A tip they said no to says that it didn't go, in place of "We didn't hear whether it was paid" (BitLogin 635982a).
 - [ ] **On hold: "left for Cyberspace", and a way to follow.** docs/plans/cyberspace-company.md step 1. Waits for a word
   the kit's room doesn't say yet.
 - [ ] **On hold: people in Cyberspace drawn by their place.** `src/shared/cyberspace-place.ts` is written and sends
