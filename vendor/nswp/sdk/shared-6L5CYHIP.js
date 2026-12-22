@@ -1684,6 +1684,12 @@ function createHeldButton(hold = SUMMON_HOLD) {
   };
 }
 
+// packages/sdk/src/headset-browser.ts
+import { HEADSET_BROWSERS } from "@nswp/core";
+function headsetBrowser(agent = typeof navigator === "undefined" ? "" : navigator.userAgent ?? "") {
+  return HEADSET_BROWSERS.test(agent);
+}
+
 export {
   ICONS,
   CHAT_KEY,
@@ -1731,6 +1737,7 @@ export {
   addViewCover,
   keepAboveBars,
   viewCovers,
+  headsetBrowser,
   SUMMON_KEY,
   isSummons,
   SUMMON_HOLD,

@@ -40,6 +40,8 @@ export interface SheetMenu {
     paint(mount: "wrist" | "floating"): void;
     /** What this ray points at: "sheet:<id>", "bar:<id>", "pane" (the glass, nothing on it), or null. */
     pick(raycaster: THREE.Raycaster): string | null;
+    /** How far along its ray the last `pick` met the menu, in metres. */
+    readonly far: number;
     aim(hit: string | null): void;
     /** Do what pressing it does. Says "close" where it closed the menu. */
     press(hit: string): "close" | void;

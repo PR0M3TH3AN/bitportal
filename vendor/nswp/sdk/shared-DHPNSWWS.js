@@ -54,7 +54,7 @@ import {
   pigments,
   signInFirst,
   signInHere
-} from "./shared-BWTAKH46.js";
+} from "./shared-2F2TUHCW.js";
 import {
   LiveKeys,
   TextEntry,
@@ -96,7 +96,7 @@ import {
   skinOf,
   wholeTabShown,
   wholeTabsBand
-} from "./shared-37SWHOGB.js";
+} from "./shared-RRL5G2GR.js";
 import {
   RUN,
   addDeskControls,
@@ -113,7 +113,7 @@ import {
   takingMouse,
   unseenSwitch,
   watchFov
-} from "./shared-6WOGTCFP.js";
+} from "./shared-YZIZXAP7.js";
 import {
   DEFAULT_THEME,
   FEED_LIMITS,
@@ -139,7 +139,7 @@ import {
   showsPictures,
   viewCovers,
   wrapWords
-} from "./shared-5IOSNYD4.js";
+} from "./shared-6L5CYHIP.js";
 import {
   ITEM_BUDGET,
   VALUE_EVERY_MS,
@@ -1262,7 +1262,7 @@ function addPerformanceControl(controls, renderer, monitor) {
 }
 
 // packages/sdk/src/three.ts
-import { KIT_VERSION, startMeter } from "@nswp/core";
+import { KIT_VERSION as KIT_VERSION2, startMeter } from "@nswp/core";
 
 // packages/sdk/src/turn.ts
 import * as THREE3 from "three";
@@ -2011,7 +2011,7 @@ function layBar(view, o) {
   const scale = (view.theme.scale || 1) * skinNow.size;
   const B = SHEET_LOOK.bar;
   const K = SHEET_LOOK.key;
-  const keys = [];
+  const keys2 = [];
   let x = B.pad[1];
   const name = font(scale, K.name);
   const wide = (words) => Math.max(K.width, K.arch[0], K.sill[0], ...words.split(/\s+/).map((w) => o.measure(w, name)));
@@ -2024,12 +2024,12 @@ function layBar(view, o) {
     }
     const w = wide(k.words);
     const l = wrapWords2(o.measure, k.words, name, w);
-    keys.push({ id: k.id, kind: "key", x, y: B.pad[0], w, h: K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + l.length * K.name * S * scale * K.line, lines: l, ...k.item ? { item: k.item } : {} });
+    keys2.push({ id: k.id, kind: "key", x, y: B.pad[0], w, h: K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + l.length * K.name * S * scale * K.line, lines: l, ...k.item ? { item: k.item } : {} });
     x += w + B.gap;
   });
   const width = x - B.gap + B.pad[1];
-  const height = B.pad[0] + Math.max(0, ...keys.map((k) => k.h)) + B.pad[2];
-  return { width: Math.max(width, 2 * B.pad[1]), height, keys, theirs };
+  const height = B.pad[0] + Math.max(0, ...keys2.map((k) => k.h)) + B.pad[2];
+  return { width: Math.max(width, 2 * B.pad[1]), height, keys: keys2, theirs };
 }
 function tabsBand(L) {
   return wholeTabsBand(L.tabs, L.tabsScroll, L.width, L.more, 1 + SHEET_LOOK.tabs.more.width);
@@ -6510,8 +6510,12 @@ function createSheetMenu(controls, opts) {
       if (trouble) controls.say(trouble);
     });
   };
+  let far = Infinity;
   const s = {
     surface: sheet,
+    get far() {
+      return far;
+    },
     get layout() {
       return drawing().sheetLayout;
     },
@@ -6574,12 +6578,14 @@ function createSheetMenu(controls, opts) {
       if (chat.visible && chatLayout) {
         const onChat = raycaster.intersectObject(chat, false)[0];
         if (onChat?.uv) {
+          far = onChat.distance;
           const id = chatAt(chatLayout, onChat.uv.x * chatLayout.width, (1 - onChat.uv.y) * chatLayout.height);
           return id ? `chat:${id}` : "pane";
         }
       }
       const onSheet = raycaster.intersectObject(sheet, false)[0];
       if (onSheet?.uv) {
+        far = onSheet.distance;
         const x = onSheet.uv.x * L.width;
         const y = (1 - onSheet.uv.y) * L.height;
         if (L.workspacePanels && !L.workspacePanels.some((p) => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h)) return null;
@@ -6596,6 +6602,7 @@ function createSheetMenu(controls, opts) {
       if (barShown && bar.visible && B) {
         const onBar = raycaster.intersectObject(bar, false)[0];
         if (onBar?.uv) {
+          far = onBar.distance;
           const id = d.barAt(onBar.uv.x * B.width, (1 - onBar.uv.y) * B.height);
           return id ? `bar:${id}` : "pane";
         }
@@ -6947,7 +6954,7 @@ function createSaidLine(controls) {
       let size = 1;
       if (beside) {
         size = Math.max(
-          0.5,
+          beside.lies ? 0.3 : 0.5,
           beside.lies ? beside.at.distanceTo(head2) / hypot(SAID_LINE.ahead, SAID_LINE.below) : hypot(beside.at.x - head2.x, beside.at.z - head2.z) / SAID_LINE.ahead
         );
         at4.copy(beside.at);
@@ -7088,25 +7095,28 @@ var ARM_UP = {
   /** How far from a hand's grip a ray may start and still be that hand's, in metres. */
   rayFrom: 0.2
 };
-var ARM_TILE = { width: 0.045, gap: 0.01 };
-var ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 };
+var ARM_TILE = { width: 0.031, gap: 0.01, press: 0.045 };
+var ARM_MENU = { scale: 0.26, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 };
 var FOREARM = {
   /** The wrist from the grip, in the grip's own space: toward the back of the hand (against `palm`), along y, along z. */
-  wrist: { back: 0.038, y: 0.056, z: 8e-3 },
+  wrist: { back: 0.021, y: 0.0335, z: 0.0335 },
   /** The way up the forearm from the wrist, in the grip's own space: against `palm`, along y, along z. */
   elbow: { back: 0.122, y: 0.702, z: 0.702 },
   /**
    * The arch, a watch face just behind the wrist: this far up the forearm from the wrist, and this far off its
    * middle, on the face seen.
    */
-  tiles: { up: 0.05, off: 0.035 },
+  tiles: { up: 0.0805, off: 0.035 },
   /**
    * The menu, beside the forearm on its edge that is up as the eyes see it (the owner's drawing: up and away from the
    * arm), its bar along that edge and the sheet beyond it, so its words are upright: the middle of its lower edge this
    * far up the forearm from the wrist (`along`), this far from the forearm's middle toward that edge (`edge`, past
-   * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface).
+   * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface). Then
+   * two turns, in degrees, the same on both arms: `around`, the whole menu round the forearm as one piece, about the
+   * line up it through the wrist, from the face seen (0) toward the edge the menu is on (90); and `tip`, about its own
+   * right through the middle of its lower edge, its top edge toward the eyes.
    */
-  menu: { along: 0.14, edge: 0.045, lift: 0.02 },
+  menu: { along: 0.103, edge: 0.0265, lift: 45e-4, around: -13, tip: -11.5 },
   /**
    * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
    * other edge must be seen above the one the menu is on before it moves there.
@@ -7122,6 +7132,10 @@ var armNorm = (a, or) => {
 };
 var armOff = (from, by, k) => [from[0] + by[0] * k, from[1] + by[1] * k, from[2] + by[2] * k];
 var armAcross = (v, along, or) => armNorm(armOff(v, along, -armDot(v, along)), or);
+var armTurned = (a, b, degrees) => {
+  const [c, s] = [Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)];
+  return { a: [a[0] * c + b[0] * s, a[1] * c + b[1] * s, a[2] * c + b[2] * s], b: [b[0] * c - a[0] * s, b[1] * c - a[1] * s, b[2] * c - a[2] * s] };
+};
 function armPlace(grip, side, head2, was) {
   const x = side === "left" ? grip.palm : [-grip.palm[0], -grip.palm[1], -grip.palm[2]];
   const z = grip.z;
@@ -7147,8 +7161,10 @@ function armPlace(grip, side, head2, was) {
   const tiles2 = armOff(armOff(wrist, elbow, FOREARM.tiles.up), top, FOREARM.tiles.off);
   const world = armOff(tiles2, elbow, ARM_TILE.width + ARM_TILE.gap);
   const m = FOREARM.menu;
-  const foot = armOff(armOff(armOff(wrist, elbow, m.along), out, m.edge), top, m.lift);
-  return { wrist, elbow, top, seen, out, edge, tiles: tiles2, world, arch: flat, menu: { foot, ...flat } };
+  const round2 = armTurned(top, out, m.around);
+  const foot = armOff(armOff(armOff(wrist, elbow, m.along), round2.b, m.edge), round2.a, m.lift);
+  const tipped = armTurned(round2.b, round2.a, m.tip);
+  return { wrist, elbow, top, seen, out, edge, tiles: tiles2, world, arch: flat, menu: { foot, right, up: tipped.a, face: tipped.b } };
 }
 var FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
 var FOUND_ARM = "nswp.console.found-arm";
@@ -7266,7 +7282,10 @@ function createConsole(controls, opts) {
     m.name = name;
     m.renderOrder = MENU_ORDER2;
     m.visible = false;
-    return { mesh: m, texture };
+    const pad = new THREE7.Mesh(m.geometry, m.material);
+    pad.visible = false;
+    m.add(pad);
+    return { mesh: m, pad, texture };
   };
   const arch = tileMesh(archCanvas, "nswp-arch");
   const worldTile = tileMesh(worldCanvas, "nswp-world-tile");
@@ -7292,11 +7311,13 @@ function createConsole(controls, opts) {
     group.updateMatrixWorld(true);
     fromRoom.copy(group.matrixWorld).invert();
     menuBox.makeEmpty();
+    const boxOf2 = (m) => {
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      return meshBox.copy(m.geometry.boundingBox).applyMatrix4(toGroup.multiplyMatrices(fromRoom, m.matrixWorld));
+    };
     sm.root.traverseVisible((o) => {
       const m = o;
-      if (!m.isMesh || !m.geometry) return;
-      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
-      menuBox.union(meshBox.copy(m.geometry.boundingBox).applyMatrix4(toGroup.multiplyMatrices(fromRoom, m.matrixWorld)));
+      if (m.isMesh && m.geometry) menuBox.union(boxOf2(m));
     });
     if (menuBox.isEmpty()) return null;
     beside.up = false;
@@ -7304,7 +7325,9 @@ function createConsole(controls, opts) {
     beside.lies = null;
     if (mount === "wrist") {
       beside.lies = group.getWorldQuaternion(menuLies);
-      beside.at.add(lower.set(0, -0.01, 0).applyQuaternion(menuLies));
+      let low = menuBox.min.y;
+      for (const tile of [arch.mesh, worldTile.mesh]) if (tile.visible) low = Math.min(low, boxOf2(tile).min.y);
+      beside.at.add(lower.set(0, (low - menuBox.min.y) * group.scale.y - 0.01, 0).applyQuaternion(menuLies));
       return beside;
     }
     const y = beside.at.y - 0.02;
@@ -7324,6 +7347,7 @@ function createConsole(controls, opts) {
   const armKeeper = createArmKeeper();
   const inUse = createHandsInUse();
   let aimedTile = null;
+  const tileMiddle = new THREE7.Vector3();
   const backToGame = () => open && controls.menuOf === "kit" && archSwaps(controls.view());
   const tilesNow = () => ({ arch: arch.mesh, worldTile: worldTile.mesh, world: controls.view().world?.name ?? null, backToGame: backToGame() });
   const paintArch = (hot) => {
@@ -7416,13 +7440,23 @@ function createConsole(controls, opts) {
   const pickOn = (raycaster) => {
     if (!group.visible) return null;
     if (said.hit(raycaster)) return "said-more";
+    const tile = tileOn(raycaster);
     if (open) {
       const onSheet = sm.pick(raycaster);
-      if (onSheet) return onSheet;
+      const drawn4 = onSheet && tile ? raycaster.intersectObject((tile === "world" ? worldTile : arch).mesh, false)[0] : void 0;
+      if (onSheet && !(drawn4 && drawn4.distance < sm.far)) return onSheet;
     }
-    if (worldTile.mesh.visible && raycaster.intersectObject(worldTile.mesh, false).length) return "world";
-    if (arch.mesh.visible && raycaster.intersectObject(arch.mesh, false).length) return "open";
-    return null;
+    return tile;
+  };
+  const tileOn = (raycaster) => {
+    let on2 = null;
+    let least = Infinity;
+    for (const [name, tile] of [["world", worldTile], ["open", arch]]) {
+      const hit = tile.mesh.visible ? raycaster.intersectObject(tile.pad, false)[0] : void 0;
+      const off = hit ? hit.point.distanceTo(tile.mesh.getWorldPosition(tileMiddle)) : Infinity;
+      if (off < least) [on2, least] = [name, off];
+    }
+    return on2;
   };
   const pointedBy = (raycaster) => {
     const o = raycaster.ray.origin;
@@ -7522,7 +7556,7 @@ function createConsole(controls, opts) {
     setOpen: (next) => setOpen(next, arm ? "wrist" : "floating"),
     pick(raycaster) {
       const hit = pickOn(raycaster);
-      if (hit) {
+      if (hit && hit !== "said-more") {
         const side = pointedBy(raycaster);
         if (side) inUse.use(side);
       }
@@ -7656,6 +7690,7 @@ function createConsole(controls, opts) {
         group.getWorldQuaternion(groupTurn);
         onArm.quaternion.copy(groupTurn.invert().multiply(flatTurn));
         const archW = ARM_TILE.width;
+        for (const tile2 of [arch, worldTile]) tile2.pad.scale.setScalar(ARM_TILE.press / archW);
         arch.mesh.scale.setScalar(archW * (aimedTile === "open" ? 1.08 : 1));
         worldTile.mesh.scale.setScalar(archW * (aimedTile === "world" ? 1.08 : 1));
         const elbowSide = Math.sign(along.dot(across)) || 1;
@@ -7666,6 +7701,7 @@ function createConsole(controls, opts) {
         onArm.quaternion.identity();
         onArm.scale.setScalar(1);
         arch.mesh.scale.setScalar(0.15 * (aimedTile === "open" ? 1.1 : 1));
+        arch.pad.scale.setScalar(1);
         arch.mesh.position.set(0, 0, 0);
       }
       if (open && !armGrip) arch.mesh.visible = false;
@@ -9206,15 +9242,58 @@ function freshAction(controls, opts = {}) {
 }
 
 // packages/sdk/src/world-log.ts
-import { MENU_LIMITS as MENU_LIMITS2 } from "@nswp/core";
+import { KIT_VERSION, MENU_LIMITS as MENU_LIMITS2, whereItRan } from "@nswp/core";
 
 // packages/sdk/src/debug-log.ts
-var devices = ["quest-3s", "phone", "desktop"];
+var browsers = {
+  "quest-browser": "Quest Browser",
+  bitbrowser: "BitBrowser",
+  chrome: "Chrome",
+  brave: "Brave",
+  edge: "Edge",
+  firefox: "Firefox",
+  safari: "Safari",
+  other: "Another browser"
+};
+var devices = {
+  quest_3s: "Quest 3S",
+  quest_3: "Quest 3",
+  quest_pro: "Quest Pro",
+  quest_2: "Quest 2",
+  phone: "Phone",
+  desktop: "Desktop",
+  unspecified: "Device not given"
+};
+var heats = [
+  "none",
+  "light",
+  "moderate",
+  "severe",
+  "critical"
+];
+var LOAD = {
+  gpuPct: 100,
+  cpuPct: 100,
+  gpuMHz: 2e3,
+  gpuMs: 6e4,
+  ramUsedMiB: 65536,
+  ramFreeMiB: 65536,
+  heat: heats,
+  slowed: 1,
+  battery: 100,
+  charging: 1,
+  stale: 1e5,
+  dropped: 1e5
+};
+var LOADS = Object.entries(LOAD);
 var MAX_FIELDS = 8;
 var EVENT_ROWS = 256;
 var EVENT_SIZE = 3 + MAX_FIELDS;
 var SECOND_ROWS = 600;
 var SECOND_SIZE = 8;
+var LOAD_ROWS = 60;
+var LOAD_SIZE = 1 + LOADS.length;
+var LOAD_EVERY_MS = 9500;
 var KEEP_MS = 6e5;
 var AWAY_MS = 1e4;
 var MAX_BYTES = 8192;
@@ -9226,6 +9305,50 @@ var about = (n) => {
   return Math.round(n / unit) * unit;
 };
 var listed = (mask, words) => words.filter((_, i) => mask & 1 << i);
+var VERSION = /^\d{1,5}(?:\.\d{1,5}){0,3}$/;
+var DAY = /^20\d\d-\d\d-\d\d$/;
+var BUILD = /^(20\d\d-\d\d-\d\d)(?:[a-z]{1,2}|-[a-z]{1,12})?$/;
+var isDay = (s) => {
+  if (typeof s !== "string" || !DAY.test(s)) return false;
+  const t = Date.parse(s);
+  return t > 0 && new Date(t).toISOString().slice(0, 10) === s;
+};
+var isVersion = (s) => s === null || typeof s === "string" && VERSION.test(s);
+var has = (names, s) => typeof s === "string" && Object.hasOwn(names, s);
+var keys = (o, names) => !!o && typeof o === "object" && !Array.isArray(o) && Object.keys(o).join() === names;
+function checkRan(r) {
+  const o = r;
+  return keys(
+    r,
+    "browser,browserVersion,engineVersion,browserBuild,device,deviceFrom,os,kit,day"
+  ) && has(browsers, o.browser) && isVersion(o.browserVersion) && (o.engineVersion === null || isWhole(o.engineVersion, 999) && o.engineVersion > 0) && (o.browserBuild === null || o.browser === "bitbrowser" && typeof o.browserBuild === "string" && isDay(BUILD.exec(o.browserBuild)?.[1])) && has(devices, o.device) && (o.device === "unspecified" ? o.deviceFrom === null : o.deviceFrom === "browser" || o.deviceFrom === "person") && isVersion(o.os) && isVersion(o.kit) && isDay(o.day);
+}
+var canTellLoad = (r) => r?.browser === "bitbrowser" && r.device.startsWith("quest");
+function isReading(name, v) {
+  if (v === null) return true;
+  if (name === "heat") return heats.includes(v);
+  if (name === "slowed" || name === "charging") return typeof v === "boolean";
+  return isWhole(v, LOAD[name]) && (name !== "battery" || v % 10 === 0) && (name !== "gpuMs" || v > 0);
+}
+var browserName = (r) => r ? browsers[r.browser] + (r.browserVersion ? " " + r.browserVersion : "") + (r.browserBuild ? ` (${r.browserBuild})` : "") : "Browser not recorded";
+var noLoad = (r) => r?.browser === "quest-browser" ? "The Quest's own browser doesn't tell pages how hard the headset is working" : canTellLoad(r ?? null) ? "BitBrowser gave no figures for how hard the headset was working" : "";
+function loadWords(l) {
+  const both = (v, unit, by = 1) => Array.isArray(v) ? `${v[0] / by}${unit}, ${v[1] / by}${unit} in the highest second` : v / by + unit;
+  return [
+    l.gpuPct === null ? "" : "graphics chip " + both(l.gpuPct, "%"),
+    l.cpuPct === null ? "" : "processor " + both(l.cpuPct, "%"),
+    l.gpuMHz === null ? "" : Array.isArray(l.gpuMHz) ? `graphics clock ${l.gpuMHz[1]} MHz, ${l.gpuMHz[0]} MHz at its lowest` : `graphics clock ${l.gpuMHz} MHz`,
+    l.gpuMs === null ? "" : "graphics time " + both(l.gpuMs, " ms", 100),
+    l.ramUsedMiB === null ? "" : `browser's memory ${l.ramUsedMiB} MiB`,
+    l.ramFreeMiB === null ? "" : `memory free ${l.ramFreeMiB} MiB`,
+    l.heat === null ? "" : `heat ${l.heat}`,
+    l.slowed === null ? "" : l.slowed ? "slowed down to cool" : "not slowed by heat",
+    l.battery === null ? "" : `battery ${l.battery}%`,
+    l.charging === null ? "" : l.charging ? "charging" : "not charging",
+    l.stale === null ? "" : `${l.stale} frames shown twice`,
+    l.dropped === null ? "" : `${l.dropped} frames missed`
+  ].filter(Boolean);
+}
 function checkSchema({ app, causes, events }) {
   const words = (list) => {
     if (!list.length || new Set(list).size !== list.length)
@@ -9253,21 +9376,6 @@ function checkSchema({ app, causes, events }) {
   }
 }
 var DebugLog = class {
-  constructor(schema, about_, clock = () => performance.now(), store) {
-    this.schema = schema;
-    this.about_ = about_;
-    this.clock = clock;
-    this.store = store;
-    checkSchema(schema);
-    this.names = Object.keys(schema.events);
-    this.lists = Object.values(schema.events).map((f) => Object.entries(f));
-    this.setHz(72);
-    this.earlier = this.takeEarlier();
-  }
-  schema;
-  about_;
-  clock;
-  store;
   rows = new Int32Array(EVENT_ROWS * EVENT_SIZE);
   secs = new Int32Array(SECOND_ROWS * SECOND_SIZE);
   written = 0;
@@ -9282,7 +9390,24 @@ var DebugLog = class {
   // The last frame's causes: an upload often lands a frame late.
   names;
   lists;
+  loads = new Int32Array(LOAD_ROWS * LOAD_SIZE);
+  loaded = 0;
   earlier;
+  schema;
+  about_;
+  clock;
+  store;
+  constructor(schema, about2, clock = () => performance.now(), store) {
+    this.schema = schema;
+    this.about_ = about2;
+    this.clock = clock;
+    this.store = store;
+    checkSchema(schema);
+    this.names = Object.keys(schema.events);
+    this.lists = Object.values(schema.events).map((f) => Object.entries(f));
+    this.setHz(72);
+    this.earlier = this.takeEarlier();
+  }
   /** A frame is slow when it takes over one and a half refreshes. */
   setHz(hz) {
     if (hz > 0) this.now[9] = 1500 / hz;
@@ -9334,6 +9459,26 @@ var DebugLog = class {
     this.secs[at4 + 7] = triangles;
     s[0] = now;
     s[2] = s[3] = s[4] = s[5] = 0;
+  }
+  /** What BitBrowser said about the headset, every ten seconds. Sooner is ignored,
+   * and so is any figure from a browser that can't know. */
+  load(reading) {
+    if (!this.on || !canTellLoad(this.about_.ran)) return;
+    try {
+      const now = this.clock();
+      const last = (this.loaded - 1) % LOAD_ROWS * LOAD_SIZE;
+      if (this.loaded && now - this.loads[last] < LOAD_EVERY_MS) return;
+      const row = [now];
+      for (const [name] of LOADS) {
+        const v = reading[name] ?? null;
+        row.push(
+          v === null || !isReading(name, v) ? -1 : name === "heat" ? heats.indexOf(v) : Number(v)
+        );
+      }
+      if (row.every((n, i) => !i || n < 0)) return;
+      this.loads.set(row, this.loaded++ % LOAD_ROWS * LOAD_SIZE);
+    } catch {
+    }
   }
   /** One thing that happened. Anything not on the list is kept as unknown. */
   add(event, values = {}) {
@@ -9401,22 +9546,40 @@ var DebugLog = class {
         triangles < 0 ? null : about(triangles)
       ]);
     }
-    const { device, build } = this.about_;
+    const load = [];
+    for (let i = this.loaded - 1; i >= 0 && i >= this.loaded - LOAD_ROWS; i--) {
+      const at4 = i % LOAD_ROWS * LOAD_SIZE;
+      const [t, ...cells] = this.loads.subarray(at4, at4 + LOAD_SIZE);
+      if (now - t > KEEP_MS) break;
+      load.push([
+        ago4(t),
+        ...LOADS.map(([name], c) => {
+          const n = cells[c];
+          if (n < 0) return null;
+          if (name === "heat") return heats[n];
+          return name === "slowed" || name === "charging" ? n === 1 : n;
+        })
+      ]);
+    }
+    const { ran, build } = this.about_;
     return {
-      v: 1,
+      v: 2,
       app,
       build: /^[0-9a-f]{8}$/.test(build ?? "") ? build : null,
-      device: devices.includes(device) ? device : null,
+      ran: checkRan(ran) ? { ...ran } : null,
       events,
-      seconds
+      seconds,
+      load
     };
   }
   /** The report, cut to its size limit. Events stay; the oldest seconds go first. */
   packed() {
     const r = this.report();
     const size = () => JSON.stringify(r).length;
-    while (size() > MAX_BYTES && r.seconds.length)
+    while (size() > MAX_BYTES && r.seconds.length + r.load.length) {
       r.seconds.length = Math.floor(r.seconds.length * 0.8);
+      r.load.length = Math.floor(r.load.length * 0.8);
+    }
     while (size() > MAX_BYTES)
       r.events.length = Math.floor(r.events.length * 0.8);
     return r;
@@ -9442,7 +9605,7 @@ ${describe(this.earlier, this.schema, "before it closed")}` : now;
   }
   /** Forget everything, here and in the tab. */
   clear() {
-    this.written = this.seconds = 0;
+    this.written = this.seconds = this.loaded = 0;
     this.earlier = void 0;
     try {
       this.store?.removeItem(keyOf(this.schema));
@@ -9475,7 +9638,7 @@ var isWhole = (n, max = LIMIT) => Number.isSafeInteger(n) && n >= 0 && n <= max;
 var isSet = (v, words) => Array.isArray(v) && new Set(v).size === v.length && v.every((w) => words.includes(w));
 function checkReport(r, schema) {
   const o = r;
-  return !!o && typeof o === "object" && Object.keys(o).join() === "v,app,build,device,events,seconds" && o.v === 1 && o.app === schema.app && (o.build === null || typeof o.build === "string" && /^[0-9a-f]{8}$/.test(o.build)) && (o.device === null || devices.includes(o.device)) && Array.isArray(o.events) && o.events.length <= EVENT_ROWS && o.events.every((row) => {
+  return !!o && typeof o === "object" && Object.keys(o).join() === "v,app,build,ran,events,seconds,load" && o.v === 2 && o.app === schema.app && (o.build === null || typeof o.build === "string" && /^[0-9a-f]{8}$/.test(o.build)) && (o.ran === null || checkRan(o.ran)) && Array.isArray(o.events) && o.events.length <= EVENT_ROWS && o.events.every((row) => {
     if (!Array.isArray(row)) return false;
     const [ago4, times2, name, ...cells] = row;
     if (typeof name !== "string" || !Object.hasOwn(schema.events, name))
@@ -9489,6 +9652,8 @@ function checkReport(r, schema) {
     });
   }) && Array.isArray(o.seconds) && o.seconds.length <= SECOND_ROWS && o.seconds.every(
     (row) => Array.isArray(row) && row.length === SECOND_SIZE && isWhole(row[0], KEEP_MS / 100) && row.slice(1, 4).every((n) => isWhole(n)) && isSet(row[4], schema.causes) && row.slice(5).every((n) => n === null || isWhole(n))
+  ) && Array.isArray(o.load) && o.load.length <= (canTellLoad(o.ran) ? LOAD_ROWS : 0) && o.load.every(
+    (row) => Array.isArray(row) && row.length === LOAD_SIZE && isWhole(row[0], KEEP_MS / 100) && LOADS.every(([name], i) => isReading(name, row[i + 1]))
   );
 }
 function describe(r, schema, since = "ago") {
@@ -9525,9 +9690,34 @@ function describe(r, schema, since = "ago") {
       ].filter(Boolean).join(" \xB7 ")
     ]);
   }
+  for (const [ago4, ...cells] of r.load)
+    lines.push([
+      ago4,
+      [
+        "headset",
+        ...loadWords(
+          Object.fromEntries(
+            LOADS.map(([name], i) => [name, cells[i]])
+          )
+        )
+      ].join(" \xB7 ")
+    ]);
   const smooth = r.seconds.filter(([, , slow]) => !slow).length;
   return [
-    `${r.app} \xB7 build ${r.build ?? "?"} \xB7 ${r.device ?? "device not known"} \xB7 ${smooth} of ${r.seconds.length} seconds smooth`,
+    [
+      r.app,
+      `build ${r.build ?? "?"}`,
+      browserName(r.ran),
+      ...r.ran ? [
+        r.ran.engineVersion === null ? "" : `engine ${r.ran.engineVersion}`,
+        devices[r.ran.device],
+        r.ran.os === null ? "" : `headset software ${r.ran.os}`,
+        r.ran.kit === null ? "" : `kit ${r.ran.kit}`,
+        `${r.ran.day} UTC`
+      ] : [],
+      `${smooth} of ${r.seconds.length} seconds smooth`
+    ].filter(Boolean).join(" \xB7 "),
+    ...noLoad(r.ran) && !r.load.length ? [noLoad(r.ran)] : [],
     ...lines.reverse().sort((a, b) => b[0] - a[0]).map(([t, text]) => `${when(t)} \xB7 ${text}`)
   ].join("\n");
 }
@@ -9657,11 +9847,6 @@ var worldEvents = {
 var WORLD_LOG_KEY = "nswp:debug-log";
 var LOG_LINES = 8;
 var LOG_COPY = MENU_LIMITS2.copy;
-function logDevice(agent) {
-  if (/Quest 3S/i.test(agent)) return "quest-3s";
-  if (/Quest|OculusBrowser|Vision|Pico/i.test(agent)) return null;
-  return /Android|iPhone|iPad|Mobile/i.test(agent) ? "phone" : "desktop";
-}
 var storeOf = (which) => {
   try {
     return globalThis[which] ?? null;
@@ -9674,7 +9859,7 @@ function createWorldLog(renderer, opts = {}) {
   const device = opts.device !== void 0 ? opts.device : storeOf("localStorage");
   const tab = opts.tab !== void 0 ? opts.tab : storeOf("sessionStorage");
   const build = opts.build ?? runningBuild() ?? "";
-  const log = new DebugLog(worldEvents, { device: logDevice(opts.agent ?? navigator.userAgent), build: build.slice(0, 8).toLowerCase() }, opts.clock, tab ?? void 0);
+  const log = new DebugLog(worldEvents, { ran: whereItRan({ agent: opts.agent, kit: KIT_VERSION }), build: build.slice(0, 8).toLowerCase() }, opts.clock, tab ?? void 0);
   try {
     log.on = device?.getItem(WORLD_LOG_KEY) !== "0";
   } catch {
@@ -9797,7 +9982,7 @@ function startWorldLog(renderer, controls) {
 }
 function logShown(text, copyMost = Infinity) {
   const [now = "", before] = text.split("\n\n");
-  const newest = (part, most) => part.split("\n").slice(1).reverse().slice(0, most).map((l) => l.replace(/ · \d+ draws( · \d+ triangles)?$/, ""));
+  const newest = (part, most) => part.split("\n").slice(1).filter((l) => /^\d/.test(l)).reverse().slice(0, most).map((l) => l.replace(/ · \d+ draws( · \d+ triangles)?$/, ""));
   const lines = before ? [...newest(now, 4), "The page before this one:", ...newest(before.split("\n").slice(1).join("\n"), 3)] : newest(now, LOG_LINES);
   const fit = (part, most) => {
     const [head2 = "", ...rest] = part.split("\n");
@@ -9981,13 +10166,13 @@ function vrWalletActions(controls) {
   };
   let had = false;
   signer.onChange(() => {
-    const has = vrHas("wallet");
-    if (has && !had) void load();
-    if (!has) {
+    const has2 = vrHas("wallet");
+    if (has2 && !had) void load();
+    if (!has2) {
       vrWalletNow.wallet = null;
       if (vrWalletNow.receiving) stopReceiving();
     }
-    had = has;
+    had = has2;
   });
   const home = () => !vrHas("wallet") || !!vrWalletNow.receiving;
   return [
@@ -10146,14 +10331,14 @@ function vrFilesActions(controls) {
   };
   let had = false;
   signer.onChange(() => {
-    const has = vrHas("files");
-    if (has && !had) void load();
-    if (!has) {
+    const has2 = vrHas("files");
+    if (has2 && !had) void load();
+    if (!has2) {
       vrFilesNow.files = null;
       vrFilesNow.open = null;
       lay();
     }
-    had = has;
+    had = has2;
   });
   setKeptElsewhere({
     here: () => vrHas("files"),
@@ -11578,8 +11763,8 @@ function withinBudget(root) {
 }
 function fitToSize(root, size) {
   const box = new THREE18.Box3().setFromObject(root);
-  const has = box.getSize(new THREE18.Vector3());
-  const scale = Math.min(size[0] / (has.x || 1), size[1] / (has.y || 1), size[2] / (has.z || 1));
+  const has2 = box.getSize(new THREE18.Vector3());
+  const scale = Math.min(size[0] / (has2.x || 1), size[1] / (has2.y || 1), size[2] / (has2.z || 1));
   const holder = new THREE18.Group();
   root.scale.multiplyScalar(Number.isFinite(scale) && scale > 0 ? scale : 1);
   const fitted = new THREE18.Box3().setFromObject(root);
@@ -15090,8 +15275,8 @@ function createPresence(d) {
     blocked() {
       return [...keptBlocks.map((b) => ({ key: b.key, name: b.name, kept: true })), ...[...blockedNow].map(([key, name]) => ({ key, name, kept: false }))];
     },
-    blockAlso(keys) {
-      for (const k of keys) if (/^[0-9a-f]{64}$/.test(k)) fromClient.add(k);
+    blockAlso(keys2) {
+      for (const k of keys2) if (/^[0-9a-f]{64}$/.test(k)) fromClient.add(k);
     },
     get blockedElsewhere() {
       return [...fromClient].filter((k) => !keptBlocks.some((b) => b.key === k)).length;
@@ -20480,7 +20665,7 @@ function createKeyboard(o) {
   o.scene.add(group);
   let entry = new TextEntry();
   let title = "";
-  let keys = [];
+  let keys2 = [];
   let aimed = null;
   let done = null;
   let stale = true;
@@ -20496,7 +20681,7 @@ function createKeyboard(o) {
   const systemOffered = () => !!o.session?.()?.isSystemKeyboardSupported;
   const lay = () => {
     const mic = !!voice.source;
-    keys = live ? placeLiveKeys(live.keys.layer, { mic }) : placeKeys(entry.layer, { multiline: entry.multiline, system: systemOffered(), mic, paste: canPaste() });
+    keys2 = live ? placeLiveKeys(live.keys.layer, { mic }) : placeKeys(entry.layer, { multiline: entry.multiline, system: systemOffered(), mic, paste: canPaste() });
     stale = true;
   };
   const paint2 = () => {
@@ -20518,7 +20703,7 @@ function createKeyboard(o) {
       const lines = wrapText(`${entry.value}\u258F`, W - 72, (s) => g.measureText(s).width, 400);
       lines.slice(-4).forEach((line, i) => g.fillText(line, 36, 76 + i * 50));
     }
-    for (const k of keys) {
+    for (const k of keys2) {
       const [x, y, w, h] = [k.x * W, SHOW + k.y * KEYS, k.width * W, k.height * KEYS];
       const shift = live ? live.keys.shift : entry.shift;
       const on2 = aimed === k.id || k.kind === "shift" && shift !== "off" || k.kind === "ctrl" && !!live?.keys.ctrl || k.kind === "mic" && voice.state !== "idle";
@@ -20698,7 +20883,7 @@ function createKeyboard(o) {
       if (!hit?.uv) return null;
       const y = (1 - hit.uv.y) * canvas.height;
       if (live && y < SHOW - LIVE_STRIP) return null;
-      const k = y >= SHOW ? keyAt(keys, hit.uv.x, (y - SHOW) / KEYS) : null;
+      const k = y >= SHOW ? keyAt(keys2, hit.uv.x, (y - SHOW) / KEYS) : null;
       return `kb:${k?.id ?? ""}`;
     },
     aim(hit) {
@@ -20710,7 +20895,7 @@ function createKeyboard(o) {
     press(hit) {
       if (!hit.startsWith("kb:") || hit.length === 3) return;
       if (live) {
-        const what2 = live.keys.press(hit.slice(3), keys);
+        const what2 = live.keys.press(hit.slice(3), keys2);
         if (what2 && "close" in what2) return closeLive();
         const to = live.o;
         if (what2 && "mic" in what2) voice.toggle({ onText: (text) => to.onKey(`${text} `), say });
@@ -20719,7 +20904,7 @@ function createKeyboard(o) {
         return;
       }
       if (!done) return;
-      const what = entry.press(hit.slice(3), keys);
+      const what = entry.press(hit.slice(3), keys2);
       if (what === "mic") {
         const into = entry;
         voice.toggle({
@@ -20737,7 +20922,7 @@ function createKeyboard(o) {
       lay();
     },
     pointOf(hit) {
-      const k = hit.startsWith("kb:") ? keys.find((x) => x.id === hit.slice(3)) : null;
+      const k = hit.startsWith("kb:") ? keys2.find((x) => x.id === hit.slice(3)) : null;
       if (!k || !done && !live) return null;
       const height = WIDTH * canvas.height / W;
       const v = (SHOW + (k.y + k.height / 2) * KEYS) / canvas.height;
@@ -20746,7 +20931,7 @@ function createKeyboard(o) {
       return board.localToWorld(local3.clone());
     },
     voice,
-    info: () => ({ voice: voice.state, notice, open: !!done || !!live, live: !!live, title, value: live ? "" : entry.value, layer: live ? live.keys.layer : entry.layer, shift: live ? live.keys.shift : entry.shift, ctrl: !!live?.keys.ctrl, keys: keys.map((k) => k.id) }),
+    info: () => ({ voice: voice.state, notice, open: !!done || !!live, live: !!live, title, value: live ? "" : entry.value, layer: live ? live.keys.layer : entry.layer, shift: live ? live.keys.shift : entry.shift, ctrl: !!live?.keys.ctrl, keys: keys2.map((k) => k.id) }),
     update() {
       if ((done || live) && stale) paint2();
     },
@@ -22023,8 +22208,8 @@ function addJump(controls, o) {
     return !!t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
   };
   const claimed = () => {
-    const keys = controls.view().keys;
-    return keys.menu === null && !keys.hotbar;
+    const keys2 = controls.view().keys;
+    return keys2.menu === null && !keys2.hotbar;
   };
   const ours = (e) => e.code === "Space" && plainPress(e) && !typing(e) && !o.hud?.open && !o.presenting() && o.enabled?.() !== false && !o.busy?.() && !claimed();
   const onKey = (e) => {
@@ -26563,7 +26748,7 @@ async function addViewControls(controls, d) {
   const xr = navigator.xr;
   const meter2 = startMeter({
     label: () => controls.view().title || location.hostname,
-    kit: KIT_VERSION,
+    kit: KIT_VERSION2,
     stats: () => d.renderer.info.render,
     gl: d.renderer.getContext()
   });
