@@ -1381,6 +1381,8 @@ async function start(): Promise<void> {
     camera.add(toast);
     toastUntil = performance.now() + shownMs;
     state.card = text;
+    // For trials: the card that is up now, and null once it has gone.
+    state.cardUp = text;
   };
 
   const keep = (next: SavedPlace[]): boolean => {
@@ -3824,6 +3826,7 @@ async function start(): Promise<void> {
       toast.material.map?.dispose();
       toast.material.dispose();
       toast = null;
+      state.cardUp = null;
     }
     xrConsole.aim(pointed?.onConsole ?? null);
     crossing.aim(pointed?.onCard ?? null);

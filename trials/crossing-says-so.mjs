@@ -36,9 +36,32 @@ const DIDNT = "Cyberspace didn’t open. Press its door to try again.";
 const drawing = process.env.GPU === "vulkan" ? ["--ignore-gpu-blocklist", "--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...drawing] });
 
+/** In every frame, from its start: from when to when the words could be read. A tenth of a second between looks. */
+const watchWords = (words) => {
+  const seen = (window.__wordsSeen = { line: null, card: null });
+  const readable = (n) => {
+    for (const e of n.querySelectorAll("*")) {
+      if (e.shadowRoot && readable(e.shadowRoot)) return true;
+      if (e.children.length || !e.textContent.includes(words)) continue;
+      const r = e.getBoundingClientRect();
+      let faded = false;
+      for (let p = e; p; p = p.parentElement ?? p.getRootNode().host) if (Number(getComputedStyle(p).opacity) < 0.5) faded = true;
+      if (!faded && r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && e.checkVisibility({ visibilityProperty: true })) return true;
+    }
+    return false;
+  };
+  const note = (what) => { const now = performance.now(); seen[what] ??= { from: now, to: now }; seen[what].to = now; };
+  setInterval(() => {
+    const t = window.__bitportalTest;
+    if (t?.state?.cardUp === words && t.crossing?.() === "none") note("card");
+    if (readable(document)) note("line");
+  }, 100);
+};
+
 /** A visitor in the room, two and a half metres before the door. `line.way` is what becomes of Cyberspace's file. */
 async function visitor(name, options, { path = "/walk/", way = "held" } = {}) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...options });
+  await ctx.addInitScript(watchWords, DIDNT);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); }));
   const line = { way, asked: 0, let: () => {} };
   const free = new Promise((done) => { line.let = done; });
@@ -63,24 +86,18 @@ async function visitor(name, options, { path = "/walk/", way = "held" } = {}) {
   const ev = async (fn, a) => (await until(() => room(), 10000)).evaluate(fn, a);
   await until(() => ev(() => window.__bitportalTest?.state?.ready === true && window.__bitportalTest.crossing() === "none"), 120000);
   const now = () => ev(() => { const t = window.__bitportalTest; return { inside: !!t.cyberspace?.()?.inside, crossing: t.crossing(), waiting: t.state.waiting ?? null, said: t.state.said ?? null }; });
-  /** Whether these words can be read on the page now: drawn, not faded out, inside the
-   *  window. What was said isn't enough. The page around the room draws the line, so every frame is looked in. */
-  const readable = async (words) => (await Promise.all(page.frames().map((f) => f.evaluate(isReadable, words).catch(() => false)))).includes(true);
-  const isReadable = (words) => {
-    const find = (n) => {
-      for (const e of n.querySelectorAll("*")) {
-        const inside = e.shadowRoot && find(e.shadowRoot);
-        if (inside) return true;
-        if (e.children.length || !e.textContent.includes(words)) continue;
-        const r = e.getBoundingClientRect();
-        let faded = false;
-        for (let p = e; p; p = p.parentElement ?? p.getRootNode().host) if (Number(getComputedStyle(p).opacity) < 0.5) faded = true;
-        if (!faded && r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && e.checkVisibility({ visibilityProperty: true })) return true;
-      }
-      return false;
-    };
-    return find(document);
+  /**
+   * For how long the words could be read, in milliseconds: the line on the page, whichever frame draws it, and the card in
+   * the room itself, with the stars gone. The page keeps this by itself (`watchWords`): asked from out here on a busy
+   * machine, one look can take longer than the line stays.
+   */
+  const readFor = async () => {
+    const all = await Promise.all(page.frames().map((f) => f.evaluate(() => window.__wordsSeen).catch(() => null)));
+    const most = (what) => Math.max(0, ...all.map((w) => (w?.[what] ? w[what].to - w[what].from : 0)));
+    return { line: most("line"), card: most("card") };
   };
+  /** Waited for: the card has come and gone, or twenty seconds. */
+  const wordsOver = () => until(async () => (await readFor()).card > 0 && (await ev(() => window.__bitportalTest.state.cardUp ?? null)) === null, 20000);
   /** In front of the door, facing it, with the pointer already in the middle: before the mouse is held a move turns the view. */
   const stand = async (far) => {
     if (options.viewport && !options.hasTouch) await page.mouse.move(options.viewport.width / 2, options.viewport.height / 2);
@@ -89,7 +106,14 @@ async function visitor(name, options, { path = "/walk/", way = "held" } = {}) {
     await page.waitForTimeout(800);
   };
   const shot = (what) => page.screenshot({ path: join(SHOTS, `crossing-says-${name.replaceAll(" ", "-")}-${what}.png`) });
-  return { name, ctx, page, errors, until, ev, now, readable, stand, shot, line };
+  return { name, ctx, page, errors, until, ev, now, readFor, wordsOver, stand, shot, line };
+}
+
+/** Long enough to read them: the card in the room most of its eight seconds, the page's line two and a half at least. */
+async function readLongEnough(v) {
+  await v.wordsOver();
+  const read = await v.readFor();
+  check(`${v.name}: with the stars gone, the words could be read in the room (${Math.round(read.card)} ms) and on the page (${Math.round(read.line)} ms)`, read.card >= 6000 && read.line >= 2500, { ...read, ...(await v.now()) });
 }
 
 /** Held back past the fifteen seconds, then let through. */
@@ -106,12 +130,8 @@ async function heldBack(v, press) {
   const back = await v.until(async () => { const s = await v.now(); return s.crossing === "none" ? s : null; }, 40000);
   const after = Math.round((Date.now() - from) / 100) / 10;
   check(`${name}: given up, they are in the room and told so (after ${after} s)`, !!back && !back.inside && after >= 12, back);
-  const read = await v.until(() => v.readable(DIDNT), 3000);
-  const at = await v.now();
-  check(`${name}: with the stars gone, the words are there to read`, !!read && at.crossing === "none", { read, ...at });
   await v.shot("given-up");
-  await v.page.waitForTimeout(1500);
-  check(`${name}: and still there a moment later`, await v.readable(DIDNT), await v.now());
+  await readLongEnough(v);
   v.line.let();
   await v.page.waitForTimeout(4000);
   const still = await v.now();
@@ -191,7 +211,9 @@ const cases = [
     await v.stand(2.5);
     await v.page.mouse.click(640, 400);
     const back = await v.until(async () => { const s = await v.now(); return s.said === DIDNT && s.crossing === "none" ? s : null; }, 10000);
-    check("refused once: told at once, in the room, where it can be read", !!back && !back.inside && !!(await v.until(() => v.readable(DIDNT), 2000)), await v.now());
+    check("refused once: told at once, in the room", !!back && !back.inside, await v.now());
+    await v.shot("given-up");
+    await readLongEnough(v);
     await v.page.mouse.click(640, 400);
     check("refused once: the next press takes them in", !!(await v.until(async () => (await v.now()).inside, 30000)), { asked: v.line.asked, ...(await v.now()) });
     await v.ctx.close();
