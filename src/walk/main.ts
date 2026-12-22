@@ -34,6 +34,7 @@ import { enterShell, goFrom, hereAgain, inShell, linksLeaveWhole, markShown } fr
 import { linesAsOne, oneLine } from "../shared/one-line.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { crossInVr, moveWhileHeld } from "./vr-airlock.js";
+import { whenStopped } from "../shared/stopped.js";
 import { isMenuKey } from "../shared/menu-keys.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
@@ -991,6 +992,8 @@ async function start(): Promise<void> {
     leaving = true;
     crossing.coverNow();
     presence.setTransit(true);
+    // Stopped before the Airlock came: they are still here.
+    whenStopped(() => leaving && stayed());
     try { location.assign(target); } catch { stayed(); }
   };
   try {
@@ -1519,7 +1522,14 @@ async function start(): Promise<void> {
    */
   const moveHeld = async (arrival: string, real: string, a: { onList: boolean; verification: { verified?: boolean } | null }): Promise<void> => {
     document.body.classList.add("leaving");
-    await moveWhileHeld(arrival, real, a, () => renderer.xr.getSession(), (m) => (state.moved = m));
+    const id = departure;
+    await moveWhileHeld(arrival, real, a, () => renderer.xr.getSession(), (m) => (state.moved = m), () => {
+      // They went back while the world was still on its way: the room is where they are, as at the card's own Back.
+      if (id !== departure || !leaving) return;
+      ++departure;
+      state.vrAirlock = "stopped";
+      stayed();
+    });
   };
   const travelHeld = () => leaving || places.pending || (crossing.state !== "none" && crossing.state !== "opening");
   type Trip = { entry: Entry; how: "chosen" | "walked"; ask?: boolean; contact?: kitThree.Contact };

@@ -445,6 +445,12 @@ says so.
 npm run build && npm run trial -- trials/panel-no-storage.mjs
 ```
 
+In BitBrowser, Go back while the next world is still slow to answer stops the
+load and leaves this page running. The room then comes out of the crossing, with
+the headset session still on, and the same door can be taken again. On `/go/`
+they go back to the world they came from (`src/shared/stopped.ts`;
+`trials/airlock-vr.mjs`).
+
 ### On a home screen
 
 Where a browser won't start 3D, the room and Cyberspace say so in words, with

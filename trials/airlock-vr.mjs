@@ -4,6 +4,8 @@
 //   - a first door: no `/go/` page loads; the chamber's card shows where it leads and the real address whole, with
 //     Back, More, Go;
 //   - Back on the card: the card goes, the visitor stays in the room, still presenting;
+//   - the door again, Go, and the world slow to answer: stopped there by the browser, as BitBrowser's Go back stops it,
+//     the tunnel comes down, they are in the room, still presenting, and the same door can be taken again at once;
 //   - the door again, and Go: the world is asked for while the session is still presenting (the page moves first; it
 //     never ends the session and moves after), at an arrival address that says it comes from a headset;
 //   - home again, the same door: a known world goes straight through, with only Stop, and the walls show the address;
@@ -77,6 +79,8 @@ try {
   /** Every page of the Airlock asked for, every world page asked for, and the world's answer held until let go. */
   const goAsked = [];
   const worldAsked = [];
+  /** While true, a world's page is asked for and never answered. */
+  let worldSilent = false;
   await ctx.route("**/*", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -96,6 +100,7 @@ try {
     }
     if (worlds.length && req.resourceType() === "document") {
       worldAsked.push({ url: req.url(), top: req.frame() === req.frame().page().mainFrame() });
+      if (worldSilent) return;
       return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in world</title><h1>A stand-in world</h1>" });
     }
     if (worlds.length) return route.fulfill({ status: 404, body: "" });
@@ -241,14 +246,32 @@ try {
   const back = await until(async () => { const s = await ev(() => ({ card: window.__bitportalTest.card.read(), leaving: window.__bitportalTest.state.leaving, xr: window.__bitportalTest.state.xr, vr: window.__bitportalTest.state.vrAirlock })); return s.vr === "back" && !s.card?.title ? s : null; }, 15000);
   check("Back: the card goes, they stay in the room, still presenting", backPressed && !!back && back.leaving === null && back.xr === "presenting" && worldAsked.length === 0, back);
 
-  // ---- The door again, and Go: the page moves while the session is still presenting.
+  // ---- The door again, Go, and a world that doesn't answer: stopped by the browser, the page is still here.
+  const cdp = await ctx.newCDPSession(page);
+  const stands = () => ev(() => ({ crossing: window.__bitportalTest.crossing(), leaving: window.__bitportalTest.state.leaving, xr: window.__bitportalTest.state.xr, vr: window.__bitportalTest.state.vrAirlock }));
+  await until(() => ev(() => window.__bitportalTest.crossing() === "none"), 15000);
+  worldSilent = true;
+  await pressDoor(door);
+  await until(async () => { const c = await card(); return c && c.title ? c : null; }, 30000);
+  await pressCard("button:go");
+  const slow = await until(() => worldAsked.length > 0, 30000);
+  await wait(1500);
+  const waiting = await stands();
+  check("a slow world: the room stays covered while it is on its way, still presenting", !!slow && waiting.crossing !== "none" && waiting.leaving === door.id && waiting.xr === "presenting", waiting);
+  await cdp.send("Page.stopLoading");
+  worldSilent = false;
+  const home = await until(async () => { const s = await stands(); return s.crossing === "none" && s.leaving === null ? s : null; }, 15000);
+  check("stopped by the browser: the tunnel comes down, and they are in the room, still presenting", !!home && home.vr === "stopped" && home.xr === "presenting" && page.url().startsWith(`${PORTAL}/walk/`), home ?? (await stands()));
+  const asked = worldAsked.length;
+
+  // ---- The door again, at once, and Go: the page moves while the session is still presenting.
   await until(() => ev(() => window.__bitportalTest.crossing() === "none"), 15000);
   await pressDoor(door);
   await until(async () => { const c = await card(); return c && c.title ? c : null; }, 30000);
   await watchMove();
   const r1 = reports.length;
   const goPressed = await pressCard("button:go");
-  const went = await leftFor(0, r1);
+  const went = await leftFor(asked, r1);
   const arrived = worldAsked.at(-1);
   const said = went?.moved?.to ? arrivalSaid(went.moved.to) : null;
   check("Go: the page moves to the world while the session is still presenting (never ended first)", goPressed && went?.xr === "presenting" && went?.moved?.presenting === true && went?.moved?.carried === true, went);
