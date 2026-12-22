@@ -461,6 +461,9 @@ Where a browser won't start 3D, the room and Cyberspace say so in words, with
 the doors as a list and "Try again" (`src/walk/no-graphics.ts`). The front
 page's film is shown once a picture of it has been drawn, and taken away if it
 fails, so the still is what's left. `trials/failures-in-words.mjs` tries both.
+Where the browser takes the picture away later and hasn't brought it back after
+four seconds in view, the same card says so, and goes if it does come back
+(`trials/graphics-lost.mjs`).
 
 BitPortal can be added to a phone's home screen, or installed from a desktop
 browser, as an app (`public/manifest.webmanifest`, named by every page). It

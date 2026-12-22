@@ -388,7 +388,7 @@ body.shell { overflow: hidden; background: var(--bitportal-paper); min-height: 1
 @media (prefers-reduced-motion: reduce) { .shell-panel { transition: none; } }
 body.walk { overflow: hidden; background: var(--bitportal-paper); }
 /* Where the browser won't start 3D (src/walk/no-graphics.ts): the words in place of the view. */
-.no-graphics { position: fixed; inset: 0; overflow: auto; display: flex; flex-direction: column; justify-content: safe center; gap: 14px; width: min(100%, 34rem); margin: 0 auto; padding: 88px 20px 40px; }
+.no-graphics { position: fixed; inset: 0; overflow: auto; display: flex; flex-direction: column; justify-content: safe center; gap: 14px; width: min(100%, 34rem); margin: 0 auto; padding: 88px 20px 40px; background: var(--bitportal-paper); box-shadow: 0 0 0 100vmax var(--bitportal-paper); }
 .no-graphics h1 { font-size: 1.7rem; font-weight: 750; line-height: 1.15; }
 .no-graphics .actions { justify-content: flex-start; margin-top: 8px; }
 .walk #stage { position: fixed; inset: 0; }
