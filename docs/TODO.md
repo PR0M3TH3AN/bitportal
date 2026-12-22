@@ -121,13 +121,13 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 
 ### Other work
 
-- [x] A door's picture whose loading was cut off is asked for again: BitPortal's own copy, after 4 and then 20 seconds. Before, the door kept its placeholder for the whole visit. A picture that came and was refused, or one kept on somebody else's server, is still asked for once (`src/shared/preview.ts`, `test/preview-again.test.ts`).
 - [x] A tip or a note in progress is kept open: until it is done, a press that would ask anything else at BitLogin says so in a line. A tip whose answer isn't known says to look in the wallet before sending again, and that line stays where they sign out meanwhile (2026-12-22, `src/walk/tip-line.ts`, `src/shared/session.ts`, `stillOpenWords`, `tipPerson`).
 - [x] Signed in, and named in your own room even where BitLogin is busy or doesn't answer at first: the room says at once that it sees a guest and why, asks again by itself at the kit's times (1, 2, 5, 15 and 40 minutes), and names you where you stand, without a reload. A no, or going about as a guest, is never asked again. BitLogin's frame is made afresh only straight after it didn't answer, and never under a tip, a note or a phone sign-in somebody has open (2026-12-22, `src/walk/pass-again.ts`, `trials/pass-again.mjs`).
 - [x] **The chunk-name error names its pattern.** `HASHED` in `scripts/build.mjs` takes only `[A-Za-z0-9_]` before a
   chunk's hash, so an entry named with a hyphen stops the build. That fails safe, but the message should say the pattern
   it expected (the orchestrator, 2026-12-08, merging 413: "if you touch it again"). Done: `HASHED_WORDS` in
   `scripts/kept-for-good.mjs`.
+- [x] A door's picture whose loading was cut off is asked for again: BitPortal's own copy, after 4 and then 20 seconds. Before, the door kept its placeholder for the whole visit. A picture that came and was refused, or one kept on somebody else's server, is still asked for once (`src/shared/preview.ts`, `test/preview-again.test.ts`).
 - [ ] **BitPortal's own sounds fetched after ready.** 40 `.ogg` files (1.7 MB) are fetched before any press. The kit's
   own move to idle fetching after ready comes by vendoring (the performance builder's change). Any sound of BitPortal's
   own follows the same rule. Before-and-after numbers from the performance measure, same machine (2026-12-08).
