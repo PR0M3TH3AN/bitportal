@@ -548,6 +548,9 @@ async function start(): Promise<void> {
   let searchOnArrival = startsInCyberspace ? arrivedSearching.text : null;
   if (startsInCyberspace) {
     renderer.domElement.style.visibility = "hidden";
+    // Its code is fetched while the room gets ready, not after. `enterCyber` asks for it again and waits there; a fetch
+    // that failed is said there too.
+    void import("./cyberspace.js").catch(() => {});
   }
 
   const scene = new THREE.Scene();
