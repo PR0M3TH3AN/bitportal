@@ -129,6 +129,8 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
   `scripts/kept-for-good.mjs`.
 - [x] A door's picture whose loading was cut off is asked for again: BitPortal's own copy, after 4 and then 20 seconds. Before, the door kept its placeholder for the whole visit. A picture that came and was refused, or one kept on somebody else's server, is still asked for once (`src/shared/preview.ts`, `test/preview-again.test.ts`).
 - [x] Saved doors and settings are kept when a relay is slow: a browser believes that an account has no settings note only when every relay of theirs says so. Before, one answer was enough, a stranger's backup relay's too, and a browser new to the account could then send its own few doors as the newest. A relay silent three times over more than a day is no longer waited for (`src/shared/none-there.ts`, `test/sync-shelf.test.ts`).
+- [x] In a headset, a line said while Cyberspace's lectern is read hangs over its top edge, not over its words
+  (`trials/lectern-kept-clear.mjs`).
 - [ ] **BitPortal's own sounds fetched after ready.** 40 `.ogg` files (1.7 MB) are fetched before any press. The kit's
   own move to idle fetching after ready comes by vendoring (the performance builder's change). Any sound of BitPortal's
   own follows the same rule. Before-and-after numbers from the performance measure, same machine (2026-12-08).

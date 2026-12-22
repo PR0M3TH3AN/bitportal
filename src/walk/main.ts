@@ -1836,7 +1836,8 @@ async function start(): Promise<void> {
     }
     return xrAgents?.sheet ?? openingAgents;
   };
-  const xrConsole = createConsole(controls, { renderer, rig, ask: consoleAsk, ...{localPanel} });
+  // Cyberspace's lectern is read close by: a line said then hangs over its top edge, never over its words.
+  const xrConsole = createConsole(controls, { renderer, rig, ask: consoleAsk, reading: () => [cyber?.lectern], ...{localPanel} });
   keptInSight.push(xrConsole.group);
   scene.add(xrConsole.group);
   hooks.console = xrConsole;
