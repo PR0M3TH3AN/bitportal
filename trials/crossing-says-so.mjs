@@ -63,6 +63,22 @@ async function visitor(name, options, { path = "/walk/", way = "held" } = {}) {
   const ev = async (fn, a) => (await until(() => room(), 10000)).evaluate(fn, a);
   await until(() => ev(() => window.__bitportalTest?.state?.ready === true && window.__bitportalTest.crossing() === "none"), 120000);
   const now = () => ev(() => { const t = window.__bitportalTest; return { inside: !!t.cyberspace?.()?.inside, crossing: t.crossing(), waiting: t.state.waiting ?? null, said: t.state.said ?? null }; });
+  /** Whether these words can be read on the page now: drawn, not faded out, inside the window. What was said isn't enough. */
+  const readable = (words) => ev((words) => {
+    const find = (n) => {
+      for (const e of n.querySelectorAll("*")) {
+        const inside = e.shadowRoot && find(e.shadowRoot);
+        if (inside) return true;
+        if (e.children.length || !e.textContent.includes(words)) continue;
+        const r = e.getBoundingClientRect();
+        let faded = false;
+        for (let p = e; p; p = p.parentElement ?? p.getRootNode().host) if (Number(getComputedStyle(p).opacity) < 0.5) faded = true;
+        if (!faded && r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && e.checkVisibility({ visibilityProperty: true })) return true;
+      }
+      return false;
+    };
+    return find(document);
+  }, words);
   /** In front of the door, facing it, with the pointer already in the middle: before the mouse is held a move turns the view. */
   const stand = async (far) => {
     if (options.viewport && !options.hasTouch) await page.mouse.move(options.viewport.width / 2, options.viewport.height / 2);
@@ -71,7 +87,7 @@ async function visitor(name, options, { path = "/walk/", way = "held" } = {}) {
     await page.waitForTimeout(800);
   };
   const shot = (what) => page.screenshot({ path: join(SHOTS, `crossing-says-${name.replaceAll(" ", "-")}-${what}.png`) });
-  return { name, ctx, page, errors, until, ev, now, stand, shot, line };
+  return { name, ctx, page, errors, until, ev, now, readable, stand, shot, line };
 }
 
 /** Held back past the fifteen seconds, then let through. */
@@ -87,8 +103,13 @@ async function heldBack(v, press) {
   await v.shot("waiting");
   const back = await v.until(async () => { const s = await v.now(); return s.crossing === "none" ? s : null; }, 40000);
   const after = Math.round((Date.now() - from) / 100) / 10;
-  check(`${name}: given up, they are in the room and told so (after ${after} s)`, !!back && !back.inside && back.said === DIDNT && after >= 12, back);
+  check(`${name}: given up, they are in the room and told so (after ${after} s)`, !!back && !back.inside && after >= 12, back);
+  const read = await v.until(() => v.readable(DIDNT), 3000);
+  const at = await v.now();
+  check(`${name}: with the stars gone, the words are there to read`, !!read && at.crossing === "none", { read, ...at });
   await v.shot("given-up");
+  await v.page.waitForTimeout(1500);
+  check(`${name}: and still there a moment later`, await v.readable(DIDNT), await v.now());
   v.line.let();
   await v.page.waitForTimeout(4000);
   const still = await v.now();
@@ -168,7 +189,7 @@ const cases = [
     await v.stand(2.5);
     await v.page.mouse.click(640, 400);
     const back = await v.until(async () => { const s = await v.now(); return s.said === DIDNT && s.crossing === "none" ? s : null; }, 10000);
-    check("refused once: told at once, in the room", !!back && !back.inside, await v.now());
+    check("refused once: told at once, in the room, where it can be read", !!back && !back.inside && !!(await v.until(() => v.readable(DIDNT), 2000)), await v.now());
     await v.page.mouse.click(640, 400);
     check("refused once: the next press takes them in", !!(await v.until(async () => (await v.now()).inside, 30000)), { asked: v.line.asked, ...(await v.now()) });
     await v.ctx.close();

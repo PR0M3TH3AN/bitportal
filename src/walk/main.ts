@@ -1361,7 +1361,7 @@ async function start(): Promise<void> {
   // also reaches someone in a headset, where the page around the room is gone.
   let toast: THREE.Sprite | null = null;
   let toastUntil = 0;
-  const say = (text: string) => {
+  const say = (text: string, shownMs = 3600) => {
     state.said = text;
     // As one line, each of its parts a sentence of its own: "Saved The Grove. It's kept on your wall in your room".
     // Past about one line, the first part, with the rest behind the kit's More.
@@ -1379,7 +1379,7 @@ async function start(): Promise<void> {
     toast.renderOrder = 10;
     toast.material.depthTest = false;
     camera.add(toast);
-    toastUntil = performance.now() + 3600;
+    toastUntil = performance.now() + shownMs;
     state.card = text;
   };
 
@@ -1507,8 +1507,12 @@ async function start(): Promise<void> {
   });
   // Which of the two places here the visitor is on the way to, for the words while they wait and if it doesn't open.
   let goingTo: "cyberspace" | "room" = "room";
+  // That it didn't open is said once the stars are gone (the loop, below): said under them, where drawing is slow, it was
+  // over before anybody could read it (seen in 658's own pictures).
+  let toTell: string | null = null;
   const places = createPlaceChange({
     cover() {
+      toTell = null;
       stroll.stop();
       walkDoors.reset();
       crossing.coverNow();
@@ -1535,7 +1539,7 @@ async function start(): Promise<void> {
       renderer.domElement.style.visibility = "";
       walkDoors.reset();
       crossing.dismiss();
-      say(goingTo === "cyberspace" ? "Cyberspace didn’t open. Press its door to try again." : "Your room didn’t open. You’re still in Cyberspace.");
+      toTell = goingTo === "cyberspace" ? "Cyberspace didn’t open. Press its door to try again." : "Your room didn’t open. You’re still in Cyberspace.";
     },
   });
   hooks.crossing = () => crossing.state;
@@ -3668,6 +3672,10 @@ async function start(): Promise<void> {
     if (busy && !wasBusy && !typingInConsole) xrConsole.setOpen(false);
     wasBusy = busy;
     crossing.update(t, dt);
+    if (toTell && crossing.state === "none") {
+      say(toTell, 8000);
+      toTell = null;
+    }
     if (doorway.visible) {
       cyberDoor.aimed = pointedNow === cyberDoor.target ? 1 : 0;
     }
