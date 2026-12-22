@@ -14,6 +14,8 @@ export interface MenuFor {
 }
 const HOLD_MS = 480;
 const MOVED = 10;
+/** The menu stays while what it belongs to has scrolled less than this. */
+const SCROLLED = 12;
 
 /** Where the menu goes: beside the point, turned back or up where it would leave the page, never off it. */
 export function placed(at: { x: number; y: number }, size: { width: number; height: number }, page: { width: number; height: number }, edge = 8) {
@@ -60,6 +62,8 @@ export function contextMenus(panel: HTMLElement) {
   panel.append(box);
   let back: (() => void) | undefined;
   let openedAt = 0;
+  /** What the menu's place scrolls in, and where each stood as it opened. */
+  let stood = new Map<EventTarget, number>();
   /** The ••• whose menu is up, and one whose press has just closed it. */
   let opener: HTMLElement | undefined, shut: HTMLElement | undefined;
   const rows = () => [...box.querySelectorAll<HTMLButtonElement>("button")];
@@ -72,9 +76,11 @@ export function contextMenus(panel: HTMLElement) {
     back = opener = undefined;
     if (refocus) to?.();
   }
-  function open(menu: MenuFor, at: { x: number; y: number }, byKey: boolean, refocus: () => void) {
+  function open(menu: MenuFor, at: { x: number; y: number }, byKey: boolean, refocus: () => void, beside: Element) {
     if (!menu.items.length) return;
     close();
+    stood = new Map();
+    for (let up = beside.parentElement; up; up = up.parentElement) stood.set(up, up.scrollTop);
     back = refocus;
     openedAt = performance.now();
     box.setAttribute("aria-label", menu.name);
@@ -119,7 +125,12 @@ export function contextMenus(panel: HTMLElement) {
     shut = opener && path.includes(opener) ? opener : undefined;
     if (!path.includes(box)) close();
   }, true);
-  panel.addEventListener("scroll", (e) => { if (e.target !== box) close(); }, true);
+  // A scroll event may tell of no move, or of one from before the menu opened: a list drawn again sends one. And a
+  // conversation that follows its newest reply has nothing to do with a menu on the list.
+  panel.addEventListener("scroll", (e) => {
+    const was = stood.get(e.target!);
+    if (was !== undefined && Math.abs((e.target as Element).scrollTop - was) > SCROLLED) close();
+  }, true);
   addEventListener("resize", () => close());
   addEventListener("blur", () => close());
 
@@ -127,7 +138,7 @@ export function contextMenus(panel: HTMLElement) {
   function on(area: HTMLElement, about: (at: Element) => { menu: MenuFor; refocus: () => void } | undefined) {
     const show = (target: EventTarget | undefined, at: { x: number; y: number }, byKey: boolean) => {
       const found = target instanceof Element ? about(target) : undefined;
-      if (found) open(found.menu, at, byKey, found.refocus);
+      if (found) open(found.menu, at, byKey, found.refocus, target as Element);
       return !!found;
     };
     // Held with a finger. An iPhone sends no contextmenu, so the wait is counted here.
@@ -165,7 +176,7 @@ export function contextMenus(panel: HTMLElement) {
     shut = undefined;
     if (again) return;
     const r = button.getBoundingClientRect();
-    open(menu, { x: r.left, y: r.bottom + 2 }, byKey, refocus);
+    open(menu, { x: r.left, y: r.bottom + 2 }, byKey, refocus, button);
     opener = button;
   }
   return { on, under, close };
