@@ -1,10 +1,24 @@
 import { type BagAddRefusal, type OwnerListChange, type Receipt, type NostrEvent, type Message, type SealedMessage, type SignerMore } from "@nswp/core";
+import type { PayAnswer } from "./pay-answer.js";
+import { type FileBatchReason } from "@nswp/core";
 import { type ItemFile, type ItemRefusal, type MadeDescription, type MadeFiles } from "@nswp/core";
 import { type LookAskModel, type LookAskParts, type LookRefusal } from "@nswp/core";
 import { type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
 import { type SessionsRumor } from "@nswp/core";
 /** "none": the visitor has no client here that offers one. "locked": there is one, and it hasn't been unlocked for this world. */
 export type SignerState = "none" | "locked" | "unlocked";
+/** What `saveFiles` saved: each file in the order given, or null where it wasn't; and, where not all were, why. */
+export interface FilesSaved {
+    files: ({
+        sha256: string;
+        url: string;
+        size: number;
+        already: boolean;
+    } | null)[];
+    partial: boolean;
+    /** The signer's reason, or "not-these-bytes" where what it named wasn't a file that was given. */
+    reason: FileBatchReason | "not-these-bytes" | null;
+}
 export interface WorldSigner {
     readonly state: SignerState;
     /** Whose key it holds, once unlocked. */
@@ -91,6 +105,8 @@ export interface WorldSigner {
     walletSend(invoice: string): Promise<{
         preimage: string | null;
     } | null>;
+    /** `walletSend`, saying what became of it (`PayAnswer`). */
+    walletSendAnswer(invoice: string): Promise<PayAnswer>;
     walletTake(token: string): Promise<VrWallet | null>;
     /**
      * The VR way's files: the visitor's files as BitLogin lists them, one opened, and one saved into this world's own
@@ -218,6 +234,11 @@ export interface WorldSigner {
         proven: boolean;
     } | null>;
     /**
+     * `pay`, saying what became of it (`PayAnswer`): null from `pay` may be a payment nothing was heard of in time, and a
+     * world that offers to pay again should know the difference.
+     */
+    payAnswer(invoice: string): Promise<PayAnswer>;
+    /**
      * Offer the visitor a file to keep among their own files, kept by their
      * sign-in address on servers they chose. Their sign-in address shows them
      * where it would go (a folder of this world's, unless they choose
@@ -240,6 +261,30 @@ export interface WorldSigner {
         private: boolean;
         url: string | null;
     } | null>;
+    /**
+     * Whether `saveFiles` can be asked: the signer saves many public files at one press. False for one that doesn't
+     * (a guest, a headset's own key, an older sign-in address): then save them one at a time, with `saveFile`.
+     */
+    readonly filesAtOnce: boolean;
+    /**
+     * Offer the visitor many public files to keep at one press (the Forge's publish, 2026-12-21: the owner was asked
+     * once for each of up to ~160 files). Their sign-in address shows `title`, how many files and how much, where they
+     * go, and "then one post" with `post`; at their press it saves every one, telling `progress` after each. With
+     * `post`, the next note this world asks to sign, within 10 minutes, isn't asked about again. Call it from a press.
+     * Public files only, at most `FILE_BATCH` (200 files, 200 MB, 25 MB each). Resolves null where it can't be asked
+     * (`filesAtOnce` false, or a file that isn't sound), or they said no; else each file in the order given, where it
+     * is kept, or null where it wasn't saved (`partial`, with why). An address is passed on only if it names exactly
+     * that file's bytes. Nothing else may be asked of them while it runs: a new question ends this one.
+     */
+    saveFiles(batch: {
+        title: string;
+        files: {
+            name: string;
+            type?: string;
+            bytes: Uint8Array | ArrayBuffer;
+        }[];
+        post?: boolean;
+    }, progress?: (done: number, total: number) => void): Promise<FilesSaved | null>;
     /**
      * Ask the visitor to hand this world one of their files: they browse
      * their own files on their sign-in address's page, choose one, and say
@@ -265,6 +310,11 @@ export interface WorldSigner {
         to?: string;
         sats: number;
     }): Promise<boolean>;
+    /** `tip`, saying what became of it (`PayAnswer`): false from `tip` may be a tip nothing was heard of in time. */
+    tipAnswer(o: {
+        to?: string;
+        sats: number;
+    }): Promise<PayAnswer>;
     /**
      * Ask the visitor to buy a listing (`30078:<seller>:<name>`). Their
      * sign-in address reads the listing, shows what it is, whose, and what
@@ -275,12 +325,16 @@ export interface WorldSigner {
      * listing releases something. Something already held costs nothing.
      * `proof` is what others are shown beside a paid thing held or worn,
      * where the service signed one: never the receipt.
+     *
+     * Null doesn't say nothing was paid: `buyAnswer` tells those apart, and is the one to choose words by.
      */
     buy(listing: string): Promise<(Receipt & {
         event: NostrEvent;
         delivery: string | null;
         proof: string | null;
     }) | null>;
+    /** `buy`, saying what became of it (`BuyAnswer`): what a visitor is told about their money comes from this. */
+    buyAnswer(listing: string): Promise<BuyAnswer>;
     /**
      * Whether the visitor already holds this listing, with no question put
      * to them. Null if they don't, or if this world may not be told: a
@@ -511,6 +565,31 @@ export type ItemAsked = {
 } | {
     refused: ItemRefusal | null;
     unanswered?: true;
+};
+/**
+ * What became of asking the visitor to buy. Only `declined` means nothing was paid; only `unconfirmed` means money went.
+ * - `bought`: with the receipt, checked here;
+ * - `unconfirmed`: money went, and there is no receipt this world can be given yet. Never asked for as if anew;
+ * - `declined`: they said no, before any payment;
+ * - `refused`: the sign-in address said no in words of its own, which are what to show;
+ * - `unanswered`: nothing said for certain (it ran out, went wrong, or was a no that doesn't say which).
+ */
+export type BuyAnswer = ({
+    readonly is: "bought";
+} & Receipt & {
+    event: NostrEvent;
+    delivery: string | null;
+    proof: string | null;
+}) | {
+    readonly is: "unconfirmed";
+    readonly order: string | null;
+} | {
+    readonly is: "declined";
+} | {
+    readonly is: "refused";
+    readonly words: string;
+} | {
+    readonly is: "unanswered";
 };
 /** A signer for this page, from the visitor's client. With no client, or off a browser, one that is always "none". */
 export declare function createWorldSigner(opts: WorldSignerOptions): WorldSigner;

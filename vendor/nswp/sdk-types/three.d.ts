@@ -1,17 +1,3 @@
-/**
- * nswp-sdk/three — shared presence for Three.js worlds (spec §9.4, §9.8).
- *
- *   const presence = createPresence({ scene, camera, rig, renderer, controllers });
- *   attachRoomControls(presence, { roomButton, micButton, inviteButton, status });
- *   // each frame:
- *   presence.update(dt);
- *
- * It draws other members as avatars (head, body, hands), plays their voices
- * from where they stand, sends your own pose, and keeps personal space.
- *
- * This is the Phase 4b spike: guests only. Joining a room shows your IP
- * address to the other members, so join only after the visitor has agreed.
- */
 import * as THREE from "three";
 import { type PerformanceMonitor } from "./performance.js";
 export { createPerformanceMonitor, type PerformanceMonitor, type MonitorOptions, type MonitorDetail, type MonitorReading } from "./performance.js";
@@ -238,17 +224,22 @@ export { padMeanings } from "./ui/model.js";
 export { createXrInput, type GrabOptions, type XrInput, type XrInputInfo, type XrInputOptions } from "./input.js";
 export { createFrameGuard, FRAME_GUARD_SAYS, WORLD_PART_STOPPED, type FrameGuard } from "./frame-guard.js";
 export { worldPlay, WORLD_BODIES_MOST, type WorldBody, type WorldLanded, type WorldPlay } from "./world-play.js";
+export { handsOff, heardPad, keepHandsOff } from "./hands-off.js";
 export { CASUAL_COMFORT, DEFAULT_COMFORT, INTENSE_COMFORT, isIntense, readPad, type Comfort, type PadState } from "./actions.js";
 export { addPanelControls, createPanels, type Panel, type PanelContent, type PanelInfo, type Panels, type PanelsOptions } from "./panels.js";
 export { LIBRARY_LIMITS, PANEL_LIMITS, PANEL_LOOKS, type LibraryItem, type PanelLook, type PanelPlace, type PanelRecord, type PanelSource } from "./panel-store.js";
 export { createStay, markComingBack, STAY_BACK_SEC, wasRefreshed, type Stay, type Stood } from "./stay.js";
 export { runningBuild, watchFresh, type Fresh, type FreshOptions } from "./fresh.js";
 export { freshAction } from "./ui/fresh.js";
+export { worldLog, type WorldLog } from "./world-log.js";
+export { noteWorld } from "./noted.js";
+export { DebugLog, checkSchema, describe as describeLog, readKept, type Schema } from "./debug-log.js";
+export { drawCauses, watchFrames } from "./debug-frames.js";
 export { createDragLook, createStepPace, createStroll, dotsBetween, DOUBLE_TAP, DRAG_LOOK, dragTurn, FACE_RATE, LEVEL_RATE, levelled, TILT_LIMIT, KEY_TURN, PATH_MOST, reachOf, RUN, TAP_REACH, TOP_SPEED, WALK_SPEED, type StepPace, type Stroll } from "./stroll.js";
 export { createFloorMarks, type FloorMarks } from "./floor-mark.js";
 export { DOOR_REACH, DOOR_SPACING } from "./gate-size.js";
 export { hyperspaceMaterial, leadsToMainPlace, mainDoorDetail, mainDoorFrameGeometry, MAIN_DOOR_HEIGHT, MAIN_DOOR_HYPERSPACE, MAIN_DOOR_NEON, MAIN_DOOR_SCALE, MAIN_DOOR_SIGN_HEIGHT, MAIN_DOOR_SPRING, type MainDoorDetail } from "./main-door.js";
-export { mainDoorCandidates, mainDoorSpot, mainDoorTries, MAIN_DOOR_ROOM, MAIN_DOOR_SPOTS, type MainDoorCandidate, type MainDoorSpot, type MainDoorSpotOptions, type MainDoorTry } from "./main-door-spot.js";
+export { centrepieceSetting, mainDoorCandidates, mainDoorSetting, mainDoorSpot, mainDoorTries, MAIN_DOOR_ROOM, MAIN_DOOR_SPOTS, type Centrepiece, type MainDoorCandidate, type MainDoorSpot, type MainDoorSpotOptions, type MainDoorTry, type MainDoorWhy } from "./main-door-spot.js";
 export { doorArcStep, doorRow, doorsOnArc, doorsTooClose, type DoorPlace } from "./door-layout.js";
 export { addJump, createJump, JUMP_GRAVITY, JUMP_HEIGHT, JUMP_SPEED, type AddJumpOptions, type Jump } from "./jump.js";
 export { viewScale } from "./sign.js";
@@ -300,13 +291,14 @@ export { addMessagingControls, type Messaging, type MessagingHand, type Messagin
 export { addFollowingControls, keyIn, type Following, type FollowingHand, type FollowingOptions } from "./following.js";
 export { createProfiles, readProfile, type Profile, type Profiles } from "./profiles.js";
 export { createPeople, type FollowHand, type FollowResult, type FollowWhy, type People, type PeopleOptions } from "./people.js";
-export { askOwn, askWell, learnFrom, relaysWell, sendWell, type AskedOwn, type SentWell } from "./relay-book.js";
-export { BAG_ADD_WAIT_MS, createWorldSigner, type BagAdded, type ItemAsked, type LookAsked, type SignerState, type WorldSigner } from "./signer.js";
+export { askOwn, askSoon, askWell, learnFrom, relaysWell, sendWell, type AskedOwn, type SentWell } from "./relay-book.js";
+export { BAG_ADD_WAIT_MS, createWorldSigner, type BagAdded, type BuyAnswer, type ItemAsked, type LookAsked, type SignerState, type WorldSigner } from "./signer.js";
+export { PAY_UNHEARD, type PayAnswer } from "./pay-answer.js";
 export { publishLook, type PublishedLook, type PublishLookOptions, type PublishLookRefusal } from "./publish-look.js";
 export { publishItem, type PublishedItem, type PublishItemRefusal } from "./publish-item.js";
 export { askClientForSignIn, clientPanelOpen, clientSignsInAt, onClientSignIn, type ClientPanelMode } from "./client-frame.js";
 export { currentForm, deviceForms, formFor, startingForm, usedForm, type DeviceForms, type Form } from "./form.js";
-export { createFps, heldKey, lookAfter, strideOf, LOOK_SPEED, PITCH_LIMIT, SPRINT, type Fps, type FpsOptions, type Held } from "./fps.js";
+export { createFps, heldKey, lookAfter, strideOf, takingMouse, LOOK_SPEED, PITCH_LIMIT, SPRINT, type Fps, type FpsOptions, type Held } from "./fps.js";
 export { addSoundControls, createSounds, CUES, type Cue, type Jukebox, type Song, type SoundLevels, type Sounds, type SoundsOptions, type SoundTheme } from "./sound.js";
 export { addWavlakeControls, cleanRelease, cleanTrack, createWavlake, releaseTracks, searchWavlake, WAVLAKE, WAVLAKE_PREVIEW_SAID, wavlakeMatch, wavlakeSong, type WavlakeCatalog, type WavlakeControlsOptions, type WavlakeFound, type WavlakeOptions, type WavlakeRelease, type WavlakeTrack } from "./wavlake.js";
 export { browserVoice, computerVoice, createVoice, recordVoice, toPcm16, type Hearing, type Voice, type VoiceSource, type VoiceState } from "./speech.js";

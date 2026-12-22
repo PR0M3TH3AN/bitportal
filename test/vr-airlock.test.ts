@@ -308,7 +308,7 @@ describe("Go as, on the card", () => {
     visitor = { ...guest, look, remembered: "look" };
     const c = card([{ choices: { as: "plain" } }, { button: BUTTONS.go }]);
     await run(c, first(), memory());
-    expect(c.asked[0]!.choices).toEqual([{ id: "as", label: "Go as", options: [{ id: "look", label: "Wearing your look" }, { id: "plain", label: "Plain: no look and no name" }], chosen: "look" }]);
+    expect(c.asked[0]!.choices).toEqual([{ id: "as", label: "Go as", options: [{ id: "look", label: "Wearing your look" }, { id: "plain", label: "Plain: a different figure every visit" }], chosen: "look" }]);
     expect(c.updates[0]!.lines!.some((l) => l.text === core.GO_AS_NOTES.plain)).toBe(true);
     expect(arrivalSays(moves[0]!.arrival).look).toBeUndefined();
   });

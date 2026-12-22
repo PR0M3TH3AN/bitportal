@@ -59,6 +59,7 @@
 #lines article { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 25px; }
 #lines article.user, #lines article.you { width: fit-content; max-width: 93%; background: #172530; margin-left: auto; padding: 10px 15px; clip-path: var(--notch); }
 #lines article.note { color: var(--quiet); font-size: 15px; }
+#lines article.note.starter { font-size: 13px; margin-bottom: 6px; }
 #threads .message-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 10px; margin-bottom:4px; color:var(--quiet); }
 #threads .message-heading time { order:1; font-size:14px; font-variant-numeric:tabular-nums; white-space:normal; }
 #lines .message-heading b { font-size:15px; }
@@ -441,3 +442,9 @@ body.agents-page { zoom:.75 }
   #threads #chat #draft {min-height:64px}
   #threads #delivery-help {font-size:15px}
 }
+
+#backlog .backlog-reference { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 8px; overflow-wrap: anywhere; }
+#backlog .backlog-reference strong { color: var(--lit); }
+#backlog .backlog-actions[hidden] { display: none; }
+#threads button.task-link { min-height: 40px; color: var(--quiet); font-size: 14px; padding: 4px 0; }
+#threads .backlog-highlight { outline: 2px solid var(--lit); outline-offset: -2px; }

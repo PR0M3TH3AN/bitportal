@@ -162,6 +162,11 @@ export interface TravelSettings {
      * travels, from anyone: a link can spare a visitor the note, and the note is all it spares.
      */
     doorsNoted?: true;
+    /**
+     * That they have been told, once, that the mouse looks round now and which keys bring the menu (moving the intense
+     * way at a desk). Only `true` travels, from anyone: it spares them the line in the next world, and nothing else.
+     */
+    mouseNoted?: true;
 }
 /** The most tabs of the menu a visitor may keep on their bar. */
 export declare const PINS_MOST = 4;

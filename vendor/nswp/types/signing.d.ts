@@ -19,6 +19,7 @@ import { type SessionsRumor } from "./sessions.js";
 import { type BagAddRefusal } from "./bag.js";
 import { type LookAskModel, type LookAskParts, type LookRefusal } from "./make-look.js";
 import { type ItemAskBody, type ItemRefusal } from "./item-ask.js";
+import { type FileBatchReason } from "./files.js";
 export declare const SIGNER_PROTOCOL = "nswp-signer";
 export declare const SIGNER_VERSION = 1;
 export declare const SIGN_LIMITS: {
@@ -297,6 +298,24 @@ export type SignerRequest = {
     bytes: Uint8Array;
     private: boolean;
 }
+/**
+ * Public files saved at one press (protocol/10-identity.md, "Many files at one press"), for a signer whose state
+ * says `supportsFileBatch`: the sign-in address shows the title, how many files and how much, where they go, and
+ * "then one post" where `post` is set; at the person's press it saves every one. Answered `asking`, then
+ * `files-saving` after each file, then `files-saved` (whole, or `partial` with a reason) or `refused`. Public only:
+ * a private file goes through `file-save`, one at a time.
+ */
+ | {
+    t: "file-save-batch";
+    id: string;
+    title: string;
+    files: {
+        name: string;
+        type: string;
+        bytes: Uint8Array;
+    }[];
+    post?: true;
+}
 /** Ask the person to hand this world one of their files, the same way: they choose it, and say yes. */
  | {
     t: "file-pick";
@@ -486,6 +505,7 @@ export type SignerReply = {
     device?: boolean;
     vr?: VrPart[];
     allowInVr?: boolean;
+    supportsFileBatch?: boolean;
 } | {
     t: "signed";
     id: string;
@@ -551,6 +571,30 @@ export type SignerReply = {
     private: boolean;
     url?: string;
 }
+/** Answers `file-save-batch` while it saves: how many of how many are done. Not the answer: that comes after. */
+ | {
+    t: "files-saving";
+    id: string;
+    done: number;
+    total: number;
+}
+/**
+ * Answers `file-save-batch`: each file saved, in the order asked, by the sha256 of what was stored, where
+ * (`url`), its size, and `already` where the person's files held it before. `partial`, with why, where only some
+ * were saved: those listed. Each is checked against what was asked by whoever asked (signer.ts `saveFiles`).
+ */
+ | {
+    t: "files-saved";
+    id: string;
+    files: {
+        sha256: string;
+        url: string;
+        size: number;
+        already?: true;
+    }[];
+    partial?: true;
+    reason?: FileBatchReason;
+}
 /** Answers `file-pick`, once the person has chosen one: the file itself, already opened if it was private. */
  | {
     t: "file";
@@ -573,6 +617,16 @@ export type SignerReply = {
     delivery?: string;
     proof?: string;
 }
+/**
+ * Answers `buy` where money went and there is no receipt this world can be given yet: a part was paid, or all of it
+ * with the selling service not answering. Never a no: whoever reads it must not say nothing was charged. `order` is
+ * the service's name for it, where the signer knows it.
+ */
+ | {
+    t: "unconfirmed";
+    id: string;
+    order?: string;
+}
 /** Answers `have`: the visitor's receipt for that listing, and its `proof` where there is one. */
  | {
     t: "receipt";
@@ -588,12 +642,14 @@ export type SignerReply = {
 /**
  * It said no. Never why, except where it may say in `words` what to do instead: a signer holding only a device key
  * (NSWP-10, "A device's own key": "Do this from your phone"), and the VR way ("Do this on BitLogin's own page.").
+ * To a `buy`, a no with no `why` may also mean the question ran out, so it doesn't prove nothing was paid; `declined`
+ * does: the person said no, before any payment.
  */
  | {
     t: "refused";
     id: string;
     words?: string;
-    why?: BagAddRefusal | LookRefusal | ItemRefusal | "not-sessions";
+    why?: BagAddRefusal | LookRefusal | ItemRefusal | "not-sessions" | "declined";
 }
 /**
  * Answers `bagAdd`: the visitor's bag with the item in it, signed, for the world to publish; `had` where it was in
@@ -648,8 +704,8 @@ export declare const signerMessage: <T extends SignerRequest | SignerReply>(mess
 };
 /** Read what a world sent the signer. Null for anything else. The event is checked later, by `prepareForWorld`. */
 export declare function readSignerRequest(data: unknown): SignerRequest | null;
-/** The most a refusal's `words` may say: one line. */
-export declare const REFUSED_WORDS = 160;
+/** The most a refusal's `words` may say: one line. Long enough for what a sign-in address says of a part-paid purchase. */
+export declare const REFUSED_WORDS = 360;
 export declare function readSignerReply(data: unknown): SignerReply | null;
 export declare const HANDOFF_PROTOCOL = "nswp-handoff";
 export type HandoffMessage = 

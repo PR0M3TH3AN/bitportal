@@ -1,12 +1,3 @@
-/**
- * The headset's menu as the flat one (docs/plans/headset-menu.md, step 3): the sheet drawn by `createMenuDrawing`,
- * hung 1.0 m wide where the console opens, the bar under it leaning back to the eyes, and whatever is pointed at come
- * forward off it, and the chat panel beside it. The console (console.ts) hosts it, with its Menu button, its wrist and
- * where it stands, and asks it what a ray points at and what a press does.
- *
- * Drawn over the room and under the visitor's own hands (`MENU_ORDER`, then `HANDS_ORDER`, input.ts), as the
- * console is.
- */
 import * as THREE from "three";
 import { type SheetLayout } from "./menu-drawing.js";
 import type { Controls } from "./ui/model.js";

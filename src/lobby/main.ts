@@ -27,6 +27,7 @@ import { addSaved, isSaved, loadSaved, readLeft, refreshSaved, rememberLeft, rem
 import { countedFor, fetchRatings, followsOf, keptFollows, ratingMark, talliesFor } from "../shared/ratings.js";
 import { askViewer, mutedWorld, type Viewer } from "../shared/viewer.js";
 import { quietSigner, readSignedIn } from "../shared/session.js";
+import { noteSignInPress } from "../shared/sign-in-press.js";
 import { label, pictureOf, profileOf, PROFILES_EVENT, wantProfiles } from "../shared/profiles.js";
 import { changedAllowList, isOperator, loadOperatorLists, publishAllowList, storeOperatorLists } from "../shared/operator.js";
 import { INSTANCE } from "../shared/instance.js";
@@ -987,6 +988,7 @@ function openSettings(): void {
     el("h3", {}, "Relays"),
     el("label", { for: "set-relays" }, "Where BitPortal looks for announcements, one address per line"),
     relays,
+    el("p", { class: "small" }, "Lists of blocked worlds are always asked of BitPortal's usual relays too, and a report you send always goes to relay.bitblocks.network as well."),
     el("h3", {}, "Your room"),
     el("label", { for: "set-room" }, "The walk-in room's furniture, as a home layout. Leave empty for BitPortal's own."),
     roomBox,
@@ -1346,6 +1348,7 @@ async function start(): Promise<void> {
   $("find").addEventListener("submit", (e) => e.preventDefault());
   $("open-lists-2").addEventListener("click", () => openLists());
   attachJumpList($<HTMLButtonElement>("jump-button"), { relays: () => settings.relays, from: "list" });
+  noteSignInPress($("account-link"));
   // Walking in from the page moves into the room first, then goes there.
   $<HTMLAnchorElement>("walk-in").addEventListener("click", (e) => {
     if (!hero || e.metaKey || e.ctrlKey || e.shiftKey) return;

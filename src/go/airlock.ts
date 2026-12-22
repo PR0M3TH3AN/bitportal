@@ -531,7 +531,8 @@ async function render(): Promise<void> {
           el("legend", {}, "Go as"),
           who && !signsThere ? option("name", `Yourself, by name: ${who.name ?? label(who.pubkey)}${testKey ? " (testing: a throwaway identity)" : ""}${verified ? "" : " (only for verified worlds)"}`, canName) : "",
           mine ? option("look", who && !signsThere ? "A guest, wearing your look" : "Wearing your look") : "",
-          option("plain", "Plain: no look and no name"),
+          // A guest has no name to leave behind (UX walk, 2026-12-16, item 6): plain is said as what it is for them.
+          option("plain", who && !signsThere ? "Plain: no look and no name" : "Plain: a different figure every visit"),
           note,
           el("p", { class: "small" }, el("a", { href: "/walk/#look" }, mine ? "Change your look" : "Make a look"), ...(who || signsThere ? [] : [". To go by name, ", el("a", { href: "/account/?back=history" }, "sign in first"), "."])),
           signsThere ? el("p", { class: "small", id: "sign-in-there" }, SIGN_IN_THERE) : "",
@@ -702,7 +703,7 @@ async function render(): Promise<void> {
     // `real` is where it really leads: a local copy's address stands for its world's (the kit's `fromLocal`), which is
     // what says whether it is shown in the frame (on a development server, the door to a named world left the page
     // that keeps the screen: runner job 27b, 2026-12-16).
-    goFrom(await toLocal(arrivalOf(target, { entry, airlock: await selfForWorlds(), signer: INSTANCE.signer, look, pass, immersive: !!req.immersive, carry })), { real: await fromLocal(target) });
+    goFrom(await toLocal(arrivalOf(target, { entry, airlock: await selfForWorlds(), signer: INSTANCE.signer, look, pass, immersive: !!req.immersive, carry })), { real: await fromLocal(target), title: w?.title });
     return true;
   };
   go.addEventListener("click", () => void leave());

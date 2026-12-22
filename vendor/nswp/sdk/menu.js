@@ -11,13 +11,13 @@ import {
   setDrawnAtOwnSize,
   sizeSwitch,
   soundNoteAbove
-} from "./shared-OGEAELGX.js";
+} from "./shared-TXSZVB5W.js";
 import "./shared-FS7S2K2X.js";
 import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-ADERXPSJ.js";
+} from "./shared-YSIPBTNH.js";
 import "./shared-37SWHOGB.js";
 import {
   helpWords
@@ -33,7 +33,7 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared-FURJTE7K.js";
+} from "./shared-6WOGTCFP.js";
 import "./shared-36B4AUSG.js";
 import {
   BAR_FIRST,
@@ -48,7 +48,7 @@ import "./shared-W7K55XR5.js";
 import {
   fullscreenAction,
   watchEscape
-} from "./shared-U4WGXM2Q.js";
+} from "./shared-GQYY5ZF5.js";
 import {
   arriveWith,
   changeSettings,

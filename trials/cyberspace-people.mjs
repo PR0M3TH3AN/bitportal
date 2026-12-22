@@ -88,7 +88,7 @@ async function visitor(name) {
   const company = () => ev(() => window.__bitportalTest.state.room ?? null);
   const pressThing = async (thing) => {
     for (let i = 0; i < 10; i++) {
-      await ev((n) => { const h = window.__bitportalTest; const at = h.thing?.(n)?.world; const [x, z] = h.where(); if (at) h.face?.((Math.atan2(-(at[0] - x), -(at[2] - z)) * 180) / Math.PI); }, thing);
+      await ev((n) => { const h = window.__bitportalTest; const at = h.thing?.(n)?.world; if (at && n.startsWith("cyberspace-doorway")) h.teleport(at[0] * 0.78, at[2] * 0.78); const [x, z] = h.where(); if (at) h.face?.((Math.atan2(-(at[0] - x), -(at[2] - z)) * 180) / Math.PI); }, thing);
       await page.waitForTimeout(500);
       const at = await ev((n) => window.__bitportalTest.screenOf?.(n) ?? null, thing);
       if (at && at[0] > 0 && at[0] < 1280 && at[1] > 0 && at[1] < 800) {

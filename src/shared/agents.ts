@@ -18,9 +18,15 @@
 import { interruptedSends, type DeliveryStore } from "./agents-interrupted.js";
 import { fileReceipt } from "./agents-file-receipt.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
-import { peerCopy, type PeerCopy, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
+import { peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
 import { cleanHostName, type AgentHost } from "./agent-hosts.js";
 import { readJobs, readResources, readRun, type JobInfo, type Resources, type RunView } from "./agent-compute.js";
+
+/** The NIP-32 namespace every agent wrap carries outside (nswp-agents D345): BitRelay's category for it. */
+export const AGENTS_LABEL = "bitblocks.agents";
+/** Commands that carry the visitor's words or answers are messages; every other command is status (D345). */
+const MESSAGE_VERBS: ReadonlySet<AgentVerb> = new Set<AgentVerb>(["send", "steer", "start", "answer", "dictate"]);
+export const wrapCategory = (verb: AgentVerb): "message" | "status" => (MESSAGE_VERBS.has(verb) ? "message" : "status");
 
 /** What signs, seals and opens for the visitor: `quietVault`'s. */
 export interface AgentsVault {
@@ -68,6 +74,8 @@ export interface AgentsOptions {
 /** A line of a session's conversation, as Agents shows it. */
 export interface AgentLine {
   replyMs?: number;
+  /** A note saying who started the turn the next reply answers (nswp-agents D354). */
+  starter?: boolean;
   key: string;
   /**
    * "you": the visitor's words, sent from this page. "user": what its record says was typed or sent into the session
@@ -84,7 +92,9 @@ export interface AgentLine {
    * The visitor's own words, sent from this page: "waiting" until the session's record has them, then "here" on the
    * record's own line (D337's "marked once the host's record has it").
    */
-  sent?: "waiting" | "here" | "queued" | "accepted" | "steered";
+  sent?: "waiting" | "here" | "queued" | "accepted" | "steered" | "delivered";
+  /** A "delivered" message with a reply of the session's after it. */
+  replied?: boolean;
   /** Only the runner's receipt or a provider-labelled transcript can confirm a route. */
   via?: "queued" | "steered";
   steering?: boolean;
@@ -556,6 +566,7 @@ export function createAgents(o: AgentsOptions): Agents {
       m.turns.forEach((t, i) => {
         const when = t.at ? { at:t.at } : { at, undated:true };
         const id = `${k}-${place}-${i}`;
+        if (t.by && t.words) lines.push({ key: `${id}-by`, who: "note", starter: true, text: starterWords(t.by), ...when });
         if (t.words) lines.push({ key: id, who: t.who, ...(t.via ? {via:t.via} : {}), ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, ...when, ...(t.command ? { command: true } : {}) });
         for (const [j, step] of t.steps.entries()) lines.push({ key: `${id}-s${j}`, who: "note", text: step, ...when });
         if (t.interrupted) lines.push({ key: `${id}-stopped`, who: "note", text: "Stopped here.", ...when });
@@ -904,12 +915,14 @@ export function createAgents(o: AgentsOptions): Agents {
       const seal = await vault.sign(sealTemplate(await vault.sealTo(host.pubkey, JSON.stringify(rumor)), sec()));
       if (seal.pubkey !== me) return { ok: false, said: "Your sign-in address signed it as someone else." };
       // Host commands become invalid after two minutes. Ask relays to discard
-      // even the encrypted envelope shortly afterwards. No session data in tags.
+      // even the encrypted envelope shortly afterwards. No session data in tags:
+      // only the NIP-32 label BitRelay files agent traffic under, and whether
+      // it carries words (message) or not (status), as nswp-agents D345 says.
       const once = crypto.getRandomValues(new Uint8Array(32));
       try {
         const envelope = wrapSeal(seal, host.pubkey, { now: sec(), secretKey: once });
         wrap = envelope && finalizeEvent({ kind: envelope.kind, created_at: envelope.created_at, content: envelope.content,
-          tags: [...envelope.tags, ["expiration", String(sec() + 300)]] }, once);
+          tags: [...envelope.tags, ["expiration", String(sec() + 300)], ["L", AGENTS_LABEL], ["l", wrapCategory(verb), AGENTS_LABEL]] }, once);
       } finally { once.fill(0); }
     } catch {
       return { ok: false, said: "Your sign-in address wouldn't send it." };
@@ -1143,12 +1156,42 @@ export function createAgents(o: AgentsOptions): Agents {
         const paired = hostBy(host);
         if (paired && paired.owner === o.me()) loose.push(...interrupted.notes(paired, session));
       }
-      const sortedLoose = loose.slice().sort((x, y) => x.at - y.at);
+      // A Claude desktop session reads its messages from an inbox (nswp-agents D351), so they never come into its record
+      // as typed words, and a host before D361 keeps their receipts without saying they were read. Once its computer
+      // has one, it stands where it was sent, with what came later after it, and a reply after it settles it.
+      const listed = states.get(host)?.state.sessions.find((s) => s.id === session);
+      const inbox = listed?.kind === "claude" && listed.where === "app";
+      const placed: { at: number; lines: AgentLine[] }[] = loose.map((l) => ({ at: l.at, lines: [l] }));
+      const start = r?.older ? recordLines.find((l) => !l.undated)?.at ?? 0 : 0;
+      const last: AgentLine[] = [];
+      for (const l of queued) {
+        if (!inbox || l.sent !== "accepted") last.push(l);
+        // From before the oldest turn shown: it comes with that part of the record.
+        else if (l.at >= start) placed.push({ at: l.at, lines: [{ ...l, sent: "delivered" }] });
+      }
+      for (const l of pending) {
+        if (l.who !== "you") {
+          if (!(inbox && confirmed.get(l.of ?? "") === "queued")) last.push(l);
+          continue;
+        }
+        const notes = pending.filter((n) => n.who === "note" && n.of === l.key);
+        const taken = inbox && l.via === "queued" ? notes.find((n) => n.delivery === "queued") : undefined;
+        if (taken) placed.push({ at: taken.at, lines: [{ ...l, sent: "delivered", via: undefined }, ...notes] });
+        else last.push(l);
+      }
+      placed.sort((x, y) => x.at - y.at);
       for (const l of shown) {
-        while (j < sortedLoose.length && sortedLoose[j]!.at < l.at) out.push(sortedLoose[j++]!);
+        while (!l.undated && j < placed.length && placed[j]!.at < l.at) out.push(...placed[j++]!.lines);
         out.push(l);
       }
-      out.push(...sortedLoose.slice(j), ...queued, ...pending);
+      for (const p of placed.slice(j)) out.push(...p.lines);
+      let replied = false;
+      for (let i = out.length - 1; i >= 0; i--) {
+        const l = out[i]!;
+        if (l.who === "agent") replied = true;
+        else if (l.sent === "delivered" && replied) out[i] = { ...l, replied };
+      }
+      out.push(...last);
       return r?.waiting ? [...out, r.waiting] : out;
     },
     earlier: (host, session) => (record.get(keyOf(host, session))?.older ?? 0) > 0,
