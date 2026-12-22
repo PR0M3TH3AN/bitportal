@@ -44,6 +44,9 @@ const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 async function open(options, path = "/walk/") {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...options });
+  // The casual way at a desk, where what the pointer is on is what is pressed. A desk starts the other way, with the
+  // mouse held: trials/room-cyberspace-door.mjs has that one.
+  await ctx.addInitScript(() => { try { localStorage.setItem("bitportal:fps", "0"); } catch { /* a page with no storage */ } });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
     ws.onMessage((raw) => {
       let m;

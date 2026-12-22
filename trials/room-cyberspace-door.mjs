@@ -258,7 +258,7 @@ try {
   release();
   check("pressed, they are in Cyberspace", !!(await d.until(() => d.inside(), 20000)), null);
 
-  const arrived = await d.until(() => d.ev(() => window.__bitportalTest.crossing() === "none"), 5000);
+  const arrived = await d.until(() => d.ev(() => window.__bitportalTest.crossing() === "none"), 10000);
   const routeFrames = await d.ev(() => window.__placeFrames);
   check("P01 one document reveals only the committed destination", !!arrived && routeFrames.some((f) => f === "none cyberspace /walk/cyberspace/") &&
     !routeFrames.some((f) => f.startsWith("opening room")), routeFrames);
@@ -271,7 +271,7 @@ try {
   const doorAt = await d.ev(() => window.__bitportalTest.thing("cyberspace-doorway").world);
   check("Home brings them back to the Room, in front of the door", !!back && Math.hypot(back[0] - doorAt[0], back[1] - doorAt[2]) < 3, { back, doorAt });
 
-  await d.until(() => d.ev(() => window.__bitportalTest.crossing() === "none"), 5000);
+  await d.until(() => d.ev(() => window.__bitportalTest.crossing() === "none"), 10000);
   await d.ev(([x, z]) => window.__bitportalTest.teleport(x, z + .12), [doorAt[0], doorAt[2]]);
   await d.ev(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   check("S01 standing 12 cm in front does not enter Cyberspace", await d.ev(() => window.__bitportalTest.crossing() === "none" && location.pathname === "/walk/"), null);

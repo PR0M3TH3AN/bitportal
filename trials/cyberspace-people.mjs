@@ -48,6 +48,9 @@ const subs = new Set();
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--allow-loopback-in-peer-connection", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-features=WebRtcHideLocalIpsWithMdns", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
 async function visitor(name) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
+  // The casual way at a desk, where what the pointer is on is what is pressed. A desk starts the other way, with the
+  // mouse held: trials/room-cyberspace-door.mjs has that one.
+  await ctx.addInitScript(() => { try { localStorage.setItem("bitportal:fps", "0"); } catch { /* a page with no storage */ } });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
     ws.onMessage((raw) => {
       let m;
