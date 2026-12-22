@@ -4,7 +4,8 @@ import { voiceNote } from "./voice-note.js";
 import { interactionPanel } from "../shared/agent-interaction.js";
 import { threadChoices } from "./thread-choices.js";
 import { pageActions } from "./page-actions.js";
-import { exportActions } from "./downloads.js";
+import { exportActions, fileOffer } from "./downloads.js";
+import { pictureView, type PictureView } from "./pictures.js";
 import { commandPicker, commands, runCommand, slash } from "../shared/agent-commands.js";
 import { agentDraft } from "../shared/agent-draft.js";
 import { fileCards, fileLabel, fileReceipt, formatSize } from "./file-cards.js";
@@ -191,6 +192,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   // History refreshes can change the page cursor (and therefore every row key).
   // Keep only the current thread's unchanged documents, never its attachment grants.
   let downloads: ReturnType<typeof exportActions> | undefined;
+  let pictures: PictureView | undefined;
   /** Each steps line, by what it is known by, and how many were ever made. */
   let stepRows = new Map<string, HTMLElement>();
   let stepsMade = 0;
@@ -479,6 +481,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     stepRows.clear();
     downloads?.clear();
     downloads = undefined;
+    pictures?.clear();
+    pictures = undefined;
     picker.reset();
     noticeCommand.textContent="";
     draft.value = hint = previousLines = "";
@@ -823,6 +827,15 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const selection = selected;
     const exports = accountForFiles && (downloads ??= exportActions(agents,accountForFiles,host,id,
       ()=>selected===selection && owner===accountForFiles && !panel.hidden));
+    if (exports && !pictures && agents.detail?.(host, id)?.showsPictures) pictures = pictureView(record, ids => {
+      const from = agents.computers().find(c => c.host.pubkey === host && c.host.owner === accountForFiles)?.host;
+      return from ? agents.ask(from, "pictures", { session: id, ids }, 60_000) : Promise.reject(Error());
+    }, () => selected === selection && owner === accountForFiles && !panel.hidden);
+    /** A file its agent links to: a picture Claude sent shows in place, anything else is a button. */
+    const linked = (href: string) => {
+      const file = s.kind === "claude" && pictures ? fileOffer(href) : undefined;
+      return file && /\.(?:png|jpe?g|webp|gif)$/i.test(file.name) ? pictures!.show(file) : exports ? exports.button(href) : undefined;
+    };
     const make = (line: AgentLine) => {
       const row = document.createElement("article");
       const put = new Set<() => void>();
@@ -851,7 +864,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (line.who === "note" || line.command) row.append(display);
       else {
         const identity = line.who + "/" + display;
-        const prose = documents.get(identity)?.shift() ?? richText(display,line.who==="agent" && exports ? exports.button : undefined);
+        const prose = documents.get(identity)?.shift() ?? richText(display,line.who==="agent" && exports ? linked : undefined);
         proses.set(row, { identity, prose });
         row.append(prose);
       }
@@ -993,6 +1006,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     place.draw(rows);
     documents.clear();
     latestReply = [...el("lines").querySelectorAll<HTMLElement>(":scope > article[data-reply]")].pop();
+    pictures?.look();
     if (exports) {
       exports.restore(el("lines"));
       place.settle();
@@ -1022,6 +1036,32 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     if (latestReply) visibleReply.observe(latestReply);
   }
+  const picturesLabel = (line: AgentLine) => {
+    const n = (line.pictures?.length ?? 0) + (line.morePictures ?? 0);
+    return n ? ` · ${n} ${n === 1 ? "picture" : "pictures"}` : "";
+  };
+  /** What it looked at, small, under its steps. Those already there stay as they are. */
+  function drawStepPictures(box: HTMLDetailsElement, line: AgentLine) {
+    let strip = box.querySelector<HTMLElement>(":scope > .step-pictures");
+    if (!pictures || !line.pictures?.length) return strip?.remove();
+    if (!strip) {
+      strip = document.createElement("div");
+      strip.className = "step-pictures";
+      box.append(strip);
+    }
+    const had = new Map([...strip.querySelectorAll<HTMLElement>(":scope > .agent-shown")].map(p => [p.dataset.picture, p]));
+    const all: HTMLElement[] = line.pictures.map(p => {
+      const kept = had.get(p.id) ?? pictures!.show(p);
+      kept.dataset.picture = p.id;
+      return kept;
+    });
+    if (line.morePictures) {
+      const more = document.createElement("small");
+      more.textContent = `${line.morePictures} earlier ${line.morePictures === 1 ? "picture is" : "pictures are"} on its computer.`;
+      all.push(more);
+    }
+    strip.replaceChildren(...all);
+  }
   /** Whether a list of steps they have open is in view. */
   function stepsInView() {
     const view = record.getBoundingClientRect();
@@ -1032,7 +1072,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   }
   /** What a finished line of steps is known by. A long thread sends its steps cut short, so by the start of the first. */
   const stepsKey = (line: AgentLine) => (line.undated ? "" : line.at) + "/" + line.steps![0]!.slice(0, 40);
-  const stepsSaid = (line: AgentLine, now: boolean) => JSON.stringify([line.steps, line.more, now]);
+  const stepsSaid = (line: AgentLine, now: boolean) => JSON.stringify([line.steps, line.more, line.pictures, line.morePictures, now]);
   /** What the session did between its words, folded to one quiet line. It keeps its own element while steps come in and
    *  as the turn ends, so an open one stays open, under the same pointer and with the keyboard on it. */
   function stepsRow(line: AgentLine, now: boolean, last: boolean, was: Map<string, HTMLElement>): Row {
@@ -1048,7 +1088,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       row.dataset.steps = String(++stepsMade);
       const box = document.createElement("details");
       box.append(document.createElement("summary"), document.createElement("ul"));
-      box.ontoggle = () => { if (!box.open && box.isConnected && !stepsInView()) place.rejoin(); };
+      box.ontoggle = () => { pictures?.look(); if (!box.open && box.isConnected && !stepsInView()) place.rejoin(); };
       row.append(box);
     }
     was.delete(which);
@@ -1057,13 +1097,14 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const box = row.querySelector("details")!, words = stepsSaid(line, now);
     if (row.dataset.words !== words) {
       row.dataset.words = words;
-      box.querySelector("summary")!.textContent = (now ? "Working: " : "Worked: ") + stepsLabel(line) + (now ? " · now " + line.steps!.at(-1) : "");
+      box.querySelector("summary")!.textContent = (now ? "Working: " : "Worked: ") + stepsLabel(line) + (pictures ? picturesLabel(line) : "") + (now ? " · now " + line.steps!.at(-1) : "");
       box.querySelector("ul")!.replaceChildren(...line.steps!.map(step => {
         const item = document.createElement("li");
         item.textContent = step;
         return item;
       }));
-      box.querySelector("small")?.remove();
+      box.querySelector(":scope > small")?.remove();
+      drawStepPictures(box, line);
       if (line.more) {
         const missing = document.createElement("small");
         missing.textContent = "Some earlier steps aren’t listed.";
@@ -1124,6 +1165,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (markSeen(owner,key,Number(latestReply.dataset.reply))) list();
   }
   record.addEventListener("scroll", readVisible);
+  record.addEventListener("scroll", () => pictures?.look());
   document.addEventListener("visibilitychange", readVisible);
   window.addEventListener("bitportal:synced", draw);
   window.addEventListener("storage", e => { if (e.key?.startsWith("bitportal:agent-")) draw(); });
