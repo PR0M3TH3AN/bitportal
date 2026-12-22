@@ -48,6 +48,10 @@
 #threads small, #detail, #status { font-size: 15px; color: var(--quiet); }
 #threads small { display: block; margin-top: 3px; }
 #threads small.busy { color: var(--lit); }
+#threads small.asks, #threads #groups h2.asks { color: #f0cb89; }
+#threads #groups .waiting small.asks { font-size: 17px; }
+#threads #groups .waiting .unread > span::before { background: #f0cb89; }
+#threads #groups .waiting small.excerpt { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 16px; color: var(--bitportal-ink); }
 #threads #computers { border-top: 1px solid var(--hairline); text-align: left; padding: 15px; }
 #chat { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
 #chat header { padding-left: 8px; gap: 6px; }
@@ -332,6 +336,7 @@
   background:var(--lit);color:var(--bitportal-accent-ink);font-weight:650;padding-inline:18px
 }
 #threads #new-thread {margin:14px 12px 6px}
+#threads #new-thread.calm {margin-block:8px 2px;padding-block:6px;min-height:58px;background:none;color:var(--quiet);box-shadow:inset 0 0 0 1px var(--hairline);font-weight:500}
 #threads #new-thread:hover, #threads .new-thread-start:hover, #threads #welcome button:hover {filter:brightness(1.1)}
 #threads nav {padding-inline:12px}
 #threads nav button {border-radius:8px;min-height:42px}

@@ -99,7 +99,10 @@ export function organize(entries: Entry[], data: Library, now = Date.now()) {
   const folders: Folder[] = data.groups.map(group => ({ id: group.id, name: group.name, group,
     entries: ordered.filter(x => group.members.includes(x.key)) }));
   folders.push(...projects.values());
+  // Waiting on the visitor's answer now, the longest wait first. An offline computer's last word may be out of date.
+  const needs = ordered.filter(x => x.s.state === "asks" && !x.offline).reverse();
   return {
+    needs,
     pinned: ordered.filter(x => data.pins.includes(x.key)),
     pinnedFolders: folders.filter(x => data.pins.includes(x.id)),
     recent: ordered.filter(x => x.s.updated >= now / 1000 - 7 * 86400),

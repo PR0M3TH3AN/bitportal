@@ -565,7 +565,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const q = search.value.trim().toLowerCase();
     const prefs = library.state();
     const signature = JSON.stringify([prefs,views.map(v => [v.host.pubkey, v.state, v.trouble]), machineList, machine, filter, q, selected?.key]);
-    if (previousList === signature) return;
+    if (previousList === signature) return library.tick(groups);
     revoke();
     previousList = signature;
     const scroll = groups.scrollTop;
@@ -606,6 +606,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       empty.textContent = chosen && !chosen.state ? chosen.trouble || (chosen.silent ? "No answer from this computer" : "Connecting…") : "No matching threads";
       rows.append(empty);
     }
+    // While something waits on them, the first question is the loudest thing on the page, not New thread.
+    button("new-thread").classList.toggle("calm", !!rows.querySelector(".waiting"));
     groups.replaceChildren(rows);
     groups.scrollTop = scroll;
     if (focused) for (const item of groups.querySelectorAll("button")) if (item.dataset.thread === focused) item.focus({ preventScroll: true });

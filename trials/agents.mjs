@@ -1027,9 +1027,14 @@ async function agentsPage() {
   const custom = hud.locator("#groups details").filter({hasText:"World edits"});
   await custom.locator(".options").first().click();
   await option("Pin group");
-  check("page: pin group and thread above recent, group remains collapsed, and Starred appears",
-    (await hud.locator("#groups h2").first().innerText()) === "Pinned" && !(await custom.locator(".entry").first().isVisible()) &&
-    await hud.locator("#groups summary").filter({hasText:"Starred"}).count() === 1);
+  // What waits on the visitor comes first, then what they pinned, then the rest by time.
+  const pinnedList = {
+    headings: await hud.locator("#groups h2").allInnerTexts(),
+    groupOpen: await custom.locator(".entry").first().isVisible(),
+    starred: await hud.locator("#groups summary").filter({hasText:"Starred"}).count(),
+  };
+  check("page: what waits is first, then the pinned group and thread, then recent; the group remains collapsed, and Starred appears",
+    pinnedList.headings.slice(0,3).join() === "Waiting on you,Pinned,Recent · 7 days" && !pinnedList.groupOpen && pinnedList.starred === 1, pinnedList);
   await custom.locator("summary").click({position:{x:11,y:16}});
   check("page: the custom group opens to the right conversation", await custom.locator(".entry").innerText().then(t=>t.includes(titles.saved)));
   await custom.locator("summary").click({position:{x:11,y:16}});
