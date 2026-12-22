@@ -98,7 +98,7 @@ export interface ShellMenu {
    * loading: that can be many seconds later on a slow line, by when the visitor may have the sheet open in the new
    * place, and it would close under their hand (found by this page's trial on a busy machine, 2026-11-23).
    */
-  arrived(): void;
+  arrived(origin: string): void;
   /**
    * The sign-in address's panel has gone. Where it was asked for from the sheet, the sheet comes back up on the tab
    * it was on, as a world's own menu does (the owner, 2026-11-25: "Yes"). Says whether it did: the keys are then the
@@ -417,14 +417,26 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   let openingNow: { name: string; address: string } | null = null;
   const titled = sameAsLast((view: ReturnType<typeof shown>, place: typeof openingNow) => (place ? { ...view, title: `Opening ${place.name}…`, address: place.address } : view));
   const conversation = conversationSignals((name) => below.port.signal(name), () => menu.open || menu.chatOpen);
+  // The room's own messages as they are drawn, with no name in front. They go as somebody else's world arrives
+  // (`arrived`): over it, "You are in the room" would be BitPortal speaking of that world.
+  const roomLines = new Set<HTMLElement>();
   const port = Object.create(below.port, {
     signal: { value: conversation.signal },
     view: { value: () => titled(shown(below.port.view(), below.origin, below.world ? below.world.title : null), openingNow) },
     onSay: {
       value: (fn: Parameters<typeof below.port.onSay>[0]) => {
-        const say = saidAfter(fn, noteOpen);
+        const say = saidAfter((text: string, more: string | undefined, unnamed: boolean) => {
+          // One of the room's kept behind a note until they were somewhere else: not said there, where it has no name.
+          if (unnamed && below.origin !== location.origin) return;
+          fn(text, more);
+          const line = unnamed && (menu.element.shadowRoot ?? menu.element).querySelector<HTMLElement>(".says > :last-child");
+          if (line) roomLines.add(line);
+        }, noteOpen);
         // Whose page it is, is asked as it speaks, not once a note has gone: the next place could be up by then.
-        return below.port.onSay((text, more) => say(below.origin === location.origin && below.world ? inOurOwnWords(text, below.world.title || location.host) : text, more));
+        return below.port.onSay((text, more) => {
+          const words = below.origin === location.origin && below.world ? inOurOwnWords(text, below.world.title || location.host) : text;
+          say(words, more, words !== text);
+        });
       },
     },
   }) as typeof below.port;
@@ -550,12 +562,17 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     get shown() {
       return below.speaks;
     },
-    arrived: () => {
+    arrived: (origin) => {
       // A new place: nothing comes back up for the last one. What the last one showed of its room is told, once.
       o.leftPlace?.(roomSeen);
       roomSeen = null;
       asideFor = null;
       menu.setOpen(false);
+      if (origin !== location.origin) {
+        // A press on a line is the kit's own way of putting it away, its timers with it.
+        for (const line of roomLines) if (line.isConnected) line.click();
+      }
+      for (const line of roomLines) if (!line.isConnected) roomLines.delete(line);
     },
     aside: () => {
       asideFor = menu.open ? "you" : asideFor;
