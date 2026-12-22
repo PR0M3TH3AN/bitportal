@@ -11,7 +11,10 @@
 // (BEHIND_DIST), where only the stops are said. A stop here is a gap between frames, drawn by whatever draws this browser.
 //
 // What is real: the build under its built rules, the kit in it, every press. Made up: the relays (empty), BitLogin (blank).
-// Not tried here: a headset.
+//
+// In a made-up headset (iwer), Home is pressed on the menu's own Travel tab with the trigger: under the stars a stop isn't
+// seen there, but it is felt, as the stars stand still while the head moves (the orchestrator, 2026-12-22: at most about
+// 100 ms at normal speed). A real headset's speed, and how it feels, are not tried here.
 //
 //   npm run build && SLOW=6 GPU=vulkan npm run trial -- trials/room-behind-cyberspace.mjs
 import { existsSync, mkdirSync } from "node:fs";
@@ -19,6 +22,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ICE_FROM, iceStandIn, servedFrom, SIGN_IN_ORIGIN } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
+import { openArmMenu, pointRight, trigger, whereIs } from "./arm-menu.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -137,6 +141,54 @@ try {
       }
     }
     check(`${device}: no errors`, v.errors.length === 0, v.errors);
+    await v.ctx.close();
+  }
+
+  // ---- The made-up headset.
+  {
+    const v = await open({ viewport: { width: 1280, height: 800 } }, "/walk/cyberspace/?xr=emulate");
+    const wait = (ms) => v.page.waitForTimeout(ms);
+    check("headset: Cyberspace opens by its own address", await v.until(() => v.ev(() => window.__bitportalTest?.state?.ready === true && !!window.__bitportalTest.cyberspace?.()?.inside)));
+    await v.ev(() => window.__bitportalTest.hud?.setOpen?.(true, "view"));
+    const enter = async () => {
+      for (const f of v.page.frames()) for (const b of [f.getByRole("button", { name: /Enter VR/ }).first(), f.locator("#nswp-enter-vr")]) {
+        const box = (await b.isVisible().catch(() => false)) ? await b.boundingBox() : null;
+        if (box) { await v.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); return true; }
+      }
+      return false;
+    };
+    await v.until(enter, 20000);
+    check("headset: a real press on Enter VR starts a session", !!(await v.until(() => v.ev(() => window.__bitportalTest.state.xr === "presenting"), 30000)));
+    await v.stands("cyberspace");
+    await wait(1500);
+    const menu = await openArmMenu(v.ev, wait, v.until);
+    check("headset: the Menu on the arm, pressed, opens", !!menu && !!(await v.until(() => v.ev(() => window.__bitportalTest.console.open), 8000)), { menu });
+    await wait(700);
+    // Its Travel tab, and Home on it, each pointed at and pressed.
+    const pressRow = async (labels) => {
+      const at = await v.until(async () => { for (const l of labels) { const p = await whereIs(v.ev, l); if (p) return p; } return null; }, 8000);
+      if (!at) return false;
+      await pointRight(v.ev, at, [0.15, -0.25]);
+      await wait(400);
+      await trigger(v.ev, wait);
+      return true;
+    };
+    if (!(await whereIs(v.ev, "Home: your room"))) await pressRow(["Travel"]);
+    const from = await v.marked();
+    const pressed = await pressRow(["Home: your room", "Home"]);
+    const there = pressed && (await v.stands("room"));
+    check("headset: Home, pressed with the trigger, leads to the room, still in the headset", !!there && (await v.ev(() => window.__bitportalTest.state.xr)) === "presenting", { pressed, there, menu: await v.ev(() => window.__bitportalTest.console.describe()) });
+    await wait(1500);
+    const frames = await v.since(from);
+    const most = longest(frames);
+    console.log(`     headset, first way back: the longest stop ${most.ms} ms (${Math.round(most.ms / SLOW)} ms at normal speed), ${most.covered ? "under the stars" : "in sight"}; in sight at most ${inSight(frames)} ms`);
+    const now = await v.whole();
+    if (now !== null || TAG === "after") {
+      const bare = frames.filter((f) => f.open && f.place === "room" && !f.stands).length;
+      check("headset: no frame shows the room without them, and they stand", bare === 0 && now?.points > 90000, { bare, now });
+    }
+    await v.page.screenshot({ path: join(SHOTS, `behind-${TAG}-headset.png`) });
+    check("headset: no errors", v.errors.length === 0, v.errors);
     await v.ctx.close();
   }
 
