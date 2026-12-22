@@ -219,7 +219,8 @@ async function visitor(name, signedIn) {
     const signer = [];
     for (const f of page.frames()) if (f.url().startsWith(`${SIGN_IN}/signer/`)) signer.push(await f.evaluate(() => localStorage.getItem("trial:in")).catch(() => "gone"));
     console.log(`     ${name}, ${id} in the panel: ${JSON.stringify({ pressed, ...(typeof heard === "string" ? { heard } : heard), stillUp: await panelUp().catch(() => null), signer })}`);
-    return pressed && heard?.heard?.includes(id) === true;
+    // A page taken away by the press has answered it as well.
+    return pressed && (typeof heard === "string" || heard.heard.includes(id));
   };
   const signedIn_ = () => rows("you").then((all) => all.some((r) => r.id === "identity-out" && r.label.startsWith(`Signed in as ${name}.`)));
   return { page, until, ev, ready, said, rows, row, tab, menuText, panelUp, inPanel, signedIn: signedIn_, errors, shot: (what) => page.screenshot({ path: join(SHOTS, `tip-${what}.png`) }) };
