@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
+import { intoCyberspace } from "./into-cyberspace.mjs";
 import { SIGN_IN_ORIGIN } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
@@ -43,6 +44,9 @@ const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 async function open(options, path = "/walk/") {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...options });
+  // The casual way at a desk, where what the pointer is on is what is pressed. A desk starts the other way, with the
+  // mouse held: trials/room-cyberspace-door.mjs has that one.
+  await ctx.addInitScript(() => { try { localStorage.setItem("bitportal:fps", "0"); } catch { /* a page with no storage */ } });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
     ws.onMessage((raw) => {
       let m;
@@ -105,8 +109,10 @@ try {
     }
     return false;
   };
-  await pressThing("cyberspace-doorway-press");
-  const inside = await d.until(async () => ((await d.ev(() => window.__bitportalTest.cyberspace?.()))?.inside ? true : null), 20000);
+  const went = await intoCyberspace({ press: () => pressThing("cyberspace-doorway-press"), ev: d.ev, until: d.until });
+  check("a press on Cyberspace's frame takes them into Cyberspace", went.how === "there", went);
+  console.log(`     ${JSON.stringify(went)}`);
+  const inside = went.how === "there";
   const inCyber = await d.until(async () => { const v = await shellView(); return v?.bar.some(isHome) ? v : null; }, 10000);
   check("in Cyberspace, Home is on the bar once, and there is no Room row", !!inside && !!inCyber && inCyber.bar.filter(isHome).length === 1 && inCyber.travel.filter(isHome).length <= 1 && !inCyber.travel.some((id) => /cyberspace-back/.test(id)), inCyber);
   // A Feed door, stood at, and the bar's Save pressed.
