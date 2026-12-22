@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import * as core from "@nswp/core";
 import { AGENTS_KIND, buildCommand, deliveryWords, readMessages, readReply, readSession, readState } from "../src/shared/agents-format.js";
 import { withLegacyRelays, addAgentHost, hostsOf, parseAgentHosts, readHostLine, removeAgentHost, AGENT_HOST_LIMIT } from "../src/shared/agent-hosts.js";
-import { createAgents, type AgentsSocket, type AgentsVault } from "../src/shared/agents.js";
+import { createAgents, foldSteps, stepsLabel, type AgentsSocket, type AgentsVault } from "../src/shared/agents.js";
 import { deliveryLabel } from "../src/shared/agent-delivery.js";
 import { computerWords, sessionWords } from "../src/shared/agents-controls.js";
 import pinned from "./fixtures/agents-format-e1cf7d2.json";
@@ -291,6 +291,22 @@ const until = async (f: () => boolean, ms = 3000) => {
   while (!f() && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
   return f();
 };
+
+describe("what a session did between its words", () => {
+  const steps = (key: string, ...did: string[]) => ({ key, who: "note" as const, text: "", at: 1, steps: did });
+  const says = (key: string) => ({ key, who: "agent" as const, text: "Done.", at: 2 });
+  it("is one line until something is said, whichever turns it was in", () => {
+    const out = foldSteps([steps("a", "Read: x"), { ...steps("b", "Bash: y", "Edit: z"), more: true }, says("c"), steps("d", "Read: w")]);
+    expect(out.map((l) => l.key)).toEqual(["a", "c", "d"]);
+    expect(out[0]).toMatchObject({ steps: ["Read: x", "Bash: y", "Edit: z"], more: true, text: "Worked, 3+ steps: Read: x · Bash: y · Edit: z" });
+    expect(out[2]!.steps).toEqual(["Read: w"]);
+  });
+  it("says a number, and a plus where its computer may have left some out", () => {
+    expect(stepsLabel({ steps: ["a"] })).toBe("1 step");
+    expect(stepsLabel({ steps: ["a", "b"] })).toBe("2 steps");
+    expect(stepsLabel({ steps: ["a", "b", "c", "d"], more: true })).toBe("4+ steps");
+  });
+});
 
 describe("a whole exchange with a computer, sealed for real", () => {
   const hosts = () => [{ pubkey: HOST, owner: OWNER, name: "A computer", relays: ["wss://relay.stand-in.test"], addedAt: 1 }];
@@ -658,8 +674,8 @@ describe("a whole exchange with a computer, sealed for real", () => {
     // The record, in time order, with this page's own delivery steps kept; its words sent before the record are in it.
     expect(lines.map((l) => [l.who, l.text])).toEqual([
       ["user", "Paint the door."],
+      ["note", "Worked, 1 step: Read: doors/art.md"],
       ["agent", "Which art?"],
-      ["note", "Read: doors/art.md"],
       ["you", "Run the gate, please."],
       ["note", "It has started on it."],
       ["note", "It has finished its turn."],

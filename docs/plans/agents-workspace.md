@@ -240,6 +240,12 @@ old envelopes so yesterday's snapshots do not consume the entire opening allowan
 The runner skips updates for activity that leaves the visible conversation unchanged.
 No automatic agent turn, new cloud history store or persistent browser transcript.
 
+**What a session does between its words is one quiet line,** "Worked: 3 steps", closed, which opens to list them. The
+steps stand above the reply they led to; they used to follow it, one row each under "Computer". Turns with nothing said
+between them share one line. The runner sends a turn's last four steps at most, so four or more reads "4+ steps". While
+the session works its line says the newest one: "Working: 4+ steps · now Bash: npm test". A subagent's note stays a row
+of its own. No reply is folded.
+
 
 ### Automatic computer recovery · 18 December 2026
 
