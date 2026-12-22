@@ -72,6 +72,8 @@ try {
   // presenting still, or not, where to, and what the chamber's card shows. Said by the page itself as it happens.
   const reports = [];
   await ctx.exposeFunction("__trialSaw", (r) => void reports.push(r));
+  const notes = [];
+  await ctx.exposeFunction("__trialNote", (n) => void notes.push(n));
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
     let m;
     try { m = JSON.parse(String(raw)); } catch { return; }
@@ -123,7 +125,50 @@ try {
     await page.goto(`${PORTAL}/version.json`, { timeout: 60000 });
     await page.evaluate(() => localStorage.setItem("bitportal:settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("bitportal:settings") ?? "{}"), doors: "through", doorsNoted: true })));
   };
-  const ev = async (fn, a) => (await until(() => room(), 15000)).evaluate(fn, a);
+  /**
+   * Ask the page. Chrome answers nothing asked of a page whose own next page is on its way (found on the desktop,
+   * 2026-12-21: `airlock-vr` waited fourteen minutes), so each asking has an end, and what a page does while it is
+   * leaving is read from its own notes (`noting`), never asked.
+   */
+  const ev = async (fn, a) => {
+    const asked = (await until(() => room(), 15000)).evaluate(fn, a);
+    asked.catch(() => {});
+    let late;
+    try {
+      return await Promise.race([asked, new Promise((_, no) => { late = setTimeout(() => no(new Error("the page didn't answer in 60 s")), 60000); })]);
+    } finally {
+      clearTimeout(late);
+    }
+  };
+  /**
+   * From now until its page goes, the room says how it stands every 200 ms. `act`, where one is given, is done by the
+   * page itself half a second after its move to another site begins, and each note after that says how long ago (`since`).
+   */
+  const noting = async (act = null) => {
+    notes.length = 0;
+    await ev((act) => {
+      const t = window.__bitportalTest;
+      let errors = 0;
+      let acted = 0;
+      const trigger = (v) => t.device.controllers.right.updateButtonValue("trigger", v);
+      const acts = {
+        address: () => history.replaceState(history.state, "", `${location.pathname}${location.search}&written=1`),
+        hash: () => { location.hash = "written"; },
+        // The right hand still points at the door from the first press.
+        press: () => { trigger(1); setTimeout(() => trigger(0), 150); },
+      };
+      window.navigation.addEventListener("navigateerror", () => errors++);
+      if (act) {
+        const leaving = (e) => {
+          if (new URL(e.destination.url).origin === location.origin) return;
+          window.navigation.removeEventListener("navigate", leaving);
+          setTimeout(() => { acted = performance.now(); acts[act](); }, 500);
+        };
+        window.navigation.addEventListener("navigate", leaving);
+      }
+      setInterval(() => window.__trialNote({ crossing: t.crossing(), leaving: t.state.leaving, xr: t.state.xr, vr: t.state.vrAirlock, errors, since: acted ? Math.round(performance.now() - acted) : null }), 200);
+    }, act);
+  };
 
   /** The room, in the made-up headset, presenting: by a real press on Enter VR. */
   const intoVr = async (address) => {
@@ -164,10 +209,13 @@ try {
       }
     }, at);
     await wait(400);
-    await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 1));
-    await wait(150);
-    await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 0));
-    await wait(300);
+    // Pressed and let go by the page itself: the press may send it away, and then it answers nothing.
+    await ev(() => {
+      const trigger = (v) => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", v);
+      trigger(1);
+      setTimeout(() => trigger(0), 150);
+    });
+    await wait(450);
   };
   /** Stand 1.6 m in front of the door, facing it, and press it. */
   const pressDoor = async (door) => {
@@ -185,7 +233,8 @@ try {
       const started = await until(async () => {
         const r = room();
         if (!r) return "gone";
-        try { return (await r.evaluate(() => window.__bitportalTest.crossing())) !== "none" ? "started" : null; } catch { return "gone"; }
+        // One that doesn't answer in two seconds is on its way out.
+        try { return (await Promise.race([r.evaluate(() => window.__bitportalTest.crossing()), wait(2000).then(() => "leaving")])) !== "none" ? "started" : null; } catch { return "gone"; }
       }, 3000);
       if (started) return;
     }
@@ -253,20 +302,21 @@ try {
 
   // ---- The door again, Go, and a world that doesn't answer: stopped by the browser, the page is still here.
   const cdp = await ctx.newCDPSession(page);
-  const stands = () => ev(() => ({ crossing: window.__bitportalTest.crossing(), leaving: window.__bitportalTest.state.leaving, xr: window.__bitportalTest.state.xr, vr: window.__bitportalTest.state.vrAirlock }));
   await until(() => ev(() => window.__bitportalTest.crossing() === "none"), 15000);
   worldSilent = true;
   await pressDoor(door);
   await until(async () => { const c = await card(); return c && c.title ? c : null; }, 30000);
+  await noting();
   await pressCard("button:go");
   const slow = await until(() => worldAsked.length > 0, 30000);
   await wait(1500);
-  const waiting = await stands();
-  check("a slow world: the room stays covered while it is on its way, still presenting", !!slow && waiting.crossing !== "none" && waiting.leaving === door.id && waiting.xr === "presenting", waiting);
+  const waiting = notes.at(-1);
+  check("a slow world: the room stays covered while it is on its way, still presenting", !!slow && !!waiting && waiting.crossing !== "none" && waiting.leaving === door.id && waiting.xr === "presenting", waiting);
+  notes.length = 0;
   await cdp.send("Page.stopLoading");
   worldSilent = false;
-  const home = await until(async () => { const s = await stands(); return s.crossing === "none" && s.leaving === null ? s : null; }, 15000);
-  check("stopped by the browser: the tunnel comes down, and they are in the room, still presenting", !!home && home.vr === "stopped" && home.xr === "presenting" && page.url().startsWith(`${PORTAL}/walk/`), home ?? (await stands()));
+  const home = await until(() => { const s = notes.at(-1); return s?.crossing === "none" && s.leaving === null ? s : null; }, 15000);
+  check("stopped by the browser: the tunnel comes down, and they are in the room, still presenting", !!home && home.vr === "stopped" && home.xr === "presenting" && page.url().startsWith(`${PORTAL}/walk/`), home ?? notes.at(-1));
   const asked = worldAsked.length;
 
   // ---- The door again, at once, and Go: the page moves while the session is still presenting.
@@ -301,28 +351,21 @@ try {
   await atWorld();
 
   // ---- Something else done on the way to a slow world: not a stop, though the browser ends the first move's event.
-  const heardErrors = () => ev(() => window.__trialErrors);
-  for (const [what, act] of [
-    ["this page writes its address", () => ev(() => history.replaceState(history.state, "", `${location.pathname}${location.search}&written=1`))],
-    ["this page changes its hash", () => ev(() => { location.hash = "written"; })],
-    ["the door is pressed again", (d) => pointAndPress([d.position[0], 1.3, d.position[2]])],
-  ]) {
+  for (const [what, act] of [["this page writes its address", "address"], ["this page changes its hash", "hash"], ["the door is pressed again", "press"]]) {
     await intoVr(`${PORTAL}/walk/?xr=emulate`);
     const d = (await ev(() => window.__bitportalTest.doors())).find((x) => x.id === door.id);
-    await ev(() => { window.__trialErrors = 0; window.navigation.addEventListener("navigateerror", () => window.__trialErrors++); });
     const n = worldAsked.length;
     worldTakes = 3000;
+    await noting(act);
     await pressDoor(d);
-    const asked = await until(() => worldAsked.length > n, 30000);
-    const pressedAt = Date.now();
-    await act(d);
-    await wait(500);
-    // Asked before the world can have answered.
-    const s = { ...(await stands()), errors: await heardErrors(), ms: Date.now() - pressedAt };
-    check(`${what} on the way to a slow world: the crossing holds`, !!asked && s.crossing !== "none" && s.leaving === door.id && s.vr !== "stopped", s);
+    await until(() => worldAsked.length > n, 30000);
     await atWorld();
+    // Every note from the moment it was done until the world came, and one at least half a second after it.
+    const after = notes.filter((s) => s.since !== null);
+    const last = after.at(-1);
+    check(`${what} on the way to a slow world: the crossing holds`, !!last && last.since >= 500 && after.every((s) => s.crossing !== "none" && s.leaving === door.id && s.vr !== "stopped"), { notes: after.length, fell: after.find((s) => s.crossing === "none" || s.leaving !== door.id || s.vr === "stopped"), last: last ?? notes.at(-1) });
     check(`${what} on the way to a slow world: and the world arrives, asked for once`, new URL(page.url()).origin === new URL(address).origin && worldAsked.length === n + 1, { at: page.url(), asked: worldAsked.length - n });
-    console.log(`     ${what}: navigateerror heard ${s.errors} time(s)`);
+    console.log(`     ${what}: navigateerror heard ${last?.errors ?? "?"} time(s), ${after.length} notes over ${last?.since ?? 0} ms`);
     worldTakes = 0;
   }
 
