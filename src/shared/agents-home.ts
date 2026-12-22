@@ -83,6 +83,7 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     pubkey: o.me,
     allowed,
     checkingComputers: restore.checking,
+    listTrouble: restore.trouble,
     async syncComputers() {
       const account = o.me();
       if (!account) return "Sign in first.";
