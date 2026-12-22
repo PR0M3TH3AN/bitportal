@@ -46,8 +46,10 @@ const check = (name, ok, got) => {
 const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f["#d"] || f["#d"].includes(e.tags.find((t) => t[0] === "d")?.[1]));
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-async function open(options, path = "/walk/") {
+async function open(options, path = "/walk/", casual = false) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...options });
+  // The casual way at a desk, as a visitor who chose it has it kept: a click opens a door. A desk starts the other way.
+  if (casual) await ctx.addInitScript(() => { try { localStorage.setItem("bitportal:fps", "0"); } catch { /* a page with no storage */ } });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
     ws.onMessage((raw) => {
       let m;
@@ -83,8 +85,80 @@ const shot = async (page, name) => {
 };
 
 try {
-  // ---- At a desk.
-  const d = await open({ viewport: { width: 1280, height: 800 } });
+  // ---- At a desk, as a visitor first comes: the mouse looks round, and a door is walked into.
+  const f = await open({ viewport: { width: 1280, height: 800 } });
+  await f.until(() => f.ev(() => !!window.__bitportalTest.cyberDoor?.()), 15000);
+  const line = await f.until(async () => { const t = await f.page.locator("body").evaluate(() => { const all = []; const walk = (n) => { for (const e of n.querySelectorAll("*")) { if (e.shadowRoot) walk(e.shadowRoot); if (!e.children.length && e.textContent.includes("You'll see where it leads")) all.push(e.textContent.trim()); } }; walk(document); return all; }); return t.length ? t : null; }, 15000);
+  check("first at a desk, the line says to walk into a door, not to click it", !!line && line.every((t) => t.includes("Walk into a door")), line);
+  const stands = await f.ev(() => window.__bitportalTest.thing("cyberspace-doorway").world);
+  await f.ev(([x, z]) => { const h = window.__bitportalTest; h.teleport(x, z + 2.4); h.face(0); }, [stands[0], stands[2]]);
+  await f.until(() => f.ev(() => window.__bitportalTest.crossing() === "none"), 20000);
+  await f.page.waitForTimeout(600);
+  await f.page.keyboard.down("w");
+  const first = await f.until(() => f.inside(), 15000);
+  await f.page.keyboard.up("w");
+  check("walked into with W, with no click first, it takes them to Cyberspace", !!first, await f.ev(() => window.__bitportalTest.where()));
+  check("no page errors, first at a desk", f.errors.length === 0, f.errors);
+  await f.ctx.close();
+
+  // ---- And clicked, with the dot on it: the room keeps this door as one of its own buttons, so it takes them in too.
+  const c = await open({ viewport: { width: 1280, height: 800 } });
+  await c.until(() => c.ev(() => window.__bitportalTest.crossing() === "none" && !!window.__bitportalTest.cyberDoor?.()), 20000);
+  await c.ev(([x, z]) => { const h = window.__bitportalTest; h.teleport(x, z + 2.4); h.face(0); }, [stands[0], stands[2]]);
+  await c.page.waitForTimeout(600);
+  await c.page.mouse.click(640, 400);
+  await c.page.waitForTimeout(150);
+  const holding = await c.ev(() => !!document.pointerLockElement);
+  check("a click with the dot on the Cyberspace door takes them in too", !!(await c.until(() => c.inside(), 15000)), { holding });
+  console.log(`     the room held the mouse just after that click: ${holding}`);
+  await c.ctx.close();
+
+  // ---- And in a narrow window at a desk: the same line, whole, in one or two rows.
+  const w = await open({ viewport: { width: 900, height: 700 } });
+  const rows = await w.until(() => w.page.evaluate(() => {
+    const find = (n) => { for (const e of n.querySelectorAll("*")) { const inside = e.shadowRoot && find(e.shadowRoot); if (inside) return inside; if (!e.children.length && e.textContent.includes("Walk into a door")) return e; } return null; };
+    const e = find(document);
+    if (!e) return null;
+    const r = document.createRange();
+    r.selectNodeContents(e);
+    const lines = [...r.getClientRects()].filter((b) => b.width > 1);
+    if (!lines.length) return null;
+    return { rows: new Set(lines.map((b) => Math.round(b.top))).size, left: Math.min(...lines.map((b) => b.left)), right: Math.max(...lines.map((b) => b.right)), cut: e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== "visible" };
+  }), 15000);
+  check("900 px wide, the line fits, whole, in one or two rows", !!rows && rows.rows <= 2 && rows.left >= 0 && rows.right <= 900 && !rows.cut, rows);
+  await shot(w.page, "first-line-900.png");
+  await w.ctx.close();
+
+  // ---- The same, in a browser that won't let a page hold the mouse: they can still look round, and walk in.
+  const n = await open({ viewport: { width: 1280, height: 800 } });
+  await n.until(() => n.ev(() => window.__bitportalTest.crossing() === "none" && !!window.__bitportalTest.cyberDoor?.()), 20000);
+  await n.ev(() => { window.__refused = 0; Element.prototype.requestPointerLock = () => { window.__refused++; return Promise.reject(new DOMException("refused", "NotAllowedError")); }; });
+  await n.ev(([x, z]) => { const h = window.__bitportalTest; h.teleport(x, z + 2.4); h.face(90); }, [stands[0], stands[2]]);
+  await n.page.waitForTimeout(600);
+  const doorFrom = () => n.ev(() => window.__bitportalTest.thing("cyberspace-doorway").local[0]);
+  await n.page.mouse.move(640, 400);
+  // The press that asks for the mouse is made facing away from the door: no click of theirs is on it.
+  await n.page.mouse.click(640, 400);
+  await n.page.waitForTimeout(1500);
+  check("that press left them in the room", await n.ev(() => window.__bitportalTest.crossing() === "none" && location.pathname === "/walk/"), null);
+  await n.ev(() => window.__bitportalTest.face(0));
+  await n.page.waitForTimeout(300);
+  const before = await doorFrom();
+  await n.page.mouse.move(760, 400, { steps: 6 });
+  await n.page.waitForTimeout(300);
+  const aside = await doorFrom();
+  check("where the browser won't hold the mouse, moving it still turns the view", (await n.ev(() => window.__refused)) > 0 && Math.abs(aside - before) > 0.1, { before, aside });
+  await n.page.mouse.move(640, 400, { steps: 6 });
+  await n.page.waitForTimeout(300);
+  await n.page.keyboard.down("w");
+  const refusedIn = await n.until(() => n.inside(), 15000);
+  await n.page.keyboard.up("w");
+  check("and the door is walked into there too", !!refusedIn, await n.ev(() => window.__bitportalTest.where()));
+  check("no page errors there", n.errors.length === 0, n.errors);
+  await n.ctx.close();
+
+  // ---- At a desk, the casual way.
+  const d = await open({ viewport: { width: 1280, height: 800 } }, "/walk/", true);
   const door = await d.until(() => d.ev(() => window.__bitportalTest.cyberDoor?.() ?? null), 15000);
   seen["the door"] = door;
   check("the Room's door to Cyberspace is the kit's main door, to Cyberspace's own address", !!door && door.main === true && door.url === `${PORTAL}/walk/cyberspace/`, door);
