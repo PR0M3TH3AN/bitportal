@@ -175,11 +175,12 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean } = {}) {
+function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean; move?: { to?: string[]; shut: Set<string> } } = {}) {
+  const urls = new Set<string>();
   const stored: core.NostrEvent[] = [];
   const lists: string[] = [];
   const sends: string[] = [];
-  const subs: { ws: AgentsSocket & { deliver(m: unknown[]): void }; id: string; p: string }[] = [];
+  const subs: { ws: AgentsSocket & { deliver(m: unknown[]): void }; id: string; p: string; url: string }[] = [];
   const heard: { verb: string; content: Record<string, unknown> }[] = [];
   const hostVault = vaultOf(HOST_SK);
   const now = () => Math.floor(Date.now() / 1000);
@@ -196,15 +197,19 @@ function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolea
   };
   const publish = (e: core.NostrEvent) => {
     stored.push(e);
-    for (const s of subs) if (e.tags.some((t) => t[0] === "p" && t[1] === s.p)) s.ws.deliver(["EVENT", s.id, e]);
+    for (const s of subs) if (e.tags.some((t) => t[0] === "p" && t[1] === s.p) && !(o.move?.shut.has(s.url) && s.p === OWNER)) s.ws.deliver(["EVENT", s.id, e]);
     void hostHears(e);
   };
+  const took = new Set<string>();
   const hostHears = async (wrap: core.NostrEvent) => {
     if (!wrap.tags.some((t) => t[0] === "p" && t[1] === HOST)) return;
     const seal = core.readSeal(await hostVault.open(wrap));
     if (!seal) return;
     const rumor = JSON.parse(await hostVault.open(seal));
     if (rumor.pubkey !== seal.pubkey || rumor.kind !== AGENTS_KIND) return;
+    // The same command by a second relay is taken once.
+    if (o.move && took.has(rumor.id)) return;
+    took.add(rumor.id);
     const verb = rumor.tags.find((t: string[]) => t[0] === "verb")[1];
     const content = JSON.parse(rumor.content);
     heard.push({ verb, content });
@@ -232,6 +237,7 @@ function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolea
     }
     // What it has, and a named job (nswp-agents D346): a run's first word, a line while it runs, then its end.
     if (o.compute && verb === "resources") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", resources: { at: now(), os: { platform: "linux" }, cpu: { cores: 8, load: [1, 1, 1], busy: 0.125 }, memory: { totalMB: 32768, freeMB: 16384 }, gpus: [], disk: { totalGB: 500, freeGB: 200 }, tools: { node: "22.1.0" }, repos: [{ name: "bitportal", folder: "/home/x/bitportal" }], running: { turns: 0, jobs: 0 }, most: { turns: 4, jobs: 2 } } }, rumor.id);
+    if (o.move && verb === "status") await reply(rumor.pubkey, "result", { ok: true, protocol: 3, ...(o.move.to ? { moveTo: o.move.to } : {}) }, rumor.id);
     if (o.legacy && verb === "status") await reply(rumor.pubkey,"result",{ok:true,protocol:3},rumor.id);
     if (o.compute && verb === "status") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", version: "0.5.0 (D348)", protocol: 5, backlog: { runner: true, agents: [] } }, rumor.id);
     if (o.compute && verb === "backlog" && content.op === "list") await reply(rumor.pubkey, "result", { ok: true, total: 1, leaseMinutes: 30, items: [{ id: "0123456789ab", title: "Hand menu", area: "Forge", priority: 1, status: "ready", checks: ["opens"], body: "", requester: "owner", created: 1, updated: 1, rev: 1 }] }, rumor.id);
@@ -260,7 +266,7 @@ function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolea
       onclose: null as (() => void) | null,
       onerror: null as (() => void) | null,
       deliver: (m: unknown[]) => ws.onmessage?.({ data: JSON.stringify(m) }),
-      close: () => {},
+      close: () => void urls.delete(url),
       send: (data: string) => {
         const m = JSON.parse(data);
         if (m[0] === "AUTH") {
@@ -275,7 +281,8 @@ function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolea
           return;
         }
         if (m[0] === "REQ") {
-          subs.push({ ws, id: m[1], p: m[2]["#p"][0] });
+          urls.add(url);
+          subs.push({ ws, id: m[1], p: m[2]["#p"][0], url });
           // Like the local Sessions relay, deliver all matching history even if REQ asked for less.
           for (const e of stored) if (e.tags.some((t) => t[0] === "p" && t[1] === m[2]["#p"][0])) ws.deliver(["EVENT", m[1], e]);
           if (o.eose) ws.deliver(["EOSE", m[1]]);
@@ -292,7 +299,7 @@ function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolea
     });
     return ws;
   };
-  return { socket, heard, reply, stored, lists, sends };
+  return { socket, heard, reply, stored, lists, sends, urls };
 }
 
 const until = async (f: () => boolean, ms = 3000) => {
@@ -504,6 +511,78 @@ describe("a whole exchange with a computer, sealed for real", () => {
     expect(await until(()=>!!agents.computers()[0]?.noCompute)).toBe(true);
     expect(s.heard.some(m=>["resources","jobs"].includes(m.verb))).toBe(false);
     agents.stop();
+  });
+  it("follows a computer to its new relays, and leaves the old one only once they carry both ways (nswp-agents D390)", async () => {
+    const NEW = "wss://new.stand-in.test", BOTH = "wss://both.stand-in.test", OLD = "wss://old.stand-in.test";
+    let kept = [BOTH, OLD];
+    const saved: string[][] = [];
+    const move: { to?: string[]; shut: Set<string> } = { shut: new Set([NEW]) };
+    const s = standIns({ move });
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), relays: () => [], socket: s.socket,
+      hosts: () => [{ pubkey: HOST, owner: OWNER, name: "A computer", relays: kept, addedAt: 1 }],
+      moved: (pubkey, relays) => (expect(pubkey).toBe(HOST), saved.push(relays), (kept = relays), true) });
+    const asked = () => s.heard.filter((h) => h.verb === "status").length;
+    agents.start();
+    agents.looking();
+    expect(await until(() => asked() === 1 && !!agents.computers()[0]?.state)).toBe(true);
+    await new Promise((r) => setTimeout(r, 100));
+    expect([...s.urls].sort()).toEqual([BOTH, OLD]);
+
+    // Its host starts again, now to move: asked what it is, it says where to, and this page is on both.
+    move.to = [NEW, BOTH];
+    await new Promise((r) => setTimeout(r, 1100));
+    await s.reply(OWNER, "state", { host: "laptop", at: Math.floor(Date.now() / 1000), started: true, sessions: [] });
+    expect(await until(() => s.urls.has(NEW))).toBe(true);
+    expect([...s.urls].sort()).toEqual([BOTH, NEW, OLD]);
+    // The new relay takes commands, but brings no answer yet: nothing is left.
+    await agents.list(HOST);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(saved).toEqual([]);
+    expect(s.urls.has(OLD)).toBe(true);
+
+    move.shut.clear();
+    await agents.list(HOST);
+    expect(await until(() => saved.length > 0)).toBe(true);
+    expect(saved).toEqual([[NEW, BOTH]]);
+    expect(await until(() => !s.urls.has(OLD))).toBe(true);
+    expect([...s.urls].sort()).toEqual([BOTH, NEW]);
+    agents.stop();
+  });
+  it("stays on both where the new relays can't be kept, and takes no list that isn't one", async () => {
+    const NEW = "wss://new.stand-in.test", OLD = "wss://old.stand-in.test";
+    const at = async (to: string[], moved: () => boolean) => {
+      const s = standIns({ move: { to, shut: new Set() } });
+      const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), relays: () => [], socket: s.socket, moved,
+        hosts: () => [{ pubkey: HOST, owner: OWNER, name: "A computer", relays: [OLD], addedAt: 1 }] });
+      agents.start();
+      agents.looking();
+      await until(() => s.heard.some((h) => h.verb === "status"));
+      await new Promise((r) => setTimeout(r, 200));
+      await agents.list(HOST);
+      await agents.list(HOST);
+      await new Promise((r) => setTimeout(r, 200));
+      agents.stop();
+    };
+    const tries: number[] = [];
+    const s = standIns({ move: { to: [NEW], shut: new Set() } });
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), relays: () => [], socket: s.socket, moved: () => (tries.push(1), false),
+      hosts: () => [{ pubkey: HOST, owner: OWNER, name: "A computer", relays: [OLD], addedAt: 1 }] });
+    agents.start();
+    agents.looking();
+    expect(await until(() => s.urls.has(NEW))).toBe(true);
+    await new Promise((r) => setTimeout(r, 50));
+    await agents.list(HOST);
+    expect(await until(() => tries.length > 0)).toBe(true);
+    await agents.list(HOST);
+    await new Promise((r) => setTimeout(r, 200));
+    expect([...s.urls].sort()).toEqual([NEW, OLD]);
+    expect(tries).toEqual([1]);
+    agents.stop();
+    for (const bad of [["ws://plain.test"], ["not one"], []]) {
+      let told = 0;
+      await at(bad, () => (told++, true));
+      expect(told).toBe(0);
+    }
   });
   it("hears what a computer has and its named jobs, and follows a run to its end (nswp-agents D346)", async () => {
     const s = standIns({ compute: true });
