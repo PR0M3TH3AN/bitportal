@@ -14,7 +14,7 @@ describe("signing in from a phone, in a headset", () => {
   it("is BitLogin's own, through its client, and nothing of it is shown on this site", async () => {
     const session = await read("src/shared/session.ts");
     expect(session).toContain("if (!made?.signInFromPhone) return null;");
-    expect(session).toContain("return { opened: p.opened, done: p.done.catch(() => false) };");
+    expect(session).toContain("return { opened: p.opened, done: whileOpen(p.done).catch(() => false) };");
     expect(session).toContain('return typeof made?.signInFromPhone === "function";');
   });
   it("is offered under You only in a headset, to nobody signed in or a guest, where the sign-in address can", async () => {
