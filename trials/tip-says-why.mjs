@@ -167,7 +167,14 @@ async function visitor(name, signedIn) {
     const one = locator.first();
     if (!(await until(() => one.isVisible(), ms))) return false;
     await one.scrollIntoViewIfNeeded().catch(() => {});
-    const b = await one.boundingBox();
+    // Once it stands still: BitLogin's panel is drawn tall and then fitted to what is in it, and a press beside it closes it.
+    let b = await one.boundingBox().catch(() => null);
+    for (let n = 0, still = 0; n < 40 && still < 3; n++) {
+      await page.waitForTimeout(100);
+      const next = await one.boundingBox().catch(() => null);
+      still = b && next && Math.abs(next.x - b.x) < 0.5 && Math.abs(next.y - b.y) < 0.5 ? still + 1 : 0;
+      b = next;
+    }
     if (!b) return false;
     await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
     await page.waitForTimeout(400);
@@ -205,7 +212,14 @@ async function visitor(name, signedIn) {
   const inPanel = async (id) => {
     if (!(await until(panelUp, 30000))) return false;
     const frame = page.frames().find((f) => f.url().startsWith(`${SIGN_IN}/connect/panel`));
-    return !!frame && press(frame.locator(`#${id}`));
+    if (!frame) return false;
+    await frame.evaluate(() => { window.__heard = []; if (window.__hears) return; window.__hears = true; addEventListener("click", (e) => window.__heard.push(e.target.id || e.target.tagName), true); });
+    const pressed = await press(frame.locator(`#${id}`));
+    const heard = await frame.evaluate(() => ({ heard: window.__heard, in: localStorage.getItem("trial:in") })).catch(() => "the panel's page is gone");
+    const signer = [];
+    for (const f of page.frames()) if (f.url().startsWith(`${SIGN_IN}/signer/`)) signer.push(await f.evaluate(() => localStorage.getItem("trial:in")).catch(() => "gone"));
+    console.log(`     ${name}, ${id} in the panel: ${JSON.stringify({ pressed, ...(typeof heard === "string" ? { heard } : heard), stillUp: await panelUp().catch(() => null), signer })}`);
+    return pressed && heard?.heard?.includes(id) === true;
   };
   const signedIn_ = () => rows("you").then((all) => all.some((r) => r.id === "identity-out" && r.label.startsWith(`Signed in as ${name}.`)));
   return { page, until, ev, ready, said, rows, row, tab, menuText, panelUp, inPanel, signedIn: signedIn_, errors, shot: (what) => page.screenshot({ path: join(SHOTS, `tip-${what}.png`) }) };
@@ -221,8 +235,14 @@ try {
   await ada.ready();
   check("Sign in pressed on the front page: BitLogin's panel is up over the room", !!(await ada.until(ada.panelUp, 60000)), ada.page.url());
   check("nobody is signed in before the press on Allow", !(await ada.signedIn()), await ada.rows("you"));
-  await ada.inPanel("allow");
-  check("allowed there: the room says who is signed in", !!(await ada.until(ada.signedIn, 30000)), await ada.rows("you"));
+  check("Allow, pressed there: the panel heard it", await ada.inPanel("allow"));
+  const isIn = !!(await ada.until(ada.signedIn, 30000));
+  check("allowed there: the room says who is signed in", isIn, await ada.rows("you"));
+  // Nothing after this can be read without it.
+  if (!isIn) {
+    await ada.shot("not-signed-in");
+    throw new Error("Ada isn't signed in: stopped here");
+  }
   await ada.page.reload();
   await ada.ready();
   check("the page loaded again: still signed in, with nothing pressed", !!(await ada.until(ada.signedIn, 40000)) && !(await ada.panelUp()), await ada.rows("you"));
@@ -247,6 +267,7 @@ try {
   check("Ben is signed in, in the room", !!(await ben.until(ben.signedIn, 40000)), await ben.rows("you"));
   const benId = await ada.until(async () => (await ada.rows("people")).find((r) => /^person-[0-9a-f]{12}$/.test(r.id) && r.label.startsWith("Ben")) ?? null, 60000);
   check("Ada sees Ben in the room, by name", !!benId, await ada.rows("people"));
+  if (!benId) throw new Error("Ada doesn't see Ben: stopped here");
 
   // ---- 3 and 4. A tip, refused; and a tip nobody can say the end of.
   const tip = async (answer, words, shot) => {
@@ -270,6 +291,8 @@ try {
   await ada.row(/^Signed in as Ada\. Sign out here/);
   check("signed out by its row: Sign in is there again", !!(await ada.until(async () => !(await ada.signedIn()) && (await ada.rows("you")).some((r) => r.id === "identity"), 30000)), await ada.rows("you"));
   check("no page errors", ada.errors.length === 0 && ben.errors.length === 0, { ada: ada.errors, ben: ben.errors });
+} catch (e) {
+  check("the trial went to its end", false, String(e).slice(0, 300));
 } finally {
   await browser.close();
 }
