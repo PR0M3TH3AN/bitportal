@@ -34,7 +34,17 @@ const check = (name, ok, got) => {
   if (!ok) fail.push(name);
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 900)}`}`);
 };
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+// Drawn in software a page is too busy with its first pictures to be pressed soon after them (a tap came 0.8 to 2.4 s after,
+// 22 December 2026). GPU=vulkan draws with the machine's card, so the press comes sooner.
+const DRAWING = process.env.GPU ? ["--ignore-gpu-blocklist", "--enable-gpu", ...(process.env.GPU === "vulkan" ? ["--use-angle=vulkan", "--enable-features=Vulkan"] : [])] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...DRAWING] });
+if (process.env.GPU) {
+  const about = await browser.newPage();
+  const card = await about.evaluate(() => { const gl = document.createElement("canvas").getContext("webgl2"); const x = gl?.getExtension("WEBGL_debug_renderer_info"); return gl ? String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : "none"; });
+  await about.close();
+  console.log(`drawn by: ${card}`);
+  if (/swiftshader|llvmpipe|softpipe|software|^none$/i.test(card)) { console.log("FAIL GPU was asked for, but the page draws in software"); process.exit(1); }
+}
 const DEVICES = {
   phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
   desk: { viewport: { width: 1280, height: 800 } },
@@ -135,6 +145,8 @@ const CASES = [
   { device: "desk", way: "/walk/cyberspace/", on: "middle", name: "desk, a link to Cyberspace, a click in the middle" },
   { device: "desk", way: "front page", on: "middle", name: "desk, Enter Cyberspace on the front page, a click in the middle" },
 ];
+/** How soon after the first picture each device's early presses came. */
+const soon = { phone: [], desk: [] };
 try {
   for (let n = 1; n <= ROUNDS; n++) {
     const slow = n % 2 === 0 ? 4 : 1;
@@ -144,6 +156,7 @@ try {
       const name = `${c.name}, round ${n}${slow > 1 ? `, slowed ${slow} times` : ""}`;
       const say = (v) => (v.does ? `${Object.keys(v.does).filter((k) => v.does[k]).join("+") || "nothing"}; ${v.room.at - v.room.picture} ms after the first picture; landed on ${v.top?.landed ?? "nothing in the page"} and ${v.room.landed ?? "nothing in the room"}, the crossing "${v.room.crossing}"${v.top?.cover ? `, ${v.top.cover} up` : ""}` : v.how);
       console.log(`     ${name}\n       early: ${say(early)}\n       late:  ${say(late)}`);
+      if (early.room?.at) soon[c.device].push(early.room.at - early.room.picture);
       check(`${name}: pressed as soon as it can be seen, it lands in the room, under no cover`, early.how === "pressed" && early.room?.landed?.startsWith("CANVAS"), early);
       check(`${name}: and does what the same press does later`, !!early.does && !!late.does && JSON.stringify(early.does) === JSON.stringify(late.does), { early, late });
       if (c.device === "phone" && c.on === "door") check(`${name}: it takes them in`, early.does?.went === true, early);
@@ -153,5 +166,6 @@ try {
 } finally {
   await browser.close();
 }
+for (const [device, ms] of Object.entries(soon)) console.log(`${device}: the early presses came ${[...ms].sort((a, b) => a - b).join(", ")} ms after the first picture`);
 console.log(fail.length ? `\n${fail.length} of ${count} failed:\n- ${fail.join("\n- ")}` : `\nall ${count} passed`);
 process.exit(fail.length ? 1 : 0);
