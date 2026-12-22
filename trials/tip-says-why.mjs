@@ -46,16 +46,19 @@ const KEYS = { Ada: keyOf(7), Ben: keyOf(9) };
 const pub = (name) => getPublicKey(KEYS[name]);
 const nowS = () => Math.floor(Date.now() / 1000);
 
-// One relay for both, holding where Ada's messages reach them, and the one Ben wrote.
+// One relay for both, holding what each is called (the name in their pass is their profile's), where Ada's messages
+// reach them, and the one Ben wrote.
 const WROTE = "The lanterns are lit by the north door.";
-const relay = [finalizeEvent(buildMessageRelays(["wss://relay.bitblocks.network"], nowS() - 60), KEYS.Ada), wrapSeal(sealMessage({ secretKey: KEYS.Ben, to: pub("Ada"), text: WROTE, now: nowS() - 30 }).seals[0], pub("Ada"), { now: nowS() - 30 })];
+const relay = [...Object.keys(KEYS).map((name) => finalizeEvent({ kind: 0, created_at: nowS() - 3600, tags: [], content: JSON.stringify({ name }) }, KEYS[name])), finalizeEvent(buildMessageRelays(["wss://relay.bitblocks.network"], nowS() - 60), KEYS.Ada), wrapSeal(sealMessage({ secretKey: KEYS.Ben, to: pub("Ada"), text: WROTE, now: nowS() - 30 }).seals[0], pub("Ada"), { now: nowS() - 30 })];
 const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.ids || f.ids.includes(e.id)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
 const subs = new Set();
 
 /** What the stand-in signer does with a key, done here: the page of it never holds one. */
+const signed = { Ada: [], Ben: [] };
 const handOf = (name) => (what, m) => {
   const me = KEYS[name];
   try {
+    if (what === "sign") signed[name].push(m.event.kind);
     if (what === "sign") return finalizeEvent({ kind: m.event.kind, content: m.event.content, tags: m.event.tags, created_at: m.event.created_at ?? nowS() }, me);
     if (what === "encrypt") return nip44Encrypt(m.text, getConversationKey(me, m.peer));
     if (what === "decrypt") return nip44Decrypt(m.text, getConversationKey(me, m.peer));
@@ -274,6 +277,7 @@ try {
   check("Ben is signed in, in the room", !!(await ben.until(ben.signedIn, 40000)), await ben.rows("you"));
   const benId = await ada.until(async () => (await ada.rows("people")).find((r) => /^person-[0-9a-f]{12}$/.test(r.id) && r.label.startsWith("Ben")) ?? null, 60000);
   check("Ada sees Ben in the room, by name", !!benId, await ada.rows("people"));
+  console.log(`     kinds signed: ${JSON.stringify(signed)} (27300 is the pass that names them in the room)`);
   if (!benId) throw new Error("Ada doesn't see Ben: stopped here");
 
   // ---- 3 and 4. A tip, refused; and a tip nobody can say the end of.
