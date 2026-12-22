@@ -335,6 +335,16 @@ const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
 const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+/** Refuses each of these files the first time `page` asks for it, as a dropped connection does, then lets it through. In
+ *  `asked`, how often each was asked for, whatever came after its `?`. `from`: only a frame whose path starts so. */
+async function refuseOnce(page, paths, from = "/") {
+  const asked = Object.fromEntries(paths.map((p) => [p, 0]));
+  const theirs = (route) => { try { return new URL(route.request().frame().url()).pathname.startsWith(from); } catch { return false; } };
+  const answer = (route) => (theirs(route) && ++asked[new URL(route.request().url()).pathname] === 1 ? route.abort("connectionfailed") : route.fallback());
+  const wanted = (u) => u.origin === PORTAL && paths.includes(u.pathname);
+  await page.route(wanted, answer);
+  return { asked, stop: () => page.unroute(wanted, answer) };
+}
 async function localDownloadStore(page) {
   const parts=[];
   const storage = "https://blossom.bitblocks.network/**";
@@ -1920,6 +1930,8 @@ async function headset(shelf) {
   const agentsTab = (await until(async () => (await menu()).sections.find((t) => /^Agents · 1 needs you$/.test(t)) ?? null, 30000)) ?? "Agents";
   check("headset: the tab says one session needs the visitor", agentsTab === "Agents · 1 needs you", (await menu()).sections);
   for (let n = 0; n < 10 && !(await whereIs(agentsTab)); n++) await pressOnMenu("tabs-right");
+  // One of the panel's style sheets refused once: it comes up ten seconds later, by itself.
+  const styles = await refuseOnce(page, ["/agents-menu.css"], "/walk/");
   const tab = await pressOnMenu(agentsTab);
   check("headset: the Agents tab, pointed at and pressed", tab && !!(await until(async () => ((await menu()).section === "agents" ? true : null), 8000)), await menu());
   if ((await menu()).section!=="agents") throw Error("Agents never opened");
@@ -1941,7 +1953,9 @@ async function headset(shelf) {
       await stop();
     }
   }
-  const integrated=await until(()=>whereIs("Hardware and jobs"),6000);
+  const integrated=await until(()=>whereIs("Hardware and jobs"),18000);
+  check("headset: the panel comes up after one of its style sheets was refused once",!!integrated && styles.asked["/agents-menu.css"]===2,styles.asked);
+  await styles.stop();
   if (process.argv.includes("--require-workspace") && !integrated) throw Error("Missing immersive Agents workspace");
   if (integrated) {
     const turns=()=>calls().filter(c=>c.step==="turn").length;
@@ -2116,11 +2130,19 @@ async function shellConversation() {
 
   // ---- The signer signs a relay's sign-in now (the change asked of BitLogin): asked again, it comes up.
   await page.evaluate(() => localStorage.setItem("trial:auth", "true"));
+  // The chat's own files, which the menu asks for once a computer is there: each refused once, the small one first, then
+  // the one it opens with, where the chat itself is.
+  const small = "/chunks/" + fs.readdirSync(path.join(DIST, "chunks")).find((f) => /^threads-[^.]+\.js$/.test(f));
+  const chatItself = "/chunks/" + /from\s*"\.\/([^"]+\.js)"/.exec(fs.readFileSync(path.join(DIST, small), "utf8"))[1];
+  const late = await refuseOnce(page, [small, chatItself]);
   await press(row(/^Ask your computers again/));
   check("asked again, signed in: the computer is online, with its four sessions", await until(async () => /laptop: online, 4 sessions/.test(await menuText()), 30000), { menu: (await menuText()).slice(0, 900), log: hostLog.slice(-600) });
   const workspace = hud.locator(".agent-workspace");
   const shared = workspace.locator("#threads");
-  check("menu: the shared workspace opens inside Agents",await until(()=>shared.isVisible(),12000),await chosen());
+  // Asked for again ten seconds after each refusal, with nothing pressed.
+  check("menu: the shared workspace opens inside Agents, its files each refused once before",await until(()=>shared.isVisible(),40000) &&
+    late.asked[small] === 3 && late.asked[chatItself] === 2,{tab:await chosen(),asked:late.asked});
+  await late.stop();
   const newThread = shared.locator("#new-thread");
   const starting = calls().filter(c=>c.step==="turn").length;
   if (await newThread.isVisible()) {
