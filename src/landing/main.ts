@@ -11,6 +11,7 @@
  */
 import { prototypeNotice } from "../shared/notice.js";
 import { detectTier } from "../shared/device.js";
+import { askAgain } from "../shared/ask-again.js";
 // Only what the first picture of the page needs is loaded with it: the rest (your doors, who is signed in) once it is
 // up, from ./later.ts. On a phone that is most of the page's weight.
 import { inBitBrowser, SHELL_PATH, shellWanted } from "../shared/shell-way.js";
@@ -41,16 +42,33 @@ function start(): void {
   noteSignInPress($("account-link"));
   // Once the page has loaded and is idle; or at once, should "Your doors" be pressed before then, which then opens.
   const jump = $<HTMLButtonElement>("jump-button");
-  let asked = false;
+  const load = askAgain(() => import("./later.js"), import.meta.url);
+  let asking = false;
+  // Pressed before the list was there, while it was on its way too: it opens as soon as it is.
+  let wanted = false;
+  let failedPresses = 0;
   const rest = (pressed: boolean): void => {
-    if (asked) return;
-    asked = true;
-    void import("./later.js").then(({ later }) => {
-      later(jump, $("account-link"));
-      if (pressed) jump.click();
-    });
+    wanted ||= pressed;
+    if (asking) return;
+    asking = true;
+    load().then(
+      ({ later }) => {
+        jump.removeEventListener("click", press);
+        document.getElementById("doors-failed")?.remove();
+        later(jump, $("account-link"));
+        if (wanted) jump.click();
+      },
+      () => {
+        // Nobody pressed: nothing is said, and a press asks again.
+        asking = false;
+        if (!wanted) return;
+        wanted = false;
+        sayDoorsFailed(++failedPresses > 1);
+      },
+    );
   };
-  jump.addEventListener("click", () => rest(true), { once: true });
+  const press = (): void => rest(true);
+  jump.addEventListener("click", press);
   addEventListener(
     "load",
     () => {
@@ -60,6 +78,24 @@ function start(): void {
     },
     { once: true },
   );
+}
+
+/** "Your doors" was pressed and its file didn't come. A second time, the way that always works: the page opened again. */
+function sayDoorsFailed(again: boolean): void {
+  const line = document.getElementById("doors-failed") ?? document.createElement("p");
+  line.id = "doors-failed";
+  line.className = "frame doors-failed";
+  line.setAttribute("role", "status");
+  line.textContent = again ? "Your doors still couldn’t load. " : "Your doors couldn’t load. Check your connection, then press Your doors again.";
+  if (again) {
+    const reload = document.createElement("button");
+    reload.type = "button";
+    reload.className = "button";
+    reload.textContent = "Reload";
+    reload.addEventListener("click", () => location.reload());
+    line.append(reload);
+  }
+  document.querySelector("header.top")?.append(line);
 }
 
 /** The loop over the still, where it is welcome: not with motion turned down, not while saving data. */

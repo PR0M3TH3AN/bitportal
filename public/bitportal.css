@@ -596,6 +596,8 @@ input[type="url"], #f-id { font-family: var(--mono); font-size: 0.95rem; }
 
 /* ---------- the front page: the way in, and a few words (src/landing/) ---------- */
 body.landing .hero { min-height: min(88vh, 860px); }
+/* "Your doors" didn't come (src/landing/main.ts): under the buttons, over the picture. */
+.doors-failed { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding-block: 10px; text-align: right; background: rgba(4, 7, 11, 0.86); }
 body.landing .hero-actions .button.primary { min-height: 60px; padding-inline: 40px; font-size: 1.15rem; }
 body.landing .readout a { color: var(--bitportal-accent); }
 /* The front page's picture of Cyberspace: the still, and the loop over it once it plays (src/landing/main.ts). */
