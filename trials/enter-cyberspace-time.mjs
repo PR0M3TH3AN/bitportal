@@ -2,6 +2,8 @@
 // goes to. A first visit (nothing kept) and a second one (the files the build's own rules keep for good aren't asked for,
 // the rest are asked about again), each on a home line and on a phone's. It prints times and checks only that the visitor gets there.
 //
+// Then the room by its own address, the same way: from opening it until they can move.
+//
 // What is real: the build under its built rules (trials/served.mjs), the press, the room, the kit. Made up: the line (a
 // wait per file and a shared speed, by each file's gzipped size, a little more than the site sends), the relays (empty),
 // BitLogin (blank: a guest). Nothing reaches the network. The times are this machine's: with software drawing (the
@@ -28,7 +30,7 @@ const LINES = { home: { wait: 30, mbps: 50 }, phone: { wait: 80, mbps: 10 } };
 /** The page's own work slowed so many times, as a phone's or a headset's is; its workers and the graphics card aren't. */
 const SLOW = Number(process.env.SLOW ?? 1);
 const ROUNDS = Number(process.env.ROUNDS ?? 1);
-setTimeout(() => { console.log("FAIL not over in five minutes"); process.exit(1); }, 300000).unref();
+setTimeout(() => { console.log("FAIL not over in nine minutes"); process.exit(1); }, 540000).unref();
 
 const sizes = new Map();
 const sizeOf = (path) => {
@@ -62,6 +64,8 @@ const watch = () => {
     const s = globalThis.__bitportalTest?.state;
     const now = performance.timeOrigin + performance.now();
     if (s?.ready && !seen.ready) seen.ready = now;
+    // The room by its own address: ready, and its arrival no longer holding them (the same rule as Cyberspace's, below).
+    if (seen.ready && !seen.place && !seen.room && ["opening", "none"].includes(globalThis.__bitportalTest.crossing?.())) seen.room = now;
     if (s?.place === "cyberspace" && !seen.place) seen.place = now;
     if (seen.place) {
       const flight = globalThis.__bitportalTest.crossing?.();
@@ -82,7 +86,8 @@ try {
   const software = /swiftshader|llvmpipe|softpipe|software|^none$/i.test(card);
   console.log(`the page's work slowed ${SLOW} times; drawn by: ${card}${software ? " (SOFTWARE: the drawing steps are slower than a visitor's)" : ""}`);
   if (process.env.GPU && software) throw new Error("GPU=1 was asked for, but the page draws in software: nothing measured");
-  for (let n = 0; n < ROUNDS; n++) for (const [line, { wait, mbps }] of Object.entries(LINES)) {
+  // "room": the room by its own address, from opening it until they can move. "hall": the press on the front page.
+  for (let n = 0; n < ROUNDS; n++) for (const ways of ["hall", "room"]) for (const [line, { wait, mbps }] of Object.entries(LINES)) {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
     await ctx.addInitScript(watch);
     await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); }));
@@ -105,29 +110,43 @@ try {
       await new Promise((done) => setTimeout(done, at - Date.now()));
       return portal(route, url.pathname).catch(() => {});
     });
-    for (const visit of ["first visit", "second visit"]) {
+    for (const visit of ways === "room" ? ["the room, first visit", "the room, second visit"] : ["first visit", "second visit"]) {
       const page = await ctx.newPage();
       if (SLOW > 1) await (await ctx.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: SLOW });
-      await page.goto(`${PORTAL}/`, { timeout: 60000, waitUntil: "load" });
-      await page.waitForTimeout(1500);
-      asked = [];
-      const box = await page.locator("#walk-in").boundingBox();
-      const pressed = Date.now();
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      let pressed;
+      if (ways === "room") {
+        asked = [];
+        pressed = Date.now();
+        await page.goto(`${PORTAL}/walk/`, { timeout: 60000, waitUntil: "commit" });
+      } else {
+        await page.goto(`${PORTAL}/`, { timeout: 60000, waitUntil: "load" });
+        await page.waitForTimeout(1500);
+        asked = [];
+        const box = await page.locator("#walk-in").boundingBox();
+        pressed = Date.now();
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      }
       const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
       let t = null;
       while (Date.now() - pressed < 60000) {
         t = await Promise.resolve().then(() => room()?.evaluate(() => ({ ...globalThis.__enterTimes, start: performance.timeOrigin }))).catch(() => null);
-        if (t?.there) break;
+        if (ways === "room" ? t?.room : t?.there) break;
         await page.waitForTimeout(250);
       }
       const name = `${line}, ${visit}`;
-      if (!t?.there) { failed++; console.log(`FAIL ${name}: not in the hall within a minute ${JSON.stringify(t)}`); await page.close(); continue; }
+      if (!(ways === "room" ? t?.room : t?.there)) { failed++; console.log(`FAIL ${name}: not there within a minute ${JSON.stringify(t)}`); await page.close(); continue; }
       const s = (ms) => (ms / 1000).toFixed(2);
+      const kb = (l) => Math.round(l.reduce((k, a) => k + a.bytes, 0) / 1024);
       const before = asked.filter((a) => a.at <= t.ready);
       const code = Math.max(...before.filter((a) => a.path.endsWith(".js")).map((a) => a.at));
+      if (ways === "room") {
+        const work = (from, to) => s(t.busy.reduce((k, [at, ms]) => k + Math.max(0, Math.min(to, at + ms) - Math.max(from, at)), 0));
+        console.log(`ok   ${name}: ${s(t.room - pressed)} s from opening the address until they can move in the room`);
+        console.log(`       page begun ${s(t.start - pressed)} | last code file before ready ${s(code - pressed)} (${before.length} files, ${kb(before)} KB) | room ready ${s(t.ready - pressed)} | busy: to the last code file ${work(t.start, code)}, from there to ready ${work(code, t.ready)} of ${s(t.ready - code)}`);
+        await page.close();
+        continue;
+      }
       const after = asked.filter((a) => a.at > t.ready && a.at <= t.there);
-      const kb = (l) => Math.round(l.reduce((k, a) => k + a.bytes, 0) / 1024);
       console.log(`ok   ${name}: ${s(t.shows - pressed)} s from the press until they can move in Cyberspace (the stars gone at ${s(t.there - pressed)})`);
       console.log(`       page in the frame begun ${s(t.start - pressed)} | last code file before ready ${s(code - pressed)} (${before.length} files, ${kb(before)} KB) | room ready ${s(t.ready - pressed)} | Cyberspace is the place ${s(t.place - pressed)} (${after.length} more files, ${kb(after)} KB) | begins to show, and walking is let (travelHeld in src/walk/main.ts) ${s(t.shows - pressed)}`);
       const busy = (from, to) => s(t.busy.reduce((k, [at, ms]) => k + Math.max(0, Math.min(to, at + ms) - Math.max(from, at)), 0));
