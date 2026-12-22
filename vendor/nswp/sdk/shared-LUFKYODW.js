@@ -4623,8 +4623,10 @@ function showFallback(dest, stayed) {
 // packages/sdk/src/refused.ts
 var FROM_YOUR_PHONE = "Do this from your phone.";
 var ONE_MOMENT = "One moment, then try again.";
+var PAYMENT_FIRST = "Finish the payment that's open first.";
 var onDevice = false;
 var askedToWait = false;
+var paymentOpen = false;
 var wordsFromSigner = "";
 function tellRefused(o) {
   onDevice = o.device;
@@ -4634,8 +4636,12 @@ function tellRefused(o) {
 function tellSlow(slow) {
   askedToWait = slow;
 }
+function tellPaymentFirst(open) {
+  paymentOpen = open;
+}
 var refusedForNow = () => askedToWait;
 function refusedWords(otherwise) {
+  if (paymentOpen) return PAYMENT_FIRST;
   if (askedToWait) return ONE_MOMENT;
   return onDevice ? wordsFromSigner || FROM_YOUR_PHONE : otherwise;
 }
@@ -6720,8 +6726,10 @@ export {
   portal,
   FROM_YOUR_PHONE,
   ONE_MOMENT,
+  PAYMENT_FIRST,
   tellRefused,
   tellSlow,
+  tellPaymentFirst,
   refusedForNow,
   refusedWords,
   ITEM_KEEP_LIMITS,

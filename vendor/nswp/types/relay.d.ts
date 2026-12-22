@@ -54,6 +54,11 @@ export interface RelayList {
  */
 export declare function cleanRelayUrl(url: unknown): string;
 /**
+ * The relays to name in an address (`naddr`), out of the ones a note is on: the first two, and BitRelay as well where
+ * it comes among them. It is one relay more, never one instead of another, so an address still names two others.
+ */
+export declare function relayHints(relays: readonly string[]): string[];
+/**
  * Read someone's relay list out of what relays returned: their newest kind
  * 10002 event, its `r` tags, cleaned, with no relay twice and at most `max`
  * of each. A tag with no marker is both. Null when they have published none.

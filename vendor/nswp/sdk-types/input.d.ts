@@ -12,6 +12,29 @@ export interface GrabOptions {
     far?: boolean;
     /** Taken from a distance, does it come to the hand? False keeps it at arm's length and moves it from there: right for something large. Default true. */
     pull?: boolean;
+    /** How far from the visitor's eyes, in metres, it may still be taken by pointing. Left out: six metres from the hand. */
+    farReach?: number;
+    /**
+     * Where it is held, in the thing's own space: the ring that shows it can be taken sits on the nearest of them to the
+     * hand (grab-mark.ts). Left out, round the middle of a small thing, or on the side of a large one toward the hand.
+     */
+    grips?: readonly THREE.Vector3Like[];
+    /**
+     * May this hand take it now? `true`, or why not, in a few plain words ("Someone else has it."), or "" to say nothing.
+     * A no shows no ring, and a squeeze there takes nothing and says the reason. Asked each frame a hand is near: keep it
+     * cheap, and change nothing in it.
+     */
+    may?: (slot: number) => true | string;
+    /**
+     * False: the kit never moves it or puts it in the hand, for something the world moves itself (a physics body). Told
+     * instead, each frame it is held, where it would be (`onCarry`). `release` doesn't matter then: `onRelease` says how
+     * it was let go, and the rest is the world's. Default true.
+     */
+    attach?: boolean;
+    /** Each frame it is held. The same objects every frame: copy what you keep. */
+    onCarry?: (slot: number, to: Carried) => void;
+    /** False: no ring. For a game that hides what can be taken. Default true. */
+    mark?: boolean;
     /**
      * When let go: stay where it is put, go back to where it was, or fly as thrown: with the hand's own speed and way
      * over its last tenth of a second, turning as the wrist turned, and falling, until it comes to rest on the floor
@@ -19,7 +42,7 @@ export interface GrabOptions {
      */
     release?: "stay" | "return" | "throw";
     onGrab?: (slot: number) => void;
-    /** Let go, and how it was thrown (`handThrow`): nought from a still hand. A world's own game may fly it itself. */
+    /** Let go, and how it was thrown (`handThrow`): nought from a still hand, or where the world let go (`letGo`). A world's own game may fly it itself. */
     onRelease?: (slot: number, thrown: HandThrow) => void;
     /**
      * While held, its swing meeting a shape of the world is a strike (swing.ts): told what it met, where, and how hard
@@ -30,6 +53,14 @@ export interface GrabOptions {
     /** While held, being held across the front of the body is a block (`isBlocking`): told as it begins and ends. */
     blocks?: boolean;
     onBlock?: (slot: number, on: boolean) => void;
+}
+/** Where a held thing would be if it were in the hand, in the scene. */
+export interface Carried {
+    /** Its middle: the middle of the box round it as it was taken. */
+    middle: THREE.Vector3;
+    /** Its own position, and how it is turned. */
+    at: THREE.Vector3;
+    turn: THREE.Quaternion;
 }
 export interface XrInputOptions {
     renderer: THREE.WebGLRenderer;
@@ -107,6 +138,11 @@ export interface XrInputOptions {
      * doesn't also walk or turn the visitor (`XrConsole.scrolling`). Left out, never.
      */
     sticksTaken?: () => boolean;
+    /**
+     * Whether nothing should show for this hand now of what it could take: it holds something of the world's, a panel is
+     * up, a round is on. What a squeeze does is as ever.
+     */
+    quiet?: (slot: number) => boolean;
     /** A world can reserve horizontal movement on the left stick for tool size. */
     leftXForTool?: () => boolean;
 }
@@ -122,6 +158,11 @@ export interface XrInputInfo {
     aiming: number[];
     /** What each slot holds, by the name given to `grabbable`, or null. */
     holding: (string | null)[];
+    /** The thing whose ring each slot shows, by its name, and whether a squeeze takes it now, or null. */
+    marks: ({
+        thing: string;
+        closed: boolean;
+    } | null)[];
     /** How much of the view's edge is darkened, 0 to 1. */
     narrow: number;
     /** How dark the whole view is just now, 0 to 1: above 0 only while the kit fades a jump. */
@@ -145,8 +186,16 @@ export interface XrInput {
      * back: nothing is seen to move. Otherwise `fn` runs now, an instant cut, as intense keeps.
      */
     jump(fn: () => void): void;
-    /** Make something a visitor can pick up. Returns a function that takes that back. */
+    /** Make something a visitor can pick up. Returns a function that takes that back, for a thing that goes away: held just then, the
+     * hand is free at once (`onRelease`, no throw), and the kit moves the thing no more. Twice is no error. */
     grabbable(object: THREE.Object3D, opts?: GrabOptions): () => void;
+    /**
+     * Let go of this thing, whichever hand has it, because the world says so. Never a throw, however the hand moves: it drops
+     * (`release: "throw"`), goes back (`"return"`) or stays, and `onRelease` gets a throw of nought. True where a hand had it.
+     */
+    letGo(object: THREE.Object3D): boolean;
+    /** Whether this hand is by something it could take, and shows its ring: the pointer's line and dot are not that hand's then. */
+    marking(slot: number): boolean;
     /** True while a pinch in this slot is holding something: its `select` picked that up, and is not a press. */
     claimed(slot: number): boolean;
     /** A short buzz in the hand, where the controller can. Strength 0 to 1, length in milliseconds. */
