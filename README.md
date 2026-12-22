@@ -449,6 +449,10 @@ says so.
 npm run build && npm run trial -- trials/panel-no-storage.mjs
 ```
 
+On a first visit the room opens with a note, "This is an early prototype". The
+page that keeps the screen holds its messages until the note is closed, since it
+draws them above the frame (`trials/first-note.mjs`).
+
 In BitBrowser, Go back while the next world is still slow to answer stops the
 load and leaves this page running. The room then comes out of the crossing, with
 the headset session still on, and the same door can be taken again. On `/go/`
