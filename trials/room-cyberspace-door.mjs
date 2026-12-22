@@ -119,6 +119,8 @@ try {
     await v.ev(([x, z, far]) => { const h = window.__bitportalTest; h.teleport(x, z + far); h.face(0); }, [stands[0], stands[2], far]);
     await v.page.waitForTimeout(settle);
   };
+  /** A picture of the room drawn from where they stand now: two frames on, so that one of them began after they were moved. */
+  const drawn = (v) => v.ev(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))));
   const firstClick = async (n = 0) => {
     const c = await open({ viewport: { width: 1280, height: 800 } });
     // By itself, over and over, it is pressed sooner and later too, from the moment they are set down (the room is still
@@ -127,6 +129,10 @@ try {
     const slow = n && n % 3 === 0 ? 6 : 1;
     if (slow > 1) await (await c.ctx.newCDPSession(c.page)).send("Emulation.setCPUThrottlingRate", { rate: slow });
     await standOff(c, 2.5, settle);
+    // A press goes where the last drawn picture says the middle is, which is what a visitor sees. This trial moves them
+    // between two pictures, as no visitor is moved, so the click waits for one: two of thirty (22 December 2026) were pressed
+    // before any was drawn, went along the view from where they had stood, and opened nothing. `undrawnClick` holds that.
+    await drawn(c);
     // What the room was told, from the pointer's first move to the press itself: before the mouse is held a move turns the
     // view, and this click begins with one, from wherever the browser last had the pointer. Only what can be read without
     // touching the room is read here: asking it where things stand brings its camera up to date, which a press doesn't, and
@@ -156,10 +162,39 @@ try {
     console.log(`     that click: ${went.how}${went.why ? ` (${went.why})` : ""}, ${went.seconds} s; pressed ${settle} ms after being set down${slow > 1 ? `, the page slowed ${slow} times` : ""}; the mouse held just after it: ${holding}; ${JSON.stringify({ room, errors: c.errors })} ${JSON.stringify(clickSeen)}`);
     await c.ctx.close();
   };
+  /**
+   * The same click with the room's drawing held back from before they are moved until after the press: it is judged by the
+   * picture still on the screen, from across the room, and opens nothing. Then the drawing goes on, and the same click goes in.
+   */
+  const undrawnClick = async () => {
+    const c = await open({ viewport: { width: 1280, height: 800 } });
+    await standOff(c, 9.9);
+    await drawn(c);
+    await c.ev(() => {
+      const real = window.requestAnimationFrame.bind(window);
+      const waiting = [];
+      window.requestAnimationFrame = (f) => (waiting.push(f), 0);
+      window.__drawAgain = () => { window.requestAnimationFrame = real; for (const f of waiting.splice(0)) real(f); };
+    });
+    await c.page.waitForTimeout(300);
+    await standOff(c, 2.5, 0);
+    await c.page.mouse.click(640, 400);
+    await c.page.waitForTimeout(300);
+    const held = await c.ev(() => window.__bitportalTest.crossing());
+    await c.ev(() => window.__drawAgain());
+    await c.page.waitForTimeout(1500);
+    const after = await c.ev(() => window.__bitportalTest.crossing());
+    check("a click made before the room has drawn where they stand goes by the picture on the screen, and opens nothing", held === "none" && after === "none" && !(await c.inside()), { held, after });
+    await drawn(c);
+    await c.page.mouse.click(640, 400);
+    check("and the same click with that drawn goes in", !!(await c.until(() => c.inside(), 60000)), await c.ev(() => ({ crossing: window.__bitportalTest.crossing(), pointed: window.__bitportalTest.state.pointed })));
+    await c.ctx.close();
+  };
   if (CLICKS) {
+    await undrawnClick();
     for (let n = 1; n <= CLICKS; n++) await firstClick(n);
     await browser.close();
-    const missed = fail.filter((name) => name.startsWith("a first click"));
+    const missed = fail.filter((name) => name.startsWith("a first click on it from two and a half"));
     console.log(`\n${CLICKS - missed.length} of ${CLICKS} first clicks took them in${fail.length > missed.length ? `; also failed: ${fail.filter((x) => !missed.includes(x)).join("; ")}` : ""}`);
     process.exit(fail.length ? 1 : 0);
   }
@@ -177,6 +212,7 @@ try {
   await g.ctx.close();
 
   await firstClick();
+  await undrawnClick();
 
   // ---- The whole way as a stranger goes it, nobody placed or turned by the trial: a click where they arrive (the mouse is
   // held from then on), the mouse turned until the dot is on the door, W in short steps to about two and a half metres,
