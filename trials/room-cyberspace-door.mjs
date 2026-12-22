@@ -54,8 +54,41 @@ const said = (page, words) => page.evaluate((words) => {
   const find = (n) => { for (const e of n.querySelectorAll("*")) { const inside = e.shadowRoot && find(e.shadowRoot); if (inside) return inside; if (!e.children.length && e.textContent.includes(words)) return e.textContent.trim(); } return null; };
   return find(document);
 }, words);
-async function open(options, path = "/walk/", casual = false) {
+async function open(options, path = "/walk/", casual = false, early = null) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...options });
+  // The room's pictures counted and, if asked, held back; with `at`, the visitor set down there as the room says it is ready
+  // (`earlyClick`). Its first picture always comes after that word, so held from it on, none is drawn.
+  if (early) await ctx.addInitScript(({ at, drawnFirst }) => {
+    if (!location.pathname.startsWith("/walk/")) return;
+    const real = window.requestAnimationFrame.bind(window);
+    const ready = () => window.__bitportalTest?.state?.ready === true;
+    const waiting = [];
+    let held = !!at && !drawnFirst;
+    // A picture: a frame in which the room drew something, not only one that passed.
+    let pictures = 0;
+    let drew = false;
+    for (const name of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"]) {
+      const realDraw = WebGL2RenderingContext.prototype[name];
+      WebGL2RenderingContext.prototype[name] = function (...a) { drew = true; return realDraw.apply(this, a); };
+    }
+    const seen = (window.__early = { ms: null, pictures: null, from: null });
+    window.requestAnimationFrame = (f) => real((t) => { if (held && ready()) return void waiting.push(f); drew = false; f(t); if (drew && seen.from) pictures++; });
+    window.__holdDrawing = () => { held = true; };
+    window.__drawAgain = () => { held = false; for (const f of waiting.splice(0)) window.requestAnimationFrame(f); };
+    if (!at) return;
+    window.addEventListener("mousedown", () => { if (seen.ms === null) { seen.ms = Math.round(performance.now()); seen.pictures = pictures; } }, { capture: true });
+    const look = setInterval(() => {
+      const h = window.__bitportalTest;
+      if (!ready() || h.crossing() !== "none") return;
+      clearInterval(look);
+      seen.from = h.where();
+      h.teleport(...at);
+      h.face(0);
+      const press = () => window.__pressNow();
+      if (!drawnFirst) return void press();
+      const wait = setInterval(() => { if (pictures >= 2) { clearInterval(wait); press(); } }, 2);
+    }, 2);
+  }, early);
   // The casual way at a desk, as a visitor who chose it has it kept: a click opens a door. A desk starts the other way.
   if (casual) await ctx.addInitScript(() => { try { localStorage.setItem("bitportal:fps", "0"); } catch { /* a page with no storage */ } });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
@@ -79,7 +112,15 @@ async function open(options, path = "/walk/", casual = false) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(150); } };
-  await page.goto(`${PORTAL}${path}`, { timeout: 120000 });
+  // Pressed from here the moment the room's own page asks for it: a real click, a few milliseconds later.
+  let pressed = null;
+  if (early?.at) {
+    let clicked;
+    pressed = new Promise((done) => (clicked = done));
+    await page.exposeFunction("__pressNow", () => void page.mouse.click(640, 400).then(clicked, clicked));
+  }
+  await page.goto(`${PORTAL}${path}`, { timeout: 120000, ...(pressed ? { waitUntil: "commit" } : {}) });
+  if (pressed) await Promise.race([pressed, page.waitForTimeout(60000)]);
   const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
   await until(() => room()?.evaluate(() => window.__bitportalTest?.state?.ready === true), 120000);
   const ev = async (fn, a) => (await until(() => room(), 10000)).evaluate(fn, a);
@@ -129,9 +170,9 @@ try {
     const slow = n && n % 3 === 0 ? 6 : 1;
     if (slow > 1) await (await c.ctx.newCDPSession(c.page)).send("Emulation.setCPUThrottlingRate", { rate: slow });
     await standOff(c, 2.5, settle);
-    // A press goes where the last drawn picture says the middle is, which is what a visitor sees. This trial moves them
-    // between two pictures, as no visitor is moved, so the click waits for one: two of thirty (22 December 2026) were pressed
-    // before any was drawn, went along the view from where they had stood, and opened nothing. `undrawnClick` holds that.
+    // A press goes by the last picture drawn. This trial moves them between two pictures, as no visitor is moved, so the click
+    // waits for one: two of thirty (22 December 2026) opened nothing, both pressed under 0.8 s after the page opened. Whether
+    // that was for want of a picture, or for being so early, is what `earlyClick` tells.
     await drawn(c);
     // What the room was told, from the pointer's first move to the press itself: before the mouse is held a move turns the
     // view, and this click begins with one, from wherever the browser last had the pointer. Only what can be read without
@@ -163,35 +204,63 @@ try {
     await c.ctx.close();
   };
   /**
-   * The same click with the room's drawing held back from before they are moved until after the press: it is judged by the
-   * picture still on the screen, from across the room, and opens nothing. Then the drawing goes on, and the same click goes in.
+   * A click in the room's first moments, by a new visitor set down two and a half metres from the door as soon as the room
+   * says it is ready, which is just before it draws its first picture. `drawn`: clicked as soon as two pictures are drawn
+   * from there. Not: the drawing is held back from the first picture on, and clicked. The two are the same moment but for
+   * that, so they tell apart "nothing drawn yet" from "too early in the page's life". All of it is done in the page, by
+   * itself: asking it from here, a step at a time, takes longer than the second in question.
    */
-  const undrawnClick = async () => {
-    const c = await open({ viewport: { width: 1280, height: 800 } });
-    await standOff(c, 9.9);
+  const earlyClick = async (drawnFirst, n) => {
+    const c = await open({ viewport: { width: 1280, height: 800 } }, "/walk/", false, { at: [stands[0], stands[2] + 2.5], drawnFirst });
+    const went = await c.until(async () => ((await c.ev(() => window.__bitportalTest.crossing())) !== "none" || (await c.inside()) ? "in" : null), drawnFirst ? 10000 : 1500) ?? "nothing";
+    const early = await c.ev(() => window.__early);
+    const told = `pressed ${early.ms} ms after the page opened, ${early.pictures} pictures drawn from there; they had arrived at ${JSON.stringify(early.from)}, the door is at ${JSON.stringify([stands[0], stands[2]].map((x) => Math.round(x * 100) / 100))}`;
+    console.log(`     early click ${n}, ${drawnFirst ? "drawn" : "not drawn"}: ${went}; ${told}`);
+    if (drawnFirst) check(`early click ${n}: in the room's first moments, with a picture drawn from where they stand, it takes them in`, went === "in" && early.pictures >= 1, { went, early, errors: c.errors });
+    else {
+      check(`early click ${n}: before anything is drawn from there, it opens nothing`, went === "nothing" && early.pictures === 0, { went, early });
+      await c.ev(() => window.__drawAgain());
+      await drawn(c);
+      await c.page.mouse.click(640, 400);
+      check(`early click ${n}: and with it drawn, the same click goes in`, !!(await c.until(() => c.inside(), 60000)), await c.ev(() => window.__bitportalTest.crossing()));
+    }
+    await c.ctx.close();
+    return early.ms;
+  };
+  /**
+   * What a press goes by: the last picture drawn. They stand by the door with their back to it, the drawing is held, they
+   * are turned to the door and click: it opens nothing. Drawn, the same click goes in. (Set down straight behind where they
+   * stood instead, the old view still met the door, and it opened: that told nothing.)
+   */
+  const turnedClick = async () => {
+    const c = await open({ viewport: { width: 1280, height: 800 } }, "/walk/", false, { hold: true });
+    await standOff(c, 2.5);
+    await c.ev(() => window.__bitportalTest.face(180));
     await drawn(c);
-    await c.ev(() => {
-      const real = window.requestAnimationFrame.bind(window);
-      const waiting = [];
-      window.requestAnimationFrame = (f) => (waiting.push(f), 0);
-      window.__drawAgain = () => { window.requestAnimationFrame = real; for (const f of waiting.splice(0)) real(f); };
-    });
-    await c.page.waitForTimeout(300);
-    await standOff(c, 2.5, 0);
+    await c.ev(() => { window.__holdDrawing(); window.__bitportalTest.face(0); });
     await c.page.mouse.click(640, 400);
-    await c.page.waitForTimeout(300);
+    await c.page.waitForTimeout(1000);
     const held = await c.ev(() => window.__bitportalTest.crossing());
+    check("turned to the door with no picture of it drawn, a click goes by the picture before, and opens nothing", held === "none", held);
     await c.ev(() => window.__drawAgain());
-    await c.page.waitForTimeout(1500);
-    const after = await c.ev(() => window.__bitportalTest.crossing());
-    check("a click made before the room has drawn where they stand goes by the picture on the screen, and opens nothing", held === "none" && after === "none" && !(await c.inside()), { held, after });
     await drawn(c);
     await c.page.mouse.click(640, 400);
-    check("and the same click with that drawn goes in", !!(await c.until(() => c.inside(), 60000)), await c.ev(() => ({ crossing: window.__bitportalTest.crossing(), pointed: window.__bitportalTest.state.pointed })));
+    check("and with it drawn, the same click goes in", !!(await c.until(() => c.inside(), 60000)), await c.ev(() => window.__bitportalTest.crossing()));
     await c.ctx.close();
   };
+  // EARLY=10: only these, that many of each.
+  if (process.env.EARLY) {
+    const ms = [];
+    await turnedClick();
+    for (let n = 1; n <= Number(process.env.EARLY); n++) { await earlyClick(false, n); ms.push(await earlyClick(true, n)); }
+    const soon = ms.filter((x) => x < 1000).length;
+    console.log(`\n${soon} of ${ms.length} clicks with a picture drawn came within the page's first second (the soonest at ${Math.min(...ms)} ms)`);
+    check("some of them came within the first second, or this says nothing about it", soon > 0, ms);
+    await browser.close();
+    console.log(fail.length ? `${fail.length} failed: ${fail.join("; ")}` : "all passed");
+    process.exit(fail.length ? 1 : 0);
+  }
   if (CLICKS) {
-    await undrawnClick();
     for (let n = 1; n <= CLICKS; n++) await firstClick(n);
     await browser.close();
     const missed = fail.filter((name) => name.startsWith("a first click on it from two and a half"));
@@ -212,7 +281,9 @@ try {
   await g.ctx.close();
 
   await firstClick();
-  await undrawnClick();
+  await turnedClick();
+  await earlyClick(false, 1);
+  await earlyClick(true, 1);
 
   // ---- The whole way as a stranger goes it, nobody placed or turned by the trial: a click where they arrive (the mouse is
   // held from then on), the mouse turned until the dot is on the door, W in short steps to about two and a half metres,
