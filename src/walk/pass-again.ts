@@ -22,6 +22,8 @@ export interface PassAgain {
   heard(key: string, answer: PassAnswer): boolean;
   /** Still no answer for `key`, and still being waited for: said early, with no asking again of its own. */
   late(key: string): void;
+  /** The next asking is put off: it isn't counted, and whatever is `heard` next begins it again. */
+  hold(): void;
   /** Nobody is waited for now. */
   stop(): void;
   /** Why a pass is waited for, or null. `over`: it was asked for the last time. */
@@ -78,11 +80,47 @@ export function createPassAgain(o: {
     late(key) {
       if (waiting?.key !== key) wait(key, "silent");
     },
+    hold() {
+      if (timer === null) return;
+      cancel(timer);
+      timer = null;
+      tries--;
+    },
     stop,
     get waiting() {
       return waiting;
     },
   };
+}
+
+/** How often it is looked again whether the sign-in address's frame is free, while somebody is using it. */
+export const FREE_MS = 5000;
+
+/**
+ * Ask once more, and where there is still no answer, ask a new frame. The frame there is goes only straight after it
+ * was asked and didn't answer, and never while a person has something open with it (a tip, a code on their phone): then
+ * it is waited for, and asked again itself before anything is replaced, since by then it may well answer.
+ */
+export async function askPastSilence(o: {
+  /** Ask, with whatever frame there is; its outcome is heard before this resolves. */
+  once(): Promise<void>;
+  /** Whether that got no answer. */
+  silent(): boolean;
+  free(): boolean;
+  /** Put a new frame in its place. False where it isn't free after all. */
+  afresh(): boolean;
+  /** Put off the next asking while it isn't free. */
+  hold(): void;
+  sleep?: (ms: number) => Promise<void>;
+}): Promise<void> {
+  const sleep = o.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms)));
+  for (;;) {
+    await o.once();
+    if (!o.silent()) return;
+    if (o.free() && o.afresh()) return o.once();
+    o.hold();
+    while (!o.free()) await sleep(FREE_MS);
+  }
 }
 
 /** What the room says of it, in one line, and in You: that they are a guest just now, why, and what happens next. */

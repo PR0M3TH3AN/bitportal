@@ -73,10 +73,10 @@ import { agentsMe, homeAgents } from "../shared/agents-home.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
-import { askSignInAfresh, signInSilent, whyUnsigned, knownSignedIn, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
+import { askSignInAfresh, signInFree, signInSilent, whyUnsigned, knownSignedIn, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
-import { createPassAgain, passWaitWords } from "./pass-again.js";
+import { askPastSilence, createPassAgain, passWaitWords } from "./pass-again.js";
 import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
 import { startSync } from "../shared/sync-run.js";
 import { createJumpList } from "../shared/jump.js";
@@ -750,12 +750,15 @@ async function start(): Promise<void> {
   const waitWords = (): string => (passAgain.waiting && passAgain.waiting.key !== guestKey && !roomIdentity && !goesAsGuest() ? passWaitWords(passAgain.waiting, signInHost()) : "");
   const askForPass = async (why: "slow" | "silent"): Promise<void> => {
     if (goesAsGuest()) return passAgain.stop();
-    if (why === "silent") askSignInAfresh();
-    const before = chosen;
-    await chooseAgain("asked again for a pass");
-    if (chosen !== before) return;
-    if (signedInKey) await nameMe(signedInKey);
-    else if (guestKey) await nameGuest(guestKey);
+    const once = async (): Promise<void> => {
+      const before = chosen;
+      await chooseAgain("asked again for a pass");
+      if (chosen !== before) return;
+      if (signedInKey) await nameMe(signedInKey);
+      else if (guestKey) await nameGuest(guestKey);
+    };
+    if (why === "slow") return once();
+    await askPastSilence({ once, silent: () => passAgain.waiting?.why === "silent", free: signInFree, afresh: askSignInAfresh, hold: () => passAgain.hold() });
   };
   /** Said after this long with no answer, while it is still waited for. */
   const LATE_MS = 8000;

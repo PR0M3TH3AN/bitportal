@@ -121,7 +121,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 
 ### Other work
 
-- [x] Signed in, and named in your own room even where BitLogin is busy or doesn't answer at first: the room says at once that it sees a guest and why, asks again by itself at the kit's times (1, 2, 5, 15 and 40 minutes), and names you where you stand, without a reload. A no, or going about as a guest, is never asked again (2026-12-22, `src/walk/pass-again.ts`, `trials/pass-again.mjs`).
+- [x] Signed in, and named in your own room even where BitLogin is busy or doesn't answer at first: the room says at once that it sees a guest and why, asks again by itself at the kit's times (1, 2, 5, 15 and 40 minutes), and names you where you stand, without a reload. A no, or going about as a guest, is never asked again. BitLogin's frame is made afresh only straight after it didn't answer, and never under a tip, a note or a phone sign-in somebody has open (2026-12-22, `src/walk/pass-again.ts`, `trials/pass-again.mjs`).
 - [x] **The chunk-name error names its pattern.** `HASHED` in `scripts/build.mjs` takes only `[A-Za-z0-9_]` before a
   chunk's hash, so an entry named with a hyphen stops the build. That fails safe, but the message should say the pattern
   it expected (the orchestrator, 2026-12-08, merging 413: "if you touch it again"). Done: `HASHED_WORDS` in

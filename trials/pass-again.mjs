@@ -5,7 +5,8 @@
 //   SHOTS=<folder> …                                               pictures of the line, and of You
 //
 // Four visits side by side:
-//   slow    the first pass is refused with `why: "slow"`, the next is signed;
+//   slow    the first pass is refused with `why: "slow"`, the next is signed; their microphone, turned on with a press
+//           meanwhile (Chrome's made-up one), is still on after;
 //   silent  signed in when last here, and BitLogin's frame says nothing at all; a frame made later answers;
 //   no      the pass is refused with no reason: that is a no, and is never asked again;
 //   guest   they chose to go about as a guest: no pass is asked for, and nothing is said.
@@ -60,9 +61,10 @@ const state = (id) => ({ t: "state", ...(id ? { id } : {}), unlocked: true, pubk
 })();
 </script>`;
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
 const visit = async (kind) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 760 } });
+  await ctx.grantPermissions(["microphone"], { origin: PORTAL });
   let answers = kind !== "silent";
   const passes = [];
   await ctx.exposeFunction("__answers", () => answers);
@@ -126,11 +128,22 @@ const visit = async (kind) => {
     await new Promise((r) => setTimeout(r, 900));
     await shot("you");
     await ask(() => window.__bitportalTest.hud.setOpen(false));
+    const mic = () => ask(() => window.__bitportalTest.controls.view().sections.flatMap((x) => x.items).find((i) => i.id === "room-mic")?.label ?? null);
+    if (kind === "slow") {
+      const button = page.locator(".shell-menu .hotbar button", { hasText: "Mic" }).first();
+      const box = await button.boundingBox({ timeout: 10000 }).catch(() => null);
+      if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      check("slow: the microphone on, by a press, while a guest", !!(await until(async () => (await mic()) === "Turn microphone off", 10000)), { box, mic: await mic() });
+    }
     const [at, was] = [await where(), loads];
     answers = true;
     const back = await until(() => said(/The room sees you as Ada now/), 100000);
     check(`${kind}: named again in the room, by itself`, !!back, { passes: passes.map((p) => p - opened), all: await all() });
     if (kind === "slow") check("slow: asked again about a minute later, once", passes.length === 2 && passes[1] - passes[0] > 55000, passes.map((p) => p - opened));
+    if (kind === "slow") {
+      await until(async () => (await mic()) === "Turn microphone off", 5000);
+      check("slow: the microphone is still on, once named", (await mic()) === "Turn microphone off" && !(await said(/microphone is off now/)), { mic: await mic(), all: await all() });
+    }
     check(`${kind}: You no longer says it`, !WAITS.test((await you()) ?? "") && !!back, await you());
     check(`${kind}: in the same place, the page not loaded again`, loads === was && JSON.stringify(at) === JSON.stringify(await where()), { loads, was, at, now: await where() });
     check(`${kind}: told of the wait once`, ((await ask(() => window.__said)) ?? []).filter((s) => WAITS.test(s.text)).length === 1, await all());

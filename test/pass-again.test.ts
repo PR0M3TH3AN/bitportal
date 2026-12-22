@@ -62,6 +62,14 @@ describe("a pass that didn't come", () => {
     expect(m.timers[1]!.ms).toBe(60_000);
     expect(m.p.heard("a", "ok")).toBe(false);
   });
+  it("counts no try for one that was put off", () => {
+    const m = made();
+    m.p.heard("a", "silent");
+    m.p.hold();
+    expect(m.timers[0]!.off).toBe(true);
+    m.p.heard("a", "silent");
+    expect(m.timers.at(-1)!.ms).toBe(60_000);
+  });
   it("says why in one line, and what happens next", () => {
     expect(passWaitWords({ why: "slow", over: false }, "bitlogin.network")).toBe("You're here as a guest for a moment. bitlogin.network is busy, trying again.");
     expect(passWaitWords({ why: "silent", over: true }, "bitlogin.network")).toBe("You're here as a guest. bitlogin.network isn't answering. Load this page again later to be named.");

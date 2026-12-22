@@ -361,7 +361,8 @@ const SAID_YES_MS = 4000;
  * The window's question, in the panel if there is one: the same answer either way. The signer is what says who is
  * signed in; the panel only says when to look.
  */
-async function ask(c: SignInClient, mode: "ask" | "switch"): Promise<boolean> {
+const ask = (c: SignInClient, mode: "ask" | "switch"): Promise<boolean> => whileOpen(askWindow(c, mode));
+async function askWindow(c: SignInClient, mode: "ask" | "switch"): Promise<boolean> {
   if (!panel?.offered()) return mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn();
   const yes = (): boolean => {
     const state = c.state();
@@ -533,20 +534,38 @@ let silent = false;
 export const signInSilent = (): boolean => silent;
 
 /**
- * Ask a sign-in address that didn't answer afresh. A frame whose page never loaded never answers, however often it is
- * asked, so a new one takes its place; whoever listens (`onSignInChange`) hears the new one.
+ * What a person has open on BitLogin's own page just now, asked through this page's client: signing in, in a window or
+ * the panel or from a phone, securing an account, a note put to them, a tip. The answer comes back to that client and no
+ * other, so it is never replaced under them: a tip could be paid with this page told that it wasn't.
  */
-export function askSignInAfresh(): void {
-  if (changing || waitingFor || fileGrant) return;
+let withPerson = 0;
+const whileOpen = <T>(asked: Promise<T>): Promise<T> => {
+  withPerson++;
+  const end = (): void => void withPerson--;
+  asked.then(end, end);
+  return asked;
+};
+/** Whether the client may be replaced: nobody is using it, and nothing is being changed about it. */
+export const signInFree = (): boolean => !changing && !waitingFor && withPerson === 0;
+
+/**
+ * A new frame of the sign-in address in place of one that doesn't answer: one whose page never loaded never does,
+ * however often it is asked. Call it only straight after an asking that got no answer. Whoever listens
+ * (`onSignInChange`) hears the new one. False, and nothing done, where it isn't `signInFree`.
+ */
+export function askSignInAfresh(): boolean {
+  if (!signInFree()) return false;
   if (!made || !factory) {
     client = null;
-    return;
+    return true;
   }
+  fileGrant = undefined;
   made.destroy();
   const c = factory(asks());
   made = c;
   client = Promise.resolve(c);
   attach(c);
+  return true;
 }
 
 /** How long a page waits for the sign-in address to say who is signed in, before carrying on as nobody. */
@@ -622,7 +641,7 @@ export function signInWindow(mode: "ask" | "switch" = "ask"): { shown: boolean; 
   } catch {
     opened = null;
   }
-  const asked = mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn();
+  const asked = whileOpen(mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn());
   const done = asked
     .then(() => {
       const state = c.state();
@@ -656,7 +675,7 @@ export async function secureAccount(own?: { offered(): boolean; show(mode: "secu
   if (!c) return "not";
   const shown = panel?.offered() ? panel.ask("secure") : own?.offered() ? own.show("secure") : null;
   if (!shown) return "no-panel";
-  const { up } = await shown;
+  const { up } = await whileOpen(shown);
   if (!up) return "no-panel";
   const still = (): boolean => guestOf(c.state()) !== null;
   if (!still()) return "secured";
@@ -751,9 +770,13 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
   // No window at all, the first time: it stays ready for one more press, and is put back if none comes.
   if (waitingFor !== what && Date.now() - began < 2500 && !c.state().signedIn) {
     waitingFor = what;
-    setTimeout(() => {
-      if (waitingFor === what && made === c) void back();
-    }, 60_000);
+    const putBack = (): void => {
+      if (waitingFor !== what || made !== c) return;
+      // Not under a tip or a note they have open just then: once it is done.
+      if (withPerson) return void setTimeout(putBack, 5000);
+      void back();
+    };
+    setTimeout(putBack, 60_000);
     return "blocked";
   }
   await back();
@@ -794,7 +817,7 @@ export function signInFromPhone(): { opened: boolean; done: Promise<boolean> } |
   if (!made?.signInFromPhone) return null;
   try {
     const p = made.signInFromPhone();
-    return { opened: p.opened, done: p.done.catch(() => false) };
+    return { opened: p.opened, done: whileOpen(p.done).catch(() => false) };
   } catch {
     return null;
   }
@@ -828,7 +851,7 @@ export function createFromPhone(): { opened: boolean; done: Promise<boolean> } |
   if (!made?.createFromPhone) return null;
   try {
     const p = made.createFromPhone();
-    return { opened: p.opened, done: p.done.catch(() => false) };
+    return { opened: p.opened, done: whileOpen(p.done).catch(() => false) };
   } catch {
     return null;
   }
@@ -847,7 +870,7 @@ export async function proposeToPerson(note: { kind: number; content: string; tag
   const c = made;
   if (!c?.propose) return null;
   try {
-    return await c.propose(note, { show: showAsking });
+    return await whileOpen(c.propose(note, { show: showAsking }));
   } catch {
     return null;
   }
@@ -877,7 +900,7 @@ export async function tipPerson(o: { to?: string; sats: number }): Promise<boole
   const sats = cleanTip(o.sats);
   if (!c?.tip || !sats || !isHex64(o.to)) return false;
   try {
-    return (await c.tip({ to: o.to, sats }, { show: showAsking })) !== null;
+    return (await whileOpen(c.tip({ to: o.to, sats }, { show: showAsking }))) !== null;
   } catch {
     return false;
   }
