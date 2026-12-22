@@ -94,7 +94,15 @@ async function sendWell(event, o) {
 async function askWell(filter, o) {
   const now = o.now ?? (() => Date.now());
   const asked = relaysWell(o, now()).relays;
-  return queryBacked(asked, filter, o.timeoutMs ?? 4e3, { ...o.query ? { query: o.query } : {}, now, ...o.onEvent ? { onEvent: o.onEvent } : {} });
+  return queryBacked(asked, filter, o.timeoutMs ?? 4e3, { ...o.query ? { query: o.query } : {}, now, ...o.onEvent ? { onEvent: o.onEvent } : {}, ...soonOf(o) });
+}
+var soonOf = (o) => ({ ...o.soonMs !== void 0 ? { soonMs: o.soonMs } : {}, ...o.onRest ? { onRest: o.onRest } : {} });
+async function askSoon(filter, o, use) {
+  let first = false;
+  let rest = null;
+  const got = await askWell(filter, { ...o, soonMs: RELAY_PICK.soonMs, onRest: (all) => first ? use(all, true) : void (rest = all) }).catch(() => null);
+  first = true;
+  use(rest ?? got, !!rest || !got?.early);
 }
 var LIST_KEY = "nswp:relays:list";
 var MENDED_KEY = "nswp:relays:mended";
@@ -317,7 +325,13 @@ async function queryBacked(relays, filter, timeoutMs = 4e3, o = {}) {
   const query = o.query ?? queryRelays;
   const now = o.now ?? (() => Date.now());
   const each = o.onEvent ? { onEvent: o.onEvent } : {};
-  const got = await query(relays, filter, timeoutMs, each);
+  let known = {};
+  const onRest = (whole) => {
+    learnFrom(Object.fromEntries(Object.entries(whole.relays).filter(([url]) => known[url] === void 0)), now());
+    o.onRest?.(whole);
+  };
+  const got = await query(relays, filter, timeoutMs, o.soonMs === void 0 ? each : { ...each, soonMs: o.soonMs, onRest });
+  known = got.relays;
   learnFrom(got.relays, now());
   if (!mayAskBackUp(relays, o) || Object.values(got.relays).some((said) => said === "eose")) return got;
   const more = (await foundRelays({ not: relays, ...o })).open.slice(0, BACKUP_AT_ONCE);
@@ -355,6 +369,7 @@ export {
   relaysWell,
   sendWell,
   askWell,
+  askSoon,
   relaysOf,
   askOwn,
   relayBackup,
