@@ -1,5 +1,12 @@
 import type { Controls } from "nswp-sdk/ui";
 
+/** Until a visitor has signed in and allowed it, this page is Agents to them, as its tab says. Computers is what it
+ *  holds afterwards. */
+export function headingOf(rows: string[]): string {
+  if (["agents-sign-in", "agents-allow", "agents-allow-again"].some(id => rows.includes(id))) return "Agents";
+  return rows.includes("agents-pair") ? "Add a computer" : "Computers";
+}
+
 /** Render only the account and computer actions. Pairing and permissions still run
  * through the same checks as the in-world Agents tab. No world HUD on this page. */
 export function setup(controls: Controls) {
@@ -19,9 +26,7 @@ export function setup(controls: Controls) {
     const key = JSON.stringify([section.note, rows]);
     if (key === last) return;
     last = key;
-    const signIn = rows.some(row => row.id === "agents-sign-in");
-    const pairing = rows.some(row => row.id === "agents-pair");
-    title.textContent = signIn ? "Agents" : pairing ? "Add a computer" : "Computers";
+    title.textContent = headingOf(rows.map(row => row.id));
     note.textContent = section.note;
     const old = actions.querySelector("input");
     const typed = old?.value ?? "";
