@@ -90,6 +90,10 @@ describe("the messages, as nswp-agents writes them (its own message(), at e1cf7d
       expect(s?.remote).toBeUndefined();
       expect(s?.can).toEqual([]);
     }
+    // No link at all: its host sends through the session's inbox, and says whether it can.
+    const { remote: _, ...inbox } = app;
+    expect(readSession(inbox)?.can).toEqual(["send"]);
+    expect(readSession({ ...inbox, can: [] })?.can).toEqual([]);
     for (const change of [{ kind: "codex" }, { where: "terminal" }, { state: "stopped" }, { state: "unknown" }])
       expect(readSession({ ...app, ...change })?.remote).toBeUndefined();
     expect(deliveryWords({ ok: false, how: "claude-cloud", delivery: "unknown", why: "" })).toMatch(/uncertain/);
@@ -118,6 +122,8 @@ describe("the messages, as nswp-agents writes them (its own message(), at e1cf7d
   });
   it("says each delivery step in words", () => {
     expect(deliveryWords({ ok: true, how: "queue", delivery: "queued", why: "" })).toBe("Waiting in its queue.");
+    expect(deliveryWords({ ok: true, how: "inbox", delivery: "queued", why: "" }, "working")).toBe("Delivered. It will read this when its current step ends.");
+    expect(deliveryWords({ ok: true, how: "inbox", delivery: "queued", why: "" }, "idle")).toMatch(/^Delivered\. It was idle/);
     expect(deliveryWords({ ok: true, how: "resume", delivery: "completed", why: "" })).toBe("It has finished its turn.");
     expect(deliveryWords({ ok: false, how: "", delivery: "", why: "held by the Claude app" })).toBe("Not sent: held by the Claude app");
   });
