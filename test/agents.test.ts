@@ -1031,6 +1031,31 @@ describe("a session's record, in step with its app (D337)", () => {
     } finally { agents.stop(); }
   });
 
+  it("a press for earlier messages is answered though the thread went on meanwhile", async () => {
+    const { s, agents } = await ready();
+    try {
+      const t = now(), turn = (i: number) => ({ who: i % 2 ? "agent" : "user", at: iso(t + i), words: `Line ${i}` });
+      const send = (n: number, older: number, from: number, to: number, before = 0) => s.reply(OWNER, "messages",
+        { session: SESSION, at: t, snapshotMs: t * 1000 + n, state: "working", older, ...(before ? { before } : {}), turns: Array.from({ length: to - from }, (_, i) => turn(from + i)) });
+      const all = () => shown(agents).map((l) => Number(l[1]!.slice(5)));
+      const count = (n: number) => until(() => all().length === n);
+      await send(1, 5000, 50, 72);
+      await count(22);
+      await agents.showEarlier(HOST, SESSION);
+      expect(s.heard.at(-1)?.content.before).toBe(5000);
+      // Before that page is here, the newest one starts later.
+      await send(2, 5800, 58, 80);
+      await count(30);
+      await send(3, 3000, 30, 50, 5000);
+      expect(await count(50)).toBe(true);
+      for (let k = 0; k < 6; k++) await send(4 + k, 6000 + k * 100, 60 + k * 2, 82 + k * 2);
+      expect(await count(62)).toBe(true);
+      expect(all()).toEqual(Array.from({ length: 62 }, (_, i) => 30 + i));
+      await agents.showEarlier(HOST, SESSION);
+      expect(s.heard.at(-1)?.content.before).toBe(3000);
+    } finally { agents.stop(); }
+  });
+
   it("asks for the page before what is shown, once, and keeps it before", async () => {
     const { s, agents } = await ready();
     await s.reply(OWNER, "messages", { session: SESSION, at: now() + 2, state: "idle", older: 5000, earlier: 3, turns: [{ who: "user", at: iso(now()), words: "Newest." }] });
@@ -1043,12 +1068,23 @@ describe("a session's record, in step with its app (D337)", () => {
     await until(() => agents.lines(HOST, SESSION).some((l) => l.text === "Oldest."));
     expect(shown(agents)).toEqual([["user", "Oldest."], ["user", "Newest."]]);
     expect(agents.earlier(HOST, SESSION)).toBe(false);
-    // A newer record that still joins the page keeps it; one past it lets it go, so nothing between is missing.
-    await s.reply(OWNER, "messages", { session: SESSION, at: now() + 4, state: "idle", older: 5000, turns: [{ who: "user", at: iso(now()), words: "Newest." }, { who: "agent", at: iso(now()), words: "Reply." }] });
+    // A newer record that still meets what is shown keeps it, also when it starts later; one past it lets it go, so
+    // nothing between is missing unseen.
+    const t = now(), turn = (who: string, words: string, by = 0) => ({ who, at: iso(t + by), words });
+    let n = 0;
+    const newest = (older: number, turns: unknown[]) => s.reply(OWNER, "messages", { session: SESSION, at: t + 4, snapshotMs: (t + 4) * 1000 + ++n, state: "working", older, turns });
+    await newest(5000, [turn("user", "Newest."), turn("agent", "Reply.")]);
     await until(() => agents.lines(HOST, SESSION).some((l) => l.text === "Reply."));
-    expect(shown(agents)[0]).toEqual(["user", "Oldest."]);
-    await s.reply(OWNER, "messages", { session: SESSION, at: now() + 5, state: "idle", older: 6000, turns: [{ who: "agent", at: iso(now()), words: "Reply." }] });
+    // At work: its last reply grew, and the page starts later.
+    await newest(6000, [turn("user", "Newest."), turn("agent", "Reply.\n\nAnd more.", 5), turn("user", "Go on.", 6)]);
+    await until(() => agents.lines(HOST, SESSION).some((l) => l.text === "Go on."));
+    expect(shown(agents).map((l) => l[1])).toEqual(["Oldest.", "Newest.", "Reply.\n\nAnd more.", "Go on."]);
+    await newest(7000, [turn("user", "Go on.", 6), turn("agent", "Yes.", 7)]);
+    await until(() => agents.lines(HOST, SESSION).some((l) => l.text === "Yes."));
+    expect(shown(agents).map((l) => l[1])).toEqual(["Oldest.", "Newest.", "Reply.\n\nAnd more.", "Go on.", "Yes."]);
+    await newest(9000, [turn("agent", "Much later.", 90)]);
     await until(() => !agents.lines(HOST, SESSION).some((l) => l.text === "Oldest."));
+    expect(shown(agents).map((l) => l[1])).toEqual(["Much later."]);
     expect(agents.earlier(HOST, SESSION)).toBe(true);
     agents.stop();
   });

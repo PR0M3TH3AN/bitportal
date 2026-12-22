@@ -17,6 +17,7 @@
  */
 import { interruptedSends, type DeliveryStore } from "./agents-interrupted.js";
 import { fileReceipt } from "./agents-file-receipt.js";
+import { joinPages, olderThan, trimPages, type Page } from "./agents-record.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
 import { peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
 import { cleanHostName, type AgentHost } from "./agent-hosts.js";
@@ -360,10 +361,10 @@ export function createAgents(o: AgentsOptions): Agents {
   /** Each session's record, as its host last sent it (`messages`), and what it waits on the visitor for. */
   /**
    * Each session's record, as its host last sent it (`messages`): its newest entries, the pages before them asked for
-   * (`pages`, oldest first, ending where `latest` began when they were asked: `pagesTo`), where there is more before
+   * (`pages`, oldest first, ending where `latest` begins; `asked` once they pressed for one), where there is more before
    * (`older`), and what it waits on the visitor for.
    */
-  const record = new Map<string, { pending: AgentLine[]; latest: AgentLine[]; latestFrom: number; pages: AgentLine[]; pagesTo: number; older: number; asks: AgentAsks | null; waiting: AgentLine | null }>();
+  const record = new Map<string, { pending: AgentLine[]; latest: AgentLine[]; latestFrom: number; pages: Page[]; asked: boolean; asks: AgentAsks | null; waiting: AgentLine | null }>();
   let sends = 0;
   /** Answers waited for (`ask`), by the command's id. */
   const awaited = new Map<string, (content: Record<string, unknown>) => void>();
@@ -387,7 +388,7 @@ export function createAgents(o: AgentsOptions): Agents {
   // Tool steps, pending local sends and delivery notices are not conversation messages.
   function conversationCount(k: string) {
     const r = record.get(k);
-    return r ? [...r.pages, ...r.latest].filter(l => l.who === "user" || l.who === "agent").length : 0;
+    return r ? [...r.pages.flatMap(p => p.lines), ...r.latest].filter(l => l.who === "user" || l.who === "agent").length : 0;
   }
   function filled(k: string, answers: string | null | undefined, failed: boolean, before: number) {
     const f = following;
@@ -399,7 +400,7 @@ export function createAgents(o: AgentsOptions): Agents {
   }
   function fillPage(f: Follow, failed: boolean, before: number) {
     const k = f.key;
-    const cursor = record.get(k)?.older;
+    const r = record.get(k), cursor = r && olderThan(r);
     if (failed || !cursor || (before && cursor >= before) || f.pages >= 4 || conversationCount(k) >= 20) return;
     const host = hostBy(f.host);
     if (!host || host.owner !== o.me() || !running) return;
@@ -608,8 +609,8 @@ export function createAgents(o: AgentsOptions): Agents {
       const was = record.get(k);
       if (m.before) {
         // A page before what is shown, asked for once: kept before it, where it joins what is shown.
-        if (!was || m.before !== (was.pages.length ? was.older : was.latestFrom)) return;
-        record.set(k, { ...was, pages: [...lines, ...was.pages], pagesTo: was.pages.length ? was.pagesTo : was.latestFrom, older: m.older });
+        if (!was || m.before !== olderThan(was)) return;
+        record.set(k, { ...was, pages: [{ from: m.older, lines }, ...was.pages] });
         filled(k, reply.answers, !!m.why, m.before);
         return changed();
       }
@@ -629,32 +630,16 @@ export function createAgents(o: AgentsOptions): Agents {
       const a = asks as AgentAsks | null;
       // What it waits on the visitor for comes last, whatever came after it here: it is what is so now.
       const waiting: AgentLine | null = !a ? null : { key: `${k}-asks-${at}`, who: "note", text: a.kind === "plan" ? `It asks you to approve its plan: ${a.words}` : `It asks you: ${a.questions.map((q) => `${q.question}${q.options.length ? ` (${q.options.join(", ")})` : ""}`).join(" ")}`, at: m.turns.at(-1)?.at ?? 0 };
-      // An appended turn can slide the latest window. Retain the prefix only
-      // with a unique, dated reply and an exact overlap through the old end.
-      // Never join disjoint pages on text alone or after the record shrinks.
-      let pages: AgentLine[] = [];
-      if (was && !m.why && m.older) {
-        if (was.pagesTo === m.older) pages = was.pages;
-        else if (was.pages.length && m.older > was.latestFrom && lines[0]?.replyMs) {
-          const anchor = lines[0].replyMs;
-          const index = was.latest.findIndex(l => l.replyMs === anchor);
-          if (index > 0 && lines.length > was.latest.length - index &&
-              !was.latest.slice(index+1).some(l => l.replyMs === anchor) &&
-              !lines.slice(1).some(l => l.replyMs === anchor) &&
-              was.latest.slice(index).every((l,i) => {
-                const next = lines[i];
-                return next && next.who === l.who && next.at === l.at && next.replyMs === l.replyMs &&
-                  next.text === l.text && next.via === l.via && next.command === l.command;
-              })) pages = [...was.pages,...was.latest.slice(0,index)];
-        }
-      }
+      // The newest page starts later as the thread goes on. What stood above it stays, where the two surely meet.
+      let pages: Page[] = [];
+      if (was && !m.why && m.older) pages = was.latestFrom === m.older ? was.pages :
+        trimPages(joinPages(was.pages, { from: was.latestFrom, lines: was.latest }, lines) ?? [], was.asked ? 3000 : 600);
       const earlierNote: AgentLine[] = m.earlier && !m.older ? [{ key: `${k}-earlier`, who: "note", text: `${m.earlier} earlier ${m.earlier === 1 ? "entry" : "entries"} not shown.`, at: 0 }] : [];
       record.set(k, {
         pending, latest: [...earlierNote, ...lines],
         latestFrom: m.older,
         pages,
-        pagesTo: pages.length ? m.older : 0,
-        older: pages.length ? was!.older : m.older,
+        asked: !!was?.asked,
         asks: a,
         waiting,
       });
@@ -1125,7 +1110,7 @@ export function createAgents(o: AgentsOptions): Agents {
       const k = keyOf(host, session);
       const r = record.get(k);
       const local = lineMap.get(k) ?? [];
-      const recordLines = r ? [...r.pages, ...r.latest] : [];
+      const recordLines = r ? [...r.pages.flatMap((p) => p.lines), ...r.latest] : [];
       // Steers can overtake queued messages. Match each record entry once, allowing a different order.
       // Look for the same words (or,
       // where the record cut them, the words it kept), no earlier than a few minutes before it was sent (the clocks
@@ -1195,7 +1180,7 @@ export function createAgents(o: AgentsOptions): Agents {
       const listed = states.get(host)?.state.sessions.find((s) => s.id === session);
       const inbox = listed?.kind === "claude" && listed.where === "app";
       const placed: { at: number; lines: AgentLine[] }[] = loose.map((l) => ({ at: l.at, lines: [l] }));
-      const start = r?.older ? recordLines.find((l) => !l.undated)?.at ?? 0 : 0;
+      const start = r && olderThan(r) ? recordLines.find((l) => !l.undated)?.at ?? 0 : 0;
       const last: AgentLine[] = [];
       for (const l of queued) {
         if (!inbox || l.sent !== "accepted") last.push(l);
@@ -1227,12 +1212,16 @@ export function createAgents(o: AgentsOptions): Agents {
       out.push(...last);
       return foldSteps(r?.waiting ? [...out, r.waiting] : out);
     },
-    earlier: (host, session) => (record.get(keyOf(host, session))?.older ?? 0) > 0,
+    earlier: (host, session) => {
+      const r = record.get(keyOf(host, session));
+      return !!r && olderThan(r) > 0;
+    },
     showEarlier: async (host, session) => {
       const h = hostBy(host);
       const r = record.get(keyOf(host, session));
-      if (!h || !r?.older) return;
-      await command(h, "open", { session, before: r.older }, session, "page");
+      if (!h || !r || !olderThan(r)) return;
+      r.asked = true;
+      await command(h, "open", { session, before: olderThan(r) }, session, "page");
     },
     asks: (host, session) => record.get(keyOf(host, session))?.asks ?? null,
     menuSession: (owner, host, session) => {

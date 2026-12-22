@@ -20,3 +20,6 @@
   #threads .steps summary { min-height: var(--agent-target); line-height: calc(var(--agent-target) - 16px) }
   #threads #groups .options { width: var(--agent-target); min-height: var(--agent-target) }
 }
+/* The other presses agents.css sizes for a finger, whatever the headset says its pointer is. Heights only: the type
+   and the layout stay the website's. */
+[data-agents-surface="bitbrowser"] #threads :is(#groups .entry button, header button, #delivery button) { min-height: var(--agent-target) }
