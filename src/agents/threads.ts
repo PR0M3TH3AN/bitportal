@@ -14,7 +14,8 @@ import { computerMic } from "./dictate.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { richText } from "./rich.js";
 import { shortNpub } from "@nswp/core";
-import { askFor, canShareAgentFiles, quietVault, onSignedInChange, needsAllow, asks } from "../shared/session.js";
+import { canShareAgentFiles, quietVault, onSignedInChange, needsAllow, asks } from "../shared/session.js";
+import { mayShareFiles } from "../shared/agents-allow.js";
 import { MOST_FILE, download, mediaType, previewFile, splitFile, upload } from "./attachments.js";
 import { isPicture, photoToSend } from "./photo.js";
 import { describeDrawing, readDrawing, inkPreview } from "./spatial.js";
@@ -37,6 +38,7 @@ import type { Voice } from "nswp-sdk/three";
 
 const provider = (s: AgentSession) => s.kind === "codex" ? "Codex" : "Claude";
 const label = (s: AgentSession) => s.title || "Untitled thread";
+const NEEDS_FILES = "File sharing needs BitLogin permission. Try Send again.";
 const narrow = () => matchMedia("(max-width: 449px)").matches;
 
 /** BitBrowser's private panel. Only the host/session pair identifies a thread. Never use its title or folder. */
@@ -1215,7 +1217,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     pending.add(key);
     const making = preparing.get(key);
     // BitLogin's window opens only in the press itself, so it is asked for before the wait.
-    const asked = making && askFor("agent-files").catch(() => "refused" as const);
+    const asked = making && mayShareFiles(NEEDS_FILES).catch(() => NEEDS_FILES);
     if (making) {
       const here = selected;
       hint = notice.textContent = "Sending when your picture is ready…";
@@ -1253,7 +1255,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (item) {
         if (!account || !active()) return { ok:false, said:"Reconnect or update this computer to send files." };
         if (words.length > AGENTS_MOST_TEXT-2000) return { ok:false, said:"Shorten the message to leave room for the attachment." };
-        if (await (asked ?? askFor("agent-files")) !== "allowed") return { ok:false, said:"File sharing needs BitLogin permission. Try Send again." };
+        const refused = await (asked ?? mayShareFiles(NEEDS_FILES));
+        if (refused) return { ok:false, said:refused };
         const off = await agents.notThere?.(host);
         if (off) return { ok:false, said:off };
         const vault = await quietVault(account);

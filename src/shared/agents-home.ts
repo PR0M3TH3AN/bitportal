@@ -12,7 +12,7 @@ import type { Controls } from "nswp-sdk/ui";
 import { hostsOf, loadAgentHosts, withLegacyRelays } from "./agent-hosts.js";
 import { addAgentsControls, type AgentsTab, type PairOffer } from "./agents-controls.js";
 import { createAgents, type Agents } from "./agents.js";
-import { askFor, asks, knownSignedIn, needsAllow, onSignedInChange, quietVault, readSignedIn, signIn, signInHost } from "./session.js";
+import { askFor, asks, knownSignedIn, needsAllow, onSignedInChange, quietVault, readSignedIn, signIn, signInHost, stillOpenWords } from "./session.js";
 
 export interface HomeAgentsOptions {
   controls: Controls;
@@ -123,6 +123,8 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
         restore.resume();
         return "Allowed. Your paired computers will appear here automatically.";
       }
+      const open = answer === "open" ? stillOpenWords() : "";
+      if (open) return open;
       return answer === "blocked" ? `The window of ${where} is ready now. Press again to open it.` : "Nothing was changed: BitPortal can't send private messages to your computers.";
     },
   });

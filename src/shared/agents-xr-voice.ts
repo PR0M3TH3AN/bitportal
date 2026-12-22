@@ -5,7 +5,8 @@ import { computerMic } from "../agents/dictate.js";
 import { voiceNote } from "../agents/voice-note.js";
 import { upload } from "../agents/attachments.js";
 import { whyNoFiles } from "./agents-format.js";
-import { askFor, quietVault } from "./session.js";
+import { quietVault } from "./session.js";
+import { mayShareFiles } from "./agents-allow.js";
 import { slash } from "./agent-commands.js";
 
 interface Options {
@@ -131,8 +132,9 @@ export function xrVoice(o:Options) {
       let body=words;
       try {
         if (clip) {
-          if (await askFor("agent-files")!=="allowed") {
-            if (current()) { pending=false; o.refresh(); o.say("File sharing needs BitLogin approval. Open the Agents panel to approve."); }
+          const refused=await mayShareFiles("File sharing needs BitLogin approval. Open the Agents panel to approve.");
+          if (refused) {
+            if (current()) { pending=false; o.refresh(); o.say(refused); }
             return;
           }
           if (!current()) return;
