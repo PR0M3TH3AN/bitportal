@@ -1,5 +1,6 @@
 import type { Hud } from "nswp-sdk/ui";
 import type { Agents } from "./agents.js";
+import { askAgain } from "./ask-again.js";
 import { askingForAgentFiles, visitOnly } from "./session.js";
 import type { threads } from "../agents/threads.js";
 
@@ -40,13 +41,15 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
   let render: ReturnType<typeof threads> | undefined;
   let account: string | null = null;
   let available=false, managing=false, loading=false, disposed=false, active=false;
+  let notBefore = 0;
+  const threadsFile = askAgain(() => import("../agents/threads.js"), import.meta.url);
   const visible = () => menu.tab === "agents" && !menu.element.hidden && !sheet.hidden;
   const draw = () => {
     if (disposed) return;
     const show = available && visible() && !managing;
-    if (show && !render && !loading) {
+    if (show && !render && !loading && performance.now() >= notBefore) {
       loading = true;
-      void import("../agents/threads.js").then(({threads}) => {
+      void threadsFile().then(({threads}) => {
         if (disposed) return;
         const link = document.createElement("link");
         link.rel = "stylesheet";
@@ -70,7 +73,11 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
         });
       }).catch(() => {
         // Leave the original computer controls usable on an interrupted page load.
+        // This runs on every change of the menu, so a file that didn't come is asked for again only after ten seconds:
+        // by itself while they stay on the tab, or when they next come to it.
         loading = false;
+        notBefore = performance.now() + 9_900;
+        setTimeout(draw, 10_000);
         shadow.replaceChildren();
       });
     }
