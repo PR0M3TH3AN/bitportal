@@ -156,6 +156,12 @@ here: home is the room.
 **Cost:** medium for the scene's frame (load, leave, the way back, the menu's row). It comes with the first PR, holding
 only the panel and the search arm.
 
+**When it doesn't open.** Past a second, the stars say what the visitor is waiting for ("Opening Cyberspace", or "Opening
+your room" on the way back), in a headset too. Not ready in fifteen seconds, the crossing is undone: they stand where they
+were and are told so, with what to do ("Cyberspace didn't open. Press its door to try again."). What was missing is kept if
+it comes later, and carries nobody off; the next press starts afresh (`src/walk/place-change.ts`,
+`trials/crossing-says-so.mjs`).
+
 ## 5. What the kit gives (the builder's half)
 
 The halls themselves. What BitPortal needs of them:
