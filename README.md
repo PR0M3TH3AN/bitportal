@@ -367,6 +367,10 @@ holds the visitor in the headset only a moment for that page to ask.
   only one its `arriveFromHeadset` is called for. With no such word (a desk
   visitor's `#back`) nothing is asked.
 
+Nobody is put in the room before they can see it: the join made on arrival waits for the first picture of the place
+(`src/walk/first-picture.ts`), or six seconds where nothing is being drawn. `trials/join-after-picture.mjs` checks it at a
+desk and in a made-up headset, and prints the times.
+
 `trials/arrive-in-vr.mjs` checks it: VR entered and left with real presses in
 the room and in Cyberspace, and the room carried in with a grant asks once,
 with no press, before it is ready. Carried in to the room and to Cyberspace
