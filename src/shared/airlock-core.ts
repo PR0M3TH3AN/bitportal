@@ -28,6 +28,7 @@ import {
   type AirlockRequest,
   type Issue,
   type Manifest,
+  type NostrEvent,
   type TravelSettings,
   type Verification,
   type World,
@@ -132,10 +133,17 @@ export async function assessDoor(req: AirlockRequest, store: Storage | null = lo
   if (req.to.startsWith("naddr1") && !req.naddr) return { fatal: { code: "naddr_invalid", path: "to", message: "The portal's world reference is malformed." } };
   if (req.naddr) {
     const relays = doorRelays(loadSettings().relays, req.naddr.relays ?? []);
-    const res = await queryRelays(relays, { kinds: [WORLD_KIND], authors: [req.naddr.pubkey], "#d": [req.naddr.identifier] });
+    const filter = { kinds: [WORLD_KIND], authors: [req.naddr.pubkey], "#d": [req.naddr.identifier] };
+    // Every relay asked is waited for, a silent one for four seconds. So the last two are asked at the same moment, but
+    // waited for only where nobody else knows the world: what they have said by then counts, and they hold no door up.
+    const events: NostrEvent[] = [];
+    const last = relays.length > 6 ? queryRelays(relays.slice(6), filter, undefined, { onEvent: (e) => void events.push(e) }).catch(() => null) : null;
+    const res = await queryRelays(relays.slice(0, 6), filter);
     relayStatus = res.relays;
+    events.push(...res.events);
     const bundled = starter?.entries.find((e) => e.event.pubkey === req.naddr!.pubkey && e.world.d === req.naddr!.identifier)?.event;
-    const latest = latestAddressable(bundled ? [...res.events, bundled] : res.events)[0];
+    if (last && !events.length && !bundled) relayStatus = { ...relayStatus, ...(await last)?.relays };
+    const latest = latestAddressable(bundled ? [...events, bundled] : events)[0];
     if (latest) {
       const parsed = parseWorldEvent(latest);
       if (parsed.ok) {
