@@ -46,7 +46,7 @@ async function visit(options, path) {
   const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
   const ev = (fn, a) => room().evaluate(fn, a);
   const up = () => until(() => ev(() => window.__bitportalTest?.state?.ready === true), 90000);
-  const see = () => ev(() => { const t = window.__bitportalTest; return { turn: t.state.arrivalTurn ?? null, across: t.cyberDoor().across.map((n) => Math.round(n * 1000) / 1000), at: t.where() }; });
+  const see = () => ev(() => { const t = window.__bitportalTest; return { turn: t.state.arrivalTurn ?? null, across: t.cyberDoor().across.map((n) => Math.round(n * 1000) / 1000), at: t.where(), door: t.thing("cyberspace-doorway").local.map((n) => Math.round(n * 100) / 100) }; });
   await page.goto(`${PORTAL}${path}`, { timeout: 90000 });
   await up();
   const notice = page.locator("dialog.notice[open] button").last();
@@ -55,6 +55,8 @@ async function visit(options, path) {
   const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `phone-arrival-${name}.png`) }); };
   return { ctx, page, ev, up, until, see, shot, errors };
 }
+/** Facing the wall as they always did: from the middle, the door's own place on it, a step left of straight ahead. */
+const facingWall = (door) => Math.abs(door[0] + 1.28) < 0.1 && door[2] < -9.5;
 const whole = (s) => s.across[0] > 0.005 && s.across[1] < 0.995;
 
 const upright = async () => {
@@ -62,7 +64,7 @@ const upright = async () => {
   const kept = await visit(PHONE, "/walk/");
   const k = await kept.see();
   console.log(`     kept page: landed at ${JSON.stringify(k.at)}, turned ${k.turn} degrees, the door from ${k.across[0]} to ${k.across[1]} of the picture`);
-  check("phone: turned as they arrive, with the whole Cyberspace door in the picture", k.turn > 5 && k.turn <= 15 && whole(k), k);
+  check("phone: turned as they arrive, with the whole Cyberspace door in the picture", k.turn > 0 && k.turn <= 15 && whole(k), k);
   await kept.shot("landed");
   check("phone, kept page: no page errors", kept.errors.length === 0, kept.errors);
   await kept.ctx.close();
@@ -73,12 +75,16 @@ const upright = async () => {
   // The step to the middle is seen only where they had landed off it; from there, out and back is.
   await stand(1.2, 0);
   const back = await stand(0, 0);
-  check("phone: from the middle, turned the 15 degrees of the owner's picture", back.turn === 15 && whole(back), { middle, back });
+  check("phone: from the middle, turned ten to twelve degrees, the whole door in the picture", back.turn > 10 && back.turn < 12 && whole(back), { middle, back });
   await v.shot("middle");
+  // Where the picture the owner chose was taken from: in front of the door, a step left of the middle.
+  const chosen = await stand(-1.28, 0);
+  check("phone: from in front of the door, the 15 degrees of the owner's picture", chosen.turn === 15 && whole(chosen), chosen);
+  await v.shot("in-front-of-door");
   const spots = [];
   for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; spots.push(await stand(Math.cos(a) * 1.3, Math.sin(a) * 1.3)); if (i === 0) await v.shot("right-of-middle"); }
   console.log(`     eight spots round the middle: turned ${spots.map((s) => s.turn).join(", ")} degrees`);
-  check("phone: from eight spots round it, the whole door is still in the picture, and they are still turned", spots.every((s) => whole(s) && s.turn > 5), spots);
+  check("phone: from eight spots round it, the whole door is still in the picture, and they are turned a little", spots.every((s) => whole(s) && s.turn > 0), spots);
   // Their first touch: a tap on the sky, which does nothing else. After it a step doesn't turn them.
   await stand(0, 0);
   await v.page.touchscreen.tap(195, 160);
@@ -107,7 +113,7 @@ const others = async () => {
     await v.ev(() => window.__bitportalTest.teleport(0, 0));
     await v.page.waitForTimeout(700);
     const s = await v.see();
-    check(`${name}: not turned, the door straight ahead`, s.turn === null && Math.abs((s.across[0] + s.across[1]) / 2 - 0.5) < 0.02, s);
+    check(`${name}: not turned, facing the wall`, s.turn === null && facingWall(s.door), s);
     await v.ctx.close();
   }
   // A headset whose browser window is upright and says it is touched: turned on the page, and not in the session.
@@ -125,9 +131,8 @@ const others = async () => {
   await v.page.waitForTimeout(1500);
   await v.ev(() => window.__bitportalTest.teleport(0, 0));
   await v.page.waitForTimeout(700);
-  // Where the door is from the visitor's own frame: straight ahead means nothing to either side.
   const door = await v.ev(() => window.__bitportalTest.thing("cyberspace-doorway").local);
-  check("a headset: facing the wall in the session, the door straight ahead", !!pressed && !!inVr && Math.abs(door[0]) < 0.6 && door[2] < -8, { flat, pressed, inVr, door });
+  check("a headset: facing the wall in the session, though the page had been turned", flat.turn > 0 && !!pressed && !!inVr && facingWall(door), { flat, pressed, inVr, door });
   await v.ctx.close();
 };
 try {

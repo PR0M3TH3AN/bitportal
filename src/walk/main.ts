@@ -43,7 +43,7 @@ import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, createPortalGate, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
 import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { createPlaceChange } from "./place-change.js";
-import { arrivalTurn } from "./arrival-turn.js";
+import { arrivalTurn, doorEdges } from "./arrival-turn.js";
 import { createDoorWalk } from "./door-walk.js";
 import * as kitThree from "nswp-sdk/three";
 import { poseOf } from "../shared/hand-pose.js";
@@ -2935,13 +2935,12 @@ async function start(): Promise<void> {
   scene.add(doorway);
   walkDoors.add(doorway, "cyberspace", undefined, true);
   standing.push({ mesh: cyberDoor.target, say: "Cyberspace: search, the feed, your saved doors", act: () => void enterCyber() });
-  const doorCorners = (box: THREE.Box3): [number, number][] => [box.min.x, box.max.x].flatMap((x) => [box.min.z, box.max.z].map((z): [number, number] => [x, z]));
   hooks.cyberDoor = () => {
     doorway.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(doorway, true);
     // Its left and right edges in the picture: 0 is the picture's left, 1 its right.
     camera.updateMatrixWorld(true);
-    const edges = doorCorners(box).map(([x, z]) => (new THREE.Vector3(x, 1, z).project(camera).x + 1) / 2);
+    const edges = doorEdges(doorway.position, doorway.rotation.y).map(([x, z]) => (new THREE.Vector3(x, 1, z).project(camera).x + 1) / 2);
     const across: [number, number] = [Math.min(...edges), Math.max(...edges)];
     return { main: cyberDoor.main, height: Math.round(box.max.y * 100) / 100, aimed: cyberDoor.aimed, url: cyberDoor.destination.url ?? "", across };
   };
@@ -3506,9 +3505,8 @@ async function start(): Promise<void> {
   let turnedFrom: { x: number; z: number; yaw: number } | null = null;
   let arrivalYaw: number | null = null;
   const turnForPhone = (): void => {
-    doorway.updateMatrixWorld(true);
     const half = THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
-    const turn = arrivalTurn([rig.position.x, rig.position.z], doorCorners(new THREE.Box3().setFromObject(doorway, true)), half);
+    const turn = arrivalTurn([rig.position.x, rig.position.z], doorEdges(doorway.position, doorway.rotation.y), half);
     rig.rotation.y = -THREE.MathUtils.degToRad(turn);
     arrivalYaw = rig.rotation.y;
     turnedFrom = { x: rig.position.x, z: rig.position.z, yaw: arrivalYaw };

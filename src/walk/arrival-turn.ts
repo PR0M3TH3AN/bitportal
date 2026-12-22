@@ -9,10 +9,17 @@
 /** The turn in the picture the owner chose, in degrees. */
 export const TURN_MOST = 15;
 /** Kept between the door's edge and the picture's, in degrees. */
-export const DOOR_CLEAR = 1.5;
+export const DOOR_CLEAR = 1;
+/** Half the width of the Cyberspace door as it is seen, its outer feet and all, in metres. (A box round everything in it is wider: its light reaches further than its frame.) */
+export const DOOR_HALF = 1.25;
+
+/** The door's two edges on the floor, from where it stands and how far it is turned about its middle (radians). */
+export function doorEdges(at: { x: number; z: number }, turned: number): [number, number][] {
+  return [-DOOR_HALF, DOOR_HALF].map((side): [number, number] => [at.x + Math.cos(turned) * side, at.z - Math.sin(turned) * side]);
+}
 
 /**
- * Degrees to the right, from 0 to `TURN_MOST`. `eye` and `door` (its corners) are x and z in the room, where they face
+ * Degrees to the right, from 0 to `TURN_MOST`. `eye` and `door` (its edges) are x and z in the room, where they face
  * down −z; `half` is half of what the picture takes in from side to side, in degrees.
  */
 export function arrivalTurn(eye: readonly [number, number], door: readonly (readonly [number, number])[], half: number): number {
