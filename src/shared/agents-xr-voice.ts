@@ -4,6 +4,7 @@ import type { Selection } from "./agents-pane.js";
 import { computerMic } from "../agents/dictate.js";
 import { voiceNote } from "../agents/voice-note.js";
 import { upload } from "../agents/attachments.js";
+import { whyNoFiles } from "./agents-format.js";
 import { askFor, quietVault } from "./session.js";
 import { slash } from "./agent-commands.js";
 
@@ -37,7 +38,7 @@ export function xrVoice(o:Options) {
     const v=view(target);
     const s=a.session(target.host,target.session);
     return !!v && v.host.addedAt===pairedAt && !!s?.can.includes("send") && s.remote===target.remote &&
-      (mode==="text" ? !!v.dictation : !!v.temporaryFiles && !target.steer && !target.model);
+      (mode==="text" ? !!v.dictation : !whyNoFiles(s,v) && !target.steer && !target.model);
   }
   const say=(message:string)=>{
     if (!live()) return;
@@ -78,7 +79,7 @@ export function xrVoice(o:Options) {
     }});
     return [
       ...(v.dictation ? [pick("text","Dictate on computer")] : []),
-      ...(v.temporaryFiles && !t.steer && !t.model ? [pick("file","Voice note")] : []),
+      ...(!whyNoFiles(a.session(t.host,t.session),v) && !t.steer && !t.model ? [pick("file","Voice note")] : []),
     ];
   }
   function rows(prefix:string) {

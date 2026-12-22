@@ -143,6 +143,7 @@ try {
       await ev((n) => {
         const h = window.__bitportalTest;
         const at = h.thing?.(n)?.world;
+        if (at && n.startsWith("cyberspace-doorway")) h.teleport(at[0] * 0.78, at[2] * 0.78);
         const [x, z] = h.where();
         if (at) h.face?.((Math.atan2(-(at[0] - x), -(at[2] - z)) * 180) / Math.PI);
       }, name);
@@ -426,6 +427,7 @@ try {
   // ---- A phone held upright, and a made-up headset: each in a context of its own, the relays saying nothing.
   const open = async (options, path) => {
     const c = await browser.newContext({ ignoreHTTPSErrors: true, ...options });
+    await c.addInitScript(() => { try { localStorage.setItem("bitportal:fps", "0"); } catch { /* a page with no storage */ } });
     await c.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); if (m[0] === "EVENT") ws.send(JSON.stringify(["OK", m[1]?.id, true, ""])); }));
     await c.route("**/*", (route) => {
       const url = new URL(route.request().url());
@@ -444,7 +446,7 @@ try {
     const e = (fn, a) => r().evaluate(fn, a);
     const face = async (name) => {
       for (let i = 0; i < 10; i++) {
-        await e((n) => { const h = window.__bitportalTest; const at = h.thing?.(n)?.world; const [x, z] = h.where(); if (at) h.face?.((Math.atan2(-(at[0] - x), -(at[2] - z)) * 180) / Math.PI); }, name);
+        await e((n) => { const h = window.__bitportalTest; const at = h.thing?.(n)?.world; if (at && n.startsWith("cyberspace-doorway")) h.teleport(at[0] * 0.78, at[2] * 0.78); const [x, z] = h.where(); if (at) h.face?.((Math.atan2(-(at[0] - x), -(at[2] - z)) * 180) / Math.PI); }, name);
         await p.waitForTimeout(500);
         const on = await e((n) => window.__bitportalTest.screenOf?.(n) ?? null, name);
         if (on && on[0] > 0 && on[1] > 0 && on[0] < (options.viewport?.width ?? 1280) && on[1] < (options.viewport?.height ?? 800)) return on;

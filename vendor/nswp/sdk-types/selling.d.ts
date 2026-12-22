@@ -14,7 +14,11 @@
  * moves money or holds a key.
  */
 import { type NostrEvent, type Receipt, type ReceiptIssuer, type ThingForSale } from "@nswp/core";
-/** What a visitor's sign-in address answers about purchases: the kit's own signer's `have` and `buy`. */
+import type { BuyAnswer } from "./signer.js";
+/**
+ * What a visitor's sign-in address answers about purchases: the kit's own signer's `have`, `buy` and `buyAnswer`. One
+ * with no `buyAnswer` (a stand-in) can only say bought or not, and a "not" of its is never taken for "nothing was paid".
+ */
 export interface SellingSigner {
     have(listing: string): Promise<(Receipt & {
         event: NostrEvent;
@@ -24,15 +28,31 @@ export interface SellingSigner {
         event: NostrEvent;
         proof?: string | null;
     }) | null>;
+    buyAnswer?(listing: string): Promise<BuyAnswer>;
 }
+/** What came of pressing Buy, in words for them. */
+export interface Buying {
+    ok: boolean;
+    said: string;
+    /**
+     * Where they paid and the receipt wasn't there yet: what to say once the looking is over (it came, or it didn't).
+     * Null where there is nothing left to say, such as when they pressed Buy again meanwhile.
+     */
+    later?: Promise<string | null>;
+}
+/** How long after a payment with no receipt it is looked for again, each after the last, in milliseconds. */
+export declare const LOOK_AGAIN_MS: readonly number[];
 export type SaleAnswer = {
     readonly is: "free";
 } | {
     readonly is: "not-known";
     readonly thing: ThingForSale;
-} | {
+}
+/** `unfinished`: they paid toward it this visit, and no receipt has come yet. */
+ | {
     readonly is: "for-sale";
     readonly thing: ThingForSale;
+    readonly unfinished?: true;
 } | {
     readonly is: "yours";
     readonly thing: ThingForSale;
@@ -63,10 +83,7 @@ export interface Selling {
     /** What a thing is to this visitor now. Asks their sign-in address once, the first time, where it can. */
     answer(thing: string): SaleAnswer;
     /** Buy it, on the sign-in address's own panel. Says what happened, in words for them. */
-    buy(thing: string): Promise<{
-        ok: boolean;
-        said: string;
-    }>;
+    buy(thing: string): Promise<Buying>;
     /** Told whenever an answer changes. */
     onChange(fn: () => void): () => void;
     /**

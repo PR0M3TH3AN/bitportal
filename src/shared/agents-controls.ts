@@ -475,7 +475,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
               ? `Sign in to add ${offer.name} as your computer. Its Claude Code and Codex sessions then show here, and in BitBrowser.`
               : "Sign in to see the Claude Code and Codex sessions on your computers."
             : !o.allowed()
-            ? "Agents sends what you write to your own computers privately, through your sign-in address. It asks you once."
+            ? "See and answer the Claude Code and Codex sessions on your computers. They reach you as encrypted private messages, so this press lets BitPortal read and send private messages as you, and sign you in to relays that ask. Your sign-in address lists it all first, and asks once."
             : offer
               ? `Add ${offer.name} (${shortNpub(offer.pubkey)}) as your computer? Only confirm if you just started BitAgents.${offer.relays.includes("wss://relay.bitblocks.network") ? " For replies, open your BitRelay inbox with this account first. Opening publishes your inbox relay address. Messages stay encrypted." : ""}`
               : views.length === 0 && o.checkingComputers?.()
@@ -525,7 +525,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         id: `${id}-allow`,
         icon: "key",
         tone: "primary",
-        label: "Let BitPortal send private messages to your computers",
+        label: "Let BitPortal read and send private messages",
         short: "Allow",
         act: async () => controls.say(await o.allow()),
       });

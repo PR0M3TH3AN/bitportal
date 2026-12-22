@@ -14,7 +14,7 @@ var VISITOR_DEFAULTS = Object.freeze({
   notificationSounds: false
 });
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.172.0";
+var KIT_VERSION = "0.173.1";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -5175,12 +5175,21 @@ var glbU32 = (b, at) => (b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] <<
 function pictureSize(b) {
   if (b.length >= 24 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) {
     const be = (at) => (b[at] << 24 | b[at + 1] << 16 | b[at + 2] << 8 | b[at + 3]) >>> 0;
-    return [be(16), be(20)];
+    return be(12) === 1229472850 ? [be(16), be(20)] : null;
   }
   if (b.length >= 4 && b[0] === 255 && b[1] === 216) {
-    for (let at = 2; at + 9 < b.length; ) {
+    for (let at = 2; at + 9 <= b.length; ) {
       if (b[at] !== 255) return null;
       const marker = b[at + 1];
+      if (marker === 255) {
+        at++;
+        continue;
+      }
+      if (marker === 1 || marker >= 208 && marker <= 215) {
+        at += 2;
+        continue;
+      }
+      if (marker >= 216 && marker <= 218) return null;
       const length = b[at + 2] << 8 | b[at + 3];
       if (marker >= 192 && marker <= 207 && marker !== 196 && marker !== 200 && marker !== 204) return [b[at + 7] << 8 | b[at + 8], b[at + 5] << 8 | b[at + 6]];
       if (length < 2) return null;
@@ -6468,6 +6477,7 @@ function cleanSettings(input) {
   if (typeof s.unseen === "boolean") out.unseen = s.unseen;
   if (s.doors === "through" || s.doors === "ask") out.doors = s.doors;
   if (s.doorsNoted === true) out.doorsNoted = true;
+  if (s.mouseNoted === true) out.mouseNoted = true;
   if (s.wearing === "") out.wearing = "";
   else {
     const worn = thingThrough(s.wearing);
@@ -6732,6 +6742,11 @@ function decodeArrival(value) {
     if (typeof json.entry === "string" && ENTRY_POINT2.test(json.entry)) out.entry = json.entry;
     else c.warn("invalid_entry_point", "entry", "Ignoring an invalid entry point.");
   }
+  if (json.item !== void 0) {
+    const item = itemCoordinate(json.item);
+    if (item) out.item = item;
+    else c.warn("invalid_item", "item", "Ignoring an item that isn't an item's coordinate.");
+  }
   if (json.airlock !== void 0) {
     if (isHttpsUrl(json.airlock)) out.airlock = json.airlock;
     else c.warn("url_not_https", "airlock", "Ignoring a non-https return Airlock.");
@@ -6989,6 +7004,8 @@ function buildAirlockUrl(airlock, dest, opts = {}) {
   const parts2 = [`to=${encodeURIComponent(to)}`];
   if (dest.naddr && dest.url) parts2.push(`url=${encodeURIComponent(dest.url)}`);
   if (dest.entryPoint) parts2.push(`entry=${encodeURIComponent(dest.entryPoint)}`);
+  const item = parseCoordinate(itemCoordinate(dest.item));
+  if (item) parts2.push(`item=${encodeNaddr({ kind: item.kind, pubkey: item.pubkey, identifier: item.identifier })}`);
   parts2.push(...opts.ask ? ["ask=1"] : [], ...opts.who === "look" ? ["who=look"] : opts.who === "agents" ? ["who=agents"] : opts.who ? ["who=1"] : [], ...stateFlags(opts), ...isForm(opts.form) ? [`form=${opts.form}`] : [], ...settingsFlag(opts), ...blockedFlag(opts));
   u.hash = parts2.join("&");
   return u.href;
@@ -7020,6 +7037,15 @@ function buildWayUrl(airlock, opts = {}) {
   return u.href;
 }
 var HOME_CAPABILITY = "home";
+function itemOnLink(value) {
+  if (!value) return "";
+  try {
+    const p = decodeNaddr(value);
+    return itemCoordinate(`${p.kind}:${p.pubkey}:${p.identifier}`);
+  } catch {
+    return "";
+  }
+}
 function parseAirlockFragment(hash) {
   const params = /* @__PURE__ */ new Map();
   for (const part of hash.replace(/^#/, "").split("&")) {
@@ -7043,6 +7069,8 @@ function parseAirlockFragment(hash) {
   } else req.url = to;
   const entry = params.get("entry");
   if (entry && ENTRY_POINT3.test(entry)) req.entryPoint = entry;
+  const item = itemOnLink(params.get("item"));
+  if (item) req.item = item;
   if (params.get("xr") === "1") req.immersive = true;
   if (params.get("ask") === "1") req.ask = true;
   if (params.get("who") === "1") req.who = "identity";
@@ -7142,7 +7170,12 @@ var RELAY_PICK = {
    * before it is taken: a newer one may be on another. Sooner where every relay asked has answered. So one relay
    * that never answers holds nothing up once another has answered with it.
    */
-  graceMs: 1e3
+  graceMs: 1e3,
+  /**
+   * The same, where what comes later still replaces what was shown first (`queryRelays`, `soonMs` with `onRest`): a
+   * name, a score, what is for sale. Short, as nothing is lost by it.
+   */
+  soonMs: 300
 };
 function relayClosed(note, to, now) {
   const at = note?.closed?.[to];
@@ -7322,7 +7355,14 @@ async function queryRelays(relays, filter, timeoutMs = 4e3, o = {}) {
   if (!filters.length) return { events: [], relays: {} };
   const byId = /* @__PURE__ */ new Map();
   const status = {};
-  await Promise.all(
+  let soon;
+  let answerSoon = () => {
+  };
+  const early = o.soonMs === void 0 ? null : new Promise((resolve) => answerSoon = () => resolve("early"));
+  const maybeSoon = () => {
+    if (early && soon === void 0 && byId.size && Object.values(status).includes("eose")) soon = setTimeout(answerSoon, o.soonMs);
+  };
+  const all = Promise.all(
     [...new Set(relays)].map(
       (url) => new Promise((resolve) => {
         const subId = `nswp-${Math.random().toString(36).slice(2, 10)}`;
@@ -7347,6 +7387,7 @@ async function queryRelays(relays, filter, timeoutMs = 4e3, o = {}) {
             if (s === "timeout" && c.heard === heardBefore) c.stale = true;
             leaveRelay(c, user);
           }
+          maybeSoon();
           resolve();
         };
         const due = () => {
@@ -7374,6 +7415,7 @@ async function queryRelays(relays, filter, timeoutMs = 4e3, o = {}) {
               if (verifyEvent(data[2])) {
                 const fresh = !byId.has(data[2].id);
                 byId.set(data[2].id, data[2]);
+                maybeSoon();
                 if (fresh && o.onEvent) {
                   try {
                     o.onEvent(data[2]);
@@ -7413,8 +7455,19 @@ async function queryRelays(relays, filter, timeoutMs = 4e3, o = {}) {
         if (joined.open) user.opened();
       })
     )
-  );
-  return { events: [...byId.values()], relays: status };
+  ).then(() => (clearTimeout(soon), "whole"));
+  const so = () => ({ events: [...byId.values()], relays: { ...status } });
+  if (!early || await Promise.race([all, early]) === "whole") {
+    await all;
+    return so();
+  }
+  void all.then(() => {
+    try {
+      o.onRest?.(so());
+    } catch {
+    }
+  });
+  return { ...so(), early: true };
 }
 function latestAddressable(events) {
   const best = /* @__PURE__ */ new Map();
@@ -8629,7 +8682,12 @@ var SAVE_LIMITS = {
   /** A world may write no more than this many saves in `perMs`, and in an hour: often enough to keep up with a game, not to flood. */
   burst: 6,
   perMs: 6e4,
-  hourly: 60
+  hourly: 60,
+  /**
+   * A slot is sent to relays no oftener than this, and when the visitor leaves: a relay gives each person only so many
+   * records a day (BitRelay, 200), and a game that saves each minute would use them up in an evening.
+   */
+  sendMs: 3e5
 };
 var SAVE_SLOT = "main";
 var SLOT = /^[a-z0-9][a-z0-9-]{0,31}$/;
@@ -8968,6 +9026,124 @@ function withoutRequired(bytes) {
 function lookFacing(json) {
   const ext = json.extensions;
   return ext && typeof ext === "object" && "VRM" in ext && !("VRMC_vrm" in ext) ? "-z" : "+z";
+}
+
+// packages/core/src/file-hosts.ts
+var FILE_HOST_LIST_KIND = 10063;
+var FILE_HOSTS = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/", "https://blossom.bitblocks.network/"];
+var SAME_FILES = [["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"]];
+function onceEachHost(urls, same = SAME_FILES) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const url of urls) {
+    const group = same.find((g) => g.some((host) => url.startsWith(host)));
+    if (group) {
+      if (seen.has(group)) continue;
+      seen.add(group);
+    }
+    if (!out.includes(url)) out.push(url);
+  }
+  return out;
+}
+var FILE_HOST_LIMITS = { list: 6, url: 200 };
+function cleanFileHost(input) {
+  if (typeof input !== "string" || input.length > FILE_HOST_LIMITS.url) return null;
+  try {
+    const u = new URL(input.trim());
+    if (u.protocol !== "https:" || u.username || u.password) return null;
+    u.search = "";
+    u.hash = "";
+    const href = u.href;
+    return href.endsWith("/") ? href : `${href}/`;
+  } catch {
+    return null;
+  }
+}
+function fileExtension(hint) {
+  try {
+    const last = new URL(hint).pathname.split("/").pop() ?? "";
+    const ext = /\.[a-z0-9]{1,8}$/i.exec(last)?.[0];
+    return ext ? ext.toLowerCase() : "";
+  } catch {
+    return "";
+  }
+}
+function fileAt(host, sha2562, hint = "") {
+  return `${host}${sha2562}${fileExtension(hint)}`;
+}
+var NOT_PUBLIC = /(^|\.)(local|localhost|internal|test|home\.arpa)$/;
+function publicAddressProblem(url) {
+  if (typeof url !== "string") return "address";
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return "address";
+  }
+  if (u.protocol !== "https:" || u.username || u.password) return "address";
+  const host = u.hostname.toLowerCase();
+  if (host.endsWith(".") || host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host) || !host.includes(".") || NOT_PUBLIC.test(host)) return "name";
+  if (u.port !== "") return "port";
+  return null;
+}
+function hintProblem(hint, sha2562) {
+  if (typeof hint !== "string" || /[?#]/.test(hint)) return "address";
+  const problem = publicAddressProblem(hint);
+  if (problem === "address") return "address";
+  const last = new URL(hint).pathname.split("/").pop() ?? "";
+  if (!/^[0-9a-f]{64}$/.test(sha2562) || !new RegExp(`^${sha2562}(\\.[a-z0-9]{1,8})?$`, "i").test(last)) return "not-hash";
+  return problem;
+}
+function onFileHost(url, hosts) {
+  let href;
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:" || u.username || u.password) return false;
+    href = u.href;
+  } catch {
+    return false;
+  }
+  return hosts.some((host) => href.startsWith(host));
+}
+function parseFileHostList(events, pubkey) {
+  const newest = events.filter((e) => e.kind === FILE_HOST_LIST_KIND && e.pubkey === pubkey && verifyEvent(e)).sort((a, b) => b.created_at - a.created_at)[0];
+  if (!newest) return [];
+  const hosts = [];
+  for (const tag of newest.tags) {
+    if (tag[0] !== "server") continue;
+    const host = cleanFileHost(tag[1]);
+    if (host && !hosts.includes(host)) hosts.push(host);
+    if (hosts.length >= FILE_HOST_LIMITS.list) break;
+  }
+  return hosts;
+}
+
+// packages/core/src/item-picture.ts
+var ITEM_THUMB_MOST = 2e5;
+var THUMB_TYPES = ["image/png", "image/jpeg", "image/webp"];
+var ITEM_PICTURE_SIDE = 1024;
+function pictureType(b) {
+  if (b.length > 8 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) return "image/png";
+  if (b.length > 3 && b[0] === 255 && b[1] === 216 && b[2] === 255) return "image/jpeg";
+  if (b.length > 12 && String.fromCharCode(...b.subarray(0, 4)) === "RIFF" && String.fromCharCode(...b.subarray(8, 12)) === "WEBP") return "image/webp";
+  return null;
+}
+function itemPictureSize(bytes) {
+  const type = pictureType(bytes);
+  const size = type && pictureSize(bytes);
+  return size && size[0] > 0 && size[1] > 0 ? { type, width: size[0], height: size[1] } : null;
+}
+function checkItemPicture(bytes, hash) {
+  if (bytes.length > ITEM_THUMB_MOST) return { ok: false, why: "bytes" };
+  if (bytesToHex(sha256(bytes)) !== hash) return { ok: false, why: "hash" };
+  const size = itemPictureSize(bytes);
+  if (!size) return { ok: false, why: "type" };
+  if (size.width > ITEM_PICTURE_SIDE || size.height > ITEM_PICTURE_SIDE) return { ok: false, why: "side" };
+  return { ok: true, ...size };
+}
+function itemPictureAddresses(thumb, hosts = FILE_HOSTS) {
+  const own2 = hintProblem(thumb.url, thumb.sha256) === null ? [thumb.url] : [];
+  return onceEachHost([...hosts.map((host) => fileAt(host, thumb.sha256, thumb.url)), ...own2]);
 }
 
 // packages/core/src/selling-terms.ts
@@ -9851,8 +10027,6 @@ function cleanAsk(name, args) {
 
 // packages/core/src/make-item.ts
 var MADE_KINDS = ["held", "placed", "worn"];
-var ITEM_THUMB_MOST = 2e5;
-var THUMB_TYPES = ["image/png", "image/jpeg", "image/webp"];
 var LONGEST_SIDE = 4;
 function modelWhy(why, budget = MODEL_BUDGET) {
   switch (why) {
@@ -9901,12 +10075,6 @@ function heldGuessed(item) {
 function nameFromTitle(title) {
   return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64).replace(/-+$/, "");
 }
-function pictureType(b) {
-  if (b.length > 8 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) return "image/png";
-  if (b.length > 3 && b[0] === 255 && b[1] === 216 && b[2] === 255) return "image/jpeg";
-  if (b.length > 12 && String.fromCharCode(...b.subarray(0, 4)) === "RIFF" && String.fromCharCode(...b.subarray(8, 12)) === "WEBP") return "image/webp";
-  return null;
-}
 var EXT = { "model/gltf-binary": "glb", "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "text/javascript": "js" };
 function itemWithFiles(made, files) {
   const { d, title, summary, ...rest } = made;
@@ -9929,9 +10097,11 @@ function makeItem(glb, o) {
   if (kind === "worn" && !readGlb(glb, HAT_BUDGET).ok) return no6("over-hat", `It can't be worn: it has ${overHatLimits(glb.length, measured.count)}.`);
   let thumb;
   if (o.thumb) {
-    const type = pictureType(o.thumb.bytes);
-    if (!type || o.thumb.type && o.thumb.type !== type) return no6("thumb", "Its picture isn't a PNG, JPEG or WebP.");
+    const size = itemPictureSize(o.thumb.bytes);
+    const type = size?.type;
+    if (!size || !type || o.thumb.type && o.thumb.type !== type) return no6("thumb", "Its picture isn't a PNG, JPEG or WebP.");
     if (o.thumb.bytes.length > ITEM_THUMB_MOST) return no6("thumb", `Its picture is ${Math.ceil(o.thumb.bytes.length / 1e3)} KB, and a world fetches ${ITEM_THUMB_MOST / 1e3} KB at most of one.`);
+    if (size.width > ITEM_PICTURE_SIDE || size.height > ITEM_PICTURE_SIDE) return no6("thumb", `Its picture is ${size.width} \xD7 ${size.height} pixels, and a world shows one of ${ITEM_PICTURE_SIDE} at most along either side.`);
     thumb = { bytes: o.thumb.bytes, sha256: bytesToHex(sha256(o.thumb.bytes)), type };
   }
   let script;
@@ -10586,7 +10756,7 @@ function readSignerRequest(data) {
 function cleanFamily(value) {
   return typeof value === "string" && value.length <= 260 && /^https:\/\/\*\.[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(value) ? value : "";
 }
-var REFUSED_WORDS = 160;
+var REFUSED_WORDS = 360;
 function readSignerReply(data) {
   const d = wrapped(data);
   if (!d) return null;
@@ -10635,12 +10805,13 @@ function readSignerReply(data) {
     const asked = readVrConfirm(d);
     return asked ? { t: "confirm", id: d.id, ...asked } : null;
   }
-  if (d.t === "refused") return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" ? { why: "not-sessions" } : {} };
+  if (d.t === "refused") return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" || d.why === "declined" ? { why: d.why } : {} };
   if (d.t === "bagAdded" && hasEventShape(d.event)) return { t: "bagAdded", id: d.id, event: d.event, ...d.had === true ? { had: true } : {} };
   if (d.t === "asking") return { t: "asking", id: d.id };
   if (d.t === "wallet" && cleanWalletUri(d.uri)) return { t: "wallet", id: d.id, uri: cleanWalletUri(d.uri) };
   if (d.t === "paid") return { t: "paid", id: d.id, ...isHex64(d.preimage) ? { preimage: d.preimage } : {} };
   if (d.t === "none") return { t: "none", id: d.id };
+  if (d.t === "unconfirmed") return { t: "unconfirmed", id: d.id, ...typeof d.order === "string" && /^[\w-]{1,100}$/.test(d.order) ? { order: d.order } : {} };
   if ((d.t === "bought" || d.t === "receipt") && d.receipt && typeof d.receipt === "object") {
     const delivery = d.t === "bought" && typeof d.delivery === "string" && d.delivery.length > 0 && d.delivery.length <= DELIVERY_LIMIT ? d.delivery : void 0;
     const proof = parseProofWord(d.proof) ? { proof: d.proof } : {};
@@ -10993,7 +11164,7 @@ function menuBytes(world) {
 function cleanMenuSettings(input) {
   return cleanSettings(input);
 }
-var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size"];
+var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size", "mouseNoted"];
 function reportedSettings(input) {
   const clean3 = cleanSettings(input);
   const out = {};
@@ -11179,96 +11350,6 @@ function readMenuWordUp(data, opts = {}) {
 function menuVersionOf(here) {
   if (!isObject2(here) || here.nswp !== "here") return 0;
   return typeof here.menu === "number" && Number.isInteger(here.menu) && here.menu >= 1 ? Math.min(here.menu, MENU_VERSION) : 0;
-}
-
-// packages/core/src/file-hosts.ts
-var FILE_HOST_LIST_KIND = 10063;
-var FILE_HOSTS = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/", "https://blossom.bitblocks.network/"];
-var SAME_FILES = [["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"]];
-function onceEachHost(urls, same = SAME_FILES) {
-  const seen = /* @__PURE__ */ new Set();
-  const out = [];
-  for (const url of urls) {
-    const group = same.find((g) => g.some((host) => url.startsWith(host)));
-    if (group) {
-      if (seen.has(group)) continue;
-      seen.add(group);
-    }
-    if (!out.includes(url)) out.push(url);
-  }
-  return out;
-}
-var FILE_HOST_LIMITS = { list: 6, url: 200 };
-function cleanFileHost(input) {
-  if (typeof input !== "string" || input.length > FILE_HOST_LIMITS.url) return null;
-  try {
-    const u = new URL(input.trim());
-    if (u.protocol !== "https:" || u.username || u.password) return null;
-    u.search = "";
-    u.hash = "";
-    const href = u.href;
-    return href.endsWith("/") ? href : `${href}/`;
-  } catch {
-    return null;
-  }
-}
-function fileExtension(hint) {
-  try {
-    const last = new URL(hint).pathname.split("/").pop() ?? "";
-    const ext = /\.[a-z0-9]{1,8}$/i.exec(last)?.[0];
-    return ext ? ext.toLowerCase() : "";
-  } catch {
-    return "";
-  }
-}
-function fileAt(host, sha2562, hint = "") {
-  return `${host}${sha2562}${fileExtension(hint)}`;
-}
-var NOT_PUBLIC = /(^|\.)(local|localhost|internal|test|home\.arpa)$/;
-function publicAddressProblem(url) {
-  if (typeof url !== "string") return "address";
-  let u;
-  try {
-    u = new URL(url);
-  } catch {
-    return "address";
-  }
-  if (u.protocol !== "https:" || u.username || u.password) return "address";
-  const host = u.hostname.toLowerCase();
-  if (host.endsWith(".") || host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host) || !host.includes(".") || NOT_PUBLIC.test(host)) return "name";
-  if (u.port !== "") return "port";
-  return null;
-}
-function hintProblem(hint, sha2562) {
-  if (typeof hint !== "string" || /[?#]/.test(hint)) return "address";
-  const problem = publicAddressProblem(hint);
-  if (problem === "address") return "address";
-  const last = new URL(hint).pathname.split("/").pop() ?? "";
-  if (!/^[0-9a-f]{64}$/.test(sha2562) || !new RegExp(`^${sha2562}(\\.[a-z0-9]{1,8})?$`, "i").test(last)) return "not-hash";
-  return problem;
-}
-function onFileHost(url, hosts) {
-  let href;
-  try {
-    const u = new URL(url);
-    if (u.protocol !== "https:" || u.username || u.password) return false;
-    href = u.href;
-  } catch {
-    return false;
-  }
-  return hosts.some((host) => href.startsWith(host));
-}
-function parseFileHostList(events, pubkey) {
-  const newest = events.filter((e) => e.kind === FILE_HOST_LIST_KIND && e.pubkey === pubkey && verifyEvent(e)).sort((a, b) => b.created_at - a.created_at)[0];
-  if (!newest) return [];
-  const hosts = [];
-  for (const tag of newest.tags) {
-    if (tag[0] !== "server") continue;
-    const host = cleanFileHost(tag[1]);
-    if (host && !hosts.includes(host)) hosts.push(host);
-    if (hosts.length >= FILE_HOST_LIMITS.list) break;
-  }
-  return hosts;
 }
 
 // packages/core/src/acoustics.ts
@@ -13177,6 +13258,58 @@ function unheardPerformers(perf) {
   return out;
 }
 
+// packages/core/src/where-it-ran.ts
+var HEADSET_BROWSERS = /\b(?:BitBrowser|OculusBrowser|Wolvic|PicoBrowser|Quest|Mobile VR)\b/i;
+function numbers2(said2) {
+  const parts2 = [];
+  for (const p of (said2 ?? "").split(".").slice(0, 4)) {
+    if (!/^\d{1,5}$/.test(p)) break;
+    parts2.push(p);
+  }
+  return parts2.join(".") || null;
+}
+var NAMED = [
+  ["bitbrowser", /\bBitBrowser\b/i, /\bBitBrowser\/([\d.]+)/i],
+  ["quest-browser", /\bOculusBrowser\b/i, /\bOculusBrowser\/([\d.]+)/i],
+  ["other", /\b(?:Wolvic|PicoBrowser|OPR|OPiOS|Opera|SamsungBrowser|Vivaldi|YaBrowser|DuckDuckGo|Ddg)\b/i, null],
+  ["edge", /\bEdg(?:A|iOS)?\//, /\bEdg(?:A|iOS)?\/([\d.]+)/],
+  ["firefox", /\b(?:Firefox|FxiOS)\//, /\b(?:Firefox|FxiOS)\/([\d.]+)/],
+  // A test's browser with no window says HeadlessChrome.
+  ["chrome", /(?:Chrome|\bCriOS)\//, /(?:Chrome|\bCriOS)\/([\d.]+)/],
+  ["safari", /\bSafari\//, /\bVersion\/([\d.]+)/]
+];
+function deviceOf(agent, touches) {
+  if (/\bQuest 3S\b/i.test(agent)) return "quest_3s";
+  if (/\bQuest 3\b/i.test(agent)) return "quest_3";
+  if (/\bQuest Pro\b/i.test(agent)) return "quest_pro";
+  if (/\bQuest 2\b/i.test(agent)) return "quest_2";
+  if (HEADSET_BROWSERS.test(agent) || /\b(?:Pico|Vision)/i.test(agent)) return "unspecified";
+  if (/\biP(?:hone|od)\b/.test(agent) || /\bAndroid\b/.test(agent) && /\bMobile\b/.test(agent)) return "phone";
+  if (/\b(?:iPad|Android)\b/.test(agent) || /\bMacintosh\b/.test(agent) && touches > 1) return "unspecified";
+  return /\b(?:Windows NT|Macintosh|X11|CrOS|Linux)\b/.test(agent) ? "desktop" : "unspecified";
+}
+function whereItRan(o = {}) {
+  const nav = globalThis.navigator;
+  const agent = o.agent ?? nav?.userAgent ?? "";
+  const [said2, , version] = NAMED.find(([, name]) => name.test(agent)) ?? ["other", null, null];
+  const brave = said2 === "chrome" && (o.brave ?? (o.agent === void 0 && !!nav?.brave));
+  const engine = /(?:Chrome|\bFirefox)\/(\d{1,3})\b/.exec(agent) ?? /\bAppleWebKit\/(\d{1,3})\b/.exec(agent);
+  const device = deviceOf(agent, o.touches ?? (o.agent === void 0 ? nav?.maxTouchPoints ?? 0 : 0));
+  return {
+    browser: brave ? "brave" : said2,
+    // Brave gives Chrome's number and not its own.
+    browserVersion: brave || !version ? null : numbers2(version.exec(agent)?.[1]),
+    engineVersion: Number(engine?.[1]) || null,
+    // "BitBrowser/1.5-2026-12-19u": 1.5 is its version and the rest is its build.
+    browserBuild: /\bBitBrowser\/[\d.]+-(20\d\d-\d\d-\d\d(?:[a-z]{1,2}|-[a-z]{1,12})?)(?![\w-])/i.exec(agent)?.[1] ?? null,
+    device,
+    deviceFrom: device === "unspecified" ? null : "browser",
+    os: null,
+    kit: numbers2(o.kit),
+    day: new Date(o.now ?? Date.now()).toISOString().slice(0, 10)
+  };
+}
+
 // packages/core/src/meter.ts
 var METER = {
   /** Frames from VR's first this long are not counted: the session settling, the first uploads. */
@@ -13445,14 +13578,18 @@ var MeterCount = class {
     return { parts: reached.map((p, i) => ({ part: i + 1, ...summarise(p) })), whole: summarise(all) };
   }
 };
+var BROWSER_NAMES = {
+  "quest-browser": "Quest Browser",
+  bitbrowser: "BitBrowser",
+  chrome: "Chrome",
+  brave: "Brave",
+  edge: "Edge",
+  firefox: "Firefox",
+  safari: "Safari",
+  other: "other"
+};
 function browserName(ua) {
-  if (/BitBrowser|Wolvic/i.test(ua)) return "BitBrowser";
-  if (/OculusBrowser/i.test(ua)) return "Quest Browser";
-  if (/Firefox\//.test(ua)) return "Firefox";
-  if (/Edg\//.test(ua)) return "Edge";
-  if (/Chrome\//.test(ua)) return "Chrome";
-  if (/Safari\//.test(ua)) return "Safari";
-  return "other";
+  return /Wolvic/i.test(ua) ? "BitBrowser" : BROWSER_NAMES[whereItRan({ agent: ua }).browser];
 }
 function buzz(session, times = 1) {
   const once = () => {
@@ -14368,6 +14505,7 @@ export {
   HANDOFF_PROTOCOL,
   HANDS_OPEN,
   HAT_BUDGET,
+  HEADSET_BROWSERS,
   HEALTH,
   HELD_CLOSED,
   HELD_ONE_HAND,
@@ -14391,6 +14529,7 @@ export {
   ITEM_KIND,
   ITEM_LIMITS,
   ITEM_MOMENTS,
+  ITEM_PICTURE_SIDE,
   ITEM_REFUSALS,
   ITEM_REFUSED_WORDS,
   ITEM_RULES,
@@ -14630,6 +14769,7 @@ export {
   chatId,
   checkDestination,
   checkEntryPlaces,
+  checkItemPicture,
   checkPictureBytes,
   checkPreviewBytes,
   checkWorldFileBytes,
@@ -14794,6 +14934,8 @@ export {
   itemBoxCsp,
   itemCoordinate,
   itemListsIssue,
+  itemPictureAddresses,
+  itemPictureSize,
   itemProblems,
   itemWithFiles,
   itemsOffered,
@@ -15017,6 +15159,7 @@ export {
   wayWithoutDestination,
   webmOpus,
   wellKnownUrl,
+  whereItRan,
   withCarryTag,
   withoutRequired,
   worldCoordinate,

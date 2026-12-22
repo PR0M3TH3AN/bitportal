@@ -52,6 +52,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 - [ ] Test BitRelay inbox activation, privacy, retention and sustained traffic on both sides.
 - [ ] On hold: check Hardware and jobs on both computers. Requires two compatible hosts and a configured job. Check GPU reporting, placement, progress, completion and Stop.
 - [ ] Look at Hardware and jobs and a request card in BitBrowser and on a phone (no DOM test covers the layout).
+- [ ] In BitBrowser's Agents panel on a physical Quest, point at a "Worked: … steps" line: does its faint fill show clearly enough? Open it: can the list be read at that size? If not, make all the panel's small text bigger in one change.
 - [ ] On hold: verify a live signed roster, two runners, competing claims, relay failure and single-computer operation. Requires enabled runners, agent mailboxes and an owner-approved roster.
 - [ ] On hold: review historical proposals and private export with the owner. Wait for compatible releases of Portal #598, runner #210 and BitLogin #256. Keep any desktop broker opt-in (runner #209).
 - [ ] Read the backlog straight from the relays (read only, opened by the visitor's signer) when none of their computers is on.
