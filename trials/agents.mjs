@@ -715,7 +715,8 @@ async function threadMenus(page, hud) {
   const open = async (at) => { await at.click({ button: "right" }); return until(() => menu.isVisible(), 2000); };
   let shown = [];
   const chat = await hud.locator("#title").innerText();
-  const other = hud.locator("#groups .entry:visible").filter({ hasText: titles.cx }).first();
+  // The list shows only the Claude threads here.
+  const other = hud.locator("#groups .entry:visible").filter({ hasText: titles.app }).first();
   check("menu: a right click on a thread shows its actions and opens nothing", await open(other) && (shown = await names()) && ["Open", "Pin", "Star", "Copy name"].every((n) => shown.includes(n)) && await hud.locator("#title").innerText() === chat, await names());
   await page.keyboard.press("Escape");
   check("menu: Escape closes it and gives the keyboard back to that thread", !(await menu.isVisible()) && await other.locator("button").first().evaluate((b) => b.matches(":focus")));
