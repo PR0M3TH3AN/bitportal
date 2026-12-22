@@ -83,10 +83,11 @@ try {
       const tags = await ev(() => window.__bitportalTest.screenOf?.("cyberspace-topic") ?? null);
       const frame0 = await page.evaluate(() => { const f = document.querySelector("iframe"); const r = f?.getBoundingClientRect(); return r ? [r.x, r.y] : [0, 0]; });
       if (tags) await page.touchscreen.tap(frame0[0] + tags[0], frame0[1] + tags[1]);
-      await page.waitForTimeout(600);
+      await until(hasKeys, 5000);
       const far = await ev(() => { const i = document.querySelector(".cyberspace-input"); const r = i?.getBoundingClientRect(); return { focused: document.activeElement === i, topic: window.__bitportalTest.cyberspace().topic, top: r ? Math.round(r.top) : null, seen: i ? getComputedStyle(i).opacity : null }; });
-      check(`${device}: from the arrival, a tap on the small lectern's # Tags is for typing, not a hashtag`, !!tags && far.focused && far.topic === "", { tags, ...far });
-      await page.keyboard.press("Escape");
+      check(`${device}: from the arrival, a tap on the small lectern's # Tags is for typing, not a hashtag`, !!tags && far.focused && far.topic === "", { tags, ...far, crossing: await ev(() => window.__bitportalTest.crossing()), keys: await keysSeen() });
+      // Out of the box again; only from it, as Escape anywhere else is the menu's.
+      if (far.focused) await page.keyboard.press("Escape");
     }
 
     /** A real tap (a press at a desk) on the box, standing at it, and the field emptied by the keys as a visitor would. */
