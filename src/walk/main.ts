@@ -224,6 +224,8 @@ interface TestHooks {
   gateOnScreen?: (title: string, near?: [number, number]) => number[] | null;
   /** The Room's door to Cyberspace: whether the kit draws it as the main place's door, how tall it stands, whether it is aimed at. */
   cyberDoor?: () => { main: boolean; height: number; aimed: number; url: string; across: [number, number] };
+  /** The "Your doors" sign and the Cyberspace door's card: each from bottom to top, in degrees up from the eyes. */
+  doorSigns?: () => { sign: [number, number]; card: [number, number]; signTop: number } | null;
   /** In a headset, which hand holds the item now ("left" or "right"), or null. */
   heldSide?: () => string | null;
   /** Where a named thing is, in the space a headset's controllers are placed in. */
@@ -281,6 +283,8 @@ const INK = "#f2f3f6";
 const ACCENT = 0x3df2a0;
 /** Metres from the middle of the room to either wall of doors: as large as a dozen doors a wall need at the kit's spacing (`shared/wall.ts`). */
 const RADIUS = ROOM_RADIUS;
+/** How high the middle of the "Your doors" sign is, in metres. */
+const SIGN_Y = 4.8;
 /** A door's name plate: as wide as it looked from the middle of the room when the walls were 8 m off, so a larger room doesn't make it smaller to read. Narrower than the kit's spacing, so two never touch. */
 const PLATE_W = 1.7 * (ROOM_RADIUS / 8);
 // Only for a comparison run with legacy water. Glass never delays a walk.
@@ -1282,7 +1286,10 @@ async function start(): Promise<void> {
 
   const header = (text: string) => {
     const sign = textSprite(text, INK, 4.2);
-    sign.position.set(0, 4.3, -RADIUS - 0.4); // low enough to clear the page's top bar on a tall screen
+    // Over the Cyberspace door's own card, which says where the door goes, with a gap from any step near where they
+    // arrive; and low enough to clear the page's top bar, a phone on its side included.
+    sign.position.set(0, SIGN_Y, -RADIUS - 0.4);
+    sign.name = "doors-sign";
     walls.shortcuts.add(sign);
   };
 
@@ -2943,6 +2950,27 @@ async function start(): Promise<void> {
     const edges = doorEdges(doorway.position, doorway.rotation.y).map(([x, z]) => (new THREE.Vector3(x, 1, z).project(camera).x + 1) / 2);
     const across: [number, number] = [Math.min(...edges), Math.max(...edges)];
     return { main: cyberDoor.main, height: Math.round(box.max.y * 100) / 100, aimed: cyberDoor.aimed, url: cyberDoor.destination.url ?? "", across };
+  };
+  // For trials: the "Your doors" sign and the Cyberspace door's own card, each from its bottom to its top, in degrees
+  // up from the visitor's eyes, and how far down the picture the sign's top is, in CSS pixels.
+  hooks.doorSigns = () => {
+    const sign = scene.getObjectByName("doors-sign");
+    let card: { y: number; h: number } | null = null;
+    doorway.traverse((o) => {
+      const u = ((o as THREE.Mesh).material as THREE.ShaderMaterial | undefined)?.uniforms;
+      if (u?.uSignY && u.uSignSize) card = { y: u.uSignY.value as number, h: (u.uSignSize.value as THREE.Vector2).y };
+    });
+    if (!sign || !card) return null;
+    const eye = camera.getWorldPosition(new THREE.Vector3());
+    const up = (at: THREE.Vector3, h: number): [number, number] => {
+      const far = Math.hypot(at.x - eye.x, at.z - eye.z);
+      const deg = (y: number) => Math.round(THREE.MathUtils.radToDeg(Math.atan2(y - eye.y, far)) * 100) / 100;
+      return [deg(at.y - h / 2), deg(at.y + h / 2)];
+    };
+    const { y, h } = card as { y: number; h: number };
+    const at = sign.getWorldPosition(new THREE.Vector3());
+    const top = new THREE.Vector3(at.x, at.y + sign.scale.y / 2, at.z).project(camera).y;
+    return { sign: up(at, sign.scale.y), card: up(doorway.localToWorld(new THREE.Vector3(0, y, 0)), h), signTop: Math.round(((1 - top) / 2) * innerHeight) };
   };
   let cyberPool: NostrEvent[] = [];
   let cyberPoolAt = 0;

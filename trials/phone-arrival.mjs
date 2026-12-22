@@ -57,6 +57,9 @@ async function visit(options, path) {
 }
 /** Facing the wall as they always did: from the middle, the door's own place on it, a step left of straight ahead. */
 const facingWall = (door) => Math.abs(door[0] + 1.28) < 0.1 && door[2] < -9.5;
+/** The "Your doors" sign clear above the Cyberspace door's card, so both can be read; and under the page's top bar. */
+const signsOf = (v) => v.ev(() => window.__bitportalTest.doorSigns());
+const clear = (g) => !!g && g.card[1] > g.card[0] && g.sign[0] - g.card[1] > 0.5;
 const whole = (s) => s.across[0] > 0.005 && s.across[1] < 0.995;
 
 const upright = async () => {
@@ -81,6 +84,8 @@ const upright = async () => {
   const chosen = await stand(-1.28, 0);
   check("phone: from in front of the door, the 15 degrees of the owner's picture", chosen.turn === 15 && whole(chosen), chosen);
   await v.shot("in-front-of-door");
+  const phoneSigns = await signsOf(v);
+  check("phone: from there, \"Your doors\" is clear above the Cyberspace card, and under the top bar", clear(phoneSigns) && phoneSigns.signTop > 100, phoneSigns);
   const spots = [];
   for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; spots.push(await stand(Math.cos(a) * 1.3, Math.sin(a) * 1.3)); if (i === 0) await v.shot("right-of-middle"); }
   console.log(`     eight spots round the middle: turned ${spots.map((s) => s.turn).join(", ")} degrees`);
@@ -114,6 +119,9 @@ const others = async () => {
     await v.page.waitForTimeout(700);
     const s = await v.see();
     check(`${name}: not turned, facing the wall`, s.turn === null && facingWall(s.door), s);
+    const signs = await signsOf(v);
+    check(`${name}: "Your doors" is clear above the Cyberspace card, and in the picture`, clear(signs) && signs.signTop > 0, signs);
+    await v.shot(name.replace(/^a /, "").replaceAll(" ", "-"));
     await v.ctx.close();
   }
   // A headset whose browser window is upright and says it is touched: turned on the page, and not in the session.
@@ -133,6 +141,9 @@ const others = async () => {
   await v.page.waitForTimeout(700);
   const door = await v.ev(() => window.__bitportalTest.thing("cyberspace-doorway").local);
   check("a headset: facing the wall in the session, though the page had been turned", flat.turn > 0 && !!pressed && !!inVr && facingWall(door), { flat, pressed, inVr, door });
+  const vrSigns = await signsOf(v);
+  check("a headset: \"Your doors\" is clear above the Cyberspace card", clear(vrSigns), vrSigns);
+  await v.shot("headset");
   await v.ctx.close();
 };
 try {
