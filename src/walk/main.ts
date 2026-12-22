@@ -45,6 +45,7 @@ import { createDoorOffers, createEnvironment, createHome, createPortalGate, type
 import { MOUSE_REFUSED, mouseHold } from "./mouse-hold.js";
 import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { createPlaceChange } from "./place-change.js";
+import { askAgain } from "../shared/ask-again.js";
 import { arrivalTurn, doorEdges, nearestViewFirst, phoneLanding } from "./arrival-turn.js";
 import { createDoorWalk } from "./door-walk.js";
 import * as kitThree from "nswp-sdk/three";
@@ -1765,19 +1766,21 @@ async function start(): Promise<void> {
         rows:[],viewport:{y:0,h:738},content:738};
     },
   };
+  // Its file didn't come: the kit's plain chat stands in while they stay on this tab, and coming back to it asks again.
   let failedAgents=false;
+  const agentsPanelFile=askAgain(()=>import("./agentsPanel.js"),import.meta.url);
   const localPanel=(section:string)=>{
     if (section!=="agents" || !renderer.xr.isPresenting) return;
     if (failedAgents) return;
     if (!xrAgents && !loadingAgents) {
       loadingAgents=true;
-      void import("./agentsPanel.js").then(({agentsPanel})=>{
+      void agentsPanelFile().then(({agentsPanel})=>{
         xrAgents=agentsPanel({
           agents:agentsHere.agents, controls, ask:consoleAsk, account:()=>agentsMe(goesAsGuest()),
           allowed:agentsHere.allowed, capture:captureAgentView,
           visible:()=>!document.hidden && renderer.xr.isPresenting && xrConsole.open && xrConsole.section==="agents",
         });
-      }).catch(()=>{ failedAgents=true; controls.letters.touch(); });
+      }).catch(()=>{ failedAgents=true; loadingAgents=false; controls.letters.touch(); });
     }
     return xrAgents?.sheet ?? openingAgents;
   };
@@ -3315,6 +3318,8 @@ async function start(): Promise<void> {
       hooks.teleport(p.x, p.z);
     };
   };
+  // Its file, asked for anew when it didn't come: pressed again, the door asks the site and not the browser's memory.
+  const cyberspaceFile = askAgain(() => import("./cyberspace.js"), import.meta.url);
   const enterCyber = async (side?: number) => {
     if (cyber || travelHeld()) return;
     const restore = sourcePose();
@@ -3334,7 +3339,7 @@ async function start(): Promise<void> {
     });
     if (!trip) return;
     try {
-      const [{ createCyberspace }, kept] = await Promise.all([import("./cyberspace.js"), loadPool()]);
+      const [{ createCyberspace }, kept] = await Promise.all([cyberspaceFile(), loadPool()]);
       if (!trip.current()) return;
       cyberPool = kept.events;
       poolCatalog = null;
@@ -3913,6 +3918,8 @@ async function start(): Promise<void> {
     xrConsole.aim(pointed?.onConsole ?? null);
     crossing.aim(pointed?.onCard ?? null);
     panels!.aim(pointed?.onPanel ?? null);
+    // Away from the Agents tab, by another tab or the menu closed: coming back asks for a panel that didn't come again.
+    if (failedAgents && !(xrConsole.open && xrConsole.section === "agents")) failedAgents = false;
     xrAgents?.tick();
     xrConsole.update(dt, camera, renderer.xr.isPresenting);
     // The console's own button sits where the keyboard comes up, and shows through it: away while typing.
