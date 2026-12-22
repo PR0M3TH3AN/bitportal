@@ -180,15 +180,39 @@ export async function run(): Promise<Seen[]> {
     say("and once lifted at the end, it follows", end() <= 2, end());
   }
 
-  await bottom();
+  // A message's menu, on a row that stays while somebody else writes: still up, still that message's, nothing moved.
   const menu = () => !!document.querySelector<HTMLElement>(".context-menu")?.getClientRects().length;
-  opens([...list.querySelectorAll<HTMLElement>("article.agent .prose")].pop()!);
-  const up = menu();
-  moved = eye();
-  reply("While a message's menu is up. " + long(60)); await frames();
-  say("a message's menu is up: it stays, and nothing moves under it", up && menu() && still(moved()), [up, menu(), moved()]);
-  document.querySelector(".context-menu")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await frames();
-  say("and once it closes at the end, it follows", !menu() && end() <= 2, [menu(), end()]);
+  const item = (name: string) => [...document.querySelectorAll<HTMLElement>(".context-menu button")].find((b) => b.textContent === name);
+  for (const where of ["in the middle", "at the end"]) {
+    await (where === "at the end" ? bottom() : middle());
+    // Words no other message has.
+    lines = lines.map((l, i) => l.who === "agent" ? { ...l, text: `Row ${i}. ` + l.text.replace(/^Row \d+\. /, "") } : l); draw(); await frames();
+    const edge = record.getBoundingClientRect(), prose = [...list.querySelectorAll<HTMLElement>("article.agent .prose")];
+    const on = prose.filter((e) => { const b = e.getBoundingClientRect(); return b.bottom > edge.top + 30 && b.top < edge.bottom - 30; }).pop()!;
+    const row = on.closest("article")!, first = /^Row \d+\./.exec(on.textContent!.trim())![0];
+    opens(on);
+    const up = menu();
+    moved = eye();
+    reply("Somebody else wrote. " + long(60)); await frames();
+    rekey(); draw(); await frames();
+    say(`a message's menu is up ${where} and a reply arrives: it stays, and nothing moves under it`, up && menu() && still(moved()), [up, menu(), moved()]);
+    draft.value = "";
+    item("Reply with a quote")?.click(); await frames();
+    say(`and it is still that message's menu ${where}`, row.isConnected && draft.value.startsWith("> " + first) && !menu(), [first, row.isConnected, draft.value.slice(0, 40)]);
+    if (where === "at the end") say("once it closes at the end, the reply is followed", end() <= 2, end());
+    opens(on);
+    say(`a kept message opens its menu again ${where}`, menu() && row.isConnected, menu());
+    document.querySelector(".context-menu")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await frames();
+    // The ••• on that row, too.
+    row.querySelector<HTMLElement>(".message-more")!.click();
+    const byButton = menu();
+    reply("And once more, " + where); await frames();
+    say(`its ••• does too, and stays through a reply ${where}`, byButton && menu(), [byButton, menu()]);
+    draft.value = "";
+    item("Reply with a quote")?.click(); await frames();
+    say(`for that same message ${where}`, draft.value.startsWith("> " + first), draft.value.slice(0, 40));
+  }
+  draft.value = ""; draft.dispatchEvent(new Event("input"));
 
   await middle();
   moved = eye();
