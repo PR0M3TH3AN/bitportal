@@ -197,6 +197,12 @@ export function createBitLoginClient({ permissions }) {
   // Signed out (\`trial:out\`): nobody is signed in here until they press to.
   const state = short() ? { signedIn: false, needsMore: true, canAsk: true } : kept("trial:out") ? { signedIn: false, canAsk: true } : { signedIn: true, pubkey: ME, canAsk: true };
   const fns = new Set();
+  // BitLogin's frames tell one another: allowed on one page of this site (the shell), this one knows it too.
+  if (short()) addEventListener("storage", (e) => {
+    if (e.key !== "trial:grant" || !state.needsMore || short()) return;
+    Object.assign(state, { signedIn: true, pubkey: ME, needsMore: false });
+    for (const fn of fns) fn(state);
+  });
   if (kept("trial:late")) addEventListener("trial:login", () => {
     localStorage.removeItem("trial:out");
     Object.assign(state, { signedIn:true, pubkey:ME, needsMore:false });
@@ -467,7 +473,7 @@ async function allowAgain() {
   check(
     "allow again: one press allows the grown set, relay sign-in with it, and the computer's sessions come with no other press",
     await until(async () => /laptop: online, 4 sessions/.test(await text()), 45000),
-    { menu: (await text()).slice(0, 700), signer: await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]")) },
+    { known: await page.evaluate(() => !!localStorage.getItem("bitportal:signed-in")), menu: (await text()).slice(0, 700), signer: await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]")) },
   );
   const notes = await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]"));
   check("allow again: BitLogin was asked for 22242 and signed the relay's sign-in", notes.some((n) => /^allowed .*\b22242\b/.test(n)) && notes.includes("signed 22242"), notes);
@@ -1169,7 +1175,15 @@ async function agentsPage() {
   relayed.drop = true;
   fs.appendFileSync(rollout, item("UserMessage", "Check the missing arch.") + item("AgentMessage", missed));
   check("chat: the local relay drops a live update", await until(() => relayed.dropped > 0, 8000));
-  await wait(5200);
+  // A chat asked for within the last five seconds isn't asked for again. On a slow machine its own check, once a
+  // minute, can fall in here: start those seconds again after it.
+  let checks = 0;
+  for (let had = await countCommands("open"); checks < 5; checks++) {
+    await wait(5200);
+    const now = await countCommands("open");
+    if (now === had) break;
+    had = now;
+  }
   check("chat: missed reply is absent before reconnect", await reply(missed).count() === 0);
   relayed.drop = false;
   const beforeResume = await countCommands("open");
@@ -1188,7 +1202,7 @@ async function agentsPage() {
     await countCommands("open") === beforeResume + 1 && await reply(missed).count() === 1, 10000) &&
     await draft.inputValue() === "Still writing" && await record.evaluate(el => el.scrollTop < 2) &&
     await page.evaluate(() => performance.timeOrigin) === loaded, {
-      online: await page.evaluate(() => navigator.onLine), opens: await countCommands("open") - beforeResume,
+      online: await page.evaluate(() => navigator.onLine), opens: await countCommands("open") - beforeResume, checks,
       replies: await reply(missed).count(), draft: await draft.inputValue(), top: await record.evaluate(el => el.scrollTop),
     });
   if (runner) {
@@ -1421,10 +1435,25 @@ async function agentsPage() {
     await transfer("paste",2000001);
     check("page: invalid pasted screenshot blocks a caption-only send", await send.isDisabled() && (await outgoing.innerText()).includes("Not attached"));
     await transfer("drop");
-    check("page: dropping a valid replacement restores Send", await send.isEnabled() && await outgoing.locator("img").isVisible());
+    // A picture is made ready first, for a moment: its preview comes after that.
+    const pictured = () => until(async () => await outgoing.locator("img").isVisible() && await send.isEnabled(), 5000);
+    check("page: dropping a valid replacement restores Send", await pictured());
     await outgoing.locator("button").click();
     await transfer("paste");
-    check("page: pasted screenshot stays with its draft", (await outgoing.innerText()).includes("not sent") && await compose.inputValue() === "Image for the arch");
+    check("page: pasted screenshot stays with its draft", await pictured() && (await outgoing.innerText()).includes("not sent") && await compose.inputValue() === "Image for the arch",
+      { outgoing: await outgoing.innerText(), draft: await compose.inputValue() });
+    // Send pressed in the same moment as the paste, before the picture can be ready.
+    await outgoing.locator("button").click();
+    const early = await compose.evaluate((e, png) => {
+      const data = new DataTransfer(), send = e.getRootNode().getElementById("send");
+      data.items.add(new File([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],"clipboard.png",{type:"image/png"}));
+      e.dispatchEvent(new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData:data}));
+      const off = send.disabled;
+      send.click();
+      return { off, draft: e.value };
+    }, png);
+    check("page: Send waits for a pasted picture, and the words never go without it", early.off && early.draft === "Image for the arch" &&
+      await pictured() && await compose.inputValue() === "Image for the arch", early);
     check("page: screenshot thumbnail decodes before sending", await until(()=>outgoing.locator("img").evaluate(image=>image.naturalWidth===120),2500));
     if (process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,"attachment-draft.png")});
     let finishUpload;

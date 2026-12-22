@@ -201,6 +201,8 @@ a different account, stop and correct the sign-in before pairing anything again.
   pixels on its long side, as a JPEG, without its camera details or where it was taken. One short line says so. A
   screenshot (PNG) under the limit keeps its picture exactly and only loses notes written beside it. Where a browser
   can't open HEIC, it says to save a JPEG. A GIF still has to fit as it is.
+- **Send waits while a picture is made ready,** so its words never go without it. The picture stays with its own
+  thread's draft, even where another thread is opened meanwhile.
 - **A thread the Claude app holds takes pictures too,** where its computer's list says `files: true` (nswp-agents
   D370). Where a thread takes none, Attach says why before a file is chosen, and still offers a text file. The
   headset's Voice note follows the same rule: it was offered for these threads and then refused.

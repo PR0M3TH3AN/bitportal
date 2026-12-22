@@ -16,7 +16,7 @@ import { richText } from "./rich.js";
 import { shortNpub } from "@nswp/core";
 import { askFor, canShareAgentFiles, quietVault, onSignedInChange, needsAllow, asks } from "../shared/session.js";
 import { MOST_FILE, download, mediaType, previewFile, splitFile, upload } from "./attachments.js";
-import { isPicture, photoToSend } from "./photo.js";
+import { photoToSend } from "./photo.js";
 import { describeDrawing, readDrawing, inkPreview } from "./spatial.js";
 import { address, consult, writable } from "./consult.js";
 import { hardware, requestBox } from "./compute.js";
@@ -230,7 +230,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const session = agents.session(host,link.thread);
     const key = host + "/" + link.thread;
     if (!session || session.kind !== link.provider || session.unavailable ||
-        (handover && (!session.can.includes("send") || drafts.get(key) || pending.has(key) || pendingFiles.has(key) ||
+        (handover && (!session.can.includes("send") || drafts.get(key) || pending.has(key) || pendingFiles.has(key) || preparing.has(key) ||
           (selected?.key === key && (draft.value || attachment))))) return false;
     machine = machines.value = "";
     search.value = "";
@@ -275,7 +275,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     message=>{voiceHelp.textContent=message;},draw);
   noteButton.onclick=()=>{
     if (note.busy()) return void note.press();
-    if (!selected || attachment || !supportsFiles() || form.hidden || pending.has(selected.key)) return;
+    if (!selected || attachment || !supportsFiles() || form.hidden || pending.has(selected.key) || preparing.has(selected.key)) return;
     stopAudio();
     void note.press();
   };
@@ -348,6 +348,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   let cardVersion = 0;
   const cards = fileCards(()=>{ cardVersion++; draw(); });
   const pendingFiles = new Map<string,File | string>();
+  /** Threads whose picture is being made ready: Send waits for it, so the words never go without it. */
+  const preparing = new Map<string,File>();
   let blocked = false;
   let picking = 0;
   const notice = document.createElement("strong");
@@ -358,6 +360,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   remove.onclick = () => {
     if (!selected || pending.has(selected.key)) return;
     pendingFiles.delete(selected.key);
+    preparing.delete(selected.key);
     removeFile();
     hint = "Attachment removed.";
     draw();
@@ -465,7 +468,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     xr?.selection(selected);
     draft.value = drafts.get(key) ?? "";
     const saved = pendingFiles.get(key);
-    if (saved) stage(saved);
+    if (preparing.has(key)) waitForFile();
+    else if (saved) stage(saved);
     updateInk();
     if (!xr && narrow()) showChat();
     void agents.open(host, s.id);
@@ -605,7 +609,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const query = slash(draft.value);
     send.firstChild!.textContent = query ? "Run " : "Send ";
     send.disabled = note.busy() || (query ? !commandMenu() : invalidSteer() || blocked || !can || (!draft.value.trim() && !attachment)) ||
-      local.busy() || pending.has(key) ||
+      local.busy() || pending.has(key) || preparing.has(key) ||
       voice?.state === "listening" || voice?.state === "working";
   }
   function draw() {
@@ -668,7 +672,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (turn) button("attach").disabled = true;
     draftButtons(can, key);
     noteButton.hidden=!note.busy() && (!note.supported || !supportsFiles() || !!attachment || !!turn);
-    noteButton.disabled=pending.has(key) || local.busy() || loading || !!voice && voice.state!=="idle";
+    noteButton.disabled=pending.has(key) || preparing.has(key) || local.busy() || loading || !!voice && voice.state!=="idle";
     if (note.busy()) {
       send.disabled=mic.disabled=button("attach").disabled=button("local-voice").disabled=true;
     }
@@ -1119,6 +1123,34 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (result.ok && item) record.scrollTop = record.scrollHeight;
   };
   const file = el<HTMLInputElement>("file");
+  function waitForFile() {
+    removeFile();
+    notice.textContent = "Preparing your file…";
+    outgoing.append(notice,remove);
+    outgoing.hidden = false;
+  }
+  /** Makes a file ready and puts it with its own thread's draft, even where another thread is open by then. */
+  async function prepare(key: string, item: File) {
+    preparing.set(key,item);
+    pendingFiles.delete(key);
+    hint = "";
+    waitForFile();
+    draw();
+    let ready: File | string, said = "";
+    try {
+      const made = await photoToSend(item,MOST_FILE);
+      mediaType(made.file);
+      ({ file:ready, said } = made);
+    } catch (err) {
+      ready = err instanceof Error ? err.message : "Couldn’t open that file.";
+    }
+    if (preparing.get(key) !== item) return; // removed, replaced, or signed out meanwhile
+    preparing.delete(key);
+    if (selected?.key !== key) { pendingFiles.set(key,ready); return; }
+    stage(ready,said);
+    hint = blocked ? "Remove or replace the file before sending." : "Review your attachment before sending.";
+    draw();
+  }
   async function chooseFile(files: File[]) {
     if (note.busy() || !selected || form.hidden || pending.has(selected.key)) return;
     const here = selected;
@@ -1129,14 +1161,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (!/\.(md|txt|json|obj|svg)$/i.test(item.name)) {
         const why = noFiles();
         if (why) throw Error(why);
-        if (isPicture(item)) { hint = "Preparing your picture…"; draw(); }
-        const ready = await photoToSend(item, MOST_FILE);
-        if (selected !== here || picking !== pick || form.hidden) return;
-        mediaType(ready.file);
-        stage(ready.file, ready.said);
-        hint = "Review your attachment before sending.";
-        draw();
-        return;
+        return void await prepare(here.key, item);
       }
       if (item.size > 240000) throw Error("This file is too large for one message.");
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await item.arrayBuffer());
@@ -1313,6 +1338,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       drafts.clear();
       originals.clear();
       pendingFiles.clear();
+      preparing.clear();
       cards.clear();
       pending.clear();
       library.reset();
@@ -1328,9 +1354,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     // An offline paired computer keeps its drafts. Forget them on unlink,
     // even when another computer keeps the thread list open.
-    if (owner && (selected || drafts.size || pendingFiles.size)) {
+    if (owner && (selected || drafts.size || pendingFiles.size || preparing.size)) {
       const linked = new Set(agents.computers().filter(v => v.host.owner === owner).map(v => v.host.pubkey));
-      for (const map of [drafts, pendingFiles]) {
+      for (const map of [drafts, pendingFiles, preparing]) {
         for (const key of map.keys()) if (!linked.has(key.slice(0, key.indexOf("/")))) map.delete(key);
       }
       if (selected && !linked.has(selected.host)) { clear(); expand(false); }
