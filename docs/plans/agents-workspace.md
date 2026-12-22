@@ -201,8 +201,15 @@ a different account, stop and correct the sign-in before pairing anything again.
   pixels on its long side, as a JPEG, without its camera details or where it was taken. One short line says so. A
   screenshot (PNG) under the limit keeps its picture exactly and only loses notes written beside it. Where a browser
   can't open HEIC, it says to save a JPEG. A GIF still has to fit as it is.
-- **Send waits while a picture is made ready,** so its words never go without it. The picture stays with its own
-  thread's draft, even where another thread is opened meanwhile.
+- **A picture shows in the message box at once,** while it is made ready. Send pressed in that moment waits for it,
+  then sends words and picture together. BitLogin's window is asked for at the press, before the wait, as a browser
+  opens it only then. If the picture can't be made ready, nothing goes, the words stay and the box says why.
+  - Another thread opened before it went: nothing goes, words and picture stay with their own thread, and it says so
+    there.
+  - Closing the page after Send, before the message has gone: the browser asks first. Without Send, a draft is lost
+    with the page, as before.
+  - One picture a message, as before: a second replaces the first, two at once are refused with a reason, and one
+    pasted after Send was pressed is not taken.
 - **A thread the Claude app holds takes pictures too,** where its computer's list says `files: true` (nswp-agents
   D370). Where a thread takes none, Attach says why before a file is chosen, and still offers a text file. The
   headset's Voice note follows the same rule: it was offered for these threads and then refused.

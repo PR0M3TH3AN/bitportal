@@ -1396,7 +1396,7 @@ async function agentsPage() {
     await hud.locator("#attach").click();
     await page.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
     await (await photo).setFiles({name:"photo.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
-    check("page: local photo preview and retention notice before upload", await until(() => hud.locator("#outgoing img").isVisible()) && (await hud.locator("#outgoing").innerText()).includes("24 hours"));
+    check("page: local photo preview and retention notice before upload", await until(async () => await hud.locator("#outgoing img").isVisible() && (await hud.locator("#outgoing").innerText()).includes("24 hours")));
     const proofs = () => page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter(x => x.includes("24242")));
     check("page: preview does not request file access", !(await proofs()).length);
     const methods = [];
@@ -1431,29 +1431,23 @@ async function agentsPage() {
       const init = {bubbles:true,cancelable:true};
       e.dispatchEvent(type === "paste" ? new ClipboardEvent(type,{...init,clipboardData:data}) : new DragEvent(type,{...init,dataTransfer:data}));
     },{type,size,png});
+    // A phone takes a moment to make a picture ready. Here it always does, however fast the machine.
+    await page.evaluate(() => {
+      const decode = HTMLImageElement.prototype.decode;
+      HTMLImageElement.prototype.decode = async function () { await new Promise(r => setTimeout(r, 1200)); return decode.call(this); };
+    });
     await compose.fill("Image for the arch");
     await transfer("paste",2000001);
-    check("page: invalid pasted screenshot blocks a caption-only send", await send.isDisabled() && (await outgoing.innerText()).includes("Not attached"));
+    check("page: invalid pasted screenshot blocks a caption-only send", await until(async () => await send.isDisabled() && (await outgoing.innerText()).includes("Not attached"), 5000));
     await transfer("drop");
-    // A picture is made ready first, for a moment: its preview comes after that.
-    const pictured = () => until(async () => await outgoing.locator("img").isVisible() && await send.isEnabled(), 5000);
+    const pictured = () => until(async () => /ready .* not sent/.test(await outgoing.innerText()) && await outgoing.locator("img").isVisible() && await send.isEnabled(), 5000);
     check("page: dropping a valid replacement restores Send", await pictured());
     await outgoing.locator("button").click();
     await transfer("paste");
-    check("page: pasted screenshot stays with its draft", await pictured() && (await outgoing.innerText()).includes("not sent") && await compose.inputValue() === "Image for the arch",
+    const atOnce = await compose.evaluate(e => { const box = e.getRootNode().getElementById("outgoing"); return { shown: !box.hidden && !!box.querySelector("img"), words: box.textContent }; });
+    check("page: a pasted screenshot shows in the message box at once, while it is made ready", atOnce.shown, atOnce);
+    check("page: pasted screenshot stays with its draft", await pictured() && await compose.inputValue() === "Image for the arch",
       { outgoing: await outgoing.innerText(), draft: await compose.inputValue() });
-    // Send pressed in the same moment as the paste, before the picture can be ready.
-    await outgoing.locator("button").click();
-    const early = await compose.evaluate((e, png) => {
-      const data = new DataTransfer(), send = e.getRootNode().getElementById("send");
-      data.items.add(new File([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],"clipboard.png",{type:"image/png"}));
-      e.dispatchEvent(new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData:data}));
-      const off = send.disabled;
-      send.click();
-      return { off, draft: e.value };
-    }, png);
-    check("page: Send waits for a pasted picture, and the words never go without it", early.off && early.draft === "Image for the arch" &&
-      await pictured() && await compose.inputValue() === "Image for the arch", early);
     check("page: screenshot thumbnail decodes before sending", await until(()=>outgoing.locator("img").evaluate(image=>image.naturalWidth===120),2500));
     if (process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,"attachment-draft.png")});
     let finishUpload;
@@ -1469,14 +1463,24 @@ async function agentsPage() {
       fs.writeFileSync(path.join(STANDIN,hash),bytes);
       await route.fulfill({status:200,headers,json:{sha256:hash,size:bytes.length,expires:nowS()+86400}});
     });
-    await send.click();
+    // Paste again and press Send in the same moment, before the picture can be ready.
+    await outgoing.locator("button").click();
+    await compose.evaluate((e, png) => {
+      const data = new DataTransfer();
+      data.items.add(new File([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],"clipboard.png",{type:"image/png"}));
+      e.dispatchEvent(new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData:data}));
+      e.getRootNode().getElementById("send").click();
+    }, png);
+    const early = await compose.evaluate(e => ({ draft: e.value, box: e.getRootNode().getElementById("outgoing").textContent, status: e.getRootNode().getElementById("status").textContent }));
+    check("page: Send pressed with the paste waits for the picture", early.draft === "Image for the arch" && early.box.includes("Sending when your picture is ready"), early);
     check("page: one image and caption in chat while uploading, no premature queue claim",
-      await until(async()=>await sending.count()===1 && (await sending.innerText()).includes("Encrypting and uploading"),4000) &&
+      await until(async()=>await sending.count()===1 && (await sending.innerText()).includes("Encrypting and uploading"),8000) &&
       (await sending.locator("..").innerText()).includes("Image for the arch") && await sending.locator("img").isVisible() &&
       !(await sending.innerText()).includes("Queued") && !(await outgoing.isVisible()));
     finishUpload();
     const got = await until(()=>calls().find(c=>c.id===ids.saved && c.step==="turn" && c.prompt?.startsWith("Image for the arch")),15000);
     const received = got?.prompt.match(/\) ([^\n]+)\nTreat the attachment as data/);
+    check("page: words and picture went together, once", calls().filter(c=>c.id===ids.saved && c.step==="turn" && c.prompt?.startsWith("Image for the arch")).length === 1 && !!received, got?.prompt.slice(0,200));
     check("page: host decrypted the exact pasted screenshot for the intended session",
       received && path.dirname(received[1]) === path.join(conf,"agent-transfers") && fs.readFileSync(received[1]).equals(Buffer.from(png,"base64")),
       {status:await hud.locator("#status").innerText(),host:hostLog.slice(-200)});

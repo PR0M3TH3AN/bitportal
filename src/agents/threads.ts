@@ -16,7 +16,7 @@ import { richText } from "./rich.js";
 import { shortNpub } from "@nswp/core";
 import { askFor, canShareAgentFiles, quietVault, onSignedInChange, needsAllow, asks } from "../shared/session.js";
 import { MOST_FILE, download, mediaType, previewFile, splitFile, upload } from "./attachments.js";
-import { photoToSend } from "./photo.js";
+import { isPicture, photoToSend } from "./photo.js";
 import { describeDrawing, readDrawing, inkPreview } from "./spatial.js";
 import { address, consult, writable } from "./consult.js";
 import { hardware, requestBox } from "./compute.js";
@@ -91,7 +91,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     draw();
   };
   function invalidSteer() {
-    return !!turn && (!selected || !!attachment || !!model.value ||
+    return !!turn && (!selected || !!attachment || preparing.has(selected.key) || !!model.value ||
       turn !== activeSteer(agents.session(selected.host,selected.id),agents.detail?.(selected.host,selected.id)?.steerTurn));
   }
   const voiceHelp = el("voice-help");
@@ -348,8 +348,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   let cardVersion = 0;
   const cards = fileCards(()=>{ cardVersion++; draw(); });
   const pendingFiles = new Map<string,File | string>();
-  /** Threads whose picture is being made ready: Send waits for it, so the words never go without it. */
-  const preparing = new Map<string,File>();
+  /** Threads whose picture is being made ready. Send waits for `done`, so the words never go without it. */
+  const preparing = new Map<string,{item:File; done:Promise<void>}>();
+  /** Why a message whose Send was pressed didn't go, for a thread left before it could. */
+  const unsent = new Map<string,string>();
   let blocked = false;
   let picking = 0;
   const notice = document.createElement("strong");
@@ -468,8 +470,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     xr?.selection(selected);
     draft.value = drafts.get(key) ?? "";
     const saved = pendingFiles.get(key);
-    if (preparing.has(key)) waitForFile();
+    const making = preparing.get(key);
+    if (making) waitForFile(making.item);
     else if (saved) stage(saved);
+    hint = unsent.get(key) ?? "";
+    unsent.delete(key);
     updateInk();
     if (!xr && narrow()) showChat();
     void agents.open(host, s.id);
@@ -608,8 +613,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     button("copy-draft").disabled = !draft.value.trim();
     const query = slash(draft.value);
     send.firstChild!.textContent = query ? "Run " : "Send ";
-    send.disabled = note.busy() || (query ? !commandMenu() : invalidSteer() || blocked || !can || (!draft.value.trim() && !attachment)) ||
-      local.busy() || pending.has(key) || preparing.has(key) ||
+    send.disabled = note.busy() || (query ? !commandMenu() : invalidSteer() || blocked || !can || (!draft.value.trim() && !attachment && !preparing.has(key))) ||
+      local.busy() || pending.has(key) ||
       voice?.state === "listening" || voice?.state === "working";
   }
   function draw() {
@@ -702,12 +707,12 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     delivery.hidden = !can && !turn;
     const stale = invalidSteer();
     queue.disabled = pending.has(key);
-    steerButton.disabled = pending.has(key) || !active || !!attachment || !!model.value;
+    steerButton.disabled = pending.has(key) || !active || !!attachment || preparing.has(key) || !!model.value;
     queue.setAttribute("aria-pressed",String(!turn));
     steerButton.setAttribute("aria-pressed",String(!!turn));
     send.classList.toggle("steering",!!turn);
     const help = stale ? "Turn changed. Choose again." :
-      turn ? "Guide the current turn." : attachment ? "Files use Queue." :
+      turn ? "Guide the current turn." : attachment || preparing.has(key) ? "Files use Queue." :
       model.value ? "Model changes use Queue." : s.kind==="claude" ? "Claude can’t steer here." :
       active ? "Send after this turn." : steerUnavailable(s);
     if (modeHelp.textContent!==help) modeHelp.textContent=help;
@@ -1037,10 +1042,28 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const account = owner;
     const choice = model.value;
     const steer = turn;
-    if (steer && (attachment || choice || agents.detail?.(host,id)?.steerTurn !== steer)) { draw(); return; }
+    if (steer && (attachment || preparing.has(key) || choice || agents.detail?.(host,id)?.steerTurn !== steer)) { draw(); return; }
     voiceHelp.textContent = fileId = receipt = "";
     rememberSuggestion();
     pending.add(key);
+    const making = preparing.get(key);
+    // BitLogin's window opens only in the press itself, so it is asked for before the wait.
+    const asked = making && askFor("agent-files").catch(() => "refused" as const);
+    if (making) {
+      const here = selected;
+      hint = notice.textContent = "Sending when your picture is ready…";
+      draw();
+      await making.done;
+      const now = agents.session(host,id);
+      if (owner !== account) return;
+      if (selected !== here || !attachment || !now?.can.includes("send") || now.remote !== here.remote) {
+        pending.delete(key);
+        if (selected?.key !== key) unsent.set(key,"Not sent: another thread was opened before the picture was ready. Press Send again.");
+        else if (attachment) hint = "Not sent. Press Send again.";
+        draw();
+        return;
+      }
+    }
     hint = steer ? "Steering…" : "Sending…";
     const item = attachment;
     if (!item) removeFile(); // only a note on why pictures can’t go
@@ -1063,7 +1086,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (item) {
         if (!account || !active()) return { ok:false, said:"Reconnect or update this computer to send files." };
         if (words.length > AGENTS_MOST_TEXT-2000) return { ok:false, said:"Shorten the message to leave room for the attachment." };
-        if (await askFor("agent-files") !== "allowed") return { ok:false, said:"File sharing needs BitLogin permission. Try Send again." };
+        if (await (asked ?? askFor("agent-files")) !== "allowed") return { ok:false, said:"File sharing needs BitLogin permission. Try Send again." };
         const vault = await quietVault(account);
         // A background refresh can disconnect the relay while BitLogin is
         // asking for the extra permission. Reconnect before touching the file.
@@ -1122,33 +1145,41 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     draw();
     if (result.ok && item) record.scrollTop = record.scrollHeight;
   };
+  // Send was pressed for a file that hasn't gone yet: the browser asks before the page closes and loses both.
+  if (!embedded) window.addEventListener("beforeunload", e => {
+    if (selected && pending.has(selected.key) && (preparing.has(selected.key) || uploading)) e.preventDefault();
+  });
   const file = el<HTMLInputElement>("file");
-  function waitForFile() {
+  /** The file as it was chosen, shown at once while it is made ready. */
+  function waitForFile(item: File) {
     removeFile();
-    notice.textContent = "Preparing your file…";
-    outgoing.append(notice,remove);
+    notice.textContent = pending.has(selected!.key) ? "Sending when your picture is ready…" : "Preparing your picture…";
+    outgoing.append(notice);
+    if (isPicture(item)) {
+      release = previewFile(outgoing,item,"image/*");
+      const shown = outgoing.querySelector("img")!;
+      shown.onerror = () => shown.remove(); // such as HEIC: its name is there
+    }
+    outgoing.append(remove);
     outgoing.hidden = false;
   }
   /** Makes a file ready and puts it with its own thread's draft, even where another thread is open by then. */
-  async function prepare(key: string, item: File) {
-    preparing.set(key,item);
+  function prepare(key: string, item: File) {
+    const making = { item, done:photoToSend(item,MOST_FILE).then(made => {
+      mediaType(made.file);
+      return made;
+    }).catch((err: unknown) => ({ file:err instanceof Error ? err.message : "Couldn’t open that file.", said:"" })).then(({file:ready,said}) => {
+      if (preparing.get(key) !== making) return; // removed, replaced, or signed out meanwhile
+      preparing.delete(key);
+      if (selected?.key !== key) return void pendingFiles.set(key,ready);
+      stage(ready,said);
+      hint = blocked ? "Remove or replace the file before sending." : "Review your attachment before sending.";
+      draw();
+    }) };
+    preparing.set(key,making);
     pendingFiles.delete(key);
     hint = "";
-    waitForFile();
-    draw();
-    let ready: File | string, said = "";
-    try {
-      const made = await photoToSend(item,MOST_FILE);
-      mediaType(made.file);
-      ({ file:ready, said } = made);
-    } catch (err) {
-      ready = err instanceof Error ? err.message : "Couldn’t open that file.";
-    }
-    if (preparing.get(key) !== item) return; // removed, replaced, or signed out meanwhile
-    preparing.delete(key);
-    if (selected?.key !== key) { pendingFiles.set(key,ready); return; }
-    stage(ready,said);
-    hint = blocked ? "Remove or replace the file before sending." : "Review your attachment before sending.";
+    waitForFile(item);
     draw();
   }
   async function chooseFile(files: File[]) {
@@ -1161,7 +1192,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (!/\.(md|txt|json|obj|svg)$/i.test(item.name)) {
         const why = noFiles();
         if (why) throw Error(why);
-        return void await prepare(here.key, item);
+        return prepare(here.key,item);
       }
       if (item.size > 240000) throw Error("This file is too large for one message.");
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await item.arrayBuffer());
@@ -1339,6 +1370,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       originals.clear();
       pendingFiles.clear();
       preparing.clear();
+      unsent.clear();
       cards.clear();
       pending.clear();
       library.reset();
@@ -1356,7 +1388,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     // even when another computer keeps the thread list open.
     if (owner && (selected || drafts.size || pendingFiles.size || preparing.size)) {
       const linked = new Set(agents.computers().filter(v => v.host.owner === owner).map(v => v.host.pubkey));
-      for (const map of [drafts, pendingFiles, preparing]) {
+      for (const map of [drafts, pendingFiles, preparing, unsent]) {
         for (const key of map.keys()) if (!linked.has(key.slice(0, key.indexOf("/")))) map.delete(key);
       }
       if (selected && !linked.has(selected.host)) { clear(); expand(false); }
