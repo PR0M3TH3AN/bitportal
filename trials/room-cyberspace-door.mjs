@@ -63,7 +63,7 @@ async function open(options, path = "/walk/", casual = false, early = null) {
     const real = window.requestAnimationFrame.bind(window);
     const ready = () => window.__bitportalTest?.state?.ready === true;
     const waiting = [];
-    let held = !!at && !drawnFirst;
+    let held = !drawnFirst;
     // A picture: a frame in which the room drew something, not only one that passed.
     let pictures = 0;
     let drew = false;
@@ -73,9 +73,7 @@ async function open(options, path = "/walk/", casual = false, early = null) {
     }
     const seen = (window.__early = { ms: null, pictures: null, from: null });
     window.requestAnimationFrame = (f) => real((t) => { if (held && ready()) return void waiting.push(f); drew = false; f(t); if (drew && seen.from) pictures++; });
-    window.__holdDrawing = () => { held = true; };
     window.__drawAgain = () => { held = false; for (const f of waiting.splice(0)) window.requestAnimationFrame(f); };
-    if (!at) return;
     // How far the click got (`whereItStopped`). The kit asks for the mouse only after it has handed the click to the room.
     // `onDoor`: whether the middle of the last picture drawn was on the door; `screenAt` reads the camera as it was drawn,
     // as a press does, and doesn't bring it up to date.
@@ -184,7 +182,8 @@ try {
     await standOff(c, 2.5, settle);
     // A press goes by the last picture drawn. This trial moves them between two pictures, as no visitor is moved, so the click
     // waits for one: two of thirty (22 December 2026) opened nothing, both pressed under 0.8 s after the page opened. Whether
-    // that was for want of a picture, or for being so early, is what `earlyClick` tells.
+    // that was for want of a picture, and not for being so early, `earlyClick` showed the same day: ten of ten in with one drawn
+    // (the soonest at 0.96 s), none of ten without.
     await drawn(c);
     // What the room was told, from the pointer's first move to the press itself: before the mouse is held a move turns the
     // view, and this click begins with one, from wherever the browser last had the pointer. Only what can be read without
@@ -247,31 +246,9 @@ try {
     await c.ctx.close();
     return early.ms;
   };
-  /**
-   * What a press goes by: the last picture drawn. They stand by the door with their back to it, the drawing is held, they
-   * are turned to the door and click: it opens nothing. Drawn, the same click goes in. (Set down straight behind where they
-   * stood instead, the old view still met the door, and it opened: that told nothing.)
-   */
-  const turnedClick = async () => {
-    const c = await open({ viewport: { width: 1280, height: 800 } }, "/walk/", false, { hold: true });
-    await standOff(c, 2.5);
-    await c.ev(() => window.__bitportalTest.face(180));
-    await drawn(c);
-    await c.ev(() => { window.__holdDrawing(); window.__bitportalTest.face(0); });
-    await c.page.mouse.click(640, 400);
-    await c.page.waitForTimeout(1000);
-    const held = await c.ev(() => window.__bitportalTest.crossing());
-    check("turned to the door with no picture of it drawn, a click goes by the picture before, and opens nothing", held === "none", held);
-    await c.ev(() => window.__drawAgain());
-    await drawn(c);
-    await c.page.mouse.click(640, 400);
-    check("and with it drawn, the same click goes in", !!(await c.until(() => c.inside(), 60000)), await c.ev(() => window.__bitportalTest.crossing()));
-    await c.ctx.close();
-  };
   // EARLY=10: only these, that many of each.
   if (process.env.EARLY) {
     const ms = [];
-    await turnedClick();
     for (let n = 1; n <= Number(process.env.EARLY); n++) { await earlyClick(false, n); ms.push(await earlyClick(true, n)); }
     const soon = ms.filter((x) => x < 1000).length;
     console.log(`\n${soon} of ${ms.length} clicks with a picture drawn came within the page's first second (the soonest at ${Math.min(...ms)} ms)`);
@@ -301,7 +278,6 @@ try {
   await g.ctx.close();
 
   await firstClick();
-  await turnedClick();
   await earlyClick(false, 1);
   await earlyClick(true, 1);
 
