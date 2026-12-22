@@ -92,10 +92,14 @@ try {
   check("first at a desk, the line says to walk into a door, not to click it", !!line && line.every((t) => t.includes("Walk into a door")), line);
   const stands = await f.ev(() => window.__bitportalTest.thing("cyberspace-doorway").world);
   await f.ev(([x, z]) => { const h = window.__bitportalTest; h.teleport(x, z + 2.4); h.face(0); }, [stands[0], stands[2]]);
+  // Their arrival is over first: while it opens, crossing() is "opening" by itself, for longer on a slow machine.
+  const settled = await f.until(() => f.ev(() => window.__bitportalTest.crossing() === "none"), 20000);
   await f.page.waitForTimeout(600);
+  const placeNow = () => f.ev(() => `${window.__bitportalTest.crossing()} ${window.__bitportalTest.state.place ?? "room"} ${location.pathname}`);
+  const atClick = [await placeNow()];
   await f.page.mouse.click(640, 400);
-  await f.page.waitForTimeout(1500);
-  check("a click there opens no door", await f.ev(() => window.__bitportalTest.crossing() === "none" && location.pathname === "/walk/"), null);
+  for (const end = Date.now() + 3000; Date.now() < end; await f.page.waitForTimeout(80)) { const now = await placeNow(); if (now !== atClick.at(-1)) atClick.push(now); }
+  check("a click there opens no door", !!settled && atClick.length === 1 && atClick[0] === "none room /walk/", { settled, atClick });
   await f.page.keyboard.down("w");
   const first = await f.until(() => f.inside(), 15000);
   await f.page.keyboard.up("w");
