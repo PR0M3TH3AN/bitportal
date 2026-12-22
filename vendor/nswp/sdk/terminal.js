@@ -5271,7 +5271,7 @@ function openBridgeLink(o) {
 }
 
 // packages/sdk/src/bring-terminals.ts
-import { DEFAULT_RELAYS } from "@nswp/core";
+import { LIVE_RELAYS, liveRelays } from "@nswp/core";
 var EACH = 4;
 var OPEN = "nswp:brought-open";
 function addBroughtTerminals(o) {
@@ -5309,7 +5309,7 @@ function addBroughtTerminals(o) {
         panels: o.panels,
         bridge: brought.bridge,
         held: { grant: brought.grant, sessionKey },
-        relays: brought.relays.length ? brought.relays : DEFAULT_RELAYS,
+        relays: liveRelays(brought.relays, LIVE_RELAYS),
         name: brought.name,
         cols: as?.cols ?? (headset ? 80 : 100),
         ...as?.place && typeof as.place === "object" ? { place: as.place } : {},

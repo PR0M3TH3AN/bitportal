@@ -133,7 +133,7 @@ export declare function checkLoad(l: unknown, ran: Ran): l is Load | null;
 /** "BitBrowser 1.9 (2026-12-21-engine)", or "Browser not recorded". */
 export declare const browserName: (r: Ran | null | undefined) => string;
 /** Why there are no figures from the headset, or nothing when none are expected. */
-export declare const noLoad: (r: Ran | null | undefined) => "" | "BitBrowser gave no figures for how hard the headset was working" | "The Quest's own browser doesn't tell pages how hard the headset is working";
+export declare const noLoad: (r: Ran | null | undefined) => "" | "No figures for how hard the headset was working: BitBrowser gave none, or the app didn't ask" | "The Quest's own browser doesn't tell pages how hard the headset is working";
 /** One plain phrase for each figure that is known. */
 export declare function loadWords(l: Load | Reading): string[];
 /** Refuses a list of names that could carry anything but fixed words. */
@@ -178,6 +178,10 @@ export declare class DebugLog<E extends Events> {
     report(): Report;
     /** The report, cut to its size limit. Events stay; the oldest seconds go first. */
     packed(): Report;
+    /** The page before this one, as a copy: checked when it was read, and cut to the
+     * same limit. Its times count back from when that page closed, so describe it
+     * with "before it closed". */
+    previous(): Report | undefined;
     /** For a person to read or copy: this page, then the one before it. */
     text(): string;
     /** Keep the log for the next page, or for another page of the same site. For
@@ -187,6 +191,8 @@ export declare class DebugLog<E extends Events> {
     clear(): void;
     private takeEarlier;
 }
+/** Remove what another page kept, for a person's own "clear". */
+export declare function forgetKept(schema: Schema, store: Pick<Storage, "removeItem">): void;
 /** What another page kept in the last day, checked, and left where it is. */
 export declare function readKept(schema: Schema, store: Pick<Storage, "getItem">, now?: number): {
     at: number;

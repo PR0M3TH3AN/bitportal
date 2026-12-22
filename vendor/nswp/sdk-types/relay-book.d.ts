@@ -69,7 +69,7 @@ export interface AskedOwn {
     events: NostrEvent[];
     /** "found": something came back. "none": enough relays answered to the end and none had it. "unreached": too few answered to say. */
     state: "found" | "none" | "unreached";
-    /** Per relay asked: "eose", "timeout", or what it said instead. */
+    /** Per relay asked: "eose", "timeout", or what it said instead. BitRelay only where it had the note, or was asked alone. */
     relays: Record<string, string>;
     /** Their own relays, as their relay list gives them; empty where none was found. */
     own: string[];
@@ -154,6 +154,24 @@ export declare function publishBacked(relays: string[], event: NostrEvent, o?: {
 }): Promise<{
     relays: Record<string, string>;
 }>;
+/**
+ * When a relay has no more say in whether a person has a note at all: silent at least `times` separate times over at
+ * least `overMs`, each time while others answered. Silences less than `apartMs` after the last one counted are the same
+ * one, so opening a world again and again adds nothing; and two slow answers, however far apart, are only two (the
+ * orchestrator, reading #2077, 2026-12-21).
+ */
+export declare const SILENT_GONE: {
+    readonly times: 3;
+    readonly overMs: number;
+    readonly apartMs: number;
+};
+/**
+ * Whether what these relays said (`AskedOwn.relays`, where none had the note) is enough to believe there is none: more
+ * than half of those with a say answered, and never fewer than three, or all where there are fewer. A note goes to
+ * three relays, and with six asked, the three silent ones could be the three that have it. One that refuses to be read
+ * has no say, nor one long silent (`SILENT_GONE`); that is kept on the device, and forgotten the moment it answers.
+ */
+export declare function surelyNone(relays: Record<string, string>, now: number): boolean;
 /** For tests: forget everything. */
 export declare function forgetRelays(): void;
 export {};

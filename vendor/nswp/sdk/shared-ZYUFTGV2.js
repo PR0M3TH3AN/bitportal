@@ -27,7 +27,7 @@ function createNoAnswer(now, hold = NO_ANSWER_HOLD) {
 }
 
 // packages/sdk/src/relay-book.ts
-import { cleanRelayUrl, DISCOVERY, DISCOVERY_RELAYS, learnRelays, pickDiscovered, pickRelays, publishEvent, queryRelays, readRelayList, RELAY_DISCOVERY_KIND, RELAY_LIST_KIND, RELAY_PICK, verifyEvent, WRAP_KIND } from "@nswp/core";
+import { BITRELAY, cleanRelayUrl, DISCOVERY, DISCOVERY_RELAYS, learnRelays, pickDiscovered, pickRelays, publishEvent, queryRelays, readRelayList, RELAY_DISCOVERY_KIND, RELAY_LIST_KIND, RELAY_PICK, usualBeside, verifyEvent, WRAP_KIND } from "@nswp/core";
 var KEY = "nswp:relays";
 var notes = null;
 var read = () => {
@@ -65,27 +65,37 @@ async function sendWell(event, o) {
   const now = o.now ?? (() => Date.now());
   const wrapped = event.kind === WRAP_KIND;
   const first = relaysWell({ own: o.own, usual: o.usual, for: "write", ...wrapped ? {} : { usualAtLeast: RELAY_PICK.usual } }, now());
-  const sent = await publish(first.relays, event).catch(() => ({ relays: Object.fromEntries(first.relays.map((r) => [r, "error: not sent"])) }));
+  const onLate = (late) => learnFrom(late, now());
+  const sent = await publish(first.relays, event, void 0, { onLate }).catch(() => ({ relays: Object.fromEntries(first.relays.map((r) => [r, "error: not sent"])) }));
   learnFrom(sent.relays, now());
-  let took = Object.values(sent.relays).filter((said) => said === "ok").length;
+  let took = 0;
+  let others = 0;
+  const count = (relays) => {
+    for (const [url, said] of Object.entries(relays)) {
+      if (said !== "ok") continue;
+      took++;
+      if (cleanRelayUrl(url) !== BITRELAY) others++;
+    }
+  };
+  count(sent.relays);
   const tried = [...first.relays];
-  if (took < RELAY_PICK.took && !(wrapped && took > 0)) {
-    const rest = openOf(o.usual.filter((r) => !tried.includes(cleanRelayUrl(r))), "write", now());
+  if (others < RELAY_PICK.took && !(wrapped && took > 0)) {
+    const rest = openOf(usualBeside(o.own, o.usual).filter((r) => !tried.includes(cleanRelayUrl(r))), "write", now());
     if (rest.length) {
       const again = await publish(rest, event).catch(() => ({ relays: Object.fromEntries(rest.map((r) => [r, "error: not sent"])) }));
       learnFrom(again.relays, now());
-      took += Object.values(again.relays).filter((said) => said === "ok").length;
+      count(again.relays);
       tried.push(...rest);
     }
   }
-  if (took === 0 && maySendBackUp(tried, o) && event.kind !== WRAP_KIND) {
+  if (others === 0 && maySendBackUp(tried, o) && event.kind !== WRAP_KIND) {
     const more = (await foundRelays({ not: tried, now, ...o.query ? { query: o.query } : {} })).open;
-    for (let round = 0; round < BACKUP_ROUNDS && took === 0; round++) {
+    for (let round = 0; round < BACKUP_ROUNDS && others === 0; round++) {
       const batch = more.slice(round * BACKUP_AT_ONCE, (round + 1) * BACKUP_AT_ONCE);
       if (!batch.length) break;
       const last = await publish(batch, event).catch(() => ({ relays: Object.fromEntries(batch.map((r) => [r, "error: not sent"])) }));
       learnFrom(last.relays, now());
-      took = Object.values(last.relays).filter((said) => said === "ok").length;
+      count(last.relays);
       tried.push(...batch);
     }
   }
@@ -170,11 +180,13 @@ var putBack = (note, asked, o) => {
 var askFirst = (urls, filter, most, grace, query, now, into, events, pending) => new Promise((done) => {
   let left = urls.length;
   let graceTimer = null;
+  let oneMore = null;
   let finished = false;
   const finish = () => {
     if (finished) return;
     finished = true;
     if (graceTimer) clearTimeout(graceTimer);
+    if (oneMore) clearTimeout(oneMore);
     clearTimeout(cap);
     done();
   };
@@ -185,6 +197,7 @@ var askFirst = (urls, filter, most, grace, query, now, into, events, pending) =>
       left--;
       if (events.size && !graceTimer) graceTimer = setTimeout(finish, grace);
       if (left === 0) finish();
+      else if (left === 1 && !oneMore && urls.includes(BITRELAY) && !into.has(BITRELAY) && urls.some((u) => into.get(u)?.said === "eose")) oneMore = setTimeout(finish, RELAY_PICK.oneMoreMs);
     });
     pending?.push(asking);
   }
@@ -217,9 +230,15 @@ async function askOwn(filter, who, o) {
   const asked = /* @__PURE__ */ new Map();
   const events = /* @__PURE__ */ new Map();
   const pending = [];
-  const ask = (urls, ms) => askFirst(urls.filter((u) => !asked.has(u)), filter, ms, RELAY_PICK.graceMs, query, now, asked, events, pending);
-  const answered = () => [...asked.values()].filter((a) => a.said === "eose").length;
-  const counted = () => [...asked.values()].filter((a) => !refusedReading(a.said)).length;
+  let bitrelay = false;
+  const ask = (urls, ms) => {
+    const next = urls.filter((u) => !asked.has(u) && !(bitrelay && u === BITRELAY));
+    bitrelay ||= next.includes(BITRELAY);
+    return askFirst(next, filter, ms, RELAY_PICK.graceMs, query, now, asked, events, pending);
+  };
+  const telling = () => [...asked.entries()].filter(([url]) => url !== BITRELAY || asked.size === 1).map(([, a]) => a);
+  const answered = () => telling().filter((a) => a.said === "eose").length;
+  const counted = () => telling().filter((a) => !refusedReading(a.said)).length;
   const known = mine ? keptList(who) : lists.get(who) ?? null;
   const coming = listOf(who, { usual: o.usual, mine, query, ...o.publish ? { publish: o.publish } : {}, now });
   const ownOf = (list2) => readRelayList(list2 ? [list2] : [], who)?.write ?? [];
@@ -236,10 +255,10 @@ async function askOwn(filter, who, o) {
       await ask(batch, RELAY_PICK.waveMs);
     }
     if (events.size === 0 && answered() < Math.max(RELAY_PICK.least, Math.ceil(counted() / 2))) {
-      const wider = openOf(o.usual, "read", now()).filter((u) => !asked.has(u)).slice(0, ASK_WIDER);
+      const wider = openOf(usualBeside(own, o.usual), "read", now()).filter((u) => !asked.has(u)).slice(0, ASK_WIDER);
       if (wider.length) await ask(wider, RELAY_PICK.waveMs);
     }
-    const late = [...asked.entries()].filter(([, a]) => a.said === "timeout").map(([url]) => url);
+    const late = [...asked.entries()].filter(([url, a]) => a.said === "timeout" && (url !== BITRELAY || asked.size === 1)).map(([url]) => url);
     for (let i = 0, wave = 1; i < late.length && events.size === 0; i += RELAY_PICK.wave, wave++) {
       o.onWave?.(wave, askedOfOwn(), own.length);
       await askFirst(late.slice(i, i + RELAY_PICK.wave), filter, RELAY_PICK.lateMs, RELAY_PICK.graceMs, query, now, asked, events, pending);
@@ -250,12 +269,13 @@ async function askOwn(filter, who, o) {
     if (more.length) await ask(more, first);
   }
   const all = [...events.values()];
-  const relays = Object.fromEntries([...asked.entries()].map(([url, a]) => [url, a.said]));
+  const saidBy = () => Object.fromEntries([...asked.entries()].filter(([url, a]) => url !== BITRELAY || asked.size === 1 || a.ids.size > 0).map(([url, a]) => [url, a.said]));
+  const relays = saidBy();
   let state = "found";
   if (!all.length) {
     const n = counted();
     const need = Math.min(n, Math.max(3, Math.ceil(n / 2)));
-    const everyOne = !mine || openOf(own, "read", now()).every((u) => asked.has(u));
+    const everyOne = !mine || openOf(own, "read", now()).every((u) => asked.has(u) || bitrelay && u === BITRELAY);
     state = n > 0 && answered() >= need && everyOne ? "none" : "unreached";
   }
   const ownDevice = o.mine;
@@ -264,7 +284,7 @@ async function askOwn(filter, who, o) {
     const everything = [...events.values()];
     const latest = newest(everything);
     if (latest && shown && latest.id !== shown.id && latest.created_at > shown.created_at && o.onNewer)
-      o.onNewer({ events: everything, state: "found", relays: Object.fromEntries([...asked.entries()].map(([url, a]) => [url, a.said])), own });
+      o.onNewer({ events: everything, state: "found", relays: saidBy(), own });
     if (ownDevice) {
       const note = newest([...everything, ...ownDevice.kept ? [ownDevice.kept] : []]);
       if (note && note.pubkey === who) putBack(note, asked, { ...o.publish ? { publish: o.publish } : {}, now, first: own });
@@ -321,19 +341,25 @@ var BACKUP_AT_ONCE = 4;
 var BACKUP_ROUNDS = 3;
 var mayAskBackUp = (relays, o) => backup && relays.length > 0 && (!!o.query || typeof document !== "undefined");
 var maySendBackUp = (relays, o) => backup && relays.length > 0 && (o.publish ? !!o.query : !o.query && typeof document !== "undefined");
+var answeredWell = (got) => {
+  const all = Object.entries(got.relays);
+  return all.some(([url, said]) => said === "eose" && (url !== BITRELAY || got.events.length > 0 || all.length === 1));
+};
+var withoutBareWord = (got) => answeredWell(got) || !(BITRELAY in got.relays) ? got : { ...got, relays: Object.fromEntries(Object.entries(got.relays).filter(([url]) => url !== BITRELAY)) };
 async function queryBacked(relays, filter, timeoutMs = 4e3, o = {}) {
   const query = o.query ?? queryRelays;
   const now = o.now ?? (() => Date.now());
-  const each = o.onEvent ? { onEvent: o.onEvent } : {};
+  const each = { ...o.onEvent ? { onEvent: o.onEvent } : {}, onLate: (late) => learnFrom(late, now()) };
   let known = {};
   const onRest = (whole) => {
     learnFrom(Object.fromEntries(Object.entries(whole.relays).filter(([url]) => known[url] === void 0)), now());
-    o.onRest?.(whole);
+    o.onRest?.(withoutBareWord(whole));
   };
-  const got = await query(relays, filter, timeoutMs, o.soonMs === void 0 ? each : { ...each, soonMs: o.soonMs, onRest });
-  known = got.relays;
-  learnFrom(got.relays, now());
-  if (!mayAskBackUp(relays, o) || Object.values(got.relays).some((said) => said === "eose")) return got;
+  const all = await query(relays, filter, timeoutMs, o.soonMs === void 0 ? each : { ...each, soonMs: o.soonMs, onRest });
+  known = all.relays;
+  learnFrom(all.relays, now());
+  const got = withoutBareWord(all);
+  if (!mayAskBackUp(relays, o) || answeredWell(got)) return got;
   const more = (await foundRelays({ not: relays, ...o })).open.slice(0, BACKUP_AT_ONCE);
   if (!more.length) return got;
   const again = await query(more, filter, timeoutMs, each).catch(() => null);
@@ -345,7 +371,7 @@ async function queryBacked(relays, filter, timeoutMs = 4e3, o = {}) {
 async function publishBacked(relays, event, o = {}) {
   const publish = o.publish ?? publishEvent;
   const now = o.now ?? (() => Date.now());
-  const sent = await publish(relays, event);
+  const sent = await publish(relays, event, void 0, { onLate: (late) => learnFrom(late, now()) });
   learnFrom(sent.relays, now());
   if (!maySendBackUp(relays, o) || event.kind === WRAP_KIND || Object.values(sent.relays).some((said) => said === "ok")) return sent;
   const more = (await foundRelays({ not: relays, ...o.query ? { query: o.query } : {}, now })).open;
@@ -361,6 +387,47 @@ async function publishBacked(relays, event, o = {}) {
   }
   return { relays: all };
 }
+var SILENT_KEY = "nswp:relays:silent";
+var SILENT_GONE = { times: 3, overMs: 24 * 3600 * 1e3, apartMs: 3600 * 1e3 };
+var silentHere = {};
+var silences = () => {
+  let kept = null;
+  try {
+    kept = JSON.parse(globalThis.localStorage?.getItem(SILENT_KEY) ?? "null");
+  } catch {
+  }
+  if (!kept || typeof kept !== "object" || Array.isArray(kept)) return { ...silentHere };
+  const when = (n) => typeof n === "number" && Number.isFinite(n) && n > 0;
+  const out = {};
+  for (const [url, v] of Object.entries(kept)) {
+    if (when(v)) out[url] = { since: v, last: v, times: 1 };
+    else if (v && typeof v === "object") {
+      const { since, last, times } = v;
+      if (when(since) && when(last) && since <= last && Number.isInteger(times) && times > 0) out[url] = { since, last, times };
+    }
+  }
+  return out;
+};
+function surelyNone(relays, now) {
+  const asked = Object.entries(relays).filter(([, said]) => !refusedReading(said));
+  const answered = asked.filter(([, said]) => said === "eose").length;
+  if (!answered) return false;
+  const silent = silences();
+  for (const [url, said] of asked) {
+    const had = silent[url];
+    if (said === "eose") delete silent[url];
+    else if (!had || had.last > now) silent[url] = { since: now, last: now, times: 1 };
+    else if (now - had.last >= SILENT_GONE.apartMs) silent[url] = { since: had.since, last: now, times: had.times + 1 };
+  }
+  silentHere = Object.fromEntries(Object.entries(silent).sort((a, b) => b[1].last - a[1].last).slice(0, RELAY_PICK.kept));
+  try {
+    globalThis.localStorage?.setItem(SILENT_KEY, JSON.stringify(silentHere));
+  } catch {
+  }
+  const gone = (s) => !!s && s.times >= SILENT_GONE.times && now - s.since >= SILENT_GONE.overMs;
+  const n = asked.filter(([url, said]) => said === "eose" || !gone(silent[url])).length;
+  return answered >= Math.min(n, Math.max(3, Math.floor(n / 2) + 1));
+}
 
 export {
   NO_ANSWER_HOLD,
@@ -375,5 +442,6 @@ export {
   relayBackup,
   foundRelays,
   queryBacked,
-  publishBacked
+  publishBacked,
+  surelyNone
 };
