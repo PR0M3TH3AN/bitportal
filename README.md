@@ -487,6 +487,8 @@ who. It is kept in this tab, and the last door's for a day at most on this devic
 
 Nothing here sends it anywhere else. `trials/debug-log.mjs` reads it as a visitor
 would.
+It also asks for it as a world in a headset does: one of our own sites is given
+BitPortal's part without the sign-in panel's lines, a stranger's is given nothing.
 
 ### On a home screen
 

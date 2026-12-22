@@ -4,6 +4,10 @@
 //   - Copy takes both: how the menu, each place and the last door went, in listed words, with the build's mark;
 //   - it names no world, no address and nobody;
 //   - Clear empties it, the last door's too; "Keep a fault log" off does the same for both pages, and Read goes;
+//   - in a headset the world asks for BitPortal's part: a page on one of our own sites gets it, with nothing of BitLogin's
+//     panel, and may clear it and turn it off; the same page on a stranger's site, saying the same words, gets nothing
+//     and changes nothing;
+//   - and the room itself, in a made-up headset (iwer), shows both parts when Read is pressed with the trigger;
 //   - nothing was asked of any address the crossing didn't need: the log sends nothing.
 // Made up: the world, the relays, BitLogin (a blank page). Nothing reaches the network.
 //
@@ -13,6 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ICE_FROM, iceStandIn, servedFrom, SIGN_IN_ORIGIN } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
+import { openArmMenu, pointRight, trigger, whereIs } from "./arm-menu.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -38,9 +43,9 @@ const check = (name, ok, got) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 700)}`}`);
 };
 setTimeout(() => {
-  console.error("debug-log: over three minutes, stopped");
+  console.error("debug-log: over eight minutes, stopped");
   process.exit(2);
-}, 3 * 60 * 1000).unref();
+}, 8 * 60 * 1000).unref();
 
 const html = (body) => ({ status: 200, contentType: "text/html; charset=utf-8", body: `<!doctype html><title>a world</title><body style="margin:0;background:#fff">${body}` });
 const never = () => new Promise(() => {});
@@ -48,7 +53,7 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const DESK = { viewport: { width: 1100, height: 760 } };
 /** A tab in the room (or at `start`), with `world` stood in by `answer` (its page) and `script` (its scripts). */
-const visit = async (name, world, { answer, script = never, how = DESK, start = "/walk/" }) => {
+const visit = async (name, world, { answer, script = never, how = DESK, start = "/walk/", seed = null }) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, reducedMotion: "reduce", ...how });
   const v = { ctx, slowRoom: 0 };
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
@@ -80,6 +85,14 @@ const visit = async (name, world, { answer, script = never, how = DESK, start = 
     addEventListener("message", (e) => { if (e.data?.nswp === "send") { window.__leftAt ??= performance.now(); look(); } });
     const look = () => { const c = document.querySelector(".shell-cover"); if (c && !c.hidden) window.__saidAt ??= performance.now(); else setTimeout(look, 20); };
   });
+  // What earlier pages left behind, as they leave it: put there before this page's first file reads it.
+  if (seed) await ctx.addInitScript(({ portal, seed }) => {
+    if (window !== window.top || location.origin !== portal || sessionStorage.getItem("trial:seeded")) return;
+    sessionStorage.setItem("trial:seeded", "1");
+    const kept = (report) => JSON.stringify({ at: Date.now(), report });
+    sessionStorage.setItem("bitpulse.debug.bitportal", kept(seed.before));
+    localStorage.setItem("bitpulse.debug.bitportal-door", kept(seed.door));
+  }, { portal: PORTAL, seed });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -103,7 +116,56 @@ const visit = async (name, world, { answer, script = never, how = DESK, start = 
   await page.goto(start.startsWith("http") ? start : `${PORTAL}/shell/#to=${encodeURIComponent(start)}`, { timeout: 60000 });
   return v;
 };
+const report = (app, events) => ({ v: 2, app, build: null, ran: null, events, seconds: [], load: [] });
+/** The page before this one, with BitLogin's panel used in it, and the last door. */
+const SEED = { before: report("bitportal", [[20, 1, "panel", "window", 900], [30, 1, "place", "room", "came-up", 1200]]), door: report("bitportal-door", [[40, 1, "door", "headset", "no-session", 9000]]) };
+/** A page that says it is a world in a headset, and says what it is told to: the same on whichever site it is. */
+const ASKS = `<h1>A world</h1><script>
+  window.told = []; window.up = false;
+  const say = (word) => parent.postMessage({ nswp: "menu", ...word }, "*");
+  addEventListener("message", (e) => {
+    if (e.data?.nswp !== "menu") return;
+    told.push(e.data);
+    if (e.data.has !== true || up) return;
+    up = true;
+    say({ world: { title: "A world", level: "full", keys: true, state: { headset: { supported: true, presenting: true } }, target: [], loading: null, sections: [], log: { open: true } } });
+  });
+  parent.postMessage({ nswp: "here", at: "/", menu: ${core.MENU_VERSION} }, "*");
+</script>`;
+const said = (parts) => JSON.stringify(parts ?? null);
+const NO_PANEL = /panel|never-ready|made-again|"allowed"|"window"/;
 try {
+  for (const [whose, site, ours] of [["one of our own worlds", NAMED, true], ["a stranger's world", STRANGER, false]]) {
+    const v = await visit(ours ? "ours" : "stranger", site, {
+      start: `${PORTAL}/shell/#to=${encodeURIComponent(`${site}/`)}`, seed: SEED, script: (r) => r.abort(),
+      answer: (r) => r.fulfill({ ...html(ASKS), headers: { "content-security-policy": `frame-ancestors 'self' ${PORTAL}` } }),
+    });
+    const world = () => v.page.frames().find((f) => f.url().startsWith(site));
+    const say = (word) => world().evaluate((word) => { window.told.length = 0; parent.postMessage({ nswp: "menu", ...word }, "*"); }, word);
+    const told = (key) => world().evaluate((key) => window.told.find((w) => w[key] !== undefined)?.[key] ?? null, key);
+    const kept = () => v.page.evaluate(() => ({ switch: localStorage.getItem("nswp:debug-log"), door: !!localStorage.getItem("bitpulse.debug.bitportal-door") }));
+    // Heard for certain: any world that asks for the microphone is answered by the same end of the menu's words.
+    const heard = async () => { await say({ mic: "wanted" }); return v.until(async () => (await told("mic")) !== null, 6000); };
+    check(`${whose}, in a headset: up, and the menu's end hears it`, (await v.until(() => world()?.evaluate(() => window.up), 60000)) === true && (await v.until(heard, 30000)) === true);
+    await say({ log: "wanted" });
+    const parts = await v.until(() => told("log"), ours ? 6000 : 2500);
+    if (ours) {
+      check(`${whose} is given this page's log, the one before it and the last door's`, said(parts?.map((p) => p.which)) === '["now","before","door"]' && /came-up/.test(said(parts)) && /no-session/.test(said(parts)), parts);
+      check(`${whose} is told nothing of BitLogin's panel, in the lines or in the words`, !!parts && !NO_PANEL.test(said(parts)), parts);
+    } else check(`${whose}, asking in the same words, is given nothing`, parts === null && (await heard()) === true, parts);
+    // Clear, then the switch: taken from a place of ours, and from nobody else.
+    await say({ log: "clear" });
+    await heard();
+    const cleared = await kept();
+    check(`${whose} ${ours ? "may clear it" : "can't clear it"}`, cleared.door === !ours, cleared);
+    await say({ settings: { faultLog: false } });
+    await heard();
+    const off = await kept();
+    check(`${whose} ${ours ? "may turn it off" : "can't turn it off"}`, off.switch === (ours ? "0" : null), off);
+    check(`${whose}: no page errors`, v.errors.length === 0, v.errors);
+    await v.ctx.close();
+  }
+
   const v = await visit("debug", MOSS, { start: AIRLOCK, how: DESK, answer: (r) => r.fulfill({ ...html(`<h1>Moss Hollow</h1><script>parent.postMessage({ nswp: "here", at: "/" }, "*")</script>`), headers: { "content-security-policy": `frame-ancestors 'self' ${PORTAL}` } }) });
   const { page, until } = v;
   await v.ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: PORTAL });
@@ -158,7 +220,9 @@ try {
   await row(READ).click();
   await until(() => row(CLOSE).isVisible(), 5000);
   const cleared = (await copied()) ?? "";
-  check("read again, nothing from before is in it", cleared.includes("BitPortal") && !/place ·|door ·|menu ·|the last door|the page before/.test(cleared.slice(cleared.search(/^BitPortal$/m))), cleared);
+  const roomsOwn = (all) => all.slice(0, all.search(/^BitPortal$/m)).split("\n").filter((l) => / s ago · /.test(l));
+  check("read again, the room's own lines from before are gone too", /open · step ready/.test(roomsOwn(text).join("\n")) && !/open · step ready/.test(roomsOwn(cleared).join("\n")), { before: roomsOwn(text), after: roomsOwn(cleared) });
+  check("read again, nothing from before is in BitPortal's", cleared.includes("BitPortal") && !/place ·|door ·|menu ·|the last door|the page before/.test(cleared.slice(cleared.search(/^BitPortal$/m))), cleared);
   // Something for the switch to take away: the last door's, as the door page leaves it.
   await page.evaluate(() => localStorage.setItem("bitpulse.debug.bitportal-door", "{}"));
   await row(KEEP).click();
@@ -168,6 +232,49 @@ try {
   check("off, it stays off over this page loaded again", off === true && (await heldNow()).switch === "0" && (await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("bitpulse.debug.")).length)) === 0, await heldNow());
   check("nothing was asked of anywhere for it", asked.every((o) => o === PORTAL || o === "null" || o === SIGN_IN_ORIGIN || o === ICE_FROM), [...new Set(asked)]);
   check("no page errors", v.errors.length === 0, v.errors);
+  await v.ctx.close();
+
+  // ---- The room in a made-up headset: Read pressed with the trigger, on the menu the room draws there.
+  {
+    const v = await visit("headset", MOSS, { start: "/walk/?xr=emulate", seed: SEED, answer: (r) => r.abort() });
+    const ev = (fn, a) => v.room().evaluate(fn, a);
+    check("headset: the room is up", (await v.until(v.ready, 90000)) === true);
+    const notice = v.page.frameLocator("#view").locator("dialog.notice[open] button").last();
+    if (await notice.isVisible().catch(() => false)) await notice.click();
+    await ev(() => window.__bitportalTest.hud?.setOpen?.(true, "view"));
+    const enter = async () => {
+      for (const f of v.page.frames()) { const b = f.getByRole("button", { name: /Enter VR/ }).first(); const box = (await b.isVisible().catch(() => false)) ? await b.boundingBox() : null; if (box) { await v.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); return true; } }
+      return false;
+    };
+    await v.until(enter, 20000);
+    check("headset: a real press on Enter VR starts a session", (await v.until(() => ev(() => window.__bitportalTest.state.xr === "presenting"), 30000)) === true);
+    await sleep(1500);
+    const opener = await openArmMenu(ev, sleep, v.until);
+    check("headset: the Menu on the arm, pressed, opens", !!opener && (await v.until(() => ev(() => window.__bitportalTest.console.open), 8000)) === true, { opener });
+    await sleep(700);
+    const press = async (label, more) => {
+      for (let i = 0; i < 12; i++) {
+        const at = await whereIs(ev, label);
+        const aim = at ?? (await whereIs(ev, more));
+        if (!aim) return false;
+        await pointRight(ev, aim, [0.15, -0.25]);
+        await sleep(300);
+        await trigger(ev, sleep);
+        if (at) return true;
+      }
+      return false;
+    };
+    await ev(() => { window.__told = []; addEventListener("message", (e) => { if (e.data?.nswp === "menu" && e.data.log) window.__told.push(e.data.log); }); });
+    const lines = () => ev(() => window.__bitportalTest.controls.view().sections.find((s) => s.id === "help").items.filter((i) => /^log-line-/.test(i.id) && !i.hidden).map((i) => i.label));
+    check("headset: Help and Read, pressed with the trigger", (await press("Help", "tabs-right")) && (await v.until(async () => (await whereIs(ev, "Read the fault log")) !== null, 5000)) === true && (await press("Read the fault log", "none")), await ev(() => window.__bitportalTest.console.describe?.() ?? null));
+    const shown = await v.until(async () => { const l = await lines(); return l.some((x) => /^From portal\.bitblocks\.network:/.test(x)) ? l : null; }, 6000);
+    const given = await ev(() => window.__told[0] ?? null);
+    check("headset: the room is given BitPortal's part, with nothing of BitLogin's panel", Array.isArray(given) && /came-up/.test(said(given)) && !NO_PANEL.test(said(given)), given);
+    check("headset: and shows it under its own lines", !!shown && shown.some((l) => /door · way headset · result no-session/.test(l)) && !shown.some((l) => /panel/.test(l)), await lines());
+    if (process.env.SHOTS) await v.page.screenshot({ path: join(process.env.SHOTS, "fault-log-headset.png") });
+    check("headset: no page errors", v.errors.length === 0, v.errors);
+    await v.ctx.close();
+  }
 } catch (e) {
   check("ran to its end", false, String(e).slice(0, 400));
 } finally {
