@@ -298,6 +298,7 @@
 #backlog .backlog-actions { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; }
 #backlog label { display: block; margin: 8px 0; }
 #backlog form[method=dialog] { display: flex; justify-content: flex-end; gap: 12px; margin-top: 12px; }
+#backlog-roster { overflow-wrap: anywhere; }
 #backlog-status:empty { display: none; }
 
 #threads button.copy-message, #threads button#local-voice {display:block;color:var(--quiet);font-size:15px;padding:4px 0;min-height:38px}

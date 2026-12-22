@@ -1064,6 +1064,12 @@ Pick a computer and project, then select a thread. On a phone use the top left b
 to the list. Your paired computer needs to stay awake and online. Remote sessions run there.
 Only the in-world tab uses the full BitPortal menu.
 
+To set up a BitRelay backlog, open **Backlog → Who takes part**. Choose the paired computer
+that will act for you and any agents that may read tasks. Use **Review roster** to check additions
+and removals, then **Review and sign in BitLogin**. Signing replaces the complete roster.
+Computer and agent keys and agent names are public. Task text is encrypted for the roster.
+Wait for confirmation from BitRelay before refreshing. A roster change does not import tasks.
+
 Replies arrive automatically. The Agents page also checks the open chat periodically and catches up
 when you return or reconnect. To check now, **swipe up at the bottom of a chat** or **pull down at
 the top of the session groups**. Each view also has a refresh button. Your draft stays in place.

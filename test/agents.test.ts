@@ -233,7 +233,8 @@ function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolea
     // What it has, and a named job (nswp-agents D346): a run's first word, a line while it runs, then its end.
     if (o.compute && verb === "resources") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", resources: { at: now(), os: { platform: "linux" }, cpu: { cores: 8, load: [1, 1, 1], busy: 0.125 }, memory: { totalMB: 32768, freeMB: 16384 }, gpus: [], disk: { totalGB: 500, freeGB: 200 }, tools: { node: "22.1.0" }, repos: [{ name: "bitportal", folder: "/home/x/bitportal" }], running: { turns: 0, jobs: 0 }, most: { turns: 4, jobs: 2 } } }, rumor.id);
     if (o.legacy && verb === "status") await reply(rumor.pubkey,"result",{ok:true,protocol:3},rumor.id);
-    if (o.compute && verb === "status") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", version: "0.5.0 (D348)", protocol: 5, backlog: { runner: true, agents: [] } }, rumor.id);
+    if (o.compute && verb === "status") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", version: "0.5.0 (D348)", protocol: 5, backlog: { runner: true, agents: [], relays:["wss://relay.bitblocks.network"] } }, rumor.id);
+    if (o.compute && verb === "backlog" && content.op === "roster") await reply(rumor.pubkey, "result", { ok: true, runner: true }, rumor.id);
     if (o.compute && verb === "backlog" && content.op === "list") await reply(rumor.pubkey, "result", { ok: true, total: 1, leaseMinutes: 30, items: [{ id: "0123456789ab", title: "Hand menu", area: "Forge", priority: 1, status: "ready", checks: ["opens"], body: "", requester: "owner", created: 1, updated: 1, rev: 1 }] }, rumor.id);
     if (o.compute && verb === "jobs") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", jobs: [{ name: "gate", label: "The gate", repo: "bitportal", minutes: 30, needs: {} }], runs: [] }, rumor.id);
     if (o.compute && verb === "run" && content.job === "gate") {
@@ -531,6 +532,19 @@ describe("a whole exchange with a computer, sealed for real", () => {
     const no = await agents.run!(HOST, "deploy");
     expect(no).toMatchObject({ ok: false, said: "no job named deploy on laptop" });
     agents.stop();
+  });
+  it("routes roster approval only to the chosen BitRelay computer", async () => {
+    const s = standIns({ compute: true });
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
+    agents.start();
+    agents.looking();
+    try {
+      expect(await until(() => !!agents.computers()[0]?.backlog?.bitRelayOnly)).toBe(true);
+      expect((await agents.backlog!({op:"roster"}, OWNER)).ok).toBe(false);
+      expect((await agents.backlog!({op:"roster"})).ok).toBe(false);
+      expect((await agents.backlog!({op:"roster"}, HOST)).ok).toBe(true);
+      expect(s.heard.filter(h=>h.verb==="backlog")).toHaveLength(1);
+    } finally { agents.stop(); }
   });
   it("recovers distinct interrupted sends from their exact sealed results without sending them again", async () => {
     const s = standIns({deferSend:true,eose:true});
