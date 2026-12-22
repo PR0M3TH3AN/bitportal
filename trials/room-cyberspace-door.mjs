@@ -121,8 +121,11 @@ try {
   };
   const firstClick = async (n = 0) => {
     const c = await open({ viewport: { width: 1280, height: 800 } });
-    // By itself, over and over, it is pressed sooner and later too.
-    const settle = n ? [600, 100, 300, 1200][n % 4] : 600;
+    // By itself, over and over, it is pressed sooner and later too, from the moment they are set down (the room is still
+    // fetching its sounds then), and every third time with the page's work slowed six times, so that frames are late.
+    const settle = n ? [600, 0, 100, 300, 1000][n % 5] : 600;
+    const slow = n && n % 3 === 0 ? 6 : 1;
+    if (slow > 1) await (await c.ctx.newCDPSession(c.page)).send("Emulation.setCPUThrottlingRate", { rate: slow });
     await standOff(c, 2.5, settle);
     // What the room was told, from the pointer's first move to the press itself: before the mouse is held a move turns the
     // view, and this click begins with one, from wherever the browser last had the pointer. Only what can be read without
@@ -150,7 +153,7 @@ try {
     // What the room last said (a crossing that failed says so), and any fault in the page.
     const room = await c.ev(() => ({ said: window.__bitportalTest.state.said ?? null, at: window.__bitportalTest.where(), pointed: window.__bitportalTest.state.pointed ?? null, place: window.__bitportalTest.state.place ?? null })).catch(() => null);
     check(`a first click on it from two and a half metres takes them in${n ? ` (${n})` : ""}`, went.how === "there", { went, holding, room, errors: c.errors, clickSeen });
-    console.log(`     that click: ${went.how}${went.why ? ` (${went.why})` : ""}, ${went.seconds} s; pressed ${settle} ms after being set down; the mouse held just after it: ${holding}; ${JSON.stringify({ room, errors: c.errors })} ${JSON.stringify(clickSeen)}`);
+    console.log(`     that click: ${went.how}${went.why ? ` (${went.why})` : ""}, ${went.seconds} s; pressed ${settle} ms after being set down${slow > 1 ? `, the page slowed ${slow} times` : ""}; the mouse held just after it: ${holding}; ${JSON.stringify({ room, errors: c.errors })} ${JSON.stringify(clickSeen)}`);
     await c.ctx.close();
   };
   if (CLICKS) {
