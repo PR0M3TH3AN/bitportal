@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { finalizeEvent, getConversationKey, getPublicKey, nip44Decrypt, nip44Encrypt, verifyEvent, type NostrEvent } from "@nswp/core";
+import { addAgentHost, forgetAgentHost, loadAgentHosts, loadForgotten } from "../src/shared/agent-hosts.js";
 import { emptyNote, loadSync, merge, noteText, NOTE_LIMIT, readNote, reconcileSaved, SECTIONS, SETTINGS_D, SETTINGS_KIND, snapshot, storeSync, SYNC_KEY, syncOnce, WANTED_KEY, type Shelf, type Snapshot, type Vault } from "../src/shared/sync.js";
 
 /** A browser's storage. */
@@ -287,7 +288,7 @@ describe("phones and multiple runners", () => {
   const key = "bitportal:agent-hosts";
   const vault = profile(6);
   const host = (name: string) => ({ pubkey: profile(name.charCodeAt(0)).pubkey, owner: vault.pubkey, name, relays: ["wss://relay.bitblocks.network"], addedAt: 1 });
-  it("restores the first computer on an empty phone and merges independent additions without reviving a removed computer", async () => {
+  it("restores the first computer on an empty phone and merges independent additions without reviving a forgotten computer", async () => {
     const { shelf, notes } = relays();
     const laptop = browser({ [key]: JSON.stringify([host("a")]) });
     const phone = browser();
@@ -297,6 +298,7 @@ describe("phones and multiple runners", () => {
     expect(notes.get(vault.pubkey)?.content).not.toContain("relay.bitblocks.network");
     expect((await sync(phone)).took).toContain("agent-hosts");
     expect(phone.getItem(key)).toEqual(laptop.getItem(key));
+    expect(forgetAgentHost(vault.pubkey, host("a").pubkey, 12, laptop)).toBe(true);
     laptop.setItem(key, JSON.stringify([host("b")]));
     phone.setItem(key, JSON.stringify([host("a"), host("c")]));
     await sync(laptop);
@@ -304,6 +306,62 @@ describe("phones and multiple runners", () => {
     await sync(laptop);
     expect(JSON.parse(laptop.getItem(key)!)).toEqual([host("b"), host("c")]);
     expect(phone.getItem(key)).toEqual(laptop.getItem(key));
+  });
+  const names = (store: ReturnType<typeof browser>) => (JSON.parse(store.getItem(key) ?? "[]") as { name: string }[]).map((h) => h.name).sort();
+  it("a device that never heard of a computer can't take it off by saving its own list", async () => {
+    const { shelf } = relays();
+    const old = browser({ [key]: JSON.stringify([host("a")]) }), desk = browser();
+    let now = 10000;
+    const sync = (store: typeof old, on = shelf) => syncOnce({ store, vault, shelf: on, now: now += 1000 });
+    await sync(old);
+    await sync(desk);
+    desk.setItem(key, JSON.stringify([...JSON.parse(desk.getItem(key)!), host("d")]));
+    await sync(desk);
+    // Its relay has nothing for it, so it sends the list it has as the newest: without the new computer.
+    expect((await sync(old, { ...shelf, fetch: async () => null })).sent).toBe(true);
+    await sync(desk);
+    expect(names(desk)).toEqual(["a", "d"]);
+    await sync(old);
+    expect(names(old)).toEqual(["a", "d"]);
+  });
+  it("Forget on one device holds on both, against an old copy too, until it is added again", async () => {
+    const { shelf } = relays();
+    const desk = browser({ [key]: JSON.stringify([host("a"), host("d")]) }), phone = browser(), drawer = browser();
+    let now = 1_000_000;
+    const sync = (store: typeof desk) => syncOnce({ store, vault, shelf, now: now += 1000 });
+    for (const store of [desk, phone, drawer]) await sync(store);
+    forgetAgentHost(vault.pubkey, host("d").pubkey, now / 1000, phone);
+    for (const store of [phone, desk, phone]) await sync(store);
+    expect([names(phone), names(desk)]).toEqual([["a"], ["a"]]);
+    // One that slept through it wakes and changes something of its own.
+    drawer.setItem(key, JSON.stringify([...JSON.parse(drawer.getItem(key)!), host("e")]));
+    for (const store of [drawer, desk, phone]) await sync(store);
+    for (const store of [drawer, desk, phone]) expect(names(store)).toEqual(["a", "e"]);
+    // Added again on a device whose clock is behind the one that forgot it.
+    const got = addAgentHost(loadAgentHosts(desk), host("d"), 5, loadForgotten(desk));
+    if ("why" in got) throw Error(got.why);
+    desk.setItem(key, JSON.stringify(got.list));
+    for (const store of [desk, drawer, phone]) await sync(store);
+    for (const store of [drawer, desk, phone]) expect(names(store)).toEqual(["a", "d", "e"]);
+  });
+  it("of two copies of one computer the later wins, and nothing is sent again once all agree", async () => {
+    const { shelf } = relays();
+    const desk = browser({ [key]: JSON.stringify([host("a")]) }), phone = browser();
+    let now = 1_000_000;
+    const sync = (store: typeof desk) => syncOnce({ store, vault, shelf, now: now += 1000 });
+    await sync(desk);
+    await sync(phone);
+    const rename = (store: typeof desk, name: string, at: number) => {
+      const got = addAgentHost(loadAgentHosts(store), { ...host("a"), name }, at);
+      if ("why" in got) throw Error(got.why);
+      store.setItem(key, JSON.stringify(got.list));
+    };
+    rename(phone, "later", 900);
+    rename(desk, "earlier", 800);
+    await sync(phone);
+    await sync(desk);
+    expect([names(desk), names(phone)]).toEqual([["later"], ["later"]]);
+    for (const store of [desk, phone, desk]) expect(await sync(store)).toMatchObject({ took: [], sent: false });
   });
   it("never loses an edit while fetching or calls a refused write synced", async () => {
     const { shelf } = relays();
