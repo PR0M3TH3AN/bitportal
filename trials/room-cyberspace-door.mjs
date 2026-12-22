@@ -136,7 +136,7 @@ try {
 
   // ---- The same, in a browser that won't let a page hold the mouse: a plain click works, and a drag looks round.
   const n = await open({ viewport: { width: 1280, height: 800 } });
-  await n.until(() => n.ev(() => !!window.__bitportalTest.cyberDoor?.()), 15000);
+  await n.until(() => n.ev(() => window.__bitportalTest.crossing() === "none" && !!window.__bitportalTest.cyberDoor?.()), 20000);
   // As a browser refuses: the promise fails, and the page hears `pointerlockerror`.
   await n.ev(() => { window.__refused = 0; Element.prototype.requestPointerLock = () => { window.__refused++; setTimeout(() => document.dispatchEvent(new Event("pointerlockerror")), 0); return Promise.reject(new DOMException("refused", "NotAllowedError")); }; });
   // Facing away from the door, so this first press is only the one that asks for the mouse.

@@ -1582,8 +1582,9 @@ headset: casual and intense, changed in the menu under Moving. A desk with a
 mouse starts intense: the mouse looks, W A S D walk, Shift runs, F or a click
 uses the button or person in the middle of the view, and Escape brings up the
 menu. A door is walked into then, and the room's first line says so. A click opens
-none but Cyberspace's, which the room keeps as one of its own buttons. Where the browser won't let the page hold the mouse, that page goes the
-casual way (`src/walk/mouse-hold.ts`). Casual, at a desk, is: click where you
+none but Cyberspace's, which the room keeps as one of its own buttons. Where the
+browser won't let the page hold the mouse, that page goes the casual way
+(`src/walk/mouse-hold.ts`). Casual, at a desk, is: click where you
 want to stand, drag to look round, or walk with W A S D. In a headset, casual is
 stepping and intense is walking and turning smoothly. Each device
 keeps its own choice.
