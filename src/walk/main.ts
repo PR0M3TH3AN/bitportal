@@ -43,7 +43,7 @@ import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, createPortalGate, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
 import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { createPlaceChange } from "./place-change.js";
-import { arrivalTurn, doorEdges } from "./arrival-turn.js";
+import { arrivalTurn, doorEdges, nearestViewFirst, phoneLanding } from "./arrival-turn.js";
 import { createDoorWalk } from "./door-walk.js";
 import * as kitThree from "nswp-sdk/three";
 import { poseOf } from "../shared/hand-pose.js";
@@ -2219,6 +2219,8 @@ async function start(): Promise<void> {
   // If they join and find themselves inside someone, the kit steps them to the first clear one, once, while they are
   // still, and only the one who came later. Made when they join, from where they arrived (`arrivedAt`, below).
   let arrivedAt: { x: number; z: number; yaw: number } | null = null;
+  /** They landed as an upright phone does (arrival-turn.ts): in front of the Cyberspace door, turned a little. */
+  let phoneLanded = false;
   const stillMoving = (): boolean => {
     if (renderer.xr.isPresenting) {
       const info = xrInput.info();
@@ -2226,7 +2228,13 @@ async function start(): Promise<void> {
     }
     return dragging || stroll.going || ["KeyW", "KeyS", "KeyA", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].some((k) => keys.has(k));
   };
-  const arrivalPlaces = () => (arrivedAt ? entryPlaces({ position: [arrivedAt.x, 0, arrivedAt.z], yaw: arrivedAt.yaw }, ENTRY_PLACES_ROOMS) : []);
+  /** Half of what the picture takes in from side to side, in degrees. */
+  const halfAcross = (): number => THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
+  const arrivalPlaces = () => {
+    if (!arrivedAt) return [];
+    const places = entryPlaces({ position: [arrivedAt.x, 0, arrivedAt.z], yaw: arrivedAt.yaw }, ENTRY_PLACES_ROOMS);
+    return phoneLanded ? nearestViewFirst(places, doorEdges(doorway.position, doorway.rotation.y), halfAcross()) : places;
+  };
   hooks.entryPlaces = () => arrivalPlaces().map((p) => ({ at: [p.position[0], p.position[2]], ok: Math.hypot(p.position[0], p.position[2]) <= RADIUS }));
   /** Cyberspace's own room on this site (the kit's rooms, 8 a lobby): the room named `cyberspace`. */
   const CYBER_ROOM = "cyberspace";
@@ -3498,6 +3506,14 @@ async function start(): Promise<void> {
     rig.rotation.y = THREE.MathUtils.degToRad(stood.yaw);
     state.facing = "as before";
   }
+  // An upright phone lands in front of the Cyberspace door (arrival-turn.ts), and is turned a little, below. Only an
+  // arrival facing the wall: not a refresh, nor the door they left by, nor a headset.
+  phoneLanded = state.facing === "shortcuts" && !startsInCyberspace && !backToHeadset && !renderer.xr.isPresenting && innerWidth < innerHeight && matchMedia("(pointer: coarse)").matches;
+  if (phoneLanded) {
+    const at = phoneLanding(doorway.position);
+    rig.position.x = at.x;
+    rig.position.z = at.z;
+  }
   // Where they arrived, for the places they may be stepped to if they join inside someone.
   arrivedAt = { x: rig.position.x, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y) };
   const keepPlace = () => stay.keep({ x: rig.position.x, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y), headset: renderer.xr.isPresenting });
@@ -3529,25 +3545,27 @@ async function start(): Promise<void> {
   }
 
   // An upright phone arrives turned a little to the right, so the planet is in the picture beside the Cyberspace door
-  // (arrival-turn.ts). Only an arrival facing the wall: not a refresh, nor the door they left by, nor a headset.
+  // (arrival-turn.ts).
   let turnedFrom: { x: number; z: number; yaw: number } | null = null;
   let arrivalYaw: number | null = null;
   const turnForPhone = (): void => {
-    const half = THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
-    const turn = arrivalTurn([rig.position.x, rig.position.z], doorEdges(doorway.position, doorway.rotation.y), half);
+    const turn = arrivalTurn([rig.position.x, rig.position.z], doorEdges(doorway.position, doorway.rotation.y), halfAcross());
     rig.rotation.y = -THREE.MathUtils.degToRad(turn);
     arrivalYaw = rig.rotation.y;
     turnedFrom = { x: rig.position.x, z: rig.position.z, yaw: arrivalYaw };
     state.arrivalTurn = Math.round(turn * 10) / 10;
   };
-  if (state.facing === "shortcuts" && !startsInCyberspace && !backToHeadset && !renderer.xr.isPresenting && innerWidth < innerHeight && matchMedia("(pointer: coarse)").matches) {
+  if (phoneLanded) {
     turnForPhone();
     // From their first touch the view is theirs.
     addEventListener("pointerdown", () => (turnedFrom = null), { capture: true, once: true });
-    // In a headset they face the wall, as they always did, unless they had turned themselves. (The press on Enter VR is a
-    // touch too, so this goes by the way they face, not by `turnedFrom`.)
+    // In a headset they stand in the middle, facing the wall, as they always did, unless they had moved or turned
+    // themselves. (The press on Enter VR is a touch too, so this goes by where they are, not by `turnedFrom`.)
     renderer.xr.addEventListener("sessionstart", () => {
-      if (!cyber && rig.rotation.y === arrivalYaw) rig.rotation.y = 0;
+      if (!cyber && rig.rotation.y === arrivalYaw) {
+        rig.rotation.y = 0;
+        if (arrivedAt && Math.hypot(rig.position.x - arrivedAt.x, rig.position.z - arrivedAt.z) < 0.05) rig.position.x = rig.position.z = 0;
+      }
       turnedFrom = arrivalYaw = null;
     });
   }

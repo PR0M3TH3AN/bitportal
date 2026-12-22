@@ -1,6 +1,7 @@
 // The view a phone arrives with in the room (src/walk/arrival-turn.ts; the owner, 2026-12-21: turned a little, so the
 // ringed planet is in the picture beside the Cyberspace door). Sealed: this checkout's build, nobody signed in.
-//   - an upright phone, in the page that keeps the screen and as a page of its own: turned, the whole door in view;
+//   - an upright phone, in the page that keeps the screen: in front of the door, turned 15 degrees, the whole door in
+//     view; and from the places they are put if someone stands there already;
 //   - from each of eight spots a step round the middle, where joining the room can put them: the whole door still;
 //   - after their first touch the view is theirs; a refresh leaves them as they were;
 //   - a phone on its side, a desk, a tall window at a desk, and a headset: as they always were, facing the wall.
@@ -67,7 +68,7 @@ const upright = async () => {
   const kept = await visit(PHONE, "/walk/");
   const k = await kept.see();
   console.log(`     kept page: landed at ${JSON.stringify(k.at)}, turned ${k.turn} degrees, the door from ${k.across[0]} to ${k.across[1]} of the picture`);
-  check("phone: turned as they arrive, with the whole Cyberspace door in the picture", k.turn > 0 && k.turn <= 15 && whole(k), k);
+  check("phone: lands in front of the Cyberspace door, turned 15 degrees, the whole door in the picture", Math.hypot(k.at[0] + 1.28, k.at[1]) < 0.1 && k.turn === 15 && whole(k), k);
   await kept.shot("landed");
   check("phone, kept page: no page errors", kept.errors.length === 0, kept.errors);
   await kept.ctx.close();
@@ -86,6 +87,12 @@ const upright = async () => {
   await v.shot("in-front-of-door");
   const phoneSigns = await signsOf(v);
   check("phone: from there, \"Your doors\" is clear above the Cyberspace card, and under the top bar", clear(phoneSigns) && phoneSigns.signTop > 100, phoneSigns);
+  // Where they are put if someone stands there already: the kit's places in turn, the nearest view first.
+  const places = await v.ev(() => window.__bitportalTest.entryPlaces());
+  const next = [];
+  for (const p of places.slice(1, 4)) next.push(await stand(p.at[0], p.at[1]));
+  console.log(`     the next free places: ${places.slice(1, 4).map((p) => `[${p.at.map((x) => x.toFixed(2))}]`).join(" ")}, turned ${next.map((s) => s.turn).join(", ")} degrees`);
+  check("phone: with that spot taken, the next places keep the whole door, the first of them turned the same", places.length > 8 && Math.hypot(places[0].at[0] + 1.28, places[0].at[1]) < 0.1 && next.every(whole) && next[0].turn === 15, { places: places.slice(0, 4), next });
   const spots = [];
   for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; spots.push(await stand(Math.cos(a) * 1.3, Math.sin(a) * 1.3)); if (i === 0) await v.shot("right-of-middle"); }
   console.log(`     eight spots round the middle: turned ${spots.map((s) => s.turn).join(", ")} degrees`);
@@ -115,6 +122,9 @@ const others = async () => {
     ["a tall window at a desk", { viewport: { width: 500, height: 900 } }],
   ]) {
     const v = await visit(options, "/walk/?plain=1");
+    const landed = await v.see();
+    // (Joining the room early can put them a step off the middle, as it did before: join-after-first-picture ends that.)
+    check(`${name}: lands in the middle, or the step off it that joining gives, as before`, Math.hypot(landed.at[0], landed.at[1]) < 1.4, landed);
     await v.ev(() => window.__bitportalTest.teleport(0, 0));
     await v.page.waitForTimeout(700);
     const s = await v.see();
@@ -137,6 +147,8 @@ const others = async () => {
   });
   const inVr = await v.until(() => v.ev(() => window.__bitportalTest.state.xr === "presenting"), 30000);
   await v.page.waitForTimeout(1500);
+  const stoodAt = await v.ev(() => window.__bitportalTest.where());
+  check("a headset: in the middle of the room, as before", Math.hypot(stoodAt[0], stoodAt[1]) < 0.3, stoodAt);
   await v.ev(() => window.__bitportalTest.teleport(0, 0));
   await v.page.waitForTimeout(700);
   const door = await v.ev(() => window.__bitportalTest.thing("cyberspace-doorway").local);

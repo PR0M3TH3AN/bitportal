@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrivalTurn, DOOR_CLEAR, DOOR_HALF, doorEdges, TURN_MOST } from "../src/walk/arrival-turn.js";
+import { arrivalTurn, DOOR_CLEAR, DOOR_HALF, doorEdges, nearestViewFirst, phoneLanding, TURN_MOST } from "../src/walk/arrival-turn.js";
 import { wallPlace } from "../src/shared/wall.js";
 
 /** The Cyberspace door where the room stands it: the first of the frames, a step left of straight ahead. */
@@ -29,6 +29,25 @@ describe("the turn an upright phone arrives with", () => {
       expect(turn).toBeLessThanOrEqual(TURN_MOST);
       expect(leftEdge(eye, turn)).toBeGreaterThanOrEqual(-HALF + DOOR_CLEAR - 1e-9);
     }
+  });
+
+  it("lands in front of the door, with the owner's fifteen on a real phone's shape too", () => {
+    const at = phoneLanding(place);
+    expect(at).toEqual({ x: place.x, z: 0 });
+    // 390 by 844: 90 degrees high, about 24.8 to each side.
+    expect(arrivalTurn([at.x, at.z], DOOR, 24.8)).toBe(TURN_MOST);
+  });
+
+  it("puts the next places in order of the view, the landing itself first, and keeps the door whole from each", () => {
+    const at = phoneLanding(place);
+    const ring = [{ position: [at.x, 0, at.z] }, ...Array.from({ length: 8 }, (_, i) => ({ position: [at.x + Math.cos((i * Math.PI) / 4) * 1.6, 0, at.z + Math.sin((i * Math.PI) / 4) * 1.6] }))];
+    const order = nearestViewFirst(ring, DOOR, 24.8);
+    expect(order[0]).toBe(ring[0]);
+    expect(new Set(order).size).toBe(9);
+    const turns = order.slice(1).map((p) => arrivalTurn([p.position[0]!, p.position[2]!], DOOR, 24.8));
+    expect(turns).toEqual([...turns].sort((a, b) => b - a));
+    expect(turns[0]).toBe(TURN_MOST);
+    for (const [i, p] of order.slice(1).entries()) expect(leftEdge([p.position[0]!, p.position[2]!], turns[i]!)).toBeGreaterThanOrEqual(-24.8 + DOOR_CLEAR - 1e-9);
   });
 
   it("is none where the door is already at the picture's edge, or where it stands isn't known", () => {
