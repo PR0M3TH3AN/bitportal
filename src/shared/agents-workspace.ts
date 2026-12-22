@@ -25,6 +25,9 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
     .agent-workspace,.return-workspace[hidden] {display:none}
     .return-workspace {color:rgb(var(--accent));padding:8px 14px;text-align:left}
     .agent-split .return-workspace:not([hidden]) {grid-column:1/-1}
+    .reload-workspace:not([hidden]) {display:flex;flex:none;align-items:center;gap:12px;padding:8px 14px;line-height:1.4}
+    .reload-workspace span {flex:1}
+    .reload-workspace button {color:rgb(var(--accent));min-height:44px;padding:8px 16px;border:1px solid rgba(var(--accent),.48);border-radius:7px;background:rgba(var(--accent),.13)}
     @media(max-height:560px){.sheet.with-workspace:not([hidden]){height:88dvh !important;bottom:6dvh !important}}
   `);
   root.adoptedStyleSheets = [...root.adoptedStyleSheets, style];
@@ -37,11 +40,22 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
   back.className="return-workspace";
   back.textContent="Back to threads";
   back.hidden = true;
-  sheet.querySelector(".agent-tools")!.prepend(back);
+  // The chat's files failed twice. It goes on asking by itself, but WebKit never fetches a file again that failed inside
+  // another (measured 2026-12-22, src/shared/ask-again.ts): there only the page opened again mends it.
+  const offer = document.createElement("div");
+  offer.className="reload-workspace";
+  offer.setAttribute("role","status");
+  offer.hidden = true;
+  const reload = document.createElement("button");
+  reload.type="button";
+  reload.textContent="Reload";
+  reload.onclick = () => location.reload();
+  const tools = sheet.querySelector(".agent-tools")!, plainChat = sheet.querySelector(".agent-chat")!;
+  tools.prepend(back,offer);
   let render: ReturnType<typeof threads> | undefined;
   let account: string | null = null;
   let available=false, managing=false, loading=false, disposed=false, active=false;
-  let notBefore = 0;
+  let notBefore = 0, failures = 0;
   const threadsFile = askAgain(() => import("../agents/threads.js"), import.meta.url);
   const visible = () => menu.tab === "agents" && !menu.element.hidden && !sheet.hidden;
   const draw = () => {
@@ -76,10 +90,26 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
         // This runs on every change of the menu, so a file that didn't come is asked for again only after ten seconds:
         // by itself while they stay on the tab, or when they next come to it.
         loading = false;
+        failures++;
         notBefore = performance.now() + 9_900;
         setTimeout(draw, 10_000);
         shadow.replaceChildren();
+        draw();
       });
+    }
+    const stuck = show && !render && failures > 1;
+    if (offer.hidden === stuck) {
+      offer.hidden = !stuck;
+      // Put in as it is shown, so that a screen reader says it.
+      const words = document.createElement("span");
+      words.textContent = "The full chat didn’t load. Reloading the page may help.";
+      offer.replaceChildren(...(stuck ? [words, reload] : []));
+    }
+    if (stuck) {
+      // Over the plain conversation, so the threads beside it keep their room; on a phone, which shows one of the two,
+      // over the threads (the width is the plain chat's own: agents-pane.ts).
+      const over = matchMedia("(max-width:740px)").matches ? tools : plainChat;
+      if (offer.parentElement !== over) over.prepend(offer);
     }
     active = !!render && show;
     sheet.classList.toggle("with-workspace",active);
@@ -119,6 +149,7 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
       render?.(null,false);
       mount.remove();
       back.remove();
+      offer.remove();
       sheet.classList.remove("with-workspace");
       root.adoptedStyleSheets = root.adoptedStyleSheets.filter(s=>s!==style);
     },
