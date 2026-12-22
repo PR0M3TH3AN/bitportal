@@ -106,17 +106,49 @@ try {
   check("no page errors, first at a desk", f.errors.length === 0, f.errors);
   await f.ctx.close();
 
-  // ---- And clicked, with the dot on it: the room keeps this door as one of its own buttons, so it takes them in too.
+  // ---- And clicked as the first thing they do, with the dot on it: from across the room it opens nothing, and W still
+  // walks them in from there; from two and a half metres it takes them in.
+  const place = (v) => v.ev(() => `${window.__bitportalTest.crossing()} ${location.pathname}`);
+  const standOff = async (v, far) => {
+    await v.until(() => v.ev(() => window.__bitportalTest.crossing() === "none" && !!window.__bitportalTest.cyberDoor?.()), 20000);
+    await v.ev(([x, z, far]) => { const h = window.__bitportalTest; h.teleport(x, z + far); h.face(0); }, [stands[0], stands[2], far]);
+    await v.page.waitForTimeout(600);
+  };
+  const g = await open({ viewport: { width: 1280, height: 800 } });
+  await standOff(g, 9.9);
+  await g.page.mouse.click(640, 400);
+  const seenFar = [await place(g)];
+  for (const end = Date.now() + 4000; Date.now() < end; await g.page.waitForTimeout(80)) { const now = await place(g); if (now !== seenFar.at(-1)) seenFar.push(now); }
+  const wentTo = await g.ev(() => window.__bitportalTest.where());
+  check("a first click on it from across the room opens nothing, and moves nobody", seenFar.length === 1 && seenFar[0] === "none /walk/" && Math.abs(wentTo[1] - (stands[2] + 9.9)) < 0.3, { seenFar, wentTo });
+  await g.page.keyboard.down("w");
+  const farIn = await g.until(() => g.inside(), 30000);
+  await g.page.keyboard.up("w");
+  check("and W walks them in from there", !!farIn, await g.ev(() => window.__bitportalTest.where()));
+  await g.ctx.close();
+
   const c = await open({ viewport: { width: 1280, height: 800 } });
-  await c.until(() => c.ev(() => window.__bitportalTest.crossing() === "none" && !!window.__bitportalTest.cyberDoor?.()), 20000);
-  await c.ev(([x, z]) => { const h = window.__bitportalTest; h.teleport(x, z + 2.4); h.face(0); }, [stands[0], stands[2]]);
-  await c.page.waitForTimeout(600);
+  await standOff(c, 2.5);
   await c.page.mouse.click(640, 400);
   await c.page.waitForTimeout(150);
   const holding = await c.ev(() => !!document.pointerLockElement);
-  check("a click with the dot on the Cyberspace door takes them in too", !!(await c.until(() => c.inside(), 15000)), { holding });
+  check("a first click on it from two and a half metres takes them in", !!(await c.until(() => c.inside(), 15000)), { holding });
   console.log(`     the room held the mouse just after that click: ${holding}`);
   await c.ctx.close();
+
+  // ---- On an upright phone, from where they arrive: a tap on it walks them towards it, and a second goes in.
+  const t = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  await standOff(t, 9.9);
+  const farOff = () => t.ev(([x, z]) => { const w = window.__bitportalTest.where(); return Math.hypot(w[0] - x, w[1] - z); }, [stands[0], stands[2]]);
+  const tap = async () => { const at = await t.ev(() => window.__bitportalTest.screenOf("cyberspace-doorway-press")); await t.page.touchscreen.tap(at[0], at[1]); return at; };
+  const tapped = await tap();
+  const nearer = await t.until(async () => ((await farOff()) < 3 ? await farOff() : null), 15000);
+  await t.page.waitForTimeout(1500);
+  check("phone: a tap on it from across the room walks them to it, and not through it", !!nearer && (await place(t)) === "none /walk/", { tapped, nearer, far: await farOff(), place: await place(t) });
+  await tap();
+  check("phone: and a tap from there takes them in", !!(await t.until(() => t.inside(), 15000)), await t.ev(() => window.__bitportalTest.where()));
+  check("phone: no page errors", t.errors.length === 0, t.errors);
+  await t.ctx.close();
 
   // ---- And in a narrow window at a desk: the same line, whole, in one or two rows.
   const w = await open({ viewport: { width: 900, height: 700 } });
@@ -282,6 +314,9 @@ try {
   check("in the headset, the same door: the kit's main door", hDoor.main === true && hDoor.height >= STANDARD * SCALE, hDoor);
   await shot(h.page, "cyberspace-door-headset.png");
 
+  // From within its reach, as a press on any door is.
+  await h.ev(() => { const t = window.__bitportalTest; const at = t.thing("cyberspace-doorway").world; t.teleport(at[0], at[2] + 2.4); });
+  await h.page.waitForTimeout(600);
   // The right hand pointed at the door, from beside the eyes, and its trigger pressed and let go, a frame at a time.
   const frames = (n) => h.ev((n) => new Promise((done) => { const next = (k) => (k ? requestAnimationFrame(() => next(k - 1)) : done(true)); next(n); }), n);
   await h.ev(() => {

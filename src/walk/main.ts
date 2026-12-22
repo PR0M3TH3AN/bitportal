@@ -166,6 +166,8 @@ interface Clickable {
    * kit's press rule says of a door (`pressOf`, `doorLit`), measured from there as the room's doors are from theirs.
    */
   reach?: THREE.Object3D;
+  /** A door a click opens from within reach however they move, the mouse looking round included: Cyberspace's in the room. */
+  clicked?: true;
   /** One of the tiles beside a door: pointed at, it says what it means. It is never something to press. */
   tile?: Offer;
 }
@@ -2001,6 +2003,8 @@ async function start(): Promise<void> {
       delete hit.item;
       does = pressOf(way, hit);
     }
+    // Cyberspace's door, up close, where the mouse looks round: a click that is nothing else's opens it.
+    if (way === "use" && does.does === "nothing" && door?.clicked && hit.door && doorLit(hit.door.far) && !hit.item) does = { does: "door", door: hit.door.door };
     if (does.does === "panel" || does.does === "person") thing?.act();
     else if (does.does === "door") door?.act();
     else if (does.does === "towards-door" || does.does === "floor") stepToFloor();
@@ -2063,6 +2067,7 @@ async function start(): Promise<void> {
       raycaster.setFromCamera(ndc, camera);
       // "use" (F, or a click moving the intense way): a panel or button, or someone, and never a door: a doorway is
       // walked into then. So the click that fires what they hold, which is also a "use" here, never opens a door.
+      // Cyberspace's in the room is the one a click opens, from within reach and with nothing to use in hand (`press`).
       press("use");
     },
     onBlocked: () => sounds.bump(),
@@ -2944,7 +2949,9 @@ async function start(): Promise<void> {
   place(doorway, 0);
   scene.add(doorway);
   walkDoors.add(doorway, "cyberspace", undefined, true);
-  standing.push({ mesh: cyberDoor.target, say: "Cyberspace: search, the feed, your saved doors", act: () => void enterCyber() });
+  // A door like any other: from within three metres a press goes in, and from further off it is a walk towards it (the
+  // owner, 2026-12-03). It was one of the room's own buttons, and a first click from across the room went through it.
+  standing.push({ mesh: cyberDoor.target, reach: doorway, clicked: true, say: "Cyberspace: search, the feed, your saved doors", act: () => void enterCyber() });
   hooks.cyberDoor = () => {
     doorway.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(doorway, true);
@@ -3502,7 +3509,7 @@ async function start(): Promise<void> {
     state.hint = true;
     setTimeout(() => {
       // A phone has no pointer to point: a tap, said as one (UX walk, 2026-12-16, item 5).
-      // Where the mouse looks round, as a desk starts, every door is walked into; a click opens none but Cyberspace's.
+      // Where the mouse looks round, as a desk starts, every door is walked into; a click opens none but Cyberspace's, up close.
       const how = matchMedia("(pointer: coarse)").matches ? "Tap a door." : fps?.enabled ? "Walk into a door with W, A, S and D." : "Point at a door and click it.";
       if (!renderer.xr.isPresenting) controls.say(`${how} You'll see where it leads before you go.`);
     }, 2500);
