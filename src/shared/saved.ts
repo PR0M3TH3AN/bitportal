@@ -26,6 +26,8 @@ export interface SavedPlace {
 const KEY = "bitportal:saved";
 /** Which doors were taken off, and when: what takes one off in their other browsers (dated-list.ts). */
 export const TAKEN_OFF_KEY = "bitportal:saved-removed";
+/** How many doors were left off since the visitor was last told (`leftOffWords`). */
+const LEFT_OFF_KEY = "bitportal:saved-left-off";
 /** The most of those kept, the latest. */
 export const TAKEN_OFF_LIMIT = 60;
 const LEFT_KEY = "bitportal:left";
@@ -85,6 +87,26 @@ export function storeSaved(list: SavedPlace[]): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+/** Two browsers had more doors together than are kept: remember how many this one lost, to say so once. */
+export function noteLeftOff(count: number): void {
+  try {
+    window.localStorage.setItem(LEFT_OFF_KEY, String(count + (Number(window.localStorage.getItem(LEFT_OFF_KEY)) || 0)));
+  } catch {
+    /* it is in the browser's log */
+  }
+}
+
+/** What to say of it, once: the next call gives null. */
+export function leftOffWords(): string | null {
+  try {
+    const count = Number(window.localStorage.getItem(LEFT_OFF_KEY)) || 0;
+    window.localStorage.removeItem(LEFT_OFF_KEY);
+    return count > 0 ? `Your wall holds ${SAVED_LIMIT} doors. ${count === 1 ? "1 older one was" : `${count} older ones were`} left off.` : null;
+  } catch {
+    return null;
   }
 }
 
