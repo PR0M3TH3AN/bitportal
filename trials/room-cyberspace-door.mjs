@@ -132,13 +132,21 @@ try {
 
   const c = await open({ viewport: { width: 1280, height: 800 } });
   await standOff(c, 2.5);
-  // What the room was told and what the dot was on, from the pointer's first move to the press itself: before the mouse is
-  // held a move turns the view, and this click begins with one, from wherever the browser last had the pointer.
+  // What the room was told, from the pointer's first move to the press itself: before the mouse is held a move turns the
+  // view, and this click begins with one, from wherever the browser last had the pointer. Only what can be read without
+  // touching the room is read here: asking it where things stand brings its camera up to date, which a press doesn't, and
+  // whether a frame was drawn between the move and the press is the very thing in question. `door` is asked just after.
   await c.ev(() => {
     const seen = (window.__clickSeen = []);
     const h = window.__bitportalTest;
-    const note = (e) => { const [l, r] = h.cyberDoor().across; seen.push({ e: e.type, by: [e.movementX, e.movementY], lit: /Cyberspace/.test(String(h.state.pointed || "")), door: [l, r].map((n) => Math.round(n * 100) / 100), at: h.where().map((n) => Math.round(n * 100) / 100), crossing: h.crossing() }); };
-    // The window hears it before the room does, so a move's turn shows in the line after it.
+    let frames = 0;
+    const tick = () => { frames++; requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+    const note = (e) => {
+      const line = { e: e.type, by: [e.movementX, e.movementY], frame: frames, ms: Math.round(performance.now()), lit: /Cyberspace/.test(String(h.state.pointed || "")), crossing: h.crossing() };
+      seen.push(line);
+      if (e.type === "mousedown") setTimeout(() => { line.crossingAfter = h.crossing(); h.where(); line.door = h.cyberDoor().across.map((n) => Math.round(n * 100) / 100); }, 0);
+    };
     for (const type of ["mousemove", "mousedown", "mouseup"]) window.addEventListener(type, note, { capture: true });
   });
   let holding = false;
