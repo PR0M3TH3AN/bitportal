@@ -58,6 +58,8 @@ export interface AgentSession {
   can: string[];
   /** The running Claude desktop session's Remote Control page. */
   remote?: string;
+  /** An app session whose computer says files reach it too (nswp-agents D370). Others go by the computer alone. */
+  files?: boolean;
 }
 
 /** A host's list: its computer's name, when, its sessions, and what it couldn't read. */
@@ -305,7 +307,18 @@ export function readSession(v: unknown): AgentSession | null {
     // Nothing is offered for a session whose state can't be told: a host never sends to one (agents-hosts.md).
     can: state === "unknown" || s.unavailable === true ? [] : app ? can.filter((v) => v === "send" && remote) : can,
     ...(remote ? { remote } : {}),
+    ...(remote && s.files === true && can.includes("send") ? { files: true } : {}),
   };
+}
+
+/** Whether a thread takes a picture or another file now: "" for yes, else why not, in a few words. */
+export function whyNoFiles(s: AgentSession | null | undefined, computer: { temporaryFiles?: boolean; version: string; outdated?: boolean; trouble: string } | undefined): string {
+  if (!s || !computer) return "This thread isn’t listed now.";
+  if (computer.trouble) return "Its computer can’t be reached now.";
+  if (!s.can.includes("send")) return "This thread can’t take a message now.";
+  if (!computer.version && !computer.temporaryFiles && !computer.outdated) return "Still checking what its computer can take. Try again in a moment.";
+  if (!computer.temporaryFiles || (s.where === "app" && !s.files)) return "BitAgents on its computer needs an update first.";
+  return "";
 }
 
 /** A host's state, read. Null where it isn't one. */

@@ -497,7 +497,7 @@ addEventListener("message", (e: MessageEvent) => {
     // the kit's end answers too, after this, with the same settings from the same reader.
     answerPlace();
     // A new place has arrived: the menu's sheet, if it was left up in the last one, is put away.
-    shellMenu?.arrived();
+    shellMenu?.arrived(e.origin);
     // Whether this page handed the place that has just arrived the microphone: its frame was dressed with it, and it is
     // BitPortal's own (a world of someone else's never is, in this step). Read when it is left (`leftPlace` above).
     micHandedThere = micLent();

@@ -30,6 +30,7 @@ import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { takeSignInPress } from "../shared/sign-in-press.js";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/travel.js";
 import { forgetRoomRecord } from "../shared/room-record.js";
+import { joinOnceSeen } from "./first-picture.js";
 import { sayNoGraphics, watchGraphics } from "./no-graphics.js";
 import { signInCard } from "./sign-in-card.js";
 import { enterShell, goFrom, hereAgain, inShell, linksLeaveWhole, markShown } from "../shared/shell.js";
@@ -41,8 +42,10 @@ import { isMenuKey } from "../shared/menu-keys.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, createPortalGate, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
+import { MOUSE_REFUSED, mouseHold } from "./mouse-hold.js";
 import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { createPlaceChange } from "./place-change.js";
+import { arrivalTurn, doorEdges, nearestViewFirst, phoneLanding } from "./arrival-turn.js";
 import { createDoorWalk } from "./door-walk.js";
 import * as kitThree from "nswp-sdk/three";
 import { poseOf } from "../shared/hand-pose.js";
@@ -165,6 +168,12 @@ interface Clickable {
    * kit's press rule says of a door (`pressOf`, `doorLit`), measured from there as the room's doors are from theirs.
    */
   reach?: THREE.Object3D;
+  /**
+   * Cyberspace's door in the room: a mouse opens it only from within reach, however they move, so that a first click
+   * meant to take the mouse isn't a trip from across the room. A tap or a headset's trigger is meant: from anywhere,
+   * unless something to use is in hand, when it is a door like any other.
+   */
+  mouseNear?: true;
   /** One of the tiles beside a door: pointed at, it says what it means. It is never something to press. */
   tile?: Offer;
 }
@@ -222,7 +231,9 @@ interface TestHooks {
   /** Where a Cyberspace hall's door to this world (by its title, the one nearest `near` if given) is on the screen, at the middle of its opening. */
   gateOnScreen?: (title: string, near?: [number, number]) => number[] | null;
   /** The Room's door to Cyberspace: whether the kit draws it as the main place's door, how tall it stands, whether it is aimed at. */
-  cyberDoor?: () => { main: boolean; height: number; aimed: number; url: string };
+  cyberDoor?: () => { main: boolean; height: number; aimed: number; url: string; across: [number, number] };
+  /** The "Your doors" sign and the Cyberspace door's card: each from bottom to top, in degrees up from the eyes. */
+  doorSigns?: () => { sign: [number, number]; card: [number, number]; signTop: number } | null;
   /** In a headset, which hand holds the item now ("left" or "right"), or null. */
   heldSide?: () => string | null;
   /** Where a named thing is, in the space a headset's controllers are placed in. */
@@ -280,6 +291,8 @@ const INK = "#f2f3f6";
 const ACCENT = 0x3df2a0;
 /** Metres from the middle of the room to either wall of doors: as large as a dozen doors a wall need at the kit's spacing (`shared/wall.ts`). */
 const RADIUS = ROOM_RADIUS;
+/** How high the middle of the "Your doors" sign is, in metres. */
+const SIGN_Y = 4.8;
 /** A door's name plate: as wide as it looked from the middle of the room when the walls were 8 m off, so a larger room doesn't make it smaller to read. Narrower than the kit's spacing, so two never touch. */
 const PLATE_W = 1.7 * (ROOM_RADIUS / 8);
 // Only for a comparison run with legacy water. Glass never delays a walk.
@@ -1281,7 +1294,10 @@ async function start(): Promise<void> {
 
   const header = (text: string) => {
     const sign = textSprite(text, INK, 4.2);
-    sign.position.set(0, 4.3, -RADIUS - 0.4); // low enough to clear the page's top bar on a tall screen
+    // Over the Cyberspace door's own card, which says where the door goes, with a gap from any step near where they
+    // arrive; and low enough to clear the page's top bar, a phone on its side included.
+    sign.position.set(0, SIGN_Y, -RADIUS - 0.4);
+    sign.name = "doors-sign";
     walls.shortcuts.add(sign);
   };
 
@@ -1934,7 +1950,7 @@ async function start(): Promise<void> {
     for (const m of keptMeshes) if (m && m.visible) showing.push(m);
     return showing;
   };
-  const scan = (): { hit: PressHit; thing: Clickable | null; door: Clickable | null } => {
+  const scan = (way?: PressWay): { hit: PressHit; thing: Clickable | null; door: Clickable | null } => {
     farDoorStop = null;
     // While the keyboard is up it is in front of everything, the console's own button included.
     // The Airlock's card, while it is up in the chamber, is in front of everything.
@@ -1960,7 +1976,9 @@ async function start(): Promise<void> {
         const spring = DOOR_H - DOOR_W / 2;
         if (y > spring && Math.hypot(x, y - spring) > DOOR_W / 2) continue;
       }
-      const stands = found.door?.view === found.mesh ? found.door.group : found.reach;
+      // With something to use in hand it follows the rule every door does: the press is that thing's, or is made from near by.
+      const meantFromAfar = !itemDoes() && (way ? way === "touch" || way === "trigger" : renderer.xr.isPresenting || currentForm() === "touch");
+      const stands = found.door?.view === found.mesh ? found.door.group : found.mouseNear && meantFromAfar ? undefined : found.reach;
       // One of the room's or Cyberspace's own buttons: pressed as a panel is.
       if (!stands) return { hit: { panel: true, floor: true }, thing: found, door: null };
       camera.getWorldPosition(headNow);
@@ -1990,16 +2008,22 @@ async function start(): Promise<void> {
    * True when it did something.
    */
   const press = (way: PressWay, o: { heldMs?: number; hand?: number; pointerType?: string } = {}): PressDoes => {
-    const { hit, thing, door } = scan();
+    const { hit, thing, door } = scan(way);
     if (itemDoes()) hit.item = way === "trigger" ? { hand: o.hand !== undefined && o.hand === presence.holdingHand } : { heldMs: o.heldMs ?? 0 };
     let does = pressOf(way, hit);
     if (does.does === "item") {
       const took = way === "trigger" ? itemControls?.trigger(o.hand ?? -1) : itemControls?.tap(raycaster.ray, o.heldMs ?? 0, o.pointerType);
-      if (took) return does;
+      if (took) {
+        // For trials: how many presses were the held thing's.
+        state.itemPresses = ((state.itemPresses as number | undefined) ?? 0) + 1;
+        return does;
+      }
       // What is in hand didn't take the press: it is what it would be with nothing in hand, as on the kit's own page.
       delete hit.item;
       does = pressOf(way, hit);
     }
+    // Cyberspace's door, up close, where the mouse looks round: a click that is nothing else's opens it.
+    if (way === "use" && does.does === "nothing" && door?.mouseNear && hit.door && doorLit(hit.door.far) && !hit.item) does = { does: "door", door: hit.door.door };
     if (does.does === "panel" || does.does === "person") thing?.act();
     else if (does.does === "door") door?.act();
     else if (does.does === "towards-door" || does.does === "floor") stepToFloor();
@@ -2036,7 +2060,17 @@ async function start(): Promise<void> {
   }
   /** Which of the two ways the visitor is moving now, on the device they are using: it goes with them through a door. */
   movingNow = () => ((renderer.xr.isPresenting ? xrInput.intense : fps?.enabled) ? "intense" : "casual");
+  // A browser that won't let the page hold the mouse: the casual way here, where a click works (mouse-hold.ts).
+  const hold = mouseHold();
+  renderer.domElement.addEventListener("pointerdown", () => hold.pressed(performance.now()), { capture: true });
+  document.addEventListener("pointerlockchange", () => document.pointerLockElement && hold.held());
+  document.addEventListener("pointerlockerror", () => {
+    if (!gameControls() || !hold.failed(performance.now())) return;
+    camera.rotation.x = 0;
+    controls.say(MOUSE_REFUSED);
+  });
   fps = createFps({
+    freeCursor: () => hold.refused,
     // "How you move at a desk" is asked by whoever draws the menu: not here, where the page above does.
     mayAsk: () => !above.has,
     dom: renderer.domElement,
@@ -2052,6 +2086,7 @@ async function start(): Promise<void> {
       raycaster.setFromCamera(ndc, camera);
       // "use" (F, or a click moving the intense way): a panel or button, or someone, and never a door: a doorway is
       // walked into then. So the click that fires what they hold, which is also a "use" here, never opens a door.
+      // Cyberspace's in the room is the one a click opens, from within reach and with nothing to use in hand (`press`).
       press("use");
     },
     onBlocked: () => sounds.bump(),
@@ -2211,6 +2246,8 @@ async function start(): Promise<void> {
   // If they join and find themselves inside someone, the kit steps them to the first clear one, once, while they are
   // still, and only the one who came later. Made when they join, from where they arrived (`arrivedAt`, below).
   let arrivedAt: { x: number; z: number; yaw: number } | null = null;
+  /** They landed as an upright phone does (arrival-turn.ts): in front of the Cyberspace door, turned a little. */
+  let phoneLanded = false;
   const stillMoving = (): boolean => {
     if (renderer.xr.isPresenting) {
       const info = xrInput.info();
@@ -2218,7 +2255,13 @@ async function start(): Promise<void> {
     }
     return dragging || stroll.going || ["KeyW", "KeyS", "KeyA", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].some((k) => keys.has(k));
   };
-  const arrivalPlaces = () => (arrivedAt ? entryPlaces({ position: [arrivedAt.x, 0, arrivedAt.z], yaw: arrivedAt.yaw }, ENTRY_PLACES_ROOMS) : []);
+  /** Half of what the picture takes in from side to side, in degrees. */
+  const halfAcross = (): number => THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
+  const arrivalPlaces = () => {
+    if (!arrivedAt) return [];
+    const places = entryPlaces({ position: [arrivedAt.x, 0, arrivedAt.z], yaw: arrivedAt.yaw }, ENTRY_PLACES_ROOMS);
+    return phoneLanded ? nearestViewFirst(places, doorEdges(doorway.position, doorway.rotation.y), halfAcross()) : places;
+  };
   hooks.entryPlaces = () => arrivalPlaces().map((p) => ({ at: [p.position[0], p.position[2]], ok: Math.hypot(p.position[0], p.position[2]) <= RADIUS }));
   /** Cyberspace's own room on this site (the kit's rooms, 8 a lobby): the room named `cyberspace`. */
   const CYBER_ROOM = "cyberspace";
@@ -2236,6 +2279,9 @@ async function start(): Promise<void> {
     }
   };
   const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => (arrivedAt ? { places: arrivalPlaces(), canStand: (x: number, z: number) => Math.hypot(x, z) <= RADIUS, moving: stillMoving } : null), items: carriedItems, itemsRule: () => "allowed", itemLists: operatorItemLists, itemScripts: { url: "/item-box/" }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: INK, look: () => (myLook ? inlineLook(myLook) : undefined), identity: () => roomIdentity, onChange: () => refreshRoom() });
+  // Nobody is put in the room before they can see it: the kit's join on arrival, below, waits for the first picture.
+  const firstPicture = joinOnceSeen(presence);
+  state.firstPicture = firstPicture.info;
   // What is in their hand, as the room says it upward: only once there is a presence to ask.
   facts.holding = () => presence.holding || "";
   // Legacy water only. A disconnect never confirms glass passage. The old water responds within
@@ -2933,11 +2979,38 @@ async function start(): Promise<void> {
   place(doorway, 0);
   scene.add(doorway);
   walkDoors.add(doorway, "cyberspace", undefined, true);
-  standing.push({ mesh: cyberDoor.target, say: "Cyberspace: search, the feed, your saved doors", act: () => void enterCyber() });
+  // With a mouse, a door like any other: from within three metres a click goes in, and from further off, the casual way,
+  // it is a walk towards it. A tap or a trigger goes in from anywhere, as a press on one of the room's own buttons does.
+  standing.push({ mesh: cyberDoor.target, reach: doorway, mouseNear: true, say: "Cyberspace: search, the feed, your saved doors", act: () => void enterCyber() });
   hooks.cyberDoor = () => {
     doorway.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(doorway, true);
-    return { main: cyberDoor.main, height: Math.round(box.max.y * 100) / 100, aimed: cyberDoor.aimed, url: cyberDoor.destination.url ?? "" };
+    // Its left and right edges in the picture: 0 is the picture's left, 1 its right.
+    camera.updateMatrixWorld(true);
+    const edges = doorEdges(doorway.position, doorway.rotation.y).map(([x, z]) => (new THREE.Vector3(x, 1, z).project(camera).x + 1) / 2);
+    const across: [number, number] = [Math.min(...edges), Math.max(...edges)];
+    return { main: cyberDoor.main, height: Math.round(box.max.y * 100) / 100, aimed: cyberDoor.aimed, url: cyberDoor.destination.url ?? "", across };
+  };
+  // For trials: the "Your doors" sign and the Cyberspace door's own card, each from its bottom to its top, in degrees
+  // up from the visitor's eyes, and how far down the picture the sign's top is, in CSS pixels.
+  hooks.doorSigns = () => {
+    const sign = scene.getObjectByName("doors-sign");
+    let card: { y: number; h: number } | null = null;
+    doorway.traverse((o) => {
+      const u = ((o as THREE.Mesh).material as THREE.ShaderMaterial | undefined)?.uniforms;
+      if (u?.uSignY && u.uSignSize) card = { y: u.uSignY.value as number, h: (u.uSignSize.value as THREE.Vector2).y };
+    });
+    if (!sign || !card) return null;
+    const eye = camera.getWorldPosition(new THREE.Vector3());
+    const up = (at: THREE.Vector3, h: number): [number, number] => {
+      const far = Math.hypot(at.x - eye.x, at.z - eye.z);
+      const deg = (y: number) => Math.round(THREE.MathUtils.radToDeg(Math.atan2(y - eye.y, far)) * 100) / 100;
+      return [deg(at.y - h / 2), deg(at.y + h / 2)];
+    };
+    const { y, h } = card as { y: number; h: number };
+    const at = sign.getWorldPosition(new THREE.Vector3());
+    const top = new THREE.Vector3(at.x, at.y + sign.scale.y / 2, at.z).project(camera).y;
+    return { sign: up(at, sign.scale.y), card: up(doorway.localToWorld(new THREE.Vector3(0, y, 0)), h), signTop: Math.round(((1 - top) / 2) * innerHeight) };
   };
   let cyberPool: NostrEvent[] = [];
   let cyberPoolAt = 0;
@@ -3465,6 +3538,14 @@ async function start(): Promise<void> {
     rig.rotation.y = THREE.MathUtils.degToRad(stood.yaw);
     state.facing = "as before";
   }
+  // An upright phone lands in front of the Cyberspace door (arrival-turn.ts), and is turned a little, below. Only an
+  // arrival facing the wall: not a refresh, nor the door they left by, nor a headset.
+  phoneLanded = state.facing === "shortcuts" && !startsInCyberspace && !backToHeadset && !renderer.xr.isPresenting && innerWidth < innerHeight && matchMedia("(pointer: coarse)").matches;
+  if (phoneLanded) {
+    const at = phoneLanding(doorway.position);
+    rig.position.x = at.x;
+    rig.position.z = at.z;
+  }
   // Where they arrived, for the places they may be stepped to if they join inside someone.
   arrivedAt = { x: rig.position.x, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y) };
   const keepPlace = () => stay.keep({ x: rig.position.x, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y), headset: renderer.xr.isPresenting });
@@ -3491,9 +3572,45 @@ async function start(): Promise<void> {
     state.hint = true;
     setTimeout(() => {
       // A phone has no pointer to point: a tap, said as one (UX walk, 2026-12-16, item 5).
-      if (!renderer.xr.isPresenting) controls.say(matchMedia("(pointer: coarse)").matches ? "Tap a door. You'll see where it leads before you go." : "Point at a door and click it. You'll see where it leads before you go.");
+      // Where the mouse looks round, as a desk starts, every door is walked into; a click opens none but Cyberspace's, up close.
+      const how = matchMedia("(pointer: coarse)").matches ? "Tap a door." : fps?.enabled ? "Walk into a door with W, A, S and D." : "Point at a door and click it.";
+      if (!renderer.xr.isPresenting) controls.say(`${how} You'll see where it leads before you go.`);
     }, 2500);
   }
+
+  // An upright phone arrives turned a little to the right, so the planet is in the picture beside the Cyberspace door
+  // (arrival-turn.ts).
+  let turnedFrom: { x: number; z: number; yaw: number } | null = null;
+  let arrivalYaw: number | null = null;
+  const turnForPhone = (): void => {
+    const turn = arrivalTurn([rig.position.x, rig.position.z], doorEdges(doorway.position, doorway.rotation.y), halfAcross());
+    rig.rotation.y = -THREE.MathUtils.degToRad(turn);
+    arrivalYaw = rig.rotation.y;
+    turnedFrom = { x: rig.position.x, z: rig.position.z, yaw: arrivalYaw };
+    state.arrivalTurn = Math.round(turn * 10) / 10;
+  };
+  if (phoneLanded) {
+    turnForPhone();
+    // From their first touch the view is theirs.
+    addEventListener("pointerdown", () => (turnedFrom = null), { capture: true, once: true });
+    // In a headset they stand in the middle, facing the wall, as they always did, unless they had moved or turned
+    // themselves. (The press on Enter VR is a touch too, so this goes by where they are, not by `turnedFrom`.)
+    renderer.xr.addEventListener("sessionstart", () => {
+      if (!cyber && rig.rotation.y === arrivalYaw) {
+        rig.rotation.y = 0;
+        if (arrivedAt && Math.hypot(rig.position.x - arrivedAt.x, rig.position.z - arrivedAt.z) < 0.05) rig.position.x = rig.position.z = 0;
+      }
+      turnedFrom = arrivalYaw = null;
+    });
+  }
+  /** Joining the room's company can put them a step aside at once (the kit's presence): turned again for where they are now. */
+  const keepPhoneTurn = (): void => {
+    if (!turnedFrom) return;
+    if (rig.rotation.y !== turnedFrom.yaw || cyber || places.pending) return void (turnedFrom = null);
+    if (Math.hypot(rig.position.x - turnedFrom.x, rig.position.z - turnedFrom.z) > 0.3) return turnForPhone();
+    turnedFrom.x = rig.position.x;
+    turnedFrom.z = rig.position.z;
+  };
 
   // --------------------------------------------------------- frames
 
@@ -3546,6 +3663,7 @@ async function start(): Promise<void> {
     // Shut in the crossing's room, nobody else is in it with the visitor, wherever they happen to be standing.
     presence.setHidden(travelHeld());
     presence.update(dt);
+    keepPhoneTurn();
     let pointed: Clickable | null = null;
     let hover: [number, number] | null = null;
     let going: readonly (readonly [number, number])[] | null = null;
@@ -3701,6 +3819,8 @@ async function start(): Promise<void> {
     presence.setTransit(travelHeld() || crossing.frameMode() === "cover");
     presence.maskDoors(walkDoors.surfaces);
     crossing.renderFrame(renderer, drawWorld);
+    // A picture of the place itself: not the crossing over it, nor Cyberspace while it is still being made ready.
+    if (!firstPicture.info.by) firstPicture.drew(!travelHeld() && renderer.domElement.style.visibility !== "hidden" && (cyber ? cyber.group.visible : !startsInCyberspace));
   });
   // Coming home, the visitor steps out of the same room they left the world in, facing the door they went through.
   if (cameBack && !startsInCyberspace) {

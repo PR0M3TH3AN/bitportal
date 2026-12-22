@@ -146,7 +146,11 @@ Choose **Discard** to keep the result off the network. **Send to BitPulse** send
   the rest blank, "Save a door and it goes here". Save a door anywhere
   (a Cyberspace hall's door, the list of every door) and it takes the next
   frame; Remove, at the door in your room, empties it. Saved doors past the
-  last frame are on the list and in Cyberspace's Saved Doors. The half circle
+  last frame are on the list and in Cyberspace's Saved Doors. An upright phone
+  arrives in front of the Cyberspace door, turned 15 degrees to the right, so
+  the ringed planet is in the picture too; with someone standing there, on the
+  nearest free place with that view, and never with the door cut off
+  (`src/walk/arrival-turn.ts`, `trials/phone-arrival.mjs`). The half circle
   of suggested doors that stood behind you is gone: those worlds are in
   Cyberspace's Feed and on the list of every door
   (`docs/plans/the-room-is-home.md`).
@@ -366,6 +370,10 @@ holds the visitor in the headset only a moment for that page to ask.
   into a headset; the Airlock passes it for a headset visitor going on, the
   only one its `arriveFromHeadset` is called for. With no such word (a desk
   visitor's `#back`) nothing is asked.
+
+Nobody is put in the room before they can see it: the join made on arrival waits for the first picture of the place
+(`src/walk/first-picture.ts`), or six seconds where nothing is being drawn. `trials/join-after-picture.mjs` checks it at a
+desk and in a made-up headset, and prints the times.
 
 `trials/arrive-in-vr.mjs` checks it: VR entered and left with real presses in
 the room and in Cyberspace, and the room carried in with a grant asks once,
@@ -1588,12 +1596,16 @@ scroll. In a headset the ray and trigger on More show the rest in place.
 ## Moving in the room
 
 There are two ways to move, called the same thing at a desk and in a
-headset: casual and intense. Casual is what a visitor gets. At a desk that
-is: click where you want to stand, drag to look round, or walk with W A S D.
-Intense, chosen in the menu under Moving, is for people who play games: the
-mouse looks, W A S D walk, Shift runs, F or a click uses the door or button
-in the middle of the view, and Escape brings up the menu. In a headset,
-casual is stepping and intense is walking and turning smoothly. Each device
+headset: casual and intense, changed in the menu under Moving. A desk with a
+mouse starts intense: the mouse looks, W A S D walk, Shift runs, F or a click
+uses the button or person in the middle of the view, and Escape brings up the
+menu. A door is walked into then, and the room's first line says so. A click opens
+none but Cyberspace's in the room, from within ten feet (with nothing to use
+in hand, a tap or a headset's trigger opens that one from anywhere). Where the
+browser won't let the page hold the mouse, that page goes the casual way
+(`src/walk/mouse-hold.ts`). Casual, at a desk, is: click where you
+want to stand, drag to look round, or walk with W A S D. In a headset, casual is
+stepping and intense is walking and turning smoothly. Each device
 keeps its own choice.
 
 Use the key left of 1 at a desk or hold two fingers still on a touch

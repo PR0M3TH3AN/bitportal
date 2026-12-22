@@ -197,6 +197,22 @@ a different account, stop and correct the sign-in before pairing anything again.
   but Agents uses upload only. An updated local runner is required. A runner can return a file
   with the explicit share-file command documented in sessions-channel/README.md. Text and Forge
   JSON inserted into chat stay in the transcript. Local agent history has its own retention.
+- **Pictures of any size** (21 December 2026). A photo is made smaller on the device before it is encrypted: 2,000
+  pixels on its long side, as a JPEG, without its camera details or where it was taken. One short line says so. A
+  screenshot (PNG) under the limit keeps its picture exactly and only loses notes written beside it. Where a browser
+  can't open HEIC, it says to save a JPEG. A GIF still has to fit as it is.
+- **A picture shows in the message box at once,** while it is made ready. Send pressed in that moment waits for it,
+  then sends words and picture together. BitLogin's window is asked for at the press, before the wait, as a browser
+  opens it only then. If the picture can't be made ready, nothing goes, the words stay and the box says why.
+  - Another thread opened before it went: nothing goes, words and picture stay with their own thread, and it says so
+    there.
+  - Closing the page after Send, before the message has gone: the browser asks first. Without Send, a draft is lost
+    with the page, as before.
+  - One picture a message, as before: a second replaces the first, two at once are refused with a reason, and one
+    pasted after Send was pressed is not taken.
+- **A thread the Claude app holds takes pictures too,** where its computer's list says `files: true` (nswp-agents
+  D370). Where a thread takes none, Attach says why before a file is chosen, and still offers a text file. The
+  headset's Voice note follows the same rule: it was offered for these threads and then refused.
 - Fresh AES-GCM ciphertext including overhead must fit in 2,000,000 bytes. A signed file proof
   must be accepted for temporary storage before any bytes are uploaded. Both directions require
   a verified 24-hour receipt from blossom.bitblocks.network. Neither side uses ordinary permanent
@@ -523,3 +539,14 @@ the owner didn't type carries `by`: another session's message (with its name), a
 app itself. Every surface shows it as a small "Turn" line above the reply: "From BitAgents", "After a background task
 finished" or "Started by the app". On the page it's smaller than other notes. Older hosts send no `by`, and nothing
 changes.
+
+### Where a message to a Claude desktop session stands, December 21
+
+A Claude desktop session reads its messages from an inbox (nswp-agents D351), so they never enter its record as typed
+words. The page used to wait for them there, and kept the message last, under its own reply, as "awaiting
+confirmation". Now, once the computer has it, the message stands by the time it was sent and says "Delivered to its
+inbox". When a reply of the session's comes after it, it says nothing more. "Delivered" doesn't mean read: a host
+before nswp-agents D361 can't tell, so the page doesn't claim it. Codex messages keep their queue words.
+
+Still open, seen on the live page the same day: "Checking BitLogin…" stands alone on the page for several seconds
+while it opens, and two threads of the same name, one Claude and one Codex, differ only in the small line under them.

@@ -322,3 +322,113 @@ describe("the sign-in panel is kept between openings", () => {
     expect(panel.kept).toBe(true);
   });
 });
+
+describe("a panel that says it is busy stays, hidden, when its place goes", () => {
+  const busy = (frame: El, on: unknown = true) => says(frame, { t: "busy", busy: on });
+  const heard = (frame: El) => frame.heard.map((h) => h.said.t);
+
+  it("one that isn't busy is removed at once, as before: never said, said over, or said wrongly", () => {
+    for (const words of [[], [true, false], ["true"], [1]]) {
+      const frame = openCold(ROOM);
+      for (const w of words) busy(frame, w);
+      says(frame, { t: "close" });
+      panel.placeIs(WORLD);
+      expect(frames()).toEqual([]);
+    }
+  });
+
+  it("stays where it is and is told nothing more, until it says it is over", () => {
+    const frame = openCold(ROOM);
+    busy(frame);
+    says(frame, { t: "close" });
+    panel.placeIs(WORLD);
+    expect(frames()).toEqual([frame]);
+    expect(boxes()[0]!.dataset.kept).toBe("");
+    expect(panel.kept).toBe(false);
+    // The place here now has a frame of its own, and the old one's words do nothing to it.
+    const next = openCold(WORLD, "ask");
+    expect(frames()).toEqual([frame, next]);
+    const before = told.length;
+    says(frame, { t: "close", allowed: true });
+    says(frame, { t: "size", size: "tall", height: 700 });
+    expect(panel.open).toBe(true);
+    expect(told.length).toBe(before);
+    busy(frame, false);
+    expect(frames()).toEqual([next]);
+    expect(heard(frame)).toEqual(["hello", "hide"]);
+  });
+
+  it("is heard while hidden too, before its place goes", () => {
+    const frame = openCold(ROOM);
+    says(frame, { t: "close" });
+    busy(frame);
+    panel.placeIs(WORLD);
+    expect(frames()).toEqual([frame]);
+  });
+
+  it("goes five minutes after it was hidden, not after its place went", () => {
+    const frame = openCold(ROOM);
+    busy(frame);
+    says(frame, { t: "close" });
+    vi.advanceTimersByTime(4 * 60_000);
+    panel.placeIs(WORLD);
+    vi.advanceTimersByTime(59_000);
+    expect(frames()).toEqual([frame]);
+    vi.advanceTimersByTime(1_000);
+    expect(frames()).toEqual([]);
+  });
+
+  it("goes at `gone`, and at a `ready` of its own: loaded afresh, it has nothing left to finish", () => {
+    for (const word of [{ t: "gone", why: "signed-out" }, { t: "ready" }]) {
+      const frame = openCold(ROOM);
+      busy(frame);
+      says(frame, { t: "close" });
+      panel.placeIs(WORLD);
+      expect(frames()).toEqual([frame]);
+      says(frame, word);
+      expect(frames()).toEqual([]);
+      expect(heard(frame)).toEqual(["hello", "hide"]);
+    }
+  });
+
+  it("is not shown again when its place comes back, and two at most stay: the oldest goes", () => {
+    const old: El[] = [];
+    for (let n = 0; n < 3; n++) {
+      const frame = openCold(ROOM);
+      busy(frame);
+      says(frame, { t: "close" });
+      panel.placeIs(WORLD);
+      panel.placeIs(ROOM);
+      old.push(frame);
+    }
+    expect(frames()).toEqual(old.slice(1));
+  });
+
+  it("slow to answer `show`: replaced, and left to finish only if busy", () => {
+    for (const on of [true, false]) {
+      const p = openCold(ROOM);
+      if (on) busy(p);
+      says(p, { t: "close" });
+      panel.show(ROOM, "wallet", null);
+      vi.advanceTimersByTime(1_500);
+      expect(frames().includes(p)).toBe(on);
+      expect(frames().length).toBe(on ? 2 : 1);
+      expect(boxes().filter((b) => b.dataset.kept === undefined).length).toBe(1);
+      // A page of its own for the next: this one keeps no frame again once `show` went unanswered.
+      fire("pagehide");
+      expect(frames()).toEqual([]);
+      listeners = {};
+      panel = createPanel({ at: AT, told: () => {} });
+    }
+  });
+
+  it("believes it only from its own frame at the sign-in address", () => {
+    const frame = openCold(ROOM);
+    says(frame, { t: "busy", busy: true }, "https://elsewhere.example");
+    says(frame, { t: "busy", busy: true, v: 2 });
+    fire("message", { source: {}, origin: AT, data: { bitlogin: "bitlogin-panel", v: 1, t: "busy", busy: true } });
+    says(frame, { t: "close" });
+    panel.placeIs(WORLD);
+    expect(frames()).toEqual([]);
+  });
+});
