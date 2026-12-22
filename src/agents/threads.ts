@@ -22,6 +22,7 @@ import { address, consult, writable } from "./consult.js";
 import { hardware, requestBox } from "./compute.js";
 import { locator, messageLocator, taskLink } from "../shared/agent-backlog.js";
 import { backlogView } from "./backlog.js";
+import { contextMenus, fingerSized, quoted, type MenuItem } from "./menu.js";
 import { readRequest } from "../shared/agent-compute.js";
 import { pullRefresh } from "./refresh.js";
 import { sidebar } from "./library.js";
@@ -121,7 +122,29 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   const remote = el<HTMLAnchorElement>("remote");
   const filters = panel.querySelectorAll<HTMLButtonElement>("nav button");
   const drafts = new Map<string, string>();
-  const library = sidebar(() => owner, () => { previousList = ""; list(); }, x => choose(x.host,x.s),root);
+  // On the page and in the lobby's menu. In a world the panel is drawn on a sheet, where this isn't shown yet.
+  const menus = xr ? undefined : contextMenus(panel, beside => place.wait(!!beside && record.contains(beside)));
+  if (menus) {
+    panel.classList.add("menus");
+    fingerSized(panel, inBitBrowser());
+  }
+  /** What each message drawn says, as it was written: for its menu. */
+  const messageWords = new WeakMap<HTMLElement, string>();
+  /** A short word on what a menu just did. It goes by itself, and what stood there ("Not sent…", "Sending…") is back. */
+  let said = "", before = "", saying: ReturnType<typeof setTimeout> | undefined;
+  function say(words: string) {
+    if (!said || hint !== said) before = hint;
+    said = hint = words;
+    draw();
+    clearTimeout(saying);
+    saying = setTimeout(() => {
+      said = "";
+      if (hint !== words) return;
+      hint = before;
+      draw();
+    }, 2500);
+  }
+  const library = sidebar(() => owner, () => { previousList = ""; list(); }, x => choose(x.host,x.s),root,menus,say);
   const pending = new Set<string>();
   const used = new Map<string, string>();
   const model = el<HTMLSelectElement>("model");
@@ -418,6 +441,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   }
   const supportsFiles = () => !noFiles();
   function clear() {
+    menus?.close();
     wantedMessage = undefined;
     const hadSelection = !!selected;
     releaseEditor();
@@ -811,6 +835,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (!route && seal && line.who === "you") author.textContent = "You";
       const heading = messageHeading(author, line.undated ? 0 : line.at);
       row.append(heading);
+      const tools = document.createElement("div");
+      tools.className = "reply-tools";
       if (line.who === "note" || line.command) row.append(display);
       else {
         const identity = line.who + "/" + display;
@@ -877,6 +903,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
           void speech.read(text, read, s.kind, active => {
             read.textContent = active ? "Stop reading" : "Read aloud";
             speaker = active ? row : undefined;
+            row.classList.toggle("reading", active);
           }, key);
         };
         const ask = document.createElement("button");
@@ -884,14 +911,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         ask.className = "peer";
         ask.textContent = "Ask another agent";
         ask.onclick = () => { stopAudio(); peer.ask(address(host, s), text); };
-        const tools = document.createElement("div");
-        tools.className = "reply-tools";
         tools.append(read, ask);
-        row.append(tools);
       }
       if (line.who !== "note" && display.trim()) {
         const copy = copyMessage(display);
-        const tools = row.querySelector(".reply-tools") ?? row;
         tools.append(copy);
         if ((line.who === "agent" || line.who === "user" && (!line.sent || line.sent === "here")) && crypto.subtle) {
           const add = document.createElement("button");
@@ -905,7 +928,20 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
           };
           tools.append(add);
         }
+        if (menus) {
+          messageWords.set(row, display);
+          const more = document.createElement("button");
+          more.type = "button";
+          more.className = "message-more";
+          more.textContent = "•••";
+          more.title = "Message actions";
+          more.setAttribute("aria-label", more.title);
+          more.setAttribute("aria-haspopup", "menu");
+          more.onclick = e => menus.under(more, messageMenu(row), !e.detail, focusMessage(row));
+          heading.append(more);
+        }
       }
+      if (tools.childElementCount) row.append(tools);
       return row;
     };
     const rows = lines.map((line): Row => {
@@ -970,6 +1006,45 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     if (latestReply) visibleReply.observe(latestReply);
   }
+  // ---- A message's menu: the same actions as the row under it, and two more ----
+  /** The same message, in the chat as it is drawn now. */
+  const nowDrawn = (row: HTMLElement) => row.isConnected ? row :
+    [...el("lines").querySelectorAll<HTMLElement>(":scope > article")].find(r => r.dataset.key === row.dataset.key && messageWords.get(r) === messageWords.get(row));
+  const focusMessage = (row: HTMLElement) => () => nowDrawn(row)?.querySelector<HTMLElement>(".message-more")?.focus({ preventScroll: true });
+  function messageMenu(row: HTMLElement) {
+    const words = messageWords.get(row) ?? "";
+    const copy = (text: string) => void navigator.clipboard.writeText(text).then(() => say("Copied."), () => say("Copy blocked by this browser."));
+    const items: MenuItem[] = [{ label: "Copy", act: () => copy(words) },
+      { label: "Copy as plain text", act: () => copy((nowDrawn(row)?.querySelector<HTMLElement>(".prose")?.innerText ?? words).trim()) }];
+    // A held finger opens this menu, so choosing words with one starts here. Not in BitBrowser's Agents panel, which
+    // has nothing yet to copy chosen words with.
+    if (panel.classList.contains("finger") && document.body.dataset.agentsSurface !== "bitbrowser") items.push({ label: "Select text", act: () => {
+      const prose = nowDrawn(row)?.querySelector<HTMLElement>(".prose");
+      if (!prose) return;
+      for (const r of el("lines").querySelectorAll(".selecting")) r.classList.remove("selecting");
+      prose.closest("article")!.classList.add("selecting");
+      getSelection()?.selectAllChildren(prose);
+    } });
+    // Each of these presses the message's own button, so there is one way it is done.
+    [".read", ".peer", ".task-link"].forEach((which, i) => {
+      const own = row.querySelector<HTMLButtonElement>(".reply-tools " + which);
+      if (own) items.push({ label: own.textContent!, apart: !i, act: () => nowDrawn(row)?.querySelector<HTMLButtonElement>(".reply-tools " + which)?.click() });
+    });
+    if (!form.hidden) items.push({ label: "Reply with a quote", act: () => {
+      const next = [draft.value.trimEnd(), quoted(words)].filter(Boolean).join("\n\n") + "\n\n";
+      if (next.length > draft.maxLength) return say("This won’t fit in one message.");
+      draft.value = next;
+      draft.dispatchEvent(new Event("input"));
+      draft.focus();
+      draft.setSelectionRange(next.length, next.length);
+      draft.scrollTop = draft.scrollHeight;
+    } });
+    return { name: "Message actions", items };
+  }
+  menus?.on(el("lines"), at => {
+    const row = at.closest<HTMLElement>("article");
+    return row && messageWords.has(row) ? { menu: messageMenu(row), refocus: focusMessage(row) } : undefined;
+  });
   function readVisible() {
     if (document.hidden || panel.hidden || !selected || !owner || !latestReply || !record.clientHeight) return;
     const {host,id,key} = selected;

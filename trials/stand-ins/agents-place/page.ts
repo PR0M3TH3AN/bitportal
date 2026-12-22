@@ -154,7 +154,13 @@ export async function run(): Promise<Seen[]> {
 
   await middle();
   const words = [...list.querySelectorAll<HTMLElement>("article.agent p")].find((p) => p.getBoundingClientRect().top > record.getBoundingClientRect().top)!;
-  getSelection()!.selectAllChildren(words);
+  // Under a finger, words are chosen by Select text in the message's menu.
+  const opens = (on: Element) => { const at = on.getBoundingClientRect(); on.dispatchEvent(new MouseEvent("contextmenu",
+    { bubbles: true, cancelable: true, composed: true, button: 2, clientX: at.left + 20, clientY: at.top + 8 })); };
+  if (document.querySelector("#threads.finger")) {
+    opens(words);
+    [...document.querySelectorAll<HTMLElement>(".context-menu button")].find((b) => b.textContent === "Select text")!.click();
+  } else getSelection()!.selectAllChildren(words);
   const chosen = getSelection()!.toString();
   reply("Someone else's line."); await frames();
   say("chosen text stays chosen when a reply arrives", !!chosen && getSelection()!.toString() === chosen, getSelection()!.toString().slice(0, 40));
@@ -173,6 +179,16 @@ export async function run(): Promise<Seen[]> {
     touch("touchend", false); await frames();
     say("and once lifted at the end, it follows", end() <= 2, end());
   }
+
+  await bottom();
+  const menu = () => !!document.querySelector<HTMLElement>(".context-menu")?.getClientRects().length;
+  opens([...list.querySelectorAll<HTMLElement>("article.agent .prose")].pop()!);
+  const up = menu();
+  moved = eye();
+  reply("While a message's menu is up. " + long(60)); await frames();
+  say("a message's menu is up: it stays, and nothing moves under it", up && menu() && still(moved()), [up, menu(), moved()]);
+  document.querySelector(".context-menu")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await frames();
+  say("and once it closes at the end, it follows", !menu() && end() <= 2, [menu(), end()]);
 
   await middle();
   moved = eye();

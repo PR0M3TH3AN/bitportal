@@ -457,3 +457,54 @@ body.agents-page { zoom:.75 }
 #threads #new-messages:hover { border-color: var(--lit); }
 #threads #new-messages[hidden] { display: none; }
 @media (pointer: coarse), (max-width: 620px) { #threads #new-messages { width: 60px; height: 60px; } }
+
+/* The menu on a thread or a message (src/agents/menu.ts). */
+#threads .context-menu { position: fixed; z-index: 30; width: max-content; min-width: 190px; max-width: min(320px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: auto; overscroll-behavior: contain; padding: 6px; background: #0c151e; border: 1px solid #3b5060; border-radius: 13px; box-shadow: 0 12px 32px #000a; outline: none; }
+#threads .context-menu button { display: block; width: 100%; min-height: 40px; padding: 7px 12px; border-radius: 8px; text-align: left; font-size: 16px; overflow-wrap: anywhere; }
+#threads .context-menu button:is(:hover,:focus) { background: #132b2b; color: var(--lit); outline: none; }
+#threads .context-menu button:focus-visible { outline: 2px solid var(--lit); outline-offset: -2px; }
+#threads .context-menu .apart { margin-top: 13px; position: relative; }
+#threads .context-menu .apart::before { content: ""; position: absolute; inset: -7px 6px auto; border-top: 1px solid var(--hairline); }
+#threads .message-more { order: 2; margin-left: auto; min-height: 28px; padding: 0 8px; color: var(--quiet); letter-spacing: 1px; line-height: 1; border-radius: 8px; }
+#threads .message-more:hover { color: var(--lit); }
+/* The row under a message stays quiet until the pointer or the keyboard is on that message. Its room is also the
+   space between two messages, so nothing moves when it shows. While it reads aloud it stays, to be stopped. */
+#threads.menus #lines article:has(> .reply-tools) { margin-bottom: 8px; }
+/* In a message of one's own the row would leave an empty foot in its bubble: there ••• alone holds the actions. */
+#threads.menus #lines article:is(.user, .you) > .reply-tools { display: none; }
+#threads.menus #lines article:is(.user, .you):has(> .reply-tools) { margin-bottom: 25px; }
+#threads.menus #lines article:not(:hover, :focus-within, .reading) > .reply-tools { opacity: 0; }
+/* `finger`: pressed with a finger, or with BitBrowser's controller (fingerSized in menu.ts). There is no pointer to
+   come near: ••• is always there, and holds the same actions. */
+#threads.menus.finger #lines article:not(.reading) > .reply-tools { display: none; }
+#threads.menus.finger #lines article:has(> .reply-tools) { margin-bottom: 25px; }
+/* The page is drawn at three quarters: 59 px here is 44 under a finger. */
+#threads.finger .context-menu { min-width: 250px; }
+#threads.finger .context-menu button { min-height: 59px; font-size: 20px; }
+#threads.finger .message-more { min-width: 59px; min-height: 59px; margin-block: -18px; margin-right: -10px; font-size: 18px; }
+/* As wide as its •••, or the list scrolls sideways. */
+#threads.finger #groups .entry { grid-template-columns: minmax(0, 1fr) auto; }
+/* A finger held on a message opens its menu, so it doesn't choose words there. Select text, in that menu, does. */
+#threads.menus.finger #lines article:not(.selecting), #threads.menus.finger #groups { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#threads.menus.finger #lines a { -webkit-touch-callout: default; }
+
+/* Scroll bars in the page's own colours, for a mouse or a trackpad. A phone and a headset keep their own. The bar is
+   12 px wide to take hold of and draws 4 to 6 of them. Someone who asks for more contrast gets it, and forced colours
+   are left to the system. */
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  :is(#threads, #setup, .agents-page) { --bar: #4f6677; --bar-near: #8aa3b3; --bar-size: 12px; --bar-gap: 4px; }
+  @supports selector(::-webkit-scrollbar) {
+    :is(#threads, #setup, #threads *, #setup *)::-webkit-scrollbar { width: var(--bar-size); height: var(--bar-size); background: transparent; }
+    :is(#threads, #setup, #threads *, #setup *)::-webkit-scrollbar-corner { background: transparent; }
+    :is(#threads, #setup, #threads *, #setup *)::-webkit-scrollbar-thumb { min-height: 44px; min-width: 44px; border: var(--bar-gap) solid transparent; border-radius: 99px; background: var(--bar) content-box; }
+    :is(#threads, #setup, #threads *, #setup *):hover::-webkit-scrollbar-thumb { background-color: var(--bar-near); }
+    :is(#threads, #setup, #threads *, #setup *)::-webkit-scrollbar-thumb:is(:hover, :active) { border-width: 3px; background-color: var(--lit, #3df2a0); }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    :is(#threads, #setup, #threads *, #setup *) { scrollbar-width: thin; scrollbar-color: var(--bar) transparent; }
+    :is(#threads, #setup, #threads *, #setup *):hover { scrollbar-color: var(--bar-near) transparent; }
+  }
+}
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) and (prefers-contrast: more) {
+  :is(#threads, #setup, .agents-page) { --bar: #e9f3f2; --bar-near: #fff; --bar-size: 16px; --bar-gap: 3px; }
+}

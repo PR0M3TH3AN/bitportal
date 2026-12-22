@@ -48,6 +48,8 @@ export function keepPlace(record: HTMLElement, list: HTMLElement, news: HTMLButt
   let following = true;
   /** A finger is on the page: it isn't moved under it. */
   let held = false;
+  /** A message's menu is up: the conversation waits, or the next reply would take the message from under it. */
+  let waits = false;
   /** They pressed something in the conversation since they last moved it: what that opens isn't scrolled past. */
   let pressed = false;
   let top = 0, tall = 0, view = 0;
@@ -115,7 +117,7 @@ export function keepPlace(record: HTMLElement, list: HTMLElement, news: HTMLButt
   function back() {
     if (!shown()) return;
     if (following) {
-      if (!held && !atEnd()) record.scrollTop = record.scrollHeight;
+      if (!held && !waits && !atEnd()) record.scrollTop = record.scrollHeight;
     } else if (eye?.block.isConnected) {
       const off = from(eye.block) - eye.block0;
       if (Math.abs(off) >= 0.5) record.scrollTop += off;
@@ -221,5 +223,10 @@ export function keepPlace(record: HTMLElement, list: HTMLElement, news: HTMLButt
     for (const up of ["touchend", "touchcancel"]) e.target!.addEventListener(up, lifted, { passive: true });
   }, { passive: true });
   news.onclick = () => { end(); record.focus({ preventScroll: true }); };
-  return { draw, clear, end, stay, settle };
+  function wait(on: boolean) {
+    if (waits === on) return;
+    waits = on;
+    if (!on) settle();
+  }
+  return { draw, clear, end, stay, settle, wait };
 }
