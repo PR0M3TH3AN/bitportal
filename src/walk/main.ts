@@ -1505,12 +1505,21 @@ async function start(): Promise<void> {
       else say("Couldn’t open this view. Use Back to return.");
     },
   });
+  // Which of the two places here the visitor is on the way to, for the words while they wait and if it doesn't open.
+  let goingTo: "cyberspace" | "room" = "room";
   const places = createPlaceChange({
     cover() {
       stroll.stop();
       walkDoors.reset();
       crossing.coverNow();
       presence.setTransit(true);
+    },
+    waiting() {
+      // On the stars themselves, so in a headset too. Held shut: only the place being ready, or giving up, ends it.
+      if (!wormhole) return;
+      const title = goingTo === "cyberspace" ? "Opening Cyberspace" : "Opening your room";
+      state.waiting = title;
+      crossing.arrive({ title, hold: () => true });
     },
     probe(prepared) {
       if (!wormhole) return prepared();
@@ -1526,7 +1535,7 @@ async function start(): Promise<void> {
       renderer.domElement.style.visibility = "";
       walkDoors.reset();
       crossing.dismiss();
-      say("Couldn’t open that place. You’re back where you started.");
+      say(goingTo === "cyberspace" ? "Cyberspace didn’t open. Press its door to try again." : "Your room didn’t open. You’re still in Cyberspace.");
     },
   });
   hooks.crossing = () => crossing.state;
@@ -3259,6 +3268,7 @@ async function start(): Promise<void> {
   const enterCyber = async (side?: number) => {
     if (cyber || travelHeld()) return;
     const restore = sourcePose();
+    goingTo = "cyberspace";
     const trip = places.begin(() => {
       if (cyber) releaseCyber(cyber);
       cyber = null;
@@ -3398,6 +3408,7 @@ async function start(): Promise<void> {
     const was = cyber;
     const restore = sourcePose();
     const fog = scene.fog, background = scene.background;
+    goingTo = "room";
     const trip = places.begin(() => {
       cyber = was;
       was.group.visible = true;
