@@ -779,8 +779,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     previousLines = signature;
     clearPreviews();
     speech.stop();
-    const newest = working ? lines.map(l => !!l.steps).lastIndexOf(true) : -1;
-    const doing = newest >= 0 && !lines.slice(newest).some(l => l.who === "user") ? lines[newest] : undefined;
+    const newest = lines.map(l => !!l.steps).lastIndexOf(true);
+    const doing = working && newest >= 0 && !lines.slice(newest).some(l => l.who === "user") ? lines[newest] : undefined;
     const fragment = document.createDocumentFragment();
     visibleReply.disconnect();
     latestReply = undefined;
@@ -805,7 +805,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
       if (line.starter) author.textContent = "Turn";
       if (line.steps) {
-        fragment.append(stepsRow(line, line === doing));
+        fragment.append(stepsRow(line, line === doing, line === lines[newest]));
         continue;
       }
       const {text: said, seal} = splitFile(line.text);
@@ -959,13 +959,14 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     else if (bottom) record.scrollTop = record.scrollHeight;
   }
   /** What the session did between its words, folded to one quiet line. Opened, it stays open as the thread redraws. */
-  function stepsRow(line: AgentLine, now: boolean) {
+  function stepsRow(line: AgentLine, now: boolean, last: boolean) {
     const row = document.createElement("article");
     row.className = "note steps";
     row.dataset.key = line.key;
     const box = document.createElement("details");
     // The steps and time of a running turn change as it goes: its line is known by being the one that runs.
     const which = now ? "now" : (line.undated ? "" : line.at) + "/" + line.steps![0];
+    if (!now && last && openSteps.delete("now")) openSteps.add(which);
     box.open = openSteps.has(which);
     box.ontoggle = () => { if (box.isConnected) openSteps[box.open ? "add" : "delete"](which); };
     const summary = document.createElement("summary");
