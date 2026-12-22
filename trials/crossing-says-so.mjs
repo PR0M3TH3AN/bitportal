@@ -63,8 +63,10 @@ async function visitor(name, options, { path = "/walk/", way = "held" } = {}) {
   const ev = async (fn, a) => (await until(() => room(), 10000)).evaluate(fn, a);
   await until(() => ev(() => window.__bitportalTest?.state?.ready === true && window.__bitportalTest.crossing() === "none"), 120000);
   const now = () => ev(() => { const t = window.__bitportalTest; return { inside: !!t.cyberspace?.()?.inside, crossing: t.crossing(), waiting: t.state.waiting ?? null, said: t.state.said ?? null }; });
-  /** Whether these words can be read on the page now: drawn, not faded out, inside the window. What was said isn't enough. */
-  const readable = (words) => ev((words) => {
+  /** Whether these words can be read on the page now: drawn, not faded out, inside the
+   *  window. What was said isn't enough. The page around the room draws the line, so every frame is looked in. */
+  const readable = async (words) => (await Promise.all(page.frames().map((f) => f.evaluate(isReadable, words).catch(() => false)))).includes(true);
+  const isReadable = (words) => {
     const find = (n) => {
       for (const e of n.querySelectorAll("*")) {
         const inside = e.shadowRoot && find(e.shadowRoot);
@@ -78,7 +80,7 @@ async function visitor(name, options, { path = "/walk/", way = "held" } = {}) {
       return false;
     };
     return find(document);
-  }, words);
+  };
   /** In front of the door, facing it, with the pointer already in the middle: before the mouse is held a move turns the view. */
   const stand = async (far) => {
     if (options.viewport && !options.hasTouch) await page.mouse.move(options.viewport.width / 2, options.viewport.height / 2);
