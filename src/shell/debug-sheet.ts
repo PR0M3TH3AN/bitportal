@@ -14,8 +14,11 @@ export function debugText(log: { text(): string }, store: Pick<Storage, "getItem
   return door ? `${log.text()}\n\nThe last door\n${describe(door.report, bitportalDoor, "before it closed")}` : log.text();
 }
 
+/** Whether it is up: the mouse is this page's then, never the room's. */
+export const debugSheetUp = (): boolean => !!document.querySelector("dialog.debug-log");
+
 export function openDebugSheet(log: { text(): string; clear(): void }, closed: () => void): void {
-  if (document.querySelector("dialog.debug-log")) return;
+  if (debugSheetUp()) return;
   let store: Storage | null = null;
   try {
     store = localStorage;

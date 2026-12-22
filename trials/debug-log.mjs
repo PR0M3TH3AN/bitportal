@@ -136,6 +136,9 @@ try {
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "debug-log.png") });
   await page.keyboard.press("Enter");
   check("Enter on Copy copies what is shown", (await until(() => page.evaluate(() => navigator.clipboard.readText()).then((c) => c.trim() === text.trim()), 5000)) === true, await sheet.locator("[role=status]").innerText());
+  // At a desk the room moves with the mouse: it mustn't take the mouse back while the sheet is up.
+  const holds = await until(() => Promise.all(page.frames().map((f) => f.evaluate(() => !!document.pointerLockElement).catch(() => false))).then((all) => all.some(Boolean)), 1500);
+  check("the room under it doesn't hold the mouse", !holds, holds);
   await sheet.getByRole("button", { name: "Clear" }).click();
   const cleared = await sheet.locator("pre").innerText();
   check("Clear empties it, the door's too", !/place ·|door ·|menu ·/.test(cleared) && (await page.evaluate(() => localStorage.getItem("bitpulse.debug.bitportal-door"))) === null, cleared);

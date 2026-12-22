@@ -15,7 +15,7 @@
  *
  * It is loaded after the frame has been sent on its way, so a place is never slower to come up for it.
  */
-import { openDebugSheet } from "./debug-sheet.js";
+import { debugSheetUp, openDebugSheet } from "./debug-sheet.js";
 import { addDeskControls, addSoundControls, addWavlakeControls, arriveWith, askDeskMoving, changeSettings, chatSwitch, unseenSwitch, createSounds, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, signInRows, watchEscape, type MenuBelow, type Sounds, type TravelSettings } from "nswp-sdk/menu";
 import type { MenuRoomWord } from "@nswp/core";
 import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
@@ -415,7 +415,12 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     hidden: () => presenting(),
     act: () => {
       menu.setOpen(false);
-      openDebugSheet(o.log, () => o.view.focus());
+      // While it is up the room isn't told the menu closed: moving with the mouse, it would take the mouse back, and
+      // Clear and Close would be presses in the room (conversation.ts).
+      openDebugSheet(o.log, () => {
+        o.view.focus();
+        conversation.settle();
+      });
     },
   });
 
@@ -432,7 +437,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // a blank view as if they were still there. The name is the door's; the address is this page's own reading.
   let openingNow: { name: string; address: string } | null = null;
   const titled = sameAsLast((view: ReturnType<typeof shown>, place: typeof openingNow) => (place ? { ...view, title: `Opening ${place.name}…`, address: place.address } : view));
-  const conversation = conversationSignals((name) => below.port.signal(name), () => menu.open || menu.chatOpen);
+  const conversation = conversationSignals((name) => below.port.signal(name), () => menu.open || menu.chatOpen || debugSheetUp());
   const port = Object.create(below.port, {
     signal: { value: conversation.signal },
     view: { value: () => titled(shown(below.port.view(), below.origin, below.world ? below.world.title : null), openingNow) },
