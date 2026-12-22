@@ -145,9 +145,10 @@ export interface GoOptions {
     xrSession?: XRSession | null;
     /**
      * The door didn't open and the visitor is still here: they pressed Stay here on the fallback, or a browser taking the door
-     * answered no, failed, or gave no answer and the page has been in front of them `GO_UNANSWERED_S` seconds since. Let
-     * them go on: the door should work again. `why` says what to tell them (`stayedLine(why)`: nothing where the browser
-     * has dealt with it). Never called once the page is going.
+     * answered no, failed, or gave no answer and the page has been in front of them `GO_UNANSWERED_S` seconds since; or, in
+     * any browser, the page this one was sent to was stopped, or hasn't come in as long. Let them go on: the door should
+     * work again. A page still on its way is never called off by it, and may come yet. `why` says what to tell them (`stayedLine(why)`: nothing where the browser
+     * has dealt with it). Never called once the page has gone.
      */
     stayed?: (why: StayedWhy) => void;
     /** A legacy browser returned no answer at all. It may still refuse by timeout. Never evidence of departure. */

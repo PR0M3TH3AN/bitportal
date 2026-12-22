@@ -6,6 +6,7 @@ export { createChimera, speechVoice, voiceRanges, type SpeechVoice, type SpeechL
 export { createGameHud, type GameButton } from "./game-hud.js";
 export { createConsole, type XrConsole } from "./console.js";
 export { createLeadHand, LEAD_HAND, type HandPose, type LeadHand } from "./lead-hand.js";
+export { createPressPointer, lastHit, noteHit, pointsTo, PRESS_POINTER, type PointingFacts, type PressPointer, type RayHit } from "./press-pointer.js";
 import type { Controls } from "./ui/model.js";
 import { agentsAction, AGENTS_ROW } from "./ui/agents-row.js";
 import { type GoOptions } from "./index.js";
