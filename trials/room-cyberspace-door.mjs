@@ -90,27 +90,33 @@ const shot = async (page, name) => {
 };
 
 try {
-  // ---- At a desk, as a visitor first comes: the mouse looks round, a click opens no door, and a door is walked into.
+  // ---- At a desk, as a visitor first comes: the mouse looks round, and a door is walked into.
   const f = await open({ viewport: { width: 1280, height: 800 } });
   await f.until(() => f.ev(() => !!window.__bitportalTest.cyberDoor?.()), 15000);
   const line = await f.until(async () => { const t = await f.page.locator("body").evaluate(() => { const all = []; const walk = (n) => { for (const e of n.querySelectorAll("*")) { if (e.shadowRoot) walk(e.shadowRoot); if (!e.children.length && e.textContent.includes("You'll see where it leads")) all.push(e.textContent.trim()); } }; walk(document); return all; }); return t.length ? t : null; }, 15000);
   check("first at a desk, the line says to walk into a door, not to click it", !!line && line.every((t) => t.includes("Walk into a door")), line);
   const stands = await f.ev(() => window.__bitportalTest.thing("cyberspace-doorway").world);
   await f.ev(([x, z]) => { const h = window.__bitportalTest; h.teleport(x, z + 2.4); h.face(0); }, [stands[0], stands[2]]);
-  // Their arrival is over first: while it opens, crossing() is "opening" by itself, for longer on a slow machine.
-  const settled = await f.until(() => f.ev(() => window.__bitportalTest.crossing() === "none"), 20000);
+  await f.until(() => f.ev(() => window.__bitportalTest.crossing() === "none"), 20000);
   await f.page.waitForTimeout(600);
-  const placeNow = () => f.ev(() => `${window.__bitportalTest.crossing()} ${window.__bitportalTest.state.place ?? "room"} ${location.pathname}`);
-  const atClick = [await placeNow()];
-  await f.page.mouse.click(640, 400);
-  for (const end = Date.now() + 3000; Date.now() < end; await f.page.waitForTimeout(80)) { const now = await placeNow(); if (now !== atClick.at(-1)) atClick.push(now); }
-  check("a click there opens no door", !!settled && atClick.length === 1 && atClick[0] === "none room /walk/", { settled, atClick });
   await f.page.keyboard.down("w");
   const first = await f.until(() => f.inside(), 15000);
   await f.page.keyboard.up("w");
-  check("and walked into, it takes them to Cyberspace", !!first, await f.ev(() => window.__bitportalTest.where()));
+  check("walked into with W, with no click first, it takes them to Cyberspace", !!first, await f.ev(() => window.__bitportalTest.where()));
   check("no page errors, first at a desk", f.errors.length === 0, f.errors);
   await f.ctx.close();
+
+  // ---- And clicked, with the dot on it: the room keeps this door as one of its own buttons, so it takes them in too.
+  const c = await open({ viewport: { width: 1280, height: 800 } });
+  await c.until(() => c.ev(() => window.__bitportalTest.crossing() === "none" && !!window.__bitportalTest.cyberDoor?.()), 20000);
+  await c.ev(([x, z]) => { const h = window.__bitportalTest; h.teleport(x, z + 2.4); h.face(0); }, [stands[0], stands[2]]);
+  await c.page.waitForTimeout(600);
+  await c.page.mouse.click(640, 400);
+  await c.page.waitForTimeout(150);
+  const holding = await c.ev(() => !!document.pointerLockElement);
+  check("a click with the dot on the Cyberspace door takes them in too", !!(await c.until(() => c.inside(), 15000)), { holding });
+  console.log(`     the room held the mouse just after that click: ${holding}`);
+  await c.ctx.close();
 
   // ---- And in a narrow window at a desk: the same line, whole, in one or two rows.
   const w = await open({ viewport: { width: 900, height: 700 } });
@@ -133,13 +139,17 @@ try {
   await n.until(() => n.ev(() => !!window.__bitportalTest.cyberDoor?.()), 15000);
   // As a browser refuses: the promise fails, and the page hears `pointerlockerror`.
   await n.ev(() => { window.__refused = 0; Element.prototype.requestPointerLock = () => { window.__refused++; setTimeout(() => document.dispatchEvent(new Event("pointerlockerror")), 0); return Promise.reject(new DOMException("refused", "NotAllowedError")); }; });
-  // Beyond the door's reach and to one side, so this first press is only the one that asks for the mouse.
-  await n.ev(([x, z]) => { const h = window.__bitportalTest; h.teleport(x, z + 2.4); h.face(1.2); }, [stands[0], stands[2]]);
+  // Facing away from the door, so this first press is only the one that asks for the mouse.
+  await n.ev(([x, z]) => { const h = window.__bitportalTest; h.teleport(x, z + 2.4); h.face(90); }, [stands[0], stands[2]]);
   await n.page.waitForTimeout(600);
   await n.page.mouse.click(640, 400);
+  await n.page.waitForTimeout(1500);
+  check("that press left them in the room", await n.ev(() => window.__bitportalTest.crossing() === "none" && location.pathname === "/walk/"), null);
   const told = await n.until(() => said(n.page, "Your browser kept the mouse"), 5000);
   check("where the browser won't hold the mouse, they are told a click works, and what a drag does", !!told && (await n.ev(() => window.__refused)) > 0, told);
   const doorFrom = () => n.ev(() => window.__bitportalTest.thing("cyberspace-doorway").local[0]);
+  await n.ev(() => window.__bitportalTest.face(0));
+  await n.page.waitForTimeout(300);
   const still = await doorFrom();
   await n.page.mouse.move(700, 400, { steps: 4 });
   const moved = await doorFrom();
