@@ -451,6 +451,9 @@ addEventListener("message", (e: MessageEvent) => {
   const said = e.data as { nswp?: unknown; fill?: unknown; at?: unknown; to?: unknown } | null;
   if (!said || typeof said !== "object") return;
   if (said.nswp === "here") {
+    // Another place is up, so nothing of the one given up on can still be coming: from here it is a place like any other,
+    // and heard if this one sends its own frame there.
+    givenUp = null;
     // The same place again (a reload, or its own page's `here` said twice) is no arrival: the room it showed isn't
     // carried into itself. The world's own storage keeps what the visitor pressed there.
     const samePlace = !!lastHere && lastHere.origin === e.origin && (lastHere.data as { at?: unknown }).at === said.at;
