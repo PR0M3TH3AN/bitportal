@@ -73,9 +73,11 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
         });
       }).catch(() => {
         // Leave the original computer controls usable on an interrupted page load.
-        // This is asked on every change of the menu, so a file that didn't come is asked for again only after a while.
+        // This runs on every change of the menu, so a file that didn't come is asked for again only after ten seconds:
+        // by itself while they stay on the tab, or when they next come to it.
         loading = false;
-        notBefore = performance.now() + 10_000;
+        notBefore = performance.now() + 9_900;
+        setTimeout(draw, 10_000);
         shadow.replaceChildren();
       });
     }

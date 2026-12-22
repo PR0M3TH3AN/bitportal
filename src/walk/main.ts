@@ -1760,7 +1760,7 @@ async function start(): Promise<void> {
   let failedAgents=false;
   const agentsPanelFile=askAgain(()=>import("./agentsPanel.js"),import.meta.url);
   const localPanel=(section:string)=>{
-    if (section!=="agents" || !renderer.xr.isPresenting) { failedAgents=false; return; }
+    if (section!=="agents" || !renderer.xr.isPresenting) return;
     if (failedAgents) return;
     if (!xrAgents && !loadingAgents) {
       loadingAgents=true;
@@ -3843,6 +3843,8 @@ async function start(): Promise<void> {
     xrConsole.aim(pointed?.onConsole ?? null);
     crossing.aim(pointed?.onCard ?? null);
     panels!.aim(pointed?.onPanel ?? null);
+    // Away from the Agents tab, by another tab or the menu closed: coming back asks for a panel that didn't come again.
+    if (failedAgents && !(xrConsole.open && xrConsole.section === "agents")) failedAgents = false;
     xrAgents?.tick();
     xrConsole.update(dt, camera, renderer.xr.isPresenting);
     // The console's own button sits where the keyboard comes up, and shows through it: away while typing.
