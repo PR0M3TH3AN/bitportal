@@ -509,10 +509,30 @@ async function phoneRestore(shelf) {
     const page = await laptop.newPage();
     await page.goto(PORTAL + "/agents/");
     await page.getByText("Connect an older host", { exact: true }).click();
+    await page.locator("#actions input").fill("npub1half typed");
+    // The list redraws while someone types. The field, their place in it and the buttons stay (the orchestrator, 2026-12-22: the field was rebuilt under them).
+    const field = await page.locator("#actions input").evaluate(async input => {
+      const actions = document.querySelector("#actions"), sync = actions.querySelector('[data-action="agents-sync"]');
+      input.focus();
+      input.setSelectionRange(3, 7);
+      let changes = 0;
+      const seen = new MutationObserver(m => { changes += m.length; });
+      seen.observe(actions, { childList: true, subtree: true, characterData: true });
+      dispatchEvent(new CustomEvent("bitportal:synced", { detail: { took: ["agent-hosts"] } }));
+      sync.click();
+      await new Promise(done => setTimeout(done, 1500));
+      seen.disconnect();
+      const now = actions.querySelector("input");
+      return { changes, same: now === input, focused: document.activeElement === input, value: now.value, from: now.selectionStart, to: now.selectionEnd,
+        button: actions.querySelector('[data-action="agents-sync"]') === sync };
+    });
+    check("desktop: a half-typed address, the place in it and the buttons stay through a redraw", field.changes > 0 && field.same && field.focused &&
+      field.value === "npub1half typed" && field.from === 3 && field.to === 7 && field.button, field);
+    const before = shelf.event?.id;
     await page.locator("#actions input").fill(HOST + " " + RELAY);
     await page.locator("#actions form button").click();
     check("desktop: a legacy pairing immediately syncs as encrypted settings", await until(() =>
-      shelf.event && !shelf.event.content.includes(HOST) && shelf.event.pubkey === OWNER));
+      shelf.event && shelf.event.id !== before && !shelf.event.content.includes(HOST) && shelf.event.pubkey === OWNER));
     // This device signed in before the first pairing was published. No manual sync.
 
     check("new phone: automatically retry the initial empty list and reach the same runner", await until(async () =>
@@ -844,6 +864,41 @@ async function picturePage() {
   const card = hud.locator("#lines .file-card");
   check("picture: it stands in the chat once, with no path", await until(async () => await card.count() === 1 && await card.locator("img").isVisible(), 8000) && !/agent-transfers|bitagentsFile|Private attachment/.test(await hud.locator("#lines").innerText()), (await hud.locator("#lines").innerText()).slice(-300));
   await shot("picture-sent.png");
+  // The other way (nswp-agents D393): what Claude sent stands in its words, what it looked at under its steps.
+  if (/"pictures"/.test(fs.readFileSync(path.join(runner, "sessions-channel", "agents-format.mjs"), "utf8"))) {
+    const made = async (hue) => Buffer.from(await page.evaluate(async (h) => {
+      const canvas = Object.assign(document.createElement("canvas"), { width: 1600, height: 900 }), g = canvas.getContext("2d");
+      for (let i = 0; i < 12; i++) (g.fillStyle = `hsl(${h} 60% ${20 + i * 5}%)`), g.fillRect(i * 133, 0, 134, 900);
+      return canvas.toDataURL("image/png").split(",")[1];
+    }, hue), "base64");
+    const [wall, floor, seen] = [await made(20), await made(200), await made(120)];
+    fs.writeFileSync(path.join(proj, "the wall.png"), wall);
+    fs.writeFileSync(path.join(proj, "floor.png"), floor);
+    const { parts, stop } = await localDownloadStore(page), before = fs.readdirSync(STANDIN).length;
+    const say = (type, content) => line({ type, cwd: proj, timestamp: iso(), message: { role: type, ...(type === "assistant" ? { model: "small" } : {}), content } });
+    fs.appendFileSync(path.join(path.dirname(SAVED), `${ids.app}.jsonl`),
+      say("assistant", [{ type: "tool_use", id: "p1", name: "Read", input: { file_path: "/somewhere/seen.png" } }]) +
+      say("user", [{ type: "tool_result", tool_use_id: "p1", content: [{ type: "image", source: { type: "base64", media_type: "image/png", data: seen.toString("base64") } }] }]) +
+      say("assistant", [{ type: "text", text: "Two views of it." }, { type: "tool_use", id: "p2", name: "SendUserFile", input: { files: ["the wall.png", "floor.png", "never-made.png"] } }]) +
+      say("user", [{ type: "tool_result", tool_use_id: "p2", content: "sent" }]) +
+      say("assistant", [{ type: "text", text: "Which one?" }]));
+    const reply = hud.locator("#lines .agent").filter({ hasText: "Two views of it." }), shown = reply.locator(".agent-shown img");
+    check("shown: pictures Claude sent stand in its reply by themselves, inside the chat", await until(async () => await shown.count() === 2 &&
+      await shown.evaluateAll((all) => all.every((i) => i.complete && i.naturalWidth === 1600 && i.src.startsWith("blob:") && i.getBoundingClientRect().right <= innerWidth)), 25000), await reply.innerText().catch(() => ""));
+    const order = await reply.locator(".prose").evaluate((e) => [...e.querySelectorAll("img, p")].filter((x) => x.tagName === "IMG" || x.innerText.trim() && !x.querySelector("img")).map((x) => x.alt || x.innerText.trim()));
+    check("shown: where they were sent, between its words", order[0] === "Two views of it." && order.at(-1) === "Which one?" && order.includes("the wall") && order.includes("floor"), order);
+    check("shown: one no longer on the computer says so", /never-made: no longer on its computer/.test(await reply.innerText()), await reply.innerText());
+    check("shown: both came in one sealed upload", parts.length === 1 && fs.readdirSync(STANDIN).length === before + 1 && !fs.readFileSync(path.join(STANDIN, parts[0])).includes(wall.subarray(0, 32)), [parts.length, fs.readdirSync(STANDIN).length - before]);
+    await shot("shown-in-reply.png");
+    const steps = hud.locator("#lines .steps").last();
+    check("shown: the steps say a picture was looked at, and don't fetch it yet", /1 picture\b/.test(await steps.innerText()) && !await steps.locator("img").count(), await steps.innerText());
+    await press(steps.locator("summary"));
+    check("shown: opened, the steps show it, small", await until(() => steps.locator(".step-pictures img").evaluate((i) => i.naturalWidth === 1600 && i.getBoundingClientRect().height <= 141), 20000), await steps.innerText());
+    await shot("shown-in-steps.png");
+    await press(reply.getByRole("button", { name: "Enlarge the wall" }));
+    check("shown: a press shows it whole, without widening the chat", await until(() => shown.first().evaluate((i) => i.clientWidth === i.naturalWidth && document.getElementById("record").scrollWidth <= document.getElementById("record").clientWidth + 1), 4000));
+    await stop();
+  }
   check("picture: nothing refused by the page's own rules", (await page.evaluate(() => window.__refused)).length === 0, await page.evaluate(() => window.__refused));
   await ctx.close();
 }

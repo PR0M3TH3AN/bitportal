@@ -1,0 +1,149 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { hashOf } from "../src/agents/attachments.js";
+import { pictureType, pictureView, readBundles } from "../src/agents/pictures.js";
+import { foldSteps, type AgentLine, type HostAnswer } from "../src/shared/agents.js";
+import { readMessages } from "../src/shared/agents-format.js";
+
+const id = (n: number) => n.toString(16).padStart(32, "0");
+const png = (n: number, fill: number) => new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, ...Array<number>(n).fill(fill)]);
+
+/** As much of a page as a picture's place uses. */
+class El {
+  children: El[] = [];
+  dataset: Record<string, string> = {};
+  className = ""; textContent = ""; type = ""; title = ""; alt = ""; src = ""; decoding = "";
+  isConnected = true;
+  top = 0;
+  /** Its list of steps is closed. The browser still gives it a size. */
+  closed = false;
+  onclick?: () => void;
+  waits = false;
+  classList = { toggle: (_: string, on: boolean) => { this.waits = on; } };
+  attributes: Record<string, string> = {};
+  constructor(readonly tag: string) {}
+  setAttribute(k: string, v: string) { this.attributes[k] = v; }
+  getAttribute(k: string) { return this.attributes[k] ?? null; }
+  append(...els: El[]) { this.children.push(...els); }
+  replaceChildren(...els: El[]) { this.children = els; }
+  closest(what: string) { return what === "details:not([open])" && this.closed ? this : null; }
+  getBoundingClientRect() { const h = 44; return { top: this.top, bottom: this.top + h, height: this.tag === "record" ? 600 : h, width: h }; }
+  get words(): string { return this.tag === "img" ? `[${this.alt}]` : this.textContent + this.children.map(c => c.words).join("|"); }
+}
+
+const free = vi.fn();
+let made = 0;
+beforeEach(() => {
+  vi.useFakeTimers();
+  made = 0;
+  vi.stubGlobal("document", { createElement: (tag: string) => new El(tag) });
+  vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:${++made}`);
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(free);
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); free.mockReset(); });
+
+/** A computer with these pictures, `each` of them in one upload. */
+function computer(pictures: Map<string, Uint8Array>, each = 12) {
+  const store = new Map<string, Uint8Array<ArrayBuffer>>(), asked: string[][] = [];
+  const ask = async (ids: string[]): Promise<HostAnswer> => {
+    asked.push(ids);
+    const have = ids.filter(i => pictures.has(i)), now = have.slice(0, each), gone = ids.filter(i => !pictures.has(i));
+    const all = now.flatMap(i => [...pictures.get(i)!]), raw = crypto.getRandomValues(new Uint8Array(32)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
+    const body = new Uint8Array([...iv, ...new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new Uint8Array(all)))]);
+    const hash = await hashOf(body.buffer);
+    store.set(hash, body);
+    let start = 0;
+    const places = now.map(i => { const p = { id: i, start, length: pictures.get(i)!.length }; start += p.length; return p; });
+    const bundles = now.length ? [{ hash, key: Array.from(raw, b => b.toString(16).padStart(2, "0")).join(""), size: body.length, expires: Math.floor(Date.now() / 1000) + 86400, pictures: places }] : [];
+    return { answered: true, ok: true, why: "", content: { bundles, left: have.slice(each), gone } };
+  };
+  const request = (async (url: string) => {
+    const body = store.get(url.split("/").at(-1)!)!;
+    return new Response(body, { headers: { "Content-Length": String(body.length) } });
+  }) as unknown as typeof fetch;
+  return { asked, ask, request };
+}
+/** The page's own timers run at once; the sealing and opening are real, and take the time they take. */
+const real = globalThis.setTimeout;
+const settle = async () => { for (let i = 0; i < 25; i++) { await vi.advanceTimersByTimeAsync(100); await new Promise<void>(r => real(r, 10)); } };
+const el = (e: HTMLElement) => e as unknown as El;
+
+it("opens what is near the view, several in one, and says so for one that is gone", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const c = computer(new Map([[id(1), png(40, 1)], [id(2), png(90, 2)], [id(3), png(10, 3)]]));
+  const view = pictureView(new El("record") as unknown as HTMLElement, c.ask, () => true, c.request);
+  const [a, b, gone, hidden] = [["wall.png", 1], ["floor.png", 2], ["lost.png", 9], ["step.png", 3]].map(([name, n]) => el(view.show({ id: id(n as number), name: name as string })));
+  hidden!.closed = true;
+  expect(a!.words).toBe("Loading wall…");
+  await settle();
+  expect(c.asked).toEqual([[id(1), id(2), id(9)]]);
+  expect([a!.words, b!.words, gone!.words, hidden!.words]).toEqual(["[wall]", "[floor]", "lost: no longer on its computer.", "Loading step…"]);
+  // The steps are opened: only then is theirs asked for.
+  hidden!.closed = false;
+  view.look();
+  await settle();
+  expect(c.asked[1]).toEqual([id(3)]);
+  // The row is drawn again: from memory, at once.
+  expect(el(view.show({ id: id(1), name: "wall.png" })).words).toBe("[wall]");
+  await settle();
+  expect(c.asked.length).toBe(2);
+  view.clear();
+  expect(free).toHaveBeenCalledTimes(3);
+});
+it("far ones wait, and what didn't fit the first upload comes with the next", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const c = computer(new Map([1, 2, 3, 4].map(n => [id(n), png(20, n)])), 2);
+  const view = pictureView(new El("record") as unknown as HTMLElement, c.ask, () => true, c.request);
+  const far = el(view.show({ id: id(4), name: "far.png" }));
+  far.top = 5000;
+  await settle();
+  expect(c.asked).toEqual([]);
+  const near = [1, 2, 3].map(n => el(view.show({ id: id(n), name: `${n}.png` })));
+  await settle();
+  expect(c.asked).toEqual([[id(1), id(2), id(3), id(4)], [id(3), id(4)]]);
+  expect(near.map(e => e.words)).toEqual(["[1]", "[2]", "[3]"]);
+});
+it("a refusal is said with its reason, once, and Try again asks again", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const c = computer(new Map([[id(1), png(20, 1)]]));
+  let refuse = true, asks = 0;
+  const view = pictureView(new El("record") as unknown as HTMLElement, async ids => {
+    asks++;
+    return refuse ? { answered: true, ok: false, why: "Today’s uploads to Blossom are used up.", content: { bundles: [], left: ids, gone: [] } } : c.ask(ids);
+  }, () => true, c.request);
+  const box = el(view.show({ id: id(1), name: "wall.png" }));
+  await settle();
+  expect(box.children[0]!.textContent).toBe("wall: Today’s uploads to Blossom are used up.");
+  view.look();
+  await settle();
+  expect(asks).toBe(1);
+  refuse = false;
+  box.children[1]!.onclick!();
+  await settle();
+  expect([asks, box.words]).toEqual([2, "[wall]"]);
+});
+it("draws only a picture, by its bytes, and nothing after the thread is left", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  expect(pictureType(new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'/>"))).toBe("");
+  expect(pictureType(png(3, 0))).toBe("image/png");
+  const c = computer(new Map([[id(1), new TextEncoder().encode("<svg onload='bad()'></svg>")], [id(2), png(9, 1)]]));
+  let here = true;
+  const view = pictureView(new El("record") as unknown as HTMLElement, c.ask, () => here, c.request);
+  const bad = el(view.show({ id: id(1), name: "drawing.png" }));
+  await settle();
+  expect(bad.words).toBe("drawing: can’t be shown.");
+  const late = el(view.show({ id: id(2), name: "late.png" }));
+  here = false;
+  await settle();
+  expect([late.words, made]).toEqual(["Loading late…", 0]);
+});
+it("reads only whole places in a bundle, and a turn's pictures with its steps", () => {
+  const b = { hash: "a".repeat(64), key: "b".repeat(64), size: 128, expires: 9, pictures: [{ id: id(1), start: 0, length: 100 }, { id: id(2), start: 50, length: 51 }, { id: "../x", start: 0, length: 1 }, null] };
+  expect(readBundles({ bundles: [b, null, { hash: 1 }], left: [id(3), 4], gone: "no" })).toEqual({ bundles: [{ ...b, pictures: [b.pictures[0]] }], left: [id(3)], gone: [] });
+  const session = "a1111111-1111-4111-8111-111111111111";
+  const m = readMessages({ session, showsPictures: 1, turns: [{ who: "agent", words: "Done.", steps: ["Read: wall.png"], pictures: [{ id: id(1), name: "wall.png" }, { id: "/etc/passwd", name: "x" }], morePictures: 3 }, { who: "user", words: "Hi", pictures: [{ id: id(1), name: "x" }] }] })!;
+  expect(m.showsPictures).toBe(true);
+  expect([m.turns[0]!.pictures, m.turns[0]!.morePictures, m.turns[1]!.pictures]).toEqual([[{ id: id(1), name: "wall.png" }], 3, undefined]);
+  const line = (n: number, more?: number): AgentLine => ({ key: String(n), who: "note", text: "", at: 1, steps: ["Read"], pictures: [{ id: id(n), name: `${n}.png` }], ...(more ? { morePictures: more } : {}) });
+  expect(foldSteps([line(1, 2), line(2)])[0]).toMatchObject({ pictures: [{ id: id(1) }, { id: id(2) }], morePictures: 2 });
+});
