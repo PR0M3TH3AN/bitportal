@@ -20,6 +20,10 @@ export const SDK_LEFT = {
   // The dialogue-voice PR (NSWP): a character's spoken voice (nswp-sdk/voice, `createVoice`). Named before the kit
   // has it, so release:prepare's step 0 passes the release that brings it.
   "./voice": "a character's spoken voice; the portal has no characters that speak yet",
+  // NSWP 2128 (kit 0.174.0): the fault log a world and its client share. Named before the kit has it, as ./voice was: taken
+  // here, vendoring any kit without it would stop. It moves to SDK_TAKEN in the change that puts it in place of
+  // src/shared/debug/log.ts, once that kit is in.
+  "./debug-log": "the kit's fault log; the portal keeps its own until kit 0.174.0 is in",
 };
 /** The source files to build, from the kit's own list. Throws where the two lists disagree, saying how. */
 export function sdkEntries(exported) {
