@@ -522,7 +522,7 @@ export function addComputers(o: ComputersOptions): Computers {
       el("h1", { textContent: "Your computers" }),
       el("p", { textContent: "Open a terminal on a computer of your own, beside whatever world you are in." }),
       el("p", { className: "why", textContent: who ? "It needs a small program, the Bridge, running on that computer. It answers you and nobody else." : "A computer answers one account, so sign in first." }),
-      el("div", { className: "actions" }, el("button", { className: "button primary", type: "button", textContent: who ? "Add a computer" : "Sign in to add a computer", onclick: () => (who ? void identify().then(explain) : o.signIn()) })),
+      el("div", { className: "actions" }, el("button", { className: "button primary", type: "button", textContent: who ? "Add a computer" : "Sign in to add a computer", onclick: () => (who ? void identify().then(explain) : o.signIn()) }), ...(who ? [el("a", { className: "button", href: `${GUIDE}#running-it`, target: "_blank", rel: "noopener noreferrer", textContent: "Get the Bridge" })] : [])),
     );
   };
   if (o.empty) {

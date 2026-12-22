@@ -116,8 +116,11 @@ try {
     await frame.evaluate(() => void window.__bitportalTest.computers.useTestIdentity());
     check(`${name}: signed in with none, it says what it needs, whole`, !!(await v.until(async () => (await words(frame)).includes("It needs a small program, the Bridge"), 5000)) && (await within(v, frame)), await words(frame));
     await v.page.screenshot({ path: join(SHOTS, `computers-none-${name}.png`) });
+    const guide = await frame.locator("#none-yet a").evaluate((a) => ({ words: a.textContent, to: a.href, newTab: a.target === "_blank" })).catch(() => null);
+    check(`${name}: and where to get it, in a tab of its own`, guide?.words === "Get the Bridge" && /\/browser\/bridge\.md/.test(guide.to) && guide.newTab, guide);
     await v.press(frame.locator("#none-yet button"));
     check(`${name}: Add a computer, pressed: it says how`, !!(await v.until(async () => (await frame.locator("dialog#pair[open]").innerText()).includes("npm run bridge"), 5000)));
+    await v.page.screenshot({ path: join(SHOTS, `computers-how-${name}.png`) });
     check(`${name}: no page errors`, v.errors.length === 0, v.errors);
   }
 } finally {
