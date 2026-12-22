@@ -10,7 +10,7 @@
  * `worldLog()!.countFrames = false`, or every frame would be counted twice.
  */
 import type * as THREE from "three";
-import { DebugLog, type Device } from "./debug-log.js";
+import { DebugLog } from "./debug-log.js";
 import type { Controls } from "./ui/model.js";
 import { worldEvents } from "./world-events.js";
 /** Where a visitor's "off" is kept on their device. */
@@ -37,8 +37,6 @@ export interface WorldLogOptions {
     build?: string;
     clock?: () => number;
 }
-/** The kind of device, from what its browser says; null where it is none of the three the log knows. */
-export declare function logDevice(agent: string): Device | null;
 type LogRenderer = Pick<THREE.WebGLRenderer, "domElement" | "info" | "xr">;
 export declare function createWorldLog(renderer: LogRenderer, opts?: WorldLogOptions): WorldLog;
 /** This page's log, or null before the world's view has been set up. */
