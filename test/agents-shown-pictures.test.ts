@@ -11,6 +11,8 @@ const png = (n: number, fill: number) => new Uint8Array([137, 80, 78, 71, 13, 10
 class El {
   children: El[] = [];
   dataset: Record<string, string> = {};
+  parentNode: El | null = null;
+  naturalWidth = 0; naturalHeight = 0; clientWidth = 0; clientHeight = 0;
   className = ""; textContent = ""; type = ""; title = ""; alt = ""; src = ""; decoding = "";
   isConnected = true;
   top = 0;
@@ -23,18 +25,24 @@ class El {
   constructor(readonly tag: string) {}
   setAttribute(k: string, v: string) { this.attributes[k] = v; }
   getAttribute(k: string) { return this.attributes[k] ?? null; }
-  append(...els: El[]) { this.children.push(...els); }
-  replaceChildren(...els: El[]) { this.children = els; }
+  append(...els: El[]) { for (const e of els) { e.leave(); e.parentNode = this; this.children.push(e); } }
+  replaceChildren(...els: El[]) { this.children = []; this.append(...els); }
+  leave() { const p = this.parentNode; if (p) p.children = p.children.filter(c => c !== this); this.parentNode = null; }
+  replaceWith(e: El) { const p = this.parentNode!, i = p.children.indexOf(this); e.leave(); this.parentNode = null; e.parentNode = p; p.children[i] = e; }
   closest(what: string) { return what === "details:not([open])" && this.closed ? this : null; }
   getBoundingClientRect() { const h = 44; return { top: this.top, bottom: this.top + h, height: this.tag === "record" ? 600 : h, width: h }; }
   get words(): string { return this.tag === "img" ? `[${this.alt}]` : this.textContent + this.children.map(c => c.words).join("|"); }
 }
 
+/** What watches a picture's size, told by hand. */
+const sizes: (() => void)[] = [];
 const free = vi.fn();
 let made = 0;
 beforeEach(() => {
   vi.useFakeTimers();
   made = 0;
+  sizes.length = 0;
+  vi.stubGlobal("ResizeObserver", class { constructor(f: () => void) { sizes.push(f); } observe() {} });
   vi.stubGlobal("document", { createElement: (tag: string) => new El(tag) });
   vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:${++made}`);
   vi.spyOn(URL, "revokeObjectURL").mockImplementation(free);
@@ -89,6 +97,36 @@ it("opens what is near the view, several in one, and says so for one that is gon
   expect(c.asked.length).toBe(2);
   view.clear();
   expect(free).toHaveBeenCalledTimes(3);
+});
+it("one that fits at its own size is no button, until the chat is narrower than it", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const c = computer(new Map([[id(1), png(40, 1)]]));
+  const view = pictureView(new El("record") as unknown as HTMLElement, c.ask, () => true, c.request);
+  const box = el(view.show({ id: id(1), name: "small.png" }));
+  await settle();
+  const zoom = box.children[0]!, image = zoom.children[0]!;
+  const across = (n: number) => { image.clientWidth = n; image.clientHeight = n / 2; sizes.at(-1)!(); };
+  image.naturalWidth = 300; image.naturalHeight = 150;
+  expect(zoom.tag).toBe("button");
+  across(300);
+  expect(box.children).toEqual([image]);
+  across(200);
+  expect([box.children, zoom.children]).toEqual([[zoom], [image]]);
+  // Pressed, it stands at its own size too: it stays a button, to fit it again.
+  zoom.onclick!();
+  across(300);
+  expect(box.children).toEqual([zoom]);
+  view.clear();
+});
+it("under its name in a reply, the line doesn't say the name again", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const c = computer(new Map());
+  const view = pictureView(new El("record") as unknown as HTMLElement, c.ask, () => true, c.request);
+  const box = el(view.show({ id: id(1), name: "lost.png", named: true }));
+  expect(box.words).toBe("Loading…");
+  await settle();
+  expect(box.words).toBe("No longer on its computer.");
+  view.clear();
 });
 it("far ones wait, and what didn't fit the first upload comes with the next", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

@@ -19,6 +19,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 
 #### Remaining work
 
+- [ ] On a Quest, open a thread where Claude sent pictures: the chat stays put while pictures above load, and the thumbstick moves the chat on again once an enlarged picture is at its end.
 - [ ] Repeat the controller walk in Cyberspace and check readability and frame time on Quest 3S.
 - [ ] Integrate and release the immersive workspace with a matching kit, then verify the deployed menu separately from the website and browser panel.
 

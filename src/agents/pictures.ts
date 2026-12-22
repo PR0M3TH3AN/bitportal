@@ -31,7 +31,8 @@ export function readBundles(c: Record<string, unknown>): { bundles: Bundle[]; le
   return { bundles, left: ids(c.left), gone: ids(c.gone) };
 }
 
-export interface Picture { id: string; name: string }
+/** `named`: its name stands above it already, as in a reply. */
+export interface Picture { id: string; name: string; named?: boolean }
 export interface PictureView {
   /** One picture's place in the chat: filled when it comes near the view. */
   show(picture: Picture): HTMLElement;
@@ -47,7 +48,7 @@ export function pictureView(record: HTMLElement, ask: (ids: string[]) => Promise
   const boxes = new Map<HTMLElement, Picture>();
   let timer: ReturnType<typeof setTimeout> | undefined, asking = false, over = false;
 
-  function draw(box: HTMLElement, { id, name }: Picture) {
+  function draw(box: HTMLElement, { id, name, named }: Picture) {
     const title = name.replace(/\.[^.]*$/, ""), got = kept.get(id), no = failed.get(id);
     box.classList.toggle("waits", !got);
     if (got) {
@@ -65,10 +66,17 @@ export function pictureView(record: HTMLElement, ask: (ids: string[]) => Promise
       zoom.onclick = () => size(zoom.getAttribute("aria-pressed") !== "true");
       zoom.append(image);
       box.replaceChildren(zoom);
+      // One that stands at its own size already has nothing to enlarge: then it is no button. The chat's width can change that.
+      new ResizeObserver(() => {
+        if (!image.naturalWidth || zoom.getAttribute("aria-pressed") === "true") return;
+        const whole = image.clientWidth >= image.naturalWidth && image.clientHeight >= image.naturalHeight;
+        if (whole && image.parentNode === zoom) zoom.replaceWith(image);
+        else if (!whole && image.clientWidth && image.parentNode === box) image.replaceWith(zoom), zoom.append(image);
+      }).observe(image);
       return;
     }
     const words = document.createElement("small");
-    words.textContent = no ? `${title}: ${no.why}` : `Loading ${title}…`;
+    words.textContent = named ? (no ? no.why[0]!.toUpperCase() + no.why.slice(1) : "Loading…") : no ? `${title}: ${no.why}` : `Loading ${title}…`;
     box.replaceChildren(words);
     if (!no?.again) return;
     const retry = document.createElement("button");

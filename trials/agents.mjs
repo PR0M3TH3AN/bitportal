@@ -810,6 +810,12 @@ async function picturePage() {
   await press(row);
   await press(hud.locator("#attach"));
   check("picture: a thread that takes none says why before a file is chosen", await until(async () => /can’t go to this thread/.test(await notice()), 5000) && !picker, await notice());
+  const whole = async () => { const b = await hud.locator("#send").boundingBox(); return !!b && b.y >= 0 && b.y + b.height <= page.viewportSize().height; };
+  for (const [width, height] of [[480, 760], [390, 844], [1104, 608]]) {
+    await page.setViewportSize({ width, height });
+    check(`picture: with that said, Send is still whole in a window of ${width} by ${height}`, await until(whole, 3000), await hud.locator("#send").boundingBox());
+  }
+  await page.setViewportSize({ width: 480, height: 760 });
   await shot("picture-why-not.png");
   // It opens its inbox, as its hook does, and the page hears so.
   inbox("open");
@@ -887,9 +893,14 @@ async function picturePage() {
       await shown.evaluateAll((all) => all.every((i) => i.complete && i.naturalWidth === 1600 && i.src.startsWith("blob:") && i.getBoundingClientRect().right <= innerWidth)), 25000), await reply.innerText().catch(() => ""));
     const order = await reply.locator(".prose").evaluate((e) => [...e.querySelectorAll("img, p")].filter((x) => x.tagName === "IMG" || x.innerText.trim() && !x.querySelector("img")).map((x) => x.alt || x.innerText.trim()));
     check("shown: where they were sent, between its words", order[0] === "Two views of it." && order.at(-1) === "Which one?" && order.includes("the wall") && order.includes("floor"), order);
-    check("shown: one no longer on the computer says so", /never-made: no longer on its computer/.test(await reply.innerText()), await reply.innerText());
+    check("shown: one no longer on the computer says so", /never-made\s+No longer on its computer\./.test(await reply.innerText()), await reply.innerText());
     check("shown: both came in one sealed upload", parts.length === 1 && fs.readdirSync(STANDIN).length === before + 1 && !fs.readFileSync(path.join(STANDIN, parts[0])).includes(wall.subarray(0, 32)), [parts.length, fs.readdirSync(STANDIN).length - before]);
     await shot("shown-in-reply.png");
+    await page.setViewportSize({ width: 1104, height: 608 });
+    await shown.first().scrollIntoViewIfNeeded();
+    check("shown: in a wide, low window too, inside the chat", await until(() => shown.evaluateAll((all) => all.every((i) => i.complete && i.getBoundingClientRect().height <= 0.66 * innerHeight && i.getBoundingClientRect().right <= innerWidth)), 4000));
+    await shot("shown-in-reply-wide.png");
+    await page.setViewportSize({ width: 480, height: 760 });
     const steps = hud.locator("#lines .steps").last();
     check("shown: the steps say a picture was looked at, and don't fetch it yet", /1 picture\b/.test(await steps.innerText()) && !await steps.locator("img").count(), await steps.innerText());
     await press(steps.locator("summary"));

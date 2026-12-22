@@ -834,7 +834,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     /** A file its agent links to: a picture Claude sent shows in place, anything else is a button. */
     const linked = (href: string) => {
       const file = s.kind === "claude" && pictures ? fileOffer(href) : undefined;
-      return file && /\.(?:png|jpe?g|webp|gif)$/i.test(file.name) ? pictures!.show(file) : exports ? exports.button(href) : undefined;
+      return file && /\.(?:png|jpe?g|webp|gif)$/i.test(file.name) ? pictures!.show({ id: file.id, name: file.name, named: true }) : exports ? exports.button(href) : undefined;
     };
     const make = (line: AgentLine) => {
       const row = document.createElement("article");
