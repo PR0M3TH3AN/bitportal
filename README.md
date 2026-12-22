@@ -146,7 +146,10 @@ Choose **Discard** to keep the result off the network. **Send to BitPulse** send
   the rest blank, "Save a door and it goes here". Save a door anywhere
   (a Cyberspace hall's door, the list of every door) and it takes the next
   frame; Remove, at the door in your room, empties it. Saved doors past the
-  last frame are on the list and in Cyberspace's Saved Doors. The half circle
+  last frame are on the list and in Cyberspace's Saved Doors. An upright phone
+  arrives turned up to 15 degrees to the right, so the ringed planet is in the
+  picture too, and never so far that the Cyberspace door is cut off
+  (`src/walk/arrival-turn.ts`, `trials/phone-arrival.mjs`). The half circle
   of suggested doors that stood behind you is gone: those worlds are in
   Cyberspace's Feed and on the list of every door
   (`docs/plans/the-room-is-home.md`).

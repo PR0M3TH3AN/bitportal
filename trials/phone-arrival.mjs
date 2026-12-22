@@ -1,0 +1,139 @@
+// The view a phone arrives with in the room (src/walk/arrival-turn.ts; the owner, 2026-12-21: turned a little, so the
+// ringed planet is in the picture beside the Cyberspace door). Sealed: this checkout's build, nobody signed in.
+//   - an upright phone, in the page that keeps the screen and as a page of its own: turned, the whole door in view;
+//   - from each of eight spots a step round the middle, where joining the room can put them: the whole door still;
+//   - after their first touch the view is theirs; a refresh leaves them as they were;
+//   - a phone on its side, a desk, a tall window at a desk, and a headset: as they always were, facing the wall.
+// Run: npm run build && SHOTS=<folder> npm run trial -- trials/phone-arrival.mjs
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { servedFrom, ICE_FROM, iceStandIn, SIGN_IN_ORIGIN } from "./served.mjs";
+import { SEALED } from "./sealed.mjs";
+
+const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const PORTAL = "https://portal.bitblocks.network";
+const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
+const portal = servedFrom(DIST);
+setTimeout(() => { console.log("FAIL the trial took more than five minutes"); process.exit(1); }, 300_000).unref();
+
+const fail = [];
+let count = 0;
+const check = (name, ok, got) => {
+  count++;
+  if (!ok) fail.push(name);
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 400)}`}`);
+};
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
+
+async function visit(options, path) {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...options });
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); }));
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    if (url.origin === ICE_FROM) return iceStandIn(route);
+    return url.origin === PORTAL ? portal(route, url.pathname) : route.abort();
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  const until = async (ask, ms = 20000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(150); } };
+  const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
+  const ev = (fn, a) => room().evaluate(fn, a);
+  const up = () => until(() => ev(() => window.__bitportalTest?.state?.ready === true), 90000);
+  const see = () => ev(() => { const t = window.__bitportalTest; return { turn: t.state.arrivalTurn ?? null, across: t.cyberDoor().across.map((n) => Math.round(n * 1000) / 1000), at: t.where() }; });
+  await page.goto(`${PORTAL}${path}`, { timeout: 90000 });
+  await up();
+  const notice = page.locator("dialog.notice[open] button").last();
+  if (await notice.isVisible().catch(() => false)) await notice.click();
+  await page.waitForTimeout(3000);
+  const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `phone-arrival-${name}.png`) }); };
+  return { ctx, page, ev, up, until, see, shot, errors };
+}
+const whole = (s) => s.across[0] > 0.005 && s.across[1] < 0.995;
+
+const upright = async () => {
+  // The picture to put beside the owner's: in the page that keeps the screen, wherever they land by themselves.
+  const kept = await visit(PHONE, "/walk/");
+  const k = await kept.see();
+  console.log(`     kept page: landed at ${JSON.stringify(k.at)}, turned ${k.turn} degrees, the door from ${k.across[0]} to ${k.across[1]} of the picture`);
+  check("phone: turned as they arrive, with the whole Cyberspace door in the picture", k.turn > 5 && k.turn <= 15 && whole(k), k);
+  await kept.shot("landed");
+  check("phone, kept page: no page errors", kept.errors.length === 0, kept.errors);
+  await kept.ctx.close();
+
+  const v = await visit(PHONE, "/walk/?plain=1");
+  const stand = async (x, z) => { await v.ev(([x, z]) => window.__bitportalTest.teleport(x, z), [x, z]); await v.page.waitForTimeout(700); return v.see(); };
+  const middle = await stand(0, 0);
+  // The step to the middle is seen only where they had landed off it; from there, out and back is.
+  await stand(1.2, 0);
+  const back = await stand(0, 0);
+  check("phone: from the middle, turned the 15 degrees of the owner's picture", back.turn === 15 && whole(back), { middle, back });
+  await v.shot("middle");
+  const spots = [];
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; spots.push(await stand(Math.cos(a) * 1.3, Math.sin(a) * 1.3)); if (i === 0) await v.shot("right-of-middle"); }
+  console.log(`     eight spots round the middle: turned ${spots.map((s) => s.turn).join(", ")} degrees`);
+  check("phone: from eight spots round it, the whole door is still in the picture, and they are still turned", spots.every((s) => whole(s) && s.turn > 5), spots);
+  // Their first touch: a tap on the sky, which does nothing else. After it a step doesn't turn them.
+  await stand(0, 0);
+  await v.page.touchscreen.tap(195, 160);
+  await v.page.waitForTimeout(400);
+  const touched = await v.see();
+  const stepped = await stand(1.3, 0);
+  check("phone: after their first touch the view is theirs: a step turns nothing", stepped.turn === touched.turn, { touched, stepped });
+  await stand(0, 0);
+  const left = await v.see();
+  await v.page.waitForTimeout(1200);
+  await v.page.reload();
+  await v.up();
+  await v.page.waitForTimeout(1500);
+  const again = await v.see();
+  check("phone: a refresh leaves them facing as they were, and turns nothing itself", again.turn === null && Math.abs(again.across[0] - left.across[0]) < 0.03, { left, again });
+  check("phone: no page errors", v.errors.length === 0, v.errors);
+  await v.ctx.close();
+};
+const others = async () => {
+  for (const [name, options] of [
+    ["a phone on its side", { ...PHONE, viewport: { width: 844, height: 390 } }],
+    ["a desk", { viewport: { width: 1280, height: 800 } }],
+    ["a tall window at a desk", { viewport: { width: 500, height: 900 } }],
+  ]) {
+    const v = await visit(options, "/walk/?plain=1");
+    await v.ev(() => window.__bitportalTest.teleport(0, 0));
+    await v.page.waitForTimeout(700);
+    const s = await v.see();
+    check(`${name}: not turned, the door straight ahead`, s.turn === null && Math.abs((s.across[0] + s.across[1]) / 2 - 0.5) < 0.02, s);
+    await v.ctx.close();
+  }
+  // A headset whose browser window is upright and says it is touched: turned on the page, and not in the session.
+  const v = await visit({ viewport: { width: 700, height: 1000 }, hasTouch: true }, "/walk/?plain=1&xr=emulate");
+  const flat = await v.see();
+  await v.ev(() => window.__bitportalTest.hud?.setOpen?.(true, "view"));
+  const pressed = await v.until(async () => {
+    for (const b of [v.page.getByRole("button", { name: /Enter VR/ }).first(), v.page.locator("#nswp-enter-vr")]) {
+      const box = (await b.isVisible().catch(() => false)) ? await b.boundingBox() : null;
+      if (box) { await v.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); return true; }
+    }
+    return false;
+  });
+  const inVr = await v.until(() => v.ev(() => window.__bitportalTest.state.xr === "presenting"), 30000);
+  await v.page.waitForTimeout(1500);
+  await v.ev(() => window.__bitportalTest.teleport(0, 0));
+  await v.page.waitForTimeout(700);
+  // Where the door is from the visitor's own frame: straight ahead means nothing to either side.
+  const door = await v.ev(() => window.__bitportalTest.thing("cyberspace-doorway").local);
+  check("a headset: facing the wall in the session, the door straight ahead", !!pressed && !!inVr && Math.abs(door[0]) < 0.6 && door[2] < -8, { flat, pressed, inVr, door });
+  await v.ctx.close();
+};
+try {
+  await Promise.all([upright(), others()]);
+} finally {
+  await browser.close();
+}
+console.log(fail.length ? `\n${fail.length} of ${count} checks failed: ${fail.join("; ")}` : `\nall ${count} checks passed`);
+process.exit(fail.length ? 1 : 0);

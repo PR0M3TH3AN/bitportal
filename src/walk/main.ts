@@ -43,6 +43,7 @@ import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, createPortalGate, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
 import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { createPlaceChange } from "./place-change.js";
+import { arrivalTurn } from "./arrival-turn.js";
 import { createDoorWalk } from "./door-walk.js";
 import * as kitThree from "nswp-sdk/three";
 import { poseOf } from "../shared/hand-pose.js";
@@ -222,7 +223,7 @@ interface TestHooks {
   /** Where a Cyberspace hall's door to this world (by its title, the one nearest `near` if given) is on the screen, at the middle of its opening. */
   gateOnScreen?: (title: string, near?: [number, number]) => number[] | null;
   /** The Room's door to Cyberspace: whether the kit draws it as the main place's door, how tall it stands, whether it is aimed at. */
-  cyberDoor?: () => { main: boolean; height: number; aimed: number; url: string };
+  cyberDoor?: () => { main: boolean; height: number; aimed: number; url: string; across: [number, number] };
   /** In a headset, which hand holds the item now ("left" or "right"), or null. */
   heldSide?: () => string | null;
   /** Where a named thing is, in the space a headset's controllers are placed in. */
@@ -2934,10 +2935,15 @@ async function start(): Promise<void> {
   scene.add(doorway);
   walkDoors.add(doorway, "cyberspace", undefined, true);
   standing.push({ mesh: cyberDoor.target, say: "Cyberspace: search, the feed, your saved doors", act: () => void enterCyber() });
+  const doorCorners = (box: THREE.Box3): [number, number][] => [box.min.x, box.max.x].flatMap((x) => [box.min.z, box.max.z].map((z): [number, number] => [x, z]));
   hooks.cyberDoor = () => {
     doorway.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(doorway, true);
-    return { main: cyberDoor.main, height: Math.round(box.max.y * 100) / 100, aimed: cyberDoor.aimed, url: cyberDoor.destination.url ?? "" };
+    // Its left and right edges in the picture: 0 is the picture's left, 1 its right.
+    camera.updateMatrixWorld(true);
+    const edges = doorCorners(box).map(([x, z]) => (new THREE.Vector3(x, 1, z).project(camera).x + 1) / 2);
+    const across: [number, number] = [Math.min(...edges), Math.max(...edges)];
+    return { main: cyberDoor.main, height: Math.round(box.max.y * 100) / 100, aimed: cyberDoor.aimed, url: cyberDoor.destination.url ?? "", across };
   };
   let cyberPool: NostrEvent[] = [];
   let cyberPoolAt = 0;
@@ -3495,6 +3501,39 @@ async function start(): Promise<void> {
     }, 2500);
   }
 
+  // An upright phone arrives turned a little to the right, so the planet is in the picture beside the Cyberspace door
+  // (arrival-turn.ts). Only an arrival facing the wall: not a refresh, nor the door they left by, nor a headset.
+  let turnedFrom: { x: number; z: number; yaw: number } | null = null;
+  let arrivalYaw: number | null = null;
+  const turnForPhone = (): void => {
+    doorway.updateMatrixWorld(true);
+    const half = THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
+    const turn = arrivalTurn([rig.position.x, rig.position.z], doorCorners(new THREE.Box3().setFromObject(doorway, true)), half);
+    rig.rotation.y = -THREE.MathUtils.degToRad(turn);
+    arrivalYaw = rig.rotation.y;
+    turnedFrom = { x: rig.position.x, z: rig.position.z, yaw: arrivalYaw };
+    state.arrivalTurn = Math.round(turn * 10) / 10;
+  };
+  if (state.facing === "shortcuts" && !startsInCyberspace && !backToHeadset && !renderer.xr.isPresenting && innerWidth < innerHeight && matchMedia("(pointer: coarse)").matches) {
+    turnForPhone();
+    // From their first touch the view is theirs.
+    addEventListener("pointerdown", () => (turnedFrom = null), { capture: true, once: true });
+    // In a headset they face the wall, as they always did, unless they had turned themselves. (The press on Enter VR is a
+    // touch too, so this goes by the way they face, not by `turnedFrom`.)
+    renderer.xr.addEventListener("sessionstart", () => {
+      if (!cyber && rig.rotation.y === arrivalYaw) rig.rotation.y = 0;
+      turnedFrom = arrivalYaw = null;
+    });
+  }
+  /** Joining the room's company can put them a step aside at once (the kit's presence): turned again for where they are now. */
+  const keepPhoneTurn = (): void => {
+    if (!turnedFrom) return;
+    if (rig.rotation.y !== turnedFrom.yaw || cyber || places.pending) return void (turnedFrom = null);
+    if (Math.hypot(rig.position.x - turnedFrom.x, rig.position.z - turnedFrom.z) > 0.3) return turnForPhone();
+    turnedFrom.x = rig.position.x;
+    turnedFrom.z = rig.position.z;
+  };
+
   // --------------------------------------------------------- frames
 
   const accent = new THREE.Color(ACCENT);
@@ -3546,6 +3585,7 @@ async function start(): Promise<void> {
     // Shut in the crossing's room, nobody else is in it with the visitor, wherever they happen to be standing.
     presence.setHidden(travelHeld());
     presence.update(dt);
+    keepPhoneTurn();
     let pointed: Clickable | null = null;
     let hover: [number, number] | null = null;
     let going: readonly (readonly [number, number])[] | null = null;
