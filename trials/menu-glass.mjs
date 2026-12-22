@@ -2,11 +2,12 @@
 // rows, no delay). Before it, pressing the front page's "Sign in" showed, for a moment, the menu's glass with nothing on
 // it while the room came up behind (the owner saw a blank panel).
 //
-// From the front page at a desk, a real press on "Sign in" (the mouse at the link), then every 100 ms for 4 s: is the
+// From the front page at a desk, by the address that opens the menu on You (`/walk/#you`: "Sign in" itself brings up
+// BitLogin's panel now, trials/front-page-sign-in.mjs), then every 100 ms for 4 s: is the
 // shell's menu sheet showing, and has it words on it? Three times. Pass: never a sheet shown with no words, and the
 // sheet's words (You, with its Sign in row) shown within the 4 s.
 //
-// What is real: this checkout's build under its built rules (trials/served.mjs), the kit, a real Chrome, the press.
+// What is real: this checkout's build under its built rules (trials/served.mjs), the kit, a real Chrome.
 // Made up: the sign-in address (blank pages) and the rooms' connection service (none given).
 //
 //   npm run build && npm run trial -- trials/menu-glass.mjs
@@ -66,9 +67,8 @@ try {
     page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
     await page.goto(`${PORTAL}/`, { timeout: 60000 });
     await page.waitForTimeout(1500);
-    const link = await page.locator("#account-link").boundingBox();
     const t0 = Date.now();
-    await page.mouse.click(link.x + link.width / 2, link.y + link.height / 2);
+    await page.evaluate(() => location.assign("/walk/#you"));
     const rows = [];
     while (Date.now() - t0 < 4000) {
       const s = await page
