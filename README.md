@@ -467,6 +467,16 @@ the headset session still on, and the same door can be taken again. On `/go/`
 they go back to the world they came from (`src/shared/stopped.ts`;
 `trials/airlock-vr.mjs`).
 
+### The debug log
+
+Help in the menu has "Debug log, kept on this device": what the page that keeps
+the screen saw in the last few minutes (each place it opened, the menu, BitLogin's
+panel) and the steps of the last door (`/go/`), to read, copy or clear. It holds
+only words from a fixed list (`src/shared/debug/bitportal.ts`) and times: never
+which world, an address or who. It is kept in this tab, and the last door's for a
+day at most on this device. Nothing sends it. `trials/debug-log.mjs` reads it as a
+visitor would.
+
 ### On a home screen
 
 Where a browser won't start 3D, the room and Cyberspace say so in words, with
@@ -1353,6 +1363,10 @@ Cyberspace: the way in ends a couple of steps back, in its wall. Your room is on
 press away from anywhere, in every mode: "Home: your room" in the menu's places and
 on the bar, in Cyberspace and over any world. It stays at `/walk/`, so old links
 still work, and it keeps its door into Cyberspace.
+
+Behind the arrival, where no hall goes, a city in lines stands on the horizon
+(`src/walk/cyber-city.ts`): one draw, past the fog, with nothing to press.
+`trials/cyberspace-horizon.mjs` takes its pictures and measures what it costs.
 
 Cyberspace keeps its own draws few, for a headset's processor (the kit's budget
 for a world is 50 draws an eye). The places you press on the lectern and the
