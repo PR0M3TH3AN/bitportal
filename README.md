@@ -445,6 +445,10 @@ says so.
 npm run build && npm run trial -- trials/panel-no-storage.mjs
 ```
 
+On a first visit the room opens with a note, "This is an early prototype". The
+page that keeps the screen holds its messages until the note is closed, since it
+draws them above the frame (`trials/first-note.mjs`).
+
 In BitBrowser, Go back while the next world is still slow to answer stops the
 load and leaves this page running. The room then comes out of the crossing, with
 the headset session still on, and the same door can be taken again. On `/go/`
@@ -587,10 +591,11 @@ shows the panel only at a press, so a world can't put it in front of anyone,
 and a browser forgets a press when the page changes. So the press is noted for
 that tab by this site alone (`src/shared/sign-in-press.ts`), is good once and
 for a minute, and only for this site's own room. A link to `/walk/#you` carries
-no press and opens the menu on You, where "Sign in" is the first row. So does a
-browser where BitLogin opens in a window (BitBrowser, or a tab without the page
-that keeps the screen), since a window needs a press on the page itself, and so
-does closing the panel without signing in. "Your account", "Your files" and
+no press and opens the menu on You, where "Sign in" is the first row, and so
+does closing the panel without signing in. Where BitLogin opens in a window
+(BitBrowser, or a tab without the page that keeps the screen), a window needs a
+press on the page itself: the room comes with one large "Sign in" in the middle
+of the view (`src/walk/sign-in-card.ts`), and "Not now". "Your account", "Your files" and
 "Your purchases" are in You once someone is signed in; a guest has "Secure this
 account" there. `trials/front-page-sign-in.mjs` tries it at a
 desk and on a phone.

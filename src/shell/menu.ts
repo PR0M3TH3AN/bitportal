@@ -179,6 +179,22 @@ export function sameAsLast<A extends readonly unknown[], R>(make: (...args: A) =
   };
 }
 
+/**
+ * Messages kept back while `busy`, and said in their order once it isn't. This page draws its messages above the frame,
+ * so over a note open inside it they covered the note's words and its button on a narrow screen (2026-12-21).
+ */
+export function saidAfter<A extends unknown[]>(say: (...a: A) => void, busy: () => boolean, every = 200): (...a: A) => void {
+  const waiting: A[] = [];
+  const next = (): void => {
+    if (busy()) return void setTimeout(next, every);
+    for (const a of waiting.splice(0)) say(...a);
+  };
+  return (...a) => {
+    if (!waiting.length && !busy()) return say(...a);
+    if (waiting.push(a) === 1) setTimeout(next, every);
+  };
+}
+
 export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Before any part of the kit starts here: what a world last reported is what each begins from. The kit cleans
   // it as it cleans a link's settings, so nothing kept here can turn on what a link couldn't.
@@ -224,6 +240,16 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       o.goHome();
     },
   });
+  // Not over the first visit's note (shared/notice.ts), which only this site's own pages have: another site's page in
+  // the frame can't be read from here, and holds nothing back. Held where they are drawn, so it is the room's own words
+  // too, which never pass through `controls.say` here.
+  const noteOpen = (): boolean => {
+    try {
+      return !!o.view.contentDocument?.querySelector("dialog.notice[open]");
+    } catch {
+      return false;
+    }
+  };
   // The room as the place in the frame last reported it, and as this menu drew it: what it showed is what this page
   // saw, kept while the place's description is up and through the moment the frame leaves it.
   let roomSeen: SeenRoom | null = null;
@@ -388,6 +414,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   const port = Object.create(below.port, {
     signal: { value: conversation.signal },
     view: { value: () => shown(below.port.view(), below.origin, below.world ? below.world.title : null) },
+    onSay: { value: (fn: Parameters<typeof below.port.onSay>[0]) => below.port.onSay(saidAfter(fn, noteOpen)) },
   }) as typeof below.port;
   const menu = mountMenu(port, { parent: place });
   agentsHere.tab.mount(menu);
