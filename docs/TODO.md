@@ -132,7 +132,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 - [x] Saved doors and settings are kept when a relay is slow: a browser believes that an account has no settings note only when every relay of theirs says so. Before, one answer was enough, a stranger's backup relay's too, and a browser new to the account could then send its own few doors as the newest. A relay silent three times over more than a day is no longer waited for (`src/shared/none-there.ts`, `test/sync-shelf.test.ts`).
 - [x] Saved doors are joined door by door between a person's browsers, each by its own date, like the computers of Agents: a door missing from a list says nothing, and only taking it off removes it. A browser new to an account never dates its settings as new (`src/shared/dated-list.ts`, `src/shared/sync.ts`, `test/sync.test.ts`, `test/sync-shelf.test.ts`).
 - [x] Blocked people are joined one by one as well, and only an unblock lets somebody go; at the same second, the block holds. More saved doors than are kept, from two browsers together: the newest stay, and the Library or the room says once how many were left off.
-- [ ] The computers for worlds ("Your computers") are still joined as one whole list, the later one winning.
+- [x] The computers for worlds ("Your computers") are joined one by one too: only Forget takes one off.
 - [ ] **BitPortal's own sounds fetched after ready.** 40 `.ogg` files (1.7 MB) are fetched before any press. The kit's
   own move to idle fetching after ready comes by vendoring (the performance builder's change). Any sound of BitPortal's
   own follows the same rule. Before-and-after numbers from the performance measure, same machine (2026-12-08).
