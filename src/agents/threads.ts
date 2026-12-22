@@ -32,7 +32,7 @@ import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
 import { messageHeading } from "../shared/agent-time.js";
 import { steerUnavailable, activeSteer, deliveryLabel } from "../shared/agent-delivery.js";
-import type { AgentLine, Agents } from "../shared/agents.js";
+import { stepsLabel, type AgentLine, type Agents } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
 
 const provider = (s: AgentSession) => s.kind === "codex" ? "Codex" : "Claude";
@@ -187,6 +187,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   // History refreshes can change the page cursor (and therefore every row key).
   // Keep only the current thread's unchanged documents, never its attachment grants.
   let downloads: ReturnType<typeof exportActions> | undefined;
+  /** Each steps line, by what it is known by, and how many were ever made. */
+  let stepRows = new Map<string, HTMLElement>();
+  let stepsMade = 0;
   let documents = new Map<string, HTMLElement[]>();
   let hint = "";
   let loading = false;
@@ -468,6 +471,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     recent.querySelector("span")!.textContent = "";
     if (hadSelection) agents.close();
     documents.clear();
+    stepRows.clear();
     downloads?.clear();
     downloads = undefined;
     picker.reset();
@@ -798,7 +802,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const outcomes = new Map(lines.filter(l=>l.of && l.delivery).map(l=>[l.of,l]));
     // A refreshed snapshot can give identical rows new transport keys and
     // fallback times. Keep open previews and speech until visible data changes.
-    const signature = JSON.stringify([cardVersion,uploading?.stage,lines], function (field, value) {
+    const working = s.state === "working" && !offline;
+    const signature = JSON.stringify([cardVersion,uploading?.stage,working,lines], function (field, value) {
       return field === "key" || (field === "at" && this.undated) ? undefined : value;
     });
     requestAnimationFrame(readVisible);
@@ -806,6 +811,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (signature === previousLines) return place.settle();
     if (!previousLines) place.end();
     previousLines = signature;
+    const newest = lines.map(l => !!l.steps).lastIndexOf(true);
+    const doing = working && newest >= 0 && !lines.slice(newest).some(l => l.who === "user") ? lines[newest] : undefined;
     visibleReply.disconnect();
     latestReply = undefined;
     const accountForFiles = owner;
@@ -944,7 +951,12 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (tools.childElementCount) row.append(tools);
       return row;
     };
+    const wereSteps = stepRows;
+    stepRows = new Map();
+    // A new reply would take a list of steps they have open away from under their pointer.
+    if (stepsInView()) place.stay();
     const rows = lines.map((line): Row => {
+      if (line.steps) return stepsRow(line, line === doing, line === lines[newest], wereSteps);
       // All a row is made from but its key, and the time of one without a time of its own: a refreshed snapshot may
       // change those and nothing else.
       const { key: _, at, ...said } = line;
@@ -1005,6 +1017,54 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       });
     }
     if (latestReply) visibleReply.observe(latestReply);
+  }
+  /** Whether a list of steps they have open is in view. */
+  function stepsInView() {
+    const view = record.getBoundingClientRect();
+    return [...el("lines").querySelectorAll(".steps details[open]")].some(d => {
+      const r = d.getBoundingClientRect();
+      return r.bottom > view.top && r.top < view.bottom;
+    });
+  }
+  /** What the session did between its words, folded to one quiet line. It keeps its own element while steps come in and
+   *  as the turn ends, so an open one stays open, under the same pointer and with the keyboard on it. */
+  function stepsRow(line: AgentLine, now: boolean, last: boolean, was: Map<string, HTMLElement>): Row {
+    // The steps and time of a running turn change as it goes: its line is known by being the one that runs.
+    const own = (line.undated ? "" : line.at) + "/" + line.steps![0];
+    let which = now ? "now" : own;
+    // An older computer sends no times, so two lines may start alike.
+    for (let i = 2; stepRows.has(which); i++) which = own + "/" + i;
+    let row = was.get(which) ?? (last && !now ? was.get("now") : undefined);
+    if (!row) {
+      row = document.createElement("article");
+      row.className = "note steps";
+      row.dataset.steps = String(++stepsMade);
+      const box = document.createElement("details");
+      box.append(document.createElement("summary"), document.createElement("ul"));
+      box.ontoggle = () => { if (!box.open && box.isConnected && !stepsInView()) place.rejoin(); };
+      row.append(box);
+    }
+    was.delete(which);
+    if (row === was.get("now")) was.delete("now");
+    stepRows.set(which, row);
+    const box = row.querySelector("details")!, words = JSON.stringify([line.steps, line.more, now]);
+    if (row.dataset.words !== words) {
+      row.dataset.words = words;
+      box.querySelector("summary")!.textContent = (now ? "Working: " : "Worked: ") + stepsLabel(line) + (now ? " · now " + line.steps!.at(-1) : "");
+      box.querySelector("ul")!.replaceChildren(...line.steps!.map(step => {
+        const item = document.createElement("li");
+        item.textContent = step;
+        return item;
+      }));
+      box.querySelector("small")?.remove();
+      if (line.more) {
+        const missing = document.createElement("small");
+        missing.textContent = "Some earlier steps aren’t listed.";
+        box.append(missing);
+      }
+    }
+    const made = row;
+    return { key: line.key, same: "steps " + row.dataset.steps, make: () => made };
   }
   // ---- A message's menu: the same actions as the row under it, and two more ----
   /** The same message, in the chat as it is drawn now. */

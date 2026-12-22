@@ -60,6 +60,11 @@
 #lines article.user, #lines article.you { width: fit-content; max-width: 93%; background: #172530; margin-left: auto; padding: 10px 15px; clip-path: var(--notch); }
 #lines article.note { color: var(--quiet); font-size: 15px; }
 #lines article.note.starter { font-size: 13px; margin-bottom: 6px; }
+#lines article.note.steps { font-size: 14px; margin-bottom: 4px; white-space: normal; }
+#lines article.note.steps summary { color: var(--quiet); padding: 8px; margin: 0 -8px; border-radius: 8px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#threads #lines article.note.steps summary:is(:hover,:focus-visible) { color: var(--bitportal-ink); background: var(--bitportal-raised); }
+#lines article.note.steps small { display: block; margin: 0 0 10px; color: var(--quiet); font-size: 14px; }
+#lines article.note.steps ul { margin: 0 0 6px; padding-left: 18px; overflow-wrap: anywhere; }
 #threads .message-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 10px; margin-bottom:4px; color:var(--quiet); }
 #threads .message-heading time { order:1; font-size:14px; font-variant-numeric:tabular-nums; white-space:normal; }
 #lines .message-heading b { font-size:15px; }
@@ -435,6 +440,7 @@ body.agents-page { zoom:.75 }
   #threads .compose-actions button,#threads #delivery button,#threads #continue-in,#threads #return-source,
   #threads #new-thread-dialog :is(button,select,input),#threads #new-thread,#threads nav button,
   #threads #groups .entry button,#threads header button,#actions button {min-height:57px}
+  #lines article.note.steps summary {box-sizing:border-box;min-height:57px;line-height:41px}
   #threads .compose-actions button,#threads button.refresh,#threads #groups .entry .options {min-width:57px}
   #threads .compose-actions button {font-size:17px}
   #threads #draft {font-size:21px}

@@ -72,11 +72,38 @@ export interface AgentsOptions {
   receiptStore?: DeliveryStore | null;
 }
 
+const SUBAGENT = "↳ Subagent";
+/** A host sends the last four steps of a turn (nswp-agents), so four may be the end of more. */
+const STEPS_SENT = 4;
+/** A tool of an MCP server is named "mcp__server__tool" in the record: "server tool" here. */
+const stepWords = (step: string) => step.replace(/^mcp__(.+?)__(?=\w)/, "$1 ");
+/** "3 steps", or "4+ steps" where there may have been more. */
+export const stepsLabel = (l: Pick<AgentLine, "steps" | "more">): string => {
+  const n = l.steps?.length ?? 0;
+  return `${n}${l.more ? "+" : ""} ${n === 1 && !l.more ? "step" : "steps"}`;
+};
+/** All of them in one line, for a surface that has no way to open them. */
+const stepsText = (l: Pick<AgentLine, "steps" | "more">): string => `Worked, ${stepsLabel(l)}: ${l.steps!.join(" · ")}`;
+/** Steps with nothing said between them are one line, whichever turns they were in. */
+export function foldSteps(lines: AgentLine[]): AgentLine[] {
+  const out: AgentLine[] = [];
+  for (const l of lines) {
+    const was = out.at(-1);
+    if (!l.steps || !was?.steps) { out.push(l); continue; }
+    const both = { steps: [...was.steps, ...l.steps], ...(was.more || l.more ? { more: true } : {}) };
+    out[out.length - 1] = { ...was, ...both, text: stepsText(both) };
+  }
+  return out;
+}
+
 /** A line of a session's conversation, as Agents shows it. */
 export interface AgentLine {
   replyMs?: number;
   /** A note saying who started the turn the next reply answers (nswp-agents D354). */
   starter?: boolean;
+  /** A note for the tools the session used, in order; `more` where its computer may have left out earlier ones. */
+  steps?: string[];
+  more?: boolean;
   key: string;
   /**
    * "you": the visitor's words, sent from this page. "user": what its record says was typed or sent into the session
@@ -568,8 +595,14 @@ export function createAgents(o: AgentsOptions): Agents {
         const when = t.at ? { at:t.at } : { at, undated:true };
         const id = `${k}-${place}-${i}`;
         if (t.by && t.words) lines.push({ key: `${id}-by`, who: "note", starter: true, text: starterWords(t.by), ...when });
+        // They ran before the turn's last words: above the reply, so it is never pushed away by them.
+        const steps = t.steps.filter((x) => !x.startsWith(SUBAGENT)).map(stepWords);
+        if (steps.length) {
+          const worked = { steps, ...(t.steps.length >= STEPS_SENT ? { more: true } : {}) };
+          lines.push({ key: `${id}-steps`, who: "note", ...worked, text: stepsText(worked), ...when });
+        }
         if (t.words) lines.push({ key: id, who: t.who, ...(t.via ? {via:t.via} : {}), ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, ...when, ...(t.command ? { command: true } : {}) });
-        for (const [j, step] of t.steps.entries()) lines.push({ key: `${id}-s${j}`, who: "note", text: step, ...when });
+        for (const [j, step] of t.steps.entries()) if (step.startsWith(SUBAGENT)) lines.push({ key: `${id}-s${j}`, who: "note", text: step, ...when });
         if (t.interrupted) lines.push({ key: `${id}-stopped`, who: "note", text: "Stopped here.", ...when });
         if (t.asks && i === m.turns.length - 1) asks = t.asks;
       });
@@ -1177,7 +1210,7 @@ export function createAgents(o: AgentsOptions): Agents {
         else if (l.sent === "delivered" && replied) out[i] = { ...l, replied };
       }
       out.push(...last);
-      return r?.waiting ? [...out, r.waiting] : out;
+      return foldSteps(r?.waiting ? [...out, r.waiting] : out);
     },
     earlier: (host, session) => {
       const r = record.get(keyOf(host, session));
