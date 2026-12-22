@@ -47,7 +47,7 @@ import { checkedFor, fitFor, type Fit } from "../shared/fit.js";
 import { INSTANCE, sendsPass } from "../shared/instance.js";
 import { goesAsGuest, goMode, inlineLook, loadLook, setGoesAsGuest, setGoMode, type GoMode, type KeptLook } from "../shared/look.js";
 import { label } from "../shared/profiles.js";
-import { roomRecordHeld } from "../shared/room-record.js";
+import { heedAirlock, roomRecordHeld } from "../shared/room-record.js";
 import { knownSignedIn } from "../shared/session.js";
 import { doorsOf, loadSettings, noteDoors } from "../shared/settings.js";
 import { micMayTravel, setMicMayTravel } from "../shared/travel.js";
@@ -323,6 +323,7 @@ export async function crossInVr(o: {
     }
     const target = targetOf(a);
     const carry = carryOf(req, a, { stay: !!chosen.stay, mic: !!chosen.stay && chosen.mic, micRecorded: v.micRecorded, pressed: undefined, store: o.store });
+    heedAirlock(req, carry);
     if (v.look || v.who) setGoMode(chosen.how);
     const look = lookFor(chosen.how, v.look ? inlineLook(v.look) : null, v.who?.pubkey ?? null);
     await o.move(arrivalOf(target, { ...(o.entry ? { entry: o.entry } : {}), airlock: o.self, ...(INSTANCE.signer ? { signer: INSTANCE.signer } : {}), ...(look ? { look } : {}), immersive: true, carry }), target, a);
