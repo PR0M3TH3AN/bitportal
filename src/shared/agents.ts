@@ -91,7 +91,9 @@ export function foldSteps(lines: AgentLine[]): AgentLine[] {
   for (const l of lines) {
     const was = out.at(-1);
     if (!l.steps || !was?.steps) { out.push(l); continue; }
-    const both = { steps: [...was.steps, ...l.steps], ...(was.more || l.more ? { more: true } : {}) };
+    const pictures = [...was.pictures ?? [], ...l.pictures ?? []], left = (was.morePictures ?? 0) + (l.morePictures ?? 0);
+    const both = { steps: [...was.steps, ...l.steps], ...(was.more || l.more ? { more: true } : {}),
+      ...(pictures.length ? { pictures } : {}), ...(left ? { morePictures: left } : {}) };
     out[out.length - 1] = { ...was, ...both, text: stepsText(both) };
   }
   return out;
@@ -105,6 +107,9 @@ export interface AgentLine {
   /** A note for the tools the session used, in order; `more` where its computer may have left out earlier ones. */
   steps?: string[];
   more?: boolean;
+  /** Pictures it looked at in those steps, and how many more its computer left out. */
+  pictures?: { id: string; name: string }[];
+  morePictures?: number;
   key: string;
   /**
    * "you": the visitor's words, sent from this page. "user": what its record says was typed or sent into the session
@@ -272,7 +277,7 @@ function readBacklogPart(v: unknown): { runner: boolean; agents: { name: string;
   return { runner: b.runner === true, agents };
 }
 
-export type AskVerb = "pair" | "unpair" | "status" | "resources" | "jobs" | "cancel" | "start" | "backlog" | "dictate" | "usage" | "download";
+export type AskVerb = "pair" | "unpair" | "status" | "resources" | "jobs" | "cancel" | "start" | "backlog" | "dictate" | "usage" | "download" | "pictures";
 
 /** How long a session's record is followed for (`open`), and how often it is asked again while shown. */
 const OPEN_S = 300;
@@ -637,7 +642,8 @@ export function createAgents(o: AgentsOptions): Agents {
         // They ran before the turn's last words: above the reply, so it is never pushed away by them.
         const steps = t.steps.filter((x) => !x.startsWith(SUBAGENT)).map(stepWords);
         if (steps.length) {
-          const worked = { steps, ...(t.steps.length >= STEPS_SENT ? { more: true } : {}) };
+          const worked = { steps, ...(t.steps.length >= STEPS_SENT ? { more: true } : {}),
+            ...(t.pictures ? { pictures: t.pictures } : {}), ...(t.morePictures ? { morePictures: t.morePictures } : {}) };
           lines.push({ key: `${id}-steps`, who: "note", ...worked, text: stepsText(worked), ...when });
         }
         if (t.words) lines.push({ key: id, who: t.who, ...(t.via ? {via:t.via} : {}), ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, ...when, ...(t.command ? { command: true } : {}) });
@@ -662,10 +668,10 @@ export function createAgents(o: AgentsOptions): Agents {
       }));
       if (m.queueIncomplete) pending.push({key:k+"-queue-more", who:"note", at,
         text:"Some queued messages couldn’t be shown. Check your computer before resending."});
-      const { model, models, suggestion, usage, steerTurn } = m;
+      const { model, models, suggestion, usage, steerTurn, showsPictures } = m;
       const interaction = asked?.verb==="open" && asked.session===m.session && following?.key===k &&
         m.interaction && m.interaction.expires>sec() && m.interaction.expires<=sec()+420 ? m.interaction : undefined;
-      details.set(k, { model, models, suggestion, usage, steerTurn, interaction });
+      details.set(k, { model, models, suggestion, usage, steerTurn, interaction, showsPictures });
       const a = asks as AgentAsks | null;
       // What it waits on the visitor for comes last, whatever came after it here: it is what is so now.
       const waiting: AgentLine | null = !a ? null : { key: `${k}-asks-${at}`, who: "note", text: a.kind === "plan" ? `It asks you to approve its plan: ${a.words}` : `It asks you: ${a.questions.map((q) => `${q.question}${q.options.length ? ` (${q.options.join(", ")})` : ""}`).join(" ")}`, at: m.turns.at(-1)?.at ?? 0 };
