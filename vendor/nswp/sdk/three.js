@@ -48,6 +48,7 @@ import {
   PORTAL_PICTURE_FADE_S,
   PORTAL_SOFT_WATER,
   PORTAL_WATER,
+  PRESS_POINTER,
   RUN_PAST,
   SIGN,
   SITE_CHECK_KEPT_MS,
@@ -117,6 +118,7 @@ import {
   createPortalWalk,
   createPortalWindow,
   createPresence,
+  createPressPointer,
   createProfiles,
   createRoomIds,
   createSaves,
@@ -166,6 +168,7 @@ import {
   keepStill,
   keyIn,
   labelAtlas,
+  lastHit,
   layDetails,
   laySign,
   leadsToMainPlace,
@@ -177,6 +180,7 @@ import {
   mainDoorSpot,
   mainDoorTries,
   markdownToText,
+  noteHit,
   offerItemFor,
   onHereAs,
   ordinal,
@@ -186,6 +190,7 @@ import {
   panoramaTexture,
   partOnView,
   pictureAverage,
+  pointsTo,
   portalPictureShown,
   portalWindowNow,
   priceWords,
@@ -239,7 +244,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-DHPNSWWS.js";
+} from "./shared-HLVMDVQS.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -383,7 +388,7 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-Z5HQ2YF7.js";
+} from "./shared-HIAJJPEV.js";
 import {
   askOwn,
   askSoon,
@@ -510,6 +515,7 @@ export {
   PORTAL_PICTURE_FADE_S,
   PORTAL_SOFT_WATER,
   PORTAL_WATER,
+  PRESS_POINTER,
   RUN,
   RUN_PAST,
   SIGN,
@@ -616,6 +622,7 @@ export {
   createPortalWalk,
   createPortalWindow,
   createPresence,
+  createPressPointer,
   createProfiles,
   createRoomIds,
   createSaves,
@@ -689,6 +696,7 @@ export {
   keepStill,
   keyIn,
   labelAtlas,
+  lastHit,
   layDetails,
   laySign,
   leadsToMainPlace,
@@ -709,6 +717,7 @@ export {
   markdownToText,
   mayHold,
   mirroredGrip,
+  noteHit,
   noteWorld,
   offerItemFor,
   onBoughtChange,
@@ -726,6 +735,7 @@ export {
   panoramaTexture,
   partOnView,
   pictureAverage,
+  pointsTo,
   portalPictureShown,
   portalWindowNow,
   prefersFullscreen,
