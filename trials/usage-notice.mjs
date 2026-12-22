@@ -29,7 +29,7 @@ let count = 0;
 const fail = [];
 const check = (name, ok, got) => { count++; if (!ok) fail.push(name); console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 600)}`}`); };
 const WEEK = 7 * 24 * 3600 * 1000;
-const NEW = "BitPulse counts views, what kind of page";
+const NEW = "BitPulse counts views. It may also count what kind of page";
 const OLD = "BitPulse can count public visits without names";
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: SEALED() });

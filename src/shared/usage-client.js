@@ -52,9 +52,9 @@
   // The words below are version 2. No count is sent until they have been shown.
   const wordsKey = "bitpulse.usage.words";
   const words =
-    "BitPulse counts views, what kind of page, feature and device was used, whether it worked, how it ended and how well it ran. " +
+    "BitPulse counts views. It may also count what kind of page, feature and device was used, whether it worked, how it ended and how well it ran. " +
     (inside[location.origin]
-      ? "That includes pages you're signed in to, and games. "
+      ? "That can include pages you're signed in to, and games. "
       : "") +
     "It never sends an account, a page address, or which product, person, place or file it was. " +
     "Cloudflare handles the connection, including your IP. Only daily totals are saved.";
