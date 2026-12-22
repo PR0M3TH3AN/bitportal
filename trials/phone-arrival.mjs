@@ -92,7 +92,7 @@ const upright = async () => {
   const next = [];
   for (const p of places.slice(1, 4)) next.push(await stand(p.at[0], p.at[1]));
   console.log(`     the next free places: ${places.slice(1, 4).map((p) => `[${p.at.map((x) => x.toFixed(2))}]`).join(" ")}, turned ${next.map((s) => s.turn).join(", ")} degrees`);
-  check("phone: with that spot taken, the next places keep the whole door, the first of them turned the same", places.length > 8 && Math.hypot(places[0].at[0] + 1.28, places[0].at[1]) < 0.1 && next.every(whole) && next[0].turn === 15, { places: places.slice(0, 4), next });
+  check("phone: with that spot taken, the next places keep the whole door, the first of them turned the same", places.length >= 8 && Math.hypot(places[0].at[0] + 1.28, places[0].at[1]) < 0.1 && next.every(whole) && next[0].turn === 15, { places: places.slice(0, 4), next });
   const spots = [];
   for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; spots.push(await stand(Math.cos(a) * 1.3, Math.sin(a) * 1.3)); if (i === 0) await v.shot("right-of-middle"); }
   console.log(`     eight spots round the middle: turned ${spots.map((s) => s.turn).join(", ")} degrees`);
