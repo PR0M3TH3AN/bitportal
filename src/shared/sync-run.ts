@@ -12,6 +12,7 @@ import { finalizeEvent, getConversationKey, getPublicKey, latestAddressable, nip
 import { publishBacked as publishEvent, queryBacked as queryRelays } from "nswp-sdk/ui";
 import bundleJson from "../starter/starter-set.json";
 import { noneThere } from "./none-there.js";
+import { noteLeftOff } from "./saved.js";
 import { knownSignedIn, quietVault, readSignedIn } from "./session.js";
 import { loadSettings } from "./settings.js";
 import { emptyNote, loadSync, reconcileSaved, SETTINGS_D, SETTINGS_KIND, storeSync, syncOnce, WANTED_KEY, type DoorPointer, type Shelf, type SyncOutcome, type Vault } from "./sync.js";
@@ -133,6 +134,10 @@ export function runSync(afterPending = false): Promise<SyncOutcome> {
         } catch {
           /* nothing wanted */
         }
+      }
+      if (out.leftOff) {
+        noteLeftOff(out.leftOff.length);
+        console.info(`BitPortal: doors left off, since only so many are kept: ${out.leftOff.join(", ")}`);
       }
       window.dispatchEvent(new CustomEvent("bitportal:synced", { detail: out }));
       return out;
