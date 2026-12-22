@@ -50,7 +50,8 @@ const visit = async (path, { headset = false, still = false } = {}) => {
   if (headset) await ctx.addInitScript(`if (location.pathname.startsWith("/walk/")) { ${IWER};
     window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });
     document.addEventListener("DOMContentLoaded", () => navigator.xr.dispatchEvent(new Event("sessiongranted"))); }`);
-  // Watched from inside the page and from its start, so the times are its own: joined is Leave standing where Join was.
+  // Watched from inside the page and from its start, so the times are its own: joined is "Leave the room" standing where
+  // "Join the room" was. (In a headset there is a "Leave VR" too, from its start.)
   await ctx.addInitScript(() => {
     if (!location.pathname.startsWith("/walk/")) return;
     const seen = (window.__seen = { ready: null, joined: null, said: null });
@@ -62,7 +63,7 @@ const visit = async (path, { headset = false, still = false } = {}) => {
         heard = true;
         t.controls.onSay((text) => { if (/You are in the room/.test(text)) seen.said ??= performance.now(); });
       }
-      if (heard && t.controls.view().sections.flatMap((x) => x.items).some((i) => /^Leave\b/.test(i.label))) seen.joined ??= performance.now();
+      if (heard && t.controls.view().sections.flatMap((x) => x.items).some((i) => i.label === "Leave the room")) seen.joined ??= performance.now();
       if (seen.ready === null || seen.joined === null) setTimeout(look, 20);
     };
     look();
