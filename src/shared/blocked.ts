@@ -15,6 +15,7 @@
  *   the cost of a block that travels, and Settings says so.
  */
 import { cleanKeys, LIMITS } from "@nswp/core";
+import { latestOff, type TakenOff } from "./dated-list.js";
 
 export interface BlockedEverywhere {
   /** Their identity key, as 64 hex characters. */
@@ -26,6 +27,12 @@ export interface BlockedEverywhere {
 }
 
 const KEY = "bitportal:blocked";
+/** Whom they unblocked, and when: what unblocks somebody in their other browsers (dated-list.ts). */
+export const UNBLOCKED_KEY = "bitportal:blocked-removed";
+/** The most of those kept, the latest. One let go can only leave somebody blocked, never the other way. */
+export const UNBLOCKED_LIMIT = 120;
+/** The most people kept. More than go along to a world (`LIMITS.maxBlocked`): two lists joined must not let anyone go. */
+export const BLOCKED_KEPT = 1000;
 const PENDING = "bitportal:blocked-pending";
 /** The room is this site, and keeps the blocks made in it under the kit's own name. */
 const ROOM = "nswp:blocked";
@@ -48,7 +55,7 @@ export function cleanBlockedEverywhere(input: unknown): BlockedEverywhere[] {
     const { key, at, where } = b as Record<string, unknown>;
     if (typeof key !== "string" || !/^[0-9a-f]{64}$/.test(key) || out.some((x) => x.key === key)) continue;
     out.push({ key, at: typeof at === "number" && Number.isFinite(at) && at > 0 ? Math.floor(at) : 0, where: host(where) });
-    if (out.length >= LIMITS.maxBlocked) break;
+    if (out.length >= BLOCKED_KEPT) break;
   }
   return out;
 }
@@ -60,7 +67,7 @@ const read = (name: string, storage: Store | null): unknown => {
     return [];
   }
 };
-const write = (name: string, list: BlockedEverywhere[], storage: Store | null) => {
+const write = (name: string, list: readonly object[], storage: Store | null) => {
   try {
     if (list.length) storage?.setItem(name, JSON.stringify(list));
     else storage?.removeItem(name);
@@ -72,10 +79,30 @@ const write = (name: string, list: BlockedEverywhere[], storage: Store | null) =
 export const loadBlockedEverywhere = (storage: Store | null = local()): BlockedEverywhere[] => cleanBlockedEverywhere(read(KEY, storage));
 export const storeBlockedEverywhere = (list: BlockedEverywhere[], storage: Store | null = local()): void => write(KEY, cleanBlockedEverywhere(list), storage);
 
-/** The list with these people on it too, newest first. Someone already on it keeps their place. */
-export function withBlockedEverywhere(list: BlockedEverywhere[], keys: string[], where: string, now = Math.floor(Date.now() / 1000)): BlockedEverywhere[] {
+/** Read what was kept of the unblocked, trusting nothing in it. */
+export function parseUnblocked(raw: unknown): TakenOff[] {
+  if (!Array.isArray(raw)) return [];
+  const ok = (raw as Partial<TakenOff>[]).filter((f): f is TakenOff => !!f && typeof f === "object" && typeof f.id === "string" && /^[0-9a-f]{64}$/.test(f.id) && typeof f.at === "number" && Number.isFinite(f.at));
+  return latestOff(ok.map(({ id, at }) => ({ id, at })), UNBLOCKED_LIMIT);
+}
+export const loadUnblocked = (storage: Store | null = local()): TakenOff[] => parseUnblocked(read(UNBLOCKED_KEY, storage));
+
+/** Unblock somebody, here and in their other browsers: when it was done is kept first, then the list without them. */
+export function unblockEverywhere(key: string, storage: Store | null = local(), now = Math.floor(Date.now() / 1000)): void {
+  const list = loadBlockedEverywhere(storage);
+  const was = list.find((b) => b.key === key);
+  if (!was) return;
+  write(UNBLOCKED_KEY, parseUnblocked([...loadUnblocked(storage), { id: key, at: Math.max(now, was.at + 1) }]), storage);
+  storeBlockedEverywhere(withoutBlockedEverywhere(list, key), storage);
+}
+
+/**
+ * The list with these people on it too, newest first. Someone already on it keeps their place. A block is dated no
+ * earlier than the last unblock of the same person, whatever this device's clock says, and at the same date it holds.
+ */
+export function withBlockedEverywhere(list: BlockedEverywhere[], keys: string[], where: string, now = Math.floor(Date.now() / 1000), unblocked: readonly TakenOff[] = loadUnblocked()): BlockedEverywhere[] {
   const fresh = cleanKeys(keys, LIMITS.maxBlockedOnLink).filter((k) => !list.some((b) => b.key === k));
-  return cleanBlockedEverywhere([...fresh.map((key) => ({ key, at: now, where })), ...list]);
+  return cleanBlockedEverywhere([...fresh.map((key) => ({ key, at: Math.max(now, unblocked.find((u) => u.id === key)?.at ?? 0), where })), ...list]);
 }
 
 export function withoutBlockedEverywhere(list: BlockedEverywhere[], key: string): BlockedEverywhere[] {
@@ -84,15 +111,16 @@ export function withoutBlockedEverywhere(list: BlockedEverywhere[], key: string)
 
 /**
  * People a world reported as blocked, waiting for the visitor's answer. A report that came on the way home has
- * no screen to be answered on, so it waits here until the next one, or until Settings.
+ * no screen to be answered on, so it waits here until the next one, or until Settings. No more than go along to a
+ * world: anyone can write a link.
  */
-export const loadPendingBlocks = (storage: Store | null = local()): BlockedEverywhere[] => cleanBlockedEverywhere(read(PENDING, storage));
-export const storePendingBlocks = (list: BlockedEverywhere[], storage: Store | null = local()): void => write(PENDING, cleanBlockedEverywhere(list), storage);
+export const loadPendingBlocks = (storage: Store | null = local()): BlockedEverywhere[] => cleanBlockedEverywhere(read(PENDING, storage)).slice(0, LIMITS.maxBlocked);
+export const storePendingBlocks = (list: BlockedEverywhere[], storage: Store | null = local()): void => write(PENDING, cleanBlockedEverywhere(list).slice(0, LIMITS.maxBlocked), storage);
 
 /** What is waiting to be asked about: what was already waiting, and what this link reports, less anyone already blocked. */
 export function blocksToAsk(reported: string[] | undefined, pending: BlockedEverywhere[], list: BlockedEverywhere[], where: string, now = Math.floor(Date.now() / 1000)): BlockedEverywhere[] {
   const known = new Set(list.map((b) => b.key));
-  return withBlockedEverywhere(pending, reported ?? [], where, now).filter((b) => !known.has(b.key));
+  return withBlockedEverywhere(pending, reported ?? [], where, now).filter((b) => !known.has(b.key)).slice(0, LIMITS.maxBlocked);
 }
 
 /** The keys blocked in BitPortal's own room, which is this site: they are part of "everywhere" without being asked about. */
