@@ -235,6 +235,9 @@ space allows. Only opening a conversation requests the actual transcript. The in
 read targets 20 conversation entries and looks past large tool runs. The panel can
 follow up to four more byte cursors on a short page. Older material remains available
 through Show earlier. A thread count excludes local pending messages and tool steps.
+Earlier messages stay while the session goes on: its newest page starts later each time, and what it leaves behind is
+kept above it wherever the two surely meet (`src/shared/agents-record.ts`). Where they don't, as after a long sleep, the
+earlier ones go and Show earlier brings them back, so a gap is never hidden.
 The web panel shows progress, an empty state, or Retry. A fresh subscription limits
 old envelopes so yesterday's snapshots do not consume the entire opening allowance.
 The runner skips updates for activity that leaves the visible conversation unchanged.
