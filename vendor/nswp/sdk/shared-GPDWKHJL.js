@@ -10066,7 +10066,7 @@ function addLogControls(controls, me) {
   const askAbove = async () => {
     const asked2 = read;
     const said = await askClientForLog();
-    if (!said || read !== asked2 || !me.inHeadset || !namedHere(said.origin)) return;
+    if (!said || read !== asked2 || !me.inHeadset || !clientBelieved(said.origin)) return;
     const parts = checkedParts(said.parts);
     if (!parts.length) return;
     const host = new URL(said.origin).host;
@@ -10087,7 +10087,7 @@ function addLogControls(controls, me) {
   const came = arrivedSettings().faultLog;
   if (came !== void 0 && came !== me.on) me.take(came);
   onClientLogClear((origin) => {
-    if (!namedHere(origin)) return;
+    if (!clientBelieved(origin)) return;
     me.log.clear();
     if (read) read = readNow();
     controls.add();
@@ -10143,6 +10143,7 @@ function addLogControls(controls, me) {
   );
 }
 var NOTHING = "Nothing has been noted yet.";
+var clientBelieved = (origin) => namedHere(origin) || typeof location !== "undefined" && origin !== "null" && origin === location.origin;
 
 // packages/sdk/src/ui/agents-row.ts
 var AGENTS_ROW = { label: "Agents \xB7 opens in your room", short: "Agents" };

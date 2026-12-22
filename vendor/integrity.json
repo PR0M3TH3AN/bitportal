@@ -6,7 +6,7 @@
       "version": "0.1.0",
       "license": "MIT",
       "source": {
-        "commit": "b1b99651e4fdfcebbd6929708028fcc3afb3647f",
+        "commit": "163503c17df9661bcc68b3acd16cd714a00c489d",
         "remote": "https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-.git"
       },
       "files": {
@@ -309,7 +309,7 @@
         "sdk/bag-entry.js": "57da930009d2cd98809d373dc2c257eef6db1bd2fc07e1e956ccf486852d57af",
         "sdk/debug-log.js": "cc312d2f0a3d8269fd2eec25e06457adf9b3568c0a3f331ca75f564c04447271",
         "sdk/early.js": "af4ae27b35a127f3d8b02aca52f6614271a0df37073a64519efcdcbbbeeecb55",
-        "sdk/home.js": "55b4151cad54efa64e074f8c992d2536105c0aa0bd744ade26e9a223bd75be81",
+        "sdk/home.js": "e37890d2390e9156020cd7093e6a10805af5ee4d101035ab3a7c0a06e18d3dc1",
         "sdk/keep-open.js": "72f600d4b74f7a4e05092fbad462d1b95a39f5f34f3fd7115f693de6df4caff4",
         "sdk/menu-above.js": "c266f0020cd2b0ce2776f982608cad6c8853dc996fbdf019b29bd5a3d856a529",
         "sdk/menu.js": "0ef59b31d053a976d0782b98fecb8b6aa037ab76d391c274ae18fd905ffbb0fc",
@@ -319,10 +319,10 @@
         "sdk/shared-6XDLMDR5.js": "3c01f9caab628a687090de2b7b86f2405a409e4e2c4a8caa892b4864df2b7e79",
         "sdk/shared-7UJ77GFS.js": "b98439750cef6d80e2be669a05aefda1e9687eff58a1f599ff5d288bcfc3deae",
         "sdk/shared-BGZMHW6A.js": "f2ff94a71f39804cb57839e78a248f2050a6bc16fc7660e9b4ef176a09674bb8",
-        "sdk/shared-CS7CT3KD.js": "3c85857af6f07dddbd98ea7b627b74ec6f650ee9bec5a62b37207a631aab8770",
         "sdk/shared-D2I4EASO.js": "a4607dc269c8507c6df7ffe0caf045aa0e1632955662b6d1fdb1e395dd07c4d5",
         "sdk/shared-EGXGKKYY.js": "f70f3035824c2509ffbb462aec4bcb6e81748d6bb0aa8863f55521b1e9ae2d71",
         "sdk/shared-FS7S2K2X.js": "751d0ad4571705220f8de067751274923a4b5ef0be568160c58d8cd1fb0fe776",
+        "sdk/shared-GPDWKHJL.js": "72469040a9b9685c16a06179f97fe10a79ca0f8c47c49efb94b1595ed53aa23d",
         "sdk/shared-IPJJYZYG.js": "2d36538237ae0ea26ff0fb3c905432101d90bd9f02da0d09d8f41b482136ab3b",
         "sdk/shared-KHPXV2L6.js": "10bca5c92dc2c888c258128de250d2cfa5621c42712fc992be8a92cee66ef797",
         "sdk/shared-KZVZT63N.js": "83a5509464cb80a3a5df98308a971fcdae505b30f09a06a46c594e587ec87a62",
@@ -335,7 +335,7 @@
         "sdk/shared-Z5NIWUGM.js": "9212cae971af2081034d2f689ddf1722e944259192f142bbb8dc5b4eab332476",
         "sdk/shared-ZYUFTGV2.js": "7c6534d4928dbde108d6f9dd3803d62d21353c7ceb5c0cc6a4f0cedd63e31706",
         "sdk/terminal.js": "28d8a3697ff0742ef161527921616e1c96526802b83f77f2346331c65aedf019",
-        "sdk/three.js": "03b352aae687b8447b7f123583b07f426f701161d95d27ad7bde322cb625a956",
+        "sdk/three.js": "c7593f8ae83314d0dcd72081203fe62f765e0ade02f427d6592739289d158af2",
         "sdk/ui.js": "a76f4ef2faa9f2c4fb4c3971a3d996f44898661094b76681fd3d2909069c7ad8",
         "sounds/README.md": "ad3e76864dc66df09ba2c9f8bf2ae4c731f1d0b313a8c96b3ce96c711734a8cd",
         "sounds/cues/arrive.mp3": "de2114184a9f93622f4399022682df33eda13d7395307b3113be6ef1966cb67b",

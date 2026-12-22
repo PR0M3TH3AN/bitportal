@@ -243,7 +243,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-CS7CT3KD.js";
+} from "./shared-GPDWKHJL.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
