@@ -29,6 +29,9 @@ const portal = servedFrom(DIST);
 const PASS = 27300;
 const key = crypto.getRandomValues(new Uint8Array(32));
 const ME = core.getPublicKey(key);
+/** Their own profile, as a relay has it: a pass carries the name from here, and from nowhere else. */
+const PROFILE = core.finalizeEvent({ kind: 0, created_at: Math.floor(Date.now() / 1000) - 3600, tags: [], content: JSON.stringify({ name: "Ada" }) }, key);
+const theirs = (filters) => filters.some((f) => f?.kinds?.includes(0) && f.authors?.includes(ME));
 
 const fail = [];
 let total = 0;
@@ -91,7 +94,7 @@ const visit = async (kind) => {
     };
     look();
   }, [ME, kind === "guest"]);
-  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { try { const m = JSON.parse(String(raw)); if (m[0] === "EVENT") ws.send(JSON.stringify(["OK", m[1]?.id, true, ""])); if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); } catch { /* not a relay's word */ } }));
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { try { const m = JSON.parse(String(raw)); if (m[0] === "EVENT") ws.send(JSON.stringify(["OK", m[1]?.id, true, ""])); if (m[0] === "REQ") { if (theirs(m.slice(2))) ws.send(JSON.stringify(["EVENT", m[1], PROFILE])); ws.send(JSON.stringify(["EOSE", m[1]])); } } catch { /* not a relay's word */ } }));
   await ctx.route("**/*", (route) => {
     const u = new URL(route.request().url());
     if (u.protocol === "data:" || u.protocol === "blob:") return route.continue();
@@ -120,6 +123,9 @@ const visit = async (kind) => {
   check(`${kind}: in the room`, !!joined);
   if (kind === "slow" || kind === "silent") {
     const line = await until(() => said(WAITS), 40000);
+    // Said is not yet drawn: the picture waits for the words on the page that keeps the screen.
+    const drawn = (words) => page.getByText(words).first().waitFor({ state: "visible", timeout: 5000 }).then(() => true, () => false);
+    check(`${kind}: the line is on the screen`, await drawn(WAITS));
     await shot("line");
     check(`${kind}: told at once that the room sees a guest, and why`, !!line && (kind === "slow" ? /is busy, trying again/ : /isn't answering, trying again/).test(line.text), { line, all: await all() });
     if (line) console.log(`     ${kind}: said ${Math.round((line.at - opened) / 100) / 10} s after the page was opened`);
@@ -127,17 +133,20 @@ const visit = async (kind) => {
     await ask(() => window.__bitportalTest.hud.setOpen(true, "you"));
     await new Promise((r) => setTimeout(r, 900));
     await shot("you");
-    await ask(() => window.__bitportalTest.hud.setOpen(false));
     const mic = () => ask(() => window.__bitportalTest.controls.view().sections.flatMap((x) => x.items).find((i) => i.id === "room-mic")?.label ?? null);
+    // Mic is pressed while the menu is up: as it closes, the mouse looks round again and presses are the room's.
     if (kind === "slow") {
       const button = page.locator(".shell-menu .hotbar button", { hasText: "Mic" }).first();
       const box = await button.boundingBox({ timeout: 10000 }).catch(() => null);
       if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
       check("slow: the microphone on, by a press, while a guest", !!(await until(async () => (await mic()) === "Turn microphone off", 10000)), { box, mic: await mic() });
     }
+    await ask(() => window.__bitportalTest.hud.setOpen(false));
     const [at, was] = [await where(), loads];
     answers = true;
     const back = await until(() => said(/The room sees you as Ada now/), 100000);
+    if (back) await drawn(/The room sees you as Ada now/);
+    await shot("named");
     check(`${kind}: named again in the room, by itself`, !!back, { passes: passes.map((p) => p - opened), all: await all() });
     if (kind === "slow") check("slow: asked again about a minute later, once", passes.length === 2 && passes[1] - passes[0] > 55000, passes.map((p) => p - opened));
     if (kind === "slow") {
@@ -147,7 +156,6 @@ const visit = async (kind) => {
     check(`${kind}: You no longer says it`, !WAITS.test((await you()) ?? "") && !!back, await you());
     check(`${kind}: in the same place, the page not loaded again`, loads === was && JSON.stringify(at) === JSON.stringify(await where()), { loads, was, at, now: await where() });
     check(`${kind}: told of the wait once`, ((await ask(() => window.__said)) ?? []).filter((s) => WAITS.test(s.text)).length === 1, await all());
-    await shot("named");
   } else {
     await new Promise((r) => setTimeout(r, 75000));
     check(kind === "no" ? "no: asked once, never again" : "guest: no pass is asked for", passes.length === (kind === "no" ? 1 : 0), passes.map((p) => p - opened));
