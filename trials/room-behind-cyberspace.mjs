@@ -1,7 +1,7 @@
 // The room behind Cyberspace: opened at Cyberspace's own address, the room's sky, ground and city are not built until the
 // room is to be shown (2026-12-22: about 0.4 s of a slow device's arrival, for something hidden before it was seen). In a
 // real Chrome, a guest, through BitPortal's own page, at a desk and on a phone:
-//   - in Cyberspace, they are not there yet;
+//   - in Cyberspace, they are not there yet, after thirty seconds (the desk) or at once (the phone);
 //   - Home, really pressed: the room comes with them, and no frame shows the room without them;
 //   - they are the same, number for number, as in a room opened by its own address;
 //   - the longest stop of the way back is under the stars, not in sight;
@@ -106,10 +106,13 @@ try {
     const v = await open(options, "/walk/cyberspace/");
     v.touch = !!options.hasTouch;
     check(`${device}: Cyberspace opens by its own address`, await v.stands("cyberspace"));
-    // Five seconds of standing there: work put off until later must not stop the picture now.
-    const arrived = await v.marked();
-    await v.page.waitForTimeout(5000);
-    console.log(`     ${device}: the longest stop in the 5 s after arriving: ${longest(await v.since(arrived)).ms} ms`);
+    // At the desk, thirty seconds of standing there: work put off until later must not stop the picture now. On the phone,
+    // Home is pressed at once instead.
+    if (device === "desk") {
+      const arrived = await v.marked();
+      await v.page.waitForTimeout(30000);
+      console.log(`     ${device}: the longest stop in the 30 s after arriving: ${longest(await v.since(arrived)).ms} ms`);
+    }
     const knows = usual !== null;
     if (knows) check(`${device}: in Cyberspace, the room's surroundings are not built yet`, (await v.whole()) === null);
 
