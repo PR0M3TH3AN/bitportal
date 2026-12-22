@@ -123,6 +123,7 @@ export async function compareWorkspace({ contextWith, check, url, hosts, title, 
       }
       const chooser = p.waitForEvent("filechooser");
       await p.locator("#attach").click();
+      if (!hasRunner) await p.getByRole("button", { name:"Choose a text file" }).click();
       await (await chooser).setFiles([]);
       check(name + ": cancelling attachment leaves the draft intact", await p.locator("#draft").inputValue() === "How should we light the entrance?");
       if (hasRunner) {
