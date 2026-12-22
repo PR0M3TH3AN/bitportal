@@ -30,7 +30,7 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 
 /** The bar as it is drawn: each button's box and how many lines its words take, and how much of the word BitPortal shows. */
 const bar = (page) => page.evaluate(() => {
-  const lines = (el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].filter((b) => b.width > 1 && b.height < 24).map((b) => Math.round(b.top / 6))).size; };
+  const lines = (el) => { const r = document.createRange(); r.selectNodeContents([...el.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim())); return new Set([...r.getClientRects()].filter((b) => b.width > 1 && b.height < 24).map((b) => Math.round(b.top / 6))).size; };
   const row = document.querySelector(".top-row").getBoundingClientRect();
   const mark = document.querySelector(".wordmark");
   const inside = mark.getBoundingClientRect();
@@ -42,11 +42,11 @@ const bar = (page) => page.evaluate(() => {
   return {
     wide: innerWidth, scrolls: document.documentElement.scrollWidth > innerWidth, high: Math.round(row.height),
     buttons: [...document.querySelectorAll(".top-actions .button")].map((b) => { const r = b.getBoundingClientRect(); return { says: b.textContent, left: Math.round(r.left * 10) / 10, right: Math.round(r.right * 10) / 10, high: Math.round(r.height), lines: lines(b), cut: b.scrollWidth > b.clientWidth + 1 }; }),
-    word: !shown ? "gone" : !hidden || (w.right <= inside.right + 0.5 && w.bottom <= inside.bottom + 0.5) ? "whole" : "cut", wordRight: Math.round(w.right),
+    word: !shown ? "gone" : !hidden || (w.right <= inside.right + 0.5 && w.bottom <= inside.bottom + 0.5) ? "whole" : "cut", wordRight: Math.round(w.right), markRight: Math.round(mark.querySelector(".glyph").getBoundingClientRect().right),
   };
 });
 const good = (b, o = {}) => !b.scrolls && b.word !== "cut" && b.buttons.length > 1 && b.buttons.every((x, i) => x.lines === 1 && x.high >= 38 && x.high <= 40 && x.right <= b.wide - 12 && (!i || x.left - b.buttons[i - 1].right >= 3.5) && (!x.cut || x.says === o.mayCut))
-  && (b.word === "gone" || b.wordRight + 4 <= b.buttons[0].left);
+  && (b.word === "gone" ? b.markRight + 14 : b.wordRight + 4) <= b.buttons[0].left;
 
 async function open(width, height, path, phone = true) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width, height }, ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
