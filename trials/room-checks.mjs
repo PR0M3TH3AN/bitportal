@@ -176,7 +176,7 @@ export async function pairedBy(page, signIn) {
 
 /** Sign out from the room, by You's own row ("Signed in as … Sign out here"). */
 export async function signOutHere(page) {
-  return room(page).evaluate(() => window.__bitportalTest.controls.run("identity"));
+  return room(page).evaluate(() => window.__bitportalTest.controls.run("identity-out"));
 }
 
 /** VR way off from the room: You's "Use BitLogin inside VR: on". */

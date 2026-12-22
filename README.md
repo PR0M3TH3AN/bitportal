@@ -449,6 +449,12 @@ On a first visit the room opens with a note, "This is an early prototype". The
 page that keeps the screen holds its messages until the note is closed, since it
 draws them above the frame (`trials/first-note.mjs`).
 
+In BitBrowser, Go back while the next world is still slow to answer stops the
+load and leaves this page running. The room then comes out of the crossing, with
+the headset session still on, and the same door can be taken again. On `/go/`
+they go back to the world they came from (`src/shared/stopped.ts`;
+`trials/airlock-vr.mjs`).
+
 ### On a home screen
 
 Where a browser won't start 3D, the room and Cyberspace say so in words, with
@@ -539,7 +545,7 @@ keywords, previews, and the pictures, clips and logo a world announces. The Libr
 feature chips, the top keywords) stays there.
 
 The menu's glass is never shown empty: since the kit's NSWP PR 1903 its sheet fades in with its rows.
-`trials/menu-glass.mjs` presses the front page's Sign in and reads the menu every 100 ms for 4 s, three times.
+`trials/menu-glass.mjs` opens the room's menu on You from the front page and reads it every 100 ms for 4 s, three times.
 
 ## Whether a world suits your device
 
@@ -575,6 +581,20 @@ application to BitLogin's signer: it says what it asks for, the window
 lists it, you allow it once, and the signer signs that and nothing else.
 BitPortal holds no key and no session. "Be someone else" opens that window
 at BitLogin's account chooser.
+
+"Sign in" on the front page, the lobby and the Library is one press: the room
+opens and brings BitLogin's panel up by itself. The page that keeps the screen
+shows the panel only at a press, so a world can't put it in front of anyone,
+and a browser forgets a press when the page changes. So the press is noted for
+that tab by this site alone (`src/shared/sign-in-press.ts`), is good once and
+for a minute, and only for this site's own room. A link to `/walk/#you` carries
+no press and opens the menu on You, where "Sign in" is the first row. So does a
+browser where BitLogin opens in a window (BitBrowser, or a tab without the page
+that keeps the screen), since a window needs a press on the page itself, and so
+does closing the panel without signing in. "Your account", "Your files" and
+"Your purchases" are in You once someone is signed in; a guest has "Secure this
+account" there. `trials/front-page-sign-in.mjs` tries it at a
+desk and on a phone.
 
 It is the same page on a phone, a computer and a headset's own screen. The
 room's menu leads to it ("You", then "You are a guest. Sign in"), and it

@@ -16,6 +16,7 @@ import { detectTier } from "../shared/device.js";
 import { inBitBrowser, SHELL_PATH, shellWanted } from "../shared/shell-way.js";
 import { oldLinkTarget } from "./forward.js";
 import { handOver } from "../shared/moved.js";
+import { noteSignInPress } from "../shared/sign-in-press.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -36,6 +37,8 @@ function start(): void {
   const enter = $<HTMLAnchorElement>("walk-in");
   if (shellWanted()) enter.href = ENTER_CYBERSPACE;
   addLoop();
+  // The room it opens brings BitLogin up by itself.
+  noteSignInPress($("account-link"));
   // Once the page has loaded and is idle; or at once, should "Your doors" be pressed before then, which then opens.
   const jump = $<HTMLButtonElement>("jump-button");
   let asked = false;
