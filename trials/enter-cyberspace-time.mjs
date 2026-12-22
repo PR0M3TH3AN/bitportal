@@ -25,6 +25,8 @@ const portal = servedFrom(DIST);
 const drawing = process.env.GPU ? ["--ignore-gpu-blocklist", "--enable-gpu", ...(process.env.GPU === "vulkan" ? ["--use-angle=vulkan", "--enable-features=Vulkan"] : [])] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 /** Milliseconds before a file starts, and megabits a second for all of them together. */
 const LINES = { home: { wait: 30, mbps: 50 }, phone: { wait: 80, mbps: 10 } };
+/** The page's own work slowed so many times, as a phone's or a headset's is; its workers and the graphics card aren't. */
+const SLOW = Number(process.env.SLOW ?? 1);
 const ROUNDS = Number(process.env.ROUNDS ?? 1);
 setTimeout(() => { console.log("FAIL not over in five minutes"); process.exit(1); }, 300000).unref();
 
@@ -78,7 +80,7 @@ try {
   const card = await about.evaluate(() => { const gl = document.createElement("canvas").getContext("webgl2"); const x = gl?.getExtension("WEBGL_debug_renderer_info"); return gl ? String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : "none"; });
   await about.close();
   const software = /swiftshader|llvmpipe|softpipe|software|^none$/i.test(card);
-  console.log(`drawn by: ${card}${software ? " (SOFTWARE: the drawing steps are slower than a visitor's)" : ""}`);
+  console.log(`the page's work slowed ${SLOW} times; drawn by: ${card}${software ? " (SOFTWARE: the drawing steps are slower than a visitor's)" : ""}`);
   if (process.env.GPU && software) throw new Error("GPU=1 was asked for, but the page draws in software: nothing measured");
   for (let n = 0; n < ROUNDS; n++) for (const [line, { wait, mbps }] of Object.entries(LINES)) {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
@@ -105,6 +107,7 @@ try {
     });
     for (const visit of ["first visit", "second visit"]) {
       const page = await ctx.newPage();
+      if (SLOW > 1) await (await ctx.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: SLOW });
       await page.goto(`${PORTAL}/`, { timeout: 60000, waitUntil: "load" });
       await page.waitForTimeout(1500);
       asked = [];
