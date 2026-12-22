@@ -6,7 +6,7 @@ import {
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-6L5CYHIP.js";
+} from "./shared-Z5NIWUGM.js";
 import {
   arrivedSettings,
   clientPanelOpen,
@@ -14,7 +14,7 @@ import {
   onClientSignIn,
   reportSettings,
   startingForm
-} from "./shared-GREYRXEQ.js";
+} from "./shared-KHPXV2L6.js";
 
 // packages/sdk/src/desk.ts
 import { FOV_RANGE, LOOK_RANGE } from "@nswp/core";

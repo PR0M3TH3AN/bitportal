@@ -16,7 +16,8 @@
  * It is loaded after the frame has been sent on its way, so a place is never slower to come up for it.
  */
 import { LOG_SWITCH } from "../shared/debug/switch.js";
-import { debugSheetUp, openDebugSheet } from "./debug-sheet.js";
+import { faultLog } from "./fault-log.js";
+import { SHELL_WORLDS } from "../shared/shell.js";
 import { addDeskControls, addSoundControls, addWavlakeControls, arriveWith, askDeskMoving, changeSettings, chatSwitch, unseenSwitch, createSounds, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, signInRows, watchEscape, type MenuBelow, type Sounds, type TravelSettings } from "nswp-sdk/menu";
 import type { MenuRoomWord } from "@nswp/core";
 import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
@@ -40,8 +41,8 @@ import { oneLine } from "../shared/one-line.js";
 
 export interface ShellMenuOptions {
   bindUsage?(input: HTMLInputElement): (() => void) | undefined;
-  /** This page's debug log, for Help's row. */
-  log: { on: boolean; text(): string; clear(): void };
+  /** This page's own fault log, for the kit's rows in Help (fault-log.ts). */
+  log: Parameters<typeof faultLog>[0];
   /** The frame every place is shown in. */
   view: HTMLIFrameElement;
   /** Words from the frame, as this page hears them. Whatever the frame said before this was made is said again. */
@@ -220,6 +221,9 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     playing: () => sounds?.jukebox.playing ?? false,
     // The same reader the page's first file answered a place with (settings.ts): the two can't differ.
     settings: () => shellSettings(),
+    // This page's own fault log, one with the world's in Help (fault-log.ts). Only a site of ours is handed it in a
+    // headset, or can clear it or turn it off there.
+    log: faultLog(o.log, () => localStorage, (origin) => origin === location.origin || SHELL_WORLDS.includes(origin)),
     // A world's headset report: taken as the visitor's own in this page, and kept.
     onReported: (settings) => {
       changeSettings(settings);
@@ -406,26 +410,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
 
   // Help: how to move and how to bring these controls up. What a world says of itself comes after, under its name.
   controls.addSection({ id: "help", label: "Help", icon: "help", note: helpWords("client") });
-  // The debug log, to read or copy (debug-sheet.ts). Not in a headset: it is a page's own sheet, which can't be seen there.
-  controls.add({
-    id: "debug-log",
-    section: "help",
-    icon: "list",
-    label: "Debug log, kept on this device",
-    short: "Debug",
-    // Nor with "Keep a fault log" off, the kit's row beside it: this one keeps nothing then either.
-    hidden: () => !o.log.on || presenting(),
-    act: () => {
-      menu.setOpen(false);
-      // While it is up the room isn't told the menu closed: moving with the mouse, it would take the mouse back, and
-      // Clear and Close would be presses in the room (conversation.ts).
-      openDebugSheet(o.log, () => {
-        o.view.focus();
-        conversation.settle();
-      });
-    },
-  });
-
+  // The fault log's rows are the kit's (`portBelow`'s `log`): drawn again where another page of this site changes the switch.
   addEventListener("storage", (e: StorageEvent) => (e.key === LOG_SWITCH || e.key === null) && controls.add());
 
   // In a place of its own, under everything else this page draws: the sign-in address's panel is always above it.
@@ -441,7 +426,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // a blank view as if they were still there. The name is the door's; the address is this page's own reading.
   let openingNow: { name: string; address: string } | null = null;
   const titled = sameAsLast((view: ReturnType<typeof shown>, place: typeof openingNow) => (place ? { ...view, title: `Opening ${place.name}…`, address: place.address } : view));
-  const conversation = conversationSignals((name) => below.port.signal(name), () => menu.open || menu.chatOpen || debugSheetUp());
+  const conversation = conversationSignals((name) => below.port.signal(name), () => menu.open || menu.chatOpen);
   // The room's own messages as they are drawn, with no name in front. They go as somebody else's world arrives
   // (`arrived`): over it, "You are in the room" would be BitPortal speaking of that world.
   const roomLines = new Set<HTMLElement>();

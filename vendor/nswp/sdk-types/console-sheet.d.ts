@@ -81,6 +81,7 @@ export interface SheetMenuOptions {
     /** Ask for words on the kit's keyboard (keyboard.ts, `ask`), for a typed row and the chat panel. Null: no keyboard. */
     ask?: (o: {
         title: string;
+        value?: string;
         maxLength?: number;
         multiline?: boolean;
     }) => Promise<string | null>;

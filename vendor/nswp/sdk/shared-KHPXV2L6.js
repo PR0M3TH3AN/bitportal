@@ -131,6 +131,30 @@ function askClientForMic(waitMs = CLIENT_WORD_MS) {
 function heardClientMic(answer) {
   micAnswer?.(answer);
 }
+var logAnswer = null;
+var logClears = /* @__PURE__ */ new Set();
+function askClientForLog(waitMs = CLIENT_WORD_MS) {
+  if (!framed() || !clientSpokeMenu()) return Promise.resolve(null);
+  logAnswer?.(null);
+  return new Promise((ok) => {
+    const done = (said) => {
+      clearTimeout(late);
+      logAnswer = null;
+      ok(said);
+    };
+    const late = setTimeout(() => done(null), waitMs);
+    logAnswer = done;
+    sayToClient({ log: "wanted" });
+  });
+}
+function heardClientLog(log) {
+  if (log === "clear") for (const fn of [...logClears]) fn(parentOrigin);
+  else logAnswer?.({ parts: log, origin: parentOrigin });
+}
+function onClientLogClear(fn) {
+  logClears.add(fn);
+  return () => void logClears.delete(fn);
+}
 var framedBy = () => {
   try {
     const above = framed() ? location.ancestorOrigins?.[0] : void 0;
@@ -367,6 +391,9 @@ export {
   micLentHere,
   askClientForMic,
   heardClientMic,
+  askClientForLog,
+  heardClientLog,
+  onClientLogClear,
   screenNotHere,
   setMenuPlace,
   clientHoldsScreen,

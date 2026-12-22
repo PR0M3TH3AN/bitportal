@@ -1,6 +1,6 @@
 // Every name and field BitPortal's debug logs can hold. Never which world, who
 // made it, or why this copy doesn't open one.
-import type { Schema } from "./log.js";
+import type { Schema } from "nswp-sdk/debug-log";
 
 const ms = 600_000;
 

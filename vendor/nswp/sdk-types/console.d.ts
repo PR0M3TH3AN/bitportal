@@ -110,6 +110,7 @@ export declare function createConsole(controls: Controls, opts: {
     /** Ask for words on the kit's keyboard in the headset (`panels.keyboard.ask`): for a row to type in, and the chat panel. */
     ask?: (o: {
         title: string;
+        value?: string;
         maxLength?: number;
         multiline?: boolean;
     }) => Promise<string | null>;

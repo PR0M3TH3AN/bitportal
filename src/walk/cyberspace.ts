@@ -609,7 +609,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     x.strokeRect(sx, sy, sw, sh);
     x.fillStyle = "#9fb4c8";
     x.font = "400 29px system-ui, sans-serif";
-    x.fillText("Strangers' worlds: where their own site vouches", sx + 20, sy + sh / 2);
+    // Short enough for its box beside "On my own", and never past its edge in a wider font. A press says the whole of it.
+    x.fillText("Strangers' worlds: their own site vouches", sx + 20, sy + sh / 2, sw - 40);
     // "Search on my own" (docs/plans/cyberspace-shared-searches.md): off, people in this room see what is searched.
     if (deps.shared) {
       const [ax, ay, aw, ah] = parts.alone;

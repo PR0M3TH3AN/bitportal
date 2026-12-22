@@ -1,17 +1,23 @@
-// The debug log, read as a visitor would (src/shell/debug-sheet.ts), in a real Chrome: from the front, through the Airlock
-// to a made-up world, and then the menu's Help:
-//   - the row opens a sheet that says how the menu, each place and the last door went, in listed words;
+// The one fault log, read as a visitor would (src/shell/fault-log.ts, the kit's rows), in a real Chrome at a desk: from
+// the front, through the Airlock to a made-up world, and then the menu's Help over the room:
+//   - Read shows the room's lines and BitPortal's, under its name; there is one switch, one Read and no row of our own;
+//   - Copy takes both: how the menu, each place and the last door went, in listed words, with the build's mark;
 //   - it names no world, no address and nobody;
-//   - Copy, by the keyboard, copies exactly what is shown; Clear empties it, and Close gives the world its keys;
+//   - Clear empties it, the last door's too; "Keep a fault log" off does the same for both pages, and Read goes;
+//   - in a headset the world asks for BitPortal's part: a page on one of our own sites gets it, with nothing of BitLogin's
+//     panel, and may clear it and turn it off; the same page on a stranger's site, saying the same words, gets nothing
+//     and changes nothing;
+//   - and the room itself, in a made-up headset (iwer), shows both parts when Read is pressed with the trigger;
 //   - nothing was asked of any address the crossing didn't need: the log sends nothing.
 // Made up: the world, the relays, BitLogin (a blank page). Nothing reaches the network.
 //
-//   npm run build && npm run trial -- trials/debug-log.mjs      (SHOTS=<folder> keeps a picture)
+//   npm run build && npm run trial -- trials/debug-log.mjs      (SHOTS=<folder> keeps pictures)
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ICE_FROM, iceStandIn, servedFrom, SIGN_IN_ORIGIN } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
+import { lookAt, openArmMenu, pointRight, trigger, whereIs } from "./arm-menu.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -37,9 +43,9 @@ const check = (name, ok, got) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 700)}`}`);
 };
 setTimeout(() => {
-  console.error("debug-log: over three minutes, stopped");
+  console.error("debug-log: over eight minutes, stopped");
   process.exit(2);
-}, 3 * 60 * 1000).unref();
+}, 8 * 60 * 1000).unref();
 
 const html = (body) => ({ status: 200, contentType: "text/html; charset=utf-8", body: `<!doctype html><title>a world</title><body style="margin:0;background:#fff">${body}` });
 const never = () => new Promise(() => {});
@@ -47,7 +53,7 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const DESK = { viewport: { width: 1100, height: 760 } };
 /** A tab in the room (or at `start`), with `world` stood in by `answer` (its page) and `script` (its scripts). */
-const visit = async (name, world, { answer, script = never, how = DESK, start = "/walk/" }) => {
+const visit = async (name, world, { answer, script = never, how = DESK, start = "/walk/", seed = null }) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, reducedMotion: "reduce", ...how });
   const v = { ctx, slowRoom: 0 };
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
@@ -79,6 +85,14 @@ const visit = async (name, world, { answer, script = never, how = DESK, start = 
     addEventListener("message", (e) => { if (e.data?.nswp === "send") { window.__leftAt ??= performance.now(); look(); } });
     const look = () => { const c = document.querySelector(".shell-cover"); if (c && !c.hidden) window.__saidAt ??= performance.now(); else setTimeout(look, 20); };
   });
+  // What earlier pages left behind, as they leave it: put there before this page's first file reads it.
+  if (seed) await ctx.addInitScript(({ portal, seed }) => {
+    if (window !== window.top || location.origin !== portal || sessionStorage.getItem("trial:seeded")) return;
+    sessionStorage.setItem("trial:seeded", "1");
+    const kept = (report) => JSON.stringify({ at: Date.now(), report });
+    sessionStorage.setItem("bitpulse.debug.bitportal", kept(seed.before));
+    localStorage.setItem("bitpulse.debug.bitportal-door", kept(seed.door));
+  }, { portal: PORTAL, seed });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -102,7 +116,56 @@ const visit = async (name, world, { answer, script = never, how = DESK, start = 
   await page.goto(start.startsWith("http") ? start : `${PORTAL}/shell/#to=${encodeURIComponent(start)}`, { timeout: 60000 });
   return v;
 };
+const report = (app, events) => ({ v: 2, app, build: null, ran: null, events, seconds: [], load: [] });
+/** The page before this one, with BitLogin's panel used in it, and the last door. */
+const SEED = { before: report("bitportal", [[20, 1, "panel", "window", 900], [30, 1, "place", "room", "came-up", 1200]]), door: report("bitportal-door", [[40, 1, "door", "headset", "no-session", 9000]]) };
+/** A page that says it is a world in a headset, and says what it is told to: the same on whichever site it is. */
+const ASKS = `<h1>A world</h1><script>
+  window.told = []; window.up = false;
+  const say = (word) => parent.postMessage({ nswp: "menu", ...word }, "*");
+  addEventListener("message", (e) => {
+    if (e.data?.nswp !== "menu") return;
+    told.push(e.data);
+    if (e.data.has !== true || up) return;
+    up = true;
+    say({ world: { title: "A world", level: "full", keys: true, state: { headset: { supported: true, presenting: true } }, target: [], loading: null, sections: [], log: { open: true } } });
+  });
+  parent.postMessage({ nswp: "here", at: "/", menu: ${core.MENU_VERSION} }, "*");
+</script>`;
+const said = (parts) => JSON.stringify(parts ?? null);
+const NO_PANEL = /panel|never-ready|made-again|"allowed"|"window"/;
 try {
+  for (const [whose, site, ours] of [["one of our own worlds", NAMED, true], ["a stranger's world", STRANGER, false]]) {
+    const v = await visit(ours ? "ours" : "stranger", site, {
+      start: `${PORTAL}/shell/#to=${encodeURIComponent(`${site}/`)}`, seed: SEED, script: (r) => r.abort(),
+      answer: (r) => r.fulfill({ ...html(ASKS), headers: { "content-security-policy": `frame-ancestors 'self' ${PORTAL}` } }),
+    });
+    const world = () => v.page.frames().find((f) => f.url().startsWith(site));
+    const say = (word) => world().evaluate((word) => { window.told.length = 0; parent.postMessage({ nswp: "menu", ...word }, "*"); }, word);
+    const told = (key) => world().evaluate((key) => window.told.find((w) => w[key] !== undefined)?.[key] ?? null, key);
+    const kept = () => v.page.evaluate(() => ({ switch: localStorage.getItem("nswp:debug-log"), door: !!localStorage.getItem("bitpulse.debug.bitportal-door") }));
+    // Heard for certain: any world that asks for the microphone is answered by the same end of the menu's words.
+    const heard = async () => { await say({ mic: "wanted" }); return v.until(async () => (await told("mic")) !== null, 6000); };
+    check(`${whose}, in a headset: up, and the menu's end hears it`, (await v.until(() => world()?.evaluate(() => window.up), 60000)) === true && (await v.until(heard, 30000)) === true);
+    await say({ log: "wanted" });
+    const parts = await v.until(() => told("log"), ours ? 6000 : 2500);
+    if (ours) {
+      check(`${whose} is given this page's log, the one before it and the last door's`, said(parts?.map((p) => p.which)) === '["now","before","door"]' && /came-up/.test(said(parts)) && /no-session/.test(said(parts)), parts);
+      check(`${whose} is told nothing of BitLogin's panel, in the lines or in the words`, !!parts && !NO_PANEL.test(said(parts)), parts);
+    } else check(`${whose}, asking in the same words, is given nothing`, parts === null && (await heard()) === true, parts);
+    // Clear, then the switch: taken from a place of ours, and from nobody else.
+    await say({ log: "clear" });
+    await heard();
+    const cleared = await kept();
+    check(`${whose} ${ours ? "may clear it" : "can't clear it"}`, cleared.door === !ours, cleared);
+    await say({ settings: { faultLog: false } });
+    await heard();
+    const off = await kept();
+    check(`${whose} ${ours ? "may turn it off" : "can't turn it off"}`, off.switch === (ours ? "0" : null), off);
+    check(`${whose}: no page errors`, v.errors.length === 0, v.errors);
+    await v.ctx.close();
+  }
+
   const v = await visit("debug", MOSS, { start: AIRLOCK, how: DESK, answer: (r) => r.fulfill({ ...html(`<h1>Moss Hollow</h1><script>parent.postMessage({ nswp: "here", at: "/" }, "*")</script>`), headers: { "content-security-policy": `frame-ancestors 'self' ${PORTAL}` } }) });
   const { page, until } = v;
   await v.ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: PORTAL });
@@ -124,56 +187,103 @@ try {
   const tab = () => hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText().then((x) => x.trim());
   await hud.locator('[role="tab"][aria-selected="true"]:visible').first().click();
   for (let n = 0; n < 24 && (await tab()) !== "Help"; n++) { await page.keyboard.press("ArrowRight"); await sleep(400); }
-  await hud.getByRole("button", { name: /^Debug log/ }).click();
-  const sheet = page.locator("dialog.debug-log[open]");
-  check("the row opens the log", await until(() => sheet.isVisible(), 8000));
-  const text = await sheet.locator("pre").innerText();
+  const row = (name) => hud.getByRole("button", { name });
+  const [READ, CLOSE, COPY, CLEAR, KEEP] = [/^Read the fault log/, /^Close the fault log/, /^Copy the fault log/, /^Clear the fault log/, /^Keep a fault log/];
+  const line = (text) => hud.getByText(text).first();
+  const count = (name) => row(name).count();
+  check("Help has one log: one Read, one switch, and no row of our own", (await until(() => row(READ).isVisible(), 8000)) === true && (await count(READ)) === 1 && (await count(KEEP)) === 1 && (await count(/^Debug log/)) === 0, [await count(READ), await count(KEEP), await count(/^Debug log/)]);
+  await row(READ).click();
+  check("Read shows BitPortal's lines", (await until(() => line(/ s ago · menu · result ready · ms \d+/).isVisible(), 8000)) === true);
+  const room = v.room;
+  const roomOpen = () => room().evaluate(() => window.__bitportalTest.controls.view().sections.flatMap((s) => s.items).some((i) => i.id === "log-copy" && !i.hidden));
+  check("and the room's log is open with it", (await until(roomOpen, 5000)) === true);
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "fault-log.png") });
+  /** What Copy takes now. */
+  const copied = async () => {
+    await page.evaluate(() => navigator.clipboard.writeText("-"));
+    await row(COPY).click();
+    return until(() => page.evaluate(() => navigator.clipboard.readText()).then((c) => (c !== "-" && c) || null), 5000);
+  };
+  const text = (await copied()) ?? "";
   console.log(text.replace(/^/gm, "     "));
-  check("it says how the menu and the room came up", /menu · result ready · ms \d+/.test(text) && /place · what room · result came-up · ms \d+/.test(text), text);
-  check("and the page before it: the door page, and the world", /The page before this one[\s\S]*place · what (listed-world|other) · result came-up/.test(text), text);
-  check("and the last door's steps", /The last door[\s\S]*asked · from screen · for world[\s\S]*check · by nostr · result ready[\s\S]*door · way page · result went/.test(text), text);
+  const ours = text.slice(text.search(/^BitPortal$/m));
+  check("Copy takes the room's own lines, then BitPortal's under its name", text.search(/^BitPortal$/m) > 0, text.slice(0, 400));
+  check("it says how the menu and the room came up", /menu · result ready · ms \d+/.test(ours) && /place · what room · result came-up · ms \d+/.test(ours), ours);
+  check("and the page before it: the door page, and the world", /BitPortal, the page before this one[\s\S]*place · what (listed-world|other) · result came-up/.test(ours), ours);
+  check("and the last door's steps", /BitPortal, the last door[\s\S]*asked · from screen · for world[\s\S]*check · by nostr · result ready[\s\S]*door · way page · result went/.test(ours), ours);
   const mark = await page.evaluate(() => document.querySelector('meta[name="nswp-build"]')?.content.slice(0, 8) ?? null);
-  check("it names the build every page is marked with, and counts no seconds", !!mark && text.split(`· build ${mark} ·`).length === 4 && !/build \?|seconds smooth/.test(text), { mark, text });
+  check("each of the three names the build every page is marked with", !!mark && ours.split(`· build ${mark} ·`).length === 4, { mark, ours });
   check("it names no world, address or person", !/moss|hollow|example|https?:|wss?:|npub|naddr|[0-9a-f]{16}/i.test(text), text);
-  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "debug-log.png") });
-  await page.keyboard.press("Enter");
-  check("Enter on Copy copies what is shown", (await until(() => page.evaluate(() => navigator.clipboard.readText()).then((c) => c.trim() === text.trim()), 5000)) === true, await sheet.locator("[role=status]").innerText());
-  // At a desk the room moves with the mouse: it mustn't take the mouse back while the sheet is up.
-  const holds = await until(() => Promise.all(page.frames().map((f) => f.evaluate(() => !!document.pointerLockElement).catch(() => false))).then((all) => all.some(Boolean)), 1500);
-  check("the room under it doesn't hold the mouse", !holds, holds);
-  await sheet.getByRole("button", { name: "Clear" }).click();
-  const cleared = await sheet.locator("pre").innerText();
-  check("Clear empties it, the door's too", !/place ·|door ·|menu ·/.test(cleared) && (await page.evaluate(() => localStorage.getItem("bitpulse.debug.bitportal-door"))) === null, cleared);
-  await sheet.getByRole("button", { name: "Close" }).click();
-  check("Close gives the room the keys", (await until(() => page.evaluate(() => !document.querySelector("dialog.debug-log") && document.activeElement?.id === "view"), 5000)) === true);
-  // The kit's own switch, in the same Help, is this log's too: off, it is emptied and its row goes; on again, it is back.
-  const row = hud.getByRole("button", { name: /^Debug log/ });
-  const keepIt = hud.getByRole("button", { name: /^Keep a fault log/ });
   const heldNow = () => page.evaluate(() => ({ switch: localStorage.getItem("nswp:debug-log"), door: localStorage.getItem("bitpulse.debug.bitportal-door") }));
-  // At a desk the room takes the mouse back as the sheet closes, so a click on Menu would be a press in the room: by its
-  // key, as a visitor would.
-  const locked = () => Promise.all(page.frames().map((f) => f.evaluate(() => !!document.pointerLockElement).catch(() => false))).then((all) => all.some(Boolean));
-  console.log(`     the room holds the mouse again after Close: ${!!(await until(locked, 3000))}`);
-  const openTab = hud.locator('[role="tab"][aria-selected="true"]:visible').first();
-  await page.keyboard.press("m");
-  check("M brings the menu back after it", (await until(() => openTab.isVisible(), 8000)) === true, await page.evaluate(() => document.activeElement?.id ?? null));
-  for (let n = 0; n < 24 && (await tab()) !== "Help"; n++) {
-    if (n === 0) await openTab.click();
-    await page.keyboard.press("ArrowRight");
-    await sleep(400);
-  }
+  await row(CLEAR).click();
+  check("Clear closes it, and the last door's is gone", (await until(async () => (await row(READ).isVisible()) && !(await row(COPY).isVisible()) && (await heldNow()).door === null, 5000)) === true, await heldNow());
+  await row(READ).click();
+  await until(() => row(CLOSE).isVisible(), 5000);
+  const cleared = (await copied()) ?? "";
+  const roomsOwn = (all) => all.slice(0, all.search(/^BitPortal$/m)).split("\n").filter((l) => / s ago · /.test(l));
+  check("read again, the room's own lines from before are gone too", /open · step ready/.test(roomsOwn(text).join("\n")) && !/open · step ready/.test(roomsOwn(cleared).join("\n")), { before: roomsOwn(text), after: roomsOwn(cleared) });
+  check("read again, nothing from before is in BitPortal's", cleared.includes("BitPortal") && !/place ·|door ·|menu ·|the last door|the page before/.test(cleared.slice(cleared.search(/^BitPortal$/m))), cleared);
   // Something for the switch to take away: the last door's, as the door page leaves it.
   await page.evaluate(() => localStorage.setItem("bitpulse.debug.bitportal-door", "{}"));
-  await keepIt.click();
-  check("Keep a fault log, turned off, takes this log's row and what was kept with it", (await until(async () => !(await row.isVisible()) && (await heldNow()).switch === "0" && (await heldNow()).door === null, 5000)) === true, await heldNow());
-  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "debug-log-off.png") });
-  await keepIt.click();
-  check("and turned on again, the row is back, with nothing from before", (await until(() => row.isVisible(), 5000)) === true, await heldNow());
-  await row.click();
-  await until(() => sheet.isVisible(), 8000);
-  check("in it, nothing from before", !/place ·|door ·|menu ·/.test(await sheet.locator("pre").innerText()), await sheet.locator("pre").innerText());
+  await row(KEEP).click();
+  check("turned off: Read and Copy go, what was kept goes, and the room has it off too", (await until(async () => !(await row(READ).isVisible()) && !(await row(COPY).isVisible()) && (await heldNow()).switch === "0" && (await heldNow()).door === null, 5000)) === true && (await count(KEEP)) === 1, await heldNow());
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "fault-log-off.png") });
+  const off = await page.reload().then(() => until(v.ready, 90000));
+  check("off, it stays off over this page loaded again", off === true && (await heldNow()).switch === "0" && (await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("bitpulse.debug.")).length)) === 0, await heldNow());
   check("nothing was asked of anywhere for it", asked.every((o) => o === PORTAL || o === "null" || o === SIGN_IN_ORIGIN || o === ICE_FROM), [...new Set(asked)]);
   check("no page errors", v.errors.length === 0, v.errors);
+  await v.ctx.close();
+
+  // ---- The room in a made-up headset: Read pressed with the trigger, on the menu the room draws there.
+  {
+    const v = await visit("headset", MOSS, { start: "/walk/?xr=emulate", seed: SEED, answer: (r) => r.abort() });
+    const ev = (fn, a) => v.room().evaluate(fn, a);
+    check("headset: the room is up", (await v.until(v.ready, 90000)) === true);
+    const notice = v.page.frameLocator("#view").locator("dialog.notice[open] button").last();
+    if (await notice.isVisible().catch(() => false)) await notice.click();
+    await ev(() => window.__bitportalTest.hud?.setOpen?.(true, "view"));
+    const enter = async () => {
+      for (const f of v.page.frames()) { const b = f.getByRole("button", { name: /Enter VR/ }).first(); const box = (await b.isVisible().catch(() => false)) ? await b.boundingBox() : null; if (box) { await v.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); return true; } }
+      return false;
+    };
+    await v.until(enter, 20000);
+    check("headset: a real press on Enter VR starts a session", (await v.until(() => ev(() => window.__bitportalTest.state.xr === "presenting"), 30000)) === true);
+    await sleep(1500);
+    const opener = await openArmMenu(ev, sleep, v.until);
+    check("headset: the Menu on the arm, pressed, opens", !!opener && (await v.until(() => ev(() => window.__bitportalTest.console.open), 8000)) === true, { opener });
+    await sleep(700);
+    const press = async (label, more) => {
+      for (let i = 0; i < 12; i++) {
+        const at = await whereIs(ev, label);
+        const aim = at ?? (await whereIs(ev, more));
+        if (!aim) return false;
+        await pointRight(ev, aim, [0.15, -0.25]);
+        await sleep(300);
+        await trigger(ev, sleep);
+        if (at) return true;
+      }
+      return false;
+    };
+    await ev(() => { window.__told = []; addEventListener("message", (e) => { if (e.data?.nswp === "menu" && e.data.log) window.__told.push(e.data.log); }); });
+    const lines = () => ev(() => window.__bitportalTest.controls.view().sections.find((s) => s.id === "help").items.filter((i) => /^log-line-/.test(i.id) && !i.hidden).map((i) => i.label));
+    check("headset: Help and Read, pressed with the trigger", (await press("Help", "tabs-right")) && (await v.until(async () => (await whereIs(ev, "Read the fault log")) !== null, 5000)) === true && (await press("Read the fault log", "none")), await ev(() => window.__bitportalTest.console.describe?.() ?? null));
+    const shown = await v.until(async () => { const l = await lines(); return l.some((x) => /^From portal\.bitblocks\.network:/.test(x)) ? l : null; }, 6000);
+    const given = await ev(() => window.__told[0] ?? null);
+    check("headset: the room is given BitPortal's part, with nothing of BitLogin's panel", Array.isArray(given) && /came-up/.test(said(given)) && !NO_PANEL.test(said(given)), given);
+    check("headset: and shows it under its own lines", !!shown && shown.some((l) => /door · way headset · result no-session/.test(l)) && !shown.some((l) => /panel/.test(l)), await lines());
+    check("headset: no page errors", v.errors.length === 0, v.errors);
+    // Last, as it moves things: the arm's menu as it is read there, the head turned to it and the flat menu out of the way.
+    if (process.env.SHOTS) {
+      await v.page.evaluate(() => { for (const el of document.body.children) if (el.id !== "view") el.style.visibility = "hidden"; });
+      for (let i = 0; i < 2; i++) {
+        const at = await whereIs(ev, "Close the fault log");
+        if (at) await lookAt(ev, at);
+        await sleep(600);
+      }
+      await v.page.screenshot({ path: join(process.env.SHOTS, "fault-log-headset.png") });
+    }
+    await v.ctx.close();
+  }
 } catch (e) {
   check("ran to its end", false, String(e).slice(0, 400));
 } finally {

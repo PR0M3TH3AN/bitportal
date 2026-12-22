@@ -37,7 +37,7 @@
  * Nothing about the visitor is in any of it. Words are taken only from the page directly above this one, which a
  * world's own rules have already said may frame it (`frame-ancestors`).
  */
-import type { MenuMicAnswer, UiSpec } from "@nswp/core";
+import type { MenuLogPart, MenuMicAnswer, UiSpec } from "@nswp/core";
 /** Whether this page is inside another. */
 export declare const framed: () => boolean;
 /**
@@ -112,6 +112,19 @@ export declare function micLentHere(): boolean | null;
 export declare function askClientForMic(waitMs?: number): Promise<MenuMicAnswer | null>;
 /** Told by the page's menu (menu-above.ts) that the client answered. Only an answer that was asked for is taken. */
 export declare function heardClientMic(answer: MenuMicAnswer): void;
+/**
+ * Ask the client above for its part of the fault log (`log: "wanted"`), where this page draws the menu for both: a
+ * headset (protocol/02-doors.md, "The fault log"). Resolves with what it said, unchecked, and its origin as the browser
+ * gave it; null where it said nothing within `waitMs`, or no client has the menu.
+ */
+export declare function askClientForLog(waitMs?: number): Promise<{
+    parts: MenuLogPart[];
+    origin: string;
+} | null>;
+/** Told by the page's menu (menu-above.ts) of the client's word on the fault log. An answer is taken only where asked for. */
+export declare function heardClientLog(log: "clear" | MenuLogPart[]): void;
+/** Be told that the visitor cleared the fault log in their client's menu, and by whom. Returns how to stop. */
+export declare function onClientLogClear(fn: (origin: string) => void): () => void;
 /** For tests: forget the client's first word and its origin. */
 export declare function forgetClientWord(): void;
 /** The address of the page this one is shown inside, where the browser says; "" where it doesn't, or outside a frame. */

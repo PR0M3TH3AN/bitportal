@@ -374,10 +374,6 @@ body.shell { overflow: hidden; background: var(--bitportal-paper); min-height: 1
 .shell-cover.line .button { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 @keyframes shell-line-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .shell-cover.line { animation: none; } }
-/* The debug log's sheet (src/shell/debug-sheet.ts). */
-.sheet.debug-log { margin: auto; width: min(720px, calc(100vw - 24px)); }
-.debug-log pre { margin-top: 14px; padding: 12px; max-height: 46vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 0.8rem/1.5 var(--mono, monospace); background: var(--bitportal-raised); border: 1px solid var(--bitportal-line); }
-.debug-log .actions { margin-top: 16px; }
 /* Someone else's world, the first time: a passing line, never in the way of a press. */
 .shell-line { position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%); z-index: 2; max-width: min(90vw, 34rem); margin: 0; padding: 0.6rem 1rem; border-radius: 0.6rem; background: rgba(10, 14, 20, 0.85); color: #fff; pointer-events: none; text-align: center; }
 .shell-line[hidden] { display: none; }
@@ -498,13 +494,20 @@ input[type="url"], #f-id { font-family: var(--mono); font-size: 0.95rem; }
   body { font-size: 16px; }
   .top-row { min-height: 60px; gap: 8px; }
   .wordmark { font-size: 1.08rem; gap: 9px; }
-  .top-actions { flex-wrap: nowrap; gap: 6px; }
-  .top-actions .button { min-height: 38px; padding: 6px 9px; font-size: 0.84rem; --px: 4px; }
+  /* Each button stays on one line. Where they leave no room for the word BitPortal beside its mark, the word goes, whole:
+     it falls to a second line of its own, which isn't shown (the room round the mark is for its glow). The link says it all the same. */
+  .wordmark { box-sizing: content-box; flex: 0 1 auto; min-width: 15px; height: 27px; padding: 18px; margin: -18px; flex-wrap: wrap; row-gap: 44px; align-content: flex-start; overflow: hidden; }
+  .top-actions { flex: 0 0 auto; max-width: calc(100vw - 2 * var(--edge) - 31px); flex-wrap: nowrap; gap: 6px; }
+  .top-actions .button { flex: 0 0 auto; min-height: 38px; padding: 6px 9px; font-size: 0.84rem; white-space: nowrap; --px: 4px; }
+  /* Signed in, it is their name, as long as they like: the one that gives way, with an ellipsis. */
+  .top-actions #account-link { display: block; flex: 0 1 auto; min-width: 3em; line-height: 26px; overflow: hidden; text-overflow: ellipsis; }
   .hero-stage { margin-top: 60px; }
   .doors { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 34px 18px; }
   .actions { justify-content: stretch; }
   .actions .button { flex: 1 1 auto; }
 }
+@media (max-width: 380px) { .top-actions .button { padding-inline: 7px; } }
+@media (max-width: 340px) { .top-actions { gap: 4px; } .top-actions .button { padding-inline: 4px; } }
 
 /* --- Your look: the figure on the left, its parts and colours on the right --- */
 .look-page { max-width: 1080px; }

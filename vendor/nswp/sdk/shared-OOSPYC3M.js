@@ -5,14 +5,14 @@ import {
   askWell,
   createNoAnswer,
   sendWell
-} from "./shared-CMVA7KW6.js";
+} from "./shared-ZYUFTGV2.js";
 import {
   leavingOnPurpose,
   sendLastWords
 } from "./shared-KZVZT63N.js";
 import {
   resumeFullscreen
-} from "./shared-GQYY5ZF5.js";
+} from "./shared-WPMH4MWO.js";
 import {
   CLIENT_WORD_MS,
   arriveAs,
@@ -24,7 +24,7 @@ import {
   framed,
   onClientHas,
   reportSettings
-} from "./shared-GREYRXEQ.js";
+} from "./shared-KHPXV2L6.js";
 
 // packages/sdk/src/noted.ts
 var noteTaker = null;
@@ -2441,6 +2441,7 @@ import {
   createChatGate,
   emojiOnly,
   parseSay,
+  liveRelays,
   ROOM_RELAYS,
   getPublicKey,
   guestColor,
@@ -2761,7 +2762,7 @@ var RoomSession = class {
     this.world = world;
     this.lobby = this.name === "lobby" || opts.open === true && lobbyName(1, this.name) !== null ? 1 : null;
     this.topic = roomTopic(world, this.name);
-    this.relays = opts.relays ?? [...ROOM_RELAYS];
+    this.relays = liveRelays(opts.relays, ROOM_RELAYS);
     this.maxMembers = opts.maxMembers ?? ROOM_LIMITS.defaultMaxMembers;
     this.iceServers = opts.iceServers ?? DEFAULT_ICE;
     this.iceFrom = trialAsksNoIce() ? null : opts.iceFrom === void 0 ? ICE_FROM : opts.iceFrom;
@@ -4621,14 +4622,21 @@ function showFallback(dest, stayed) {
 
 // packages/sdk/src/refused.ts
 var FROM_YOUR_PHONE = "Do this from your phone.";
+var ONE_MOMENT = "One moment, then try again.";
 var onDevice = false;
+var askedToWait = false;
 var wordsFromSigner = "";
 function tellRefused(o) {
   onDevice = o.device;
   if (o.words !== void 0) wordsFromSigner = o.words;
   if (!onDevice) wordsFromSigner = "";
 }
+function tellSlow(slow) {
+  askedToWait = slow;
+}
+var refusedForNow = () => askedToWait;
 function refusedWords(otherwise) {
+  if (askedToWait) return ONE_MOMENT;
   return onDevice ? wordsFromSigner || FROM_YOUR_PHONE : otherwise;
 }
 
@@ -6711,7 +6719,10 @@ export {
   arrival,
   portal,
   FROM_YOUR_PHONE,
+  ONE_MOMENT,
   tellRefused,
+  tellSlow,
+  refusedForNow,
   refusedWords,
   ITEM_KEEP_LIMITS,
   createItemKeep,

@@ -85,6 +85,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   let fileId = "";
   let uploading: { file:File; text:string; stage:string; at:number } | undefined;
   let keyboardReady = false;
+  /** Keyboard mic was pressed, and the message box has kept the focus since. */
+  let keyboardOpen = false;
   queue.onclick = () => { turn = ""; draw(); };
   steerButton.onclick = () => {
     if (!selected || attachment || model.value) return;
@@ -1133,8 +1135,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (target === selected) { draft.select(); status.textContent = "Use Copy to copy the selected text."; }
     }
   };
+  // Beside the list the conversation stays on screen, so someone speaking through their keyboard's microphone keeps it:
+  // the box keeps the focus, else a headset or a tablet puts the keyboard away.
+  const speaking = () => keyboardOpen && root.activeElement === draft && !narrow();
+  draft.addEventListener("blur", () => { keyboardOpen = false; });
+  button("toggle").addEventListener("mousedown", (e) => { if (speaking()) e.preventDefault(); });
   button("toggle").onclick = () => {
-    releaseEditor();
+    if (!speaking()) releaseEditor();
     if (!panel.classList.contains("expanded")) return showChat();
     if (mobileChat && atChat()) history.back();
     else expand(false);
@@ -1444,6 +1451,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       // Keep focus synchronous with the press so a headset can show its keyboard.
       voiceHelp.textContent = "Tap the microphone on your keyboard. Review the text, then tap Send.";
       draft.focus();
+      keyboardOpen = true;
       return;
     }
     const current = generation;

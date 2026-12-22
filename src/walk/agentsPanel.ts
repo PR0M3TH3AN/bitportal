@@ -54,12 +54,17 @@ export function agentsPanel(o:Options) {
   `);
   shadow.adoptedStyleSheets=[css];
   const template=document.querySelector<HTMLTemplateElement>("#agent-workspace")!;
-  const loaded=["/agents.css","/agents-menu.css"].map(href=>new Promise<void>((resolve,reject)=>{
+  // Its two style sheets, each in its own place, as the second draws over the first. One that doesn't come is asked for
+  // again ten seconds later while the panel is open, or when it next is.
+  const styles=["/agents.css","/agents-menu.css"].map(href=>({href,link:document.createElement("link"),here:false}));
+  shadow.append(...styles.map(s=>s.link));
+  const askForStyles=()=>Promise.all(styles.filter(s=>!s.here).map(s=>new Promise<void>(done=>{
     const link=document.createElement("link");
-    link.rel="stylesheet"; link.href=href;
-    link.onload=()=>resolve(); link.onerror=reject;
-    shadow.append(link);
-  }));
+    link.rel="stylesheet"; link.href=s.href;
+    link.onload=()=>{s.here=true;done();}; link.onerror=()=>done();
+    s.link.replaceWith(link);
+    s.link=link;
+  })));
   const settings=document.createElement("div");
   settings.id="xr-settings";
   shadow.append(template.content.cloneNode(true),settings);
@@ -84,7 +89,17 @@ export function agentsPanel(o:Options) {
     o.controls.run("agents-computers");
     update();
   },shadow,{capture:o.capture,selection:value=>{selection=value;}});
-  Promise.all(loaded).then(()=>{ready=true;update();},()=>{failed=true;invalidate();});
+  let asking=false, askAt=0;
+  async function style() {
+    asking=true;
+    await askForStyles();
+    asking=false;
+    ready=styles.every(s=>s.here);
+    failed=!ready;
+    askAt=performance.now()+10_000;
+    update();
+  }
+  void style();
   new MutationObserver(invalidate).observe(shadow,{childList:true,subtree:true,attributes:true,characterData:true});
   for (const name of ["input","scroll","load","toggle"]) shadow.addEventListener(name,invalidate,true);
   o.agents.onChange(update);
@@ -112,6 +127,7 @@ export function agentsPanel(o:Options) {
       if (mounted || refresh) { hide(); refresh=false; }
       return;
     }
+    if (!ready && !asking && performance.now()>=askAt) void style();
     if (!mounted || refresh) {
       const me=account();
       if (me!==owner) { hide(); owner=me; }
@@ -231,7 +247,7 @@ export function agentsPanel(o:Options) {
         const dialog=choices.open ? choices : shadow.querySelector<HTMLDialogElement>("dialog[open]");
         const root=dialog ?? (settings.hidden?panel:settings);
         if (!mounted || !ready || root.hidden) {
-          g.fillText(failed?"Agents could not load. Reopen the world to retry.":"Opening Agents…",38,130);
+          g.fillText(failed?"Agents didn't load. Trying again…":"Opening Agents…",38,130);
         } else {
           const b=root.getBoundingClientRect();
           const bounds=dialog ? {x:(width-b.width)/2,y:(height+top-b.height)/2,w:b.width,h:b.height}
