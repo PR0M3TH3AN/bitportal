@@ -1093,6 +1093,8 @@ A computer shows here once it runs BitPortal Agents' host (nswp-agents, `session
   may have expired…"). The code lasts 10 minutes. **Unlink** on a computer sends `unpair`, and its host shows a new link.
 - **They follow your account.** Your computers are kept with your settings, sealed to your own key (sync.ts,
   "agent-hosts"), so a computer added at a desk shows on your phone and in BitBrowser.
+  Two devices' lists are joined computer by computer: of two copies the later one wins, and only **Forget** takes one
+  off, with its date ("agent-hosts-forgotten"). A device that never heard of a computer can't remove it.
 - **One fix for each state,** on the Agents page's first screen: not signed in (Sign in); no computers (install the
   Agents program, or "I have the nswp-agents repo" for the clone command); a computer that doesn't answer in 10 s
   ("no answer… it last answered 2 h ago"); computers added as another key (which key to sign in as); a host older than

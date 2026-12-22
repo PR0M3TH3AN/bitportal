@@ -41,7 +41,7 @@
 import type { EventTemplate, NostrEvent } from "@nswp/core";
 import { parseComputers } from "./computers.js";
 import { librarySection, seenSection, mergeSeen } from "./agent-library.js";
-import { AGENT_HOST_LIMIT, parseAgentHosts } from "./agent-hosts.js";
+import { AGENT_HOST_LIMIT, FORGOTTEN_KEY, joinHosts, parseAgentHosts, parseForgotten, type ForgottenHost } from "./agent-hosts.js";
 
 /** NIP-78: data an application keeps for a user. Replaceable, by its `d` tag. */
 export const SETTINGS_KIND = 30078;
@@ -176,8 +176,27 @@ export const SECTIONS: Section[] = [
       return JSON.stringify([...others, ...theirs]);
     },
   },
+  // Which of them were forgotten, and when: what takes one off the list on their other devices.
+  {
+    name: "agent-hosts-forgotten",
+    key: FORGOTTEN_KEY,
+    pack(kept, _store, who) {
+      const theirs = parseForgotten(json(kept)).filter((f) => f.owner === who);
+      return theirs.length ? JSON.stringify(theirs.map(({ pubkey, at }) => ({ pubkey, at }))) : null;
+    },
+    unpack(arrived, kept, who) {
+      const others = parseForgotten(json(kept)).filter((f) => f.owner !== who);
+      return JSON.stringify([...others, ...forgottenBy(who, arrived)]);
+    },
+  },
   librarySection, seenSection,
 ];
+
+/** Which computers a section says `who` forgot. */
+function forgottenBy(who: string, value: string | null | undefined): ForgottenHost[] {
+  const list = json(value ?? null);
+  return parseForgotten(Array.isArray(list) ? list.map((f: unknown) => ({ ...(f as object), owner: who })) : []);
+}
 
 /** Saved doors that have been heard of from the profile and whose announcements haven't been fetched yet. */
 export const WANTED_KEY = "bitportal:saved-wanted";
@@ -430,14 +449,14 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
   // earlier account's snapshot to the new profile.
   if (o.current && !o.current()) return { ...outcome, why: "account_changed" };
   // A laptop may be added while we are waiting on the relay, or while another computer pairs.
-  // Apply only changes relative to our last successful sync. Never resurrect a remotely removed
-  // host from an unchanged stale copy. A completely new device takes the account list as is.
-  const section = "agent-hosts";
+  // The two lists are joined computer by computer, by date (`joinHosts`): one that is left out of either says nothing,
+  // since a device that never heard of it saves its list without it. Only a forgetting takes one away.
+  const section = "agent-hosts", gone = "agent-hosts-forgotten";
   const current = snapshot(o.store, fresh, now);
-  const local = current[section]!;
+  const local = current[section]!, localGone = current[gone]!;
   for (const {name} of [librarySection, seenSection]) mine[name] = current[name]!;
-  mine[section] = local;
-  const { result, take, send: otherSend } = merge(mine, theirs, first);
+  const others = (all: Snapshot): Snapshot => Object.fromEntries(Object.entries(all).filter(([name]) => name !== section && name !== gone));
+  const { result, take, send: otherSend } = merge(others(mine), others(theirs), first);
   let send = otherSend;
   const seen = seenSection.name;
   const left = mine[seen]?.value, right = theirs[seen]?.value;
@@ -448,25 +467,20 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
     if (value !== right) send = true;
   }
   const hosts = (value: string | null) => parseAgentHosts(json(value)).filter(h => h.owner === o.vault.pubkey);
-  const remote = theirs[section];
-  if (remote?.value && local.value !== null && local.value !== remote.value) {
-    const before = fresh.hostMarks;
-    const localHosts = hosts(local.value);
-    const joined = new Map(hosts(remote.value).map(h => [h.pubkey, h]));
-    if (before) {
-      for (const key of Object.keys(before)) if (!localHosts.some(h => h.pubkey === key)) joined.delete(key);
-    }
-    for (const h of localHosts) {
-      const old = before?.[h.pubkey];
-      if (before ? old !== markOf(JSON.stringify(h)) : !joined.has(h.pubkey) && (first || h.addedAt * 1000 >= remote.at || !fresh.mark[section] || fresh.mark[section] === "-"))
-        joined.set(h.pubkey, h);
-    }
-    const value = JSON.stringify([...joined.values()]);
-    if (joined.size > AGENT_HOST_LIMIT || value.length > SECTION_LIMIT) return { ...outcome, why: "capacity" };
-    result[section] = { value, at: value === remote.value ? remote.at : Math.max(now, remote.at + 1) };
-    if (value !== local.value && !take.includes(section)) take.push(section);
-    if (value !== remote.value) send = true;
-  }
+  const remote = theirs[section], remoteGone = theirs[gone];
+  const forgotten = parseForgotten([...forgottenBy(o.vault.pubkey, localGone.value), ...forgottenBy(o.vault.pubkey, remoteGone?.value)]);
+  const before = fresh.hostMarks;
+  const joined = joinHosts(hosts(local.value), hosts(remote?.value ?? null), forgotten, h => !!before && before[h.pubkey] !== markOf(JSON.stringify(h)));
+  const put = (name: string, value: string | null, here: { at: number; value: string | null }, there?: { at: number; value: string | null }) => {
+    const theirsNow = there?.value ?? null;
+    result[name] = { value, at: value === theirsNow && there ? there.at : value === here.value ? Math.max(here.at, (there?.at ?? -1) + 1) : Math.max(now, (there?.at ?? 0) + 1) };
+    if (value !== here.value && value !== null) take.push(name);
+    if (value !== theirsNow && value !== null) send = true;
+  };
+  const list = JSON.stringify(joined);
+  if (joined.length > AGENT_HOST_LIMIT || list.length > SECTION_LIMIT) return { ...outcome, why: "capacity" };
+  put(section, local.value === null && !remote?.value ? null : list, local, remote);
+  put(gone, forgotten.length ? JSON.stringify(forgotten.map(({ pubkey, at }) => ({ pubkey, at }))) : null, localGone, remoteGone);
   for (const s of SECTIONS) {
     if (!take.includes(s.name)) continue;
     const arrived = result[s.name]!.value;
@@ -491,7 +505,7 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
     try {
       const body = noteText(result);
       const fitted = readNote(body);
-      for (const name of [section, librarySection.name, seenSection.name])
+      for (const name of [section, gone, librarySection.name, seenSection.name])
         if (result[name]?.value && !fitted[name]) throw Error("Agents settings did not fit");
       const signed = await o.vault.sign(noteTemplate(await o.vault.seal(body), now));
       if (o.current && !o.current()) return { ...outcome, why: "account_changed" };
