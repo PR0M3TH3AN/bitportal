@@ -112,14 +112,20 @@ try {
   for (const [name, viewport] of [["desk", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
     const v = await visit("/computers/", viewport);
     const frame = v.page.mainFrame();
+    // How long the page has nothing to say: from its being there to its first words, and to what to do.
+    const from = Date.now();
+    const first = await v.until(() => words(frame), 30000);
+    const waited = Date.now() - from;
+    await v.until(async () => (await words(frame)).includes("Sign in to add a computer"), 30000);
+    console.log(`     ${name}: first words after ${waited} ms: ${JSON.stringify(first)}; what to do after ${Date.now() - from} ms`);
     check(`${name}: signed out, it says so`, !!(await v.until(async () => (await words(frame)).includes("Sign in to add a computer"), 30000)), await words(frame));
     await frame.evaluate(() => void window.__bitportalTest.computers.useTestIdentity());
     check(`${name}: signed in with none, it says what it needs, whole`, !!(await v.until(async () => (await words(frame)).includes("It needs a small program, the Bridge"), 5000)) && (await within(v, frame)), await words(frame));
     await v.page.screenshot({ path: join(SHOTS, `computers-none-${name}.png`) });
-    const guide = await frame.locator("#none-yet a").evaluate((a) => ({ words: a.textContent, to: a.href, newTab: a.target === "_blank" })).catch(() => null);
-    check(`${name}: and where to get it, in a tab of its own`, guide?.words === "Get the Bridge" && /\/browser\/bridge\.md/.test(guide.to) && guide.newTab, guide);
     await v.press(frame.locator("#none-yet button"));
     check(`${name}: Add a computer, pressed: it says how`, !!(await v.until(async () => (await frame.locator("dialog#pair[open]").innerText()).includes("npm run bridge"), 5000)));
+    const guide = await frame.locator("dialog#pair a", { hasText: "how to get and run it" }).evaluate((a) => ({ to: a.href, newTab: a.target === "_blank" })).catch(() => null);
+    check(`${name}: and where to get it, in a tab of its own`, !!guide && guide.to.endsWith("/browser/bridge.md#running-it") && guide.newTab, guide);
     await v.page.screenshot({ path: join(SHOTS, `computers-how-${name}.png`) });
     check(`${name}: no page errors`, v.errors.length === 0, v.errors);
   }

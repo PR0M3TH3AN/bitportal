@@ -158,7 +158,7 @@ export function addComputers(o: ComputersOptions): Computers {
     sheet(
       el("h2", { textContent: "A terminal on your own computer" }),
       el("p", { className: "lede", textContent: "Run a small program, the Bridge, on a computer of yours. It answers your key and nobody else's, and you can open a terminal on it from a panel in this room: in a headset, or here." }),
-      el("p", { textContent: "From a copy of the NSWP repository on that computer:" }),
+      el("p", {}, "From a copy of the NSWP repository on that computer (", el("a", { href: `${GUIDE}#running-it`, target: "_blank", rel: "noopener noreferrer", textContent: "how to get and run it" }), "):"),
       el("p", { className: "detail-host", textContent: `npm run bridge -- --owner ${me}` }),
       el("p", { textContent: "It prints a link. Open the link in this browser to add the computer here." }),
       el("p", { className: "why", textContent: "A terminal can do anything you can do on that computer. The Bridge asks there, on its own screen, before each one opens." }),
@@ -514,20 +514,28 @@ export function addComputers(o: ComputersOptions): Computers {
     );
   };
   /** In the middle of a page with nothing on it: what this is, and the one press that comes next. Once it is known who they are. */
+  let drawn = false;
   const drawEmpty = (something: number) => {
     if (!o.empty) return;
+    drawn = true;
     o.empty.hidden = something > 0;
     if (something) return;
     o.empty.replaceChildren(
       el("h1", { textContent: "Your computers" }),
       el("p", { textContent: "Open a terminal on a computer of your own, beside whatever world you are in." }),
       el("p", { className: "why", textContent: who ? "It needs a small program, the Bridge, running on that computer. It answers you and nobody else." : "A computer answers one account, so sign in first." }),
-      el("div", { className: "actions" }, el("button", { className: "button primary", type: "button", textContent: who ? "Add a computer" : "Sign in to add a computer", onclick: () => (who ? void identify().then(explain) : o.signIn()) }), ...(who ? [el("a", { className: "button", href: `${GUIDE}#running-it`, target: "_blank", rel: "noopener noreferrer", textContent: "Get the Bridge" })] : [])),
+      el("div", { className: "actions" }, el("button", { className: "button primary", type: "button", textContent: who ? "Add a computer" : "Sign in to add a computer", onclick: () => (who ? void identify().then(explain) : o.signIn()) })),
     );
   };
   if (o.empty) {
     // Signed in or out, or a computer added or forgotten, in another tab or in the page this one is framed by.
     const again = () => void identify().then(refresh);
+    // A busy sign-in address may take several seconds to say who they are: said, but not where it is quick.
+    setTimeout(() => {
+      if (drawn) return;
+      o.empty!.replaceChildren(el("p", { role: "status", textContent: "Looking for your computers…" }));
+      o.empty!.hidden = false;
+    }, 1000);
     onSignedInChange(again);
     addEventListener("storage", (e: StorageEvent) => {
       if (e.key === null || e.key === "bitportal:computers") again();
