@@ -21,7 +21,7 @@ import { address, consult, writable } from "./consult.js";
 import { hardware, requestBox } from "./compute.js";
 import { locator, messageLocator, taskLink } from "../shared/agent-backlog.js";
 import { backlogView } from "./backlog.js";
-import { contextMenus, quoted, type MenuItem } from "./menu.js";
+import { contextMenus, fingerSized, quoted, type MenuItem } from "./menu.js";
 import { readRequest } from "../shared/agent-compute.js";
 import { pullRefresh } from "./refresh.js";
 import { sidebar } from "./library.js";
@@ -122,7 +122,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   const drafts = new Map<string, string>();
   // On the page and in the lobby's menu. In a world the panel is drawn on a sheet, where this isn't shown yet.
   const menus = xr ? undefined : contextMenus(panel);
-  if (menus) panel.classList.add("menus");
+  if (menus) {
+    panel.classList.add("menus");
+    fingerSized(panel, inBitBrowser());
+  }
   /** What each message drawn says, as it was written: for its menu. */
   const messageWords = new WeakMap<HTMLElement, string>();
   /** A short word on what a menu just did, gone again by itself. */
@@ -975,8 +978,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const copy = (text: string) => void navigator.clipboard.writeText(text).then(() => say("Copied."), () => say("Copy blocked by this browser."));
     const items: MenuItem[] = [{ label: "Copy", act: () => copy(words) },
       { label: "Copy as plain text", act: () => copy((nowDrawn(row)?.querySelector<HTMLElement>(".prose")?.innerText ?? words).trim()) }];
-    // A held finger opens this menu, so choosing words with one starts here.
-    if (matchMedia("(pointer: coarse)").matches) items.push({ label: "Select text", act: () => {
+    // A held finger opens this menu, so choosing words with one starts here. Not in BitBrowser's Agents panel, which
+    // has nothing yet to copy chosen words with.
+    if (panel.classList.contains("finger") && document.body.dataset.agentsSurface !== "bitbrowser") items.push({ label: "Select text", act: () => {
       const prose = nowDrawn(row)?.querySelector<HTMLElement>(".prose");
       if (!prose) return;
       for (const r of el("lines").querySelectorAll(".selecting")) r.classList.remove("selecting");

@@ -42,6 +42,15 @@ function browsers(e: Event): boolean {
   return range.intersectsNode(target);
 }
 
+/** Marks the panel `finger` while presses come from a finger, or from BitBrowser's controller: that one arrives as a
+ *  touch, but the headset's own answer about its pointer isn't known, so it isn't asked. */
+export function fingerSized(panel: HTMLElement, always: boolean) {
+  const touch = matchMedia("(pointer: coarse), (hover: none)");
+  const mark = () => panel.classList.toggle("finger", always || touch.matches);
+  touch.addEventListener("change", mark);
+  mark();
+}
+
 export function contextMenus(panel: HTMLElement) {
   const box = document.createElement("div");
   box.className = "context-menu";

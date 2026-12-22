@@ -251,7 +251,7 @@ headset storage and use only a throwaway account and an isolated relay.
 ### Organization behavior and limits
 
 - Use ••• next to a conversation to open, star or pin it, add it to a group, or copy its name. Use + Group to create an empty group.
-- A message has the same kind of menu: copy, copy as plain text, read aloud, ask another agent, add to backlog, reply with a quote. Right click, a held finger, •••, and the menu key or Shift+F10 all open it (`src/agents/menu.ts`). Chosen text, links, fields and pictures keep the browser's own menu. Not in a world yet.
+- A message has the same kind of menu: copy, copy as plain text, read aloud, ask another agent, add to backlog, reply with a quote. Right click, a held finger, •••, and the menu key or Shift+F10 all open it (`src/agents/menu.ts`). Chosen text, links, fields and pictures keep the browser's own menu. BitBrowser's Agents panel is always sized for a finger and has no Select text. Not in a world yet.
 - Scroll bars are the page's own for a mouse; phones, headsets and forced colours keep the system's.
   The menu on a group pins, renames or deletes that group. Its conversations stay on the original computer.
   Project folders can be pinned too. Search expands matching projects until the query clears.
