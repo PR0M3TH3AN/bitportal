@@ -339,7 +339,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     } else if (mobileChat) {
       mobileChat = false;
       expand(false);
-      pause();
+      // Beside the list the conversation is still there, on a tablet or a headset's wide panel: what runs in it goes on.
+      if (narrow()) pause();
     }
   });
   const outgoing = el("outgoing");
