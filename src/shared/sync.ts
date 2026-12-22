@@ -11,7 +11,8 @@
  *
  * The browser's own copy stays the one that is used. It is read first, at
  * once, as before. The note is fetched behind it, and whichever of the two
- * changed a setting last wins, a section at a time.
+ * changed a setting last wins, a section at a time. The saved doors and the
+ * computers of Agents are joined one by one instead (dated-list.ts).
  *
  * What this is careful about:
  *
@@ -41,6 +42,8 @@
 import type { EventTemplate, NostrEvent } from "@nswp/core";
 import { parseComputers } from "./computers.js";
 import { librarySection, seenSection, mergeSeen } from "./agent-library.js";
+import { joinDated } from "./dated-list.js";
+import { inSeconds, parseTakenOff, SAVED_LIMIT, TAKEN_OFF_KEY } from "./saved.js";
 import { AGENT_HOST_LIMIT, FORGOTTEN_KEY, joinHosts, parseAgentHosts, parseForgotten, type ForgottenHost } from "./agent-hosts.js";
 
 /** NIP-78: data an application keeps for a user. Replaceable, by its `d` tag. */
@@ -138,6 +141,16 @@ export const SECTIONS: Section[] = [
       return kept;
     },
   },
+  // Which doors were taken off, and when: what takes one off in their other browsers.
+  {
+    name: "saved-removed",
+    key: TAKEN_OFF_KEY,
+    pack(kept) {
+      const off = parseTakenOff(json(kept));
+      while (off.length && JSON.stringify(off).length > SECTION_LIMIT) off.pop();
+      return off.length ? JSON.stringify(off) : null;
+    },
+  },
   { name: "look", key: "bitportal:look" },
   { name: "room", key: "bitportal:room" },
   // Their computers (computers.ts): added once, there on every device (the owner's "keep friction to a bear minimum",
@@ -209,16 +222,29 @@ export interface DoorPointer {
 function pointers(list: unknown): DoorPointer[] {
   if (!Array.isArray(list)) return [];
   return list.flatMap((s: { id?: unknown; slot?: unknown; savedAt?: unknown }) =>
-    s && typeof s.id === "string" && /^\d+:[0-9a-f]{64}:.{1,200}$/.test(s.id) ? [{ id: s.id, slot: Number.isInteger(s.slot) && (s.slot as number) >= 0 ? (s.slot as number) : 0, savedAt: typeof s.savedAt === "number" ? s.savedAt : 0 }] : [],
+    s && typeof s.id === "string" && /^\d+:[0-9a-f]{64}:.{1,200}$/.test(s.id) ? [{ id: s.id, slot: Number.isInteger(s.slot) && (s.slot as number) >= 0 ? (s.slot as number) : 0, savedAt: inSeconds(s.savedAt) }] : [],
   );
 }
-/** The same doors always in the same order, once each, and no more than a wall and a list will hold. */
+/**
+ * The same doors always in the same order, once each, and no more than a wall and a list will hold. Two that were given
+ * the same place in two browsers: the one saved first keeps it, and the other takes the first free one.
+ */
 function tidyDoors(doors: DoorPointer[]): DoorPointer[] {
   const seen = new Set<string>();
-  return doors
+  const once = doors
     .filter((d) => (seen.has(d.id) ? false : (seen.add(d.id), true)))
-    .sort((a, b) => a.slot - b.slot || (a.id < b.id ? -1 : 1))
-    .slice(0, 60);
+    .sort((a, b) => a.slot - b.slot || a.savedAt - b.savedAt || (a.id < b.id ? -1 : 1))
+    .slice(0, SAVED_LIMIT);
+  const taken = new Set<number>();
+  const moved = once.filter((d) => d.slot >= SAVED_LIMIT || taken.has(d.slot) || (taken.add(d.slot), false));
+  const places = new Map(once.map((d) => [d.id, d.slot]));
+  for (const d of moved) {
+    let slot = 0;
+    while (taken.has(slot)) slot++;
+    taken.add(slot);
+    places.set(d.id, slot);
+  }
+  return once.map((d) => ({ ...d, slot: places.get(d.id)! })).sort((a, b) => a.slot - b.slot);
 }
 
 /**
@@ -312,8 +338,9 @@ export function snapshot(store: Store | null, state: SyncState, now: number): Sn
  * The first time a browser syncs with a profile is different: it knows
  * nothing of when its own settings were made, and a fresh browser's defaults
  * must not wipe out what the profile already has. So that once, whatever the
- * profile has is taken, and only what it doesn't have is sent. Saved doors
- * and blocked people are added together that once, so nothing is lost.
+ * profile has is taken, and only what it doesn't have is sent. Blocked people
+ * are added together that once, so nothing is lost. The saved doors and the
+ * computers of Agents aren't joined here, but one by one (`syncOnce`).
  */
 export function merge(mine: Snapshot, theirs: Snapshot, first: boolean): { result: Snapshot; take: string[]; send: boolean } {
   const result: Snapshot = {};
@@ -327,11 +354,18 @@ export function merge(mine: Snapshot, theirs: Snapshot, first: boolean): { resul
       if (a.value !== null) send = true;
       continue;
     }
-    if (first && a.value !== null && (s.name === "saved" || s.name === "blocked")) {
-      const joined = join(s.name, a.value, b.value);
-      result[s.name] = { value: joined, at: Math.max(a.at, b.at) };
+    if (first && a.value !== null && s.name === "blocked") {
+      const joined = join(a.value, b.value);
+      result[s.name] = { value: joined, at: joined === b.value ? b.at : Math.max(a.at, b.at + 1) };
       if (joined !== a.value) take.push(s.name);
       if (joined !== b.value) send = true;
+      continue;
+    }
+    // The same date and not the same: two browsers were each told that there was no note yet. Whoever reads the
+    // other's was there first, since the later one wrote over theirs; so it is kept, and dated after it.
+    if (!first && a.at === b.at && a.value !== null && a.value !== b.value) {
+      result[s.name] = { value: a.value, at: b.at + 1 };
+      send = true;
       continue;
     }
     const theirsWins = first || b.at > a.at;
@@ -346,18 +380,17 @@ export function merge(mine: Snapshot, theirs: Snapshot, first: boolean): { resul
   return { result, take, send };
 }
 
-/** Two lists of the same kind, as one, with nothing twice. */
-function join(name: string, a: string, b: string): string {
-  const id = name === "saved" ? "id" : "key";
+/** Two lists of blocked people as one, with nobody twice. */
+function join(a: string, b: string): string {
   const seen = new Set<string>();
   const out: unknown[] = [];
   for (const item of [...((json(a) as unknown[]) ?? []), ...((json(b) as unknown[]) ?? [])]) {
-    const k = item && typeof item === "object" ? (item as Record<string, unknown>)[id] : null;
+    const k = item && typeof item === "object" ? (item as Record<string, unknown>).key : null;
     if (typeof k !== "string" || seen.has(k)) continue;
     seen.add(k);
     out.push(item);
   }
-  return JSON.stringify(name === "saved" ? tidyDoors(pointers(out)) : out);
+  return JSON.stringify(out);
 }
 
 /** The note's contents before sealing. Sections are left out from the end until it fits. */
@@ -436,7 +469,10 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
   const outcome: SyncOutcome = { took: [], sent: false, wanted: null };
   const first = state.who !== o.vault.pubkey;
   const fresh: SyncState = first ? { ...NO_SYNC, on: true, who: o.vault.pubkey } : state;
-  const mine = snapshot(o.store, fresh, now);
+  // What a browser new to this account has is of no known date. Were it dated now, a round that missed their note
+  // would send its defaults as the newest. So it is dated as old as can be, and theirs wins wherever there is one.
+  const dated = (all: Snapshot): Snapshot => (first ? Object.fromEntries(Object.entries(all).map(([name, s]) => [name, { ...s, at: s.at && 1 }])) : all);
+  const mine = dated(snapshot(o.store, fresh, now));
   let theirs: Snapshot = {};
   try {
     const note = await o.shelf.fetch(o.vault.pubkey);
@@ -451,11 +487,11 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
   // A laptop may be added while we are waiting on the relay, or while another computer pairs.
   // The two lists are joined computer by computer, by date (`joinHosts`): one that is left out of either says nothing,
   // since a device that never heard of it saves its list without it. Only a forgetting takes one away.
-  const section = "agent-hosts", gone = "agent-hosts-forgotten";
-  const current = snapshot(o.store, fresh, now);
+  const section = "agent-hosts", gone = "agent-hosts-forgotten", off = "saved-removed";
+  const current = dated(snapshot(o.store, fresh, now));
   const local = current[section]!, localGone = current[gone]!;
   for (const {name} of [librarySection, seenSection]) mine[name] = current[name]!;
-  const others = (all: Snapshot): Snapshot => Object.fromEntries(Object.entries(all).filter(([name]) => name !== section && name !== gone));
+  const others = (all: Snapshot): Snapshot => Object.fromEntries(Object.entries(all).filter(([name]) => ![section, gone, "saved", off].includes(name)));
   const { result, take, send: otherSend } = merge(others(mine), others(theirs), first);
   let send = otherSend;
   const seen = seenSection.name;
@@ -481,6 +517,19 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
   if (joined.length > AGENT_HOST_LIMIT || list.length > SECTION_LIMIT) return { ...outcome, why: "capacity" };
   put(section, local.value === null && !remote?.value ? null : list, local, remote);
   put(gone, forgotten.length ? JSON.stringify(forgotten.map(({ pubkey, at }) => ({ pubkey, at }))) : null, localGone, remoteGone);
+  // The doors, joined one by one the same way. What was taken off before this browser came to this account was taken
+  // off somebody else's list, or a guest's: it says nothing here, and is let go.
+  const doorsHere = current.saved!, doorsThere = theirs.saved;
+  if (first) o.store?.removeItem(TAKEN_OFF_KEY);
+  const offHere = first ? { at: 0, value: null } : current[off]!;
+  const takenOff = parseTakenOff([...parseTakenOff(json(offHere.value)), ...parseTakenOff(json(theirs[off]?.value ?? null))]);
+  const doors = JSON.stringify(tidyDoors(joinDated(pointers(json(doorsHere.value)), pointers(json(doorsThere?.value ?? null)), takenOff, { id: (d) => d.id, date: (d) => d.savedAt })));
+  // A list too long to travel stays as it is in this browser, and the account's as it is there.
+  const tooLong = doors.length > SECTION_LIMIT || (doorsHere.value === null && (o.store?.getItem("bitportal:saved") ?? null) !== null);
+  if (tooLong) result.saved = doorsThere ?? { at: 0, value: null };
+  else put("saved", doorsHere.value === null && !doorsThere?.value ? null : doors, doorsHere, doorsThere);
+  const offText = SECTIONS.find((s) => s.name === off)!.pack!(JSON.stringify(takenOff), o.store, o.vault.pubkey);
+  put(off, offText, offHere, theirs[off]);
   for (const s of SECTIONS) {
     if (!take.includes(s.name)) continue;
     const arrived = result[s.name]!.value;

@@ -180,29 +180,85 @@ describe("saved doors", () => {
     expect(JSON.parse(b.getItem("bitportal:saved")!)).toHaveLength(3);
   });
 
-  it("taken down on one device are taken down on the other", async () => {
+  const all = (id: string) => ({ id: `${id}-event` }) as unknown as NostrEvent;
+  const ids = (b: ReturnType<typeof browser>) => (JSON.parse(b.getItem("bitportal:saved") ?? "[]") as { id: string }[]).map((s) => s.id);
+  const off = (d: string, at: number) => ({ id: door(d, 0).id, at });
+  /** Two browsers in step, with two doors. */
+  const two = async () => {
     const r = relays();
     const me = profile(1);
     const a = browser({ "bitportal:saved": savedWith(door("tour", 0), door("grove", 1)) });
     const b = browser();
-    on(a);
-    on(b);
-    const all = (id: string) => ({ id: `${id}-event` }) as unknown as NostrEvent;
-    await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 1000 });
-    await syncOnce({ store: b, vault: me, shelf: r.shelf, now: 2000, find: all });
-    a.setItem("bitportal:saved", savedWith(door("tour", 0)));
-    await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 3000 });
-    await syncOnce({ store: b, vault: me, shelf: r.shelf, now: 4000, find: all });
-    expect(JSON.parse(b.getItem("bitportal:saved")!).map((s: { id: string }) => s.id)).toEqual([door("tour", 0).id]);
-  });
+    const round = (who: ReturnType<typeof browser>, now: number) => syncOnce({ store: who, vault: me, shelf: r.shelf, now, find: all });
+    await round(a, 1000);
+    await round(b, 2000);
+    return { r, me, a, b, round };
+  };
 
-  it("are added together the first time a browser with doors of its own meets a profile with others", () => {
-    const mine: Snapshot = { saved: { at: 2000, value: JSON.stringify([door("tour", 0)]) } };
-    const theirs: Snapshot = { saved: { at: 1000, value: JSON.stringify([door("grove", 1)]) } };
-    const m = merge(mine, theirs, true);
-    expect(JSON.parse(m.result.saved!.value!).map((d: { id: string }) => d.id)).toEqual([door("tour", 0).id, door("grove", 1).id]);
-    expect(m.take).toContain("saved");
-    expect(m.send).toBe(true);
+  it("taken off in one browser are gone in the other, and then nothing more is sent", async () => {
+    const { a, b, round } = await two();
+    a.setItem("bitportal:saved", savedWith(door("tour", 0)));
+    a.setItem("bitportal:saved-removed", JSON.stringify([off("grove", 2)]));
+    await round(a, 3000);
+    await round(b, 4000);
+    expect(ids(b)).toEqual([door("tour", 0).id]);
+    for (const [who, at] of [[a, 5000], [b, 6000], [a, 7000]] as const) expect(await round(who, at)).toMatchObject({ took: [], sent: false });
+  });
+  it("left out of a list, without having been taken off, stay", async () => {
+    const { a, b, round } = await two();
+    a.setItem("bitportal:saved", savedWith(door("tour", 0)));
+    await round(a, 3000);
+    await round(b, 4000);
+    expect([ids(a), ids(b)]).toEqual([[door("tour", 0).id, door("grove", 1).id], [door("tour", 0).id, door("grove", 1).id]]);
+  });
+  it("saved in two browsers at the same moment are both kept, each in a place of its own", async () => {
+    const { a, b, round } = await two();
+    a.setItem("bitportal:saved", savedWith(door("tour", 0), door("grove", 1), { ...door("arcade", 2), savedAt: 5 }));
+    b.setItem("bitportal:saved", savedWith(door("tour", 0), door("grove", 1), { ...door("bazaar", 2), savedAt: 6 }));
+    for (const [who, at] of [[a, 3000], [b, 4000], [a, 5000]] as const) await round(who, at);
+    expect(ids(a)).toEqual(["tour", "grove", "arcade", "bazaar"].map((d) => door(d, 0).id));
+    expect(ids(b)).toEqual(ids(a));
+    expect(await round(b, 6000)).toMatchObject({ took: [], sent: false });
+  });
+  it("aren't lost, and don't come back, when a page of the version before writes its note", async () => {
+    const { r, me, a, b, round } = await two();
+    a.setItem("bitportal:saved", savedWith(door("tour", 0), { ...door("arcade", 2), savedAt: 5 }));
+    a.setItem("bitportal:saved-removed", JSON.stringify([off("grove", 5)]));
+    await round(a, 3000);
+    // It never heard of the arcade, still has the grove, and knows nothing of what was taken off.
+    const old = JSON.stringify({ v: 1, sections: { saved: { at: 4000, value: JSON.stringify([door("tour", 0), door("grove", 1), { ...door("bazaar", 3), savedAt: 6 }]) } } });
+    r.notes.set(me.pubkey, await me.sign({ kind: SETTINGS_KIND, created_at: 4, tags: [["d", SETTINGS_D]], content: await me.seal(old) }));
+    await round(a, 5000);
+    await round(b, 6000);
+    for (const who of [a, b]) expect(ids(who).sort()).toEqual(["arcade", "bazaar", "tour"].map((d) => door(d, 0).id));
+  });
+  it("saved again after being taken off, come back", async () => {
+    const { a, b, round } = await two();
+    a.setItem("bitportal:saved", savedWith(door("tour", 0)));
+    a.setItem("bitportal:saved-removed", JSON.stringify([off("grove", 5)]));
+    await round(a, 3000);
+    await round(b, 4000);
+    b.setItem("bitportal:saved", savedWith(door("tour", 0), { ...door("grove", 1), savedAt: 9 }));
+    await round(b, 5000);
+    await round(a, 6000);
+    expect(ids(a)).toHaveLength(2);
+  });
+  it("are added together the first time a browser with doors of its own meets a profile, whatever it took off before", async () => {
+    const { a, r, me } = await two();
+    const c = browser({ "bitportal:saved": savedWith(door("arcade", 0)), "bitportal:saved-removed": JSON.stringify([off("grove", 9)]) });
+    await syncOnce({ store: c, vault: me, shelf: r.shelf, now: 3000, find: all });
+    expect(ids(c)).toHaveLength(3);
+    await syncOnce({ store: c, vault: me, shelf: r.shelf, now: 4000, find: all });
+    await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 5000, find: all });
+    expect([ids(a).length, ids(c).length]).toEqual([3, 3]);
+  });
+  it("too many to travel stay where they are", async () => {
+    const long = (n: number) => ({ id: `37300:${"b".repeat(64)}:${n}${"x".repeat(195)}`, slot: n, savedAt: 1 });
+    const { a, b, round } = await two();
+    a.setItem("bitportal:saved", savedWith(...Array.from({ length: 60 }, (_, n) => long(n))));
+    await round(a, 3000);
+    await round(b, 4000);
+    expect([ids(a).length, ids(b).length]).toEqual([60, 2]);
   });
 });
 

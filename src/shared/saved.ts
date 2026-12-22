@@ -7,6 +7,7 @@
  */
 import { coordinate, parseWorldEvent, verifyEvent, WORLD_KIND, type NostrEvent } from "@nswp/core";
 import type { Catalog, Entry } from "./catalog.js";
+import { latestOff, type TakenOff } from "./dated-list.js";
 
 export interface SavedPlace {
   /** The world's coordinate, `37300:<pubkey>:<d>`. */
@@ -23,6 +24,10 @@ export interface SavedPlace {
 }
 
 const KEY = "bitportal:saved";
+/** Which doors were taken off, and when: what takes one off in their other browsers (dated-list.ts). */
+export const TAKEN_OFF_KEY = "bitportal:saved-removed";
+/** The most of those kept, the latest. */
+export const TAKEN_OFF_LIMIT = 60;
 const LEFT_KEY = "bitportal:left";
 /** A wall shows a dozen; the list shows the rest (spec §14.1). */
 export const WALL_DOORS = 12;
@@ -35,6 +40,9 @@ function coordinateOf(event: unknown): string | null {
   if (!parsed.ok) return null;
   return coordinate({ kind: WORLD_KIND, pubkey: event.pubkey, identifier: parsed.value.d });
 }
+
+/** A date in seconds. The Library once wrote it in milliseconds, and doors saved there still have that. */
+export const inSeconds = (at: unknown): number => (typeof at === "number" && Number.isFinite(at) ? (at > 1e11 ? Math.floor(at / 1000) : at) : 0);
 
 /** The first place on the wall that no saved door has. */
 function freeSlot(list: SavedPlace[]): number {
@@ -56,7 +64,7 @@ export function parseSaved(raw: unknown): SavedPlace[] {
     if (!id || id !== item.id || out.some((s) => s.id === id)) continue;
     const wanted = item.slot;
     const slot = Number.isInteger(wanted) && wanted! >= 0 && wanted! < SAVED_LIMIT && !out.some((s) => s.slot === wanted) ? wanted! : freeSlot(out);
-    out.push({ id, event: item.event as NostrEvent, savedAt: typeof item.savedAt === "number" ? item.savedAt : 0, slot });
+    out.push({ id, event: item.event as NostrEvent, savedAt: inSeconds(item.savedAt), slot });
     if (out.length === SAVED_LIMIT) break;
   }
   return bySlot(out);
@@ -82,10 +90,40 @@ export function storeSaved(list: SavedPlace[]): boolean {
 
 export const isSaved = (list: SavedPlace[], id: string): boolean => list.some((s) => s.id === id);
 
-/** Save a place. It takes the first free place on the wall; the doors already there stay where they are. */
-export function addSaved(list: SavedPlace[], entry: Pick<Entry, "id" | "event">, now: number): SavedPlace[] {
+/** Read what was kept of the doors taken off. */
+export function parseTakenOff(raw: unknown): TakenOff[] {
+  if (!Array.isArray(raw)) return [];
+  const ok = (raw as Partial<TakenOff>[]).filter((f): f is TakenOff => !!f && typeof f === "object" && typeof f.id === "string" && /^\d+:[0-9a-f]{64}:.{1,200}$/.test(f.id) && typeof f.at === "number" && Number.isFinite(f.at));
+  return latestOff(ok.map(({ id, at }) => ({ id, at })), TAKEN_OFF_LIMIT);
+}
+
+export function loadTakenOff(): TakenOff[] {
+  try {
+    return parseTakenOff(JSON.parse(window.localStorage.getItem(TAKEN_OFF_KEY) ?? "[]"));
+  } catch {
+    return [];
+  }
+}
+
+/** When a door was last taken off, or 0. One saved or put back is dated no earlier, whatever this device's clock says. */
+const offAt = (id: string, off: readonly TakenOff[]): number => off.find((f) => f.id === id)?.at ?? 0;
+
+/** Take a door off, here and in their other browsers: when it was taken off is kept. `now` in seconds. */
+export function takeOff(list: SavedPlace[], id: string, now: number): SavedPlace[] {
+  const was = list.find((s) => s.id === id);
+  if (!was) return list;
+  try {
+    window.localStorage.setItem(TAKEN_OFF_KEY, JSON.stringify(parseTakenOff([...loadTakenOff(), { id, at: Math.max(Math.floor(now), was.savedAt + 1) }])));
+  } catch {
+    /* this browser wouldn't keep it, nor the list */
+  }
+  return removeSaved(list, id);
+}
+
+/** Save a place. It takes the first free place on the wall; the doors already there stay where they are. `now` in seconds. */
+export function addSaved(list: SavedPlace[], entry: Pick<Entry, "id" | "event">, now: number, off: readonly TakenOff[] = loadTakenOff()): SavedPlace[] {
   if (isSaved(list, entry.id) || list.length >= SAVED_LIMIT || coordinateOf(entry.event) !== entry.id) return list;
-  return bySlot([...list, { id: entry.id, event: entry.event, savedAt: now, slot: freeSlot(list) }]);
+  return bySlot([...list, { id: entry.id, event: entry.event, savedAt: Math.max(now, offAt(entry.id, off)), slot: freeSlot(list) }]);
 }
 
 export function removeSaved(list: SavedPlace[], id: string): SavedPlace[] {
@@ -93,10 +131,10 @@ export function removeSaved(list: SavedPlace[], id: string): SavedPlace[] {
 }
 
 /** Put a removed place back where it was, or in the first free place if another door has taken that one. */
-export function restoreSaved(list: SavedPlace[], place: SavedPlace): SavedPlace[] {
+export function restoreSaved(list: SavedPlace[], place: SavedPlace, off: readonly TakenOff[] = loadTakenOff()): SavedPlace[] {
   if (isSaved(list, place.id) || list.length >= SAVED_LIMIT) return list;
   const slot = list.some((s) => s.slot === place.slot) ? freeSlot(list) : place.slot;
-  return bySlot([...list, { ...place, slot }]);
+  return bySlot([...list, { ...place, savedAt: Math.max(place.savedAt, offAt(place.id, off)), slot }]);
 }
 
 /** Take a newer announcement of a saved place when one turns up. The publisher can't change: the coordinate names their key. */

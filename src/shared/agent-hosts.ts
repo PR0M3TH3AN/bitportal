@@ -7,6 +7,7 @@
  * (agents.ts, `offers`). Never by itself: anyone can seal a message to a visitor's key and say they are a computer.
  * Kept on this device; which computers someone has is nobody's business, and nothing here is published.
  */
+import { joinDated, latestOff } from "./dated-list.js";
 import { BITRELAY } from "./agents-inbox.js";
 import { cleanName, decodeNpub, isPublicKey } from "@nswp/core";
 
@@ -100,13 +101,12 @@ export function storeAgentHosts(list: readonly AgentHost[], store: Pick<Storage,
 /** Read what was kept of the forgotten ones: each once, its latest date, the latest first. */
 export function parseForgotten(raw: unknown): ForgottenHost[] {
   if (!Array.isArray(raw)) return [];
-  const out = new Map<string, ForgottenHost>(), of = new Map<string, number>();
+  const byOwner = new Map<string, (ForgottenHost & { id: string })[]>();
   for (const f of raw as Partial<ForgottenHost>[]) {
     if (!f || typeof f !== "object" || !isPublicKey(f.pubkey) || !isPublicKey(f.owner) || typeof f.at !== "number" || !Number.isFinite(f.at)) continue;
-    const was = out.get(f.owner + f.pubkey);
-    if (!was || f.at > was.at) out.set(f.owner + f.pubkey, { pubkey: f.pubkey, owner: f.owner, at: f.at });
+    byOwner.set(f.owner, [...(byOwner.get(f.owner) ?? []), { id: f.pubkey, pubkey: f.pubkey, owner: f.owner, at: f.at }]);
   }
-  return [...out.values()].sort((a, b) => b.at - a.at || (a.pubkey < b.pubkey ? -1 : 1)).filter((f) => (of.set(f.owner, (of.get(f.owner) ?? 0) + 1), of.get(f.owner)! <= FORGOTTEN_LIMIT));
+  return [...byOwner.values()].flatMap((all) => latestOff(all, FORGOTTEN_LIMIT)).map(({ pubkey, owner, at }) => ({ pubkey, owner, at }));
 }
 
 export function loadForgotten(store: Pick<Storage, "getItem"> | null = safeStorage()): ForgottenHost[] {
@@ -125,12 +125,7 @@ export const hostDate = (h: AgentHost): number => Math.max(h.addedAt, h.changedA
  * forgotten since. `edited`: whether `mine` was changed here since the last sync, for two copies of the same date.
  */
 export function joinHosts(mine: readonly AgentHost[], theirs: readonly AgentHost[], forgotten: readonly ForgottenHost[], edited: (h: AgentHost) => boolean = () => false): AgentHost[] {
-  const joined = new Map(theirs.map((h) => [h.pubkey, h]));
-  for (const h of mine) {
-    const other = joined.get(h.pubkey);
-    if (!other || hostDate(h) > hostDate(other) || (hostDate(h) === hostDate(other) && edited(h))) joined.set(h.pubkey, h);
-  }
-  return [...joined.values()].filter((h) => !forgotten.some((f) => f.pubkey === h.pubkey && f.at > hostDate(h)));
+  return joinDated(mine, theirs, forgotten.map((f) => ({ id: f.pubkey, at: f.at })), { id: (h) => h.pubkey, date: hostDate, edited });
 }
 
 /** Take one off their list, on every device: when it was forgotten is kept first, then the list without it. */

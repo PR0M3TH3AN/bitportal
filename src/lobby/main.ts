@@ -23,7 +23,7 @@ import { plateMarks } from "../shared/plate.js";
 import { decidePreview, loadedPreview, loadPreview, type PreviewDecision } from "../shared/preview.js";
 import { attachJumpList } from "../shared/jump.js";
 import { saveRoomText, storedRoomText } from "../shared/room.js";
-import { addSaved, isSaved, loadSaved, readLeft, refreshSaved, rememberLeft, removeSaved, savedEntries, savedUrls, storeSaved, type SavedPlace } from "../shared/saved.js";
+import { addSaved, isSaved, loadSaved, readLeft, refreshSaved, rememberLeft, takeOff, savedEntries, savedUrls, storeSaved, type SavedPlace } from "../shared/saved.js";
 import { countedFor, fetchRatings, followsOf, keptFollows, ratingMark, talliesFor } from "../shared/ratings.js";
 import { askViewer, mutedWorld, type Viewer } from "../shared/viewer.js";
 import { quietSigner, readSignedIn } from "../shared/session.js";
@@ -747,7 +747,7 @@ function openDetail(entry: Entry, why: string): void {
   labelKeep();
   keep.addEventListener("click", () => {
     const had = isSaved(saved, entry.id);
-    const next = had ? removeSaved(saved, entry.id) : addSaved(saved, entry, Math.floor(Date.now() / 1000));
+    const next = had ? takeOff(saved, entry.id, Date.now() / 1000) : addSaved(saved, entry, Math.floor(Date.now() / 1000));
     if (next === saved) {
       keepNote.textContent = "Your doors are full. Remove one to save another.";
       return;
