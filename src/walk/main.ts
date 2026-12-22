@@ -73,9 +73,10 @@ import { agentsMe, homeAgents } from "../shared/agents-home.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
-import { knownSignedIn, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
+import { askSignInAfresh, signInSilent, whyUnsigned, knownSignedIn, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
+import { createPassAgain, passWaitWords } from "./pass-again.js";
 import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
 import { startSync } from "../shared/sync-run.js";
 import { createJumpList } from "../shared/jump.js";
@@ -734,17 +735,52 @@ async function start(): Promise<void> {
     host: signInHost,
   });
   hooks.notes = homeNotes;
+  /** In a room as a guest, and named now: joined again, where they stand. Set once the room's controls are there. */
+  let rejoinNamed: () => Promise<boolean> = async () => false;
+  // Where the sign-in address is busy, or doesn't answer, it is asked again by itself (pass-again.ts), and the visitor
+  // is told at once that the room sees a guest, and why. Never for someone going about as one, nor after a no.
+  const passAgain = createPassAgain({
+    began: () => {
+      const words = waitWords();
+      if (words) controls.say(words);
+    },
+    again: (why) => void askForPass(why),
+  });
+  /** What is said while it is waited for, or "": nothing for a guest, who loses no name, nor while an earlier pass is still good. */
+  const waitWords = (): string => (passAgain.waiting && passAgain.waiting.key !== guestKey && !roomIdentity && !goesAsGuest() ? passWaitWords(passAgain.waiting, signInHost()) : "");
+  const askForPass = async (why: "slow" | "silent"): Promise<void> => {
+    if (goesAsGuest()) return passAgain.stop();
+    if (why === "silent") askSignInAfresh();
+    const before = chosen;
+    await chooseAgain("asked again for a pass");
+    if (chosen !== before) return;
+    if (signedInKey) await nameMe(signedInKey);
+    else if (guestKey) await nameGuest(guestKey);
+  };
+  /** Said after this long with no answer, while it is still waited for. */
+  const LATE_MS = 8000;
   const nameMe = async (pubkey: string): Promise<void> => {
-    if (goesAsGuest()) return void (roomIdentity = undefined);
+    if (goesAsGuest()) {
+      passAgain.stop();
+      return void (roomIdentity = undefined);
+    }
     const quiet = await quietSigner(pubkey);
+    if (signedInKey !== pubkey) return quiet?.close();
+    if (!quiet && signInSilent()) return void passAgain.heard(pubkey, "silent");
     // A pass is one of the kinds the sign-in address signs only where it says it will: asked of it by now.
-    if (!quiet || !holdsReserved()) return;
+    if (!quiet || !holdsReserved()) return passAgain.stop();
+    const since = performance.now();
+    const late = setTimeout(() => signedInKey === pubkey && passAgain.late(pubkey), LATE_MS);
     try {
       const mine = profileOf(pubkey);
       roomIdentity = await issuePass(quiet.signer, { origin: location.origin, ...(mine?.name ? { name: mine.name } : {}), ...(mine?.picture ? { picture: mine.picture } : {}) });
-    } catch {
-      /* they are a guest in the room until it can be signed */
+      if (signedInKey !== pubkey) return void (roomIdentity = undefined);
+      if (passAgain.heard(pubkey, "ok") && !(await rejoinNamed())) controls.say(`You are ${signedInAs} here again.`);
+    } catch (e) {
+      // They are a guest in the room until it can be signed.
+      if (signedInKey === pubkey) passAgain.heard(pubkey, whyUnsigned(e, since));
     } finally {
+      clearTimeout(late);
       quiet.close();
     }
   };
@@ -754,10 +790,13 @@ async function start(): Promise<void> {
     if (goesAsGuest()) return void (roomIdentity = undefined);
     const make = await quietGuestPass(pubkey);
     if (!make) return;
+    const since = performance.now();
     try {
       roomIdentity = await issueGuestPass(make, pubkey, location.origin);
-    } catch {
-      /* no pass yet: they are a guest with no name in the room, as before */
+      passAgain.heard(pubkey, "ok");
+    } catch (e) {
+      // No pass yet: they are a guest with no name in the room. Asked again without a word, for the next room they join.
+      if (guestKey === pubkey) passAgain.heard(pubkey, whyUnsigned(e, since));
     }
   };
   // And said again each time the menu opens, until they allow it, beside its row first in You (you.ts): a line said
@@ -796,15 +835,22 @@ async function start(): Promise<void> {
   let choosing: Promise<void> = Promise.resolve();
   /** One pass: what each says now, and who the room is for them. */
   const chooseWho = async (why: string): Promise<void> => {
+    // Signed in when last heard of, and no answer now: that is not signed out. They are told, and it is asked again.
+    const before = goesAsGuest() ? null : knownSignedIn();
+    const late = before ? setTimeout(() => passAgain.late(before.pubkey), LATE_MS) : undefined;
     const own = await readSignedIn();
+    clearTimeout(late);
     const world = own ? null : worldAccount();
     const who = own ?? world;
-    const guest = who ? null : await readGuest();
+    const unheard = !who && signInSilent() ? before : null;
+    if (unheard) passAgain.heard(unheard.pubkey, "silent");
+    else if (!who) passAgain.stop();
+    const guest = who || unheard ? null : await readGuest();
     const choice = who ? `${own ? "account (BitPortal's own client)" : "account (world signer)"} ${short(who.pubkey)}` : guest ? `guest ${short(guest)}` : "nobody";
     console.info(
-      `[bitportal] who (${why}): own client ${own ? `account ${short(own.pubkey)}` : needsAllow() ? "signed in, BitPortal not yet allowed" : "nobody"}; world signer ${vrSigner.state}${vrSigner.state === "unlocked" ? ` ${vrSigner.guest === true ? "guest" : vrSigner.guest === false ? "account" : "unsaid"} ${short(vrSigner.pubkey)}` : ""}; the room chose ${choice}`,
+      `[bitportal] who (${why}): own client ${own ? `account ${short(own.pubkey)}` : signInSilent() ? "no answer" : needsAllow() ? "signed in, BitPortal not yet allowed" : "nobody"}; world signer ${vrSigner.state}${vrSigner.state === "unlocked" ? ` ${vrSigner.guest === true ? "guest" : vrSigner.guest === false ? "account" : "unsaid"} ${short(vrSigner.pubkey)}` : ""}; the room chose ${choice}`,
     );
-    knownByWorldOnly = !own && !!world;
+    knownByWorldOnly = !own && !!world && !signInSilent();
     const key = who?.pubkey ?? guest ?? "";
     const same = whoKnown && `${who ? "a" : "g"}:${key}` === chosen;
     chosen = `${who ? "a" : "g"}:${key}`;
@@ -2604,6 +2650,7 @@ async function start(): Promise<void> {
     signedInAs: () => signedInAs,
     guest: () => (isGuest() && !goesAsGuest() ? guestKey : null),
     whoKnown: () => whoKnown,
+    waiting: waitWords,
     secure: () => void secureHere(),
     presenting: () => renderer.xr.isPresenting,
     phoneSignIn: () => void phoneSignInHere(),
@@ -2788,11 +2835,21 @@ async function start(): Promise<void> {
   about.onChange(() => refreshRoom());
   let followingTab: ReturnType<typeof addRoomControls>["following"];
   let messagingTab: ReturnType<typeof addRoomControls>["messaging"];
-  ({ refresh: refreshRoom, travelling, following: followingTab, messaging: messagingTab } = addRoomControls(controls, presence, { onState: (s) => {
+  let rejoinAsSignedIn: ReturnType<typeof addRoomControls>["rejoinAsSignedIn"];
+  ({ refresh: refreshRoom, travelling, following: followingTab, messaging: messagingTab, rejoinAsSignedIn } = addRoomControls(controls, presence, { onState: (s) => {
       state.room = s;
       // Opened at Cyberspace's own address, the kit's arrival joins the room's default room: in Cyberspace, its own.
       if (cyber && presence.session && presence.roomName !== CYBER_ROOM) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
     }, arrived, panels, sounds, sharedMusic: INSTANCE.sharedMusic !== false, notes: homeNotes, tip: (o) => carefulHere("wallet", () => tipPerson(o)), tipsWorld: false, noteRelays: settings.relays, follows, messages, about, presenting: () => renderer.xr.isPresenting }));
+  rejoinNamed = async () => {
+    // Busy (a room being joined, just then) is asked a few times more; the room says itself who it sees now.
+    for (let i = 0; i < 5; i++) {
+      if (!presence.session?.self.guest) return false;
+      if (await rejoinAsSignedIn()) return true;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    return false;
+  };
   startBag = (guest) => void startGuestBag({ bag: carried.bag, guest, items: STARTER_ITEMS.filter((item) => itemAllowed(operatorItemLists(), item)), say: (text) => controls.say(...oneLine(text)) }).then(() => baggingTab.refresh());
   refreshFollowing = () => {
     followingTab.refresh();

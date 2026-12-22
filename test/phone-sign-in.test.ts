@@ -88,7 +88,7 @@ describe("signing in from a phone, in a headset", () => {
     const room = await read("src/walk/main.ts");
     // Read again after the phone: the guest it was is gone, since BitLogin's client then says nobody's guest.
     // Chosen again in place: an account first, the guest only where nobody's account is known.
-    expect(room).toContain("const guest = who ? null : await readGuest();");
+    expect(room).toContain("const guest = who || unheard ? null : await readGuest();");
     expect(room).toContain("guestKey = who ? null : guest;");
     expect(room).toContain("    needsAllow,");
     const you = await read("src/walk/you.ts");

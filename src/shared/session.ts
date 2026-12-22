@@ -478,6 +478,7 @@ function signInClient(): Promise<SignInClient | null> {
   return (client ??= (async () => {
     try {
       const at = new URL(await toLocal(signInAddress())).origin;
+      hearSlow(at);
       const url = "/vendor/bitlogin/bitlogin-client.js";
       const mod = (await import(/* @vite-ignore */ url)) as BitLoginModule;
       const make = clientMaker(mod, at, location.origin);
@@ -506,6 +507,48 @@ function signInClient(): Promise<SignInClient | null> {
   })());
 }
 
+/**
+ * When the sign-in address last refused something only because this site had asked for much in a short while (BitLogin
+ * docs/sign-in-window.md, "A refusal says why": `why: "slow"`). Its client throws the same for every refusal, so the
+ * answer itself is heard, before the client hears it: this listener is added before the client is made.
+ */
+let slowAt = -1;
+let hearing = "";
+function hearSlow(at: string): void {
+  if (hearing === at) return;
+  hearing = at;
+  addEventListener("message", (e) => {
+    const d = e.data as { nswp?: unknown; t?: unknown; why?: unknown } | null;
+    if (e.origin === at && d && typeof d === "object" && d.nswp === "nswp-signer" && d.t === "refused" && d.why === "slow") slowAt = performance.now();
+  });
+}
+/** Why a signature asked for at `since` (`performance.now()`) failed with `error`: busy, no answer, or a no. */
+export function whyUnsigned(error: unknown, since: number): "slow" | "silent" | "no" {
+  if (slowAt >= since) return "slow";
+  return error instanceof Error && /did not answer/.test(error.message) ? "silent" : "no";
+}
+
+/** Whether the sign-in address gave no answer when last asked who is signed in: not the same as "nobody is". */
+let silent = false;
+export const signInSilent = (): boolean => silent;
+
+/**
+ * Ask a sign-in address that didn't answer afresh. A frame whose page never loaded never answers, however often it is
+ * asked, so a new one takes its place; whoever listens (`onSignInChange`) hears the new one.
+ */
+export function askSignInAfresh(): void {
+  if (changing || waitingFor || fileGrant) return;
+  if (!made || !factory) {
+    client = null;
+    return;
+  }
+  made.destroy();
+  const c = factory(asks());
+  made = c;
+  client = Promise.resolve(c);
+  attach(c);
+}
+
 /** How long a page waits for the sign-in address to say who is signed in, before carrying on as nobody. */
 const ANSWER_MS = 8000;
 
@@ -524,8 +567,9 @@ async function settled(c: SignInClient): Promise<SignInState | null> {
   try {
     // `ready()` answers with what was so the first time it was asked. What is so now is `state()`.
     const answered = await Promise.race([c.ready().then(() => true), new Promise<false>((done) => setTimeout(() => done(false), ANSWER_MS))]);
-    if (!answered) return null;
     if (c !== made) return null;
+    silent = !answered;
+    if (!answered) return null;
     const state = c.state();
     // A background read can race the permission window just like onChange.
     // Wait for settle() to publish the result. The caller still sees the
@@ -533,6 +577,7 @@ async function settled(c: SignInClient): Promise<SignInState | null> {
     if (!askingForAgentFiles() || state.signedIn) keepRecord(state);
     return state;
   } catch {
+    if (c === made) silent = true;
     return null;
   }
 }
@@ -972,8 +1017,10 @@ export function shortKey(pubkey: string): string {
 /** The family's guest account this browser is (`guestOf`), or null: someone is signed in, or nobody at all. */
 /** Hear BitPortal's own client say again who is signed in (or that nobody is): a sign-in, a switch, a sign-out. */
 export async function onSignInChange(fn: () => void): Promise<() => void> {
-  const c = await signInClient();
-  return c ? c.onChange(fn) : () => {};
+  // Of whichever client the page has: one may take another's place (`askFor`, `askSignInAfresh`).
+  hub.add(fn);
+  await signInClient();
+  return () => void hub.delete(fn);
 }
 
 export async function readGuest(): Promise<string | null> {
@@ -983,6 +1030,7 @@ export async function readGuest(): Promise<string | null> {
 
 export async function readSignedIn(): Promise<{ pubkey: string; name?: string } | null> {
   const c = await signInClient();
+  if (!c) silent = true;
   const state = c ? await settled(c) : null;
   // Never the family guest, even where the client says signed in for it: a guest is read by `readGuest`, and the
   // account the world signer knows comes before it (walk/main.ts, `chooseWho`).

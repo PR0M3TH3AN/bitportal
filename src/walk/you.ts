@@ -63,6 +63,8 @@ export interface YouOptions {
    * at 565, 2026-12-16).
    */
   whoKnown?(): boolean;
+  /** That the room sees a guest just now though they are signed in, why, and that it is asked again; or "" (pass-again.ts). */
+  waiting?(): string;
   /** Open BitLogin's "Secure this account" for the guest, from a press. */
   secure?(): void;
   /** Whether they are in a headset now, where nothing can be typed. */
@@ -120,6 +122,8 @@ export function addYou(o: YouOptions): You {
     // The same card as in every world, so who they are looks the same wherever they stand.
     card: () => o.card?.() ?? null,
     note: () => {
+      const waiting = o.waiting?.();
+      if (waiting) return waiting;
       if (o.whoKnown && !o.whoKnown()) return "";
       const guest = o.guest?.() ?? null;
       // A guest is told who they are, in BitLogin's words (its docs/guest-accounts.md G8), and where signing in to an

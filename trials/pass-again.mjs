@@ -1,0 +1,153 @@
+// Signed in, and the pass that names them in their own room doesn't come: BitLogin is busy, or doesn't answer. What the
+// visitor is told, and whether they are themselves again without loading the page (src/walk/pass-again.ts).
+//
+//   npm run build && npm run trial -- trials/pass-again.mjs        (about a minute and a half: the first wait is real)
+//   SHOTS=<folder> …                                               pictures of the line, and of You
+//
+// Four visits side by side:
+//   slow    the first pass is refused with `why: "slow"`, the next is signed;
+//   silent  signed in when last here, and BitLogin's frame says nothing at all; a frame made later answers;
+//   no      the pass is refused with no reason: that is a no, and is never asked again;
+//   guest   they chose to go about as a guest: no pass is asked for, and nothing is said.
+//
+// Real: this checkout's build, BitLogin's own client in it, a real Chrome, the minute's wait. Made up: BitLogin's signer
+// page (a stand-in, signing with a key made here and forgotten), the relays. Nothing reaches the network.
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { ICE_FROM, iceStandIn, servedFrom, SIGN_IN_ORIGIN } from "./served.mjs";
+import { SEALED } from "./sealed.mjs";
+
+const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const core = await import(`${NSWP}/packages/core/dist/index.js`);
+const PORTAL = "https://portal.bitblocks.network";
+const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
+const portal = servedFrom(DIST);
+const PASS = 27300;
+const key = crypto.getRandomValues(new Uint8Array(32));
+const ME = core.getPublicKey(key);
+
+const fail = [];
+let total = 0;
+const check = (name, ok, got) => {
+  total++;
+  if (!ok) fail.push(name);
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 700)}`}`);
+};
+setTimeout(() => { console.error("pass-again: over four minutes, stopped"); process.exit(2); }, 4 * 60_000).unref();
+
+/** BitLogin's signer page: signed in, with all that is asked for allowed. `__pass` says what comes of a pass. */
+const signerPage = `<!doctype html><meta charset="utf-8"><script>
+const SITE = ${JSON.stringify(PORTAL)};
+const say = (m) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...m }, SITE);
+let permissions;
+const state = (id) => ({ t: "state", ...(id ? { id } : {}), unlocked: true, pubkey: ${JSON.stringify(ME)}, name: "Ada", guest: false, taken: true, familyTaken: true, canAsk: true, until: Math.floor(Date.now() / 1000) + 86400, remembered: true, ...(permissions ? { permissions } : {}) });
+(async () => {
+  // A frame that says nothing says nothing for good: only one made afresh, later, may answer.
+  if (!(await window.__answers())) return;
+  addEventListener("message", async (e) => {
+    const d = e.data;
+    if (e.origin !== SITE || !d || d.nswp !== "nswp-signer") return;
+    if (d.t === "want" && d.permissions) permissions = d.permissions;
+    if (d.t === "state" || d.t === "want") return say(state(d.id));
+    if (d.t === "sign" && d.event && d.event.kind === ${PASS}) return say({ id: d.id, ...(await window.__pass({ ...d.event, tags: [...d.event.tags, ["bitlogin:site", SITE]] })) });
+    say({ t: "refused", id: d.id });
+  });
+  say({ t: "ready" });
+  say(state());
+})();
+</script>`;
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const visit = async (kind) => {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 760 } });
+  let answers = kind !== "silent";
+  const passes = [];
+  await ctx.exposeFunction("__answers", () => answers);
+  await ctx.exposeFunction("__pass", (t) => {
+    passes.push(Date.now());
+    if (kind === "no") return { t: "refused" };
+    if (kind === "slow" && passes.length === 1) return { t: "refused", why: "slow" };
+    return { t: "signed", event: core.finalizeEvent({ kind: t.kind, created_at: t.created_at, tags: t.tags, content: t.content }, key) };
+  });
+  await ctx.addInitScript(([me, guest]) => {
+    if (location.origin !== "https://portal.bitblocks.network") return;
+    if (!localStorage.getItem("trial")) {
+      localStorage.setItem("trial", "1");
+      localStorage.setItem("bitportal:signed-in", JSON.stringify({ pubkey: me, name: "Ada", until: 0 }));
+      if (guest) localStorage.setItem("bitportal:as-guest", "1");
+    }
+    if (!location.pathname.startsWith("/walk/")) return;
+    // Every line the room says, with when.
+    window.__said = [];
+    const look = () => {
+      const c = window.__bitportalTest?.controls;
+      if (!c) return setTimeout(look, 20);
+      c.onSay((text, more) => window.__said.push({ at: Date.now(), text: [text, more].filter(Boolean).join(" ") }));
+    };
+    look();
+  }, [ME, kind === "guest"]);
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { try { const m = JSON.parse(String(raw)); if (m[0] === "EVENT") ws.send(JSON.stringify(["OK", m[1]?.id, true, ""])); if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); } catch { /* not a relay's word */ } }));
+  await ctx.route("**/*", (route) => {
+    const u = new URL(route.request().url());
+    if (u.protocol === "data:" || u.protocol === "blob:") return route.continue();
+    if (u.origin === PORTAL) return portal(route, u.pathname);
+    if (u.origin === ICE_FROM) return iceStandIn(route);
+    if (u.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: u.pathname === "/signer/" ? signerPage : "<!doctype html>" });
+    return route.abort();
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  let loads = 0;
+  page.on("framenavigated", (f) => { if (new URL(f.url(), PORTAL).pathname.startsWith("/walk/")) loads++; });
+  const opened = Date.now();
+  await page.goto(`${PORTAL}/shell/#to=${encodeURIComponent("/walk/")}`, { timeout: 60000 });
+  const room = () => page.frames().find((f) => { try { return f !== page.mainFrame() && new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
+  const ask = (fn) => room()?.evaluate(fn).catch(() => null);
+  const until = async (fn, ms) => { for (const end = Date.now() + ms; Date.now() < end; ) { const got = await fn(); if (got) return got; await new Promise((r) => setTimeout(r, 200)); } return null; };
+  const said = async (re) => ((await ask(() => window.__said)) ?? []).find((s) => re.test(s.text));
+  const you = () => ask(() => { const s = window.__bitportalTest.controls.view().sections.find((x) => x.id === "you"); return s?.note ?? ""; });
+  const where = () => ask(() => window.__bitportalTest.where());
+  const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `pass-${kind}-${name}.png`) }); };
+  const all = async () => ((await ask(() => window.__said)) ?? []).map((s) => `${Math.round((s.at - opened) / 100) / 10}s ${s.text}`);
+  const WAITS = /You're here as a guest for a moment/;
+  const joined = await until(() => ask(() => window.__bitportalTest?.controls?.view().sections.flatMap((x) => x.items).some((i) => i.label === "Leave the room")), 50000);
+  check(`${kind}: in the room`, !!joined);
+  if (kind === "slow" || kind === "silent") {
+    const line = await until(() => said(WAITS), 40000);
+    await shot("line");
+    check(`${kind}: told at once that the room sees a guest, and why`, !!line && (kind === "slow" ? /is busy, trying again/ : /isn't answering, trying again/).test(line.text), { line, all: await all() });
+    if (line) console.log(`     ${kind}: said ${Math.round((line.at - opened) / 100) / 10} s after the page was opened`);
+    check(`${kind}: You says it too`, WAITS.test((await you()) ?? ""), await you());
+    await ask(() => window.__bitportalTest.hud.setOpen(true, "you"));
+    await new Promise((r) => setTimeout(r, 900));
+    await shot("you");
+    await ask(() => window.__bitportalTest.hud.setOpen(false));
+    const [at, was] = [await where(), loads];
+    answers = true;
+    const back = await until(() => said(/The room sees you as Ada now/), 100000);
+    check(`${kind}: named again in the room, by itself`, !!back, { passes: passes.map((p) => p - opened), all: await all() });
+    if (kind === "slow") check("slow: asked again about a minute later, once", passes.length === 2 && passes[1] - passes[0] > 55000, passes.map((p) => p - opened));
+    check(`${kind}: You no longer says it`, !WAITS.test((await you()) ?? "") && !!back, await you());
+    check(`${kind}: in the same place, the page not loaded again`, loads === was && JSON.stringify(at) === JSON.stringify(await where()), { loads, was, at, now: await where() });
+    check(`${kind}: told of the wait once`, ((await ask(() => window.__said)) ?? []).filter((s) => WAITS.test(s.text)).length === 1, await all());
+    await shot("named");
+  } else {
+    await new Promise((r) => setTimeout(r, 75000));
+    check(kind === "no" ? "no: asked once, never again" : "guest: no pass is asked for", passes.length === (kind === "no" ? 1 : 0), passes.map((p) => p - opened));
+    check(`${kind}: nothing said of waiting`, !(await said(/as a guest for a moment/)) && !WAITS.test((await you()) ?? ""), await all());
+  }
+  console.log(`     ${kind}, all that was said: ${JSON.stringify(await all())}`);
+  check(`${kind}: no page errors`, errors.length === 0, errors);
+  await ctx.close();
+};
+try {
+  await Promise.all(["slow", "silent", "no", "guest"].map((k) => visit(k).catch((e) => check(`${k}: ran to its end`, false, String(e).slice(0, 300)))));
+} finally {
+  await browser.close();
+}
+console.log(fail.length ? `\n${fail.length} of ${total} checks failed: ${fail.join("; ")}` : `\nall ${total} checks passed`);
+process.exit(fail.length ? 1 : 0);
