@@ -667,6 +667,58 @@ describe("a whole exchange with a computer, sealed for real", () => {
       agents.stop();
       vi.useRealTimers();
     });
+  // The orchestrator, 2026-12-22: short words are often sent twice on purpose ("continue"), and those must go.
+  for (const then of ["the agent answers", "its turn ends", "four minutes pass"])
+    it(`the same words go as a new message once it arrived and ${then}`, async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const s = standIns({ deferSend: true }), d = dropping(s, { cuts: 1, takes: true, downMs: 20_000 });
+        const agents = await openTo(d);
+        const turns = (...words: string[]) => s.reply(OWNER, "messages", { session: codex, at: Math.floor(Date.now() / 1000), state: "working", turns: words.map((w, i) => ({ who: "agent", at: new Date(Date.now() - 60_000 + i * 1000).toISOString(), words: w })) });
+        void agents.open(HOST, codex);
+        await vi.advanceTimersByTimeAsync(500);
+        await turns("Step one is done.");
+        await vi.advanceTimersByTimeAsync(500);
+        expect(agents.lines(HOST, codex).some((l) => l.text === "Step one is done.")).toBe(true);
+        const first = agents.send(HOST, codex, "continue");
+        await vi.advanceTimersByTimeAsync(16_000);
+        expect(await first).toMatchObject({ ok: false });
+        await vi.advanceTimersByTimeAsync(20_000);
+        await s.reply(OWNER, "result", { ok: true, how: "resume", delivery: "started" }, s.sends[0]);
+        if (then === "the agent answers") await turns("Step one is done.", "Step two is done.");
+        if (then === "its turn ends") await s.reply(OWNER, "result", { ok: true, how: "resume", delivery: "completed" }, s.sends[0]);
+        await vi.advanceTimersByTimeAsync(then === "four minutes pass" ? 240_000 : 500);
+        const second = agents.send(HOST, codex, "continue");
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(await second).toMatchObject({ ok: true, said: expect.stringMatching(/^Sent/) });
+        expect(new Set(s.sends).size).toBe(2);
+        agents.stop();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  it("says it won't run twice only while that holds, and to look first after that", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const s = standIns({ deferSend: true }), d = dropping(s, { cuts: 1, takes: true, downMs: 30_000 });
+      const agents = await openTo(d);
+      const notes = () => agents.lines(HOST, codex).filter((l) => /arrived/.test(l.text)).map((l) => l.text);
+      const first = agents.send(HOST, codex, "Once, please");
+      await vi.advanceTimersByTimeAsync(16_000);
+      await first;
+      await vi.advanceTimersByTimeAsync(80_000);
+      expect(notes()).toEqual([expect.stringContaining("it won't run twice")]);
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(notes()).toEqual(["It may have arrived. Look at the session before you send it again."]);
+      // Its computer's word, however late, takes the note away.
+      await s.reply(OWNER, "result", { ok: true, how: "resume", delivery: "started" }, s.sends[0]);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(notes()).toEqual([]);
+      agents.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("a second press of Send sends the very same message, and nothing at all once its computer has said it came", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -675,8 +727,8 @@ describe("a whole exchange with a computer, sealed for real", () => {
         const agents = await openTo(d);
         const first = agents.send(HOST, codex, "Once, please");
         await vi.advanceTimersByTimeAsync(16_000);
-        expect(await first).toMatchObject({ ok: false, said: expect.stringMatching(/may have arrived.*won't run twice/) });
-        expect(agents.lines(HOST, codex).filter((l) => /may have arrived/.test(l.text))).toHaveLength(1);
+        expect(await first).toMatchObject({ ok: false, said: expect.stringMatching(/may have arrived.*says whether to send it again/) });
+        expect(agents.lines(HOST, codex).filter((l) => /may have arrived.*send it again now: it won't run twice/.test(l.text))).toHaveLength(1);
         await vi.advanceTimersByTimeAsync(20_000);
         if (answers) {
           await s.reply(OWNER, "result", { ok: true, how: "resume", delivery: "started" }, s.sends[0]);
