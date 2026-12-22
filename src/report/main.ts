@@ -7,7 +7,7 @@
  * so nobody else is asked to allow BitPortal again for it.
  */
 import { publishBacked, queryBacked } from "nswp-sdk/ui";
-import { asks, askFor, knownSignedIn, quietSigner, readSignedIn, signIn, signInHost } from "../shared/session.js";
+import { asks, askFor, knownSignedIn, quietSigner, readSignedIn, signIn, signInHost, stillOpenWords } from "../shared/session.js";
 import { loadSettings } from "../shared/settings.js";
 import { buildReport, findTarget, isReason, REASONS, reportRelays, worldAddress, type ReportTarget } from "../shared/report.js";
 
@@ -84,6 +84,8 @@ async function start(): Promise<void> {
         }
         // Reports are asked for once, here, at the first.
         if (!asks().includes("report")) {
+          const open = stillOpenWords();
+          if (open) return say(open);
           say(`${signInHost()} asks you, once, to let BitPortal sign reports for you.`);
           const answer = await askFor("report");
           if (answer !== "allowed") return say(answer === "blocked" ? `The window of ${signInHost()} is ready now. Press Send report again to open it.` : "Nothing was sent: BitPortal wasn't let sign reports.");

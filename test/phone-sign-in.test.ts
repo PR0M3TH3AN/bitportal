@@ -13,7 +13,7 @@ const read = async (path: string): Promise<string> => {
 describe("signing in from a phone, in a headset", () => {
   it("is BitLogin's own, through its client, and nothing of it is shown on this site", async () => {
     const session = await read("src/shared/session.ts");
-    expect(session).toContain("if (!made?.signInFromPhone) return null;");
+    expect(session).toContain("if (!made?.signInFromPhone || theirs.length) return null;");
     expect(session).toContain("return { opened: p.opened, done: whileOpen(p.done).catch(() => false) };");
     expect(session).toContain('return typeof made?.signInFromPhone === "function";');
   });
@@ -42,7 +42,7 @@ describe("signing in from a phone, in a headset", () => {
     const you = await read("src/walk/you.ts");
     expect(you).toContain('label: "Create an account using Phone", short: "New", hidden: () => !(o.phoneCreate && o.canCreate?.() && o.presenting?.() && !o.signedInAs() && !!o.guest?.())');
     const session = await read("src/shared/session.ts");
-    expect(session).toContain("if (!made?.createFromPhone) return null;");
+    expect(session).toContain("if (!made?.createFromPhone || theirs.length) return null;");
     expect(session).toContain('return typeof made?.createFromPhone === "function";');
     const room = await read("src/walk/main.ts");
     // In the opening the kit runs as it leaves VR, as signing in from the phone is.
