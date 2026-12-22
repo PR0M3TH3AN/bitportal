@@ -69,6 +69,7 @@
       <button id="earlier" hidden>Show earlier</button>
       <div id="lines"></div>
     </div>
+    <button id="new-messages" type="button" aria-label="New message, go to the end" title="New message, go to the end" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
     <footer>
       <div id="exchange" role="status" hidden><span></span> <button type="button">Cancel return</button></div>
       <div id="status" role="status"></div>
@@ -99,8 +100,8 @@
         <select id="model" aria-label="Model for the next message" hidden></select>
         </div>
         <div class="compose-actions">
-          <input id="file" type="file" accept=".txt,.md,.json,.svg,.obj,.png,.jpeg,.jpg,.webp,.gif,.mp3,.wav,.webm,.m4a,.ogg,.mp4" hidden>
-          <button type="button" id="attach" aria-label="Attach a file or Forge drawing" title="Pictures, audio or video under 2 MB, text, small SVG or OBJ files, or a Forge drawing">
+          <input id="file" type="file" accept=".txt,.md,.json,.svg,.obj,.png,.jpeg,.jpg,.webp,.heic,.heif,.gif,.mp3,.wav,.webm,.m4a,.ogg,.mp4" hidden>
+          <button type="button" id="attach" aria-label="Attach a file or Forge drawing" title="Pictures of any size, audio or video under 2 MB, text, small SVG or OBJ files, or a Forge drawing">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
           </button>
           <button id="voice-note" type="button" hidden title="Record a voice note" aria-label="Record a voice note" aria-pressed="false">

@@ -109,6 +109,8 @@ export interface You {
 
 export function addYou(o: YouOptions): You {
   const { controls } = o;
+  /** Signed in at the sign-in address, whether or not BitPortal has been allowed all it asks for yet. */
+  const known = (): boolean => !!o.signedInAs() || (!!o.needsAllow?.() && !o.guest?.());
 
   // --------------------------------------------------------------- who
   controls.addSection({
@@ -149,18 +151,12 @@ export function addYou(o: YouOptions): You {
       hidden: () => !(o.allowWanted?.() || (o.needsAllow?.() && !o.signedInAs() && !o.guest?.())),
       act: () => o.signIn(),
     },
+    // Signed out, signing in is the first row and the bright one: it is what someone who pressed Sign in came for. In the
+    // same words as in every world (the kit's `signerAction`), which say whose page opens before anything is pressed.
+    // No on/off state: it read "Off" beside the one row they wanted, as if it couldn't be used.
+    { id: "identity", section: "you", icon: "you", tone: "primary", label: () => `Sign in, at ${signInHost()}`, short: "Sign in", hidden: () => !!o.signedInAs(), act: () => o.signIn() },
     { id: "figure", section: "you", icon: "look", label: "Change how you look", short: "Look", act: () => openLook() },
-    {
-      id: "identity",
-      section: "you",
-      icon: "you",
-      // The same row, in the same words, as in every world (the kit's `signerAction`): it says whose window will
-      // open before anything is pressed, and signing out is the same row once they are in.
-      label: () => (o.signedInAs() ? `Signed in as ${o.signedInAs()}. Sign out here` : `Sign in, at ${signInHost()}`),
-      short: () => (o.signedInAs() ? "Sign out" : "Sign in"),
-      on: () => !!o.signedInAs(),
-      act: () => (o.signedInAs() ? o.signOut() : o.signIn()),
-    },
+    { id: "identity-out", section: "you", icon: "you", label: () => `Signed in as ${o.signedInAs()}. Sign out here`, short: "Sign out", hidden: () => !o.signedInAs(), act: () => o.signOut() },
     // In a headset, the line BitLogin's panel shows at a desk, kept: an account they have at bitlogin.network, brought here.
     { id: "identity-bring", section: "you", icon: "you", tone: "primary", label: "Already have a BitLogin account?", short: "Have one", hidden: () => !(o.bring && o.bringOffered?.() && o.presenting?.() && !o.signedInAs()), act: () => o.bring?.() },
     // In a headset, where nothing can be typed: signing in from their phone, for nobody signed in or a guest. Not
@@ -171,12 +167,14 @@ export function addYou(o: YouOptions): You {
     // The guest's own press (BitLogin docs/guest-accounts.md G6): the account kept, made to last, by the same key.
     { id: "identity-secure", section: "you", icon: "key", tone: "primary", label: "Secure this account", short: "Secure", hidden: () => !(o.secure && o.guest?.()), act: () => o.secure?.() },
     { id: "identity-another", section: "you", icon: "you", label: "Be someone else", short: "Other", hidden: () => !o.signedInAs(), act: () => o.another() },
+    // These are for someone signed in: to anyone else they are more rows naming BitLogin, beside the one that signs in.
+    // A guest has no files or purchases there (BitLogin, 2026-12-21); keeping the guest account is the row above.
     // The same row every world has (the kit's `accountAction`): everything the sign-in address does, without leaving.
-    { id: "account", section: "you", icon: "key", label: () => `Your account, at ${signInHost()}`, short: "Account", hidden: () => !(o.account && o.canAccount?.()), act: () => o.account?.() },
+    { id: "account", section: "you", icon: "key", label: () => `Your account, at ${signInHost()}`, short: "Account", hidden: () => !(o.account && o.canAccount?.() && known()), act: () => o.account?.() },
     // And their own files (the kit's `filesAction`): the sign-in address's file browser, over the room.
-    { id: "files", section: "you", icon: "list", label: () => `Your files, at ${signInHost()}`, short: "Files", hidden: () => !(o.files && o.canAccount?.()), act: () => o.files?.() },
+    { id: "files", section: "you", icon: "list", label: () => `Your files, at ${signInHost()}`, short: "Files", hidden: () => !(o.files && o.canAccount?.() && known()), act: () => o.files?.() },
     // And what they have bought (the kit's `libraryAction`): the receipts the sign-in address keeps for them.
-    { id: "library", section: "you", icon: "save", label: () => `Your purchases, at ${signInHost()}`, short: "Purchases", hidden: () => !(o.library && o.canAccount?.()), act: () => o.library?.() },
+    { id: "library", section: "you", icon: "save", label: () => `Your purchases, at ${signInHost()}`, short: "Purchases", hidden: () => !(o.library && o.canAccount?.() && known()), act: () => o.library?.() },
   );
   if (o.door) {
     const where = o.door.host || "the world you came from";

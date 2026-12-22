@@ -17,6 +17,7 @@
  */
 import { interruptedSends, type DeliveryStore } from "./agents-interrupted.js";
 import { fileReceipt } from "./agents-file-receipt.js";
+import { joinPages, olderThan, trimPages, type Page } from "./agents-record.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
 import { peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
 import { cleanHostName, type AgentHost } from "./agent-hosts.js";
@@ -71,11 +72,38 @@ export interface AgentsOptions {
   receiptStore?: DeliveryStore | null;
 }
 
+const SUBAGENT = "↳ Subagent";
+/** A host sends the last four steps of a turn (nswp-agents), so four may be the end of more. */
+const STEPS_SENT = 4;
+/** A tool of an MCP server is named "mcp__server__tool" in the record: "server tool" here. */
+const stepWords = (step: string) => step.replace(/^mcp__(.+?)__(?=\w)/, "$1 ");
+/** "3 steps", or "4+ steps" where there may have been more. */
+export const stepsLabel = (l: Pick<AgentLine, "steps" | "more">): string => {
+  const n = l.steps?.length ?? 0;
+  return `${n}${l.more ? "+" : ""} ${n === 1 && !l.more ? "step" : "steps"}`;
+};
+/** All of them in one line, for a surface that has no way to open them. */
+const stepsText = (l: Pick<AgentLine, "steps" | "more">): string => `Worked, ${stepsLabel(l)}: ${l.steps!.join(" · ")}`;
+/** Steps with nothing said between them are one line, whichever turns they were in. */
+export function foldSteps(lines: AgentLine[]): AgentLine[] {
+  const out: AgentLine[] = [];
+  for (const l of lines) {
+    const was = out.at(-1);
+    if (!l.steps || !was?.steps) { out.push(l); continue; }
+    const both = { steps: [...was.steps, ...l.steps], ...(was.more || l.more ? { more: true } : {}) };
+    out[out.length - 1] = { ...was, ...both, text: stepsText(both) };
+  }
+  return out;
+}
+
 /** A line of a session's conversation, as Agents shows it. */
 export interface AgentLine {
   replyMs?: number;
   /** A note saying who started the turn the next reply answers (nswp-agents D354). */
   starter?: boolean;
+  /** A note for the tools the session used, in order; `more` where its computer may have left out earlier ones. */
+  steps?: string[];
+  more?: boolean;
   key: string;
   /**
    * "you": the visitor's words, sent from this page. "user": what its record says was typed or sent into the session
@@ -92,7 +120,9 @@ export interface AgentLine {
    * The visitor's own words, sent from this page: "waiting" until the session's record has them, then "here" on the
    * record's own line (D337's "marked once the host's record has it").
    */
-  sent?: "waiting" | "here" | "queued" | "accepted" | "steered";
+  sent?: "waiting" | "here" | "queued" | "accepted" | "steered" | "delivered";
+  /** A "delivered" message with a reply of the session's after it. */
+  replied?: boolean;
   /** Only the runner's receipt or a provider-labelled transcript can confirm a route. */
   via?: "queued" | "steered";
   steering?: boolean;
@@ -331,10 +361,10 @@ export function createAgents(o: AgentsOptions): Agents {
   /** Each session's record, as its host last sent it (`messages`), and what it waits on the visitor for. */
   /**
    * Each session's record, as its host last sent it (`messages`): its newest entries, the pages before them asked for
-   * (`pages`, oldest first, ending where `latest` began when they were asked: `pagesTo`), where there is more before
+   * (`pages`, oldest first, ending where `latest` begins; `asked` once they pressed for one), where there is more before
    * (`older`), and what it waits on the visitor for.
    */
-  const record = new Map<string, { pending: AgentLine[]; latest: AgentLine[]; latestFrom: number; pages: AgentLine[]; pagesTo: number; older: number; asks: AgentAsks | null; waiting: AgentLine | null }>();
+  const record = new Map<string, { pending: AgentLine[]; latest: AgentLine[]; latestFrom: number; pages: Page[]; asked: boolean; asks: AgentAsks | null; waiting: AgentLine | null }>();
   let sends = 0;
   /** Answers waited for (`ask`), by the command's id. */
   const awaited = new Map<string, (content: Record<string, unknown>) => void>();
@@ -358,7 +388,7 @@ export function createAgents(o: AgentsOptions): Agents {
   // Tool steps, pending local sends and delivery notices are not conversation messages.
   function conversationCount(k: string) {
     const r = record.get(k);
-    return r ? [...r.pages, ...r.latest].filter(l => l.who === "user" || l.who === "agent").length : 0;
+    return r ? [...r.pages.flatMap(p => p.lines), ...r.latest].filter(l => l.who === "user" || l.who === "agent").length : 0;
   }
   function filled(k: string, answers: string | null | undefined, failed: boolean, before: number) {
     const f = following;
@@ -370,7 +400,7 @@ export function createAgents(o: AgentsOptions): Agents {
   }
   function fillPage(f: Follow, failed: boolean, before: number) {
     const k = f.key;
-    const cursor = record.get(k)?.older;
+    const r = record.get(k), cursor = r && olderThan(r);
     if (failed || !cursor || (before && cursor >= before) || f.pages >= 4 || conversationCount(k) >= 20) return;
     const host = hostBy(f.host);
     if (!host || host.owner !== o.me() || !running) return;
@@ -542,7 +572,7 @@ export function createAgents(o: AgentsOptions): Agents {
       if (r.delivery==="queued" && asked.verb==="steer") return;
       if ((asked.verb === "send" || asked.verb === "steer") && reply.answers &&
           typeof reply.content.ok === "boolean" && r.delivery !== "unknown") interrupted.remove(reply.answers);
-      if (asked.verb !== "open") push(host, asked.session, { who: "note", text: deliveryWords(r), at: reply.at, delivery: r.delivery === "unknown" ? "unknown" : !r.ok ? "failed" : r.delivery || "accepted", ...(asked.line ? { of: asked.line } : {}) }, reply.id);
+      if (asked.verb !== "open") push(host, asked.session, { who: "note", text: deliveryWords(r, states.get(host)?.state.sessions.find(x => x.id === asked.session)?.state), at: reply.at, delivery: r.delivery === "unknown" ? "unknown" : !r.ok ? "failed" : r.delivery || "accepted", ...(asked.line ? { of: asked.line } : {}) }, reply.id);
       else if (!r.ok && asked.line === "page") push(host, asked.session, { who: "note", text: `Earlier entries can't be shown just now${r.why ? `: ${r.why}` : "."}`, at: reply.at }, reply.id);
       else if (!r.ok) {
         // A host that doesn't send a session's record (older than nswp-agents' phase 2): said once, not asked again.
@@ -565,16 +595,22 @@ export function createAgents(o: AgentsOptions): Agents {
         const when = t.at ? { at:t.at } : { at, undated:true };
         const id = `${k}-${place}-${i}`;
         if (t.by && t.words) lines.push({ key: `${id}-by`, who: "note", starter: true, text: starterWords(t.by), ...when });
+        // They ran before the turn's last words: above the reply, so it is never pushed away by them.
+        const steps = t.steps.filter((x) => !x.startsWith(SUBAGENT)).map(stepWords);
+        if (steps.length) {
+          const worked = { steps, ...(t.steps.length >= STEPS_SENT ? { more: true } : {}) };
+          lines.push({ key: `${id}-steps`, who: "note", ...worked, text: stepsText(worked), ...when });
+        }
         if (t.words) lines.push({ key: id, who: t.who, ...(t.via ? {via:t.via} : {}), ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, ...when, ...(t.command ? { command: true } : {}) });
-        for (const [j, step] of t.steps.entries()) lines.push({ key: `${id}-s${j}`, who: "note", text: step, ...when });
+        for (const [j, step] of t.steps.entries()) if (step.startsWith(SUBAGENT)) lines.push({ key: `${id}-s${j}`, who: "note", text: step, ...when });
         if (t.interrupted) lines.push({ key: `${id}-stopped`, who: "note", text: "Stopped here.", ...when });
         if (t.asks && i === m.turns.length - 1) asks = t.asks;
       });
       const was = record.get(k);
       if (m.before) {
         // A page before what is shown, asked for once: kept before it, where it joins what is shown.
-        if (!was || m.before !== (was.pages.length ? was.older : was.latestFrom)) return;
-        record.set(k, { ...was, pages: [...lines, ...was.pages], pagesTo: was.pages.length ? was.pagesTo : was.latestFrom, older: m.older });
+        if (!was || m.before !== olderThan(was)) return;
+        record.set(k, { ...was, pages: [{ from: m.older, lines }, ...was.pages] });
         filled(k, reply.answers, !!m.why, m.before);
         return changed();
       }
@@ -594,32 +630,16 @@ export function createAgents(o: AgentsOptions): Agents {
       const a = asks as AgentAsks | null;
       // What it waits on the visitor for comes last, whatever came after it here: it is what is so now.
       const waiting: AgentLine | null = !a ? null : { key: `${k}-asks-${at}`, who: "note", text: a.kind === "plan" ? `It asks you to approve its plan: ${a.words}` : `It asks you: ${a.questions.map((q) => `${q.question}${q.options.length ? ` (${q.options.join(", ")})` : ""}`).join(" ")}`, at: m.turns.at(-1)?.at ?? 0 };
-      // An appended turn can slide the latest window. Retain the prefix only
-      // with a unique, dated reply and an exact overlap through the old end.
-      // Never join disjoint pages on text alone or after the record shrinks.
-      let pages: AgentLine[] = [];
-      if (was && !m.why && m.older) {
-        if (was.pagesTo === m.older) pages = was.pages;
-        else if (was.pages.length && m.older > was.latestFrom && lines[0]?.replyMs) {
-          const anchor = lines[0].replyMs;
-          const index = was.latest.findIndex(l => l.replyMs === anchor);
-          if (index > 0 && lines.length > was.latest.length - index &&
-              !was.latest.slice(index+1).some(l => l.replyMs === anchor) &&
-              !lines.slice(1).some(l => l.replyMs === anchor) &&
-              was.latest.slice(index).every((l,i) => {
-                const next = lines[i];
-                return next && next.who === l.who && next.at === l.at && next.replyMs === l.replyMs &&
-                  next.text === l.text && next.via === l.via && next.command === l.command;
-              })) pages = [...was.pages,...was.latest.slice(0,index)];
-        }
-      }
+      // The newest page starts later as the thread goes on. What stood above it stays, where the two surely meet.
+      let pages: Page[] = [];
+      if (was && !m.why && m.older) pages = was.latestFrom === m.older ? was.pages :
+        trimPages(joinPages(was.pages, { from: was.latestFrom, lines: was.latest }, lines) ?? [], was.asked ? 3000 : 600);
       const earlierNote: AgentLine[] = m.earlier && !m.older ? [{ key: `${k}-earlier`, who: "note", text: `${m.earlier} earlier ${m.earlier === 1 ? "entry" : "entries"} not shown.`, at: 0 }] : [];
       record.set(k, {
         pending, latest: [...earlierNote, ...lines],
         latestFrom: m.older,
         pages,
-        pagesTo: pages.length ? m.older : 0,
-        older: pages.length ? was!.older : m.older,
+        asked: !!was?.asked,
         asks: a,
         waiting,
       });
@@ -1090,7 +1110,7 @@ export function createAgents(o: AgentsOptions): Agents {
       const k = keyOf(host, session);
       const r = record.get(k);
       const local = lineMap.get(k) ?? [];
-      const recordLines = r ? [...r.pages, ...r.latest] : [];
+      const recordLines = r ? [...r.pages.flatMap((p) => p.lines), ...r.latest] : [];
       // Steers can overtake queued messages. Match each record entry once, allowing a different order.
       // Look for the same words (or,
       // where the record cut them, the words it kept), no earlier than a few minutes before it was sent (the clocks
@@ -1154,20 +1174,54 @@ export function createAgents(o: AgentsOptions): Agents {
         const paired = hostBy(host);
         if (paired && paired.owner === o.me()) loose.push(...interrupted.notes(paired, session));
       }
-      const sortedLoose = loose.slice().sort((x, y) => x.at - y.at);
+      // A Claude desktop session reads its messages from an inbox (nswp-agents D351), so they never come into its record
+      // as typed words, and a host before D361 keeps their receipts without saying they were read. Once its computer
+      // has one, it stands where it was sent, with what came later after it, and a reply after it settles it.
+      const listed = states.get(host)?.state.sessions.find((s) => s.id === session);
+      const inbox = listed?.kind === "claude" && listed.where === "app";
+      const placed: { at: number; lines: AgentLine[] }[] = loose.map((l) => ({ at: l.at, lines: [l] }));
+      const start = r && olderThan(r) ? recordLines.find((l) => !l.undated)?.at ?? 0 : 0;
+      const last: AgentLine[] = [];
+      for (const l of queued) {
+        if (!inbox || l.sent !== "accepted") last.push(l);
+        // From before the oldest turn shown: it comes with that part of the record.
+        else if (l.at >= start) placed.push({ at: l.at, lines: [{ ...l, sent: "delivered" }] });
+      }
+      for (const l of pending) {
+        if (l.who !== "you") {
+          if (!(inbox && confirmed.get(l.of ?? "") === "queued")) last.push(l);
+          continue;
+        }
+        const notes = pending.filter((n) => n.who === "note" && n.of === l.key);
+        const taken = inbox && l.via === "queued" ? notes.find((n) => n.delivery === "queued") : undefined;
+        if (taken) placed.push({ at: taken.at, lines: [{ ...l, sent: "delivered", via: undefined }, ...notes] });
+        else last.push(l);
+      }
+      placed.sort((x, y) => x.at - y.at);
       for (const l of shown) {
-        while (j < sortedLoose.length && sortedLoose[j]!.at < l.at) out.push(sortedLoose[j++]!);
+        while (!l.undated && j < placed.length && placed[j]!.at < l.at) out.push(...placed[j++]!.lines);
         out.push(l);
       }
-      out.push(...sortedLoose.slice(j), ...queued, ...pending);
-      return r?.waiting ? [...out, r.waiting] : out;
+      for (const p of placed.slice(j)) out.push(...p.lines);
+      let replied = false;
+      for (let i = out.length - 1; i >= 0; i--) {
+        const l = out[i]!;
+        if (l.who === "agent") replied = true;
+        else if (l.sent === "delivered" && replied) out[i] = { ...l, replied };
+      }
+      out.push(...last);
+      return foldSteps(r?.waiting ? [...out, r.waiting] : out);
     },
-    earlier: (host, session) => (record.get(keyOf(host, session))?.older ?? 0) > 0,
+    earlier: (host, session) => {
+      const r = record.get(keyOf(host, session));
+      return !!r && olderThan(r) > 0;
+    },
     showEarlier: async (host, session) => {
       const h = hostBy(host);
       const r = record.get(keyOf(host, session));
-      if (!h || !r?.older) return;
-      await command(h, "open", { session, before: r.older }, session, "page");
+      if (!h || !r || !olderThan(r)) return;
+      r.asked = true;
+      await command(h, "open", { session, before: olderThan(r) }, session, "page");
     },
     asks: (host, session) => record.get(keyOf(host, session))?.asks ?? null,
     menuSession: (owner, host, session) => {

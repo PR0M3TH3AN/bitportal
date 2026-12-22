@@ -1,11 +1,12 @@
 import {
+  headsetBrowser,
   heldMeaning,
   plainPress,
   setShowsChat,
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-5IOSNYD4.js";
+} from "./shared-6L5CYHIP.js";
 import {
   arrivedSettings,
   clientPanelOpen,
@@ -412,7 +413,7 @@ var DESK_WORDS = {
   nowIntense: "Intense: the mouse looks round. W, A, S, D walk, Shift runs, Space jumps, F uses what is in front of you, and Escape brings up this menu.",
   nowCasual: "Casual: click where you want to stand, twice to run there, and drag to look round. W, A, S, D walk, Shift runs and Space jumps."
 };
-var hasMouse = () => startingForm() === "desk";
+var hasMouse = () => startingForm() === "desk" && !headsetBrowser();
 function startsIntense(arrived, key = DESK_KEY) {
   if (!hasMouse()) return false;
   const prefers = arrivedSettings().intense;
@@ -437,10 +438,20 @@ function keptIntense(key = DESK_KEY) {
     return false;
   }
 }
+var mouseNote = (key) => `The mouse looks round now. Press ${key ? `${key.toUpperCase()} or ` : ""}Esc for the menu.`;
+var MOUSE_NOTED_KEY = "nswp:mouse-noted";
 var DESK_QUESTION = {
   casual: "Casual: click to walk, drag to look",
   intense: "Intense: the mouse looks, keys walk"
 };
+var mouseClick = false;
+var takingMouse = () => mouseClick;
+function boxHasKeys() {
+  let at = document.activeElement;
+  while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+  return !!at && isTypingBox(at);
+}
+var isTypingBox = (t) => t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT";
 function createFps(o) {
   const key = o.keep ?? DESK_KEY;
   const mouse = hasMouse();
@@ -450,9 +461,32 @@ function createFps(o) {
     if (typeof arrivedSettings().intense === "boolean" || o.arrived) keepIntense(enabled, key);
     reportSettings("moving", () => answered ? { intense: enabled } : {}, (now) => void (typeof now.intense === "boolean" && setEnabled(now.intense)));
   }
+  let noted = false;
+  try {
+    noted = localStorage.getItem(MOUSE_NOTED_KEY) === "1";
+  } catch {
+  }
+  const noteTold = () => {
+    if (noted) return;
+    noted = true;
+    try {
+      localStorage.setItem(MOUSE_NOTED_KEY, "1");
+    } catch {
+    }
+  };
+  if (mouse) reportSettings("mouse-noted", () => noted || arrivedSettings().mouseNoted ? { mouseNoted: true } : {}, (now) => void (now.mouseNoted && noteTold()));
+  const tellMouse = () => {
+    if (arrivedSettings().mouseNoted) noteTold();
+    if (noted || gameMenu()) return;
+    noteTold();
+    const { keys, presence } = o.controls.view();
+    o.controls.say(mouseNote(presence === "hidden" ? null : keys.menu));
+  };
   const held = {};
   let pitch = 0;
   let weLetGo = false;
+  let clicked = false;
+  let pressedAsking = false;
   let closedAt = -1;
   let shown = false;
   const looking = () => document.pointerLockElement === o.dom;
@@ -488,15 +522,30 @@ function createFps(o) {
   };
   const onDown = (e) => {
     if (!active() || e.button !== 0 || panelUp()) return;
-    if (looking()) o.onUse();
-    else look();
+    if (looking()) return o.onUse();
+    if (!gameMenu() && !o.hud?.open) {
+      mouseClick = !clicked;
+      clicked = true;
+      try {
+        o.onUse();
+      } finally {
+        mouseClick = false;
+      }
+      if (boxHasKeys()) return;
+      pressedAsking = true;
+    }
+    look();
   };
   const onLock = () => {
     const now = looking();
     if (now === lockedBefore) return;
     lockedBefore = now;
+    const afterPress = pressedAsking;
+    pressedAsking = false;
+    clicked = false;
     if (now) {
-      if (!active() || panelUp() || o.hud?.open) letGo();
+      if (!active() || panelUp() || o.hud?.open || afterPress && boxHasKeys()) letGo();
+      else tellMouse();
       return;
     }
     for (const k of Object.keys(held)) held[k] = false;
@@ -505,7 +554,7 @@ function createFps(o) {
   };
   const typing = (e) => {
     const t = e.target;
-    return !!t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
+    return !!t && isTypingBox(t);
   };
   const onKey = (e) => {
     if (!active() || typing(e)) return;
@@ -545,7 +594,7 @@ function createFps(o) {
   addEventListener("blur", onBlur);
   const onFocus = (e) => {
     const t = e.composedPath?.()[0] ?? e.target;
-    if (!t || !(t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
+    if (!t || !isTypingBox(t)) return;
     if (!looking()) return;
     for (const k of Object.keys(held)) held[k] = false;
     letGo();
@@ -557,7 +606,10 @@ function createFps(o) {
     letGo();
   });
   const stopSignals = o.controls.onSignal((name) => {
-    if (name === "menuOpen") letGo();
+    if (name === "menuOpen") {
+      clicked = false;
+      letGo();
+    }
     if (name === "menuClose") {
       closedAt = performance.now();
       setTimeout(look, 0);
@@ -590,6 +642,7 @@ function createFps(o) {
     label: () => enabled ? DESK_WORDS.intense : DESK_WORDS.casual,
     act: () => {
       setEnabled(!enabled);
+      if (enabled) noteTold();
       o.controls.say(enabled ? DESK_WORDS.nowIntense : DESK_WORDS.nowCasual);
     }
   });
@@ -597,6 +650,7 @@ function createFps(o) {
   const answer = (intense) => {
     asking = false;
     setEnabled(intense);
+    if (intense) noteTold();
     o.controls.say(intense ? DESK_WORDS.nowIntense : DESK_WORDS.nowCasual);
   };
   o.controls.addSection({ id: "how-you-move-desk", label: "How you move", icon: "step", note: () => asking ? "You can change this whenever you like, in Moving." : "" });
@@ -947,6 +1001,7 @@ export {
   strideOf,
   heldKey,
   hasMouse,
+  takingMouse,
   createFps,
   VISITOR_SWITCHES,
   visitorsOwnRow,

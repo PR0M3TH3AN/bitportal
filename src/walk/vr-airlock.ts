@@ -15,6 +15,7 @@
  * made while presenting into the next page, and not one made more than 2 s after an end. Elsewhere nothing carries
  * the session, and the room ends it as before.
  */
+import { whenStopped } from "../shared/stopped.js";
 import { DOORS_NOTE, parseAirlockFragment, toLocal, WORLD_KIND, worldDownload, type AirlockRequest, type Issue } from "@nswp/core";
 import { goFrom, inShell, markShown } from "../shared/shell.js";
 import { inBitBrowser } from "../shared/shell-way.js";
@@ -379,23 +380,31 @@ export interface HeldMove {
  * Move to a world while the headset session is still held, never after ending it: BitBrowser carries a move made while
  * it is held into the next page (from inside the shell's frame, it is the top page that moves). Elsewhere nothing
  * carries a session, so it is ended and the world offers VR again.
+ *
+ * `stopped`: BitBrowser's Go back stopped the load before the world answered, so this page is still here, its session
+ * still on, and the crossing is to be undone (shared/stopped.ts).
  */
 export async function moveWhileHeld(
   arrival: string,
   real: string,
-  a: { onList: boolean; verification: { verified?: boolean } | null },
+  a: { onList: boolean; verification: { verified?: boolean } | null; world?: { title?: string } | null },
   session: () => XRSession | null | undefined,
   said?: (m: HeldMove) => void,
+  stopped?: () => void,
 ): Promise<void> {
   const there = await toLocal(arrival);
   if (a.onList || a.verification?.verified) markShown(real);
   said?.({ presenting: !!session(), carried: inBitBrowser(), to: there });
-  if (inBitBrowser()) return void (inShell() ? window.top! : window).location.assign(there);
+  if (inBitBrowser()) {
+    const tab = inShell() ? window.top! : window;
+    if (stopped) whenStopped(stopped, tab, session);
+    return void tab.location.assign(there);
+  }
   try {
     await session()?.end();
   } catch {
     /* already ended */
   }
-  goFrom(there, { real });
+  goFrom(there, { real, title: a.world?.title });
 }
 

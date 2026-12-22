@@ -11,6 +11,7 @@ import {
   DEFAULT_COMFORT,
   DETAILS,
   DOOR_STAYED,
+  DebugLog,
   ENDED_STAYS_S,
   FRAME_GUARD_SAYS,
   GATE_TIMES,
@@ -43,9 +44,11 @@ import {
   PANEL_LIMITS,
   PANEL_LOOKS,
   PASTE_SAID,
+  PAY_UNHEARD,
   PORTAL_PICTURE_FADE_S,
   PORTAL_SOFT_WATER,
   PORTAL_WATER,
+  PRESS_POINTER,
   RUN_PAST,
   SIGN,
   SITE_CHECK_KEPT_MS,
@@ -80,7 +83,9 @@ import {
   byName,
   canRecord,
   capturePanorama,
+  centrepieceSetting,
   checkHallDoor,
+  checkSchema,
   clearParts,
   costWords,
   createAchievements,
@@ -113,6 +118,7 @@ import {
   createPortalWalk,
   createPortalWindow,
   createPresence,
+  createPressPointer,
   createProfiles,
   createRoomIds,
   createSaves,
@@ -121,6 +127,7 @@ import {
   createWorldSigner,
   createXrInput,
   decodePanorama,
+  describe,
   detailsAt,
   detailsFacts,
   detailsFlatPlace,
@@ -129,6 +136,7 @@ import {
   doorRow,
   doorsOnArc,
   doorsTooClose,
+  drawCauses,
   drawnOver,
   faceAsMeant,
   fetchWorldFile,
@@ -141,7 +149,9 @@ import {
   glassPassage,
   hallMayShow,
   hallPicturesInfo,
+  handsOff,
   headYaw,
+  heardPad,
   heldModelOn,
   heldTagLines,
   heldUntilWarm,
@@ -154,9 +164,11 @@ import {
   identityWords,
   isDrawnOver,
   isIntense,
+  keepHandsOff,
   keepStill,
   keyIn,
   labelAtlas,
+  lastHit,
   layDetails,
   laySign,
   leadsToMainPlace,
@@ -164,9 +176,11 @@ import {
   mainDoorCandidates,
   mainDoorDetail,
   mainDoorFrameGeometry,
+  mainDoorSetting,
   mainDoorSpot,
   mainDoorTries,
   markdownToText,
+  noteHit,
   offerItemFor,
   onHereAs,
   ordinal,
@@ -176,11 +190,13 @@ import {
   panoramaTexture,
   partOnView,
   pictureAverage,
+  pointsTo,
   portalPictureShown,
   portalWindowNow,
   priceWords,
   publishItem,
   publishLook,
+  readKept,
   readPad,
   readProfile,
   recordClip,
@@ -212,6 +228,7 @@ import {
   viewScale,
   voiceRanges,
   warmPrograms,
+  watchFrames,
   watchFresh,
   whenSessionGranted,
   whenWindowDrawn,
@@ -220,13 +237,14 @@ import {
   withinBudget,
   worldBagAdd,
   worldGate,
+  worldLog,
   worldPeople,
   worldPersonLines,
   worldPlay,
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-KATMRMXX.js";
+} from "./shared-HLVMDVQS.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -256,7 +274,7 @@ import {
 import {
   addDoorControls,
   vouchedWords
-} from "./shared-BWTAKH46.js";
+} from "./shared-2F2TUHCW.js";
 import {
   STAY_BACK_SEC,
   browserVoice,
@@ -283,9 +301,9 @@ import {
   searchWavlake,
   wavlakeMatch,
   wavlakeSong
-} from "./shared-OGEAELGX.js";
+} from "./shared-TXSZVB5W.js";
 import "./shared-FS7S2K2X.js";
-import "./shared-37SWHOGB.js";
+import "./shared-RRL5G2GR.js";
 import {
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -323,9 +341,10 @@ import {
   setLookScale,
   setVisitorFov,
   strideOf,
+  takingMouse,
   visitorFov,
   watchFov
-} from "./shared-FURJTE7K.js";
+} from "./shared-YZIZXAP7.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -341,7 +360,7 @@ import {
   setShowsPictures,
   showsPictures,
   viewCovers
-} from "./shared-5IOSNYD4.js";
+} from "./shared-6L5CYHIP.js";
 import {
   ADD_REFUSED,
   CANCELLED_FRESH_SECONDS,
@@ -359,6 +378,7 @@ import {
   fetchCancelled,
   itemIn,
   mayHold,
+  noteWorld,
   onBoughtChange,
   onItemsChange,
   refusedWords,
@@ -368,9 +388,10 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-7NXFFLQN.js";
+} from "./shared-HIAJJPEV.js";
 import {
   askOwn,
+  askSoon,
   askWell,
   foundRelays,
   learnFrom,
@@ -379,15 +400,15 @@ import {
   relayBackup,
   relaysWell,
   sendWell
-} from "./shared-BLLATBJB.js";
+} from "./shared-CMVA7KW6.js";
 import "./shared-W7K55XR5.js";
-import "./shared-BH2M6AY3.js";
+import "./shared-KZVZT63N.js";
 import {
   fullscreenState,
   fullscreenWaiting,
   prefersFullscreen,
   resumeFullscreen
-} from "./shared-U4WGXM2Q.js";
+} from "./shared-GQYY5ZF5.js";
 import {
   arriveWith,
   arrivedSettings,
@@ -433,6 +454,7 @@ export {
   DOOR_STAYED,
   DOUBLE_TAP,
   DRAG_LOOK,
+  DebugLog,
   ENDED_STAYS_S,
   FACE_RATE,
   FOV_STEPS,
@@ -486,12 +508,14 @@ export {
   PANEL_LOOKS,
   PASTE_SAID,
   PATH_MOST,
+  PAY_UNHEARD,
   PERSON_FACES,
   PICTURE_LIMITS,
   PITCH_LIMIT,
   PORTAL_PICTURE_FADE_S,
   PORTAL_SOFT_WATER,
   PORTAL_WATER,
+  PRESS_POINTER,
   RUN,
   RUN_PAST,
   SIGN,
@@ -543,12 +567,15 @@ export {
   arrivedSettings,
   askClientForSignIn,
   askOwn,
+  askSoon,
   askWell,
   browserVoice,
   byName,
   canRecord,
   capturePanorama,
+  centrepieceSetting,
   checkHallDoor,
+  checkSchema,
   cleanRelease,
   cleanTrack,
   clearParts,
@@ -595,6 +622,7 @@ export {
   createPortalWalk,
   createPortalWindow,
   createPresence,
+  createPressPointer,
   createProfiles,
   createRoomIds,
   createSaves,
@@ -612,6 +640,7 @@ export {
   currentForm,
   currentSettings,
   decodePanorama,
+  describe as describeLog,
   detailsAt,
   detailsFacts,
   detailsFlatPlace,
@@ -624,6 +653,7 @@ export {
   doorsTooClose,
   dotsBetween,
   dragTurn,
+  drawCauses,
   drawnOver,
   faceAsMeant,
   fetchCancelled,
@@ -641,7 +671,9 @@ export {
   glassPassage,
   hallMayShow,
   hallPicturesInfo,
+  handsOff,
   headYaw,
+  heardPad,
   heldInPalm,
   heldKey,
   heldModelOn,
@@ -660,9 +692,11 @@ export {
   isDrawnOver,
   isIntense,
   itemIn,
+  keepHandsOff,
   keepStill,
   keyIn,
   labelAtlas,
+  lastHit,
   layDetails,
   laySign,
   leadsToMainPlace,
@@ -676,12 +710,15 @@ export {
   mainDoorCandidates,
   mainDoorDetail,
   mainDoorFrameGeometry,
+  mainDoorSetting,
   mainDoorSpot,
   mainDoorTries,
   markComingBack,
   markdownToText,
   mayHold,
   mirroredGrip,
+  noteHit,
+  noteWorld,
   offerItemFor,
   onBoughtChange,
   onClientSignIn,
@@ -698,6 +735,7 @@ export {
   panoramaTexture,
   partOnView,
   pictureAverage,
+  pointsTo,
   portalPictureShown,
   portalWindowNow,
   prefersFullscreen,
@@ -707,6 +745,7 @@ export {
   publishLook,
   queryBacked,
   reachOf,
+  readKept,
   readPad,
   readProfile,
   recordClip,
@@ -752,6 +791,7 @@ export {
   takeArrival,
   takePicture,
   takeSelfie,
+  takingMouse,
   talkHeardFrom,
   talkLines,
   textSprite,
@@ -768,6 +808,7 @@ export {
   warmPrograms,
   wasRefreshed,
   watchFov,
+  watchFrames,
   watchFresh,
   wavlakeMatch,
   wavlakeSong,
@@ -778,6 +819,7 @@ export {
   withinBudget,
   worldBagAdd,
   worldGate,
+  worldLog,
   worldPeople,
   worldPersonLines,
   worldPlay,

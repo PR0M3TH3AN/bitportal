@@ -146,7 +146,11 @@ Choose **Discard** to keep the result off the network. **Send to BitPulse** send
   the rest blank, "Save a door and it goes here". Save a door anywhere
   (a Cyberspace hall's door, the list of every door) and it takes the next
   frame; Remove, at the door in your room, empties it. Saved doors past the
-  last frame are on the list and in Cyberspace's Saved Doors. The half circle
+  last frame are on the list and in Cyberspace's Saved Doors. An upright phone
+  arrives in front of the Cyberspace door, turned 15 degrees to the right, so
+  the ringed planet is in the picture too; with someone standing there, on the
+  nearest free place with that view, and never with the door cut off
+  (`src/walk/arrival-turn.ts`, `trials/phone-arrival.mjs`). The half circle
   of suggested doors that stood behind you is gone: those worlds are in
   Cyberspace's Feed and on the list of every door
   (`docs/plans/the-room-is-home.md`).
@@ -367,6 +371,10 @@ holds the visitor in the headset only a moment for that page to ask.
   only one its `arriveFromHeadset` is called for. With no such word (a desk
   visitor's `#back`) nothing is asked.
 
+Nobody is put in the room before they can see it: the join made on arrival waits for the first picture of the place
+(`src/walk/first-picture.ts`), or six seconds where nothing is being drawn. `trials/join-after-picture.mjs` checks it at a
+desk and in a made-up headset, and prints the times.
+
 `trials/arrive-in-vr.mjs` checks it: VR entered and left with real presses in
 the room and in Cyberspace, and the room carried in with a grant asks once,
 with no press, before it is ready. Carried in to the room and to Cyberspace
@@ -415,6 +423,19 @@ that isn't one leaves full screen on that step.
 npm run build && npm run trial -- trials/stranger-framed.mjs
 ```
 
+While a place is opening, the head of the menu says so ("Opening *the world*…",
+its name from the door, its address by our own reading). So does the view, with
+Back: a line near the top after a second and a half while the page they left is
+still in sight, so an ordinary crossing has none, and the whole view after half
+a second once that page has gone, since what is there then is blank. Back goes to the last place that came up, or the room, and nothing the
+slow one says after that is heard. The whole tab goes there after 15 seconds
+(4, for a page that loaded and said nothing), as before, and the last three say
+"*The world* is taking a while. Opening it on its own…". Someone else's site
+that hadn't answered by then is slow, and isn't noted on this device as one that
+refuses to be framed. A headset's session ends before a door is gone through
+here, so all this is on the browser's flat page; BitBrowser has no such page and
+shows its own. `trials/slow-world.mjs` tries each.
+
 In BitBrowser there is no page that keeps the screen. BitBrowser puts
 `window.nswp` in every page and does the shell's two jobs itself: it carries
 the headset through every door that moves the whole tab, and draws the sign-in
@@ -436,7 +457,37 @@ says so.
 npm run build && npm run trial -- trials/panel-no-storage.mjs
 ```
 
+On a first visit the room opens with a note, "This is an early prototype". The
+page that keeps the screen holds its messages until the note is closed, since it
+draws them above the frame (`trials/first-note.mjs`).
+
+In BitBrowser, Go back while the next world is still slow to answer stops the
+load and leaves this page running. The room then comes out of the crossing, with
+the headset session still on, and the same door can be taken again. On `/go/`
+they go back to the world they came from (`src/shared/stopped.ts`;
+`trials/airlock-vr.mjs`).
+
+### The debug log
+
+Help in the menu has "Debug log, kept on this device": what the page that keeps
+the screen saw in the last few minutes (each place it opened, the menu, BitLogin's
+panel) and the steps of the last door (`/go/`), to read, copy or clear. It holds
+only words from a fixed list (`src/shared/debug/bitportal.ts`) and times: never
+which world, an address or who. It is kept in this tab, and the last door's for a
+day at most on this device. Nothing sends it. The kit's own "Keep a fault log", in
+the same place, is its switch too (`src/shared/debug/switch.ts`): off, nothing is
+noted, what was is gone, and the row goes. `trials/debug-log.mjs` reads it as a
+visitor would.
+
 ### On a home screen
+
+Where a browser won't start 3D, the room and Cyberspace say so in words, with
+the doors as a list and "Try again" (`src/walk/no-graphics.ts`). The front
+page's film is shown once a picture of it has been drawn, and taken away if it
+fails, so the still is what's left. `trials/failures-in-words.mjs` tries both.
+Where the browser takes the picture away later and hasn't brought it back after
+four seconds in view, the same card says so, and goes if it does come back
+(`trials/graphics-lost.mjs`).
 
 BitPortal can be added to a phone's home screen, or installed from a desktop
 browser, as an app (`public/manifest.webmanifest`, named by every page). It
@@ -521,7 +572,7 @@ keywords, previews, and the pictures, clips and logo a world announces. The Libr
 feature chips, the top keywords) stays there.
 
 The menu's glass is never shown empty: since the kit's NSWP PR 1903 its sheet fades in with its rows.
-`trials/menu-glass.mjs` presses the front page's Sign in and reads the menu every 100 ms for 4 s, three times.
+`trials/menu-glass.mjs` opens the room's menu on You from the front page and reads it every 100 ms for 4 s, three times.
 
 ## Whether a world suits your device
 
@@ -557,6 +608,23 @@ application to BitLogin's signer: it says what it asks for, the window
 lists it, you allow it once, and the signer signs that and nothing else.
 BitPortal holds no key and no session. "Be someone else" opens that window
 at BitLogin's account chooser.
+
+"Sign in" on the front page, the lobby and the Library is one press: the room
+opens and brings BitLogin's panel up by itself. The page that keeps the screen
+shows the panel only at a press, so a world can't put it in front of anyone,
+and a browser forgets a press when the page changes. So the press is noted for
+that tab by this site alone (`src/shared/sign-in-press.ts`), is good once and
+for a minute, and only for this site's own room. A link to `/walk/#you` carries
+no press and opens the menu on You, where "Sign in" is the first row, and so
+does closing the panel without signing in. Where BitLogin opens in a window
+(BitBrowser, or a tab without the page that keeps the screen), a window needs a
+press on the page itself: the room comes with one large "Sign in" in the middle
+of the view (`src/walk/sign-in-card.ts`), and "Not now". A headset session that
+starts while it is up can't show it, so it goes and the headset's own menu comes
+up on You (`trials/sign-in-card-vr.mjs`). "Your account", "Your files" and
+"Your purchases" are in You once someone is signed in; a guest has "Secure this
+account" there. `trials/front-page-sign-in.mjs` tries it at a
+desk and on a phone.
 
 It is the same page on a phone, a computer and a headset's own screen. The
 room's menu leads to it ("You", then "You are a guest. Sign in"), and it
@@ -1298,6 +1366,10 @@ press away from anywhere, in every mode: "Home: your room" in the menu's places 
 on the bar, in Cyberspace and over any world. It stays at `/walk/`, so old links
 still work, and it keeps its door into Cyberspace.
 
+Behind the arrival, where no hall goes, a city in lines stands on the horizon
+(`src/walk/cyber-city.ts`): one draw, past the fog, with nothing to press.
+`trials/cyberspace-horizon.mjs` takes its pictures and measures what it costs.
+
 Cyberspace keeps its own draws few, for a headset's processor (the kit's budget
 for a world is 50 draws an eye). The places you press on the lectern and the
 Feed board are hit by your aim but never drawn (`visible: false` on their
@@ -1471,6 +1543,14 @@ across, a phone's keyboard put each letter before the last ("grove" came out
 "evorg"; the owner, 2026-12-07). `trials/cyberspace-typing.mjs` types "grove"
 on an upright phone and at a desk, by key presses and as a phone's keyboard
 commits each letter, and reads it back from the field and the box.
+At a desk it presses the box as a visitor in Intense does (the kit's desk default since 0.170.1): a click takes the
+mouse, the dot in the middle is moved onto the box, and a click.
+
+On a phone, from where Cyberspace is arrived at, the lectern is small on the
+screen: its box sits a few pixels above # Tags, and a tap meant for the box
+chose a hashtag. Further than 2.2 m from it (`TAP_NEAR_M`), a tap anywhere on
+the lectern is for typing; walked up to, each button is its own again. The
+same trial taps # Tags from the arrival and checks that it types.
 
 ### Arriving with something to search for
 
@@ -1530,12 +1610,16 @@ scroll. In a headset the ray and trigger on More show the rest in place.
 ## Moving in the room
 
 There are two ways to move, called the same thing at a desk and in a
-headset: casual and intense. Casual is what a visitor gets. At a desk that
-is: click where you want to stand, drag to look round, or walk with W A S D.
-Intense, chosen in the menu under Moving, is for people who play games: the
-mouse looks, W A S D walk, Shift runs, F or a click uses the door or button
-in the middle of the view, and Escape brings up the menu. In a headset,
-casual is stepping and intense is walking and turning smoothly. Each device
+headset: casual and intense, changed in the menu under Moving. A desk with a
+mouse starts intense: the mouse looks, W A S D walk, Shift runs, F or a click
+uses the button or person in the middle of the view, and Escape brings up the
+menu. A door is walked into then, and the room's first line says so. A click opens
+none but Cyberspace's in the room, from within ten feet (with nothing to use
+in hand, a tap or a headset's trigger opens that one from anywhere). Where the
+browser won't let the page hold the mouse, that page goes the casual way
+(`src/walk/mouse-hold.ts`). Casual, at a desk, is: click where you
+want to stand, drag to look round, or walk with W A S D. In a headset, casual is
+stepping and intense is walking and turning smoothly. Each device
 keeps its own choice.
 
 Use the key left of 1 at a desk or hold two fingers still on a touch

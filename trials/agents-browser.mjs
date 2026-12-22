@@ -108,8 +108,22 @@ export async function compareWorkspace({ contextWith, check, url, hosts, title, 
       const chat = await snapshot(p, ["#threads aside", "#threads #groups button[aria-current=true]",
         "#chat header", "#record", "#lines article.agent .message-heading b", "#chat form", "#draft", "#attach", "#send"]);
       await capture(p, name + "-chat");
+      if (panel) {
+        // This browser says its pointer is a mouse, as a headset may: the panel is sized for its controller all the same.
+        const menu = p.locator(".context-menu"), more = p.locator("#lines article.agent .message-more").last();
+        await more.scrollIntoViewIfNeeded();
+        const button = await more.boundingBox();
+        await more.click();
+        await menu.waitFor();
+        const rows = await menu.getByRole("menuitem").evaluateAll(all => all.map(r => [r.textContent, r.getBoundingClientRect().height]));
+        check("panel: a message's ••• and its menu are big enough for the controller", await p.evaluate(() => matchMedia("(pointer: fine)").matches) &&
+          button.width >= 42 && button.height >= 42 && rows.length > 3 && rows.every(r => r[1] >= 42), { button, rows });
+        check("panel: no Select text where chosen words can't be copied", !rows.some(r => r[0] === "Select text"), rows);
+        await p.keyboard.press("Escape");
+      }
       const chooser = p.waitForEvent("filechooser");
       await p.locator("#attach").click();
+      if (!hasRunner) await p.getByRole("button", { name:"Choose a text file" }).click();
       await (await chooser).setFiles([]);
       check(name + ": cancelling attachment leaves the draft intact", await p.locator("#draft").inputValue() === "How should we light the entrance?");
       if (hasRunner) {

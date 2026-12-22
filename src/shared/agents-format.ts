@@ -58,6 +58,8 @@ export interface AgentSession {
   can: string[];
   /** The running Claude desktop session's Remote Control page. */
   remote?: string;
+  /** An app session whose computer says files reach it too (nswp-agents D370). Others go by the computer alone. */
+  files?: boolean;
 }
 
 /** A host's list: its computer's name, when, its sessions, and what it couldn't read. */
@@ -303,9 +305,23 @@ export function readSession(v: unknown): AgentSession | null {
     ...(s.kind === "codex" && s.unavailable === true ? { unavailable:true } : {}),
     ...(Number.isSafeInteger(s.lastReply) && Number(s.lastReply) > 0 ? { lastReply: Number(s.lastReply) } : {}),
     // Nothing is offered for a session whose state can't be told: a host never sends to one (agents-hosts.md).
-    can: state === "unknown" || s.unavailable === true ? [] : app ? can.filter((v) => v === "send" && remote) : can,
+    can: state === "unknown" || s.unavailable === true ? [] : app
+      // A desktop session takes words through its inbox (nswp-agents D351) or its Remote Control link. The host says
+      // whether it can; a link that isn't exactly one is never sent to.
+      ? can.filter((v) => v === "send" && (remote || s.remote === undefined)) : can,
     ...(remote ? { remote } : {}),
+    ...(remote && s.files === true && can.includes("send") ? { files: true } : {}),
   };
+}
+
+/** Whether a thread takes a picture or another file now: "" for yes, else why not, in a few words. */
+export function whyNoFiles(s: AgentSession | null | undefined, computer: { temporaryFiles?: boolean; version: string; outdated?: boolean; trouble: string } | undefined): string {
+  if (!s || !computer) return "This thread isn’t listed now.";
+  if (computer.trouble) return "Its computer can’t be reached now.";
+  if (!s.can.includes("send")) return "This thread can’t take a message now.";
+  if (!computer.version && !computer.temporaryFiles && !computer.outdated) return "Still checking what its computer can take. Try again in a moment.";
+  if (!computer.temporaryFiles || (s.where === "app" && !s.files)) return "BitAgents on its computer needs an update first.";
+  return "";
 }
 
 /** A host's state, read. Null where it isn't one. */
@@ -408,10 +424,12 @@ export function stateWords(s: SessionState): string {
 export const kindWords = (k: AgentSession["kind"]): string => (k === "claude" ? "Claude Code" : "Codex");
 
 /** How a delivery step reads, for the visitor's own words to a session. */
-export function deliveryWords(r: HostResult): string {
+export function deliveryWords(r: HostResult, state?: SessionState): string {
   if (r.ok && r.delivery === "steered") return "Codex accepted the message in its active turn.";
   if (!r.ok && r.delivery === "unknown") return "Delivery uncertain. Check the conversation before retrying.";
   if (!r.ok) return r.why ? `Not sent: ${r.why}` : "Not sent.";
+  if (r.how === "inbox" && r.delivery === "queued")
+    return `Delivered. ${state === "idle" ? "It was idle, so it should read this now." : "It will read this when its current step ends."}${r.why ? " " + r.why : ""}`;
   const step =
     r.delivery === "queued" ? "Waiting in its queue" : r.delivery === "started" ? "It has started on it" : r.delivery === "completed" ? "It has finished its turn" : r.delivery === "failed" ? "Its turn failed" : r.delivery === "stopped" ? "Its turn was stopped" : r.delivery === "unknown" ? "It may have been queued: the computer can't tell" : "Taken";
   return r.why ? `${step}. ${r.why}` : `${step}.`;

@@ -38,6 +38,8 @@ export declare const DESK_WORDS: {
 /**
  * A way of moving that needs a mouse is not offered where there isn't one, or to a visitor who arrived using
  * their fingers on a device that has both (form.ts).
+ *
+ * Never in a headset's own browser: what points there is a hand or a controller, whatever the browser calls it.
  */
 export declare const hasMouse: () => boolean;
 /** Whether a visitor starts out moving the intense way at a desk: a saved or carried choice overrides the kit default. */
@@ -46,6 +48,14 @@ export declare function startsIntense(arrived: boolean, key?: string): boolean;
 export declare function keepIntense(on: boolean, key?: string): void;
 /** Whether this site keeps a choice of how they move at a desk. */
 export declare function keptIntense(key?: string): boolean;
+/**
+ * What a visitor is told the first time a world takes their mouse, once for each person and device: with the pointer
+ * gone, the bar and the menu's button are in plain sight and can't be clicked. `key`: the menu's own key here, or null
+ * where the world has none.
+ */
+export declare const mouseNote: (key: string | null) => string;
+/** Where it is kept that they have been told. */
+export declare const MOUSE_NOTED_KEY = "nswp:mouse-noted";
 /** The words of the question asked once, the first time a visitor is at a desk with a mouse and no choice said or kept. */
 export declare const DESK_QUESTION: {
     readonly casual: "Casual: click to walk, drag to look";
@@ -74,7 +84,10 @@ export interface FpsOptions {
     canStand(x: number, z: number): boolean;
     /** In a headset: this stands down. */
     presenting(): boolean;
-    /** F, or a click while looking: use what the middle of the view points at. */
+    /**
+     * F, or a click: use what the middle of the view points at. The click that takes the mouse is one too, so a press is
+     * never lost; what must be meant (spending, signing, leaving) asks `takingMouse()` and waits for the next click.
+     */
     onUse(): void;
     /** Walking pace, in metres a second. */
     speed?: number;
@@ -87,6 +100,13 @@ export interface FpsOptions {
     /** Keep the choice under this name, for this site. */
     keep?: string;
 }
+/**
+ * Whether the press being acted on right now is also the click that takes the mouse: moving the intense way at a desk,
+ * a visitor's first click on the view does both. They may only have meant to get back into the world, so a thing that
+ * spends, signs, or takes them out of the world does nothing while this is true, and answers their next click. Read
+ * it as the press arrives, before awaiting anything. False for every other press, and in a headset.
+ */
+export declare const takingMouse: () => boolean;
 export interface Fps {
     /** Whether the visitor has chosen this way of moving. */
     readonly enabled: boolean;

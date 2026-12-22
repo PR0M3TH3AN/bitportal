@@ -1,7 +1,9 @@
 import { threadPreview } from "./markdown.js";
+import { cantReply, closedToReplies } from "../shared/agent-delivery.js";
 import { getLibrary, getSeen, organize, saveLibrary, toggleRef, unread, type Entry, type Folder, type Library } from "../shared/agent-library.js";
 import { kindWords, stateWords } from "../shared/agents-format.js";
 import { rowTime } from "../shared/agent-time.js";
+import type { ContextMenus, MenuFor, MenuItem } from "./menu.js";
 
 function action(text: string, run: () => void, cls = "") {
   const b = document.createElement("button");
@@ -13,7 +15,8 @@ function action(text: string, run: () => void, cls = "") {
 }
 const title = (x: Entry) => x.s.title || "Untitled thread";
 
-export function sidebar(owner: () => string | null, refresh: () => void, choose: (x: Entry) => void, root: Document | ShadowRoot = document) {
+export function sidebar(owner: () => string | null, refresh: () => void, choose: (x: Entry) => void, root: Document | ShadowRoot = document,
+  menus?: ContextMenus, say: (words: string) => void = () => {}) {
   const dialog = root.getElementById("organize") as HTMLDialogElement;
   const expanded = new Set<string>();
   let more = false;
@@ -96,9 +99,40 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
     dialog.showModal();
   }
   root.getElementById("new-group")!.onclick = () => edit();
+  // A thread's menu: only what works on it today. Longer changes to groups are still made in the window above.
+  let listed = new Map<string, Entry>();
+  function menuOf(x: Entry): MenuFor {
+    const me = owner(), data = getLibrary(me || "");
+    const change = (make: (d: Library) => void) => () => {
+      if (!me || owner() !== me) return;
+      const now = getLibrary(me);
+      make(now);
+      if (!saveLibrary(me, now)) return say("Couldn’t save. Check storage or remove a shortcut.");
+      refresh();
+      focusRow(x)();
+    };
+    const items: MenuItem[] = [{ label: "Open", act: () => choose(x) },
+      { label: data.pins.includes(x.key) ? "Unpin" : "Pin", apart: true, act: change(d => toggleRef(d.pins, x.key)) },
+      { label: data.stars.includes(x.key) ? "Remove star" : "Star", act: change(d => toggleRef(d.stars, x.key)) }];
+    data.groups.slice(0, 6).forEach((g, i) => items.push({ label: (g.members.includes(x.key) ? "Remove from " : "Add to ") + g.name, apart: !i,
+      act: change(d => { const own = d.groups.find(o => o.id === g.id); if (own) toggleRef(own.members, x.key); }) }));
+    items.push({ label: data.groups.length > 6 ? "More groups…" : "New group…", apart: !data.groups.length, act: () => edit(x) },
+      { label: "Copy name", apart: true, act: () => void navigator.clipboard.writeText(title(x)).then(() => say("Name copied."), () => say("Copy blocked by this browser.")) });
+    return { name: title(x), items };
+  }
+  const groupsBox = root.getElementById("groups")!;
+  // The list may have been drawn again while the menu was up: the same thread's row, wherever it now is.
+  // A thread can stand in the list twice (Recent, and its folder): one that shows.
+  const focusRow = (x: Entry) => () => [...groupsBox.querySelectorAll<HTMLElement>(`.entry[data-key="${CSS.escape(x.key)}"] button`)]
+    .find(b => b.offsetParent)?.focus({ preventScroll: true });
+  menus?.on(groupsBox, at => {
+    const x = listed.get(at.closest<HTMLElement>(".entry")?.dataset.key ?? "");
+    return x && { menu: menuOf(x), refocus: focusRow(x) };
+  });
   function rows(entries: Entry[], selected: string | undefined, query: string, data: Library, seen: Record<string,number>) {
     const out = document.createDocumentFragment();
     const sections = organize(entries, data);
+    listed = new Map(entries.map(x => [x.key, x]));
     const multi = new Set(entries.map(x => x.host)).size > 1;
     function menu(label: string, run: () => void) {
       const b = action("•••", run, "options");
@@ -110,6 +144,7 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
       const { s, key } = x;
       const wrap = document.createElement("div");
       wrap.className = "entry";
+      wrap.dataset.key = key;
       const item = action("", () => choose(x));
       item.dataset[shortcut ? "shortcut" : "thread"] = key;
       item.setAttribute("aria-current", String(selected === key));
@@ -138,7 +173,20 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
         meta.append(" · ", time);
       }
       item.append(meta);
-      wrap.append(item, menu(title(x), () => edit(x)));
+      if (!x.offline && closedToReplies(s)) {
+        const closed = document.createElement("small");
+        closed.className = "closed";
+        closed.textContent = closed.title = "Can’t reply here yet: " + cantReply(s);
+        item.append(closed);
+      }
+      const more = menu(title(x), () => edit(x));
+      if (menus) {
+        more.title = "Actions for " + title(x);
+        more.setAttribute("aria-label", more.title);
+        more.setAttribute("aria-haspopup", "menu");
+        more.onclick = e => menus.under(more, menuOf(x), !e.detail, focusRow(x));
+      }
+      wrap.append(item, more);
       return wrap;
     }
     function heading(text: string, cls = "") {

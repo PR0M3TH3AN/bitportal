@@ -1,0 +1,66 @@
+/**
+ * Where an upright phone lands in the room, and how far it is turned to the right, so that the ringed planet comes into
+ * the picture beside the Cyberspace door (the owner, 2026-12-21: "turned a little", of three pictures). A wide screen
+ * shows both as it is, from the middle.
+ *
+ * It lands in front of the door, a step left of the middle, where the picture they chose was taken. If someone stands
+ * there already, the kit steps them to the first free place round it: first those where neither hides the door from the
+ * other, and of those the ones with the nearest view.
+ * The door is what they came for, so it stays whole: from a place to its right they are turned less.
+ */
+/** The turn in the picture the owner chose, in degrees. */
+export const TURN_MOST = 15;
+/** Kept between the door's edge and the picture's, in degrees. */
+export const DOOR_CLEAR = 1;
+/** Half the width of the Cyberspace door as it is seen, its outer feet and all, in metres. (A box round everything in it is wider: its light reaches further than its frame.) */
+export const DOOR_HALF = 1.25;
+
+/** The door's two edges on the floor, from where it stands and how far it is turned about its middle (radians). */
+export function doorEdges(at: { x: number; z: number }, turned: number): [number, number][] {
+  return [-DOOR_HALF, DOOR_HALF].map((side): [number, number] => [at.x + Math.cos(turned) * side, at.z - Math.sin(turned) * side]);
+}
+
+/**
+ * Degrees to the right, from 0 to `TURN_MOST`. `eye` and `door` (its edges) are x and z in the room, where they face
+ * down −z; `half` is half of what the picture takes in from side to side, in degrees.
+ */
+export function arrivalTurn(eye: readonly [number, number], door: readonly (readonly [number, number])[], half: number): number {
+  const leftmost = Math.min(...door.map(([x, z]) => (Math.atan2(x - eye[0], eye[1] - z) * 180) / Math.PI));
+  const turn = Math.min(TURN_MOST, leftmost + half - DOOR_CLEAR);
+  return Number.isFinite(turn) ? Math.max(0, turn) : 0;
+}
+
+/** Where an upright phone lands: straight in front of the door, as far from the wall as the middle of the room is. */
+export const phoneLanding = (door: { x: number }): { x: number; z: number } => ({ x: door.x, z: 0 });
+
+/** Half the width of a visitor as others see them, arms and all, in metres. */
+export const BODY_HALF = 0.45;
+
+/** Whether somebody at `other` stands before any of the door, as seen from `eye`. */
+export function hidesDoor(other: readonly [number, number], eye: readonly [number, number], door: readonly (readonly [number, number])[]): boolean {
+  const off = (x: number, z: number): number => Math.atan2(x - eye[0], eye[1] - z);
+  const far = Math.hypot(other[0] - eye[0], other[1] - eye[1]);
+  if (far >= Math.min(...door.map(([x, z]) => Math.hypot(x - eye[0], z - eye[1])))) return false;
+  const half = Math.asin(Math.min(1, BODY_HALF / Math.max(far, 1e-6)));
+  const at = off(other[0], other[1]);
+  const edges = door.map(([x, z]) => off(x, z));
+  return at + half > Math.min(...edges) && at - half < Math.max(...edges);
+}
+
+/**
+ * The places round a landing in the order they are offered: the landing itself, then each time the place where the
+ * fewest of those before it hide the door from one another, and of those the one with the view nearest the chosen one.
+ */
+export function nearestViewFirst<P extends { position: readonly number[] }>(places: readonly P[], door: readonly (readonly [number, number])[], half: number): P[] {
+  const at = (p: P): [number, number] => [p.position[0]!, p.position[2]!];
+  const order = places.slice(0, 1);
+  const left = places.slice(1);
+  while (left.length) {
+    const cost = left.map((p) => order.reduce((n, q) => n + Number(hidesDoor(at(p), at(q), door)) + Number(hidesDoor(at(q), at(p), door)), 0));
+    const turn = left.map((p) => arrivalTurn(at(p), door, half));
+    let best = 0;
+    for (let i = 1; i < left.length; i++) if (cost[i]! < cost[best]! || (cost[i] === cost[best] && turn[i]! > turn[best]! + 1e-9)) best = i;
+    order.push(...left.splice(best, 1));
+  }
+  return order;
+}
