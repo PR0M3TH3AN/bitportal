@@ -1,4 +1,22 @@
 /**
+ * The card that is up, which has every key first. Heard from when this file loads, before the kit's menu listens: its own
+ * Escape, where the menu is open behind the card, closes that and lets nobody else hear, and the card would stay up.
+ */
+let up: HTMLDialogElement | null = null;
+if (typeof addEventListener === "function")
+  addEventListener(
+    "keydown",
+    (e: KeyboardEvent) => {
+      if (!up) return;
+      e.stopImmediatePropagation();
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      up.close();
+    },
+    true,
+  );
+
+/**
  * For someone who pressed Sign in on this site's own page and came to the room where no panel can be shown: BitBrowser,
  * which has no page that keeps the screen, and a plain tab. BitLogin opens in a window there, and a browser opens one
  * only at a press on this page. So it has to be asked again, and it is asked in the middle of the view with one large
@@ -31,13 +49,11 @@ export function signInCard(o: { host: string; signIn(): void; notNow(): void }):
   });
   not.addEventListener("click", () => sheet.close());
   // Its keys are its own: none walks them about the room behind it, and Escape puts the card away without bringing the
-  // menu up as well. Heard at the window, since a key goes to the page itself when nothing in the card has the focus.
-  // What a key does by itself (Enter on a button, Tab, Escape) is the browser's, and still happens.
-  const keepKeys = (e: KeyboardEvent): void => e.stopImmediatePropagation();
-  addEventListener("keydown", keepKeys, true);
+  // menu up as well (above). What another key does by itself (Enter on a button, Tab) is the browser's, and still happens.
+  up = sheet;
   // Escape and the browser's own way of closing it are "Not now" too.
   sheet.addEventListener("close", () => {
-    removeEventListener("keydown", keepKeys, true);
+    if (up === sheet) up = null;
     sheet.remove();
     if (!pressed) o.notNow();
   });

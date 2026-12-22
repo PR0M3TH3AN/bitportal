@@ -142,7 +142,12 @@ const walk = async (name, how) => {
   check(`${name}: the card comes again`, await until(() => later.locator("dialog.sign-in-card[open]").isVisible(), 90000));
   // The harder case: a press beside the card's buttons first, after which none of them has the keys.
   await later.evaluate(() => document.activeElement?.blur());
+  const menuBefore = await sheetUp(later);
   await later.keyboard.press("Escape");
+  const escaped = Date.now();
+  // Given time to go on a busy machine, and then a moment for anything that would come up in its place.
+  await until(async () => (await later.locator("dialog.sign-in-card").count()) === 0, 10000);
+  console.log(`     ${name}: menu up behind the card before Escape: ${menuBefore}; the card gone, or given up on, after ${Date.now() - escaped} ms`);
   await later.waitForTimeout(1500);
   check(`${name}: put off, the card goes and nothing comes in its place`, (await later.locator("dialog.sign-in-card").count()) === 0 && !(await sheetUp(later)) && later.url().includes("/walk/"), { cards: await later.locator("dialog.sign-in-card").count(), menuUp: await sheetUp(later), at: later.url() });
   check(`${name}: nothing went wrong on the page`, errors.length === 0, errors);
