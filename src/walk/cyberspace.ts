@@ -30,6 +30,7 @@ import { FEED_SORTS, type FeedSort } from "../shared/feed.js";
 import { STRANGER_CHECKS_PAGE, STRANGER_CHECKS_VISIT } from "../shared/verify.js";
 // Where each arm's hall begins, and which arm a point is in: one with the place a visitor is said to be (cyberspace-place.ts).
 import { armAt, HALL_FROM, type Arm as PlaceArm } from "../shared/cyberspace-place.js";
+import { cyberCity } from "./cyber-city.js";
 
 /** Where Cyberspace is, far from the room, so the two are never seen together. */
 export const ORIGIN = new THREE.Vector3(0, 0, 600);
@@ -1658,6 +1659,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   pool.name = "cyberspace-pool";
   group.add(pool);
   mergeStillLines(group);
+  group.add(cyberCity());
   const eyeHere = new THREE.Vector3();
   const gatesNow = (): { gate: PortalGate; arm: Arm }[] => (Object.keys(halls) as Arm[]).flatMap((arm) => [...(halls[arm]?.gates ?? [])].map((gate) => ({ gate, arm })));
   return {
