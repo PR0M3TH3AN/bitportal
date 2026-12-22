@@ -194,19 +194,24 @@ async function visitor(name, signedIn) {
     }
     return (await chosen()).startsWith(name);
   };
-  const menuText = () => page.evaluate(() => {
-    const out = [];
-    const walk = (n) => {
-      if (n.nodeType === 3) return void out.push(n.textContent);
-      if (n.nodeType !== 1 && n.nodeType !== 11) return;
-      if (n.nodeType === 1 && (getComputedStyle(n).display === "none" || getComputedStyle(n).visibility === "hidden")) return;
-      if (n.shadowRoot) walk(n.shadowRoot);
-      for (const c of n.childNodes) walk(c);
+  /** What the menu and the chat's pane say, as they are drawn: this page's own, and the pane the room draws for itself. */
+  const hudText = async () => {
+    const read = () => {
+      const out = [];
+      const walk = (n) => {
+        if (n.nodeType === 3) return void out.push(n.textContent);
+        if (n.nodeType !== 1 && n.nodeType !== 11) return;
+        if (n.nodeType === 1 && (["STYLE", "SCRIPT"].includes(n.tagName) || getComputedStyle(n).display === "none" || getComputedStyle(n).visibility === "hidden")) return;
+        if (n.shadowRoot) walk(n.shadowRoot);
+        for (const c of n.childNodes) walk(c);
+      };
+      for (const m of document.querySelectorAll("nswp-hud")) walk(m);
+      return out.join(" ").replace(/\s+/g, " ");
     };
-    const m = document.querySelector(".shell-menu");
-    if (m) walk(m);
-    return out.join(" ").replace(/\s+/g, " ");
-  }).catch(() => "");
+    const all = [];
+    for (const f of [page.mainFrame(), room()]) if (f) all.push(await f.evaluate(read).catch(() => ""));
+    return all.join(" | ");
+  };
   const panelUp = () => page.evaluate(() => { const p = document.querySelector(".shell-panel"); return !!p && !p.hasAttribute("data-kept") && !p.hasAttribute("data-waiting"); });
   /** A real press on a button of the panel, once it is up. */
   const inPanel = async (id) => {
@@ -224,7 +229,7 @@ async function visitor(name, signedIn) {
   };
   /** Signed in, under this name: You has its one way out, and the card at its head says who. */
   const signedIn_ = async () => (await rows("you")).some((r) => r.id === "identity-out") && (await ev(() => window.__bitportalTest.controls.view().sections.find((x) => x.id === "you")?.card?.title)) === name;
-  return { page, until, ev, ready, said, rows, row, tab, menuText, panelUp, inPanel, signedIn: signedIn_, errors, shot: (what) => page.screenshot({ path: join(SHOTS, `tip-${what}.png`) }) };
+  return { page, until, ev, ready, said, rows, row, tab, hudText, panelUp, inPanel, signedIn: signedIn_, errors, shot: (what) => page.screenshot({ path: join(SHOTS, `tip-${what}.png`) }) };
 }
 
 try {
@@ -259,7 +264,7 @@ try {
   await ada.row(/^From people you don't follow: 1/);
   const from = (await ada.rows("messages")).find((r) => r.id === `messages-${pub("Ben").slice(0, 16)}`)?.label ?? "";
   if (from) await ada.row(from);
-  check("pressed, it opens, and its words are read", !!(await ada.until(async () => (await ada.menuText()).includes(WROTE), 15000)), { from, text: (await ada.menuText()).slice(0, 700) });
+  check("pressed, it opens, and its words are read", !!(await ada.until(async () => (await ada.hudText()).includes(WROTE), 15000)), { from, text: (await ada.hudText()).slice(0, 700) });
   await ada.shot("message");
 
   // ---- Ben comes in, by name.
