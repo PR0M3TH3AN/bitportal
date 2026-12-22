@@ -24,7 +24,7 @@ import { countSignals, friendsLine, LIBRARY_SORTS, LIST_KIND, REACTION_KIND, ran
 import { decidePreview, loadedPreview, loadPreview } from "../shared/preview.js";
 import { label, pictureOf, profileOf, PROFILES_EVENT, wantProfiles } from "../shared/profiles.js";
 import { fetchRatings, followsIn, followsOf, keptFollows } from "../shared/ratings.js";
-import { addSaved, isSaved, loadSaved, refreshSaved, rememberLeft, takeOff, savedEntries, savedUrls, storeSaved } from "../shared/saved.js";
+import { addSaved, isSaved, loadSaved, refreshSaved, rememberLeft, takeOff, savedEntries, savedUrls, storeSaved, leftOffWords } from "../shared/saved.js";
 import { knownSignedIn, readSignedIn } from "../shared/session.js";
 import { noteSignInPress } from "../shared/sign-in-press.js";
 import { loadSettings } from "../shared/settings.js";
@@ -571,6 +571,9 @@ function start(): void {
   addEventListener("hashchange", draw);
   attachJumpList($<HTMLButtonElement>("jump-button"), { relays: () => settings.relays, from: "list" });
   noteSignInPress($("account-link"));
+  // More doors than are kept, from two browsers together: said once.
+  const left = leftOffWords();
+  if (left) $("count").after(el("p", { class: "count", role: "status" }, left));
   draw();
   void (async () => {
     try {

@@ -12,7 +12,7 @@ import { prototypeNotice, usageNotice } from "../shared/notice.js";
 import { ASK_AT_EACH_DOOR, audienceOf, buildAirlockUrl, categoryWords, checkDestination, CURATION_SET_KIND, encodeNaddr, encodeNpub, shortNpub, WORLD_KIND, type Tally } from "@nswp/core";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
-import { loadBlockedEverywhere, loadPendingBlocks, storeBlockedEverywhere, storePendingBlocks, withBlockedEverywhere, withoutBlockedEverywhere, type BlockedEverywhere } from "../shared/blocked.js";
+import { loadBlockedEverywhere, loadPendingBlocks, storeBlockedEverywhere, storePendingBlocks, withBlockedEverywhere, unblockEverywhere, type BlockedEverywhere } from "../shared/blocked.js";
 import bundleJson from "../starter/starter-set.json";
 import { buildCatalog, type Catalog, type Entry, type ListView, type StarterBundle } from "../shared/catalog.js";
 import { detectTier, deviceFit, type Device } from "../shared/device.js";
@@ -875,7 +875,7 @@ function openSettings(): void {
       const undo = el("button", { class: "button", type: "button" }, waiting ? "Forget" : "Unblock");
       undo.addEventListener("click", () => {
         if (waiting) storePendingBlocks(loadPendingBlocks().filter((x) => x.key !== b.key));
-        else storeBlockedEverywhere(withoutBlockedEverywhere(loadBlockedEverywhere(), b.key));
+        else unblockEverywhere(b.key);
         drawBlocked();
       });
       const keep = el("button", { class: "button primary", type: "button" }, "Block everywhere");

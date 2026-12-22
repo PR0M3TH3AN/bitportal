@@ -12,7 +12,13 @@ describe("the people a visitor has blocked everywhere", () => {
     const read = cleanBlockedEverywhere([{ key: k(1), at: 10, where: "Grove.Example" }, { key: k(1), at: 20 }, { key: "nope" }, null, { key: k(2), at: -5, where: "<script>" }]);
     expect(read).toEqual([{ key: k(1), at: 10, where: "grove.example" }, { key: k(2), at: 0, where: "" }]);
     expect(cleanBlockedEverywhere("x")).toEqual([]);
-    expect(cleanBlockedEverywhere(Array.from({ length: 200 }, (_, i) => ({ key: k(i + 1) })))).toHaveLength(64);
+    const many = Array.from({ length: 1200 }, (_, i) => ({ key: k(i + 1), at: 1, where: "" }));
+    expect(cleanBlockedEverywhere(many)).toHaveLength(1000);
+    // What waits for an answer comes from links, which anyone can write: only so many.
+    const s = store();
+    storePendingBlocks(many, s);
+    expect(loadPendingBlocks(s)).toHaveLength(64);
+    expect(blocksToAsk([], many, [], "x")).toHaveLength(64);
   });
 
   it("gains people once, newest first, and loses them one at a time", () => {

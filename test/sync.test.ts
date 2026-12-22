@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { finalizeEvent, getConversationKey, getPublicKey, nip44Decrypt, nip44Encrypt, verifyEvent, type NostrEvent } from "@nswp/core";
 import { addAgentHost, forgetAgentHost, loadAgentHosts, loadForgotten } from "../src/shared/agent-hosts.js";
+import { unblockEverywhere } from "../src/shared/blocked.js";
 import { emptyNote, loadSync, merge, noteText, NOTE_LIMIT, readNote, reconcileSaved, SECTIONS, SETTINGS_D, SETTINGS_KIND, snapshot, storeSync, SYNC_KEY, syncOnce, WANTED_KEY, type Shelf, type Snapshot, type Vault } from "../src/shared/sync.js";
 
 /** A browser's storage. */
@@ -252,6 +253,21 @@ describe("saved doors", () => {
     await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 5000, find: all });
     expect([ids(a).length, ids(c).length]).toEqual([3, 3]);
   });
+  it("more than are kept: the ones saved last stay, and each browser that loses one says which, once", async () => {
+    const { a, b, round } = await two();
+    const many = Array.from({ length: 60 }, (_, n) => ({ ...door(`m${n}`, n), savedAt: 100 + n }));
+    a.setItem("bitportal:saved", JSON.stringify(many.map((p) => ({ ...p, event: { id: p.id, tags: [["title", p.id.split(":")[2]!.toUpperCase()]] } }))));
+    b.setItem("bitportal:saved", JSON.stringify([door("tour", 0), { ...door("new", 1), savedAt: 500 }].map((p) => ({ ...p, event: { id: p.id, tags: [["title", "Tour"]] } }))));
+    const outs = [];
+    for (const [who, at] of [[a, 3000], [b, 4000], [a, 5000], [b, 6000], [a, 7000]] as const) outs.push((await round(who, at)).leftOff);
+    // A meets the two old doors of the account and doesn't have them; B loses its tour; A then its oldest.
+    expect(outs).toEqual([undefined, ["Tour"], ["M0"], undefined, undefined]);
+    for (const who of [a, b]) {
+      expect(ids(who)).toHaveLength(60);
+      expect(ids(who)).toContain(door("new", 0).id);
+      expect(ids(who)).not.toContain(door("m0", 0).id);
+    }
+  });
   it("too many to travel stay where they are", async () => {
     const long = (n: number) => ({ id: `37300:${"b".repeat(64)}:${n}${"x".repeat(195)}`, slot: n, savedAt: 1 });
     const { a, b, round } = await two();
@@ -259,6 +275,80 @@ describe("saved doors", () => {
     await round(a, 3000);
     await round(b, 4000);
     expect([ids(a).length, ids(b).length]).toEqual([60, 2]);
+  });
+});
+
+describe("blocked people", () => {
+  const who = (n: number) => n.toString(16).padStart(64, "0");
+  const block = (n: number, at: number) => ({ key: who(n), at, where: "" });
+  const list = (b: ReturnType<typeof browser>) => (JSON.parse(b.getItem("bitportal:blocked") ?? "[]") as { key: string }[]).map((x) => parseInt(x.key, 16)).sort((x, y) => x - y);
+  const start = async (...both: ReturnType<typeof block>[]) => {
+    const r = relays();
+    const me = profile(1);
+    const [a, b] = [browser({ "bitportal:blocked": JSON.stringify(both) }), browser()];
+    const round = (x: ReturnType<typeof browser>, now: number) => syncOnce({ store: x, vault: me, shelf: r.shelf, now });
+    await round(a, 1000);
+    await round(b, 2000);
+    return { r, me, a, b, round };
+  };
+  const set = (b: ReturnType<typeof browser>, ...l: ReturnType<typeof block>[]) => b.setItem("bitportal:blocked", JSON.stringify(l));
+
+  it("blocked in two browsers at once are blocked in both", async () => {
+    const { a, b, round } = await start(block(1, 10));
+    set(a, block(2, 20), block(1, 10));
+    set(b, block(3, 21), block(1, 10));
+    for (const [x, at] of [[a, 3000], [b, 4000], [a, 5000]] as const) await round(x, at);
+    expect([list(a), list(b)]).toEqual([[1, 2, 3], [1, 2, 3]]);
+    expect(await round(b, 6000)).toMatchObject({ took: [], sent: false });
+  });
+  it("missing from a list stay blocked; only an unblock lets them go", async () => {
+    const { a, b, round } = await start(block(1, 10), block(2, 10));
+    set(a);
+    await round(a, 3000);
+    expect(list(a)).toEqual([1, 2]);
+    unblockEverywhere(who(1), a, 50);
+    await round(a, 4000);
+    await round(b, 5000);
+    expect([list(a), list(b)]).toEqual([[2], [2]]);
+    // The last of them, too.
+    unblockEverywhere(who(2), b, 60);
+    await round(b, 6000);
+    await round(a, 7000);
+    expect([list(a), list(b)]).toEqual([[], []]);
+    expect(await round(b, 8000)).toMatchObject({ took: [], sent: false });
+  });
+  it("blocked and unblocked at the same second stay blocked", async () => {
+    const { a, b, round } = await start(block(2, 5));
+    a.setItem("bitportal:blocked-removed", JSON.stringify([{ id: who(1), at: 30 }]));
+    set(b, block(1, 30), block(2, 5));
+    await round(a, 3000);
+    await round(b, 4000);
+    await round(a, 5000);
+    expect([list(a), list(b)]).toEqual([[1, 2], [1, 2]]);
+  });
+  it("aren't unblocked by what was done here before they came to this account, nor by an older version's list", async () => {
+    const { r, me, a, round } = await start(block(1, 10));
+    const c = browser({ "bitportal:blocked-removed": JSON.stringify([{ id: who(1), at: 99 }]) });
+    await round(c, 3000);
+    await round(c, 4000);
+    expect(list(c)).toEqual([1]);
+    const old = JSON.stringify({ v: 1, sections: { blocked: { at: 9000, value: "[]" } } });
+    r.notes.set(me.pubkey, await me.sign({ kind: SETTINGS_KIND, created_at: 9, tags: [["d", SETTINGS_D]], content: await me.seal(old) }));
+    await round(a, 10_000);
+    await round(c, 11_000);
+    expect([list(a), list(c)]).toEqual([[1], [1]]);
+  });
+  it("too many to travel: none is let go in any browser, and the newest travel", async () => {
+    const many = Array.from({ length: 300 }, (_, n) => ({ ...block(n + 1, n + 1), where: "a-world-with-a-name.example" }));
+    const { r, me, a, b, round } = await start(...many);
+    expect(readNote(await me.open(r.notes.get(me.pubkey)!)).blocked!.value!.length).toBeLessThanOrEqual(16_000);
+    expect(list(a)).toHaveLength(300);
+    expect(list(b).length).toBeGreaterThan(100);
+    expect(list(b)).toContain(300);
+    await round(a, 3000);
+    expect(list(a)).toHaveLength(300);
+    expect(await round(a, 4000)).toMatchObject({ took: [], sent: false });
+    expect(await round(b, 5000)).toMatchObject({ took: [], sent: false });
   });
 });
 

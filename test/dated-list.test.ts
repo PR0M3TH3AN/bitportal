@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { joinDated, latestOff } from "../src/shared/dated-list.js";
-import { inSeconds, parseTakenOff, restoreSaved, takeOff, TAKEN_OFF_KEY, TAKEN_OFF_LIMIT, type SavedPlace } from "../src/shared/saved.js";
+import { inSeconds, leftOffWords, noteLeftOff, parseTakenOff, restoreSaved, takeOff, TAKEN_OFF_KEY, TAKEN_OFF_LIMIT, type SavedPlace } from "../src/shared/saved.js";
 
 const t = (id: string, at: number, from = "") => ({ id, at, from });
 type T = ReturnType<typeof t>;
@@ -22,7 +22,7 @@ describe("a door taken off", () => {
   const id = (n: number) => `37300:${"a".repeat(64)}:d${n}`;
   const place = (n: number, savedAt: number): SavedPlace => ({ id: id(n), event: {} as never, savedAt, slot: n });
   const kept = new Map<string, string>();
-  const stub = () => vi.stubGlobal("window", { localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) } });
+  const stub = () => vi.stubGlobal("window", { localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } });
   afterEach(() => (kept.clear(), vi.unstubAllGlobals()));
   const off = () => parseTakenOff(JSON.parse(kept.get(TAKEN_OFF_KEY) ?? "[]"));
 
@@ -36,6 +36,15 @@ describe("a door taken off", () => {
     const was = place(1, 100);
     const back = restoreSaved(takeOff([was], was.id, 200), was);
     expect(joinDated(back, [], off(), { id: (d) => d.id, date: (d) => d.savedAt })).toHaveLength(1);
+  });
+  it("for want of room is told once, and how many", () => {
+    stub();
+    expect(leftOffWords()).toBeNull();
+    noteLeftOff(1);
+    expect(leftOffWords()).toBe("Your wall holds 60 doors. 1 older one was left off.");
+    noteLeftOff(3);
+    noteLeftOff(1);
+    expect([leftOffWords(), leftOffWords()]).toEqual(["Your wall holds 60 doors. 4 older ones were left off.", null]);
   });
   it("is kept up to a limit", () => {
     expect(parseTakenOff(Array.from({ length: 80 }, (_, n) => ({ id: id(n), at: n })))).toHaveLength(TAKEN_OFF_LIMIT);
