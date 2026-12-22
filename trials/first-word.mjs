@@ -96,7 +96,7 @@ async function visit(name, { record = true, plain = false, from = null, untick =
   // Unticked as a visitor does: "Change", pressed, opens the choices; then a press on the box.
   let unticked = null;
   if (untick) {
-    const press = async (l) => { const b = await l.boundingBox().catch(() => null); if (b) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(600); return !!b; };
+    const press = async (l) => { await l.scrollIntoViewIfNeeded().catch(() => {}); const b = await l.boundingBox().catch(() => null); if (b) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(600); return !!b; };
     for (let i = 0; i < 60 && unticked === null; i++) {
       for (const f of page.frames()) {
         const box = f.locator(untick);
@@ -112,7 +112,7 @@ async function visit(name, { record = true, plain = false, from = null, untick =
   for (let i = 0; i < 40 && !frameOn(); i++) {
     for (const f of page.frames()) {
       const go = f.locator("#continue");
-      if (await go.isVisible().catch(() => false)) { const b = await go.boundingBox(); if (b) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); }
+      if (await go.isVisible().catch(() => false)) { await go.scrollIntoViewIfNeeded().catch(() => {}); const b = await go.boundingBox(); if (b) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); }
     }
     await page.waitForTimeout(700);
   }
