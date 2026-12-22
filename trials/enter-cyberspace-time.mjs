@@ -32,7 +32,7 @@ const sizeOf = (path) => {
   if (!sizes.has(path)) { const on = join(DIST, path.endsWith("/") ? `${path}index.html` : path); sizes.set(path, existsSync(on) ? gzipSync(readFileSync(on)).length : 300); }
   return sizes.get(path);
 };
-/** In every frame: when the room is ready, when Cyberspace is the place, and when its second frame has been drawn. */
+/** In the room's frame: when the room is ready, when Cyberspace begins to show through the stars, and when they are gone. */
 const watch = () => {
   const seen = (globalThis.__enterTimes = {});
   const look = () => {
@@ -40,7 +40,11 @@ const watch = () => {
     const now = performance.timeOrigin + performance.now();
     if (s?.ready && !seen.ready) seen.ready = now;
     if (s?.place === "cyberspace" && !seen.place) seen.place = now;
-    if (s?.firstPicture?.by) { seen.there = now; seen.by = s.firstPicture.by; return; }
+    if (seen.place) {
+      const flight = globalThis.__bitportalTest.crossing?.();
+      if ((flight === "opening" || flight === "none") && !seen.shows) seen.shows = now;
+      if (flight === "none") { seen.there = now; return; }
+    }
     requestAnimationFrame(look);
   };
   if (location.pathname.startsWith("/walk/")) requestAnimationFrame(look);
@@ -93,8 +97,8 @@ try {
       const code = Math.max(...before.filter((a) => a.path.endsWith(".js")).map((a) => a.at));
       const after = asked.filter((a) => a.at > t.ready && a.at <= t.there);
       const kb = (l) => Math.round(l.reduce((k, a) => k + a.bytes, 0) / 1024);
-      console.log(`ok   ${name}: ${s(t.there - pressed)} s from the press to standing in the hall (by ${t.by})`);
-      console.log(`       page in the frame begun ${s(t.start - pressed)} | last code file before ready ${s(code - pressed)} (${before.length} files, ${kb(before)} KB) | room ready ${s(t.ready - pressed)} | Cyberspace is the place ${s(t.place - pressed)} (${after.length} more files, ${kb(after)} KB) | drawn ${s(t.there - pressed)}`);
+      console.log(`ok   ${name}: ${s(t.there - pressed)} s from the press to standing in the hall, the stars gone`);
+      console.log(`       page in the frame begun ${s(t.start - pressed)} | last code file before ready ${s(code - pressed)} (${before.length} files, ${kb(before)} KB) | room ready ${s(t.ready - pressed)} | Cyberspace is the place ${s(t.place - pressed)} (${after.length} more files, ${kb(after)} KB) | begins to show ${s(t.shows - pressed)} | the stars gone ${s(t.there - pressed)}`);
       await page.close();
     }
     await ctx.close();
