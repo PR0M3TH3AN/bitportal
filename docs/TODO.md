@@ -181,6 +181,8 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
   with a hard cap. Comes by vendoring; then `trials/feed-stays.mjs`'s late answers can be held longer.
 - [ ] **On hold: "left for Cyberspace", and a way to follow.** docs/plans/cyberspace-company.md step 1. Waits for a word
   the kit's room doesn't say yet.
+- [x] In a headset, a line said while Cyberspace's lectern is read hangs over its top edge, not over its words
+  (`trials/lectern-kept-clear.mjs`).
 - [ ] **On hold: people in Cyberspace drawn by their place.** `src/shared/cyberspace-place.ts` is written and sends
   nothing. Sending it through the room and drawing people by it waits for arriving in the room and the kit's crowd mode
   (docs/plans/cyberspace-company.md steps 2 and 3).
