@@ -6,7 +6,7 @@
 //   - carried: it starts as the room loads. Whether or not the card came first, the same end.
 //   - flat: no session at all: the card stays, and "Not now" says where Sign in is.
 // The front page's Sign in and the card's Not now are real presses. The grant is the browser's word, said by the trial.
-// Run: npm run build && npm run trial -- trials/sign-in-card-vr.mjs      (SHOTS=<folder> keeps a picture of the card)
+// Run: npm run build && npm run trial -- trials/sign-in-card-vr.mjs      (SHOTS=<folder> keeps pictures)
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -65,7 +65,26 @@ ${when === "carried" ? 'document.addEventListener("DOMContentLoaded", () => navi
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(150); } };
   const cards = () => page.locator("dialog.sign-in-card").count();
-  const now = () => page.evaluate(() => { const t = window.__bitportalTest; return { xr: t.state.xr, open: t.console.open, section: t.console.section, said: window.__said ?? [] }; });
+  const now = () => page.evaluate(() => {
+    const t = window.__bitportalTest;
+    const d = t.console.describe();
+    // Drawn, not only told to open: its sheet and all it hangs from visible, in the scene, and before the visitor's eyes.
+    let sheet = null;
+    t.console.group.traverse((o) => { if (o.name === "nswp-menu-sheet") sheet = o; });
+    let top = sheet, shown = !!sheet;
+    for (let o = sheet; o; o = o.parent) { shown &&= o.visible; top = o; }
+    let cam = null;
+    top?.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; });
+    let degrees = null, metres = null;
+    if (sheet && cam) {
+      const eyes = cam.getWorldPosition(cam.position.clone());
+      const to = sheet.getWorldPosition(cam.position.clone()).sub(eyes);
+      metres = Math.round(to.length() * 100) / 100;
+      degrees = Math.round((to.normalize().angleTo(cam.getWorldDirection(cam.position.clone())) * 180) / Math.PI);
+    }
+    return { xr: t.state.xr, open: t.console.open, drawn: shown && top?.isScene === true && d.showing, degrees, metres, section: d.section, first: d.buttons[0] ?? null, said: window.__said ?? [] };
+  });
+  const onYou = (s) => s.open && s.drawn && s.section === "you" && s.degrees !== null && s.degrees < 45 && s.metres < 4;
 
   await page.goto(`${PORTAL}/?plain=1`, { timeout: 60000 });
   const notice = page.locator("dialog.notice[open] button").last();
@@ -90,11 +109,14 @@ ${when === "carried" ? 'document.addEventListener("DOMContentLoaded", () => navi
   } else {
     if (when === "late") await page.evaluate(() => navigator.xr.dispatchEvent(new Event("sessiongranted")));
     check(n("a session starts with no press"), await until(async () => (await now()).xr === "presenting", 30000), await now());
-    check(n("the headset's menu is up, on You"), await until(async () => { const s = await now(); return s.open && s.section === "you"; }, 20000), await now());
+    check(n("the headset's menu is drawn before them, on You"), await until(async () => onYou(await now()), 20000), await now());
+    check(n("with Sign in the first thing there, naming BitLogin's address"), (await now()).first === `Sign in, at ${new URL(SIGN_IN_ORIGIN).host}`, await now());
     await page.waitForTimeout(2500);
     const s = await now();
+    console.log(`     ${name}: the menu is ${s.metres} m away, ${s.degrees} degrees from straight ahead`);
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `sign-in-card-vr-${name}-menu.png`) });
     check(n("no card is left on the page"), (await cards()) === 0, await cards());
-    check(n("the menu stays, and nothing says they put Sign in off"), s.open && s.section === "you" && !s.said.some((t) => t.startsWith("Sign in is in the menu")), s);
+    check(n("the menu stays, and nothing says they put Sign in off"), onYou(s) && !s.said.some((t) => t.startsWith("Sign in is in the menu")), s);
   }
   check(n("nothing went wrong on the page"), errors.length === 0, errors);
   await ctx.close();
