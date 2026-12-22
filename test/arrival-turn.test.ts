@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrivalTurn, DOOR_CLEAR, DOOR_HALF, doorEdges, nearestViewFirst, phoneLanding, TURN_MOST } from "../src/walk/arrival-turn.js";
+import { arrivalTurn, DOOR_CLEAR, DOOR_HALF, doorEdges, hidesDoor, nearestViewFirst, phoneLanding, TURN_MOST } from "../src/walk/arrival-turn.js";
 import { wallPlace } from "../src/shared/wall.js";
 
 /** The Cyberspace door where the room stands it: the first of the frames, a step left of straight ahead. */
@@ -38,16 +38,33 @@ describe("the turn an upright phone arrives with", () => {
     expect(arrivalTurn([at.x, at.z], DOOR, 24.8)).toBe(TURN_MOST);
   });
 
-  it("puts the next places in order of the view, the landing itself first, and keeps the door whole from each", () => {
+  /** The landing and eight places round it, as the kit makes them. */
+  const ringed = () => {
     const at = phoneLanding(place);
-    const ring = [{ position: [at.x, 0, at.z] }, ...Array.from({ length: 8 }, (_, i) => ({ position: [at.x + Math.cos((i * Math.PI) / 4) * 1.6, 0, at.z + Math.sin((i * Math.PI) / 4) * 1.6] }))];
+    return [{ position: [at.x, 0, at.z] }, ...Array.from({ length: 8 }, (_, i) => ({ position: [at.x + Math.cos((i * Math.PI) / 4) * 1.3, 0, at.z + Math.sin((i * Math.PI) / 4) * 1.3] }))];
+  };
+  const spot = (p: { position: number[] }): [number, number] => [p.position[0]!, p.position[2]!];
+
+  it("offers the landing first, then every other place once, each with the whole door in its picture", () => {
+    const ring = ringed();
     const order = nearestViewFirst(ring, DOOR, 24.8);
     expect(order[0]).toBe(ring[0]);
     expect(new Set(order).size).toBe(9);
-    const turns = order.slice(1).map((p) => arrivalTurn([p.position[0]!, p.position[2]!], DOOR, 24.8));
-    expect(turns).toEqual([...turns].sort((a, b) => b - a));
-    expect(turns[0]).toBe(TURN_MOST);
-    for (const [i, p] of order.slice(1).entries()) expect(leftEdge([p.position[0]!, p.position[2]!], turns[i]!)).toBeGreaterThanOrEqual(-24.8 + DOOR_CLEAR - 1e-9);
+    for (const p of order) expect(leftEdge(spot(p), arrivalTurn(spot(p), DOOR, 24.8))).toBeGreaterThanOrEqual(-24.8 + DOOR_CLEAR - 1e-9);
+  });
+
+  it("the first three to arrive don't hide the door from one another, and the second has the owner's turn", () => {
+    const first = nearestViewFirst(ringed(), DOOR, 24.8).slice(0, 3).map(spot);
+    for (const eye of first) for (const other of first) if (eye !== other) expect(hidesDoor(other, eye, DOOR)).toBe(false);
+    expect(arrivalTurn(first[1]!, DOOR, 24.8)).toBe(TURN_MOST);
+  });
+
+  it("knows who stands before the door: straight ahead, not behind, beside or past it", () => {
+    const { x, z } = phoneLanding(place);
+    expect(hidesDoor([x, z - 1.3], [x, z], DOOR)).toBe(true);
+    expect(hidesDoor([x, z + 1.3], [x, z], DOOR)).toBe(false);
+    expect(hidesDoor([x - 1.3, z], [x, z], DOOR)).toBe(false);
+    expect(hidesDoor([x, z - 30], [x, z], DOOR)).toBe(false);
   });
 
   it("is none where the door is already at the picture's edge, or where it stands isn't known", () => {

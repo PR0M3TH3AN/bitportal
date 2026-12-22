@@ -87,6 +87,14 @@ async function phone() {
 const others = (s) => (s && Array.isArray(s.members) ? s.members.length : 0);
 const apart = (a, b) => Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]);
 const whole = (s) => s.across[0] >= 0 && s.across[1] <= 1;
+/** The Cyberspace door on the floor: its middle, and half its width with the feet (src/shared/wall.ts, src/walk/arrival-turn.ts). */
+const DOOR = { at: [-1.25, -9.92], half: 1.25 };
+/** Whether `b`, 0.45 m to each side, stands before any of the door as `a` sees it. */
+const before = (a, b) => {
+  const seen = (at, half) => { const x = at[0] - a.at[0]; const z = a.at[1] - at[1]; const far = Math.hypot(x, z); return { far, mid: Math.atan2(x, z), half: Math.asin(Math.min(1, half / far)) }; };
+  const [door, body] = [seen(DOOR.at, DOOR.half), seen(b.at, 0.45)];
+  return body.far < door.far && Math.abs(body.mid - door.mid) < body.half + door.half;
+};
 async function round(name, open) {
   const [a, b] = await open();
   check(`${name}: both have joined the room`, !!a.joined && !!b.joined, [a.joined, b.joined]);
@@ -99,6 +107,7 @@ async function round(name, open) {
   console.log(`     ${name}: ${JSON.stringify(one)} and ${JSON.stringify(two)}, ${apart(one, two).toFixed(2)} m apart`);
   check(`${name}: they stand at least a metre apart`, apart(one, two) >= 1, { one, two });
   check(`${name}: both are turned 15 degrees, with the whole Cyberspace door in the picture`, [one, two].every((s) => s.turn === 15 && whole(s)), { one, two });
+  check(`${name}: neither stands before the Cyberspace door in the other's picture`, !before(one, two) && !before(two, one), { one, two });
   check(`${name}: one of them stands in front of the door`, [one, two].some((s) => Math.hypot(s.at[0] + 1.28, s.at[1]) < 0.1), { one, two });
   if (process.env.SHOTS) for (const [i, v] of [a, b].entries()) await v.page.screenshot({ path: join(process.env.SHOTS, `phone-two-${name.replace(/ /g, "-")}-${i + 1}.png`) });
   check(`${name}: no page errors`, a.errors.length + b.errors.length === 0, [...a.errors, ...b.errors]);

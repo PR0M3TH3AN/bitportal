@@ -4,7 +4,8 @@
  * shows both as it is, from the middle.
  *
  * It lands in front of the door, a step left of the middle, where the picture they chose was taken. If someone stands
- * there already, the kit steps them to the first free place round it, and the places with the nearest view come first.
+ * there already, the kit steps them to the first free place round it: first those where neither hides the door from the
+ * other, and of those the ones with the nearest view.
  * The door is what they came for, so it stays whole: from a place to its right they are turned less.
  */
 /** The turn in the picture the owner chose, in degrees. */
@@ -32,8 +33,34 @@ export function arrivalTurn(eye: readonly [number, number], door: readonly (read
 /** Where an upright phone lands: straight in front of the door, as far from the wall as the middle of the room is. */
 export const phoneLanding = (door: { x: number }): { x: number; z: number } => ({ x: door.x, z: 0 });
 
-/** The places round a landing, the landing itself first, then those with the view nearest the chosen one. */
+/** Half the width of a visitor as others see them, arms and all, in metres. */
+export const BODY_HALF = 0.45;
+
+/** Whether somebody at `other` stands before any of the door, as seen from `eye`. */
+export function hidesDoor(other: readonly [number, number], eye: readonly [number, number], door: readonly (readonly [number, number])[]): boolean {
+  const off = (x: number, z: number): number => Math.atan2(x - eye[0], eye[1] - z);
+  const far = Math.hypot(other[0] - eye[0], other[1] - eye[1]);
+  if (far >= Math.min(...door.map(([x, z]) => Math.hypot(x - eye[0], z - eye[1])))) return false;
+  const half = Math.asin(Math.min(1, BODY_HALF / Math.max(far, 1e-6)));
+  const at = off(other[0], other[1]);
+  const edges = door.map(([x, z]) => off(x, z));
+  return at + half > Math.min(...edges) && at - half < Math.max(...edges);
+}
+
+/**
+ * The places round a landing in the order they are offered: the landing itself, then each time the place where the
+ * fewest of those before it hide the door from one another, and of those the one with the view nearest the chosen one.
+ */
 export function nearestViewFirst<P extends { position: readonly number[] }>(places: readonly P[], door: readonly (readonly [number, number])[], half: number): P[] {
-  const turn = (p: P): number => arrivalTurn([p.position[0]!, p.position[2]!], door, half);
-  return [...places.slice(0, 1), ...places.slice(1).sort((a, b) => turn(b) - turn(a))];
+  const at = (p: P): [number, number] => [p.position[0]!, p.position[2]!];
+  const order = places.slice(0, 1);
+  const left = places.slice(1);
+  while (left.length) {
+    const cost = left.map((p) => order.reduce((n, q) => n + Number(hidesDoor(at(p), at(q), door)) + Number(hidesDoor(at(q), at(p), door)), 0));
+    const turn = left.map((p) => arrivalTurn(at(p), door, half));
+    let best = 0;
+    for (let i = 1; i < left.length; i++) if (cost[i]! < cost[best]! || (cost[i] === cost[best] && turn[i]! > turn[best]! + 1e-9)) best = i;
+    order.push(...left.splice(best, 1));
+  }
+  return order;
 }
