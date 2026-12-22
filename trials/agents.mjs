@@ -2089,8 +2089,8 @@ async function shellConversation() {
   check("its Agents tab, pressed", await goTab(/^Agents/), { tab: await chosen() });
 
   // ---- Asked once, then a computer added by its npub, typed.
-  check("it asks once to send private messages to the visitor's computers", await until(() => row(/^Let BitPortal send private messages/).first().isVisible(), 10000));
-  await press(row(/^Let BitPortal send private messages/));
+  check("it asks once to read and send private messages, to reach the visitor's computers", await until(() => row(/^Let BitPortal read and send private messages/).first().isVisible(), 10000));
+  await press(row(/^Let BitPortal read and send private messages/));
   // BitLogin's window, asked (its stand-in says yes at once, as a visitor would press Allow there).
   check("allowed: it asks for nothing more, and BitPortal now asks BitLogin for private messages (and relay sign-in)", await until(() => page.evaluate(() => JSON.parse(localStorage.getItem("bitportal:asks") ?? "[]").includes("messages")), 15000), { asks: await page.evaluate(() => localStorage.getItem("bitportal:asks")), said: (await menuText()).slice(0, 600), frames: page.frames().map((f) => f.url()).filter((u) => !u.startsWith("about")) });
   const field = hud.getByRole("textbox", { name: /Add a computer/ });
