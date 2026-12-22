@@ -85,3 +85,22 @@ export async function openArmMenu(ev, wait, until) {
   await trigger(ev, wait);
   return opener;
 }
+
+/** The made-up head, turned to look straight at `at` from `near` metres off: for a picture of the menu as it is read. */
+export async function lookAt(ev, at, near = 0.55) {
+  await ev(([at, near]) => {
+    const h = window.__bitportalTest;
+    const { rig, camera } = h.view;
+    rig.updateMatrixWorld(true);
+    const eyes = camera.getWorldPosition(camera.position.clone());
+    const from = rig.worldToLocal(eyes.clone());
+    const d = rig.worldToLocal(eyes.clone().set(at[0], at[1], at[2])).sub(from);
+    const step = Math.max(0, d.length() - near);
+    d.normalize();
+    const head = h.device.position;
+    head.x += d.x * step; head.y += d.y * step; head.z += d.z * step;
+    const [yaw, pitch] = [Math.atan2(-d.x, -d.z) / 2, Math.asin(d.y) / 2];
+    const q = h.device.quaternion;
+    q.x = Math.cos(yaw) * Math.sin(pitch); q.y = Math.sin(yaw) * Math.cos(pitch); q.z = -Math.sin(yaw) * Math.sin(pitch); q.w = Math.cos(yaw) * Math.cos(pitch);
+  }, [at, near]);
+}

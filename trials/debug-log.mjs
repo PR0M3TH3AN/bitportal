@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ICE_FROM, iceStandIn, servedFrom, SIGN_IN_ORIGIN } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
-import { openArmMenu, pointRight, trigger, whereIs } from "./arm-menu.mjs";
+import { lookAt, openArmMenu, pointRight, trigger, whereIs } from "./arm-menu.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -271,8 +271,17 @@ try {
     const given = await ev(() => window.__told[0] ?? null);
     check("headset: the room is given BitPortal's part, with nothing of BitLogin's panel", Array.isArray(given) && /came-up/.test(said(given)) && !NO_PANEL.test(said(given)), given);
     check("headset: and shows it under its own lines", !!shown && shown.some((l) => /door · way headset · result no-session/.test(l)) && !shown.some((l) => /panel/.test(l)), await lines());
-    if (process.env.SHOTS) await v.page.screenshot({ path: join(process.env.SHOTS, "fault-log-headset.png") });
     check("headset: no page errors", v.errors.length === 0, v.errors);
+    // Last, as it moves things: the arm's menu as it is read there, the head turned to it and the flat menu out of the way.
+    if (process.env.SHOTS) {
+      await v.page.evaluate(() => { for (const el of document.body.children) if (el.id !== "view") el.style.visibility = "hidden"; });
+      for (let i = 0; i < 2; i++) {
+        const at = await whereIs(ev, "Close the fault log");
+        if (at) await lookAt(ev, at);
+        await sleep(600);
+      }
+      await v.page.screenshot({ path: join(process.env.SHOTS, "fault-log-headset.png") });
+    }
     await v.ctx.close();
   }
 } catch (e) {
