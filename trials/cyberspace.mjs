@@ -420,7 +420,8 @@ try {
     await page.mouse.up();
   }
   const home = await until(async () => { const c = await cyber(); return c && !c.inside ? c : null; }, 8000);
-  const place = await ev(() => window.__bitportalTest.state.place);
+  // They are out of Cyberspace a moment before the room is the place: that is said once it has been drawn, under the stars.
+  const place = await until(async () => ((await ev(() => window.__bitportalTest.state.place)) === "room" ? "room" : null), 15000) ?? (await ev(() => window.__bitportalTest.state.place));
   check("the bar's Home key, pressed, is your room again", !!homeKey && !!home && place === "room", { homeKey, cyber: await cyber(), place });
   check("no page errors", errors.length === 0, errors);
 

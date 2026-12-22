@@ -2109,6 +2109,12 @@ async function start(): Promise<void> {
     keep: "bitportal:fps",
   });
   hooks.fps = fps;
+  // A click on Cyberspace's search box gives it the keys, and the browser's own default for a click on the picture then
+  // takes them away: pressed again to change a word, the box went dead (the desk's typing trial, 2026-12-22). That default
+  // isn't done for such a click, as for a tap's end (keepTapEnd, below). Heard after the kit's own listener, which presses.
+  let keysJustTaken = false;
+  renderer.domElement.addEventListener("mousedown", () => void (keysJustTaken = false), { capture: true });
+  renderer.domElement.addEventListener("mousedown", (e) => keysJustTaken && e.preventDefault());
   renderer.domElement.addEventListener("pointerleave", () => ndc.set(2, 2));
   renderer.domElement.addEventListener("pointerdown", (e) => {
     if (gameControls()) return;
@@ -3355,6 +3361,7 @@ async function start(): Promise<void> {
         saved: cyberSaved,
         say,
         ask: (title, value) => panels!.keyboard.ask({ title, value, maxLength: 80 }),
+        keysTaken: () => void (keysJustTaken = true),
         presenting: () => renderer.xr.isPresenting,
         // Searches seen by the others in Cyberspace's room: through the kit's room words, once it has them.
         shared: {
