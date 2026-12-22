@@ -1,6 +1,6 @@
 // BitPortal Agents, the panel's side (src/shared/agents-format.ts, agent-hosts.ts, agents.ts, agents-controls.ts):
 // the messages as nswp-agents writes them, the visitor's computers, and a whole exchange with a host sealed for real.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as core from "@nswp/core";
 import { AGENTS_KIND, buildCommand, deliveryWords, readMessages, readReply, readSession, readState } from "../src/shared/agents-format.js";
 import { withLegacyRelays, addAgentHost, hostsOf, parseAgentHosts, readHostLine, removeAgentHost, AGENT_HOST_LIMIT } from "../src/shared/agent-hosts.js";
@@ -531,6 +531,96 @@ describe("a whole exchange with a computer, sealed for real", () => {
     const no = await agents.run!(HOST, "deploy");
     expect(no).toMatchObject({ ok: false, said: "no job named deploy on laptop" });
     agents.stop();
+  });
+  /** The stand-in relay, going away right after a message is written to it, before it says it took it: `cuts` times.
+   *  `takes`: whether it had it all the same. Then it is away for `downMs`. */
+  const dropping = (s: ReturnType<typeof standIns>, o: { cuts: number; takes: boolean; downMs?: number }) => {
+    const wrote: string[] = [];
+    let cuts = o.cuts, downUntil = 0, host: ((m: unknown[]) => void) | null = null;
+    const socket = (url: string): AgentsSocket => {
+      if (Date.now() < downUntil) {
+        const dead = { readyState: 3, onopen: null, onmessage: null, onclose: null as (() => void) | null, onerror: null, send() {}, close() {} };
+        setTimeout(() => dead.onclose?.(), 5);
+        return dead as unknown as AgentsSocket;
+      }
+      const ws = s.socket(url) as AgentsSocket & { deliver(m: unknown[]): void };
+      const send = ws.send.bind(ws), deliver = ws.deliver;
+      let gone = false;
+      ws.deliver = (m) => { if (!gone) deliver(m); };
+      host = ws.deliver;
+      ws.send = (data: string) => {
+        const m = JSON.parse(data);
+        if (m[0] !== "EVENT" || !armed) return send(data);
+        wrote.push(m[1].id);
+        if (cuts <= 0) return send(data);
+        cuts--;
+        gone = true;
+        downUntil = Date.now() + (o.downMs ?? 0);
+        if (o.takes) send(data);
+        setTimeout(() => ws.onclose?.(), 5);
+      };
+      return ws;
+    };
+    let armed = false;
+    return { socket, wrote, arm: () => (armed = true), host: () => host };
+  };
+  const openTo = async (s: ReturnType<typeof standIns>, d: ReturnType<typeof dropping>) => {
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: d.socket });
+    agents.start();
+    agents.looking();
+    return agents;
+  };
+  const wordsOf = (a: ReturnType<typeof createAgents>) => a.lines(HOST, codex).filter((l) => l.who === "you").length;
+  for (const takes of [true, false])
+    it(`sends the same message again by itself where the relay went before answering (it had it: ${takes})`, async () => {
+      const s = standIns(), d = dropping(s, { cuts: 1, takes });
+      const agents = await openTo(s, d);
+      expect(await until(() => !!agents.session(HOST, codex)?.can.includes("send"))).toBe(true);
+      d.arm();
+      expect(await agents.send(HOST, codex, "Once, please")).toMatchObject({ ok: true });
+      expect(d.wrote).toHaveLength(2);
+      expect(new Set(d.wrote).size).toBe(1);
+      expect(new Set(s.sends).size).toBe(1);
+      expect(wordsOf(agents)).toBe(1);
+      expect(agents.lines(HOST, codex).some((l) => /Not sent|may have arrived/.test(l.text))).toBe(false);
+      agents.stop();
+    });
+  it("a second press of Send sends the very same message, and nothing at all once its computer has said it came", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      for (const answers of [false, true]) {
+        const s = standIns({ deferSend: true }), d = dropping(s, { cuts: 1, takes: true, downMs: 20_000 });
+        const agents = await openTo(s, d);
+        await vi.advanceTimersByTimeAsync(500);
+        expect(agents.session(HOST, codex)?.can).toContain("send");
+        d.arm();
+        const first = agents.send(HOST, codex, "Once, please");
+        await vi.advanceTimersByTimeAsync(16_000);
+        expect(await first).toMatchObject({ ok: false, said: expect.stringMatching(/may have arrived.*won't run twice/) });
+        expect(agents.lines(HOST, codex).filter((l) => /may have arrived/.test(l.text))).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(20_000);
+        if (answers) {
+          await s.reply(OWNER, "result", { ok: true, how: "resume", delivery: "started" }, s.sends[0]);
+          await vi.advanceTimersByTimeAsync(200);
+          expect(agents.lines(HOST, codex).some((l) => /may have arrived/.test(l.text))).toBe(false);
+        }
+        const second = agents.send(HOST, codex, "Once, please");
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(await second).toMatchObject({ ok: true });
+        expect(d.wrote).toHaveLength(answers ? 1 : 2);
+        expect(new Set(s.sends).size).toBe(1);
+        expect(wordsOf(agents)).toBe(1);
+        expect(agents.lines(HOST, codex).some((l) => /may have arrived/.test(l.text))).toBe(false);
+        // The same words once more, now that it is settled, are a message of their own.
+        const third = agents.send(HOST, codex, "Once, please");
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(await third).toMatchObject({ ok: true });
+        expect(new Set(s.sends).size).toBe(2);
+        agents.stop();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("recovers distinct interrupted sends from their exact sealed results without sending them again", async () => {
     const s = standIns({deferSend:true,eose:true});
