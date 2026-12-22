@@ -1,13 +1,8 @@
-import type { Device } from "./log.js";
-
-/** The kind of device, where the page can tell; null where it can't. Never the browser's own long name for itself. */
-export function deviceHere(ua = navigator.userAgent, coarse = matchMedia("(pointer: coarse)").matches): Device | null {
-  if (/Quest 3S/.test(ua)) return "quest-3s";
-  if (/Quest|OculusBrowser/.test(ua)) return null;
-  if (!coarse) return "desktop";
-  return /Mobi/.test(ua) ? "phone" : null;
-}
+import { KIT_VERSION, whereItRan } from "@nswp/core";
 
 /** Which build this page is from: the start of the mark the build puts on every page (`nswp-build`), so a copied log can be matched to one. */
 export const buildHere = (page: Pick<Document, "querySelector"> = document): string | undefined =>
   page.querySelector<HTMLMetaElement>('meta[name="nswp-build"]')?.content.slice(0, 8);
+
+/** What a log says of where it was made: the browser and the device from the kit's short lists, the kit, and the build. */
+export const madeHere = (): { ran: ReturnType<typeof whereItRan>; build?: string } => ({ ran: whereItRan({ kit: KIT_VERSION }), build: buildHere() });

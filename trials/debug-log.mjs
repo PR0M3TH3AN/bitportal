@@ -1,12 +1,13 @@
-// The debug log, read as a visitor would (src/shell/debug-sheet.ts), in a real Chrome: from the front, through the Airlock
-// to a made-up world, and then the menu's Help:
-//   - the row opens a sheet that says how the menu, each place and the last door went, in listed words;
+// The one fault log, read as a visitor would (src/shell/fault-log.ts, the kit's rows), in a real Chrome at a desk: from
+// the front, through the Airlock to a made-up world, and then the menu's Help over the room:
+//   - Read shows the room's lines and BitPortal's, under its name; there is one switch, one Read and no row of our own;
+//   - Copy takes both: how the menu, each place and the last door went, in listed words, with the build's mark;
 //   - it names no world, no address and nobody;
-//   - Copy, by the keyboard, copies exactly what is shown; Clear empties it, and Close gives the world its keys;
+//   - Clear empties it, the last door's too; "Keep a fault log" off does the same for both pages, and Read goes;
 //   - nothing was asked of any address the crossing didn't need: the log sends nothing.
 // Made up: the world, the relays, BitLogin (a blank page). Nothing reaches the network.
 //
-//   npm run build && npm run trial -- trials/debug-log.mjs      (SHOTS=<folder> keeps a picture)
+//   npm run build && npm run trial -- trials/debug-log.mjs      (SHOTS=<folder> keeps pictures)
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -124,54 +125,47 @@ try {
   const tab = () => hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText().then((x) => x.trim());
   await hud.locator('[role="tab"][aria-selected="true"]:visible').first().click();
   for (let n = 0; n < 24 && (await tab()) !== "Help"; n++) { await page.keyboard.press("ArrowRight"); await sleep(400); }
-  await hud.getByRole("button", { name: /^Debug log/ }).click();
-  const sheet = page.locator("dialog.debug-log[open]");
-  check("the row opens the log", await until(() => sheet.isVisible(), 8000));
-  const text = await sheet.locator("pre").innerText();
+  const row = (name) => hud.getByRole("button", { name });
+  const [READ, CLOSE, COPY, CLEAR, KEEP] = [/^Read the fault log/, /^Close the fault log/, /^Copy the fault log/, /^Clear the fault log/, /^Keep a fault log/];
+  const line = (text) => hud.getByText(text).first();
+  const count = (name) => row(name).count();
+  check("Help has one log: one Read, one switch, and no row of our own", (await until(() => row(READ).isVisible(), 8000)) === true && (await count(READ)) === 1 && (await count(KEEP)) === 1 && (await count(/^Debug log/)) === 0, [await count(READ), await count(KEEP), await count(/^Debug log/)]);
+  await row(READ).click();
+  check("Read shows BitPortal's lines", (await until(() => line(/ s ago · menu · result ready · ms \d+/).isVisible(), 8000)) === true);
+  const room = v.room;
+  const roomOpen = () => room().evaluate(() => window.__bitportalTest.controls.view().sections.flatMap((s) => s.items).some((i) => i.id === "log-copy" && !i.hidden));
+  check("and the room's log is open with it", (await until(roomOpen, 5000)) === true);
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "fault-log.png") });
+  /** What Copy takes now. */
+  const copied = async () => {
+    await page.evaluate(() => navigator.clipboard.writeText("-"));
+    await row(COPY).click();
+    return until(() => page.evaluate(() => navigator.clipboard.readText()).then((c) => (c !== "-" && c) || null), 5000);
+  };
+  const text = (await copied()) ?? "";
   console.log(text.replace(/^/gm, "     "));
-  check("it says how the menu and the room came up", /menu · result ready · ms \d+/.test(text) && /place · what room · result came-up · ms \d+/.test(text), text);
-  check("and the page before it: the door page, and the world", /The page before this one[\s\S]*place · what (listed-world|other) · result came-up/.test(text), text);
-  check("and the last door's steps", /The last door[\s\S]*asked · from screen · for world[\s\S]*check · by nostr · result ready[\s\S]*door · way page · result went/.test(text), text);
+  const ours = text.slice(text.search(/^BitPortal$/m));
+  check("Copy takes the room's own lines, then BitPortal's under its name", text.search(/^BitPortal$/m) > 0, text.slice(0, 400));
+  check("it says how the menu and the room came up", /menu · result ready · ms \d+/.test(ours) && /place · what room · result came-up · ms \d+/.test(ours), ours);
+  check("and the page before it: the door page, and the world", /BitPortal, the page before this one[\s\S]*place · what (listed-world|other) · result came-up/.test(ours), ours);
+  check("and the last door's steps", /BitPortal, the last door[\s\S]*asked · from screen · for world[\s\S]*check · by nostr · result ready[\s\S]*door · way page · result went/.test(ours), ours);
   const mark = await page.evaluate(() => document.querySelector('meta[name="nswp-build"]')?.content.slice(0, 8) ?? null);
-  check("it names the build every page is marked with, and counts no seconds", !!mark && text.split(`· build ${mark} ·`).length === 4 && !/build \?|seconds smooth/.test(text), { mark, text });
+  check("each of the three names the build every page is marked with", !!mark && ours.split(`· build ${mark} ·`).length === 4, { mark, ours });
   check("it names no world, address or person", !/moss|hollow|example|https?:|wss?:|npub|naddr|[0-9a-f]{16}/i.test(text), text);
-  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "debug-log.png") });
-  await page.keyboard.press("Enter");
-  check("Enter on Copy copies what is shown", (await until(() => page.evaluate(() => navigator.clipboard.readText()).then((c) => c.trim() === text.trim()), 5000)) === true, await sheet.locator("[role=status]").innerText());
-  // At a desk the room moves with the mouse: it mustn't take the mouse back while the sheet is up.
-  const holds = await until(() => Promise.all(page.frames().map((f) => f.evaluate(() => !!document.pointerLockElement).catch(() => false))).then((all) => all.some(Boolean)), 1500);
-  check("the room under it doesn't hold the mouse", !holds, holds);
-  await sheet.getByRole("button", { name: "Clear" }).click();
-  const cleared = await sheet.locator("pre").innerText();
-  check("Clear empties it, the door's too", !/place ·|door ·|menu ·/.test(cleared) && (await page.evaluate(() => localStorage.getItem("bitpulse.debug.bitportal-door"))) === null, cleared);
-  await sheet.getByRole("button", { name: "Close" }).click();
-  check("Close gives the room the keys", (await until(() => page.evaluate(() => !document.querySelector("dialog.debug-log") && document.activeElement?.id === "view"), 5000)) === true);
-  // The kit's own switch, in the same Help, is this log's too: off, it is emptied and its row goes; on again, it is back.
-  const row = hud.getByRole("button", { name: /^Debug log/ });
-  const keepIt = hud.getByRole("button", { name: /^Keep a fault log/ });
   const heldNow = () => page.evaluate(() => ({ switch: localStorage.getItem("nswp:debug-log"), door: localStorage.getItem("bitpulse.debug.bitportal-door") }));
-  // At a desk the room takes the mouse back as the sheet closes, so a click on Menu would be a press in the room: by its
-  // key, as a visitor would.
-  const locked = () => Promise.all(page.frames().map((f) => f.evaluate(() => !!document.pointerLockElement).catch(() => false))).then((all) => all.some(Boolean));
-  console.log(`     the room holds the mouse again after Close: ${!!(await until(locked, 3000))}`);
-  const openTab = hud.locator('[role="tab"][aria-selected="true"]:visible').first();
-  await page.keyboard.press("m");
-  check("M brings the menu back after it", (await until(() => openTab.isVisible(), 8000)) === true, await page.evaluate(() => document.activeElement?.id ?? null));
-  for (let n = 0; n < 24 && (await tab()) !== "Help"; n++) {
-    if (n === 0) await openTab.click();
-    await page.keyboard.press("ArrowRight");
-    await sleep(400);
-  }
+  await row(CLEAR).click();
+  check("Clear closes it, and the last door's is gone", (await until(async () => (await row(READ).isVisible()) && !(await row(COPY).isVisible()) && (await heldNow()).door === null, 5000)) === true, await heldNow());
+  await row(READ).click();
+  await until(() => row(CLOSE).isVisible(), 5000);
+  const cleared = (await copied()) ?? "";
+  check("read again, nothing from before is in it", cleared.includes("BitPortal") && !/place ·|door ·|menu ·|the last door|the page before/.test(cleared.slice(cleared.search(/^BitPortal$/m))), cleared);
   // Something for the switch to take away: the last door's, as the door page leaves it.
   await page.evaluate(() => localStorage.setItem("bitpulse.debug.bitportal-door", "{}"));
-  await keepIt.click();
-  check("Keep a fault log, turned off, takes this log's row and what was kept with it", (await until(async () => !(await row.isVisible()) && (await heldNow()).switch === "0" && (await heldNow()).door === null, 5000)) === true, await heldNow());
-  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "debug-log-off.png") });
-  await keepIt.click();
-  check("and turned on again, the row is back, with nothing from before", (await until(() => row.isVisible(), 5000)) === true, await heldNow());
-  await row.click();
-  await until(() => sheet.isVisible(), 8000);
-  check("in it, nothing from before", !/place ·|door ·|menu ·/.test(await sheet.locator("pre").innerText()), await sheet.locator("pre").innerText());
+  await row(KEEP).click();
+  check("turned off: Read and Copy go, what was kept goes, and the room has it off too", (await until(async () => !(await row(READ).isVisible()) && !(await row(COPY).isVisible()) && (await heldNow()).switch === "0" && (await heldNow()).door === null, 5000)) === true && (await count(KEEP)) === 1, await heldNow());
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "fault-log-off.png") });
+  const off = await page.reload().then(() => until(v.ready, 90000));
+  check("off, it stays off over this page loaded again", off === true && (await heldNow()).switch === "0" && (await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("bitpulse.debug.")).length)) === 0, await heldNow());
   check("nothing was asked of anywhere for it", asked.every((o) => o === PORTAL || o === "null" || o === SIGN_IN_ORIGIN || o === ICE_FROM), [...new Set(asked)]);
   check("no page errors", v.errors.length === 0, v.errors);
 } catch (e) {
