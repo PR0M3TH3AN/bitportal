@@ -27,6 +27,7 @@ import { guestName, SECURE, SECURE_ELSEWHERE, SECURE_FIRST } from "../shared/gue
 import { ownPanelOffered, showOwnPanel } from "../shared/own-panel.js";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
+import { takeSignInPress } from "../shared/sign-in-press.js";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/travel.js";
 import { forgetRoomRecord } from "../shared/room-record.js";
 import { sayNoGraphics } from "./no-graphics.js";
@@ -66,7 +67,7 @@ import { agentsMe, homeAgents } from "../shared/agents-home.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
-import { signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
+import { knownSignedIn, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
 import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
@@ -2451,6 +2452,21 @@ async function start(): Promise<void> {
       return false;
     }
   };
+  /**
+   * They pressed Sign in on this site's own page to come here, so BitLogin's panel comes up with no second press. The
+   * menu on You, with Sign in first, is what they get where it can't: where BitLogin opens in a window, which a browser
+   * allows only at a press on this page, or in a headset; and where they closed it without signing in.
+   */
+  const signInOnArrival = async (): Promise<void> => {
+    // Outside the page that keeps the screen (BitBrowser, a plain tab) no panel can come: the menu, at once.
+    if (inShell() && !renderer.xr.isPresenting) {
+      controls.say(`Opening ${signInHost()}…`);
+      // That page says a moment after this one does whether it can show the panel.
+      for (const end = Date.now() + 4000; !panelHere() && Date.now() < end; ) await new Promise((done) => setTimeout(done, 100));
+      if (panelHere() && (await signIn())) return void chooseAgain("after a press of theirs");
+    }
+    hud.setOpen(true, "you");
+  };
   const signOutHere = async (): Promise<void> => {
     await signOut();
     await chooseAgain("signed out");
@@ -2739,6 +2755,8 @@ async function start(): Promise<void> {
   const cameForLook = back.includes("look");
   // Or to sign in: the menu comes up on who they are, where the one press that opens the sign-in window is.
   const cameToSignIn = back.includes("you");
+  // Pressed on this site's own front page, the lobby or the Library: BitLogin's panel comes up by itself (below).
+  const pressedSignIn = takeSignInPress() && cameToSignIn;
   // Or to their agents, from a world's "Agents · opens in your room" (NSWP 1726, way 3): the menu comes up on Agents,
   // and the way back is the door the Airlock kept, offered as after a look.
   const cameForAgents = back.includes("agents");
@@ -3681,7 +3699,8 @@ async function start(): Promise<void> {
           };
           renderer.xr.addEventListener("sessionstart", once);
         }
-      } else hud.setOpen(true, "you");
+      } else if (pressedSignIn && !knownSignedIn()) void signInOnArrival();
+      else hud.setOpen(true, "you");
     }, 200);
   }
   state.ready = true;
