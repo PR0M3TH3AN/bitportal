@@ -44,6 +44,11 @@ const OWN_PAGE_TRIES = 8;
  */
 const KEEP_MS = 5 * 60_000;
 /**
+ * The most frames that stay behind, hidden, after their place has gone, because BitLogin said something is still under
+ * way in them (`busy`): a payment, say, which finishes inside its frame.
+ */
+const BUSY_MOST = 2;
+/**
  * How long a panel shown again has to say its size, which it does as it draws each screen (measured: under a tenth
  * of a second). A panel older than `show` says nothing to it: the frame is then removed and a new one loaded, as
  * before, and no frame is kept again by this page, so that wait is paid once.
@@ -98,6 +103,13 @@ const isGone = (said: unknown): boolean => {
   return m.bitlogin === PROTOCOL && m.v === VERSION && m.t === "gone" && (m.why === "signed-out" || m.why === "locked");
 };
 
+/** BitLogin's panel saying that something is under way in it, which needs its frame, or that it is over. */
+const busyWord = (said: unknown): boolean | null => {
+  if (!said || typeof said !== "object") return null;
+  const m = said as { bitlogin?: unknown; v?: unknown; t?: unknown; busy?: unknown };
+  return m.bitlogin === PROTOCOL && m.v === VERSION && m.t === "busy" && typeof m.busy === "boolean" ? m.busy : null;
+};
+
 export interface Panel {
   /** Whether it is up. */
   readonly open: boolean;
@@ -108,11 +120,11 @@ export interface Panel {
   /** Take it away, if it is up: the place in the frame changed, or the visitor pressed outside it. Its frame is kept. */
   close(): void;
   /**
-   * Whose place is in the frame now (its origin). A panel kept for another origin's place is removed: it is shown
-   * again only for the place it was opened for.
+   * Whose place is in the frame now (its origin). A panel kept for another origin's place is removed, or left hidden
+   * until it is done if it is busy: it is shown again only for the place it was opened for.
    */
   placeIs(origin: string): void;
-  /** Remove a kept frame, and one that is up. */
+  /** Remove every frame: one that is up, one kept, and any left behind busy. */
   drop(): void;
 }
 
@@ -141,10 +153,31 @@ export function createPanel(o: { at: string; told(open: boolean, more?: { failed
     giveUp: ReturnType<typeof setTimeout> | null;
     /** It said it signed out or locked while it was up: removed, not kept, when it closes. */
     gone?: boolean;
+    /** The last it said of `busy`; false until it says so. */
+    busy: boolean;
+    /** When it was last hidden, for one shown again. */
+    hiddenAt: number | null;
   }
   let up: Up | null = null;
   /** The frame kept from the last opening, hidden, and the origin it was opened for. */
-  let kept: { box: HTMLElement; frame: HTMLIFrameElement; asker: string; old: ReturnType<typeof setTimeout> } | null = null;
+  let kept: { box: HTMLElement; frame: HTMLIFrameElement; asker: string; old: ReturnType<typeof setTimeout>; busy: boolean; hiddenAt: number } | null = null;
+  /**
+   * Frames whose place has gone and that were busy: hidden where they are (a frame moved in the page loads again), never
+   * shown again and told nothing more. Each goes when it says it is done, or five minutes after it was hidden.
+   */
+  const behind: { box: HTMLElement; frame: HTMLIFrameElement; old: ReturnType<typeof setTimeout> }[] = [];
+  const letGo = (one: (typeof behind)[number] | undefined): void => {
+    if (!one) return;
+    clearTimeout(one.old);
+    behind.splice(behind.indexOf(one), 1);
+    one.box.remove();
+  };
+  const leaveBehind = (box: HTMLElement, frame: HTMLIFrameElement, hiddenAt: number): void => {
+    box.dataset.kept = "";
+    const one = { box, frame, old: setTimeout(() => letGo(one), Math.max(0, hiddenAt + KEEP_MS - Date.now())) };
+    behind.push(one);
+    if (behind.length > BUSY_MOST) letGo(behind[0]);
+  };
   /** Whether the panel at this address has yet failed to answer `show`: one that has is never kept again. */
   let knowsShow = true;
   const place = (): void => {
@@ -171,6 +204,14 @@ export function createPanel(o: { at: string; told(open: boolean, more?: { failed
     kept.box.remove();
     kept = null;
   };
+  /** The kept frame is no use to the place that is here now: removed, or left behind to finish if it is busy. */
+  const retire = (): void => {
+    if (!kept?.busy) return drop();
+    const { box, frame, hiddenAt, old } = kept;
+    clearTimeout(old);
+    kept = null;
+    leaveBehind(box, frame, hiddenAt);
+  };
   /** Take it down. A frame that had come up is kept, hidden and told so; one that never did is removed. */
   const end = (more?: { failed?: boolean; allowed?: boolean }, keep = true): void => {
     if (!up) return;
@@ -182,7 +223,11 @@ export function createPanel(o: { at: string; told(open: boolean, more?: { failed
     if (keep && knowsShow && was.ready && !was.gone && !more?.failed) {
       was.box.dataset.kept = "";
       say(was.frame, { t: "hide" });
-      kept = { box: was.box, frame: was.frame, asker: was.asker, old: setTimeout(drop, KEEP_MS) };
+      kept = { box: was.box, frame: was.frame, asker: was.asker, old: setTimeout(drop, KEEP_MS), busy: was.busy, hiddenAt: Date.now() };
+    } else if (keep && was.busy && !was.gone) {
+      // One that would not be kept for another opening, yet is busy: told it is hidden, once, and left to finish.
+      say(was.frame, { t: "hide" });
+      leaveBehind(was.box, was.frame, Date.now());
     } else was.box.remove();
     o.told(false, more);
   };
@@ -198,6 +243,19 @@ export function createPanel(o: { at: string; told(open: boolean, more?: { failed
     if (kept && e.source === kept.frame.contentWindow) drop();
     // One that is up is what the visitor is looking at: it stays until it closes, and is not kept then.
     else if (up && e.source === up.frame.contentWindow) up.gone = true;
+    else letGo(behind.find((one) => e.source === one.frame.contentWindow));
+  });
+  // Whether something is under way in it that needs its frame, heard from any of its frames, up or hidden,
+  // each for itself. One that says `ready` again has loaded afresh, and what it had under way is gone with it.
+  addEventListener("message", (e: MessageEvent) => {
+    if (e.origin !== o.at) return;
+    const said = e.data as { bitlogin?: unknown; v?: unknown; t?: unknown } | null;
+    const afresh = !!said && typeof said === "object" && said.bitlogin === PROTOCOL && said.v === VERSION && said.t === "ready";
+    const busy = afresh ? false : busyWord(said);
+    if (busy === null) return;
+    if (up && e.source === up.frame.contentWindow) up.busy = busy;
+    else if (kept && e.source === kept.frame.contentWindow) kept.busy = busy;
+    else if (!busy) letGo(behind.find((one) => e.source === one.frame.contentWindow));
   });
   // A kept panel may load its page afresh while hidden (BitLogin, a new build served: it reloads itself in the same
   // frame and says `ready` again). A `hide` said while it was loading was heard by nobody, so a page that comes up
@@ -255,6 +313,7 @@ export function createPanel(o: { at: string; told(open: boolean, more?: { failed
   addEventListener("pagehide", () => {
     end(undefined, false);
     drop();
+    while (behind.length) letGo(behind[0]);
   });
   const scrimFor = (): HTMLElement => {
     const scrim = document.createElement("div");
@@ -292,7 +351,7 @@ export function createPanel(o: { at: string; told(open: boolean, more?: { failed
       const as: PanelMode = (mode === "files" || mode === "wallet" || mode === "library" || mode === "secure") && tries++ >= OWN_PAGE_TRIES ? "account" : mode;
       say(frame, { t: "hello", mode: as, ...(ownPage(as) ? {} : { world: asker }) });
     };
-    up = { box, scrim, frame, asker, mode, size: "menu", wished: null, menu, ready: false, said, hello: null, giveUp: setTimeout(() => end({ failed: true }), READY_MS) };
+    up = { box, scrim, frame, asker, mode, size: "menu", wished: null, menu, ready: false, said, hello: null, giveUp: setTimeout(() => end({ failed: true }), READY_MS), busy: false, hiddenAt: null };
     // It is told once its page has loaded, and again until it says it heard: it can't speak first, since it only
     // learns who is above it from being spoken to.
     frame.addEventListener("load", () => {
@@ -313,9 +372,9 @@ export function createPanel(o: { at: string; told(open: boolean, more?: { failed
     show(asker, mode, menu) {
       if (up) return;
       // Kept for another place: never shown for this one.
-      if (kept && kept.asker !== asker) drop();
+      if (kept && kept.asker !== asker) retire();
       if (!kept) return anew(asker, mode, menu, false);
-      const { box, frame } = kept;
+      const { box, frame, busy, hiddenAt } = kept;
       clearTimeout(kept.old);
       kept = null;
       const scrim = scrimFor();
@@ -331,6 +390,8 @@ export function createPanel(o: { at: string; told(open: boolean, more?: { failed
         ready: true,
         said: false,
         hello: null,
+        busy,
+        hiddenAt,
         // It never drew: an older panel, or one that has gone wrong. Loaded anew, as every opening used to be.
         giveUp: setTimeout(() => {
           if (!up || up.frame !== frame) return;
@@ -338,7 +399,8 @@ export function createPanel(o: { at: string; told(open: boolean, more?: { failed
           up = null;
           knowsShow = false;
           now.scrim.remove();
-          now.box.remove();
+          if (now.busy && !now.gone) leaveBehind(now.box, now.frame, now.hiddenAt ?? Date.now());
+          else now.box.remove();
           anew(now.asker, now.mode, now.menu, now.said);
         }, SHOWN_MS),
       };
@@ -351,11 +413,12 @@ export function createPanel(o: { at: string; told(open: boolean, more?: { failed
     },
     close: () => end(),
     placeIs(origin) {
-      if (kept && kept.asker !== origin) drop();
+      if (kept && kept.asker !== origin) retire();
     },
     drop() {
       end(undefined, false);
       drop();
+      while (behind.length) letGo(behind[0]);
     },
   };
 }
