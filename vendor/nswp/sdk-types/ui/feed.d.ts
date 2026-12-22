@@ -30,6 +30,11 @@ export interface FeedView {
     said: string;
     /** What the window says where they write: that it is public, as whom, and how a post is marked. */
     lead: string;
+    /**
+     * What they wrote, where it wasn't sent only because their sign-in asked for a moment: a renderer puts it back in
+     * the box, if the box is empty, so that trying again is one press. "" for nothing.
+     */
+    unsent: string;
     /** The most characters in one post written here. */
     limit: number;
     /** A post here can be asked to be deleted: the visitor's sign-in address can be asked to sign that. */
@@ -51,11 +56,15 @@ export interface FeedOptions {
      * the world that asked (protocol/10-identity.md, "Signing from a world"), and the visitor is told so.
      */
     marked?: string;
-    /** Sign and send what they wrote. Resolves to a few words on how it went, whether it did, and the note's id if it went. */
+    /**
+     * Sign and send what they wrote. Resolves to a few words on how it went, whether it did, and the note's id if it
+     * went. `again`: it didn't, and the same words may go in a moment, so they are handed back to the box (`unsent`).
+     */
     send(text: string): Promise<{
         ok: boolean;
         said: string;
         id?: string;
+        again?: boolean;
     }>;
     /**
      * Ask for one of their posts to be deleted, by the note's id: a deletion they sign themselves, at their own

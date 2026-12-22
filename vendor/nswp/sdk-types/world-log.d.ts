@@ -20,6 +20,12 @@ export interface WorldLog {
     /** Whether it records: the visitor's own switch, kept on their device. */
     readonly on: boolean;
     setOn(on: boolean): void;
+    /** The switch as it came with the visitor, or from their client: for this visit, and not kept here. */
+    take(on: boolean): void;
+    /** Whether the visitor is in a headset, where this page draws the menu itself. */
+    readonly inHeadset: boolean;
+    /** Called as a headset session begins and as it ends: another page draws the menu from then on. */
+    onHeadset: (() => void) | null;
     /** False where the world's own log counts the frames. */
     countFrames: boolean;
     /** All of it in plain lines, the page before this one after it. */
@@ -48,6 +54,12 @@ export declare function logShown(text: string, copyMost?: number): {
     lines: string[];
     copy: string;
 };
-/** Help's rows: read the log, copy it, and turn it off. Its words are made only when it is asked for. */
+/**
+ * Help's rows: read the log, copy it, clear it and turn it off. Its words are made only when it is asked for.
+ *
+ * It is one log with the client's own, where a client is above (protocol/02-doors.md, "The fault log"). At a desk and
+ * on a phone the client draws these rows itself. In a headset this page does, so it asks the client for its part, and
+ * shows it only from a client this page names, and only the reports that are in the log's own fixed words.
+ */
 export declare function addLogControls(controls: Controls, me: WorldLog): void;
 export {};

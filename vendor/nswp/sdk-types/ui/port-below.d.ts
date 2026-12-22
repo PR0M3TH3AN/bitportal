@@ -18,6 +18,7 @@
 import { type MenuRoomWord, type MenuSaveType, type MenuSettings, type MenuWorld, type TravelSettings } from "@nswp/core";
 import { type Controls, type UiAction, type UiView } from "./model.js";
 import type { WorldPort } from "./port.js";
+import { type ClientLog } from "./client-log.js";
 import { type LendOptions } from "./lend-tab.js";
 /** Before the id of everything that is the world's, in what the menu draws: so a world's id can never be one of the client's own. */
 export declare const WORLDS = "world:";
@@ -133,6 +134,12 @@ export interface MenuBelowOptions {
         lent(): boolean;
         lend(): void | Promise<void>;
     };
+    /**
+     * This client's own fault log (`DebugLog`), made one with the world's in Help: `ClientLog`. Its switch is said to
+     * every world as a setting (`faultLog`), whatever `settings` says of it. A world's report of it is never handed to
+     * `onReported`: it is taken here, and only from a place `ours` names. Left out, Help has the world's log alone.
+     */
+    log?: ClientLog;
     /**
      * Draw this client's bar, menu and panels in the colours of the world in the frame, as the kit would have drawn
      * them without a frame (protocol/02-doors.md, "A client that keeps the screen"): the world's `{ nswp: "look" }`,
