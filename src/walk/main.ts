@@ -41,7 +41,7 @@ import { isMenuKey } from "../shared/menu-keys.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, createPortalGate, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
-import { doorClicks, MOUSE_REFUSED, mouseHold, WALK_IN } from "./desk-clicks.js";
+import { MOUSE_REFUSED, mouseHold } from "./mouse-hold.js";
 import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { createPlaceChange } from "./place-change.js";
 import { createDoorWalk } from "./door-walk.js";
@@ -2037,7 +2037,7 @@ async function start(): Promise<void> {
   }
   /** Which of the two ways the visitor is moving now, on the device they are using: it goes with them through a door. */
   movingNow = () => ((renderer.xr.isPresenting ? xrInput.intense : fps?.enabled) ? "intense" : "casual");
-  // A browser that won't let the page hold the mouse: the casual way here, where a click works (desk-clicks.ts).
+  // A browser that won't let the page hold the mouse: the casual way here, where a click works (mouse-hold.ts).
   const hold = mouseHold();
   renderer.domElement.addEventListener("pointerdown", () => hold.pressed(performance.now()), { capture: true });
   document.addEventListener("pointerlockchange", () => document.pointerLockElement && hold.held());
@@ -2046,7 +2046,6 @@ async function start(): Promise<void> {
     camera.rotation.x = 0;
     controls.say(MOUSE_REFUSED);
   });
-  const sayWalkIn = doorClicks();
   fps = createFps({
     freeCursor: () => hold.refused,
     // "How you move at a desk" is asked by whoever draws the menu: not here, where the page above does.
@@ -2064,9 +2063,7 @@ async function start(): Promise<void> {
       raycaster.setFromCamera(ndc, camera);
       // "use" (F, or a click moving the intense way): a panel or button, or someone, and never a door: a doorway is
       // walked into then. So the click that fires what they hold, which is also a "use" here, never opens a door.
-      const door = !!scan().door;
-      const did = press("use");
-      if (sayWalkIn({ door, item: itemDoes(), does: did.does })) controls.say(WALK_IN);
+      press("use");
     },
     onBlocked: () => sounds.bump(),
     arrived: arrivedMoving === "desk",

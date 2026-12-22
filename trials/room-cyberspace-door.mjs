@@ -100,7 +100,6 @@ try {
   await f.page.waitForTimeout(600);
   await f.page.mouse.click(640, 400);
   await f.page.waitForTimeout(1500);
-  check("a click on the door there is answered: walk in with W", !!(await said(f.page, "Walk in with W")), null);
   check("a click there opens no door", await f.ev(() => window.__bitportalTest.crossing() === "none" && location.pathname === "/walk/"), null);
   await f.page.keyboard.down("w");
   const first = await f.until(() => f.inside(), 15000);
@@ -108,6 +107,22 @@ try {
   check("and walked into, it takes them to Cyberspace", !!first, await f.ev(() => window.__bitportalTest.where()));
   check("no page errors, first at a desk", f.errors.length === 0, f.errors);
   await f.ctx.close();
+
+  // ---- And in a narrow window at a desk: the same line, whole, in one or two rows.
+  const w = await open({ viewport: { width: 900, height: 700 } });
+  const rows = await w.until(() => w.page.evaluate(() => {
+    const find = (n) => { for (const e of n.querySelectorAll("*")) { const inside = e.shadowRoot && find(e.shadowRoot); if (inside) return inside; if (!e.children.length && e.textContent.includes("Walk into a door")) return e; } return null; };
+    const e = find(document);
+    if (!e) return null;
+    const r = document.createRange();
+    r.selectNodeContents(e);
+    const lines = [...r.getClientRects()].filter((b) => b.width > 1);
+    if (!lines.length) return null;
+    return { rows: new Set(lines.map((b) => Math.round(b.top))).size, left: Math.min(...lines.map((b) => b.left)), right: Math.max(...lines.map((b) => b.right)), cut: e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== "visible" };
+  }), 15000);
+  check("900 px wide, the line fits, whole, in one or two rows", !!rows && rows.rows <= 2 && rows.left >= 0 && rows.right <= 900 && !rows.cut, rows);
+  await shot(w.page, "first-line-900.png");
+  await w.ctx.close();
 
   // ---- The same, in a browser that won't let a page hold the mouse: a plain click works, and a drag looks round.
   const n = await open({ viewport: { width: 1280, height: 800 } });
