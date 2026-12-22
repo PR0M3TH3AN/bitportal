@@ -26,12 +26,13 @@ import { contextMenus, fingerSized, quoted, type MenuItem } from "./menu.js";
 import { readRequest } from "../shared/agent-compute.js";
 import { pullRefresh } from "./refresh.js";
 import { sidebar } from "./library.js";
+import { keepPlace, type Row } from "./place.js";
 import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
 import { messageHeading } from "../shared/agent-time.js";
 import { steerUnavailable, activeSteer, deliveryLabel } from "../shared/agent-delivery.js";
-import type { Agents } from "../shared/agents.js";
+import { stepsLabel, type AgentLine, type Agents } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
 
 const provider = (s: AgentSession) => s.kind === "codex" ? "Codex" : "Claude";
@@ -122,7 +123,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   const filters = panel.querySelectorAll<HTMLButtonElement>("nav button");
   const drafts = new Map<string, string>();
   // On the page and in the lobby's menu. In a world the panel is drawn on a sheet, where this isn't shown yet.
-  const menus = xr ? undefined : contextMenus(panel);
+  const menus = xr ? undefined : contextMenus(panel, beside => place.wait(!!beside && record.contains(beside)));
   if (menus) {
     panel.classList.add("menus");
     fingerSized(panel, inBitBrowser());
@@ -186,6 +187,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   // History refreshes can change the page cursor (and therefore every row key).
   // Keep only the current thread's unchanged documents, never its attachment grants.
   let downloads: ReturnType<typeof exportActions> | undefined;
+  /** Each steps line, by what it is known by, and how many were ever made. */
+  let stepRows = new Map<string, HTMLElement>();
+  let stepsMade = 0;
   let documents = new Map<string, HTMLElement[]>();
   let hint = "";
   let loading = false;
@@ -340,6 +344,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const toggle = button("toggle");
     toggle.title = on ? "Show threads" : "Hide threads";
     toggle.setAttribute("aria-label", toggle.title);
+    // At once: a headset's page draws no frames, so nothing else would tell that the conversation is back.
+    place.settle();
   }
   // Give a phone's full-screen conversation one Back step above the list.
   // Never put the account, thread, draft or pairing link in the history entry.
@@ -411,7 +417,17 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     outgoing.append(remove);
   }
   let release: (() => void) | undefined;
-  const previews = new Set<() => void>();
+  /** What each message's row has to put away when it goes: open previews, and their timers. */
+  const previews = new WeakMap<HTMLElement, Set<() => void>>();
+  /** The words each row shows, laid out: a row drawn again with the same words takes them over. */
+  const proses = new WeakMap<HTMLElement, { identity: string; prose: HTMLElement }>();
+  let speaker: HTMLElement | undefined;
+  const place = keepPlace(record, el("lines"), button("new-messages"), row => {
+    for (const fn of previews.get(row) ?? []) fn();
+    if (speaker === row) speech.stop();
+    const kept = proses.get(row);
+    if (kept) documents.set(kept.identity, [...documents.get(kept.identity) ?? [], kept.prose]);
+  });
   function removeFile() {
     picking++;
     blocked = false;
@@ -419,10 +435,6 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     outgoing.replaceChildren();
     attachment = release = undefined;
     outgoing.hidden = true;
-  }
-  function clearPreviews() {
-    for (const fn of previews) fn();
-    previews.clear();
   }
   function noFiles() {
     if (!selected) return "Open a thread first.";
@@ -437,7 +449,6 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const hadSelection = !!selected;
     releaseEditor();
     removeFile();
-    clearPreviews();
     peer.clear();
     generation++;
     stopAudio();
@@ -460,6 +471,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     recent.querySelector("span")!.textContent = "";
     if (hadSelection) agents.close();
     documents.clear();
+    stepRows.clear();
     downloads?.clear();
     downloads = undefined;
     picker.reset();
@@ -468,7 +480,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     updateInk();
     visibleReply.disconnect();
     latestReply = undefined;
-    el("lines").replaceChildren();
+    place.clear();
+    documents.clear();
     status.textContent = "";
     remote.removeAttribute("href");
     model.replaceChildren();
@@ -503,7 +516,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (!xr && narrow()) showChat();
     void agents.open(host, s.id);
     draw();
-    record.scrollTop = record.scrollHeight;
+    place.end();
   }
   // Native browser actions belong only to the dedicated trusted page.
   const revoke = embedded ? () => {} : pageActions(() => {
@@ -789,33 +802,29 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const outcomes = new Map(lines.filter(l=>l.of && l.delivery).map(l=>[l.of,l]));
     // A refreshed snapshot can give identical rows new transport keys and
     // fallback times. Keep open previews and speech until visible data changes.
-    const signature = JSON.stringify([cardVersion,uploading?.stage,lines], function (field, value) {
+    const working = s.state === "working" && !offline;
+    const signature = JSON.stringify([cardVersion,uploading?.stage,working,lines], function (field, value) {
       return field === "key" || (field === "at" && this.undated) ? undefined : value;
     });
     requestAnimationFrame(readVisible);
-    if (signature === previousLines) return;
-    const bottom = !previousLines || record.scrollHeight - record.scrollTop - record.clientHeight < 60;
-    const height = record.scrollHeight;
-    const first = el("lines").firstElementChild?.getAttribute("data-key");
+    // Show earlier, above the messages, may just have come or gone.
+    if (signature === previousLines) return place.settle();
+    if (!previousLines) place.end();
     previousLines = signature;
-    clearPreviews();
-    speech.stop();
-    const fragment = document.createDocumentFragment();
+    const newest = lines.map(l => !!l.steps).lastIndexOf(true);
+    const doing = working && newest >= 0 && !lines.slice(newest).some(l => l.who === "user") ? lines[newest] : undefined;
     visibleReply.disconnect();
     latestReply = undefined;
     const accountForFiles = owner;
     const selection = selected;
     const exports = accountForFiles && (downloads ??= exportActions(agents,accountForFiles,host,id,
       ()=>selected===selection && owner===accountForFiles && !panel.hidden));
-    const nextDocuments = new Map<string, HTMLElement[]>();
-    for (const line of lines) {
+    const make = (line: AgentLine) => {
       const row = document.createElement("article");
+      const put = new Set<() => void>();
+      previews.set(row, put);
       row.className = line.starter ? "note starter" : line.who;
-      row.dataset.key = line.key;
-      if (line.replyMs) {
-        row.dataset.reply = String(line.replyMs);
-        latestReply = row;
-      }
+      if (line.replyMs) row.dataset.reply = String(line.replyMs);
       const author = document.createElement("b");
       const route = deliveryLabel(line);
       if (route) row.dataset.route = line.via==="steered" || line.sent==="steered" || line.steering ? "steered" : "queued";
@@ -839,9 +848,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       else {
         const identity = line.who + "/" + display;
         const prose = documents.get(identity)?.shift() ?? richText(display,line.who==="agent" && exports ? exports.button : undefined);
-        const copies = nextDocuments.get(identity) ?? [];
-        copies.push(prose);
-        nextDocuments.set(identity, copies);
+        proses.set(row, { identity, prose });
         row.append(prose);
       }
       if (seal && line.who === "agent" && seal.pubkey === host && owner) {
@@ -862,7 +869,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
             box.replaceChildren("Expires " + new Date(result.expires*1000).toLocaleString());
             const free = previewFile(box, result.file, result.file.type);
             const timer = setTimeout(() => { free(); box.textContent = "Expired"; }, result.expires*1000-Date.now());
-            previews.add(() => { clearTimeout(timer); free(); });
+            put.add(() => { clearTimeout(timer); free(); });
           } catch {
             open.disabled = false;
             open.textContent = "Expired or unavailable · Retry";
@@ -871,7 +878,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         box.append(open);
         row.append(box);
       } else if (received || (seal && seal.pubkey === owner && line.who === "you")) {
-        cards.render(row,key,received?.id ?? seal!.id,received,outcome,previews,line.sent==="queued" || line.sent==="accepted");
+        cards.render(row,key,received?.id ?? seal!.id,received,outcome,put,line.sent==="queued" || line.sent==="accepted");
       } else if (seal) row.append(" [Encrypted attachment]");
       const tail = line.text.split("\n").at(-1);
       if (tail?.startsWith('{"type":"forge-review"')) try {
@@ -902,6 +909,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
           if (loading || voice && voice.state !== "idle") return;
           void speech.read(text, read, s.kind, active => {
             read.textContent = active ? "Stop reading" : "Read aloud";
+            speaker = active ? row : undefined;
             row.classList.toggle("reading", active);
           }, key);
         };
@@ -941,26 +949,50 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         }
       }
       if (tools.childElementCount) row.append(tools);
-      fragment.append(row);
-    }
+      return row;
+    };
+    const wereSteps = stepRows;
+    stepRows = new Map();
+    // A new reply would take a list of steps they have open away from under their pointer.
+    if (stepsInView()) place.stay();
+    const rows = lines.map((line): Row => {
+      if (line.steps) return stepsRow(line, line === doing, line === lines[newest], wereSteps);
+      // All a row is made from but its key, and the time of one without a time of its own: a refreshed snapshot may
+      // change those and nothing else.
+      const { key: _, at, ...said } = line;
+      const { seal } = splitFile(line.text);
+      const carded = !!seal || !!fileReceipt(line.text);
+      return { key: line.key, news: line.who === "agent" ? line.text : undefined, make: () => make(line),
+        same: JSON.stringify([said, line.undated ? 0 : at, outcomes.get(line.key)?.text, outcomes.get(line.key)?.delivery, carded && cardVersion, s.remote]) };
+    });
     if (uploading) {
-      const row = document.createElement("article");
-      row.className = "you";
-      const heading = document.createElement("b");
-      heading.textContent = "You · sending";
-      const box = document.createElement("section");
-      box.className = "attachment file-card";
-      const stage = document.createElement("span");
-      stage.setAttribute("role","status");
-      stage.textContent = uploading.stage;
-      box.append(stage);
-      previews.add(previewFile(box,uploading.file,mediaType(uploading.file)));
-      row.append(messageHeading(heading,uploading.at),uploading.text,box);
-      fragment.append(row);
+      const { file, text, stage: word, at } = uploading;
+      rows.push({ key: "sending", same: "sending " + at + word, make() {
+        const row = document.createElement("article");
+        const put = new Set<() => void>();
+        previews.set(row, put);
+        row.className = "you";
+        const heading = document.createElement("b");
+        heading.textContent = "You · sending";
+        const box = document.createElement("section");
+        box.className = "attachment file-card";
+        const stage = document.createElement("span");
+        stage.setAttribute("role","status");
+        stage.textContent = word;
+        box.append(stage);
+        put.add(previewFile(box,file,mediaType(file)));
+        row.append(messageHeading(heading,at),text,box);
+        return row;
+      } });
     }
-    documents = nextDocuments;
-    el("lines").replaceChildren(fragment);
-    if (exports) exports.restore(el("lines"));
+    documents.clear();
+    place.draw(rows);
+    documents.clear();
+    latestReply = [...el("lines").querySelectorAll<HTMLElement>(":scope > article[data-reply]")].pop();
+    if (exports) {
+      exports.restore(el("lines"));
+      place.settle();
+    }
     if (wantedMessage && crypto.subtle) {
       const digest = wantedMessage;
       const rows = Array.from(el("lines").querySelectorAll<HTMLElement>(":scope > article"));
@@ -975,6 +1007,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
           wantedMessage = undefined;
           hits[0].classList.add("backlog-highlight");
           hits[0].scrollIntoView({block:"center"});
+          place.stay();
           status.textContent = "Original backlog message";
         } else if (hits.length > 1) {
           status.textContent = "Multiple matching messages. Select the original in chat.";
@@ -984,8 +1017,54 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       });
     }
     if (latestReply) visibleReply.observe(latestReply);
-    if (first && lines.findIndex(l => l.key === first) > 0) record.scrollTop += record.scrollHeight - height;
-    else if (bottom) record.scrollTop = record.scrollHeight;
+  }
+  /** Whether a list of steps they have open is in view. */
+  function stepsInView() {
+    const view = record.getBoundingClientRect();
+    return [...el("lines").querySelectorAll(".steps details[open]")].some(d => {
+      const r = d.getBoundingClientRect();
+      return r.bottom > view.top && r.top < view.bottom;
+    });
+  }
+  /** What the session did between its words, folded to one quiet line. It keeps its own element while steps come in and
+   *  as the turn ends, so an open one stays open, under the same pointer and with the keyboard on it. */
+  function stepsRow(line: AgentLine, now: boolean, last: boolean, was: Map<string, HTMLElement>): Row {
+    // The steps and time of a running turn change as it goes: its line is known by being the one that runs.
+    const own = (line.undated ? "" : line.at) + "/" + line.steps![0];
+    let which = now ? "now" : own;
+    // An older computer sends no times, so two lines may start alike.
+    for (let i = 2; stepRows.has(which); i++) which = own + "/" + i;
+    let row = was.get(which) ?? (last && !now ? was.get("now") : undefined);
+    if (!row) {
+      row = document.createElement("article");
+      row.className = "note steps";
+      row.dataset.steps = String(++stepsMade);
+      const box = document.createElement("details");
+      box.append(document.createElement("summary"), document.createElement("ul"));
+      box.ontoggle = () => { if (!box.open && box.isConnected && !stepsInView()) place.rejoin(); };
+      row.append(box);
+    }
+    was.delete(which);
+    if (row === was.get("now")) was.delete("now");
+    stepRows.set(which, row);
+    const box = row.querySelector("details")!, words = JSON.stringify([line.steps, line.more, now]);
+    if (row.dataset.words !== words) {
+      row.dataset.words = words;
+      box.querySelector("summary")!.textContent = (now ? "Working: " : "Worked: ") + stepsLabel(line) + (now ? " · now " + line.steps!.at(-1) : "");
+      box.querySelector("ul")!.replaceChildren(...line.steps!.map(step => {
+        const item = document.createElement("li");
+        item.textContent = step;
+        return item;
+      }));
+      box.querySelector("small")?.remove();
+      if (line.more) {
+        const missing = document.createElement("small");
+        missing.textContent = "Some earlier steps aren’t listed.";
+        box.append(missing);
+      }
+    }
+    const made = row;
+    return { key: line.key, same: "steps " + row.dataset.steps, make: () => made };
   }
   // ---- A message's menu: the same actions as the row under it, and two more ----
   /** The same message, in the chat as it is drawn now. */
@@ -1152,7 +1231,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       uploading = { at, file:item, text:value, stage:canShareAgentFiles() ? "Preparing encrypted attachment…" : "Waiting for BitLogin approval…" };
     }
     draw();
-    if (item) record.scrollTop = record.scrollHeight;
+    place.end();
     let confirm: ((ok:boolean)=>void) | undefined;
     const current = selected;
     const sameDraft = () => owner === account && selected === current && item === attachment;
@@ -1221,7 +1300,6 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (result.ok) model.value = "";
     updateInk();
     draw();
-    if (result.ok && item) record.scrollTop = record.scrollHeight;
   };
   // Send was pressed for a file that hasn't gone yet: the browser asks before the page closes and loses both.
   if (!embedded) window.addEventListener("beforeunload", e => {

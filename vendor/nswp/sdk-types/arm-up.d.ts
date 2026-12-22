@@ -48,19 +48,21 @@ export declare const ARM_UP: {
     readonly rayFrom: 0.2;
 };
 /**
- * The arch and the world's tile on the forearm: each 4.5 cm wide, 1 cm apart. At the 45 cm or so a forearm turned up
- * is from the eyes, that is 5.7° across: the floating arch's 15 cm at 75 cm was 11.4°, a pointing target of the same
- * order as the bar's keys.
+ * The arch and the world's tile on the forearm: each 3.1 cm wide, 1 cm apart, as the owner set them by hand
+ * (2026-12-21; 4.5 cm before). At the 45 cm or so a forearm turned up is from the eyes, that is 3.9° across. What a ray
+ * can press is as large as it was, `press` wide about each one's middle and not drawn; where the two areas meet, the
+ * tile whose middle is nearer has it.
  */
 export declare const ARM_TILE: {
-    readonly width: 0.045;
+    readonly width: 0.031;
     readonly gap: 0.01;
+    readonly press: 0.045;
 };
 /**
- * The menu opened on the arm: the same horizontal menu with its bar, at 0.3 of its floating size, so 0.3 m wide, about
- * the forearm's length (the owner's drawing, 2026-12-11), lying flat beside the forearm in its own plane (`armPlace`).
- * At the 40 to 50 cm a forearm turned to the eyes is from them, that is 34° to 40° across: its words about seven
- * tenths the size of the floating menu's. `above` and `towardEyes` are what an engine script before version 30 placed
+ * The menu opened on the arm: the same horizontal menu with its bar, at 0.26 of its floating size, so 0.26 m wide, about
+ * the forearm's length (the owner's drawing, 2026-12-11; set by hand 2026-12-21, 0.3 before), lying flat beside the
+ * forearm in its own plane, within 1.5° (`armPlace`). At the 40 to 50 cm a forearm turned to the eyes is from them,
+ * that is 29° to 36° across: its words about six tenths the size of the floating menu's. `above` and `towardEyes` are what an engine script before version 30 placed
  * it by (12 cm above the forearm, a fifth of the way to the eyes); `hands()` now answers `armPlace` instead.
  *
  * Opened before a hand's pose is tracked (the first frames after a crossing, 2026-12-16: "The menus got very large"),
@@ -69,7 +71,7 @@ export declare const ARM_TILE: {
  * hands haven't come yet; after that, nothing having come, the menu is a floating one (gaze and pinch).
  */
 export declare const ARM_MENU: {
-    readonly scale: 0.3;
+    readonly scale: 0.26;
     readonly above: 0.12;
     readonly towardEyes: 0.2;
     readonly ahead: 0.45;
@@ -93,9 +95,9 @@ export declare const ARM_MENU: {
 export declare const FOREARM: {
     /** The wrist from the grip, in the grip's own space: toward the back of the hand (against `palm`), along y, along z. */
     readonly wrist: {
-        readonly back: 0.038;
-        readonly y: 0.056;
-        readonly z: 0.008;
+        readonly back: 0.021;
+        readonly y: 0.0335;
+        readonly z: 0.0335;
     };
     /** The way up the forearm from the wrist, in the grip's own space: against `palm`, along y, along z. */
     readonly elbow: {
@@ -108,19 +110,24 @@ export declare const FOREARM: {
      * middle, on the face seen.
      */
     readonly tiles: {
-        readonly up: 0.05;
+        readonly up: 0.0805;
         readonly off: 0.035;
     };
     /**
      * The menu, beside the forearm on its edge that is up as the eyes see it (the owner's drawing: up and away from the
      * arm), its bar along that edge and the sheet beyond it, so its words are upright: the middle of its lower edge this
      * far up the forearm from the wrist (`along`), this far from the forearm's middle toward that edge (`edge`, past
-     * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface).
+     * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface). Then
+     * two turns, in degrees, the same on both arms: `around`, the whole menu round the forearm as one piece, about the
+     * line up it through the wrist, from the face seen (0) toward the edge the menu is on (90); and `tip`, about its own
+     * right through the middle of its lower edge, its top edge toward the eyes.
      */
     readonly menu: {
-        readonly along: 0.14;
-        readonly edge: 0.045;
-        readonly lift: 0.02;
+        readonly along: 0.103;
+        readonly edge: 0.0265;
+        readonly lift: 0.0045;
+        readonly around: -13;
+        readonly tip: -11.5;
     };
     /**
      * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the

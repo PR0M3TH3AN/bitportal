@@ -49,6 +49,9 @@ import { controls } from "./menu.js";
 import { kitNote } from "../shared/kit.js";
 import { blocksToAsk, loadBlockedEverywhere, loadPendingBlocks, storeBlockedEverywhere, storePendingBlocks, withBlockedEverywhere } from "../shared/blocked.js";
 import { handOver } from "../shared/moved.js";
+import { DebugLog } from "../shared/debug/log.js";
+import { bitportalDoor } from "../shared/debug/bitportal.js";
+import { buildHere, deviceHere } from "../shared/debug/device.js";
 import {
   approvalKeyOf,
   arrivalOf,
@@ -56,6 +59,7 @@ import {
   carriedSettings,
   carryOf,
   crossingOf,
+  deadEndOf,
   formToCarry,
   goingAs,
   aboutWords,
@@ -140,6 +144,34 @@ function entryFromFragment(): string | undefined {
 }
 
 
+/**
+ * This door's steps, in listed words and times: never which world, who, or why one isn't opened (shared/debug/). This
+ * page is gone a moment later, so it is left on this device as the page goes, the last door only, for the menu's Help.
+ */
+const log = new DebugLog(bitportalDoor, { device: deviceHere(), build: buildHere() });
+let logged = false;
+const asked = (way: (typeof bitportalDoor.events.asked.for)[number], headset: boolean): void => {
+  logged = true;
+  log.add("asked", { from: headset ? "headset" : "screen", for: way });
+};
+type DoorResult = (typeof bitportalDoor.events.door.result)[number];
+const doorWas = (way: (typeof bitportalDoor.events.door.way)[number], result: DoorResult): void => log.add("door", { way, result, ms: performance.now() });
+/** The headset's own answers that go on to this page, by the log's words. */
+const FLAT: Record<string, DoorResult> = { "no-headset": "no-headset", "no-session": "no-session", failed: "failed", request: "bad-request", pass: "no-pass" };
+const checkWas = (a: DoorAssessment | { fatal: Issue }): (typeof bitportalDoor.events.check.result)[number] => {
+  if ("fatal" in a) return a.fatal.code === "destination_unresolved" ? "not-found" : "bad-address";
+  if (a.operators.say === "held") return "list-unread";
+  return deadEndOf(a, { allowAdult: !!INSTANCE.allowAdult }) ? "not-here" : "ready";
+};
+addEventListener("pagehide", () => {
+  if (!logged) return;
+  try {
+    log.keep(localStorage);
+  } catch {
+    /* a browser that keeps nothing */
+  }
+});
+
 async function render(): Promise<void> {
   // Opened as a page of its own at a desk, it is opened again inside the page that keeps the screen filled from
   // world to world (shared/shell.ts): the same address, and everything below happens there instead.
@@ -161,6 +193,7 @@ async function render(): Promise<void> {
   if (req?.who) {
     const door = whoDoorFrom(location.hash, Date.now());
     if (door) {
+      asked("who", !!req.immersive);
       keepWhoDoor(door, tabStore());
       try {
         if (req.settings) sessionStorage.setItem(ARRIVED_SETTINGS, JSON.stringify(req.settings));
@@ -187,6 +220,7 @@ async function render(): Promise<void> {
     const way = wayWithoutDestination(location.hash);
     if (way) {
       const fromHeadset = way.immersive;
+      asked("home", fromHeadset === true);
       // Home is the Room, for everyone (docs/plans/the-room-is-home.md): a home world of their own stands in its second
       // frame, one press from there, and the way home from any world lands in the Room.
       // In the room where they came from: they stay joined at home too. Their microphone goes along as it was, unless
@@ -233,6 +267,7 @@ async function render(): Promise<void> {
     // Airlock opened with nothing at all after its address explains itself.
     if (location.hash.replace(/^#/, "").trim()) {
       const xr1 = /(^|&)xr=1(&|$)/.test(location.hash.replace(/^#/, ""));
+      asked("home", xr1);
       await moveOnCarried(`/walk/#back${xr1 ? "&xr=1" : ""}`, carriesOn(xr1));
       return;
     }
@@ -255,7 +290,9 @@ async function render(): Promise<void> {
   });
   $("checking").append(stop);
   const started = performance.now();
+  asked("world", !!req.immersive);
   const assessing = assessDoor(req);
+  void assessing.then((a) => log.add("check", { by: req.naddr ? "nostr" : "address", result: checkWas(a), ms: performance.now() - started }), () => {});
   // In a browser that takes doors itself, come from a headset: a clean door is handed to it to go through, with no
   // chamber here (go/through.ts). Anything off, or no session to carry, and the chamber below asks as ever.
   const navigate = req.immersive && !inShell() ? shellNavigate() : null;
@@ -272,6 +309,8 @@ async function render(): Promise<void> {
       take: async () => takeGranted({ ask: askThroughKit(await arriving, (init) => navigator.xr!.requestSession("immersive-vr", init)) }),
       carry: (a) => carryOf(req, a, { stay: true, mic: micMayTravel(), micRecorded: roomRecordHeld(), pressed: pressedWith }),
       went: (a) => {
+        // Said as it is handed over: a browser that goes doesn't come back to say so.
+        doorWas("browser", "went");
         pinPublisher(a);
         try {
           sessionStorage.setItem(LAST_WORLD, new URL(a.origin).host);
@@ -282,6 +321,7 @@ async function render(): Promise<void> {
       held: () => held,
     });
     if (through === "gone") return;
+    doorWas("browser", through === "stayed" ? "stayed" : held ? "stopped" : "handed-on");
     if (through === "stayed") {
       // The browser asked them and they stayed, or it wouldn't open the door: back where they were.
       await releaseHeld();
@@ -296,6 +336,7 @@ async function render(): Promise<void> {
   if (req.immersive) {
     const { crossInHeadset } = await import("./vr.js");
     const there = await crossInHeadset({ controls, req, assessing, self: await selfForWorlds(), entry: entryFromFragment(), emulate: new URLSearchParams(location.search).get("xr") === "emulate" });
+    doorWas("headset", "went" in there ? "went" : "back" in there ? "back" : FLAT[there.flat] ?? "handed-on");
     if ("went" in there || "back" in there) return;
     if (there.flat !== "no-headset" && there.flat !== "no-session") held = true;
   }
@@ -645,6 +686,7 @@ async function render(): Promise<void> {
       // A site that hasn't adopted any of this hasn't said it may be framed either: it is gone to by the whole page.
       // Said on the console with why: its manifest couldn't be read (a redirect, no CORS, no answer at all).
       console.info(`[bitportal] airlock: ${new URL(target).origin} has no readable NSWP manifest (${a.warnings.map((w) => w.code).join(", ") || "no reason given"}): gone to by the whole tab`);
+      doorWas("page", "whole-tab");
       goFrom(await toLocal(target), { real: "about:blank" });
       return true;
     }
@@ -677,6 +719,7 @@ async function render(): Promise<void> {
         note.textContent = "Your sign-in isn't unlocked in this browser, so a pass couldn't be signed. Go as a guest or plain, or open Your identity first and come back.";
         note.className = "small go-as-note verify-warn";
         go.disabled = false;
+        doorWas("page", "no-pass");
         return false;
       }
     }
@@ -695,11 +738,15 @@ async function render(): Promise<void> {
     const carry = carryOf(req, a, { stay: !!stayBox?.checked, mic: !!micBox?.checked, micRecorded: roomRecordHeld(), pressed: pressedWith });
     // Remembered once it has worked, so a pass that couldn't be signed doesn't become the habit.
     if (mine || who) setGoMode(how);
-    if (stopped) return false;
+    if (stopped) {
+      doorWas("page", "stopped");
+      return false;
+    }
     // A world BitPortal shows a door to (on a list on show, or its own site vouching for it) is shown in the page that
     // keeps the screen, as BitPortal's own are (docs/plans/full-screen-in-every-world.md): marked for this tab before
     // it goes. Anything else is gone to the ordinary way.
     if (a.onList || verified) markShown(target);
+    doorWas("page", "went");
     // `real` is where it really leads: a local copy's address stands for its world's (the kit's `fromLocal`), which is
     // what says whether it is shown in the frame (on a development server, the door to a named world left the page
     // that keeps the screen: runner job 27b, 2026-12-16).
@@ -806,7 +853,10 @@ async function render(): Promise<void> {
 
 function backButton(): HTMLElement {
   const b = el("button", { class: "button", type: "button" }, "Go back");
-  b.addEventListener("click", () => history.back());
+  b.addEventListener("click", () => {
+    doorWas("page", "back");
+    history.back();
+  });
   return b;
 }
 

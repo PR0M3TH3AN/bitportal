@@ -1,11 +1,12 @@
 import {
+  headsetBrowser,
   heldMeaning,
   plainPress,
   setShowsChat,
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-5IOSNYD4.js";
+} from "./shared-6L5CYHIP.js";
 import {
   arrivedSettings,
   clientPanelOpen,
@@ -352,12 +353,6 @@ function createStroll(o) {
 
 // packages/sdk/src/fps.ts
 import { VISITOR_DEFAULTS } from "@nswp/core";
-
-// packages/sdk/src/headset-browser.ts
-var HEADSET_BROWSERS = /\b(?:BitBrowser|OculusBrowser|Wolvic|PicoBrowser|Quest|Mobile VR)\b/i;
-function headsetBrowser(agent = typeof navigator === "undefined" ? "" : navigator.userAgent ?? "") {
-  return HEADSET_BROWSERS.test(agent);
-}
 
 // packages/sdk/src/ask-once.ts
 function mayAskDeskMoving() {

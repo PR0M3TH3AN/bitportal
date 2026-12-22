@@ -60,6 +60,11 @@
 #lines article.user, #lines article.you { width: fit-content; max-width: 93%; background: #172530; margin-left: auto; padding: 10px 15px; clip-path: var(--notch); }
 #lines article.note { color: var(--quiet); font-size: 15px; }
 #lines article.note.starter { font-size: 13px; margin-bottom: 6px; }
+#lines article.note.steps { font-size: 14px; margin-bottom: 4px; white-space: normal; }
+#lines article.note.steps summary { color: var(--quiet); padding: 8px; margin: 0 -8px; border-radius: 8px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#threads #lines article.note.steps summary:is(:hover,:focus-visible) { color: var(--bitportal-ink); background: var(--bitportal-raised); }
+#lines article.note.steps small { display: block; margin: 0 0 10px; color: var(--quiet); font-size: 14px; }
+#lines article.note.steps ul { margin: 0 0 6px; padding-left: 18px; overflow-wrap: anywhere; }
 #threads .message-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 10px; margin-bottom:4px; color:var(--quiet); }
 #threads .message-heading time { order:1; font-size:14px; font-variant-numeric:tabular-nums; white-space:normal; }
 #lines .message-heading b { font-size:15px; }
@@ -435,6 +440,7 @@ body.agents-page { zoom:.75 }
   #threads .compose-actions button,#threads #delivery button,#threads #continue-in,#threads #return-source,
   #threads #new-thread-dialog :is(button,select,input),#threads #new-thread,#threads nav button,
   #threads #groups .entry button,#threads header button,#actions button {min-height:57px}
+  #lines article.note.steps summary {box-sizing:border-box;min-height:57px;line-height:41px}
   #threads .compose-actions button,#threads button.refresh,#threads #groups .entry .options {min-width:57px}
   #threads .compose-actions button {font-size:17px}
   #threads #draft {font-size:21px}
@@ -448,6 +454,15 @@ body.agents-page { zoom:.75 }
 #backlog .backlog-actions[hidden] { display: none; }
 #threads button.task-link { min-height: 40px; color: var(--quiet); font-size: 14px; padding: 4px 0; }
 #threads .backlog-highlight { outline: 2px solid var(--lit); outline-offset: -2px; }
+
+/* What arrived below while they read further up (src/agents/place.ts). It stands over the end of the conversation. */
+/* Both in the one column: given one of its own, the button would narrow the conversation and wrap every line anew. */
+#threads #record, #threads #new-messages { grid-column: 1; }
+#threads #new-messages { grid-row: 3; align-self: end; justify-self: center; z-index: 2; display: grid; place-items: center; width: 52px; height: 52px; min-height: 0; margin-bottom: 12px; padding: 0; border-radius: 50%; background: #132b2b; border: 1px solid #3b5060; color: var(--lit); box-shadow: 0 6px 18px #0008; }
+#threads #new-messages svg { width: 24px; height: 24px; margin: 0; }
+#threads #new-messages:hover { border-color: var(--lit); }
+#threads #new-messages[hidden] { display: none; }
+@media (pointer: coarse), (max-width: 620px) { #threads #new-messages { width: 60px; height: 60px; } }
 
 /* The menu on a thread or a message (src/agents/menu.ts). */
 #threads .context-menu { position: fixed; z-index: 30; width: max-content; min-width: 190px; max-width: min(320px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: auto; overscroll-behavior: contain; padding: 6px; background: #0c151e; border: 1px solid #3b5060; border-radius: 13px; box-shadow: 0 12px 32px #000a; outline: none; }
