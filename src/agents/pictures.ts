@@ -90,8 +90,9 @@ export function pictureView(record: HTMLElement, ask: (ids: string[]) => Promise
     for (const [box, { id }] of boxes) {
       if (!box.isConnected) { boxes.delete(box); continue; }
       if (kept.has(id) || failed.has(id)) continue;
+      // In a closed list of steps. Its size doesn't tell: a browser may measure what it doesn't show.
+      if (box.closest("details:not([open])")) continue;
       const r = box.getBoundingClientRect();
-      if (!r.width && !r.height) continue; // in a closed list of steps
       const away = Math.max(0, view.top - r.bottom, r.top - view.bottom);
       (away <= view.height ? near : others).push([away, id]);
     }

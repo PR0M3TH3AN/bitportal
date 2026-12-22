@@ -13,7 +13,9 @@ class El {
   dataset: Record<string, string> = {};
   className = ""; textContent = ""; type = ""; title = ""; alt = ""; src = ""; decoding = "";
   isConnected = true;
-  top = 0; shown = true;
+  top = 0;
+  /** Its list of steps is closed. The browser still gives it a size. */
+  closed = false;
   onclick?: () => void;
   waits = false;
   classList = { toggle: (_: string, on: boolean) => { this.waits = on; } };
@@ -23,7 +25,8 @@ class El {
   getAttribute(k: string) { return this.attributes[k] ?? null; }
   append(...els: El[]) { this.children.push(...els); }
   replaceChildren(...els: El[]) { this.children = els; }
-  getBoundingClientRect() { const h = this.shown ? 44 : 0; return { top: this.top, bottom: this.top + h, height: this.tag === "record" ? 600 : h, width: h }; }
+  closest(what: string) { return what === "details:not([open])" && this.closed ? this : null; }
+  getBoundingClientRect() { const h = 44; return { top: this.top, bottom: this.top + h, height: this.tag === "record" ? 600 : h, width: h }; }
   get words(): string { return this.tag === "img" ? `[${this.alt}]` : this.textContent + this.children.map(c => c.words).join("|"); }
 }
 
@@ -70,13 +73,13 @@ it("opens what is near the view, several in one, and says so for one that is gon
   const c = computer(new Map([[id(1), png(40, 1)], [id(2), png(90, 2)], [id(3), png(10, 3)]]));
   const view = pictureView(new El("record") as unknown as HTMLElement, c.ask, () => true, c.request);
   const [a, b, gone, hidden] = [["wall.png", 1], ["floor.png", 2], ["lost.png", 9], ["step.png", 3]].map(([name, n]) => el(view.show({ id: id(n as number), name: name as string })));
-  hidden!.shown = false;
+  hidden!.closed = true;
   expect(a!.words).toBe("Loading wall…");
   await settle();
   expect(c.asked).toEqual([[id(1), id(2), id(9)]]);
   expect([a!.words, b!.words, gone!.words, hidden!.words]).toEqual(["[wall]", "[floor]", "lost: no longer on its computer.", "Loading step…"]);
   // The steps are opened: only then is theirs asked for.
-  hidden!.shown = true;
+  hidden!.closed = false;
   view.look();
   await settle();
   expect(c.asked[1]).toEqual([id(3)]);
