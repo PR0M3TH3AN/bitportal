@@ -51,6 +51,7 @@ import { blocksToAsk, loadBlockedEverywhere, loadPendingBlocks, storeBlockedEver
 import { handOver } from "../shared/moved.js";
 import { DebugLog } from "../shared/debug/log.js";
 import { bitportalDoor } from "../shared/debug/bitportal.js";
+import { logsKept } from "../shared/debug/switch.js";
 import { buildHere, deviceHere } from "../shared/debug/device.js";
 import {
   approvalKeyOf,
@@ -149,6 +150,7 @@ function entryFromFragment(): string | undefined {
  * page is gone a moment later, so it is left on this device as the page goes, the last door only, for the menu's Help.
  */
 const log = new DebugLog(bitportalDoor, { device: deviceHere(), build: buildHere() });
+log.on = logsKept(() => localStorage);
 let logged = false;
 const asked = (way: (typeof bitportalDoor.events.asked.for)[number], headset: boolean): void => {
   logged = true;
@@ -164,7 +166,7 @@ const checkWas = (a: DoorAssessment | { fatal: Issue }): (typeof bitportalDoor.e
   return deadEndOf(a, { allowAdult: !!INSTANCE.allowAdult }) ? "not-here" : "ready";
 };
 addEventListener("pagehide", () => {
-  if (!logged) return;
+  if (!logged || !log.on) return;
   try {
     log.keep(localStorage);
   } catch {

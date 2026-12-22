@@ -474,7 +474,9 @@ the screen saw in the last few minutes (each place it opened, the menu, BitLogin
 panel) and the steps of the last door (`/go/`), to read, copy or clear. It holds
 only words from a fixed list (`src/shared/debug/bitportal.ts`) and times: never
 which world, an address or who. It is kept in this tab, and the last door's for a
-day at most on this device. Nothing sends it. `trials/debug-log.mjs` reads it as a
+day at most on this device. Nothing sends it. The kit's own "Keep a fault log", in
+the same place, is its switch too (`src/shared/debug/switch.ts`): off, nothing is
+noted, what was is gone, and the row goes. `trials/debug-log.mjs` reads it as a
 visitor would.
 
 ### On a home screen
