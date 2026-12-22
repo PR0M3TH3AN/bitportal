@@ -152,7 +152,7 @@ try {
     // In again by the room's own doorway: the address follows.
     for (let i = 0; i < 3 && !(await v.cyber())?.inside; i++) {
       for (let k = 0; k < 10; k++) {
-        await v.ev((n) => { const h = window.__bitportalTest; const at = h.thing?.(n)?.world; const [x, z] = h.where(); if (at) h.face?.((Math.atan2(-(at[0] - x), -(at[2] - z)) * 180) / Math.PI); }, "cyberspace-doorway");
+        await v.ev((n) => { const h = window.__bitportalTest; const at = h.thing?.(n)?.world; if (at && n.startsWith("cyberspace-doorway")) h.teleport(at[0] * 0.78, at[2] * 0.78); const [x, z] = h.where(); if (at) h.face?.((Math.atan2(-(at[0] - x), -(at[2] - z)) * 180) / Math.PI); }, "cyberspace-doorway");
         await v.page.waitForTimeout(500);
         const on = await v.ev(() => window.__bitportalTest.screenOf("cyberspace-doorway-press"));
         if (on && on[0] > 0 && on[0] < 1280 && on[1] > 0 && on[1] < 800) {

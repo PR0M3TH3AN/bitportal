@@ -38,6 +38,8 @@ export declare const DESK_WORDS: {
 /**
  * A way of moving that needs a mouse is not offered where there isn't one, or to a visitor who arrived using
  * their fingers on a device that has both (form.ts).
+ *
+ * Never in a headset's own browser: what points there is a hand or a controller, whatever the browser calls it.
  */
 export declare const hasMouse: () => boolean;
 /** Whether a visitor starts out moving the intense way at a desk: a saved or carried choice overrides the kit default. */
@@ -46,6 +48,14 @@ export declare function startsIntense(arrived: boolean, key?: string): boolean;
 export declare function keepIntense(on: boolean, key?: string): void;
 /** Whether this site keeps a choice of how they move at a desk. */
 export declare function keptIntense(key?: string): boolean;
+/**
+ * What a visitor is told the first time a world takes their mouse, once for each person and device: with the pointer
+ * gone, the bar and the menu's button are in plain sight and can't be clicked. `key`: the menu's own key here, or null
+ * where the world has none.
+ */
+export declare const mouseNote: (key: string | null) => string;
+/** Where it is kept that they have been told. */
+export declare const MOUSE_NOTED_KEY = "nswp:mouse-noted";
 /** The words of the question asked once, the first time a visitor is at a desk with a mouse and no choice said or kept. */
 export declare const DESK_QUESTION: {
     readonly casual: "Casual: click to walk, drag to look";

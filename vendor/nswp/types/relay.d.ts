@@ -115,6 +115,11 @@ export declare const RELAY_PICK: {
      * that never answers holds nothing up once another has answered with it.
      */
     readonly graceMs: 1000;
+    /**
+     * The same, where what comes later still replaces what was shown first (`queryRelays`, `soonMs` with `onRest`): a
+     * name, a score, what is for sale. Short, as nothing is lost by it.
+     */
+    readonly soonMs: 300;
 };
 /** How far a relay can be counted on, 0 to 1, from what is remembered of it. Nothing known is 0.5. */
 export declare function relayScore(note: RelayNote | undefined, now: number): number;
@@ -147,6 +152,22 @@ export interface QueryResult {
     events: NostrEvent[];
     /** Per relay: "eose", "timeout", or an error message. */
     relays: Record<string, string>;
+    /** Given before every relay had finished (`soonMs`): a relay not in `relays` is still being heard. */
+    early?: true;
+}
+/** How `queryRelays` is told of more than its answer. */
+export interface QueryOptions {
+    /** Handed each new event as it comes, also those that come after an early answer. */
+    onEvent?: (event: NostrEvent) => void;
+    auth?: RelayAuth;
+    /**
+     * Answer this long after the first relay has said it sent everything, where something was found, and not only once
+     * the slowest has: one silent relay then holds nothing up. Nothing found yet is never an early answer, as another
+     * relay may have it. The rest are heard to their own end: `onRest`, and `onEvent`.
+     */
+    soonMs?: number;
+    /** Called once after an early answer, when every relay has finished: with everything found and how each answered. */
+    onRest?: (whole: QueryResult) => void;
 }
 /**
  * How long a relay is given to answer once it has been asked, at least, where its connection opened late: a page
@@ -202,11 +223,11 @@ export declare const relayCounts: {
  * `auth`, where given, answers a relay that refuses the asking until the visitor signs in (NIP-42: "auth-required:"):
  * it is handed that relay's address and the challenge it sent, and the asking is made again once the relay takes the
  * sign-in. Without it, such a relay's status says it was refused, as before.
+ *
+ * `soonMs` answers soon after the first relay that finishes, with `early: true`. The first to answer may hold an older
+ * version of a note that is replaced, so whoever uses it takes what `onRest` (or `onEvent`) brings after.
  */
-export declare function queryRelays(relays: string[], filter: Filter | Filter[], timeoutMs?: number, o?: {
-    onEvent?: (event: NostrEvent) => void;
-    auth?: RelayAuth;
-}): Promise<QueryResult>;
+export declare function queryRelays(relays: string[], filter: Filter | Filter[], timeoutMs?: number, o?: QueryOptions): Promise<QueryResult>;
 /** For addressable events: keep only the newest event per (pubkey, kind, d). */
 export declare function latestAddressable(events: NostrEvent[]): NostrEvent[];
 export interface PublishResult {

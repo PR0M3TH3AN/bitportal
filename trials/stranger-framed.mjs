@@ -330,7 +330,8 @@ try {
     let menu = "";
     while (Date.now() < end) {
       menu = await p.evaluate(() => { const h = document.querySelector(".shell-menu nswp-hud"); return (h?.shadowRoot ?? h)?.textContent ?? ""; }).catch(() => "");
-      if (/Tide|Starter|template/i.test(menu)) break;
+      // "Opening Tide Clock…" is the page saying it is on its way, not the world arrived.
+      if (/Tide|Starter|template/i.test(menu) && !/^\s*Opening\b/.test(menu)) break;
       await p.waitForTimeout(500);
     }
     const coverUp = await p.evaluate(() => !document.querySelector(".shell-cover")?.hidden);
