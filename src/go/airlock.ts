@@ -39,7 +39,7 @@ import { checkedSigner, knownSignedIn, quietSigner, type Signer } from "../share
 import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
 import { doorsOf, loadSettings, noteDoors } from "../shared/settings.js";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS, carriedOn, micMayTravel, setMicMayTravel } from "../shared/travel.js";
-import { roomRecordHeld } from "../shared/room-record.js";
+import { heedAirlock, roomRecordHeld } from "../shared/room-record.js";
 import { enterShell, goFrom, helloShell, inShell, linksLeaveWhole, markShown, refusesFrame } from "../shared/shell.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { moveOnCarried, releaseHeld, takeGranted } from "../shared/carry-session.js";
@@ -230,6 +230,7 @@ async function render(): Promise<void> {
       // never on the link the world wrote: a link is anyone's to write.
       // How they move goes with them too: a preference, with nothing to decide about it.
       const carry = { ...carriedOn(way, { stay: true, mic: micMayTravel() && roomRecordHeld() }), ...withBlocked(), ...(way.moving ? { moving: way.moving } : {}), ...formToCarry(pressedWith, undefined), ...carriedSettings(way.settings) };
+      heedAirlock(way, carry);
       // Who they blocked where they came from is a link's word. Nothing is asked on the way home, so it waits:
       // for the next door, or for Settings.
       if (way.blocked) storePendingBlocks(blocksToAsk(way.blocked, loadPendingBlocks(), loadBlockedEverywhere(), lastWorld()));
@@ -309,7 +310,11 @@ async function render(): Promise<void> {
       // note), the chamber below shows the card.
       clean: (a): a is DoorAssessment => doorIsClean(a, { allowAdult: INSTANCE.allowAdult }) && atTheDoor(doorsOf(loadSettings()), true, { ask: req.ask === true }) === "through",
       take: async () => takeGranted({ ask: askThroughKit(await arriving, (init) => navigator.xr!.requestSession("immersive-vr", init)) }),
-      carry: (a) => carryOf(req, a, { stay: true, mic: micMayTravel(), micRecorded: roomRecordHeld(), pressed: pressedWith }),
+      carry: (a) => {
+        const carry = carryOf(req, a, { stay: true, mic: micMayTravel(), micRecorded: roomRecordHeld(), pressed: pressedWith });
+        heedAirlock(req, carry);
+        return carry;
+      },
       went: (a) => {
         // Said as it is handed over: a browser that goes doesn't come back to say so.
         doorWas("browser", "went");
@@ -738,6 +743,8 @@ async function render(): Promise<void> {
       /* the next report says "where you came from" */
     }
     const carry = carryOf(req, a, { stay: !!stayBox?.checked, mic: !!micBox?.checked, micRecorded: roomRecordHeld(), pressed: pressedWith });
+    // Only where they were asked: a site that speaks no NSWP has no room to stay in, and no box about it.
+    if (stayBox) heedAirlock(req, carry);
     // Remembered once it has worked, so a pass that couldn't be signed doesn't become the habit.
     if (mine || who) setGoMode(how);
     if (stopped) {

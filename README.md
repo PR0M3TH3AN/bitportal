@@ -1800,7 +1800,8 @@ the user turned microphone on, it should carry between worlds"). The Airlock's
 no, and that answer is remembered in the browser. It goes only on this site's
 own record that the microphone was on: the page around every world saw the
 room joined and the microphone on as the visitor left (`src/shared/room-record.ts`,
-kept two minutes, for one arrival). A link's "microphone on" alone is anyone's to
+kept two minutes, for one arrival). Where the Airlock leaves the microphone
+behind, the record goes too, so no world is told it is on. A link's "microphone on" alone is anyone's to
 write, so it carries nothing; without the record (the page around worlds
 switched off, or the microphone off) the next world offers the microphone in
 one press. With the record, the page around worlds tells the next world in its
