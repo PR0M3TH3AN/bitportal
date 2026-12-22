@@ -3262,8 +3262,33 @@ async function start(): Promise<void> {
     const listedBy = list ? listEvents().get(list.id) : undefined;
     return { destination: { naddr, url: entry.world.url }, label: entry.world.title, ...(why ? { why } : {}), ...(picture ? { picture } : {}), ...(soft ? { soft } : {}), pictureNow, announcement: entry.event, ...(listedBy ? { listedBy } : {}) };
   };
-  /** How long the stars get to be drawn before the room's surroundings are built under them: a few frames, even slow ones. */
-  const COVERED_AFTER_MS = 120;
+  const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+  /** Frames of the room's loop so far, and a wait for `n` more: half a second at most, should the page stop drawing. */
+  let frameCount = 0;
+  const framesDrawn = async (n: number): Promise<void> => {
+    const [to, until] = [frameCount + n, performance.now() + 500];
+    while (frameCount < to && performance.now() < until) await pause(4);
+  };
+  /** The longest their programs are waited for; what isn't made by then is made in the room's first picture. */
+  const WARM_WITHIN_MS = 1000;
+  /**
+   * The programs of something the scene gained, made between frames on the browser's own threads, as the kit's
+   * `holdUntilWarm` makes them. That one starts at a drawn frame of the scene, and under the stars none is drawn; the kit's
+   * `warmPrograms` does nothing in a headset. Never throws: what isn't made here is made in the first picture.
+   */
+  const programsFor = async (object: THREE.Object3D): Promise<void> => {
+    if (!renderer.extensions.has("KHR_parallel_shader_compile")) return;
+    try {
+      await renderer.compileAsync(object, camera, scene);
+      object.traverse((o) => {
+        const m = (o as THREE.Mesh).material;
+        for (const material of Array.isArray(m) ? m : m ? [m] : []) {
+          const program = (renderer.properties.get(material) as { currentProgram?: { isReady?(): boolean; getUniforms?(): unknown } }).currentProgram;
+          if (program && program.isReady?.() !== false) program.getUniforms?.();
+        }
+      });
+    } catch { /* made in the first picture */ }
+  };
   const roomThings = (): (THREE.Object3D | null)[] => [walls.shortcuts, furniture.group, doorway];
   let roomLook: { fog: THREE.Scene["fog"]; background: THREE.Scene["background"] } | null = null;
   const releaseCyber = (was: Cyberspace) => {
@@ -3445,10 +3470,20 @@ async function start(): Promise<void> {
     });
     if (!trip) return;
     try {
-      // The first time back from Cyberspace's own address, the room's surroundings are made now: once the stars are up
-      // over everything, so the stop is under them. A timer, as a headset's page has no frames of the window's.
+      // The first time back from Cyberspace's own address, the room's surroundings are made now, once the stars are up over
+      // everything. Under them a stop isn't seen, but in a headset it is felt: in one go with the room's first picture it
+      // was 183 ms where it had been 100 (the desktop, 2026-12-22). So a step at a time, with frames drawn between: they
+      // are built; their programs are made; the room is shown.
+      // The loop's own frames are counted, as a headset's page has none of the window's.
       if (startsInCyberspace && !surroundings) {
-        await new Promise((done) => setTimeout(done, COVERED_AFTER_MS));
+        await framesDrawn(3);
+        if (!trip.current()) return;
+        standSurroundings();
+        await framesDrawn(2);
+        if (!trip.current()) return;
+        const made = (surroundings as Environment | null)?.group;
+        if (made) await Promise.race([programsFor(made), pause(WARM_WITHIN_MS)]);
+        await framesDrawn(2);
         if (!trip.current()) return;
       }
       was.group.visible = false;
@@ -3702,6 +3737,7 @@ async function start(): Promise<void> {
     else if (leaving) stayed();
   });
   renderer.setAnimationLoop(() => {
+    frameCount++;
     // How the visitor plays, said to the controls each frame, as the kit's own page and the template say it: what the
     // kit reads from it (the look editor leaves its card's small view out in a headset, where the body stands beside the
     // menu) follows the device. Without it, a headset was "casual" too.
