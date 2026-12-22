@@ -146,8 +146,12 @@ cases.push(async () => {
   await v.ctx.close();
 });
 try {
+  // The first by itself: beside others on a busy machine the words can take longer than the page waits for them (1.5 s),
+  // and then it is the late script's case, which has its own below.
+  const alone = (c) => c().catch((e) => check("a case ran to its end", false, String(e).slice(0, 400)));
+  await alone(cases.shift());
   const next = cases[Symbol.iterator]();
-  await Promise.all([1, 2, 3].map(async () => { for (const c of next) await c().catch((e) => check("a case ran to its end", false, String(e).slice(0, 400))); }));
+  await Promise.all([1, 2, 3].map(async () => { for (const c of next) await alone(c); }));
 } finally {
   await browser.close();
 }

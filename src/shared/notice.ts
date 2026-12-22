@@ -76,7 +76,7 @@ const askedFor = (): boolean => new URLSearchParams(location.search).get("notice
 export const noticeDue = (): boolean => askedFor() || !(toldLately() || navigator.webdriver);
 
 /** A sheet over the page with one thing to press. `done` runs once, however it is put away. */
-function openSheet(title: string, words: readonly string[], small: string | null, large: boolean, done: () => void): void {
+function openSheet(title: string, words: readonly string[], large: boolean, done: () => void): void {
   const sheet = document.createElement("dialog");
   sheet.className = `sheet notice${large ? " large" : ""}`;
   sheet.setAttribute("aria-labelledby", "notice-title");
@@ -100,7 +100,6 @@ function openSheet(title: string, words: readonly string[], small: string | null
     finish();
   });
   sheet.append(head, ...words.map((w) => Object.assign(document.createElement("p"), { textContent: w })));
-  if (small) sheet.append(Object.assign(document.createElement("p"), { className: "small", textContent: small }));
   sheet.append(go);
   // However it is put away (the button, Escape, a headset's back), they have been told.
   sheet.addEventListener("close", finish);
@@ -115,7 +114,7 @@ function openSheet(title: string, words: readonly string[], small: string | null
  */
 export function usageNotice(usage: UsageWords | null, opts: { large?: boolean } = {}): boolean {
   if (!usage || navigator.webdriver || document.querySelector("dialog[open]")) return false;
-  openSheet("What is counted here", [usage.text, MANAGE], null, !!opts.large, () => usage.shown());
+  openSheet("What is counted here", [usage.text, MANAGE], !!opts.large, () => usage.shown());
   return true;
 }
 
@@ -135,7 +134,9 @@ export function prototypeNotice(opts: NoticeOptions = {}): boolean {
       !location.search && !location.hash && window === window.top;
   // They are told what is counted only by a sheet that says it.
   const usage = counted ? (opts.usage ?? null) : null;
-  openSheet(NOTICE.title, NOTICE.words, counted ? `${usage?.text ?? "BitPulse can count public visits without names or page addresses."} ${MANAGE}` : null, !!opts.large, () => {
+  // What is counted is as easy to read as the rest.
+  const counting = counted ? [usage?.text ?? "BitPulse can count public visits without names or page addresses.", MANAGE] : [];
+  openSheet(NOTICE.title, [...NOTICE.words, ...counting], !!opts.large, () => {
     rememberTold();
     usage?.shown();
   });
