@@ -166,8 +166,11 @@ interface Clickable {
    * kit's press rule says of a door (`pressOf`, `doorLit`), measured from there as the room's doors are from theirs.
    */
   reach?: THREE.Object3D;
-  /** A door a click opens from within reach however they move, the mouse looking round included: Cyberspace's in the room. */
-  clicked?: true;
+  /**
+   * Cyberspace's door in the room: a mouse opens it only from within reach, however they move, so that a first click
+   * meant to take the mouse isn't a trip from across the room. A tap or a headset's trigger is meant: from anywhere.
+   */
+  mouseNear?: true;
   /** One of the tiles beside a door: pointed at, it says what it means. It is never something to press. */
   tile?: Offer;
 }
@@ -1937,7 +1940,7 @@ async function start(): Promise<void> {
     for (const m of keptMeshes) if (m && m.visible) showing.push(m);
     return showing;
   };
-  const scan = (): { hit: PressHit; thing: Clickable | null; door: Clickable | null } => {
+  const scan = (way?: PressWay): { hit: PressHit; thing: Clickable | null; door: Clickable | null } => {
     farDoorStop = null;
     // While the keyboard is up it is in front of everything, the console's own button included.
     // The Airlock's card, while it is up in the chamber, is in front of everything.
@@ -1963,7 +1966,8 @@ async function start(): Promise<void> {
         const spring = DOOR_H - DOOR_W / 2;
         if (y > spring && Math.hypot(x, y - spring) > DOOR_W / 2) continue;
       }
-      const stands = found.door?.view === found.mesh ? found.door.group : found.reach;
+      const meantFromAfar = way ? way === "touch" || way === "trigger" : renderer.xr.isPresenting || currentForm() === "touch";
+      const stands = found.door?.view === found.mesh ? found.door.group : found.mouseNear && meantFromAfar ? undefined : found.reach;
       // One of the room's or Cyberspace's own buttons: pressed as a panel is.
       if (!stands) return { hit: { panel: true, floor: true }, thing: found, door: null };
       camera.getWorldPosition(headNow);
@@ -1993,7 +1997,7 @@ async function start(): Promise<void> {
    * True when it did something.
    */
   const press = (way: PressWay, o: { heldMs?: number; hand?: number; pointerType?: string } = {}): PressDoes => {
-    const { hit, thing, door } = scan();
+    const { hit, thing, door } = scan(way);
     if (itemDoes()) hit.item = way === "trigger" ? { hand: o.hand !== undefined && o.hand === presence.holdingHand } : { heldMs: o.heldMs ?? 0 };
     let does = pressOf(way, hit);
     if (does.does === "item") {
@@ -2004,7 +2008,7 @@ async function start(): Promise<void> {
       does = pressOf(way, hit);
     }
     // Cyberspace's door, up close, where the mouse looks round: a click that is nothing else's opens it.
-    if (way === "use" && does.does === "nothing" && door?.clicked && hit.door && doorLit(hit.door.far) && !hit.item) does = { does: "door", door: hit.door.door };
+    if (way === "use" && does.does === "nothing" && door?.mouseNear && hit.door && doorLit(hit.door.far) && !hit.item) does = { does: "door", door: hit.door.door };
     if (does.does === "panel" || does.does === "person") thing?.act();
     else if (does.does === "door") door?.act();
     else if (does.does === "towards-door" || does.does === "floor") stepToFloor();
@@ -2949,9 +2953,9 @@ async function start(): Promise<void> {
   place(doorway, 0);
   scene.add(doorway);
   walkDoors.add(doorway, "cyberspace", undefined, true);
-  // A door like any other: from within three metres a press goes in, and from further off it is a walk towards it (the
-  // owner, 2026-12-03). It was one of the room's own buttons, and a first click from across the room went through it.
-  standing.push({ mesh: cyberDoor.target, reach: doorway, clicked: true, say: "Cyberspace: search, the feed, your saved doors", act: () => void enterCyber() });
+  // With a mouse, a door like any other: from within three metres a click goes in, and from further off, the casual way,
+  // it is a walk towards it. A tap or a trigger goes in from anywhere, as a press on one of the room's own buttons does.
+  standing.push({ mesh: cyberDoor.target, reach: doorway, mouseNear: true, say: "Cyberspace: search, the feed, your saved doors", act: () => void enterCyber() });
   hooks.cyberDoor = () => {
     doorway.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(doorway, true);

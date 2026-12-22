@@ -136,17 +136,12 @@ try {
   console.log(`     the room held the mouse just after that click: ${holding}`);
   await c.ctx.close();
 
-  // ---- On an upright phone, from where they arrive: a tap on it walks them towards it, and a second goes in.
+  // ---- On an upright phone, from where they arrive: one tap on it goes in.
   const t = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
   await standOff(t, 9.9);
-  const farOff = () => t.ev(([x, z]) => { const w = window.__bitportalTest.where(); return Math.hypot(w[0] - x, w[1] - z); }, [stands[0], stands[2]]);
-  const tap = async () => { const at = await t.ev(() => window.__bitportalTest.screenOf("cyberspace-doorway-press")); await t.page.touchscreen.tap(at[0], at[1]); return at; };
-  const tapped = await tap();
-  const nearer = await t.until(async () => ((await farOff()) < 3 ? await farOff() : null), 15000);
-  await t.page.waitForTimeout(1500);
-  check("phone: a tap on it from across the room walks them to it, and not through it", !!nearer && (await place(t)) === "none /walk/", { tapped, nearer, far: await farOff(), place: await place(t) });
-  await tap();
-  check("phone: and a tap from there takes them in", !!(await t.until(() => t.inside(), 15000)), await t.ev(() => window.__bitportalTest.where()));
+  const tapped = await t.ev(() => window.__bitportalTest.screenOf("cyberspace-doorway-press"));
+  await t.page.touchscreen.tap(tapped[0], tapped[1]);
+  check("phone: one tap on it from across the room takes them in", !!(await t.until(() => t.inside(), 15000)), { tapped, at: await t.ev(() => window.__bitportalTest.where()) });
   check("phone: no page errors", t.errors.length === 0, t.errors);
   await t.ctx.close();
 
@@ -314,9 +309,6 @@ try {
   check("in the headset, the same door: the kit's main door", hDoor.main === true && hDoor.height >= STANDARD * SCALE, hDoor);
   await shot(h.page, "cyberspace-door-headset.png");
 
-  // From within its reach, as a press on any door is.
-  await h.ev(() => { const t = window.__bitportalTest; const at = t.thing("cyberspace-doorway").world; t.teleport(at[0], at[2] + 2.4); });
-  await h.page.waitForTimeout(600);
   // The right hand pointed at the door, from beside the eyes, and its trigger pressed and let go, a frame at a time.
   const frames = (n) => h.ev((n) => new Promise((done) => { const next = (k) => (k ? requestAnimationFrame(() => next(k - 1)) : done(true)); next(n); }), n);
   await h.ev(() => {
@@ -350,7 +342,7 @@ try {
   await frames(2);
   await h.ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 0));
   await frames(2);
-  check("its trigger pressed, they are in Cyberspace, still in the headset", !!(await h.until(() => h.inside(), 20000)) && (await h.ev(() => window.__bitportalTest.state.xr)) === "presenting", await h.ev(() => window.__bitportalTest.state.xr));
+  check("its trigger pressed, from across the room, they are in Cyberspace, still in the headset", !!(await h.until(() => h.inside(), 20000)) && (await h.ev(() => window.__bitportalTest.state.xr)) === "presenting", await h.ev(() => window.__bitportalTest.state.xr));
   check("no page errors in the headset", h.errors.length === 0, h.errors);
   await h.ctx.close();
 } finally {
