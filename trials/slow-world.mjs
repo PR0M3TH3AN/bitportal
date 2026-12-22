@@ -49,9 +49,9 @@ const check = (name, ok, got) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 700)}`}`);
 };
 setTimeout(() => {
-  console.error("slow-world: over three minutes, stopped");
+  console.error("slow-world: over five minutes, stopped");
   process.exit(2);
-}, 3 * 60 * 1000).unref();
+}, 5 * 60 * 1000).unref();
 
 const html = (body) => ({ status: 200, contentType: "text/html; charset=utf-8", body: `<!doctype html><title>a world</title><body style="margin:0;background:#fff">${body}` });
 const never = () => new Promise(() => {});
@@ -213,11 +213,11 @@ const cases = {
   },
   crossing: async (name) => {
     const v = await visit(name, MOSS, { start: AIRLOCK, answer: async (r) => { await sleep(3000); await r.fulfill({ ...html(`<h1>Moss Hollow</h1><script>parent.postMessage({ nswp: "here", at: "/" }, "*")</script>`), headers: { "content-security-policy": `frame-ancestors 'self' ${PORTAL}` } }).catch(() => {}); } });
-    const said = async () => { const c = await v.cover(); return c?.words.includes("Moss Hollow") ? c : null; };
-    const got = await v.until(async () => {
-      for (const f of v.page.frames()) { const go = f.locator("#continue"); if (await go.isVisible().catch(() => false)) await go.click({ timeout: 2000 }).catch(() => {}); }
-      return said();
-    }, 60000);
+    // Continue is pressed once, and then only the page that keeps the screen is asked: the Airlock's page is leaving, and
+    // Chrome answers nothing asked of it until it has gone; pressed again, it would set off again from the start.
+    const go = await v.until(async () => { for (const f of v.page.frames()) { const b = f.locator("#continue"); if (await b.isVisible().catch(() => false)) return b; } return null; }, 60000);
+    void go?.click({ timeout: 10000 }).catch(() => {});
+    const got = await v.until(async () => { const c = await v.cover(); return c?.words.includes("Moss Hollow") ? c : null; }, 15000);
     check(`${name}: a line names the world as its door does, with its address`, got?.words === "Opening Moss Hollow…" && got.address === "moss-world.example" && got.line === true && got.back, got);
     await v.shot();
     const up = await v.until(async () => v.page.frames().some((f) => f.url().startsWith(MOSS)) && (await v.cover()) === null, 10000);
@@ -243,10 +243,18 @@ const serverSlow = async (name, how) => {
   return v;
 };
 try {
-  await Promise.all(Object.entries(cases).filter(([name]) => !process.env.ONLY || process.env.ONLY.split(",").includes(name)).map(async ([name, run]) => {
+  const one = async ([name, run]) => {
     const v = await run(name).catch((e) => void check(`${name}: ran to its end`, false, String(e).slice(0, 300)));
     if (v) check(`${name}: no page errors`, v.errors.length === 0, v.errors);
-  }));
+    await v?.ctx.close().catch(() => {});
+  };
+  // Every tab draws its room in software: with all of them at once one tab's thread was held for six seconds (desktop,
+  // 2026-12-21). The two that judge a time or draw most go by themselves first, then the rest, three at a time.
+  const asked = Object.entries(cases).filter(([name]) => !process.env.ONLY || process.env.ONLY.split(",").includes(name));
+  const alone = asked.filter(([name]) => name === "scripts-slow" || name === "silent");
+  for (const c of alone) await one(c);
+  const rest = asked.filter((c) => !alone.includes(c));
+  await Promise.all([0, 1, 2].map(async () => { while (rest.length) await one(rest.shift()); }));
 } finally {
   await browser.close();
 }
