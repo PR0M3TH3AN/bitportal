@@ -64,7 +64,6 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 
 #### Completed work
 
-- [x] Signed in, and named in your own room even where BitLogin is busy or doesn't answer at first: the room says at once that it sees a guest and why, asks again by itself at the kit's times (1, 2, 5, 15 and 40 minutes), and names you where you stand, without a reload. A no, or going about as a guest, is never asked again (2026-12-22, `src/walk/pass-again.ts`, `trials/pass-again.mjs`).
 - [x] Keep the wrist tab open during updates, retain drafts per thread and page long replies. Tested with simulated controllers on the VR branches (Portal b3e74ad, kit 99163776). These checks cover the previous layout.
 - [x] Replace the immersive button grid with the website thread list on the left and the active conversation and composer on the right. The browser fixture verified independent scrolling, a fixed composer, modal isolation and sign-out.
 - [x] Check the new controller targets and keyboard in Room. The paired trial passed 32 checks on December 21 with Portal d68de95 and kit 16c366ba, including switching drafts, filtering, commands, download and Wake. Portal passed 1,017 tests.
@@ -122,6 +121,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 
 ### Other work
 
+- [x] Signed in, and named in your own room even where BitLogin is busy or doesn't answer at first: the room says at once that it sees a guest and why, asks again by itself at the kit's times (1, 2, 5, 15 and 40 minutes), and names you where you stand, without a reload. A no, or going about as a guest, is never asked again (2026-12-22, `src/walk/pass-again.ts`, `trials/pass-again.mjs`).
 - [x] **The chunk-name error names its pattern.** `HASHED` in `scripts/build.mjs` takes only `[A-Za-z0-9_]` before a
   chunk's hash, so an entry named with a hyphen stops the build. That fails safe, but the message should say the pattern
   it expected (the orchestrator, 2026-12-08, merging 413: "if you touch it again"). Done: `HASHED_WORDS` in
