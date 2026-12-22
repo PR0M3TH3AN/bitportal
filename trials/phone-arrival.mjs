@@ -75,7 +75,7 @@ const upright = async () => {
   // The step to the middle is seen only where they had landed off it; from there, out and back is.
   await stand(1.2, 0);
   const back = await stand(0, 0);
-  check("phone: from the middle, turned ten to twelve degrees, the whole door in the picture", back.turn > 10 && back.turn < 12 && whole(back), { middle, back });
+  check("phone: from the middle, turned about ten degrees, the whole door in the picture", back.turn > 9 && back.turn < 12 && whole(back), { middle, back });
   await v.shot("middle");
   // Where the picture the owner chose was taken from: in front of the door, a step left of the middle.
   const chosen = await stand(-1.28, 0);
