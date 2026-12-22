@@ -16,7 +16,7 @@ import { commands, runCommand, slash } from "./agent-commands.js";
  */
 import { xrLaunch } from "./agents-xr-launch.js";
 import { worldQuestions } from "./agent-questions.js";
-import { messageClock } from "./agent-time.js";
+import { ago, messageClock } from "./agent-time.js";
 import { cantReply, activeSteer, deliveryLabel } from "./agent-delivery.js";
 import { fileReceipt, fileLabel } from "./agents-file-receipt.js";
 import { workspace } from "./agents-workspace.js";
@@ -100,15 +100,6 @@ export interface AgentsTab {
 
 
 
-/** How long ago, in a few words. */
-function ago(sec: number, nowSec: number): string {
-  const d = Math.max(0, nowSec - sec);
-  if (d < 90) return "just now";
-  if (d < 3600) return `${Math.round(d / 60)} min ago`;
-  if (d < 86400 * 2) return `${Math.round(d / 3600)} h ago`;
-  return `${Math.round(d / 86400)} days ago`;
-}
-
 /** A computer's line: its name, and whether it is there. */
 export function computerWords(v: HostView, nowMs: number): string {
   const name = v.state?.host || v.host.name;
@@ -117,6 +108,8 @@ export function computerWords(v: HostView, nowMs: number): string {
     return `${name}: no answer. Is it on, with BitPortal Agents' host running? ${v.seenAt ? `It last answered ${ago(v.seenAt, Math.floor(nowMs / 1000))}.` : "It hasn't answered here yet."}`;
   if (!v.state) return `${name}: asking…`;
   const n = v.state.sessions.length;
+  if (v.silent)
+    return `${name}: no answer. ${v.seenAt ? `It last answered ${ago(v.seenAt, Math.floor(nowMs / 1000))}.` : "It hasn't answered here yet."} ${n} session${n === 1 ? "" : "s"}, as it last said.`;
   const heard = nowMs - v.heardAt < 10 * 60_000 ? "online" : `last heard ${ago(Math.floor(v.heardAt / 1000), Math.floor(nowMs / 1000))}`;
   const missing = Object.values(v.state.missing);
   const old = v.outdated ? ". Its host is out of date: update BitPortal Agents' host on it, for adding and unlinking from here" : "";
@@ -291,7 +284,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
               drafts.has(host+"/"+session) || a.detail?.(host,session)?.interaction) return "";
         }
         const status = a.historyStatus?.(host, session);
-        if (status?.loading || status?.retry || a.computers().find(v => v.host.pubkey === host)?.trouble) return "";
+        if (status?.loading || status?.retry || computer()?.trouble || computer()?.silent) return "";
         const text = a.detail?.(host, session)?.suggestion ?? "";
         return o.presenting() && slash(text) ? "" : text;
       },
@@ -341,7 +334,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const model = open?.conversation===conversation ? open.model : undefined;
         const currentModel = a.detail?.(host,session)?.model;
         const modelInfo = model ? " · next message " + model : currentModel ? " · " + currentModel : "";
-        const where = s ? `${a.historyStatus?.(host,session).text ?? ""} · ${kindWords(s.kind)} on ${c?.state?.host || c?.host.name}${s.folder ? `, in ${s.folder}` : ""}, ${stateWords(s.state)}${modelInfo}.` : "";
+        const where = s ? `${a.historyStatus?.(host,session).text ?? ""} · ${kindWords(s.kind)} on ${c?.state?.host || c?.host.name}${s.folder ? `, in ${s.folder}` : ""}, ${c?.silent ? `offline${c.seenAt ? `, last answered ${ago(c.seenAt, Math.floor(now() / 1000))}` : ""}` : stateWords(s.state)}${modelInfo}.` : "";
         if (a.detail?.(host,session)?.interaction) return "Review the request in the Agents tab. " + where;
         if (open?.conversation===conversation && open.steer)
           return open.steer===activeSteer(s,a.detail?.(host,session)?.steerTurn) ?
@@ -352,7 +345,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         if (s?.where === "app" && s.state === "stopped") return where + " The runner couldn’t verify this stopped conversation. Check its folder on the computer.";
         if (s?.where === "app" && !s.can.includes("send")) return where + ` Can’t reply here: ${cantReply(s)}.` +
           (s.remote ? " Continue in Claude on the Agents tab opens it there." : "");
-        const can = !s ? "" : s.can.includes("send") ? " What you write goes in as if you typed it there, privately, to that computer alone." : ` It can't be written to from here now${s.where === "terminal" ? ": it's open in a terminal. Write to it there, or give it the Sessions channel" : s.where === "cli" ? ": another Codex holds it. Write to it there" : s.state === "unknown" ? ": its computer can't tell what it is doing" : ""}.`;
+        const can = !s ? "" : s.can.includes("send") ? c?.silent ? " It isn't answering now. Send asks it again first, and nothing goes if it doesn't answer." : " What you write goes in as if you typed it there, privately, to that computer alone." : ` It can't be written to from here now${s.where === "terminal" ? ": it's open in a terminal. Write to it there, or give it the Sessions channel" : s.where === "cli" ? ": another Codex holds it. Write to it there" : s.state === "unknown" ? ": its computer can't tell what it is doing" : ""}.`;
         return pin?.host === host && pin.session === session
           ? "Next message includes your pinned view · " + pin.label + ". Remove it in Agents."
           : o.presenting() && s?.can.includes("send") ? where : `${where}${can}`;
@@ -711,7 +704,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const prefs = getLibrary(me);
     const seen = getSeen(me);
     const available = views.flatMap(v => (v.state?.sessions ?? [])
-      .map(s => ({ key: v.host.pubkey + "/" + s.id, host:v.host.pubkey, s, machine:v.state?.host || v.host.name, offline:!!v.trouble })));
+      .map(s => ({ key: v.host.pubkey + "/" + s.id, host:v.host.pubkey, s, machine:v.state?.host || v.host.name, offline:!!v.trouble || v.silent })));
     const entries = available.filter(x=>matches(x.s));
     const sections = organize(entries,prefs,now());
     const folders = [...sections.pinnedFolders,...sections.folders];
@@ -738,7 +731,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     }
     const computersInfo = () => {
       for (const v of views)
-        add({ id: id + "-computer-" + v.host.pubkey, kind: "line", icon: "panel", label: computerWords(v, now()), on: () => !!v.state && !v.trouble, act: () => {} });
+        add({ id: id + "-computer-" + v.host.pubkey, kind: "line", icon: "panel", label: computerWords(v, now()), on: () => !!v.state && !v.trouble && !v.silent, act: () => {} });
     };
     if (settings && (!split || !all.length)) computersInfo();
     const group = folders.find(x => x.id === folder);

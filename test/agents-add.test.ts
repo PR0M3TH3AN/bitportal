@@ -51,6 +51,10 @@ describe("the first screen's fixes", () => {
     const state = { host: "attic", at: 0, sessions: [], started: false, missing: {}, cut: false };
     expect(computerWords(view({ state, heardAt: now, outdated: true }), now)).toBe("attic: online, 0 sessions. Its host is out of date: update BitPortal Agents' host on it, for adding and unlinking from here");
   });
+  it("off, with rows a relay still held: says so, not online", () => {
+    const state = { host: "attic", at: 0, sessions: [], started: false, missing: {}, cut: false };
+    expect(computerWords(view({ state, heardAt: now, silent: true, seenAt: now / 1000 - 7200 }), now)).toBe("attic: no answer. It last answered 2 h ago. 0 sessions, as it last said.");
+  });
   it("relay trouble says the relay's words", () => {
     expect(computerWords(view({ trouble: "Its relays can't be reached just now. They are tried again.", silent: true }), now)).toMatch(/^attic: Its relays can't be reached/);
   });

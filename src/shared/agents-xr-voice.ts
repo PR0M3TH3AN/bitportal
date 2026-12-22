@@ -32,7 +32,7 @@ export function xrVoice(o:Options) {
   let timer:ReturnType<typeof setInterval>|undefined;
   const button=()=>document.createElement("button");
   const dictate=button(), record=button(), discard=button();
-  const view=(t:Selection)=>a.computers().find(v=>v.host.pubkey===t.host && v.host.owner===o.owner() && !v.trouble && !v.silent);
+  const view=(t:Selection)=>a.computers().find(v=>v.host.pubkey===t.host && v.host.owner===o.owner() && !v.trouble);
   function live(){
     if (!target || o.current()!==target || owner!==o.owner() || !o.visible() || document.hidden) return false;
     const v=view(target);
@@ -67,7 +67,8 @@ export function xrVoice(o:Options) {
   window.addEventListener("pagehide",reset);
   function choices(t:Selection,prefix:string): UiAction[] {
     const v=view(t);
-    if (!v || !a.session(t.host,t.session)?.can.includes("send") || !audio.supported) return [];
+    // Not started on a computer that isn't answering. One that stops answering doesn't lose them what they said.
+    if (!v || v.silent || !a.session(t.host,t.session)?.can.includes("send") || !audio.supported) return [];
     const before=o.owner();
     const pick=(type:typeof mode,label:string):UiAction=>({id:prefix+type,icon:"chat",label,act:()=>{
       if (target || o.current()!==t || o.owner()!==before || view(t)?.host.addedAt!==v.host.addedAt) return;
