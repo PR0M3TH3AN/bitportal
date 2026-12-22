@@ -303,6 +303,10 @@ export const SILENT_MS = 10_000;
 const ASK_AGAIN_MS = 60_000;
 /** When each computer last answered, on this device: what "last answered" says once it is off. */
 const SEEN_KEY = "bitportal:agent-hosts-seen";
+/** What a send hears where its relay goes before answering. */
+const WENT = "the relay went";
+/** How long the same message can go again, in ms: a host takes none older than two minutes, and runs each id once. */
+const SAME_MS = 100_000;
 const seenAll = (): Record<string, number> => {
   try {
     const v = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}") as unknown;
@@ -355,7 +359,7 @@ export function createAgents(o: AgentsOptions): Agents {
   const offered = new Map<string, HostOffer>();
   const ignored = new Set<string>();
   /** Commands sent from this page, by rumor id: whose, and for which session. */
-  const sent = new Map<string, { host: string; session: string | null; verb: AgentVerb; at: number; line?: string }>();
+  const sent = new Map<string, { host: string; session: string | null; verb: AgentVerb; at: number; line?: string; heard?: boolean }>();
   /**
    * Whether each computer is there. A relay keeps its lists for hours, so hearing one proves nothing: what counts is
    * when it was sent, or, for an answer to this page, when this page asked. `waiting` is what it hasn't answered.
@@ -460,6 +464,10 @@ export function createAgents(o: AgentsOptions): Agents {
     if (list.some((l) => l.key === id)) return;
     list.push({ ...line, key: id });
     lineMap.set(k, list.slice(-200));
+  };
+  const unpush = (host: string, session: string, key: string): void => {
+    const k = keyOf(host, session), list = lineMap.get(k);
+    if (list) lineMap.set(k, list.filter((l) => l.key !== key));
   };
 
   const notOurs = new Set<string>();
@@ -618,6 +626,13 @@ export function createAgents(o: AgentsOptions): Agents {
       if (r.delivery==="queued" && asked.verb==="steer") return;
       if ((asked.verb === "send" || asked.verb === "steer") && reply.answers &&
           typeof reply.content.ok === "boolean" && r.delivery !== "unknown") interrupted.remove(reply.answers);
+      asked.heard = true;
+      for (const [k, m] of maybe) if (m.id === reply.answers) {
+        // It did arrive. Where the computer said no, the next press is a new message.
+        unpush(host, asked.session, m.note);
+        if (r.ok) m.arrived = true;
+        else maybe.delete(k);
+      }
       if (asked.verb !== "open") push(host, asked.session, { who: "note", text: deliveryWords(r, states.get(host)?.state.sessions.find(x => x.id === asked.session)?.state), at: reply.at, delivery: r.delivery === "unknown" ? "unknown" : !r.ok ? "failed" : r.delivery || "accepted", ...(asked.line ? { of: asked.line } : {}) }, reply.id);
       else if (!r.ok && asked.line === "page") push(host, asked.session, { who: "note", text: `Earlier entries can't be shown just now${r.why ? `: ${r.why}` : "."}`, at: reply.at }, reply.id);
       else if (!r.ok) {
@@ -878,7 +893,7 @@ export function createAgents(o: AgentsOptions): Agents {
       c.authing = false;
       c.authed = false;
       c.ws = null;
-      for (const w of c.waiting.values()) w(false, "the relay went");
+      for (const w of c.waiting.values()) w(false, WENT);
       c.waiting.clear();
       // Gone from the list (a computer forgotten), or Agents stopped: not tried again.
       if (!running || conns.get(c.url) !== c) return;
@@ -962,17 +977,39 @@ export function createAgents(o: AgentsOptions): Agents {
       connect(c);
     }
   };
-  /** Which of them took it. */
-  const publish = (urls: string[], wrap: NostrEvent): Promise<string[]> =>
-    Promise.all(
+  /** Which relays took it; and where none did, whether one may have it all the same: it went, and the answer never came. */
+  const publish = async (urls: string[], wrap: NostrEvent): Promise<{ took: string[]; unsure: boolean }> => {
+    let taken = false, unsure = false;
+    const took = await Promise.all(
       urls.map(
         (url) =>
-          new Promise<boolean>((done) => {
+          new Promise<boolean>((settle) => {
             const c = conns.get(url);
-            if (!c?.ws || !c.open) return done(false);
+            if (!c?.ws || !c.open) return settle(false);
+            let out = false, over = false;
+            const done = (ok: boolean): void => {
+              over = true;
+              taken ||= ok;
+              unsure ||= out;
+              settle(ok);
+            };
             const t = setTimeout(() => (c.waiting.delete(wrap.id), done(false)), 15_000);
             let again = true;
             const heard = (ok: boolean, why: string): void => {
+              if (over) return;
+              // The relay went before it said. The same event goes there again once it is back: a relay that had it keeps one.
+              if (!ok && why === WENT) {
+                again = true;
+                void (async () => {
+                  while (!over && !taken && conns.get(url) === c && !(c.ws && c.open && !c.authing)) await new Promise((r) => setTimeout(r, 100));
+                  if (over) return;
+                  if (taken || !c.ws || conns.get(url) !== c) return clearTimeout(t), done(false);
+                  c.waiting.set(wrap.id, heard);
+                  if (!put(c.ws, ["EVENT", wrap])) (clearTimeout(t), c.waiting.delete(wrap.id), done(false));
+                })();
+                return;
+              }
+              out = false;
               // Sent before the relay asked them to sign in: sent once more, once they have.
               if (!ok && again && /^auth-required/.test(why)) {
                 again = false;
@@ -990,17 +1027,22 @@ export function createAgents(o: AgentsOptions): Agents {
               done(ok);
             };
             c.waiting.set(wrap.id, heard);
-            if (!put(c.ws, ["EVENT", wrap])) (clearTimeout(t), c.waiting.delete(wrap.id), done(false));
+            out = true;
+            if (!put(c.ws, ["EVENT", wrap])) (out = false), clearTimeout(t), c.waiting.delete(wrap.id), done(false);
           }),
       ),
-    ).then((took) => urls.filter((_, i) => took[i]));
+    );
+    return { took: urls.filter((_, i) => took[i]), unsure: !taken && unsure };
+  };
   const waitOpen = async (urls: string[], ms = 5000): Promise<void> => {
     const end = now() + ms;
     while (now() < end && !urls.some((u) => conns.get(u)?.open && !conns.get(u)?.authing)) await new Promise((r) => setTimeout(r, 100));
   };
 
   // ---- Commands ----
-  const command = async (host: AgentHost, verb: AgentVerb, content: Record<string, unknown>, session: string | null, line?: string, onId?: (id: string) => void, stillPending?:()=>boolean): Promise<{ ok: boolean; said: string }> => {
+  /** A message as it was made: its own id, and the wrap it goes in. */
+  interface Made { id: string; wrap: NostrEvent; at: number }
+  const command = async (host: AgentHost, verb: AgentVerb, content: Record<string, unknown>, session: string | null, line?: string, onId?: (id: string) => void, stillPending?:()=>boolean, kept?: Made): Promise<{ ok: boolean; said: string; unsure?: Made }> => {
     const me = o.me();
     if (!me || me !== host.owner) return { ok: false, said: "Sign in first." };
     // A signer can complete after sign-out and a return to the same account.
@@ -1011,6 +1053,13 @@ export function createAgents(o: AgentsOptions): Agents {
     const vault = await o.vault(me);
     if (!current()) return cancelled;
     if (!vault) return { ok: false, said: "Your sign-in address hasn't let BitPortal send private messages to your computers yet." };
+    const urls = relaysOf(host);
+    if (kept) {
+      await waitOpen(urls);
+      if (!current()) return cancelled;
+      return outcome(host, kept, await publish(urls, kept.wrap));
+    }
+    const made = now();
     const rumor = buildCommand({ from: me, to: host.pubkey, verb, content, now: sec(), nonce: newNonce(o.random) });
     if (!rumor) return { ok: false, said: "That couldn't be written." };
     let wrap: NostrEvent | null;
@@ -1034,16 +1083,21 @@ export function createAgents(o: AgentsOptions): Agents {
     if (!current()) return cancelled;
     sent.set(rumor.id, { host: host.pubkey, session, verb, at: now(), ...(line ? { line } : {}) });
     onId?.(rumor.id);
-    const urls = relaysOf(host);
     await waitOpen(urls);
     if (!current()) return cancelled;
     // Commit the opaque request ID before the first socket write. The command
     // itself and its plaintext are never stored or retried on a later visit.
     if (session && (verb === "send" || verb === "steer")) interrupted.remember(host,session,verb,rumor.id);
-    const took = await publish(urls, wrap);
-    proveMove(host.pubkey, "sent", took);
-    return took.length ? { ok: true, said: "" } : { ok: false, said: `None of ${host.name}'s relays took it. Is one of them reachable from here?` };
+    return outcome(host, { id: rumor.id, wrap, at: made }, await publish(urls, wrap));
   };
+  const outcome = (host: AgentHost, made: Made, r: { took: string[]; unsure: boolean }): { ok: boolean; said: string; unsure?: Made } => {
+    proveMove(host.pubkey, "sent", r.took);
+    if (r.took.length) return { ok: true, said: "" };
+    return r.unsure ? { ok: false, said: "The connection went while it was being sent, so it may have arrived.", unsure: made }
+      : { ok: false, said: `None of ${host.name}'s relays took it. Is one of them reachable from here?` };
+  };
+  /** Messages that may have arrived, by what they say and where: pressed again, the same one goes, or none if it did. */
+  const maybe = new Map<string, Made & { line: string; note: string; arrived: boolean }>();
   const ask = async (host: AgentHost, verb: AskVerb | "answer", content: Record<string, unknown>, ms = 10_000, current?:()=>boolean): Promise<HostAnswer> => {
     // What a key that isn't theirs yet says is opened only while they look: they are, now.
     lookedAt = now();
@@ -1412,17 +1466,36 @@ export function createAgents(o: AgentsOptions): Agents {
       if (steerTurn !== undefined && (!steerTurn || s.kind !== "codex" || s.state !== "working" || model || s.remote ||
           details.get(keyOf(host,session))?.steerTurn !== steerTurn))
         return {ok:false,said:"That turn changed. Nothing queued. Review before sending."};
-      const line = `send-${++sends}-${sec()}`;
+      const same = JSON.stringify([h.owner, host, session, words, model ?? "", steerTurn ?? ""]);
+      const held = maybe.get(same);
+      if (held?.arrived && now() - held.at < 600_000) {
+        maybe.delete(same);
+        return { ok: true, said: "It had arrived already, so it wasn't sent again." };
+      }
+      const kept = held && !held.arrived && now() - held.at < SAME_MS ? held : undefined;
+      if (held && !kept) maybe.delete(same);
+      const line = kept?.line ?? `send-${++sends}-${sec()}`;
       const current = record.get(keyOf(host,session));
       const prior = current?.latest.filter(l=>l.who==="user" && l.text===words) ?? [];
       const priorAt = prior.at(-1)?.at;
       const priorCount = prior.filter(l=>l.at===priorAt).length;
       const priorQueue = current?.pending.filter(l=>l.text===words).map(l=>l.key);
-      push(host, session, { who: "you", text: words, at: sec(), of: line, ...(steerTurn ? {steering:true} : {}), ...(priorAt ? {priorAt,priorCount} : {}), ...(priorQueue?.length ? {priorQueue} : {}) }, line);
+      if (kept) unpush(host, session, kept.note);
+      else push(host, session, { who: "you", text: words, at: sec(), of: line, ...(steerTurn ? {steering:true} : {}), ...(priorAt ? {priorAt,priorCount} : {}), ...(priorQueue?.length ? {priorQueue} : {}) }, line);
       changed();
-      const r = await command(h, steerTurn ? "steer" : "send", { session, text: words, ...(steerTurn ? {turn:steerTurn} : {}), ...(model ? { model } : {}), ...(s.remote ? { remote: s.remote } : {}) }, session, line);
+      const r = await command(h, steerTurn ? "steer" : "send", { session, text: words, ...(steerTurn ? {turn:steerTurn} : {}), ...(model ? { model } : {}), ...(s.remote ? { remote: s.remote } : {}) }, session, line, undefined, undefined, kept);
       if (h.owner !== o.me()) return r;
-      if (!r.ok) push(host, session, { who: "note", text: `Not sent: ${r.said}`, delivery:"unknown", at: sec(), of: line });
+      if (r.ok) maybe.delete(same);
+      else {
+        const m = r.unsure ?? kept, note = `unsent-${++sends}`;
+        // Its computer may have answered while this was waiting: then it arrived, whatever the relay left unsaid.
+        if (m && sent.get(m.id)?.heard) return maybe.delete(same), changed(), { ok: true, said: "Your computer has it." };
+        const said = m ? `${r.said} If you send it again, it won't run twice.` : r.said;
+        if (m) maybe.set(same, { id: m.id, wrap: m.wrap, at: m.at, line, note, arrived: false });
+        push(host, session, { who: "note", text: m ? said : `Not sent: ${said}`, delivery:"unknown", at: sec(), of: line }, note);
+        changed();
+        return { ok: false, said };
+      }
       changed();
       return r.ok ? {ok:true,said:"Sent to the relay. Waiting for your computer."} : r;
     },
@@ -1515,6 +1588,7 @@ export function createAgents(o: AgentsOptions): Agents {
         generation++;
         account = o.me();
         interrupted.reset();
+        maybe.clear();
         lookedAt = -Infinity;
         running = false;
         sync();
