@@ -146,6 +146,32 @@ try {
   check("Clear empties it, the door's too", !/place ·|door ·|menu ·/.test(cleared) && (await page.evaluate(() => localStorage.getItem("bitpulse.debug.bitportal-door"))) === null, cleared);
   await sheet.getByRole("button", { name: "Close" }).click();
   check("Close gives the room the keys", (await until(() => page.evaluate(() => !document.querySelector("dialog.debug-log") && document.activeElement?.id === "view"), 5000)) === true);
+  // The kit's own switch, in the same Help, is this log's too: off, it is emptied and its row goes; on again, it is back.
+  const row = hud.getByRole("button", { name: /^Debug log/ });
+  const keepIt = hud.getByRole("button", { name: /^Keep a fault log/ });
+  const heldNow = () => page.evaluate(() => ({ switch: localStorage.getItem("nswp:debug-log"), door: localStorage.getItem("bitpulse.debug.bitportal-door") }));
+  // At a desk the room takes the mouse back as the sheet closes, so a click on Menu would be a press in the room: by its
+  // key, as a visitor would.
+  const locked = () => Promise.all(page.frames().map((f) => f.evaluate(() => !!document.pointerLockElement).catch(() => false))).then((all) => all.some(Boolean));
+  console.log(`     the room holds the mouse again after Close: ${!!(await until(locked, 3000))}`);
+  const openTab = hud.locator('[role="tab"][aria-selected="true"]:visible').first();
+  await page.keyboard.press("m");
+  check("M brings the menu back after it", (await until(() => openTab.isVisible(), 8000)) === true, await page.evaluate(() => document.activeElement?.id ?? null));
+  for (let n = 0; n < 24 && (await tab()) !== "Help"; n++) {
+    if (n === 0) await openTab.click();
+    await page.keyboard.press("ArrowRight");
+    await sleep(400);
+  }
+  // Something for the switch to take away: the last door's, as the door page leaves it.
+  await page.evaluate(() => localStorage.setItem("bitpulse.debug.bitportal-door", "{}"));
+  await keepIt.click();
+  check("Keep a fault log, turned off, takes this log's row and what was kept with it", (await until(async () => !(await row.isVisible()) && (await heldNow()).switch === "0" && (await heldNow()).door === null, 5000)) === true, await heldNow());
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "debug-log-off.png") });
+  await keepIt.click();
+  check("and turned on again, the row is back, with nothing from before", (await until(() => row.isVisible(), 5000)) === true, await heldNow());
+  await row.click();
+  await until(() => sheet.isVisible(), 8000);
+  check("in it, nothing from before", !/place ·|door ·|menu ·/.test(await sheet.locator("pre").innerText()), await sheet.locator("pre").innerText());
   check("nothing was asked of anywhere for it", asked.every((o) => o === PORTAL || o === "null" || o === SIGN_IN_ORIGIN || o === ICE_FROM), [...new Set(asked)]);
   check("no page errors", v.errors.length === 0, v.errors);
 } catch (e) {

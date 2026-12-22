@@ -15,6 +15,7 @@
  *
  * It is loaded after the frame has been sent on its way, so a place is never slower to come up for it.
  */
+import { LOG_SWITCH } from "../shared/debug/switch.js";
 import { debugSheetUp, openDebugSheet } from "./debug-sheet.js";
 import { addDeskControls, addSoundControls, addWavlakeControls, arriveWith, askDeskMoving, changeSettings, chatSwitch, unseenSwitch, createSounds, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, signInRows, watchEscape, type MenuBelow, type Sounds, type TravelSettings } from "nswp-sdk/menu";
 import type { MenuRoomWord } from "@nswp/core";
@@ -40,7 +41,7 @@ import { oneLine } from "../shared/one-line.js";
 export interface ShellMenuOptions {
   bindUsage?(input: HTMLInputElement): (() => void) | undefined;
   /** This page's debug log, for Help's row. */
-  log: { text(): string; clear(): void };
+  log: { on: boolean; text(): string; clear(): void };
   /** The frame every place is shown in. */
   view: HTMLIFrameElement;
   /** Words from the frame, as this page hears them. Whatever the frame said before this was made is said again. */
@@ -412,7 +413,8 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     icon: "list",
     label: "Debug log, kept on this device",
     short: "Debug",
-    hidden: () => presenting(),
+    // Nor with "Keep a fault log" off, the kit's row beside it: this one keeps nothing then either.
+    hidden: () => !o.log.on || presenting(),
     act: () => {
       menu.setOpen(false);
       // While it is up the room isn't told the menu closed: moving with the mouse, it would take the mouse back, and
@@ -423,6 +425,8 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       });
     },
   });
+
+  addEventListener("storage", (e: StorageEvent) => (e.key === LOG_SWITCH || e.key === null) && controls.add());
 
   // In a place of its own, under everything else this page draws: the sign-in address's panel is always above it.
   const place = document.createElement("div");

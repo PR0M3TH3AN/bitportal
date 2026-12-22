@@ -35,6 +35,7 @@ import { createPanel, isPanelMode, readMenuPlace, type Panel, type PanelMode } f
 import { handOver } from "../shared/moved.js";
 import { DebugLog } from "../shared/debug/log.js";
 import { bitportal } from "../shared/debug/bitportal.js";
+import { followSwitch, LOG_SWITCH } from "../shared/debug/switch.js";
 import { buildHere, deviceHere } from "../shared/debug/device.js";
 import { SIGN_IN_PRESS_MS, signInPressedAt } from "../shared/sign-in-press.js";
 
@@ -50,7 +51,10 @@ const log = new DebugLog(bitportal, { device: deviceHere(), build: buildHere() }
     return undefined;
   }
 })());
-addEventListener("pagehide", () => log.keep());
+// The kit's "Keep a fault log" is this log's switch too: as it is now, and when it is changed in the room.
+followSwitch(log, () => localStorage);
+addEventListener("storage", (e: StorageEvent) => (e.key === LOG_SWITCH || e.key === null) && followSwitch(log, () => localStorage));
+addEventListener("pagehide", () => log.on && log.keep());
 type PlaceResult = (typeof bitportal.events.place.result)[number];
 /** The kind of place an address is, and no more. */
 const kindOf = (at: string): (typeof bitportal.events.place.what)[number] => {
