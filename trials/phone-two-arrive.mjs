@@ -6,7 +6,7 @@
 // In each: at least the kit's metre between them, both turned 15 degrees, and the whole Cyberspace door in both pictures.
 //
 // What is real: this checkout's build, the kit's room and its WebRTC between the two. Made up: one stand-in relay both
-// use (nothing reaches the network), the operators' lists from trials/fixtures, BitLogin (blank pages: guests).
+// use (nothing reaches the network; the two may join over this computer's own loopback address), the operators' lists from trials/fixtures, BitLogin (blank pages: guests).
 //
 //   npm run build && SHOTS=<folder> npm run trial -- trials/phone-two-arrive.mjs
 import { existsSync, readFileSync } from "node:fs";
@@ -37,7 +37,7 @@ setTimeout(() => { console.log("FAIL the trial took more than four minutes"); pr
 const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.ids || f.ids.includes(e.id)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
 let relay = [...LISTS];
 const subs = new Set();
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-features=WebRtcHideLocalIpsWithMdns", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--allow-loopback-in-peer-connection", "--disable-features=WebRtcHideLocalIpsWithMdns", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
 /** A phone's visit, from the page's opening until it has company in the room and has stood still a while. */
 async function phone() {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
