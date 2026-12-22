@@ -9,7 +9,7 @@
  * short loop added only where motion isn't turned down and data isn't being saved. It says who is signed in from this
  * browser's own note.
  */
-import { prototypeNotice } from "../shared/notice.js";
+import { noticeDue, prototypeNotice } from "../shared/notice.js";
 import { detectTier } from "../shared/device.js";
 import { askAgain } from "../shared/ask-again.js";
 // Only what the first picture of the page needs is loaded with it: the rest (your doors, who is signed in) once it is
@@ -33,7 +33,8 @@ if (handOver()) {
 else start();
 
 function start(): void {
-  prototypeNotice({ large: detectTier(navigator.userAgent, undefined) === "standalone" });
+  const large = detectTier(navigator.userAgent, undefined) === "standalone";
+  const told = noticeDue() ? tell(large) : Promise.resolve();
   // Into Cyberspace straight in the page that keeps the screen. Where the plain way is wanted, the link as written.
   const enter = $<HTMLAnchorElement>("walk-in");
   if (shellWanted()) enter.href = ENTER_CYBERSPACE;
@@ -51,12 +52,16 @@ function start(): void {
     wanted ||= pressed;
     if (asking) return;
     asking = true;
-    load().then(
+    // The notice on arriving first: what is counted is said once, and never over it.
+    told.then(load).then(
       ({ later }) => {
         jump.removeEventListener("click", press);
         document.getElementById("doors-failed")?.remove();
-        later(jump, $("account-link"));
-        if (wanted) jump.click();
+        later(jump, $("account-link"), { large, pressed: wanted });
+        if (!wanted) return;
+        const notice = document.querySelector("dialog.notice[open]");
+        if (notice) notice.addEventListener("close", () => jump.click(), { once: true });
+        else jump.click();
       },
       () => {
         // Nobody pressed: nothing is said, and a press asks again.
@@ -78,6 +83,18 @@ function start(): void {
     },
     { once: true },
   );
+}
+
+/** How long the first notice waits for the words on what is counted, before it goes up without them. */
+const WORDS_WITHIN = 1500;
+
+/** The notice on arriving, with what BitPulse counts in it: that code is fetched only for someone who is due the notice. */
+async function tell(large: boolean): Promise<void> {
+  const usage = await Promise.race([
+    import("../shared/usage.js").then(({ usageWords }) => usageWords("landing")).catch(() => null),
+    new Promise<null>((late) => setTimeout(() => late(null), WORDS_WITHIN)),
+  ]);
+  prototypeNotice({ large, usage });
 }
 
 /** "Your doors" was pressed and its file didn't come. A second time, the way that always works: the page opened again. */

@@ -3,9 +3,61 @@
   "use strict";
   if (window.BitPulseUsage) return;
   const hosts = {
-    "https://portal.bitblocks.network": ["bitportal", "lobby", "world", "landing"],
+    "https://portal.bitblocks.network": [
+      "bitportal",
+      "lobby",
+      "world",
+      "landing",
+    ],
+  };
+  // Daily counts this address may send: name -> [app, times a page, words, words].
+  const counts = {
+    "https://portal.bitblocks.network": {
+      place: [
+        "bitportal",
+        1,
+        "room listed-world other",
+        "came-up never-said not-shown whole-tab",
+      ],
+      "place-time": ["bitportal", 1, "@time", "@device"],
+      crossing: [
+        "bitportal",
+        10,
+        "browser headset page",
+        "went stayed failed unreachable not-here not-found",
+      ],
+      arrive: ["bitportal", 1, "room cyberspace", "drawn no-graphics"],
+      "arrive-time": ["bitportal", 1, "@time", "@device"],
+      menu: ["bitportal", 1, "ready failed", "@device"],
+      message: [
+        "agents",
+        10,
+        "sent confirmed read answered failed silent",
+        "claude codex",
+      ],
+      "feed-first": ["bitfeed", 1, "kept relays", "@time"],
+      "feed-result": ["bitfeed", 1, "full short empty error none-in-10s"],
+      "feed-relays": ["bitfeed", 1, "all one-missing some-missing none"],
+      "feed-rank": ["bitfeed", 1, "@work"],
+    },
+  };
+  // Addresses that count signed-in pages or play.
+  const inside = { "https://portal.bitblocks.network": true };
+  const shared = {
+    "@time": "under-500ms 500ms-1s 1-2s 2-4s 4-8s 8-15s 15-30s 30-60s over-60s",
+    "@work": "under-16ms 16-50ms 50-200ms over-200ms",
+    "@device": "quest-3s phone desktop unknown",
   };
   const key = "bitpulse.usage.v1";
+  // The words below are version 2. No count is sent until they have been shown.
+  const wordsKey = "bitpulse.usage.words";
+  const words =
+    "BitPulse counts views, what kind of page, feature and device was used, whether it worked, how it ended and how well it ran. " +
+    (inside[location.origin]
+      ? "That includes pages you're signed in to, and games. "
+      : "") +
+    "It never sends an account, a page address, or which product, person, place or file it was. " +
+    "Cloudflare handles the connection, including your IP. Only daily totals are saved.";
   const inert = Object.freeze({
     enabled: () => false,
     stop() {},
@@ -25,7 +77,9 @@
   const allowed = (app) => window === window.top && !!owner && app === owner;
   let failed = false;
   function refusal() {
-    return worlds && document.cookie.split(/;\s*/).includes("__Secure-bpWorldsOff=1");
+    return (
+      worlds && document.cookie.split(/;\s*/).includes("__Secure-bpWorldsOff=1")
+    );
   }
   function enabled() {
     try {
@@ -51,8 +105,93 @@
     } catch {
       failed = true;
     }
+    if (!on) {
+      held.length = 0;
+      for (const controller of counting) controller.abort();
+    }
     notify();
   }
+  function post(body, pending) {
+    const controller = new AbortController();
+    pending.add(controller);
+    const expiry = setTimeout(() => controller.abort(), 5000);
+    try {
+      fetch("https://collect.relay.bitblocks.network/v1/totals", {
+        method: "POST",
+        credentials: "omit",
+        redirect: "error",
+        cache: "no-store",
+        referrerPolicy: "no-referrer",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      })
+        .catch(() => {})
+        .finally(() => {
+          clearTimeout(expiry);
+          pending.delete(controller);
+        });
+    } catch {
+      clearTimeout(expiry);
+      pending.delete(controller);
+    }
+  }
+  const names = (window === window.top && counts[location.origin]) || {};
+  const held = [];
+  const counting = new Set();
+  const made = new Map();
+  function noticed() {
+    try {
+      return localStorage.getItem(wordsKey) === "2";
+    } catch {
+      return false;
+    }
+  }
+  // True while this person still has to be shown the words, by the app's own
+  // notice. False for anyone who turned counting off.
+  function needsNotice() {
+    return Object.keys(names).length > 0 && enabled() && !noticed();
+  }
+  // Call once the notice is really in front of them.
+  function noticeShown() {
+    try {
+      localStorage.setItem(wordsKey, "2");
+    } catch {
+      return;
+    }
+    for (const body of held.splice(0)) if (enabled()) post(body, counting);
+  }
+  // Count one outcome. A name or word that isn't on the list is dropped.
+  function count(name, a, b) {
+    try {
+      if (!Object.hasOwn(names, name) || !enabled()) return;
+      const [app, times, first, second] = names[name];
+      const listed = (list, word) =>
+        (Object.hasOwn(shared, list) ? shared[list] : list)
+          .split(" ")
+          .includes(word);
+      if (!listed(first, a) || (second ? !listed(second, b) : b !== undefined))
+        return;
+      const slot = times ? name : [name, a, b].join();
+      const used = made.get(slot) || 0;
+      if (used >= (times || 1)) return;
+      made.set(slot, used + 1);
+      const body = { v: 2, app, count: name, a };
+      if (second) body.b = b;
+      if (noticed()) post(body, counting);
+      else if (held.length < 40) held.push(body);
+    } catch {
+      // Counting must never get in an app's way.
+    }
+  }
+  function step(ms, ends, list) {
+    if (typeof ms !== "number" || !(ms >= 0) || !shared[list]) return;
+    const at = ends.findIndex((end) => ms < end);
+    return shared[list].split(" ").at(at);
+  }
+  const time = (ms) =>
+    step(ms, [500, 1000, 2000, 4000, 8000, 15000, 30000, 60000], "@time");
+  const work = (ms) => step(ms, [16, 50, 200], "@work");
   // A privacy page can edit preferences without starting a counter.
   function bind(input, { app } = {}) {
     if (!input || input.type !== "checkbox") return () => {};
@@ -65,7 +204,9 @@
       input.checked = enabled();
       input.disabled = failed || blocked();
     }
-    function save() { change(input.checked); }
+    function save() {
+      change(input.checked);
+    }
     input.addEventListener("change", save);
     listeners.add(update);
     window.addEventListener("storage", update);
@@ -81,10 +222,18 @@
     };
   }
   function install({ app, surface, eligible, mount } = {}) {
-    if (!allowed(app) || typeof eligible !== "function" || !document.body ||
-        (mount && !(mount instanceof HTMLElement))) return inert;
+    if (
+      !allowed(app) ||
+      typeof eligible !== "function" ||
+      !document.body ||
+      (mount && !(mount instanceof HTMLElement))
+    )
+      return inert;
     if (running) return running;
-    let stopped = false, elapsed = 0, last, timer;
+    let stopped = false,
+      elapsed = 0,
+      last,
+      timer;
     const pending = new Set();
     const read = () => !stopped && enabled();
     try {
@@ -98,10 +247,18 @@
       const label = document.createElement("label");
       const input = document.createElement("input");
       input.type = "checkbox";
-      label.append(input, worlds ? " Share anonymous usage totals across Portal and Forge" : " Share anonymous usage totals");
+      label.append(
+        input,
+        worlds
+          ? " Share anonymous usage totals across Portal and Forge"
+          : " Share anonymous usage totals",
+      );
       mount.append(label);
-      const cleanup = bind(input, {app});
-      unmount = () => { cleanup(); label.remove(); };
+      const cleanup = bind(input, { app });
+      unmount = () => {
+        cleanup();
+        label.remove();
+      };
     }
     function reset() {
       last = undefined;
@@ -134,29 +291,7 @@
       const slot = surface + "/" + metric;
       if (sent.has(slot) || !ready()) return;
       sent.add(slot);
-      const controller = new AbortController();
-      pending.add(controller);
-      const expiry = setTimeout(() => controller.abort(), 5000);
-      try {
-        fetch("https://collect.relay.bitblocks.network/v1/totals", {
-          method: "POST",
-          credentials: "omit",
-          redirect: "error",
-          cache: "no-store",
-          referrerPolicy: "no-referrer",
-          headers: { "Content-Type": "text/plain" },
-          body: JSON.stringify({ v: 1, app, surface, metric }),
-          signal: controller.signal,
-        })
-          .catch(() => {})
-          .finally(() => {
-            clearTimeout(expiry);
-            pending.delete(controller);
-          });
-      } catch {
-        clearTimeout(expiry);
-        pending.delete(controller);
-      }
+      post({ v: 1, app, surface, metric }, pending);
     }
     function tick() {
       if (!sync() || !ready()) {
@@ -200,5 +335,15 @@
     timer = setInterval(tick, 1000);
     return running;
   }
-  window.BitPulseUsage = Object.freeze({ install, bind });
+  window.BitPulseUsage = Object.freeze({
+    install,
+    bind,
+    count,
+    time,
+    work,
+    // An address with no counts keeps its own older words.
+    words: Object.keys(names).length ? words : "",
+    needsNotice,
+    noticeShown,
+  });
 })();
