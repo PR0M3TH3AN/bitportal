@@ -1544,6 +1544,12 @@ commits each letter, and reads it back from the field and the box.
 At a desk it presses the box as a visitor in Intense does (the kit's desk default since 0.170.1): a click takes the
 mouse, the dot in the middle is moved onto the box, and a click.
 
+On a phone, from where Cyberspace is arrived at, the lectern is small on the
+screen: its box sits a few pixels above # Tags, and a tap meant for the box
+chose a hashtag. Further than 2.2 m from it (`TAP_NEAR_M`), a tap anywhere on
+the lectern is for typing; walked up to, each button is its own again. The
+same trial taps # Tags from the arrival and checks that it types.
+
 ### Arriving with something to search for
 
 `/walk/cyberspace/#q=<text>` arrives in Cyberspace with the text in the box
