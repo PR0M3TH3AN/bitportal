@@ -1,0 +1,198 @@
+// The real chat (src/agents/threads.ts) on a made-up thread that only this page holds, so that what arrives, and when,
+// is the trial's to say. Nothing is asked of a relay, a signer or a computer.
+import { threads } from "../../../src/agents/threads.js";
+import type { AgentLine, Agents } from "../../../src/shared/agents.js";
+import type { AgentSession } from "../../../src/shared/agents-format.js";
+
+const HOST = "a".repeat(64), ME = "b".repeat(64), ID = "a1111111-1111-4111-8111-111111111111";
+const session = { id: ID, kind: "codex", where: "runner", title: "Garden wall", folder: "/made-up/garden", state: "idle",
+  updated: 1_790_000_000, can: ["send"], preview: "" } as unknown as AgentSession;
+let lines: AgentLine[] = [], more = false, keys = "a", sent: string[] = [];
+const computer = { host: { pubkey: HOST, owner: ME, name: "Workshop", relays: [], addedAt: 0 }, state: { host: "Workshop", sessions: [session] },
+  heardAt: Date.now(), trouble: "", silent: false, seenAt: 1_790_000_000, outdated: false, version: "" };
+const known: Record<string, unknown> = {
+  computers: () => [computer], session: (h: string, id: string) => h === HOST && id === ID ? session : undefined,
+  lines: () => lines, detail: () => ({}), earlier: () => more, copies: () => [],
+  historyStatus: () => ({ text: "", loading: false, retry: false }),
+  send: async (_h: string, _id: string, text: string) => { sent.push(text); return { ok: true, said: "" }; },
+};
+const agents = new Proxy(known, { get: (o, k) => k in o ? o[k as string] : async () => undefined }) as unknown as Agents;
+
+const long = (i: number) => `Reply ${i}. ` + "The wall follows the slope in four rises, so each run stays level and the gate keeps its height. ".repeat(3) +
+  "\n\n- The bench moves one metre east\n- The ivy starts at the second rise\n\n" + "In evening light it leaves the stone visible from the path. ".repeat(4);
+let n = 0;
+const line = (who: AgentLine["who"], text: string, at: number): AgentLine =>
+  ({ key: keys + n++, who, text, at, ...(who === "agent" ? { replyMs: at * 1000 } : {}) }) as AgentLine;
+for (let i = 0; i < 14; i++) lines.push(line("user", `Question ${i}?`, 1_790_000_000 + i * 60), line("agent", long(i), 1_790_000_030 + i * 60));
+
+const render = threads(agents, () => {});
+render(ME, true);
+const draw = () => render(ME, true);
+document.querySelector<HTMLElement>("#groups button[data-thread],#groups button[data-shortcut]")!.click();
+
+const record = document.getElementById("record")!, list = document.getElementById("lines")!;
+/** Some frames. A page nobody sees gets few or none: then it is a wait, long enough for one. */
+const frames = (k = 3) => new Promise<void>((done) => { setTimeout(done, 1500); const f = () => k-- ? requestAnimationFrame(f) : done(); f(); });
+const scrollTo = async (top: number) => { record.scrollTop = top; record.dispatchEvent(new Event("scroll")); await frames(); };
+const end = () => Math.round(record.scrollHeight - record.scrollTop - record.clientHeight);
+const scale = () => record.getBoundingClientRect().height / record.offsetHeight;
+/** The words under the reader's eye: the paragraph or point nearest a third of the way down (or `down` of it), and how
+ *  far they have moved since. */
+function eye(down = 1 / 3) {
+  const box = record.getBoundingClientRect(), at = box.top + box.height * down;
+  const blocks = [...list.querySelectorAll<HTMLElement>("article p,article li")].filter((e) => e.getBoundingClientRect().height);
+  const near = blocks.sort((a, b) => Math.abs(a.getBoundingClientRect().top - at) - Math.abs(b.getBoundingClientRect().top - at))[0]!;
+  const starts = (a: Element) => a.querySelector(".prose")?.textContent?.trim().slice(0, 40);
+  const said = near.textContent!, row = starts(near.closest("article")!);
+  const now = () => [...list.querySelectorAll<HTMLElement>("article")].filter((a) => starts(a) === row)
+    .flatMap((a) => [...a.querySelectorAll<HTMLElement>("p,li")]).find((e) => e.textContent!.startsWith(said.slice(0, 200)));
+  const top = near.getBoundingClientRect().top;
+  return () => { const e = now(); return e ? Math.round((e.getBoundingClientRect().top - top) * 10) / 10 : null; };
+}
+const middle = async () => { await scrollTo(0); await scrollTo((record.scrollHeight - record.clientHeight) / 2); };
+const bottom = () => scrollTo(record.scrollHeight);
+const fresh = () => { const b = document.getElementById("new-messages"); return !!b && b.getClientRects().length > 0; };
+const reply = (words: string) => { lines = [...lines, line("agent", words, 1_790_009_000 + n)]; draw(); };
+const rekey = () => { keys += "x"; lines = lines.map((l) => ({ ...l, key: keys + n++ })); };
+const wheel = (by: number) => scrollTo(record.scrollTop + by);
+
+type Seen = { name: string; ok: boolean; got: unknown };
+/** Each on its own: what the reader has under their eye, before and after. */
+export async function run(): Promise<Seen[]> {
+  const out: Seen[] = [];
+  const say = (name: string, ok: boolean, got: unknown) => void out.push({ name, ok, got });
+  const still = (d: number | null) => d !== null && Math.abs(d) <= 2;
+  await frames();
+  say("a thread opens at its end", end() <= 2, end());
+
+  await middle();
+  let moved = eye();
+  reply("A short new reply."); await frames();
+  say("(a) a reply arrives below: nothing under the eye moves", still(moved()), moved());
+  say("(a) and New messages is offered", fresh(), fresh());
+  await bottom(); await middle();
+  reply("A short new reply."); await frames();
+  say("(a) and again when it says the same words again", fresh(), fresh());
+
+  await middle();
+  moved = eye();
+  for (let i = 0; i < 4; i++) { const last = lines.at(-1)!; lines = [...lines.slice(0, -1), { ...last, text: last.text + " It grows by some words, and some more." }]; draw(); await frames(1); }
+  await frames();
+  say("(b) the last reply grows: nothing moves", still(moved()), moved());
+
+  const grow = async (which: (r: DOMRect, edge: number) => boolean) => {
+    const edge = record.getBoundingClientRect().top;
+    const i = [...list.children].findLastIndex((r) => which(r.getBoundingClientRect(), edge));
+    lines = lines.map((l, k) => k === i ? { ...l, text: l.text + "\n\nOne more paragraph." } : l); draw(); await frames();
+  };
+  await middle();
+  moved = eye();
+  await grow((r, edge) => r.bottom < edge && r.height > 100 * scale());
+  say("(b) a reply above grows: nothing moves", still(moved()), moved());
+
+  await middle();
+  await wheel(list.querySelectorAll("article.agent")[9]!.getBoundingClientRect().top / scale() - record.getBoundingClientRect().top / scale() + 60);
+  moved = eye(0);
+  await grow((r, edge) => r.top < edge && r.bottom > edge);
+  say("(b) the reply they are in grows at its end: the words at the top stay", still(moved()), moved());
+
+  await middle();
+  moved = eye();
+  rekey(); reply("New keys, and one new reply."); await frames();
+  say("(c) a refreshed snapshot, new keys: nothing moves", still(moved()), moved());
+
+  await middle();
+  moved = eye();
+  rekey(); lines = [line("user", "Older question?", 1_789_000_000), line("agent", "Older. " + long(99), 1_789_000_030), ...lines]; draw(); await frames();
+  say("(c) new keys and older messages above: nothing moves", still(moved()), moved());
+
+  await middle();
+  moved = eye();
+  {
+    const above = [...list.children].reverse().find((r) => r.getBoundingClientRect().bottom < record.getBoundingClientRect().top)!;
+    const canvas = document.createElement("canvas"); canvas.width = 300; canvas.height = 240;
+    const img = new Image(); above.append(img); await frames();
+    img.src = canvas.toDataURL(); await img.decode().catch(() => {}); await frames(5);
+    say("(d) a picture above loads: nothing moves", still(moved()) && img.offsetHeight > 100, [moved(), img.offsetHeight]);
+    img.remove(); await frames();
+  }
+
+  await bottom();
+  await wheel(-30);
+  moved = eye();
+  reply("Thirty pixels up is not the end."); await frames();
+  say("30 px above the end: nothing moves", still(moved()), moved());
+
+  await bottom();
+  say("at the end the offer is gone", !fresh(), fresh());
+  reply("Followed. " + long(50)); await frames();
+  say("at the end: a new reply is followed", end() <= 2, end());
+  await wheel(-4);
+  reply("Not followed."); await frames();
+  say("a scroll of 4 px up stops that", end() > 2, end());
+  document.getElementById("new-messages")?.click(); await frames();
+  say("New messages goes to the end", end() <= 2 && !fresh(), end());
+  reply("Followed again."); await frames();
+  say("and following starts again", end() <= 2, end());
+
+  await middle();
+  const draft = document.getElementById("draft") as HTMLTextAreaElement;
+  draft.value = "And the gate?"; draft.dispatchEvent(new Event("input"));
+  document.getElementById("send")!.click();
+  lines = [...lines, { ...line("you", "And the gate?", 1_790_020_000), sent: "waiting" }]; draw(); await frames();
+  say("sending a message goes to the end", end() <= 2 && sent.length === 1, [end(), sent.length]);
+
+  await middle();
+  const words = [...list.querySelectorAll<HTMLElement>("article.agent p")].find((p) => p.getBoundingClientRect().top > record.getBoundingClientRect().top)!;
+  getSelection()!.selectAllChildren(words);
+  const chosen = getSelection()!.toString();
+  reply("Someone else's line."); await frames();
+  say("chosen text stays chosen when a reply arrives", !!chosen && getSelection()!.toString() === chosen, getSelection()!.toString().slice(0, 40));
+  getSelection()!.removeAllRanges();
+
+  await bottom();
+  const touch = (type: string, on: boolean) => {
+    const t = new Touch({ identifier: 1, target: record, clientX: 100, clientY: 200 });
+    record.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: on ? [t] : [], changedTouches: [t] }));
+  };
+  if (typeof Touch === "function") {
+    touch("touchstart", true);
+    moved = eye();
+    reply("While a finger is down."); await frames();
+    say("a finger on the page: nothing moves under it", still(moved()), moved());
+    touch("touchend", false); await frames();
+    say("and once lifted at the end, it follows", end() <= 2, end());
+  }
+
+  await middle();
+  moved = eye();
+  const chat = document.getElementById("chat")!.style;
+  chat.maxHeight = "60vh"; await frames(); chat.maxHeight = ""; await frames();
+  say("a keyboard comes and goes: nothing moves", still(moved()), moved());
+
+  await bottom();
+  record.style.marginBottom = "40px"; await frames();
+  record.style.marginBottom = ""; void record.scrollTop;
+  record.style.marginBottom = "150px"; await frames();
+  say("the window grows and shrinks at once: still at the end", end() <= 2, end());
+  record.style.marginBottom = ""; await frames();
+
+  // A phone's list takes the place of the conversation, and gives it back.
+  const away = async (meanwhile?: () => void) => {
+    chat.display = "none"; await frames();
+    meanwhile?.(); await frames();
+    chat.display = ""; await frames();
+  };
+  await middle();
+  moved = eye();
+  await away();
+  say("put away and brought back: nothing moves", still(moved()), moved());
+  moved = eye();
+  await away(() => reply("Said while the list was open."));
+  say("a reply while it is away: nothing moves", still(moved()), moved());
+  await bottom();
+  await away(() => reply("Said while the list was open, again."));
+  say("away from the end, a reply, and back: at the end", end() <= 2, end());
+  return out;
+}
+(window as unknown as { place: { run: typeof run; middle: typeof middle; reply: typeof reply } }).place = { run, middle, reply };

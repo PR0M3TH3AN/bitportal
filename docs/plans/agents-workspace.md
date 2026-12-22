@@ -516,6 +516,25 @@ original controls until the vendor update. A full panel test alone cannot
 verify the menu in a world. Keep release and physical Quest checks open in
 [the checklist](../TODO.md) until confirmed.
 
+### Where the reader is, December 21
+
+New messages are followed only while the reader is at the end. Any scroll up
+stops that. The end, New messages, or sending something starts it again. In
+between, the words at the top of the view stay where they are when a reply
+arrives or grows, a refreshed snapshot brings other keys, older messages come
+in above, a picture loads, or the list takes the conversation's place for a
+while. A finger on the page is never moved under.
+
+`src/agents/place.ts` does this for the page, the panel and the in-world menu.
+A message that says what it said before keeps its row, so chosen text, an open
+preview and a reading aloud outlast somebody else's new line. A message that
+changes itself is drawn anew and loses those. In the in-world menu New
+messages has a row of its own between the conversation and the composer.
+
+`npm run trial -- trials/agents-place.mjs` checks each of these at desktop and
+phone size with a made-up thread. `--page <file.html>` only writes the page,
+to open and look at.
+
 ### Who started a reply, December 21
 
 A host on nswp-agents D354 or later sends each reply in its own entry, whatever started its turn. A reply to a turn

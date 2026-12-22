@@ -39,6 +39,10 @@ export function agentsPanel(o:Options) {
     #threads #chat form {border-radius:12px;background:#101e29}
     #threads #send:not(:disabled) {background:var(--lit);color:rgb(var(--glass))}
     #threads :is(#groups,#record,#chat footer,dialog) {scrollbar-width:none}
+    /* A row of its own, not over the messages: a press there would find theirs beneath it. */
+    #threads #chat {grid-template-rows:auto auto minmax(0,1fr) auto auto}
+    #threads #chat #new-messages {grid-row:4;margin:6px 0;box-shadow:none}
+    #threads #chat footer {grid-row:5}
     #threads dialog[open] {position:fixed;left:-20000px;top:0;margin:0;max-height:650px!important;
       width:700px!important;max-width:1040px;overflow:auto}
     dialog::backdrop {background:transparent}
@@ -207,7 +211,12 @@ export function agentsPanel(o:Options) {
     scroll(x,y,delta) {
       if (!mounted || !o.visible()) return;
       const area=regions.slice().reverse().find(({box:b})=>x>=b.x && x<b.x+b.w && y>=b.y && y<b.y+b.h);
-      if (area) {area.element.scrollTop+=delta;invalidate();}
+      if (area) {
+        area.element.scrollTop+=delta;
+        // While a headset shows the world this page draws no frames, and a scroll is only told with one.
+        area.element.dispatchEvent(new Event("scroll"));
+        invalidate();
+      }
     },
     draw(out,section,hot) {
       applyPalette();
