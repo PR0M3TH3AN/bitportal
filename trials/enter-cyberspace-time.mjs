@@ -1,11 +1,12 @@
 // How long "Enter Cyberspace" takes, from the real press on the front page to standing in the hall, and what the time
-// goes to. A first visit (nothing kept) and a second one (every file kept, and asked about again: the site's files are
-// `no-cache`), each on a home line and on a phone's. It prints times and checks only that the visitor gets there.
+// goes to. A first visit (nothing kept) and a second one (the files the build's own rules keep for good aren't asked for,
+// the rest are asked about again), each on a home line and on a phone's. It prints times and checks only that the visitor gets there.
 //
 // What is real: the build under its built rules (trials/served.mjs), the press, the room, the kit. Made up: the line (a
 // wait per file and a shared speed, by each file's gzipped size, a little more than the site sends), the relays (empty),
 // BitLogin (blank: a guest). Nothing reaches the network. The times are this machine's: with software drawing (the
-// default) the drawing steps are far slower than on a graphics card. GPU=1 draws with this machine's own.
+// default) the drawing steps are far slower than on a graphics card. GPU=1 draws with this machine's own, GPU=vulkan with it
+// through Vulkan, and the run stops if the page draws in software after all.
 //
 //   npm run build && npm run trial -- trials/enter-cyberspace-time.mjs
 import { existsSync, readFileSync } from "node:fs";
@@ -21,7 +22,7 @@ const PORTAL = "https://portal.bitblocks.network";
 const DIST = process.env.ENTER_DIST ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
-const drawing = process.env.GPU ? ["--ignore-gpu-blocklist", "--enable-gpu"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
+const drawing = process.env.GPU ? ["--ignore-gpu-blocklist", "--enable-gpu", ...(process.env.GPU === "vulkan" ? ["--use-angle=vulkan", "--enable-features=Vulkan"] : [])] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 /** Milliseconds before a file starts, and megabits a second for all of them together. */
 const LINES = { home: { wait: 30, mbps: 50 }, phone: { wait: 80, mbps: 10 } };
 const ROUNDS = Number(process.env.ROUNDS ?? 1);
@@ -32,6 +33,9 @@ const sizeOf = (path) => {
   if (!sizes.has(path)) { const on = join(DIST, path.endsWith("/") ? `${path}index.html` : path); sizes.set(path, existsSync(on) ? gzipSync(readFileSync(on)).length : 300); }
   return sizes.get(path);
 };
+/** Whether the build's rules let a browser keep a file for good. */
+const cacheRules = (JSON.parse(readFileSync(join(DIST, "vercel.json"), "utf8")).headers ?? []).flatMap((rule) => rule.headers.filter((h) => /^cache-control$/i.test(h.key)).map((h) => ({ fits: new RegExp(`^${rule.source}$`), forGood: /immutable/.test(h.value) })));
+const keptForGood = (path) => cacheRules.filter((rule) => rule.fits.test(path)).at(-1)?.forGood ?? false;
 /** In the room's frame: when the room is ready, when Cyberspace begins to show through the stars, and when they are gone. */
 const watch = () => {
   const seen = (globalThis.__enterTimes = {});
@@ -53,6 +57,12 @@ const watch = () => {
 let failed = 0;
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...drawing] });
 try {
+  const about = await browser.newPage();
+  const card = await about.evaluate(() => { const gl = document.createElement("canvas").getContext("webgl2"); const x = gl?.getExtension("WEBGL_debug_renderer_info"); return gl ? String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : "none"; });
+  await about.close();
+  const software = /swiftshader|llvmpipe|softpipe|software|^none$/i.test(card);
+  console.log(`drawn by: ${card}${software ? " (SOFTWARE: the drawing steps are slower than a visitor's)" : ""}`);
+  if (process.env.GPU && software) throw new Error("GPU=1 was asked for, but the page draws in software: nothing measured");
   for (let n = 0; n < ROUNDS; n++) for (const [line, { wait, mbps }] of Object.entries(LINES)) {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
     await ctx.addInitScript(watch);
@@ -66,6 +76,7 @@ try {
       if (url.origin === ICE_FROM) return iceStandIn(route);
       if (url.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
       if (url.origin !== PORTAL) return route.abort();
+      if (kept.has(url.pathname) && keptForGood(url.pathname)) return portal(route, url.pathname).catch(() => {});
       const bytes = kept.has(url.pathname) ? 0 : sizeOf(url.pathname);
       kept.add(url.pathname);
       const from = Date.now() + wait;
@@ -97,8 +108,8 @@ try {
       const code = Math.max(...before.filter((a) => a.path.endsWith(".js")).map((a) => a.at));
       const after = asked.filter((a) => a.at > t.ready && a.at <= t.there);
       const kb = (l) => Math.round(l.reduce((k, a) => k + a.bytes, 0) / 1024);
-      console.log(`ok   ${name}: ${s(t.there - pressed)} s from the press to standing in the hall, the stars gone`);
-      console.log(`       page in the frame begun ${s(t.start - pressed)} | last code file before ready ${s(code - pressed)} (${before.length} files, ${kb(before)} KB) | room ready ${s(t.ready - pressed)} | Cyberspace is the place ${s(t.place - pressed)} (${after.length} more files, ${kb(after)} KB) | begins to show ${s(t.shows - pressed)} | the stars gone ${s(t.there - pressed)}`);
+      console.log(`ok   ${name}: ${s(t.shows - pressed)} s from the press until they can move in Cyberspace (the stars gone at ${s(t.there - pressed)})`);
+      console.log(`       page in the frame begun ${s(t.start - pressed)} | last code file before ready ${s(code - pressed)} (${before.length} files, ${kb(before)} KB) | room ready ${s(t.ready - pressed)} | Cyberspace is the place ${s(t.place - pressed)} (${after.length} more files, ${kb(after)} KB) | begins to show, and walking is let (travelHeld in src/walk/main.ts) ${s(t.shows - pressed)}`);
       await page.close();
     }
     await ctx.close();
