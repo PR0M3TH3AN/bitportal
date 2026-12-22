@@ -69,6 +69,8 @@ describe("no entry of the kit's is left out without a word", () => {
     expect(sdkEntries({ ...kit, "./dialogue": "./src/dialogue.ts" })).not.toContain("./src/dialogue.ts");
     // And ./voice (NSWP's dialogue-voice PR): a character's spoken voice, which the portal has no use for yet.
     expect(sdkEntries({ ...kit, "./voice": "./src/voice.ts" })).not.toContain("./src/voice.ts");
+    // And ./debug-log (NSWP 2128, kit 0.174.0): the portal's own fault log stands until that kit is in.
+    expect(sdkEntries({ ...kit, "./debug-log": "./src/debug-log.ts" })).not.toContain("./src/debug-log.ts");
   });
 
   it("stops where the kit has an entry this site hasn't named, and where one it takes is gone", async () => {
@@ -93,6 +95,6 @@ describe("no entry of the kit's is left out without a word", () => {
       expect(build, name).toContain(`"nswp-sdk/${name.slice(2)}": join(root, "vendor/nswp/sdk/`);
       expect(types, name).toContain(`"nswp-sdk/${name.slice(2)}": ["./vendor/nswp/sdk-types/`);
     }
-    expect(Object.keys(SDK_LEFT)).toEqual([".", "./arrive", "./dialogue", "./voice"]);
+    expect(Object.keys(SDK_LEFT)).toEqual([".", "./arrive", "./dialogue", "./voice", "./debug-log"]);
   });
 });

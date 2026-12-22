@@ -1,13 +1,13 @@
-import { publishEvent, queryRelays, type DiscoveredRelays, type Filter, type NostrEvent, type QueryResult } from "@nswp/core";
+import { publishEvent, queryRelays, type DiscoveredRelays, type Filter, type NostrEvent, type QueryOptions, type QueryResult } from "@nswp/core";
 /**
  * `queryRelays`, or a stand-in for it, as an option. Written as a method, so a stand-in made for one filter is taken
  * as well: it is handed several only by a caller that asks with several (the item store, `ITEM_ASK_TOGETHER`).
  */
 interface Querying {
-    query?(relays: string[], filter: Filter | Filter[], timeoutMs?: number, o?: {
-        onEvent?: (event: NostrEvent) => void;
-    }): Promise<QueryResult>;
+    query?(relays: string[], filter: Filter | Filter[], timeoutMs?: number, o?: Pick<QueryOptions, "onEvent" | "soonMs" | "onRest">): Promise<QueryResult>;
 }
+/** Answered soon after the first relay that has it, and told once more when all have finished (core `queryRelays`). */
+type Soon = Pick<QueryOptions, "soonMs" | "onRest">;
 /** Remember how these relays answered: what `queryRelays` or `publishEvent` said of each. */
 export declare function learnFrom(results: Record<string, string>, now?: number): void;
 /**
@@ -56,7 +56,14 @@ export declare function askWell(filter: Filter | Filter[], o: {
     timeoutMs?: number;
     now?: () => number;
     onEvent?: (event: NostrEvent) => void;
-} & Querying): Promise<QueryResult>;
+} & Soon & Querying): Promise<QueryResult>;
+/**
+ * `askWell` for what a screen waits on: `use` is given what was found soon after the first relay that has it
+ * (`RELAY_PICK.soonMs`), and once more with everything when the last has finished. `whole` says which: only then does
+ * "not found" mean anything, and only then is a newer version of a note sure to have come. Null where asking failed.
+ * Done once `use` has been called the first time.
+ */
+export declare function askSoon(filter: Filter | Filter[], o: Omit<Parameters<typeof askWell>[1], "soonMs" | "onRest">, use: (got: QueryResult | null, whole: boolean) => void): Promise<void>;
 /** What a look for a person's own note found: the notes, and whether there is none or it couldn't be looked for. */
 export interface AskedOwn {
     events: NostrEvent[];
@@ -132,7 +139,7 @@ export declare function foundRelays(o?: {
 export declare function queryBacked(relays: string[], filter: Filter | Filter[], timeoutMs?: number, o?: {
     now?: () => number;
     onEvent?: (event: NostrEvent) => void;
-} & Querying): Promise<QueryResult>;
+} & Soon & Querying): Promise<QueryResult>;
 /**
  * Send something to relays, and where none of them takes it, to a few that monitors have found working. The same
  * call as the core's `publishEvent`.

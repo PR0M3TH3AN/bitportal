@@ -18,6 +18,22 @@ export function messageTime(at: number, today = new Date()) {
   return { label: prefix ? prefix + " · " + time : time, time, iso:date.toISOString(), full:full.format(date) };
 }
 
+/** How long since `at` (seconds), in a word or two for a row: "now", "4 min", "2 h", "3 d". "" for no time. */
+export function since(at: number, now = Date.now() / 1000) {
+  if (!messageClock(at)) return "";
+  const min = Math.floor(Math.max(0, now - at) / 60);
+  return min < 1 ? "now" : min < 60 ? min + " min" : min < 1440 ? Math.floor(min / 60) + " h" : Math.floor(min / 1440) + " d";
+}
+
+/** A working session that has written nothing for this long says so: it may be stuck, or on one long step. */
+export const QUIET_S = 15 * 60;
+
+/** A row's time: when the session last wrote, and for a working one that has gone silent, how long it has been quiet. */
+export function rowTime(at: number, working: boolean, now = Date.now() / 1000) {
+  const ago = since(at, now);
+  return !ago || ago === "now" ? ago : working && now - at >= QUIET_S ? "quiet " + ago : ago + " ago";
+}
+
 export function messageHeading(author: HTMLElement, at: number) {
   const box = document.createElement("div");
   box.className = "message-heading";

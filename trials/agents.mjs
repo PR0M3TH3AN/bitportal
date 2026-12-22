@@ -14,6 +14,7 @@
 // relay's address (the relay itself runs on this machine; the browser reaches it through the trial).
 //
 //   npm run build && npm run trial -- trials/agents.mjs
+//   With AGENTS_CHECKOUT set, --app-picture alone: a phone photo to a thread the Claude app holds.
 import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -83,7 +84,7 @@ const hostKey = loadKey(path.join(conf, "host.key"));
 const HOST = hostKey.me;
 fs.writeFileSync(path.join(RELAY_KEYS, "host-laptop.key.npub"), core.encodeNpub(HOST) + "\n");
 const config = path.join(conf, "host.json");
-fs.writeFileSync(config, JSON.stringify({ name: "laptop", turnModels: { claude: ["small", "large"] }, owners: [core.encodeNpub(OWNER)], relays: [relay.url], claude: path.join(bin, "claude"), codex: path.join(bin, "codex") }));
+fs.writeFileSync(config, JSON.stringify({ name: "laptop", turnModels: { claude: ["small", "large"] }, owners: [core.encodeNpub(OWNER)], relays: [relay.url], claude: path.join(bin, "claude"), codex: path.join(bin, "codex"), ...(process.argv.includes("--app-picture") ? { claudeInbox: true } : {}) }));
 if (projectTrial) {
   const project=mk("laptop","GitHub","Cathedral");
   const git=(...args)=>execFileSync("/usr/bin/git",args,{cwd:project,env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}});
@@ -96,6 +97,8 @@ if (projectTrial) {
 const codexHome = mk("laptop", ".codex");
 mk("laptop", ".codex", "thread-writer-locks");
 const galleryTrial = process.argv.includes("--image-preview");
+const pictureTrial = process.argv.includes("--app-picture");
+if (pictureTrial && !fs.existsSync(path.join(runner ?? "", "sessions-channel", "inbox-files.test.mjs"))) throw Error("--app-picture needs AGENTS_CHECKOUT with nswp-agents D370.");
 if (galleryTrial && (!runner || !process.argv.includes("--chat-only") || interactionTrial)) throw Error("Use --chat-only --image-preview with the matching runner.");
 const study = path.join(codexHome,"visualizations","2026","12","15",ids.cx,"Study.zip");
 const gallery=path.join(path.dirname(study),"Gallery.html");
@@ -194,6 +197,12 @@ export function createBitLoginClient({ permissions }) {
   // Signed out (\`trial:out\`): nobody is signed in here until they press to.
   const state = short() ? { signedIn: false, needsMore: true, canAsk: true } : kept("trial:out") ? { signedIn: false, canAsk: true } : { signedIn: true, pubkey: ME, canAsk: true };
   const fns = new Set();
+  // BitLogin's frames tell one another: allowed on one page of this site (the shell), this one knows it too.
+  if (short()) addEventListener("storage", (e) => {
+    if (e.key !== "trial:grant" || !state.needsMore || short()) return;
+    Object.assign(state, { signedIn: true, pubkey: ME, needsMore: false });
+    for (const fn of fns) fn(state);
+  });
   if (kept("trial:late")) addEventListener("trial:login", () => {
     localStorage.removeItem("trial:out");
     Object.assign(state, { signedIn:true, pubkey:ME, needsMore:false });
@@ -356,7 +365,8 @@ const press = async (locator) => {
     b = next;
   }
   if (!b) return false;
-  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+  // Its own page's mouse: a step may have a page of its own, and the first one closed.
+  await one.page().mouse.click(b.x + b.width / 2, b.y + b.height / 2);
   await wait(350);
   return true;
 };
@@ -463,7 +473,7 @@ async function allowAgain() {
   check(
     "allow again: one press allows the grown set, relay sign-in with it, and the computer's sessions come with no other press",
     await until(async () => /laptop: online, 4 sessions/.test(await text()), 45000),
-    { menu: (await text()).slice(0, 700), signer: await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]")) },
+    { known: await page.evaluate(() => !!localStorage.getItem("bitportal:signed-in")), menu: (await text()).slice(0, 700), signer: await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]")) },
   );
   const notes = await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]"));
   check("allow again: BitLogin was asked for 22242 and signed the relay's sign-in", notes.some((n) => /^allowed .*\b22242\b/.test(n)) && notes.includes("signed 22242"), notes);
@@ -699,6 +709,133 @@ async function deliveryTrial(panel = false) {
   }
 }
 
+/** The menu on a thread and on a message: right click, the menu key, and its ••• button. */
+async function threadMenus(page, hud) {
+  const menu = hud.locator(".context-menu"), names = () => menu.getByRole("menuitem").allInnerTexts();
+  const open = async (at) => { await at.click({ button: "right" }); return until(() => menu.isVisible(), 2000); };
+  let shown = [];
+  const chat = await hud.locator("#title").innerText();
+  // The list shows only the Claude threads here.
+  const other = hud.locator("#groups .entry:visible").filter({ hasText: titles.app }).first();
+  check("menu: a right click on a thread shows its actions and opens nothing", await open(other) && (shown = await names()) && ["Open", "Pin", "Star", "Copy name"].every((n) => shown.includes(n)) && await hud.locator("#title").innerText() === chat, await names());
+  await page.keyboard.press("Escape");
+  check("menu: Escape closes it and gives the keyboard back to that thread", !(await menu.isVisible()) && await other.locator("button").first().evaluate((b) => b.matches(":focus")));
+  await page.keyboard.press("Shift+F10");
+  const byKey = await until(() => menu.isVisible(), 2000);
+  await page.keyboard.press("End");
+  check("menu: by keyboard it opens on the first action and End goes to the last", byKey && await menu.getByRole("menuitem").last().evaluate((b) => b.matches(":focus")), await names());
+  await page.mouse.click(2, 2);
+  check("menu: a press elsewhere closes it", !(await menu.isVisible()));
+  const reply = hud.locator("#lines article.agent").filter({ has: page.locator(".message-more") }).last();
+  await reply.scrollIntoViewIfNeeded();
+  check("menu: a message has its own", await open(reply.locator(".prose")) && (shown = await names()) && ["Copy", "Copy as plain text", "Read aloud", "Ask another agent", "Reply with a quote"].every((n) => shown.includes(n)), await names());
+  const box = await menu.boundingBox(), view = page.viewportSize();
+  check("menu: it stands wholly on the page", box.x >= 0 && box.y >= 0 && box.x + box.width <= view.width && box.y + box.height <= view.height, box);
+  const draft = hud.locator("#draft"), before = await draft.inputValue();
+  await draft.fill("");
+  await reply.locator(".message-more").click();
+  await menu.getByRole("menuitem", { name: "Reply with a quote", exact: true }).click();
+  check("menu: a quote is put in the message box, ready to write under", /^> \S[^]*\n\n$/.test(await draft.inputValue()) && await draft.evaluate((d) => d.matches(":focus")), await draft.inputValue());
+  await draft.fill(before);
+  const more = reply.locator(".message-more");
+  await more.click();
+  await more.click();
+  check("menu: a second press on ••• closes it", !(await menu.isVisible()));
+  const own = await reply.locator(".prose").evaluate((prose) => {
+    getSelection().selectAllChildren(prose);
+    const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, composed: true, button: 2 });
+    (prose.firstElementChild ?? prose).dispatchEvent(e);
+    getSelection().removeAllRanges();
+    return !e.defaultPrevented;
+  });
+  check("menu: chosen text keeps the browser's own menu", own && !(await menu.isVisible()));
+  await page.mouse.move(2, 2);
+  const row = reply.locator(".reply-tools"), seen = () => row.evaluate((r) => getComputedStyle(r).opacity);
+  await page.evaluate(() => document.activeElement?.blur());
+  const quiet = await seen();
+  await reply.hover();
+  check("menu: the row under a reply shows only near the pointer", quiet === "0" && await seen() === "1", [quiet, await seen()]);
+}
+
+/** A big phone photo, to a thread the Claude app holds: made smaller, sealed, uploaded, and read from its inbox. */
+async function picturePage() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 480, height: 760 });
+  // The page's own rules let nothing fetch a blob: address, so the file behind the preview is noted as it is made.
+  await ctx.addInitScript(() => {
+    const make = URL.createObjectURL;
+    window.__shown = {};
+    URL.createObjectURL = (file) => { const url = make.call(URL, file); window.__shown[url] = file; return url; };
+  });
+  const page = await ctx.newPage(), hud = page.locator("#threads"), outgoing = hud.locator("#outgoing"), notice = () => outgoing.innerText();
+  const inbox = (verb) => execFileSync(process.execPath, [path.join(runner, "sessions-channel", "agents-inbox.mjs"), verb, "--dir", path.join(conf, "inbox"), "--session", ids.app], { encoding: "utf8" });
+  const shot = (name) => process.env.SHOTS && page.screenshot({ path: path.join(process.env.SHOTS, name) });
+  let picker = false;
+  page.on("filechooser", () => (picker = true));
+  await page.goto(PORTAL + "/agents/");
+  // A recent thread is there twice: under Recent, and in its project, which starts closed. Press the one that shows.
+  const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.app }).first();
+  await row.waitFor({ timeout: 20000 });
+  await press(row);
+  await press(hud.locator("#attach"));
+  check("picture: a thread that takes none says why before a file is chosen", await until(async () => /can’t go to this thread/.test(await notice()), 5000) && !picker, await notice());
+  await shot("picture-why-not.png");
+  // It opens its inbox, as its hook does, and the page hears so.
+  inbox("open");
+  await page.reload();
+  await press(row);
+  const jpeg = await page.evaluate(async () => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 4032, height: 3024 }), g = canvas.getContext("2d");
+    for (let i = 0; i < 60000; i++) (g.fillStyle = `hsl(${(i * 47) % 360} 70% ${20 + (i % 60)}%)`), g.fillRect((i * 7919) % 4032, (i * 6101) % 3024, 40, 40);
+    const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.97));
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let text = "";
+    for (let i = 0; i < bytes.length; i += 30000) text += String.fromCharCode(...bytes.subarray(i, i + 30000));
+    return btoa(text);
+  });
+  // Beside the picture, as a camera writes it: an Exif part, here with a place in plain words.
+  const plain = Buffer.from(jpeg, "base64"), place = Buffer.from("Exif\0\0GPS 12.3456 MADE-UP-PLACE");
+  const photo = Buffer.concat([plain.subarray(0, 2), Buffer.from([0xff, 0xe1, 0, place.length + 2]), place, plain.subarray(2)]);
+  check("picture: the made-up photo is over the limit", photo.length > 2_000_000, photo.length);
+  let stored;
+  await page.route("https://blossom.bitblocks.network/**", async (route) => {
+    const req = route.request();
+    const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "X-Agent-Retention", "X-Agent-Retention": "86400" };
+    if (req.method() === "HEAD") return route.fulfill({ status: 200, headers });
+    if (req.method() !== "PUT") return route.abort();
+    stored = req.postDataBuffer();
+    const hash = createHash("sha256").update(stored).digest("hex");
+    fs.writeFileSync(path.join(STANDIN, hash), stored);
+    await route.fulfill({ status: 200, headers, json: { sha256: hash, size: stored.length, expires: nowS() + 86400 } });
+  });
+  // Queue shows once the computer has said this thread takes messages now. Attach can be pressed before that.
+  const offered = await until(async () => await hud.locator("#delivery").isVisible() && await hud.locator("#attach").isEnabled(), 15000);
+  const chooser = page.waitForEvent("filechooser", { timeout: 15000 });
+  await press(hud.locator("#attach"));
+  await (await chooser).setFiles({ name: "IMG_0042.JPG", mimeType: "image/jpeg", buffer: photo });
+  check("picture: with its inbox open the thread takes one, and says what was done to it", offered && await until(async () => /Image ready/.test(await notice()) && /Made smaller here, without where it was taken/.test(await notice()), 20000), await notice());
+  await shot("picture-ready.png");
+  const ready = Buffer.from(await outgoing.locator("a").evaluate(async (a) => {
+    const bytes = new Uint8Array(await window.__shown[a.href].arrayBuffer());
+    let text = "";
+    for (let i = 0; i < bytes.length; i += 30000) text += String.fromCharCode(...bytes.subarray(i, i + 30000));
+    return btoa(text);
+  }), "base64");
+  const size = await outgoing.locator("img").evaluate((i) => [i.naturalWidth, i.naturalHeight]);
+  check("picture: 2000 across, under the limit, and the place is gone", size.join() === "2000,1500" && ready.length < 2_000_000 && !ready.includes("MADE-UP-PLACE") && !ready.includes("Exif"), [size, ready.length]);
+  await hud.locator("#draft").fill("What do you make of this wall?");
+  await press(hud.locator("#send"));
+  check("picture: it waits in the thread's inbox", await until(() => inbox("count").trim() === "1", 25000), [await hud.locator("#status").innerText(), hostLog.slice(-200)]);
+  const words = inbox("read"), file = /\(image\/jpeg, expires [^)]+\) ([^\n]+)\n/.exec(words)?.[1];
+  check("picture: the file on the computer is the very one that was ready to send", !!file && fs.readFileSync(file).equals(ready) && words.startsWith("What do you make of this wall?"), words.slice(0, 160));
+  check("picture: the file server had only sealed bytes", !!stored && !stored.includes(ready.subarray(0, 64)));
+  check("picture: no turn was started for it", !calls().some((c) => c.id === ids.app && c.step === "turn"));
+  const card = hud.locator("#lines .file-card");
+  check("picture: it stands in the chat once, with no path", await until(async () => await card.count() === 1 && await card.locator("img").isVisible(), 8000) && !/agent-transfers|bitagentsFile|Private attachment/.test(await hud.locator("#lines").innerText()), (await hud.locator("#lines").innerText()).slice(-300));
+  await shot("picture-sent.png");
+  check("picture: nothing refused by the page's own rules", (await page.evaluate(() => window.__refused)).length === 0, await page.evaluate(() => window.__refused));
+  await ctx.close();
+}
 async function agentsPage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
   const ctx = await contextWith({ "trial:out": "true", "trial:visit":"true", "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 480, height: 760 });
@@ -878,24 +1015,31 @@ async function agentsPage() {
   }
   const organizeSaved = () => hud.locator("#groups .entry:visible").filter({hasText:titles.saved}).first().locator(".options").click();
   const option = name => hud.locator("#organize").getByRole("button",{name,exact:true}).click();
+  const fromMenu = name => hud.locator(".context-menu").getByRole("menuitem",{name,exact:true}).click();
   await organizeSaved();
-  await option("Star thread");
+  await fromMenu("Star");
   await organizeSaved();
-  await option("Pin thread");
+  await fromMenu("Pin");
   await organizeSaved();
+  await fromMenu("New group…");
   await hud.locator("#organize input").fill("World edits");
   await option("Create group and add");
   const custom = hud.locator("#groups details").filter({hasText:"World edits"});
   await custom.locator(".options").first().click();
   await option("Pin group");
-  check("page: pin group and thread above recent, group remains collapsed, and Starred appears",
-    (await hud.locator("#groups h2").first().innerText()) === "Pinned" && !(await custom.locator(".entry").first().isVisible()) &&
-    await hud.locator("#groups summary").filter({hasText:"Starred"}).count() === 1);
+  // What waits on the visitor comes first, then what they pinned, then the rest by time.
+  const pinnedList = {
+    headings: await hud.locator("#groups h2").allInnerTexts(),
+    groupOpen: await custom.locator(".entry").first().isVisible(),
+    starred: await hud.locator("#groups summary").filter({hasText:"Starred"}).count(),
+  };
+  check("page: what waits is first, then the pinned group and thread, then recent; the group remains collapsed, and Starred appears",
+    pinnedList.headings.slice(0,3).join() === "Waiting on you,Pinned,Recent · 7 days" && !pinnedList.groupOpen && pinnedList.starred === 1, pinnedList);
   await custom.locator("summary").click({position:{x:11,y:16}});
   check("page: the custom group opens to the right conversation", await custom.locator(".entry").innerText().then(t=>t.includes(titles.saved)));
   await custom.locator("summary").click({position:{x:11,y:16}});
   await organizeSaved();
-  await option("Unpin thread");
+  await fromMenu("Unpin");
   // The lightweight announcement precedes the authenticated directory with previews.
   if (runner) check("page: unseen agent reply has a dot", await until(async () =>
     await hud.locator("[data-shortcut].unread").filter({hasText:titles.saved}).count() > 0, 6000),
@@ -1086,7 +1230,15 @@ async function agentsPage() {
   relayed.drop = true;
   fs.appendFileSync(rollout, item("UserMessage", "Check the missing arch.") + item("AgentMessage", missed));
   check("chat: the local relay drops a live update", await until(() => relayed.dropped > 0, 8000));
-  await wait(5200);
+  // A chat asked for within the last five seconds isn't asked for again. On a slow machine its own check, once a
+  // minute, can fall in here: start those seconds again after it.
+  let checks = 0;
+  for (let had = await countCommands("open"); checks < 5; checks++) {
+    await wait(5200);
+    const now = await countCommands("open");
+    if (now === had) break;
+    had = now;
+  }
   check("chat: missed reply is absent before reconnect", await reply(missed).count() === 0);
   relayed.drop = false;
   const beforeResume = await countCommands("open");
@@ -1105,7 +1257,7 @@ async function agentsPage() {
     await countCommands("open") === beforeResume + 1 && await reply(missed).count() === 1, 10000) &&
     await draft.inputValue() === "Still writing" && await record.evaluate(el => el.scrollTop < 2) &&
     await page.evaluate(() => performance.timeOrigin) === loaded, {
-      online: await page.evaluate(() => navigator.onLine), opens: await countCommands("open") - beforeResume,
+      online: await page.evaluate(() => navigator.onLine), opens: await countCommands("open") - beforeResume, checks,
       replies: await reply(missed).count(), draft: await draft.inputValue(), top: await record.evaluate(el => el.scrollTop),
     });
   if (runner) {
@@ -1157,7 +1309,8 @@ async function agentsPage() {
   check("page: its reply arrives once in place with one send", await until(async () =>
     await reply("Raised it 10 cm.").count() === 1 && (await hud.locator("#lines").innerText()).split(followUp).length === 2 &&
     !(await hud.locator("#draft").inputValue()), 20000) && followUps().length === 1);
-  await hud.locator("#lines article.user, #lines article.you").filter({hasText:followUp}).last().getByRole("button",{name:"Copy message"}).click();
+  await hud.locator("#lines article.user, #lines article.you").filter({hasText:followUp}).last().locator(".message-more").click();
+  await hud.locator(".context-menu").getByRole("menuitem",{name:"Copy",exact:true}).click();
   check("chat: copy my whole message", await page.evaluate(()=>window.copied) === followUp);
   check("chat: an open drawing survives a new reply", await content.locator(".art svg circle").isVisible());
   await press(hud.locator("[data-kind=claude]"));
@@ -1221,6 +1374,7 @@ async function agentsPage() {
       await hud.locator("#lines article.user, #lines article.agent").count() === 20), await hud.locator("#recent").innerText());
   }
   const beforeVoice = calls().filter(c => c.step === "turn").length;
+  await threadMenus(page, hud);
   await hud.locator(".read").last().click();
   check("page: CHIMERA creates real local audio without using the browser voice", await until(() =>
     page.evaluate(() => window.chimera && !window.spoken), 15000));
@@ -1243,6 +1397,8 @@ async function agentsPage() {
     await draft.evaluate(e => document.activeElement === e && e.value === "Move the arch" && window.recognitionStarts === 2));
   const picker = page.waitForEvent("filechooser", { timeout: 5000 });
   await hud.locator("#attach").click();
+  // The pinned older host takes no pictures: the page says so, and offers a text file still.
+  if (!runner) await hud.getByRole("button", { name: "Choose a text file" }).click();
   await (await picker).setFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("Raise by 10 cm") });
   check("page: text insertion keeps the draft", await until(async () => (await hud.locator("#draft").inputValue()) === "Move the arch\n\nRaise by 10 cm", 3000));
   if (runner) {
@@ -1297,7 +1453,7 @@ async function agentsPage() {
     await hud.locator("#attach").click();
     await page.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
     await (await photo).setFiles({name:"photo.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
-    check("page: local photo preview and retention notice before upload", await until(() => hud.locator("#outgoing img").isVisible()) && (await hud.locator("#outgoing").innerText()).includes("24 hours"));
+    check("page: local photo preview and retention notice before upload", await until(async () => await hud.locator("#outgoing img").isVisible() && (await hud.locator("#outgoing").innerText()).includes("24 hours")));
     const proofs = () => page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter(x => x.includes("24242")));
     check("page: preview does not request file access", !(await proofs()).length);
     const methods = [];
@@ -1332,14 +1488,23 @@ async function agentsPage() {
       const init = {bubbles:true,cancelable:true};
       e.dispatchEvent(type === "paste" ? new ClipboardEvent(type,{...init,clipboardData:data}) : new DragEvent(type,{...init,dataTransfer:data}));
     },{type,size,png});
+    // A phone takes a moment to make a picture ready. Here it always does, however fast the machine.
+    await page.evaluate(() => {
+      const decode = HTMLImageElement.prototype.decode;
+      HTMLImageElement.prototype.decode = async function () { await new Promise(r => setTimeout(r, 1200)); return decode.call(this); };
+    });
     await compose.fill("Image for the arch");
     await transfer("paste",2000001);
-    check("page: invalid pasted screenshot blocks a caption-only send", await send.isDisabled() && (await outgoing.innerText()).includes("Not attached"));
+    check("page: invalid pasted screenshot blocks a caption-only send", await until(async () => await send.isDisabled() && (await outgoing.innerText()).includes("Not attached"), 5000));
     await transfer("drop");
-    check("page: dropping a valid replacement restores Send", await send.isEnabled() && await outgoing.locator("img").isVisible());
+    const pictured = () => until(async () => /ready .* not sent/.test(await outgoing.innerText()) && await outgoing.locator("img").isVisible() && await send.isEnabled(), 5000);
+    check("page: dropping a valid replacement restores Send", await pictured());
     await outgoing.locator("button").click();
     await transfer("paste");
-    check("page: pasted screenshot stays with its draft", (await outgoing.innerText()).includes("not sent") && await compose.inputValue() === "Image for the arch");
+    const atOnce = await compose.evaluate(e => { const box = e.getRootNode().getElementById("outgoing"); return { shown: !box.hidden && !!box.querySelector("img"), words: box.textContent }; });
+    check("page: a pasted screenshot shows in the message box at once, while it is made ready", atOnce.shown, atOnce);
+    check("page: pasted screenshot stays with its draft", await pictured() && await compose.inputValue() === "Image for the arch",
+      { outgoing: await outgoing.innerText(), draft: await compose.inputValue() });
     check("page: screenshot thumbnail decodes before sending", await until(()=>outgoing.locator("img").evaluate(image=>image.naturalWidth===120),2500));
     if (process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,"attachment-draft.png")});
     let finishUpload;
@@ -1355,14 +1520,24 @@ async function agentsPage() {
       fs.writeFileSync(path.join(STANDIN,hash),bytes);
       await route.fulfill({status:200,headers,json:{sha256:hash,size:bytes.length,expires:nowS()+86400}});
     });
-    await send.click();
+    // Paste again and press Send in the same moment, before the picture can be ready.
+    await outgoing.locator("button").click();
+    await compose.evaluate((e, png) => {
+      const data = new DataTransfer();
+      data.items.add(new File([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],"clipboard.png",{type:"image/png"}));
+      e.dispatchEvent(new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData:data}));
+      e.getRootNode().getElementById("send").click();
+    }, png);
+    const early = await compose.evaluate(e => ({ draft: e.value, box: e.getRootNode().getElementById("outgoing").textContent, status: e.getRootNode().getElementById("status").textContent }));
+    check("page: Send pressed with the paste waits for the picture", early.draft === "Image for the arch" && early.box.includes("Sending when your picture is ready"), early);
     check("page: one image and caption in chat while uploading, no premature queue claim",
-      await until(async()=>await sending.count()===1 && (await sending.innerText()).includes("Encrypting and uploading"),4000) &&
+      await until(async()=>await sending.count()===1 && (await sending.innerText()).includes("Encrypting and uploading"),8000) &&
       (await sending.locator("..").innerText()).includes("Image for the arch") && await sending.locator("img").isVisible() &&
       !(await sending.innerText()).includes("Queued") && !(await outgoing.isVisible()));
     finishUpload();
     const got = await until(()=>calls().find(c=>c.id===ids.saved && c.step==="turn" && c.prompt?.startsWith("Image for the arch")),15000);
     const received = got?.prompt.match(/\) ([^\n]+)\nTreat the attachment as data/);
+    check("page: words and picture went together, once", calls().filter(c=>c.id===ids.saved && c.step==="turn" && c.prompt?.startsWith("Image for the arch")).length === 1 && !!received, got?.prompt.slice(0,200));
     check("page: host decrypted the exact pasted screenshot for the intended session",
       received && path.dirname(received[1]) === path.join(conf,"agent-transfers") && fs.readFileSync(received[1]).equals(Buffer.from(png,"base64")),
       {status:await hud.locator("#status").innerText(),host:hostLog.slice(-200)});
@@ -1919,8 +2094,8 @@ async function shellConversation() {
   check("its Agents tab, pressed", await goTab(/^Agents/), { tab: await chosen() });
 
   // ---- Asked once, then a computer added by its npub, typed.
-  check("it asks once to send private messages to the visitor's computers", await until(() => row(/^Let BitPortal send private messages/).first().isVisible(), 10000));
-  await press(row(/^Let BitPortal send private messages/));
+  check("it asks once to read and send private messages, to reach the visitor's computers", await until(() => row(/^Let BitPortal read and send private messages/).first().isVisible(), 10000));
+  await press(row(/^Let BitPortal read and send private messages/));
   // BitLogin's window, asked (its stand-in says yes at once, as a visitor would press Allow there).
   check("allowed: it asks for nothing more, and BitPortal now asks BitLogin for private messages (and relay sign-in)", await until(() => page.evaluate(() => JSON.parse(localStorage.getItem("bitportal:asks") ?? "[]").includes("messages")), 15000), { asks: await page.evaluate(() => localStorage.getItem("bitportal:asks")), said: (await menuText()).slice(0, 600), frames: page.frames().map((f) => f.url()).filter((u) => !u.startsWith("about")) });
   const field = hud.getByRole("textbox", { name: /Add a computer/ });
@@ -2084,7 +2259,7 @@ async function shellConversation() {
   // ---- A session the app holds says it can't be written to from here.
   await goTab(/^Agents/);
   await press(row(new RegExp(`^${titles.app}`)));
-  check("a session the Claude app holds says it can't be written to from here, and where it can", await until(async () => /open in the Claude app/.test(await menuText()), 10000), (await menuText()).slice(0, 900));
+  check("a session the Claude app holds with no inbox says it can't be answered from here yet, and why", await until(async () => /Can.t reply here: it isn.t taking messages yet/.test(await menuText()), 10000), (await menuText()).slice(0, 900));
   check("and nothing was sent it", !calls().some((c) => c.id === ids.app && c.step === "turn"));
   await page.keyboard.press("Escape");
   await wait(400);
@@ -2272,6 +2447,10 @@ try {
     const settingsShelf = {};
     await phoneRestore(settingsShelf);
     await headset(settingsShelf);
+  } else if (pictureTrial) {
+    console.log("Focused picture trial only.");
+    await ctx.close();
+    await picturePage();
   } else if (process.argv.includes("--panel-resume")) {
     await ctx.close();
     const before = calls().filter(c => c.step === "turn").length;
@@ -2303,7 +2482,7 @@ try {
     await addPage();
     await headset(settingsShelf);
   }
-  if (runner && !interactionTrial && !process.argv.includes("--headset-only") && !process.argv.includes("--menu-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();
+  if (runner && !interactionTrial && !pictureTrial && !process.argv.includes("--headset-only") && !process.argv.includes("--menu-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();
   // A host older than nswp-agents A1 takes no `status`, which Agents asks once a page to tell an old host from a new
   // one (that is how the tab says to update it): refusing that is the old host doing as it should.
   const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l));

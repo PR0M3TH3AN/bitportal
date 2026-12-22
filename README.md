@@ -146,7 +146,11 @@ Choose **Discard** to keep the result off the network. **Send to BitPulse** send
   the rest blank, "Save a door and it goes here". Save a door anywhere
   (a Cyberspace hall's door, the list of every door) and it takes the next
   frame; Remove, at the door in your room, empties it. Saved doors past the
-  last frame are on the list and in Cyberspace's Saved Doors. The half circle
+  last frame are on the list and in Cyberspace's Saved Doors. An upright phone
+  arrives in front of the Cyberspace door, turned 15 degrees to the right, so
+  the ringed planet is in the picture too; with someone standing there, on the
+  nearest free place with that view, and never with the door cut off
+  (`src/walk/arrival-turn.ts`, `trials/phone-arrival.mjs`). The half circle
   of suggested doors that stood behind you is gone: those worlds are in
   Cyberspace's Feed and on the list of every door
   (`docs/plans/the-room-is-home.md`).
@@ -462,6 +466,18 @@ load and leaves this page running. The room then comes out of the crossing, with
 the headset session still on, and the same door can be taken again. On `/go/`
 they go back to the world they came from (`src/shared/stopped.ts`;
 `trials/airlock-vr.mjs`).
+
+### The debug log
+
+Help in the menu has "Debug log, kept on this device": what the page that keeps
+the screen saw in the last few minutes (each place it opened, the menu, BitLogin's
+panel) and the steps of the last door (`/go/`), to read, copy or clear. It holds
+only words from a fixed list (`src/shared/debug/bitportal.ts`) and times: never
+which world, an address or who. It is kept in this tab, and the last door's for a
+day at most on this device. Nothing sends it. The kit's own "Keep a fault log", in
+the same place, is its switch too (`src/shared/debug/switch.ts`): off, nothing is
+noted, what was is gone, and the row goes. `trials/debug-log.mjs` reads it as a
+visitor would.
 
 ### On a home screen
 
@@ -1350,6 +1366,10 @@ press away from anywhere, in every mode: "Home: your room" in the menu's places 
 on the bar, in Cyberspace and over any world. It stays at `/walk/`, so old links
 still work, and it keeps its door into Cyberspace.
 
+Behind the arrival, where no hall goes, a city in lines stands on the horizon
+(`src/walk/cyber-city.ts`): one draw, past the fog, with nothing to press.
+`trials/cyberspace-horizon.mjs` takes its pictures and measures what it costs.
+
 Cyberspace keeps its own draws few, for a headset's processor (the kit's budget
 for a world is 50 draws an eye). The places you press on the lectern and the
 Feed board are hit by your aim but never drawn (`visible: false` on their
@@ -1523,6 +1543,14 @@ across, a phone's keyboard put each letter before the last ("grove" came out
 "evorg"; the owner, 2026-12-07). `trials/cyberspace-typing.mjs` types "grove"
 on an upright phone and at a desk, by key presses and as a phone's keyboard
 commits each letter, and reads it back from the field and the box.
+At a desk it presses the box as a visitor in Intense does (the kit's desk default since 0.170.1): a click takes the
+mouse, the dot in the middle is moved onto the box, and a click.
+
+On a phone, from where Cyberspace is arrived at, the lectern is small on the
+screen: its box sits a few pixels above # Tags, and a tap meant for the box
+chose a hashtag. Further than 2.2 m from it (`TAP_NEAR_M`), a tap anywhere on
+the lectern is for typing; walked up to, each button is its own again. The
+same trial taps # Tags from the arrival and checks that it types.
 
 ### Arriving with something to search for
 

@@ -33,9 +33,42 @@ import type { ShellMenu } from "./menu.js";
 import { shellSettings } from "shell-first-settings";
 import { createPanel, isPanelMode, readMenuPlace, type Panel, type PanelMode } from "./panel.js";
 import { handOver } from "../shared/moved.js";
+import { DebugLog } from "../shared/debug/log.js";
+import { bitportal } from "../shared/debug/bitportal.js";
+import { followSwitch, LOG_SWITCH } from "../shared/debug/switch.js";
+import { buildHere, deviceHere } from "../shared/debug/device.js";
 import { SIGN_IN_PRESS_MS, signInPressedAt } from "../shared/sign-in-press.js";
 
 const view = document.getElementById("view") as HTMLIFrameElement;
+/**
+ * What this page saw of the places it opened, in listed words and times: never which world, or who (shared/debug/). It
+ * is kept in this tab over a page of its own, read under Help in the menu, and sent nowhere.
+ */
+const log = new DebugLog(bitportal, { device: deviceHere(), build: buildHere() }, undefined, (() => {
+  try {
+    return sessionStorage;
+  } catch {
+    return undefined;
+  }
+})());
+// The kit's "Keep a fault log" is this log's switch too: as it is now, and when it is changed in the room.
+followSwitch(log, () => localStorage);
+addEventListener("storage", (e: StorageEvent) => (e.key === LOG_SWITCH || e.key === null) && followSwitch(log, () => localStorage));
+addEventListener("pagehide", () => log.on && log.keep());
+type PlaceResult = (typeof bitportal.events.place.result)[number];
+/** The kind of place an address is, and no more. */
+const kindOf = (at: string): (typeof bitportal.events.place.what)[number] => {
+  const u = new URL(at, location.href);
+  if (u.origin === location.origin) return u.pathname.startsWith("/walk/") ? "room" : u.pathname.startsWith("/go/") ? "door" : "other";
+  return strangersSite(u.href) ? "other" : "listed-world";
+};
+/** How the place being waited for turned out. */
+const placeWas = (result: PlaceResult): void => {
+  if (awaited) log.add("place", { what: kindOf(awaited.at), result, ms: Date.now() - awaited.since });
+};
+/** When BitLogin's panel was last asked for. */
+let panelAsked = 0;
+const panelWas = (result: (typeof bitportal.events.panel.result)[number]): void => log.add("panel", { result, ms: performance.now() - panelAsked });
 /** Where this tab keeps the place that is in the frame. */
 const AT_KEY = "bitportal:shell-at";
 /**
@@ -75,7 +108,9 @@ void toLocal(`${SIGN_IN}/`)
   .then((at) => {
     panel = createPanel({
       at,
+      noted: panelWas,
       told: (open, more) => {
+        panelWas(open ? "ready" : more?.failed ? "never-ready" : more?.allowed ? "allowed" : "closed");
         view.contentWindow?.postMessage({ nswp: "sign-in", open, ...(more?.failed ? { failed: true } : {}), ...(more?.allowed ? { allowed: true } : {}) }, "*");
         // As the panel goes: the menu's sheet comes back up where the panel was asked for from it, and has the keys;
         // otherwise the keys go back to the world.
@@ -116,6 +151,7 @@ const giveUp = (why: string): void => {
   // The place they were leaving is still in the frame: nothing has come from the new one yet, so it is slow to answer
   // and hasn't refused anything.
   const slow = leavingStill();
+  placeWas("never-said");
   cameUp();
   // Someone else's site that didn't come up here: it refuses to be framed. Remembered on this device, so the Airlock
   // says so before the next door to it, and it is gone to the ordinary way from then on.
@@ -313,6 +349,7 @@ coverBack.addEventListener("click", () => {
 });
 /** What came into the frame isn't a world BitPortal shows: cleared, said, and the way back. */
 const notShown = (): void => {
+  log.add("place", { what: "other", result: "not-shown" });
   cleared = true;
   forgetWhere();
   sendFrame("about:blank");
@@ -502,6 +539,7 @@ addEventListener("message", (e: MessageEvent) => {
         });
       }
     });
+    placeWas("came-up");
     cameUp();
     // A panel kept for the last place is not for this one, unless this is a page of the same origin.
     panel?.placeIs(e.origin);
@@ -543,6 +581,7 @@ addEventListener("message", (e: MessageEvent) => {
       // The sheet is never under the panel: a place's own row, pressed in the sheet, puts it away first, as the menu's
       // own rows do, and it comes back up when the panel goes.
       shellMenu?.aside();
+      panelAsked = performance.now();
       panel?.show(asker, mode, menu);
     });
   } else if (said.nswp === "send" && e.origin === location.origin && typeof said.to === "string") {
@@ -554,7 +593,10 @@ addEventListener("message", (e: MessageEvent) => {
     const replace = (said as { replace?: unknown }).replace === true;
     // By where it really leads: a local copy stands for its world (`mayShow`, as every other way into the frame).
     void mayShow(real).then((may) => {
-      if (!may) return leave(to, "not one this page shows");
+      if (!may) {
+        log.add("place", { what: kindOf(real), result: "whole-tab" });
+        return leave(to, "not one this page shows");
+      }
       await_(to, real, (said as { title?: unknown }).title);
       sendFrame(to, replace);
     });
@@ -701,6 +743,7 @@ const begin = async (): Promise<string> => {
 declare const SHELL_MENU: boolean;
 /** Show the panel for the place in the frame, at the visitor's press on this page's own menu. */
 const openPanel = (origin: string, mode: PanelMode): void => {
+  if (!panel?.open) panelAsked = performance.now();
   if (!panel || panel.open || !pressed()) return;
   void (origin === location.origin ? Promise.resolve(true) : mayShow(origin)).then((may) => {
     // Still the same place in the frame.
@@ -716,6 +759,7 @@ void begin().then((first) => {
     const tooLong = setTimeout(() => {
       if (menuHears.size > 0) return;
       menuFailed = true;
+      log.add("menu", { result: "failed", ms: performance.now() });
       answerPlace();
     }, MENU_FILE_MS);
     // The frame is on its way first. Then the menu: this site's own copy of the kit's, as a file of its own.
@@ -728,6 +772,7 @@ void begin().then((first) => {
           /* said as it is */
         }
         shellMenu = startMenu({
+          log,
           bindUsage,
           view,
           hear: heardByMenu,
@@ -756,11 +801,13 @@ void begin().then((first) => {
       .then(() => {
         clearTimeout(tooLong);
         menuFailed = false;
+        log.add("menu", { result: "ready", ms: performance.now() });
         if (awaited) shellMenu?.opening({ name: awaited.name, address: hostOf(awaited.at) });
       })
       .catch(() => {
         // Without it every place draws its own menu: the place in the frame is told so now, and each one after.
         clearTimeout(tooLong);
+        if (!menuFailed) log.add("menu", { result: "failed", ms: performance.now() });
         menuFailed = true;
         answerPlace();
       });

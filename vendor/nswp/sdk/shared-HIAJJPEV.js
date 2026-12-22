@@ -1,16 +1,18 @@
 import {
   NO_ANSWER_HOLD,
   askOwn,
+  askSoon,
   askWell,
   createNoAnswer,
   sendWell
-} from "./shared-BLLATBJB.js";
+} from "./shared-CMVA7KW6.js";
 import {
-  leavingOnPurpose
-} from "./shared-BH2M6AY3.js";
+  leavingOnPurpose,
+  sendLastWords
+} from "./shared-KZVZT63N.js";
 import {
   resumeFullscreen
-} from "./shared-U4WGXM2Q.js";
+} from "./shared-GQYY5ZF5.js";
 import {
   CLIENT_WORD_MS,
   arriveAs,
@@ -23,6 +25,18 @@ import {
   onClientHas,
   reportSettings
 } from "./shared-GREYRXEQ.js";
+
+// packages/sdk/src/noted.ts
+var noteTaker = null;
+function takeNotes(taker) {
+  noteTaker = taker;
+}
+var noteWorld = (event, values) => {
+  try {
+    noteTaker?.(event, values);
+  } catch {
+  }
+};
 
 // packages/sdk/src/lead-hand.ts
 var LEAD_HAND = { degrees: 2, metres: 0.02, withinS: 0.5 };
@@ -175,6 +189,21 @@ function createDevicesOut(opts = {}) {
 var shared = null;
 function devicesOut() {
   return shared ??= createDevicesOut();
+}
+
+// packages/sdk/src/why-stayed.ts
+function whyStayed(error) {
+  try {
+    return error?.name === "NetworkError" ? "unreachable" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+function stayedLine(why, what = "door") {
+  if (why === "dealt") return null;
+  if (why === "unreachable") return "That world couldn't be reached. Try again in a moment.";
+  if (what === "link") return "That link didn't open. Press it again to try.";
+  return what === "row" ? "That didn't open. Press it again to try." : "That door didn't open. Walk in or press it to try again.";
 }
 
 // packages/sdk/src/file-hosts.ts
@@ -670,14 +699,18 @@ function learnFileHosts(pubkey, opts = {}) {
     return Promise.resolve([]);
   }
   if (own?.pubkey === pubkey) return own.asked;
+  let heard = false;
   const mine = {
     pubkey,
     hosts: [],
-    asked: askWell({ kinds: [FILE_HOST_LIST_KIND], authors: [pubkey], limit: 4 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS2, ...opts.query ? { query: opts.query } : {}, timeoutMs: 4e3, ...opts.now ? { now: opts.now } : {} }).then((got) => parseFileHostList(got.events, pubkey)).catch(() => []).then((hosts) => {
+    // Used as soon as a relay has given it; a newer one from a slower relay takes its place.
+    asked: askSoon({ kinds: [FILE_HOST_LIST_KIND], authors: [pubkey], limit: 4 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS2, ...opts.query ? { query: opts.query } : {}, timeoutMs: 4e3, ...opts.now ? { now: opts.now } : {} }, (got) => {
+      const hosts = parseFileHostList(got?.events ?? [], pubkey);
+      const same = heard && hosts.join() === mine.hosts.join();
+      heard = true;
       mine.hosts = hosts;
-      if (own === mine) for (const fn of watchers) fn();
-      return hosts;
-    })
+      if (own === mine && !same) for (const fn of watchers) fn();
+    }).then(() => mine.hosts)
   };
   own = mine;
   return mine.asked;
@@ -2834,6 +2867,7 @@ var RoomSession = class {
   setStatus(s) {
     if (this.status === s) return;
     this.status = s;
+    noteWorld("room", { state: s, people: this.peers.size, ms: Date.now() - this.joinedAt * 1e3 });
     this.emit("status", s);
   }
   connectRelay(url) {
@@ -2926,7 +2960,10 @@ var RoomSession = class {
           return;
         case "full":
           if (!this.mayMoveOn()) return;
-          if (this.heardHello.has(from)) return this.moveOn(this.lobby + 1);
+          if (this.heardHello.has(from)) {
+            noteWorld("room", { state: "full", people: this.peers.size });
+            return this.moveOn(this.lobby + 1);
+          }
           if (this.fullBefore.size < 50) this.fullBefore.add(from);
           return;
       }
@@ -4256,28 +4293,43 @@ var carried = (opts, immersive) => ({
   settings: currentSettings()
 });
 var GO_UNANSWERED_S = 10;
-var listenForStaying = (answer, stayed, session2) => {
+var noteDoor = (how) => {
+  const began = performance.now();
+  let told = false;
+  return (result) => {
+    if (told) return;
+    told = true;
+    const word = result === "dealt" ? "stayed" : result === "refused" ? "failed" : result;
+    noteWorld("door", { ...how ? { how } : {}, result: word, ms: performance.now() - began });
+  };
+};
+var listenForStaying = (answer, stayed, session2, saysWhy, went) => {
   let over = false;
   let timer;
   const stop = () => {
     over = true;
     if (timer !== void 0) clearInterval(timer);
-    removeEventListener("pagehide", stop);
+    removeEventListener("pagehide", gone);
   };
+  const no = saysWhy ? "dealt" : "refused";
   const once = (why) => {
     if (over) return;
     stop();
     stayed(why);
   };
-  addEventListener("pagehide", stop);
+  const gone = () => {
+    if (!over) went();
+    stop();
+  };
+  addEventListener("pagehide", gone);
   if (answer === false) {
-    once("refused");
+    once(no);
     return;
   }
   if (answer && typeof answer.then === "function") {
     answer.then(
-      (opened) => opened === false && once("refused"),
-      () => once("refused")
+      (opened) => opened === false && once(no),
+      (error) => once(whyStayed(error))
     );
     return;
   }
@@ -4289,6 +4341,52 @@ var listenForStaying = (answer, stayed, session2) => {
     if (document.visibilityState === "visible" && (!inSession || inSession.visibilityState === "visible")) seen += STEP;
     if (seen >= GO_UNANSWERED_S * 1e3) once("unanswered");
   }, STEP);
+};
+var lastWayOut = null;
+var leaveFor = (to, stayed, went = () => {
+}) => {
+  lastWayOut?.();
+  if (typeof addEventListener !== "function" || typeof document === "undefined") return leavingOnPurpose(), location.assign(to);
+  let over = false;
+  let seen = 0;
+  const STEP = 250;
+  const navigation = globalThis.navigation;
+  const stop = () => {
+    over = true;
+    if (lastWayOut === stop) lastWayOut = null;
+    clearInterval(timer);
+    removeEventListener("pagehide", gone);
+    navigation?.removeEventListener?.("navigate", hear);
+  };
+  const still = () => {
+    if (over) return;
+    stop();
+    stayed("unanswered");
+  };
+  const gone = () => {
+    if (over) return;
+    stop();
+    went();
+  };
+  const hear = (e) => {
+    const { destination, signal } = e;
+    if (destination?.url !== new URL(to, location.href).href) return;
+    navigation?.removeEventListener("navigate", hear);
+    signal?.addEventListener("abort", () => setTimeout(still, STEP), { once: true });
+  };
+  const timer = setInterval(() => {
+    if (document.visibilityState === "visible") seen += STEP;
+    if (seen >= GO_UNANSWERED_S * 1e3) still();
+  }, STEP);
+  lastWayOut = stop;
+  addEventListener("pagehide", gone);
+  navigation?.addEventListener?.("navigate", hear);
+  leavingOnPurpose();
+  location.assign(to);
+};
+var leaveNoted = (how, way, opts) => {
+  const note = noteDoor(how);
+  leaveFor(way, (why) => (note(why), opts.stayed?.(why)), () => note("went"));
 };
 var portal = {
   /** Which Airlock `go()` would use right now, or null for the built-in screen. */
@@ -4302,17 +4400,30 @@ var portal = {
       if (!chk.ok) throw new Error(`nswp-sdk: refusing portal destination (${chk.error.code})`);
     }
     const immersive = opts.immersive ?? !!opts.xrSession;
+    const lastWords = sendLastWords();
     const browser = window.nswp;
+    const note = noteDoor(opts.ask ? "link" : void 0);
+    const stay = (why) => {
+      note(why);
+      opts.stayed?.(why);
+    };
     if (typeof browser?.navigate === "function") {
       const handed = carried(opts, immersive);
       await new Promise((done) => setTimeout(done, 0));
       let answer;
       try {
         answer = opts.card ? browser.navigate(dest, handed, opts.card) : browser.navigate(dest, handed);
-      } catch {
-        answer = false;
+      } catch (error) {
+        answer = Promise.reject(error);
+        answer.catch(() => {
+        });
       }
-      if (opts.stayed) listenForStaying(answer, opts.stayed, opts.xrSession ?? null);
+      let saysWhy = false;
+      try {
+        saysWhy = browser.can?.("navigateReason") === true;
+      } catch {
+      }
+      listenForStaying(answer, stay, opts.xrSession ?? null, saysWhy, () => note("went"));
       if (answer === void 0) opts.unanswered?.();
       return;
     }
@@ -4325,11 +4436,11 @@ var portal = {
     const airlock = portal.airlockFor(opts);
     if (airlock) {
       const to = await toLocal(buildAirlockUrl(airlock, dest, carried(opts, immersive)));
-      leavingOnPurpose();
-      location.assign(to);
+      if (lastWords) await lastWords;
+      leaveFor(to, stay, () => note("went"));
       return;
     }
-    showFallback(dest, opts.stayed);
+    showFallback(dest, stay);
   },
   /**
    * Take the visitor back to their own client's start place (spec §6.3): the
@@ -4347,8 +4458,8 @@ var portal = {
       }
     }
     const way = await toLocal(buildWayUrl(airlock, carried(opts, immersive)));
-    leavingOnPurpose();
-    location.assign(way);
+    await sendLastWords();
+    leaveNoted("home", way, opts);
     return true;
   },
   /**
@@ -4366,8 +4477,8 @@ var portal = {
       }
     }
     const way = await toLocal(buildWayUrl(main.url, carried(opts, immersive)));
-    leavingOnPurpose();
-    location.assign(way);
+    await sendLastWords();
+    leaveNoted("main", way, opts);
     return true;
   },
   /**
@@ -4419,7 +4530,8 @@ var portal = {
     const airlock = portal.airlockFor(opts);
     if (!airlock || !opts.airlock && !namedHere(airlock)) return false;
     const immersive = opts.immersive ?? !!opts.xrSession;
-    const here = await portal.here();
+    const item = cached?.context?.item;
+    const here = { ...await portal.here(), ...item ? { item } : {} };
     if (opts.xrSession) {
       try {
         await opts.xrSession.end();
@@ -4427,8 +4539,8 @@ var portal = {
       }
     }
     const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "identity" ? true : what }));
-    leavingOnPurpose();
-    location.assign(to);
+    await sendLastWords();
+    leaveFor(to, (why) => opts.stayed?.(why));
     return true;
   },
   /**
@@ -4448,8 +4560,8 @@ var portal = {
       }
     }
     const doors = await toLocal(buildWayUrl(airlock, { ...carried(opts, immersive), doors: true }));
-    leavingOnPurpose();
-    location.assign(doors);
+    await sendLastWords();
+    leaveFor(doors, (why) => opts.stayed?.(why));
     return true;
   }
 };
@@ -4488,15 +4600,14 @@ function showFallback(dest, stayed) {
     cancelled = true;
     cancel.onclick = null;
     host.remove();
-    stayed?.("refused");
+    stayed?.("dealt");
   };
   go.onclick = () => {
     if (!chk?.ok || go.disabled || cancelled) return;
     go.disabled = true;
-    void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => {
+    void toLocal(buildArrivalUrl(chk.value.url, { ...dest.entryPoint ? { entry: dest.entryPoint } : {}, ...dest.item ? { item: dest.item } : {} })).then((to) => {
       if (cancelled) return;
-      leavingOnPurpose();
-      location.assign(to);
+      leaveFor(to, () => go.disabled = false);
     }).catch(() => {
       go.disabled = false;
     });
@@ -4689,7 +4800,7 @@ function createItemKeep(o = {}) {
 }
 
 // packages/sdk/src/item-store.ts
-import { DEFAULT_RELAYS as DEFAULT_RELAYS3, ITEM_KIND as ITEM_KIND2, ITEM_THUMB_MOST, isTryingHost as isTryingHost2, isTryingItem as isTryingItem2, itemCoordinate as itemCoordinate2, MODEL_BUDGET, parseItem as parseItem2, queryRelays as queryRelays3, readGlb, SCRIPT_LIMITS, tryingItem, verifyEvent as verifyEvent3 } from "@nswp/core";
+import { checkItemPicture, DEFAULT_RELAYS as DEFAULT_RELAYS3, ITEM_KIND as ITEM_KIND2, ITEM_THUMB_MOST, isTryingHost as isTryingHost2, isTryingItem as isTryingItem2, itemCoordinate as itemCoordinate2, MODEL_BUDGET, parseItem as parseItem2, queryRelays as queryRelays3, readGlb, SCRIPT_LIMITS, tryingItem, verifyEvent as verifyEvent3 } from "@nswp/core";
 var ITEM_BUDGET = {
   ...MODEL_BUDGET,
   /** The most one of an item's sounds may weigh, in bytes. */
@@ -5012,7 +5123,9 @@ function createItemStore(opts = {}) {
       return named && showsItems() ? file(named, ITEM_BUDGET.sound, item.id) : null;
     },
     async thumb(item) {
-      return item.thumb && showsItems() ? file(item.thumb, ITEM_BUDGET.thumb, item.id) : null;
+      if (!item.thumb || !showsItems()) return null;
+      const bytes = await file(item.thumb, ITEM_BUDGET.thumb, item.id);
+      return bytes && checkItemPicture(bytes, item.thumb.sha256).ok ? bytes : null;
     },
     elsewhere: (item) => [item.model, item.script].some((f) => !!f && refused.has(f.sha256)),
     fault: (item) => [item.model, item.script].map((f) => f ? faults.get(f.sha256) : void 0).find((f) => !!f) ?? null,
@@ -5445,17 +5558,25 @@ function keptStills(inner, o = {}) {
 
 // packages/sdk/src/selling.ts
 import { readReceipt, readThingForSale, SELLING_OPEN } from "@nswp/core";
+var LOOK_AGAIN_MS = [4e3, 1e4, 2e4, 4e4, 9e4];
+var UNSURE = "That didn't finish. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.";
 function salePrice(thing) {
   const sats = `${thing.sats.toLocaleString("en-US")} sat${thing.sats === 1 ? "" : "s"}`;
   if (thing.term === null) return sats;
   const days = thing.term / 86400;
   return Number.isInteger(days) ? `${sats} for ${days} day${days === 1 ? "" : "s"}` : `${sats} for ${Math.round(thing.term / 3600)} hours`;
 }
+var buyFrom = async (signer, thing) => {
+  if (signer.buyAnswer) return signer.buyAnswer(thing);
+  const got = await signer.buy(thing);
+  return got ? { is: "bought", delivery: null, ...got, proof: got.proof ?? null } : { is: "unanswered" };
+};
 function createSelling(o) {
   const open = o.open ?? SELLING_OPEN;
   const now = o.now ?? (() => Math.floor(Date.now() / 1e3));
   const answered = /* @__PURE__ */ new Map();
   const asking = /* @__PURE__ */ new Set();
+  const unfinished = /* @__PURE__ */ new Map();
   const listeners = /* @__PURE__ */ new Set();
   const changed = () => {
     for (const fn of [...listeners]) {
@@ -5489,6 +5610,26 @@ function createSelling(o) {
       changed();
     });
   };
+  const lookAgain = async (thing, k, name) => {
+    const mine = {};
+    unfinished.set(k, mine);
+    changed();
+    for (const ms of LOOK_AGAIN_MS) {
+      await new Promise((ok) => setTimeout(ok, ms));
+      if (unfinished.get(k) !== mine || key(thing) !== k) return null;
+      const got = await o.signer()?.have(thing).catch(() => null) ?? null;
+      if (unfinished.get(k) !== mine || key(thing) !== k) return null;
+      if (!got || !check(thing, got.event)) continue;
+      keep3(k, got);
+      return `The receipt came: ${name} is yours, in every world.`;
+    }
+    return `No receipt for ${name} yet. Press Buy again to look for it: what you paid is looked for first, and you see what is left to pay before anything goes.`;
+  };
+  const keep3 = (k, got) => {
+    answered.set(k, { event: got.event, proof: got.proof ?? null });
+    unfinished.delete(k);
+    changed();
+  };
   return {
     answer(thing) {
       const sale = forSale(thing);
@@ -5500,7 +5641,7 @@ function createSelling(o) {
       }
       const got = answered.get(k) ?? null;
       const held = check(thing, got?.event ?? null);
-      return held && got ? { is: "yours", thing: sale, until: held.until, receipt: got.event, proof: got.proof } : { is: "for-sale", thing: sale };
+      return held && got ? { is: "yours", thing: sale, until: held.until, receipt: got.event, proof: got.proof } : { is: "for-sale", thing: sale, ...unfinished.has(k) ? { unfinished: true } : {} };
     },
     own(thing) {
       const a = this.answer(thing);
@@ -5512,12 +5653,15 @@ function createSelling(o) {
       if (!sale) return { ok: false, said: "That isn't for sale." };
       const signer = o.signer();
       if (!signer || !o.me()) return { ok: false, said: "Sign in to buy it: what you buy goes with you to every world." };
-      const got = await signer.buy(thing).catch(() => null);
-      const held = check(thing, got?.event ?? null);
-      if (!got || !held) return { ok: false, said: `Not bought: nothing was charged for ${sale.name}.` };
-      answered.set(key(thing), { event: got.event, proof: got.proof ?? null });
-      changed();
-      return { ok: true, said: `${sale.name} is yours, in every world.` };
+      const k = key(thing);
+      const answer = await buyFrom(signer, thing).catch(() => ({ is: "unanswered" }));
+      if (answer.is === "bought" && check(thing, answer.event)) {
+        keep3(k, answer);
+        return { ok: true, said: `${sale.name} is yours, in every world.` };
+      }
+      if (answer.is === "bought" || answer.is === "unconfirmed") return { ok: false, said: "Paid, but the receipt isn't here yet. Don't pay again: it is being looked for.", later: lookAgain(thing, k, sale.name) };
+      if (answer.is === "declined") return { ok: false, said: unfinished.has(k) ? `Nothing more was charged for ${sale.name}. Press Buy again when you want to finish it.` : `Not bought: nothing was charged for ${sale.name}.` };
+      return { ok: false, said: answer.is === "refused" ? answer.words : UNSURE };
     },
     onChange(fn) {
       listeners.add(fn);
@@ -5672,6 +5816,15 @@ function addBagControls(controls, opts) {
     if (!(adding ? bag.canAdd() : bag.canChange())) return say("Your bag is changed at your home, not from here.");
     if (opts.allowed && !opts.allowed() && opts.ask) return say(opts.ask(() => void now()));
     void now();
+  };
+  const buyIt = async (item) => {
+    const done = await opts.selling.buy(item);
+    refresh();
+    void done.later?.then((words) => {
+      if (words) say(words);
+      refresh();
+    });
+    return done;
   };
   const saleOf = (item) => opts.selling?.answer(item) ?? { is: "free" };
   const priced = (item) => {
@@ -6057,18 +6210,17 @@ function addBagControls(controls, opts) {
         } });
       if (sale.is === "for-sale" || sale.is === "not-known") {
         const buying = sale.is === "not-known";
+        const unfinished = sale.is === "for-sale" && !!sale.unfinished;
         add({
           id: "bag-buy",
           icon: "save",
           tone: "primary",
-          label: buying ? `${sale.thing.name}: for sale, ${salePrice(sale.thing)}. Checking whether you have it\u2026` : `Buy ${sale.thing.name} \xB7 ${salePrice(sale.thing)}`,
-          short: "Buy",
+          label: buying ? `${sale.thing.name}: for sale, ${salePrice(sale.thing)}. Checking whether you have it\u2026` : unfinished ? `Buy ${sale.thing.name} again: what you paid is looked for first` : `Buy ${sale.thing.name} \xB7 ${salePrice(sale.thing)}`,
+          short: unfinished ? "Buy again" : "Buy",
           act: async () => {
             if (buying) return say("Checking whether you have it already: a moment.");
             say(`Buying ${sale.thing.name}: your sign-in address shows the price and who gets what.`);
-            const done = await opts.selling.buy(item);
-            say(done.said);
-            refresh();
+            say((await buyIt(item)).said);
           }
         });
       } else if (puttingOn === item) add({ id: "bag-taking", icon: "check", label: `Putting ${titleOf(item)} on\u2026`, act: () => say("It is on its way: its files are being fetched and checked.") });
@@ -6332,9 +6484,7 @@ function addBagControls(controls, opts) {
     },
     async buy(item) {
       if (!opts.selling) return { ok: false, said: "Nothing is sold here." };
-      const done = await opts.selling.buy(item);
-      refresh();
-      return done;
+      return buyIt(item);
     },
     async wear(item) {
       if (!opts.wear) return { ok: false, said: "Nothing is worn on the head in this place." };
@@ -6539,6 +6689,9 @@ ${word}`;
 
 export {
   devicesOut,
+  takeNotes,
+  noteWorld,
+  stayedLine,
   ownHostsOnly,
   setOwnHostsOnly,
   onFileHostsChange,

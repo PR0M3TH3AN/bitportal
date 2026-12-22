@@ -11,14 +11,18 @@ import {
   GROUND,
   MAIN_DOOR_ROOM,
   MAIN_DOOR_SPOTS,
+  NOT_SHOWN,
   OFFER_COLUMN_X,
   OFFER_TILE,
   OFFER_TILES_KEPT,
+  REACH_ROOM,
+  REACH_SPOTS,
   SEAT_FRONT_M,
   SEAT_NEAR_M,
   SEAT_PLACE,
   SEAT_TAKEN_M,
   archFrameGeometry,
+  centrepieceSetting,
   cleanFootprint,
   cleanSeat,
   createDoorOffers,
@@ -34,22 +38,26 @@ import {
   freePlace,
   frontOf,
   gateGlowGeometry,
+  halfViewOf,
   inFrame,
+  itemInReach,
   leadsToMainPlace,
   mainDoorCandidates,
+  mainDoorSetting,
   mainDoorSpot,
   mainDoorTries,
   offerTilesInfo,
   offerTilesOf,
   onFootprint,
   placesOf,
+  reachSpot,
   routeTo,
   seatPlaces,
   seatWords,
   taken,
   throughDoorway,
   wireFrameGeometry
-} from "./shared-52E263TT.js";
+} from "./shared-HLVMDVQS.js";
 import {
   BENCH_LENGTH,
   BENCH_LONGEST,
@@ -84,18 +92,18 @@ import {
 } from "./shared-D2I4EASO.js";
 import {
   OFFER_ICONS
-} from "./shared-BWTAKH46.js";
+} from "./shared-2F2TUHCW.js";
 import "./shared-OWXL2DL4.js";
 import "./shared-TXSZVB5W.js";
 import "./shared-FS7S2K2X.js";
-import "./shared-37SWHOGB.js";
-import "./shared-SHICRBKA.js";
-import "./shared-5IOSNYD4.js";
-import "./shared-7NXFFLQN.js";
-import "./shared-BLLATBJB.js";
+import "./shared-RRL5G2GR.js";
+import "./shared-YZIZXAP7.js";
+import "./shared-6L5CYHIP.js";
+import "./shared-HIAJJPEV.js";
+import "./shared-CMVA7KW6.js";
 import "./shared-W7K55XR5.js";
-import "./shared-BH2M6AY3.js";
-import "./shared-U4WGXM2Q.js";
+import "./shared-KZVZT63N.js";
+import "./shared-GQYY5ZF5.js";
 import "./shared-GREYRXEQ.js";
 import "./shared-QLSLERQ3.js";
 export {
@@ -117,12 +125,15 @@ export {
   MAIN_DOOR_ROOM,
   MAIN_DOOR_SPOTS,
   MeshBuilder,
+  NOT_SHOWN,
   OFFER_COLUMN_X,
   OFFER_ICONS,
   OFFER_TILE,
   OFFER_TILES_KEPT,
   PORTAL_HEIGHT,
   PORTAL_WIDTH,
+  REACH_ROOM,
+  REACH_SPOTS,
   SEAT_FRONT_M,
   SEAT_NEAR_M,
   SEAT_PLACE,
@@ -145,6 +156,7 @@ export {
   addWall,
   archFrameGeometry,
   bandProfile,
+  centrepieceSetting,
   cleanFootprint,
   cleanSeat,
   createAlloy,
@@ -161,10 +173,13 @@ export {
   freePlace,
   frontOf,
   gateGlowGeometry,
+  halfViewOf,
   inFrame,
+  itemInReach,
   leadsToMainPlace,
   loopFrames,
   mainDoorCandidates,
+  mainDoorSetting,
   mainDoorSpot,
   mainDoorTries,
   metalTone,
@@ -174,6 +189,7 @@ export {
   offerTilesOf,
   onFootprint,
   placesOf,
+  reachSpot,
   routeTo,
   seatPlaces,
   seatWords,

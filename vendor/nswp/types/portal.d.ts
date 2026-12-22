@@ -5,6 +5,8 @@ export interface PortalDestination {
     naddr?: string;
     url?: string;
     entryPoint?: string;
+    /** One item to have in reach there: its coordinate (`Arrival.item`; protocol/02-doors.md, "A door to one thing"). */
+    item?: string;
 }
 export interface Portal {
     schema: string;
@@ -103,6 +105,11 @@ export interface AirlockRequest {
     };
     url?: string;
     entryPoint?: string;
+    /**
+     * The link names one item to have in reach there (`item=<naddr>`): its coordinate, with any relays the `naddr` named
+     * left out, so a link never chooses where a page connects. Anything that isn't an item is left out.
+     */
+    item?: string;
     /** Someone other than the visitor chose this door for them (`ask=1`): the whole card, whatever their setting. */
     ask?: boolean;
     /** The visitor left a headset session to come here (`xr=1`). */

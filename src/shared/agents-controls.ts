@@ -17,7 +17,7 @@ import { commands, runCommand, slash } from "./agent-commands.js";
 import { xrLaunch } from "./agents-xr-launch.js";
 import { worldQuestions } from "./agent-questions.js";
 import { messageClock } from "./agent-time.js";
-import { activeSteer, deliveryLabel } from "./agent-delivery.js";
+import { cantReply, activeSteer, deliveryLabel } from "./agent-delivery.js";
 import { fileReceipt, fileLabel } from "./agents-file-receipt.js";
 import { workspace } from "./agents-workspace.js";
 import { agentsPane, type Conversation, type Filter, type Selection } from "./agents-pane.js";
@@ -347,12 +347,11 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           return open.steer===activeSteer(s,a.detail?.(host,session)?.steerTurn) ?
             "Steer the current turn. " + (pin ? "Includes your pinned view. " : "") + where :
             "Turn changed. Choose Queue or select the new turn.";
-        if (s?.remote && s.can.includes("send")) return where + " Send queues a message through Claude Remote Control. Check the conversation for delivery.";
+        if (s?.remote && s.can.includes("send")) return where + " What you write reaches it in the Claude app, privately.";
         if (s?.unavailable) return where + " Codex can’t find this transcript. Restore it on the paired computer, then refresh Agents.";
         if (s?.where === "app" && s.state === "stopped") return where + " The runner couldn’t verify this stopped conversation. Check its folder on the computer.";
-        if (s?.where === "app") return where + (s.remote
-          ? " It’s open in the Claude app. Choose Continue in Claude on the Agents tab to reply."
-          : " It’s open in the Claude app. Run /remote-control there to connect this conversation, then refresh Agents.");
+        if (s?.where === "app" && !s.can.includes("send")) return where + ` Can’t reply here: ${cantReply(s)}.` +
+          (s.remote ? " Continue in Claude on the Agents tab opens it there." : "");
         const can = !s ? "" : s.can.includes("send") ? " What you write goes in as if you typed it there, privately, to that computer alone." : ` It can't be written to from here now${s.where === "terminal" ? ": it's open in a terminal. Write to it there, or give it the Sessions channel" : s.where === "cli" ? ": another Codex holds it. Write to it there" : s.state === "unknown" ? ": its computer can't tell what it is doing" : ""}.`;
         return pin?.host === host && pin.session === session
           ? "Next message includes your pinned view · " + pin.label + ". Remove it in Agents."
@@ -476,7 +475,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
               ? `Sign in to add ${offer.name} as your computer. Its Claude Code and Codex sessions then show here, and in BitBrowser.`
               : "Sign in to see the Claude Code and Codex sessions on your computers."
             : !o.allowed()
-            ? "Agents sends what you write to your own computers privately, through your sign-in address. It asks you once."
+            ? "See and answer the Claude Code and Codex sessions on your computers. They reach you as encrypted private messages, so this press lets BitPortal read and send private messages as you, and sign you in to relays that ask. Your sign-in address lists it all first, and asks once."
             : offer
               ? `Add ${offer.name} (${shortNpub(offer.pubkey)}) as your computer? Only confirm if you just started BitAgents.${offer.relays.includes("wss://relay.bitblocks.network") ? " For replies, open your BitRelay inbox with this account first. Opening publishes your inbox relay address. Messages stay encrypted." : ""}`
               : views.length === 0 && o.checkingComputers?.()
@@ -526,7 +525,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         id: `${id}-allow`,
         icon: "key",
         tone: "primary",
-        label: "Let BitPortal send private messages to your computers",
+        label: "Let BitPortal read and send private messages",
         short: "Allow",
         act: async () => controls.say(await o.allow()),
       });
@@ -748,7 +747,9 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     if (!threads || !browsing || deleting!==group?.group?.id) deleting="";
     const chosen = !browsing ? entries : group?.entries ?? (folder === "stars" ? sections.starred : sections.recent);
     const pinned = browsing && !folder ? sections.pinned : [];
-    const unpinned = chosen.filter(x => !pinned.includes(x));
+    // A thread waiting on them is never below the fold of the short list.
+    const first = browsing && !folder ? sections.needs.filter(x => chosen.includes(x) && !pinned.includes(x)) : [];
+    const unpinned = [...first, ...chosen.filter(x => !pinned.includes(x) && !first.includes(x))];
     const limitRecent = xr && browsing && !folder && unpinned.length > 5;
     const list = [...pinned, ...(limitRecent && !more ? unpinned.slice(0,5) : unpinned)];
     if (xr && threads && !list.length)
@@ -805,7 +806,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const elsewhere = () => controls.say("Answer it on the computer. Answering from here comes later.");
         if (waits?.kind === "question")
           waits.questions.forEach((q, i) =>
-            q.options.forEach((opt, j) => add({ id: `${id}-ask-${key}-${s.id}-${i}-${j}`, icon: "help", label: `${opt}: ${q.question}`, short: opt, act: elsewhere })),
+            q.options.forEach((opt, j) => add({ id: `${id}-ask-${key}-${s.id}-${i}-${j}`, icon: "help", label: `${opt}: ${q.question.length > 300 ? q.question.slice(0, 299) + "…" : q.question}`, short: opt, act: elsewhere })),
           );
         if (waits?.kind === "plan") add({ id: `${id}-ask-${key}-${s.id}-plan`, icon: "help", label: "Approve its plan", short: "Approve", act: elsewhere });
         // More of its record, before what is shown (the host's `older`): a page at a time, as he scrolls back in the app.
