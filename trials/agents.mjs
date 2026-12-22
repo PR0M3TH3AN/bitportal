@@ -2139,9 +2139,13 @@ async function shellConversation() {
   check("asked again, signed in: the computer is online, with its four sessions", await until(async () => /laptop: online, 4 sessions/.test(await menuText()), 30000), { menu: (await menuText()).slice(0, 900), log: hostLog.slice(-600) });
   const workspace = hud.locator(".agent-workspace");
   const shared = workspace.locator("#threads");
-  // Asked for again ten seconds after each refusal, with nothing pressed.
+  // Asked for again ten seconds after each refusal, with nothing pressed. After the second, the page can be reloaded: in
+  // WebKit nothing else mends it.
+  const reloads = hud.locator(".reload-workspace");
+  check("menu: its chat failed twice: Reload is offered over the plain threads",await until(()=>reloads.getByRole("button",{name:"Reload"}).isVisible(),20000) &&
+    !await shared.isVisible() && await row(new RegExp(`^${titles.saved}`)).first().isVisible(),late.asked);
   check("menu: the shared workspace opens inside Agents, its files each refused once before",await until(()=>shared.isVisible(),40000) &&
-    late.asked[small] === 3 && late.asked[chatItself] === 2,{tab:await chosen(),asked:late.asked});
+    late.asked[small] === 3 && late.asked[chatItself] === 2 && !await reloads.isVisible(),{tab:await chosen(),asked:late.asked});
   await late.stop();
   const newThread = shared.locator("#new-thread");
   const starting = calls().filter(c=>c.step==="turn").length;
