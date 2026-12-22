@@ -92,7 +92,9 @@ export interface AgentLine {
    * The visitor's own words, sent from this page: "waiting" until the session's record has them, then "here" on the
    * record's own line (D337's "marked once the host's record has it").
    */
-  sent?: "waiting" | "here" | "queued" | "accepted" | "steered";
+  sent?: "waiting" | "here" | "queued" | "accepted" | "steered" | "delivered";
+  /** A "delivered" message with a reply of the session's after it. */
+  replied?: boolean;
   /** Only the runner's receipt or a provider-labelled transcript can confirm a route. */
   via?: "queued" | "steered";
   steering?: boolean;
@@ -1154,12 +1156,42 @@ export function createAgents(o: AgentsOptions): Agents {
         const paired = hostBy(host);
         if (paired && paired.owner === o.me()) loose.push(...interrupted.notes(paired, session));
       }
-      const sortedLoose = loose.slice().sort((x, y) => x.at - y.at);
+      // A Claude desktop session reads its messages from an inbox (nswp-agents D351), so they never come into its record
+      // as typed words, and a host before D361 keeps their receipts without saying they were read. Once its computer
+      // has one, it stands where it was sent, with what came later after it, and a reply after it settles it.
+      const listed = states.get(host)?.state.sessions.find((s) => s.id === session);
+      const inbox = listed?.kind === "claude" && listed.where === "app";
+      const placed: { at: number; lines: AgentLine[] }[] = loose.map((l) => ({ at: l.at, lines: [l] }));
+      const start = r?.older ? recordLines.find((l) => !l.undated)?.at ?? 0 : 0;
+      const last: AgentLine[] = [];
+      for (const l of queued) {
+        if (!inbox || l.sent !== "accepted") last.push(l);
+        // From before the oldest turn shown: it comes with that part of the record.
+        else if (l.at >= start) placed.push({ at: l.at, lines: [{ ...l, sent: "delivered" }] });
+      }
+      for (const l of pending) {
+        if (l.who !== "you") {
+          if (!(inbox && confirmed.get(l.of ?? "") === "queued")) last.push(l);
+          continue;
+        }
+        const notes = pending.filter((n) => n.who === "note" && n.of === l.key);
+        const taken = inbox && l.via === "queued" ? notes.find((n) => n.delivery === "queued") : undefined;
+        if (taken) placed.push({ at: taken.at, lines: [{ ...l, sent: "delivered", via: undefined }, ...notes] });
+        else last.push(l);
+      }
+      placed.sort((x, y) => x.at - y.at);
       for (const l of shown) {
-        while (j < sortedLoose.length && sortedLoose[j]!.at < l.at) out.push(sortedLoose[j++]!);
+        while (!l.undated && j < placed.length && placed[j]!.at < l.at) out.push(...placed[j++]!.lines);
         out.push(l);
       }
-      out.push(...sortedLoose.slice(j), ...queued, ...pending);
+      for (const p of placed.slice(j)) out.push(...p.lines);
+      let replied = false;
+      for (let i = out.length - 1; i >= 0; i--) {
+        const l = out[i]!;
+        if (l.who === "agent") replied = true;
+        else if (l.sent === "delivered" && replied) out[i] = { ...l, replied };
+      }
+      out.push(...last);
       return r?.waiting ? [...out, r.waiting] : out;
     },
     earlier: (host, session) => (record.get(keyOf(host, session))?.older ?? 0) > 0,

@@ -1582,12 +1582,16 @@ scroll. In a headset the ray and trigger on More show the rest in place.
 ## Moving in the room
 
 There are two ways to move, called the same thing at a desk and in a
-headset: casual and intense. Casual is what a visitor gets. At a desk that
-is: click where you want to stand, drag to look round, or walk with W A S D.
-Intense, chosen in the menu under Moving, is for people who play games: the
-mouse looks, W A S D walk, Shift runs, F or a click uses the door or button
-in the middle of the view, and Escape brings up the menu. In a headset,
-casual is stepping and intense is walking and turning smoothly. Each device
+headset: casual and intense, changed in the menu under Moving. A desk with a
+mouse starts intense: the mouse looks, W A S D walk, Shift runs, F or a click
+uses the button or person in the middle of the view, and Escape brings up the
+menu. A door is walked into then, and the room's first line says so. A click opens
+none but Cyberspace's in the room, from within ten feet (with nothing to use
+in hand, a tap or a headset's trigger opens that one from anywhere). Where the
+browser won't let the page hold the mouse, that page goes the casual way
+(`src/walk/mouse-hold.ts`). Casual, at a desk, is: click where you
+want to stand, drag to look round, or walk with W A S D. In a headset, casual is
+stepping and intense is walking and turning smoothly. Each device
 keeps its own choice.
 
 Use the key left of 1 at a desk or hold two fingers still on a touch

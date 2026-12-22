@@ -42,6 +42,7 @@ import { isMenuKey } from "../shared/menu-keys.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, createPortalGate, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
+import { MOUSE_REFUSED, mouseHold } from "./mouse-hold.js";
 import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { createPlaceChange } from "./place-change.js";
 import { createDoorWalk } from "./door-walk.js";
@@ -166,6 +167,12 @@ interface Clickable {
    * kit's press rule says of a door (`pressOf`, `doorLit`), measured from there as the room's doors are from theirs.
    */
   reach?: THREE.Object3D;
+  /**
+   * Cyberspace's door in the room: a mouse opens it only from within reach, however they move, so that a first click
+   * meant to take the mouse isn't a trip from across the room. A tap or a headset's trigger is meant: from anywhere,
+   * unless something to use is in hand, when it is a door like any other.
+   */
+  mouseNear?: true;
   /** One of the tiles beside a door: pointed at, it says what it means. It is never something to press. */
   tile?: Offer;
 }
@@ -1935,7 +1942,7 @@ async function start(): Promise<void> {
     for (const m of keptMeshes) if (m && m.visible) showing.push(m);
     return showing;
   };
-  const scan = (): { hit: PressHit; thing: Clickable | null; door: Clickable | null } => {
+  const scan = (way?: PressWay): { hit: PressHit; thing: Clickable | null; door: Clickable | null } => {
     farDoorStop = null;
     // While the keyboard is up it is in front of everything, the console's own button included.
     // The Airlock's card, while it is up in the chamber, is in front of everything.
@@ -1961,7 +1968,9 @@ async function start(): Promise<void> {
         const spring = DOOR_H - DOOR_W / 2;
         if (y > spring && Math.hypot(x, y - spring) > DOOR_W / 2) continue;
       }
-      const stands = found.door?.view === found.mesh ? found.door.group : found.reach;
+      // With something to use in hand it follows the rule every door does: the press is that thing's, or is made from near by.
+      const meantFromAfar = !itemDoes() && (way ? way === "touch" || way === "trigger" : renderer.xr.isPresenting || currentForm() === "touch");
+      const stands = found.door?.view === found.mesh ? found.door.group : found.mouseNear && meantFromAfar ? undefined : found.reach;
       // One of the room's or Cyberspace's own buttons: pressed as a panel is.
       if (!stands) return { hit: { panel: true, floor: true }, thing: found, door: null };
       camera.getWorldPosition(headNow);
@@ -1991,16 +2000,22 @@ async function start(): Promise<void> {
    * True when it did something.
    */
   const press = (way: PressWay, o: { heldMs?: number; hand?: number; pointerType?: string } = {}): PressDoes => {
-    const { hit, thing, door } = scan();
+    const { hit, thing, door } = scan(way);
     if (itemDoes()) hit.item = way === "trigger" ? { hand: o.hand !== undefined && o.hand === presence.holdingHand } : { heldMs: o.heldMs ?? 0 };
     let does = pressOf(way, hit);
     if (does.does === "item") {
       const took = way === "trigger" ? itemControls?.trigger(o.hand ?? -1) : itemControls?.tap(raycaster.ray, o.heldMs ?? 0, o.pointerType);
-      if (took) return does;
+      if (took) {
+        // For trials: how many presses were the held thing's.
+        state.itemPresses = ((state.itemPresses as number | undefined) ?? 0) + 1;
+        return does;
+      }
       // What is in hand didn't take the press: it is what it would be with nothing in hand, as on the kit's own page.
       delete hit.item;
       does = pressOf(way, hit);
     }
+    // Cyberspace's door, up close, where the mouse looks round: a click that is nothing else's opens it.
+    if (way === "use" && does.does === "nothing" && door?.mouseNear && hit.door && doorLit(hit.door.far) && !hit.item) does = { does: "door", door: hit.door.door };
     if (does.does === "panel" || does.does === "person") thing?.act();
     else if (does.does === "door") door?.act();
     else if (does.does === "towards-door" || does.does === "floor") stepToFloor();
@@ -2037,7 +2052,17 @@ async function start(): Promise<void> {
   }
   /** Which of the two ways the visitor is moving now, on the device they are using: it goes with them through a door. */
   movingNow = () => ((renderer.xr.isPresenting ? xrInput.intense : fps?.enabled) ? "intense" : "casual");
+  // A browser that won't let the page hold the mouse: the casual way here, where a click works (mouse-hold.ts).
+  const hold = mouseHold();
+  renderer.domElement.addEventListener("pointerdown", () => hold.pressed(performance.now()), { capture: true });
+  document.addEventListener("pointerlockchange", () => document.pointerLockElement && hold.held());
+  document.addEventListener("pointerlockerror", () => {
+    if (!gameControls() || !hold.failed(performance.now())) return;
+    camera.rotation.x = 0;
+    controls.say(MOUSE_REFUSED);
+  });
   fps = createFps({
+    freeCursor: () => hold.refused,
     // "How you move at a desk" is asked by whoever draws the menu: not here, where the page above does.
     mayAsk: () => !above.has,
     dom: renderer.domElement,
@@ -2053,6 +2078,7 @@ async function start(): Promise<void> {
       raycaster.setFromCamera(ndc, camera);
       // "use" (F, or a click moving the intense way): a panel or button, or someone, and never a door: a doorway is
       // walked into then. So the click that fires what they hold, which is also a "use" here, never opens a door.
+      // Cyberspace's in the room is the one a click opens, from within reach and with nothing to use in hand (`press`).
       press("use");
     },
     onBlocked: () => sounds.bump(),
@@ -2937,7 +2963,9 @@ async function start(): Promise<void> {
   place(doorway, 0);
   scene.add(doorway);
   walkDoors.add(doorway, "cyberspace", undefined, true);
-  standing.push({ mesh: cyberDoor.target, say: "Cyberspace: search, the feed, your saved doors", act: () => void enterCyber() });
+  // With a mouse, a door like any other: from within three metres a click goes in, and from further off, the casual way,
+  // it is a walk towards it. A tap or a trigger goes in from anywhere, as a press on one of the room's own buttons does.
+  standing.push({ mesh: cyberDoor.target, reach: doorway, mouseNear: true, say: "Cyberspace: search, the feed, your saved doors", act: () => void enterCyber() });
   hooks.cyberDoor = () => {
     doorway.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(doorway, true);
@@ -3495,7 +3523,9 @@ async function start(): Promise<void> {
     state.hint = true;
     setTimeout(() => {
       // A phone has no pointer to point: a tap, said as one (UX walk, 2026-12-16, item 5).
-      if (!renderer.xr.isPresenting) controls.say(matchMedia("(pointer: coarse)").matches ? "Tap a door. You'll see where it leads before you go." : "Point at a door and click it. You'll see where it leads before you go.");
+      // Where the mouse looks round, as a desk starts, every door is walked into; a click opens none but Cyberspace's, up close.
+      const how = matchMedia("(pointer: coarse)").matches ? "Tap a door." : fps?.enabled ? "Walk into a door with W, A, S and D." : "Point at a door and click it.";
+      if (!renderer.xr.isPresenting) controls.say(`${how} You'll see where it leads before you go.`);
     }, 2500);
   }
 
