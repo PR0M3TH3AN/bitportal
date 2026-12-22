@@ -373,18 +373,13 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   const computersWindow = createComputersWindow();
   controls.addSection({ id: "computers", label: "Your computers", icon: "panel", note: () => "A terminal on a computer of your own, beside whatever world you are in. No world sees it, and it stays open through doors." });
   let computerRows: string[] = [];
-  /** The window up, and the menu out of its way: the window first, so that closing the menu leaves the keys with it. */
-  const showComputers = (pubkey?: string): void => {
-    computersWindow.show(pubkey);
-    menu.setOpen(false);
-  };
   const listComputers = (): void => {
     for (const id of computerRows) controls.remove(id);
     const who = knownSignedIn()?.pubkey ?? null;
     const mine = who ? computersOf(loadComputers(), who) : [];
     const rows = [
-      ...mine.map((c) => ({ id: `shell-terminal-${c.pubkey.slice(0, 12)}`, section: "computers", icon: "panel" as const, label: `A terminal on ${c.name}`, short: "Terminal", hidden: presenting, act: () => showComputers(c.pubkey) })),
-      { id: "shell-computers-show", section: "computers", icon: "panel" as const, label: computersWindow.kept ? "Show your computers" : mine.length ? "Your computers, beside this world" : "Add a computer", short: "Computers", hidden: () => presenting() || computersWindow.open, act: () => showComputers() },
+      ...mine.map((c) => ({ id: `shell-terminal-${c.pubkey.slice(0, 12)}`, section: "computers", icon: "panel" as const, label: `A terminal on ${c.name}`, short: "Terminal", hidden: presenting, act: () => computersWindow.show(c.pubkey) })),
+      { id: "shell-computers-show", section: "computers", icon: "panel" as const, label: computersWindow.kept ? "Show your computers" : mine.length ? "Your computers, beside this world" : "Add a computer", short: "Computers", hidden: () => presenting() || computersWindow.open, act: () => computersWindow.show() },
       { id: "shell-computers-away", section: "computers", icon: "close" as const, label: "Put your computers away (their terminals stay open)", short: "Put away", hidden: () => presenting() || !computersWindow.open, act: () => computersWindow.hide() },
       { id: "shell-computers-close", section: "computers", icon: "close" as const, label: "Close your computers, and their terminals", short: "Close", hidden: () => presenting() || !computersWindow.kept, act: () => computersWindow.close() },
       { id: "shell-computers-headset", section: "computers", kind: "line" as const, icon: "help" as const, label: "In a headset, your computers are in your room (under Panels), and in BitBrowser.", hidden: () => !presenting(), act: () => {} },

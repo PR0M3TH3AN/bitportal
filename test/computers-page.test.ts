@@ -66,9 +66,6 @@ describe("Your computers in the shell's menu, over every world (shell/computers-
   it("lists only the signed-in visitor's computers, under a tab of its own, and none of it in a headset", async () => {
     const menu = await read("src/shell/menu.ts");
     expect(menu).toContain('controls.addSection({ id: "computers", label: "Your computers", icon: "panel",');
-    // What opens the window puts the menu away, after it: the window has the keys by then, and keeps them.
-    expect(menu).toMatch(/computersWindow\.show\(pubkey\);\s+menu\.setOpen\(false\);/);
-    expect(menu.match(/computersWindow\.show\(/g)?.length).toBe(1);
     expect(menu).toContain("const mine = who ? computersOf(loadComputers(), who) : [];");
     expect(menu.match(/hidden: presenting,|hidden: \(\) => presenting\(\) \|\|/g)?.length).toBe(4);
     expect(menu).toContain('hidden: () => !presenting(), act: () => {} },');
