@@ -509,10 +509,30 @@ async function phoneRestore(shelf) {
     const page = await laptop.newPage();
     await page.goto(PORTAL + "/agents/");
     await page.getByText("Connect an older host", { exact: true }).click();
+    await page.locator("#actions input").fill("npub1half typed");
+    // The list redraws while someone types. The field, their place in it and the buttons stay (the orchestrator, 2026-12-22: the field was rebuilt under them).
+    const field = await page.locator("#actions input").evaluate(async input => {
+      const actions = document.querySelector("#actions"), sync = actions.querySelector('[data-action="agents-sync"]');
+      input.focus();
+      input.setSelectionRange(3, 7);
+      let changes = 0;
+      const seen = new MutationObserver(m => { changes += m.length; });
+      seen.observe(actions, { childList: true, subtree: true, characterData: true });
+      dispatchEvent(new CustomEvent("bitportal:synced", { detail: { took: ["agent-hosts"] } }));
+      sync.click();
+      await new Promise(done => setTimeout(done, 1500));
+      seen.disconnect();
+      const now = actions.querySelector("input");
+      return { changes, same: now === input, focused: document.activeElement === input, value: now.value, from: now.selectionStart, to: now.selectionEnd,
+        button: actions.querySelector('[data-action="agents-sync"]') === sync };
+    });
+    check("desktop: a half-typed address, the place in it and the buttons stay through a redraw", field.changes > 0 && field.same && field.focused &&
+      field.value === "npub1half typed" && field.from === 3 && field.to === 7 && field.button, field);
+    const before = shelf.event?.id;
     await page.locator("#actions input").fill(HOST + " " + RELAY);
     await page.locator("#actions form button").click();
     check("desktop: a legacy pairing immediately syncs as encrypted settings", await until(() =>
-      shelf.event && !shelf.event.content.includes(HOST) && shelf.event.pubkey === OWNER));
+      shelf.event && shelf.event.id !== before && !shelf.event.content.includes(HOST) && shelf.event.pubkey === OWNER));
     // This device signed in before the first pairing was published. No manual sync.
 
     check("new phone: automatically retry the initial empty list and reach the same runner", await until(async () =>
