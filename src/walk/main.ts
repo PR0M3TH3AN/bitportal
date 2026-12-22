@@ -41,7 +41,7 @@ import { whenStopped } from "../shared/stopped.js";
 import { isMenuKey } from "../shared/menu-keys.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
-import { createDoorOffers, createHome, createPortalGate, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
+import { createDoorOffers, createEnvironment, createHome, createPortalGate, type Alloy, type DoorOffers, type Environment, type PortalGate } from "nswp-sdk/home";
 import { MOUSE_REFUSED, mouseHold } from "./mouse-hold.js";
 import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { createPlaceChange } from "./place-change.js";
@@ -271,6 +271,7 @@ interface TestHooks {
   cyberspaceBench?: (size: number, query: string) => number;
   renderInfo?: () => { calls: number; triangles: number; geometries: number; textures: number };
   coverOf?: (name: string) => number | null;
+  surroundings?: (whole?: boolean) => { points: number; sum: number } | null;
   /** Turn the visitor to face this way, in degrees. For tests. */
   face?: (degrees: number) => void;
   device?: unknown;
@@ -567,8 +568,17 @@ async function start(): Promise<void> {
   // §4.5). Only built-in furniture is drawn, which costs nothing to load, so it
   // goes up with the floor. Anything a layout has to fetch must wait for the doors.
   const room = loadRoom();
-  const furniture = createHome(room.layout, { lights: false, textColor: INK });
+  // Opened at Cyberspace's own address, the room is hidden before it is ever seen: its sky, ground and city (the largest
+  // single piece of building the room, about 0.4 s on a slow device, 2026-12-22) wait until it is to be shown.
+  const furniture = createHome(room.layout, { lights: false, textColor: INK, environment: !startsInCyberspace });
   scene.add(furniture.group);
+  let surroundings: Environment | null = null;
+  /** The room's sky, ground and city, exactly as `createHome` makes them, where they were left for later. */
+  const standSurroundings = (): void => {
+    if (!startsInCyberspace || surroundings) return;
+    surroundings = createEnvironment(new THREE.Color(room.layout.room.accent), { ground: new THREE.Color(room.layout.room.color) });
+    furniture.group.add(surroundings.group);
+  };
   state.furniture = room.layout.items.length;
 
   // ---------------------------------------------------------- controls
@@ -3252,6 +3262,8 @@ async function start(): Promise<void> {
     const listedBy = list ? listEvents().get(list.id) : undefined;
     return { destination: { naddr, url: entry.world.url }, label: entry.world.title, ...(why ? { why } : {}), ...(picture ? { picture } : {}), ...(soft ? { soft } : {}), pictureNow, announcement: entry.event, ...(listedBy ? { listedBy } : {}) };
   };
+  /** How long the stars get to be drawn before the room's surroundings are built under them: a few frames, even slow ones. */
+  const COVERED_AFTER_MS = 120;
   const roomThings = (): (THREE.Object3D | null)[] => [walls.shortcuts, furniture.group, doorway];
   let roomLook: { fog: THREE.Scene["fog"]; background: THREE.Scene["background"] } | null = null;
   const releaseCyber = (was: Cyberspace) => {
@@ -3263,6 +3275,7 @@ async function start(): Promise<void> {
     was.dispose();
   };
   const showRoom = () => {
+    standSurroundings();
     for (const o of roomThings()) if (o) o.visible = true;
     if (roomLook) {
       scene.fog = roomLook.fog;
@@ -3416,7 +3429,7 @@ async function start(): Promise<void> {
       trip.fail();
     }
   };
-  const leaveCyber = () => {
+  const leaveCyber = async () => {
     if (!cyber || travelHeld()) return;
     const was = cyber;
     const restore = sourcePose();
@@ -3432,6 +3445,12 @@ async function start(): Promise<void> {
     });
     if (!trip) return;
     try {
+      // The first time back from Cyberspace's own address, the room's surroundings are made now: once the stars are up
+      // over everything, so the stop is under them. A timer, as a headset's page has no frames of the window's.
+      if (startsInCyberspace && !surroundings) {
+        await new Promise((done) => setTimeout(done, COVERED_AFTER_MS));
+        if (!trip.current()) return;
+      }
       was.group.visible = false;
       cyber = null;
       showRoom();
@@ -3499,6 +3518,22 @@ async function start(): Promise<void> {
   hooks.cyberspace = () => (cyber && !places.pending ? { inside: true, ...cyber.state, halls: cyber.halls(), walls: cyber.walls(), doorsAt: cyber.doorsAt(), searchEnd: cyber.endOf("search") } : { inside: false });
   // For trials: what drawing a frame costs now (the kit's hall trial reads the same numbers).
   hooks.renderInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures });
+  // For trials: whether the room's sky, ground and city stand, and with `whole`, a sum over every number they are made of.
+  hooks.surroundings = (whole = false) => {
+    const group = scene.getObjectByName("environment");
+    if (!group) return null;
+    let points = 0;
+    let sum = 0;
+    if (whole) group.traverse((o) => {
+      const attributes = (o as THREE.Mesh).geometry?.attributes ?? {};
+      for (const name of Object.keys(attributes).sort()) {
+        const from = attributes[name]!.array;
+        if (name === "position") points += from.length / 3;
+        for (let i = 0; i < from.length; i++) sum = (sum * 31 + Math.round(from[i]! * 1000)) % 2147483647;
+      }
+    });
+    return { points, sum };
+  };
   // For trials: how much of the view a named thing covers, 0 to 1, from the corners of the box round it.
   hooks.coverOf = (name) => {
     const object = scene.getObjectByName(name);
@@ -3652,7 +3687,11 @@ async function start(): Promise<void> {
   // 3 s; it never throws.
   await kitThree.warmPrograms(renderer, scene, camera);
   crossing.warm(renderer);
-  if (startsInCyberspace) void enterCyber();
+  if (startsInCyberspace) {
+    void enterCyber();
+    // It couldn't begin (something else holds the way): the room is what they see, so it is whole.
+    if (!places.pending) standSurroundings();
+  }
   const drawWorld = () => renderer.render(scene, camera);
   const includeHall = (gate: PortalGate, pane?: THREE.Object3D) => walkDoors.include(gate.group, pane);
   window.addEventListener("pageshow", (event) => {
@@ -3843,6 +3882,7 @@ async function start(): Promise<void> {
     // The console's own button sits where the keyboard comes up, and shows through it: away while typing.
     if (panels!.keyboard.open) xrConsole.group.visible = false;
     furniture.update(t, dt);
+    surroundings?.update(t);
     // Their body beside the headset's menu while "Your look" is open there; nothing otherwise.
     lookBeside?.update(dt, xrConsole, camera, floorY);
     presence.setTransit(travelHeld() || crossing.frameMode() === "cover");
