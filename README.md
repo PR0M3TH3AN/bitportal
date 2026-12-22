@@ -1582,7 +1582,8 @@ headset: casual and intense, changed in the menu under Moving. A desk with a
 mouse starts intense: the mouse looks, W A S D walk, Shift runs, F or a click
 uses the button or person in the middle of the view, and Escape brings up the
 menu. A click opens no door then: you walk into it, and the room's first line
-says so. Casual, at a desk, is: click where you want to stand, drag to look
+says so, as does a click on a door, twice a visit. Where the browser won't let
+the page hold the mouse, that page goes the casual way (`src/walk/desk-clicks.ts`). Casual, at a desk, is: click where you want to stand, drag to look
 round, or walk with W A S D. In a headset,
 casual is stepping and intense is walking and turning smoothly. Each device
 keeps its own choice.
