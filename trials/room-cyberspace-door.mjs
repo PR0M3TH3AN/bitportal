@@ -92,6 +92,8 @@ const shot = async (page, name) => {
   shots.push(path);
 };
 
+/** CLICKS=20: only the first click from two and a half metres, that many times, each by a new visitor. It missed once in six. */
+const CLICKS = Number(process.env.CLICKS ?? 0);
 try {
   // ---- At a desk, as a visitor first comes: the mouse looks round, and a door is walked into.
   const f = await open({ viewport: { width: 1280, height: 800 } });
@@ -112,11 +114,52 @@ try {
   // ---- And clicked as the first thing they do, with the dot on it: from across the room it opens nothing, and W still
   // walks them in from there; from two and a half metres it takes them in.
   const place = (v) => v.ev(() => `${window.__bitportalTest.crossing()} ${location.pathname}`);
-  const standOff = async (v, far) => {
+  const standOff = async (v, far, settle = 600) => {
     await v.until(() => v.ev(() => window.__bitportalTest.crossing() === "none" && !!window.__bitportalTest.cyberDoor?.()), 20000);
     await v.ev(([x, z, far]) => { const h = window.__bitportalTest; h.teleport(x, z + far); h.face(0); }, [stands[0], stands[2], far]);
-    await v.page.waitForTimeout(600);
+    await v.page.waitForTimeout(settle);
   };
+  const firstClick = async (n = 0) => {
+    const c = await open({ viewport: { width: 1280, height: 800 } });
+    // By itself, over and over, it is pressed sooner and later too.
+    const settle = n ? [600, 100, 300, 1200][n % 4] : 600;
+    await standOff(c, 2.5, settle);
+    // What the room was told, from the pointer's first move to the press itself: before the mouse is held a move turns the
+    // view, and this click begins with one, from wherever the browser last had the pointer. Only what can be read without
+    // touching the room is read here: asking it where things stand brings its camera up to date, which a press doesn't, and
+    // whether a frame was drawn between the move and the press is the very thing in question. `door` is asked just after.
+    await c.ev(() => {
+      const seen = (window.__clickSeen = []);
+      const h = window.__bitportalTest;
+      let frames = 0;
+      const tick = () => { frames++; requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+      const note = (e) => {
+        const line = { e: e.type, by: [e.movementX, e.movementY], frame: frames, ms: Math.round(performance.now()), lit: /Cyberspace/.test(String(h.state.pointed || "")), crossing: h.crossing() };
+        seen.push(line);
+        if (e.type === "mousedown") setTimeout(() => { line.crossingAfter = h.crossing(); h.where(); line.door = h.cyberDoor().across.map((n) => Math.round(n * 100) / 100); }, 0);
+      };
+      for (const type of ["mousemove", "mousedown", "mouseup"]) window.addEventListener(type, note, { capture: true });
+    });
+    let holding = false;
+    const went = await intoCyberspace({
+      press: async () => { await c.page.mouse.click(640, 400); await c.page.waitForTimeout(150); holding = await c.ev(() => !!document.pointerLockElement); return true; },
+      ev: c.ev, until: c.until,
+    });
+    const clickSeen = await c.ev(() => window.__clickSeen).catch(() => null);
+    // What the room last said (a crossing that failed says so), and any fault in the page.
+    const room = await c.ev(() => ({ said: window.__bitportalTest.state.said ?? null, at: window.__bitportalTest.where(), pointed: window.__bitportalTest.state.pointed ?? null, place: window.__bitportalTest.state.place ?? null })).catch(() => null);
+    check(`a first click on it from two and a half metres takes them in${n ? ` (${n})` : ""}`, went.how === "there", { went, holding, room, errors: c.errors, clickSeen });
+    console.log(`     that click: ${went.how}${went.why ? ` (${went.why})` : ""}, ${went.seconds} s; pressed ${settle} ms after being set down; the mouse held just after it: ${holding}; ${JSON.stringify({ room, errors: c.errors })} ${JSON.stringify(clickSeen)}`);
+    await c.ctx.close();
+  };
+  if (CLICKS) {
+    for (let n = 1; n <= CLICKS; n++) await firstClick(n);
+    await browser.close();
+    const missed = fail.filter((name) => name.startsWith("a first click"));
+    console.log(`\n${CLICKS - missed.length} of ${CLICKS} first clicks took them in${fail.length > missed.length ? `; also failed: ${fail.filter((x) => !missed.includes(x)).join("; ")}` : ""}`);
+    process.exit(fail.length ? 1 : 0);
+  }
   const g = await open({ viewport: { width: 1280, height: 800 } });
   await standOff(g, 9.9);
   await g.page.mouse.click(640, 400);
@@ -130,34 +173,7 @@ try {
   check("and W walks them in from there", !!farIn, await g.ev(() => window.__bitportalTest.where()));
   await g.ctx.close();
 
-  const c = await open({ viewport: { width: 1280, height: 800 } });
-  await standOff(c, 2.5);
-  // What the room was told, from the pointer's first move to the press itself: before the mouse is held a move turns the
-  // view, and this click begins with one, from wherever the browser last had the pointer. Only what can be read without
-  // touching the room is read here: asking it where things stand brings its camera up to date, which a press doesn't, and
-  // whether a frame was drawn between the move and the press is the very thing in question. `door` is asked just after.
-  await c.ev(() => {
-    const seen = (window.__clickSeen = []);
-    const h = window.__bitportalTest;
-    let frames = 0;
-    const tick = () => { frames++; requestAnimationFrame(tick); };
-    requestAnimationFrame(tick);
-    const note = (e) => {
-      const line = { e: e.type, by: [e.movementX, e.movementY], frame: frames, ms: Math.round(performance.now()), lit: /Cyberspace/.test(String(h.state.pointed || "")), crossing: h.crossing() };
-      seen.push(line);
-      if (e.type === "mousedown") setTimeout(() => { line.crossingAfter = h.crossing(); h.where(); line.door = h.cyberDoor().across.map((n) => Math.round(n * 100) / 100); }, 0);
-    };
-    for (const type of ["mousemove", "mousedown", "mouseup"]) window.addEventListener(type, note, { capture: true });
-  });
-  let holding = false;
-  const went = await intoCyberspace({
-    press: async () => { await c.page.mouse.click(640, 400); await c.page.waitForTimeout(150); holding = await c.ev(() => !!document.pointerLockElement); return true; },
-    ev: c.ev, until: c.until,
-  });
-  const clickSeen = await c.ev(() => window.__clickSeen).catch(() => null);
-  check("a first click on it from two and a half metres takes them in", went.how === "there", { went, holding, clickSeen });
-  console.log(`     that click: ${went.how}${went.why ? ` (${went.why})` : ""}, ${went.seconds} s; the mouse held just after it: ${holding}; ${JSON.stringify(clickSeen)}`);
-  await c.ctx.close();
+  await firstClick();
 
   // ---- The whole way as a stranger goes it, nobody placed or turned by the trial: a click where they arrive (the mouse is
   // held from then on), the mouse turned until the dot is on the door, W in short steps to about two and a half metres,
