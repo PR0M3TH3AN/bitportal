@@ -25,7 +25,7 @@ import type { Controls } from "nswp-sdk/ui";
 import type { TerminalPanel } from "nswp-sdk/terminal";
 import { addComputer, computersOf, loadComputers, pairingRequest, removeComputer, storeComputers, type Computer, type PairingRequest } from "../shared/computers.js";
 import { addMyWorld, cleanWorldUrl, loadMyWorlds, myWorldsOf, removeMyWorld, storeMyWorlds, type MyWorld } from "../shared/my-worlds.js";
-import { checkedSigner, holdsReserved, quietSigner, readSignedIn, type Signer } from "../shared/session.js";
+import { checkedSigner, holdsReserved, onSignedInChange, quietSigner, readSignedIn, type Signer } from "../shared/session.js";
 import { SECURE, SECURE_FIRST } from "../shared/guest.js";
 import { oneLine } from "../shared/one-line.js";
 
@@ -49,6 +49,8 @@ export interface ComputersOptions {
    * the page of their own, `/computers/`, has a tab of its own, "Your computers", made here.
    */
   section?: string;
+  /** Where the page says what to do while there is no computer to open a terminal on: `/computers/`, which is empty then. */
+  empty?: HTMLElement;
 }
 
 export interface Computers {
@@ -467,6 +469,7 @@ export function addComputers(o: ComputersOptions): Computers {
     for (const id of shown) controls.remove(id);
     const mine = who ? computersOf(loadComputers(), who) : [];
     const worlds = who && mine.length ? myWorldsOf(loadMyWorlds(), who) : [];
+    drawEmpty(mine.length + open.length);
     const slug = (origin: string) => origin.replace(/[^a-z0-9]+/gi, "-").slice(0, 40);
     shown = [...mine.flatMap((c) => [`terminal-${c.pubkey.slice(0, 12)}`, `forget-${c.pubkey.slice(0, 12)}`]), ...worlds.flatMap((w) => [`bring-${slug(w.origin)}`, `unname-${slug(w.origin)}`]), "world-name"];
     controls.add(
@@ -510,6 +513,26 @@ export function addComputers(o: ComputersOptions): Computers {
       ]),
     );
   };
+  /** In the middle of a page with nothing on it: what this is, and the one press that comes next. Once it is known who they are. */
+  const drawEmpty = (something: number) => {
+    if (!o.empty) return;
+    o.empty.hidden = something > 0;
+    if (something) return;
+    o.empty.replaceChildren(
+      el("h1", { textContent: "Your computers" }),
+      el("p", { textContent: "Open a terminal on a computer of your own, beside whatever world you are in." }),
+      el("p", { className: "why", textContent: who ? "It needs a small program, the Bridge, running on that computer. It answers you and nobody else." : "A computer answers one account, so sign in first." }),
+      el("div", { className: "actions" }, el("button", { className: "button primary", type: "button", textContent: who ? "Add a computer" : "Sign in to add a computer", onclick: () => (who ? void identify().then(explain) : o.signIn()) })),
+    );
+  };
+  if (o.empty) {
+    // Signed in or out, or a computer added or forgotten, in another tab or in the page this one is framed by.
+    const again = () => void identify().then(refresh);
+    onSignedInChange(again);
+    addEventListener("storage", (e: StorageEvent) => {
+      if (e.key === null || e.key === "bitportal:computers") again();
+    });
+  }
   controls.add({ id: "computer-how", section, icon: "help", label: "Add a computer", short: "Add", hidden: o.presenting, act: () => void identify().then(explain) });
   void identify()
     .then(refresh)

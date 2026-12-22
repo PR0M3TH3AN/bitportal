@@ -23,6 +23,17 @@ describe("Your computers, at /computers/", () => {
     expect(room).not.toMatch(/addComputers\(\{[^}]*section:/);
   });
 
+  it("says in the middle of the page what to do while there is nothing on it, and only once it is known who they are", async () => {
+    const code = await read("src/walk/computers.ts");
+    expect(code).toContain('who ? "Add a computer" : "Sign in to add a computer"');
+    expect(code).toContain("onclick: () => (who ? void identify().then(explain) : o.signIn())");
+    // Drawn with the list, which waits for who is signed in; until then it is hidden, as the page is written.
+    expect(code).toContain("drawEmpty(mine.length + open.length);");
+    expect(await read("src/computers/index.html")).toContain('<main id="none-yet" class="none-yet" hidden></main>');
+    // The room has more in it than this, and says nothing of the kind.
+    expect(await read("src/walk/main.ts")).not.toContain("none-yet");
+  });
+
   it("is built, framed by this site alone, and offers a link's computer, never adds it", async () => {
     const build = await read("scripts/build.mjs");
     expect(build).toContain('"computers/main": join(root, "src/computers/main.ts"),');
@@ -55,6 +66,9 @@ describe("Your computers in the shell's menu, over every world (shell/computers-
   it("lists only the signed-in visitor's computers, under a tab of its own, and none of it in a headset", async () => {
     const menu = await read("src/shell/menu.ts");
     expect(menu).toContain('controls.addSection({ id: "computers", label: "Your computers", icon: "panel",');
+    // What opens the window puts the menu away, after it: the window has the keys by then, and keeps them.
+    expect(menu).toMatch(/computersWindow\.show\(pubkey\);\s+menu\.setOpen\(false\);/);
+    expect(menu.match(/computersWindow\.show\(/g)?.length).toBe(1);
     expect(menu).toContain("const mine = who ? computersOf(loadComputers(), who) : [];");
     expect(menu.match(/hidden: presenting,|hidden: \(\) => presenting\(\) \|\|/g)?.length).toBe(4);
     expect(menu).toContain('hidden: () => !presenting(), act: () => {} },');
