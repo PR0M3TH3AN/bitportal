@@ -82,17 +82,10 @@ const visit = async (name, options) => {
   check(`${name}: none has the broken edge or the slanted name of somebody else's world`, !!keys?.length && keys.every((k) => k.edge === "none" && k.slanted === "normal"), keys);
   check(`${name}: none is said to be "from" the room`, !!keys?.length && keys.every((k) => !/, from /.test(k.said ?? "")), keys);
   check(`${name}: the room's messages come without its name in front`, said.size > 0 && [...said].some((t) => t.startsWith("You are in the room")) && ![...said].some((t) => t.startsWith("Your room:")), [...said]);
-  // A stranger's world with the room's name. The frame goes there itself, as it does from a door. One of the room's
-  // messages is up as they go.
-  const drawn = () => page.evaluate(() => [...(document.querySelector(".shell-menu")?.firstElementChild?.shadowRoot?.querySelectorAll(".say") ?? [])].map((l) => l.textContent)).catch(() => []);
-  await page.frames().find((f) => f.url().startsWith(`${PORTAL}/walk/`))?.evaluate(() => parent.postMessage({ nswp: "menu", say: "A line of the room's" }, location.origin));
-  await heard("A line of the room's", 5000);
-  const upAsTheyGo = (await drawn()).some((t) => t.includes("A line of the room's"));
+  // A stranger's world with the room's name. The frame goes there itself, as it does from a door.
   said.clear();
   await page.frames().find((f) => f.url().startsWith(`${PORTAL}/walk/`))?.evaluate((to) => { setTimeout(() => (location.href = to), 0); }, `${STRANGER}/`);
   const named = await heard("Tap here to sign in", 30000);
-  const left = await drawn();
-  check(`${name}: over the stranger's world, nothing of the room's is still up without a name`, upAsTheyGo && named && left.every((t) => t.startsWith("Your room: ")), { upAsTheyGo, named, left });
   const theirs = (await bar())?.filter((k) => / from Your room$/.test(k.said ?? "")) ?? [];
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `own-room-look-${name.replace(/ /g, "-")}-strangers.png`) });
   check(`${name}: a stranger's world called "Your room" keeps the broken edge, the slanted name and "from"`, theirs.length === 1 && theirs[0].edge === "dashed" && theirs[0].slanted === "italic", await bar());

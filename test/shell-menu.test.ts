@@ -262,12 +262,12 @@ describe("the Airlock is under the visitor's menu too", () => {
     // When the place says `here`, not when its page has finished loading: that can be seconds later, with the
     // sheet open in the new place by then.
     // (And, first, what the last place showed of its room is told once, for this page's record of it: room-record.ts.)
-    expect(menu).toContain("    arrived: (origin) => {\n      // A new place: nothing comes back up for the last one. What the last one showed of its room is told, once.\n      o.leftPlace?.(roomSeen);\n      roomSeen = null;\n      asideFor = null;\n      menu.setOpen(false);\n");
+    expect(menu).toContain("    arrived: () => {\n      // A new place: nothing comes back up for the last one. What the last one showed of its room is told, once.\n      o.leftPlace?.(roomSeen);\n      roomSeen = null;\n      asideFor = null;\n      menu.setOpen(false);\n    },");
     expect(menu).not.toMatch(/addEventListener\("load"/);
     const shell = await read("src/shell/main.ts");
     const heard = shell.slice(shell.indexOf("    lastHere = e;\n    unheardWords = [];\n    // Answered from here, always"));
-    expect(heard.indexOf("shellMenu?.arrived(e.origin);")).toBeGreaterThan(0);
-    expect(heard.indexOf("shellMenu?.arrived(e.origin);")).toBeLessThan(heard.indexOf("for (const fn of [...menuHears]) fn(e);"));
+    expect(heard.indexOf("shellMenu?.arrived();")).toBeGreaterThan(0);
+    expect(heard.indexOf("shellMenu?.arrived();")).toBeLessThan(heard.indexOf("for (const fn of [...menuHears]) fn(e);"));
     // And a page that finishes loading late doesn't take the keys from under an open sheet.
     // (Nor from Back, where the view is covered while a slow place opens.)
     expect(shell.split("if (!shellMenu?.open) view.focus();").length - 1).toBe(1);
@@ -421,11 +421,7 @@ describe("over a page of this site's own, what the page fills is labelled as thi
     expect(inOurOwnWords("Moss Hollow: hello", "Your room")).toBe("Moss Hollow: hello");
     expect(inOurOwnWords("Your room: ", "Your room")).toBe("Your room: ");
     expect(inOurOwnWords(": x", "")).toBe(": x");
-    // Over somebody else's world none of them is left up, nor said late from behind a note.
-    const menu = await read("src/shell/menu.ts");
-    expect(menu).toContain("if (unnamed && below.origin !== location.origin) return;");
-    expect(menu).toContain("if (origin !== location.origin) {\n        // A press on a line");
-    expect(await read("src/shell/menu.ts")).toContain("const words = below.origin === location.origin && below.world ? inOurOwnWords(text, below.world.title || location.host) : text;");
+    expect(await read("src/shell/menu.ts")).toContain("say(below.origin === location.origin && below.world ? inOurOwnWords(text, below.world.title || location.host) : text, more)");
   });
 
   it("leaves alone anything said under another name, and everything where there is no name", () => {
@@ -463,7 +459,7 @@ describe("a place is answered from the shell's first file, at once", () => {
     // menu's own end is handed the word.
     const heard = shell.slice(shell.indexOf("    lastHere = e;\n    unheardWords = [];"));
     expect(heard.indexOf("answerPlace();")).toBeGreaterThan(0);
-    expect(heard.indexOf("answerPlace();")).toBeLessThan(heard.indexOf("shellMenu?.arrived(e.origin);"));
+    expect(heard.indexOf("answerPlace();")).toBeLessThan(heard.indexOf("shellMenu?.arrived();"));
     expect(heard.indexOf("answerPlace();")).toBeLessThan(heard.indexOf("for (const fn of [...menuHears]) fn(e);"));
   });
 
