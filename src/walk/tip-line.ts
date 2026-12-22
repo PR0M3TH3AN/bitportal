@@ -6,7 +6,7 @@
 
 /** The kit's words for a tip it heard nothing of end so (`tipEnded`), and for whom the room sees, begin so. */
 const TIP_UNHEARD = /was paid\. Check your wallet before you send it again\.$/;
-const ROOM_SEES = /^The room sees /;
+const ROOM_SEES = /^The room sees (a guest|you as .+) now\./;
 /** The room has been joined again well within this. */
 const JOINED_WITHIN_MS = 20_000;
 

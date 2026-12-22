@@ -126,5 +126,5 @@ export async function askPastSilence(o: {
 /** What the room says of it, in one line, and in You: that they are a guest just now, why, and what happens next. */
 export function passWaitWords(wait: { why: PassWait; over: boolean }, host: string): string {
   const why = wait.why === "slow" ? `${host} is busy` : `${host} isn't answering`;
-  return wait.over ? `You're here as a guest. ${why}. Load this page again later to be named.` : `You're here as a guest for a moment. ${why}, trying again.`;
+  return wait.over ? `The room sees you as a guest. ${why}. Load this page again later to be named.` : `The room sees you as a guest for a moment. ${why}, trying again.`;
 }

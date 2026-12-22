@@ -71,7 +71,7 @@ describe("a pass that didn't come", () => {
     expect(m.timers.at(-1)!.ms).toBe(60_000);
   });
   it("says why in one line, and what happens next", () => {
-    expect(passWaitWords({ why: "slow", over: false }, "bitlogin.network")).toBe("You're here as a guest for a moment. bitlogin.network is busy, trying again.");
-    expect(passWaitWords({ why: "silent", over: true }, "bitlogin.network")).toBe("You're here as a guest. bitlogin.network isn't answering. Load this page again later to be named.");
+    expect(passWaitWords({ why: "slow", over: false }, "bitlogin.network")).toBe("The room sees you as a guest for a moment. bitlogin.network is busy, trying again.");
+    expect(passWaitWords({ why: "silent", over: true }, "bitlogin.network")).toBe("The room sees you as a guest. bitlogin.network isn't answering. Load this page again later to be named.");
   });
 });

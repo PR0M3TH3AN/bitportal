@@ -118,7 +118,7 @@ const visit = async (kind) => {
   const where = () => ask(() => window.__bitportalTest.where());
   const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `pass-${kind}-${name}.png`) }); };
   const all = async () => ((await ask(() => window.__said)) ?? []).map((s) => `${Math.round((s.at - opened) / 100) / 10}s ${s.text}`);
-  const WAITS = /You're here as a guest for a moment/;
+  const WAITS = /The room sees you as a guest for a moment/;
   const joined = await until(() => ask(() => window.__bitportalTest?.controls?.view().sections.flatMap((x) => x.items).some((i) => i.label === "Leave the room")), 50000);
   check(`${kind}: in the room`, !!joined);
   if (kind === "slow" || kind === "silent") {
