@@ -38,7 +38,22 @@ const cacheRules = (JSON.parse(readFileSync(join(DIST, "vercel.json"), "utf8")).
 const keptForGood = (path) => cacheRules.filter((rule) => rule.fits.test(path)).at(-1)?.forGood ?? false;
 /** In the room's frame: when the room is ready, when Cyberspace begins to show through the stars, and when they are gone. */
 const watch = () => {
-  const seen = (globalThis.__enterTimes = { busy: [] });
+  const seen = (globalThis.__enterTimes = { busy: [], sorts: [] });
+  // The sorting of worlds for the room's doors (`orderEntries` in src/walk/main.ts) has a worker of its own: from when it
+  // is made to when it is put away, its script fetched and all.
+  const Real = globalThis.Worker;
+  if (Real) globalThis.Worker = class extends Real {
+    constructor(url, o) {
+      super(url, o);
+      if (!String(url).includes("feed-worker")) return;
+      this.sort = { from: performance.timeOrigin + performance.now(), to: null };
+      seen.sorts.push(this.sort);
+    }
+    terminate() {
+      if (this.sort) this.sort.to ??= performance.timeOrigin + performance.now();
+      super.terminate();
+    }
+  };
   // When the page was too busy to do anything else (over 50 ms at a time): work, as against waiting.
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) seen.busy.push([performance.timeOrigin + e.startTime, e.duration]); }).observe({ type: "longtask", buffered: true }); } catch { /* not told */ }
   const look = () => {
@@ -114,6 +129,7 @@ try {
       console.log(`       page in the frame begun ${s(t.start - pressed)} | last code file before ready ${s(code - pressed)} (${before.length} files, ${kb(before)} KB) | room ready ${s(t.ready - pressed)} | Cyberspace is the place ${s(t.place - pressed)} (${after.length} more files, ${kb(after)} KB) | begins to show, and walking is let (travelHeld in src/walk/main.ts) ${s(t.shows - pressed)}`);
       const busy = (from, to) => s(t.busy.reduce((k, [at, ms]) => k + Math.max(0, Math.min(to, at + ms) - Math.max(from, at)), 0));
       console.log(`       busy: to the last code file ${busy(t.start, code)} | from there to ready ${busy(code, t.ready)} of ${s(t.ready - code)} | from ready to moving ${busy(t.ready, t.shows)} of ${s(t.shows - t.ready)}`);
+      console.log(`       the sorting for the room's doors: ${t.sorts.map((w) => `${s(w.from - pressed)} to ${w.to ? s(w.to - pressed) : "not over"} = ${w.to ? s(w.to - w.from) : "?"} s`).join("; ") || "none"}`);
       console.log(`       asked for after the code: ${asked.filter((a) => a.at > code - 1 && a.at <= t.there).map((a) => `${a.path} ${s(a.at - pressed)}`).join(", ").slice(0, 900) || "nothing"}`);
       await page.close();
     }
