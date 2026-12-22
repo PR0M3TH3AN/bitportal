@@ -264,6 +264,43 @@ export async function run(): Promise<Seen[]> {
   await bottom();
   await away(() => reply("Said while the list was open, again."));
   say("away from the end, a reply, and back: at the end", end() <= 2, end());
+
+  // A line of steps, opened: a press on the same spot opens and closes it, whatever comes meanwhile.
+  const working = (on: boolean) => { (session as { state: string }).state = on ? "working" : "idle"; };
+  const steps = (...did: string[]) => ({ ...line("note", did.join(" · "), 1_790_030_000), steps: did }) as AgentLine;
+  const summary = () => [...list.querySelectorAll<HTMLElement>(".steps summary")].pop()!;
+  const is = () => (summary().parentElement as HTMLDetailsElement).open;
+  for (const where of ["at the end", "with a reply under it"]) {
+    await bottom();
+    working(true);
+    const before = lines;
+    lines = [...before, line("user", "And the path?", 1_790_029_000), steps("Read: path.md")]; draw(); await frames();
+    say(`a working session's steps are one closed line ${where}`, end() <= 2 && !is() && /^Working: 1 step · now Read: path.md$/.test(summary().textContent!), [end(), summary().textContent]);
+    const own = summary(), top = own.getBoundingClientRect().top, spot = () => Math.round((summary().getBoundingClientRect().top - top) * 10) / 10;
+    own.focus(); own.click(); await frames();
+    say(`opened, the line stays under the pointer ${where}`, is() && still(spot()), [is(), spot()]);
+    lines = [...lines.slice(0, -1), steps("Read: path.md", "Edit: path.md", "Bash: npm test", "Read: gate.md", "Edit: gate.md", "Bash: npm test")]; draw(); await frames();
+    say(`and as more steps come in, with the keyboard on it ${where}`, is() && still(spot()) && summary() === own && document.activeElement === own, [is(), spot(), summary() === own]);
+    if (where !== "at the end") {
+      reply("The path is done. " + long(80)); await frames();
+      say("a reply arrives under the open line: it stays, and the arrow shows", is() && still(spot()) && fresh(), [is(), spot(), fresh()]);
+    }
+    working(false); draw(); await frames();
+    say(`the turn ends: still open, still there ${where}`, is() && still(spot()) && summary() === own && summary().textContent === "Worked: 6 steps", [is(), spot(), summary().textContent]);
+    const box = own.getBoundingClientRect(), under = document.elementFromPoint(box.left + 30, top + box.height / 2);
+    say(`the same spot presses it again ${where}`, !!under && own.contains(under), under?.outerHTML.slice(0, 80));
+    own.click(); await frames();
+    if (where === "at the end") {
+      reply("Followed once it is closed. " + long(81)); await frames();
+      say("closed at the end, the next reply is followed", !is() && end() <= 2, [is(), end()]);
+    } else say("closed, with a reply under it: it stays", !is() && still(spot()), [is(), spot()]);
+  }
+  // Scrolled to the end with the open list still in view: a second press may be on its way there.
+  lines = [...lines, steps("Read: path.md", "Edit: path.md")]; draw(); await bottom();
+  summary().click(); await frames(); await bottom();
+  moved = (() => { const top = summary().getBoundingClientRect().top; return () => Math.round((summary().getBoundingClientRect().top - top) * 10) / 10; })();
+  reply("Under the open list. " + long(82)); await frames();
+  say("an open list in view at the end: a reply doesn't take it away, and the arrow shows", is() && still(moved()) && fresh(), [is(), moved(), fresh()]);
   return out;
 }
 (window as unknown as { place: { run: typeof run; middle: typeof middle; reply: typeof reply } }).place = { run, middle, reply };

@@ -15,6 +15,7 @@
  *
  * It is loaded after the frame has been sent on its way, so a place is never slower to come up for it.
  */
+import { debugSheetUp, openDebugSheet } from "./debug-sheet.js";
 import { addDeskControls, addSoundControls, addWavlakeControls, arriveWith, askDeskMoving, changeSettings, chatSwitch, unseenSwitch, createSounds, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, signInRows, watchEscape, type MenuBelow, type Sounds, type TravelSettings } from "nswp-sdk/menu";
 import type { MenuRoomWord } from "@nswp/core";
 import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
@@ -38,6 +39,8 @@ import { oneLine } from "../shared/one-line.js";
 
 export interface ShellMenuOptions {
   bindUsage?(input: HTMLInputElement): (() => void) | undefined;
+  /** This page's debug log, for Help's row. */
+  log: { text(): string; clear(): void };
   /** The frame every place is shown in. */
   view: HTMLIFrameElement;
   /** Words from the frame, as this page hears them. Whatever the frame said before this was made is said again. */
@@ -402,6 +405,24 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
 
   // Help: how to move and how to bring these controls up. What a world says of itself comes after, under its name.
   controls.addSection({ id: "help", label: "Help", icon: "help", note: helpWords("client") });
+  // The debug log, to read or copy (debug-sheet.ts). Not in a headset: it is a page's own sheet, which can't be seen there.
+  controls.add({
+    id: "debug-log",
+    section: "help",
+    icon: "list",
+    label: "Debug log, kept on this device",
+    short: "Debug",
+    hidden: () => presenting(),
+    act: () => {
+      menu.setOpen(false);
+      // While it is up the room isn't told the menu closed: moving with the mouse, it would take the mouse back, and
+      // Clear and Close would be presses in the room (conversation.ts).
+      openDebugSheet(o.log, () => {
+        o.view.focus();
+        conversation.settle();
+      });
+    },
+  });
 
   // In a place of its own, under everything else this page draws: the sign-in address's panel is always above it.
   const place = document.createElement("div");
@@ -416,7 +437,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // a blank view as if they were still there. The name is the door's; the address is this page's own reading.
   let openingNow: { name: string; address: string } | null = null;
   const titled = sameAsLast((view: ReturnType<typeof shown>, place: typeof openingNow) => (place ? { ...view, title: `Opening ${place.name}…`, address: place.address } : view));
-  const conversation = conversationSignals((name) => below.port.signal(name), () => menu.open || menu.chatOpen);
+  const conversation = conversationSignals((name) => below.port.signal(name), () => menu.open || menu.chatOpen || debugSheetUp());
   // The room's own messages as they are drawn, with no name in front. They go as somebody else's world arrives
   // (`arrived`): over it, "You are in the room" would be BitPortal speaking of that world.
   const roomLines = new Set<HTMLElement>();
@@ -528,8 +549,8 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Who has the keys (the plan, 17.2). While the sheet and the panel are down, the frame has them. The kit hands
   // them back after a press on the bar and as the sheet closes; these are the ways left for this page to come to
   // have them when it shouldn't. Not from Back, on the cover over a place that is opening (main.ts): Enter there is
-  // Back's own, and giving the keys away as it went down meant Back was never pressed.
-  const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover");
+  // Back's own (as it is a button's on this page's own sheet), and giving the keys away as it went down meant Back was never pressed.
+  const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, dialog[open]");
   const frameShouldHaveKeys = (): boolean => !menu.open && !menu.chatOpen && !o.panelOpen() && !onCover();
   const giveBack = (): void => {
     if (frameShouldHaveKeys() && document.activeElement !== o.view) o.view.focus();

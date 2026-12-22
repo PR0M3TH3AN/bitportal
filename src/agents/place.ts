@@ -137,6 +137,12 @@ export function keepPlace(record: HTMLElement, list: HTMLElement, news: HTMLButt
     following = false;
     look();
   }
+  /** What kept them from following has gone: if nothing came below meanwhile, they follow again. */
+  function rejoin() {
+    if (!shown() || !atEnd()) return;
+    following = true;
+    settle();
+  }
   function end() {
     following = true;
     pressed = away = false;
@@ -228,5 +234,5 @@ export function keepPlace(record: HTMLElement, list: HTMLElement, news: HTMLButt
     waits = on;
     if (!on) settle();
   }
-  return { draw, clear, end, stay, settle, wait };
+  return { draw, clear, end, stay, rejoin, settle, wait };
 }
