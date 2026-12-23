@@ -1,7 +1,12 @@
-import { watchBuild, type Watch } from "./newer.js";
+import { pageBuild, watchBuild, type Watch } from "./newer.js";
 
 /** Named, since a world says of itself that it was updated ("World update available", the kit's `freshAction`). */
 export const NEWER_SAID = "A newer version of BitPortal is ready";
+/** Whether our own place in the frame is from another build than this page: it was renewed by itself, and this page wasn't. */
+export function ownPlaceRenewed(frame: HTMLIFrameElement): boolean {
+  const theirs = frame.contentDocument ? pageBuild(frame.contentDocument) : "";
+  return !!theirs && theirs !== pageBuild();
+}
 /** The rest of the line, behind its More: nothing here loads itself again. */
 export const NEWER_MORE = "Load the page again when it suits you. Until then nothing changes here.";
 
