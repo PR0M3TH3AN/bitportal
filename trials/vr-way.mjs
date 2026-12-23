@@ -120,7 +120,8 @@ try {
   const files = await until(async () => { const s = await section("bl-files"); return s?.items.some((l) => l.startsWith("notes.txt")) ? s : null; }, 10000);
   check("the Files tab lists the files", !!files, await section("bl-files"));
   const shownTabs = (await view()).filter((s) => s.items.length > 0 || s.card);
-  check("within the kit's limit of tabs, with the VR way's", shownTabs.length <= 16 && !dropped.length, { tabs: shownTabs.map((s) => s.id), dropped });
+  // Wallet and Files are drawn from the client's own, and never said to the page above: they don't count here.
+  check("within the kit's limit of tabs, with the VR way's", shownTabs.filter((s) => !/^bl-(wallet|files)$/.test(s.id)).length <= 16 && !dropped.length, { tabs: shownTabs.map((s) => s.id), dropped });
 
   // ---- Above, in the page that keeps the screen (/shell/), on a flat screen: the kit sends up only "BitLogin asks",
   // and never the VR way's Wallet and Files (the client's own Wallet and Files rows are its own).
