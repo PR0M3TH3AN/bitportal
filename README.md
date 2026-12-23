@@ -26,7 +26,7 @@ The official homepage, lobby and approved public world visits count 10 and 30 vi
 
 On the official lobby page at `/doors/`, open Settings and choose **Run check**. Keep the tab visible for ten seconds. The result shows browser callback cadence, the longest gap and how many gaps exceeded 50 milliseconds. This measures the lobby on this device. It cannot establish headset or world frame rates.
 
-Choose **Discard** to keep the result off the network. **Send to BitPulse** sends only those three numbers and a random receipt for this run to the BitPulse diagnostics service over HTTPS. The operator can read that individual report. Cloudflare sees the connection's IP address. Encrypted reports expire within seven days with up to 30 additional days in backups. There is no background reporting or relay publication. The control is unavailable in plain mode, when using custom relay lists, in frames, under browser privacy opt-outs and on other copies of the site.
+Choose **Discard** to keep the result off the network. **Send to BitPulse** sends only those three numbers and a random receipt for this run to the BitPulse diagnostics service over HTTPS. BitPulse's operator and the operator's own AI assistants can read it. Cloudflare sees the connection's IP address. Encrypted reports expire within seven days with up to 30 additional days in backups. There is no background reporting or relay publication. The control is unavailable in plain mode, when using custom relay lists, in frames, under browser privacy opt-outs and on other copies of the site.
 
 ## What it does
 
@@ -1116,6 +1116,9 @@ A computer shows here once it runs BitPortal Agents' host (nswp-agents, `session
   where it doesn't, the picture's place has one button, **Allow**, for all of them. The page finds that out in a frame of
   its own beside the one you are signed in with (`filesHeld`), so a no for files never costs you the sign-in, and never signs for more than one sealed file of 2 MB at
   a time. With no page open nothing goes up.
+  A computer with nswp-agents D403 also sends you, once for each such file, a message sealed to you alone with what
+  opens it, the conversation's name and each picture's file name, so that your files on BitRelay can show the picture and
+  where it's from. That message ends when the picture does.
 - **What you send.** Your words go to that session as you typed them, shown "Sent from here · waiting for its
   record" with how it went (waiting, started, finished, or why not). Once the session's record has them, they are
   shown once, in their place, "Sent from here", and the notes of how it went give way to the record. Wake starts an
