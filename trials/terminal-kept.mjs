@@ -179,6 +179,10 @@ const visit = async (kind, { path, inWindow = false, terminal = true }) => {
     check(n("and it says that there is a newer version"), line, { line });
     if (!inWindow) {
       // Refresh, pressed once: it asks, and says what becomes of the terminal. Nothing is loaded again by that.
+      // The press on the view above took the mouse for looking round. A visitor's Escape has the browser let it go; a
+      // trial's Escape never reaches the browser itself, so the page lets it go here.
+      await holder().evaluate(() => document.exitPointerLock?.());
+      await page.waitForTimeout(500);
       const pressed = await press(page.getByRole("button", { name: /refresh/i }).filter({ visible: true }));
       const words = /Refresh now\? This leaves VR and reconnects the world\. Your terminal closes, and its program may stop\. Choose Later to stay here\./;
       const asked = !!(await until(() => page.getByText(words).filter({ visible: true }).first().isVisible(), 5000));

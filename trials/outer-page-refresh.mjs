@@ -167,7 +167,7 @@ try {
   newer = false;
   const staying = await begin();
   const their = () => staying.frames().find((f) => f !== staying.mainFrame() && f.url().includes("/walk/"));
-  await staying.mouse.click(900, 330);
+  // No press into the view first: it would take the mouse for looking round, and the presses on the bar would go there.
   await staying.evaluate(() => { window.__sameLoad = true; addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }); });
   await their().evaluate(() => { window.__sameLoad = true; });
   newer = true;
@@ -183,6 +183,7 @@ try {
   let told = false;
   for (const end = Date.now() + 15_000; Date.now() < end; await staying.waitForTimeout(200)) told ||= await stands(/World kept open/);
   const both = async () => (await staying.evaluate(() => window.__sameLoad === true)) && (await their().evaluate(() => window.__sameLoad === true));
+  check("their presses reach the bar: the mouse isn't held by the view", await their().evaluate(() => !document.pointerLockElement));
   check("they chose to stay: neither page is loaded again, and nothing is said of it", lit && questions === 1 && !told && !!(await both()), { lit, questions, told, same: await both().catch(() => null) });
   await pressTheirs();
   const asksAgain = await stands(/Refresh now\?/);
