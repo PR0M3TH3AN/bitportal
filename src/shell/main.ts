@@ -24,7 +24,7 @@ import { fillAgain, keepFill, loadedAgain, markRoom } from "../shared/renew.js";
 import { believedRoom, forgetRoomRecord, leftPlace, roomRecordHeld, roomWordFor } from "../shared/room-record.js";
 import { micMayTravel } from "../shared/travel.js";
 import { bindUsage, countOutcome, countUsage, deviceWord, publicWorld, timeWord, usageWords } from "../shared/usage.js";
-import { readOutcome } from "../shared/tell-outcome.js";
+import { lastWord, readOutcome } from "../shared/tell-outcome.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { INSTANCE } from "../shared/instance.js";
 import { markRefuses, PLAIN_KEY, showsInShell, strangersSite } from "../shared/shell.js";
@@ -520,7 +520,7 @@ const renewBoth = (): void => {
 let micHandedThere = false;
 
 addEventListener("message", (e: MessageEvent) => {
-  if (e.source !== view.contentWindow) return;
+  if (e.source !== view.contentWindow && !lastWord(e)) return;
   // They went back from it while it was opening: whatever it says now is too late.
   if (givenUp && e.origin === givenUp) return;
   const said = e.data as { nswp?: unknown; fill?: unknown; at?: unknown; to?: unknown } | null;
@@ -558,7 +558,8 @@ addEventListener("message", (e: MessageEvent) => {
     unheardWords.push(e);
     if (unheardWords.length > KEPT_WORDS) unheardWords.shift();
   }
-  for (const fn of [...menuHears]) fn(e);
+  // A page's last word (`lastWord`) is only counted: the menu hears the frame alone.
+  if (e.source === view.contentWindow) for (const fn of [...menuHears]) fn(e);
   if (said.nswp === "here") {
     // Proven by the browser's word for where it came from: a world BitPortal shows stays, anything else is cleared.
     leaveUsage();
