@@ -12,6 +12,8 @@ export declare const FROM_YOUR_PHONE = "Do this from your phone.";
 export declare const ONE_MOMENT = "One moment, then try again.";
 /** What a visitor is told where a payment they were asked for is still open: nothing else is asked until it is done. */
 export declare const PAYMENT_FIRST = "Finish the payment that's open first.";
+/** The same, where they have said yes and it is being paid: nothing is on their screen to finish. */
+export declare const PAYMENT_ON_ITS_WAY = "A payment is still on its way. Try again in a moment.";
 /** @internal The page's signer: whether it holds only a device key now, and what it said with its last no. */
 export declare function tellRefused(o: {
     device: boolean;
@@ -19,14 +21,15 @@ export declare function tellRefused(o: {
 }): void;
 /** @internal The page's signer: whether its last no was only "not so fast" (`why: "slow"`). False again at the next ask. */
 export declare function tellSlow(slow: boolean): void;
-/** @internal The page's signer: whether its last no was only that a payment is open. False again at the next ask. */
-export declare function tellPaymentFirst(open: boolean): void;
+/** @internal The page's signer: what to say where its last no was only that something is open. Empty again at the next ask. */
+export declare function tellOpen(words: string): void;
 /** Whether the last no was only that this site asked for much in a short while: the same ask may work in a moment. */
 export declare const refusedForNow: () => boolean;
 /**
  * The words for a no from the signer: "One moment, then try again." where it only asked this site to slow down;
  * where it holds only a headset's own key, what it said to do instead, or "Do this from your phone."; anywhere
  * else, `otherwise`.
- * Before any of them, where a payment is open and so nothing was asked: "Finish the payment that's open first."
+ * Before any of them, where a payment is open and so nothing was asked: "Finish the payment that's open first.", or
+ * "A payment is still on its way. Try again in a moment." once they said yes to it; and where the signer said that an earlier question is open, its words for it.
  */
 export declare function refusedWords(otherwise: string): string;

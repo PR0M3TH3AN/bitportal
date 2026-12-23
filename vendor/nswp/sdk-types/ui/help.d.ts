@@ -7,3 +7,10 @@
  *   after them, under the world's name (protocol/02-doors.md, "The client has the menu").
  */
 export declare function helpWords(whose: "world" | "client"): string;
+/**
+ * Whether Help has the fault log open: its Copy row is there only then (world-log.ts, client-log.ts). How to move
+ * stands aside meanwhile, so that the log has the tab's height to be read in. It left the log three lines of its own.
+ */
+export declare const helpReadsLog: (rows: readonly {
+    id: string;
+}[]) => boolean;

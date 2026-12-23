@@ -9,7 +9,7 @@ import {
   skinCss,
   skinnable,
   wholeTabsBand
-} from "./shared-IPJJYZYG.js";
+} from "./shared-ZHSNZVLZ.js";
 import {
   barWheel,
   overWorld
@@ -29,20 +29,18 @@ import {
   sayStays,
   sayWhole,
   viewCovers
-} from "./shared-Z5NIWUGM.js";
+} from "./shared-C4OJ7RJI.js";
 import {
   escapeDoes,
   escapeHeld,
   fullPlace,
   fullscreenButton,
   leaveFullscreen,
-  onBrowserLeftFullscreen
-} from "./shared-WPMH4MWO.js";
-import {
+  onBrowserLeftFullscreen,
   onClientSignIn,
   setMenuPlace,
   startingForm
-} from "./shared-KHPXV2L6.js";
+} from "./shared-VC5A5HZJ.js";
 
 // packages/sdk/src/ui/port.ts
 function portHere(controls) {
@@ -388,7 +386,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
    others can see they are recording, that pressing Buy again charges nothing). The strip grows for them and the
    sheet is kept the size it was (fitSays, below), so the room comes from the bottom of the rows' own scrolling
    area: no row moves, and the last of them are out of sight while the words show. A press on a line puts it away. */
-.sheet > .says { position: static; display: block; flex: none; max-width: none; min-height: calc(${SHEET_LOOK.text.line}em + ${SHEET_LOOK.says.pad}px); margin: 0 ${SHEET_LOOK.rows.pad}px ${SHEET_LOOK.says.after}px; }
+.sheet > .says { position: static; display: block; flex: none; max-width: none; min-height: calc(${SHEET_LOOK.text.line}em + ${SHEET_LOOK.says.pad}px); margin: ${SHEET_LOOK.says.before}px ${SHEET_LOOK.rows.pad}px ${SHEET_LOOK.says.after}px; }
 .sheet > .says.one { height: calc(${SHEET_LOOK.text.line}em + ${SHEET_LOOK.says.pad}px); overflow: hidden; }
 .sheet > .says .say { line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; pointer-events: auto; cursor: pointer; }
 .sheet > .says .say:not(:last-child) { display: none; }
@@ -551,7 +549,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* The chat's pane and nothing else, for a world whose client has the menu. */
 :host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
-.row .detail { display: block; margin-top: 2px; font-size: ${alpha(SHEET_LOOK.row.detail)}em; line-height: ${SHEET_LOOK.text.line}; color: rgba(var(--ink), ${alpha(SHEET_LOOK.row.detailInk)}); }
+.row .detail { display: block; margin-top: ${SHEET_LOOK.row.detailAt}px; font-size: ${alpha(SHEET_LOOK.row.detail)}em; line-height: ${SHEET_LOOK.text.line}; color: rgba(var(--ink), ${alpha(SHEET_LOOK.row.detailInk)}); }
 /* A row typed into: a box and its button, and under them where what is typed goes. */
 .field { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; gap: ${SHEET_LOOK.field.gap[0]}px ${SHEET_LOOK.field.gap[1]}px; margin: 0; padding: ${SHEET_LOOK.field.pad[0]}px ${SHEET_LOOK.field.pad[1]}px; border-radius: ${SHEET_LOOK.row.corners}px;
   border: 1px solid rgba(var(--ink), ${alpha(SHEET_LOOK.row.edge)}); background: rgba(var(--ink), ${alpha(SHEET_LOOK.row.fill)}); }
@@ -2409,7 +2407,11 @@ function mountMenu(port, opts = {}) {
   addEventListener("keydown", onSummonKey, listening);
   addEventListener("keyup", swallow, listening);
   for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) addEventListener(type, onTouch, watching);
+  const saysUp = /* @__PURE__ */ new Map();
   const stopSay = controls.onSay((text, more) => {
+    const key = JSON.stringify([text, more ?? ""]);
+    const up2 = saysUp.get(key);
+    if (up2) return up2.again();
     const line = el("div", { class: "say glass coming" }, text);
     line.addEventListener("animationend", () => line.classList.remove("coming"), { once: true });
     const whole = sayWhole(text, more);
@@ -2420,6 +2422,7 @@ function mountMenu(port, opts = {}) {
       clearTimeout(going);
       clearTimeout(gone);
       line.remove();
+      saysUp.delete(key);
       fitSays();
       keepSaysClear();
     };
@@ -2431,6 +2434,17 @@ function mountMenu(port, opts = {}) {
       going = setTimeout(() => line.classList.add("going"), stays - 600);
       gone = setTimeout(away, stays);
     };
+    const again = () => {
+      if (says.lastElementChild !== line) {
+        saysUp.delete(key);
+        saysUp.set(key, { again, away });
+        says.append(line);
+        fitSays();
+        keepSaysClear();
+      }
+      stay(whole);
+    };
+    saysUp.set(key, { again, away });
     line.addEventListener("click", (e) => {
       e.stopPropagation();
       away();
@@ -2450,7 +2464,7 @@ function mountMenu(port, opts = {}) {
       line.replaceChildren(words, " ", open2);
     }
     says.append(line);
-    while (says.childElementCount > 3) says.firstElementChild?.remove();
+    for (const old of [...saysUp.values()].slice(0, -3)) old.away();
     fitSays();
     keepSaysClear();
     stay(whole);

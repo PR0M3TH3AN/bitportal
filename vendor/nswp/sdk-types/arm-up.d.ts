@@ -117,15 +117,15 @@ export declare const FOREARM: {
      * The menu, beside the forearm on its edge that is up as the eyes see it (the owner's drawing: up and away from the
      * arm), its bar along that edge and the sheet beyond it, so its words are upright: the middle of its lower edge this
      * far up the forearm from the wrist (`along`), this far from the forearm's middle toward that edge (`edge`, past
-     * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface). Then
-     * two turns, in degrees, the same on both arms: `around`, the whole menu round the forearm as one piece, about the
+     * half a forearm's width), and this far off its middle on the face seen (`lift`: with the turns, about as high as the
+     * arch, as the owner set it on 2026-12-22). Then two turns, in degrees, the same on both arms: `around`, the whole menu round the forearm as one piece, about the
      * line up it through the wrist, from the face seen (0) toward the edge the menu is on (90); and `tip`, about its own
      * right through the middle of its lower edge, its top edge toward the eyes.
      */
     readonly menu: {
         readonly along: 0.103;
-        readonly edge: 0.0265;
-        readonly lift: 0.0045;
+        readonly edge: 0.031;
+        readonly lift: 0.0265;
         readonly around: -13;
         readonly tip: -11.5;
     };
@@ -190,8 +190,8 @@ export interface ArmPlace {
  * Where the arch and the menu go on the forearm of the hand whose grip this is, seen from `head`. The same in every
  * world: console.ts places by it, and `hands()` answers it to an engine. `was` is what it chose last frame (`seen`
  * and `edge`): the other face is taken only once it is turned `turnOver` past edge-on to the eyes, and the other edge
- * once it is seen that much higher, so nothing flickers between them. Which face and which edge are the only things
- * the eyes choose: the plane and its turn are the forearm's.
+ * once it is seen that much higher, so nothing flickers between them; on the other face the edge is chosen
+ * afresh. Which face and which edge are the only things the eyes choose: the plane and its turn are the forearm's.
  */
 export declare function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?: ArmKept): ArmPlace;
 /** The line said once, the first time a visitor is in a headset: how to find the menu. */

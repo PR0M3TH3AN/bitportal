@@ -8,7 +8,8 @@
  * wrist's menu waits as well (arm-hint.ts).
  *
  * The console owns it (console.ts). A world names its own boards there (`createConsole`'s `reading`); the kit's panels,
- * keyboard, library and crossing card name themselves (kit-boards.ts). Nothing is looked at while nothing is said.
+ * keyboard, library, crossing card and a talk's panel name themselves (kit-boards.ts). Boards drawn together as one mesh
+ * are named by a `readingPlace` each. Nothing is looked at while nothing is said.
  */
 import * as THREE from "three";
 /** First guesses, all of them. */
@@ -26,6 +27,13 @@ export declare const BOARD_READ: {
     readonly high: 20;
     readonly low: 40;
 };
+/**
+ * Where a board stands, for one that is no object of its own: many drawn as one mesh, whose box would be the whole place.
+ * `width` and `height` in metres. Put it where the board is, facing as it faces (+z toward the reader), in the scene or in
+ * what the board moves with, and name it as any board. It is never drawn. Taken out of the scene, or hidden, it no longer
+ * counts.
+ */
+export declare function readingPlace(width: number, height: number): THREE.Object3D;
 type Board = THREE.Object3D;
 type Boards = Iterable<Board | null | undefined>;
 /**
