@@ -247,7 +247,12 @@ export function createBitLoginClient({ permissions }) {
     signOut: async () => {},
     destroy: () => fns.clear(),
     signEvent: async (t) => {
-      if (t.kind===24242 && kept("trial:refuse-file")) { note("revoked 24242"); throw Error("revoked"); }
+      if (t.kind===24242 && kept("trial:refuse-file")) {
+        // Taken back at BitLogin: it holds them for less from now on.
+        if (held()) localStorage.setItem("trial:grant", JSON.stringify(held().filter((k) => k !== 24242)));
+        note("revoked 24242");
+        throw Error("revoked");
+      }
       if (!may(t.kind)) { note("refused " + t.kind); throw new Error("not allowed"); }
       note("signed " + t.kind);
       return core.finalizeEvent({ kind: t.kind, created_at: t.created_at, tags: t.tags, content: t.content }, SK);
@@ -1560,7 +1565,12 @@ async function agentsPage() {
       methods.push(route.request().method());
       await route.fulfill({ status:200, headers:{"Access-Control-Allow-Origin":"*"} });
     });
-    await page.evaluate(()=>localStorage.setItem("trial:pause-files","true"));
+    // Someone BitLogin holds from before, for all but files: this first one has to be allowed in its window.
+    await page.evaluate(()=>{
+      const asked = JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter(x=>x.startsWith("asked to sign ")).at(-1);
+      localStorage.setItem("trial:grant",JSON.stringify(asked.slice(14).split(",").map(Number).filter(k=>k!==24242)));
+      localStorage.setItem("trial:pause-files","true");
+    });
     await send.click();
     await page.evaluate(()=>window.dispatchEvent(new StorageEvent("storage",{key:"bitportal:signed-in"})));
     const sending = page.locator("#lines .file-card");
