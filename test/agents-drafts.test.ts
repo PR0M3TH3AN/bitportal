@@ -62,12 +62,13 @@ it("lets them go once sent, on sign-out, for somebody else, and after seven days
   expect(d.kept.size).toBe(0);
 });
 
-it('waits a day where nobody is signed in and nobody pressed "Sign out"', async () => {
+it('waits the same seven days where nobody is signed in and nobody pressed "Sign out"', async () => {
   const d = device();
   await d.page(me).save(me.pubkey, words(["h/1", "Words"]));
-  d.at.now += DAY - 1;
+  d.at.now += 7 * DAY - 1;
   d.page(me).nobody();
   expect(d.kept.size).toBe(1);
+  expect(await d.page(me).load(me.pubkey)).toEqual(words(["h/1", "Words"]));
   d.at.now += 1;
   d.page(me).nobody();
   expect(d.kept.size).toBe(0);
@@ -186,7 +187,7 @@ describe("as who is signed in changes on an open page", () => {
     expect(d.kept.size).toBe(0);
   });
 
-  it("lost for more than a day, they are gone from the page as well", async () => {
+  it("lost for more than a day, the open page holds them no longer, and they come back from the device", async () => {
     const d = device(), p = open(d, me);
     p.draw(me.pubkey);
     p.write("h/1", "Words");
@@ -194,7 +195,10 @@ describe("as who is signed in changes on an open page", () => {
     p.draw(null);
     d.at.now += DAY;
     p.draw(null);
-    expect([d.kept.size, p.held.again]).toEqual([0, undefined]);
+    expect([d.kept.size, p.held.again]).toEqual([1, undefined]);
+    p.draw(me.pubkey);
+    await settle();
+    expect(p.boxes()).toEqual([["h/1", "Words"]]);
   });
 
   it("asks again where BitLogin can't open them yet, and only for whoever is still signed in", async () => {
