@@ -575,6 +575,14 @@ async function phoneRestore(shelf) {
     await select.selectOption(HOST);
     check("phone: one computer or all", await mobile.locator("[data-thread]").count() >= 4 && await select.locator("option").count() === 3);
     await select.selectOption("");
+    // The page's own style makes every such box as wide as what holds it, and this one has space around it.
+    const fits = [];
+    for (const [width, height] of [[1104, 608], [600, 800], [480, 760], [390, 844]]) {
+      await mobile.setViewportSize({ width, height });
+      fits.push([width, ...await select.evaluate((s) => { const a = s.getBoundingClientRect(), b = s.parentElement.getBoundingClientRect(); return [Math.round(a.left - b.left), Math.round(b.right - a.right)]; })]);
+      if (process.env.SHOTS) await mobile.screenshot({ path: path.join(process.env.SHOTS, `all-computers-${width}.png`) });
+    }
+    check("the choice of computer stands whole inside the list, at every width", fits.every(([, left, right]) => left >= 4 && right >= 4 && Math.abs(left - right) <= 2), fits);
   } finally { await laptop.close(); await phone.close(); }
 }
 
