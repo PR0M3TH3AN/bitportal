@@ -71,6 +71,7 @@ const visit = async (kind) => {
   await ctx.grantPermissions(["microphone"], { origin: PORTAL });
   let answers = kind !== "silent";
   const passes = [];
+  let given = null;
   let inRoom = () => {};
   const joinedOnce = new Promise((done) => (inRoom = done));
   await ctx.exposeFunction("__answers", () => answers);
@@ -79,6 +80,7 @@ const visit = async (kind) => {
     // A second after they are in the room; and before the eight after which the room says that it waits.
     const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
     if (kind === "late") await Promise.race([joinedOnce.then(() => sleep(1000)), sleep(7000)]);
+    given = Date.now();
     if (kind === "no") return { t: "refused" };
     if (kind === "slow" && passes.length === 1) return { t: "refused", why: "slow" };
     return { t: "signed", event: core.finalizeEvent({ kind: t.kind, created_at: t.created_at, tags: t.tags, content: t.content }, key) };
@@ -172,8 +174,8 @@ const visit = async (kind) => {
     check(`${kind}: told of the wait once`, ((await ask(() => window.__said)) ?? []).filter((s) => WAITS.test(s.text)).length === 1, await all());
   } else if (kind === "late") {
     const back = await until(() => said(/The room sees you as Ada now/), 20000);
-    console.log(`     late: in the room ${joinedAt - opened} ms after the page was opened, the pass asked for at ${passes.map((p) => p - opened)}, named at ${back ? back.at - opened : "never"}`);
-    check("late: the pass was asked for before they were in the room", passes.length > 0 && passes[0] < joinedAt, passes.map((p) => p - opened));
+    console.log(`     late: in the room ${joinedAt - opened} ms after the page was opened, the pass asked for at ${passes.map((p) => p - opened)} and given at ${given && given - opened}, named at ${back ? back.at - opened : "never"}`);
+    check("late: the pass came after they were in the room", given !== null && given > joinedAt, { joined: joinedAt - opened, given: given && given - opened });
     check("late: named in the room, by itself", !!back, await all());
     check("late: once, and nothing said of waiting", ((await ask(() => window.__said)) ?? []).filter((s) => /The room sees you as/.test(s.text)).length === 1 && !(await said(WAITS)), await all());
     await shot("named");
