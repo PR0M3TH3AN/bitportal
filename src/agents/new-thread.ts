@@ -158,7 +158,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     const until = (v?.resourcesAt ?? 0) + RESOURCES_FRESH_MS - now;
     if (until >= 0 && until <= RESOURCES_FRESH_MS) expiry = setTimeout(refresh, until + 1);
     const issue = !views.length ? "Pair a computer to start a thread." :
-      !agents.startSession ? "This client can’t start threads. Update Agents." :
+      !agents.startSession ? "This client can’t start threads. Update BitAgents." :
       !v ? "Choose the computer that will run this thread." :
       unavailable(v, now) || (!repos.length && term ? "No matching projects. Try another name." : !repos.length ? "This computer has no projects available. Check its allowed folders." : "");
     const valid = providers.some(([k]) => provider.value === k) && permissions(provider.value).some(([p]) => permission.value === p);
@@ -238,7 +238,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     const before = selected()?.resourcesAt;
     refresh();
     if (generation !== token) return;
-    const failed = "No fresh project list received. Check the runner and refresh again.";
+    const failed = "No fresh project list received. Check that BitAgents is running there, then refresh again.";
     timeout = setTimeout(() => finish(token, failed), 20_000);
     try {
       await agents.refreshCompute(host);
@@ -268,7 +268,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     if (generation !== token || !dialog.open) return;
     if (!selected()) return reset();
     if (!result.answered) return finish(token, result.why ? result.why + " Check your threads before retrying." : uncertain, true);
-    if (!result.ok) return finish(token, result.why || "The runner declined to start this thread.", true);
+    if (!result.ok) return finish(token, result.why || "The computer declined to start this thread.", true);
     const { session, kind: actual } = result.content;
     if (!isSessionId(session) || (actual !== undefined && actual !== kind)) return finish(token, uncertain, true);
     const previous = source;

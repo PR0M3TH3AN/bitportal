@@ -432,7 +432,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     me: () => agentsMe(goesAsGuest()),
     relays: () => loadSettings().relays,
     presenting,
-    elsewhere: "In a headset, Agents is in your room and in Cyberspace, in their menu.",
+    elsewhere: "In a headset, BitAgents is in your room and in Cyberspace, in their menu.",
     comesBack: true,
     ...(o.agentsCounts ? { counts: o.agentsCounts } : {}),
   });

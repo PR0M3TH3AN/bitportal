@@ -414,7 +414,10 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
   const last = turns.at(-1);
   const suggestion = !c.before && !c.why && last?.who === "agent" && !!last.words && !last.asks && !last.interrupted &&
     (state === "idle" || state === "stopped") &&
-    typeof c.suggestion === "string" && c.suggestion.length <= 1000 ? plainText(c.suggestion, 1000) : "";
+    // Claude's or Codex's own words exactly, or none: one that would have to be cleaned first isn't shown (the owner,
+    // 2026-12-23). A space or line break at an end is no reason to hold it back, and stays as it came.
+    typeof c.suggestion === "string" && c.suggestion.length <= 1000 &&
+    plainText(c.suggestion, 1000) === c.suggestion.replace(/^[ \t\n]+|[ \t\n]+$/g, "") && c.suggestion.trim() ? c.suggestion : "";
   const interaction = !c.before && !c.why ? readInteraction(c.interaction) : undefined;
   const usage = readUsage(c.usage);
   const steerTurn = state === "working" && typeof c.steerTurn === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(c.steerTurn) ? c.steerTurn : "";

@@ -1,13 +1,13 @@
-# BitPortal Agents • Building a world from the headset
+# BitAgents • Building a world from the headset
 
-Track open and completed work in [Agents in VR](../TODO.md#agents-in-vr). The dated notes below record earlier milestones.
+Track open and completed work in [BitAgents in VR](../TODO.md#bitagents-in-vr). The dated notes below record earlier milestones.
 The first real-world test is the Cathedral on Quest. Keep the desktop app open, stand next to the thing
 that needs attention, draw around it, dictate a request, and review the change from that same spot.
 The request and reply must appear exactly once in the same desktop thread and in VR.
 
 ## Release checkpoints
 
-Last reviewed 2026-12-21 through BitPortal #610. Use [the checklist](../TODO.md#agents-in-vr) for remaining work.
+Last reviewed 2026-12-21 through BitPortal #610. Use [the checklist](../TODO.md#bitagents-in-vr) for remaining work.
 
 | Work | Evidence | Still to verify |
 | --- | --- | --- |

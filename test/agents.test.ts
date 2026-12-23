@@ -19,6 +19,11 @@ it("accepts only bounded model choices and suggestions for the latest idle reply
   const page = { session: SESSION, state: "idle", turns: [{ who: "agent", words: "Done" }], model: "basic", models: ["basic", "--bad", "basic"], suggestion: "Check this" };
   expect(readMessages(page)).toMatchObject({ model: "basic", models: ["basic"], suggestion: "Check this" });
   expect(readMessages({ ...page, before: 1 })?.suggestion).toBeUndefined();
+  // Word for word, or not at all.
+  for (const said of ["Two  spaces\tand a tab", "First line\n\nsecond", "Café 👩🏽 “quoted”…", "/compact", "an end\n", " both ends ", "y".repeat(1000)])
+    expect(readMessages({ ...page, suggestion: said })?.suggestion).toBe(said);
+  for (const said of ["y".repeat(1001), "an end\r\n", "\ufeffmarked", "hid\u200bden", "turned \u202eround", " ", 7])
+    expect(readMessages({ ...page, suggestion: said })?.suggestion).toBeUndefined();
   expect(readMessages({ ...page, state: "working" })?.suggestion).toBeUndefined();
   expect(readMessages({ ...page, turns: [] })?.suggestion).toBeUndefined();
   expect(readMessages({ ...page, turns: [{ who: "agent", steps: ["Reading"] }] })?.suggestion).toBeUndefined();

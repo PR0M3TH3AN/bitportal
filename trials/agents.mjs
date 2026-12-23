@@ -495,7 +495,7 @@ async function allowAgain() {
   await until(() => page.evaluate(() => (window.__bitportalShell?.below?.world?.sections?.length ?? 0) > 3), 60000);
   for (let n = 0; n < 3 && !(await hud.getByRole("button", { name: "Close", exact: true }).isVisible().catch(() => false)); n++) await press(hud.getByRole("button", { name: /^Menu/ }));
   await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
-  for (let n = 0; n < 30 && !/^Agents/.test(await chosen()); n++) {
+  for (let n = 0; n < 30 && !/^BitAgents/.test(await chosen()); n++) {
     const was = await chosen();
     await page.keyboard.press("ArrowRight");
     for (let i = 0; i < 60 && (await chosen()) === was; i++) await wait(100);
@@ -531,7 +531,7 @@ async function phoneRestore(shelf) {
     await mobile.locator('[data-action="agents-sync"]').waitFor();
     const page = await laptop.newPage();
     await page.goto(PORTAL + "/agents/");
-    await page.getByText("Connect an older host", { exact: true }).click();
+    await page.getByText("Add a computer by its npub", { exact: true }).click();
     await page.locator("#actions input").fill("npub1half typed");
     // The list redraws while someone types. The field, their place in it and the buttons stay (the orchestrator, 2026-12-22: the field was rebuilt under them).
     const field = await page.locator("#actions input").evaluate(async input => {
@@ -829,7 +829,7 @@ async function guestPage() {
   check("guest: Agents offers a sign-in, not one more thing to allow", await row.count() === 1 && await row.isVisible() && !/one more press|Secure this account/.test(await said()), (await said()).slice(0, 400));
   if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "guest-sign-in.png") });
   if (await row.count()) await press(row);
-  check("guest: one press and a yes at BitLogin, and they are signed in", await until(async () => !await row.count() && /Agents$/.test(await page.title()), 15000), [await page.title(), (await said()).slice(0, 300)]);
+  check("guest: one press and a yes at BitLogin, and they are signed in", await until(async () => !await row.count() && /^BitAgents$/.test(await page.title()), 15000), [await page.title(), (await said()).slice(0, 300)]);
   await ctx.close();
 }
 /** A newer version goes out while the page is open (src/shared/newer.ts): it says so, and loads it only where nothing is lost. */
@@ -1066,8 +1066,8 @@ async function countMenu() {
   await until(() => page.frames().find((f) => f.url().includes("/walk/"))?.evaluate(() => window.__bitportalTest?.state?.ready === true), 90000);
   await press(hud.getByRole("button", { name: /^Menu/ }));
   await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
-  check("count, menu: another tab opened and pressed is no use of Agents", !/^Agents/.test(await tabNow()) && of("used-today").length === 0, [await tabNow(), sent]);
-  for (let i = 0; i < 30 && !/^Agents/.test(await tabNow()); i++) { await page.keyboard.press("ArrowRight"); await wait(400); }
+  check("count, menu: another tab opened and pressed is no use of BitAgents", !/^BitAgents/.test(await tabNow()) && of("used-today").length === 0, [await tabNow(), sent]);
+  for (let i = 0; i < 30 && !/^BitAgents/.test(await tabNow()); i++) { await page.keyboard.press("ArrowRight"); await wait(400); }
   const row = chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.cx });
   const up = await until(() => row.first().isVisible(), 40000);
   for (let i = 0; i < 4 && !(await chat.locator("#draft").isVisible().catch(() => false)); i++) { await press(row); await wait(1500); }
@@ -1080,7 +1080,7 @@ async function countMenu() {
   await wait(1500);
   check("count, menu: one message over a place is one count, answered, sent by the page around", up && of("message").length === 1 && of("message")[0].a === "answered" && of("message")[0].b === "codex" &&
     of("message")[0].app === "bitagents" && of("message")[0].from === "/shell/" && of("answer-time").length === 1, sent);
-  check("count, menu: that Agents was used today is told once, from the menu", of("used-today").length === 1 && of("used-today")[0].a === "menu", sent);
+  check("count, menu: that BitAgents was used today is told once, from the menu", of("used-today").length === 1 && of("used-today")[0].a === "menu", sent);
   await ctx.close();
 }
 
@@ -1297,7 +1297,7 @@ async function picturePage() {
     await shot("shown-in-steps.png");
     await press(reply.getByRole("button", { name: "Enlarge the wall" }));
     check("shown: a press shows it whole, without widening the chat", await until(() => shown.first().evaluate((i) => i.clientWidth === i.naturalWidth && document.getElementById("record").scrollWidth <= document.getElementById("record").clientWidth + 1), 4000));
-    const stay = await reply.locator(".agent-shown small:visible").filter({ hasText: "Pictures are deleted after 7 days at most." }).count();
+    const stay = await reply.locator(".agent-shown small:visible").filter({ hasText: "Pictures, and what opens them, are deleted after 7 days at most." }).count();
     check("shown: pressed, it says how long pictures stay, and nothing where its computer keeps them a day", stay === (week ? 1 : 0), await reply.innerText());
     if (week) await reply.locator(".agent-shown small:visible").filter({ hasText: "Pictures are deleted" }).scrollIntoViewIfNeeded().catch(() => {});
     await shot("shown-enlarged.png");
@@ -1453,7 +1453,7 @@ async function agentsPage() {
   const chosen = () => hud.locator("#heading").innerText({ timeout: 1500 }).catch(() => "");
   const res = await page.goto(`${PORTAL}/agents/`, { timeout: 60000 });
   check("page: /agents/ is served, and framed by nobody", res?.status() === 200 && /frame-ancestors 'none'/.test(res?.headers()["content-security-policy"] ?? ""), { status: res?.status(), csp: res?.headers()["content-security-policy"] });
-  check("page: it opens on Agents, with nothing else to choose", await until(async () => /^Agents/.test(await chosen()), 30000), { chosen: await chosen(), tabs: await hud.locator('[role="tab"]:visible').allInnerTexts() });
+  check("page: it opens on Agents, with nothing else to choose", await until(async () => /^BitAgents/.test(await chosen()), 30000), { chosen: await chosen(), tabs: await hud.locator('[role="tab"]:visible').allInnerTexts() });
   check("page: nobody signed in, it says to sign in", await until(async () => /Sign in to see the Claude Code and Codex sessions on your computers\./.test(await text()), 20000), (await text()).slice(0, 600));
   const signInRow = row(/^Sign in with BitLogin/);
   check("page: with a Sign in row naming the sign-in address", await until(() => signInRow.first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
@@ -1461,7 +1461,7 @@ async function agentsPage() {
   const cdp = await ctx.newCDPSession(page);
   const manifest = await cdp.send("Page.getAppManifest");
   const app = JSON.parse(manifest.data || "null");
-  check("page: the web app opens directly in Agents", !manifest.errors.length && app?.name === "Agents" && app.start_url === "/agents/" && app.scope === "/agents/", manifest.errors);
+  check("page: the web app opens directly in Agents", !manifest.errors.length && app?.name === "BitAgents" && app.start_url === "/agents/" && app.scope === "/agents/", manifest.errors);
   if (process.env.SHOTS) await shoot(page, "signin");
   const loaded = await page.evaluate(() => performance.timeOrigin);
   await press(signInRow);
@@ -1605,7 +1605,10 @@ async function agentsPage() {
   const reply = (text) => hud.locator("#lines .agent").filter({ hasText: text });
   await reply("The arch is ready.").first().waitFor({ timeout: 15000 });
   await page.setViewportSize({ width: 390, height: 844 });
-  if (await hud.locator("#groups").isVisible()) await row(titles.cx).first().click();
+  // The page hears of the narrower window a moment later: until then the list still shows, and a press on it would wait for
+  // a row that goes away.
+  check("page: made narrow, the open thread stays in front of the list", await until(async () =>
+    !await hud.locator("#groups").isVisible() && await reply("The arch is ready.").first().isVisible(), 5000));
   const content = hud.locator("#lines .agent .prose").first();
   check("chat: Markdown, task markers, entities, links and inline emphasis", await content.evaluate(e =>
     e.querySelector("h5")?.textContent === "Cathedral" && e.querySelector("li.task")?.textContent === "☑ Door raised" &&
@@ -1742,7 +1745,8 @@ async function agentsPage() {
     await countCommands("list") === lists + 1 && await hud.locator("[data-thread]").count() === 1, 4000));
   await row(titles.cx).first().click();
   await page.setViewportSize({ width: 1024, height: 576 });
-  if (!(await hud.locator("#groups").isVisible())) await hud.locator("#toggle").click();
+  // The page itself opens the list a moment after the width changes; a press before that would shut it again.
+  if (!await until(() => hud.locator("#groups").isVisible(), 2000)) await hud.locator("#toggle").click();
   await content.waitFor({timeout:10000});
   check("wide: formatted replies fit beside threads", await fitsChat());
   if (process.env.SHOTS) {
@@ -1893,9 +1897,12 @@ async function agentsPage() {
     await composer.fill("");
     await hud.locator("#model").selectOption("large");
     check("page: rate notice before sending", (await hud.locator("#status").innerText()).includes("rates"));
+    // The list shows Claude's threads alone since the check above: the Codex one stands under All.
+    await press(hud.locator("[data-kind=all]"));
     await press(row(titles.cx));
     const elsewhere = await until(async () => (await hud.locator("#title").innerText()).startsWith(titles.cx.slice(0, 20)), 8000) && await hud.locator("#model").inputValue();
     await press(row(titles.saved));
+    await press(hud.locator("[data-kind=claude]"));
     check("page: a model chosen for the next message is that thread's own, and still chosen when they come back", elsewhere === "" &&
       await until(async () => (await hud.locator("#title").innerText()).startsWith(titles.saved) && await hud.locator("#model").inputValue() === "large" &&
         (await hud.locator("#status").innerText()).includes("Next message uses large"), 8000), [elsewhere, await hud.locator("#title").innerText(), await hud.locator("#model").inputValue(), await hud.locator("#status").innerText()]);
@@ -2001,7 +2008,7 @@ async function agentsPage() {
     await hud.locator("#attach").click();
     await page.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
     await (await photo).setFiles({name:"photo.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
-    check("page: local photo preview and retention notice before upload", await until(async () => await hud.locator("#outgoing img").isVisible() && /24 hours|up to 7 days/.test(await hud.locator("#outgoing").innerText())));
+    check("page: local photo preview and retention notice before upload", await until(async () => await hud.locator("#outgoing img").isVisible() && (await hud.locator("#outgoing").innerText()).includes("Pictures, and what opens them, are deleted after 7 days at most.")));
     const proofs = () => page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter(x => x.includes("24242")));
     check("page: preview does not request file access", !(await proofs()).length);
     const methods = [];
@@ -2318,7 +2325,7 @@ async function addPage() {
   const p2 = await ctx2.newPage();
   await p2.goto(`${PORTAL}/agents/`, { timeout: 60000 });
   const t2 = () => p2.evaluate(() => { const out = []; const walk = (n) => { if (n.nodeType === 3) return void out.push(n.textContent); if (n.shadowRoot) walk(n.shadowRoot); for (const c of n.childNodes ?? []) walk(c); }; walk(document.querySelector(".agents-page-menu") ?? document.body); return out.join(" ").replace(/\s+/g, " "); }).catch(() => "");
-  const off = await until(async () => { const t = await t2(); return /attic: no answer\. Is it on, with BitPortal Agents' host running\? It last answered 2 h ago\./.test(t) ? t : null; }, 30000);
+  const off = await until(async () => { const t = await t2(); return /attic: no answer\. Is it on, with BitAgents running\? It last answered 2 h ago\./.test(t) ? t : null; }, 30000);
   check("fix: a computer that doesn't answer in 10 s says so, and when it last did", !!off, (await t2()).slice(0, 500));
   if (process.env.SHOTS) await shoot(p2, `fix-off`);
   await p2.evaluate(([list]) => { localStorage.setItem("bitportal:agent-hosts", list); dispatchEvent(new StorageEvent("storage", { key: "bitportal:agent-hosts" })); }, [JSON.stringify(kept(OTHER))]);
@@ -2603,8 +2610,8 @@ async function headset(shelf) {
   check("headset: the menu comes up, the left palm turned up and its arch pressed with the right trigger", up, await menu());
   // The tab's name carries the count of sessions waiting on the visitor: none here.
   // Agents is far along the wrist's tabs: its right arrow, pressed until it is in sight.
-  const agentsTab = (await until(async () => (await menu()).sections.find((t) => /^Agents · 1 needs you$/.test(t)) ?? null, 30000)) ?? "Agents";
-  check("headset: the tab says one session needs the visitor", agentsTab === "Agents · 1 needs you", (await menu()).sections);
+  const agentsTab = (await until(async () => (await menu()).sections.find((t) => /^BitAgents · 1 needs you$/.test(t)) ?? null, 30000)) ?? "BitAgents";
+  check("headset: the tab says one session needs the visitor", agentsTab === "BitAgents · 1 needs you", (await menu()).sections);
   for (let n = 0; n < 10 && !(await whereIs(agentsTab)); n++) await pressOnMenu("tabs-right");
   // One of the panel's style sheets refused once: it comes up ten seconds later, by itself.
   const styles = await refuseOnce(page, ["/agents-menu.css"], "/walk/");
@@ -2697,7 +2704,7 @@ async function headset(shelf) {
     await until(()=>of("message").length>open,8000);
     check("count, headset: a message still open at a door is counted once, by the page around, at the step it reached",!!went && of("message").length===open+1 &&
       ["sent","confirmed","read"].includes(of("message").at(-1)?.a) && of("message").at(-1)?.b==="codex" && of("message").at(-1)?.from==="/shell/",{wrote,went:!!went,open,totals});
-    check("count, headset: that Agents was used today is told once, from VR",of("used-today").length===1 && of("used-today")[0].a==="vr",totals);
+    check("count, headset: that BitAgents was used today is told once, from VR",of("used-today").length===1 && of("used-today")[0].a==="vr",totals);
     await ctx.close();
     return;
   }
@@ -2709,7 +2716,7 @@ async function headset(shelf) {
   check("headset: All restores both providers", await pressOnMenu("All") &&
     await until(async()=>await hasThread(titles.saved) && await hasThread(titles.cx),5000), await menu());
   check("headset: Computers separates pairing and unlink from the thread list",
-    await pressOnMenu("Computers") && await until(async()=>(await menu()).buttons.includes("Connect an older host") && !(await hasThread(titles.saved)),5000) &&
+    await pressOnMenu("Computers") && await until(async()=>(await menu()).buttons.includes("Add a computer by its npub") && !(await hasThread(titles.saved)),5000) &&
     await pressOnMenu("Threads") && await until(()=>hasThread(titles.saved),5000), await menu());
   if (runner) {
     const beforePicker=calls().filter(c=>c.step==="turn").length;
@@ -2821,8 +2828,8 @@ async function refreshUnderWords() {
     const tabNow = () => hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 1500 }).then((t) => t.trim()).catch(() => "");
     const openAgents = async () => {
       if (!(await closeKey.isVisible().catch(() => false))) await press(hud.getByRole("button", { name: /^Menu/ }));
-      if (!/^Agents/.test(await tabNow())) await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
-      for (let i = 0; i < 30 && !/^Agents/.test(await tabNow()); i++) { await page.keyboard.press("ArrowRight"); await wait(400); }
+      if (!/^BitAgents/.test(await tabNow())) await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
+      for (let i = 0; i < 30 && !/^BitAgents/.test(await tabNow()); i++) { await page.keyboard.press("ArrowRight"); await wait(400); }
       return !!(await until(() => chat.isVisible(), 40000));
     };
     // Pressed once the list stands still. Where a press doesn't open the thread all the same, that is said, with what
@@ -2893,7 +2900,7 @@ async function shellConversation() {
   await page.goto(`${PORTAL}/shell/#to=${encodeURIComponent("/walk/")}`, { timeout: 60000 });
   check("the shell, over the room, with its menu", await until(() => hud.getByRole("button", { name: /^Menu/ }).isVisible(), 60000));
   await until(() => page.evaluate(() => (window.__bitportalShell?.below?.world?.sections?.length ?? 0) > 3), 60000);
-  check("its Agents tab, pressed", await goTab(/^Agents/), { tab: await chosen() });
+  check("its Agents tab, pressed", await goTab(/^BitAgents/), { tab: await chosen() });
 
   // ---- Asked once, then a computer added by its npub, typed.
   check("it asks once to read and send private messages, to reach the visitor's computers", await until(() => row(/^Let BitPortal read and send private messages/).first().isVisible(), 10000));
@@ -2902,7 +2909,7 @@ async function shellConversation() {
   check("allowed: it asks for nothing more, and BitPortal now asks BitLogin for private messages (and relay sign-in)", await until(() => page.evaluate(() => JSON.parse(localStorage.getItem("bitportal:asks") ?? "[]").includes("messages")), 15000), { asks: await page.evaluate(() => localStorage.getItem("bitportal:asks")), said: (await menuText()).slice(0, 600), frames: page.frames().map((f) => f.url()).filter((u) => !u.startsWith("about")) });
   const field = hud.getByRole("textbox", { name: /Add a computer/ });
   check("first setup offers BitAgents without a key or room input", await until(() => row(/^Get BitAgents for this computer/).first().isVisible(), 10000) && !(await field.isVisible()) && !(await menuText()).includes("What you type here goes to"));
-  await press(row(/^Connect an older host/));
+  await press(row(/^Add a computer by its npub/));
   check("older host setup still accepts its npub", await until(() => field.isVisible(), 10000));
   await press(field);
   await page.keyboard.type(`${core.encodeNpub(HOST)} ${RELAY}`);
@@ -2965,7 +2972,7 @@ async function shellConversation() {
   check("a saved Claude session: stopped", await until(() => row(`${titles.saved}Claude Code, stopped`).first().isVisible(), 5000), await hud.locator("button:visible").allInnerTexts());
   check("one the Claude app holds: working, in the Claude app", await row(`${titles.app}Claude Code, working, in the Claude app`).first().isVisible());
   check("a Codex thread", await row(new RegExp(`^${titles.cx}Codex`)).first().isVisible());
-  check("one waiting on the visitor's answer: it asks you, and the tab says one needs them", (await row(`${titles.ask}Claude Code, asks you, in a terminal`).first().isVisible()) && /Agents · 1 needs you/.test(await menuText()), (await menuText()).slice(0, 600));
+  check("one waiting on the visitor's answer: it asks you, and the tab says one needs them", (await row(`${titles.ask}Claude Code, asks you, in a terminal`).first().isVisible()) && /BitAgents · 1 needs you/.test(await menuText()), (await menuText()).slice(0, 600));
 
   const search = hud.getByRole("searchbox", {name:"Search threads"});
   await press(row(/^Codex \(1\)/));
@@ -3029,7 +3036,7 @@ async function shellConversation() {
   // Show earlier is a row of the session's in Agents, beside its choices and Wake: back to the tab, and pressed.
   await page.keyboard.press("Escape");
   await wait(400);
-  check("return to Agents after Escape in " + (runner ? "mouse-look" : "Casual"), await goTab(/^Agents/));
+  check("return to Agents after Escape in " + (runner ? "mouse-look" : "Casual"), await goTab(/^BitAgents/));
   check("and Show earlier is on the open session, in Agents", await until(() => row(/^Show earlier/).first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
   await press(row(/^Show earlier/));
   await press(row(new RegExp(`^${titles.saved}`)));
@@ -3071,14 +3078,14 @@ async function shellConversation() {
   await wait(400);
 
   // ---- A session the app holds says it can't be written to from here.
-  await goTab(/^Agents/);
+  await goTab(/^BitAgents/);
   await press(row(new RegExp(`^${titles.app}`)));
   check("a session the Claude app holds with no inbox says it can't be answered from here yet, and why", await until(async () => /Can.t reply here: it isn.t taking messages yet/.test(await menuText()), 10000), (await menuText()).slice(0, 900));
   check("and nothing was sent it", !calls().some((c) => c.id === ids.app && c.step === "turn"));
   await page.keyboard.press("Escape");
   await wait(400);
 
-  await goTab(/^Agents/);
+  await goTab(/^BitAgents/);
   const opened = ctx.waitForEvent("page", { timeout: 10000 });
   await press(row(/^Continue in Claude at claude.ai/));
   const other = await opened;
@@ -3087,12 +3094,12 @@ async function shellConversation() {
   await other.close();
 
   // ---- A session that asks: its choices, each a row; answering from here comes later.
-  await goTab(/^Agents/);
+  await goTab(/^BitAgents/);
   await press(row(new RegExp(`^${titles.ask}`)));
   check("a session that asks: its question shows in its conversation", await until(async () => /It asks you: Which door art\? \(Oak, Iron\)/.test(await menuText()), 20000), (await menuText()).slice(0, 900));
   await page.keyboard.press("Escape");
   await wait(400);
-  await goTab(/^Agents/);
+  await goTab(/^BitAgents/);
   check("and each choice is a row of its own", await until(() => row(/^Oak: Which door art\?/).first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
   await press(row(/^Oak: Which door art\?/));
   check("pressed, a choice says to answer on the computer, and nothing is sent", await until(async () => /Answer it on the computer/.test(await menuText()), 5000) && !calls().some((c) => c.id === ids.ask && c.step === "turn"), (await menuText()).slice(-400));
@@ -3100,7 +3107,7 @@ async function shellConversation() {
   await wait(400);
 
   // ---- Forget.
-  await goTab(/^Agents/);
+  await goTab(/^BitAgents/);
   await press(row(/^Forget laptop on synced devices/));
   check("Forget, pressed: the computer and its sessions are gone", await until(async () => !/laptop: online/.test(await menuText()) && (await row(titles.saved).count()) === 0, 5000), (await menuText()).slice(0, 700));
 
