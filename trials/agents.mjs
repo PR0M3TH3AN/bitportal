@@ -214,14 +214,21 @@ export function createBitLoginClient({ permissions }) {
   // that still won't sign it), with 22242 among what was asked for.
   const may = (kind) => permissions.sign.includes(kind) && kind !== 22242;
   note("asked to sign " + permissions.sign.join(","));
+  // A frame that asks for files may load slowly (\`trial:slow-frame\`), and the browser may block its window
+  // (\`trial:block-window\`): BitLogin's client waits for the frame before it opens one.
+  const files = permissions.sign.includes(24242);
+  const came = files && kept("trial:slow-frame") ? new Promise((done) => setTimeout(done, 3000)) : undefined;
   return {
     ready: async () => {
+      await came;
       if (window.trialPendingReads) await new Promise(resolve => window.trialPendingReads.push(resolve));
       return state;
     },
     state: () => state,
     onChange: (fn) => (fns.add(fn), () => fns.delete(fn)),
     signIn: async () => {
+      await came;
+      if (files && kept("trial:block-window")) { note("window blocked 24242"); return false; }
       // Mirror BitLogin's separate approval window with a local, inert /connect/ page.
       if (kept("trial:cancel-login")) {
         localStorage.removeItem("trial:cancel-login");
@@ -247,7 +254,12 @@ export function createBitLoginClient({ permissions }) {
     signOut: async () => {},
     destroy: () => fns.clear(),
     signEvent: async (t) => {
-      if (t.kind===24242 && kept("trial:refuse-file")) { note("revoked 24242"); throw Error("revoked"); }
+      if (t.kind===24242 && kept("trial:refuse-file")) {
+        // Taken back at BitLogin: it holds them for less from now on.
+        if (held()) localStorage.setItem("trial:grant", JSON.stringify(held().filter((k) => k !== 24242)));
+        note("revoked 24242");
+        throw Error("revoked");
+      }
       if (!may(t.kind)) { note("refused " + t.kind); throw new Error("not allowed"); }
       note("signed " + t.kind);
       return core.finalizeEvent({ kind: t.kind, created_at: t.created_at, tags: t.tags, content: t.content }, SK);
@@ -349,12 +361,12 @@ async function refuseOnce(page, paths, from = "/") {
   await page.route(wanted, answer);
   return { asked, stop: () => page.unroute(wanted, answer) };
 }
-async function localDownloadStore(page) {
+async function localDownloadStore(page, other = (route) => route.abort()) {
   const parts=[];
   const storage = "https://blossom.bitblocks.network/**";
   const serve = async route => {
     const hash = new URL(route.request().url()).pathname.slice(1);
-    if (!/^[0-9a-f]{64}$/.test(hash) || route.request().method()!=="GET") return route.abort();
+    if (!/^[0-9a-f]{64}$/.test(hash) || route.request().method()!=="GET") return other(route);
     const data=fs.readFileSync(path.join(STANDIN,hash));
     parts.push(hash);
     await route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Length":String(data.length)},body:data});
@@ -856,7 +868,72 @@ async function newerPage() {
 }
 
 /** A big phone photo, to a thread the Claude app holds: made smaller, sealed, uploaded, and read from its inbox. */
+/** Every row's "Claude · asks you": how wide its words stand, and whether all of them show. */
+const stateWordsShown = (hud) => hud.locator("#groups").evaluate((g) => [...g.querySelectorAll(".entry .what")].filter((e) => e.offsetParent).map((e) => {
+  const words = document.createRange();
+  words.selectNodeContents(e);
+  return [e.textContent, Math.round(words.getBoundingClientRect().width), e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1];
+}));
+
+/** Two computers, so that a recent row names its own, one of them with a long name. */
+async function rowsPage() {
+  const name = "workshop-desktop-upstairs";
+  Object.assign(keptHost, { on: true, asked: [], name, state: "working" });
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "bitportal:agent-hosts": JSON.stringify([
+    { pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() },
+    { pubkey: core.getPublicKey(KEPT_SK), owner: OWNER, name, relays: [KEPT_RELAY], addedAt: nowS() }]) }, { width: 1104, height: 608 });
+  const page = await ctx.newPage(), hud = page.locator("#threads");
+  await page.goto(PORTAL + "/agents/");
+  const row = hud.locator("button[data-shortcut]:visible").filter({ hasText: "Paint the wall" }).filter({ hasText: name }).filter({ hasText: "working" }).first();
+  const both = async () => await row.isVisible() && await hud.locator("button[data-shortcut]:visible").filter({ hasText: "laptop" }).count() > 0;
+  check("rows, two computers: a recent thread names its computer", await until(both, 30000), await hud.locator("#groups").innerText().catch(() => ""));
+  for (const [width, height, size] of [[1104, 608, "wide"], [600, 800, "middle"], [480, 760, "small"], [390, 844, "phone"]]) {
+    await page.setViewportSize({ width, height });
+    await until(both, 5000);
+    const words = await stateWordsShown(hud);
+    check(`rows, two computers: what a thread is doing is whole, in a window of ${width} by ${height}`, words.length > 1 && words.every(([, wide, whole]) => wide > 40 && whole), words);
+    await row.scrollIntoViewIfNeeded().catch(() => {});
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `rows-${size}-two.png`) });
+    // Whatever the time and the state say, each row stands as high, its computer has one line, and its time is whole.
+    const rows = await hud.locator("#groups").evaluate((g) => [...g.querySelectorAll(".entry .meta.named")].filter((m) => m.offsetParent).map((m) => {
+      const time = m.querySelector("time"), what = m.querySelector(".what"), place = m.querySelector(".place"), was = [time.textContent, what.textContent];
+      const seen = [["now", "Claude · idle"], ["59 min", "Claude · working"], ["quiet 59 min", "Claude · can't tell"]].map(([t, w]) => {
+        time.textContent = t;
+        what.textContent = w;
+        const a = time.getBoundingClientRect(), b = m.getBoundingClientRect();
+        return [Math.round(m.closest(".entry").getBoundingClientRect().height), a.width > 0 && a.left >= b.left - 1 && a.right <= b.right + 1 && a.bottom <= b.bottom + 1];
+      });
+      [time.textContent, what.textContent] = was;
+      return { computer: place.textContent, seen, line: place.getBoundingClientRect().height <= 1.6 * time.getBoundingClientRect().height };
+    }));
+    check(`rows, two computers: each keeps its height, its time whole, in a window of ${width} by ${height}`, rows.some((r) => r.computer === name) && rows.some((r) => r.computer === "laptop") &&
+      rows.every((r) => r.line && r.seen.every(([high, whole]) => whole && high === r.seen[0][0])), rows);
+  }
+  const heard = await row.evaluate((r) => r.getAttribute("aria-label") ?? r.querySelector("time").getAttribute("aria-label"));
+  check("rows, two computers: a screen reader hears how long ago", /(just now|minutes? ago)$/.test(heard ?? ""), heard);
+  await ctx.close();
+  Object.assign(keptHost, { on: false, asked: [], name: undefined, state: undefined });
+}
+
 async function picturePage() {
+  /** How many colours a picture's own place in a shot has. */
+  const painted = async (image) => {
+    await image.scrollIntoViewIfNeeded().catch(() => {});
+    // A browser calls a picture complete before it has painted it: the desktop's shot once had an empty box here with
+    // every check green. So the picture's own place in a shot is read, where nothing painted is one flat colour.
+    await image.evaluate(async (i) => { await i.decode(); await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); }).catch(() => {});
+    const clip = await image.evaluate((i) => {
+      const b = i.getBoundingClientRect(), r = i.closest("#record").getBoundingClientRect(), top = Math.max(b.top, r.top), low = Math.min(b.bottom, r.bottom);
+      return { x: b.left + 8, y: top + 8, width: b.width - 16, height: low - top - 16 };
+    }).catch(() => null);
+    const colours = clip?.height > 20 ? await page.evaluate(async (png) => {
+      const made = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], { type: "image/png" }));
+      const g = new OffscreenCanvas(made.width, made.height).getContext("2d");
+      g.drawImage(made, 0, 0);
+      return new Set(new Uint32Array(g.getImageData(0, 0, made.width, made.height).data.buffer)).size;
+    }, (await page.screenshot({ clip })).toString("base64")) : 0;
+    return { colours, clip };
+  };
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
   const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 480, height: 760 });
   // The page's own rules let nothing fetch a blob: address, so the file behind the preview is noted as it is made.
@@ -878,18 +955,37 @@ async function picturePage() {
   await press(hud.locator("#attach"));
   check("picture: a thread that takes none says why before a file is chosen", await until(async () => /can’t go to this thread/.test(await notice()), 5000) && !picker, await notice());
   const whole = async () => { const b = await hud.locator("#send").boundingBox(); return !!b && b.y >= 0 && b.y + b.height <= page.viewportSize().height; };
+  await hud.locator("#draft").fill("Half a thought");
   for (const [width, height] of [[480, 760], [390, 844], [1104, 608]]) {
     await page.setViewportSize({ width, height });
-    // A phone's width shows the list or the thread: the thread is opened there, as a person would, and left again.
-    const phone = width < 450;
-    if (phone) await press(row);
+    // A phone's width shows the list or the thread: turned to it, the thread that is open stays, with what was typed.
+    const open = await until(async () => await hud.locator("#draft").isVisible() && await hud.locator("#draft").inputValue() === "Half a thought" && await row.isVisible() === width > 449, 3000);
+    check(`turned: the open thread stays in front in a window of ${width} by ${height}, with what was typed`, open, [await hud.locator("#draft").isVisible(), await row.isVisible()]);
     const told = async () => await outgoing.isVisible() && /can’t go to this thread/.test(await notice());
     await until(async () => await told() || (await press(hud.locator("#attach")), false), 10000);
     check(`picture: with that said, Send is still whole in a window of ${width} by ${height}`, await until(async () => await told() && await whole(), 3000), [await notice(), await hud.locator("#send").boundingBox()]);
-    if (phone) await press(hud.locator("#toggle"));
+  }
+  // Its rows keep their height whatever the time says, so that nothing moves under a press.
+  for (const [width, height, name] of [[1104, 608, "wide"], [600, 800, "middle"], [480, 760, "small"], [390, 844, "phone"]]) {
+    await page.setViewportSize({ width, height });
+    if (width < 450) await press(hud.locator("#toggle"));
+    await row.waitFor({ timeout: 5000 }).catch(() => {});
+    const heights = await hud.locator("#groups").evaluate((g) => [...g.querySelectorAll(".entry time")].filter((t) => t.offsetParent).map((t) => {
+      const was = t.textContent, high = ["now", "2 min", "59 min", "quiet 59 min"].map((words) => (t.textContent = words, Math.round(t.closest(".entry").getBoundingClientRect().height)));
+      t.textContent = was;
+      return high;
+    }));
+    check(`rows: each keeps its height as its time changes, in a window of ${width} by ${height}`, heights.length > 1 && heights.every((h) => new Set(h).size === 1), heights);
+    // And what a thread is doing can be read there: its words have room, on two lines at most.
+    const words = await stateWordsShown(hud);
+    check(`rows: each says what its thread is doing, in a window of ${width} by ${height}`, words.length > 1 && words.every(([, wide, whole]) => wide > 40 && whole), words);
+    await shot(`rows-${name}.png`);
   }
   await page.setViewportSize({ width: 480, height: 760 });
+  await press(row);
+  await until(async () => /can’t go to this thread/.test(await notice()) || (await press(hud.locator("#attach")), false), 10000);
   await shot("picture-why-not.png");
+  await hud.locator("#draft").fill("");
   // It opens its inbox, as its hook does, and the page hears so.
   inbox("open");
   await page.reload();
@@ -934,8 +1030,13 @@ async function picturePage() {
   const size = await outgoing.locator("img").evaluate((i) => [i.naturalWidth, i.naturalHeight]);
   check("picture: 2000 across, under the limit, and the place is gone", size.join() === "2000,1500" && ready.length < 2_000_000 && !ready.includes("MADE-UP-PLACE") && !ready.includes("Exif"), [size, ready.length]);
   await hud.locator("#draft").fill("What do you make of this wall?");
+  // BitLogin holds their yes here, and this browser would block its window.
+  await page.evaluate(() => localStorage.setItem("trial:block-window", "true"));
+  const signer = () => page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter((x) => x.includes("24242")));
   await press(hud.locator("#send"));
   check("picture: it waits in the thread's inbox", await until(() => inbox("count").trim() === "1", 25000), [await hud.locator("#status").innerText(), hostLog.slice(-200)]);
+  const quiet = await signer();
+  check("allow: with BitLogin's yes held it went without a window", quiet.includes("signed 24242") && !quiet.some((x) => /^(?:allowed|window blocked)/.test(x)), quiet);
   const words = inbox("read"), file = /\(image\/jpeg, expires [^)]+\) ([^\n]+)\n/.exec(words)?.[1];
   check("picture: the file on the computer is the very one that was ready to send", !!file && fs.readFileSync(file).equals(ready) && words.startsWith("What do you make of this wall?"), words.slice(0, 160));
   check("picture: the file server had only sealed bytes", !!stored && !stored.includes(ready.subarray(0, 64)));
@@ -944,16 +1045,20 @@ async function picturePage() {
   check("picture: it stands in the chat once, with no path", await until(async () => await card.count() === 1 && await card.locator("img").isVisible(), 8000) && !/agent-transfers|bitagentsFile|Private attachment/.test(await hud.locator("#lines").innerText()), (await hud.locator("#lines").innerText()).slice(-300));
   await shot("picture-sent.png");
   // The other way (nswp-agents D393): what Claude sent stands in its words, what it looked at under its steps.
+  let unserve = async () => {};
   if (/"pictures"/.test(fs.readFileSync(path.join(runner, "sessions-channel", "agents-format.mjs"), "utf8"))) {
     const made = async (hue) => Buffer.from(await page.evaluate(async (h) => {
       const canvas = Object.assign(document.createElement("canvas"), { width: 1600, height: 900 }), g = canvas.getContext("2d");
       for (let i = 0; i < 12; i++) (g.fillStyle = `hsl(${h} 60% ${20 + i * 5}%)`), g.fillRect(i * 133, 0, 134, 900);
+      // Over 60 KB, as a real one is: its computer then makes a smaller copy of it, and that has to be one a browser draws.
+      for (let i = 0; i < 6000; i++) (g.fillStyle = `hsl(${(h + i * 47) % 360} 60% 50%)`), g.fillRect((i * 7919) % 1600, (i * 6101) % 900, 9, 9);
       return canvas.toDataURL("image/png").split(",")[1];
     }, hue), "base64");
     const [wall, floor, seen] = [await made(20), await made(200), await made(120)];
     fs.writeFileSync(path.join(proj, "the wall.png"), wall);
     fs.writeFileSync(path.join(proj, "floor.png"), floor);
-    const { parts, stop } = await localDownloadStore(page), before = fs.readdirSync(STANDIN).length;
+    // What they send themselves goes on to the store above.
+    const { parts, stop } = await localDownloadStore(page, (route) => route.fallback()), inStore = () => fs.readdirSync(STANDIN).filter((f) => /^[0-9a-f]{64}$/.test(f)).length, before = inStore();
     const say = (type, content) => line({ type, cwd: proj, timestamp: iso(), message: { role: type, ...(type === "assistant" ? { model: "small" } : {}), content } });
     fs.appendFileSync(path.join(path.dirname(SAVED), `${ids.app}.jsonl`),
       say("assistant", [{ type: "tool_use", id: "p1", name: "Read", input: { file_path: "/somewhere/seen.png" } }]) +
@@ -967,7 +1072,7 @@ async function picturePage() {
     const order = await reply.locator(".prose").evaluate((e) => [...e.querySelectorAll("img, p")].filter((x) => x.tagName === "IMG" || x.innerText.trim() && !x.querySelector("img")).map((x) => x.alt || x.innerText.trim()));
     check("shown: where they were sent, between its words", order[0] === "Two views of it." && order.at(-1) === "Which one?" && order.includes("the wall") && order.includes("floor"), order);
     check("shown: one no longer on the computer says so", /never-made\s+No longer on its computer\./.test(await reply.innerText()), await reply.innerText());
-    check("shown: both came in one sealed upload", parts.length === 1 && fs.readdirSync(STANDIN).length === before + 1 && !fs.readFileSync(path.join(STANDIN, parts[0])).includes(wall.subarray(0, 32)), [parts.length, fs.readdirSync(STANDIN).length - before]);
+    check("shown: both came in one sealed upload", parts.length === 1 && inStore() === before + 1 && !fs.readFileSync(path.join(STANDIN, parts[0])).includes(wall.subarray(0, 32)), [parts.length, inStore() - before]);
     await shot("shown-in-reply.png");
     await page.setViewportSize({ width: 1104, height: 608 });
     await shown.first().scrollIntoViewIfNeeded();
@@ -981,8 +1086,80 @@ async function picturePage() {
     await shot("shown-in-steps.png");
     await press(reply.getByRole("button", { name: "Enlarge the wall" }));
     check("shown: a press shows it whole, without widening the chat", await until(() => shown.first().evaluate((i) => i.clientWidth === i.naturalWidth && document.getElementById("record").scrollWidth <= document.getElementById("record").clientWidth + 1), 4000));
-    await stop();
+    check("shown: both were large enough for a smaller copy", Math.min(wall.length, floor.length) > 60_000, [wall.length, floor.length]);
+    unserve = stop;
   }
+  // Pictures go to the file host under their own key (nswp-agents D399): the page signs, by itself where BitLogin holds their yes.
+  const signs = /unsigned/.test(fs.readFileSync(path.join(runner, "sessions-channel", "downloads.mjs"), "utf8"));
+  const uploads = () => { try { return fs.readFileSync(path.join(STANDIN, "signers.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)); } catch { return []; } };
+  await page.reload();
+  await press(row);
+  // Only the page that sent a picture has the file. Loaded again, as on another device, it comes from the computer.
+  if (/hisPictures/.test(fs.readFileSync(path.join(runner, "sessions-channel", "host.mjs"), "utf8"))) {
+    const mine = hud.locator("#lines .user").filter({ hasText: "What do you make of this wall?" }), image = mine.locator(".own-pictures img");
+    check("own: the picture they sent stands in their message after a reload", await until(async () => await image.count() === 1 && await image.evaluate((i) => {
+      const b = i.getBoundingClientRect(), row = i.closest("article").getBoundingClientRect();
+      return i.complete && i.naturalWidth === 2000 && b.width > 100 && b.left >= row.left && b.right <= row.right + 1;
+    }), 25000) && !await mine.locator(".file-card").count() && !/agent-transfers|Private attachment|\[picture\]/.test(await mine.innerText()), await mine.innerText().catch(() => ""));
+    const seen = await painted(image);
+    check("own: it is really painted there", seen.colours > 50, seen);
+    await shot("own-picture.png");
+  }
+  if (signs) {
+    const now = await signer();
+    check("signed: every picture went up under their own key, one proof for each file, and none under the computer's", uploads().length >= 3 && uploads().every((u) => u.by === OWNER && u.files.join() === u.hash), uploads());
+    check("signed: without a window or a press", now.includes("signed 24242") && !now.some((x) => /^(?:allowed|window blocked)/.test(x)), now);
+  }
+  // Another visit, where BitLogin holds them for all but files: its frame is slow, and the browser blocks its window. That
+  // was taken for a no at every press (the owner, 2026-12-22: "I keep getting this error").
+  await page.evaluate(() => {
+    const asked = JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter((x) => /^asked to sign .*24242/.test(x)).at(-1);
+    localStorage.setItem("trial:grant", JSON.stringify(asked.slice(14).split(",").map(Number).filter((k) => k !== 24242)));
+    localStorage.setItem("trial:slow-frame", "true");
+    localStorage.setItem("trial:signer", "[]");
+  });
+  const waiting = hud.locator("#lines .agent").filter({ hasText: "One more view." });
+  if (signs) {
+    fs.copyFileSync(path.join(proj, "floor.png"), path.join(proj, "roof.png"));
+    fs.appendFileSync(path.join(path.dirname(SAVED), `${ids.app}.jsonl`),
+      line({ type: "assistant", cwd: proj, timestamp: iso(), message: { role: "assistant", model: "small", content: [{ type: "text", text: "One more view." }, { type: "tool_use", id: "p3", name: "SendUserFile", input: { files: ["roof.png"] } }] } }) +
+      line({ type: "user", cwd: proj, timestamp: iso(), message: { role: "user", content: [{ type: "tool_result", tool_use_id: "p3", content: "sent" }] } }));
+  }
+  const before = uploads().length;
+  await page.reload();
+  await press(row);
+  if (signs) {
+    check("allow: without their yes a picture says so, with one button, and no window opens by itself", await until(async () => /This picture needs your yes in BitLogin\./.test(await waiting.innerText()) &&
+      await waiting.getByRole("button", { name: "Allow" }).isVisible(), 25000) && uploads().length === before && !(await signer()).some((x) => /^(?:allowed|window blocked|signed 24242)/.test(x)), [await waiting.innerText().catch(() => ""), await signer()]);
+    await waiting.scrollIntoViewIfNeeded().catch(() => {});
+    await shot("shown-needs-yes.png");
+  }
+  await until(async () => await hud.locator("#delivery").isVisible() && await hud.locator("#attach").isEnabled(), 15000);
+  const another = page.waitForEvent("filechooser", { timeout: 15000 });
+  await press(hud.locator("#attach"));
+  await (await another).setFiles({ name: "IMG_0043.JPG", mimeType: "image/jpeg", buffer: photo });
+  await until(async () => /Image ready/.test(await notice()), 20000);
+  await hud.locator("#draft").fill("And this one?");
+  await press(hud.locator("#send"));
+  const status = () => hud.locator("#status").innerText();
+  check("allow: a blocked window says so, and the picture stays with nothing sent", await until(async () => /held back the window/.test(await status()), 15000) &&
+    await outgoing.locator("img").isVisible() && await hud.locator("#draft").inputValue() === "And this one?" && inbox("count").trim() === "0", [await status(), await notice(), await signer()]);
+  await shot("allow-blocked.png");
+  await page.evaluate(() => localStorage.removeItem("trial:block-window"));
+  await press(hud.locator("#send"));
+  const sent = await until(() => inbox("count").trim() === "1", 25000), asked = await signer();
+  check("allow: the next press opens the window that was kept ready, and the picture goes once", sent && inbox("read").startsWith("And this one?") &&
+    asked.filter((x) => x.startsWith("asked to sign")).length === (signs ? 2 : 1) && asked.filter((x) => x.startsWith("window blocked")).length === 1 && asked.filter((x) => x.startsWith("allowed")).length === 1, [await status(), asked]);
+  if (signs) {
+    // Its whole answer has three pictures by now: this one is the last.
+    const last = waiting.locator(".agent-shown").last().locator("img");
+    check("allow: that one yes brings the waiting picture too, with no other press", await until(async () => await last.count() === 1 && await last.evaluate((i) => i.complete && i.naturalWidth === 1600), 25000) &&
+      uploads().slice(before).every((u) => u.by === OWNER), [await waiting.innerText().catch(() => ""), uploads().slice(before)]);
+    const seen = await painted(last);
+    check("allow: and it is really painted there", seen.colours > 50, seen);
+    await shot("shown-after-yes.png");
+  }
+  await unserve();
   check("picture: nothing refused by the page's own rules", (await page.evaluate(() => window.__refused)).length === 0, await page.evaluate(() => window.__refused));
   await ctx.close();
 }
@@ -1611,7 +1788,12 @@ async function agentsPage() {
       methods.push(route.request().method());
       await route.fulfill({ status:200, headers:{"Access-Control-Allow-Origin":"*"} });
     });
-    await page.evaluate(()=>localStorage.setItem("trial:pause-files","true"));
+    // Someone BitLogin holds from before, for all but files: this first one has to be allowed in its window.
+    await page.evaluate(()=>{
+      const asked = JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter(x=>x.startsWith("asked to sign ")).at(-1);
+      localStorage.setItem("trial:grant",JSON.stringify(asked.slice(14).split(",").map(Number).filter(k=>k!==24242)));
+      localStorage.setItem("trial:pause-files","true");
+    });
     await send.click();
     await page.evaluate(()=>window.dispatchEvent(new StorageEvent("storage",{key:"bitportal:signed-in"})));
     const sending = page.locator("#lines .file-card");
@@ -1934,7 +2116,7 @@ function keptRelay(ws) {
   const subs = new Map();
   const list = (at, state, answers) => {
     const session = (n, title, st) => ({ id: keptId(n), kind: "claude", where: "saved", title, folder: "/home/x/walls", state: st, updated: at - n * 60, can: ["send", "wake"] });
-    const rumor = { ...createRumor({ kind: 24140, created_at: at, content: JSON.stringify({ host: "attic", at, sessions: [session(1, "Paint the wall", state), session(2, "Hang the door", "idle")] }),
+    const rumor = { ...createRumor({ kind: 24140, created_at: at, content: JSON.stringify({ host: keptHost.name ?? "attic", at, sessions: [session(1, "Paint the wall", state), session(2, "Hang the door", "idle")] }),
       tags: [["p", OWNER], ["verb", "state"], ...(answers ? [["e", answers]] : [])] }, KEPT_SK) };
     return createWrap(createSeal(rumor, KEPT_SK, OWNER), OWNER);
   };
@@ -1949,7 +2131,7 @@ function keptRelay(ws) {
     try { rumor = unwrapEvent(m[1], KEPT_SK); } catch { return; }
     const verb = rumor.tags.find((t) => t[0] === "verb")?.[1];
     keptHost.asked.push(verb);
-    if (keptHost.on && verb === "list") for (const id of subs.keys()) ws.send(JSON.stringify(["EVENT", id, list(nowS(), "idle", rumor.id)]));
+    if (keptHost.on && verb === "list") for (const id of subs.keys()) ws.send(JSON.stringify(["EVENT", id, list(nowS(), keptHost.state ?? "idle", rumor.id)]));
   });
 }
 
@@ -2105,6 +2287,21 @@ async function headset(shelf) {
     fs.writeFileSync(path.join(process.env.SHOTS,"vr-"+name+".png"),Buffer.from(png,"base64"));
   };
   const whereIs = (label) => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label);
+  /** Pointing at one thread of the list, the thumbstick moves the list until another shows. */
+  const scrollTo = async (label, over, way = 1) => {
+    for (let i = 0; i < 12; i++) {
+      if (await whereIs(label)) return true;
+      const at = await whereIs(over);
+      if (!at) return false;
+      await placeHands(at);
+      await frames(3);
+      await ev((y) => window.__bitportalTest.device.controllers.right.updateAxes("thumbstick", 0, y), way);
+      await wait(150);
+      await ev(() => window.__bitportalTest.device.controllers.right.updateAxes("thumbstick", 0, 0));
+      await frames(3);
+    }
+    return false;
+  };
   const pressOnMenu = async (label) => {
     let was = "";
     const at = await until(async () => {
@@ -2202,10 +2399,10 @@ async function headset(shelf) {
     check("headset: view stays optional",await pressOnMenu("Pin view") && await pressOnMenu("Remove view") && turns()===before);
     check("headset: collapse and restore the sidebar",await pressOnMenu("Hide threads") &&
       !await whereIs("Backlog") && !!await whereIs("Message") && await pressOnMenu("Show threads") && !!await whereIs("Backlog"));
-    check("headset: other threads have their own draft",await pressOnMenu(titles.app) && await pressOnMenu("Message") &&
-      (await keyboard()).open && (await keyboard()).value==="");
+    const there=await scrollTo(titles.app,titles.saved), other=there && await pressOnMenu(titles.app), typing=other && await pressOnMenu("Message");
+    check("headset: other threads have their own draft",typing && (await keyboard()).open && (await keyboard()).value==="",{there,other,typing,keyboard:await keyboard()});
     if ((await keyboard()).open) await key("cancel");
-    check("headset: returning to the saved thread restores its draft",await pressOnMenu(titles.saved) &&
+    check("headset: returning to the saved thread restores its draft",await scrollTo(titles.saved,titles.app,-1) && await pressOnMenu(titles.saved) &&
       await pressOnMenu("Message") && (await keyboard()).value.toLowerCase()==="a" && turns()===before);
     if ((await keyboard()).open) await key("cancel");
     check("headset: Wake uses only the host prompt",await pressOnMenu("Wake") &&
@@ -2684,6 +2881,7 @@ try {
     console.log("Focused picture trial only.");
     await ctx.close();
     await guestPage();
+    await rowsPage();
     await picturePage();
     await newerPage();
   } else if (process.argv.includes("--panel-resume")) {

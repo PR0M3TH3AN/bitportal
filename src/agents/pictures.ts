@@ -1,7 +1,8 @@
-// The pictures of a thread, in place: those its agent sent, and those it looked at (nswp-agents D393). Its computer seals
+// The pictures of a thread, in place: those its agent sent, those it looked at (nswp-agents D393), and those in the
+// person's own messages (D398). Its computer seals
 // several together in one file on Blossom and says where each one starts; they are opened here and kept in memory only.
 import type { HostAnswer } from "../shared/agents.js";
-import { decryptPart } from "./attachments.js";
+import { decryptPart, FileLost, MOST_FILE } from "./attachments.js";
 
 /** Asked for at once: the computer takes 16. */
 const AT_ONCE = 12;
@@ -31,6 +32,22 @@ export function readBundles(c: Record<string, unknown>): { bundles: Bundle[]; le
   return { bundles, left: ids(c.left), gone: ids(c.gone) };
 }
 
+/** The sealed file its computer waits to send, until they have signed for it (nswp-agents D399): never one too large. */
+export function unsignedFile(c: Record<string, unknown>): string {
+  const all = Array.isArray(c.sign) ? c.sign : [], f = all[0] as { hash?: unknown; size?: unknown } | undefined;
+  return all.length === 1 && typeof f?.hash === "string" && /^[a-f0-9]{64}$/.test(f.hash) && count(f.size) && f.size > 28 && f.size <= MOST_FILE + 28 ? f.hash : "";
+}
+/** How they sign for an upload. Pictures go to the file host under their own key. */
+export interface Signing {
+  /** Whether that needs no window: found out by itself. */
+  held(): Promise<boolean>;
+  /** From a press: "" once they allowed it, else what to say. */
+  allow(): Promise<string>;
+  /** The signed proof for one sealed file, as text. */
+  sign(hash: string): Promise<string>;
+}
+export interface Asked { proof?: string; lost?: string[] }
+
 /** `named`: its name stands above it already, as in a reply. */
 export interface Picture { id: string; name: string; named?: boolean }
 export interface PictureView {
@@ -38,13 +55,17 @@ export interface PictureView {
   show(picture: Picture): HTMLElement;
   /** The chat moved or was drawn again: ask for what is near the view. */
   look(): void;
+  /** They allowed files elsewhere, by sending one: what waits for that comes by itself. */
+  allowed(): void;
   clear(): void;
 }
 
-export function pictureView(record: HTMLElement, ask: (ids: string[]) => Promise<HostAnswer>, active: () => boolean, request = fetch): PictureView {
+export function pictureView(record: HTMLElement, ask: (ids: string[], more: Asked) => Promise<HostAnswer>, active: () => boolean, signing: Signing, request = fetch): PictureView {
   const kept = new Map<string, { url: string; size: number }>();
   /** Why one can't be shown, and whether asking again may help. */
-  const failed = new Map<string, { why: string; again: boolean }>();
+  const failed = new Map<string, { why: string; again: boolean; allow?: boolean }>();
+  /** Files the host let go, to tell the computer; and the pictures that were sealed again for it, once each. */
+  const lost = new Set<string>(), sealedAgain = new Set<string>();
   const boxes = new Map<HTMLElement, Picture>();
   let timer: ReturnType<typeof setTimeout> | undefined, asking = false, over = false;
 
@@ -55,6 +76,13 @@ export function pictureView(record: HTMLElement, ask: (ids: string[]) => Promise
       const image = document.createElement("img"), zoom = document.createElement("button");
       image.alt = title;
       image.decoding = "async";
+      image.onerror = () => {
+        if (kept.get(id) !== got) return;
+        URL.revokeObjectURL(got.url);
+        kept.delete(id);
+        fail([id], "can’t be shown.", false);
+        redraw([id]);
+      };
       image.src = got.url;
       zoom.type = "button";
       zoom.title = title;
@@ -82,9 +110,24 @@ export function pictureView(record: HTMLElement, ask: (ids: string[]) => Promise
     const retry = document.createElement("button");
     retry.type = "button";
     retry.className = "again";
-    retry.textContent = "Try again";
-    retry.onclick = () => { failed.delete(id); redraw([id]); look(); };
+    retry.textContent = no.allow ? "Allow" : "Try again";
+    retry.onclick = no.allow ? () => void allow(id, retry) : () => { failed.delete(id); redraw([id]); look(); };
     box.append(retry);
+  }
+  /** One yes is for all of them. */
+  async function allow(id: string, button: HTMLButtonElement) {
+    button.disabled = true;
+    const why = await signing.allow().catch(() => "BitLogin couldn’t be asked. Try again.");
+    if (over) return;
+    if (!why) return allowed();
+    failed.set(id, { why, again: true, allow: true });
+    redraw([id]);
+  }
+  function allowed() {
+    const those = [...failed].filter(([, f]) => f.allow).map(([x]) => x);
+    for (const x of those) failed.delete(x);
+    redraw(those);
+    look();
   }
   function redraw(ids: string[]) {
     for (const [box, p] of boxes) if (box.isConnected && ids.includes(p.id)) draw(box, p);
@@ -114,9 +157,20 @@ export function pictureView(record: HTMLElement, ask: (ids: string[]) => Promise
     if (!ids.length) return;
     asking = true;
     try {
-      const a = await ask(ids);
+      const said = [...lost];
+      let a = await ask(ids, said.length ? { lost: said } : {});
       if (over || !active()) return;
-      const { bundles, left, gone } = readBundles(a.content);
+      for (const hash of said) lost.delete(hash);
+      const file = unsignedFile(a.content), before = readBundles(a.content).gone;
+      let needsYes = false;
+      if (file) {
+        const proof = await signing.held() ? await signing.sign(file).catch(() => "") : "";
+        if (over || !active()) return;
+        if (proof) a = await ask(ids, { proof });
+        else needsYes = true;
+        if (over || !active()) return;
+      }
+      const { bundles, left, gone: gone2 } = readBundles(a.content), gone = [...new Set([...before, ...gone2])];
       const why = a.why || "its computer didn’t answer.";
       let came = false;
       for (const b of bundles) {
@@ -130,13 +184,21 @@ export function pictureView(record: HTMLElement, ask: (ids: string[]) => Promise
             kept.set(p.id, { url: URL.createObjectURL(new Blob([bytes], { type })), size: p.length });
           }
           came = true;
-        } catch { fail(those.map(p => p.id), "couldn’t be opened.", true); }
+        } catch (e) {
+          const all = those.map(p => p.id);
+          if (e instanceof FileLost && !all.some(id => sealedAgain.has(id))) {
+            for (const id of all) sealedAgain.add(id);
+            lost.add(b.hash);
+          } else fail(all, "couldn’t be opened.", true);
+        }
       }
       if (over || !active()) return;
       fail(gone, "no longer on its computer.", false);
       // What didn't fit this upload is asked for next; what the computer said nothing of, or couldn't send, says so.
-      const silent = ids.filter(id => !kept.has(id) && !failed.has(id) && !(came && left.includes(id)));
-      fail(silent, why, true);
+      const waits = (id: string) => bundles.some(b => lost.has(b.hash) && b.pictures.some(p => p.id === id));
+      const silent = ids.filter(id => !kept.has(id) && !failed.has(id) && !waits(id) && !(came && !a.why && !needsYes && left.includes(id)));
+      if (needsYes) for (const id of silent) failed.set(id, { why: "this picture needs your yes in BitLogin.", again: true, allow: true });
+      else fail(silent, why, true);
       spare();
       redraw(ids);
     } catch {
@@ -172,6 +234,7 @@ export function pictureView(record: HTMLElement, ask: (ids: string[]) => Promise
       return box;
     },
     look,
+    allowed,
     clear() {
       over = true;
       clearTimeout(timer);

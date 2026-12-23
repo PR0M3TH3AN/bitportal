@@ -393,7 +393,7 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     const t = v as Record<string, unknown> | null;
     if (!t || typeof t !== "object" || (t.who !== "agent" && t.who !== "user")) continue;
     const steps = Array.isArray(t.steps) ? t.steps.map((x) => plainWords(x, 200)).filter(Boolean).slice(0, 30) : [];
-    const pictures = t.who === "agent" && steps.length && Array.isArray(t.pictures) ? t.pictures.slice(-12).flatMap((p: Record<string, unknown> | null) =>
+    const pictures = (t.who === "user" || steps.length) && Array.isArray(t.pictures) ? t.pictures.slice(-12).flatMap((p: Record<string, unknown> | null) =>
       typeof p?.id === "string" && /^[a-f0-9]{32}$/.test(p.id) ? [{ id: p.id, name: plainWords(p.name, 80) || "Picture" }] : []) : [];
     const asks = t.who === "agent" ? readAsks(t.asks) : null;
     const words = plainText(t.words, AGENTS_MOST_TEXT);

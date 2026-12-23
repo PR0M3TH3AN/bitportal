@@ -15,9 +15,9 @@ import { computerMic } from "./dictate.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { richText } from "./rich.js";
 import { shortNpub } from "@nswp/core";
-import { canShareAgentFiles, quietVault, onSignedInChange, needsAllow, asks } from "../shared/session.js";
+import { canShareAgentFiles, filesHeld, quietVault, onSignedInChange, needsAllow, asks } from "../shared/session.js";
 import { mayShareFiles } from "../shared/agents-allow.js";
-import { MOST_FILE, download, mediaType, previewFile, splitFile, upload } from "./attachments.js";
+import { MOST_FILE, download, mediaType, previewFile, signUpload, splitFile, upload } from "./attachments.js";
 import { isPicture, photoToSend } from "./photo.js";
 import { describeDrawing, readDrawing, inkPreview } from "./spatial.js";
 import { address, consult, writable } from "./consult.js";
@@ -41,7 +41,8 @@ import type { Again } from "./open-again.js";
 const provider = (s: AgentSession) => s.kind === "codex" ? "Codex" : "Claude";
 const label = (s: AgentSession) => s.title || "Untitled thread";
 const NEEDS_FILES = "File sharing needs BitLogin permission. Try Send again.";
-const narrow = () => matchMedia("(max-width: 449px)").matches;
+const NARROW = "(max-width: 449px)";
+const narrow = () => matchMedia(NARROW).matches;
 
 /** BitBrowser's private panel. Only the host/session pair identifies a thread. Never use its title or folder. */
 export function threads(agents: Agents, settings: () => void, root: Document | ShadowRoot = document,
@@ -378,6 +379,19 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       expand(false);
       // Beside the list the conversation is still there, on a tablet or a headset's wide panel: what runs in it goes on.
       if (narrow()) pause();
+    }
+  });
+  // Beside its list a thread is in front as well: narrowed to one of the two, as a phone turned upright, it is the thread
+  // that stays. Wide again, the list is back, if this is what had put it away.
+  let turned = false;
+  if (!xr) matchMedia(NARROW).addEventListener("change", e => {
+    if (panel.hidden || !selected) return;
+    if (e.matches && !panel.classList.contains("expanded")) {
+      turned = true;
+      showChat();
+    } else if (!e.matches && turned) {
+      turned = mobileChat = false;
+      expand(false);
     }
   });
   const outgoing = el("outgoing");
@@ -828,10 +842,18 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const selection = selected;
     const exports = accountForFiles && (downloads ??= exportActions(agents,accountForFiles,host,id,
       ()=>selected===selection && owner===accountForFiles && !panel.hidden));
-    if (exports && !pictures && agents.detail?.(host, id)?.showsPictures) pictures = pictureView(record, ids => {
+    if (exports && !pictures && agents.detail?.(host, id)?.showsPictures) pictures = pictureView(record, (ids, more) => {
       const from = agents.computers().find(c => c.host.pubkey === host && c.host.owner === accountForFiles)?.host;
-      return from ? agents.ask(from, "pictures", { session: id, ids }, 60_000) : Promise.reject(Error());
-    }, () => selected === selection && owner === accountForFiles && !panel.hidden);
+      return from ? agents.ask(from, "pictures", { session: id, ids, ...(more.proof ? {} : { sign: 1 }), ...more }, 60_000) : Promise.reject(Error());
+    }, () => selected === selection && owner === accountForFiles && !panel.hidden, {
+      held: filesHeld,
+      allow: () => mayShareFiles("Not allowed. Pictures go to your file server under your own key.", "Allow"),
+      sign: async hash => {
+        const vault = await quietVault(accountForFiles);
+        if (!vault) throw Error();
+        return JSON.stringify(await signUpload(hash, vault));
+      },
+    });
     /** A file its agent links to: a picture Claude sent shows in place, anything else is a button. */
     const linked = (href: string) => {
       const file = s.kind === "claude" && pictures ? fileOffer(href) : undefined;
@@ -855,7 +877,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const asked = line.who === "agent" && !seal ? readRequest(said) : null;
       const text = asked ? asked.text : said;
       const received = line.who === "user" ? fileReceipt(text) : undefined;
-      const display = received?.text ?? text;
+      // Their own pictures, from the session's computer (nswp-agents D398): so they stand there after a reload, and on
+      // every device. The page that sent one still has it.
+      const own = line.who === "user" && pictures && line.pictures && !(received && cards.has(received.id, key)) ? line.pictures : [];
+      const display = own.length ? own.reduce(words => words.replace(/(?:^|\n)\[picture\]$/, ""), received?.text ?? text) : received?.text ?? text;
       const outcome = outcomes.get(line.key);
       if (!route && seal && line.who === "you") author.textContent = "You";
       const heading = messageHeading(author, line.undated ? 0 : line.at);
@@ -895,6 +920,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         };
         box.append(open);
         row.append(box);
+      } else if (own.length) {
+        const strip = document.createElement("div");
+        strip.className = "own-pictures";
+        strip.append(...own.map(p => pictures!.show({ ...p, named: true })));
+        row.append(strip);
       } else if (received || (seal && seal.pubkey === owner && line.who === "you")) {
         cards.render(row,key,received?.id ?? seal!.id,received,outcome,put,line.sent==="queued" || line.sent==="accepted");
       } else if (seal) row.append(" [Encrypted attachment]");
@@ -981,7 +1011,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const { seal } = splitFile(line.text);
       const carded = !!seal || !!fileReceipt(line.text);
       return { key: line.key, news: line.who === "agent" ? line.text : undefined, make: () => make(line),
-        same: JSON.stringify([said, line.undated ? 0 : at, outcomes.get(line.key)?.text, outcomes.get(line.key)?.delivery, carded && cardVersion, s.remote]) };
+        same: JSON.stringify([said, line.undated ? 0 : at, outcomes.get(line.key)?.text, outcomes.get(line.key)?.delivery, carded && cardVersion, !!line.pictures && !!pictures, s.remote]) };
     });
     if (uploading) {
       const { file, text, stage: word, at } = uploading;
@@ -1300,6 +1330,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         if (words.length > AGENTS_MOST_TEXT-2000) return { ok:false, said:"Shorten the message to leave room for the attachment." };
         const refused = await (asked ?? mayShareFiles(NEEDS_FILES));
         if (refused) return { ok:false, said:refused };
+        pictures?.allowed();
         const off = await agents.notThere?.(host);
         if (off) return { ok:false, said:off };
         const vault = await quietVault(account);
