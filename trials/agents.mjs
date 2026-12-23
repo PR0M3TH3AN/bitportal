@@ -1180,7 +1180,7 @@ async function picturePage() {
     await shot("shown-in-steps.png");
     await press(reply.getByRole("button", { name: "Enlarge the wall" }));
     check("shown: a press shows it whole, without widening the chat", await until(() => shown.first().evaluate((i) => i.clientWidth === i.naturalWidth && document.getElementById("record").scrollWidth <= document.getElementById("record").clientWidth + 1), 4000));
-    const stay = await reply.locator(".agent-shown small:visible").filter({ hasText: "Pictures are deleted after 7 days at most." }).count();
+    const stay = await reply.locator(".agent-shown small:visible").filter({ hasText: "Pictures, and what opens them, are deleted after 7 days at most." }).count();
     check("shown: pressed, it says how long pictures stay, and nothing where its computer keeps them a day", stay === (week ? 1 : 0), await reply.innerText());
     check("shown: both were large enough for a smaller copy", Math.min(wall.length, floor.length) > 60_000, [wall.length, floor.length]);
     unserve = stop;
@@ -1486,7 +1486,10 @@ async function agentsPage() {
   const reply = (text) => hud.locator("#lines .agent").filter({ hasText: text });
   await reply("The arch is ready.").first().waitFor({ timeout: 15000 });
   await page.setViewportSize({ width: 390, height: 844 });
-  if (await hud.locator("#groups").isVisible()) await row(titles.cx).first().click();
+  // The page hears of the narrower window a moment later: until then the list still shows, and a press on it would wait for
+  // a row that goes away.
+  check("page: made narrow, the open thread stays in front of the list", await until(async () =>
+    !await hud.locator("#groups").isVisible() && await reply("The arch is ready.").first().isVisible(), 5000));
   const content = hud.locator("#lines .agent .prose").first();
   check("chat: Markdown, task markers, entities, links and inline emphasis", await content.evaluate(e =>
     e.querySelector("h5")?.textContent === "Cathedral" && e.querySelector("li.task")?.textContent === "☑ Door raised" &&
@@ -1882,7 +1885,7 @@ async function agentsPage() {
     await hud.locator("#attach").click();
     await page.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
     await (await photo).setFiles({name:"photo.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
-    check("page: local photo preview and retention notice before upload", await until(async () => await hud.locator("#outgoing img").isVisible() && /24 hours|up to 7 days/.test(await hud.locator("#outgoing").innerText())));
+    check("page: local photo preview and retention notice before upload", await until(async () => await hud.locator("#outgoing img").isVisible() && (await hud.locator("#outgoing").innerText()).includes("Pictures, and what opens them, are deleted after 7 days at most.")));
     const proofs = () => page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter(x => x.includes("24242")));
     check("page: preview does not request file access", !(await proofs()).length);
     const methods = [];

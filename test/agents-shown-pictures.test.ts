@@ -202,7 +202,7 @@ it("one that fits at its own size is no button, until the chat is narrower than 
   // Pressed, it stands at its own size too: it stays a button, to fit it again.
   zoom.onclick!();
   across(300);
-  expect(box.words).toContain("Pictures are deleted after 7 days at most.");
+  expect(box.words).toContain("Pictures, and what opens them, are deleted after 7 days at most.");
   // A computer from before puts them up for a day: then nothing is said.
   c.signing.week = () => false;
   zoom.onclick!();
