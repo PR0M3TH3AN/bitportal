@@ -116,8 +116,8 @@ function openSheet(title: string, words: readonly string[], large: boolean, done
 
 /**
  * What BitPulse may count, to someone told about the prototype before these words were written: a sheet of its own, once.
- * Only as they arrive on the front page or the lobby, or once their threads are there on the Agents page, and never over
- * anything else that is open. `box`: the switch itself, bound by the page (`bindUsage`), where it has no Settings to
+ * Only as they arrive on the front page or the lobby, once their threads are there on the BitAgents page, or as they open
+ * the menu over a world, and never over another sheet. `box`: the switch itself, bound by the page (`bindUsage`), where it has no Settings to
  * point to; `manage` then says where the same switch stays.
  */
 export function usageNotice(usage: UsageWords | null, opts: { large?: boolean; manage?: string; box?: HTMLInputElement } = {}): boolean {

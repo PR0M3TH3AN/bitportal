@@ -1,0 +1,152 @@
+// What BitPulse counts, told to somebody who has never been on the front page or in the lobby: they came straight into the
+// room, and are told the first time they open the menu, with the switch in the sheet. In a real Chrome, every press real,
+// at a desk and on a phone:
+//   - nothing before they open the menu, and nothing sent until the sheet is closed; then what was held goes;
+//   - the sheet's keys are its own: Escape puts it away and not the menu behind it;
+//   - once only; the box switched off there: nothing is sent, and the row in View says so;
+//   - told before, switched off, or a browser that asks for privacy: no sheet.
+//
+//   npm run build && npm run trial -- trials/words-in-a-world.mjs        (SHOTS=<folder> for pictures)
+//
+// Real: this checkout's build, BitPulse's script in it, a real Chrome. Made up: the collector (it only writes down what it
+// is sent: nothing reaches the real one), the relays, BitLogin (a blank page). Not tried: a headset, where no sheet comes.
+import { existsSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { servedFrom, SIGN_IN_ORIGIN } from "./served.mjs";
+import { SEALED } from "./sealed.mjs";
+
+const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const PORTAL = "https://portal.bitblocks.network", COLLECTOR = "https://collect.relay.bitblocks.network";
+const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+if (!existsSync(join(DIST, "shell", "index.html"))) throw new Error("Build first: npm run build");
+const portal = servedFrom(DIST), SHOTS = process.env.SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+setTimeout(() => { console.error("words-in-a-world: over eight minutes, stopped"); process.exit(2); }, 8 * 60_000).unref();
+let total = 0;
+const fail = [];
+const check = (name, ok, got) => { total++; if (!ok) fail.push(name); console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 700)}`}`); };
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const NEW = "BitPulse counts views. It may also count what kind of page";
+const DESK = { viewport: { width: 1280, height: 800 } }, PHONE = { viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true };
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+async function visit(screen, kept = {}, privacy = false) {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...screen });
+  const sent = [], errors = [];
+  // A browser driven by a script is told nothing: this one says it isn't. What it keeps is put there once.
+  await ctx.addInitScript(([kept, privacy]) => {
+    Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false });
+    if (privacy) Object.defineProperty(Navigator.prototype, "globalPrivacyControl", { get: () => true });
+    if (location.origin !== "https://portal.bitblocks.network" || window !== window.top || localStorage.getItem("trial:kept")) return;
+    for (const [k, v] of Object.entries({ ...kept, "trial:kept": "1", "bitportal:told-prototype": String(Date.now() - 60_000) })) localStorage.setItem(k, v);
+  }, [kept, privacy]);
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { try { const m = JSON.parse(String(raw)); if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); } catch { /* not a request */ } }));
+  await ctx.route("**/*", (route) => {
+    const u = new URL(route.request().url());
+    if (u.protocol === "data:" || u.protocol === "blob:") return route.continue();
+    if (u.origin === PORTAL) return portal(route, u.pathname);
+    if (u.origin === COLLECTOR) { sent.push(JSON.parse(route.request().postData() ?? "null")); return route.fulfill({ status: 204, headers: { "access-control-allow-origin": PORTAL } }); }
+    if (u.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html>" });
+    return route.abort();
+  });
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  const menu = page.locator(".shell-menu"), sheet = page.locator("dialog.notice[open]");
+  const at = async (locator) => { const b = await locator.first().boundingBox({ timeout: 8000 }); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const press = async (locator) => { const [x, y] = await at(locator); await (screen.isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)); await wait(400); };
+  const button = menu.getByRole("button", { name: /^Menu/ });
+  const go = async () => {
+    await page.goto(`${PORTAL}/shell/#to=${encodeURIComponent("/walk/")}`, { timeout: 60000 });
+    const up = await button.first().waitFor({ timeout: 90000 }).then(() => true, () => false);
+    await wait(4000);
+    return up;
+  };
+  const open = () => press(button);
+  const told = (ms = 5000) => sheet.waitFor({ timeout: ms }).then(() => sheet.innerText(), () => null);
+  const daily = () => sent.filter((b) => b?.v === 2);
+  const words = () => page.evaluate(() => localStorage.getItem("bitpulse.usage.words"));
+  return { ctx, page, menu, sheet, press, go, open, told, daily, words, errors };
+}
+/** The box in the sheet, and whether everything to press is in sight. */
+const seen = (v) => v.page.evaluate(() => {
+  const d = document.querySelector("dialog.notice[open]"), box = d?.querySelector("input[type=checkbox]"), go = d?.querySelector(".notice-foot button");
+  if (!d || !box || !go) return null;
+  const b = go.getBoundingClientRect(), t = d.querySelector("h2").getBoundingClientRect();
+  return { on: box.checked, title: t.top >= 0, go: b.top >= 0 && b.bottom <= innerHeight, wide: d.scrollWidth <= d.clientWidth };
+});
+
+const alone = (name, run) => run().catch((e) => check(`${name}: ran to its end`, false, String(e).slice(0, 400)));
+try {
+  for (const [name, screen] of [["desk", DESK], ["phone", PHONE]]) await alone(name, async () => {
+    const v = await visit(screen);
+    check(`${name}: the room is up, with its menu`, await v.go());
+    check(`${name}: no sheet and nothing sent before they open the menu`, (await v.told(2000)) === null && v.daily().length === 0, v.daily());
+    await v.open();
+    const text = await v.told(), look = await seen(v);
+    check(`${name}: as they open it, BitPulse's words, with the switch on and where it stays`, !!text?.includes(NEW) && text.includes("later in the menu, under View") && look?.on === true, { text, look });
+    check(`${name}: its title and its press are in sight, and nothing is cut off at the side`, !!look?.title && look.go && look.wide, look);
+    if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `words-in-a-world-${name}.png`) });
+    check(`${name}: still nothing sent, nothing remembered`, v.daily().length === 0 && (await v.words()) === null, v.daily());
+    await v.press(v.sheet.locator(".notice-foot button"));
+    await wait(1500);
+    check(`${name}: closed, it is remembered, and what was held goes`, (await v.words()) === "3" && v.daily().some((b) => b.count === "place"), [await v.words(), v.daily()]);
+    check(`${name}: the menu is still up behind it`, await v.menu.locator('[role="tab"]:visible').first().isVisible().catch(() => false));
+    await v.go();
+    await v.open();
+    check(`${name}: not told again`, (await v.told(3000)) === null);
+    check(`${name}: no page errors`, v.errors.length === 0, v.errors);
+    await v.ctx.close();
+  });
+  await alone("by the keys", async () => {
+    const v = await visit(DESK);
+    await v.go();
+    await v.open();
+    await v.told();
+    const tabs = v.menu.locator('[role="tab"]:visible'), chosen = () => v.menu.locator('[role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 3000 }).catch(() => "");
+    const before = await chosen();
+    await v.page.keyboard.press("ArrowRight");
+    await v.page.keyboard.press("m");
+    await wait(400);
+    check("keys: an arrow and M do nothing to the menu behind the sheet", (await v.sheet.isVisible()) && before !== "" && (await chosen()) === before, [before, await chosen()]);
+    await v.page.keyboard.press("Shift+Tab");
+    await v.page.keyboard.press("Space");
+    check("keys: Tab goes to the box and Space switches it", (await seen(v))?.on === false, await seen(v));
+    await v.page.keyboard.press("Space");
+    await v.page.keyboard.press("Escape");
+    await wait(600);
+    check("keys: Escape puts the sheet away, the menu stays, and they were told", !(await v.sheet.isVisible()) && (await tabs.first().isVisible()) && (await v.words()) === "3", await v.words());
+    await v.page.keyboard.press("Escape");
+    await wait(600);
+    check("keys: and the next Escape puts the menu away, as ever", !(await tabs.first().isVisible().catch(() => false)));
+    await v.ctx.close();
+  });
+  await alone("switched off there", async () => {
+    const v = await visit(DESK);
+    await v.go();
+    await v.open();
+    await v.told();
+    await v.press(v.sheet.locator("input[type=checkbox]"));
+    check("the box, pressed: off", (await seen(v))?.on === false, await seen(v));
+    await v.press(v.sheet.locator(".notice-foot button"));
+    await wait(1500);
+    check("switched off in the sheet: nothing is sent", v.daily().length === 0 && (await v.page.evaluate(() => localStorage.getItem("bitpulse.usage.v1"))) === "off", v.daily());
+    await v.press(v.menu.getByRole("tab", { name: "View" }));
+    const row = v.menu.getByRole("button", { name: /Share usage totals/ }).or(v.menu.getByRole("switch", { name: /Share usage totals/ }));
+    const state = await row.first().evaluate((e) => [e.getAttribute("aria-pressed"), e.getAttribute("aria-checked")], null, { timeout: 8000 }).catch((e) => String(e).slice(0, 200));
+    check("and the row in View says off", Array.isArray(state) && state.includes("false"), state);
+    await v.ctx.close();
+  });
+  for (const [name, kept, privacy] of [["told before", { "bitpulse.usage.words": "3" }], ["switched off before", { "bitpulse.usage.v1": "off" }], ["a browser that asks for privacy", {}, true]]) await alone(name, async () => {
+    const v = await visit(DESK, kept, privacy);
+    const up = await v.go();
+    await v.open();
+    check(`${name}: no sheet`, up && (await v.told(4000)) === null && await v.menu.locator('[role="tab"]:visible').first().isVisible());
+    await v.ctx.close();
+  });
+} finally {
+  await browser.close();
+}
+console.log(fail.length ? `${fail.length} of ${total} failed: ${fail.join("; ")}` : `all ${total} checks passed`);
+process.exit(fail.length ? 1 : 0);

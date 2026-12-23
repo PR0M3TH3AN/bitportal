@@ -14,6 +14,18 @@ const read = async (path: string): Promise<string> => {
 };
 
 describe("the shell's menu is the kit's, from this site's own copy, and nothing else", () => {
+  it("tells what is counted only as they open it themselves, never in a headset, and leaves the words to the page", async () => {
+    const menu = await read("src/shell/menu.ts"), main = await read("src/shell/main.ts");
+    expect(menu).toContain("if (up && beforeAsks === undefined && !presenting() && navigator.userActivation?.isActive !== false) o.tellCounts?.(usage);");
+    // The sheet's keys are its own: this page's listener stands before the kit's.
+    const first = menu.indexOf('if (document.querySelector("dialog.notice[open]")) e.stopImmediatePropagation();');
+    expect(first).toBeGreaterThan(0);
+    expect(menu.indexOf("mountMenu(port,")).toBeGreaterThan(first);
+    // Only to whoever still has to be told (usage.ts), and with the very box of the row in View: one switch.
+    expect(main).toContain('const words = usageWords("world");');
+    expect(main).toContain("if (shellMenu?.open) usageNotice(words, {");
+  });
+
   it("takes its code from the kit's menu and controls, and from no other place", async () => {
     const menu = await read("src/shell/menu.ts");
     const from = [...menu.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]);

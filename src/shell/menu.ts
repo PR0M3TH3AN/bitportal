@@ -43,6 +43,11 @@ import { oneLine } from "../shared/one-line.js";
 
 export interface ShellMenuOptions {
   bindUsage?(input: HTMLInputElement): (() => void) | undefined;
+  /**
+   * They have opened the menu by a press of their own, at a desk or on a phone: what is counted may be told now, with
+   * its switch, to whoever wasn't yet (main.ts). `box` is the View row's own, bound already.
+   */
+  tellCounts?(box: HTMLInputElement): void;
   /** Where the daily totals of how messages to their agents end go (agents-home.ts). */
   agentsCounts?: HomeAgentsOptions["counts"];
   /** This page's own fault log, for the kit's rows in Help (fault-log.ts). */
@@ -326,7 +331,8 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Native View preference, never a pinned action, DOM overlay or a setting sent to a world.
   const usage = document.createElement("input");
   usage.type = "checkbox";
-  if (o.bindUsage?.(usage)) {
+  const usageBound = !!o.bindUsage?.(usage);
+  if (usageBound) {
     followSwitch(usage, () => controls.add());
     controls.add({
       id: "portal-usage-totals", section: "view", label: SHARE,
@@ -479,6 +485,11 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       },
     },
   }) as typeof below.port;
+  // The kit hears keys and presses on the whole page. While a sheet of this page's own is over the menu they are the
+  // sheet's: Escape would put away the menu behind it, and leave the sheet. Said before the kit listens, so heard first.
+  for (const type of ["keydown", "keyup", "pointerdown"]) addEventListener(type, (e) => {
+    if (document.querySelector("dialog.notice[open]")) e.stopImmediatePropagation();
+  }, true);
   const menu = mountMenu(port, { parent: place });
   agentsHere.tab.mount(menu);
   let threadWasOpen = agentsHere.tab.staying()?.wasOpen === true;
@@ -549,6 +560,19 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     }
   };
   below.onChange(watchAsks);
+
+  // What is counted is said on the front page, in the lobby and in BitAgents. Whoever has only ever come in here is told
+  // as they open the menu, a pause they chose. Not as it comes up by itself, for a question or after this page was
+  // loaded again, and never in a headset, where nobody would see it: then at the next opening.
+  const sheet = menu.element.shadowRoot?.querySelector<HTMLElement>(".sheet");
+  if (usageBound && o.tellCounts && sheet) {
+    let up = menu.open;
+    new MutationObserver(() => {
+      if (menu.open === up) return;
+      up = menu.open;
+      if (up && beforeAsks === undefined && !presenting() && navigator.userActivation?.isActive !== false) o.tellCounts?.(usage);
+    }).observe(sheet, { attributes: true, attributeFilter: ["hidden"] });
+  }
 
   // Escape, while this page fills the screen, is held where the browser lets it: Escape then brings the menu, and
   // Escape again leaves fullscreen (the kit's rule, in the kit's menu). Elsewhere it is the browser's, as before.
