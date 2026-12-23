@@ -601,7 +601,11 @@ input[type="url"], #f-id { font-family: var(--mono); font-size: 0.95rem; }
 /* The press stays at the lower edge; words longer than the screen scroll, and fade, behind it. */
 .sheet.notice .notice-foot { position: sticky; bottom: 0; padding: 22px 0 clamp(20px, 4vw, 34px); background: linear-gradient(transparent, var(--bitportal-paper) 20px); }
 .sheet.notice p { font-size: 1.05rem; line-height: 1.5; }
-.sheet.notice .notice-choice { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-top: 12px; font-size: 1.05rem; line-height: 1.4; cursor: pointer; }
+/* With a browser's text at twice its size on the smallest phone, the title and the choice leave room to read the words
+   between them, and a long address breaks rather than running off the side. Ordinary sizes are untouched. */
+.sheet.notice { overflow-wrap: anywhere; }
+.sheet.notice h2 { font-size: min(1.75rem, 9vw); }
+.sheet.notice .notice-choice { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-bottom: 12px; font-size: min(1.05rem, 8vw); line-height: 1.4; cursor: pointer; }
 .sheet.notice .notice-choice input { flex: none; width: 24px; height: 24px; accent-color: var(--bitportal-accent); }
 .sheet.notice .button { margin-top: 0; width: 100%; min-height: 54px; font-size: 1.08rem; }
 /* Read on a headset's flat panel with a controller's ray: everything to press is larger. */

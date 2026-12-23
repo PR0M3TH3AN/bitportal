@@ -23,7 +23,7 @@ import { fromLocal, menuVersionOf, toLocal, type MenuRoomWord } from "@nswp/core
 import { fillAgain, keepFill, loadedAgain, markRoom } from "../shared/renew.js";
 import { believedRoom, forgetRoomRecord, leftPlace, roomRecordHeld, roomWordFor } from "../shared/room-record.js";
 import { micMayTravel } from "../shared/travel.js";
-import { bindUsage, countOutcome, countUsage, deviceWord, publicWorld, timeWord } from "../shared/usage.js";
+import { bindUsage, countOutcome, countUsage, deviceWord, publicWorld, timeWord, usageWords } from "../shared/usage.js";
 import { lastWord, readOutcome } from "../shared/tell-outcome.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { INSTANCE } from "../shared/instance.js";
@@ -826,6 +826,12 @@ void begin().then((first) => {
         shellMenu = startMenu({
           log,
           bindUsage,
+          tellCounts: (box) => {
+            const words = usageWords("world");
+            if (words) void import("../shared/notice.js").then(({ usageNotice }) => {
+              if (shellMenu?.open) usageNotice(words, { large: device !== "desktop" && device !== "phone", box, manage: "You can switch this off here, or later in the menu, under View." });
+            }).catch(() => {});
+          },
           agentsCounts: {
             ended: (how, kind) => countOutcome("world", "message", how, kind),
             answeredIn: (ms, kind) => countOutcome("world", "answer-time", timeWord(ms), kind),
