@@ -838,7 +838,7 @@ async function picturePage() {
     check(`picture: with that said, Send is still whole in a window of ${width} by ${height}`, await until(async () => await told() && await whole(), 3000), [await notice(), await hud.locator("#send").boundingBox()]);
   }
   // Its rows keep their height whatever the time says, so that nothing moves under a press.
-  for (const [width, height, name] of [[1104, 608, "wide"], [480, 760, "small"], [390, 844, "phone"]]) {
+  for (const [width, height, name] of [[1104, 608, "wide"], [600, 800, "middle"], [480, 760, "small"], [390, 844, "phone"]]) {
     await page.setViewportSize({ width, height });
     if (width < 450) await press(hud.locator("#toggle"));
     await row.waitFor({ timeout: 5000 }).catch(() => {});
@@ -855,6 +855,21 @@ async function picturePage() {
     }));
     check(`rows: each says what its thread is doing, in a window of ${width} by ${height}`, words.length > 1 && words.every(([, wide, lines]) => wide > 40 && lines < 2.6), words);
     await shot(`rows-${name}.png`);
+    // With more than one computer a row names its own. There is one here, so a long made-up name is written in, for the
+    // styles alone: whatever is cut, it is never the time, and the row stands as high whatever that says.
+    const long = await row.evaluate((r) => {
+      const what = r.querySelector(".meta > span"), time = r.querySelector("time");
+      what.textContent = "Claude · working · workshop-desktop-upstairs";
+      return ["now", "quiet 59 min"].map((words) => {
+        time.textContent = words;
+        const t = time.getBoundingClientRect(), b = r.getBoundingClientRect();
+        return [Math.round(b.height), t.width > 0 && t.left >= b.left - 1 && t.right <= b.right + 1];
+      });
+    });
+    check(`rows: a long computer name never cuts the time, in a window of ${width} by ${height}`, long[0][0] === long[1][0] && long.every(([, whole]) => whole), long);
+    await shot(`rows-${name}-long-name.png`);
+    // The list is drawn again as it was with the next thing it hears; until then, by hand.
+    await row.evaluate((r) => { r.querySelector(".meta > span").textContent = "Claude · working"; r.querySelector("time").textContent = "now"; });
   }
   await page.setViewportSize({ width: 480, height: 760 });
   await press(row);
