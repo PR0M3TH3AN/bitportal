@@ -805,6 +805,53 @@ async function guestPage() {
   await ctx.close();
 }
 /** A big phone photo, to a thread the Claude app holds: made smaller, sealed, uploaded, and read from its inbox. */
+/** Every row's "Claude · asks you": how wide its words stand, and whether all of them show. */
+const stateWordsShown = (hud) => hud.locator("#groups").evaluate((g) => [...g.querySelectorAll(".entry .what")].filter((e) => e.offsetParent).map((e) => {
+  const words = document.createRange();
+  words.selectNodeContents(e);
+  return [e.textContent, Math.round(words.getBoundingClientRect().width), e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1];
+}));
+
+/** Two computers, so that a recent row names its own, one of them with a long name. */
+async function rowsPage() {
+  const name = "workshop-desktop-upstairs";
+  Object.assign(keptHost, { on: true, asked: [], name, state: "working" });
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "bitportal:agent-hosts": JSON.stringify([
+    { pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() },
+    { pubkey: core.getPublicKey(KEPT_SK), owner: OWNER, name, relays: [KEPT_RELAY], addedAt: nowS() }]) }, { width: 1104, height: 608 });
+  const page = await ctx.newPage(), hud = page.locator("#threads");
+  await page.goto(PORTAL + "/agents/");
+  const row = hud.locator("button[data-shortcut]:visible").filter({ hasText: "Paint the wall" }).filter({ hasText: name }).filter({ hasText: "working" }).first();
+  const both = async () => await row.isVisible() && await hud.locator("button[data-shortcut]:visible").filter({ hasText: "laptop" }).count() > 0;
+  check("rows, two computers: a recent thread names its computer", await until(both, 30000), await hud.locator("#groups").innerText().catch(() => ""));
+  for (const [width, height, size] of [[1104, 608, "wide"], [600, 800, "middle"], [480, 760, "small"], [390, 844, "phone"]]) {
+    await page.setViewportSize({ width, height });
+    await until(both, 5000);
+    const words = await stateWordsShown(hud);
+    check(`rows, two computers: what a thread is doing is whole, in a window of ${width} by ${height}`, words.length > 1 && words.every(([, wide, whole]) => wide > 40 && whole), words);
+    await row.scrollIntoViewIfNeeded().catch(() => {});
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `rows-${size}-two.png`) });
+    // Whatever the time and the state say, each row stands as high, its computer has one line, and its time is whole.
+    const rows = await hud.locator("#groups").evaluate((g) => [...g.querySelectorAll(".entry .meta.named")].filter((m) => m.offsetParent).map((m) => {
+      const time = m.querySelector("time"), what = m.querySelector(".what"), place = m.querySelector(".place"), was = [time.textContent, what.textContent];
+      const seen = [["now", "Claude · idle"], ["59 min", "Claude · working"], ["quiet 59 min", "Claude · can't tell"]].map(([t, w]) => {
+        time.textContent = t;
+        what.textContent = w;
+        const a = time.getBoundingClientRect(), b = m.getBoundingClientRect();
+        return [Math.round(m.closest(".entry").getBoundingClientRect().height), a.width > 0 && a.left >= b.left - 1 && a.right <= b.right + 1 && a.bottom <= b.bottom + 1];
+      });
+      [time.textContent, what.textContent] = was;
+      return { computer: place.textContent, seen, line: place.getBoundingClientRect().height <= 1.6 * time.getBoundingClientRect().height };
+    }));
+    check(`rows, two computers: each keeps its height, its time whole, in a window of ${width} by ${height}`, rows.some((r) => r.computer === name) && rows.some((r) => r.computer === "laptop") &&
+      rows.every((r) => r.line && r.seen.every(([high, whole]) => whole && high === r.seen[0][0])), rows);
+  }
+  const heard = await row.evaluate((r) => r.getAttribute("aria-label") ?? r.querySelector("time").getAttribute("aria-label"));
+  check("rows, two computers: a screen reader hears how long ago", /(just now|minutes? ago)$/.test(heard ?? ""), heard);
+  await ctx.close();
+  Object.assign(keptHost, { on: false, asked: [], name: undefined, state: undefined });
+}
+
 async function picturePage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
   const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 480, height: 760 });
@@ -827,18 +874,37 @@ async function picturePage() {
   await press(hud.locator("#attach"));
   check("picture: a thread that takes none says why before a file is chosen", await until(async () => /can’t go to this thread/.test(await notice()), 5000) && !picker, await notice());
   const whole = async () => { const b = await hud.locator("#send").boundingBox(); return !!b && b.y >= 0 && b.y + b.height <= page.viewportSize().height; };
+  await hud.locator("#draft").fill("Half a thought");
   for (const [width, height] of [[480, 760], [390, 844], [1104, 608]]) {
     await page.setViewportSize({ width, height });
-    // A phone's width shows the list or the thread: the thread is opened there, as a person would, and left again.
-    const phone = width < 450;
-    if (phone) await press(row);
+    // A phone's width shows the list or the thread: turned to it, the thread that is open stays, with what was typed.
+    const open = await until(async () => await hud.locator("#draft").isVisible() && await hud.locator("#draft").inputValue() === "Half a thought" && await row.isVisible() === width > 449, 3000);
+    check(`turned: the open thread stays in front in a window of ${width} by ${height}, with what was typed`, open, [await hud.locator("#draft").isVisible(), await row.isVisible()]);
     const told = async () => await outgoing.isVisible() && /can’t go to this thread/.test(await notice());
     await until(async () => await told() || (await press(hud.locator("#attach")), false), 10000);
     check(`picture: with that said, Send is still whole in a window of ${width} by ${height}`, await until(async () => await told() && await whole(), 3000), [await notice(), await hud.locator("#send").boundingBox()]);
-    if (phone) await press(hud.locator("#toggle"));
+  }
+  // Its rows keep their height whatever the time says, so that nothing moves under a press.
+  for (const [width, height, name] of [[1104, 608, "wide"], [600, 800, "middle"], [480, 760, "small"], [390, 844, "phone"]]) {
+    await page.setViewportSize({ width, height });
+    if (width < 450) await press(hud.locator("#toggle"));
+    await row.waitFor({ timeout: 5000 }).catch(() => {});
+    const heights = await hud.locator("#groups").evaluate((g) => [...g.querySelectorAll(".entry time")].filter((t) => t.offsetParent).map((t) => {
+      const was = t.textContent, high = ["now", "2 min", "59 min", "quiet 59 min"].map((words) => (t.textContent = words, Math.round(t.closest(".entry").getBoundingClientRect().height)));
+      t.textContent = was;
+      return high;
+    }));
+    check(`rows: each keeps its height as its time changes, in a window of ${width} by ${height}`, heights.length > 1 && heights.every((h) => new Set(h).size === 1), heights);
+    // And what a thread is doing can be read there: its words have room, on two lines at most.
+    const words = await stateWordsShown(hud);
+    check(`rows: each says what its thread is doing, in a window of ${width} by ${height}`, words.length > 1 && words.every(([, wide, whole]) => wide > 40 && whole), words);
+    await shot(`rows-${name}.png`);
   }
   await page.setViewportSize({ width: 480, height: 760 });
+  await press(row);
+  await until(async () => /can’t go to this thread/.test(await notice()) || (await press(hud.locator("#attach")), false), 10000);
   await shot("picture-why-not.png");
+  await hud.locator("#draft").fill("");
   // It opens its inbox, as its hook does, and the page hears so.
   inbox("open");
   await page.reload();
@@ -1883,7 +1949,7 @@ function keptRelay(ws) {
   const subs = new Map();
   const list = (at, state, answers) => {
     const session = (n, title, st) => ({ id: keptId(n), kind: "claude", where: "saved", title, folder: "/home/x/walls", state: st, updated: at - n * 60, can: ["send", "wake"] });
-    const rumor = { ...createRumor({ kind: 24140, created_at: at, content: JSON.stringify({ host: "attic", at, sessions: [session(1, "Paint the wall", state), session(2, "Hang the door", "idle")] }),
+    const rumor = { ...createRumor({ kind: 24140, created_at: at, content: JSON.stringify({ host: keptHost.name ?? "attic", at, sessions: [session(1, "Paint the wall", state), session(2, "Hang the door", "idle")] }),
       tags: [["p", OWNER], ["verb", "state"], ...(answers ? [["e", answers]] : [])] }, KEPT_SK) };
     return createWrap(createSeal(rumor, KEPT_SK, OWNER), OWNER);
   };
@@ -1898,7 +1964,7 @@ function keptRelay(ws) {
     try { rumor = unwrapEvent(m[1], KEPT_SK); } catch { return; }
     const verb = rumor.tags.find((t) => t[0] === "verb")?.[1];
     keptHost.asked.push(verb);
-    if (keptHost.on && verb === "list") for (const id of subs.keys()) ws.send(JSON.stringify(["EVENT", id, list(nowS(), "idle", rumor.id)]));
+    if (keptHost.on && verb === "list") for (const id of subs.keys()) ws.send(JSON.stringify(["EVENT", id, list(nowS(), keptHost.state ?? "idle", rumor.id)]));
   });
 }
 
@@ -2054,6 +2120,21 @@ async function headset(shelf) {
     fs.writeFileSync(path.join(process.env.SHOTS,"vr-"+name+".png"),Buffer.from(png,"base64"));
   };
   const whereIs = (label) => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label);
+  /** Pointing at one thread of the list, the thumbstick moves the list until another shows. */
+  const scrollTo = async (label, over, way = 1) => {
+    for (let i = 0; i < 12; i++) {
+      if (await whereIs(label)) return true;
+      const at = await whereIs(over);
+      if (!at) return false;
+      await placeHands(at);
+      await frames(3);
+      await ev((y) => window.__bitportalTest.device.controllers.right.updateAxes("thumbstick", 0, y), way);
+      await wait(150);
+      await ev(() => window.__bitportalTest.device.controllers.right.updateAxes("thumbstick", 0, 0));
+      await frames(3);
+    }
+    return false;
+  };
   const pressOnMenu = async (label) => {
     let was = "";
     const at = await until(async () => {
@@ -2151,10 +2232,10 @@ async function headset(shelf) {
     check("headset: view stays optional",await pressOnMenu("Pin view") && await pressOnMenu("Remove view") && turns()===before);
     check("headset: collapse and restore the sidebar",await pressOnMenu("Hide threads") &&
       !await whereIs("Backlog") && !!await whereIs("Message") && await pressOnMenu("Show threads") && !!await whereIs("Backlog"));
-    check("headset: other threads have their own draft",await pressOnMenu(titles.app) && await pressOnMenu("Message") &&
-      (await keyboard()).open && (await keyboard()).value==="");
+    const there=await scrollTo(titles.app,titles.saved), other=there && await pressOnMenu(titles.app), typing=other && await pressOnMenu("Message");
+    check("headset: other threads have their own draft",typing && (await keyboard()).open && (await keyboard()).value==="",{there,other,typing,keyboard:await keyboard()});
     if ((await keyboard()).open) await key("cancel");
-    check("headset: returning to the saved thread restores its draft",await pressOnMenu(titles.saved) &&
+    check("headset: returning to the saved thread restores its draft",await scrollTo(titles.saved,titles.app,-1) && await pressOnMenu(titles.saved) &&
       await pressOnMenu("Message") && (await keyboard()).value.toLowerCase()==="a" && turns()===before);
     if ((await keyboard()).open) await key("cancel");
     check("headset: Wake uses only the host prompt",await pressOnMenu("Wake") &&
@@ -2633,6 +2714,7 @@ try {
     console.log("Focused picture trial only.");
     await ctx.close();
     await guestPage();
+    await rowsPage();
     await picturePage();
   } else if (process.argv.includes("--panel-resume")) {
     await ctx.close();
