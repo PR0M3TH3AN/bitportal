@@ -93,6 +93,22 @@ export function createPassAgain(o: {
   };
 }
 
+/**
+ * A pass that comes after the room was joined. The room takes the pass there is as it is joined, at the first picture;
+ * on a slow line their profile and the signature came a moment later, and they stood there as a guest for the whole
+ * visit, with a good pass in hand and nothing said (found by trials/tip-says-why.mjs, 2026-12-22). So the room is
+ * joined again, where they stand: once for each pass, whatever comes of it, and only while it sees a guest.
+ */
+export function seenByName(o: { pass(): object | undefined; seenAsGuest(): boolean; again(): Promise<boolean> }): () => Promise<boolean> {
+  let tried: object | undefined;
+  return async () => {
+    const pass = o.pass();
+    if (!pass || pass === tried || !o.seenAsGuest()) return false;
+    tried = pass;
+    return o.again();
+  };
+}
+
 /** How often it is looked again whether the sign-in address's frame is free, while somebody is using it. */
 export const FREE_MS = 5000;
 
