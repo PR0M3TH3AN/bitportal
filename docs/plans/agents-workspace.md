@@ -7,7 +7,7 @@ The request and reply must appear exactly once in the same desktop thread and in
 
 ## Release checkpoints
 
-Last reviewed 2026-12-21 through BitPortal #610. Use [the checklist](../TODO.md#agents-in-vr) for remaining work.
+Last reviewed 2026-12-21 through BitPortal #610. Use [the checklist](../TODO.md#bitagents-in-vr) for remaining work.
 
 | Work | Evidence | Still to verify |
 | --- | --- | --- |
