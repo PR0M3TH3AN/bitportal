@@ -1032,15 +1032,21 @@ async function picturePage() {
       const b = i.getBoundingClientRect(), row = i.closest("article").getBoundingClientRect();
       return i.complete && i.naturalWidth === 2000 && b.width > 100 && b.left >= row.left && b.right <= row.right + 1;
     }), 25000) && !await mine.locator(".file-card").count() && !/agent-transfers|Private attachment|\[picture\]/.test(await mine.innerText()), await mine.innerText().catch(() => ""));
-    await mine.scrollIntoViewIfNeeded().catch(() => {});
-    // A browser says a picture is whole before it has painted it (the desktop's run of 713: an empty box in the shot).
-    check("own: it can really be drawn, and isn't one flat colour", await image.evaluate(async (i) => {
-      await i.decode();
-      const c = Object.assign(document.createElement("canvas"), { width: 64, height: 48 }), g = c.getContext("2d");
-      g.drawImage(i, 0, 0, 64, 48);
-      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-      return new Set(new Uint32Array(g.getImageData(0, 0, 64, 48).data.buffer)).size > 20;
-    }).catch(() => false));
+    await image.scrollIntoViewIfNeeded().catch(() => {});
+    // A browser calls a picture complete before it has painted it: the desktop's shot once had an empty box here with
+    // every check green. So the picture's own place in a shot is read, where nothing painted is one flat colour.
+    await image.evaluate(async (i) => { await i.decode(); await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); }).catch(() => {});
+    const clip = await image.evaluate((i) => {
+      const b = i.getBoundingClientRect(), r = i.closest("#record").getBoundingClientRect(), top = Math.max(b.top, r.top), low = Math.min(b.bottom, r.bottom);
+      return { x: b.left + 8, y: top + 8, width: b.width - 16, height: low - top - 16 };
+    }).catch(() => null);
+    const colours = clip?.height > 20 ? await page.evaluate(async (png) => {
+      const made = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], { type: "image/png" }));
+      const g = new OffscreenCanvas(made.width, made.height).getContext("2d");
+      g.drawImage(made, 0, 0);
+      return new Set(new Uint32Array(g.getImageData(0, 0, made.width, made.height).data.buffer)).size;
+    }, (await page.screenshot({ clip })).toString("base64")) : 0;
+    check("own: it is really painted there", colours > 50, { colours, clip });
     await shot("own-picture.png");
   }
   if (signs) {
