@@ -1084,7 +1084,7 @@ async function picturePage() {
   await page.reload();
   await press(row);
   if (signs) {
-    check("allow: without their yes a picture says so, with one button, and no window opens by itself", await until(async () => /needs your yes in BitLogin/i.test(await waiting.innerText()) &&
+    check("allow: without their yes a picture says so, with one button, and no window opens by itself", await until(async () => /This picture needs your yes in BitLogin\./.test(await waiting.innerText()) &&
       await waiting.getByRole("button", { name: "Allow" }).isVisible(), 25000) && uploads().length === before && !(await signer()).some((x) => /^(?:allowed|window blocked|signed 24242)/.test(x)), [await waiting.innerText().catch(() => ""), await signer()]);
     await waiting.scrollIntoViewIfNeeded().catch(() => {});
     await shot("shown-needs-yes.png");

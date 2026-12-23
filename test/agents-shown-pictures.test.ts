@@ -132,11 +132,11 @@ it("without their yes one press on Allow is for every picture, and nothing is si
   const view = pictureView(new El("record") as unknown as HTMLElement, w.ask, () => true, w.signing, c.request);
   const [a, b] = [1, 2].map(n => el(view.show({ id: id(n), name: `${n}.png` })));
   await settle();
-  expect([a!.words, b!.words]).toEqual(["1: needs your yes in BitLogin, once.|Allow", "2: needs your yes in BitLogin, once.|Allow"]);
+  expect([a!.words, b!.words]).toEqual(["1: this picture needs your yes in BitLogin.|Allow", "2: this picture needs your yes in BitLogin.|Allow"]);
   expect(w.calls).toEqual(["ask"]);
   a!.children[1]!.onclick!();
   await settle();
-  expect([a!.words, b!.words]).toEqual(["1: Not allowed.|Allow", "2: needs your yes in BitLogin, once.|Allow"]);
+  expect([a!.words, b!.words]).toEqual(["1: Not allowed.|Allow", "2: this picture needs your yes in BitLogin.|Allow"]);
   expect(w.calls).toEqual(["ask", "allow"]);
   w.state.allow = "";
   a!.children[1]!.onclick!();
