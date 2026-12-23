@@ -39,8 +39,8 @@ export const QUIET_S = 15 * 60;
 
 /** A row's time: when the session last wrote, and for a working one that has gone silent, how long it has been quiet. */
 export function rowTime(at: number, working: boolean, now = Date.now() / 1000) {
-  const ago = since(at, now);
-  return !ago || ago === "now" ? ago : working && now - at >= QUIET_S ? "quiet " + ago : ago + " ago";
+  const time = since(at, now);
+  return time && working && now - at >= QUIET_S ? "quiet " + time : time;
 }
 
 export function messageHeading(author: HTMLElement, at: number) {

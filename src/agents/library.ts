@@ -160,17 +160,22 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
         excerpt.textContent = threadPreview(s.preview);
         item.append(excerpt);
       }
-      const meta = document.createElement("small");
-      meta.textContent = (data.stars.includes(key) ? "★ " : "") + (s.kind === "codex" ? "Codex" : "Claude") +
+      // What it is and does, and when it last wrote. The time changes by itself, so it never wraps: a row that grew while
+      // somebody aimed at the one below it would move that one away (agents.css, `.meta`).
+      const meta = document.createElement("small"), what = document.createElement("span");
+      what.textContent = (data.stars.includes(key) ? "★ " : "") + (s.kind === "codex" ? "Codex" : "Claude") +
         " · " + (x.offline ? "Offline" : stateWords(s.state)) + (shortcut && multi ? " · " + x.machine : "");
-      if (s.state === "asks") meta.className = "asks";
-      if (s.state === "working" && !x.offline) meta.className = "busy spinning";
-      if (unread(x,seen)) item.setAttribute("aria-label", title(x) + ", unread reply, " + meta.textContent);
+      meta.className = "meta" + (s.state === "asks" ? " asks" : s.state === "working" && !x.offline ? " busy spinning" : "");
+      meta.append(what);
+      if (unread(x,seen)) item.setAttribute("aria-label", title(x) + ", unread reply, " + what.textContent);
       if (rowTime(s.updated, false)) {
-        const time = document.createElement("time");
+        const time = document.createElement("time"), when = document.createElement("span"), dot = document.createElement("span");
         time.dateTime = new Date(s.updated * 1000).toISOString();
         if (s.state === "working" && !x.offline) time.dataset.working = "";
-        meta.append(" · ", time);
+        when.className = "when";
+        dot.textContent = " · ";
+        when.append(dot, time);
+        meta.append(when);
       }
       item.append(meta);
       if (!x.offline && closedToReplies(s)) {

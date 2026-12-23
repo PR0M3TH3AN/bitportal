@@ -52,6 +52,17 @@
 #threads #groups .waiting small.asks { font-size: 17px; }
 #threads #groups .waiting .unread > span::before { background: #f0cb89; }
 #threads #groups .waiting small.excerpt { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 16px; color: var(--bitportal-ink); }
+#threads #groups .meta { display: flex; align-items: baseline; white-space: nowrap; }
+#threads #groups .meta > span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#threads #groups .meta .when { flex: none; white-space: pre; }
+#threads #groups .meta::before { flex: none; align-self: center; }
+/* A narrow list beside the thread: the time has a line of its own, always, so that what it says never moves the rows. */
+@media (min-width: 450px) and (max-width: 620px) {
+  #threads #groups .meta { flex-wrap: wrap; white-space: normal; }
+  #threads #groups .meta > span:first-child { flex: 1 1 0; }
+  #threads #groups .meta .when { flex-basis: 100%; }
+  #threads #groups .meta .when > span { display: none; }
+}
 #threads #computers { border-top: 1px solid var(--hairline); text-align: left; padding: 15px; }
 #chat { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
 #chat header { padding-left: 8px; gap: 6px; }

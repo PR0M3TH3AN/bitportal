@@ -26,8 +26,8 @@ it("says how long ago a row last wrote, and when a working one has gone quiet", 
   expect([0, 59, 60, 59 * min, 60 * min, 23.9 * 60 * min, 49 * 60 * min].map(s => since(now - s, now)))
     .toEqual(["now", "now", "1 min", "59 min", "1 h", "23 h", "2 d"]);
   expect(since(now + 500, now)).toBe("now"); // a computer whose clock is ahead
-  expect(rowTime(now - 14 * min, true, now)).toBe("14 min ago");
+  expect(rowTime(now - 14 * min, true, now)).toBe("14 min");
   expect(rowTime(now - 15 * min, true, now)).toBe("quiet 15 min");
-  expect(rowTime(now - 95 * min, false, now)).toBe("1 h ago");
+  expect(rowTime(now - 95 * min, false, now)).toBe("1 h");
   expect([rowTime(now, true, now), rowTime(0, true, now), since(NaN, now)]).toEqual(["now", "", ""]);
 });
