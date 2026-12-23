@@ -1161,6 +1161,8 @@ signer, and every press a real one, at a desk over the room and in a made-up hea
 npm run build && npm run trial -- trials/agents.mjs
 ```
 
+It takes more than eight minutes. `--desk-only` and, after it, `--headset-only` cover the same in two halves.
+
 ## What people thought of a place
 
 A visitor who is signed in can rate a place from one to five stars
