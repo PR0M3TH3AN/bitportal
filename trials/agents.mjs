@@ -833,8 +833,16 @@ async function newerPage() {
       await comeBack();
       await wait(500);
       check("newer: the site is asked once, however often they come back", asked === 1, asked);
+      // Words in a thread that isn't in front: the person who gets the line and not the quiet reload.
+      await hud.locator("#draft").fill("Half a thought");
+      await press(hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.app }).first());
+      await until(async () => await open() !== name, 5000);
+      const front = await open();
       await press(line);
-      check("newer: a press loads it, and the thread is open again", await until(async () => await since() !== from && !!name && await open() === name && await hud.locator("#lines article").count() > 0, 25000), [name, await open()]);
+      check("newer: a press loads it, and the thread is open again", await until(async () => await since() !== from && !!front && front !== name && await open() === front && await hud.locator("#lines article").count() > 0, 25000), [front, await open()]);
+      await press(row);
+      check("newer: words written in another thread are still there, and kept nowhere", await until(async () => await hud.locator("#draft").inputValue() === "Half a thought", 5000) &&
+        !await page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }).includes("Half a thought")), [await open(), await hud.locator("#draft").inputValue()]);
     } else {
       check("newer: with nothing to lose it is loaded as they come back, and the thread is open again", await until(async () => await since() !== from && !!name && await open() === name, 25000), [await since() !== from, name, await open()]);
       const now = await since();

@@ -1,18 +1,64 @@
-// The Agents page loads a newer version by itself (src/shared/newer.ts). What was open is opened again after it.
+// The Agents page loads a newer version by itself or by a press (src/shared/newer.ts). What was open is opened again
+// after it, and what was written and not sent is still there.
+import { NEWER } from "../shared/newer.js";
 
 const AGAIN = "bitportal:agents-again";
-/** The thread that was open, for the same account. */
-export interface Open { owner: string; host: string; id: string; wide: boolean }
+/** The thread that was open. */
+export interface Open { host: string; id: string; wide: boolean }
+/** For one account: the thread, and the words written in any thread, by "computer/session". */
+export interface Again { owner: string; open?: Open; drafts: [string, string][] }
 
-/** Kept for this tab alone: when, and what to open. */
-export function keepOpen(open: Open | undefined, at = Date.now()) {
-  try { sessionStorage.setItem(AGAIN, JSON.stringify({ at, open })); return true; } catch { return false; }
+/** Kept for this tab alone, just before the page loads itself: when, and what to bring back. */
+export function keepAgain(again: Again | undefined, at = Date.now()): boolean {
+  try { sessionStorage.setItem(AGAIN, JSON.stringify({ at, again })); return true; } catch { return false; }
 }
-export function keptOpen(now = Date.now()): { last: number; open?: Open } {
+/** Read once: only when it was stays kept. */
+export function keptAgain(now = Date.now()): { last: number; again?: Again } {
   try {
-    const v = JSON.parse(sessionStorage.getItem(AGAIN) ?? "null") as { at?: unknown; open?: Partial<Open> } | null;
-    if (typeof v?.at !== "number" || v.at > now) return { last: 0 };
-    const o = v.open, whole = now - v.at < 60_000 && typeof o?.owner === "string" && typeof o.host === "string" && typeof o.id === "string";
-    return { last: v.at, ...(whole ? { open: { owner: o.owner!, host: o.host!, id: o.id!, wide: o.wide === true } } : {}) };
+    const v = JSON.parse(sessionStorage.getItem(AGAIN) ?? "null") as { at?: unknown; again?: { owner?: unknown; open?: Partial<Open>; drafts?: unknown } } | null;
+    if (!v) return { last: 0 };
+    sessionStorage.setItem(AGAIN, JSON.stringify({ at: v.at }));
+    if (typeof v.at !== "number" || v.at > now) return { last: 0 };
+    const a = v.again, o = a?.open;
+    if (now - v.at >= 60_000 || typeof a?.owner !== "string") return { last: v.at };
+    const drafts = (Array.isArray(a.drafts) ? a.drafts : []).filter((d): d is [string, string] => Array.isArray(d) && d.length === 2 && d.every(x => typeof x === "string"));
+    return { last: v.at, again: { owner: a.owner, drafts,
+      ...(typeof o?.host === "string" && typeof o.id === "string" ? { open: { host: o.host, id: o.id, wide: o.wide === true } } : {}) } };
   } catch { return { last: 0 }; }
+}
+
+export interface Press {
+  /** Something is being sent, made ready or spoken. */
+  busy(): boolean;
+  /** What can't be brought back, as words after "You have"; "" for nothing. */
+  losing(): string;
+  /** Keeps what can be; false where words that were written couldn't be. */
+  keep(): boolean;
+  reload(): void;
+  say(words: string): void;
+}
+const WORDS = "an unsent message";
+/** Their press on the line. It waits for what is on its way, and asks once more before anything would be lost. */
+export function pressToLoad({ busy, losing, keep, reload, say }: Press): () => void {
+  let sure = "", timer: ReturnType<typeof setTimeout> | undefined;
+  const tell = (words: string, ms: number) => {
+    say(words);
+    clearTimeout(timer);
+    timer = setTimeout(function back() {
+      if (busy()) timer = setTimeout(back, 1000);
+      else { sure = ""; say(NEWER); }
+    }, ms);
+  };
+  return () => {
+    if (busy()) return tell("Something is still on its way. Reload when it’s done.", 1000);
+    const ask = (what: string) => {
+      sure = what;
+      tell(`You have ${what}. Press again to reload without it.`, 10_000);
+    };
+    const lost = losing();
+    if (lost && !sure) return ask(lost);
+    // Only now, right before the page goes: the words are nowhere else than in the page until then.
+    if (!keep() && sure !== WORDS) return ask(WORDS);
+    reload();
+  };
 }
