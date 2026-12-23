@@ -238,9 +238,11 @@ it("tells how a message sent from the headset's own chat went, and whether its t
   const watching=(id:string)=>views.some(v=>v(host,id));
   await press("Thread 1");
   const id="f1111111-1111-4111-8111-111111111111";
+  vi.stubGlobal("document",{hidden:false});
   expect([watching(id),watching(id.slice(0,-1)+"2")]).toEqual([true,false]);
   state.visible=false;
   expect(watching(id)).toBe(false);
+  vi.unstubAllGlobals();
   await controls.letters.send("private words");
   expect(send).toHaveBeenCalledTimes(1);
   expect(sent).toHaveBeenCalledWith({host,session:id,kind:"claude",at:100000,busy:false,result:{ok:true,said:"Sent."}});
