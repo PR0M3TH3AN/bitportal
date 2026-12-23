@@ -2635,7 +2635,8 @@ async function refreshUnderWords() {
     };
     // Pressed once the list stands still. Where a press doesn't open the thread all the same, that is said, with what
     // stood there, and it is pressed again: this trial is about what comes after (the press itself: #733).
-    const rows = () => chat.locator("#groups").innerText().then((t) => t.replace(/\s+/g, " ").slice(0, 300)).catch(() => "");
+    const rows = () => chat.locator("#groups").innerText().then((t) => t.replace(/\s+/g, " ")).catch(() => "");
+    // The whole list, not its first lines: the row to press may come after those.
     const still = async () => { for (let i = 0, was = null; i < 20; i++) { const now = await rows(); if (now && now === was) return; was = now; await wait(500); } };
     const thread = async (title) => {
       for (let i = 0; i < 4; i++) {
@@ -2643,7 +2644,7 @@ async function refreshUnderWords() {
         const row = chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: title });
         const pressed = await press(row);
         if (await until(async () => (await chat.locator("#title").innerText()).includes(title.slice(0, 20)) && await draft.isVisible(), 5000)) return true;
-        console.log(`     NOTE ${n(`press ${i + 1} on "${title.slice(0, 20)}" didn't open it: ${JSON.stringify({ pressed, row: await row.first().boundingBox({ timeout: 1000 }).catch(() => null), rowsLike: await row.count().catch(() => 0), title: await chat.locator("#title").innerText().catch(() => null), rows: await rows() })}`)}`);
+        console.log(`     NOTE ${n(`press ${i + 1} on "${title.slice(0, 20)}" didn't open it: ${JSON.stringify({ pressed, row: await row.first().boundingBox({ timeout: 1000 }).catch(() => null), rowsLike: await row.count().catch(() => 0), title: await chat.locator("#title").innerText().catch(() => null), rows: (await rows()).slice(0, 900) })}`)}`);
       }
       return false;
     };
