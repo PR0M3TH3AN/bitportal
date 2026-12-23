@@ -1034,8 +1034,12 @@ const switchInSight = (page) => page.evaluate(() => {
     .map(([x, y]) => l.contains(document.elementFromPoint(x, y)));
   // The words that show between the title's edge of the sheet and the switch.
   const words = b.top - Math.max(d.getBoundingClientRect().top, d.querySelector("p").getBoundingClientRect().top);
+  // The short words whole, and the press for the whole text under them: in sight with the switch, before "Go on" may count.
+  const said = d.querySelector("p").getBoundingClientRect(), more = d.querySelector("details:not([open]) > summary"), m = more?.getBoundingClientRect();
+  const brief = !!m && said.top >= 0 && said.bottom <= m.top + 1 && m.bottom <= innerHeight &&
+    [[m.left + 4, m.top + 3], [m.left + 60, m.top + m.height / 2], [m.left + 4, m.bottom - 3]].every(([x, y]) => more.contains(document.elementFromPoint(x, y)));
   return { ok: over.every(Boolean) && b.top >= 0 && b.bottom <= g.top && g.bottom <= innerHeight && d.scrollTop === 0 && words >= 60,
-    over, row: [b.top, b.bottom, b.height], box: box.width, press: [g.top, g.bottom], words, longer: d.scrollHeight - d.clientHeight };
+    over, brief, said: [said.top, said.bottom], more: m && [m.top, m.bottom, m.height], row: [b.top, b.bottom, b.height], box: box.width, press: [g.top, g.bottom], words, longer: d.scrollHeight - d.clientHeight };
 });
 /** As BitBrowser shows it, with everything to press larger: its panel lying (1104 by 608) and standing (480 by 760). */
 async function countLarge() {
@@ -1050,6 +1054,7 @@ async function countLarge() {
     await page.setViewportSize({ width, height });
     const at = await switchInSight(page);
     check(`count, BitBrowser: the whole switch is in sight above the press at ${width} by ${height}, large enough for a ray`, at.ok && at.row[2] >= 59.5 && at.box >= 31.5, at);
+    check(`count, BitBrowser: so are the short words and the press for the whole text at ${width} by ${height}`, at.brief && at.more[2] >= 59.5, at);
     if (width === 1104) check("count, BitBrowser: and all the words with it, nothing to scroll", at.longer <= 1, at);
     if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `counted-large-${width}.png`) });
   }
@@ -1071,11 +1076,12 @@ async function countPage() {
   const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.cx }).first();
   await row.waitFor({ timeout: 20000 });
   const words = await told.waitFor({ timeout: 8000 }).then(() => told.innerText(), () => "");
-  check("count: what may be counted is said once their threads are here, before anything is sent", words.includes("how it ended") && sent.length === 0, [words, sent]);
+  check("count: what may be counted is said once their threads are here, before anything is sent", words.includes("BitPulse, our own counter") && words.includes("Everything it may count") && !words.includes("how it ended") && sent.length === 0, [words, sent]);
   for (const [width, height] of [[1104, 608], [480, 760], [390, 844], [390, 667], [844, 390]]) {
     await page.setViewportSize({ width, height });
     const at = await switchInSight(page);
     check(`count: the whole switch is in sight above it at ${width} by ${height}, before anything is scrolled`, at.ok, at);
+    check(`count: so are the short words and the press for the whole text at ${width} by ${height}`, at.brief && at.more[2] >= 47.5, at);
     const b = await told.locator("button").boundingBox().catch(() => null);
     check(`count: its press is in sight and large enough at ${width} by ${height}`, !!b && b.height >= 44 && b.x >= 0 && b.x + b.width <= width && b.y + b.height <= height, b);
     if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `counted-${width}${height === 667 ? "-short" : ""}.png`) });
@@ -1083,6 +1089,20 @@ async function countPage() {
   await page.setViewportSize({ width: 1104, height: 608 });
   const choice = told.getByRole("checkbox", { name: /^Share usage totals/ });
   check("count: the switch stands where it is said, and is on", await choice.isChecked().catch(() => false), words);
+  // The whole text, by the keyboard, on the smallest of them: read there, and it answers nothing.
+  await page.setViewportSize({ width: 390, height: 667 });
+  await told.locator("summary").focus().catch(() => {});
+  await page.keyboard.press("Enter");
+  const whole = await until(async () => (await told.innerText()).includes("how it ended"), 3000);
+  await wait(400);
+  const read = await page.evaluate(() => {
+    const d = document.querySelector("dialog.notice[open]"), p = d.querySelector("details p"), foot = d.querySelector(".notice-foot");
+    const top = p.getBoundingClientRect().top, under = foot.getBoundingClientRect(), box = d.querySelector(".notice-choice input").getBoundingClientRect();
+    return { top, foot: [under.top, under.bottom], words: under.top - top, box: d.querySelector(".notice-choice input").contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)), told: localStorage.getItem("bitpulse.usage.words") };
+  });
+  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "counted-whole.png") });
+  check("count: the whole text opens where it stands, its first words in sight, the switch still there, and nothing is answered by it", !!whole && read.top >= 0 && read.words >= 60 && read.box && read.told !== "3" && sent.length === 0, [!!whole, read, sent]);
+  await page.setViewportSize({ width: 1104, height: 608 });
   if (words) await press(told.locator("button"));
   await press(row);
   const came = await codexAnswers(hud, "Count this private question", "And this private answer.");
