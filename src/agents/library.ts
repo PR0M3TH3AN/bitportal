@@ -255,7 +255,7 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
       for (const x of sections.pinned) out.append(row(x,true));
       for (const f of sections.pinnedFolders) folder(f);
       if (sections.starred.length) folder({ id:"starred", name:"★ Starred", entries:sections.starred, group:undefined });
-      const recent = sections.recent.filter(x => !sections.needs.includes(x));
+      const recent = sections.recent.filter(x => !sections.needs.includes(x) && !sections.pinned.includes(x));
       if (recent.length) {
         heading("Recent · 7 days");
         for (const x of recent.slice(0,more ? undefined : 5)) out.append(row(x,true));
