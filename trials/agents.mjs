@@ -961,6 +961,69 @@ async function pressedPage() {
   await ctx.close();
 }
 
+/** A question to the Codex thread that is open in `hud`, and its answer in the thread's own record. True once it shows. */
+async function codexAnswers(hud, ask, answer) {
+  await hud.locator("#draft").fill(ask, { timeout: 10000 });
+  await until(() => hud.locator("#send").isEnabled(), 10000);
+  await press(hud.locator("#send"));
+  await until(() => calls().some((c) => c.step === "turn" && c.prompt === ask), 15000);
+  fs.appendFileSync(rollout, item("UserMessage", ask) + item("AgentMessage", answer));
+  return until(async () => (await hud.locator("#lines").innerText()).includes(answer), 20000);
+}
+/** What a page asks as it goes may never reach the trial's own routes: each page writes down what it asked, for the next. */
+async function askedOn(ctx) {
+  await ctx.addInitScript(() => {
+    const fetched = window.fetch;
+    window.fetch = (to, how) => {
+      if (String(to).startsWith("https://collect.relay.bitblocks.network/") && how?.keepalive) try {
+        sessionStorage.setItem("trial:asked", JSON.stringify([...JSON.parse(sessionStorage.getItem("trial:asked") ?? "[]"), JSON.parse(how.body)]));
+      } catch {}
+      return fetched.call(window, to, how);
+    };
+  });
+  return (page) => page.evaluate(() => JSON.parse(sessionStorage.getItem("trial:asked") ?? "[]"));
+}
+
+/** Switched off under Computers, nothing more is sent: not for an answered message, nor for one open as the page goes. */
+async function countOffPage() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const ctx = await contextWith({ ...SIGNED_IN, ...TOLD, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 1104, height: 608 });
+  const { sent, of } = await counted(ctx), asked = await askedOn(ctx);
+  const page = await ctx.newPage(), hud = page.locator("#threads"), told = page.locator("dialog.notice[open]");
+  await page.goto(PORTAL + "/agents/");
+  const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.cx }).first();
+  await row.waitFor({ timeout: 20000 });
+  await press(row);
+  check("count, off: until then it does count", await until(() => of("used-today").length === 1, 8000), sent);
+  await press(hud.locator("#computers"));
+  const totals = page.locator("#actions button").filter({ hasText: /^Share usage totals/ });
+  const stood = await totals.innerText({ timeout: 5000 }).catch(() => "");
+  await totals.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
+  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "counted-switch.png") });
+  await press(totals);
+  check("count, off: the same switch is under Computers, and goes off with one press", stood.endsWith(": on") && await until(async () => (await totals.innerText()).endsWith(": off"), 3000) &&
+    await page.evaluate(() => localStorage.getItem("bitpulse.usage.v1")) === "off", [stood, await totals.innerText().catch(() => "")]);
+  const before = sent.length, was = (await asked(page)).length;
+  await press(page.locator("#actions button").filter({ hasText: "Back to threads" }));
+  await press(row); // Computers put the thread away.
+  const came = await codexAnswers(hud, "Not counted at all", "Nor is this one.");
+  await wait(1500);
+  check("count, off: an answered message sends nothing", came && before > 0 && sent.length === before && (await asked(page)).length === was, sent);
+  await hud.locator("#draft").fill("Left, and not counted either", { timeout: 10000 });
+  await until(() => hud.locator("#send").isEnabled(), 10000);
+  await press(hud.locator("#send"));
+  const went = await until(() => calls().some((c) => c.step === "turn" && c.prompt === "Left, and not counted either"), 15000);
+  await until(async () => await hud.locator("#draft").inputValue() === "", 10000);
+  await page.reload();
+  await row.waitFor({ timeout: 20000 });
+  await wait(2500);
+  check("count, off: nor does one still open as the page goes, nor the page after it", went && sent.length === before && (await asked(page)).length === was, sent);
+  check("count, off: and nobody is told again", await told.count() === 0);
+  // Answered after all, so that the thread is free for the next part.
+  fs.appendFileSync(rollout, item("UserMessage", "Left, and not counted either") + item("AgentMessage", "Answered to nobody."));
+  await ctx.close();
+}
+
 /** What BitPulse may count is said once, then how a message ended goes to it, in its listed words and nothing else. */
 async function countPage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
@@ -972,16 +1035,7 @@ async function countPage() {
     sent.push(JSON.parse(route.request().postData() ?? "null"));
     return route.fulfill({ status: 204, headers: { "access-control-allow-origin": PORTAL } });
   });
-  // What a page asks as it goes may never reach the trial's own routes: each page writes down what it asked, for the next.
-  await ctx.addInitScript(() => {
-    const fetched = window.fetch;
-    window.fetch = (to, how) => {
-      if (String(to).startsWith("https://collect.relay.bitblocks.network/") && how?.keepalive) try {
-        sessionStorage.setItem("trial:asked", JSON.stringify([...JSON.parse(sessionStorage.getItem("trial:asked") ?? "[]"), JSON.parse(how.body)]));
-      } catch {}
-      return fetched.call(window, to, how);
-    };
-  });
+  const askedBy = await askedOn(ctx);
   const page = await ctx.newPage(), hud = page.locator("#threads"), told = page.locator("dialog.notice[open]");
   await page.goto(PORTAL + "/agents/");
   const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.cx }).first();
@@ -999,15 +1053,7 @@ async function countPage() {
   check("count: the switch stands where it is said, and is on", await choice.isChecked().catch(() => false), words);
   if (words) await press(told.locator("button"));
   await press(row);
-  const say = async (ask, answer) => {
-    await hud.locator("#draft").fill(ask);
-    await until(() => hud.locator("#send").isEnabled(), 10000);
-    await press(hud.locator("#send"));
-    await until(() => calls().some((c) => c.step === "turn" && c.prompt === ask), 15000);
-    fs.appendFileSync(rollout, item("UserMessage", ask) + item("AgentMessage", answer));
-    return until(async () => (await hud.locator("#lines").innerText()).includes(answer), 20000);
-  };
-  const came = await say("Count this private question", "And this private answer.");
+  const came = await codexAnswers(hud, "Count this private question", "And this private answer.");
   await until(() => sent.length >= 3, 5000);
   const of = (name) => sent.filter((b) => b.count === name);
   check("count: an answered message is one 'answered' and one step of time, for codex", came && sent.length === 3 && of("message")[0]?.a === "answered" && of("message")[0].b === "codex" &&
@@ -1023,30 +1069,13 @@ async function countPage() {
   // Its Send has been answered by the relay: from here on the page knows how far it came.
   await until(async () => await hud.locator("#draft").inputValue() === "", 10000);
   await page.reload();
-  const asked = (await page.evaluate(() => JSON.parse(sessionStorage.getItem("trial:asked") ?? "[]"))).filter((b) => b.count === "message" || b.count === "answer-time");
+  const asked = (await askedBy(page)).filter((b) => b.count === "message" || b.count === "answer-time");
   const last = asked.filter((b) => b.count === "message");
   check("count: a message still open when its page goes is counted once, at the step it reached, with no time", open === 1 && last.length === 2 &&
     ["sent", "confirmed", "read"].includes(last[1].a) && last[1].b === "codex" && asked.length === 3, [asked, sent]);
-  await press(row);
-  await wait(1500);
-  const before = sent.length;
-  await press(hud.locator("#computers"));
-  const totals = page.locator("#actions button").filter({ hasText: /^Share usage totals/ });
-  const stood = await totals.innerText({ timeout: 5000 }).catch(() => "");
-  await totals.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
-  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "counted-switch.png") });
-  await press(totals);
-  check("count: the same switch is under Computers, and goes off with one press", stood.endsWith(": on") && await until(async () => (await totals.innerText()).endsWith(": off"), 3000) &&
-    await page.evaluate(() => localStorage.getItem("bitpulse.usage.v1")) === "off", [stood, await totals.innerText().catch(() => "")]);
-  await press(page.locator("#actions button").filter({ hasText: "Back to threads" }));
-  await press(row); // Computers put the thread away.
-  const second = await say("Not counted at all", "Nor is this one.");
-  await wait(1500);
-  check("count: switched off, nothing more is sent", second && sent.length === before, sent);
-  await page.reload();
   await row.waitFor({ timeout: 20000 });
   await wait(2500);
-  check("count: nor are they told again", await told.count() === 0);
+  check("count: what is counted isn't said a second time", words !== "" && await told.count() === 0);
   check("count: this site's own rules let it through", !(await page.evaluate(() => window.__refused)).some((r) => r.includes("collect.")), await page.evaluate(() => window.__refused));
   await ctx.close();
 }
@@ -3278,6 +3307,15 @@ async function panelResume() {
   } finally { await profile.close(); }
 }
 
+/** One part of the trial: what breaks it is one red of its own, its pages are closed, and the parts after it run all the same. */
+const part = async (run, ...given) => {
+  try {
+    await run(...given);
+  } catch (e) {
+    check(`${run.name} ran to the end`, false, String(e).slice(0, 400));
+    for (const open of browser.contexts()) await open.close().catch(() => {});
+  }
+};
 try {
   check("the host starts, on the relay here, for the visitor alone", !!(await until(() => /on 1 relay/.test(hostLog), 30000)), hostLog.slice(-400));
   if (process.argv.includes("--headset-only")) {
@@ -3294,14 +3332,7 @@ try {
   } else if (pictureTrial) {
     console.log("Focused picture trial only.");
     await ctx.close();
-    await guestPage();
-    await rowsPage();
-    await pressedPage();
-    await picturePage();
-    await newerPage();
-    await draftsPage();
-    await countPage();
-    await countMenu();
+    for (const run of [guestPage, rowsPage, pressedPage, picturePage, newerPage, draftsPage, countOffPage, countPage, countMenu]) await part(run);
   } else if (process.argv.includes("--panel-resume")) {
     await ctx.close();
     const before = calls().filter(c => c.step === "turn").length;
