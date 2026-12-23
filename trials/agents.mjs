@@ -1825,7 +1825,7 @@ async function agentsPage() {
     await hud.locator("#attach").click();
     await page.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
     await (await photo).setFiles({name:"photo.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
-    check("page: local photo preview and retention notice before upload", await until(async () => await hud.locator("#outgoing img").isVisible() && (await hud.locator("#outgoing").innerText()).includes("Pictures are deleted after 7 days at most.")));
+    check("page: local photo preview and retention notice before upload", await until(async () => await hud.locator("#outgoing img").isVisible() && (await hud.locator("#outgoing").innerText()).includes("Pictures, and what opens them, are deleted after 7 days at most.")));
     const proofs = () => page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter(x => x.includes("24242")));
     check("page: preview does not request file access", !(await proofs()).length);
     const methods = [];
