@@ -83,7 +83,10 @@ export function placePanel(size: "menu" | "tall", screen: { width: number; heigh
   const width = Math.round(Math.min(most, Math.max(Math.min(320, most), menu?.width ?? Math.min(780, screen.width - (phone ? 20 : 40)))));
   const left = Math.round(Math.min(screen.width - width - edge, Math.max(edge, menu?.left ?? (screen.width - width) / 2)));
   // A phone has no room to spare: the tall panel takes the whole screen, less a margin.
-  const bottom = size === "tall" && phone ? edge : Math.round(Math.min(screen.height * 0.4, Math.max(edge, menu?.bottom ?? (phone ? 118 : 132))));
+  // On a low screen (a phone on its side) it comes down over the menu's place, until it has the least it is drawn at:
+  // BitLogin keeps a purchase's price and its two presses at the foot of the frame, and needs 200 pixels for that.
+  const down = Math.max(edge, screen.height - edge - PANEL_FLOOR);
+  const bottom = size === "tall" && phone ? edge : Math.round(Math.min(down, screen.height * 0.4, Math.max(edge, menu?.bottom ?? (phone ? 118 : 132))));
   const room = Math.max(160, screen.height - bottom - edge);
   // How tall its content is, where the panel says: as tall as that and no taller, so nothing of the world is
   // covered by an empty panel. Never shorter than can be read, and never more than the screen has.
