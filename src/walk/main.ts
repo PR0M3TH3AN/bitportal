@@ -1538,14 +1538,23 @@ async function start(): Promise<void> {
     const id = doorMenu.chosen()?.id;
     return (id && menuEntries().find((e) => e.id === id)) || null;
   };
-  redrawDoors = () => doorMenu.refresh();
+  // In a headset the kit's "Back to every door" would lead to a list of the one door they stand at: there it opens the
+  // panel in the room, which has them all. The kit puts its own row back each time it draws, so this comes after it.
+  redrawDoors = () => {
+    doorMenu.refresh();
+    if (renderer.xr.isPresenting && doorMenu.chosen()) controls.add({ id: "door-back", section: "doors", icon: "list", label: "Every door, as a list", act: () => openList() });
+  };
   openRating = (id) => {
     ratingId = id;
     doorMenu.choose(id);
+    redrawDoors();
     hud.setOpen(true, "doors");
   };
-  const fillDoorMenu = () => doorMenu.refresh();
-  const showDoorHere = () => doorMenu.choose(renderer.xr.isPresenting ? (atDoor?.entry.id ?? null) : null);
+  const fillDoorMenu = () => redrawDoors();
+  const showDoorHere = () => {
+    doorMenu.choose(renderer.xr.isPresenting ? (atDoor?.entry.id ?? null) : null);
+    redrawDoors();
+  };
   openList = () => (renderer.xr.isPresenting ? everyDoor?.open() : hud.setOpen(true, "doors"));
 
   const toggle = async (door: AtDoor) => {

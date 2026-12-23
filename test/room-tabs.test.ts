@@ -35,6 +35,9 @@ describe("the room's tabs fit the menu above it", () => {
     expect(room).not.toMatch(/section: "rate"|setOpen\(true, "rate"\)/);
     expect(room).toContain("return entry ? aboutDoor(entry) : [];");
     expect(room).toContain("if (atDoor) openRating(atDoor.entry.id);");
+    // In a headset, where the menu has only that door, the row after it opens the panel with every door.
+    expect(room).toContain('if (renderer.xr.isPresenting && doorMenu.chosen()) controls.add({ id: "door-back", section: "doors", icon: "list", label: "Every door, as a list", act: () => openList() });');
+    expect(room.match(/doorMenu\.refresh\(\)/g)).toHaveLength(1);
     expect(room).toContain("if (standsAt(entry)) void rateDoor(entry, n);");
     expect(room).toContain("hidden: () => !signedInKey || !standsAt(entry),");
   });
