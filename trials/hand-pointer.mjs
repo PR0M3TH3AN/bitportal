@@ -2,7 +2,7 @@
 // The owner, 2026-12-23: "in many bitportal menus, I still can't see a consistent context aware pointer. Some menus I
 // still need to hunt around for buttons." So this points at every surface there is, one by one, rather than at examples:
 //   - the room: every button and door the room itself says a ray can press (`pressables`), stood in front of;
-//   - the menu: every tab, and on every tab every button it says it has; the room's things behind it are then not pointed at;
+//   - the menu: every tab, and on every tab every button it says it has, and all over the BitAgents tab; the room's things behind it are then not pointed at;
 //   - the keyboard: every key; a panel hung in the room, and each button on its bar;
 //   - Cyberspace: every board, the lectern on both sides, and doors of its halls;
 //   - the Airlock's card, in the room's chamber and on its own page: every button, switch and page;
@@ -50,9 +50,9 @@ const check = (name, ok, got) => {
 const ONLY = (process.env.ONLY ?? "room,menu,keys,panel,card,cyber,go,computers").split(",");
 const SHOTS = process.env.SHOTS;
 setTimeout(() => {
-  console.error("hand-pointer: over twenty-five minutes, stopped");
+  console.error("hand-pointer: over forty minutes, stopped");
   process.exit(2);
-}, 25 * 60 * 1000).unref();
+}, 40 * 60 * 1000).unref();
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
@@ -241,10 +241,48 @@ try {
     }
     await shot(where.replace(/\W+/g, "-"));
   };
+  /**
+   * The BitAgents tab is one drawn sheet with buttons of its own, which the menu doesn't name: the hand goes over the
+   * whole of it, and every button it meets has the dot and is lit. (The buttons of a real thread: trials/agents.mjs.)
+   */
+  const agentsInside = async () => {
+    const tab = (await at(() => window.__bitportalTest.console.describe().sections)).find((s) => s.startsWith("BitAgents"));
+    const to = tab && (await whereIs(at, tab));
+    if (!to) return check("the BitAgents tab is on the menu", false, tab);
+    await pointAt(to);
+    await trigger(at, wait);
+    await wait(6000);
+    const across = 18, down = 16;
+    const met = new Map();
+    let blank = null;
+    for (let i = 0; i < across * down; i++) {
+      const spot = await at(([u, v]) => {
+        const o = window.__bitportalTest.console.group.getObjectByName("nswp-menu-sheet")?.getObjectByName("sheet");
+        return o ? o.localToWorld(o.position.clone().set(u - 0.5, 0.5 - v, 0)).toArray() : null;
+      }, [((i % across) + 0.5) / across, (Math.floor(i / across) + 0.5) / down]);
+      if (!spot) return check("the BitAgents tab is drawn", false);
+      const p = await pointAt(spot);
+      const good = p.shown && p.hand === 1 && off(p, spot) <= 0.03;
+      if (p.on === "pane") { blank ??= { spot, good, p }; continue; }
+      if (!p.on?.startsWith("sheet:")) continue;
+      const kept = met.get(p.on);
+      met.set(p.on, { good: good && (kept?.good ?? true), spot, p });
+    }
+    check("the BitAgents tab has buttons inside it to point at", met.size >= 3, [...met.keys()]);
+    for (const [on, m] of met) {
+      covered.push(`the BitAgents tab, ${on}`);
+      check(`the BitAgents tab, ${on}: the dot is on it, and it is lit`, m.good, m);
+    }
+    check("the BitAgents tab, a blank part: the dot is there, and nothing is lit", !!blank?.good, blank);
+    const first = [...met.values()].at(-1);
+    if (first) { await pointAt(first.spot); await shot("on-a-button"); }
+    if (blank) { await pointAt(blank.spot); await shot("on-a-blank-part"); }
+  };
   if (ONLY.includes("menu")) {
     await at(() => { window.__bitportalTest.teleport(0, 0); window.__bitportalTest.console.setOpen(true); });
     await wait(900);
     await everyRow("the menu");
+    await agentsInside();
     const [x, z] = await at(() => window.__bitportalTest.where());
     await nothing("beside the menu, high up behind it", [x + 6, 9, z]);
     await at(() => window.__bitportalTest.console.setOpen(false));
