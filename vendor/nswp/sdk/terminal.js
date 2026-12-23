@@ -1,10 +1,12 @@
 import {
+  addProgram,
   computerVoice,
   forApplication,
   keyBytes,
   pasteBytes,
   wasRefreshed
-} from "./shared-OWXL2DL4.js";
+} from "./shared-N5QFMINK.js";
+import "./shared-QJXX5VPY.js";
 import {
   __commonJS,
   __toESM
@@ -5710,6 +5712,7 @@ function openTerminalPanel(o) {
         unheard();
         link?.close();
         removeEventListener("pagehide", onLeave);
+        noProgram();
         term.dispose();
         texture.dispose();
         o.onClosed?.();
@@ -5717,6 +5720,7 @@ function openTerminalPanel(o) {
     },
     { place: { width: 1.3, ...o.place }, keep: false, ...o.look ? { look: o.look } : {}, ...o.pin ? { pin: o.pin } : {} }
   );
+  const noProgram = addProgram(() => status.at !== "ended" && status.at !== "closed");
   draw();
   connect();
   const onLeave = () => link?.close();

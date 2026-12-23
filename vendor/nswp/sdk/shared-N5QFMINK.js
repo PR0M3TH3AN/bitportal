@@ -1,3 +1,15 @@
+import {
+  reloadedFromAround
+} from "./shared-QJXX5VPY.js";
+
+// packages/sdk/src/programs-running.ts
+var programs = /* @__PURE__ */ new Set();
+function addProgram(running) {
+  programs.add(running);
+  return () => void programs.delete(running);
+}
+var programsRunning = () => [...programs].some((running) => running());
+
 // packages/sdk/src/stay.ts
 var finite = (n) => typeof n === "number" && Number.isFinite(n);
 function cleanStood(input, now, maxAgeSec = 12 * 3600) {
@@ -26,6 +38,7 @@ function markComingBack(o = {}) {
   }
 }
 function wasRefreshed() {
+  if (reloadedFromAround) return true;
   try {
     const nav = performance.getEntriesByType("navigation")[0];
     return nav?.type === "reload";
@@ -557,6 +570,8 @@ var LiveKeys = class {
 };
 
 export {
+  addProgram,
+  programsRunning,
   STAY_BACK_SEC,
   markComingBack,
   wasRefreshed,

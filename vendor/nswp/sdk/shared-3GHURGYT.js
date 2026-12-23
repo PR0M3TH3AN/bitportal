@@ -63,8 +63,9 @@ import {
   markComingBack,
   placeKeys,
   placeLiveKeys,
+  programsRunning,
   wasRefreshed
-} from "./shared-OWXL2DL4.js";
+} from "./shared-N5QFMINK.js";
 import {
   CLIENT_LOG_LINES,
   LEVEL_WORDS,
@@ -10211,7 +10212,7 @@ var writing = () => {
   return !!at4 && (at4.tagName === "INPUT" || at4.tagName === "TEXTAREA" || at4.isContentEditable === true);
 };
 function reloadWouldBreak(controls, busy) {
-  return controls.view().chat.company || writing() || signingIn() || busy?.() === true;
+  return controls.view().chat.company || writing() || signingIn() || programsRunning() || busy?.() === true;
 }
 function freshAction(controls, opts = {}) {
   let loading = false;
@@ -10223,7 +10224,7 @@ function freshAction(controls, opts = {}) {
     const ready = () => !document.hidden && !writing() && !signingIn() && (manual || !busy()) && (opts.safe?.() ?? true);
     loading = true;
     try {
-      if (ready() && await reloadAfresh(ready, opts.prepare)) return;
+      if (ready() && await reloadAfresh(ready, opts.prepare && (() => opts.prepare({ manual })))) return;
       controls.say("World kept open. Finish edits and sign-in, check your connection and try again.");
     } finally {
       loading = false;
@@ -10254,7 +10255,7 @@ function freshAction(controls, opts = {}) {
       else void refresh(true);
     } else {
       confirmUntil = Date.now() + 2e4;
-      controls.say("Refresh now? This leaves VR and reconnects the world. Choose Later to stay here.");
+      controls.say(`Refresh now? This leaves VR and reconnects the world.${programsRunning() ? " A program running in a terminal here may end." : ""} Choose Later to stay here.`);
       controls.add();
     }
   };

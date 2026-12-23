@@ -249,7 +249,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-HCBLG6YZ.js";
+} from "./shared-3GHURGYT.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -290,7 +290,7 @@ import {
   recordVoice,
   toPcm16,
   wasRefreshed
-} from "./shared-OWXL2DL4.js";
+} from "./shared-N5QFMINK.js";
 import {
   CUES,
   WAVLAKE,
@@ -422,6 +422,9 @@ import {
   relaysWell,
   sendWell
 } from "./shared-UH2BJWI5.js";
+import {
+  markReloaded
+} from "./shared-QJXX5VPY.js";
 import "./shared-KZVZT63N.js";
 import {
   arriveWith,
@@ -744,6 +747,7 @@ export {
   mainDoorSpot,
   mainDoorTries,
   markComingBack,
+  markReloaded,
   markdownToText,
   mayHold,
   mirroredGrip,
