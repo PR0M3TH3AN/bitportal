@@ -1,8 +1,9 @@
 // A newer BitPortal is said once, in one line, to somebody in a world that isn't ours, and nothing loads itself again.
-// Three visits side by side in a real Chrome, each over two minutes (the page looks once a minute, newer-said.ts):
+// Five visits side by side in a real Chrome, each over two minutes (the page looks once a minute, newer-said.ts):
 //   - somebody else's world in the page that keeps the screen: that page says it (no kit there watches BitPortal);
 //   - our own room in it: that page says nothing, since the room's kit says "World update available" itself;
-//   - somebody else's world, and the site serving the same version still: nothing is said.
+//   - somebody else's world, and the site serving the same version still: nothing is said;
+//   - the first again with "More" pressed, at a desk and on a phone: the rest of the line stands whole on the screen.
 //
 // Real: this checkout's build under its built rules, with its own mark; the Airlock and its Continue, pressed. Made up:
 // the mark the site answers later, the relays, the world and its site, BitLogin (blank).
@@ -45,9 +46,9 @@ setTimeout(() => { console.error("newer-said: over seven minutes, stopped"); pro
 
 // Site isolation's trials off, as in stranger-framed.mjs, so that every page's scripts are answered from this build.
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-site-isolation-trials"] });
-const visit = async (kind, { ours = false, same = false } = {}) => {
+const visit = async (kind, { ours = false, same = false, more = false, phone = false } = {}) => {
   const n = (t) => `${kind}: ${t}`;
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 800 } }) });
   await ctx.addInitScript(() => { if (location.origin === "https://portal.bitblocks.network") localStorage.setItem("bitpulse.usage.v1", "off"); });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
     let m;
@@ -89,10 +90,23 @@ const visit = async (kind, { ours = false, same = false } = {}) => {
     const now = await stands(page.mainFrame(), LINE);
     if (now && !last) { times++; if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `newer-${kind.replace(/[^a-z]+/g, "-")}.png`) }); }
     last = now;
+    if (now && more) break;
     if (ours && !kits) kits = (await stands(there(), KITS)) || (await stands(page.mainFrame(), KITS));
   }
   console.log(`     ${n(`the site was asked for its version at ${asked.join(", ") || "no time"} s`)}`);
-  if (ours) check(n("the kit says it, and BitPortal's own line isn't said over it"), kits && times === 0, { kits, times });
+  if (more) {
+    // "More" is pressed for real, and what is behind it is read whole on the screen.
+    const key = page.getByText("More", { exact: true }).filter({ visible: true }).first();
+    const b = await key.boundingBox().catch(() => null);
+    if (b) await (phone ? page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2) : page.mouse.click(b.x + b.width / 2, b.y + b.height / 2));
+    const rest = page.getByText(/Load the page again when it suits you/).filter({ visible: true }).first();
+    const shown = !!(await until(() => rest.isVisible(), 5000));
+    const box = await rest.boundingBox().catch(() => null);
+    const view = page.viewportSize();
+    await page.waitForTimeout(600);
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `newer-${kind.replace(/[^a-z]+/g, "-")}-more.png`) });
+    check(n("the line is there, and More, pressed, says the rest within the screen"), times === 1 && !!b && shown && !!box && box.x >= 0 && box.y >= 0 && box.x + box.width <= view.width && box.y + box.height <= view.height, { times, more: b, shown, box, view });
+  } else if (ours) check(n("the kit says it, and BitPortal's own line isn't said over it"), kits && times === 0, { kits, times });
   else {
     check(n("the site was asked for its version, once"), asked.length === 1, asked);
     check(n(same ? "nothing is said" : "one line, once"), times === (same ? 0 : 1), times);
@@ -102,7 +116,7 @@ const visit = async (kind, { ours = false, same = false } = {}) => {
   await ctx.close();
 };
 try {
-  await Promise.all([["somebody else's world"], ["our own room", { ours: true }], ["the same version", { same: true }]].map(([k, o]) => visit(k, o).catch((e) => check(`${k}: ran to its end`, false, String(e).slice(0, 300)))));
+  await Promise.all([["somebody else's world"], ["our own room", { ours: true }], ["the same version", { same: true }], ["more", { more: true }], ["on a phone", { more: true, phone: true }]].map(([k, o]) => visit(k, o).catch((e) => check(`${k}: ran to its end`, false, String(e).slice(0, 300)))));
 } finally {
   await browser.close();
 }
