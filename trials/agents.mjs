@@ -831,8 +831,8 @@ async function picturePage() {
   for (const [width, height] of [[480, 760], [390, 844], [1104, 608]]) {
     await page.setViewportSize({ width, height });
     // A phone's width shows the list or the thread: turned to it, the thread that is open stays, with what was typed.
-    const open = await until(async () => await hud.locator("#draft").isVisible() && await hud.locator("#draft").inputValue() === "Half a thought", 3000);
-    check(`turned: the open thread stays in front in a window of ${width} by ${height}, with what was typed`, open && await row.isVisible() === width > 449, [open, await row.isVisible()]);
+    const open = await until(async () => await hud.locator("#draft").isVisible() && await hud.locator("#draft").inputValue() === "Half a thought" && await row.isVisible() === width > 449, 3000);
+    check(`turned: the open thread stays in front in a window of ${width} by ${height}, with what was typed`, open, [await hud.locator("#draft").isVisible(), await row.isVisible()]);
     const told = async () => await outgoing.isVisible() && /can’t go to this thread/.test(await notice());
     await until(async () => await told() || (await press(hud.locator("#attach")), false), 10000);
     check(`picture: with that said, Send is still whole in a window of ${width} by ${height}`, await until(async () => await told() && await whole(), 3000), [await notice(), await hud.locator("#send").boundingBox()]);
@@ -848,6 +848,12 @@ async function picturePage() {
       return high;
     }));
     check(`rows: each keeps its height as its time changes, in a window of ${width} by ${height}`, heights.length > 1 && heights.every((h) => new Set(h).size === 1), heights);
+    // And what a thread is doing can be read there: its words have room, on two lines at most.
+    const words = await hud.locator("#groups").evaluate((g) => [...g.querySelectorAll(".entry .meta > span:first-child")].filter((e) => e.offsetParent).map((e) => {
+      const r = e.getBoundingClientRect(), line = parseFloat(getComputedStyle(e).fontSize) * 1.35;
+      return [e.textContent, Math.round(r.width), +(e.getClientRects().length > 1 ? e.getClientRects().length : r.height / (line * (e.currentCSSZoom ?? 1))).toFixed(1)];
+    }));
+    check(`rows: each says what its thread is doing, in a window of ${width} by ${height}`, words.length > 1 && words.every(([, wide, lines]) => wide > 40 && lines < 2.6), words);
     await shot(`rows-${name}.png`);
   }
   await page.setViewportSize({ width: 480, height: 760 });

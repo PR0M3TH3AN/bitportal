@@ -58,9 +58,8 @@
 #threads #groups .meta::before { flex: none; align-self: center; }
 /* A narrow list beside the thread: the time has a line of its own, always, so that what it says never moves the rows. */
 @media (min-width: 450px) and (max-width: 620px) {
-  #threads #groups .meta { flex-wrap: wrap; white-space: normal; }
-  #threads #groups .meta > span:first-child { flex: 1 1 0; }
-  #threads #groups .meta .when { flex-basis: 100%; }
+  #threads #groups .meta { display: block; white-space: normal; }
+  #threads #groups .meta .when { display: block; }
   #threads #groups .meta .when > span { display: none; }
 }
 #threads #computers { border-top: 1px solid var(--hairline); text-align: left; padding: 15px; }
