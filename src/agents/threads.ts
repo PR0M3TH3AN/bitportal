@@ -15,9 +15,9 @@ import { computerMic } from "./dictate.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { richText } from "./rich.js";
 import { shortNpub } from "@nswp/core";
-import { canShareAgentFiles, quietVault, onSignedInChange, needsAllow, asks } from "../shared/session.js";
+import { canShareAgentFiles, filesHeld, quietVault, onSignedInChange, needsAllow, asks } from "../shared/session.js";
 import { mayShareFiles } from "../shared/agents-allow.js";
-import { MOST_FILE, download, mediaType, previewFile, splitFile, upload } from "./attachments.js";
+import { MOST_FILE, download, mediaType, previewFile, signUpload, splitFile, upload } from "./attachments.js";
 import { isPicture, photoToSend } from "./photo.js";
 import { describeDrawing, readDrawing, inkPreview } from "./spatial.js";
 import { address, consult, writable } from "./consult.js";
@@ -841,10 +841,18 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const selection = selected;
     const exports = accountForFiles && (downloads ??= exportActions(agents,accountForFiles,host,id,
       ()=>selected===selection && owner===accountForFiles && !panel.hidden));
-    if (exports && !pictures && agents.detail?.(host, id)?.showsPictures) pictures = pictureView(record, ids => {
+    if (exports && !pictures && agents.detail?.(host, id)?.showsPictures) pictures = pictureView(record, (ids, more) => {
       const from = agents.computers().find(c => c.host.pubkey === host && c.host.owner === accountForFiles)?.host;
-      return from ? agents.ask(from, "pictures", { session: id, ids }, 60_000) : Promise.reject(Error());
-    }, () => selected === selection && owner === accountForFiles && !panel.hidden);
+      return from ? agents.ask(from, "pictures", { session: id, ids, ...(more.proof ? {} : { sign: 1 }), ...more }, 60_000) : Promise.reject(Error());
+    }, () => selected === selection && owner === accountForFiles && !panel.hidden, {
+      held: filesHeld,
+      allow: () => mayShareFiles("Not allowed. Pictures go to your file server under your own key.", "Allow"),
+      sign: async hash => {
+        const vault = await quietVault(accountForFiles);
+        if (!vault) throw Error();
+        return JSON.stringify(await signUpload(hash, vault));
+      },
+    });
     /** A file its agent links to: a picture Claude sent shows in place, anything else is a button. */
     const linked = (href: string) => {
       const file = s.kind === "claude" && pictures ? fileOffer(href) : undefined;
@@ -1321,6 +1329,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         if (words.length > AGENTS_MOST_TEXT-2000) return { ok:false, said:"Shorten the message to leave room for the attachment." };
         const refused = await (asked ?? mayShareFiles(NEEDS_FILES));
         if (refused) return { ok:false, said:refused };
+        pictures?.allowed();
         const off = await agents.notThere?.(host);
         if (off) return { ok:false, said:off };
         const vault = await quietVault(account);
