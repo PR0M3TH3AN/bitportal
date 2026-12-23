@@ -13,6 +13,7 @@ import { askingForAgentFiles, asks, keptSignIn, quietVault, needsAllow, visitOnl
 import { createControls } from "nswp-sdk/ui";
 import { setup } from "./setup.js";
 import { keepDrafts } from "./drafts.js";
+import { answerHolds } from "./holds.js";
 import { keepAgain, keptAgain, pressToLoad, stillAgain } from "./open-again.js";
 import { detectTier } from "../shared/device.js";
 import { loadNewer, NEWER } from "../shared/newer.js";
@@ -181,12 +182,14 @@ const reload = document.getElementById("new-version") as HTMLButtonElement;
 reload.textContent = NEWER;
 const now = () => stillAgain(again, render.again());
 const keep = () => keepAgain(now());
-/**
- * What a browser that has this page behind a closed menu reads before it closes it (BitBrowser): `data-holds` on the
- * page's root is what would be lost, and isn't there when nothing would.
- */
+/** What would be lost if this page were closed now, in one word; "" for nothing. A sign-in or a computer being added counts. */
+const holds = () => {
+  const here = now();
+  return render.holds() || (signing || pairing ? "sending" : here && drafts.unsaved(here.owner, { drafts: here.drafts, sending: here.sending ?? [] }) ? "words" : "");
+};
+/** The same on the page's root as `data-holds`, for a look from outside and the trials. */
 const mark = () => {
-  const here = now(), what = render.holds() || (here && drafts.unsaved(here.owner, { drafts: here.drafts, sending: here.sending ?? [] }) ? "words" : "");
+  const what = holds();
   if (what) document.documentElement.dataset.holds = what;
   else delete document.documentElement.dataset.holds;
 };
@@ -199,6 +202,7 @@ document.getElementById("draft")!.addEventListener("input", mark);
 setInterval(saveDrafts, 2000);
 document.addEventListener("visibilitychange", () => { if (document.hidden) saveDrafts(); });
 window.addEventListener("pagehide", saveDrafts);
+window.addEventListener("message", event => { if (window.top === window && !window.opener) answerHolds(event, holds, saveDrafts); });
 reload.onclick = pressToLoad({
   busy: render.busy, losing: render.losing, keep: () => keep() || !now()?.drafts.length,
   reload: () => location.reload(), say: words => { reload.textContent = words; },

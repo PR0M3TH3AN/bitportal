@@ -447,7 +447,7 @@ the computer before retrying an uncertain send. A partial queue is labelled.
 
 The Agents page keeps what someone has written and not sent, for each thread, so closing the page or the browser never loses it (`src/agents/drafts.ts`). The words are sealed (AES-GCM) with a key made on this device. That key is sealed to the person in a note of their own that is never sent, so only their sign-in address can open it, while they are signed in. The words go once they are sent or cleared, on a sign-out the page sees, when somebody else signs in, and after seven days; a page that opens with nobody signed in removes them once they are a day old. For somebody signed in for this visit only nothing is added. Files and pictures are not kept.
 
-A browser that holds the page behind a closed menu reads `data-holds` on the page's root before it closes it: `words`, `file`, `voice`, `sending` or `answer` is what would be lost. Without the attribute nothing would.
+BitBrowser holds the page behind its closed menu, and asks before it closes it early (`src/agents/holds.ts`): a message `agents-holds/1` with one port, under the same checks as `page-actions/1`. The page answers once through that port: `words`, `file`, `voice`, `sending` or `answer` is what would be lost, and an empty text means nothing would. BitBrowser closes the page only on the empty text; no answer leaves it open. The same word stands on the page's root as `data-holds`.
 
 ### Interrupted sends on this device
 
