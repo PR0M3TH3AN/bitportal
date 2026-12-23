@@ -20,7 +20,7 @@ lobby or a world would need to agree with it on is in
 
 ## Public usage totals
 
-The official homepage, lobby and approved public world visits count 10 and 30 visible seconds. A visitor is told once what BitPulse counts, in its own words, in the arrival notice or a small one of its own (`usageWords` in `src/shared/usage.ts`); the script sends none of the daily counts those words speak of before that notice has been closed. Use the on-page switch to turn this off across Portal and Forge. Private routes, plain mode and custom relay settings are excluded. The counter sends only an app, a broad category, a milestone and the format version to BitPulse. It includes no account, search terms, saved doors or page address.
+The official homepage, lobby and approved public world visits count 10 and 30 visible seconds. A visitor is told once what BitPulse counts, in its own words, in the arrival notice or a small one of its own (`usageWords` in `src/shared/usage.ts`); the script sends none of the daily counts those words speak of before that notice has been closed. Use the on-page switch to turn this off across Portal and Forge. Do Not Track and Global Privacy Control turn it off too. Private routes and plain mode, ranking turned off among it, are excluded; relays of your own make no difference. The counter sends only an app, a broad category, a milestone and the format version to BitPulse. The daily counts send a name and one or two words from fixed lists: whether a place, the menu or a door worked, about how long it took, and the kind of device (`countOutcome`). None includes an account, search terms, saved doors, relays or a page address.
 
 ## Optional lobby performance check
 

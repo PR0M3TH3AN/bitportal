@@ -1,6 +1,6 @@
 // The daily totals the page that keeps the screen sends (src/shared/usage.ts, countOutcome): the first place of a visit,
 // how long it took, and whether the menu came. And that nothing is sent to somebody who hasn't been shown the words, who
-// switched it off, whose browser asks not to be tracked, or who changed their relays.
+// switched it off, whose browser asks not to be tracked, or who chose the plain list. Relays of their own are counted.
 //
 //   npm run build && npm run trial -- trials/daily-counts.mjs
 //
@@ -78,10 +78,15 @@ try {
   check("somebody who hasn't been shown the words: nothing is sent", untold.up && untold.counts().length === 0, untold.counts());
   await untold.ctx.close();
 
+  // Relays of their own, which a visitor is invited to add, are no "no".
+  const relays = await visit({ ...SHOWN, "bitportal:settings": JSON.stringify({ relays: ["wss://other.test"] }) });
+  check("somebody with relays of their own: counted as anybody is", relays.up && relays.counts().some((s) => s.body.count === "place"), relays.counts());
+  await relays.ctx.close();
+
   for (const [who, stored, o] of [
     ["who switched it off", { ...SHOWN, "bitpulse.usage.v1": "off" }],
     ["whose browser asks for privacy", SHOWN, { privacy: true }],
-    ["with relays of their own", { ...SHOWN, "bitportal:settings": JSON.stringify({ relays: ["wss://other.test"] }) }],
+    ["who turned ranking off, the plain list", { ...SHOWN, "bitportal:settings": JSON.stringify({ ranking: false }) }],
   ]) {
     const v = await visit(stored, o);
     check(`somebody ${who}: nothing is sent`, v.up && v.counts().length === 0, v.counts());
