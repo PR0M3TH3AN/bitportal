@@ -121,6 +121,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 
 ### Other work
 
+- [x] One way to sign out in You, in your own room: "Sign out here and be a guest". The second row, drawn by the page above, did nothing there; the room now also acts on that press if it ever comes (2026-12-22, `src/shell/menu.ts`, `src/walk/you.ts`, `trials/sign-out-row.mjs`).
 - [x] A tip or a note in progress is kept open: until it is done, a press that would ask anything else at BitLogin says so in a line. A tip whose answer isn't known says to look in the wallet before sending again, and that line stays where they sign out meanwhile (2026-12-22, `src/walk/tip-line.ts`, `src/shared/session.ts`, `stillOpenWords`, `tipPerson`).
 - [x] Signed in, and named in your own room even where BitLogin is busy or doesn't answer at first: the room says at once that it sees a guest and why, asks again by itself at the kit's times (1, 2, 5, 15 and 40 minutes), and names you where you stand, without a reload. A no, or going about as a guest, is never asked again. BitLogin's frame is made afresh only straight after it didn't answer, and never under a tip, a note or a phone sign-in somebody has open (2026-12-22, `src/walk/pass-again.ts`, `trials/pass-again.mjs`).
 - [x] **The chunk-name error names its pattern.** `HASHED` in `scripts/build.mjs` takes only `[A-Za-z0-9_]` before a
@@ -128,10 +129,11 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
   it expected (the orchestrator, 2026-12-08, merging 413: "if you touch it again"). Done: `HASHED_WORDS` in
   `scripts/kept-for-good.mjs`.
 - [x] A door's picture whose loading was cut off is asked for again: BitPortal's own copy, after 4 and then 20 seconds. Before, the door kept its placeholder for the whole visit. A picture that came and was refused, or one kept on somebody else's server, is still asked for once (`src/shared/preview.ts`, `test/preview-again.test.ts`).
+- [x] Your computers with none in it yet says what to do in the middle of the page, with the button for it (`trials/computers-first-look.mjs`).
 - [x] Saved doors and settings are kept when a relay is slow: a browser believes that an account has no settings note only when every relay of theirs says so. Before, one answer was enough, a stranger's backup relay's too, and a browser new to the account could then send its own few doors as the newest. A relay silent three times over more than a day is no longer waited for (`src/shared/none-there.ts`, `test/sync-shelf.test.ts`).
 - [x] Saved doors are joined door by door between a person's browsers, each by its own date, like the computers of Agents: a door missing from a list says nothing, and only taking it off removes it. A browser new to an account never dates its settings as new (`src/shared/dated-list.ts`, `src/shared/sync.ts`, `test/sync.test.ts`, `test/sync-shelf.test.ts`).
 - [x] Blocked people are joined one by one as well, and only an unblock lets somebody go; at the same second, the block holds. More saved doors than are kept, from two browsers together: the newest stay, and the Library or the room says once how many were left off.
-- [ ] The computers for worlds ("Your computers") are still joined as one whole list, the later one winning.
+- [x] The computers for worlds ("Your computers") are joined one by one too: only Forget takes one off.
 - [ ] **BitPortal's own sounds fetched after ready.** 40 `.ogg` files (1.7 MB) are fetched before any press. The kit's
   own move to idle fetching after ready comes by vendoring (the performance builder's change). Any sound of BitPortal's
   own follows the same rule. Before-and-after numbers from the performance measure, same machine (2026-12-08).
@@ -180,6 +182,8 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
   with a hard cap. Comes by vendoring; then `trials/feed-stays.mjs`'s late answers can be held longer.
 - [ ] **On hold: "left for Cyberspace", and a way to follow.** docs/plans/cyberspace-company.md step 1. Waits for a word
   the kit's room doesn't say yet.
+- [x] In a headset, a line said while Cyberspace's lectern is read hangs over its top edge, not over its words
+  (`trials/lectern-kept-clear.mjs`).
 - [ ] **On hold: people in Cyberspace drawn by their place.** `src/shared/cyberspace-place.ts` is written and sends
   nothing. Sending it through the room and drawing people by it waits for arriving in the room and the kit's crowd mode
   (docs/plans/cyberspace-company.md steps 2 and 3).

@@ -609,7 +609,7 @@ async function start(): Promise<void> {
   // look, their bag at home, their doors): the page above takes those from its own origin and from nowhere else.
   // Opened as a page of its own, or where the page above has no menu, the room draws its own as it always has.
   // What the room says of the things every place has and only it can run. Filled in further down, as each starts.
-  const facts: { named?: () => boolean; presenting?: () => boolean; room?: () => { joined: boolean; mic: boolean }; hum?: () => boolean; holding?: () => string } = {};
+  const facts: { named?: () => boolean; presenting?: () => boolean; room?: () => { joined: boolean; mic: boolean }; hum?: () => boolean; holding?: () => string; signOut?: () => void } = {};
   // The visitor's own music, playing in the page above: the room's own steps back while it does. It may be said
   // before the room's sounds are made, so it is kept until they are.
   let ownMusicAbove = false;
@@ -620,6 +620,8 @@ async function start(): Promise<void> {
       ownMusicAbove = on;
       stepBack(on);
     },
+    // Sign out pressed in the page above: done here, as the row under You does it.
+    signOut: () => facts.signOut?.(),
     state: () => ({
       headset: { supported: vr, presenting: facts.presenting?.() ?? false },
       ...(facts.room ? { room: { has: true, joined: facts.room().joined, mic: facts.room().joined ? facts.room().mic : null, count: 0 } } : {}),
@@ -1838,7 +1840,8 @@ async function start(): Promise<void> {
     }
     return xrAgents?.sheet ?? openingAgents;
   };
-  const xrConsole = createConsole(controls, { renderer, rig, ask: consoleAsk, ...{localPanel} });
+  // Cyberspace's lectern is read close by: a line said then hangs over its top edge, never over its words.
+  const xrConsole = createConsole(controls, { renderer, rig, ask: consoleAsk, reading: () => [cyber?.lectern], ...{localPanel} });
   keptInSight.push(xrConsole.group);
   scene.add(xrConsole.group);
   hooks.console = xrConsole;
@@ -2642,6 +2645,7 @@ async function start(): Promise<void> {
     await signOut();
     await chooseAgain("signed out");
   };
+  facts.signOut = () => void signOutHere();
   const beSomeoneElse = async (): Promise<void> => {
     if (stillOpen()) return;
     if (renderer.xr.isPresenting) {

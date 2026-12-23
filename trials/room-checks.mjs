@@ -88,7 +88,7 @@ export async function roomSaid(page) {
 /**
  * The room's menu as the visitor sees it. `wallet`, `files`, `asks`: the VR way's tabs (shown only where the kit's
  * frame says `vr` with that part). `vrOn`: You's "Use BitLogin inside VR: on". `signIn`: the label of You's sign-in
- * row ("Sign in, at signin.localhost" for nobody, or "Signed in as <name>. Sign out here"). `you`: every row under You.
+ * row ("Sign in, at signin.localhost") for nobody, or "Signed in as <name>", by You's card, where it has Sign out. `you`: every row under You.
  * `card`: You's card (a guest's name, or who is signed in). `about`: You's words at the top (a guest's note).
  */
 export async function roomMenu(page) {
@@ -105,7 +105,7 @@ export async function roomMenu(page) {
       files: shown(tab("bl-files")),
       asks: shown(tab("bl-asks")),
       vrOn: labels.includes("Use BitLogin inside VR: on"),
-      signIn: labels.find((l) => /^Sign in, at |^Signed in as /.test(l)) ?? null,
+      signIn: labels.includes("Sign out here and be a guest") ? `Signed in as ${you?.card?.title ?? "somebody"}` : (labels.find((l) => /^Sign in, at /.test(l)) ?? null),
       phoneRows: labels.filter((l) => / using Phone$/.test(l)),
       secure: labels.includes("Secure this account"),
       you: labels,
@@ -174,7 +174,7 @@ export async function pairedBy(page, signIn) {
   };
 }
 
-/** Sign out from the room, by You's own row ("Signed in as … Sign out here"). */
+/** Sign out from the room, by You's own row ("Sign out here and be a guest"). */
 export async function signOutHere(page) {
   return room(page).evaluate(() => window.__bitportalTest.controls.run("identity-out"));
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { finalizeEvent, getConversationKey, getPublicKey, nip44Decrypt, nip44Encrypt, verifyEvent, type NostrEvent } from "@nswp/core";
 import { addAgentHost, forgetAgentHost, loadAgentHosts, loadForgotten } from "../src/shared/agent-hosts.js";
 import { unblockEverywhere } from "../src/shared/blocked.js";
+import { addComputer, forgetComputer, loadComputers, storeComputers } from "../src/shared/computers.js";
 import { emptyNote, loadSync, merge, noteText, NOTE_LIMIT, readNote, reconcileSaved, SECTIONS, SETTINGS_D, SETTINGS_KIND, snapshot, storeSync, SYNC_KEY, syncOnce, WANTED_KEY, type Shelf, type Snapshot, type Vault } from "../src/shared/sync.js";
 
 /** A browser's storage. */
@@ -418,10 +419,37 @@ describe("their computers, kept with their profile (NSWP docs/backlog/your-compu
     await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 1000 });
     await syncOnce({ store: b, vault: me, shelf: r.shelf, now: 2000 });
     expect(JSON.parse(b.getItem("bitportal:computers")!)).toHaveLength(1);
+    // Left out of a list says nothing; forgotten does.
     a.setItem("bitportal:computers", "[]");
     await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 3000 });
-    await syncOnce({ store: b, vault: me, shelf: r.shelf, now: 4000 });
-    expect(JSON.parse(b.getItem("bitportal:computers")!)).toEqual([]);
+    expect(loadComputers(a)).toHaveLength(1);
+    forgetComputer(pc(me.pubkey, 1).pubkey, me.pubkey, 50, a);
+    await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 4000 });
+    await syncOnce({ store: b, vault: me, shelf: r.shelf, now: 5000 });
+    expect([loadComputers(a), loadComputers(b)]).toEqual([[], []]);
+    expect(await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 6000 })).toMatchObject({ took: [], sent: false });
+    // Added again, by a clock that is behind: it is back in both.
+    storeComputers(addComputer([], pc(me.pubkey, 1), JSON.parse(b.getItem("bitportal:computers-removed")!))!, b);
+    await syncOnce({ store: b, vault: me, shelf: r.shelf, now: 7000 });
+    await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 8000 });
+    expect(loadComputers(a)).toHaveLength(1);
+  });
+  it("added in two browsers at once, both there; another account's stay, forgotten or not", async () => {
+    const r = relays();
+    const me = profile(1);
+    const other = profile(2);
+    const a = browser({ "bitportal:computers": JSON.stringify([pc(me.pubkey, 1)]) });
+    const b = browser({ "bitportal:computers": JSON.stringify([pc(other.pubkey, 3), pc(me.pubkey, 2)]), "bitportal:computers-removed": JSON.stringify([{ id: pc(other.pubkey, 4).pubkey, owner: other.pubkey, at: 9 }]) });
+    for (const [store, now] of [[a, 1000], [b, 2000], [a, 3000]] as const) await syncOnce({ store, vault: me, shelf: r.shelf, now });
+    expect(loadComputers(a)).toEqual([pc(me.pubkey, 1), pc(me.pubkey, 2)]);
+    expect(loadComputers(b)).toEqual([pc(other.pubkey, 3), pc(me.pubkey, 1), pc(me.pubkey, 2)]);
+    forgetComputer(pc(me.pubkey, 2).pubkey, me.pubkey, 50, a);
+    for (const [store, now] of [[a, 4000], [b, 5000]] as const) await syncOnce({ store, vault: me, shelf: r.shelf, now });
+    expect(loadComputers(b)).toEqual([pc(other.pubkey, 3), pc(me.pubkey, 1)]);
+    expect((JSON.parse(b.getItem("bitportal:computers-removed")!) as { owner: string }[]).map((f) => f.owner)).toEqual([other.pubkey, me.pubkey]);
+    const text = await me.open(r.notes.get(me.pubkey)!);
+    expect(text).not.toContain(other.pubkey);
+    expect(text).not.toContain(pc(other.pubkey, 4).pubkey);
   });
   it("nothing that doesn't check out comes in from a note", () => {
     const s = SECTIONS.find((x) => x.name === "computers")!;
