@@ -17,7 +17,7 @@ import { commands, runCommand, slash } from "./agent-commands.js";
 import { xrLaunch } from "./agents-xr-launch.js";
 import { worldQuestions } from "./agent-questions.js";
 import { ago, messageClock } from "./agent-time.js";
-import { cantReply, activeSteer, deliveryLabel } from "./agent-delivery.js";
+import { cantReply, activeSteer, deliveryLabel, typedBy } from "./agent-delivery.js";
 import { fileReceipt, fileLabel } from "./agents-file-receipt.js";
 import { workspace, type Staying } from "./agents-workspace.js";
 import { agentsPane, type Conversation, type Filter, type Selection } from "./agents-pane.js";
@@ -254,7 +254,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       const who = deliveryLabel(l) || (
         l.sent === "waiting" ? "Sent from here · waiting for its record" :
         l.sent === "here" || l.sent === "delivered" ? "Sent from here" : l.command ? "Command" :
-        agent ? nameOf() : l.starter ? "Turn" : l.who === "note" ? "Its computer" : "Sent in");
+        agent ? nameOf() : l.starter ? "Turn" : l.who === "note" ? "Its computer" : typedBy(a.session(host,session)));
       // The headset draws the relative age itself. Keep the inline clock
       // compact and leave the full thread title in the panel header.
       const clock = !flat && !l.undated && messageClock(l.at);

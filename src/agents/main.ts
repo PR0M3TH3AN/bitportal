@@ -149,7 +149,7 @@ const tell = async (): Promise<void> => {
   await counting();
   if (!toTell) return;
   const { usageNotice } = await import("../shared/notice.js");
-  if (toTell && !words.waiting() && !signing && !pairing && render.quiet() && usageNotice(toTell, { large: headset, box: share, manage: "You can switch this off here, or later under Computers." })) toTell = null;
+  if (toTell && !words.waiting() && !signing && !pairing && render.quiet() && usageNotice(toTell, { large: headset, short: true, box: share, manage: "You can switch this off here, or later under Computers." })) toTell = null;
 };
 const render = threads(home.agents, () => { managing = true; up(); }, document, undefined, home.follow?.sent);
 home.follow?.watch((host, session) => render.watching(host, session));
