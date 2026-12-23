@@ -204,7 +204,7 @@ if (shellMenu) {
 // No page entry point, second signer, nested frame or scripts in a world.
 const workspace = readFileSync(join(root, "src/agents/index.html"), "utf8")
   .match(/<main id="threads" hidden>[\s\S]*?<\/main>/)?.[0];
-if (!workspace || /<(script|iframe)\b/i.test(workspace)) throw Error("Missing or invalid Agents workspace");
+if (!workspace || /<(script|iframe)\b/i.test(workspace)) throw Error("Missing or invalid BitAgents workspace");
 for (const page of ["walk", "walk/cyberspace", ...(shellMenu ? ["shell"] : [])]) {
   const file = join(out, page, "index.html");
   const html = readFileSync(file, "utf8");

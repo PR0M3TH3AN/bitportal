@@ -1693,7 +1693,7 @@ export function createAgents(o: AgentsOptions): Agents {
       const t = setTimeout(() => gate.first?.(null), SILENT_MS);
       const c = await firstAnswer;
       clearTimeout(t);
-      if (!c) return end(), { ok: false, said: `${h.name} didn't answer in time. Is its host running and up to date?` };
+      if (!c) return end(), { ok: false, said: `${h.name} didn't answer in time. Is BitAgents running there, and up to date?` };
       const v = readRun(c);
       return v ? { ok: true, said: "", run: v } : { ok: false, said: readResult(c).why || "It wouldn't run that." };
     },

@@ -25,8 +25,8 @@ export function projects(view?: HostView): Choice[] {
 
 export function unavailable(v: HostView, now: number) {
   if (v.trouble) return v.trouble;
-  if (v.silent) return "This computer hasn't answered. Check its runner and refresh.";
-  if (v.outdated || v.noCompute) return "Update the runner on this computer to list projects.";
+  if (v.silent) return "This computer hasn't answered. Check that BitAgents is running on it, then refresh.";
+  if (v.outdated || v.noCompute) return "Update BitAgents on this computer to list projects.";
   if (!v.resources) return "Waiting for this computer’s projects…";
   if (!v.resourcesAt || v.resourcesAt > now || now - v.resourcesAt > RESOURCES_FRESH_MS)
     return "The project list is out of date. Refresh before starting.";

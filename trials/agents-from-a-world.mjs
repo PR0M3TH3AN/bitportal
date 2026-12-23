@@ -1,5 +1,5 @@
 // Agents from inside a world, in a headset (NSWP docs/plans/agents-panel-in-every-worlds-vr.md, way 3; NSWP 1726): a
-// world's "Agents · opens in your room" takes the visitor through the Airlock (`who=agents`) to BitPortal's own room,
+// world's "BitAgents · opens in your room" takes the visitor through the Airlock (`who=agents`) to BitPortal's own room,
 // whose menu comes up on Agents, in VR with no press; "Back to <world>", pressed on the menu's bar with the trigger,
 // takes them through the Airlock to the same door, still asking for a headset session.
 //
@@ -66,9 +66,9 @@ addEventListener("message", (e) => {
 });
 say({ t: "ready" });
 </script>`;
-/** The world, stood in: its one button goes where the kit's "Agents · opens in your room" goes. */
+/** The world, stood in: its one button goes where the kit's "BitAgents · opens in your room" goes. */
 const worldPage = `<!doctype html><meta charset="utf-8"><title>stand-in world</title>
-<button id="agents" style="position:fixed;left:40px;top:40px;width:320px;height:80px">Agents · opens in your room</button>
+<button id="agents" style="position:fixed;left:40px;top:40px;width:320px;height:80px">BitAgents · opens in your room</button>
 <script>document.getElementById("agents").addEventListener("click", () => location.assign(${JSON.stringify(ROW_LINK)}));</script>`;
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
