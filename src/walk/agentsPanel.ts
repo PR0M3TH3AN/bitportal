@@ -1,7 +1,8 @@
 import type { Controls, WorldSheet, WorldButton, UiSectionView } from "nswp-sdk/ui";
 import type { Agents } from "../shared/agents.js";
-import { askingForAgentFiles, onSignedInChange, visitOnly } from "../shared/session.js";
+import { askingForAgentFiles, onSignedInChange, quietVault, signedOutHere, visitOnly } from "../shared/session.js";
 import { projectAgents, type Target, type Region } from "./agents-surface.js";
+import { keepDrafts, sameWords } from "../agents/drafts.js";
 import { threads } from "../agents/threads.js";
 import type { Follow } from "../agents/endings.js";
 
@@ -91,6 +92,10 @@ export function agentsPanel(o:Options) {
     o.controls.run("agents-computers");
     update();
   },shadow,{capture:o.capture,selection:value=>{selection=value;}},o.follow?.sent);
+  // The words not sent are the same as on the Agents page and in the menu over a world: leaving the room loses none.
+  const words=sameWords({render,drafts:keepDrafts({vault:quietVault,mayKeep:who=>!visitOnly(who)}),
+    signedOut:signedOutHere,came:update,openToo:()=>false});
+  shadow.addEventListener("input",()=>words.wrote());
   o.follow?.watch((host,session)=>mounted && render.watching(host,session));
   let asking=false, askAt=0;
   async function style() {
@@ -120,7 +125,7 @@ export function agentsPanel(o:Options) {
     if (!mounted && owner===account()) return;
     mounted=false; epoch++; managing=false; owner=account();
     painted=-1;
-    render(owner,false);
+    words.draw(owner,false);
     targets=[];regions=[];settings.replaceChildren();previous="";
     g.clearRect(0,0,width,height);
     refresh=dirty=true;
@@ -137,7 +142,7 @@ export function agentsPanel(o:Options) {
       mounted=true; refresh=false;
       settings.hidden=!!owner && !managing;
       shadow.getElementById("visit-badge")!.hidden=!owner || !visitOnly(owner);
-      render(owner,settings.hidden && ready);
+      words.draw(owner,settings.hidden && ready);
       dirty=true;
     }
     if (dirty) {

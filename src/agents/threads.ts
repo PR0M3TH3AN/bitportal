@@ -40,12 +40,15 @@ import type { Sent } from "./endings.js";
 import { stepsLabel, type AgentLine, type Agents, type SendResult } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
 import type { Again } from "./open-again.js";
+import type { News } from "./drafts.js";
 
 const provider = (s: AgentSession) => s.kind === "codex" ? "Codex" : "Claude";
 const label = (s: AgentSession) => s.title || "Untitled thread";
 const NEEDS_FILES = "File sharing needs BitLogin permission. Try Send again.";
 const NARROW = "(max-width: 449px)";
 const narrow = () => matchMedia(NARROW).matches;
+
+const MAYBE_SENT = "This was being sent when the page closed. Check above whether it arrived before you send it again.";
 
 /** BitBrowser's private panel. Only the host/session pair identifies a thread. Never use its title or folder. */
 export function threads(agents: Agents, settings: () => void, root: Document | ShadowRoot = document,
@@ -1697,7 +1700,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (o && !s) return false;
       for (const [key, words] of was.drafts) if (!drafts.has(key)) {
         drafts.set(key, words);
-        if (was.sending?.includes(key)) unsent.set(key, "This was being sent when the page closed. Check above whether it arrived before you send it again.");
+        if (was.sending?.includes(key)) unsent.set(key, MAYBE_SENT);
       }
       models.back(was.models);
       if (o && s) {
@@ -1709,6 +1712,23 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       }
       if (was.models && selected) draw();
       return true;
+    },
+    /** Words another place of theirs on this device wrote, sent or cleared (drafts.ts). Never over what is written here. */
+    takeWords(news: News[]): void {
+      for (const { key, was, text, sending } of news) {
+        const front = selected?.key === key;
+        if (pending.has(key) || preparing.has(key) || note.busy() || (front && !!voice && voice.state !== "idle") ||
+          (front ? draft.value : drafts.get(key) ?? "") !== was) continue;
+        if (text) drafts.set(key, text);
+        else drafts.delete(key);
+        if (sending) unsent.set(key, MAYBE_SENT);
+        if (!front) continue;
+        hint = unsent.get(key) ?? "";
+        unsent.delete(key);
+        draft.value = text;
+        draft.dispatchEvent(new Event("input"));
+        draw();
+      }
     },
   });
 }
