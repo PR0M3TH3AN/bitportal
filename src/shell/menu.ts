@@ -102,7 +102,6 @@ export function cameFor(path: string): boolean {
 type SeenRoom = NonNullable<MenuBelow["world"]>["state"]["room"];
 
 export interface ShellMenu {
-  usageNotice(): void;
   /** Whether the sheet is up. */
   readonly open: boolean;
   /** Whether this page is drawing the menu for the place in the frame. */
@@ -628,9 +627,6 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   (window as unknown as { __bitportalShell?: unknown }).__bitportalShell = { below, sounds, controls, pictures, kept };
 
   return {
-    usageNotice() {
-      controls.say("Public visits are counted", "Turn off usage totals across bitblocks.network in View. No names or page addresses are shared.");
-    },
     get open() {
       return menu.open;
     },

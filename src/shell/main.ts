@@ -573,16 +573,8 @@ addEventListener("message", (e: MessageEvent) => {
       uncover();
       if (strangersSite(fromOrigin)) sayStrangerLineOnce();
       if (epoch === usageEpoch && lastHere === e && publicWorld(fromOrigin, said.at)) {
-        let told = false;
-        usage = countUsage("world", () => {
-          if (lastHere !== e || !cover.hidden || panel?.open || shellMenu?.open) return false;
-          if (!told && shellMenu?.shown && !localStorage.getItem("bitportal:usage-notice")) {
-            told = true;
-            shellMenu.usageNotice();
-            localStorage.setItem("bitportal:usage-notice", "1");
-          }
-          return true;
-        });
+        // Before they have been shown what is counted (notice.ts), the script sends no view.
+        usage = countUsage("world", () => lastHere === e && cover.hidden && !panel?.open && !shellMenu?.open);
       }
     });
     placeWas("came-up");

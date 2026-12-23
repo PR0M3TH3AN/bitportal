@@ -180,7 +180,8 @@
       "; Path=/; Domain=bitblocks.network; Secure; SameSite=Strict; Max-Age=" +
       age;
   };
-  // No count is sent until its words have been shown. Version 3 says more than 2: how
+  // Nothing is sent until the words have been shown: no count, and no view either where
+  // an address has counts. Version 3 says more than 2: how
   // far someone got in a feed or a game. Told once on bitblocks.network covers all of it,
   // so every address there has the same words.
   const wordsKey = "bitpulse.usage.words";
@@ -201,7 +202,18 @@
     (version === 3 ? "post, " : "") +
     "product, person, place or file it was. " +
     (across ? "This covers every page on bitblocks.network. " : "") +
-    "Cloudflare handles the connection, including your IP. Only daily totals are saved.";
+    "Cloudflare handles the connection, including your IP. These counts are saved only as daily totals.";
+  // For a small notice, shown first, with the whole text one press away.
+  const shortWords =
+    "BitPulse, our own counter, counts how pages " +
+    (version === 3 ? "and games " : "") +
+    "on " +
+    (across
+      ? "bitblocks.network"
+      : location.origin.replace(/^https:\/\/(www\.)?/, "")) +
+    " are used and how well they run" +
+    (across || inside[location.origin] ? ", also when you're signed in" : "") +
+    ". These counts are saved only as daily totals, never with your account.";
   // Someone who switched off on one address before there was one switch meant "off", so
   // it is told to the others, once. Not again: they may switch on elsewhere later.
   const movedKey = "bitpulse.usage.across";
@@ -473,7 +485,8 @@
     }
     function count(metric) {
       const slot = surface + "/" + metric;
-      if (sent.has(slot) || !ready()) return;
+      // Before the notice it waits. It goes with the first tick after, if they're still here.
+      if (sent.has(slot) || needsNotice() || !ready()) return;
       sent.add(slot);
       post({ v: 1, app, surface, metric }, pending);
     }
@@ -528,6 +541,7 @@
     played,
     // An address with no counts keeps its own older words.
     words: Object.keys(names).length ? words : "",
+    shortWords: Object.keys(names).length ? shortWords : "",
     needsNotice,
     noticeShown,
   });
