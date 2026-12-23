@@ -126,10 +126,6 @@ try {
   const after = await until(where, 10_000);
   console.log(`     the room in the reloaded tab was loaded as "${await loadedAs().catch(() => "?")}"`);
   check("the tab loaded again: they stand where they stood", near(after, before), { before, after, spawn });
-  await page.waitForTimeout(1500);
-  await page.mouse.click(900, 330);
-  await page.waitForTimeout(1500);
-  check("a screen that wasn't filled isn't filled by it", !(await filled()));
   check("the mark is used up", (await room().evaluate(() => sessionStorage.getItem("nswp:reloaded"))) === null);
 
   // Another door after that reload: its entrance, nothing restored. The way the menu's own row takes, to Cyberspace and back.
@@ -157,6 +153,14 @@ try {
   const alone = await until(async () => (await markOf(inRoom())) === NEW, 60_000);
   check("coming back to the tab: the room renews itself, and the page around stays", !!alone && (await markOf(again.mainFrame())) === OLD, { room: await markOf(inRoom()).catch(() => null) });
   check("and the page around says once that a newer version is ready", !!(await until(() => again.getByText(/A newer version of BitPortal is ready/).filter({ visible: true }).first().isVisible(), 90_000)));
+  // This visitor never asked for the whole screen. (The first did: that is a choice the kit keeps, in every world, until
+  // they turn it off in the menu, so their first press fills it after any load, as it always has.)
+  await again.reload({ timeout: 60_000 });
+  const upAgain = await until(() => inRoom()?.evaluate(() => window.__bitportalTest?.state?.ready === true), 90_000);
+  await again.waitForTimeout(3000);
+  await again.mouse.click(900, 330);
+  await again.waitForTimeout(1500);
+  check("the tab loaded again by somebody who never filled the screen: their press doesn't fill it", !!upAgain && !(await again.evaluate(() => !!document.fullscreenElement)), { upAgain });
   check("no page errors", errors.length === 0, errors);
 } catch (e) {
   check("ran to its end", false, String(e).slice(0, 400));
