@@ -597,6 +597,35 @@ describe("a whole exchange with a computer, sealed for real", () => {
       p.agents.stop();
     }, 15_000);
 
+    it("keeps the relay that works though another it names is dead for good", async () => {
+      const DEAD = "wss://dead.stand-in.test";
+      const s = standIns({ gone: new Set([GONE, DEAD]), hostOn: new Set([BIT]), says: () => ({ protocol: 5, relays: [DEAD, BIT] }) });
+      const p = page(s);
+      for (let i = 0; i < 12 && !p.saved.length; i++) await p.tick();
+      // The old one stays beside it: nothing is left before the whole list works.
+      expect(p.saved).toEqual([[BIT, GONE]]);
+      for (let i = 0; i < 4; i++) await p.tick();
+      expect(p.saved).toHaveLength(1);
+      expect(p.agents.computers()[0]).toMatchObject({ trouble: "", silent: false, outdated: false });
+      p.agents.stop();
+
+      // The next visit finds it at once, by the relay that was kept.
+      const next = standIns({ gone: new Set([GONE, DEAD]), hostOn: new Set([BIT]) });
+      const again = page(next, { relays: () => [] }, p.kept);
+      expect(await until(() => !!again.agents.computers()[0]?.state)).toBe(true);
+      again.agents.stop();
+    }, 20_000);
+
+    it("tries once, and stays on both, where this browser can't keep it", async () => {
+      const DEAD = "wss://dead.stand-in.test", tries: string[][] = [];
+      const s = standIns({ gone: new Set([GONE, DEAD]), hostOn: new Set([BIT]), says: () => ({ protocol: 5, relays: [DEAD, BIT] }) });
+      const p = page(s, { moved: (_, relays) => (tries.push(relays), false) });
+      for (let i = 0; i < 10; i++) await p.tick();
+      expect(tries).toEqual([[BIT, GONE]]);
+      expect(p.agents.computers()[0]!.state).not.toBeNull();
+      p.agents.stop();
+    }, 20_000);
+
     it("asks their account again while it isn't found, and goes by the list another device kept there", async () => {
       const s = standIns({ gone: new Set([GONE]), hostOn: new Set([HERS]) });
       let looks = 0;
