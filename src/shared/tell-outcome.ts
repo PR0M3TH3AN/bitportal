@@ -30,6 +30,13 @@ export const tellAnswerTime = (ms: number, kind: Kind): void => tell({ name: "an
 export const refusedEnd = (reason: string): CrossingEnd =>
   reason === "destination_unresolved" ? "not-found" : reason === "block_list_unread" ? "unreachable" : reason === "adult_not_allowed" || reason.startsWith("operator") ? "not-here" : "failed";
 
+/**
+ * What a page of this site says of an outcome while it goes, to a door or as it is loaded again: by the time that is
+ * heard the browser names no window for it (`source` is null). Taken by its origin, for an outcome and nothing else.
+ */
+export const lastWord = (e: Pick<MessageEvent, "source" | "origin" | "data">): boolean =>
+  e.source === null && e.origin === location.origin && (e.data as { nswp?: unknown } | null)?.nswp === "outcome";
+
 /** A word from the frame, read: an outcome of the lists above, or null. */
 export function readOutcome(said: unknown): Outcome | null {
   if (!said || typeof said !== "object") return null;

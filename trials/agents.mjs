@@ -972,6 +972,16 @@ async function countPage() {
     sent.push(JSON.parse(route.request().postData() ?? "null"));
     return route.fulfill({ status: 204, headers: { "access-control-allow-origin": PORTAL } });
   });
+  // What a page asks as it goes may never reach the trial's own routes: each page writes down what it asked, for the next.
+  await ctx.addInitScript(() => {
+    const fetched = window.fetch;
+    window.fetch = (to, how) => {
+      if (String(to).startsWith("https://collect.relay.bitblocks.network/") && how?.keepalive) try {
+        sessionStorage.setItem("trial:asked", JSON.stringify([...JSON.parse(sessionStorage.getItem("trial:asked") ?? "[]"), JSON.parse(how.body)]));
+      } catch {}
+      return fetched.call(window, to, how);
+    };
+  });
   const page = await ctx.newPage(), hud = page.locator("#threads"), told = page.locator("dialog.notice[open]");
   await page.goto(PORTAL + "/agents/");
   const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.cx }).first();
@@ -1010,21 +1020,26 @@ async function countPage() {
   await press(hud.locator("#send"));
   await until(() => calls().some((c) => c.step === "turn" && c.prompt === "Left before any answer"), 15000);
   const open = of("message").length;
+  // Its Send has been answered by the relay: from here on the page knows how far it came.
+  await until(async () => await hud.locator("#draft").inputValue() === "", 10000);
   await page.reload();
-  await until(() => of("message").length > open, 5000);
-  check("count: a message still open when its page goes is counted once, at the step it reached, with no time", open === 1 && of("message").length === 2 &&
-    ["sent", "confirmed", "read"].includes(of("message")[1].a) && of("message")[1].b === "codex" && of("answer-time").length === 1, sent);
+  const asked = (await page.evaluate(() => JSON.parse(sessionStorage.getItem("trial:asked") ?? "[]"))).filter((b) => b.count === "message" || b.count === "answer-time");
+  const last = asked.filter((b) => b.count === "message");
+  check("count: a message still open when its page goes is counted once, at the step it reached, with no time", open === 1 && last.length === 2 &&
+    ["sent", "confirmed", "read"].includes(last[1].a) && last[1].b === "codex" && asked.length === 3, [asked, sent]);
   await press(row);
   await wait(1500);
   const before = sent.length;
   await press(hud.locator("#computers"));
   const totals = page.locator("#actions button").filter({ hasText: /^Share usage totals/ });
   const stood = await totals.innerText({ timeout: 5000 }).catch(() => "");
+  await totals.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
   if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "counted-switch.png") });
   await press(totals);
   check("count: the same switch is under Computers, and goes off with one press", stood.endsWith(": on") && await until(async () => (await totals.innerText()).endsWith(": off"), 3000) &&
     await page.evaluate(() => localStorage.getItem("bitpulse.usage.v1")) === "off", [stood, await totals.innerText().catch(() => "")]);
   await press(page.locator("#actions button").filter({ hasText: "Back to threads" }));
+  await press(row); // Computers put the thread away.
   const second = await say("Not counted at all", "Nor is this one.");
   await wait(1500);
   check("count: switched off, nothing more is sent", second && sent.length === before, sent);

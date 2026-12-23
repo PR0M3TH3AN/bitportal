@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readOutcome, refusedEnd, tellAnswerTime, tellArrival, tellCrossing, tellMessage, tellUsed } from "../src/shared/tell-outcome.js";
+import { lastWord, readOutcome, refusedEnd, tellAnswerTime, tellArrival, tellCrossing, tellMessage, tellUsed } from "../src/shared/tell-outcome.js";
 
 const read = async (path: string): Promise<string> => {
   const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(p: URL, e: string): string };
@@ -27,6 +27,15 @@ describe("what the pages in the frame tell the page above, for the daily totals"
       tellCrossing("page", "went");
       expect(post).not.toHaveBeenCalled();
     }
+  });
+  it("is taken from a page that has just gone, which the browser names no window for: from this site alone, and an outcome alone", () => {
+    vi.stubGlobal("location", { origin: portal });
+    const said = { nswp: "outcome", name: "message", a: "confirmed", b: "codex" };
+    expect(lastWord({ source: null, origin: portal, data: said })).toBe(true);
+    // A window that is there is the frame's or it isn't: the shell compares it.
+    expect(lastWord({ source: {} as Window, origin: portal, data: said })).toBe(false);
+    expect(lastWord({ source: null, origin: "https://other.test", data: said })).toBe(false);
+    for (const data of [{ nswp: "here", at: "/walk/" }, { nswp: "whole", to: "/" }, { bitportal: "renew" }, null, "outcome"]) expect(lastWord({ source: null, origin: portal, data })).toBe(false);
   });
   it("is read as listed words and a time, and nothing else gets through", () => {
     expect(readOutcome({ nswp: "outcome", name: "crossing", a: "page", b: "not-here", to: "https://x.test", ms: 5 })).toEqual({ name: "crossing", a: "page", b: "not-here" });
