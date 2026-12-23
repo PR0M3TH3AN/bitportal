@@ -105,6 +105,7 @@ export async function roomMenu(page) {
       files: shown(tab("bl-files")),
       asks: shown(tab("bl-asks")),
       vrOn: labels.includes("Use BitLogin inside VR: on"),
+      allow: labels.some((l) => /^Allow BitPortal at .+: one more press$/.test(l)),
       signIn: labels.includes("Sign out here and be a guest") ? `Signed in as ${you?.card?.title ?? "somebody"}` : (labels.find((l) => /^Sign in, at /.test(l)) ?? null),
       phoneRows: labels.filter((l) => / using Phone$/.test(l)),
       secure: labels.includes("Secure this account"),
@@ -164,8 +165,8 @@ export async function pressPhoneRow(page, id = "identity-phone") {
 /**
  * (6), after the pairing on /headset/ and its window closing: which of the room's frames was paired, and what the room
  * says. `paired`: each frame (`which`: "own client" or "kit") with `unlocked`, `vr`, `permissions`, `guest`, `pubkey` from its own state.
- * `said`: the room's words since `roomReady`, e.g. "Your phone signed you in. BitPortal asks for more than a world
- * does: press Sign in here to see what, and allow it." (the room's own client has no set yet: `needsMore`), or
+ * `said`: the room's words since `roomReady`, e.g. "Your phone signed you in. One press is left: Allow
+ * BitPortal, first in You" (the room's own client has no set yet: `needsMore`), or
  * "Nobody was signed in from a phone: …" (the page closed with neither frame signed in).
  */
 export async function pairedBy(page, signIn) {
@@ -179,10 +180,11 @@ export async function pairedBy(page, signIn) {
 
 /**
  * Sign out from the room, by You's own row ("Sign out here and be a guest"); for nobody signed in, its sign-in row
- * ("Sign in, at …"). They were one row, "identity", until 2026-12-21, and the case still presses both by this name.
+ * ("Sign in, at …"). They were one row, "identity", until 2026-12-21, and the case still presses both by this name: also
+ * for the Allow after a phone, so where that is still wanted its own row is the one pressed. Never Sign out in its place.
  */
 export async function signOutHere(page) {
-  return room(page).evaluate(() => window.__bitportalTest.controls.run("identity-out") || window.__bitportalTest.controls.run("identity"));
+  return room(page).evaluate(() => window.__bitportalTest.controls.run("identity-allow") || window.__bitportalTest.controls.run("identity-out") || window.__bitportalTest.controls.run("identity"));
 }
 
 /** VR way off from the room: You's "Use BitLogin inside VR: on". */
@@ -194,8 +196,8 @@ export async function vrOffHere(page) {
  * The checks the orchestrator asked for, in the case's order, as expectations to paste beside the case's own (`expect`
  * from vitest). `step` is one of "paired", "allowed", "reloaded", "vr-off", "signed-out".
  *
- *   paired      the Wallet and Files tabs are there; the room's sign-in row says nobody (its client: needsMore); the
- *               room said "Your phone signed you in. BitPortal asks for more …" (when the room's own row paired).
+ *   paired      the Wallet and Files tabs are there; BitPortal's own client has no set yet (needsMore), so "Allow
+ *               BitPortal at …: one more press" is on You. The room may know them already, by the kit's signer.
  *   allowed     the room's sign-in row says "Signed in as …"; the tabs are still there; the Wallet card has an amount.
  *   reloaded    the same as allowed (call roomReady again first).
  *   vr-off      no Wallet, Files or "Use BitLogin inside VR: on"; still "Signed in as …".
@@ -210,9 +212,10 @@ export async function expectRoom(page, step, expect) {
     expect(m.wallet, "Wallet tab after pairing").toBe(true);
     expect(m.files, "Files tab after pairing").toBe(true);
     expect(m.vrOn, "You's Use BitLogin inside VR: on").toBe(true);
-    expect(m.signIn, "the room's client has no set yet").toMatch(/^Sign in, at /);
+    expect(m.allow, "the room's client has no set yet: its one more press is on You").toBe(true);
   } else if (step === "allowed" || step === "reloaded") {
     expect(m.signIn, "the room's client has its set").toMatch(/^Signed in as /);
+    expect(m.allow, "nothing left to allow").toBe(false);
     expect(m.wallet, "Wallet tab still there").toBe(true);
     expect(m.files, "Files tab still there").toBe(true);
     expect(m.walletCard?.title, "the Wallet card says an amount").toMatch(/sats?$/);

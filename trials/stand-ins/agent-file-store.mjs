@@ -11,6 +11,8 @@ if (dir) {
       if (options.method!=="PUT" || options.body.length>2000000) return new Response(null,{status:400});
       const hash=createHash("sha256").update(options.body).digest("hex");
       if (options.headers["X-SHA-256"]!==hash) return new Response(null,{status:400});
+      const proof=JSON.parse(Buffer.from(options.headers.Authorization.slice(6),"base64url"));
+      fs.appendFileSync(path.join(dir,"signers.jsonl"),JSON.stringify({hash,by:proof.pubkey,files:proof.tags.filter(t=>t[0]==="x").map(t=>t[1])})+"\n");
       fs.writeFileSync(path.join(dir,hash),options.body,{flag:"wx"});
       return Response.json({sha256:hash,size:options.body.length,expires:Math.floor(Date.now()/1000)+86400});
     }
