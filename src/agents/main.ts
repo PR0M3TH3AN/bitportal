@@ -12,7 +12,7 @@ import { threads } from "./threads.js";
 import { askingForAgentFiles, asks, keptSignIn, needsAllow, visitOnly } from "../shared/session.js";
 import { createControls } from "nswp-sdk/ui";
 import { setup } from "./setup.js";
-import { keepAgain, keptAgain, pressToLoad, stillAgain } from "./open-again.js";
+import { keepAgain, keptAgain, pressToLoad, stillAgain, theirs } from "./open-again.js";
 import { detectTier } from "../shared/device.js";
 import { loadNewer, NEWER } from "../shared/newer.js";
 import { agentsMe, homeAgents } from "../shared/agents-home.js";
@@ -166,7 +166,7 @@ reload.textContent = NEWER;
 const now = () => stillAgain(again, render.again());
 const keep = () => keepAgain(now());
 reload.onclick = pressToLoad({
-  busy: render.busy, losing: render.losing, keep: () => keep() || !now()?.drafts.length,
+  busy: render.busy, losing: render.losing, keep: () => keep() || !theirs(now()),
   reload: () => location.reload(), say: words => { reload.textContent = words; },
 });
 // A headset may show this page over a world: there it only says so.

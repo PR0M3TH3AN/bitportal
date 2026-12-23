@@ -5,6 +5,7 @@ import { interactionPanel } from "../shared/agent-interaction.js";
 import { threadChoices } from "./thread-choices.js";
 import { pageActions } from "./page-actions.js";
 import { holdWhilePressed } from "./press-hold.js";
+import { nextModels } from "./next-model.js";
 import { exportActions, fileOffer } from "./downloads.js";
 import { pictureView, type PictureView } from "./pictures.js";
 import { commandPicker, commands, runCommand, slash } from "../shared/agent-commands.js";
@@ -158,10 +159,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   const model = el<HTMLSelectElement>("model");
   const suggest = el("suggest");
   let options = "";
-  /** The model chosen for the next message in each thread. The field shows the open thread's; it is emptied with the thread. */
-  const models = new Map<string,string>();
-  const nextModel = () => selected ? models.get(selected.key) ?? "" : "";
-  const pickModel = (name: string) => { if (selected) name ? models.set(selected.key,name) : models.delete(selected.key); };
+  const models = nextModels();
+  const nextModel = () => selected ? models.of(selected.key) : "";
+  const pickModel = (name: string) => { if (selected) models.pick(selected.key, name); };
   let filter = "all";
   let selected: { host: string; id: string; key: string; remote?: string } | null = null;
   const refreshChat = button("refresh-chat");
@@ -813,13 +813,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       options = next;
       model.replaceChildren(new Option("Session model", ""), ...choices.map(name => new Option(name, name)));
     }
-    // Chosen for this thread before it was left, or before the menu closed. Until the computer has said what it offers, it stands.
-    const wanted = nextModel(), offered = choices.includes(wanted);
-    if (wanted && !offered && "models" in info) models.delete(key);
-    if (model.value !== (offered ? wanted : "")) model.value = offered ? wanted : "";
+    // Until the computer has said what it offers, a choice made before stands.
+    if ("models" in info) models.offered(key, choices);
+    const shown = choices.includes(models.of(key)) ? models.of(key) : "";
+    if (model.value !== shown) model.value = shown;
     model.hidden = !can || !choices.length;
     model.disabled = pending.has(key) || !!turn;
-    if (can && nextModel() && !turn && !pending.has(key)) status.textContent = "Next message uses " + nextModel() + ". Your provider’s rates may differ.";
+    if (can && !turn && !pending.has(key)) status.textContent = models.words(key) || status.textContent;
     const history = agents.historyStatus?.(host,id);
     const lastReply = lines.slice().reverse().find(l => l.who === "agent")?.replyMs;
     const token = JSON.stringify([lastReply, info.suggestion]);
@@ -1383,7 +1383,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     confirm?.(result.ok);
     if (result.ok && item && pendingFiles.get(key) === item) pendingFiles.delete(key);
     if (result.ok && drafts.get(key) === value) drafts.delete(key);
-    if (result.ok && models.get(key) === choice) models.delete(key);
+    if (result.ok) models.used(key, choice);
     if (selected?.key !== key) return;
     hint = result.said;
     if (item && item === attachment) {
@@ -1653,7 +1653,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     // even when another computer keeps the thread list open.
     if (owner && (selected || drafts.size || models.size || pendingFiles.size || preparing.size)) {
       const linked = new Set(agents.computers().filter(v => v.host.owner === owner).map(v => v.host.pubkey));
-      for (const map of [drafts, models, pendingFiles, preparing, unsent]) {
+      models.keep(key => linked.has(key.slice(0, key.indexOf("/"))));
+      for (const map of [drafts, pendingFiles, preparing, unsent]) {
         for (const key of map.keys()) if (!linked.has(key.slice(0, key.indexOf("/")))) map.delete(key);
       }
       if (selected && !linked.has(selected.host)) { clear(); expand(false); }
@@ -1667,16 +1668,17 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     !!voice && voice.state !== "idle";
   /** What can't be brought back once the page has loaded again, as words after "You have"; "" for nothing. */
   const losing = (): string => attachment || [...pendingFiles.values()].some(f => typeof f !== "string") ? "a file that isn’t sent" :
-    !el("exchange").hidden && el("exchange").querySelector("button")!.textContent === "Cancel return" ? "an answer still to be sent back to another thread" : models.size ? "a model chosen for your next message" : "";
+    !el("exchange").hidden && el("exchange").querySelector("button")!.textContent === "Cancel return" ? "an answer still to be sent back to another thread" : "";
   return Object.assign(render, {
     /** Nothing typed, chosen, spoken or on its way, no answer being written, and the newest message in view: the page can load again and nobody notices. */
-    quiet: () => !panel.hidden && !busy() && !losing() && !draft.value && !drafts.size && !unsent.size && !search.value && el("exchange").hidden &&
+    quiet: () => !panel.hidden && !busy() && !losing() && !draft.value && !drafts.size && !unsent.size && !models.size && !search.value && el("exchange").hidden &&
       !root.querySelector("dialog[open]") && !!getSelection()?.isCollapsed &&
       (!selected || agents.session(selected.host, selected.id)?.state !== "working" && !agents.lines(selected.host, selected.id).some(l => l.sent === "waiting") &&
         (!record.clientHeight || record.scrollHeight - record.scrollTop - record.clientHeight < 80)),
     busy, losing,
-    /** The thread in front and the words not sent yet, for after the page has loaded again. */
+    /** The thread in front, the words not sent yet and the models chosen for them, for after the page has loaded again. */
     again: () => owner ? { owner, drafts: [...new Map([...drafts, ...(selected && draft.value ? [[selected.key, draft.value] as const] : [])])] as [string, string][],
+      ...(models.size ? { models: models.all() } : {}),
       ...(selected ? { open: { host: selected.host, id: selected.id, wide: panel.classList.contains("expanded") } } : {}) } : undefined,
     /** Puts them back. False while their computers aren't here yet. `open`: whether the thread is still to be opened. */
     openAgain(was: Again, open: boolean): boolean {
@@ -1684,6 +1686,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const o = open && !selected ? was.open : undefined, s = o && agents.session(o.host, o.id);
       if (o && !s) return false;
       for (const [key, words] of was.drafts) if (!drafts.has(key)) drafts.set(key, words);
+      models.back(was.models);
       if (o && s) {
         choose(o.host, s);
         if (o.wide) expand(true);
@@ -1691,6 +1694,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         draft.value = drafts.get(selected.key)!;
         draft.dispatchEvent(new Event("input"));
       }
+      if (was.models && selected) draw();
       return true;
     },
   });
