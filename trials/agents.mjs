@@ -1718,6 +1718,12 @@ async function agentsPage() {
     await composer.fill("");
     await hud.locator("#model").selectOption("large");
     check("page: rate notice before sending", (await hud.locator("#status").innerText()).includes("rates"));
+    await press(row(titles.cx));
+    const elsewhere = await until(async () => (await hud.locator("#title").innerText()).startsWith(titles.cx.slice(0, 20)), 8000) && await hud.locator("#model").inputValue();
+    await press(row(titles.saved));
+    check("page: a model chosen for the next message is that thread's own, and still chosen when they come back", elsewhere === "" &&
+      await until(async () => (await hud.locator("#title").innerText()).startsWith(titles.saved) && await hud.locator("#model").inputValue() === "large" &&
+        (await hud.locator("#status").innerText()).includes("Next message uses large"), 8000), [elsewhere, await hud.locator("#title").innerText(), await hud.locator("#model").inputValue(), await hud.locator("#status").innerText()]);
     await hud.locator("#model").selectOption("");
     const before = await countCommands("send");
     check("chat: Claude suggestion is faded in the empty field", await until(async () =>
