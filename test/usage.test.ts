@@ -146,17 +146,21 @@ it("the real script takes every word the shell gives it, and sends none before t
   const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(p: URL, e: string): string };
   const sent: unknown[] = [];
   const kept: unknown[] = [];
+  const page = { cookie: "" };
   const store = new Map<string, string>();
   const win: { top?: unknown; BitPulseUsage?: { count(n: string, a: string, b?: string): void; noticeShown(): void; time(ms: number): string } } = {};
   win.top = win;
   const run = new Function("window", "location", "localStorage", "document", "navigator", "fetch", readFileSync(new URL("../src/shared/usage-client.js", import.meta.url), "utf8"));
-  run(win, { origin: portal }, { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) }, { cookie: "" }, {}, (_: string, o: { body: string; keepalive?: boolean }) => { sent.push(JSON.parse(o.body)); kept.push(o.keepalive); return Promise.resolve(); });
+  run(win, { origin: portal }, { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) }, page, {}, (_: string, o: { body: string; keepalive?: boolean }) => { sent.push(JSON.parse(o.body)); kept.push(o.keepalive); return Promise.resolve(); });
   const c = win.BitPulseUsage!;
   c.count("place", "room", "came-up");
   c.count("place-time", c.time(2500), deviceWord("quest_3"));
   c.count("menu", "ready", deviceWord("quest_3s"));
   expect(sent).toEqual([]);
   c.noticeShown();
+  // Remembered here, and for every other page on bitblocks.network.
+  expect(store.get("bitpulse.usage.words")).toBe("3");
+  expect(page.cookie).toContain("__Secure-bpTold=3; Path=/; Domain=bitblocks.network");
   // Finished although the page is leaving, as it is just when a place never came up.
   expect(kept).toEqual([true, true, true]);
   expect(sent).toEqual([
