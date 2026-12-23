@@ -12,6 +12,7 @@
 import * as THREE from "three";
 import { addViewControls, createCrossing, createLeadHand } from "nswp-sdk/three";
 import { poseOf } from "../shared/hand-pose.js";
+import { createHandPointer } from "../shared/hand-pointer.js";
 import type { Controls } from "nswp-sdk/ui";
 import type { AirlockRequest, Issue } from "@nswp/core";
 import { crossInVr, moveWhileHeld, type HeldMove, type VrCrossingResult } from "../walk/vr-airlock.js";
@@ -28,6 +29,8 @@ export type HeadsetOutcome = { went: true } | { back: true } | { flat: string };
 export interface GoTestHooks {
   state: { xr: string; moved?: HeldMove; outcome?: HeadsetOutcome };
   card?: { read(): unknown; whereIs(target: string): [number, number, number] | null };
+  /** The line and dot: which hand, whether shown, where the dot is (trials/hand-pointer.mjs). */
+  pointing?: () => { hand: number | null; shown: boolean; dot: number[] };
   device?: unknown;
   /** The visitor's rig and eyes, for a trial to point the made-up controllers from. */
   view?: { rig: unknown; camera: unknown };
@@ -71,8 +74,10 @@ export async function crossInHeadset(o: {
   rig.add(camera);
   scene.add(rig);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x223344, 1.2));
-  const crossing = createCrossing({ style: "wormhole", scene, camera, accent: ACCENT, textColor: INK, keep: [rig], session: () => renderer.xr.getSession() });
+  const handPointer = createHandPointer(scene);
+  const crossing = createCrossing({ style: "wormhole", scene, camera, accent: ACCENT, textColor: INK, keep: [rig, handPointer.group], session: () => renderer.xr.getSession() });
   hooks.view = { rig, camera };
+  hooks.pointing = () => ({ hand: handPointer.hand, shown: handPointer.group.visible, dot: handPointer.group.getObjectByName("nswp-press-dot")!.getWorldPosition(new THREE.Vector3()).toArray() });
   hooks.card = { read: () => crossing.read(), whereIs: (t) => crossing.whereIs(t) };
 
   const raycaster = new THREE.Raycaster();
@@ -80,11 +85,9 @@ export async function crossInHeadset(o: {
   const lead = createLeadHand();
   const hands = [0, 1].map((i) => {
     const hand = renderer.xr.getController(i);
-    const ray = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.7 }));
-    ray.scale.z = 4;
-    hand.add(ray);
     rig.add(hand);
     hand.addEventListener("selectstart", () => lead.pressed(i));
+    handPointer.watch(hand, i);
     // A press on the card: the trigger, or a pinch.
     hand.addEventListener("select", () => {
       raycaster.setFromXRController(hand);
@@ -107,8 +110,12 @@ export async function crossInHeadset(o: {
     for (const i of lead.order(hands.map(poseOf), t)) {
       raycaster.setFromXRController(hands[i]!);
       aimed = crossing.pick(raycaster);
-      if (aimed) break;
+      if (aimed) {
+        handPointer.on(raycaster, i);
+        break;
+      }
     }
+    handPointer.draw(dt, camera);
     crossing.aim(aimed);
     crossing.update(t, dt);
     crossing.renderFrame(renderer, drawWorld);

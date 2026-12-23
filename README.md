@@ -318,13 +318,15 @@ asked for while the room is still presenting:
 npm run build && npm run trial -- trials/airlock-vr.mjs
 ```
 
-### Your hands' rays
+### What your hand points at
 
-In a headset each hand points with a white ray. Both rays are one draw an eye, a
-segment for each hand set from the controllers every frame (`src/walk/rays.ts`),
-culled by where the rays are now, so nothing is drawn where neither is in view:
-a Line on each controller was a draw an eye for each hand. A hand that isn't
-tracked has no ray. `test/rays.test.ts` pins it.
+In a headset, the hand you press with shows a short line and a dot on whatever a
+press would act on, and nothing anywhere else: the kit's own pointer, as in its
+worlds (`src/shared/hand-pointer.ts`). It is there on the menu, the keyboard, your
+panels, the Airlock's card, doors within reach, the room's buttons, Cyberspace's
+boards and people. It isn't there on the floor, on a door too far off to open, or
+on the room's things while you move, cross or have the menu open.
+`trials/hand-pointer.mjs` points a made-up headset at each and beside it.
 
 ### Arriving in VR at once
 

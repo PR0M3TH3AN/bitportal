@@ -12,6 +12,7 @@
  */
 import * as THREE from "three";
 import { addViewControls, createConsole, createLeadHand, createPanels } from "nswp-sdk/three";
+import { createHandPointer } from "../shared/hand-pointer.js";
 import { poseOf } from "../shared/hand-pose.js";
 import { createControls } from "nswp-sdk/ui";
 import { mountMenu, portHere } from "nswp-sdk/menu";
@@ -27,6 +28,8 @@ interface ComputersTestHooks {
   state: { xr: string; ready: boolean };
   /** What the hands lit last frame, in a headset, and which hand leads (the kit's lead hand): for a trial. */
   aimed?: { console: string | null; panel: string | null; lead: number | null };
+  /** The line and dot: which hand, whether shown, where the dot is (trials/hand-pointer.mjs). */
+  pointing?: { hand: number | null; shown: boolean; dot: number[] };
   computers?: ReturnType<typeof addComputers>;
   panels?: unknown;
   console?: unknown;
@@ -151,13 +154,12 @@ async function start(): Promise<void> {
   });
   // With both hands pointing, what is lit is the pressing hand's (the kit's lead hand, kit 0.164.0).
   const lead = createLeadHand();
+  const handPointer = createHandPointer(scene);
   const hands = [0, 1].map((i) => {
     const hand = renderer.xr.getController(i);
-    const ray = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.7 }));
-    ray.scale.z = 4;
-    hand.add(ray);
     rig.add(hand);
     hand.addEventListener("selectstart", () => lead.pressed(i));
+    handPointer.watch(hand, i);
     hand.addEventListener("select", () => {
       raycaster.setFromXRController(hand);
       press(pick());
@@ -181,10 +183,16 @@ async function start(): Promise<void> {
         const h = pick();
         if (h?.on === "console") aimedConsole = h.hit;
         else if (h?.on === "panel") aimedPanel = h.hit;
-        if (h) break;
+        if (h) {
+          handPointer.on(raycaster, i);
+          break;
+        }
       }
+    if (presenting) handPointer.draw(dt, camera);
+    else handPointer.hide();
     xrConsole.aim(aimedConsole);
     panels.aim(aimedPanel);
+    if (presenting) hooks.pointing = { hand: handPointer.hand, shown: handPointer.group.visible, dot: handPointer.group.getObjectByName("nswp-press-dot")!.getWorldPosition(new THREE.Vector3()).toArray() };
     if (presenting) hooks.aimed = { console: aimedConsole, panel: aimedPanel, lead: lead.lead };
     xrConsole.update(dt, camera, presenting);
     panels.update(t, dt);

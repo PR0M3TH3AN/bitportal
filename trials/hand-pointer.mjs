@@ -1,0 +1,336 @@
+// In a headset, a line and a dot show on everything a press would act on, and nowhere else (src/shared/hand-pointer.ts).
+// The owner, 2026-12-23: "in many bitportal menus, I still can't see a consistent context aware pointer. Some menus I
+// still need to hunt around for buttons." So this points at every surface there is, one by one, rather than at examples:
+//   - the room: every button and door the room itself says a ray can press (`pressables`), stood in front of;
+//   - the menu: every tab, and on every tab every button it says it has; the room's things behind it are then not pointed at;
+//   - the keyboard: every key; a panel hung in the room, and each button on its bar;
+//   - Cyberspace: every board, the lectern on both sides, and doors of its halls;
+//   - the Airlock's card, in the room's chamber and on its own page: every button, switch and page;
+//   - the computers' page: its menu's tabs.
+// Each time: the dot is on what is pointed at (within 3 cm of the ray's way to it), and that thing is what is lit. Pointed
+// beside it: no line and no dot, or they are on something else that is itself lit. At the sky and the floor: none.
+//
+// What is real: this checkout's build (trials/served.mjs), the kit, a real Chrome, the pages' rays and frame loop, every
+// press a trigger. Made up: the headset (iwer), the relays (nothing to say), the worlds' sites, BitLogin (a blank page).
+// Set by the room's test aid: where the visitor stands and faces, the panel hung, and the menu put up. Not covered here:
+// pointing at another person, which needs a second visitor.
+//
+//   npm run build && npm run trial -- trials/hand-pointer.mjs            # ONLY=room,menu,keys,panel,card,cyber,go,computers
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { servedFrom, ICE_FROM, iceStandIn } from "./served.mjs";
+import { SEALED } from "./sealed.mjs";
+import { pointRight, trigger, whereIs } from "./arm-menu.mjs";
+import { SIGN_IN_ORIGIN } from "./served.mjs";
+
+const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const PORTAL = "https://portal.bitblocks.network";
+const HERE = dirname(fileURLToPath(import.meta.url));
+const DIST = process.env.AIRLOCK_VR_DIST ?? join(HERE, "..", "dist");
+if (!existsSync(join(DIST, "go", "index.html"))) throw new Error("Build first: npm run build");
+const portal = servedFrom(DIST);
+const STARTER = JSON.parse(readFileSync(join(HERE, "..", "src", "starter", "starter-set.json"), "utf8"));
+const tag = (e, k) => e.tags.find((t) => t[0] === k)?.[1];
+/** The starter set's worlds, by their site: what each site's own manifest says of its publisher. */
+const worldsAt = (origin) => STARTER.worlds.filter((e) => { try { return new URL(tag(e, "r")).origin === origin; } catch { return false; } });
+/** A door to try: one of BitBlocks' worlds, made for a headset. */
+const TRY = ["tour", "nswp-reference-world-b", "nswp-reference-world-a", "observatory", "library", "workshop"];
+
+
+const fail = [];
+const covered = [];
+let total = 0;
+const check = (name, ok, got) => {
+  total++;
+  if (!ok) fail.push(name);
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 900)}`}`);
+};
+const ONLY = (process.env.ONLY ?? "room,menu,keys,panel,card,cyber,go,computers").split(",");
+const SHOTS = process.env.SHOTS;
+setTimeout(() => {
+  console.error("hand-pointer: over twenty-five minutes, stopped");
+  process.exit(2);
+}, 25 * 60 * 1000).unref();
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+try {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+  // BitBrowser, stood in: it puts `window.nswp` in every page. Its own Airlock (`navigate`) is never to be used by a
+  // door the chamber cleared: a call is kept, and is a failure.
+  await ctx.addInitScript(() => {
+    window.nswp = { navigate: (to) => { (window.__navigated ??= []).push(String(to)); } };
+  });
+  // A visitor who saved these doors, so they stand on the room's walls (as trials/every-door-alike.mjs has them).
+  const saved = STARTER.worlds.filter((e) => TRY.includes(tag(e, "d"))).map((event, slot) => ({ id: `${event.kind}:${event.pubkey}:${tag(event, "d")}`, event, savedAt: 1, slot }));
+  // "Ask at each door" (the kit's one rule since 0.148.0, `atTheDoor`): the card at every door, as these checks are of the
+  // card itself. Without it a door shows the card once, then goes straight through (trials/vr-doors-setting.mjs has that).
+  await ctx.addInitScript(() => { try { if (location.origin === "https://portal.bitblocks.network" && !localStorage.getItem("bitportal:settings")) localStorage.setItem("bitportal:settings", JSON.stringify({ doors: "ask" })); } catch {} });
+  await ctx.addInitScript((saved) => { try { if (location.origin === "https://portal.bitblocks.network" && !localStorage.getItem("bitportal:saved")) localStorage.setItem("bitportal:saved", saved); } catch {} }, JSON.stringify(saved));
+  // How the room stands at the moment it moves (its test aid's `state.moved`, set just before the page is moved):
+  // presenting still, or not, where to, and what the chamber's card shows. Said by the page itself as it happens.
+  const reports = [];
+  await ctx.exposeFunction("__trialSaw", (r) => void reports.push(r));
+  // The relays answer every ask with nothing (EOSE), until `relaysQuiet`: then none answers at all.
+  let relaysQuiet = false;
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
+    let m;
+    try { m = JSON.parse(String(raw)); } catch { return; }
+    if (m[0] === "EVENT") return ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
+    if (m[0] === "REQ" && !relaysQuiet) ws.send(JSON.stringify(["EOSE", m[1]]));
+  }));
+  /** Every page of the Airlock asked for, every world page asked for, and the world's answer held until let go. */
+  const goAsked = [];
+  const worldAsked = [];
+  await ctx.route("**/*", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin === PORTAL) {
+      if (url.pathname.startsWith("/go/") && req.resourceType() === "document") goAsked.push(url.href);
+      return portal(route, url.pathname);
+    }
+    if (url.origin === ICE_FROM) return iceStandIn(route);
+    if ((url.origin === SIGN_IN_ORIGIN || url.origin === "https://login.bitportal.network")) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    const worlds = worldsAt(url.origin);
+    if (worlds.length && url.pathname === "/.well-known/nswp.json") {
+      const publishers = {};
+      for (const e of worlds) (publishers[e.pubkey] ??= { worlds: [] }).worlds.push(tag(e, "d"));
+      const manifest = { schema: "nswp/manifest/0.3", listing: "allow", publishers, worlds: Object.fromEntries(worlds.map((e) => [tag(e, "d"), { entry: { url: tag(e, "r"), modes: ["inline-3d", "immersive-vr"] }, entry_points: [], capabilities: [] }])), relays: [] };
+      return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(manifest) });
+    }
+    if (worlds.length && req.resourceType() === "document") {
+      worldAsked.push({ url: req.url(), top: req.frame() === req.frame().page().mainFrame() });
+      return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in world</title><h1>A stand-in world</h1>" });
+    }
+    if (worlds.length) return route.fulfill({ status: 404, body: "" });
+    return route.abort();
+  });
+
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  const scripts = [];
+  page.on("request", (r) => { if (r.resourceType() === "script") scripts.push(r.url()); });
+  const wait = (ms) => page.waitForTimeout(ms);
+  const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(150); } };
+  /** Back to the kit's default (doors straight through, the note already seen): set at the portal's own address. */
+  const doorsThrough = async () => {
+    await page.goto(`${PORTAL}/version.json`, { timeout: 60000 });
+    await page.evaluate(() => localStorage.setItem("bitportal:settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("bitportal:settings") ?? "{}"), doors: "through", doorsNoted: true })));
+  };
+  const ev = (fn, a) => page.evaluate(fn, a);
+  const core = await import(join(HERE, "..", "vendor", "nswp", "nswp-core.js"));
+
+  const world = TRY.map((d) => STARTER.worlds.find((e) => tag(e, "d") === d)).find(Boolean);
+  const address = new URL(tag(world, "r")).href;
+  /** The Airlock, as a world's door in a headset sends a visitor to it. */
+  // Named as a world's door names it: its announcement, and its address.
+  const naddr = core.encodeNaddr({ kind: world.kind, pubkey: world.pubkey, identifier: tag(world, "d"), relays: [] });
+  const airlockFromHeadset = core.buildAirlockUrl(`${PORTAL}/go/?xr=emulate`, { naddr, url: address }, { immersive: true });
+  const card = () => ev(() => window.__bitportalTest?.card?.read() ?? null);
+  /** A real press on what the kit's offer puts up. */
+  const pressOffer = async (sel) => {
+    const b = page.locator(sel);
+    if (!(await until(() => b.isVisible(), 30000))) return false;
+    const box = await b.boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    return true;
+  };
+  const frame = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } }) ?? page.mainFrame();
+  const at = (fn, a) => frame().evaluate(fn, a);
+  const intoVr = async (address) => {
+    await page.goto(address, { timeout: 120000 });
+    await until(() => at(() => window.__bitportalTest?.state?.ready === true), 120000);
+    if (!(await until(async () => {
+      for (const f of page.frames()) for (const b of [f.locator("#nswp-enter-vr"), f.getByRole("button", { name: /Enter VR/ }).first()])
+        if (await b.isVisible().catch(() => false)) { const box = await b.boundingBox(); if (box) { await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); return true; } }
+      return false;
+    }, 30000))) return false;
+    return !!(await until(() => at(() => window.__bitportalTest.state.xr === "presenting"), 30000));
+  };
+  /** The right hand at `to`, from `from` beside the eyes; the left hand held down at the floor. Then what shows. */
+  const pointAt = async (to, from = [0.12, -0.2]) => {
+    await pointRight(at, to, from);
+    await at(() => {
+      const c = window.__bitportalTest.device.controllers.left;
+      c.quaternion.x = -Math.SQRT1_2; c.quaternion.y = 0; c.quaternion.z = 0; c.quaternion.w = Math.SQRT1_2;
+    });
+    await wait(450);
+    return at(() => { const h = window.__bitportalTest; const p = typeof h.pointing === "function" ? h.pointing() : h.pointing; return { ...p, aimed: h.aimed, forward: h.console?.sheet?.state?.forward ?? null }; });
+  };
+  const off = (p, to) => Math.hypot(...p.dot.map((n, i) => n - to[i]));
+  /** One surface: pointed at, the dot is on it and it is lit. */
+  const surface = async (name, to, lit, near = 0.03) => {
+    const p = await pointAt(to);
+    covered.push(name);
+    check(`${name}: the dot is on it, and it is lit`, p.shown && p.hand === 1 && off(p, to) <= near && lit(p), { to, off: off(p, to), p });
+    return p;
+  };
+  const nothing = async (name, to) => { const p = await pointAt(to); check(`${name}: no line and no dot`, !p.shown && p.hand === null, p); };
+  const shot = async (name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `hand-pointer-${name}.png`) }); };
+  /** Stood in front of a thing, facing it. */
+  const standBefore = (x, m) => at(({ x, m }) => {
+    const [fx, , fz] = x.facing;
+    const l = Math.hypot(fx, fz) || 1;
+    const sx = x.at[0] + (fx / l) * m, sz = x.at[2] + (fz / l) * m;
+    window.__bitportalTest.teleport(sx, sz);
+    window.__bitportalTest.face((Math.atan2(-(x.at[0] - sx), -(x.at[2] - sz)) * 180) / Math.PI);
+  }, { x, m });
+  const now = (id) => at((id) => window.__bitportalTest.pressables().find((p) => p.id === id) ?? null, id);
+  /** Everything the room says a ray can press from here, each stood before, pointed at, and pointed beside. */
+  const everyThing = async (where, keep) => {
+    const seen = new Set();
+    // Some show only to someone standing at them (a door's own buttons): asked again after each is stood at.
+    for (let next; (next = (await at(() => window.__bitportalTest.pressables())).filter((x) => !seen.has(x.id) && keep(x))[0]);) {
+      seen.add(next.id);
+      await standBefore(next, next.kind === "door" ? 1.5 : 1.2);
+      await wait(700);
+      const x = await now(next.id);
+      if (!x) continue;
+      if (x.kind === "tile") {
+        const p = await pointAt(x.at);
+        check(`${where}, a tile beside a door: it says what it means, and shows no pointer, as it is never pressed`, !p.shown, p);
+        continue;
+      }
+      const p = await surface(`${where}, ${x.say.split("\n")[0] || "a button"} (${x.kind})`, x.at, (p) => p.on === `mesh:${x.id}` && (x.kind === "door" || p.grown > 1.05));
+      if (seen.size === 1) await shot(where.replace(/\W+/g, "-"));
+      // Beside it: a metre and a half along its own face. Whatever is there, the dot is only on something lit.
+      const side = await pointAt([x.at[0] + x.facing[2] * 1.5, x.at[1], x.at[2] - x.facing[0] * 1.5]);
+      check(`${where}, beside ${x.say.split("\n")[0] || "a button"}: it isn't lit, and a dot only where something else is`, side.on !== `mesh:${x.id}` && (!side.shown || side.on !== null), { p, side });
+    }
+    return seen.size;
+  };
+  const sky = async (where) => {
+    const [x, z] = await at(() => window.__bitportalTest.where());
+    await nothing(`${where}, the floor`, [x + 0.3, 0, z + 0.3]);
+  };
+
+  if (ONLY.some((o) => ["room", "menu", "keys", "panel", "card"].includes(o))) {
+    check("the room, in the made-up headset", await intoVr(`${PORTAL}/walk/?xr=emulate`));
+    await until(() => at(() => window.__bitportalTest.doors().length > 0), 60000);
+    await until(() => at(() => window.__bitportalTest.crossing() === "none"), 30000);
+    // The first press makes the right hand the one that leads.
+    await pointAt([0, 0, -1]);
+    await trigger(at, wait);
+  }
+  if (ONLY.includes("room")) {
+    const n = await everyThing("the room", () => true);
+    check("the room has doors and buttons to point at", n >= 6, n);
+    await sky("the room");
+    const d = (await at(() => window.__bitportalTest.pressables())).find((x) => x.kind === "door" && x.say.startsWith("door:"));
+    if (d) { await standBefore(d, 7); await wait(700); await nothing("a door seven metres off", d.at); }
+  }
+  /** The menu up, and every tab with every button on it. */
+  const everyRow = async (where) => {
+    const { sections } = await at(() => window.__bitportalTest.console.describe());
+    for (const section of sections) {
+      const tab = await whereIs(at, section);
+      if (!tab) { check(`${where}: the tab ${section} is on the menu`, false, sections); continue; }
+      await surface(`${where}, the tab ${section}`, tab, (p) => !!p.forward || /^(sheet|bar):/.test(p.on ?? p.aimed?.console ?? ""));
+      await trigger(at, wait);
+      await until(() => at((s) => window.__bitportalTest.console.describe().section !== "" && s, section), 3000);
+      await wait(500);
+      const { buttons } = await at(() => window.__bitportalTest.console.describe());
+      for (const b of new Set(buttons)) {
+        const to = await whereIs(at, b);
+        // One scrolled out of the list is not drawn, so nothing to point at.
+        if (to) await surface(`${where}, ${section}, ${b}`, to, (p) => /^(sheet|bar|chat):./.test(p.on ?? p.aimed?.console ?? ""));
+      }
+    }
+    await shot(where.replace(/\W+/g, "-"));
+  };
+  if (ONLY.includes("menu")) {
+    await at(() => { window.__bitportalTest.teleport(0, 0); window.__bitportalTest.console.setOpen(true); });
+    await wait(900);
+    await everyRow("the menu");
+    const [x, z] = await at(() => window.__bitportalTest.where());
+    await nothing("beside the menu, high up behind it", [x + 6, 9, z]);
+    await at(() => window.__bitportalTest.console.setOpen(false));
+    await wait(500);
+  }
+  if (ONLY.includes("keys")) {
+    await at(() => { window.__bitportalTest.teleport(0, 0); void window.__bitportalTest.panels.keyboard.ask({ title: "A note" }); });
+    await wait(900);
+    const keys = [..."qwertyuiopasdfghjklzxcvbnm"];
+    for (const k of keys) {
+      const to = await at((k) => window.__bitportalTest.panels.pointOf(`kb:${k}`)?.toArray() ?? null, k);
+      if (!to) { check(`the keyboard has the key ${k}`, false); continue; }
+      await surface(`the keyboard, ${k}`, to, (p) => p.on === `kb:${k}`);
+    }
+    await shot("keyboard");
+    await at(() => window.__bitportalTest.panels.keyboard.cancel?.());
+    await wait(500);
+  }
+  if (ONLY.includes("panel")) {
+    await at(() => { window.__bitportalTest.teleport(0, 0); window.__bitportalTest.panels.open({ kind: "note", title: "A note", text: "Something to read." }, { id: "trial" }); });
+    await wait(900);
+    const parts = await at(() => {
+      const h = window.__bitportalTest;
+      let top = h.console.group;
+      while (top.parent) top = top.parent;
+      const out = [];
+      top.getObjectByName("panel:trial")?.traverse((o) => { if (o.isMesh && o.visible && /^(panel:)?trial.*[:/]/.test(o.name) && o.name !== "panel:trial") out.push({ name: o.name, at: o.getWorldPosition(o.position.clone()).toArray() }); });
+      return out;
+    });
+    check("the panel says what can be pressed on it", parts.length > 0, parts);
+    for (const x of parts) await surface(`a panel, ${x.name}`, x.at, (p) => p.on === x.name, 0.04);
+    await at(() => window.__bitportalTest.panels.list().find((p) => p.id === "trial")?.close());
+  }
+  /** Everything the card shows that can be pressed. */
+  const everyOnCard = async (where) => {
+    const c = await until(async () => { const c = await at(() => window.__bitportalTest.card.read()); return c?.asking && !c.guarded && c.title ? c : null; }, 40000);
+    check(`${where}: the card is up`, !!c, c);
+    if (!c) return;
+    const targets = [...c.buttons.map((b) => `button:${b.id}`), ...(c.switches ?? []).map((s) => `switch:${s.id}`), "page:more"];
+    for (const t of targets) {
+      const to = await at((t) => window.__bitportalTest.card.whereIs(t), t);
+      if (to) await surface(`${where}, ${t}`, to, (p) => p.on === undefined || p.on === `card:${t}`);
+      else if (t.startsWith("button:")) check(`${where}: ${t} is drawn`, false, c);
+    }
+    await shot(where.replace(/\W+/g, "-"));
+    const mid = await at((t) => window.__bitportalTest.card.whereIs(t), targets[0]);
+    await nothing(`${where}, beside the card`, [mid[0], mid[1] + 8, mid[2]]);
+  };
+  if (ONLY.includes("card")) {
+    const d = (await at(() => window.__bitportalTest.pressables())).find((x) => x.kind === "door" && x.say.startsWith("door:"));
+    check("a door to press", !!d);
+    if (d) {
+      await standBefore(d, 1.5);
+      await wait(700);
+      await pointAt(d.at);
+      await trigger(at, wait);
+      await everyOnCard("the Airlock's card in the room");
+    }
+  }
+  if (ONLY.includes("cyber")) {
+    check("Cyberspace, in the made-up headset", await intoVr(`${PORTAL}/walk/cyberspace/?xr=emulate`));
+    check("inside", !!(await until(() => at(() => !!window.__bitportalTest.cyberspace?.()?.inside && window.__bitportalTest.crossing() === "none"), 60000)));
+    await wait(3000);
+    await pointAt([0, 0, -1]);
+    await trigger(at, wait);
+    let doors = 0;
+    const n = await everyThing("Cyberspace", (x) => x.kind === "button" || (x.kind === "door" && doors++ < 4));
+    check("Cyberspace has boards to point at", n >= 8, n);
+    await sky("Cyberspace");
+  }
+  if (ONLY.includes("go")) {
+    await page.goto(address, { timeout: 60000 });
+    await page.goto(airlockFromHeadset, { timeout: 60000 });
+    check("the Airlock's own page, presenting", (await pressOffer("#nswp-enter-vr")) && !!(await until(() => at(() => window.__bitportalTest?.state?.xr === "presenting"), 30000)));
+    await everyOnCard("the Airlock's own page");
+  }
+  if (ONLY.includes("computers")) {
+    check("the computers' page, in the made-up headset", await intoVr(`${PORTAL}/computers/?xr=emulate`));
+    await at(() => window.__bitportalTest.console.setOpen(true));
+    await wait(900);
+    await everyRow("the computers' page");
+  }
+  check("no error on any page", errors.length === 0, errors);
+} finally {
+  await browser.close();
+}
+console.log(`\nsurfaces covered (${covered.length}):\n${covered.map((c) => `  ${c}`).join("\n")}`);
+console.log(`\n${total - fail.length} of ${total} passed${fail.length ? `\nfailed:\n${fail.map((f) => `  ${f}`).join("\n")}` : ""}`);
+process.exit(fail.length ? 1 : 0);
