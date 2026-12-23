@@ -19,7 +19,7 @@ import { worldQuestions } from "./agent-questions.js";
 import { ago, messageClock } from "./agent-time.js";
 import { cantReply, activeSteer, deliveryLabel } from "./agent-delivery.js";
 import { fileReceipt, fileLabel } from "./agents-file-receipt.js";
-import { workspace } from "./agents-workspace.js";
+import { workspace, type Staying } from "./agents-workspace.js";
 import { agentsPane, type Conversation, type Filter, type Selection } from "./agents-pane.js";
 import { plainReply, threadPreview } from "../agents/markdown.js";
 import { getLibrary, getSeen, markSeen, organize, saveLibrary, toggleRef, unread } from "./agent-library.js";
@@ -77,6 +77,8 @@ export interface AgentsTabOptions {
    * [Add this computer], once they are signed in and have allowed Agents.
    */
   pairing?(): PairOffer | null;
+  /** This page keeps the chat over a load of its own (`AgentsTab.staying`), and has it back after. */
+  comesBack?: boolean;
   /** Sample the room only when the visitor presses Pin. */
   captureView?(): { room: string; label: string; text: string };
   /** The add is settled, added or not: no more to show. `added`: it is one of theirs now. */
@@ -98,6 +100,8 @@ export interface AgentsTab {
   /** Who is signed in, or what the signer may do, has changed. */
   refresh(): void;
   mount(menu: Hud): void;
+  /** What the menu's chat holds that a page loading itself again would lose; nothing before `mount`. */
+  staying(): Staying | undefined;
 }
 
 
@@ -1007,7 +1011,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     });
   });
   refresh();
-  return { refresh, mount(menu) {
+  return { refresh, staying: () => chat?.staying, mount(menu) {
     pane?.dispose();
     chat?.dispose();
     pane = agentsPane(menu,filter);
@@ -1017,7 +1021,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     },()=>{
       if (open) { releaseLetters(); a.close(); open=null; pin=null; speech.stop(); }
       refresh();
-    });
+    },o.comesBack);
     refresh();
   } };
 }

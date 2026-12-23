@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { LOOK_MS, loadNewer, NEWER, ONCE_MS, pageBuild, servedBuild, watchBuild } from "../src/shared/newer.js";
-import { keepAgain, keptAgain, pressToLoad } from "../src/agents/open-again.js";
+import { keepAgain, keptAgain, MENU_AGAIN, pressToLoad, stillAgain } from "../src/agents/open-again.js";
 
 const MIN = 60_000, ONE = "1".repeat(32), TWO = "2".repeat(32);
 function page(o: { safe?: boolean; last?: number } = {}) {
@@ -168,4 +168,16 @@ it("a press waits while something is on its way, and says when it no longer is",
   expect(l.said.at(-1)).toBe(NEWER);
   l.press();
   expect(l.reload).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the menu's thread apart from the page's, and what hasn't come back yet once more", () => {
+  const kept = new Map<string, string>();
+  vi.stubGlobal("sessionStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+  const was = { owner: "o", open: { host: "h", id: "i", wide: false }, drafts: [["h/i", "Old"], ["h/j", "Other"]] as [string, string][] };
+  keepAgain(was, 1000, MENU_AGAIN);
+  expect(keptAgain(2000)).toEqual({ last: 0 });
+  expect(keptAgain(2000, MENU_AGAIN)).toEqual({ last: 1000, again: was });
+  expect(stillAgain(was, undefined)).toEqual(was);
+  expect(stillAgain(was, { owner: "o", drafts: [["h/i", "New"]] })).toEqual({ ...was, drafts: [["h/i", "New"], ["h/j", "Other"]] });
+  expect(stillAgain(was, { owner: "p", drafts: [] })).toEqual({ owner: "p", drafts: [] });
 });
