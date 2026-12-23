@@ -99,10 +99,12 @@ function openSheet(title: string, words: readonly string[], large: boolean, done
     sheet.close();
     finish();
   });
-  sheet.append(head, ...words.map((w) => Object.assign(document.createElement("p"), { textContent: w })), ...(choice ? [choice] : []));
-  // Always in sight at the sheet's lower edge, the words scrolling above it where a small phone can't show them all.
+  sheet.append(head, ...words.map((w) => Object.assign(document.createElement("p"), { textContent: w })));
+  // Always in sight at the sheet's lower edge, the words scrolling above it where a small phone can't show them all. The
+  // choice stands there too: scrolled out of sight, nobody pressing Go on would know there was one.
   const foot = document.createElement("div");
   foot.className = "notice-foot";
+  if (choice) foot.append(choice);
   foot.append(go);
   sheet.append(foot);
   // However it is put away (the button, Escape, a headset's back), they have been told.

@@ -73,8 +73,10 @@ async function visit(screen, kept = {}, privacy = false) {
 const seen = (v) => v.page.evaluate(() => {
   const d = document.querySelector("dialog.notice[open]"), box = d?.querySelector("input[type=checkbox]"), go = d?.querySelector(".notice-foot button");
   if (!d || !box || !go) return null;
-  const b = go.getBoundingClientRect(), t = d.querySelector("h2").getBoundingClientRect();
-  return { on: box.checked, title: t.top >= 0, go: b.top >= 0 && b.bottom <= innerHeight, wide: d.scrollWidth <= d.clientWidth };
+  const b = go.getBoundingClientRect(), c = box.getBoundingClientRect(), t = d.querySelector("h2").getBoundingClientRect();
+  return { on: box.checked, title: t.top >= 0, go: b.top >= 0 && b.bottom <= innerHeight,
+    // In sight, with nothing over it: what a finger there would press.
+    box: c.top >= 0 && document.elementFromPoint(c.x + c.width / 2, c.y + c.height / 2) === box, wide: d.scrollWidth <= d.clientWidth };
 });
 
 const alone = (name, run) => run().catch((e) => check(`${name}: ran to its end`, false, String(e).slice(0, 400)));
@@ -86,7 +88,7 @@ try {
     await v.open();
     const text = await v.told(), look = await seen(v);
     check(`${name}: as they open it, BitPulse's words, with the switch on and where it stays`, !!text?.includes(NEW) && text.includes("later in the menu, under View") && look?.on === true, { text, look });
-    check(`${name}: its title and its press are in sight, and nothing is cut off at the side`, !!look?.title && look.go && look.wide, look);
+    check(`${name}: its title, its switch and its press are in sight, and nothing is cut off at the side`, !!look?.title && look.box && look.go && look.wide, look);
     if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `words-in-a-world-${name}.png`) });
     check(`${name}: still nothing sent, nothing remembered`, v.daily().length === 0 && (await v.words()) === null, v.daily());
     await v.press(v.sheet.locator(".notice-foot button"));
