@@ -84,6 +84,7 @@ async function start(): Promise<void> {
   const computers = addComputers({
     controls,
     section: SECTION,
+    empty: document.getElementById("none-yet")!,
     panels: () => panels,
     presenting: () => renderer.xr.isPresenting,
     relays: () => settings.relays,
