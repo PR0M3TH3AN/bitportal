@@ -823,16 +823,25 @@ async function start(): Promise<void> {
    * inside VR, chosen on the phone), the room only said "You are … here.", as if all were done, and that while they were
    * out of VR. So once they are back in VR: the menu on You, where Allow is the first row, and the words for it in view.
    */
-  const askAllowAfterPhone = (how: "signed" | "made"): void => {
+  const askAllowAfterPhone = (how: "signed" | "made", busy = false): void => {
     if (!allowLeft()) return;
     if (!renderer.xr.isPresenting) {
       const back = (): void => {
         renderer.xr.removeEventListener("sessionstart", back);
-        setTimeout(() => renderer.xr.isPresenting && askAllowAfterPhone(how), 1000);
+        // Somebody who presses anything in that second has begun something else: the words then, and no menu over it.
+        let pressed = false;
+        const press = (): void => void (pressed = true);
+        const session = renderer.xr.getSession();
+        for (const type of ["selectstart", "squeezestart"] as const) session?.addEventListener(type, press);
+        setTimeout(() => {
+          for (const type of ["selectstart", "squeezestart"] as const) session?.removeEventListener(type, press);
+          if (renderer.xr.isPresenting) askAllowAfterPhone(how, pressed);
+        }, 1000);
       };
       return renderer.xr.addEventListener("sessionstart", back);
     }
-    openYou();
+    // Nor in place of what they have open on the menu already.
+    if (!busy && !xrConsole.open) openYou();
     sayNeedsAllow(how);
   };
   /** Said where the sign-in address holds someone here for less than BitPortal asks: after a phone, most often. */

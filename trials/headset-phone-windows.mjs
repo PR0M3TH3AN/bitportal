@@ -89,7 +89,7 @@ if (${world}) setInterval(async () => {
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 
 /** One made-up headset: `windows`, whether the browser says it shows windows in VR. */
-async function headset(name, { windows = true, phoneSignsIn = false, less = false, guest = false, world = false }) {
+async function headset(name, { windows = true, phoneSignsIn = false, less = false, guest = false, world = false, busy = false }) {
   const n = (t) => `${name}: ${t}`;
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   let phoneDone = false;
@@ -296,8 +296,20 @@ async function headset(name, { windows = true, phoneSignsIn = false, less = fals
       check(n(`for less than BitPortal asks: "${ALLOW}" is the first row of You`), !!first, (await view()).slice(0, 600));
       await ev(() => { window.__said = []; window.__bitportalTest.controls.onSay((t, more) => window.__said.push(more ? `${t} | ${more}` : t)); });
       // Back into VR by a real press, and the menu brought up on the wrist as before: the line is said again.
+      // Pressed in the room's own time, on its first frames back: a slow machine's trial would come too late for that second.
+      if (busy) await ev(() => { window.__hand = 0; const look = setInterval(() => { if (window.__bitportalTest.state.xr !== "presenting") return; clearInterval(look); window.__hand = 1; window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 1); }, 10); });
       await until(() => pressEnter(), 15000);
       check(n("back in VR by a real press on Enter VR"), await until(presenting, 30000), await ev(() => window.__bitportalTest.state.xr));
+      if (busy) {
+        // They press the trigger at nothing as they come back: the words come, and the menu stays away.
+        const hand = await until(() => ev(() => window.__hand === 1), 5000);
+        const heard = await until(async () => ((await ev(() => window.__said.slice())).some((t) => t.includes("One press is left: Allow BitPortal")) ? true : null), 10000);
+        await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 0));
+        await wait(1500);
+        check(n("a press as they come back: the words are said, and no menu opens over what they began"), !!hand && !!heard && !(await menu()).open, { hand, menu: await menu(), said: await ev(() => window.__said.slice()) });
+        await ctx.close();
+        return;
+      }
       // With nothing pressed: the menu on You, and the words for the press that is left, once they are back.
       const onYou2 = await until(async () => { const m = await menu(); return m.open && m.section === "you" ? true : null; }, 10000);
       check(n("back in VR, the menu is up on You with nothing pressed"), !!onYou2, await menu());
@@ -326,6 +338,7 @@ try {
   await headset("the Quest's own browser, the phone signs them in", { windows: false, phoneSignsIn: true });
   await headset("the Quest's own browser, the phone signs them in for less than BitPortal asks", { windows: false, phoneSignsIn: true, less: true });
   await headset("the Quest's own browser, a guest, BitLogin inside VR chosen on the phone", { windows: false, phoneSignsIn: true, less: true, guest: true, world: true });
+  await headset("the Quest's own browser, busy as they come back into VR", { windows: false, phoneSignsIn: true, less: true, guest: true, world: true, busy: true });
   await headset("the Quest's own browser, a guest, the phone signs them in", { windows: false, phoneSignsIn: true, guest: true });
 } finally {
   await browser.close();
