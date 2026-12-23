@@ -2640,8 +2640,38 @@ async function refreshUnderWords() {
     const thread = async (title) => {
       for (let i = 0; i < 4; i++) {
         await still();
-        await press(chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: title }));
-        if (await until(async () => (await chat.locator("#title").innerText()).includes(title.slice(0, 20)) && await draft.isVisible(), 5000)) return true;
+        // LOOK ONLY (not for a pull request): what a press meets, step by step.
+        await chat.locator("#groups").evaluate((groups) => {
+          const root = groups.getRootNode(), t0 = performance.now(), seen = window.__look = [];
+          window.__lookEnd?.();
+          const box = () => { const r = groups.getBoundingClientRect(); return `list ${Math.round(r.top)}-${Math.round(r.bottom)} scrolled ${Math.round(groups.scrollTop)} of ${groups.scrollHeight - groups.clientHeight}`; };
+          const what = (e) => { const n = e.composedPath?.()[0] ?? e; const b = n.closest?.("button"); return `${n.localName ?? "?"}#${n.id ?? ""}.${String(n.className ?? "")}${b ? ` in button "${b.innerText.slice(0, 30).replace(/\s+/g, " ")}"${b.isConnected ? "" : " GONE"}${b.disabled ? " DISABLED" : ""}` : ""}`; };
+          const say = (words) => { if (seen.length < 60) seen.push(`${Math.round(performance.now() - t0)} ms ${words}`); };
+          say(`begin ${box()}`);
+          const on = (e) => say(`${e.type} at ${Math.round(e.clientX)},${Math.round(e.clientY)} on ${what(e)}; ${box()}${e.defaultPrevented ? " PREVENTED" : ""}`);
+          const types = ["pointerdown", "pointerup", "pointercancel", "click"];
+          for (const type of types) window.addEventListener(type, on, true);
+          const scrolled = () => say(`scroll ${box()}`);
+          groups.addEventListener("scroll", scrolled);
+          const list = new MutationObserver((all) => { if (all.some((m) => m.target === groups)) say(`list drawn anew, ${groups.querySelectorAll(".entry").length} rows; ${box()}`); });
+          list.observe(groups, { childList: true });
+          const title = new MutationObserver(() => say(`title "${root.getElementById("title").textContent.slice(0, 30)}"`));
+          title.observe(root.getElementById("title"), { childList: true, characterData: true, subtree: true });
+          const panel = new MutationObserver(() => say(`chat hidden=${root.getElementById("threads").hidden}`));
+          panel.observe(root.getElementById("threads"), { attributes: true, attributeFilter: ["hidden"] });
+          const size = new ResizeObserver(() => say(`size ${box()}`));
+          size.observe(groups);
+          window.__lookEnd = () => { for (const type of types) window.removeEventListener(type, on, true); groups.removeEventListener("scroll", scrolled); for (const o of [list, title, panel, size]) o.disconnect(); };
+        });
+        const target = chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: title });
+        const found = await target.evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return `${b.dataset.shortcut ? "shortcut" : "thread"} ${Math.round(r.top)}-${Math.round(r.bottom)}`; }));
+        const pressed = await press(target);
+        if (await until(async () => (await chat.locator("#title").innerText()).includes(title.slice(0, 20)) && await draft.isVisible(), 5000)) {
+          console.log(`     LOOK ${n(`press ${i + 1} opened: ${JSON.stringify({ found, pressed, seen: (await page.evaluate(() => window.__look)).slice(0, 25) })}`)}`);
+          return true;
+        }
+        console.log(`     LOOK ${n(JSON.stringify({ found, pressed, seen: await page.evaluate(() => window.__look), all: (await chat.locator("#groups").innerText()).replace(/\s+/g, " ").slice(0, 1200) }, null, 1))}`);
+        if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `look-${kind.replace(/\W+/g, "-")}-${i + 1}.png`) });
         console.log(`     NOTE ${n(`press ${i + 1} on "${title.slice(0, 20)}" didn't open it: ${JSON.stringify({ title: await chat.locator("#title").innerText().catch(() => null), rows: await rows() })}`)}`);
       }
       return false;
