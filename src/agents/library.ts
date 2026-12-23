@@ -2,7 +2,7 @@ import { threadPreview } from "./markdown.js";
 import { cantReply, closedToReplies } from "../shared/agent-delivery.js";
 import { getLibrary, getSeen, organize, saveLibrary, toggleRef, unread, type Entry, type Folder, type Library } from "../shared/agent-library.js";
 import { kindWords, stateWords } from "../shared/agents-format.js";
-import { rowTime } from "../shared/agent-time.js";
+import { rowTime, spokenTime } from "../shared/agent-time.js";
 import type { ContextMenus, MenuFor, MenuItem } from "./menu.js";
 
 function action(text: string, run: () => void, cls = "") {
@@ -161,13 +161,26 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
         item.append(excerpt);
       }
       // What it is and does, and when it last wrote. The time changes by itself, so it never wraps: a row that grew while
-      // somebody aimed at the one below it would move that one away (agents.css, `.meta`).
-      const meta = document.createElement("small"), what = document.createElement("span");
+      // somebody aimed at the one below it would move that one away (agents.css, `.meta`). A row that names its computer
+      // has a second line for that and the time, always.
+      const meta = document.createElement("small"), what = document.createElement("span"), named = shortcut && multi;
+      meta.className = "meta" + (named ? " named" : "") + (s.state === "asks" ? " asks" : s.state === "working" && !x.offline ? " busy" : "");
+      what.className = "what" + (s.state === "working" && !x.offline ? " spinning" : "");
       what.textContent = (data.stars.includes(key) ? "★ " : "") + (s.kind === "codex" ? "Codex" : "Claude") +
-        " · " + (x.offline ? "Offline" : stateWords(s.state)) + (shortcut && multi ? " · " + x.machine : "");
-      meta.className = "meta" + (s.state === "asks" ? " asks" : s.state === "working" && !x.offline ? " busy spinning" : "");
+        " · " + (x.offline ? "Offline" : stateWords(s.state));
       meta.append(what);
-      if (unread(x,seen)) item.setAttribute("aria-label", title(x) + ", unread reply, " + what.textContent);
+      let line2: HTMLElement = meta;
+      if (named) {
+        line2 = document.createElement("span");
+        line2.className = "at";
+        const place = document.createElement("span");
+        place.className = "place";
+        place.textContent = place.title = x.machine;
+        line2.append(place);
+        meta.append(line2);
+      }
+      if (unread(x,seen)) item.dataset.says = title(x) + ", unread reply, " + what.textContent + (named ? " · " + x.machine : "");
+      if (item.dataset.says) item.setAttribute("aria-label", item.dataset.says);
       if (rowTime(s.updated, false)) {
         const time = document.createElement("time"), when = document.createElement("span"), dot = document.createElement("span");
         time.dateTime = new Date(s.updated * 1000).toISOString();
@@ -175,7 +188,7 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
         when.className = "when";
         dot.textContent = " · ";
         when.append(dot, time);
-        meta.append(when);
+        line2.append(when);
       }
       item.append(meta);
       if (!x.offline && closedToReplies(s)) {
@@ -268,6 +281,9 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
       const text = rowTime(Date.parse(time.dateTime) / 1000, "working" in time.dataset);
       if (time.textContent === text) continue;
       time.textContent = text;
+      const spoken = spokenTime(text), item = time.closest("button");
+      time.setAttribute("aria-label", spoken);
+      if (item?.dataset.says) item.setAttribute("aria-label", item.dataset.says + ", " + spoken);
     }
   }
   return { rows, tick, reset, state: () => [getLibrary(owner() || ""), getSeen(owner() || "")] as const };

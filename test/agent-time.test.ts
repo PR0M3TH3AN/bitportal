@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { messageClock, messageTime, rowTime, since } from "../src/shared/agent-time.js";
+import { messageClock, messageTime, rowTime, since, spokenTime } from "../src/shared/agent-time.js";
 
 it("uses the local calendar day and retains the exact instant", () => {
   const now = new Date(2026, 11, 20, 0, 5);
@@ -30,4 +30,6 @@ it("says how long ago a row last wrote, and when a working one has gone quiet", 
   expect(rowTime(now - 15 * min, true, now)).toBe("quiet 15 min");
   expect(rowTime(now - 95 * min, false, now)).toBe("1 h");
   expect([rowTime(now, true, now), rowTime(0, true, now), since(NaN, now)]).toEqual(["now", "", ""]);
+  expect(["", "now", "1 min", "2 min", "1 h", "3 d", "quiet 15 min"].map(spokenTime))
+    .toEqual(["", "just now", "1 minute ago", "2 minutes ago", "1 hour ago", "3 days ago", "quiet for 15 minutes"]);
 });

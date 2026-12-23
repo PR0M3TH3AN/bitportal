@@ -805,6 +805,53 @@ async function guestPage() {
   await ctx.close();
 }
 /** A big phone photo, to a thread the Claude app holds: made smaller, sealed, uploaded, and read from its inbox. */
+/** Every row's "Claude · asks you": how wide its words stand, and whether all of them show. */
+const stateWordsShown = (hud) => hud.locator("#groups").evaluate((g) => [...g.querySelectorAll(".entry .what")].filter((e) => e.offsetParent).map((e) => {
+  const words = document.createRange();
+  words.selectNodeContents(e);
+  return [e.textContent, Math.round(words.getBoundingClientRect().width), e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1];
+}));
+
+/** Two computers, so that a recent row names its own, one of them with a long name. */
+async function rowsPage() {
+  const name = "workshop-desktop-upstairs";
+  Object.assign(keptHost, { on: true, asked: [], name, state: "working" });
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "bitportal:agent-hosts": JSON.stringify([
+    { pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() },
+    { pubkey: core.getPublicKey(KEPT_SK), owner: OWNER, name, relays: [KEPT_RELAY], addedAt: nowS() }]) }, { width: 1104, height: 608 });
+  const page = await ctx.newPage(), hud = page.locator("#threads");
+  await page.goto(PORTAL + "/agents/");
+  const row = hud.locator("button[data-shortcut]:visible").filter({ hasText: "Paint the wall" }).filter({ hasText: name }).filter({ hasText: "working" }).first();
+  const both = async () => await row.isVisible() && await hud.locator("button[data-shortcut]:visible").filter({ hasText: "laptop" }).count() > 0;
+  check("rows, two computers: a recent thread names its computer", await until(both, 30000), await hud.locator("#groups").innerText().catch(() => ""));
+  for (const [width, height, size] of [[1104, 608, "wide"], [600, 800, "middle"], [480, 760, "small"], [390, 844, "phone"]]) {
+    await page.setViewportSize({ width, height });
+    await until(both, 5000);
+    const words = await stateWordsShown(hud);
+    check(`rows, two computers: what a thread is doing is whole, in a window of ${width} by ${height}`, words.length > 1 && words.every(([, wide, whole]) => wide > 40 && whole), words);
+    await row.scrollIntoViewIfNeeded().catch(() => {});
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `rows-${size}-two.png`) });
+    // Whatever the time and the state say, each row stands as high, its computer has one line, and its time is whole.
+    const rows = await hud.locator("#groups").evaluate((g) => [...g.querySelectorAll(".entry .meta.named")].filter((m) => m.offsetParent).map((m) => {
+      const time = m.querySelector("time"), what = m.querySelector(".what"), place = m.querySelector(".place"), was = [time.textContent, what.textContent];
+      const seen = [["now", "Claude · idle"], ["59 min", "Claude · working"], ["quiet 59 min", "Claude · can't tell"]].map(([t, w]) => {
+        time.textContent = t;
+        what.textContent = w;
+        const a = time.getBoundingClientRect(), b = m.getBoundingClientRect();
+        return [Math.round(m.closest(".entry").getBoundingClientRect().height), a.width > 0 && a.left >= b.left - 1 && a.right <= b.right + 1 && a.bottom <= b.bottom + 1];
+      });
+      [time.textContent, what.textContent] = was;
+      return { computer: place.textContent, seen, line: place.getBoundingClientRect().height <= 1.6 * time.getBoundingClientRect().height };
+    }));
+    check(`rows, two computers: each keeps its height, its time whole, in a window of ${width} by ${height}`, rows.some((r) => r.computer === name) && rows.some((r) => r.computer === "laptop") &&
+      rows.every((r) => r.line && r.seen.every(([high, whole]) => whole && high === r.seen[0][0])), rows);
+  }
+  const heard = await row.evaluate((r) => r.getAttribute("aria-label") ?? r.querySelector("time").getAttribute("aria-label"));
+  check("rows, two computers: a screen reader hears how long ago", /(just now|minutes? ago)$/.test(heard ?? ""), heard);
+  await ctx.close();
+  Object.assign(keptHost, { on: false, asked: [], name: undefined, state: undefined });
+}
+
 async function picturePage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
   const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 480, height: 760 });
@@ -849,27 +896,9 @@ async function picturePage() {
     }));
     check(`rows: each keeps its height as its time changes, in a window of ${width} by ${height}`, heights.length > 1 && heights.every((h) => new Set(h).size === 1), heights);
     // And what a thread is doing can be read there: its words have room, on two lines at most.
-    const words = await hud.locator("#groups").evaluate((g) => [...g.querySelectorAll(".entry .meta > span:first-child")].filter((e) => e.offsetParent).map((e) => {
-      const r = e.getBoundingClientRect(), line = parseFloat(getComputedStyle(e).fontSize) * 1.35;
-      return [e.textContent, Math.round(r.width), +(e.getClientRects().length > 1 ? e.getClientRects().length : r.height / (line * (e.currentCSSZoom ?? 1))).toFixed(1)];
-    }));
-    check(`rows: each says what its thread is doing, in a window of ${width} by ${height}`, words.length > 1 && words.every(([, wide, lines]) => wide > 40 && lines < 2.6), words);
+    const words = await stateWordsShown(hud);
+    check(`rows: each says what its thread is doing, in a window of ${width} by ${height}`, words.length > 1 && words.every(([, wide, whole]) => wide > 40 && whole), words);
     await shot(`rows-${name}.png`);
-    // With more than one computer a row names its own. There is one here, so a long made-up name is written in, for the
-    // styles alone: whatever is cut, it is never the time, and the row stands as high whatever that says.
-    const long = await row.evaluate((r) => {
-      const what = r.querySelector(".meta > span"), time = r.querySelector("time");
-      what.textContent = "Claude · working · workshop-desktop-upstairs";
-      return ["now", "quiet 59 min"].map((words) => {
-        time.textContent = words;
-        const t = time.getBoundingClientRect(), b = r.getBoundingClientRect();
-        return [Math.round(b.height), t.width > 0 && t.left >= b.left - 1 && t.right <= b.right + 1];
-      });
-    });
-    check(`rows: a long computer name never cuts the time, in a window of ${width} by ${height}`, long[0][0] === long[1][0] && long.every(([, whole]) => whole), long);
-    await shot(`rows-${name}-long-name.png`);
-    // The list is drawn again as it was with the next thing it hears; until then, by hand.
-    await row.evaluate((r) => { r.querySelector(".meta > span").textContent = "Claude · working"; r.querySelector("time").textContent = "now"; });
   }
   await page.setViewportSize({ width: 480, height: 760 });
   await press(row);
@@ -1920,7 +1949,7 @@ function keptRelay(ws) {
   const subs = new Map();
   const list = (at, state, answers) => {
     const session = (n, title, st) => ({ id: keptId(n), kind: "claude", where: "saved", title, folder: "/home/x/walls", state: st, updated: at - n * 60, can: ["send", "wake"] });
-    const rumor = { ...createRumor({ kind: 24140, created_at: at, content: JSON.stringify({ host: "attic", at, sessions: [session(1, "Paint the wall", state), session(2, "Hang the door", "idle")] }),
+    const rumor = { ...createRumor({ kind: 24140, created_at: at, content: JSON.stringify({ host: keptHost.name ?? "attic", at, sessions: [session(1, "Paint the wall", state), session(2, "Hang the door", "idle")] }),
       tags: [["p", OWNER], ["verb", "state"], ...(answers ? [["e", answers]] : [])] }, KEPT_SK) };
     return createWrap(createSeal(rumor, KEPT_SK, OWNER), OWNER);
   };
@@ -1935,7 +1964,7 @@ function keptRelay(ws) {
     try { rumor = unwrapEvent(m[1], KEPT_SK); } catch { return; }
     const verb = rumor.tags.find((t) => t[0] === "verb")?.[1];
     keptHost.asked.push(verb);
-    if (keptHost.on && verb === "list") for (const id of subs.keys()) ws.send(JSON.stringify(["EVENT", id, list(nowS(), "idle", rumor.id)]));
+    if (keptHost.on && verb === "list") for (const id of subs.keys()) ws.send(JSON.stringify(["EVENT", id, list(nowS(), keptHost.state ?? "idle", rumor.id)]));
   });
 }
 
@@ -2685,6 +2714,7 @@ try {
     console.log("Focused picture trial only.");
     await ctx.close();
     await guestPage();
+    await rowsPage();
     await picturePage();
   } else if (process.argv.includes("--panel-resume")) {
     await ctx.close();

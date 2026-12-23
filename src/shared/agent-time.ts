@@ -58,3 +58,10 @@ export function messageHeading(author: HTMLElement, at: number) {
   box.append(author);
   return box;
 }
+
+/** The same for a screen reader, which would read "2 min" as a length: "2 minutes ago", "quiet for 15 minutes". */
+export function spokenTime(text: string) {
+  const words = text.replace(/(\d+) (min|h|d)$/, (_, n, unit) =>
+    `${n} ${{ min: "minute", h: "hour", d: "day" }[unit as "min" | "h" | "d"]}${n === "1" ? "" : "s"}`);
+  return !text || text === "now" ? text && "just now" : text.startsWith("quiet ") ? words.replace("quiet", "quiet for") : words + " ago";
+}
