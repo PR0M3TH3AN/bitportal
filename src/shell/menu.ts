@@ -311,6 +311,8 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     { id: "secure", section: "you", icon: "key", tone: "primary", label: "Secure this account", short: "Secure", hidden: () => filledBelow("you") || !!knownSignedIn() || !knownGuest(), act: () => ask("secure") },
     { id: "account", section: "you", icon: "key", label: `Your account, at ${o.signInHost}`, short: "Account", hidden: () => filledBelow("you"), act: () => ask("account") },
     { id: "files", section: "you", icon: "list", label: `Your files, at ${o.signInHost}`, short: "Files", hidden: () => filledBelow("you"), act: () => ask("files") },
+    // Until Files and Wallet are tabs of their own (NSWP docs/plans/files-money-and-agents-everywhere.md).
+    { id: "wallet", section: "you", icon: "coin", label: `Your wallet, at ${o.signInHost}`, short: "Wallet", hidden: () => filledBelow("you"), act: () => ask("wallet") },
     { id: "library", section: "you", icon: "save", label: `Your purchases, at ${o.signInHost}`, short: "Purchases", hidden: () => filledBelow("you"), act: () => ask("library") },
   );
 

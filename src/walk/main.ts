@@ -2571,7 +2571,7 @@ async function start(): Promise<void> {
       });
     });
   /** A page of their own, BitLogin's panel over the room: out of VR first in a headset, as the kit's identity rows do. */
-  const ownPageHere = (mode: "account" | "files" | "library", why: VrAsideWhy): void => {
+  const ownPageHere = (mode: "account" | "files" | "wallet" | "library", why: VrAsideWhy): void => {
     if (stillOpen()) return;
     const show = (): boolean => askClientForSignIn(mode);
     if (!renderer.xr.isPresenting) {
@@ -2755,6 +2755,7 @@ async function start(): Promise<void> {
     canAccount: panelHere,
     account: () => ownPageHere("account", "wallet"),
     files: () => ownPageHere("files", "files"),
+    wallet: () => ownPageHere("wallet", "wallet"),
     library: () => ownPageHere("library", "wallet"),
     signedInAs: () => signedInAs,
     guest: () => (isGuest() && !goesAsGuest() ? guestKey : null),
