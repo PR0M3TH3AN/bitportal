@@ -56,7 +56,7 @@ describe("Your computers, at /computers/", () => {
 describe("A newer version, with a terminal open", () => {
   it("isn't loaded by itself: the page's own row for it knows of terminals, and is there before the kit adds one that doesn't", async () => {
     const computers = await read("src/walk/computers.ts");
-    expect(computers).toContain('if (!o.controls.has("fresh")) o.controls.add(freshAction(o.controls, { busy: () => o.presenting() || running() }));');
+    expect(computers).toContain('if (!o.controls.has("fresh")) o.controls.add(freshAction(o.controls, { busy: () => o.presenting() || running()');
     for (const page of ["src/walk/main.ts", "src/computers/main.ts"]) {
       const s = await read(page);
       const [mine, kits] = [s.indexOf("= addComputers({"), s.indexOf("void addViewControls(controls")];

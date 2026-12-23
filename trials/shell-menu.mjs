@@ -5,6 +5,11 @@
 //
 // Everything is on this machine: BitPortal as built here, a reference world and BitLogin as built from their own
 // repositories, served by NSWP's scripts/serve-local.mjs --lan --https. Nobody is signed in and no password is typed.
+// Served so (found 2026-12-23), in an NSWP checkout with its sites built, this repository's build at ../bitportal/dist
+// beside it and BitLogin's at ../bitlogin/packages/demo/dist (npm run build:demo there), or the panel never comes up:
+//   PORT=4800 LOCAL_HOST=127.0.0.1 node scripts/serve-local.mjs --lan --https
+// With no --site: BitPortal is then 4800 and the Grove 4802, and doors find the local copies. And here:
+//   BASE=https://127.0.0.1:4800 WORLD=https://127.0.0.1:4802 npm run trial -- trials/shell-menu.mjs
 // Every press is the mouse at a place on the screen and every key is the keyboard's, never a call into a page: a
 // call counts in that page as the visitor's own press, and a trial of who has the keys then passes wrongly. Pages
 // are only read from (where a thing is, what is focused, what a page counted).
