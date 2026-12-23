@@ -1023,7 +1023,8 @@ function openSettings(): void {
     homeNow,
     el("label", { for: "set-home" }, "A world of your own, in a frame in your room"),
     homeAddress,
-    el("p", { class: "small" }, "It has to be shown to be yours: announced with your key, at a site that admits your key, and saying it can be a home. It stands in the second frame of your room, one press away: Home, in every menu, is your room (the owner, 2026-12-03, \"Make the Room the new home\")."),
+    // Home is the room: the owner, 2026-12-03, "Make the Room the new home".
+    el("p", { class: "small" }, "It has to be shown to be yours: announced with your key, at a site that admits your key, and saying it can be a home. It stands in the second frame of your room, one press away: Home, in every menu, is your room."),
     el("p", { class: "small" }, "Two things make a world yours. Its site admits the key you sign in with: in a world from the NSWP template, that is your npub as \"owner\" in world.json. And you announce its address with that key, on ", el("a", { href: "/publish/" }, "Announce a world"), "."),
     homeChecks,
     el("div", { class: "actions" }, homeCheck, homeUse),
