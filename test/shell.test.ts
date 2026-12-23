@@ -145,6 +145,21 @@ describe("the page that keeps the screen filled", () => {
     expect(placePanel("tall", desk, menu, Infinity).height).toBe(758);
   });
 
+  it("leaves BitLogin's frame its 200 pixels on a phone on its side, over the menu's place if it must", () => {
+    // 667 by 331, 740 by 340 and 568 by 270: phones on their side, in a browser with its bar.
+    for (const screen of [{ width: 667, height: 331 }, { width: 740, height: 340 }, { width: 568, height: 270 }])
+      for (const menu of [null, { left: 10, width: 540, bottom: 132 }, { left: 10, width: 540, bottom: 9999 }])
+        for (const size of ["menu", "tall"] as const) for (const wished of [null, 5, 600]) {
+          const p = placePanel(size, screen, menu, wished);
+          // The box has an edge of one pixel above and below the frame.
+          expect(p.height - 2, JSON.stringify({ screen, menu, size, wished })).toBeGreaterThanOrEqual(200);
+          expect(p.bottom).toBeGreaterThanOrEqual(10);
+          expect(p.bottom + p.height).toBeLessThanOrEqual(screen.height - 10);
+        }
+    // Where there is room it stands where the menu is, as before.
+    expect(placePanel("menu", { width: 844, height: 390 }, null).bottom).toBe(132);
+  });
+
   it("takes from a world only a mode it knows and three numbers", () => {
     expect(["ask", "switch", "account", "files", "wallet", "library"].every(isPanelMode)).toBe(true);
     for (const not of ["", "ASK", "everything", 1, null, undefined, {}]) expect(isPanelMode(not), String(not)).toBe(false);
