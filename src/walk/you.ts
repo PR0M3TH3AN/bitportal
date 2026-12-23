@@ -109,6 +109,12 @@ export function addYou(o: YouOptions): You {
   /** Signed in at the sign-in address, whether or not BitPortal has been allowed all it asks for yet. */
   const known = (): boolean => !!o.signedInAs() || (!!o.needsAllow?.() && !o.guest?.());
 
+  /**
+   * Signed in at the sign-in address, with only BitPortal's own Allow left: that row alone is the bright one then. Sign in
+   * and Sign In using Phone beside it, as bright, looked as if the phone hadn't worked (the desktop's look, 2026-12-22).
+   */
+  const onlyAllowLeft = (): boolean => !!o.needsAllow?.() && !o.signedInAs() && !o.guest?.();
+
   // --------------------------------------------------------------- who
   controls.addSection({
     id: "you",
@@ -129,7 +135,7 @@ export function addYou(o: YouOptions): You {
       const who = o.allowWanted?.()
           ? ` You are signed in at ${signInHost()}, and known here. Following, your bag and your name in the room need BitPortal allowed there, once: the first row of You.`
           : o.needsAllow?.()
-          ? ` You are signed in at ${signInHost()}, but BitPortal hasn't been allowed what it asks for yet. "Sign in, at ${signInHost()}" shows you what that is.`
+          ? ` You are signed in at ${signInHost()}, but BitPortal hasn't been allowed what it asks for yet. The first row of You shows you what that is.`
           : signingIn();
       return `How you look is kept here, by ${location.host}, and is the same in every world you go to.${who}${o.door ? ` When you are done, Back takes you to ${o.door.host || "the world you came from"}.` : ""}`;
     },
@@ -147,13 +153,13 @@ export function addYou(o: YouOptions): You {
       label: () => `Allow BitPortal at ${signInHost()}: one more press`,
       short: "Allow",
       hotbar: true,
-      hidden: () => !(o.allowWanted?.() || (o.needsAllow?.() && !o.signedInAs() && !o.guest?.())),
+      hidden: () => !(o.allowWanted?.() || onlyAllowLeft()),
       act: () => o.signIn(),
     },
     // Signed out, signing in is the first row and the bright one: it is what someone who pressed Sign in came for. In the
     // same words as in every world (the kit's `signerAction`), which say whose page opens before anything is pressed.
     // No on/off state: it read "Off" beside the one row they wanted, as if it couldn't be used.
-    { id: "identity", section: "you", icon: "you", tone: "primary", label: () => `Sign in, at ${signInHost()}`, short: "Sign in", hidden: () => !!o.signedInAs(), act: () => o.signIn() },
+    { id: "identity", section: "you", icon: "you", tone: "primary", label: () => `Sign in, at ${signInHost()}`, short: "Sign in", hidden: () => !!o.signedInAs() || onlyAllowLeft(), act: () => o.signIn() },
     { id: "figure", section: "you", icon: "look", label: "Change how you look", short: "Look", act: () => openLook() },
     // The one way out, at a desk and in a headset: who they are is on the card above it. The page above adds none beside it.
     { id: "identity-out", section: "you", icon: "you", label: "Sign out here and be a guest", short: "Sign out", hidden: () => !o.signedInAs(), act: () => o.signOut() },
@@ -162,12 +168,12 @@ export function addYou(o: YouOptions): You {
     // In a headset, where nothing can be typed: signing in from their phone, for nobody signed in or a guest. The
     // kit adds no row of its own to this room since 0.169.0; until 2026-12-22 this one still made way for it, and a
     // guest, as everyone is at first, had none (test/phone-sign-in.test.ts watches for the kit's coming back).
-    { id: "identity-phone", section: "you", icon: "you", tone: "primary", label: "Sign In using Phone", short: "Phone", hidden: () => !(o.phoneSignIn && o.canPhone?.() && o.presenting?.() && !o.signedInAs()), act: () => o.phoneSignIn?.() },
+    { id: "identity-phone", section: "you", icon: "you", tone: "primary", label: "Sign In using Phone", short: "Phone", hidden: () => !(o.phoneSignIn && o.canPhone?.() && o.presenting?.() && !o.signedInAs() && !onlyAllowLeft()), act: () => o.phoneSignIn?.() },
     // And making an account from it, once BitLogin has that: hidden until then.
     { id: "identity-phone-create", section: "you", icon: "you", label: "Create an account using Phone", short: "New", hidden: () => !(o.phoneCreate && o.canCreate?.() && o.presenting?.() && !o.signedInAs() && !!o.guest?.()), act: () => o.phoneCreate?.() },
     // The guest's own press (BitLogin docs/guest-accounts.md G6): the account kept, made to last, by the same key.
     { id: "identity-secure", section: "you", icon: "key", tone: "primary", label: "Secure this account", short: "Secure", hidden: () => !(o.secure && o.guest?.()), act: () => o.secure?.() },
-    { id: "identity-another", section: "you", icon: "you", label: "Be someone else", short: "Other", hidden: () => !o.signedInAs(), act: () => o.another() },
+    { id: "identity-another", section: "you", icon: "you", label: "Be someone else", short: "Other", hidden: () => !o.signedInAs() && !onlyAllowLeft(), act: () => o.another() },
     // These are for someone signed in: to anyone else they are more rows naming BitLogin, beside the one that signs in.
     // A guest has no files or purchases there (BitLogin, 2026-12-21); keeping the guest account is the row above.
     // The same row every world has (the kit's `accountAction`): everything the sign-in address does, without leaving.
