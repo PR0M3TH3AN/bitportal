@@ -15,6 +15,8 @@
 //
 //   npm run build && npm run trial -- trials/agents.mjs
 //   --off-only alone: a computer that is off, and one whose only kept relay is gone.
+//   --refresh-only alone: Refresh in the room under words not sent yet, by somebody signed in
+//     (with AGENTS_CHECKOUT also with a model chosen, which that runner offers).
 //   With AGENTS_CHECKOUT set, --app-picture alone: a phone photo to a thread the Claude app holds.
 import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -2595,6 +2597,98 @@ async function headset(shelf) {
   await ctx.close();
 }
 
+/**
+ * Refresh, pressed in the room by somebody signed in with words not sent yet in two threads of the menu's Agents
+ * (src/shared/renew.ts): where the sign-in surely stays, the page around the room is loaded again too, and the words are
+ * back, and the menu too if it stood open on a thread; where it isn't sure, or a model is chosen for the next message
+ * (which couldn't be brought back), that page stays and only the room is loaded again.
+ */
+async function refreshUnderWords() {
+  if (!runner) console.log("     NOT TRIED here: Refresh with a model chosen for the next message (set AGENTS_CHECKOUT for it).");
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const seed = { ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true", "bitpulse.usage.v1": "off", "bitportal:fps": "0" };
+  const WORDS = { saved: "Half a thought about the menu", cx: "And half of one about the door" };
+  for (const [kind, extra, { open = false, model = false, both = false } = {}] of [
+    ["surely signed in", { "trial:kept": "true" }, { both: true }],
+    ["surely signed in, a thread open in the menu", { "trial:kept": "true" }, { both: true, open: true }],
+    ["not sure they stay signed in", { "trial:visit": "true" }],
+    // Only the matching runner offers models; the pinned host is older.
+    ...(runner ? [["with a model chosen", { "trial:kept": "true" }, { open: true, model: true }]] : []),
+  ]) {
+    const n = (t) => `refresh, ${kind}: ${t}`;
+    const ctx = await contextWith({ ...seed, ...extra }, { width: 1440, height: 900 });
+    const page = await ctx.newPage(), hud = page.locator(".shell-menu"), chat = hud.locator(".agent-workspace #threads"), draft = chat.locator("#draft");
+    const wrong = [];
+    page.on("pageerror", (e) => wrong.push(String(e).slice(0, 200)));
+    // The site has a newer version from the start: the room says so within a minute or so, and offers Refresh on the bar.
+    await page.route(PORTAL + "/nswp-build.json", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ build: "f".repeat(32) }) }));
+    const room = () => page.frames().find((f) => f !== page.mainFrame() && f.url().includes("/walk/"));
+    const ready = () => until(() => room()?.evaluate(() => window.__bitportalTest?.state?.ready === true), 90000);
+    const since = (f) => f?.evaluate(() => performance.timeOrigin).catch(() => 0);
+    const closeKey = hud.getByRole("button", { name: "Close", exact: true });
+    const tabNow = () => hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 1500 }).then((t) => t.trim()).catch(() => "");
+    const openAgents = async () => {
+      if (!(await closeKey.isVisible().catch(() => false))) await press(hud.getByRole("button", { name: /^Menu/ }));
+      if (!/^Agents/.test(await tabNow())) await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
+      for (let i = 0; i < 30 && !/^Agents/.test(await tabNow()); i++) { await page.keyboard.press("ArrowRight"); await wait(400); }
+      return !!(await until(() => chat.isVisible(), 40000));
+    };
+    // Pressed once the list stands still. Where a press doesn't open the thread all the same, that is said, with what
+    // stood there, and it is pressed again: this trial is about what comes after (the press itself: #733).
+    const rows = () => chat.locator("#groups").innerText().then((t) => t.replace(/\s+/g, " ").slice(0, 300)).catch(() => "");
+    const still = async () => { for (let i = 0, was = null; i < 20; i++) { const now = await rows(); if (now && now === was) return; was = now; await wait(500); } };
+    const thread = async (title) => {
+      for (let i = 0; i < 4; i++) {
+        await still();
+        await press(chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: title }));
+        if (await until(async () => (await chat.locator("#title").innerText()).includes(title.slice(0, 20)) && await draft.isVisible(), 5000)) return true;
+        console.log(`     NOTE ${n(`press ${i + 1} on "${title.slice(0, 20)}" didn't open it: ${JSON.stringify({ title: await chat.locator("#title").innerText().catch(() => null), rows: await rows() })}`)}`);
+      }
+      return false;
+    };
+    const kept = () => page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }));
+
+    await page.goto(`${PORTAL}/shell/#to=${encodeURIComponent("/walk/")}`, { timeout: 60000 });
+    const up = !!(await ready()) && await openAgents();
+    check(n("the room is up, and the menu's Agents has the computer's threads"), up, { tab: await tabNow(), menu: await hud.innerText().catch(() => "").then((t) => t.slice(0, 500)) });
+    if (!up) { await ctx.close(); continue; }
+    let written = await thread(titles.cx);
+    if (written) await draft.fill(WORDS.cx);
+    written = written && await thread(titles.saved);
+    if (written) await draft.fill(WORDS.saved);
+    check(n("words are written in two threads, and not sent"), written && await draft.inputValue() === WORDS.saved, { title: await chat.locator("#title").innerText().catch(() => "") });
+    if (model) {
+      const offers = await until(async () => await chat.locator("#model option").count() > 1, 8000);
+      if (offers) await chat.locator("#model").selectOption({ index: 1 });
+      check(n("a model is chosen for the next message"), !!offers && !!(await chat.locator("#model").inputValue()), await chat.locator("#model").innerHTML().catch(() => null));
+    }
+    if (!open && await closeKey.isVisible().catch(() => false)) await press(closeKey);
+    const before = { around: await since(page.mainFrame()), room: await since(room()) };
+    const turns = calls().filter((c) => c.step === "turn").length;
+    // The one on the bar, at the foot of the screen: the open Agents tab has refresh keys of its own, for its threads.
+    const refresh = async () => {
+      for (const key of await hud.getByRole("button", { name: /refresh/i }).filter({ visible: true }).all()) if (((await key.boundingBox().catch(() => null))?.y ?? 0) > 780) return key;
+      return null;
+    };
+    const offered = !!(await until(refresh, 100000));
+    for (let i = 0; i < 2; i++) { const key = await refresh(); if (key) await press(key); }
+    const again = !!(await until(async () => { const now = await since(room()); return now > 0 && now !== before.room; }, 40000)) && !!(await ready());
+    await wait(3000);
+    const around = await since(page.mainFrame()) !== before.around;
+    check(n(both ? "pressed: the room and the page around it are loaded again" : "pressed: only the room is loaded again"), offered && again && around === both, { offered, again, around });
+    console.log(`     ${n(`the menu ${await closeKey.isVisible().catch(() => false) ? "is open" : "is closed"} afterwards`)}`);
+    if (open) check(n("the menu stands open on that thread, with nothing pressed"), !!(await until(async () => await closeKey.isVisible() && (await chat.locator("#title").innerText()).includes(titles.saved) && await draft.inputValue() === WORDS.saved, 25000)), { menu: await closeKey.isVisible().catch(() => false), title: await chat.locator("#title").innerText().catch(() => null) });
+    if (model) check(n("the model is still chosen"), !!(await chat.locator("#model").inputValue().catch(() => "")));
+    const back = await openAgents() && await thread(titles.saved);
+    check(n("the words in the thread that was open are there"), back && !!(await until(async () => await draft.inputValue() === WORDS.saved, 8000)), await draft.inputValue().catch(() => null));
+    check(n("and those in the other"), await thread(titles.cx) && !!(await until(async () => await draft.inputValue() === WORDS.cx, 8000)), await draft.inputValue().catch(() => null));
+    check(n("nothing of them stays in this browser's storage, and nothing was sent"), !(await kept()).includes("Half a thought") && !(await kept()).includes("half of one") && calls().filter((c) => c.step === "turn").length === turns);
+    check(n("no page errors"), wrong.length === 0, wrong);
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `refresh-${kind.replace(/\W+/g, "-")}.png`) });
+    await ctx.close();
+  }
+}
+
 async function shellConversation() {
   await page.goto(`${PORTAL}/shell/#to=${encodeURIComponent("/walk/")}`, { timeout: 60000 });
   check("the shell, over the room, with its menu", await until(() => hud.getByRole("button", { name: /^Menu/ }).isVisible(), 60000));
@@ -2991,6 +3085,10 @@ try {
     if (runner) await deliveryTrial(true);
   } else if (runner && process.argv.includes("--delivery-only")) {
     await ctx.close();
+  } else if (process.argv.includes("--refresh-only")) {
+    console.log("Focused trial of Refresh under unsent words only.");
+    await ctx.close();
+    await refreshUnderWords();
   } else if (process.argv.includes("--menu-only")) {
     console.log("Focused menu trial only. Run without flags for the full release trial.");
     await shellConversation();
@@ -3003,6 +3101,7 @@ try {
     await agentsPage();
   } else {
     await shellConversation();
+    await refreshUnderWords();
     await allowAgain();
     await guestPage();
     if (runner) await queueRestart();
@@ -3014,7 +3113,7 @@ try {
     await lostPage();
     await headset(settingsShelf);
   }
-  if (runner && !interactionTrial && !pictureTrial && !process.argv.includes("--headset-only") && !process.argv.includes("--menu-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();
+  if (runner && !interactionTrial && !pictureTrial && !process.argv.includes("--headset-only") && !process.argv.includes("--menu-only") && !process.argv.includes("--refresh-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();
   // A host older than nswp-agents A1 takes no `status`, which Agents asks once a page to tell an old host from a new
   // one (that is how the tab says to update it): refusing that is the old host doing as it should.
   const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l));

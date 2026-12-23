@@ -34,6 +34,8 @@ import { joinOnceSeen } from "./first-picture.js";
 import { sayNoGraphics, watchGraphics } from "./no-graphics.js";
 import { signInCard } from "./sign-in-card.js";
 import { refusedEnd, tellArrival, tellCrossing } from "../shared/tell-outcome.js";
+import { askAround, isRenewing } from "../shared/renew.js";
+import { leavingOnPurpose } from "nswp-sdk/keep-open";
 import { enterShell, goFrom, hereAgain, inShell, linksLeaveWhole, markShown } from "../shared/shell.js";
 import { linesAsOne, oneLine } from "../shared/one-line.js";
 import { inBitBrowser } from "../shared/shell-way.js";
@@ -75,7 +77,7 @@ import { agentsMe, homeAgents } from "../shared/agents-home.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
-import { stillOpenWords, tipOpen, askSignInAfresh, signInFree, signInSilent, whyUnsigned, knownSignedIn, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
+import { keptSignIn, stillOpenWords, tipOpen, askSignInAfresh, signInFree, signInSilent, whyUnsigned, knownSignedIn, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
 import { askPastSilence, createPassAgain, passWaitWords, seenByName } from "./pass-again.js";
@@ -2359,7 +2361,27 @@ async function start(): Promise<void> {
   hooks.panels = panels;
   // The visitor's own computers: a terminal on one, in a panel. Theirs alone, and never offered to a world.
   // Its Sign in does what the menu's own row does (`signInHere`, made further down; pressed only once the room is up).
-  const computers = addComputers({ controls, panels: () => panels ?? undefined, presenting: () => renderer.xr.isPresenting, relays: () => settings.relays, accent: ACCENT, signIn: () => void signInHere(), guest: () => isGuest(), secure: () => void secureHere() });
+  /**
+   * Refresh, pressed: the page around this one is loaded again, and this one with it (shared/renew.ts). Not by itself, not
+   * in a headset, and only where the sign-in surely outlasts it: for anybody else this page alone, as before.
+   */
+  const renewAround = ({ manual }: { manual: boolean }): Promise<boolean | string> => {
+    const signInKept = !(signedInKey || knownSignedIn()) || keptSignIn();
+    if (!manual || !inShell() || renderer.xr.isPresenting || !signInKept) return Promise.resolve(true);
+    return askAround({
+      ask: () => parent.postMessage({ bitportal: "renew" }, location.origin),
+      hear: (fn) => {
+        const on = (e: MessageEvent): void => {
+          const answer = e.source === parent && e.origin === location.origin ? isRenewing(e.data) : null;
+          if (answer) fn(answer);
+        };
+        addEventListener("message", on);
+        return () => removeEventListener("message", on);
+      },
+      going: leavingOnPurpose,
+    });
+  };
+  const computers = addComputers({ prepare: renewAround, controls, panels: () => panels ?? undefined, presenting: () => renderer.xr.isPresenting, relays: () => settings.relays, accent: ACCENT, signIn: () => void signInHere(), guest: () => isGuest(), secure: () => void secureHere() });
   hooks.computers = computers;
 
   // ------------------------------------------------------- presence

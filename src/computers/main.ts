@@ -93,6 +93,8 @@ async function start(): Promise<void> {
     signIn: () => void signIn().then((ok) => (ok ? location.reload() : controls.say("You weren't signed in. Press Sign in to try again."))),
   });
   hooks.computers = computers;
+  // Asked by the page that keeps the screen, which has this page in a window over a world: only whether, never which.
+  (window as unknown as { terminalOpen?: () => boolean }).terminalOpen = () => computers.running();
   // A link its Bridge printed: offered to add, never added by the link alone.
   /**
    * `#open=<key>`, from the shell's menu over a world (src/shell/computers-window.ts): a terminal on that computer,
