@@ -41,6 +41,8 @@ export interface HomeAgentsOptions {
   captureView?(): { room: string; label: string; text: string };
   pairing?(): PairOffer | null;
   paired?(added: boolean): void;
+  /** This page loads itself again under its menu, and has the chat back after: `tab.staying()` (the shell's). */
+  comesBack?: boolean;
 }
 
 /**
@@ -120,6 +122,7 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     ...(o.captureView ? { captureView: o.captureView } : {}),
     ...(o.pairing ? { pairing: o.pairing } : {}),
     ...(o.paired ? { paired: o.paired } : {}),
+    ...(o.comesBack ? { comesBack: true } : {}),
     // Computers kept here for a key other than whoever is signed in: the tab says which key to sign in as.
     others: () => {
       const me = o.me();

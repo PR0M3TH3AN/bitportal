@@ -3,21 +3,23 @@
 import { NEWER } from "../shared/newer.js";
 
 const AGAIN = "bitportal:agents-again";
+/** The menu's own, over a world: the Agents page may be opened in the same tab, and neither takes the other's. */
+export const MENU_AGAIN = "bitportal:agents-menu-again";
 /** The thread that was open. */
 export interface Open { host: string; id: string; wide: boolean }
 /** For one account: the thread, and the words written in any thread, by "computer/session". */
 export interface Again { owner: string; open?: Open; drafts: [string, string][] }
 
 /** Kept for this tab alone, just before the page loads itself: when, and what to bring back. */
-export function keepAgain(again: Again | undefined, at = Date.now()): boolean {
-  try { sessionStorage.setItem(AGAIN, JSON.stringify({ at, again })); return true; } catch { return false; }
+export function keepAgain(again: Again | undefined, at = Date.now(), name = AGAIN): boolean {
+  try { sessionStorage.setItem(name, JSON.stringify({ at, again })); return true; } catch { return false; }
 }
 /** Read once: only when it was stays kept. */
-export function keptAgain(now = Date.now()): { last: number; again?: Again } {
+export function keptAgain(now = Date.now(), name = AGAIN): { last: number; again?: Again } {
   try {
-    const v = JSON.parse(sessionStorage.getItem(AGAIN) ?? "null") as { at?: unknown; again?: { owner?: unknown; open?: Partial<Open>; drafts?: unknown } } | null;
+    const v = JSON.parse(sessionStorage.getItem(name) ?? "null") as { at?: unknown; again?: { owner?: unknown; open?: Partial<Open>; drafts?: unknown } } | null;
     if (!v) return { last: 0 };
-    sessionStorage.setItem(AGAIN, JSON.stringify({ at: v.at }));
+    sessionStorage.setItem(name, JSON.stringify({ at: v.at }));
     if (typeof v.at !== "number" || v.at > now) return { last: 0 };
     const a = v.again, o = a?.open;
     if (now - v.at >= 60_000 || typeof a?.owner !== "string") return { last: v.at };
@@ -26,6 +28,10 @@ export function keptAgain(now = Date.now()): { last: number; again?: Again } {
       ...(typeof o?.host === "string" && typeof o.id === "string" ? { open: { host: o.host, id: o.id, wide: o.wide === true } } : {}) } };
   } catch { return { last: 0 }; }
 }
+
+/** What hasn't come back yet is kept once more, under what they have written since. */
+export const stillAgain = (was: Again | undefined, here: Again | undefined): Again | undefined =>
+  !was || here && here.owner !== was.owner ? here : { ...was, ...here, drafts: [...new Map([...was.drafts, ...here?.drafts ?? []])] };
 
 export interface Press {
   /** Something is being sent, made ready or spoken. */

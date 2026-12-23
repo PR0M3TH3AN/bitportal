@@ -12,7 +12,7 @@ import { threads } from "./threads.js";
 import { askingForAgentFiles, asks, keptSignIn, needsAllow, visitOnly } from "../shared/session.js";
 import { createControls } from "nswp-sdk/ui";
 import { setup } from "./setup.js";
-import { keepAgain, keptAgain, pressToLoad } from "./open-again.js";
+import { keepAgain, keptAgain, pressToLoad, stillAgain } from "./open-again.js";
 import { detectTier } from "../shared/device.js";
 import { loadNewer, NEWER } from "../shared/newer.js";
 import { agentsMe, homeAgents } from "../shared/agents-home.js";
@@ -163,11 +163,7 @@ const resume = () => {
 };
 const reload = document.getElementById("new-version") as HTMLButtonElement;
 reload.textContent = NEWER;
-const now = () => {
-  const here = render.again();
-  // What hasn't come back yet is kept once more, under what they have written since.
-  return !again || here && here.owner !== again.owner ? here : { ...again, ...here, drafts: [...new Map([...again.drafts, ...here?.drafts ?? []])] };
-};
+const now = () => stillAgain(again, render.again());
 const keep = () => keepAgain(now());
 reload.onclick = pressToLoad({
   busy: render.busy, losing: render.losing, keep: () => keep() || !now()?.drafts.length,
