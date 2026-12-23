@@ -111,6 +111,31 @@ it("counts no time for an answer found on coming back, nor for words from the mi
   expect(p.got).toEqual(["answered codex", "answered claude"]);
 });
 
+it("counts no time when a page kept out of sight is woken for a moment and finds the answer", () => {
+  // BitBrowser keeps a closed panel's page, and asks it twice what it still holds: it counts as visible for that long.
+  const p = page();
+  p.show(you());
+  p.send(ok);
+  p.look(false);
+  vi.advanceTimersByTime(45_000);
+  p.look(true);
+  vi.advanceTimersByTime(1000);
+  p.show(here, reply);
+  vi.advanceTimersByTime(1000);
+  p.look(false);
+  expect(p.got).toEqual(["answered claude"]);
+  // Nor is a computer silent for those moments.
+  p.show(you());
+  p.send(ok);
+  p.look(false);
+  vi.advanceTimersByTime(45_000);
+  p.look(true);
+  vi.advanceTimersByTime(2000);
+  p.look(false);
+  vi.advanceTimersByTime(5 * 60_000);
+  expect(p.got).toEqual(["answered claude"]);
+});
+
 it("says silent after a minute without a word from the computer, but only while somebody looks", () => {
   const p = page();
   p.show(you());

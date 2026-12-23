@@ -1025,6 +1025,36 @@ async function countOffPage() {
 }
 
 /** What BitPulse may count is said once, then how a message ended goes to it, in its listed words and nothing else. */
+/** The notice's switch: all of its row on the screen, with nothing over it, before anything is scrolled. */
+const switchInSight = (page) => page.evaluate(() => {
+  const d = document.querySelector("dialog.notice[open]"), l = d?.querySelector(".notice-choice");
+  if (!l) return { ok: false };
+  const b = l.getBoundingClientRect(), g = d.querySelector(".notice-foot button").getBoundingClientRect(), box = l.querySelector("input").getBoundingClientRect();
+  const over = [[b.left + 4, b.top + 3], [b.left + b.width / 2, b.top + b.height / 2], [box.left + box.width / 2, box.top + box.height / 2], [b.left + 4, b.bottom - 3]]
+    .map(([x, y]) => l.contains(document.elementFromPoint(x, y)));
+  // The words that show between the title's edge of the sheet and the switch.
+  const words = b.top - Math.max(d.getBoundingClientRect().top, d.querySelector("p").getBoundingClientRect().top);
+  return { ok: over.every(Boolean) && b.top >= 0 && b.bottom <= g.top && g.bottom <= innerHeight && d.scrollTop === 0 && words >= 60,
+    over, row: [b.top, b.bottom, b.height], box: box.width, press: [g.top, g.bottom], words, longer: d.scrollHeight - d.clientHeight };
+});
+/** As BitBrowser shows it, with everything to press larger: its panel lying (1104 by 608) and standing (480 by 760). */
+async function countLarge() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 1104, height: 608 });
+  await ctx.addInitScript(() => { window.nswp = { navigate() {} }; });
+  await counted(ctx);
+  const page = await ctx.newPage(), told = page.locator("dialog.notice.large[open]");
+  await page.goto(PORTAL + "/agents/");
+  check("count, BitBrowser: the notice comes in its large form", await told.waitFor({ timeout: 30000 }).then(() => true, () => false));
+  for (const [width, height] of [[1104, 608], [480, 760]]) {
+    await page.setViewportSize({ width, height });
+    const at = await switchInSight(page);
+    check(`count, BitBrowser: the whole switch is in sight above the press at ${width} by ${height}, large enough for a ray`, at.ok && at.row[2] >= 60 && at.box >= 32, at);
+    if (width === 1104) check("count, BitBrowser: and all the words with it, nothing to scroll", at.longer <= 1, at);
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `counted-large-${width}.png`) });
+  }
+  await ctx.close();
+}
 async function countPage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
   const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 1104, height: 608 });
@@ -1042,11 +1072,13 @@ async function countPage() {
   await row.waitFor({ timeout: 20000 });
   const words = await told.waitFor({ timeout: 8000 }).then(() => told.innerText(), () => "");
   check("count: what may be counted is said once their threads are here, before anything is sent", words.includes("how it ended") && sent.length === 0, [words, sent]);
-  for (const [width, height] of [[1104, 608], [480, 760], [390, 844]]) {
+  for (const [width, height] of [[1104, 608], [480, 760], [390, 844], [390, 667], [844, 390]]) {
     await page.setViewportSize({ width, height });
+    const at = await switchInSight(page);
+    check(`count: the whole switch is in sight above it at ${width} by ${height}, before anything is scrolled`, at.ok, at);
     const b = await told.locator("button").boundingBox().catch(() => null);
     check(`count: its press is in sight and large enough at ${width} by ${height}`, !!b && b.height >= 44 && b.x >= 0 && b.x + b.width <= width && b.y + b.height <= height, b);
-    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `counted-${width}.png`) });
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `counted-${width}${height === 667 ? "-short" : ""}.png`) });
   }
   await page.setViewportSize({ width: 1104, height: 608 });
   const choice = told.getByRole("checkbox", { name: /^Share usage totals/ });
@@ -3332,7 +3364,7 @@ try {
   } else if (pictureTrial) {
     console.log("Focused picture trial only.");
     await ctx.close();
-    for (const run of [guestPage, rowsPage, pressedPage, picturePage, newerPage, draftsPage, countOffPage, countPage, countMenu]) await part(run);
+    for (const run of [guestPage, rowsPage, pressedPage, picturePage, newerPage, draftsPage, countOffPage, countPage, countLarge, countMenu]) await part(run);
   } else if (process.argv.includes("--panel-resume")) {
     await ctx.close();
     const before = calls().filter(c => c.step === "turn").length;
