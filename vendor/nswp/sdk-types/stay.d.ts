@@ -52,7 +52,7 @@ export declare function markComingBack(o?: {
     storage?: Kept | null;
     now?: () => number;
 }): void;
-/** Whether this page came up because it was refreshed. */
+/** Whether this page came up because it was refreshed: itself, or the page around it (`markReloaded`, reloaded.ts). */
 export declare function wasRefreshed(): boolean;
 export interface Stay {
     /** Where they stood before a refresh brought this page up, or before they left for their own room and came back; null on any other kind of arrival. */

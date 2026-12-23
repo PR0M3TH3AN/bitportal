@@ -911,12 +911,46 @@ async function draftsPage() {
   await a.page.close();
   const b = await opened();
   check("drafts: a new page has them back", await until(async () => await b.draft.inputValue() === WORDS, 15000), await b.draft.inputValue());
+  // Their sign-in goes while the page is open, with no press on "Sign out", and comes back: as another page of this site tells it.
+  const beside = await ctx.newPage(), RECORD = "bitportal:signed-in";
+  await beside.goto(PORTAL + "/nswp-build.json");
+  const record = await beside.evaluate((k) => { const was = localStorage.getItem(k); localStorage.removeItem(k); return was; }, RECORD);
+  const gone = await until(async () => !await b.page.locator("#threads").isVisible(), 5000), still = await b.stored();
+  await beside.evaluate(([k, v]) => localStorage.setItem(k, v), [RECORD, record]);
+  await beside.close();
+  const again = b.page.locator("#threads").locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.saved }).first();
+  await again.waitFor({ timeout: 20000 }).catch(() => {});
+  if (await b.draft.inputValue() !== WORDS) await press(again);
+  check("drafts: a sign-in that is lost and comes back leaves them where they were", !!gone && !!still && await until(async () => await b.draft.inputValue() === WORDS, 15000), [gone, !!still, await b.draft.inputValue()]);
   await b.draft.fill("");
   check("drafts: cleared, they are gone from the device too", await until(async () => await b.stored() === null, 10000), (await b.stored())?.slice(0, 80));
   await b.page.close();
   const c = await opened();
   await wait(3000);
   check("drafts: and don't come back", await c.draft.inputValue() === "" && !a.threw.length && !b.threw.length && !c.threw.length, [await c.draft.inputValue(), a.threw, b.threw, c.threw]);
+  await ctx.close();
+}
+
+/** The list is drawn anew at any change on any computer: a thread pressed just then opens all the same (src/agents/press-hold.ts). */
+async function pressedPage() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 1104, height: 608 });
+  const page = await ctx.newPage(), hud = page.locator("#threads");
+  await page.goto(PORTAL + "/agents/");
+  const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.saved }).first();
+  await row.waitFor({ timeout: 20000 });
+  await row.scrollIntoViewIfNeeded();
+  await wait(1000);
+  const was = await row.elementHandle(), box = await row.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  // A change of the list while the button is down: only Claude's, as this one is.
+  await hud.locator('nav button[data-kind="claude"]').evaluate((b) => b.onclick());
+  await wait(300);
+  const stood = await was.evaluate((e) => e.isConnected);
+  await page.mouse.up();
+  check("pressed: a thread opens though the list changed under the press", stood && await until(async () => await hud.locator("#lines article").count() > 0, 15000), [stood, await hud.locator("#title").innerText().catch(() => "")]);
+  check("pressed: and the list is drawn anew right after", await until(async () => !await was.evaluate((e) => e.isConnected), 2000));
   await ctx.close();
 }
 
@@ -2995,6 +3029,7 @@ try {
     await ctx.close();
     await guestPage();
     await rowsPage();
+    await pressedPage();
     await picturePage();
     await newerPage();
     await draftsPage();

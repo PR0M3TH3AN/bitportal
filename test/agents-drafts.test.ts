@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { finalizeEvent, getConversationKey, getPublicKey, nip44Decrypt, nip44Encrypt } from "@nswp/core";
-import { DRAFTS_KEY, keepDrafts, type Drafts } from "../src/agents/drafts.js";
+import { DRAFTS_KEY, followDrafts, keepDrafts, type Drafts, type Held } from "../src/agents/drafts.js";
+import { stillAgain, type Again } from "../src/agents/open-again.js";
 import type { Vault } from "../src/shared/sync.js";
 
 const DAY = 86_400_000;
@@ -61,7 +62,7 @@ it("lets them go once sent, on sign-out, for somebody else, and after seven days
   expect(d.kept.size).toBe(0);
 });
 
-it("waits a day where nobody is signed in: a page can't tell why", async () => {
+it('waits a day where nobody is signed in and nobody pressed "Sign out"', async () => {
   const d = device();
   await d.page(me).save(me.pubkey, words(["h/1", "Words"]));
   d.at.now += DAY - 1;
@@ -88,7 +89,7 @@ it("says so where they aren't kept, and never writes over what it can't open", a
   const before = d.kept.get(DRAFTS_KEY);
   d.at.locked = true;
   const a = d.page(me);
-  expect(await a.load(me.pubkey)).toBeUndefined();
+  expect(await a.load(me.pubkey)).toBeNull();
   expect(await a.save(me.pubkey, words(["h/2", "New"]))).toBe(false);
   expect(a.unsaved(me.pubkey, words(["h/2", "New"]))).toBe(true);
   expect(d.kept.get(DRAFTS_KEY)).toBe(before);
@@ -108,4 +109,112 @@ it("remembers which were on their way as the page went", async () => {
   expect(await d.page(me).load(me.pubkey)).toEqual({ drafts: [["h/1", "Going"]], sending: ["h/1"] });
   await a.save(me.pubkey, words(["h/1", "Going"])); // it didn't go
   expect(await d.page(me).load(me.pubkey)).toEqual(words(["h/1", "Going"]));
+});
+
+describe("as who is signed in changes on an open page", () => {
+  const settle = () => new Promise((done) => setTimeout(done, 30));
+  /** The Agents page: `boxes` is what stands in its threads, which are emptied for anybody else, as threads.ts does. */
+  function open(d: ReturnType<typeof device>, who: ReturnType<typeof person>) {
+    const drafts = d.page(who), held: Held = { again: undefined }, at = { out: false };
+    let owner: string | null = null, boxes = new Map<string, string>();
+    const here = (): Again | undefined => stillAgain(held.again, owner ? { owner, drafts: [...boxes] } : undefined);
+    const follow = followDrafts({ drafts, held, here, signedOut: () => at.out, now: () => d.at.now, came: () => draw(owner) });
+    const draw = (account: string | null): void => {
+      follow.who(account);
+      if (account !== owner) boxes = new Map();
+      owner = account;
+      if (owner && held.again?.owner === owner) { for (const [k, v] of held.again.drafts) if (!boxes.has(k)) boxes.set(k, v); held.again = undefined; }
+    };
+    return { at, held, draw, boxes: () => [...boxes], write: (k: string, v: string) => void boxes.set(k, v), save: () => drafts.save(owner!, words(...boxes)) };
+  }
+
+  it("a sign-out by their own press takes the words at once, for the same person too", async () => {
+    const d = device(), p = open(d, me);
+    p.draw(me.pubkey);
+    p.write("h/1", "Words");
+    await p.save();
+    p.at.out = true;
+    p.draw(null);
+    expect([d.kept.size, p.held.again]).toEqual([0, undefined]);
+    p.at.out = false;
+    p.draw(me.pubkey);
+    await settle();
+    expect(p.boxes()).toEqual([]);
+    // Pressed on another page, with this one closed: gone as Agents is next opened.
+    await d.page(me).save(me.pubkey, words(["h/1", "Words"]));
+    const later = open(d, me);
+    later.at.out = true;
+    later.draw(null);
+    expect(d.kept.size).toBe(0);
+  });
+
+  it("a sign-in that is lost keeps them, the last ones written too, for the same person", async () => {
+    const d = device(), p = open(d, me);
+    p.draw(me.pubkey);
+    p.write("h/1", "Saved");
+    await p.save();
+    p.write("h/2", "Written just now");
+    p.draw(null);
+    p.draw(null); // said again and again while nobody is signed in
+    expect(p.boxes()).toEqual([]);
+    expect(d.kept.size).toBe(1);
+    p.draw(me.pubkey);
+    await settle();
+    expect(new Map(p.boxes())).toEqual(new Map([["h/1", "Saved"], ["h/2", "Written just now"]]));
+    expect(await p.save()).toBe(true);
+    // And in a new page, where this one was closed meanwhile.
+    p.draw(null);
+    const next = open(d, me);
+    next.draw(null);
+    next.draw(me.pubkey);
+    await settle();
+    expect(new Map(next.boxes())).toEqual(new Map([["h/1", "Saved"], ["h/2", "Written just now"]]));
+  });
+
+  it("another person who signs in has none of them, and they are gone", async () => {
+    const d = device(), p = open(d, me);
+    p.draw(me.pubkey);
+    p.write("h/1", "Words");
+    await p.save();
+    p.draw(null);
+    p.draw(other.pubkey);
+    expect(p.boxes()).toEqual([]);
+    expect(p.held.again).toBeUndefined();
+    await settle();
+    expect(p.boxes()).toEqual([]);
+    // (This stand-in page has the first person's vault: what counts is that the store is emptied.)
+    expect(d.kept.size).toBe(0);
+  });
+
+  it("lost for more than a day, they are gone from the page as well", async () => {
+    const d = device(), p = open(d, me);
+    p.draw(me.pubkey);
+    p.write("h/1", "Words");
+    await p.save();
+    p.draw(null);
+    d.at.now += DAY;
+    p.draw(null);
+    expect([d.kept.size, p.held.again]).toEqual([0, undefined]);
+  });
+
+  it("asks again where BitLogin can't open them yet, and only for whoever is still signed in", async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi.fn<(owner: string) => Promise<Drafts | undefined | null>>(async () => null), held: Held = { again: undefined }, came = vi.fn();
+      const follow = followDrafts({ drafts: { load, lock() {}, forget() {}, nobody() {} }, held, here: () => held.again, signedOut: () => false, came });
+      follow.who(me.pubkey);
+      await vi.advanceTimersByTimeAsync(19_000);
+      expect(load).toHaveBeenCalledTimes(1);
+      load.mockResolvedValue(words(["h/1", "Words"]));
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(held.again).toEqual({ owner: me.pubkey, ...words(["h/1", "Words"]) });
+      expect(came).toHaveBeenCalledTimes(1);
+      load.mockResolvedValue(null);
+      follow.who(other.pubkey);
+      await vi.advanceTimersByTimeAsync(1000);
+      follow.who(null);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(load).toHaveBeenCalledTimes(3);
+    } finally { vi.useRealTimers(); }
+  });
 });

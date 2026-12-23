@@ -1,8 +1,10 @@
 // The words someone wrote in Agents and hasn't sent, kept on this device so that closing the page, or the whole
 // browser, never loses them. Sealed: each device makes a key of its own, which only their sign-in address can open, and
-// only while they are signed in. The page then holds it in memory. Gone once sent, on sign-out and after seven days.
+// only while they are signed in. The page then holds it in memory. Gone once sent, on their own sign-out and after seven
+// days. A sign-in that is lost takes nothing with it: the words wait, sealed, for the same person, for a day.
 import type { NostrEvent } from "@nswp/core";
 import type { Vault } from "../shared/sync.js";
+import { stillAgain, type Again } from "./open-again.js";
 
 export const DRAFTS_KEY = "bitportal:agents-drafts";
 const NOTE_KIND = 30078, NOTE_NAME = "bitportal/agents-drafts";
@@ -36,7 +38,7 @@ export function keepDrafts(o: DraftsOptions) {
     navigator.locks ? navigator.locks.request(DRAFTS_KEY, work) as Promise<T> : work());
   let mine: { owner: string; lock: NostrEvent; key: CryptoKey } | null = null;
   /** What this page has written or read, so that it changes only what it changed itself: another page may be open. */
-  let last = new Map<string, string>(), lastOwner = "", epoch = 0;
+  let last = new Map<string, string>(), lastOwner = "", epoch = 0, locks = 0;
   const said = ({ drafts, sending }: Drafts) => new Map(drafts.filter(([, text]) => text).map(([key, text]) => [key, (sending.includes(key) ? ">" : "=") + text]));
   const changes = (owner: string, here: Drafts) => {
     const next = said(here), was = owner === lastOwner ? last : new Map<string, string>();
@@ -52,7 +54,7 @@ export function keepDrafts(o: DraftsOptions) {
   /** The key of what is stored, or a new one where nothing of theirs is. Null: it can't be had just now. */
   async function unlock(owner: string, stored: Stored | null): Promise<typeof mine> {
     if (mine?.owner === owner && (!stored || stored.lock.id === mine.lock.id)) return mine;
-    const vault = await soon(o.vault(owner));
+    const at = locks, vault = await soon(o.vault(owner));
     if (!vault || vault.pubkey !== owner) return null;
     let raw: Uint8Array<ArrayBuffer>, lock: NostrEvent;
     if (stored) {
@@ -64,7 +66,9 @@ export function keepDrafts(o: DraftsOptions) {
     }
     const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
     raw.fill(0);
-    return mine = { owner, lock, key };
+    const got = { owner, lock, key };
+    if (at === locks) mine = got;
+    return got;
   }
   async function open(key: CryptoKey, box: string): Promise<Map<string, Entry>> {
     try {
@@ -77,8 +81,8 @@ export function keepDrafts(o: DraftsOptions) {
   return {
     /** Whether something here isn't on the device yet. */
     unsaved: (owner: string, here: Drafts): boolean => changes(owner, here).list.length > 0,
-    /** What was left on this device by them, once, as the page comes up. */
-    async load(owner: string): Promise<Drafts | undefined> {
+    /** What was left on this device by them; null where it can't be opened just now. */
+    async load(owner: string): Promise<Drafts | undefined | null> {
       const at = epoch;
       return alone(async () => {
         let stored = read();
@@ -88,6 +92,7 @@ export function keepDrafts(o: DraftsOptions) {
           stored = null;
         }
         const got = stored && await unlock(owner, stored);
+        if (stored && !got) return null;
         const list = got ? [...await open(got.key, stored!.box)] : [];
         if (at !== epoch) return undefined;
         if (got && !list.length) storage.removeItem(DRAFTS_KEY);
@@ -96,7 +101,7 @@ export function keepDrafts(o: DraftsOptions) {
         last = said(drafts);
         lastOwner = owner;
         return drafts;
-      }).catch(() => undefined);
+      }).catch(() => null);
     },
     /** Writes what changed here. False where something of theirs isn't on the device. */
     async save(owner: string, here: Drafts): Promise<boolean> {
@@ -129,18 +134,79 @@ export function keepDrafts(o: DraftsOptions) {
         return list === changed && [...next.keys()].every(key => kept.some(([k]) => k === key));
       }).catch(() => false);
     },
+    /** Nobody is signed in any more: the key goes from this page, and the words stay sealed where they are. */
+    lock(): void { locks++; mine = null; },
     /** They signed out here, or somebody else signed in: words and key go at once. */
     forget(): void {
       epoch++;
+      locks++;
       mine = null;
       last = new Map();
       lastOwner = "";
       storage.removeItem(DRAFTS_KEY);
     },
-    /** A page that starts with nobody signed in can't tell a sign-out from a sign-in that got lost: a day, then gone. */
+    /** Nobody is signed in, and nobody pressed "Sign out": a day, then gone. */
     nobody(): void {
       const stored = read();
       if (stored && now() - stored.at >= DAY) storage.removeItem(DRAFTS_KEY);
+    },
+  };
+}
+
+/** What the page itself holds until the threads are here to take it: words not sent, and the thread that was open. */
+export interface Held { again: Again | undefined }
+/**
+ * What becomes of someone's words as who is signed in changes. `who` is told before the threads are drawn for them, as
+ * those empty their boxes for anybody else.
+ */
+export function followDrafts(o: {
+  drafts: Pick<ReturnType<typeof keepDrafts>, "load" | "lock" | "forget" | "nobody">;
+  held: Held;
+  /** What is written on the page now, with what is still held. */
+  here(): Again | undefined;
+  /** They pressed "Sign out" (session.ts, `signedOutHere`). */
+  signedOut(): boolean;
+  /** Something came back: draw again. */
+  came(): void;
+  now?(): number;
+}) {
+  const now = o.now ?? Date.now;
+  let of = "", lostAt = 0;
+  const load = async (owner: string): Promise<void> => {
+    const left = await o.drafts.load(owner);
+    if (of !== owner) return;
+    // BitLogin didn't open them just now, as may be right after a sign-in was lost: asked again.
+    if (left === null) return void setTimeout(() => { if (of === owner) void load(owner); }, 20_000);
+    if (!left) return;
+    o.held.again = stillAgain({ owner, ...left }, o.held.again);
+    o.came();
+  };
+  return {
+    who(account: string | null): void {
+      if (account) {
+        if (account === of) return;
+        of = account;
+        lostAt = 0;
+        if (o.held.again && o.held.again.owner !== account) o.held.again = undefined;
+        void load(account);
+      } else if (o.signedOut()) {
+        o.drafts.forget();
+        o.held.again = undefined;
+        of = "";
+      } else {
+        if (of) {
+          // Their sign-in ran out or got lost: what stands on the page is kept in it, for them alone.
+          const here = o.here();
+          o.held.again = here?.owner === of ? here : undefined;
+          o.drafts.lock();
+          of = "";
+          lostAt = now();
+        } else if (lostAt && now() - lostAt >= DAY) {
+          o.held.again = undefined;
+          lostAt = 0;
+        }
+        o.drafts.nobody();
+      }
     },
   };
 }

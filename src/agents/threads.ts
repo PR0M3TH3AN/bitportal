@@ -4,6 +4,7 @@ import { voiceNote } from "./voice-note.js";
 import { interactionPanel } from "../shared/agent-interaction.js";
 import { threadChoices } from "./thread-choices.js";
 import { pageActions } from "./page-actions.js";
+import { holdWhilePressed } from "./press-hold.js";
 import { exportActions, fileOffer } from "./downloads.js";
 import { pictureView, type PictureView } from "./pictures.js";
 import { commandPicker, commands, runCommand, slash } from "../shared/agent-commands.js";
@@ -190,6 +191,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   let owner: string | null = null;
   let voice: Voice | undefined;
   let previousList = "";
+  // Any change on any computer draws the list anew: never under a finger, or the thread they press doesn't open.
+  const pressed = holdWhilePressed(groups, () => list());
   let previousLines = "";
   // History refreshes can change the page cursor (and therefore every row key).
   // Keep only the current thread's unchanged documents, never its attachment grants.
@@ -564,6 +567,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   }, groups);
   onSignedInChange(revoke);
   function list() {
+    if (pressed()) return;
     const views = agents.computers();
     const inbox = agents.copies?.() ?? [];
     copies.hidden = inbox.length === 0 || !!machine;
