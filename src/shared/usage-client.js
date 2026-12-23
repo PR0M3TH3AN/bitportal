@@ -123,6 +123,9 @@
     "product, person, place or file it was. " +
     (across ? "This covers every page on bitblocks.network. " : "") +
     "Cloudflare handles the connection, including your IP. Only daily totals are saved.";
+  // Someone who switched off on one address before there was one switch meant "off", so
+  // it is told to the others, once. Not again: they may switch on elsewhere later.
+  const movedKey = "bitpulse.usage.across";
   const inert = Object.freeze({
     enabled: () => false,
     stop() {},
@@ -160,6 +163,19 @@
       return false;
     }
   }
+  try {
+    if (
+      across &&
+      top &&
+      localStorage.getItem(key) === "off" &&
+      localStorage.getItem(movedKey) === null
+    ) {
+      keep(offCookie, 1, YEAR);
+      localStorage.setItem(movedKey, "1");
+    }
+  } catch {
+    // Without storage nothing is counted anyway.
+  }
   const listeners = new Set();
   function notify() {
     for (const fn of listeners) fn();
@@ -168,7 +184,10 @@
     if (typeof on !== "boolean" || (on && blocked())) return;
     try {
       localStorage.setItem(key, on ? "on" : "off");
-      if (across) keep(offCookie, 1, on ? 0 : YEAR);
+      if (across) {
+        localStorage.setItem(movedKey, "1");
+        keep(offCookie, 1, on ? 0 : YEAR);
+      }
     } catch {
       failed = true;
     }

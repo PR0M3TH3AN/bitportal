@@ -106,6 +106,10 @@ for (const [place, path] of [["front page", "/"], ["lobby", "/doors/"]]) {
       await v.go(path);
       const s = await v.sheet(4500);
       check(`${place}, ${why}: no sheet, nothing remembered`, s === null && (await v.remembered()).words === null, { s, r: await v.remembered() });
+      if (why === "usage off") {
+        const off = (await v.ctx.cookies(PORTAL)).find((c) => c.name === "__Secure-bpWorldsOff");
+        check(`${place}, usage off since before there was one switch: off on all of bitblocks.network`, off?.value === "1" && off.domain === ".bitblocks.network", off);
+      }
       await v.ctx.close();
     }
   }, async () => {
