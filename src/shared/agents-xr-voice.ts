@@ -132,7 +132,7 @@ export function xrVoice(o:Options) {
       let body=words;
       try {
         if (clip) {
-          const refused=await mayShareFiles("File sharing needs BitLogin approval. Open the Agents panel to approve.");
+          const refused=await mayShareFiles("File sharing needs BitLogin approval. Open the BitAgents panel to approve.");
           if (refused) {
             if (current()) { pending=false; o.refresh(); o.say(refused); }
             return;

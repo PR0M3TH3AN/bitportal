@@ -59,11 +59,11 @@ const me = (): string | null => agentsMe(goesAsGuest());
 // The window's title says whether they are signed in (BitBrowser's ask, 2026-12-16: its Agents tab logs the title, so a
 // headset's log shows whether the tab opened signed in under the browser's storage partitioning). Kept up to date.
 const titled = (): void => {
-  document.title = me() ? "Agents" : "Agents · Sign in";
+  document.title = me() ? "BitAgents" : "BitAgents · Sign in";
 };
 titled();
 onSignedInChange(titled);
-const controls = createControls({ title: "Agents", address: location.host });
+const controls = createControls({ title: "BitAgents", address: location.host });
 hooks.controls = controls;
 
 // A visit-only grant belongs to the current signer frame. Reloading here discards

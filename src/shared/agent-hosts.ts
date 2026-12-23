@@ -180,7 +180,7 @@ export function readHostLine(text: string): { pubkey: string; relays: string[] }
   } catch {
     /* said below */
   }
-  if (!isPublicKey(pubkey)) return { why: "That isn't a computer's npub. Its host prints it when it starts." };
+  if (!isPublicKey(pubkey)) return { why: "That isn't a computer's npub. BitAgents prints it there when it starts." };
   const asked = parts.slice(1);
   const relays = cleanHostRelays(asked);
   if (relays.length < asked.length) return { why: "A relay has to be a wss:// address, with nothing after it." };

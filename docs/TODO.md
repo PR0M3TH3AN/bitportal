@@ -9,7 +9,7 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 
 - [ ] Verify particle crossings on a physical Quest 3S in BitBrowser. Compare 20 warm and cold trips with legacy travel at the same refresh rate. Record missed frames, memory, temperature and time to usable input. Check both eyes while turning, backing out, refusing and retrying.
 
-### [Agents in VR](plans/agents-workspace.md)
+### [BitAgents in VR](plans/agents-workspace.md)
 
 Update this checklist in the PR that finishes each task. Split remaining work into its own row,
 especially physical device checks. Link the release or test evidence in the [workspace notes](plans/agents-workspace.md#release-checkpoints).
@@ -53,7 +53,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 - [ ] Test BitRelay inbox activation, privacy, retention and sustained traffic on both sides.
 - [ ] On hold: check Hardware and jobs on both computers. Requires two compatible hosts and a configured job. Check GPU reporting, placement, progress, completion and Stop.
 - [ ] Look at Hardware and jobs and a request card in BitBrowser and on a phone (no DOM test covers the layout).
-- [ ] In BitBrowser's Agents panel on a physical Quest, point at a "Worked: … steps" line: does its faint fill show clearly enough? Open it: can the list be read at that size? If not, make all the panel's small text bigger in one change.
+- [ ] In BitBrowser's BitAgents panel on a physical Quest, point at a "Worked: … steps" line: does its faint fill show clearly enough? Open it: can the list be read at that size? If not, make all the panel's small text bigger in one change.
 - [ ] On hold: verify a live signed roster, two runners, competing claims, relay failure and single-computer operation. Requires enabled runners, agent mailboxes and an owner-approved roster.
 - [ ] On hold: review historical proposals and private export with the owner. Wait for compatible releases of Portal #598, runner #210 and BitLogin #256. Keep any desktop broker opt-in (runner #209).
 - [ ] Read the backlog straight from the relays (read only, opened by the visitor's signer) when none of their computers is on.
@@ -212,7 +212,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
   BitLogin's test 3 ran from a clone of main. It was not a git repository: two builds of 5a470e9, a README and an
   old `room-checks.mjs`, with no file open.
 
-## Agents follow-up
+## BitAgents follow-up
 - [x] Start with collapsed projects and groups.
 - [x] Star conversations and create personal groups.
 - [x] Pin conversations and groups above Recent.

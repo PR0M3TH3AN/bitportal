@@ -247,7 +247,7 @@ export function agentsPanel(o:Options) {
         const dialog=choices.open ? choices : shadow.querySelector<HTMLDialogElement>("dialog[open]");
         const root=dialog ?? (settings.hidden?panel:settings);
         if (!mounted || !ready || root.hidden) {
-          g.fillText(failed?"Agents didn't load. Trying again…":"Opening Agents…",38,130);
+          g.fillText(failed?"BitAgents didn't load. Trying again…":"Opening BitAgents…",38,130);
         } else {
           const b=root.getBoundingClientRect();
           const bounds=dialog ? {x:(width-b.width)/2,y:(height+top-b.height)/2,w:b.width,h:b.height}

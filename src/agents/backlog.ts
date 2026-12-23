@@ -284,7 +284,7 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
     const views = agents.computers().filter((v) => v.backlog);
     const out: HTMLElement[] = [];
     if (!views.length) {
-      out.push(make("p", 'None of your computers takes part yet. Add "backlog": {} to a computer\'s host.json and restart its runner.'));
+      out.push(make("p", 'None of your computers takes part yet. Add "backlog": {} to a computer\'s host.json and restart BitAgents there.'));
       return box.replaceChildren(...out);
     }
     out.push(make("p","The people and computers you choose can read item text. Relay filters can expose names, public keys, item IDs and actions."));

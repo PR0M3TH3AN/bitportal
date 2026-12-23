@@ -3,7 +3,7 @@ import type { Controls } from "nswp-sdk/ui";
 /** Until a visitor has signed in and allowed it, this page is Agents to them, as its tab says. Computers is what it
  *  holds afterwards. */
 export function headingOf(rows: string[]): string {
-  if (["agents-sign-in", "agents-allow", "agents-allow-again"].some(id => rows.includes(id))) return "Agents";
+  if (["agents-sign-in", "agents-allow", "agents-allow-again"].some(id => rows.includes(id))) return "BitAgents";
   return rows.includes("agents-pair") ? "Add a computer" : "Computers";
 }
 

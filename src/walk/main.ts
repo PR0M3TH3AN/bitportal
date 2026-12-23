@@ -1860,7 +1860,7 @@ async function start(): Promise<void> {
     draw(g) {
       g.fillStyle="#0a121a";g.fillRect(0,0,1120,738);
       g.font="600 18px system-ui";g.fillStyle="#58efb3";
-      g.fillText("Opening Agents…",36,70);g.fillText("Close  ×",1026,31);
+      g.fillText("Opening BitAgents…",36,70);g.fillText("Close  ×",1026,31);
       return {fixed:[{id:"close",label:"Close",x:1010,y:1,w:108,h:46}],
         rows:[],viewport:{y:0,h:738},content:738};
     },

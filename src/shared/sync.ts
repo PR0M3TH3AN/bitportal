@@ -610,7 +610,7 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
       const body = noteText(result);
       const fitted = readNote(body);
       for (const name of [section, gone, librarySection.name, seenSection.name])
-        if (result[name]?.value && !fitted[name]) throw Error("Agents settings did not fit");
+        if (result[name]?.value && !fitted[name]) throw Error("BitAgents settings did not fit");
       const signed = await o.vault.sign(noteTemplate(await o.vault.seal(body), now));
       if (o.current && !o.current()) return { ...outcome, why: "account_changed" };
       outcome.sent = await o.shelf.put(signed);

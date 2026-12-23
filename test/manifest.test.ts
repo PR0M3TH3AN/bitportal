@@ -19,7 +19,7 @@ describe("the web app manifest", () => {
   it("launches Agents directly with an independent scope and usable icons", async () => {
     const { readFileSync, existsSync } = await fs();
     const m = JSON.parse(readFileSync(new URL("../public/agents.webmanifest", import.meta.url), "utf8"));
-    expect(m).toMatchObject({ id: "/agents/", name: "Agents", start_url: "/agents/", scope: "/agents/", display: "standalone" });
+    expect(m).toMatchObject({ id: "/agents/", name: "BitAgents", start_url: "/agents/", scope: "/agents/", display: "standalone" });
     expect(m.icons.length).toBeGreaterThanOrEqual(2);
     for (const icon of m.icons) expect(existsSync(new URL(`../public${icon.src}`, import.meta.url))).toBe(true);
     const build = readFileSync(new URL("../scripts/build.mjs", import.meta.url), "utf8");
