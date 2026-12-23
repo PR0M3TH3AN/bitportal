@@ -196,7 +196,7 @@ export function createBitLoginClient({ permissions }) {
   const short = () => !!held() && permissions.sign.some((k) => !held().includes(k));
   // Signed out (\`trial:out\`): nobody is signed in here until they press to.
   // Or this browser's guest (\`trial:guest\`): BitLogin's client says needsMore of it as well.
-  const state = kept("trial:guest") ? { signedIn: false, guest: true, pubkey: core.getPublicKey(new Uint8Array(32).fill(7)), needsMore: true, canAsk: true } : short() ? { signedIn: false, needsMore: true, canAsk: true } : kept("trial:out") ? { signedIn: false, canAsk: true } : { signedIn: true, pubkey: ME, canAsk: true };
+  const state = kept("trial:guest") ? { signedIn: false, guest: true, pubkey: core.getPublicKey(new Uint8Array(32).fill(7)), needsMore: true, canAsk: true } : short() ? { signedIn: false, needsMore: true, canAsk: true } : kept("trial:out") ? { signedIn: false, canAsk: true } : { signedIn: true, pubkey: ME, canAsk: true, ...(kept("trial:kept") ? { remembered: true } : {}) };
   const fns = new Set();
   // BitLogin's frames tell one another: allowed on one page of this site (the shell), this one knows it too.
   if (short()) addEventListener("storage", (e) => {
@@ -824,6 +824,57 @@ async function guestPage() {
   check("guest: one press and a yes at BitLogin, and they are signed in", await until(async () => !await row.count() && /Agents$/.test(await page.title()), 15000), [await page.title(), (await said()).slice(0, 300)]);
   await ctx.close();
 }
+/** A newer version goes out while the page is open (src/shared/newer.ts): it says so, and loads it only where nothing is lost. */
+async function newerPage() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const seed = { ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" };
+  for (const sure of [false, true]) {
+    const ctx = await contextWith({ ...seed, ...(sure ? { "trial:kept": "true" } : {}) }, { width: 1104, height: 608 });
+    const page = await ctx.newPage(), hud = page.locator("#threads"), line = hud.locator("#new-version");
+    const since = () => page.evaluate(() => performance.timeOrigin);
+    const comeBack = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    let asked = 0;
+    await page.goto(PORTAL + "/agents/");
+    // The build's own mark is on the page, and the site serves the same one: nothing to say.
+    const same = await page.evaluate(async () => (await (await fetch("/nswp-build.json")).json()).build === document.querySelector('meta[name="nswp-build"]')?.content);
+    await page.route(PORTAL + "/nswp-build.json", (route) => { asked++; return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ build: "f".repeat(32) }) }); });
+    const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.saved }).first();
+    await row.waitFor({ timeout: 20000 });
+    await press(row);
+    const open = () => hud.locator("#title").innerText().catch(() => "");
+    await until(async () => await hud.locator("#lines article").count() > 0, 15000);
+    const from = await since(), name = await open();
+    await wait(100);
+    await comeBack();
+    if (!sure) {
+      check("newer: a page says so where it isn't sure they stay signed in, and doesn't load by itself", same && await until(() => line.isVisible(), 5000) &&
+        await line.innerText() === "A newer version is ready. Reload" && await since() === from, [same, await line.isVisible(), await since() === from]);
+      if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "newer-version.png") });
+      await comeBack();
+      await wait(500);
+      check("newer: the site is asked once, however often they come back", asked === 1, asked);
+      // Words in a thread that isn't in front: the person who gets the line and not the quiet reload.
+      await hud.locator("#draft").fill("Half a thought");
+      await press(hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.app }).first());
+      await until(async () => await open() !== name, 5000);
+      const front = await open();
+      await press(line);
+      check("newer: a press loads it, and the thread is open again", await until(async () => await since() !== from && !!front && front !== name && await open() === front && await hud.locator("#lines article").count() > 0, 25000), [front, await open()]);
+      await press(row);
+      check("newer: words written in another thread are still there, and kept nowhere", await until(async () => await hud.locator("#draft").inputValue() === "Half a thought", 5000) &&
+        !await page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }).includes("Half a thought")), [await open(), await hud.locator("#draft").inputValue()]);
+    } else {
+      check("newer: with nothing to lose it is loaded as they come back, and the thread is open again", await until(async () => await since() !== from && !!name && await open() === name, 25000), [await since() !== from, name, await open()]);
+      const now = await since();
+      await wait(100);
+      await comeBack();
+      check("newer: never twice in a row by itself, then it only says so", await until(() => line.isVisible(), 5000) && await since() === now, [asked, await line.isVisible()]);
+      check("newer: with words in the box it stays as it is", (await hud.locator("#draft").fill("Half a thought"), await comeBack(), await wait(500), await since()) === now && await hud.locator("#draft").inputValue() === "Half a thought");
+    }
+    await ctx.close();
+  }
+}
+
 /** A big phone photo, to a thread the Claude app holds: made smaller, sealed, uploaded, and read from its inbox. */
 /** Every row's "Claude · asks you": how wide its words stand, and whether all of them show. */
 const stateWordsShown = (hud) => hud.locator("#groups").evaluate((g) => [...g.querySelectorAll(".entry .what")].filter((e) => e.offsetParent).map((e) => {
@@ -2840,6 +2891,7 @@ try {
     await guestPage();
     await rowsPage();
     await picturePage();
+    await newerPage();
   } else if (process.argv.includes("--panel-resume")) {
     await ctx.close();
     const before = calls().filter(c => c.step === "turn").length;

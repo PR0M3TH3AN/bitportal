@@ -36,6 +36,7 @@ import { ago, messageHeading } from "../shared/agent-time.js";
 import { cantReply, steerUnavailable, activeSteer, deliveryLabel } from "../shared/agent-delivery.js";
 import { stepsLabel, type AgentLine, type Agents } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
+import type { Again } from "./open-again.js";
 
 const provider = (s: AgentSession) => s.kind === "codex" ? "Codex" : "Claude";
 const label = (s: AgentSession) => s.title || "Untitled thread";
@@ -1594,7 +1595,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   };
   document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
   window.addEventListener("pagehide", pause);
-  return (account: string | null, visible: boolean) => {
+  const render = (account: string | null, visible: boolean) => {
     if (owner!==account || !visible) {
       for (const dialog of panel.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();
       create.reset();
@@ -1642,4 +1643,36 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     panel.hidden = !visible;
     draw();
   };
+  /** Something of theirs is being sent, made ready or spoken. */
+  const busy = (): boolean => !!launch || !!uploading || pending.size > 0 || preparing.size > 0 || note.busy() || local.busy() ||
+    !!voice && voice.state !== "idle";
+  /** What can't be brought back once the page has loaded again, as words after "You have"; "" for nothing. */
+  const losing = (): string => attachment || [...pendingFiles.values()].some(f => typeof f !== "string") ? "a file that isn’t sent" :
+    !el("exchange").hidden && el("exchange").querySelector("button")!.textContent === "Cancel return" ? "an answer still to be sent back to another thread" : model.value ? "a model chosen for your next message" : "";
+  return Object.assign(render, {
+    /** Nothing typed, chosen, spoken or on its way, no answer being written, and the newest message in view: the page can load again and nobody notices. */
+    quiet: () => !panel.hidden && !busy() && !losing() && !draft.value && !drafts.size && !unsent.size && !search.value && el("exchange").hidden &&
+      !root.querySelector("dialog[open]") && !!getSelection()?.isCollapsed &&
+      (!selected || agents.session(selected.host, selected.id)?.state !== "working" && !agents.lines(selected.host, selected.id).some(l => l.sent === "waiting") &&
+        (!record.clientHeight || record.scrollHeight - record.scrollTop - record.clientHeight < 80)),
+    busy, losing,
+    /** The thread in front and the words not sent yet, for after the page has loaded again. */
+    again: () => owner ? { owner, drafts: [...new Map([...drafts, ...(selected && draft.value ? [[selected.key, draft.value] as const] : [])])] as [string, string][],
+      ...(selected ? { open: { host: selected.host, id: selected.id, wide: panel.classList.contains("expanded") } } : {}) } : undefined,
+    /** Puts them back. False while their computers aren't here yet. `open`: whether the thread is still to be opened. */
+    openAgain(was: Again, open: boolean): boolean {
+      if (owner !== was.owner || panel.hidden) return false;
+      const o = open && !selected ? was.open : undefined, s = o && agents.session(o.host, o.id);
+      if (o && !s) return false;
+      for (const [key, words] of was.drafts) if (!drafts.has(key)) drafts.set(key, words);
+      if (o && s) {
+        choose(o.host, s);
+        if (o.wide) expand(true);
+      } else if (selected && !draft.value && drafts.has(selected.key)) {
+        draft.value = drafts.get(selected.key)!;
+        draft.dispatchEvent(new Event("input"));
+      }
+      return true;
+    },
+  });
 }
