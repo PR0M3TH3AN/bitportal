@@ -26,8 +26,10 @@ os.networkInterfaces = () => ({ eth0: [{ address: "127.0.0.1", netmask: "255.0.0
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { tsImport } = await import(pathToFileURL(join(NSWP, "node_modules/tsx/dist/esm/api/index.mjs")).href);
-const { createBridge } = await tsImport(pathToFileURL(join(NSWP, "packages/bridge/src/bridge.ts")).href, import.meta.url);
-const { startRelay } = await tsImport(pathToFileURL(join(NSWP, "packages/bridge/test/relay.ts")).href, import.meta.url);
+// Without this folder's tsconfig, whose paths would send the Bridge's own imports to the types in vendor/.
+const theirs = (path) => tsImport(pathToFileURL(join(NSWP, path)).href, { parentURL: import.meta.url, tsconfig: false });
+const { createBridge } = await theirs("packages/bridge/src/bridge.ts");
+const { startRelay } = await theirs("packages/bridge/test/relay.ts");
 
 const PORTAL = "https://portal.bitblocks.network";
 const RELAY = "wss://trial-relay.example/";
