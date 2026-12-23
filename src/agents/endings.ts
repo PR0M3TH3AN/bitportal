@@ -3,7 +3,7 @@ import type { AgentLine, Agents, SendResult } from "../shared/agents.js";
 /**
  * How the visitor's messages end, for BitPulse's daily totals (shared/usage.ts, `countOutcome`): the last step each one
  * reached, once, and how long the answer took. Only a listed word and "claude" or "codex" leave here: never the words,
- * their length, the thread, the computer or the account. It is all kept in memory, so closing the page loses what is open.
+ * their length, the thread, the computer or the account. It is all kept in memory: a page that goes ends what is open at the step it is at.
  */
 export type Ending = "sent" | "confirmed" | "read" | "answered" | "failed" | "silent";
 export type Kind = "claude" | "codex";
@@ -54,12 +54,14 @@ export interface Counts {
 export interface Follow {
   sent(m: Sent): void;
   used(): void;
+  /** The page goes: what is still open ends at the step it has reached, with no time. */
+  leave(): void;
   watch(watching: (host: string, session: string) => boolean): void;
 }
 export function follow(agents: Pick<Agents, "lines" | "onChange">, counts: Counts): Follow {
   const views: ((host: string, session: string) => boolean)[] = [];
-  const { sent } = endings({ ...counts, agents, watching: (host, session) => views.some((v) => v(host, session)) });
-  return { sent, used: () => counts.used(), watch: (v) => void views.push(v) };
+  const { sent, leave } = endings({ ...counts, agents, watching: (host, session) => views.some((v) => v(host, session)) });
+  return { sent, leave, used: () => counts.used(), watch: (v) => void views.push(v) };
 }
 
 export function endings(o: Omit<Counts, "used"> & {
@@ -67,7 +69,7 @@ export function endings(o: Omit<Counts, "used"> & {
   /** Whether they are looking at this thread. */
   watching(host: string, session: string): boolean;
   now?: () => number;
-}): { sent(m: Sent): void } {
+}): Pick<Follow, "sent" | "leave"> {
   interface Open extends Omit<Sent, "result"> { line: string; step: Ending; still: number; seen: number; away: boolean }
   const now = o.now ?? Date.now;
   const open = new Map<string, Open>();
@@ -109,6 +111,11 @@ export function endings(o: Omit<Counts, "used"> & {
   };
   o.agents.onChange(() => { if (open.size) look(); });
   return {
+    leave() {
+      look();
+      for (const m of [...open.values()]) end(m, m.step);
+      look();
+    },
     sent({ result, ...m }) {
       if (!result.line) {
         if (result.step) o.ended(result.step, m.kind);

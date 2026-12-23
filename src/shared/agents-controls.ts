@@ -191,7 +191,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   let hud: Hud | undefined;
   const quiet = (): boolean => o.quiet?.() ?? false;
   o.follow?.watch((host, session) => open?.host === host && open.session === session && !document.hidden &&
-    (o.presenting() ? !!o.xrAgentsVisible?.() : !!hud && (hud.open || hud.chatOpen)));
+    (o.presenting() ? !!o.xrAgentsVisible?.() : !!hud && ((hud.open && hud.tab === "agents") || hud.chatOpen)));
 
   const questions = worldQuestions({
     agents:a, now, ask:o.ask, pubkey:o.pubkey, presenting:o.presenting,

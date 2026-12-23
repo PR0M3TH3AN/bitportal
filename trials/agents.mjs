@@ -1001,6 +1001,18 @@ async function countPage() {
     /^(under-500ms|500ms-1s|1-2s|2-4s|4-8s|8-15s|15-30s)$/.test(of("answer-time")[0]?.a) && of("answer-time")[0].b === "codex", [came, sent]);
   check("count: and no other field goes with them", sent.length > 0 && sent.every((b) => Object.keys(b).sort().join() === "a,app,b,count,v" && b.app === "bitagents"), sent);
   check("count: that they used it today is told once, however often they press, with from where and the kind of device", of("used-today").length === 1 && of("used-today")[0].a === "page" && /^(desktop|unknown)$/.test(of("used-today")[0].b), sent);
+  // A message nobody has answered yet, and the page goes: it ends where it is, and nothing is timed.
+  await hud.locator("#draft").fill("Left before any answer");
+  await until(() => hud.locator("#send").isEnabled(), 10000);
+  await press(hud.locator("#send"));
+  await until(() => calls().some((c) => c.step === "turn" && c.prompt === "Left before any answer"), 15000);
+  const open = of("message").length;
+  await page.reload();
+  await until(() => of("message").length > open, 5000);
+  check("count: a message still open when its page goes is counted once, at the step it reached, with no time", open === 1 && of("message").length === 2 &&
+    ["sent", "confirmed", "read"].includes(of("message")[1].a) && of("message")[1].b === "codex" && of("answer-time").length === 1, sent);
+  await press(row);
+  await wait(1500);
   const before = sent.length;
   await press(hud.locator("#computers"));
   const totals = page.locator("#actions button").filter({ hasText: /^Share usage totals/ });
@@ -1030,6 +1042,48 @@ const stateWordsShown = (hud) => hud.locator("#groups").evaluate((g) => [...g.qu
 }));
 
 /** Two computers, so that a recent row names its own, one of them with a long name. */
+/** The collector, for a page that may be counted: what reaches it, and the address of the page that sent it. */
+async function counted(ctx) {
+  await ctx.addInitScript(() => Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false }));
+  const sent = [];
+  await ctx.route("https://collect.relay.bitblocks.network/**", (route) => {
+    const from = (() => { try { return new URL(route.request().frame().url()).pathname; } catch { return "gone"; } })();
+    sent.push({ ...JSON.parse(route.request().postData() ?? "null"), from });
+    return route.fulfill({ status: 204, headers: { "access-control-allow-origin": PORTAL } });
+  });
+  return { sent, of: (name) => sent.filter((b) => b.count === name) };
+}
+/** The words were shown to them before, on a page of ours that shows them. */
+const TOLD = { "bitpulse.usage.words": "3" };
+/** The menu over the room, at a desk: its Agents tab counts as the page around, and no other tab does. */
+async function countMenu() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const ctx = await contextWith({ ...SIGNED_IN, ...TOLD, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true", "trial:kept": "true", "bitportal:fps": "0" }, { width: 1440, height: 900 });
+  const { sent, of } = await counted(ctx);
+  const page = await ctx.newPage(), hud = page.locator(".shell-menu"), chat = hud.locator(".agent-workspace #threads");
+  const tabNow = () => hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 1500 }).then((t) => t.trim()).catch(() => "");
+  await page.goto(`${PORTAL}/shell/#to=${encodeURIComponent("/walk/")}`, { timeout: 60000 });
+  await until(() => page.frames().find((f) => f.url().includes("/walk/"))?.evaluate(() => window.__bitportalTest?.state?.ready === true), 90000);
+  await press(hud.getByRole("button", { name: /^Menu/ }));
+  await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
+  check("count, menu: another tab opened and pressed is no use of Agents", !/^Agents/.test(await tabNow()) && of("used-today").length === 0, [await tabNow(), sent]);
+  for (let i = 0; i < 30 && !/^Agents/.test(await tabNow()); i++) { await page.keyboard.press("ArrowRight"); await wait(400); }
+  const row = chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.cx });
+  const up = await until(() => row.first().isVisible(), 40000);
+  for (let i = 0; i < 4 && !(await chat.locator("#draft").isVisible().catch(() => false)); i++) { await press(row); await wait(1500); }
+  await chat.locator("#draft").fill("Counted from the menu");
+  await until(() => chat.locator("#send").isEnabled(), 10000);
+  await press(chat.locator("#send"));
+  await until(() => calls().some((c) => c.step === "turn" && c.prompt === "Counted from the menu"), 15000);
+  fs.appendFileSync(rollout, item("UserMessage", "Counted from the menu") + item("AgentMessage", "Heard over the room."));
+  await until(() => of("message").length > 0 && of("answer-time").length > 0, 20000);
+  await wait(1500);
+  check("count, menu: one message over a place is one count, answered, sent by the page around", up && of("message").length === 1 && of("message")[0].a === "answered" && of("message")[0].b === "codex" &&
+    of("message")[0].app === "bitagents" && of("message")[0].from === "/shell/" && of("answer-time").length === 1, sent);
+  check("count, menu: that Agents was used today is told once, from the menu", of("used-today").length === 1 && of("used-today")[0].a === "menu", sent);
+  await ctx.close();
+}
+
 async function rowsPage() {
   const name = "workshop-desktop-upstairs";
   Object.assign(keptHost, { on: true, asked: [], name, state: "working" });
@@ -2406,7 +2460,8 @@ async function headset(shelf) {
       content:[{type:"text",text:"[Design review PDF]("+design+")"}]}}));
   }
   // Fresh headset, no seeded host. Its only pairing source is the laptop's encrypted note.
-  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true" }, { width: 1100, height: 700 }, shelf);
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", ...TOLD }, { width: 1100, height: 700 }, shelf);
+  const { sent: totals, of } = await counted(ctx);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -2631,6 +2686,18 @@ async function headset(shelf) {
     check("headset: computer settings return to the sidebar",await pressOnMenu("Computers") &&
       await pressOnMenu("Threads") && !!await whereIs("Backlog"));
     check("headset: no page errors",errors.length===0,errors);
+    // A message still open as they go through a door: the room's page tells the one around it while it leaves.
+    const cxTurns=()=>calls().filter(c=>c.id===ids.cx && c.step==="turn").length, had=cxTurns();
+    const wrote=await pressOnMenu("Codex") && await pressOnMenu(titles.cx) && await pressOnMenu("Message") && (await keyboard()).open;
+    if (wrote) {await key("b");await key("done");}
+    const went=wrote && await pressOnMenu("Send") && await until(()=>cxTurns()>had,20000);
+    await wait(1500);
+    const open=of("message").length;
+    await ev((to)=>{ location.assign(to); }, world==="/walk/" ? "/walk/cyberspace/" : "/walk/").catch(()=>{});
+    await until(()=>of("message").length>open,8000);
+    check("count, headset: a message still open at a door is counted once, by the page around, at the step it reached",!!went && of("message").length===open+1 &&
+      ["sent","confirmed","read"].includes(of("message").at(-1)?.a) && of("message").at(-1)?.b==="codex" && of("message").at(-1)?.from==="/shell/",{wrote,went:!!went,open,totals});
+    check("count, headset: that Agents was used today is told once, from VR",of("used-today").length===1 && of("used-today")[0].a==="vr",totals);
     await ctx.close();
     return;
   }
@@ -3209,6 +3276,7 @@ try {
     await newerPage();
     await draftsPage();
     await countPage();
+    await countMenu();
   } else if (process.argv.includes("--panel-resume")) {
     await ctx.close();
     const before = calls().filter(c => c.step === "turn").length;

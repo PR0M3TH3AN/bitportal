@@ -50,6 +50,26 @@ it("follows one page's messages from every view of its threads", () => {
   expect(got).toEqual(["answered codex"]);
 });
 
+it("ends what is still open when the page goes, at the step it has reached, once and with no time", () => {
+  let lines: AgentLine[] = [you()], changed = () => {};
+  const got: string[] = [], f = follow({ lines: () => lines, onChange: (g) => { changed = g; return () => {}; } },
+    { ended: (how, kind) => got.push(`${how} ${kind}`), answeredIn: (ms, kind) => got.push(`${ms}ms ${kind}`), used: () => {} });
+  const send = () => f.sent({ host: "h", session: "s", kind: "claude", at: Date.now(), busy: false, result: ok });
+  f.leave();
+  expect(got).toEqual([]);
+  send();
+  f.leave();
+  expect(got.splice(0)).toEqual(["sent claude"]);
+  lines = [here]; send();
+  f.leave();
+  expect(got.splice(0)).toEqual(["read claude"]);
+  // Kept by the browser and come back to: it was counted already.
+  lines = [here, reply]; changed();
+  vi.advanceTimersByTime(11 * 60_000);
+  f.leave();
+  expect(got).toEqual([]);
+});
+
 it("reads a message's step from what the thread shows", () => {
   expect(stepOf([], "send-1")).toBeNull();
   expect(stepOf([you()], "send-1")).toBe("unsure");

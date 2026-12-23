@@ -23,7 +23,7 @@ import { onSignedInChange, readSignedIn, signIn, signInHost } from "../shared/se
 import { loadSettings } from "../shared/settings.js";
 import { readAddLink, type AddLink } from "../shared/agent-hosts.js";
 import { startSync } from "../shared/sync-run.js";
-import { SHARE, type UsageWords } from "../shared/usage-words.js";
+import { followSwitch, SHARE, type UsageWords } from "../shared/usage-words.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 
 // Presentation only. The same page, pairing, controls and permission checks run in either browser.
@@ -103,9 +103,9 @@ const home = homeAgents({
 
   },
   counts: {
-    ended: (how, kind) => void counting().then(t => t?.usage.countOutcome("agents", "message", how, kind)),
-    answeredIn: (ms, kind) => void counting().then(t => t?.usage.countOutcome("agents", "answer-time", t.usage.timeWord(ms), kind)),
-    used: () => void counting().then(t => t?.usage.countOutcome("agents", "used-today", inBitBrowser() ? "browser-panel" : "page", t.device)),
+    ended: (how, kind) => total(t => t.usage.countOutcome("agents", "message", how, kind)),
+    answeredIn: (ms, kind) => total(t => t.usage.countOutcome("agents", "answer-time", t.usage.timeWord(ms), kind)),
+    used: () => total(t => t.usage.countOutcome("agents", "used-today", inBitBrowser() ? "browser-panel" : "page", t.device)),
   },
 });
 // Their settings and computers, from their account, as the room and Cyberspace keep them.
@@ -124,18 +124,21 @@ let previousAccount: string | null = null;
 const drafts = keepDrafts({ vault: quietVault, mayKeep: account => !visitOnly(account) });
 let managing = false;
 /** The daily totals (shared/usage.ts), fetched once somebody signed in has their threads: nothing here waits for them. */
-let totals: Promise<{ usage: typeof import("../shared/usage.js"); words: UsageWords | null; device: string } | null> | undefined;
+interface Totals { usage: typeof import("../shared/usage.js"); words: UsageWords | null; device: string }
+let totals: Promise<Totals | null> | undefined, here: Totals | null = null;
 let toTell: UsageWords | null = null;
 const counting = () => totals ??= Promise.all([import("../shared/usage.js"), import("../shared/debug/device.js")]).then(([usage, { madeHere }]) => {
   offerSwitch(usage.bindUsage);
-  return { usage, words: toTell = usage.usageWords("agents"), device: usage.deviceWord(madeHere().ran.device) };
+  return here = { usage, words: toTell = usage.usageWords("agents"), device: usage.deviceWord(madeHere().ran.device) };
 }, () => null);
+/** At once where the script is here already: a page that is going has no later. */
+const total = (count: (t: Totals) => void): void => here ? count(here) : void counting().then(t => { if (t) count(t); });
 /** The switch for it, the same choice as in BitPortal's Settings: in what is said first, and under Computers afterwards. */
 const share = document.createElement("input");
 share.type = "checkbox";
 const offerSwitch = (bind: typeof import("../shared/usage.js").bindUsage): void => {
   if (!bind(share)) return;
-  share.addEventListener("change", () => controls.add());
+  followSwitch(share, () => controls.add());
   controls.add({
     id: "agents-usage-totals", section: SECTION, label: () => `${SHARE}: ${share.checked ? "on" : "off"}`, on: () => share.checked, hidden: () => !managing,
     act: () => {

@@ -93,6 +93,7 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
   // A press by nobody signed in is no use of Agents.
   const { counts } = o;
   const follows = counts && follow(agents, { ...counts, used: () => { if (o.me()) counts.used(); } });
+  if (follows) addEventListener("pagehide", () => follows.leave());
   const tab = addAgentsControls(o.controls, {
     agents,
     ...(follows ? { follow: follows } : {}),

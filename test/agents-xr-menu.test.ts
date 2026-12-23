@@ -234,7 +234,7 @@ it("keeps a long reply readable and holds its place when a new message arrives",
 
 it("tells how a message sent from the headset's own chat went, and whether its thread is in front of them",async()=>{
   const sent=vi.fn(), used=vi.fn(), views:((host:string,session:string)=>boolean)[]=[];
-  const {controls,press,send,state,host}=fixture({sent,used,watch:v=>void views.push(v)});
+  const {controls,press,send,state,host}=fixture({sent,used,leave:vi.fn(),watch:v=>void views.push(v)});
   const watching=(id:string)=>views.some(v=>v(host,id));
   await press("Thread 1");
   const id="f1111111-1111-4111-8111-111111111111";
