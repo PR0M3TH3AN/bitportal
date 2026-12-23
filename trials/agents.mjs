@@ -740,9 +740,26 @@ async function deliveryTrial(panel = false) {
     check("delivery: Steered only after the exact turn acknowledges",await until(()=>labelled(steer,"Steered")) &&
       dispatches().length===1 && dispatches()[0].turn==="turn-one" && dispatches()[0].id===ids.cx);
     input("turn-one",steer);
+    // What the page and the computer did at the second press, for a run in which it doesn't go.
+    const now=()=>page.evaluate(()=>({draft:document.getElementById("draft").value,disabled:document.getElementById("send").disabled,
+      steer:document.getElementById("steer").getAttribute("aria-pressed"),status:document.getElementById("status").textContent,
+      help:document.getElementById("delivery-help").textContent,detail:document.getElementById("detail").textContent,
+      lines:[...document.querySelectorAll("#lines article")].slice(-4).map(x=>x.innerText.replace(/\s+/g," ").slice(0,160)),seen:window.__seen}));
+    await page.evaluate(()=>{
+      const from=performance.now(), seen=window.__seen=[], button=document.getElementById("send");
+      const note=what=>seen.length<80 && seen.push(Math.round(performance.now()-from)+" "+what);
+      for (const kind of ["pointerdown","pointerup","click"]) addEventListener(kind,e=>note(kind+" on "+(e.composedPath()[0].id||e.composedPath()[0].tagName)+(button.disabled?" (Send is off)":"")),true);
+      new MutationObserver(()=>note(button.disabled?"Send off":"Send on")).observe(button,{attributes:true,attributeFilter:["disabled"]});
+      new MutationObserver(()=>note("status: "+document.getElementById("status").textContent)).observe(document.getElementById("status"),{childList:true,characterData:true,subtree:true});
+    });
+    const logFrom=hostLog.length;
     await draft.fill(queued);
+    const before=await now();
     await send.click();
-    check("delivery: the next send defaults back to Queue",await until(()=>dispatches().length===2) &&
+    const pressed=await now();
+    const went=await until(()=>dispatches().length===2);
+    if (!went) console.log("SECOND MESSAGE DIDN'T GO "+JSON.stringify({before,pressed,after:await now(),dispatches:dispatches(),host:hostLog.slice(logFrom).slice(0,6000)},null,1));
+    check("delivery: the next send defaults back to Queue",went &&
       dispatches()[1].step==="queue" && dispatches()[1].prompt===queued);
     check("delivery: Desktop accepted the queue request before reload",await until(async()=>
       (await labelled(queued,"Queued")) || (await labelled(queued,"Queue accepted · awaiting confirmation")),15000));
