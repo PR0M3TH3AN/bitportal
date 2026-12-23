@@ -14,6 +14,7 @@
 // relay's address (the relay itself runs on this machine; the browser reaches it through the trial).
 //
 //   npm run build && npm run trial -- trials/agents.mjs
+//   --off-only alone: a computer that is off, and one whose only kept relay is gone.
 //   With AGENTS_CHECKOUT set, --app-picture alone: a phone photo to a thread the Claude app holds.
 import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -24,7 +25,7 @@ import { servedFrom } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
 import { SIGN_IN_ORIGIN } from "./served.mjs";
 
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Set AGENTS_CHECKOUT to a trusted local nswp-agents checkout to exercise
 // the matching development runner. The pinned compatibility run stays the default.
@@ -306,7 +307,8 @@ async function contextWith(seed, viewport, shelf, mobile = false) {
   }, seed);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
     if (ws.url().startsWith(PAIR_RELAY)) return pairRelay(ws);
-    if (ws.url().startsWith(KEPT_RELAY)) return keptRelay(ws);
+    if (ws.url().startsWith(KEPT_RELAY)) return keptRelay(ws, KEPT_RELAY);
+    if (keptHost.at.has(BITRELAY) && ws.url().startsWith(BITRELAY)) return keptRelay(ws, BITRELAY);
     if (!ws.url().startsWith(RELAY)) {
       ws.onMessage((raw) => {
         let m;
@@ -850,7 +852,7 @@ async function newerPage() {
     await comeBack();
     if (!sure) {
       check("newer: a page says so where it isn't sure they stay signed in, and doesn't load by itself", same && await until(() => line.isVisible(), 5000) &&
-        await line.innerText() === "A newer version is ready. Reload" && await since() === from, [same, await line.isVisible(), await since() === from]);
+        await line.innerText() === "Reload to update" && await since() === from, [same, await line.isVisible(), await since() === from]);
       if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "newer-version.png") });
       await comeBack();
       await wait(500);
@@ -1099,7 +1101,7 @@ async function picturePage() {
     await shot("shown-in-steps.png");
     await press(reply.getByRole("button", { name: "Enlarge the wall" }));
     check("shown: a press shows it whole, without widening the chat", await until(() => shown.first().evaluate((i) => i.clientWidth === i.naturalWidth && document.getElementById("record").scrollWidth <= document.getElementById("record").clientWidth + 1), 4000));
-    const stay = await reply.locator(".agent-shown small:visible").filter({ hasText: "Pictures stay for up to 7 days, then they delete themselves." }).count();
+    const stay = await reply.locator(".agent-shown small:visible").filter({ hasText: "Pictures are deleted after 7 days at most." }).count();
     check("shown: pressed, it says how long pictures stay, and nothing where its computer keeps them a day", stay === (week ? 1 : 0), await reply.innerText());
     check("shown: both were large enough for a smaller copy", Math.min(wall.length, floor.length) > 60_000, [wall.length, floor.length]);
     unserve = stop;
@@ -2130,10 +2132,19 @@ async function addPage() {
 // ---- A computer that's off, whose relay still holds the list it sent two hours ago ----
 const KEPT_RELAY = "wss://kept.agents.test";
 const KEPT_SK = new Uint8Array(32).fill(61);
-const keptHost = { on: false, asked: [] };
+const BITRELAY = "wss://relay.bitblocks.network";
+/** `at`: the relays it is on, beside the one that keeps its old list. `gone`: that one is switched off for good. */
+const keptHost = { on: false, asked: [], at: new Set(), gone: false, sockets: new Set() };
 const keptId = (n) => `c${n}111111-1111-4111-8111-111111111111`;
-function keptRelay(ws) {
+function keptRelay(ws, url) {
+  if (keptHost.gone && url === KEPT_RELAY) return void ws.close();
+  if (url === KEPT_RELAY) keptHost.sockets.add(ws);
   const subs = new Map();
+  const answer = (verb, content, answers) => {
+    const rumor = createRumor({ kind: 24140, created_at: nowS(), content: JSON.stringify(content), tags: [["p", OWNER], ["verb", verb], ["nonce", randomBytes(16).toString("hex")], ["e", answers]] }, KEPT_SK);
+    const wrap = createWrap(createSeal(rumor, KEPT_SK, OWNER), OWNER);
+    for (const id of subs.keys()) ws.send(JSON.stringify(["EVENT", id, wrap]));
+  };
   const list = (at, state, answers) => {
     const session = (n, title, st) => ({ id: keptId(n), kind: "claude", where: "saved", title, folder: "/home/x/walls", state: st, updated: at - n * 60, can: ["send", "wake"] });
     const rumor = { ...createRumor({ kind: 24140, created_at: at, content: JSON.stringify({ host: keptHost.name ?? "attic", at, sessions: [session(1, "Paint the wall", state), session(2, "Hang the door", "idle")] }),
@@ -2144,13 +2155,19 @@ function keptRelay(ws) {
   ws.onMessage((raw) => {
     let m;
     try { m = JSON.parse(String(raw)); } catch { return; }
-    if (m[0] === "REQ") return subs.set(m[1], 1), ws.send(JSON.stringify(["EVENT", m[1], old])), ws.send(JSON.stringify(["EOSE", m[1]]));
+    if (m[0] === "REQ") return subs.set(m[1], 1), url === KEPT_RELAY && ws.send(JSON.stringify(["EVENT", m[1], old])), ws.send(JSON.stringify(["EOSE", m[1]]));
     if (m[0] !== "EVENT") return;
     ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
     let rumor;
     try { rumor = unwrapEvent(m[1], KEPT_SK); } catch { return; }
     const verb = rumor.tags.find((t) => t[0] === "verb")?.[1];
     keptHost.asked.push(verb);
+    if (keptHost.on && keptHost.at.size && verb === "status") answer("result", { ok: true, protocol: 5, version: "trial", relays: [...keptHost.at] }, rumor.id);
+    if (keptHost.on && keptHost.at.size && verb === "open") {
+      const { session } = JSON.parse(rumor.content);
+      answer("result", { ok: true }, rumor.id);
+      answer("messages", { session, state: "idle", at: nowS(), turns: [{ who: "user", at: iso(Date.now() - 60000), words: "Which paint?" }, { who: "agent", at: iso(Date.now() - 50000), words: "The green one from Tuesday." }] }, rumor.id);
+    }
     if (keptHost.on && verb === "list") for (const id of subs.keys()) ws.send(JSON.stringify(["EVENT", id, list(nowS(), keptHost.state ?? "idle", rumor.id)]));
   });
 }
@@ -2188,6 +2205,45 @@ async function offPage() {
     check(`off, ${size}: no page errors`, errors.length === 0, errors);
     await ctx.close();
   }
+}
+
+/** Its kept entry names one relay, and that relay is gone for good (23 December 2026): it is found by another, and kept. */
+async function lostPage() {
+  const seed = { ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true",
+    "bitportal:agent-hosts": JSON.stringify([{ pubkey: core.getPublicKey(KEPT_SK), owner: OWNER, name: "attic", relays: [KEPT_RELAY], addedAt: nowS() }]) };
+  const relaysKept = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("bitportal:agent-hosts") ?? "[]")[0]?.relays ?? []);
+  for (const [size, viewport] of [["phone", { width: 390, height: 844 }], ["wide", { width: 1104, height: 608 }]]) {
+    // The phone opens with the relay gone already; the wide page has the thread open when it goes.
+    const late = size === "wide";
+    Object.assign(keptHost, { on: true, asked: [], gone: !late, at: new Set(late ? [] : [BITRELAY]) });
+    const ctx = await contextWith(seed, viewport), page = await ctx.newPage(), errors = [];
+    page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+    const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `lost-${name}-${size}.png`) }); };
+    const words = () => page.locator("body").innerText().catch(() => "");
+    await page.goto(`${PORTAL}/agents/`, { timeout: 60000 });
+    const row = page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: "Paint the wall" }).first();
+    check(`lost, ${size}: ${late ? "its rows are there while its relay is" : "its rows come, though its only kept relay is gone"}`, await until(() => row.isVisible(), 60000), await words());
+    if (late) {
+      Object.assign(keptHost, { gone: true, on: false });
+      for (const ws of keptHost.sockets) ws.close();
+      await row.click();
+      check("lost, wide: the thread itself says why its messages don't load", await until(async () => /No connection to attic\. Messages load once it’s back\./.test(await words()), 40000), (await words()).slice(-500));
+      const why = await page.locator("#recent").boundingBox(), chat = await page.locator("#chat").boundingBox();
+      check("lost, wide: and says it in the middle of the empty thread", !!why && !!chat && Math.abs(why.x + why.width / 2 - chat.x - chat.width / 2) < 4 && why.height > 80, [why, chat]);
+      await shot("why");
+      await page.setViewportSize({ width: 390, height: 844 });
+      await shot("why-narrow");
+      await page.setViewportSize(viewport);
+      Object.assign(keptHost, { on: true, at: new Set([BITRELAY]) });
+    } else await row.click();
+    check(`lost, ${size}: its messages load`, await until(async () => /The green one from Tuesday\./.test(await words()), 90000), (await words()).slice(-500));
+    check(`lost, ${size}: the relay that reached it is kept in place of the one that's gone`, await until(async () => (await relaysKept(page)).join() === BITRELAY, 60000), await relaysKept(page));
+    check(`lost, ${size}: nothing about it says out of date, away or unreachable any more`, await until(async () => !/out of date|No connection|can't be reached|Offline/i.test(await words()), 10000), (await words()).slice(-500));
+    await shot("found");
+    check(`lost, ${size}: no page errors`, errors.length === 0, errors);
+    await ctx.close();
+  }
+  Object.assign(keptHost, { on: false, asked: [], gone: false, at: new Set() });
 }
 
 /**
@@ -2897,6 +2953,7 @@ try {
     console.log("Focused trial of a computer that's off only.");
     await ctx.close();
     await offPage();
+    await lostPage();
   } else if (pictureTrial) {
     console.log("Focused picture trial only.");
     await ctx.close();
@@ -2935,6 +2992,7 @@ try {
     await phoneRestore(settingsShelf);
     await addPage();
     await offPage();
+    await lostPage();
     await headset(settingsShelf);
   }
   if (runner && !interactionTrial && !pictureTrial && !process.argv.includes("--headset-only") && !process.argv.includes("--menu-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();

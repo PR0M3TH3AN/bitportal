@@ -33,7 +33,7 @@ export function mediaType(file: File) {
 /** How long the file host keeps a file, in seconds. Pictures stay up to a week (the owner, 2026-12-22: "Like 7 days
  *  maybe"), the rest a day. It lets the oldest go sooner where their room for these is full. */
 export const DAY = 86400, WEEK = 7 * DAY;
-export const WEEK_WORDS = "Pictures stay for up to 7 days, then they delete themselves.";
+export const WEEK_WORDS = "Pictures are deleted after 7 days at most.";
 /** Their yes to put exactly this file on our file host, for that long. Written here, never by a computer (nswp-agents D399). */
 export function signUpload(hash: string, vault: Pick<Vault,"sign">, keep: typeof DAY | typeof WEEK = DAY) {
   ensure(isHex64(hash));

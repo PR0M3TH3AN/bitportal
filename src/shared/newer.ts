@@ -7,7 +7,7 @@
 /** Never oftener, however often they come back. */
 export const LOOK_MS = 10 * 60_000;
 /** The words beside the one press. */
-export const NEWER = "A newer version is ready. Reload";
+export const NEWER = "Reload to update";
 
 const MARK = /^[a-f0-9]{32}$/;
 /** The build this page is from: the kit's `stampBuild` puts its mark on every page of the site. */
