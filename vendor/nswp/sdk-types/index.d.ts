@@ -64,6 +64,16 @@ export declare function configure(opts: {
  * of an arrival").
  */
 export declare function namedHere(address: string | null | undefined): boolean;
+/**
+ * Whether the page above this one is believed, by its origin as the browser gave it with a message: a client this page
+ * names (`namedHere`), or a page on this page's own site, as BitPortal's shell is above BitPortal's own room, which
+ * names nobody. A page of the same site above can reach into this one anyway, so believing it gives nothing away.
+ *
+ * Only a web address is a site. A sandboxed page's origin is the text "null", and so is every other sandboxed page's;
+ * a file's or a data page's may be too: those are never each other's own. Never for an address an arrival gives, which
+ * a link writes: that is `namedHere`.
+ */
+export declare function clientBelieved(origin: string | null | undefined): boolean;
 export declare const arrival: {
     /**
      * Read the arrival context once, then remove it from the URL so it doesn't

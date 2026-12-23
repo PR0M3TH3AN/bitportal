@@ -54,7 +54,7 @@ import {
   pigments,
   signInFirst,
   signInHere
-} from "./shared-BGZMHW6A.js";
+} from "./shared-PINYJA24.js";
 import {
   LiveKeys,
   TextEntry,
@@ -90,10 +90,10 @@ import {
   setKeptElsewhere,
   sizeSwitch,
   stepsHeard
-} from "./shared-XKB3LLMH.js";
+} from "./shared-A5XCRKAZ.js";
 import {
   DebugLog
-} from "./shared-7UJ77GFS.js";
+} from "./shared-G653LGVH.js";
 import {
   FAINT_KEY,
   MARK,
@@ -103,7 +103,7 @@ import {
   skinOf,
   wholeTabShown,
   wholeTabsBand
-} from "./shared-IPJJYZYG.js";
+} from "./shared-ZHSNZVLZ.js";
 import {
   RUN,
   addDeskControls,
@@ -120,7 +120,7 @@ import {
   takingMouse,
   unseenSwitch,
   watchFov
-} from "./shared-6XDLMDR5.js";
+} from "./shared-62THCKWM.js";
 import {
   DEFAULT_THEME,
   FEED_LIMITS,
@@ -146,42 +146,46 @@ import {
   showsPictures,
   viewCovers,
   wrapWords
-} from "./shared-Z5NIWUGM.js";
+} from "./shared-C4OJ7RJI.js";
 import {
   ITEM_BUDGET,
   PAYMENT_FIRST,
+  PAYMENT_ON_ITS_WAY,
+  addBagControls,
+  createItemStore,
+  mayHold,
+  mayWear,
+  refusedForNow,
+  refusedWords,
+  scriptAllowed,
+  showsItems,
+  tellOpen,
+  tellRefused,
+  tellSlow
+} from "./shared-XQJGHOXM.js";
+import {
   VALUE_EVERY_MS,
   VALUE_MEMBERS,
-  addBagControls,
   arrival,
-  createItemStore,
+  clientBelieved,
   devicesOut,
   fetchAtByHash,
   fetchByHashSaying,
   fileFaultLine,
-  mayHold,
-  mayWear,
   namedHere,
   noteWorld,
   onFileHostsChange,
   ownHostsOnly,
   portal,
   prepareRoom,
-  refusedForNow,
-  refusedWords,
-  scriptAllowed,
   setOwnHostsOnly,
-  showsItems,
   signerRetry,
   stayedLine,
   takeNotes,
-  tellPaymentFirst,
-  tellRefused,
-  tellSlow,
   valueJson,
   valueName,
   valueWord
-} from "./shared-LUFKYODW.js";
+} from "./shared-IDDLA4LG.js";
 import {
   askOwn,
   askSoon,
@@ -189,22 +193,16 @@ import {
   createNoAnswer,
   foundRelays,
   learnFrom,
+  mayFetchUnasked,
   relayBackup,
   relaysOf,
   sendWell,
   surelyNone
-} from "./shared-ZYUFTGV2.js";
-import {
-  mayFetchUnasked
-} from "./shared-W7K55XR5.js";
+} from "./shared-UH2BJWI5.js";
 import {
   beforeLeaving,
   leavingOnPurpose
 } from "./shared-KZVZT63N.js";
-import {
-  fullscreenAction,
-  holdFullscreen
-} from "./shared-WPMH4MWO.js";
 import {
   arrivedSettings,
   askClientForLog,
@@ -216,6 +214,8 @@ import {
   clientSpokeMenu,
   copiedRefused,
   currentForm,
+  fullscreenAction,
+  holdFullscreen,
   making,
   mayShareScreen,
   micLentHere,
@@ -227,7 +227,7 @@ import {
   sayToClient,
   screenNotHere,
   sent
-} from "./shared-KHPXV2L6.js";
+} from "./shared-VC5A5HZJ.js";
 
 // packages/sdk/src/home.ts
 import * as THREE50 from "three";
@@ -1786,7 +1786,7 @@ function rowParts(measure2, scale, item, w) {
   const room = w - 2 - 2 * P.pad[1] - (icon2 ? icon2 + P.gap : 0) - (state ? state + P.gap : 0) - (key ? key + P.gap : 0);
   const lines = wrapWords2(measure2, item.label, item.tone === "primary" ? font(scale, 1, P.primaryWeight) : font(scale), room);
   const detail = item.detail ? wrapWords2(measure2, item.detail, font(scale, P.detail), room) : [];
-  const h = Math.max(P.height, 2 + 2 * P.pad[0] + Math.max(icon2, lines.length * S * scale * LH + detail.length * P.detail * S * scale * LH));
+  const h = Math.max(P.height, 2 + 2 * P.pad[0] + Math.max(icon2, lines.length * S * scale * LH + (detail.length ? P.detailAt : 0) + detail.length * P.detail * S * scale * LH));
   return { lines, detail, h, icon: icon2, state, key };
 }
 function layRows(o, s, scale, inner) {
@@ -1880,8 +1880,9 @@ function layRows(o, s, scale, inner) {
     }
     flushRun();
     if (item.kind === "line") {
-      const lines = wrapWords2(m, item.label, font(scale), inner - 2 * SHEET_LOOK.line.pad[1] - SHEET_LOOK.text.icon * S * scale - SHEET_LOOK.line.gap);
-      full2({ id: `line:${item.id}`, kind: "line", item, lines, h: 2 * SHEET_LOOK.line.pad[0] + Math.max(lines.length * S * scale * LH, SHEET_LOOK.line.iconAt + SHEET_LOOK.text.icon * S * scale) });
+      const icon2 = item.icon ? SHEET_LOOK.text.icon * S * scale : 0;
+      const lines = wrapWords2(m, item.label, font(scale), inner - 2 * SHEET_LOOK.line.pad[1] - (icon2 ? icon2 + SHEET_LOOK.line.gap : 0));
+      full2({ id: `line:${item.id}`, kind: "line", item, lines, h: 2 * SHEET_LOOK.line.pad[0] + Math.max(lines.length * S * scale * LH, icon2 ? SHEET_LOOK.line.iconAt + icon2 : 0) });
     } else if (item.kind === "field") {
       const F = SHEET_LOOK.field;
       const to = o.title ? [`What you type here goes to ${o.title}.`] : [];
@@ -1976,7 +1977,7 @@ function laySheet(view, sectionId, o) {
   const moreLine = !!o.saysMore && saysLines.length > 0 && saysLines.length < SAYS_MOST_LINES && m(saysLines[saysLines.length - 1], font(scale)) + moreW > sayRoom;
   const saysNow = Math.max(saysH, 2 * SAY_PAD[0] + (saysLines.length + (moreLine ? 1 : 0)) * S * scale * LH);
   const footH = Math.max(SHEET_LOOK.foot.close.height, 2 + 2 * SHEET_LOOK.foot.pin.pad[0] + Math.max(SHEET_LOOK.foot.pin.icon, SHEET_LOOK.foot.pin.text * S * scale * LH)) + SHEET_LOOK.foot.pad[2];
-  const around = stripBottom + saysH + SHEET_LOOK.says.after + footH + 1;
+  const around = stripBottom + SHEET_LOOK.says.before + saysH + SHEET_LOOK.says.after + footH + 1;
   const tallest = Math.max(0, ...view.sections.map((s) => needs(s).h));
   const height = Math.min(o.most ?? SHEET_LOOK.sheet.tall.desk, Math.ceil(around + tallest));
   const here = section ? needs(section) : { r: { boxes: [], height: 0 }, h: 0 };
@@ -1984,7 +1985,7 @@ function laySheet(view, sectionId, o) {
   const sLines = section ? saidLines(section) : [];
   const footTop = height - 1 - footH;
   const saysTop = footTop - SHEET_LOOK.says.after - saysNow;
-  const room = saysTop - stripBottom - noteH(nLines) - noteH(sLines);
+  const room = saysTop - SHEET_LOOK.says.before - stripBottom - noteH(nLines) - noteH(sLines);
   const rowsH = Math.max(0, Math.min(1 + 2 * SHEET_LOOK.rows.pad + here.r.height, room));
   const rowsAt = { y: stripBottom, h: rowsH };
   const rows = here.r.boxes.map((b) => ({ ...b, x: b.x + 1 + SHEET_LOOK.rows.pad, y: b.y + stripBottom + 1 + SHEET_LOOK.rows.pad }));
@@ -2279,7 +2280,8 @@ function drawBox(g, view, b, o, p) {
     const color = item.tone === "warn" ? p.warn(1) : ink(1);
     const parts = { lines: b.lines ?? [item.label], detail: b.detail ?? [] };
     const detailLH = R2.detail * S * scale * LH;
-    const textH = parts.lines.length * S * scale * LH + parts.detail.length * detailLH;
+    const detailAt = parts.detail.length ? R2.detailAt : 0;
+    const textH = parts.lines.length * S * scale * LH + detailAt + parts.detail.length * detailLH;
     const mid = b.y + h / 2;
     let left = b.x + 1 + R2.pad[1];
     if (item.icon) {
@@ -2308,7 +2310,7 @@ function drawBox(g, view, b, o, p) {
       textAt(word, right - ww, mid + 0.5, f, item.on ? acc(1) : ink(R2.stateInk));
     }
     parts.lines.forEach((line, i) => textAt(line, left, mid - textH / 2 + (i + 0.5) * S * scale * LH, primary ? font(scale, 1, R2.primaryWeight) : font(scale), color));
-    const under = mid - textH / 2 + parts.lines.length * S * scale * LH;
+    const under = mid - textH / 2 + parts.lines.length * S * scale * LH + detailAt;
     parts.detail.forEach((line, i) => textAt(line, left, under + (i + 0.5) * detailLH, font(scale, R2.detail), ink(R2.detailInk)));
   };
   switch (b.kind) {
@@ -2326,8 +2328,9 @@ function drawBox(g, view, b, o, p) {
       const item = b.item;
       const on2 = item.on === true;
       const L = SHEET_LOOK.line;
-      iconAt(g, item.icon, b.x + L.pad[1], b.y + L.pad[0] + L.iconAt, icon2, on2 ? acc(1) : ink(L.iconDim * L.dim));
-      (b.lines ?? []).forEach((line, i) => textAt(line, b.x + L.pad[1] + icon2 + L.gap, b.y + L.pad[0] + i * S * scale * LH, font(scale), on2 ? ink(1) : ink(L.dim), false));
+      const left = b.x + L.pad[1] + (item.icon ? icon2 + L.gap : 0);
+      if (item.icon) iconAt(g, item.icon, b.x + L.pad[1], b.y + L.pad[0] + L.iconAt, icon2, on2 ? acc(1) : ink(L.iconDim * L.dim));
+      (b.lines ?? []).forEach((line, i) => textAt(line, left, b.y + L.pad[0] + i * S * scale * LH, font(scale), on2 ? ink(1) : ink(L.dim), false));
       return;
     }
     case "field": {
@@ -5303,7 +5306,7 @@ function createWorldSigner(opts) {
   };
   const tell = (message) => {
     tellSlow(false);
-    tellPaymentFirst(false);
+    tellOpen("");
     frame3?.contentWindow?.postMessage(signerMessage(message), origin);
   };
   const panelPage = () => {
@@ -5352,41 +5355,48 @@ function createWorldSigner(opts) {
       open.up?.front();
     } catch {
     }
-    tellPaymentFirst(true);
+    const words = open.yes ? PAYMENT_ON_ITS_WAY : PAYMENT_FIRST;
+    tellOpen(words);
     clearTimeout(sayPaymentFirst);
     sayPaymentFirst = setTimeout(() => {
-      for (const fn of [...wordsHeard]) fn(PAYMENT_FIRST);
+      for (const fn of [...wordsHeard]) fn(words);
     }, 0);
     return true;
   };
   const letPast = () => {
     for (const q of put.values()) if (q.money) q.past = true;
   };
+  const endBefore = (q) => {
+    const before = q.before ?? [];
+    delete q.before;
+    for (const id of before) {
+      const earlier = put.get(id);
+      if (!earlier) continue;
+      put.delete(id);
+      clearTimeout(earlier.timer);
+      earlier.finish(null);
+      if (confirming?.ask === id) {
+        confirming = null;
+        changed();
+      }
+    }
+  };
   const putToThem = (request, read, o = {}) => {
     if (paymentFirst()) return Promise.resolve(null);
     letPast();
     return new Promise((done) => {
-      for (const [id, earlier] of put) {
-        if (earlier.money) continue;
-        put.delete(id);
-        clearTimeout(earlier.timer);
-        earlier.finish(null);
-        if (confirming?.ask === id) {
-          confirming = null;
-          changed();
-        }
-      }
+      const before = [...put].filter(([, q]) => !q.money).map(([id]) => id);
       const timer2 = setTimeout(() => {
         put.delete(request.id);
         o.unanswered?.();
         done(null);
       }, o.within ?? 8e3);
-      put.set(request.id, { shown: false, finish: (reply) => done(reply ? read(reply) : null), timer: timer2, ...o.whole ? { whole: true } : {}, ...o.money ? { money: true } : {}, ...o.drawn ? { drawn: o.drawn } : {}, ...o.progress ? { progress: o.progress } : {} });
+      put.set(request.id, { shown: false, finish: (reply) => done(reply ? read(reply) : null), timer: timer2, before, ...o.whole ? { whole: true } : {}, ...o.money ? { money: true } : {}, ...o.drawn ? { drawn: o.drawn } : {}, ...o.progress ? { progress: o.progress } : {} });
       tell(request);
     });
   };
   const putPayment = async (request) => {
-    if (paymentFirst()) return { is: "refused", words: PAYMENT_FIRST };
+    if (paymentFirst()) return { is: "refused", words: refusedWords(PAYMENT_FIRST) };
     const answered2 = putToThem(
       request,
       (reply) => {
@@ -5396,9 +5406,10 @@ function createWorldSigner(opts) {
         }
         if (reply.t !== "refused") return null;
         if (reply.why === "declined") return { is: "declined" };
+        if (reply.why === "unclear") return { is: "unanswered" };
         if (reply.words) return { is: "refused", words: reply.words };
-        if (!asked2 || asked2.unpaid || asked2.since === void 0) return { is: "declined" };
-        return asked2.past || Date.now() - asked2.since >= ASK_PERSON_MS - RAN_OUT_WITHIN_MS ? null : { is: "refused", words: null };
+        if (asked2?.yes || asked2?.past || asked2?.since !== void 0 && Date.now() - asked2.since >= ASK_PERSON_MS - RAN_OUT_WITHIN_MS) return { is: "unanswered" };
+        return { is: "refused", words: null };
       },
       { whole: true, money: true }
     );
@@ -5425,6 +5436,7 @@ function createWorldSigner(opts) {
     heardSince = true;
     if (reply.t === "refused" && device) tellRefused({ device, words: reply.words ?? "" });
     if (reply.t === "refused" && !pending.get(reply.id)?.session) tellSlow(reply.why === "slow");
+    if (reply.t === "refused" && reply.why === "open") tellOpen(reply.words || PAYMENT_FIRST);
     if (reply.t === "ready") {
       letPast();
       asking = false;
@@ -5475,6 +5487,7 @@ function createWorldSigner(opts) {
     const forAsk = askedFor ?? reply.id;
     const personal = put.get(forAsk);
     if (personal) {
+      if (reply.t !== "refused" || reply.why !== "open") endBefore(personal);
       const end = (answer) => {
         put.delete(forAsk);
         clearTimeout(personal.timer);
@@ -5507,8 +5520,8 @@ function createWorldSigner(opts) {
         changed();
         return;
       }
-      if (reply.t === "refused") heard(reply.words);
-      if (reply.t !== "asking" || askedFor !== void 0) return end(reply.t === "refused" && !reply.why && !personal.whole || reply.t === "confirm" ? null : reply.t === "refused" && personal.no ? { ...reply, why: "declined" } : reply);
+      if (reply.t === "refused" && reply.why !== "unclear") heard(reply.words);
+      if (reply.t !== "asking" || askedFor !== void 0) return end(reply.t === "refused" && !reply.why && !personal.whole || reply.t === "confirm" ? null : reply.t === "refused" && personal.no && reply.why !== "unclear" ? { ...reply, why: "declined" } : reply);
       if (personal.shown) return;
       personal.shown = true;
       clearTimeout(personal.timer);
@@ -5907,12 +5920,12 @@ function createWorldSigner(opts) {
     async buyAnswer(listing) {
       const asked2 = cleanListing2(listing) || cleanThingSold(listing);
       if (state !== "unlocked" || !frame3 || !asked2) return { is: "unanswered" };
-      if (paymentFirst()) return { is: "refused", words: PAYMENT_FIRST };
+      if (paymentFirst()) return { is: "refused", words: refusedWords(PAYMENT_FIRST) };
       const answer = await putToThem(
         { t: "buy", id: `b${++n}`, listing: asked2 },
         (reply) => {
           if (reply.t === "unconfirmed") return { is: "unconfirmed", order: reply.order ?? null };
-          if (reply.t === "refused") return reply.why === "declined" ? { is: "declined" } : reply.words ? { is: "refused", words: reply.words } : null;
+          if (reply.t === "refused") return reply.why === "declined" ? { is: "declined" } : reply.why === "unclear" ? { is: "unanswered" } : reply.words ? { is: "refused", words: reply.words } : null;
           if (reply.t !== "bought") return null;
           const checked = readReceipt2(reply.receipt, { listing: asked2, buyer: pubkey ?? "" });
           return checked.ok ? { is: "bought", ...checked.receipt, event: reply.receipt, delivery: reply.delivery ?? null, proof: reply.proof ?? null } : { is: "unconfirmed", order: null };
@@ -7752,12 +7765,12 @@ var FOREARM = {
    * The menu, beside the forearm on its edge that is up as the eyes see it (the owner's drawing: up and away from the
    * arm), its bar along that edge and the sheet beyond it, so its words are upright: the middle of its lower edge this
    * far up the forearm from the wrist (`along`), this far from the forearm's middle toward that edge (`edge`, past
-   * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface). Then
-   * two turns, in degrees, the same on both arms: `around`, the whole menu round the forearm as one piece, about the
+   * half a forearm's width), and this far off its middle on the face seen (`lift`: with the turns, about as high as the
+   * arch, as the owner set it on 2026-12-22). Then two turns, in degrees, the same on both arms: `around`, the whole menu round the forearm as one piece, about the
    * line up it through the wrist, from the face seen (0) toward the edge the menu is on (90); and `tip`, about its own
    * right through the middle of its lower edge, its top edge toward the eyes.
    */
-  menu: { along: 0.103, edge: 0.0265, lift: 45e-4, around: -13, tip: -11.5 },
+  menu: { along: 0.103, edge: 0.031, lift: 0.0265, around: -13, tip: -11.5 },
   /**
    * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
    * other edge must be seen above the one the menu is on before it moves there.
@@ -7795,7 +7808,8 @@ function armPlace(grip, side, head2, was) {
   const thumb = armDot(across, z) <= 0 ? across : [-across[0], -across[1], -across[2]];
   const seenUp = armAcross([0, 1, 0], toEyes, [0, 1, 0]);
   const thumbUp = armDot(thumb, seenUp);
-  const edge2 = was?.edge === "little" ? thumbUp > t ? "thumb" : "little" : was?.edge === "thumb" ? thumbUp < -t ? "little" : "thumb" : thumbUp >= 0 ? "thumb" : "little";
+  const kept3 = was?.seen === seen ? was.edge : void 0;
+  const edge2 = kept3 === "little" ? thumbUp > t ? "thumb" : "little" : kept3 === "thumb" ? thumbUp < -t ? "little" : "thumb" : thumbUp >= 0 ? "thumb" : "little";
   const out = edge2 === "thumb" ? thumb : [-thumb[0], -thumb[1], -thumb[2]];
   const right = armCross(out, top);
   const flat = { right, up: out, face: top };
@@ -7948,6 +7962,16 @@ var BOARD_READ = {
   high: 20,
   low: 40
 };
+var PLACE_FLAT = new THREE8.PlaneGeometry(1, 1);
+var ReadingPlace = class extends THREE8.Object3D {
+  geometry = PLACE_FLAT;
+};
+function readingPlace(width, height) {
+  const place = new ReadingPlace();
+  place.name = "nswp-reading-place";
+  place.scale.set(width, height, 1);
+  return place;
+}
 var back = new THREE8.Matrix4();
 var own = new THREE8.Matrix4();
 var one = new THREE8.Box3();
@@ -10634,7 +10658,6 @@ function addLogControls(controls, me) {
   );
 }
 var NOTHING = "Nothing has been noted yet.";
-var clientBelieved = (origin) => namedHere(origin) || typeof location !== "undefined" && origin !== "null" && origin === location.origin;
 
 // packages/sdk/src/ui/agents-row.ts
 var AGENTS_ROW = { label: "Agents \xB7 opens in your room", short: "Agents" };
@@ -11520,6 +11543,181 @@ function heldSideDrawn(scene, side) {
   own2[side.side] = side;
 }
 
+// packages/sdk/src/held-thumb.ts
+var THUMB_MS = { pressed: 40, released: 60, moved: 90 };
+var THUMB_TILT = { on: 0.15, off: 0.1 };
+var THUMB_ON = ["up", "rest", "lower", "upper", "stick"];
+var THUMB_LOWER = 2;
+var THUMB_UPPER = 3;
+var THUMB_STICK = 4;
+var THUMB_BONES = 4;
+var THUMB_POSE = 28;
+var THUMB_RIDE_SIDE = 5;
+var thumbWithin = (v) => v > -1 ? v < 1 ? v : 1 : v <= -1 ? -1 : 0;
+var thumbEven = (p, i) => {
+  const by = 1 / (Math.sqrt(p[i] * p[i] + p[i + 1] * p[i + 1] + p[i + 2] * p[i + 2] + p[i + 3] * p[i + 3]) || 1);
+  for (let k = i; k < i + 4; k++) p[k] = p[k] * by;
+};
+function rideThumb(ride, x, y, out) {
+  const across = (thumbWithin(x) + 1) / 2 * (THUMB_RIDE_SIDE - 1);
+  const down = (thumbWithin(y) + 1) / 2 * (THUMB_RIDE_SIDE - 1);
+  const column = Math.min(THUMB_RIDE_SIDE - 2, Math.floor(across));
+  const row = Math.min(THUMB_RIDE_SIDE - 2, Math.floor(down));
+  const fx = across - column;
+  const fy = down - row;
+  out.fill(0);
+  const near2 = (row * THUMB_RIDE_SIDE + column) * THUMB_POSE;
+  for (let corner = 0; corner < 4; corner++) {
+    const right = corner & 1;
+    const back3 = corner >> 1;
+    const by = (right ? fx : 1 - fx) * (back3 ? fy : 1 - fy);
+    if (by === 0) continue;
+    const key = near2 + (back3 * THUMB_RIDE_SIDE + right) * THUMB_POSE;
+    for (let bone = 0; bone < THUMB_POSE; bone += 7) {
+      for (let k = bone; k < bone + 3; k++) out[k] = out[k] + ride[key + k] * by;
+      let same = 0;
+      for (let k = bone + 3; k < bone + 7; k++) same += ride[key + k] * ride[near2 + k];
+      const way2 = same < 0 ? -by : by;
+      for (let k = bone + 3; k < bone + 7; k++) out[k] = out[k] + ride[key + k] * way2;
+    }
+  }
+  for (let bone = 0; bone < THUMB_POSE; bone += 7) thumbEven(out, bone + 3);
+}
+function pressAdds(touching, pressed) {
+  const add = new Float64Array(THUMB_POSE);
+  for (let bone = 0; bone < THUMB_POSE; bone += 7) {
+    for (let k = bone; k < bone + 3; k++) add[k] = pressed[k] - touching[k];
+    const [ax, ay, az, aw] = [pressed[bone + 3], pressed[bone + 4], pressed[bone + 5], pressed[bone + 6]];
+    const [bx, by, bz, bw] = [-touching[bone + 3], -touching[bone + 4], -touching[bone + 5], touching[bone + 6]];
+    const turn4 = [ax * bw + aw * bx + ay * bz - az * by, ay * bw + aw * by + az * bx - ax * bz, az * bw + aw * bz + ax * by - ay * bx, aw * bw - ax * bx - ay * by - az * bz];
+    for (let k = 0; k < 4; k++) add[bone + 3 + k] = turn4[3] < 0 ? -turn4[k] : turn4[k];
+    thumbEven(add, bone + 3);
+  }
+  return add;
+}
+function pressOn(pose, add, by) {
+  if (by === 0) return;
+  for (let bone = 0; bone < THUMB_POSE; bone += 7) {
+    for (let k = bone; k < bone + 3; k++) pose[k] = pose[k] + add[k] * by;
+    const i = bone + 3;
+    const ax = add[i] * by;
+    const ay = add[i + 1] * by;
+    const az = add[i + 2] * by;
+    const aw = 1 - by + add[i + 3] * by;
+    const bx = pose[i];
+    const by_ = pose[i + 1];
+    const bz = pose[i + 2];
+    const bw = pose[i + 3];
+    pose[i] = ax * bw + aw * bx + ay * bz - az * by_;
+    pose[i + 1] = ay * bw + aw * by_ + az * bx - ax * bz;
+    pose[i + 2] = az * bw + aw * bz + ax * by_ - ay * bx;
+    pose[i + 3] = aw * bw - ax * bx - ay * by_ - az * bz;
+    thumbEven(pose, i);
+  }
+}
+function createHeldThumb(poses) {
+  const presses = [
+    { button: 3, on: THUMB_STICK },
+    { button: 4, on: THUMB_LOWER },
+    { button: 5, on: THUMB_UPPER }
+  ];
+  const adds = presses.map((p, k) => poses.pressed[k] ? pressAdds(poses.touching[p.on], poses.pressed[k]) : null);
+  const touching = poses.touching.map((p) => Float64Array.from(p));
+  const ride = poses.ride ? Float64Array.from(poses.ride) : null;
+  const pose = new Float32Array(THUMB_POSE);
+  const now = new Float64Array(THUMB_POSE);
+  const left = new Float64Array(THUMB_POSE);
+  const aim = new Float64Array(THUMB_POSE);
+  const want = new Float64Array(3);
+  const pressed = new Float64Array(3);
+  const depth = new Float64Array(3);
+  const was = new Float64Array(3);
+  const says = [false, false, false];
+  const is = new Float64Array([0, 0, 1]);
+  let next = 0;
+  let at4 = 0;
+  let moving = false;
+  const touched = (b, i) => !!b[i] && (!!b[i].touched || b[i].pressed || b[i].value > 0);
+  return {
+    pose,
+    depth,
+    want,
+    pressed,
+    get at() {
+      return next;
+    },
+    get there() {
+      return is[2];
+    },
+    get moving() {
+      return moving;
+    },
+    read(b, sx, sy) {
+      is[0] = thumbWithin(sx);
+      is[1] = thumbWithin(sy);
+      for (let k = 0; k < 3; k++) {
+        const button = b[presses[k].button];
+        const v = button?.value ?? 0;
+        if (v > 0 && v < 1) says[k] = true;
+        want[k] = says[k] ? thumbWithin(v) : button?.pressed || v >= 1 ? 1 : 0;
+      }
+      const far = Math.max(Math.abs(is[0]), Math.abs(is[1]));
+      if (b[4]?.pressed) next = THUMB_LOWER;
+      else if (b[5]?.pressed) next = THUMB_UPPER;
+      else if (b[3]?.pressed || far > (next === THUMB_STICK ? THUMB_TILT.off : THUMB_TILT.on)) next = THUMB_STICK;
+      else if (touched(b, 4)) next = THUMB_LOWER;
+      else if (touched(b, 5)) next = THUMB_UPPER;
+      else if (touched(b, 3)) next = THUMB_STICK;
+      else if (touched(b, 6)) next = 1;
+      else next = 0;
+    },
+    step(ms2, settle) {
+      if (settle) {
+        at4 = next;
+        is[2] = 1;
+      } else if (next !== at4) {
+        left.set(now);
+        was.set(depth);
+        at4 = next;
+        is[2] = 0;
+      }
+      let there = is[2] + ms2 / THUMB_MS.moved;
+      if (there > 1 - 1e-6) there = 1;
+      is[2] = there;
+      moving = there < 1;
+      for (let k = 0; k < 3; k++) {
+        const to = want[k];
+        const from = pressed[k];
+        const by = ms2 / (to > from ? THUMB_MS.pressed : THUMB_MS.released);
+        pressed[k] = settle || says[k] || Math.abs(to - from) <= by + 1e-6 ? to : to > from ? from + by : from - by;
+        if (pressed[k] !== to) moving = true;
+      }
+      if (at4 === THUMB_STICK && ride) rideThumb(ride, is[0], is[1], aim);
+      else aim.set(touching[at4]);
+      for (let k = 0; k < 3; k++) if (presses[k].on === at4 && adds[k]) pressOn(aim, adds[k], pressed[k]);
+      const e = there * there * (3 - 2 * there);
+      if (there >= 1) now.set(aim);
+      else
+        for (let bone = 0; bone < THUMB_POSE; bone += 7) {
+          for (let k = bone; k < bone + 3; k++) now[k] = left[k] * (1 - e) + aim[k] * e;
+          let same = 0;
+          for (let k = bone + 3; k < bone + 7; k++) same += left[k] * aim[k];
+          const way2 = same < 0 ? -e : e;
+          for (let k = bone + 3; k < bone + 7; k++) now[k] = left[k] * (1 - e) + aim[k] * way2;
+          thumbEven(now, bone + 3);
+        }
+      pose.set(now);
+      for (let k = 0; k < 3; k++) {
+        const drawn5 = depth[k];
+        const with_ = was[k] * (1 - e) + (presses[k].on === at4 ? pressed[k] * e : 0);
+        if (settle || says[k]) depth[k] = pressed[k];
+        else if (want[k]) depth[k] = Math.max(drawn5, presses[k].on === at4 ? with_ : pressed[k]);
+        else depth[k] = Math.min(drawn5, Math.max(with_, pressed[k]));
+      }
+    }
+  };
+}
+
 // packages/sdk/src/held-hands.ts
 function wantsHeldHands(profiles) {
   return !!profiles && profiles.some((p) => /^(meta-quest-|oculus-touch)/.test(p));
@@ -11554,6 +11752,41 @@ var press = (part, t) => {
   part.value.position.lerpVectors(part.min.position, part.max.position, t);
   part.value.quaternion.slerpQuaternions(part.min.quaternion, part.max.quaternion, t);
 };
+var HELD_NOTHING = [];
+var THUMB_NEW = ["thumb-stick-pressed", "thumb-lower-pressed", "thumb-upper-pressed", "thumb-stick-ride"];
+var THUMB_OWN = "thumb-own";
+function thumbPoses(clips) {
+  const named = (n) => clips.find((c) => c.name === n) ?? null;
+  if (!THUMB_NEW.some(named)) return null;
+  const bones = (named("thumb-stick")?.tracks ?? []).filter((t) => t.name.endsWith(".position")).map((t) => t.name.slice(0, -".position".length));
+  if (bones.length !== THUMB_BONES) return null;
+  const read = (n, keys = 1) => {
+    const clip = named(n);
+    if (!clip || Math.round(clip.duration) < keys - 1) return null;
+    const out = new Float32Array(keys * THUMB_POSE);
+    for (let b = 0; b < THUMB_BONES; b++)
+      for (const [part, at4] of [["position", 0], ["quaternion", 3]]) {
+        const track = clip.tracks.find((t) => t.name === `${bones[b]}.${part}`);
+        if (!track) return null;
+        const reader = track.createInterpolant();
+        for (let k = 0; k < keys; k++) out.set(Array.from(reader.evaluate(k)), k * THUMB_POSE + b * 7 + at4);
+      }
+    return out;
+  };
+  const touching = THUMB_ON.map((n) => read(`thumb-${n}`));
+  if (touching.some((p) => !p)) return null;
+  const poses = { touching, ride: read("thumb-stick-ride", THUMB_RIDE_SIDE ** 2), pressed: THUMB_NEW.slice(0, 3).map((n) => read(n)) };
+  if (!poses.ride && poses.pressed.every((p) => !p)) return null;
+  const clipOf = (pose) => new THREE17.AnimationClip(
+    THUMB_OWN,
+    0,
+    bones.flatMap((n, b) => [
+      new THREE17.VectorKeyframeTrack(`${n}.position`, [0], pose.subarray(b * 7, b * 7 + 3), THREE17.InterpolateDiscrete),
+      new THREE17.QuaternionKeyframeTrack(`${n}.quaternion`, [0], pose.subarray(b * 7 + 3, b * 7 + 7), THREE17.InterpolateDiscrete)
+    ])
+  );
+  return { poses, clipOf };
+}
 var loader = null;
 var loadGlb = (url) => (loader ??= new GLTFLoader()).loadAsync(url);
 var made = /* @__PURE__ */ new Map();
@@ -11596,7 +11829,10 @@ function buildHeldHand(ctl, hand, side, finish) {
   });
   const mixer = new THREE17.AnimationMixer(hand.scene);
   const actions = {};
-  for (const clip of hand.animations) {
+  const found = thumbPoses(hand.animations);
+  const thumb = found ? createHeldThumb(found.poses) : null;
+  const thumbOwn = found && thumb ? found.clipOf(thumb.pose) : null;
+  for (const clip of thumbOwn ? [...hand.animations.filter((c) => !THUMB_NEW.includes(c.name)), thumbOwn] : hand.animations) {
     const a = mixer.clipAction(clip);
     a.play();
     a.setEffectiveWeight(0);
@@ -11615,11 +11851,14 @@ function buildHeldHand(ctl, hand, side, finish) {
   const names = Object.keys(actions);
   const gripClips = names.filter((n) => n.startsWith("hand-"));
   const fingerClips = names.filter((n) => n.startsWith("index-") || n.startsWith("fingers-") || n.startsWith("thumb-"));
-  const thumbClips = names.filter((n) => n.startsWith("thumb-"));
   const THUMBS = ["lower", "upper", "stick", "rest", "up"];
+  const thumbs = THUMBS.map((n) => actions[`thumb-${n}`] ?? null);
   const GRIPS = ["wrap", "pinch", "flat", "trigger"];
   const posedFrom = new Float64Array(9).fill(NaN);
   const from = new Float64Array(9);
+  const lowerButton = parts.a_button ?? parts.x_button;
+  const upperButton = parts.b_button ?? parts.y_button;
+  let posedAt = 0;
   let holding2 = null;
   const model = {
     group,
@@ -11634,18 +11873,50 @@ function buildHeldHand(ctl, hand, side, finish) {
       ctl.scene.visible = !grip;
       holding2 = grip ? { pose: grip.pose, amount: Math.min(1, Math.max(0, grip.amount)), clip: !!actions[`hand-${grip.pose}-${side}`] } : null;
     },
-    pose(pad, solid = false) {
+    weights() {
+      const out = Object.fromEntries(names.map((n) => [n, actions[n].getEffectiveWeight()]));
+      if (!thumb || holding2) return out;
+      for (const n of THUMB_ON) out[`thumb-${n}`] = n === THUMB_ON[thumb.at] ? thumb.there : 0;
+      found.poses.pressed.forEach((p, k) => p && (out[THUMB_NEW[k]] = thumb.pressed[k]));
+      return out;
+    },
+    pose(pad, solid = false, now = performance.now()) {
       skin.opacity = solid ? 1 : 0.55;
-      const b = pad?.buttons ?? [];
-      const a = pad?.axes ?? [];
+      const b = pad?.buttons ?? HELD_NOTHING;
+      const a = pad?.axes ?? HELD_NOTHING;
       const trigger = b[0]?.value ?? 0;
       const grip = b[1]?.value ?? 0;
-      const thumb = thumbOn(b);
-      if (holding2) from.set([1, GRIPS.indexOf(holding2.pose), holding2.amount, 0, 0, 0, 0, 0, 0]);
-      else from.set([0, trigger, grip, THUMBS.indexOf(thumb), b[3]?.pressed ? 1 : 0, a[2] ?? 0, a[3] ?? 0, b[4]?.pressed ? 1 : 0, b[5]?.pressed ? 1 : 0]);
-      let same = true;
+      const x = a[2] ?? 0;
+      const y = a[3] ?? 0;
+      const since = Math.max(0, now - posedAt);
+      posedAt = now;
+      from.fill(0);
+      if (holding2) {
+        from[0] = 1;
+        from[1] = GRIPS.indexOf(holding2.pose);
+        from[2] = holding2.amount;
+      } else {
+        from[1] = trigger;
+        from[2] = grip;
+        from[5] = x;
+        from[6] = y;
+        if (thumb) {
+          thumb.read(b, x, y);
+          from[3] = thumb.at;
+          from[4] = thumb.want[0];
+          from[7] = thumb.want[1];
+          from[8] = thumb.want[2];
+        } else {
+          from[3] = THUMBS.indexOf(thumbOn(b));
+          from[4] = b[3]?.pressed ? 1 : 0;
+          from[7] = b[4]?.pressed ? 1 : 0;
+          from[8] = b[5]?.pressed ? 1 : 0;
+        }
+      }
+      let same = !(thumb && !holding2 && thumb.moving);
       for (let i = 0; i < 9; i++) if (from[i] !== posedFrom[i]) same = false;
       if (same) return;
+      const settle = posedFrom[0] !== 0;
       posedFrom.set(from);
       w("hold", 1);
       for (const n of gripClips) w(n, 0);
@@ -11668,16 +11939,18 @@ function buildHeldHand(ctl, hand, side, finish) {
       w("index-pulled", trigger);
       w("fingers-open", 1 - grip);
       w("fingers-squeezed", grip);
-      for (const n of thumbClips) w(n, n === `thumb-${thumb}` ? 1 : 0);
+      if (thumb) {
+        thumb.step(since, settle);
+        w("thumb-rest", 0);
+        w(THUMB_OWN, 1);
+      } else for (let i = 0; i < THUMBS.length; i++) thumbs[i]?.setEffectiveWeight(i === from[3] ? 1 : 0);
       press(parts.xr_standard_trigger, trigger);
       press(parts.xr_standard_squeeze, grip);
-      press(parts.xr_standard_thumbstick, b[3]?.pressed ? 1 : 0);
-      press(parts.xr_standard_thumbstick_xaxis, ((a[2] ?? 0) + 1) / 2);
-      press(parts.xr_standard_thumbstick_yaxis, ((a[3] ?? 0) + 1) / 2);
-      const lower = parts.a_button ? "a_button" : "x_button";
-      const upper = parts.b_button ? "b_button" : "y_button";
-      press(parts[lower], b[4]?.pressed ? 1 : 0);
-      press(parts[upper], b[5]?.pressed ? 1 : 0);
+      press(parts.xr_standard_thumbstick, thumb ? thumb.depth[0] : from[4]);
+      press(parts.xr_standard_thumbstick_xaxis, (x + 1) / 2);
+      press(parts.xr_standard_thumbstick_yaxis, (y + 1) / 2);
+      press(lowerButton, thumb ? thumb.depth[1] : from[7]);
+      press(upperButton, thumb ? thumb.depth[2] : from[8]);
       mixer.update(0);
     }
   };
@@ -16177,7 +16450,7 @@ function askWorldSigner(controls, opts) {
     }
     const where = signer.host ?? "your sign-in address";
     if (signer.offers && !signer.offers.includes(what)) return `${where} doesn't let a world ${to} yet. It can be done at your home.`;
-    if (paymentIsOpen(signer)) return PAYMENT_FIRST;
+    if (paymentIsOpen(signer)) return refusedWords(PAYMENT_FIRST);
     waitingFor.set(what, { then, at: Date.now() });
     signer.want([...signer.more, what]);
     const here = signer.panel;
@@ -17840,7 +18113,7 @@ function addRoomControls(controls, presence, opts = {}) {
     busy = true;
     void (async () => {
       try {
-        const word = carried.from !== "refresh" ? await clientRoomWord(namedHere) : null;
+        const word = carried.from !== "refresh" ? await clientRoomWord(clientBelieved) : null;
         if (carried.from === "arrived" && arrivesUnseen()) return;
         await presence.join(carried.from === "refresh" ? invited : null);
         const open = opensMic(carried, word);
@@ -26649,6 +26922,7 @@ function addTalk(controls, o) {
   panel.name = "nswp-talk";
   panel.visible = false;
   o.parent.add(panel);
+  const unread = kitBoard(panel);
   const material = new THREE43.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
   const sheet = new THREE43.Mesh(new THREE43.PlaneGeometry(1, 1), material);
   sheet.renderOrder = ORDER;
@@ -26994,6 +27268,7 @@ ${lines.join("\n")}`;
       close();
       useMeans.done();
       stopMenu();
+      unread();
       panel.removeFromParent();
       for (const r of rows) r.geometry.dispose();
       sheet.geometry.dispose();
@@ -29707,6 +29982,7 @@ export {
   lastHit,
   pointsTo,
   createPressPointer,
+  readingPlace,
   createConsole,
   GRAB_MARK,
   createGrabMark,

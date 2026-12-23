@@ -1,0 +1,34 @@
+// What this site's own pages in the frame know and the page above counts (shell/main.ts, usage.ts): how a crossing
+// ended, and that the place was drawn. Listed words and a time, to this site's own page above and nobody else: never
+// which world, who, or an address. Whether anything is counted is that page's to say, by the visitor's own choices.
+import { inShell } from "./shell.js";
+
+const WORDS = {
+  crossing: [["browser", "headset", "page"], ["went", "stayed", "failed", "unreachable", "not-here", "not-found"]],
+  arrive: [["room", "cyberspace"], ["drawn", "no-graphics"]],
+} as const;
+export type Way = (typeof WORDS.crossing)[0][number];
+export type CrossingEnd = (typeof WORDS.crossing)[1][number];
+export type Outcome = { name: "crossing"; a: Way; b: CrossingEnd } | { name: "arrive"; a: (typeof WORDS.arrive)[0][number]; b: (typeof WORDS.arrive)[1][number]; ms?: number };
+
+const tell = (outcome: Outcome): void => {
+  if (inShell()) window.parent.postMessage({ nswp: "outcome", ...outcome }, location.origin);
+};
+export const tellCrossing = (way: Way, end: CrossingEnd): void => tell({ name: "crossing", a: way, b: end });
+/** The place is there to be seen, or the browser wouldn't draw it. The time is since its page began. */
+export const tellArrival = (place: "room" | "cyberspace", drawn: boolean): void =>
+  tell({ name: "arrive", a: place, b: drawn ? "drawn" : "no-graphics", ...(drawn ? { ms: Math.round(performance.now()) } : {}) });
+
+/** How a door that can't be opened ended, by the Airlock's own reason for it. */
+export const refusedEnd = (reason: string): CrossingEnd =>
+  reason === "destination_unresolved" ? "not-found" : reason === "block_list_unread" ? "unreachable" : reason === "adult_not_allowed" || reason.startsWith("operator") ? "not-here" : "failed";
+
+/** A word from the frame, read: an outcome of the lists above, or null. */
+export function readOutcome(said: unknown): Outcome | null {
+  if (!said || typeof said !== "object") return null;
+  const { name, a, b, ms } = said as Record<string, unknown>;
+  if (name !== "crossing" && name !== "arrive") return null;
+  const [first, second] = WORDS[name] as readonly (readonly string[])[];
+  if (!first!.includes(a as string) || !second!.includes(b as string)) return null;
+  return { name, a, b, ...(name === "arrive" && typeof ms === "number" && ms >= 0 ? { ms } : {}) } as Outcome;
+}

@@ -92,6 +92,7 @@ export declare const SHEET_LOOK: {
         readonly state: 0.86;
         readonly stateInk: 0.6;
         readonly detail: 0.82;
+        readonly detailAt: 2;
         readonly detailInk: 0.68;
     };
     /** A line to read. */
@@ -200,8 +201,9 @@ export declare const SHEET_LOOK: {
         readonly edge: 0.6;
         readonly ink: 0.78;
     };
-    /** The strip a said line has in the sheet, above its foot: one line high and `pad` more, then `after`. */
+    /** The strip a said line has in the sheet, above its foot: `before`, one line high and `pad` more, then `after`. */
     readonly says: {
+        readonly before: 6;
         readonly pad: 18;
         readonly after: 8;
     };

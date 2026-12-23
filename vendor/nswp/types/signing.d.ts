@@ -646,12 +646,14 @@ export type SignerReply = {
  * does: the person said no, before any payment.
  * To a `sign` or a `pass`, `slow`: this site has asked for more in a minute or an hour than it gets, and the same
  * ask may be answered later.
+ * To a question put to the person: `open`, it wasn't put to them, since an earlier one of this page's is still open
+ * and goes on, answered under its own id; `unclear`, they said yes and how it ended isn't known: never read as a no.
  */
  | {
     t: "refused";
     id: string;
     words?: string;
-    why?: BagAddRefusal | LookRefusal | ItemRefusal | "not-sessions" | "declined";
+    why?: BagAddRefusal | LookRefusal | ItemRefusal | "not-sessions" | "declined" | "open" | "unclear";
 }
 /**
  * Answers `bagAdd`: the visitor's bag with the item in it, signed, for the world to publish; `had` where it was in

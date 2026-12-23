@@ -35,10 +35,41 @@
         "sent confirmed read answered failed silent",
         "claude codex",
       ],
+      "answer-time": ["agents", 10, "@time", "claude codex"],
+      "companion-reply": [
+        "companions",
+        10,
+        "model-a model-b other",
+        "ok refused unreachable rate-limited timed-out empty stopped",
+      ],
+      "companion-first-words": [
+        "companions",
+        10,
+        "model-a model-b other",
+        "@time",
+      ],
+      "companion-fallback": [
+        "companions",
+        10,
+        "chat decisions speech hearing sight",
+        "no-key refused unreachable",
+      ],
       "feed-first": ["bitfeed", 1, "kept relays", "@time"],
       "feed-result": ["bitfeed", 1, "full short empty error none-in-10s"],
       "feed-relays": ["bitfeed", 1, "all one-missing some-missing none"],
       "feed-rank": ["bitfeed", 1, "@work"],
+      "feed-opened": [
+        "bitfeed",
+        10,
+        "1-3 4-10 11-30 over-30",
+        "following for-you trending discover other",
+      ],
+      "feed-depth": [
+        "bitfeed",
+        0,
+        "1-3 4-10 11-30 over-30",
+        "following for-you trending discover other",
+      ],
     },
   };
   // Addresses that count signed-in pages or play.
@@ -47,17 +78,54 @@
     "@time": "under-500ms 500ms-1s 1-2s 2-4s 4-8s 8-15s 15-30s 30-60s over-60s",
     "@work": "under-16ms 16-50ms 50-200ms over-200ms",
     "@device": "quest-3s phone desktop unknown",
+    "@play": "under-30s 30-60s 1-2m 2-5m 5-15m over-15m",
   };
   const key = "bitpulse.usage.v1";
-  // The words below are version 2. No count is sent until they have been shown.
+  // One switch and one notice for every address on bitblocks.network, in two cookies.
+  const across = /^https:\/\/([a-z-]+\.)?bitblocks\.network$/.test(
+    location.origin,
+  );
+  const offCookie = "__Secure-bpWorldsOff";
+  const toldCookie = "__Secure-bpTold";
+  const YEAR = 34560000;
+  const cookie = (name) =>
+    document.cookie
+      .split(/;\s*/)
+      .find((c) => c.startsWith(name + "="))
+      ?.slice(name.length + 1);
+  const keep = (name, value, age) => {
+    document.cookie =
+      name +
+      "=" +
+      value +
+      "; Path=/; Domain=bitblocks.network; Secure; SameSite=Strict; Max-Age=" +
+      age;
+  };
+  // No count is sent until its words have been shown. Version 3 says more than 2: how
+  // far someone got in a feed or a game. Told once on bitblocks.network covers all of it,
+  // so every address there has the same words.
   const wordsKey = "bitpulse.usage.words";
+  const games = "level-start" in (counts[location.origin] || {});
+  const version = across || games ? 3 : 2;
   const words =
     "BitPulse counts views. It may also count what kind of page, feature and device was used, whether it worked, how it ended and how well it ran. " +
-    (inside[location.origin]
+    (across || inside[location.origin]
       ? "That can include pages you're signed in to, and games. "
       : "") +
-    "It never sends an account, a page address, or which product, person, place or file it was. " +
+    (across
+      ? "It may count how far down a list you went, and whether what you opened was near the top. "
+      : "") +
+    (version === 3
+      ? "In our own games it may count which part you reached and how you rated it. "
+      : "") +
+    "It never sends an account, a page address, or which " +
+    (version === 3 ? "post, " : "") +
+    "product, person, place or file it was. " +
+    (across ? "This covers every page on bitblocks.network. " : "") +
     "Cloudflare handles the connection, including your IP. Only daily totals are saved.";
+  // Someone who switched off on one address before there was one switch meant "off", so
+  // it is told to the others, once. Not again: they may switch on elsewhere later.
+  const movedKey = "bitpulse.usage.across";
   const inert = Object.freeze({
     enabled: () => false,
     stop() {},
@@ -68,18 +136,23 @@
   const sent = new Set();
   let running;
   const [owner, ...surfaces] = hosts[location.origin] || [];
-  const worlds = owner === "bitportal" || owner === "forge";
+  // Our own worlds also count inside BitPortal's frame, when the browser itself says that
+  // every page above is BitPortal's. A browser that can't say counts nothing.
+  const above = [...(location.ancestorOrigins || [])];
+  const top =
+    window === window.top ||
+    (owner === "worlds" &&
+      above.length > 0 &&
+      above.every((origin) => origin === "https://portal.bitblocks.network"));
   const blocked = () =>
     navigator.globalPrivacyControl === true ||
     [navigator.doNotTrack, window.doNotTrack, navigator.msDoNotTrack].some(
       (value) => value === "1" || value === "yes",
     );
-  const allowed = (app) => window === window.top && !!owner && app === owner;
+  const allowed = (app) => top && !!owner && app === owner;
   let failed = false;
   function refusal() {
-    return (
-      worlds && document.cookie.split(/;\s*/).includes("__Secure-bpWorldsOff=1")
-    );
+    return across && cookie(offCookie) === "1";
   }
   function enabled() {
     try {
@@ -90,6 +163,19 @@
       return false;
     }
   }
+  try {
+    if (
+      across &&
+      top &&
+      localStorage.getItem(key) === "off" &&
+      localStorage.getItem(movedKey) === null
+    ) {
+      keep(offCookie, 1, YEAR);
+      localStorage.setItem(movedKey, "1");
+    }
+  } catch {
+    // Without storage nothing is counted anyway.
+  }
   const listeners = new Set();
   function notify() {
     for (const fn of listeners) fn();
@@ -98,10 +184,10 @@
     if (typeof on !== "boolean" || (on && blocked())) return;
     try {
       localStorage.setItem(key, on ? "on" : "off");
-      if (worlds)
-        document.cookie =
-          "__Secure-bpWorldsOff=1; Path=/; Domain=bitblocks.network; Secure; SameSite=Strict; Max-Age=" +
-          (on ? "0" : "34560000");
+      if (across) {
+        localStorage.setItem(movedKey, "1");
+        keep(offCookie, 1, on ? 0 : YEAR);
+      }
     } catch {
       failed = true;
     }
@@ -122,6 +208,8 @@
         redirect: "error",
         cache: "no-store",
         referrerPolicy: "no-referrer",
+        // A press on a link counts too, although its page is leaving.
+        keepalive: true,
         headers: { "Content-Type": "text/plain" },
         body: JSON.stringify(body),
         signal: controller.signal,
@@ -136,13 +224,16 @@
       pending.delete(controller);
     }
   }
-  const names = (window === window.top && counts[location.origin]) || {};
+  const names = (top && counts[location.origin]) || {};
   const held = [];
   const counting = new Set();
   const made = new Map();
   function noticed() {
     try {
-      return localStorage.getItem(wordsKey) === "2";
+      return (
+        Number(localStorage.getItem(wordsKey)) >= version ||
+        (across && Number(cookie(toldCookie)) >= version)
+      );
     } catch {
       return false;
     }
@@ -155,7 +246,8 @@
   // Call once the notice is really in front of them.
   function noticeShown() {
     try {
-      localStorage.setItem(wordsKey, "2");
+      localStorage.setItem(wordsKey, String(version));
+      if (across) keep(toldCookie, version, YEAR);
     } catch {
       return;
     }
@@ -192,6 +284,8 @@
   const time = (ms) =>
     step(ms, [500, 1000, 2000, 4000, 8000, 15000, 30000, 60000], "@time");
   const work = (ms) => step(ms, [16, 50, 200], "@work");
+  const played = (ms) =>
+    step(ms, [30000, 60000, 120000, 300000, 900000], "@play");
   // A privacy page can edit preferences without starting a counter.
   function bind(input, { app } = {}) {
     if (!input || input.type !== "checkbox") return () => {};
@@ -249,8 +343,8 @@
       input.type = "checkbox";
       label.append(
         input,
-        worlds
-          ? " Share anonymous usage totals across Portal and Forge"
+        across
+          ? " Share anonymous usage totals across bitblocks.network"
           : " Share anonymous usage totals",
       );
       mount.append(label);
@@ -341,6 +435,7 @@
     count,
     time,
     work,
+    played,
     // An address with no counts keeps its own older words.
     words: Object.keys(names).length ? words : "",
     needsNotice,

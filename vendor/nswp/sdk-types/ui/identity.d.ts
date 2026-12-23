@@ -12,7 +12,7 @@
  * It is there only for a visitor who came through a client: with no Airlock
  * to go back to, there is nobody to ask.
  */
-import { type NostrEvent } from "@nswp/core";
+import { type MenuState, type NostrEvent } from "@nswp/core";
 import { arrival, type GoOptions } from "../index.js";
 import { type PaidGate, type PaidGateOptions } from "../front-room.js";
 import { type People } from "../people.js";
@@ -33,6 +33,11 @@ export declare function signerNamed(): boolean;
  * (protocol/10-identity.md, "A pass from the signer").
  */
 export declare function hereAs(): ReturnType<typeof arrival.identity>;
+/**
+ * What a page says of signing in to the menu above it (core `MenuState`): whether something signs for the visitor here,
+ * whether that is a guest account, and where signing in stands. The client words its own rows from it.
+ */
+export declare function signInFacts(): Pick<MenuState, "named" | "guest" | "signIn">;
 /** Be told when who the visitor is here may have changed: a pass arrived from their signer. Returns how to stop. */
 export declare function onHereAs(fn: () => void): () => void;
 /**

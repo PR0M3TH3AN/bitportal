@@ -487,7 +487,8 @@ function describe(r, schema, since = "ago") {
         r.ran.kit === null ? "" : `kit ${r.ran.kit}`,
         `${r.ran.day} UTC`
       ] : [],
-      `${smooth} of ${r.seconds.length} seconds smooth`
+      // A page that draws no world has no seconds to count.
+      r.seconds.length ? `${smooth} of ${r.seconds.length} seconds smooth` : ""
     ].filter(Boolean).join(" \xB7 "),
     ...noLoad(r.ran) && !r.load.length ? [noLoad(r.ran)] : [],
     ...lines.reverse().sort((a, b) => b[0] - a[0]).map(([t, text]) => `${when(t)} \xB7 ${text}`)

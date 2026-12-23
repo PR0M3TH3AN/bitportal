@@ -11,7 +11,9 @@
  *
  * The hand's clips are moved as the artist named them: `hold`, `index-rest`/`index-pulled` by the trigger,
  * `fingers-open`/`fingers-squeezed` by the grip, and one of `thumb-lower`, `-upper`, `-stick`, `-rest` or `-up` by
- * which control the thumb is on. The controller's trigger, grip, buttons and stick move by its own parts, as the
+ * which control the thumb is on. A file that has them also gives the thumb pressing (`thumb-lower-pressed`, `-upper-` and
+ * `-stick-`) and riding the stick as it tilts (`thumb-stick-ride`), eased from one to another (held-thumb.ts); one
+ * without them is moved as it always was. The controller's trigger, grip, buttons and stick move by its own parts, as the
  * WebXR Input Profiles code moves them. Not part of the package's entries.
  */
 import * as THREE from "three";
@@ -22,8 +24,16 @@ export declare function wantsHeldHands(profiles: readonly string[] | undefined):
 export interface HeldModel {
     /** The hand and its controller, in grip space. */
     readonly group: THREE.Group;
-    /** Move them as the controller is held now (nothing is done when it is held just as it was last time). */
-    pose(pad: PadLike | null | undefined, solid?: boolean): void;
+    /**
+     * Move them as the controller is held now, at `now` in ms (nothing is done when it is held just as it was last time and
+     * the thumb is where it was going).
+     */
+    pose(pad: PadLike | null | undefined, solid?: boolean, now?: number): void;
+    /**
+     * How much of each of its clips it is drawn with, for tests and trials. A thumb that presses or rides the stick is moved
+     * by its own poses: the control it is on is said by how far along it is to it, and each pressed clip by how far in.
+     */
+    weights(): Record<string, number>;
     /**
      * The hand's palm node (the artist's `palm`: -Y out of the palm, -Z the way the fingers run), where a held thing
      * goes by its grip; null where the hand's file has none.

@@ -20,7 +20,7 @@ lobby or a world would need to agree with it on is in
 
 ## Public usage totals
 
-The official homepage, lobby and approved public world visits count 10 and 30 visible seconds. A visitor is told once what BitPulse counts, in its own words, in the arrival notice or a small one of its own (`usageWords` in `src/shared/usage.ts`); the script sends none of the daily counts those words speak of before that notice has been closed. Use the on-page switch to turn this off across Portal and Forge. Private routes, plain mode and custom relay settings are excluded. The counter sends only an app, a broad category, a milestone and the format version to BitPulse. It includes no account, search terms, saved doors or page address.
+The official homepage, lobby and approved public world visits count 10 and 30 visible seconds. A visitor is told once what BitPulse counts, in its own words, in the arrival notice or a small one of its own (`usageWords` in `src/shared/usage.ts`); the script sends none of the daily counts those words speak of before that notice has been closed. The notice and the switch are one for every page on bitblocks.network: told on one is told on all, and switched off on one is off on all (two cookies of that address, `__Secure-bpTold` and `__Secure-bpWorldsOff`, that hold a number and nothing about the visitor). Do Not Track and Global Privacy Control turn it off too. Private routes and plain mode, ranking turned off among it, are excluded; relays of your own make no difference. The counter sends only an app, a broad category, a milestone and the format version to BitPulse. The daily counts send a name and one or two words from fixed lists: whether a place, the menu or a door worked, about how long it took, and the kind of device (`countOutcome`). None includes an account, search terms, saved doors, relays or a page address.
 
 ## Optional lobby performance check
 
@@ -1111,7 +1111,7 @@ A computer shows here once it runs BitPortal Agents' host (nswp-agents, `session
   they change while you look (about 2 s behind). A slash command shows as typed ("Command /model opus"), a reply you
   stopped says so. Show earlier brings the page before, as far back as the session goes.
 - **Pictures,** those an agent sends or looked at and those you sent, show by themselves, on every device. Each goes to
-  Blossom sealed, for a day, under your own key (nswp-agents D399): your computer seals it, this page has your sign-in
+  Blossom sealed, for up to seven days (the oldest go sooner where your room for them is full), under your own key (nswp-agents D399): your computer seals it, this page has your sign-in
   address sign that one upload, and the computer sends it. Where the address holds your yes for files, nothing is asked;
   where it doesn't, the picture's place has one button, **Allow**, for all of them. The page finds that out in a frame of
   its own beside the one you are signed in with (`filesHeld`), so a no for files never costs you the sign-in, and never signs for more than one sealed file of 2 MB at

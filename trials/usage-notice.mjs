@@ -2,9 +2,12 @@
 // page and in the lobby:
 //   - a new visitor: one sheet, the prototype's, with BitPulse's own words in it; its press remembers both;
 //   - someone told about the prototype last week: a small sheet with the words, once, and never again;
-//   - usage off, Global Privacy Control, or relays of their own: the older sentence or no sheet, and nothing remembered;
+//   - told on another page of bitblocks.network: nothing here; told the words before these: the small sheet, once more;
+//   - relays of their own: told as anybody is;
+//   - usage off, here or on another page of bitblocks.network, or Global Privacy Control: the older sentence or no sheet, and nothing remembered;
 //   - the script coming late, or not at all: the prototype's sheet goes up all the same, with the older sentence;
-//   - Settings says the words beside the switch.
+//   - Settings says the words beside the switch;
+//   - on small phones the sheet opens at its title, with its press in sight, and its last words can be reached.
 //
 // What is real: this checkout's build under its built rules (trials/served.mjs). Made up: the relays (empty), BitLogin
 // (blank). Nothing reaches the network: what would have gone to BitPulse's collector is noted and dropped.
@@ -24,7 +27,7 @@ if (!existsSync(join(DIST, "index.html"))) throw new Error("Build first: npm run
 const portal = servedFrom(DIST);
 const SHOTS = process.env.SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-setTimeout(() => { console.log("FAIL not over in three minutes"); process.exit(1); }, 180000).unref();
+setTimeout(() => { console.log("FAIL not over in five minutes"); process.exit(1); }, 300000).unref();
 let count = 0;
 const fail = [];
 const check = (name, ok, got) => { count++; if (!ok) fail.push(name); console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 600)}`}`); };
@@ -33,8 +36,10 @@ const NEW = "BitPulse counts views. It may also count what kind of page";
 const OLD = "BitPulse can count public visits without names";
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: SEALED() });
-async function visitor({ kept = {}, gpc = false, noScript = false, late = 0, phone = false } = {}) {
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 800 } }) });
+async function visitor({ kept = {}, gpc = false, noScript = false, late = 0, phone = false, cookies = {} } = {}) {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(phone ? { viewport: phone === true ? { width: 390, height: 844 } : phone, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 800 } }) });
+  const put = Object.entries(cookies).map(([name, value]) => ({ name, value, domain: ".bitblocks.network", path: "/", secure: true, sameSite: "Strict" }));
+  if (put.length) await ctx.addCookies(put);
   // A browser driven by a script is told nothing: this one says it isn't. What it keeps is put there once.
   await ctx.addInitScript(([kept, gpc]) => {
     Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false });
@@ -78,7 +83,7 @@ for (const [place, path] of [["front page", "/"], ["lobby", "/doors/"]]) {
     await v.shot(`new-${place.replace(" ", "-")}`);
     await v.press();
     const r = await v.remembered();
-    check(`${place}, new: pressed, both are remembered`, r.words === "2" && r.prototype, r);
+    check(`${place}, new: pressed, both are remembered`, r.words === "3" && r.prototype, r);
     await v.go(path);
     check(`${place}, new: not told again`, (await v.sheet(4500)) === null, null);
     check(`${place}, new: no page errors`, v.errors.length === 0, v.errors);
@@ -89,21 +94,61 @@ for (const [place, path] of [["front page", "/"], ["lobby", "/doors/"]]) {
     const s = await v.sheet();
     check(`${place}, told last week: the small sheet, with the words and not the prototype's`, s?.sheets === 1 && s.text.includes(NEW) && !s.text.includes("early prototype"), s);
     await v.shot(`told-${place.replace(" ", "-")}`);
+    const button = await v.page.evaluate(() => { const b = document.querySelector("dialog.notice[open] button")?.getBoundingClientRect(); return b ? { top: b.top, bottom: b.bottom, high: innerHeight } : null; });
+    check(`${place}, told last week: its button is in sight without scrolling`, !!button && button.top >= 0 && button.bottom <= button.high, button);
     if (s) await v.press();
-    check(`${place}, told last week: pressed, the words are remembered`, (await v.remembered()).words === "2", await v.remembered());
+    check(`${place}, told last week: pressed, the words are remembered`, (await v.remembered()).words === "3", await v.remembered());
     await v.go(path);
     check(`${place}, told last week: once only`, (await v.sheet(4500)) === null, null);
     await v.ctx.close();
   }, async () => {
-    for (const [why, o] of [["usage off", { kept: { ...told(), "bitpulse.usage.v1": "off" } }], ["Global Privacy Control", { kept: told(), gpc: true }], ["relays of their own", { kept: { ...told(), "bitportal:settings": JSON.stringify({ relays: ["wss://relay.example"] }) } }]]) {
+    for (const [why, o] of [["usage off", { kept: { ...told(), "bitpulse.usage.v1": "off" } }], ["Global Privacy Control", { kept: told(), gpc: true }], ["usage off on another page of bitblocks.network", { kept: told(), cookies: { "__Secure-bpWorldsOff": "1" } }], ["told on another page of bitblocks.network", { kept: told(), cookies: { "__Secure-bpTold": "3" } }]]) {
       const v = await visitor(o);
       await v.go(path);
       const s = await v.sheet(4500);
       check(`${place}, ${why}: no sheet, nothing remembered`, s === null && (await v.remembered()).words === null, { s, r: await v.remembered() });
+      if (why === "usage off") {
+        const off = (await v.ctx.cookies(PORTAL)).find((c) => c.name === "__Secure-bpWorldsOff");
+        check(`${place}, usage off since before there was one switch: off on all of bitblocks.network`, off?.value === "1" && off.domain === ".bitblocks.network", off);
+      }
+      await v.ctx.close();
+    }
+  }, async () => {
+    for (const [why, kept] of [["told the words before these", { "bitpulse.usage.words": "2" }], ["relays of their own", { "bitportal:settings": JSON.stringify({ relays: ["wss://relay.example"] }) }]]) {
+      const v = await visitor({ kept: { ...told(), ...kept } });
+      await v.go(path);
+      const s = await v.sheet();
+      check(`${place}, ${why}: the small sheet, with the words for all of bitblocks.network`, s?.sheets === 1 && s.text.includes("This covers every page on bitblocks.network."), s);
+      if (s) await v.press();
+      const cookie = (await v.ctx.cookies(PORTAL)).find((c) => c.name === "__Secure-bpTold");
+      check(`${place}, ${why}: pressed, it is remembered for all of bitblocks.network`, (await v.remembered()).words === "3" && cookie?.value === "3" && cookie.domain === ".bitblocks.network", { r: await v.remembered(), cookie });
       await v.ctx.close();
     }
   });
 }
+// The longest sheet on the smallest phones: it opens at its title with its press in sight, and every word can be reached.
+for (const [width, height] of [[375, 667], [320, 568], [667, 375]]) cases.push(async () => {
+  const v = await visitor({ phone: { width, height } });
+  await v.go("/");
+  await v.sheet();
+  const seen = () => v.page.evaluate(() => {
+    const d = document.querySelector("dialog.notice[open]");
+    if (!d) return null;
+    const box = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom)]; };
+    const foot = d.querySelector(".notice-foot button");
+    return { title: box(d.querySelector("h2")), button: box(foot), last: box([...d.querySelectorAll("p")].at(-1)), high: innerHeight, scrolls: d.scrollHeight > d.clientHeight, focused: document.activeElement === foot };
+  });
+  const at = await seen();
+  check(`a phone of ${width} by ${height}: the sheet opens with its title and its button both in sight`, !!at && at.title[0] >= 0 && at.title[1] <= at.high && at.button[0] >= at.title[1] && at.button[1] <= at.high && at.focused, at);
+  await v.shot(`small-${width}x${height}`);
+  await v.page.evaluate(() => document.querySelector("dialog.notice[open]")?.scrollTo(0, 1e6));
+  const end = await seen();
+  check(`a phone of ${width} by ${height}: scrolled down, the last words stand clear above the button`, !!end && end.last[1] <= end.button[0] && end.button[1] <= end.high, end);
+  await v.shot(`small-${width}x${height}-end`);
+  await v.press();
+  check(`a phone of ${width} by ${height}: its press puts it away`, (await v.page.locator("dialog.notice[open]").count()) === 0, null);
+  await v.ctx.close();
+});
 cases.push(async () => {
   const v = await visitor({ kept: { "bitpulse.usage.v1": "off" } });
   await v.go("/");
@@ -134,11 +179,11 @@ cases.push(async () => {
   check("and on the next visit they get the small sheet with the words", next?.sheets === 1 && next.text.includes(NEW) && !next.text.includes("early prototype"), next);
   await v.ctx.close();
 }, async () => {
-  const v = await visitor({ kept: { ...told(), "bitpulse.usage.words": "2" } });
+  const v = await visitor({ kept: { ...told(), "bitpulse.usage.words": "3" } });
   await v.go("/doors/");
   await v.page.locator("#open-settings").click();
   const text = await v.page.locator("dialog[open]").first().innerText();
-  check("Settings says the words beside the switch, and that the choice takes effect at once", text.includes(NEW) && text.includes("This choice takes effect immediately."), text.slice(0, 400));
+  check("Settings says the words beside the switch, and that the choice takes effect at once", text.includes(NEW) && text.includes("This choice takes effect immediately.") && text.includes("Share usage totals across bitblocks.network"), text.slice(0, 400));
   await v.shot("settings");
   await v.page.waitForTimeout(500);
   const daily = v.sent.filter((b) => { try { return JSON.parse(b).v === 2; } catch { return true; } });

@@ -108,7 +108,7 @@ export interface FpsOptions {
  */
 export declare const takingMouse: () => boolean;
 export interface Fps {
-    /** Whether the visitor has chosen this way of moving. */
+    /** Whether the visitor has chosen this way of moving, and nothing asks for the mouse to be left free just now. */
     readonly enabled: boolean;
     setEnabled(on: boolean): void;
     /** Whether the mouse is looking round now (the pointer is the page's). */

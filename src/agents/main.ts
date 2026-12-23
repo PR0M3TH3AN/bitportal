@@ -9,9 +9,12 @@ import { conversations } from "./conversations.js";
  * shell. Nothing here is told to any world, and no world frames it (the site's own rules: `frame-ancestors 'none'`).
  */
 import { threads } from "./threads.js";
-import { askingForAgentFiles, asks, needsAllow, visitOnly } from "../shared/session.js";
+import { askingForAgentFiles, asks, keptSignIn, needsAllow, visitOnly } from "../shared/session.js";
 import { createControls } from "nswp-sdk/ui";
 import { setup } from "./setup.js";
+import { keepAgain, keptAgain, pressToLoad } from "./open-again.js";
+import { detectTier } from "../shared/device.js";
+import { loadNewer, NEWER } from "../shared/newer.js";
 import { agentsMe, homeAgents } from "../shared/agents-home.js";
 import { goesAsGuest } from "../shared/look.js";
 import { onSignedInChange, readSignedIn, signIn, signInHost } from "../shared/session.js";
@@ -101,6 +104,9 @@ const home = homeAgents({
 startSync();
 
 const showSetup = setup(controls);
+const kept = keptAgain(), started = Date.now();
+/** What was open and written when the page loaded a newer version, until its computer's list is here. */
+let again = kept.again;
 let previousAccount: string | null = null;
 let managing = false;
 const render = threads(home.agents, () => { managing = true; up(); });
@@ -126,6 +132,8 @@ const up = (): void => {
   document.getElementById("visit-badge")!.hidden = !temporary;
   previousAccount = account;
   render(account, show);
+  // The words wait for as long as it takes, the thread for half a minute: by then they have chosen for themselves.
+  if (again && account && (account !== again.owner || render.openAgain(again, Date.now() - started < 30_000))) again = undefined;
 };
 home.agents.onChange(up);
 onSignedInChange(up);
@@ -153,6 +161,29 @@ const resume = () => {
     home.agents.looking("resume");
   }
 };
+const reload = document.getElementById("new-version") as HTMLButtonElement;
+reload.textContent = NEWER;
+const now = () => {
+  const here = render.again();
+  // What hasn't come back yet is kept once more, under what they have written since.
+  return !again || here && here.owner !== again.owner ? here : { ...again, ...here, drafts: [...new Map([...again.drafts, ...here?.drafts ?? []])] };
+};
+const keep = () => keepAgain(now());
+reload.onclick = pressToLoad({
+  busy: render.busy, losing: render.losing, keep: () => keep() || !now()?.drafts.length,
+  reload: () => location.reload(), say: words => { reload.textContent = words; },
+});
+// A headset may show this page over a world: there it only says so.
+const headset = inBitBrowser() || detectTier(navigator.userAgent, undefined) === "standalone";
+const version = loadNewer({
+  // Where that can't be kept, it couldn't tell that it has just done so.
+  last: kept.last, reload: () => { if (keep()) location.reload(); }, offer: () => { reload.hidden = false; },
+  safe: () => !headset && hooks.state.ready && !signing && !pairing && !managing && !again && !!me() && keptSignIn() && render.quiet(),
+});
+for (const kind of ["pointerdown", "keydown", "wheel"]) addEventListener(kind, () => version.touch(), { capture: true, passive: true });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) void version.back(); });
+window.addEventListener("pageshow", event => { if (event.persisted) void version.back(); });
+setInterval(() => { if (!document.hidden) void version.stay(); }, 60_000);
 document.addEventListener("visibilitychange", resume);
 window.addEventListener("online", resume);
 window.addEventListener("pageshow", event => { if (event.persisted) resume(); });

@@ -2,7 +2,7 @@ import { fileReceipt, fileLabel, progress } from "../src/agents/file-cards.js";
 import { expect, it } from "vitest";
 import { finalizeEvent, getPublicKey, getConversationKey, nip44Encrypt, nip44Decrypt, verifyEvent, type EventTemplate, type NostrEvent } from "@nswp/core";
 import { permissionsFor } from "../src/shared/session.js";
-import { upload, download, splitFile } from "../src/agents/attachments.js";
+import { WEEK, upload, download, splitFile } from "../src/agents/attachments.js";
 
 const alice = new Uint8Array(32).fill(1);
 const bob = new Uint8Array(32).fill(2);
@@ -22,6 +22,7 @@ it("asks only on a file share, including for people already using private messag
 it("uses an encrypted round trip with a fixed destination, signed purpose, recipient and thread", async () => {
   const file = new File(["sample data"],"sensitive.png",{type:"image/png"});
   let data = new Uint8Array(0);
+  let keep = "86400", says = keep;
   const methods: string[] = [];
   const service: typeof fetch = async (url, init) => {
     expect(String(url).startsWith("https://blossom.bitblocks.network/")).toBe(true);
@@ -32,10 +33,10 @@ it("uses an encrypted round trip with a fixed destination, signed purpose, recip
     const auth = JSON.parse(atob(String(headers.get("Authorization")).slice(6).replaceAll("-","+").replaceAll("_","/")));
     expect(verifyEvent(auth)).toBe(true);
     expect(auth.tags).toContainEqual(["purpose","bitblocks.agents"]);
-    expect(auth.tags).toContainEqual(["retention","86400"]);
-    if (init.method === "HEAD") return new Response(null,{headers:{"X-Agent-Retention":"86400"}});
+    expect(auth.tags).toContainEqual(["retention",keep]);
+    if (init.method === "HEAD") return new Response(null,{headers:{"X-Agent-Retention":says}});
     data = new Uint8Array(init.body as Uint8Array);
-    return Response.json({sha256:headers.get("X-SHA-256"),size:data.length,expires: Math.floor(Date.now()/1000)+86400});
+    return Response.json({sha256:headers.get("X-SHA-256"),size:data.length,expires: Math.floor(Date.now()/1000)+Number(keep)});
   };
   let calls = 0;
   await expect(upload(file,to,"t",sender,active,async () => {calls++; return new Response(null);})).rejects.toThrow();
@@ -58,6 +59,16 @@ it("uses an encrypted round trip with a fixed destination, signed purpose, recip
   await expect(download(seal!,from,"other",receiver,active,service)).rejects.toThrow();
   data[0] ^= 1;
   await expect(download(seal!,from,"t",receiver,active,service)).rejects.toThrow();
+  // For a week, where the file host says so; one that promises only a day gets nothing.
+  keep = "604800";
+  const before = methods.length;
+  await expect(upload(file,to,"t",sender,active,service,undefined,WEEK)).rejects.toThrow();
+  expect(methods.slice(before)).toEqual(["HEAD"]);
+  says = keep;
+  let until = 0;
+  const week = splitFile(await upload(file,to,"t",sender,active,service,(_,expires) => { until = expires; },WEEK));
+  expect(until - Date.now()).toBeGreaterThan(6 * 86400_000);
+  expect((await download(week.seal!,from,"t",receiver,active,service)).file.name).toBe(file.name);
 });
 
 it("recognizes a final file receipt without displaying the private path", () => {

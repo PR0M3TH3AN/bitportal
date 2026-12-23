@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { countUsage, permitsTotals, publicWorld, usageWords } from "../src/shared/usage.js";
+import { countOutcome, countUsage, deviceWord, permitsTotals, publicWorld, usageWords } from "../src/shared/usage.js";
 import { DEFAULTS } from "../src/shared/settings.js";
 
 vi.mock("../src/shared/usage-client.js", () => ({}));
@@ -31,12 +31,15 @@ it("only counts the public lobby and rechecks saved choices at dispatch", () => 
     expect(options.eligible()).toBe(false);
     prefs.delete(key);
   }
-  for (const raw of ["{", "null", '{"ranking":false}', '{"relays":[]}', '{"relays":["wss://other.test"]}']) {
+  for (const raw of ["{", "null", '{"ranking":false}', '{"relays":[]}', '{"relays":"wss://other.test"}', '{"relays":[1]}']) {
     prefs.set("bitportal:settings", raw);
     expect(options.eligible()).toBe(false);
   }
-  prefs.set("bitportal:settings", JSON.stringify(DEFAULTS));
-  expect(options.eligible()).toBe(true);
+  // Relays of their own are no "no": a visitor is invited to add them.
+  for (const settings of [DEFAULTS, { relays: ["wss://other.test"] }, { relays: [...DEFAULTS.relays, "wss://other.test"] }]) {
+    prefs.set("bitportal:settings", JSON.stringify(settings));
+    expect(options.eligible()).toBe(true);
+  }
   for (const path of ["/doors/?plain=1", "/doors/#private", "/publish/", "/account/", "/go/", "/walk/"]) {
     location.href = portal + path;
     expect(options.eligible()).toBe(false);
@@ -102,6 +105,8 @@ it("the words are given only to someone counted here who hasn't been shown them,
   expect(usageWords("lobby")).toBeNull();
   needs = true;
   prefs.set("bitportal:settings", '{"relays":["wss://other.test"]}');
+  expect(usageWords("lobby")?.text).toBe("What is counted.");
+  prefs.set("bitportal:settings", '{"ranking":false}');
   expect(usageWords("lobby")).toBeNull();
   prefs.clear();
   // Its script didn't come, or is the older one without the words.
@@ -109,4 +114,58 @@ it("the words are given only to someone counted here who hasn't been shown them,
   expect(usageWords("lobby")).toBeNull();
   (window as unknown as { BitPulseUsage?: object }).BitPulseUsage = undefined;
   expect(usageWords("lobby")).toBeNull();
+});
+
+it("an outcome is counted only behind the same choices as the views, and never gets in the way", () => {
+  const count = vi.fn();
+  (window as unknown as { BitPulseUsage?: object }).BitPulseUsage = { install, count };
+  location.href = portal + "/shell/";
+  countOutcome("world", "place", "room", "came-up");
+  expect(count).toHaveBeenCalledWith("place", "room", "came-up");
+  count.mockClear();
+  countOutcome("world", "place-time", undefined, "desktop");
+  for (const [key, value] of [["nswp:unseen", "1"], ["bitportal:go-plain", "1"], ["bitportal:settings", '{"ranking":false}'], ["bitportal:settings", '{"relays":[]}']]) {
+    prefs.set(key, value);
+    countOutcome("world", "place", "room", "came-up");
+    prefs.delete(key);
+  }
+  location.href = portal + "/walk/";
+  countOutcome("world", "place", "room", "came-up");
+  location.href = portal + "/shell/";
+  (window as unknown as { top: object }).top = {};
+  countOutcome("world", "place", "room", "came-up");
+  expect(count).not.toHaveBeenCalled();
+  (window as unknown as { top: object }).top = window;
+  count.mockImplementation(() => { throw Error(); });
+  expect(() => countOutcome("world", "place", "room", "came-up")).not.toThrow();
+  (window as unknown as { BitPulseUsage?: object }).BitPulseUsage = undefined;
+  expect(() => countOutcome("world", "place", "room", "came-up")).not.toThrow();
+});
+
+it("the real script takes every word the shell gives it, and sends none before the words were shown", async () => {
+  const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(p: URL, e: string): string };
+  const sent: unknown[] = [];
+  const kept: unknown[] = [];
+  const page = { cookie: "" };
+  const store = new Map<string, string>();
+  const win: { top?: unknown; BitPulseUsage?: { count(n: string, a: string, b?: string): void; noticeShown(): void; time(ms: number): string } } = {};
+  win.top = win;
+  const run = new Function("window", "location", "localStorage", "document", "navigator", "fetch", readFileSync(new URL("../src/shared/usage-client.js", import.meta.url), "utf8"));
+  run(win, { origin: portal }, { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) }, page, {}, (_: string, o: { body: string; keepalive?: boolean }) => { sent.push(JSON.parse(o.body)); kept.push(o.keepalive); return Promise.resolve(); });
+  const c = win.BitPulseUsage!;
+  c.count("place", "room", "came-up");
+  c.count("place-time", c.time(2500), deviceWord("quest_3"));
+  c.count("menu", "ready", deviceWord("quest_3s"));
+  expect(sent).toEqual([]);
+  c.noticeShown();
+  // Remembered here, and for every other page on bitblocks.network.
+  expect(store.get("bitpulse.usage.words")).toBe("3");
+  expect(page.cookie).toContain("__Secure-bpTold=3; Path=/; Domain=bitblocks.network");
+  // Finished although the page is leaving, as it is just when a place never came up.
+  expect(kept).toEqual([true, true, true]);
+  expect(sent).toEqual([
+    { v: 2, app: "bitportal", count: "place", a: "room", b: "came-up" },
+    { v: 2, app: "bitportal", count: "place-time", a: "2-4s", b: "unknown" },
+    { v: 2, app: "bitportal", count: "menu", a: "ready", b: "quest-3s" },
+  ]);
 });
