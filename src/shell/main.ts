@@ -23,6 +23,7 @@ import { fromLocal, menuVersionOf, toLocal, type MenuRoomWord } from "@nswp/core
 import { believedRoom, forgetRoomRecord, leftPlace, roomRecordHeld, roomWordFor } from "../shared/room-record.js";
 import { micMayTravel } from "../shared/travel.js";
 import { bindUsage, countOutcome, countUsage, deviceWord, publicWorld, timeWord } from "../shared/usage.js";
+import { readOutcome } from "../shared/tell-outcome.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { INSTANCE } from "../shared/instance.js";
 import { markRefuses, PLAIN_KEY, showsInShell, strangersSite } from "../shared/shell.js";
@@ -615,6 +616,11 @@ addEventListener("message", (e: MessageEvent) => {
       await_(to, real, (said as { title?: unknown }).title);
       sendFrame(to, replace);
     });
+  } else if (said.nswp === "outcome" && e.origin === location.origin) {
+    // What this site's own page in the frame saw, in listed words: counted from here, by the same choices as the rest.
+    const told = readOutcome(said);
+    if (told) countOutcome("world", told.name, told.a, told.b);
+    if (told?.name === "arrive" && told.ms !== undefined) countOutcome("world", "arrive-time", timeWord(told.ms), device);
   } else if (said.nswp === "whole" && e.origin === location.origin && typeof said.to === "string") {
     // This site's own page asking for the whole tab to go somewhere the frame can't show (the front page, the lobby).
     const to = webAddress(said.to);
