@@ -105,7 +105,8 @@ export function organize(entries: Entry[], data: Library, now = Date.now()) {
     needs,
     pinned: ordered.filter(x => data.pins.includes(x.key)),
     pinnedFolders: folders.filter(x => data.pins.includes(x.id)),
-    recent: ordered.filter(x => x.s.updated >= now / 1000 - 7 * 86400),
+    // One they pinned stands above already: once is enough, and Recent has room for another.
+    recent: ordered.filter(x => x.s.updated >= now / 1000 - 7 * 86400 && !data.pins.includes(x.key)),
     starred: ordered.filter(x => data.stars.includes(x.key)),
     folders: folders.filter(x => !data.pins.includes(x.id)),
   };
