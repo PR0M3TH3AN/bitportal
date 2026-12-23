@@ -23,6 +23,17 @@ describe("Your computers, at /computers/", () => {
     expect(room).not.toMatch(/addComputers\(\{[^}]*section:/);
   });
 
+  it("says in the middle of the page what to do while there is nothing on it, and only once it is known who they are", async () => {
+    const code = await read("src/walk/computers.ts");
+    expect(code).toContain('who ? "Add a computer" : "Sign in to add a computer"');
+    expect(code).toContain("onclick: () => (who ? void identify().then(explain) : o.signIn())");
+    // Drawn with the list, which waits for who is signed in; until then it is hidden, as the page is written.
+    expect(code).toContain("drawEmpty(mine.length + open.length);");
+    expect(await read("src/computers/index.html")).toContain('<main id="none-yet" class="none-yet" hidden></main>');
+    // The room has more in it than this, and says nothing of the kind.
+    expect(await read("src/walk/main.ts")).not.toContain("none-yet");
+  });
+
   it("is built, framed by this site alone, and offers a link's computer, never adds it", async () => {
     const build = await read("scripts/build.mjs");
     expect(build).toContain('"computers/main": join(root, "src/computers/main.ts"),');

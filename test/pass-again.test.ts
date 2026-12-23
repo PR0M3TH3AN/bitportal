@@ -1,6 +1,6 @@
 // The room asks again for a pass its sign-in address didn't give just then (src/walk/pass-again.ts).
 import { describe, expect, it } from "vitest";
-import { createPassAgain, passWaitWords, PASS_WAITS } from "../src/walk/pass-again.js";
+import { createPassAgain, passWaitWords, PASS_WAITS, seenByName } from "../src/walk/pass-again.js";
 
 const made = () => {
   const timers: { fn: () => void; ms: number; off: boolean }[] = [];
@@ -73,5 +73,45 @@ describe("a pass that didn't come", () => {
   it("says why in one line, and what happens next", () => {
     expect(passWaitWords({ why: "slow", over: false }, "bitlogin.network")).toBe("The room sees you as a guest for a moment. bitlogin.network is busy, trying again.");
     expect(passWaitWords({ why: "silent", over: true }, "bitlogin.network")).toBe("The room sees you as a guest. bitlogin.network isn't answering. Load this page again later to be named.");
+  });
+});
+
+describe("a pass that comes after the room was joined", () => {
+  const made = () => {
+    const at = { pass: undefined as object | undefined, guest: false, joins: 0 };
+    const named = seenByName({ pass: () => at.pass, seenAsGuest: () => at.guest, again: async () => { at.joins++; return true; } });
+    return { at, named };
+  };
+  it("joins again, whichever came last: the pass or the room", async () => {
+    const a = made();
+    a.at.guest = true;
+    expect(await a.named()).toBe(false);
+    a.at.pass = {};
+    expect(await a.named()).toBe(true);
+    const b = made();
+    b.at.pass = {};
+    expect(await b.named()).toBe(false);
+    b.at.guest = true;
+    expect(await b.named()).toBe(true);
+    expect([a.at.joins, b.at.joins]).toEqual([1, 1]);
+  });
+  it("once for each pass, even where the room goes on seeing a guest", async () => {
+    const { at, named } = made();
+    at.pass = {};
+    at.guest = true;
+    await named();
+    await named();
+    expect(at.joins).toBe(1);
+    at.pass = {};
+    await named();
+    expect(at.joins).toBe(2);
+  });
+  it("never for somebody the room sees by name already: a pass renewed after three hours moves nobody", async () => {
+    const { at, named } = made();
+    at.pass = {};
+    await named();
+    at.pass = {};
+    await named();
+    expect(at.joins).toBe(0);
   });
 });

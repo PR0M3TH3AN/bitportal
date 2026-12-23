@@ -88,7 +88,7 @@ export async function roomSaid(page) {
 /**
  * The room's menu as the visitor sees it. `wallet`, `files`, `asks`: the VR way's tabs (shown only where the kit's
  * frame says `vr` with that part). `vrOn`: You's "Use BitLogin inside VR: on". `signIn`: the label of You's sign-in
- * row ("Sign in, at signin.localhost" for nobody, or "Signed in as <name>. Sign out here"). `you`: every row under You.
+ * row ("Sign in, at signin.localhost") for nobody, or "Signed in as <name>", by You's card, where it has Sign out. `you`: every row under You.
  * `card`: You's card (a guest's name, or who is signed in). `about`: You's words at the top (a guest's note).
  */
 export async function roomMenu(page) {
@@ -105,7 +105,7 @@ export async function roomMenu(page) {
       files: shown(tab("bl-files")),
       asks: shown(tab("bl-asks")),
       vrOn: labels.includes("Use BitLogin inside VR: on"),
-      signIn: labels.find((l) => /^Sign in, at |^Signed in as /.test(l)) ?? null,
+      signIn: labels.includes("Sign out here and be a guest") ? `Signed in as ${you?.card?.title ?? "somebody"}` : (labels.find((l) => /^Sign in, at /.test(l)) ?? null),
       phoneRows: labels.filter((l) => / using Phone$/.test(l)),
       secure: labels.includes("Secure this account"),
       you: labels,
@@ -151,11 +151,14 @@ export async function enterVr(page) {
 /**
  * Press one of the room's own phone rows, in the headset: "identity-phone" ("Sign In using Phone", for nobody or a
  * guest) or "identity-phone-create" ("Create an account using Phone", for a guest). The room leaves VR and opens
- * BitLogin's /headset/ (the case waits for that page, as it does now). False where the row isn't shown (not in the
- * headset, or for an account).
+ * BitLogin's /headset/ (the case waits for that page, as it does now). Throws where the row isn't shown (not in the
+ * headset, or for an account), said with the rows there are: the case waited 30 s for a page that no press had asked for.
  */
 export async function pressPhoneRow(page, id = "identity-phone") {
-  return room(page).evaluate((id) => window.__bitportalTest.controls.run(id), id);
+  const pressed = await room(page).evaluate((id) => window.__bitportalTest.controls.run(id), id);
+  if (pressed) return pressed;
+  const menu = await roomMenu(page);
+  throw new Error(`the room has no row "${id}" to press: phone rows ${JSON.stringify(menu.phoneRows)}; You ${JSON.stringify(menu.you)}; last said ${JSON.stringify((await roomSaid(page)).slice(-3))}`);
 }
 
 /**
@@ -174,9 +177,12 @@ export async function pairedBy(page, signIn) {
   };
 }
 
-/** Sign out from the room, by You's own row ("Signed in as … Sign out here"). */
+/**
+ * Sign out from the room, by You's own row ("Sign out here and be a guest"); for nobody signed in, its sign-in row
+ * ("Sign in, at …"). They were one row, "identity", until 2026-12-21, and the case still presses both by this name.
+ */
 export async function signOutHere(page) {
-  return room(page).evaluate(() => window.__bitportalTest.controls.run("identity-out"));
+  return room(page).evaluate(() => window.__bitportalTest.controls.run("identity-out") || window.__bitportalTest.controls.run("identity"));
 }
 
 /** VR way off from the room: You's "Use BitLogin inside VR: on". */

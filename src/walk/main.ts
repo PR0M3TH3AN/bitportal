@@ -77,7 +77,7 @@ import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollo
 import { stillOpenWords, tipOpen, askSignInAfresh, signInFree, signInSilent, whyUnsigned, knownSignedIn, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
-import { askPastSilence, createPassAgain, passWaitWords } from "./pass-again.js";
+import { askPastSilence, createPassAgain, passWaitWords, seenByName } from "./pass-again.js";
 import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
 import { startSync } from "../shared/sync-run.js";
 import { createJumpList } from "../shared/jump.js";
@@ -609,7 +609,7 @@ async function start(): Promise<void> {
   // look, their bag at home, their doors): the page above takes those from its own origin and from nowhere else.
   // Opened as a page of its own, or where the page above has no menu, the room draws its own as it always has.
   // What the room says of the things every place has and only it can run. Filled in further down, as each starts.
-  const facts: { named?: () => boolean; presenting?: () => boolean; room?: () => { joined: boolean; mic: boolean }; hum?: () => boolean; holding?: () => string } = {};
+  const facts: { named?: () => boolean; presenting?: () => boolean; room?: () => { joined: boolean; mic: boolean }; hum?: () => boolean; holding?: () => string; signOut?: () => void } = {};
   // The visitor's own music, playing in the page above: the room's own steps back while it does. It may be said
   // before the room's sounds are made, so it is kept until they are.
   let ownMusicAbove = false;
@@ -620,6 +620,8 @@ async function start(): Promise<void> {
       ownMusicAbove = on;
       stepBack(on);
     },
+    // Sign out pressed in the page above: done here, as the row under You does it.
+    signOut: () => facts.signOut?.(),
     state: () => ({
       headset: { supported: vr, presenting: facts.presenting?.() ?? false },
       ...(facts.room ? { room: { has: true, joined: facts.room().joined, mic: facts.room().joined ? facts.room().mic : null, count: 0 } } : {}),
@@ -739,6 +741,10 @@ async function start(): Promise<void> {
   hooks.notes = homeNotes;
   /** In a room as a guest, and named now: joined again, where they stand. Set once the room's controls are there. */
   let rejoinNamed: () => Promise<boolean> = async () => false;
+  /** Whether they stand in a room now that sees a guest. Set with it. */
+  let seenAsGuest = (): boolean => false;
+  /** Asked as a pass comes, and as the room is joined: whichever is the later. Never for a guest's own pass. */
+  const nameInRoom = seenByName({ pass: () => (signedInKey ? roomIdentity : undefined), seenAsGuest: () => seenAsGuest(), again: () => rejoinNamed() });
   // Where the sign-in address is busy, or doesn't answer, it is asked again by itself (pass-again.ts), and the visitor
   // is told at once that the room sees a guest, and why. Never for someone going about as one, nor after a no.
   const passAgain = createPassAgain({
@@ -780,7 +786,8 @@ async function start(): Promise<void> {
       const mine = profileOf(pubkey);
       roomIdentity = await issuePass(quiet.signer, { origin: location.origin, ...(mine?.name ? { name: mine.name } : {}), ...(mine?.picture ? { picture: mine.picture } : {}) });
       if (signedInKey !== pubkey) return void (roomIdentity = undefined);
-      if (passAgain.heard(pubkey, "ok") && !(await rejoinNamed())) controls.say(`You are ${signedInAs} here again.`);
+      const waited = passAgain.heard(pubkey, "ok");
+      if (!(await nameInRoom()) && waited) controls.say(`You are ${signedInAs} here again.`);
     } catch (e) {
       // They are a guest in the room until it can be signed.
       if (signedInKey === pubkey) passAgain.heard(pubkey, whyUnsigned(e, since));
@@ -1838,7 +1845,8 @@ async function start(): Promise<void> {
     }
     return xrAgents?.sheet ?? openingAgents;
   };
-  const xrConsole = createConsole(controls, { renderer, rig, ask: consoleAsk, ...{localPanel} });
+  // Cyberspace's lectern is read close by: a line said then hangs over its top edge, never over its words.
+  const xrConsole = createConsole(controls, { renderer, rig, ask: consoleAsk, reading: () => [cyber?.lectern], ...{localPanel} });
   keptInSight.push(xrConsole.group);
   scene.add(xrConsole.group);
   hooks.console = xrConsole;
@@ -2642,6 +2650,7 @@ async function start(): Promise<void> {
     await signOut();
     await chooseAgain("signed out");
   };
+  facts.signOut = () => void signOutHere();
   const beSomeoneElse = async (): Promise<void> => {
     if (stillOpen()) return;
     if (renderer.xr.isPresenting) {
@@ -2675,8 +2684,6 @@ async function start(): Promise<void> {
     presenting: () => renderer.xr.isPresenting,
     phoneSignIn: () => void phoneSignInHere(),
     canPhone: canSignInFromPhone,
-    // The kit's row shows on exactly this (its sign-in-from-phone, beside the guest's VR way).
-    kitPhone: () => vrSigner.state === "unlocked" && vrSigner.guest === true,
     bring: bringHere,
     bringOffered,
     phoneCreate: () => void phoneSignInHere(true),
@@ -2860,7 +2867,9 @@ async function start(): Promise<void> {
       state.room = s;
       // Opened at Cyberspace's own address, the kit's arrival joins the room's default room: in Cyberspace, its own.
       if (cyber && presence.session && presence.roomName !== CYBER_ROOM) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
+      else void nameInRoom();
     }, arrived, panels, sounds, sharedMusic: INSTANCE.sharedMusic !== false, notes: homeNotes, tip: (o) => carefulHere("wallet", () => tipPerson(o)), tipsWorld: false, noteRelays: settings.relays, follows, messages, about, presenting: () => renderer.xr.isPresenting }));
+  seenAsGuest = () => presence.session?.self.guest === true;
   rejoinNamed = async () => {
     // Busy (a room being joined, just then) is asked a few times more; the room says itself who it sees now.
     for (let i = 0; i < 5; i++) {

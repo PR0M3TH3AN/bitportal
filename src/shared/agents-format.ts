@@ -15,7 +15,7 @@ import { getEventHash, isHex64, type UnsignedEvent } from "@nswp/core";
 
 export const AGENTS_KIND = 24140;
 /** What the panel asks of a host. `open` is a session's live words (phase 3 on the hosts' list, brought forward). */
-export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download" | "answer";
+export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download" | "pictures" | "answer";
 /**
  * `pair` {code}: the one-time code a host with no owner showed, taken from any key while it lasts; the key that sends
  * a good one becomes its owner. `unpair` {}: the owner lets it go. `status` {}: its version, name and relays
@@ -24,7 +24,7 @@ export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | 
  * D346, protocol 4; agent-compute.ts reads the answers). `backlog` {op, ...}: the shared backlog, to the computer that
  * keeps it (nswp-agents D347, protocol 5; agent-backlog.ts reads the answers).
  */
-export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download", "answer"];
+export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download", "pictures", "answer"];
 /** What a host says back. */
 export type ReplyVerb = "state" | "result" | "messages";
 const REPLY_VERBS: readonly ReplyVerb[] = ["state", "result", "messages"];
@@ -104,6 +104,10 @@ export interface AgentTurn {
   /** Characters the host left off words over 8,000. */
   cut: number;
   steps: string[];
+  /** Pictures it looked at in those steps (nswp-agents D393), by the name its computer knows each one by. */
+  pictures?: { id: string; name: string }[];
+  /** How many more of them there were. */
+  morePictures?: number;
   asks: AgentAsks | null;
   /** A slash command, as typed (`/model opus`), not words of his own (D337). */
   command: boolean;
@@ -169,6 +173,8 @@ export function validAnswers(request:AgentInteraction, answers:(string|number)[]
 }
 
 export interface ThreadDetail {
+  /** Its computer hands over the thread's pictures (nswp-agents D393). */
+  showsPictures?: boolean;
   interaction?: AgentInteraction;
   steerTurn?: string;
   usage?: Usage;
@@ -387,6 +393,8 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     const t = v as Record<string, unknown> | null;
     if (!t || typeof t !== "object" || (t.who !== "agent" && t.who !== "user")) continue;
     const steps = Array.isArray(t.steps) ? t.steps.map((x) => plainWords(x, 200)).filter(Boolean).slice(0, 30) : [];
+    const pictures = t.who === "agent" && steps.length && Array.isArray(t.pictures) ? t.pictures.slice(-12).flatMap((p: Record<string, unknown> | null) =>
+      typeof p?.id === "string" && /^[a-f0-9]{32}$/.test(p.id) ? [{ id: p.id, name: plainWords(p.name, 80) || "Picture" }] : []) : [];
     const asks = t.who === "agent" ? readAsks(t.asks) : null;
     const words = plainText(t.words, AGENTS_MOST_TEXT);
     const ms = typeof t.at === "string" ? Date.parse(t.at) : NaN;
@@ -395,7 +403,7 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     const when = Number.isFinite(ms) ? ms : askedAt;
     if (words || steps.length || asks)
       turns.push({ who: t.who,
-        ...(t.who==="user" && !t.command && (t.via==="queued" || t.via==="steered") ? {via:t.via} : {}), ...(t.who === "agent" && words && ms > 0 ? { replyMs: ms } : {}), at: Number.isFinite(when) ? Math.floor(when / 1000) : 0, words, cut: count(t.cut, 1e9), steps, asks, command: t.who === "user" && t.command === true, interrupted: t.who === "agent" && t.interrupted === true,
+        ...(t.who==="user" && !t.command && (t.via==="queued" || t.via==="steered") ? {via:t.via} : {}), ...(t.who === "agent" && words && ms > 0 ? { replyMs: ms } : {}), at: Number.isFinite(when) ? Math.floor(when / 1000) : 0, words, cut: count(t.cut, 1e9), steps, ...(pictures.length ? { pictures, ...(count(t.morePictures, 1e6) ? { morePictures: count(t.morePictures, 1e6) } : {}) } : {}), asks, command: t.who === "user" && t.command === true, interrupted: t.who === "agent" && t.interrupted === true,
         ...(t.who === "agent" && readStarter(t.by) ? { by: readStarter(t.by) } : {}) });
   }
   const state = c.state === "working" || c.state === "asks" || c.state === "idle" || c.state === "stopped" || c.state === "unknown" ? c.state : null;
@@ -411,6 +419,7 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
   return { ...(interaction ? {interaction} : {}), ...(usage ? {usage} : {}), ...(steerTurn ? {steerTurn} : {}), ...(valid(c.model) ? { model: c.model } : {}), ...(models.length ? { models } : {}), ...(suggestion ? { suggestion } : {}),
     ...(pending.length ? {pending} : {}),
     ...(c.queueIncomplete === true ? {queueIncomplete:true} : {}),
+    ...(c.showsPictures === 1 ? { showsPictures: true } : {}),
     ...(typeof c.snapshotMs === "number" && Number.isSafeInteger(c.snapshotMs) && Math.abs(c.snapshotMs/1000-Number(c.at))<60 ? { snapshotMs:c.snapshotMs } : {}),
     session: c.session, at: typeof c.at === "number" && Number.isFinite(c.at) ? Math.floor(c.at) : 0, state, turns, earlier: count(c.earlier, 1e6), older: count(c.older, Number.MAX_SAFE_INTEGER), before: count(c.before, Number.MAX_SAFE_INTEGER), why: plainWords(c.why, 300) };
 }
