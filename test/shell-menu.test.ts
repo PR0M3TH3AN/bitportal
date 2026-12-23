@@ -25,7 +25,8 @@ describe("the shell's menu is the kit's, from this site's own copy, and nothing 
     // ../shared/one-line.js: one function, a long line of its own said as the kit's one line with More (kit 0.158.0).
     // ../shared/agents-home.js: Agents, the sessions on the visitor's computers, a tab of the kit's controls drawn
     // here over every world (2026-12-15, BitPortal Agents phase 2).
-    expect(from.sort()).toEqual(["../shared/agents-home.js", "../shared/computers.js", "../shared/debug/switch.js", "./computers-window.js", "./conversation.js", "./fault-log.js", "../shared/shell.js", "../shared/look.js", "../shared/main-place.js", "../shared/menu-keys.js", "../shared/one-line.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./settings.js", "@nswp/core", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"].sort());
+    // ../shared/newer-said.js: one line, once, that a newer version is ready; it loads nothing again (2026-12-23).
+    expect(from.sort()).toEqual(["../shared/agents-home.js", "../shared/computers.js", "../shared/debug/switch.js", "./computers-window.js", "./conversation.js", "./fault-log.js", "../shared/shell.js", "../shared/look.js", "../shared/main-place.js", "../shared/menu-keys.js", "../shared/newer-said.js", "../shared/one-line.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./settings.js", "@nswp/core", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"].sort());
     // ./fault-log.js: this page's own fault log, as the kit's rows take it (kit 0.174.0); it sends nothing itself.
     // ../shared/shell.js: which sites are this site's own, for the log in a headset.
     // The panel's code stays apart: the menu knows its modes by name, as a type, and asks this page to show it.
