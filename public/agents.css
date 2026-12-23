@@ -376,7 +376,7 @@
 #chat header {min-height:62px;padding-block:8px}
 #chat #activity {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
 #threads #recent {padding-block:2px}
-#threads #recent.alone {flex:1 0 100%;display:grid;justify-items:center;gap:10px;box-sizing:border-box;padding:min(14dvh,120px) 24px 0;text-align:center;font-size:17px;line-height:1.5;color:inherit}
+#threads #recent.alone:not([hidden]) {flex:1 0 100%;display:grid;justify-items:center;gap:10px;box-sizing:border-box;padding:min(14dvh,120px) 24px 0;text-align:center;font-size:17px;line-height:1.5;color:inherit}
 #threads #recent.alone span {max-width:34ch;text-wrap:balance}
 #threads #recent.alone button {margin:0}
 #threads #welcome {min-height:100%;display:grid;justify-items:center;align-content:center;text-align:center}
