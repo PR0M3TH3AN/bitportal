@@ -30,9 +30,11 @@ const check = (name, ok, got) => { total++; if (!ok) fail.push(name); console.lo
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const NEW = "BitPulse counts views. It may also count what kind of page";
 const DESK = { viewport: { width: 1280, height: 800 } }, PHONE = { viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true };
+// The smallest phone still about, and the same with the browser's text at twice its size.
+const SMALL = { ...PHONE, viewport: { width: 320, height: 568 } };
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-async function visit(screen, kept = {}, privacy = false) {
+async function visit(screen, kept = {}, privacy = false, large = false) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...screen });
   const sent = [], errors = [];
   // A browser driven by a script is told nothing: this one says it isn't. What it keeps is put there once.
@@ -51,6 +53,7 @@ async function visit(screen, kept = {}, privacy = false) {
     if (u.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html>" });
     return route.abort();
   });
+  if (large) await ctx.addInitScript(() => addEventListener("DOMContentLoaded", () => { if (window === window.top) document.documentElement.style.fontSize = "200%"; }));
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const menu = page.locator(".shell-menu"), sheet = page.locator("dialog.notice[open]");
@@ -122,6 +125,30 @@ try {
     await v.page.keyboard.press("Escape");
     await wait(600);
     check("keys: and the next Escape puts the menu away, as ever", !(await tabs.first().isVisible().catch(() => false)));
+    await v.ctx.close();
+  });
+  // Whoever wants to say no sees the no without looking for it, and a thumb on the one never presses the other.
+  for (const [name, large] of [["320 x 568", false], ["320 x 568, large text", true]]) await alone(name, async () => {
+    const v = await visit(SMALL, {}, false, large);
+    await v.go();
+    await v.open();
+    await v.told();
+    const look = await seen(v);
+    check(`${name}: its title, its switch and its press are in sight, nothing cut off at the side`, !!look?.title && look.box && look.go && look.wide, look);
+    const far = await v.page.evaluate(() => {
+      const d = document.querySelector("dialog.notice[open]"), l = d.querySelector(".notice-choice").getBoundingClientRect(), g = d.querySelector(".notice-foot button").getBoundingClientRect(), h = d.querySelector("h2").getBoundingClientRect(), foot = d.querySelector(".notice-foot").getBoundingClientRect();
+      return { choice: l.height, between: g.top - l.bottom, button: g.height, words: foot.top - h.bottom, text: parseFloat(getComputedStyle(d.querySelector("p")).fontSize) };
+    });
+    check(`${name}: the switch's line and the button are each a thumb high, with a gap, and words are left to read above`, far.choice >= 44 && far.button >= 44 && far.between >= 12 && far.words >= 60 && (!large || far.text > 28), far);
+    if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `words-in-a-world-${large ? "small-large-text" : "small"}.png`) });
+    // The lower edge of the switch's line, where a thumb meaning the switch lands nearest the button.
+    const [x, y] = await v.page.evaluate(() => { const l = document.querySelector("dialog.notice[open] .notice-choice").getBoundingClientRect(); return [l.x + l.width / 2, l.bottom - 3]; });
+    await v.page.touchscreen.tap(x, y);
+    await wait(500);
+    check(`${name}: a tap at the lower edge of the switch's line switches it, and the sheet stays`, (await seen(v))?.on === false, await seen(v));
+    await v.press(v.sheet.locator(".notice-foot button"));
+    await wait(1200);
+    check(`${name}: then Go on, and nothing is sent`, !(await v.sheet.isVisible()) && v.daily().length === 0, v.daily());
     await v.ctx.close();
   });
   // The page keeps presses and keys from the menu while the sheet is up: the sheet's own must still work, each way.
