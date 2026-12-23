@@ -4,9 +4,9 @@
 //
 //   npm run build && npm run trial -- trials/menu-tabs.mjs        SHOTS=<folder> for the pictures
 //
-// Three visits side by side: nobody's account (a guest chosen here), somebody signed in, and the same person with their
-// VR way on. Each: the menu where they arrive; then a walk with W to the nearest door, the menu again, You, and a real
-// press on "Change how you look".
+// Three visits side by side: BitLogin's guest, somebody signed in, and the same person with their VR way on. Each: the
+// menu where they arrive; then stood in front of the nearest door (put there: W went to the menu's page and not to the
+// room, 2026-12-22), the menu again, You, and a real press on "Change how you look".
 //
 // Real: this checkout's build, the kit in it, every press and key. Made up: BitLogin's signer page and the relays.
 import { existsSync } from "node:fs";
@@ -65,8 +65,7 @@ const visit = async (kind) => {
   await ctx.addInitScript(([me, guest]) => {
     if (location.origin !== "https://portal.bitblocks.network" || localStorage.getItem("trial")) return;
     localStorage.setItem("trial", "1");
-    localStorage.setItem("bitportal:signed-in", JSON.stringify({ pubkey: me, name: "Ada", until: 0 }));
-    if (guest) localStorage.setItem("bitportal:as-guest", "1");
+    if (!guest) localStorage.setItem("bitportal:signed-in", JSON.stringify({ pubkey: me, name: "Ada", until: 0 }));
   }, [ME, kind === "guest"]);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { try { const m = JSON.parse(String(raw)); if (m[0] === "EVENT") ws.send(JSON.stringify(["OK", m[1]?.id, true, ""])); if (m[0] === "REQ") { if (theirs(m.slice(2))) ws.send(JSON.stringify(["EVENT", m[1], PROFILE])); ws.send(JSON.stringify(["EOSE", m[1]])); } } catch { /* not a relay's word */ } }));
   await ctx.route("**/*", (route) => {
@@ -74,7 +73,7 @@ const visit = async (kind) => {
     if (u.protocol === "data:" || u.protocol === "blob:") return route.continue();
     if (u.origin === PORTAL) return portal(route, u.pathname);
     if (u.origin === ICE_FROM) return iceStandIn(route);
-    if (u.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: u.pathname === "/signer/" ? signerPage.replace('guest: false,', kind === "vr way" ? 'guest: false, vr: ["wallet", "files"],' : "guest: false,") : "<!doctype html>" });
+    if (u.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: u.pathname === "/signer/" ? signerPage.replace('name: "Ada", guest: false,', kind === "guest" ? 'name: "", guest: true, guestTaken: true,' : 'name: "Ada", guest: false,').replace('guest: false,', kind === "vr way" ? 'guest: false, vr: ["wallet", "files"],' : "guest: false,") : "<!doctype html>" });
     return route.abort();
   });
   const page = await ctx.newPage();
@@ -101,15 +100,23 @@ const visit = async (kind) => {
   check(n("the menu comes up"), await menu(true));
   check(n("on arriving, Your look is one of its tabs"), (await drawn()).some((t) => /look/i.test(t)), await drawn());
   await menu(false);
-  // To the nearest door, straight ahead: W held, and let go as soon as they stand at it.
-  await page.keyboard.down("w");
-  const at = await until(() => ask(() => window.__bitportalTest.state.atDoor), 25000);
-  await page.keyboard.up("w");
-  check(n("walked to a door with W"), !!at, await ask(() => window.__bitportalTest.where()));
+  // To the nearest door: 2.2 m in front of it, on the side of the room's middle, facing it.
+  await ask(() => {
+    const h = window.__bitportalTest;
+    const [mx, mz] = h.where();
+    const d = h.doors().map((x) => x.position).sort((a, b) => Math.hypot(a[0] - mx, a[2] - mz) - Math.hypot(b[0] - mx, b[2] - mz))[0];
+    const r = Math.hypot(d[0], d[2]) || 1;
+    h.teleport(d[0] - (d[0] / r) * 2.2, d[2] - (d[2] / r) * 2.2);
+    h.face((Math.atan2(-d[0], -d[2]) * 180) / Math.PI);
+  });
+  const at = await until(() => ask(() => window.__bitportalTest.state.atDoor), 8000);
+  check(n("stands at a door"), !!at, await ask(() => [window.__bitportalTest.where(), window.__bitportalTest.doors().map((x) => x.position)]));
+  check(n("and Rate is one of the room's tabs there"), !!(await until(async () => (await roomsOwn())?.includes("rate"), 5000)), await roomsOwn());
   await page.waitForTimeout(1500);
   console.log(`     ${kind}, at a door: the room has ${(await roomsOwn())?.length}: ${(await roomsOwn())?.join(" ")}; left out: ${JSON.stringify(leftOut)}`);
   check(n("the menu comes up there"), await menu(true));
   await shot("at-a-door");
+  check(n("at a door, Your look is one of the tabs drawn"), (await drawn()).some((t) => /look/i.test(t)), await drawn());
   check(n("at a door, no tab is left out"), leftOut.length === 0, { leftOut, drawn: await drawn() });
   const chosen = () => hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 1500 }).then((t) => t.trim()).catch(() => "");
   await hud.locator('[role="tab"][aria-selected="true"]:visible').first().click({ timeout: 5000 }).catch(() => {});
