@@ -69,7 +69,7 @@ export const ANSWER_MS = 2000;
 
 /**
  * The room's side, for the kit's `prepare`: resolves true where the room is to load itself again alone, as before, and
- * false where nothing is to be loaded again. Once the page around has said that it is going, the room keeps still,
+ * "" where nothing is to be loaded again, and nothing said of it: they chose to stay. Once the page around has said that it is going, the room keeps still,
  * however slow that is: this stays unanswered, and goes with the page.
  */
 export function askAround(o: {
@@ -79,10 +79,10 @@ export function askAround(o: {
   /** It is going: the browser isn't to ask about leaving this page. */
   going(): void;
   answerMs?: number;
-}): Promise<boolean> {
+}): Promise<true | ""> {
   return new Promise((resolve) => {
     let going = false;
-    const done = (alone: boolean): void => {
+    const done = (alone: true | ""): void => {
       clearTimeout(timer);
       stop();
       resolve(alone);
@@ -93,7 +93,7 @@ export function askAround(o: {
         going = true;
         clearTimeout(timer);
         o.going();
-      } else if (answer === "stayed") done(false);
+      } else if (answer === "stayed") done("");
       else if (!going) done(true);
     });
     o.ask();

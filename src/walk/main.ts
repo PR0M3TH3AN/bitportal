@@ -2365,7 +2365,7 @@ async function start(): Promise<void> {
    * Refresh, pressed: the page around this one is loaded again, and this one with it (shared/renew.ts). Not by itself, not
    * in a headset, and only where the sign-in surely outlasts it: for anybody else this page alone, as before.
    */
-  const renewAround = ({ manual }: { manual: boolean }): Promise<boolean> => {
+  const renewAround = ({ manual }: { manual: boolean }): Promise<boolean | string> => {
     const signInKept = !(signedInKey || knownSignedIn()) || keptSignIn();
     if (!manual || !inShell() || renderer.xr.isPresenting || !signInKept) return Promise.resolve(true);
     return askAround({

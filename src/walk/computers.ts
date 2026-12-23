@@ -52,7 +52,7 @@ export interface ComputersOptions {
   /** Where the page says what to do while there is no computer to open a terminal on: `/computers/`, which is empty then. */
   empty?: HTMLElement;
   /** Before a newer version is loaded, by a press (`manual`) or by itself: the room asks the page around it (shared/renew.ts). */
-  prepare?(how: { manual: boolean }): Promise<boolean>;
+  prepare?(how: { manual: boolean }): Promise<boolean | string>;
 }
 
 export interface Computers {

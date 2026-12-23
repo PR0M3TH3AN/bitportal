@@ -161,6 +161,36 @@ try {
   await again.mouse.click(900, 330);
   await again.waitForTimeout(1500);
   check("the tab loaded again by somebody who never filled the screen: their press doesn't fill it", !!upAgain && !(await again.evaluate(() => !!document.fullscreenElement)), { upAgain });
+  // Refresh, pressed, and then "Cancel" where the browser asks about leaving: something of the page around asks (made up
+  // here, a listener of the trial's own), the question itself is Chrome's. Nothing is loaded again, nothing is said of it,
+  // and Refresh is there to be pressed as before.
+  newer = false;
+  const staying = await begin();
+  const their = () => staying.frames().find((f) => f !== staying.mainFrame() && f.url().includes("/walk/"));
+  await staying.mouse.click(900, 330);
+  await staying.evaluate(() => { window.__sameLoad = true; addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }); });
+  await their().evaluate(() => { window.__sameLoad = true; });
+  newer = true;
+  let questions = 0, leave = false;
+  staying.on("dialog", (d) => { questions++; void (leave ? d.accept() : d.dismiss()).catch(() => {}); });
+  const theirKey = staying.locator(".shell-menu").getByRole("button", { name: /refresh/i }).filter({ visible: true }).first();
+  const pressTheirs = async () => { const b = await theirKey.boundingBox().catch(() => null); if (b) await staying.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await staying.waitForTimeout(1200); };
+  const stands = async (words) => { for (const f of staying.frames()) if (await f.getByText(words).filter({ visible: true }).first().isVisible().catch(() => false)) return true; return false; };
+  const lit = !!(await until(() => theirKey.isVisible(), 100_000));
+  await pressTheirs();
+  await pressTheirs();
+  // Longer than the page around waits before it says that it is still here.
+  let told = false;
+  for (const end = Date.now() + 15_000; Date.now() < end; await staying.waitForTimeout(200)) told ||= await stands(/World kept open/);
+  const both = async () => (await staying.evaluate(() => window.__sameLoad === true)) && (await their().evaluate(() => window.__sameLoad === true));
+  check("they chose to stay: neither page is loaded again, and nothing is said of it", lit && questions === 1 && !told && !!(await both()), { lit, questions, told, same: await both().catch(() => null) });
+  await pressTheirs();
+  const asksAgain = await stands(/Refresh now\?/);
+  check("and Refresh isn't stuck: pressed again, it asks again", asksAgain && !(await stands(/Checking world/)), { asksAgain });
+  if (process.env.SHOTS) await staying.screenshot({ path: join(process.env.SHOTS, "outer-page-stayed.png") });
+  leave = true;
+  await pressTheirs();
+  check("this time they leave: both pages are the new ones", !!(await until(async () => (await markOf(staying.mainFrame())) === NEW && (await markOf(their())) === NEW, 60_000)), { questions });
   check("no page errors", errors.length === 0, errors);
 } catch (e) {
   check("ran to its end", false, String(e).slice(0, 400));

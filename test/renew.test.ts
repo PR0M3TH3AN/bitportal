@@ -82,7 +82,8 @@ describe("the room asks the page around it: one reload, never two", () => {
     say("going");
     say("stayed");
     await vi.advanceTimersByTimeAsync(0);
-    expect(heard.done).toBe(false);
+    // The kit says nothing at "": they have just chosen it.
+    expect(heard.done).toBe("");
   });
   it("hears only its own words", () => {
     for (const d of [null, "going", { answer: "going" }, { bitportal: "renew" }, { bitportal: "renew", answer: "yes" }]) expect(isRenewing(d)).toBeNull();

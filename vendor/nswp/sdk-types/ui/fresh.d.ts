@@ -19,7 +19,8 @@ export declare function reloadWouldBreak(controls: Pick<Controls, "view">, busy?
  *
  * `prepare` is asked last, once the site has answered and just before the page is loaded again, and is told whether a
  * person pressed (`manual`) or it happens by itself. True: the page is loaded again. False: it is kept open, and they
- * are told. It may take as long as it needs, and nothing else reloads meanwhile. So a page whose own client is about to
+ * are told. Words: kept open, and told in those words, or not at all where they are empty (they chose to stay, and know
+ * it). It may take as long as it needs, and nothing else reloads meanwhile. So a page whose own client is about to
  * reload the whole tab can leave it unanswered while that goes on: there is then one reload, the client's. It should
  * still answer in the end if the tab stays, or the row says "Checking world…" for good. Not asked where `fresh` is
  * given: then the reload is that watcher's own.
@@ -28,7 +29,7 @@ export declare function freshAction(controls: Controls, opts?: {
     busy?: () => boolean;
     prepare?: (how: {
         manual: boolean;
-    }) => Promise<boolean>;
+    }) => Promise<boolean | string>;
     safe?: () => boolean;
     fresh?: Fresh;
 }): UiAction;

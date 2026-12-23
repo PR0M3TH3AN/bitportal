@@ -10224,8 +10224,14 @@ function freshAction(controls, opts = {}) {
     const ready = () => !document.hidden && !writing() && !signingIn() && (manual || !busy()) && (opts.safe?.() ?? true);
     loading = true;
     try {
-      if (ready() && await reloadAfresh(ready, opts.prepare && (() => opts.prepare({ manual })))) return;
-      controls.say("World kept open. Finish edits and sign-in, check your connection and try again.");
+      let words = "World kept open. Finish edits and sign-in, check your connection and try again.";
+      const prepared = async () => {
+        const go = await opts.prepare({ manual });
+        if (typeof go === "string") words = go;
+        return go === true;
+      };
+      if (ready() && await reloadAfresh(ready, opts.prepare && prepared)) return;
+      if (words) controls.say(words);
     } finally {
       loading = false;
       controls.add();
@@ -10255,7 +10261,7 @@ function freshAction(controls, opts = {}) {
       else void refresh(true);
     } else {
       confirmUntil = Date.now() + 2e4;
-      controls.say(`Refresh now? This leaves VR and reconnects the world.${programsRunning() ? " A program running in a terminal here may end." : ""} Choose Later to stay here.`);
+      controls.say(`Refresh now? This leaves VR and reconnects the world.${programsRunning() ? " Your terminal closes, and its program may stop." : ""} Choose Later to stay here.`);
       controls.add();
     }
   };
