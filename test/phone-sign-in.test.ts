@@ -65,7 +65,7 @@ describe("signing in from a phone, in a headset", () => {
   });
   it("says plainly what to do where the phone signed this device in as a site, without BitPortal's set", async () => {
     const session = await read("src/shared/session.ts");
-    expect(session).toContain("return made?.state().needsMore === true;");
+    expect(session).toContain("return heldForLess(made?.state());");
     const room = await read("src/walk/main.ts");
     expect(room).toContain("if (needsAllow()) {");
     expect(room).toContain('return void chooseAgain("after a press of theirs");');

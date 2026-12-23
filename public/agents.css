@@ -436,6 +436,8 @@
 
 /* Scale the standalone app and BitBrowser panel, leaving the host world's HUD alone. */
 body.agents-page { zoom:.75 }
+/* 65% of the window, as elsewhere: a height here is drawn at three quarters. At less, a notice pushes Send out of view. */
+body.agents-page #chat footer { max-height:87dvh }
 #threads .agent-download { min-height:58px }
 #threads #continue-in,#threads #return-source { min-height:42px;padding:5px 9px;font-size:15px;color:var(--quiet);border-radius:8px }
 #threads #continue-in:hover,#threads #return-source:hover { color:var(--lit);background:#203743 }

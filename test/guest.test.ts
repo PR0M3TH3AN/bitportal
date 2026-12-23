@@ -3,7 +3,7 @@
 // guest". A guest is nobody here for everything but its bag, which BitLogin signs for it with no press (G4).
 import { afterEach, describe, expect, it } from "vitest";
 import { getPublicKey } from "@nswp/core";
-import { guestOf, knownGuest } from "../src/shared/session.js";
+import { guestOf, heldForLess, knownGuest } from "../src/shared/session.js";
 import { homeBag, startGuestBag } from "../src/shared/bag.js";
 import { guestName as ours, SECURE, SECURE_FIRST, guestNote, isBrave } from "../src/shared/guest.js";
 import { issueGuestPass } from "../src/shared/pass.js";
@@ -28,6 +28,15 @@ describe("which guest this browser is", () => {
     expect(guestOf({ signedIn: false, guest: true, pubkey: "not a key" })).toBeNull();
     expect(guestOf({ signedIn: false, guest: true })).toBeNull();
     expect(guestOf(null)).toBeNull();
+  });
+
+  it("is not someone who has to allow more: BitLogin says needsMore of a guest too, and a guest signs in", async () => {
+    expect(heldForLess({ signedIn: false, needsMore: true, guest: true, pubkey: guest })).toBe(false);
+    expect(heldForLess({ signedIn: false, needsMore: true })).toBe(true);
+    expect(heldForLess({ signedIn: true, pubkey: someone })).toBe(false);
+    expect(heldForLess(undefined)).toBe(false);
+    // The Agents page's own row is a sign-in for a guest as well: its press never secured the guest account.
+    expect(await read("src/agents/main.ts")).toContain('signInRow: { label: () => "Sign in with BitLogin", press: () => void signInHere() },');
   });
 
   describe("from this browser's own note of it, for the page that keeps the screen", () => {
