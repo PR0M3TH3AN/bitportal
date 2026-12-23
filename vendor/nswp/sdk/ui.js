@@ -10,15 +10,15 @@ import {
   pigments,
   signInHere,
   vouchedWords
-} from "./shared-PINYJA24.js";
+} from "./shared-UJIQ2OBY.js";
 import {
   mountHud,
   mountMenu,
   portHere
-} from "./shared-5LZFPFLG.js";
+} from "./shared-NOATTUZB.js";
 import {
   markSvg
-} from "./shared-ZHSNZVLZ.js";
+} from "./shared-MO7HZX5T.js";
 import "./shared-36B4AUSG.js";
 import {
   CHAT_KEY,
@@ -55,7 +55,7 @@ import {
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-C4OJ7RJI.js";
+} from "./shared-LG5MCRPH.js";
 import {
   askWell,
   foundRelays,

@@ -29,6 +29,7 @@ import { type Keyboard } from "./keyboard.js";
 import { type Library } from "./library.js";
 import type { Controls } from "./ui/model.js";
 import { type PanelLook, type PanelPlace, type PanelSource, type V3 } from "./panel-store.js";
+import type { PressBoard } from "./press-boxes.js";
 export type { PanelLook, PanelPlace, PanelRecord, PanelSource } from "./panel-store.js";
 export { PANEL_LOOKS } from "./panel-store.js";
 /**
@@ -118,6 +119,8 @@ export interface Panels {
     pick(raycaster: THREE.Raycaster): string | null;
     aim(hit: string | null): void;
     press(hit: string): void;
+    /** What can be pressed now, and where: the keyboard's and the library's, and what hangs (menu-aim.ts). */
+    boards(): PressBoard[];
     /** On a flat screen: tell it about the pointer, as a ray. "down" returns true if a panel's bar took the drag. */
     pointer(phase: "down" | "move" | "up", raycaster: THREE.Raycaster): boolean;
     update(t: number, dt: number): void;

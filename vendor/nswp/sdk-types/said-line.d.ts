@@ -20,6 +20,7 @@
  */
 import * as THREE from "three";
 import { type Controls } from "./ui/model.js";
+import type { PressBoard } from "./press-boxes.js";
 export declare const SAID_LINE: {
     /** How far ahead of the eyes, and how far below them, in metres. */
     readonly ahead: 0.8;
@@ -47,6 +48,8 @@ export interface SaidLine {
     readonly pressable: boolean;
     /** Whether a ray falls on the painted line (only while `pressable`): the console's `pick` asks. */
     hit(raycaster: THREE.Raycaster): boolean;
+    /** Where it can be pressed, while it can (menu-aim.ts). */
+    board(): PressBoard | null;
     /**
      * Each frame, with the eyes, the way they face (level part used), and the object it hangs in (the console's group),
      * or with `presenting` false to put it away.
