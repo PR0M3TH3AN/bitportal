@@ -130,6 +130,19 @@ export declare const FOREARM: {
         readonly tip: -11.5;
     };
     /**
+     * The open menu on the edge toward the hand that presses (the little finger's with the palm up, the thumb's with the
+     * back up; docs/backlog/arch-covered-by-the-menu.md): its bar's keys stood before the arch and the world's tile, which
+     * only the eyes saw free. There it is slid along the forearm toward the hand, until its bar ends this far up it from
+     * the wrist (`end`), and stands this much farther out (`out`), so that the fingers don't cover the bar. Measured with
+     * one to six keys: the least with both buttons free and every key seen. Not where the menu stands up over the arm
+     * rather than beside it (its up more than `over` upward): slid there, it would be behind the hand.
+     */
+    readonly aside: {
+        readonly end: 0.008;
+        readonly out: 0.045;
+        readonly over: 0.55;
+    };
+    /**
      * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
      * other edge must be seen above the one the menu is on before it moves there.
      */
@@ -149,6 +162,8 @@ export type ArmEdge = "thumb" | "little";
 export interface ArmKept {
     seen: ArmFace;
     edge: ArmEdge;
+    /** While the menu is open: how wide the bar is that it was slid aside for (`FOREARM.aside`), or 0 where it wasn't. */
+    aside?: number | null;
 }
 /** Where the arch and the menu go on a forearm, in the room. Every way is a unit vector. */
 export interface ArmPlace {
@@ -161,6 +176,8 @@ export interface ArmPlace {
     /** Across the forearm, in its plane, toward the edge the menu is beside (`edge`): up, as the eyes see it. */
     out: Vec3;
     edge: ArmEdge;
+    /** As in `ArmKept`: null while no menu is open. */
+    aside: number | null;
     /** Where the arch goes, and where the world's tile goes beside it, toward the elbow. */
     tiles: Vec3;
     world: Vec3;
@@ -192,8 +209,11 @@ export interface ArmPlace {
  * and `edge`): the other face is taken only once it is turned `turnOver` past edge-on to the eyes, and the other edge
  * once it is seen that much higher, so nothing flickers between them; on the other face the edge is chosen
  * afresh. Which face and which edge are the only things the eyes choose: the plane and its turn are the forearm's.
+ *
+ * `bar`, while the menu is open, is how wide its bar is on the arm, in metres (0 without one). Whether the menu is slid
+ * aside, and for how wide a bar, is settled as it opens or changes sides, and kept: it never slides under a press.
  */
-export declare function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?: ArmKept): ArmPlace;
+export declare function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?: ArmKept, bar?: number): ArmPlace;
 /** The line said once, the first time a visitor is in a headset: how to find the menu. */
 export declare const FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
 /** Where it is kept that it was said, so it is said once. */

@@ -42,6 +42,8 @@ export interface SheetMenu {
     pick(raycaster: THREE.Raycaster): string | null;
     /** How far along its ray the last `pick` met the menu, in metres. */
     readonly far: number;
+    /** How wide the bar is, in metres at the menu's own size: 0 where none is shown. */
+    barWide(presence: string): number;
     aim(hit: string | null): void;
     /** Do what pressing it does. Says "close" where it closed the menu. */
     press(hit: string): "close" | void;
