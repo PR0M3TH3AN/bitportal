@@ -867,6 +867,24 @@ async function rowsPage() {
 }
 
 async function picturePage() {
+  /** How many colours a picture's own place in a shot has. */
+  const painted = async (image) => {
+    await image.scrollIntoViewIfNeeded().catch(() => {});
+    // A browser calls a picture complete before it has painted it: the desktop's shot once had an empty box here with
+    // every check green. So the picture's own place in a shot is read, where nothing painted is one flat colour.
+    await image.evaluate(async (i) => { await i.decode(); await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); }).catch(() => {});
+    const clip = await image.evaluate((i) => {
+      const b = i.getBoundingClientRect(), r = i.closest("#record").getBoundingClientRect(), top = Math.max(b.top, r.top), low = Math.min(b.bottom, r.bottom);
+      return { x: b.left + 8, y: top + 8, width: b.width - 16, height: low - top - 16 };
+    }).catch(() => null);
+    const colours = clip?.height > 20 ? await page.evaluate(async (png) => {
+      const made = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], { type: "image/png" }));
+      const g = new OffscreenCanvas(made.width, made.height).getContext("2d");
+      g.drawImage(made, 0, 0);
+      return new Set(new Uint32Array(g.getImageData(0, 0, made.width, made.height).data.buffer)).size;
+    }, (await page.screenshot({ clip })).toString("base64")) : 0;
+    return { colours, clip };
+  };
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
   const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 480, height: 760 });
   // The page's own rules let nothing fetch a blob: address, so the file behind the preview is noted as it is made.
@@ -1038,21 +1056,8 @@ async function picturePage() {
       const b = i.getBoundingClientRect(), row = i.closest("article").getBoundingClientRect();
       return i.complete && i.naturalWidth === 2000 && b.width > 100 && b.left >= row.left && b.right <= row.right + 1;
     }), 25000) && !await mine.locator(".file-card").count() && !/agent-transfers|Private attachment|\[picture\]/.test(await mine.innerText()), await mine.innerText().catch(() => ""));
-    await image.scrollIntoViewIfNeeded().catch(() => {});
-    // A browser calls a picture complete before it has painted it: the desktop's shot once had an empty box here with
-    // every check green. So the picture's own place in a shot is read, where nothing painted is one flat colour.
-    await image.evaluate(async (i) => { await i.decode(); await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); }).catch(() => {});
-    const clip = await image.evaluate((i) => {
-      const b = i.getBoundingClientRect(), r = i.closest("#record").getBoundingClientRect(), top = Math.max(b.top, r.top), low = Math.min(b.bottom, r.bottom);
-      return { x: b.left + 8, y: top + 8, width: b.width - 16, height: low - top - 16 };
-    }).catch(() => null);
-    const colours = clip?.height > 20 ? await page.evaluate(async (png) => {
-      const made = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], { type: "image/png" }));
-      const g = new OffscreenCanvas(made.width, made.height).getContext("2d");
-      g.drawImage(made, 0, 0);
-      return new Set(new Uint32Array(g.getImageData(0, 0, made.width, made.height).data.buffer)).size;
-    }, (await page.screenshot({ clip })).toString("base64")) : 0;
-    check("own: it is really painted there", colours > 50, { colours, clip });
+    const seen = await painted(image);
+    check("own: it is really painted there", seen.colours > 50, seen);
     await shot("own-picture.png");
   }
   if (signs) {
@@ -1079,7 +1084,7 @@ async function picturePage() {
   await page.reload();
   await press(row);
   if (signs) {
-    check("allow: without their yes a picture says so, with one button, and no window opens by itself", await until(async () => /needs your yes in BitLogin/.test(await waiting.innerText()) &&
+    check("allow: without their yes a picture says so, with one button, and no window opens by itself", await until(async () => /needs your yes in BitLogin/i.test(await waiting.innerText()) &&
       await waiting.getByRole("button", { name: "Allow" }).isVisible(), 25000) && uploads().length === before && !(await signer()).some((x) => /^(?:allowed|window blocked|signed 24242)/.test(x)), [await waiting.innerText().catch(() => ""), await signer()]);
     await waiting.scrollIntoViewIfNeeded().catch(() => {});
     await shot("shown-needs-yes.png");
@@ -1101,8 +1106,13 @@ async function picturePage() {
   check("allow: the next press opens the window that was kept ready, and the picture goes once", sent && inbox("read").startsWith("And this one?") &&
     asked.filter((x) => x.startsWith("asked to sign")).length === (signs ? 2 : 1) && asked.filter((x) => x.startsWith("window blocked")).length === 1 && asked.filter((x) => x.startsWith("allowed")).length === 1, [await status(), asked]);
   if (signs) {
-    check("allow: that one yes brings the waiting picture too, with no other press", await until(() => waiting.locator(".agent-shown img").evaluate((i) => i.complete && i.naturalWidth === 1600), 25000) && uploads().slice(before).every((u) => u.by === OWNER), [await waiting.innerText().catch(() => ""), uploads().slice(before)]);
-    await waiting.scrollIntoViewIfNeeded().catch(() => {});
+    // Its whole answer has three pictures by now: this one is the last.
+    const last = waiting.locator(".agent-shown").last().locator("img");
+    check("allow: that one yes brings the waiting picture too, with no other press", await until(async () => await last.count() === 1 && await last.evaluate((i) => i.complete && i.naturalWidth === 1600), 25000) &&
+      uploads().slice(before).every((u) => u.by === OWNER), [await waiting.innerText().catch(() => ""), uploads().slice(before)]);
+    const seen = await painted(last);
+    check("allow: and it is really painted there", seen.colours > 50, seen);
+    await shot("shown-after-yes.png");
   }
   await unserve();
   check("picture: nothing refused by the page's own rules", (await page.evaluate(() => window.__refused)).length === 0, await page.evaluate(() => window.__refused));
