@@ -35,6 +35,24 @@
         "sent confirmed read answered failed silent",
         "claude codex",
       ],
+      "companion-reply": [
+        "companions",
+        10,
+        "model-a model-b other",
+        "ok refused unreachable rate-limited timed-out empty stopped",
+      ],
+      "companion-first-words": [
+        "companions",
+        10,
+        "model-a model-b other",
+        "@time",
+      ],
+      "companion-fallback": [
+        "companions",
+        10,
+        "chat decisions speech hearing sight",
+        "no-key refused unreachable",
+      ],
       "feed-first": ["bitfeed", 1, "kept relays", "@time"],
       "feed-result": ["bitfeed", 1, "full short empty error none-in-10s"],
       "feed-relays": ["bitfeed", 1, "all one-missing some-missing none"],
@@ -122,6 +140,8 @@
         redirect: "error",
         cache: "no-store",
         referrerPolicy: "no-referrer",
+        // A press on a link counts too, although its page is leaving.
+        keepalive: true,
         headers: { "Content-Type": "text/plain" },
         body: JSON.stringify(body),
         signal: controller.signal,

@@ -1,7 +1,7 @@
 // The top-level Portal alone owns counting and the preference. No setting or
 // activity data crosses the frame boundary, travels in an arrival or syncs.
 import "./usage-client.js";
-import { DEFAULTS, loadSettings } from "./settings.js";
+import { loadSettings } from "./settings.js";
 import { PLAIN_KEY } from "./shell-way.js";
 
 type Surface = "lobby" | "world" | "landing";
@@ -28,12 +28,12 @@ export function permitsTotals(surface: Surface): boolean {
         localStorage.getItem("bitportal:go-plain") === "1" || localStorage.getItem("bitportal:go-as") === "plain") return false;
     // loadSettings normally substitutes defaults for unreadable or empty relay
     // lists. Fail closed instead of treating a broken preference as permission.
+    // Relays of their own are no such choice: a visitor is invited to add them.
     const stored = JSON.parse(localStorage.getItem("bitportal:settings") ?? "{}");
     if (!stored || typeof stored !== "object" || Array.isArray(stored) ||
         ("ranking" in stored && stored.ranking !== true) ||
-        ("relays" in stored && JSON.stringify(stored.relays) !== JSON.stringify(DEFAULTS.relays))) return false;
-    const kept = loadSettings();
-    return kept.ranking && kept.relays.join("\n") === DEFAULTS.relays.join("\n");
+        ("relays" in stored && !(Array.isArray(stored.relays) && stored.relays.length > 0 && stored.relays.every((r: unknown) => typeof r === "string")))) return false;
+    return loadSettings().ranking;
   } catch {
     return false;
   }
