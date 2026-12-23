@@ -93,6 +93,7 @@ import { followedAuthors, loadFollowed, refreshFollowed, storeFollowed } from ".
 import { loadSettings, saveSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
 import { createHandPointer } from "../shared/hand-pointer.js";
+import { OWN_PAGE_WINDOWS, ownPageAt, windowsInVr, type OwnPage } from "./own-page.js";
 import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
 import { accessOf, askAccess, denyRead, denyUnread, itemsRefused, keepAccess, listRelays, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
@@ -2571,8 +2572,15 @@ async function start(): Promise<void> {
       });
     });
   /** A page of their own, BitLogin's panel over the room: out of VR first in a headset, as the kit's identity rows do. */
-  const ownPageHere = (mode: "account" | "files" | "wallet" | "library", why: VrAsideWhy): void => {
+  const ownPageHere = (mode: OwnPage, why: VrAsideWhy): void => {
     if (stillOpen()) return;
+    if (renderer.xr.isPresenting && windowsInVr()) {
+      // From the press itself. `noopener`: their page knows it wasn't opened to sign in here, and what comes back is
+      // null whether it opened or not, so nothing is read of it.
+      window.open(ownPageAt(signInAddress(), mode), "_blank", "noopener");
+      controls.say(OWN_PAGE_WINDOWS[mode].says);
+      return;
+    }
     const show = (): boolean => askClientForSignIn(mode);
     if (!renderer.xr.isPresenting) {
       if (!show()) controls.say(`${signInHost()} couldn't be shown here just now.`);
@@ -2679,13 +2687,7 @@ async function start(): Promise<void> {
    * exists, whose phone half is at bitlogin.network, where their account is, so they stay in the room.
    */
   const bringHere = (): void => {
-    let windows = false;
-    try {
-      windows = (globalThis as { nswp?: { can?: (name: string) => unknown } }).nswp?.can?.("windows") === true;
-    } catch {
-      windows = false;
-    }
-    if (windows) return void signInHere();
+    if (windowsInVr()) return void signInHere();
     if (canSignInFromPhone()) return phoneSignInHere();
     controls.say(`${signInHost()} can't bring your BitLogin account from a phone just now`, 'At a screen, press Sign in and then "Already have a BitLogin account?".');
   };
@@ -2752,7 +2754,8 @@ async function start(): Promise<void> {
     signIn: () => void signInHere(),
     signOut: () => void signOutHere(),
     another: () => void beSomeoneElse(),
-    canAccount: panelHere,
+    // By BitLogin's panel, or in a headset by a window over the room (own-page.ts).
+    canAccount: () => panelHere() || (renderer.xr.isPresenting && windowsInVr()),
     account: () => ownPageHere("account", "wallet"),
     files: () => ownPageHere("files", "files"),
     wallet: () => ownPageHere("wallet", "wallet"),
