@@ -280,6 +280,8 @@ function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolea
           if (o.authLate && !asked) (asked = true), setTimeout(() => ws.deliver(["AUTH", "challenge-late"]), 30);
           return;
         }
+        // Asked for nothing, only whether it is there.
+        if (m[0] === "REQ" && !m[2]["#p"]) return void ws.deliver(["EOSE", m[1]]);
         if (m[0] === "REQ") {
           urls.add(url);
           subs.push({ ws, id: m[1], p: m[2]["#p"][0], url });
@@ -1243,6 +1245,56 @@ describe("a session's record, in step with its app (D337)", () => {
       expect(count("open")).toBe(3);
       expect(s.heard.every(h => ["open","list","status"].includes(h.verb) && !h.content.before)).toBe(true);
     } finally { agents.stop(); }
+  });
+
+  // A headset that slept, or a phone on another network: the socket still says it is open, and nothing goes through it.
+  const sleeping = (s: ReturnType<typeof standIns>) => {
+    const made: { asleep: boolean; closed: boolean }[] = [];
+    const socket = (url: string): AgentsSocket => {
+      const ws = s.socket(url) as AgentsSocket & { deliver(m: unknown[]): void }, state = { asleep: false, closed: false };
+      const send = ws.send.bind(ws), deliver = ws.deliver, close = ws.close.bind(ws);
+      made.push(state);
+      ws.deliver = (m) => { if (!state.asleep) deliver(m); };
+      ws.send = (data) => { if (!state.asleep) send(data); };
+      ws.close = () => { state.closed = true; if (!state.asleep) close(); };
+      return ws;
+    };
+    return { made, socket };
+  };
+  it("back after a sleep, a connection that died without saying so is replaced, and what was asked goes again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const s = standIns(), d = sleeping(s);
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: d.socket });
+    const count = (verb: string) => s.heard.filter(h => h.verb === verb).length;
+    agents.start();
+    try {
+      agents.looking();
+      for (let i = 0; i < 50 && !agents.session(HOST, SESSION); i++) await vi.advanceTimersByTimeAsync(100);
+      void agents.open(HOST, SESSION);
+      for (let i = 0; i < 50 && !agents.lines(HOST, SESSION).length; i++) await vi.advanceTimersByTimeAsync(100);
+      expect([d.made.length, count("open")]).toEqual([1, 1]);
+      // Awake again on a connection that is well: it is kept.
+      await vi.advanceTimersByTimeAsync(20_000);
+      agents.looking("resume");
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect([d.made.length, count("open")]).toEqual([1, 2]);
+      d.made[0]!.asleep = true;
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      const lists = count("list");
+      const before = d.made.length;
+      d.made.at(-1)!.asleep = true;
+      agents.looking("resume");
+      agents.looking("resume");
+      await vi.advanceTimersByTimeAsync(5_500);
+      expect(d.made.length).toBe(before + 1);
+      expect(d.made[before - 1]!.closed).toBe(true);
+      expect(count("list")).toBeGreaterThan(lists);
+      expect(count("open")).toBe(3);
+      const at = Math.floor(Date.now() / 1000) + 1;
+      await s.reply(OWNER, "messages", { session: SESSION, at, state: "idle", turns: [{ who: "agent", at: new Date(at * 1000).toISOString(), words: "Said after the sleep." }] });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(agents.lines(HOST, SESSION).some(l => l.text === "Said after the sleep.")).toBe(true);
+    } finally { agents.stop(); vi.useRealTimers(); }
   });
 
   it("asks the computer for fresh permissions after an unknown writer becomes idle", async () => {
