@@ -33,6 +33,7 @@ import { forgetRoomRecord } from "../shared/room-record.js";
 import { joinOnceSeen } from "./first-picture.js";
 import { sayNoGraphics, watchGraphics } from "./no-graphics.js";
 import { signInCard } from "./sign-in-card.js";
+import { sayNewer } from "../shared/newer-said.js";
 import { refusedEnd, tellArrival, tellCrossing } from "../shared/tell-outcome.js";
 import { enterShell, goFrom, hereAgain, inShell, linksLeaveWhole, markShown } from "../shared/shell.js";
 import { linesAsOne, oneLine } from "../shared/one-line.js";
@@ -4089,6 +4090,8 @@ async function start(): Promise<void> {
   }
   state.ready = true;
   if (!startsInCyberspace) tellArrival("room", true);
+  // Shown in the page that keeps the screen, that page says it.
+  if (!inShell()) sayNewer({ say: (text, more) => controls.say(text, more), quiet: () => !renderer.xr.isPresenting && !hud.open && !document.querySelector("dialog[open]") });
   roomOpened();
   // What people thought of these places, behind the room: nothing waits for it.
   void refreshRatings();

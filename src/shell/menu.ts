@@ -25,6 +25,7 @@ import { isMenuKey } from "../shared/menu-keys.js";
 import { keepOpen, leavingOnPurpose } from "nswp-sdk/keep-open";
 import { createControls } from "nswp-sdk/ui";
 import { goesAsGuest, goMode, inlineLook, loadLook } from "../shared/look.js";
+import { sayNewer } from "../shared/newer-said.js";
 import { familyOf, knownGuest, knownSignedIn, onSignedInChange } from "../shared/session.js";
 import { INTENSE_KEY, PINNED_ITEMS_KEY } from "../shared/prefs.js";
 import { loadSettings } from "../shared/settings.js";
@@ -559,6 +560,9 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     if (isMenuKey(e) || e.key === "Tab") return;
     giveBack();
   });
+
+  // This page stays while places come and go in its frame, for days perhaps: it says itself that there is a newer one.
+  sayNewer({ say: (text, more) => controls.say(text, more), quiet: () => !presenting() && !menu.open && !menu.chatOpen && !o.panelOpen() && !openingNow });
 
   // For trials, as the room has (`__bitportalTest`): what this page holds, to be read and never pressed through.
   (window as unknown as { __bitportalShell?: unknown }).__bitportalShell = { below, sounds, controls, pictures, kept };
