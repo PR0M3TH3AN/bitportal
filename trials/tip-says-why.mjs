@@ -12,6 +12,9 @@
 // Made up: BitLogin's signer and panel (a stand-in in its words: it signs, seals and opens with those keys, and answers
 // a tip as the button pressed says), and one relay for both. There is no wallet, and no money anywhere.
 //
+// The two meet by WebRTC, so the machine needs a network address besides 127.0.0.1: where it has none, a made-up one on
+// a dummy interface will do. Without it they never see each other.
+//
 //   npm run build && npm run trial -- trials/tip-says-why.mjs
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -186,16 +189,27 @@ async function visitor(name, signedIn) {
   const row = (words, ms) => press(hud.getByRole("button", { name: words }), ms);
   const chosen = () => hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 1500 }).then((t) => t.trim()).catch(() => "");
   /** The menu up on this tab, as a visitor with keys goes there. */
-  const tab = async (name) => {
+  const tab = async (to) => {
     const open = () => hud.getByRole("button", { name: "Close", exact: true }).isVisible().catch(() => false);
-    for (let n = 0; n < 3 && !(await open()); n++) { await row(/^Menu/); await until(open, 4000); }
-    await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
-    for (let n = 0; n < 30 && !(await chosen()).startsWith(name); n++) {
+    const how = [];
+    // A menu that closes on a press gives the mouse back to the room, and a press on Menu is then the room's. Escape
+    // lets it go (and leaves a line being written), and M opens the menu: as a visitor with keys does it.
+    for (let n = 0; n < 3 && !(await open()); n++) {
+      const held = await ev(() => !!document.pointerLockElement);
+      how.push(held ? "the room held the mouse" : "the mouse was free");
+      if (held || n) { await page.keyboard.press("Escape"); await page.waitForTimeout(500); if (await until(open, 1000)) break; await page.keyboard.press("m"); }
+      else await row(/^Menu/, 5000);
+      await until(open, 4000);
+    }
+    if (how.length) console.log(`     ${name}, the menu for ${to}: ${how.join(", then ")}; ${(await open()) ? "open" : "NOT open"}`);
+    if (!(await open())) return false;
+    await press(hud.locator('[role="tab"][aria-selected="true"]:visible'), 5000);
+    for (let n = 0; n < 30 && !(await chosen()).startsWith(to); n++) {
       const was = await chosen();
       await page.keyboard.press("ArrowRight");
       await until(async () => (await chosen()) !== was, 4000);
     }
-    return (await chosen()).startsWith(name);
+    return (await chosen()).startsWith(to);
   };
   /** What the menu and the chat's pane say, as they are drawn: this page's own, and the pane the room draws for itself. */
   const hudText = async () => {
@@ -283,12 +297,20 @@ try {
 
   // ---- 3 and 4. A tip, refused; and a tip nobody can say the end of.
   const tip = async (answer, words, shot) => {
-    await ada.tab("People");
+    /** Each step said as it is done; the first that can't be is the end, with its picture, and not ten minutes of waiting. */
+    const step = async (what, done) => {
+      console.log(`     ${shot}: ${what}: ${done ? "yes" : "NO"}`);
+      if (done) return;
+      await ada.shot(`${shot}-stopped`);
+      throw new Error(`${shot}: ${what}: stopped here. People: ${JSON.stringify(await ada.rows("people"))}; said: ${JSON.stringify((await ada.said()).slice(-4))}`);
+    };
+    await step("People is open", await ada.tab("People"));
     const tipRow = async () => (await ada.rows("people")).some((r) => r.id === "person-tip");
-    for (let n = 0; n < 2 && !(await tipRow()); n++) { await ada.row(benId.label); await ada.until(tipRow, 5000); }
-    await ada.row(/^Send Ben a tip/);
+    for (let n = 0; n < 2 && !(await tipRow()); n++) { await ada.row(benId.label, 8000); await ada.until(tipRow, 5000); }
+    await step("Ben chosen, and a tip offered", await tipRow());
+    await step("Send Ben a tip, pressed", await ada.row(/^Send Ben a tip/, 8000));
     const before = (await ada.said()).length;
-    await ada.row(/^21 sats to Ben/);
+    await step("21 sats, pressed", await ada.row(/^21 sats to Ben/, 8000));
     const up = await ada.inPanel(answer);
     const line = await ada.until(async () => (await ada.said()).slice(before).find((t) => /tip to Ben|Something is still open|Nothing was sent/.test(t)) ?? null, 20000);
     await ada.shot(shot);
