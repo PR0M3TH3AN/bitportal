@@ -1,4 +1,5 @@
 export { leavingOnPurpose } from "./leaving.js";
+export { markReloaded } from "./reloaded.js";
 /**
  * The keys held for the page in full screen, and whose Ctrl shortcuts are refused while they are in use: the walking
  * keys and every key of the table at a desk that a browser acts on with Ctrl, and the number row (Ctrl with a digit

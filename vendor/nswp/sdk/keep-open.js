@@ -1,4 +1,7 @@
 import {
+  markReloaded
+} from "./shared-QJXX5VPY.js";
+import {
   leavingOnPurpose,
   leftOnPurpose
 } from "./shared-KZVZT63N.js";
@@ -107,5 +110,6 @@ export {
   GAME_KEYS,
   keepOpen,
   leavingOnPurpose,
+  markReloaded,
   refuseShortcuts
 };
