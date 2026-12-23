@@ -22,7 +22,7 @@
 import { fromLocal, menuVersionOf, toLocal, type MenuRoomWord } from "@nswp/core";
 import { believedRoom, forgetRoomRecord, leftPlace, roomRecordHeld, roomWordFor } from "../shared/room-record.js";
 import { micMayTravel } from "../shared/travel.js";
-import { bindUsage, countUsage, publicWorld } from "../shared/usage.js";
+import { bindUsage, countOutcome, countUsage, deviceWord, publicWorld, timeWord } from "../shared/usage.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { INSTANCE } from "../shared/instance.js";
 import { markRefuses, PLAIN_KEY, showsInShell, strangersSite } from "../shared/shell.js";
@@ -62,6 +62,15 @@ const kindOf = (at: string): (typeof bitportal.events.place.what)[number] => {
   if (u.origin === location.origin) return u.pathname.startsWith("/walk/") ? "room" : u.pathname.startsWith("/go/") ? "door" : "other";
   return strangersSite(u.href) ? "other" : "listed-world";
 };
+const device = deviceWord(madeHere().ran.device);
+/** The first place of a visit, for the daily totals: its kind, how it turned out, and how long it took if it came up. */
+const countPlace = (what: ReturnType<typeof kindOf>, result: PlaceResult, ms?: number): void => {
+  // The door page is a moment on the way, and no place.
+  if (what === "door") return;
+  countOutcome("world", "place", what, result);
+  if (result === "came-up" && ms !== undefined) countOutcome("world", "place-time", timeWord(ms), device);
+};
+const countMenu = (result: "ready" | "failed"): void => countOutcome("world", "menu", result, device);
 /** How the place being waited for turned out. */
 const placeWas = (result: PlaceResult): void => {
   if (awaited) log.add("place", { what: kindOf(awaited.at), result, ms: Date.now() - awaited.since });
@@ -152,6 +161,7 @@ const giveUp = (why: string): void => {
   // and hasn't refused anything.
   const slow = leavingStill();
   placeWas("never-said");
+  if (awaited) countPlace(kindOf(awaited.at), "never-said");
   cameUp();
   // Someone else's site that didn't come up here: it refuses to be framed. Remembered on this device, so the Airlock
   // says so before the next door to it, and it is gone to the ordinary way from then on.
@@ -350,6 +360,7 @@ coverBack.addEventListener("click", () => {
 /** What came into the frame isn't a world BitPortal shows: cleared, said, and the way back. */
 const notShown = (): void => {
   log.add("place", { what: "other", result: "not-shown" });
+  countPlace("other", "not-shown");
   cleared = true;
   forgetWhere();
   sendFrame("about:blank");
@@ -521,9 +532,12 @@ addEventListener("message", (e: MessageEvent) => {
     leaveUsage();
     const epoch = usageEpoch;
     const fromOrigin = e.origin;
+    // Counted once it is known that the place may be shown: until then it only says it came up.
+    const came = awaited ? { what: kindOf(awaited.at), ms: Date.now() - awaited.since } : null;
     void (fromOrigin === location.origin ? Promise.resolve(true) : mayShow(fromOrigin)).then((may) => {
       if (e.source !== view.contentWindow) return;
       if (!may) return notShown();
+      if (came) countPlace(came.what, "came-up", came.ms);
       uncover();
       if (strangersSite(fromOrigin)) sayStrangerLineOnce();
       if (epoch === usageEpoch && lastHere === e && publicWorld(fromOrigin, said.at)) {
@@ -595,6 +609,7 @@ addEventListener("message", (e: MessageEvent) => {
     void mayShow(real).then((may) => {
       if (!may) {
         log.add("place", { what: kindOf(real), result: "whole-tab" });
+        countPlace(kindOf(real), "whole-tab");
         return leave(to, "not one this page shows");
       }
       await_(to, real, (said as { title?: unknown }).title);
@@ -760,6 +775,7 @@ void begin().then((first) => {
       if (menuHears.size > 0) return;
       menuFailed = true;
       log.add("menu", { result: "failed", ms: performance.now() });
+      countMenu("failed");
       answerPlace();
     }, MENU_FILE_MS);
     // The frame is on its way first. Then the menu: this site's own copy of the kit's, as a file of its own.
@@ -802,12 +818,14 @@ void begin().then((first) => {
         clearTimeout(tooLong);
         menuFailed = false;
         log.add("menu", { result: "ready", ms: performance.now() });
+        countMenu("ready");
         if (awaited) shellMenu?.opening({ name: awaited.name, address: hostOf(awaited.at) });
       })
       .catch(() => {
         // Without it every place draws its own menu: the place in the frame is told so now, and each one after.
         clearTimeout(tooLong);
         if (!menuFailed) log.add("menu", { result: "failed", ms: performance.now() });
+        countMenu("failed");
         menuFailed = true;
         answerPlace();
       });
