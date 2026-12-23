@@ -558,7 +558,8 @@ addEventListener("message", (e: MessageEvent) => {
     unheardWords.push(e);
     if (unheardWords.length > KEPT_WORDS) unheardWords.shift();
   }
-  for (const fn of [...menuHears]) fn(e);
+  // A page's last word (`lastWord`) is only counted: the menu hears the frame alone.
+  if (e.source === view.contentWindow) for (const fn of [...menuHears]) fn(e);
   if (said.nswp === "here") {
     // Proven by the browser's word for where it came from: a world BitPortal shows stays, anything else is cleared.
     leaveUsage();
