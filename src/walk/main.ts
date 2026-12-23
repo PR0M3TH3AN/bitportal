@@ -979,8 +979,8 @@ async function start(): Promise<void> {
   // What the visitor thought of the place whose door they stand at. A rating is theirs, signed at their sign-in
   // address from here and never from inside the world it is of (NSWP-13).
   const STARS = ["", "Not for me", "It was all right", "Good", "Very good", "One of the best"];
-  // No tab of its own: a place says at most sixteen to the menu above it, and with Rate a signed-in visitor's room had
-  // one too many at a door, so that "Your look" went. It is in that door's own details, under Doors.
+  // No tab of its own: it is about the door they stand at, so it is in that door's own details, under Doors, beside
+  // what its world offers, and the menu's long row of tabs has one fewer.
   /** The door whose stars are shown in its details, by its coordinate. */
   let ratingId: string | null = null;
   /** The world whose details are open under Doors: set once the list is made. */

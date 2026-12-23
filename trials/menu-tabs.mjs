@@ -1,7 +1,7 @@
 // Every tab of the room's menu reaches the page that draws it. That page takes sixteen tabs from a place (the kit's
-// MENU_LIMITS.sections) and leaves the rest out, with a line in the console that no visitor sees. "Rate" was a tab of
-// its own at a door, one too many for somebody signed in, and the last, "Your look", went. It is in that door's details
-// under Doors now: opened from Rate on the bar, given with one press on the stars; a guest is offered to secure first.
+// MENU_LIMITS.sections) and leaves the rest out, with a line in the console that no visitor sees. All of
+// the room's fit (measured 2026-12-23, with Rate still a tab: 36 of 36). "Rate" is in the details of the door one stands
+// at, under Doors: opened from Rate on the bar, given with one press on the stars; a guest is offered to secure first.
 //
 //   npm run build && npm run trial -- trials/menu-tabs.mjs        SHOTS=<folder> for the pictures
 //
