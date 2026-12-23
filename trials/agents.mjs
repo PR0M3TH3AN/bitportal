@@ -1626,7 +1626,8 @@ async function agentsPage() {
     await countCommands("list") === lists + 1 && await hud.locator("[data-thread]").count() === 1, 4000));
   await row(titles.cx).first().click();
   await page.setViewportSize({ width: 1024, height: 576 });
-  if (!(await hud.locator("#groups").isVisible())) await hud.locator("#toggle").click();
+  // The page itself opens the list a moment after the width changes; a press before that would shut it again.
+  if (!await until(() => hud.locator("#groups").isVisible(), 2000)) await hud.locator("#toggle").click();
   await content.waitFor({timeout:10000});
   check("wide: formatted replies fit beside threads", await fitsChat());
   if (process.env.SHOTS) {
