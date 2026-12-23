@@ -855,6 +855,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         if (!vault) throw Error();
         return JSON.stringify(await signUpload(hash, vault, WEEK));
       },
+      week: () => agents.detail?.(host, id)?.fileDays === 7,
     });
     /** A file its agent links to: a picture Claude sent shows in place, anything else is a button. */
     const linked = (href: string) => {

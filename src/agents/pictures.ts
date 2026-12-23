@@ -45,6 +45,8 @@ export interface Signing {
   allow(): Promise<string>;
   /** The signed proof for one sealed file, as text. */
   sign(hash: string): Promise<string>;
+  /** Whether its computer has them kept for a week. One from before puts them up for a day. */
+  week(): boolean;
 }
 export interface Asked { proof?: string; lost?: string[] }
 
@@ -89,7 +91,7 @@ export function pictureView(record: HTMLElement, ask: (ids: string[], more: Aske
       const size = (large: boolean) => {
         zoom.setAttribute("aria-label", (large ? "Fit to chat " : "Enlarge ") + title);
         zoom.setAttribute("aria-pressed", String(large));
-        if (large) box.append(stays); else stays.remove();
+        if (large && signing.week()) box.append(stays); else stays.remove();
       };
       const stays = document.createElement("small");
       stays.textContent = WEEK_WORDS;
