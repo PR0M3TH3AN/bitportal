@@ -65,6 +65,10 @@ export interface AgentsOptions {
   relays(): string[];
   /** One of their computers has moved (nswp-agents D390): keep these relays for it. False where they can't be kept. */
   moved?(pubkey: string, relays: string[]): boolean;
+  /** The relays in their own signed inbox list, for a computer that none of its kept relays reaches any more. */
+  inboxRelays?(me: string): Promise<string[]>;
+  /** A computer still isn't reached: their account may know where it is by now (another device has heard from it). */
+  lookAgain?(): void;
   /** Whether their signer may open and seal for Agents yet: no relay is joined before. */
   ready?(): boolean;
   socket?: (url: string) => AgentsSocket;
@@ -76,6 +80,11 @@ export interface AgentsOptions {
 }
 
 const SUBAGENT = "↳ Subagent";
+/** A thread opens with about this many messages, and "Show earlier" brings about this many more. */
+const FIRST_MESSAGES = 20;
+const MORE_MESSAGES = 10;
+/** While a computer isn't reached, their account is read again this often. */
+const LOOK_AGAIN_MS = 120_000;
 /** A host sends the last four steps of a turn (nswp-agents), so four may be the end of more. */
 const STEPS_SENT = 4;
 /** A tool of an MCP server is named "mcp__server__tool" in the record: "server tool" here. */
@@ -437,7 +446,7 @@ export function createAgents(o: AgentsOptions): Agents {
     return true;
   };
   /** The session followed now (`open`), and when it was last asked for. */
-  type Follow = { key: string; host: string; session: string; at: number; pages: number; waiting: number; request: string; retry: boolean };
+  type Follow = { key: string; host: string; session: string; at: number; pages: number; want: number; waiting: number; request: string; retry: boolean };
   let following: Follow | null = null;
   // Tool steps, pending local sends and delivery notices are not conversation messages.
   function conversationCount(k: string) {
@@ -450,18 +459,18 @@ export function createAgents(o: AgentsOptions): Agents {
     f.waiting = 0;
     f.request = "";
     f.retry = failed;
-    fillPage(f, failed, before);
+    void fillPage(f, failed, before);
   }
-  function fillPage(f: Follow, failed: boolean, before: number) {
+  function fillPage(f: Follow, failed: boolean, before: number): Promise<void> | undefined {
     const k = f.key;
     const r = record.get(k), cursor = r && olderThan(r);
-    if (failed || !cursor || (before && cursor >= before) || f.pages >= 4 || conversationCount(k) >= 20) return;
+    if (failed || !cursor || (before && cursor >= before) || f.pages >= 4 || conversationCount(k) >= f.want) return;
     const host = hostBy(f.host);
     if (!host || host.owner !== o.me() || !running) return;
     f.pages++;
     f.waiting = now() + 15000;
     f.request = "";
-    void command(host, "open", { session:f.session, before:cursor }, f.session, "page", id => { f.request = id; })
+    return command(host, "open", { session:f.session, before:cursor }, f.session, "page", id => { f.request = id; })
       .then(r => { if (!r.ok && following === f) { f.waiting = 0; f.retry = true; changed(); } });
   }
   let lookedAt = -Infinity;
@@ -510,7 +519,7 @@ export function createAgents(o: AgentsOptions): Agents {
   const onWrap = async (wrap: NostrEvent, url: string): Promise<void> => {
     const me = o.me();
     const started = generation;
-    if (moves.size && me && wrap.kind === WRAP_KIND && seenWraps.has(wrap.id) && verifyEvent(wrap)) return noteCame(wrap.id, url);
+    if ((moves.size || lost.size) && me && wrap.kind === WRAP_KIND && seenWraps.has(wrap.id) && verifyEvent(wrap)) return noteCame(wrap.id, url);
     if (!me || wrap.kind !== WRAP_KIND || seenWraps.has(wrap.id) || notOurs.has(wrap.id) || !verifyEvent(wrap)) return;
     const dates = wrap.tags.filter(t => t[0] === "expiration");
     const expiry = Number(dates[0]?.[1]);
@@ -778,13 +787,53 @@ export function createAgents(o: AgentsOptions): Agents {
   // ---- A computer that moves to other relays (nswp-agents D390) ----
   // It says where to (`moveTo`, in its answer to `status`), and is on both meanwhile. So is this page, until each new
   // relay has taken a command and brought an answer to one. Only then are the new ones kept, and the old ones left.
+  // The same way the page takes over a computer's full list from any answer to `status`, so an entry made with one relay
+  // of several doesn't hang on that one (23 December 2026: that one was switched off, and the laptop was out of reach).
   type Move = { to: string[]; sent: Set<string>; came: Set<string>; done: boolean };
   const moves = new Map<string, Move>();
   /** While one moves: the relays each wrap came by, and whose answer it was. */
   const cameBy = new Map<string, { urls: Set<string>; from: string }>();
   const relaysOf = (h: AgentHost): string[] => {
     const kept = keptRelays(h), move = moves.get(h.pubkey);
-    return move ? [...new Set([...move.to, ...kept])] : kept;
+    return [...new Set([...(move?.to ?? []), ...kept, ...(lost.get(h.pubkey)?.also ?? [])])];
+  };
+  /** A computer that its kept relays don't reach: where else it is looked for, and which of those it answered by. */
+  const lost = new Map<string, { kept: string; also: string[]; came: Set<string>; askedAt: number }>();
+  /** Since when none of a computer's kept relays has been open. */
+  const shutSince = new Map<string, number>();
+  const found = (host: string): void => {
+    if (lost.delete(host)) sync(), changed();
+  };
+  /** Looked for by the relays their other computers use, this page's own and those of their inbox list. What a computer
+   *  answers there names its relays, and is kept as a move is. */
+  const seek = (h: AgentHost): void => {
+    const kept = keptRelays(h), l = { kept: kept.join(), also: [] as string[], came: new Set<string>(), askedAt: now() };
+    const add = (urls: string[]): void => {
+      if (lost.get(h.pubkey) !== l) return;
+      const also = cleanHostRelays([...l.also, ...urls].filter((u) => !kept.includes(u.replace(/\/$/, ""))));
+      if (also.length === l.also.length) return;
+      l.also = also;
+      sync();
+      void list(h.pubkey);
+    };
+    lost.set(h.pubkey, l);
+    add([...o.relays(), ...o.hosts().filter((x) => x.pubkey !== h.pubkey).flatMap(keptRelays)]);
+    const me = o.me();
+    if (me) void o.inboxRelays?.(me).then(add, () => {});
+    o.lookAgain?.();
+  };
+  /** Each computer in turn, while they look: is it still reached the way it was? */
+  const reached = (h: AgentHost): void => {
+    const kept = keptRelays(h), l = lost.get(h.pubkey);
+    // Another device had its new relays, and their account brought them here.
+    if (l && l.kept !== kept.join()) return found(h.pubkey), void list(h.pubkey);
+    if (kept.some((u) => conns.get(u)?.open && !conns.get(u)?.refused)) {
+      // Its own way is open again: asked now, not at the next round.
+      if (shutSince.delete(h.pubkey) && l) void list(h.pubkey);
+    } else if (!shutSince.has(h.pubkey)) shutSince.set(h.pubkey, now());
+    if (l) {
+      if (now() - l.askedAt >= LOOK_AGAIN_MS) (l.askedAt = now()), o.lookAgain?.();
+    } else if (isSilent(h.pubkey) || now() - (shutSince.get(h.pubkey) ?? Infinity) >= SILENT_MS) seek(h);
   };
   const hearMove = (h: AgentHost, given: unknown): void => {
     const kept = keptRelays(h), to = cleanHostRelays(given);
@@ -793,6 +842,8 @@ export function createAgents(o: AgentsOptions): Agents {
     if (was && was.to.join() === to.join()) return;
     moves.set(h.pubkey, { to, sent: new Set(), came: new Set(), done: false });
     sync();
+    // It was only just found again: proved at once, so that this device keeps the way.
+    if (lost.has(h.pubkey)) void list(h.pubkey);
   };
   const proveMove = (host: string, what: "sent" | "came", urls: Iterable<string>): void => {
     const move = moves.get(host), h = move && hostBy(host);
@@ -802,16 +853,22 @@ export function createAgents(o: AgentsOptions): Agents {
     if (!move.to.some(works) || !move.to.every((u) => kept.includes(u) || works(u))) return;
     move.done = true;
     // Where it can't be kept (a private window), this page stays on both.
-    if (o.moved?.(host, move.to)) moves.delete(host), sync();
+    if (o.moved?.(host, move.to)) moves.delete(host), lost.delete(host), sync();
   };
   const noteCame = (id: string, url: string, from = ""): void => {
-    if (!moves.size) return;
+    if (!moves.size && !lost.size) return;
     const c = cameBy.get(id) ?? { urls: new Set<string>(), from: "" };
     c.urls.add(url);
     c.from ||= from;
     cameBy.set(id, c);
     if (cameBy.size > 200) cameBy.delete(cameBy.keys().next().value!);
-    if (c.from) proveMove(c.from, "came", c.urls);
+    if (!c.from) return;
+    const l = lost.get(c.from), h = l && hostBy(c.from);
+    if (l && h) {
+      for (const u of c.urls) l.came.add(u);
+      if (keptRelays(h).some((u) => c.urls.has(u))) found(c.from);
+    }
+    proveMove(c.from, "came", c.urls);
   };
   // NIP-59 creation times are randomized. Old snapshots cannot establish current state.
   // Bound the historical replay on both the initial and authenticated subscriptions.
@@ -1188,18 +1245,27 @@ export function createAgents(o: AgentsOptions): Agents {
   };
   /** Ask a computer's host what it is, once a page: a host older than `status` answers its list and not this. */
   const askStatus = (h: AgentHost, again = false): void => {
-    if ((statusOf.has(h.pubkey) && !again) || awaitingStatus.has(h.pubkey)) return;
+    if ((statusOf.has(h.pubkey) && !unsaid.has(h.pubkey) && !again) || awaitingStatus.has(h.pubkey)) return;
     awaitingStatus.add(h.pubkey);
     void ask(h, "status", {}).then((r) => {
       awaitingStatus.delete(h.pubkey);
+      // Never asked, or its list isn't answered either: it is away, which says nothing of its age. Asked again with its
+      // next list, and so is one that answered its list and not this: an answer can be lost.
+      if (r.answered) unsaid.delete(h.pubkey);
+      else {
+        unsaid.add(h.pubkey);
+        if (statusOf.get(h.pubkey) || r.why || waiting.has(h.pubkey)) return changed();
+      }
       statusOf.set(h.pubkey, r.answered && r.ok ? { compute:typeof r.content.protocol === "number" && r.content.protocol >= 4, codexUsage:r.content.codexUsage === 1, dictation:r.content.dictation === 1, temporaryFiles: r.content.temporaryFiles === 1, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "", backlog: readBacklogPart(r.content.backlog) } : false);
       const mine = hostBy(h.pubkey);
-      if (r.answered && r.ok && running && mine) hearMove(mine, r.content.moveTo);
+      if (r.answered && r.ok && running && mine) hearMove(mine, r.content.moveTo ?? r.content.relays);
       if (running && hostBy(h.pubkey)) void askCompute(h);
       changed();
     });
   };
   const awaitingStatus = new Set<string>();
+  /** Those whose last `status` brought no answer. */
+  const unsaid = new Set<string>();
 
   // ---- What each computer has, its named jobs, and runs (nswp-agents D346) ----
   const compute = new Map<string, { resources: Resources | null; heardAt: number; jobs: JobInfo[] | null; old: boolean }>();
@@ -1232,6 +1298,12 @@ export function createAgents(o: AgentsOptions): Agents {
     runsOf.set(host, m);
   };
   const hostBy = (pubkey: string) => o.hosts().find((h) => h.pubkey === pubkey) ?? null;
+  /** Why it can't be reached at all, or "". A relay it is only looked for on counts once it has answered there. */
+  const troubleOf = (host: AgentHost): string => {
+    const l = lost.get(host.pubkey);
+    const cs = relaysOf(host).filter((u) => !l?.also.includes(u) || l.came.has(u) || moves.get(host.pubkey)?.to.includes(u)).map((u) => conns.get(u));
+    return !cs.length ? "No relay to reach it on." : cs.some((c) => c?.open && !c.refused) ? "" : (cs.find((c) => c?.refused)?.refused ?? (cs.some((c) => c?.open) ? "" : "Its relays can't be reached just now. They are tried again."));
+  };
   const listedAt = new Map<string, number>();
   const list = async (only?: string): Promise<void> => {
     const hosts = o.hosts().filter((h) => !only || h.pubkey === only);
@@ -1282,7 +1354,7 @@ export function createAgents(o: AgentsOptions): Agents {
     if (running && h.owner === o.me() && (o.ready?.() ?? true)) interrupted.open(h, session);
     // Its record, now and as it changes, for OPEN_S (agents-hosts.md §2, `open`); asked again while it is shown.
     const k = keyOf(host, session);
-    const f: Follow = { key: k, host, session, at: now(), pages: 0, waiting: now()+15000, request: "", retry: false };
+    const f: Follow = { key: k, host, session, at: now(), pages: 0, want: FIRST_MESSAGES, waiting: now()+15000, request: "", retry: false };
     following = f;
     changed();
     const result = await command(h, "open", { session, for: OPEN_S }, session, undefined, id => { f.request = id; });
@@ -1310,8 +1382,7 @@ export function createAgents(o: AgentsOptions): Agents {
     computers: () =>
       o.hosts().map((host) => {
         const st = states.get(host.pubkey);
-        const cs = relaysOf(host).map((u) => conns.get(u));
-        const trouble = !cs.length ? "No relay to reach it on." : cs.some((c) => c?.open && !c.refused) ? "" : (cs.find((c) => c?.refused)?.refused ?? (cs.some((c) => c?.open) ? "" : "Its relays can't be reached just now. They are tried again."));
+        const trouble = troubleOf(host);
         const asked = firstAsked.get(host.pubkey) ?? 0;
         const status = statusOf.get(host.pubkey);
         return {
@@ -1448,7 +1519,15 @@ export function createAgents(o: AgentsOptions): Agents {
       const r = record.get(keyOf(host, session));
       if (!h || !r || !olderThan(r)) return;
       r.asked = true;
-      await command(h, "open", { session, before: olderThan(r) }, session, "page");
+      const f = following?.key === keyOf(host, session) ? following : null;
+      if (!f) return void await command(h, "open", { session, before: olderThan(r) }, session, "page");
+      // One page may hold a single message, between a computer's long tool results: on until there is something to read.
+      f.pages = 0;
+      f.want = conversationCount(f.key) + MORE_MESSAGES;
+      f.retry = false;
+      const asked = fillPage(f, false, 0);
+      changed();
+      await asked;
     },
     asks: (host, session) => record.get(keyOf(host, session))?.asks ?? null,
     menuSession: (owner, host, session) => {
@@ -1486,7 +1565,10 @@ export function createAgents(o: AgentsOptions): Agents {
       const label = count === 1 ? "1 message" : count + " messages";
       const loading = !!f?.waiting;
       const retry = !!f?.retry;
+      const h = retry ? hostBy(host) : null, name = h && (states.get(host)?.state.host || h.name);
+      const away = !h ? "" : troubleOf(h) ? `No connection to ${name}` : isSilent(host) ? `${name} isn’t answering` : "";
       const text = loading ? count ? label + " · Syncing…" : "Syncing recent messages…"
+        : away ? `${count ? label + " · " : ""}${away}. ${count ? "Older ones" : "Messages"} load once it’s back.`
         : retry ? count ? label + " · Sync incomplete" : "Couldn’t sync messages"
         : count ? label + " loaded" : "No messages yet";
       return { text, loading, retry };
@@ -1683,8 +1765,11 @@ export function createAgents(o: AgentsOptions): Agents {
         waiting.clear();
         statusOf.clear();
         moves.clear();
+        lost.clear();
+        shutSince.clear();
         cameBy.clear();
         awaitingStatus.clear();
+        unsaid.clear();
         compute.clear();
         awaitingCompute.clear();
         runsOf.clear();
@@ -1706,6 +1791,7 @@ export function createAgents(o: AgentsOptions): Agents {
         if (f?.waiting && now() > f.waiting) { f.waiting = 0; f.retry = true; changed(); }
         renew(REOPEN_MS);
         for (const h of o.hosts()) {
+          reached(h);
           const w = waiting.get(h.pubkey);
           if (now() - (listedAt.get(h.pubkey) ?? 0) >= (!w ? RELIST_MS : w.second ? ASK_AGAIN_MS : SILENT_MS)) void list(h.pubkey);
         }
