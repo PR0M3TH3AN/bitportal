@@ -29,6 +29,18 @@
       arrive: ["bitportal", 1, "room cyberspace", "drawn no-graphics"],
       "arrive-time": ["bitportal", 1, "@time", "@device"],
       menu: ["bitportal", 1, "ready failed", "@device"],
+      "shelf-shown": [
+        "bitportal",
+        0,
+        "1-3 4-10 11-30 over-30",
+        "start gentle new tag other",
+      ],
+      "shelf-picked": [
+        "bitportal",
+        10,
+        "1-3 4-10 11-30 over-30",
+        "start gentle new tag other",
+      ],
       message: [
         "agents",
         10,
