@@ -68,6 +68,7 @@ try {
   check("place: the room, came up, once", one("place").length === 1 && one("place")[0].a === "room" && one("place")[0].b === "came-up", got);
   check("place-time: a step of time on a desktop, once", one("place-time").length === 1 && /^(under-)?[0-9]/.test(one("place-time")[0].a.replace("over-", "")) && one("place-time")[0].b === "desktop", got);
   check("menu: ready, on a desktop, once", one("menu").length === 1 && one("menu")[0].a === "ready" && one("menu")[0].b === "desktop", got);
+  check("arrive: the room was drawn, once, with a step of time", one("arrive").length === 1 && one("arrive")[0].a === "room" && one("arrive")[0].b === "drawn" && one("arrive-time").length === 1 && one("arrive-time")[0].b === "desktop", got);
   check("and no other field in any of them", got.length > 0 && got.every((b) => Object.keys(b).sort().join() === "a,app,b,count,v" && b.app === "bitportal"), got);
   check("sent with no cookie and no address of the page", told.counts().every((s) => !s.headers.cookie && !s.headers.referer), told.counts().map((s) => s.headers));
   check("this site's own rules let them through", told.refused.length === 0, told.refused);

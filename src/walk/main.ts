@@ -33,6 +33,7 @@ import { forgetRoomRecord } from "../shared/room-record.js";
 import { joinOnceSeen } from "./first-picture.js";
 import { sayNoGraphics, watchGraphics } from "./no-graphics.js";
 import { signInCard } from "./sign-in-card.js";
+import { refusedEnd, tellArrival, tellCrossing } from "../shared/tell-outcome.js";
 import { enterShell, goFrom, hereAgain, inShell, linksLeaveWhole, markShown } from "../shared/shell.js";
 import { linesAsOne, oneLine } from "../shared/one-line.js";
 import { inBitBrowser } from "../shared/shell-way.js";
@@ -533,6 +534,7 @@ async function start(): Promise<void> {
     renderer = new THREE.WebGLRenderer({ antialias: true });
   } catch (e) {
     console.warn("BitPortal: the browser wouldn't start 3D; the doors are offered as a list", e);
+    tellArrival(/^\/walk\/cyberspace\/?$/.test(location.pathname) ? "cyberspace" : "room", false);
     return sayNoGraphics(/^\/walk\/cyberspace\/?$/.test(location.pathname) ? MAIN_PLACE_TITLE : "Your room");
   }
   watchGraphics(renderer.domElement, () => (state.place === "cyberspace" ? MAIN_PLACE_TITLE : "your room"));
@@ -1725,8 +1727,11 @@ async function start(): Promise<void> {
       } });
       if (id !== departure) return;
       state.vrAirlock = "went" in done ? "went" : "back" in done ? "back" : `flat:${done.flat}`;
-      if ("went" in done) return;
-      if ("back" in done) return stayed();
+      if ("went" in done) return tellCrossing("headset", "went");
+      if ("back" in done) {
+        tellCrossing("headset", done.refused ? refusedEnd(done.refused) : "stayed");
+        return stayed();
+      }
       // Something the card doesn't draw: `/go/` as a page, as before.
       document.body.classList.add("leaving");
       try {
@@ -1803,8 +1808,11 @@ async function start(): Promise<void> {
       } });
       if (id !== departure) return;
       state.vrAirlock = "went" in done ? "went" : "back" in done ? "back" : `flat:${done.flat}`;
-      if ("went" in done) return;
-      if ("back" in done) return stayed();
+      if ("went" in done) return tellCrossing("headset", "went");
+      if ("back" in done) {
+        tellCrossing("headset", done.refused ? refusedEnd(done.refused) : "stayed");
+        return stayed();
+      }
       document.body.classList.add("leaving");
       try {
         await renderer.xr.getSession()?.end();
@@ -3563,6 +3571,7 @@ async function start(): Promise<void> {
         document.title = "Cyberspace · BitPortal";
         state.place = "cyberspace";
         renderer.domElement.style.visibility = "";
+        if (startsInCyberspace) tellArrival("cyberspace", true);
         hereAgain();
         if (presence.session || !arrivesUnseenHere()) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
         void askFriendLists();
@@ -4079,6 +4088,7 @@ async function start(): Promise<void> {
     }, 200);
   }
   state.ready = true;
+  if (!startsInCyberspace) tellArrival("room", true);
   roomOpened();
   // What people thought of these places, behind the room: nothing waits for it.
   void refreshRatings();
