@@ -1,7 +1,7 @@
 // The words someone wrote in Agents and hasn't sent, kept on this device so that closing the page, or the whole
 // browser, never loses them. Sealed: each device makes a key of its own, which only their sign-in address can open, and
 // only while they are signed in. The page then holds it in memory. Gone once sent, on their own sign-out and after seven
-// days. A sign-in that is lost takes nothing with it: the words wait, sealed, for the same person, for a day.
+// days. A sign-in that is lost takes nothing with it: the words wait, sealed, for the same person, as long as ever.
 import type { NostrEvent } from "@nswp/core";
 import type { Vault } from "../shared/sync.js";
 import { stillAgain, type Again } from "./open-again.js";
@@ -145,10 +145,10 @@ export function keepDrafts(o: DraftsOptions) {
       lastOwner = "";
       storage.removeItem(DRAFTS_KEY);
     },
-    /** Nobody is signed in, and nobody pressed "Sign out": a day, then gone. */
+    /** Nobody is signed in, and nobody pressed "Sign out": seven days since they last wrote, then gone, as signed in. */
     nobody(): void {
       const stored = read();
-      if (stored && now() - stored.at >= DAY) storage.removeItem(DRAFTS_KEY);
+      if (stored && now() - stored.at >= KEPT_MS) storage.removeItem(DRAFTS_KEY);
     },
   };
 }
@@ -202,6 +202,7 @@ export function followDrafts(o: {
           of = "";
           lostAt = now();
         } else if (lostAt && now() - lostAt >= DAY) {
+          // An open page with nobody signed in holds them for a day; what is sealed on the device waits on.
           o.held.again = undefined;
           lostAt = 0;
         }

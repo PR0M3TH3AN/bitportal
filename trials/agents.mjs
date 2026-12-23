@@ -14,6 +14,7 @@
 // relay's address (the relay itself runs on this machine; the browser reaches it through the trial).
 //
 //   npm run build && npm run trial -- trials/agents.mjs
+//   In two halves: --desk-only is all but the headset, --headset-only is the rest. The whole takes more than eight minutes.
 //   --off-only alone: a computer that is off, and one whose only kept relay is gone.
 //   --refresh-only alone: Refresh in the room under words not sent yet, by somebody signed in
 //     (with AGENTS_CHECKOUT also with a model chosen, which that runner offers).
@@ -60,10 +61,12 @@ const check = (name, ok, got) => {
   if (!ok) fail.push(name);
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 900)}`}`);
 };
+// A part has eight minutes. The whole has grown past that, its headset half alone taking about four.
+const MINUTES = process.argv.some((a) => a.startsWith("--")) ? 8 : 14;
 setTimeout(() => {
-  console.error("agents: over eight minutes, stopped");
+  console.error(`agents: over ${MINUTES} minutes, stopped`);
   process.exit(2);
-}, 8 * 60 * 1000).unref();
+}, MINUTES * 60 * 1000).unref();
 
 // ---- The visitor, their computer, its sessions, its host and its relay: as nswp-agents' own proof makes them ----
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), "bitportal-agents-"));
@@ -3321,7 +3324,8 @@ try {
     await addPage();
     await offPage();
     await lostPage();
-    await headset(settingsShelf);
+    if (process.argv.includes("--desk-only")) console.log("All but the headset. Run --headset-only for the rest.");
+    else await headset(settingsShelf);
   }
   if (runner && !interactionTrial && !pictureTrial && !process.argv.includes("--headset-only") && !process.argv.includes("--menu-only") && !process.argv.includes("--refresh-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();
   // A host older than nswp-agents A1 takes no `status`, which Agents asks once a page to tell an old host from a new
