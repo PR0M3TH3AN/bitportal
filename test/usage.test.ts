@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { countUsage, permitsTotals, publicWorld, usageWords } from "../src/shared/usage.js";
+import { countOutcome, countUsage, deviceWord, permitsTotals, publicWorld, usageWords } from "../src/shared/usage.js";
 import { DEFAULTS } from "../src/shared/settings.js";
 
 vi.mock("../src/shared/usage-client.js", () => ({}));
@@ -109,4 +109,51 @@ it("the words are given only to someone counted here who hasn't been shown them,
   expect(usageWords("lobby")).toBeNull();
   (window as unknown as { BitPulseUsage?: object }).BitPulseUsage = undefined;
   expect(usageWords("lobby")).toBeNull();
+});
+
+it("an outcome is counted only behind the same choices as the views, and never gets in the way", () => {
+  const count = vi.fn();
+  (window as unknown as { BitPulseUsage?: object }).BitPulseUsage = { install, count };
+  location.href = portal + "/shell/";
+  countOutcome("world", "place", "room", "came-up");
+  expect(count).toHaveBeenCalledWith("place", "room", "came-up");
+  count.mockClear();
+  countOutcome("world", "place-time", undefined, "desktop");
+  for (const [key, value] of [["nswp:unseen", "1"], ["bitportal:go-plain", "1"], ["bitportal:settings", '{"ranking":false}'], ["bitportal:settings", '{"relays":["wss://other.test"]}']]) {
+    prefs.set(key, value);
+    countOutcome("world", "place", "room", "came-up");
+    prefs.delete(key);
+  }
+  location.href = portal + "/walk/";
+  countOutcome("world", "place", "room", "came-up");
+  location.href = portal + "/shell/";
+  (window as unknown as { top: object }).top = {};
+  countOutcome("world", "place", "room", "came-up");
+  expect(count).not.toHaveBeenCalled();
+  (window as unknown as { top: object }).top = window;
+  count.mockImplementation(() => { throw Error(); });
+  expect(() => countOutcome("world", "place", "room", "came-up")).not.toThrow();
+  (window as unknown as { BitPulseUsage?: object }).BitPulseUsage = undefined;
+  expect(() => countOutcome("world", "place", "room", "came-up")).not.toThrow();
+});
+
+it("the real script takes every word the shell gives it, and sends none before the words were shown", async () => {
+  const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(p: URL, e: string): string };
+  const sent: unknown[] = [];
+  const store = new Map<string, string>();
+  const win: { top?: unknown; BitPulseUsage?: { count(n: string, a: string, b?: string): void; noticeShown(): void; time(ms: number): string } } = {};
+  win.top = win;
+  const run = new Function("window", "location", "localStorage", "document", "navigator", "fetch", readFileSync(new URL("../src/shared/usage-client.js", import.meta.url), "utf8"));
+  run(win, { origin: portal }, { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) }, { cookie: "" }, {}, (_: string, o: { body: string }) => { sent.push(JSON.parse(o.body)); return Promise.resolve(); });
+  const c = win.BitPulseUsage!;
+  c.count("place", "room", "came-up");
+  c.count("place-time", c.time(2500), deviceWord("quest_3"));
+  c.count("menu", "ready", deviceWord("quest_3s"));
+  expect(sent).toEqual([]);
+  c.noticeShown();
+  expect(sent).toEqual([
+    { v: 2, app: "bitportal", count: "place", a: "room", b: "came-up" },
+    { v: 2, app: "bitportal", count: "place-time", a: "2-4s", b: "unknown" },
+    { v: 2, app: "bitportal", count: "menu", a: "ready", b: "quest-3s" },
+  ]);
 });

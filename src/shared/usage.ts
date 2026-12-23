@@ -65,6 +65,23 @@ export function usageWords(surface: Surface): UsageWords | null {
   }
 }
 
+/**
+ * One outcome of this visit, in BitPulse's listed words and no others: a daily total, tied to nothing. Behind the same
+ * choices as the view counts, read each time. Until this visitor has been shown the words, the script holds it in memory.
+ */
+export function countOutcome(surface: Surface, name: string, a: string | undefined, b?: string): void {
+  if (!a || !permitsTotals(surface)) return;
+  try {
+    client()?.count(name, a, b);
+  } catch {
+    /* counting is never in the way */
+  }
+}
+/** A time as one of the script's steps ("2-4s"). */
+export const timeWord = (ms: number): string | undefined => client()?.time(ms);
+/** The device, as one of the four words the totals know: any other headset is "unknown". */
+export const deviceWord = (device: string): string => ({ quest_3s: "quest-3s", phone: "phone", desktop: "desktop" })[device] ?? "unknown";
+
 /** The same words, for beside the switch in Settings. */
 export const usageAbout = (): string => client()?.words ?? "";
 

@@ -124,6 +124,8 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 
 - [x] One way to sign out in You, in your own room: "Sign out here and be a guest". The second row, drawn by the page above, did nothing there; the room now also acts on that press if it ever comes (2026-12-22, `src/shell/menu.ts`, `src/walk/you.ts`, `trials/sign-out-row.mjs`).
 - [x] "Sign In using Phone" is on You again for a guest in a headset. The room hid its own row to make way for the kit's, which kit 0.169.0 took out (`trials/headset-phone-windows.mjs`, a guest).
+- [x] Three daily totals from the page that keeps the screen: the first place of a visit, how long it took, and the menu. Only behind the usage switch, and only once the words were shown (`trials/daily-counts.mjs`).
+- [ ] And two more: how a door's crossing ended, and arriving in the room or Cyberspace. The pages in the frame have to tell the top page first.
 - [x] After a phone sign-in that leaves BitPortal still to be allowed, the room says so back in VR, with the menu up on You where Allow is first. With BitLogin inside VR chosen it had said only "You are … here." (`trials/headset-phone-windows.mjs`, 4 and 4b).
 - [x] A tip or a note in progress is kept open: until it is done, a press that would ask anything else at BitLogin says so in a line. A tip whose answer isn't known says to look in the wallet before sending again, and that line stays where they sign out meanwhile (2026-12-22, `src/walk/tip-line.ts`, `src/shared/session.ts`, `stillOpenWords`, `tipPerson`).
 - [x] A signed-in visitor whose pass comes a moment after the room was joined is named there by itself, and no longer stands as a guest for the whole visit (`trials/pass-again.mjs`, late).
