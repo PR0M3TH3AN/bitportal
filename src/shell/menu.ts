@@ -15,6 +15,7 @@
  *
  * It is loaded after the frame has been sent on its way, so a place is never slower to come up for it.
  */
+import { followSwitch, SHARE } from "../shared/usage-words.js";
 import { LOG_SWITCH } from "../shared/debug/switch.js";
 import { faultLog } from "./fault-log.js";
 import { SHELL_WORLDS } from "../shared/shell.js";
@@ -36,12 +37,14 @@ import { keepReport, keptReport, shellSettings, storage } from "./settings.js";
 import { asOurOwn, inOurOwnWords } from "./own-labels.js";
 import { computersOf, loadComputers } from "../shared/computers.js";
 import { createComputersWindow } from "./computers-window.js";
-import { agentsMe, homeAgents } from "../shared/agents-home.js";
+import { agentsMe, homeAgents, type HomeAgentsOptions } from "../shared/agents-home.js";
 import type { PanelMode } from "./panel.js";
 import { oneLine } from "../shared/one-line.js";
 
 export interface ShellMenuOptions {
   bindUsage?(input: HTMLInputElement): (() => void) | undefined;
+  /** Where the daily totals of how messages to their agents end go (agents-home.ts). */
+  agentsCounts?: HomeAgentsOptions["counts"];
   /** This page's own fault log, for the kit's rows in Help (fault-log.ts). */
   log: Parameters<typeof faultLog>[0];
   /** The frame every place is shown in. */
@@ -94,7 +97,6 @@ export function cameFor(path: string): boolean {
 type SeenRoom = NonNullable<MenuBelow["world"]>["state"]["room"];
 
 export interface ShellMenu {
-  usageNotice(): void;
   /** Whether the sheet is up. */
   readonly open: boolean;
   /** Whether this page is drawing the menu for the place in the frame. */
@@ -323,17 +325,19 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Native View preference, never a pinned action, DOM overlay or a setting sent to a world.
   const usage = document.createElement("input");
   usage.type = "checkbox";
-  if (o.bindUsage?.(usage)) controls.add({
-    id: "portal-usage-totals", section: "view", label: "Share usage totals across bitblocks.network",
-    on: () => usage.checked,
-    act() {
-      if (usage.disabled) return controls.say("Your browser blocks usage sharing.");
-      usage.checked = !usage.checked;
-      usage.dispatchEvent(new Event("change"));
-      controls.add();
-      controls.say(usage.checked ? "Sharing public visit counts" : "Public visit counts off");
-    },
-  });
+  if (o.bindUsage?.(usage)) {
+    followSwitch(usage, () => controls.add());
+    controls.add({
+      id: "portal-usage-totals", section: "view", label: SHARE,
+      on: () => usage.checked,
+      act() {
+        if (usage.disabled) return controls.say("Your browser blocks usage sharing.");
+        usage.checked = !usage.checked;
+        usage.dispatchEvent(new Event("change"));
+        controls.say(usage.checked ? "Sharing usage totals" : "Usage totals off");
+      },
+    });
+  }
   controls.add(deskMovingSwitch(controls, { presenting, keep: INTENSE_KEY }));
   controls.add({ ...picturesSwitch(controls), hidden: () => !worldFills("people") }, { ...modelsSwitch(controls), hidden: () => !worldFills("people") }, { ...chatSwitch((text) => controls.say(...oneLine(text))), hidden: () => !worldFills("room") });
   // "Arrive unseen", the client's own row in Room (kit 0.132.0): how they arrive in the next world, so it is shown over
@@ -429,6 +433,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     presenting,
     elsewhere: "In a headset, BitAgents is in your room and in Cyberspace, in their menu.",
     comesBack: true,
+    ...(o.agentsCounts ? { counts: o.agentsCounts } : {}),
   });
 
   // Help: how to move and how to bring these controls up. What a world says of itself comes after, under its name.
@@ -598,9 +603,6 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   (window as unknown as { __bitportalShell?: unknown }).__bitportalShell = { below, sounds, controls, pictures, kept };
 
   return {
-    usageNotice() {
-      controls.say("Public visits are counted", "Turn off usage totals across bitblocks.network in View. No names or page addresses are shared.");
-    },
     get open() {
       return menu.open;
     },

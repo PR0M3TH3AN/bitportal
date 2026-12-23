@@ -24,7 +24,7 @@ import { fillAgain, keepFill, loadedAgain, markRoom } from "../shared/renew.js";
 import { believedRoom, forgetRoomRecord, leftPlace, roomRecordHeld, roomWordFor } from "../shared/room-record.js";
 import { micMayTravel } from "../shared/travel.js";
 import { bindUsage, countOutcome, countUsage, deviceWord, publicWorld, timeWord } from "../shared/usage.js";
-import { readOutcome } from "../shared/tell-outcome.js";
+import { lastWord, readOutcome } from "../shared/tell-outcome.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { INSTANCE } from "../shared/instance.js";
 import { markRefuses, PLAIN_KEY, showsInShell, strangersSite } from "../shared/shell.js";
@@ -520,7 +520,7 @@ const renewBoth = (): void => {
 let micHandedThere = false;
 
 addEventListener("message", (e: MessageEvent) => {
-  if (e.source !== view.contentWindow) return;
+  if (e.source !== view.contentWindow && !lastWord(e)) return;
   // They went back from it while it was opening: whatever it says now is too late.
   if (givenUp && e.origin === givenUp) return;
   const said = e.data as { nswp?: unknown; fill?: unknown; at?: unknown; to?: unknown } | null;
@@ -558,7 +558,8 @@ addEventListener("message", (e: MessageEvent) => {
     unheardWords.push(e);
     if (unheardWords.length > KEPT_WORDS) unheardWords.shift();
   }
-  for (const fn of [...menuHears]) fn(e);
+  // A page's last word (`lastWord`) is only counted: the menu hears the frame alone.
+  if (e.source === view.contentWindow) for (const fn of [...menuHears]) fn(e);
   if (said.nswp === "here") {
     // Proven by the browser's word for where it came from: a world BitPortal shows stays, anything else is cleared.
     leaveUsage();
@@ -573,16 +574,8 @@ addEventListener("message", (e: MessageEvent) => {
       uncover();
       if (strangersSite(fromOrigin)) sayStrangerLineOnce();
       if (epoch === usageEpoch && lastHere === e && publicWorld(fromOrigin, said.at)) {
-        let told = false;
-        usage = countUsage("world", () => {
-          if (lastHere !== e || !cover.hidden || panel?.open || shellMenu?.open) return false;
-          if (!told && shellMenu?.shown && !localStorage.getItem("bitportal:usage-notice")) {
-            told = true;
-            shellMenu.usageNotice();
-            localStorage.setItem("bitportal:usage-notice", "1");
-          }
-          return true;
-        });
+        // Before they have been shown what is counted (notice.ts), the script sends no view.
+        usage = countUsage("world", () => lastHere === e && cover.hidden && !panel?.open && !shellMenu?.open);
       }
     });
     placeWas("came-up");
@@ -650,7 +643,9 @@ addEventListener("message", (e: MessageEvent) => {
   } else if (said.nswp === "outcome" && e.origin === location.origin) {
     // What this site's own page in the frame saw, in listed words: counted from here, by the same choices as the rest.
     const told = readOutcome(said);
-    if (told) countOutcome("world", told.name, told.a, told.b);
+    if (told?.name === "answer-time") countOutcome("world", told.name, timeWord(told.ms), told.b);
+    else if (told?.name === "used-today") countOutcome("world", told.name, told.a, device);
+    else if (told) countOutcome("world", told.name, told.a, told.b);
     if (told?.name === "arrive" && told.ms !== undefined) countOutcome("world", "arrive-time", timeWord(told.ms), device);
   } else if (said.nswp === "whole" && e.origin === location.origin && typeof said.to === "string") {
     // This site's own page asking for the whole tab to go somewhere the frame can't show (the front page, the lobby).
@@ -831,6 +826,11 @@ void begin().then((first) => {
         shellMenu = startMenu({
           log,
           bindUsage,
+          agentsCounts: {
+            ended: (how, kind) => countOutcome("world", "message", how, kind),
+            answeredIn: (ms, kind) => countOutcome("world", "answer-time", timeWord(ms), kind),
+            used: () => countOutcome("world", "used-today", "menu", device),
+          },
           view,
           hear: heardByMenu,
           loaded: viewLoaded,
