@@ -16,7 +16,7 @@ it("keeps equal session IDs, titles and folders distinct across machines", () =>
   const items = organize([a,c,b],data,800000000);
   expect(items.pinned).toEqual([b]);
   expect(items.starred).toEqual([a]);
-  expect(items.recent).toEqual([b,a]);
+  expect(items.recent).toEqual([a]); // the pinned one stands under Pinned, once
   expect(items.folders.length).toBe(3);
   expect(items.pinnedFolders[0]!.entries).toEqual([b,a]);
   toggleRef(data.stars,a.key);

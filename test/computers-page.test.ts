@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // Imported with the file, not inside a test: its first import is slow on a busy machine, and a test's 5 s would pay it.
-import { pairLines } from "../src/walk/computers.js";
+import { hasProgram, OPENING_MS, pairLines } from "../src/walk/computers.js";
 
 // The visitor's computers, a page of their own (src/computers/main.ts), on the room's own code (src/walk/computers.ts).
 const read = async (path: string): Promise<string> => {
@@ -50,6 +50,28 @@ describe("Your computers, at /computers/", () => {
     expect(page).toContain("if (controls.has(id)) void controls.run(id);");
     // Put back without it, so the same computer named again is heard again.
     expect(page).toContain('history.replaceState(null, "", location.pathname + location.search);');
+  });
+});
+
+describe("A newer version, with a terminal open", () => {
+  it("isn't loaded by itself: the page's own row for it knows of terminals, and is there before the kit adds one that doesn't", async () => {
+    const computers = await read("src/walk/computers.ts");
+    expect(computers).toContain('if (!o.controls.has("fresh")) o.controls.add(freshAction(o.controls, { busy: () => o.presenting() || running() }));');
+    for (const page of ["src/walk/main.ts", "src/computers/main.ts"]) {
+      const s = await read(page);
+      const [mine, kits] = [s.indexOf("= addComputers({"), s.indexOf("void addViewControls(controls")];
+      expect(mine, page).toBeGreaterThan(0);
+      expect(mine, page).toBeLessThan(kits);
+    }
+  });
+  it("counts a terminal that is open, or on its way for a while, and never for good one that doesn't come up", () => {
+    const then = 1_000_000;
+    expect(hasProgram("open", then, then + 100 * OPENING_MS)).toBe(true);
+    for (const at of ["signing", "finding", "asking", "connecting"] as const) {
+      expect(hasProgram(at, then, then + 1000), at).toBe(true);
+      expect(hasProgram(at, then, then + OPENING_MS), at).toBe(false);
+    }
+    for (const at of ["ended", "closed"] as const) expect(hasProgram(at, then, then), at).toBe(false);
   });
 });
 
