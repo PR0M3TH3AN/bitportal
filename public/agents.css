@@ -25,7 +25,7 @@
 #threads nav { display: flex; padding: 6px 10px; gap: 2px; }
 #threads nav button { flex: auto; padding: 4px; font-size: 16px; color: var(--quiet); }
 #threads button[aria-pressed=true], #threads button[aria-current=true] { background: #0e2926; color: var(--lit); }
-#threads #machines { min-height: 44px; min-width: 0; margin: 4px 10px; border: 1px solid var(--hairline); border-radius: 8px; color: var(--bitportal-ink); font: inherit; padding: 6px; background: var(--bitportal-raised); }
+#threads #machines { min-height: 44px; min-width: 0; width: auto; margin: 4px 10px; border: 1px solid var(--hairline); border-radius: 8px; color: var(--bitportal-ink); font: inherit; padding: 6px; background: var(--bitportal-raised); }
 #find-threads { display: flex; align-items: center; padding-right: 4px; }
 #threads #search { flex: 1; padding: 11px; margin: 4px 4px 4px 12px; background: var(--bitportal-raised); font-size: 16px; }
 #threads ::placeholder { color: var(--quiet); }
