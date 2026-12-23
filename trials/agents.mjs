@@ -2223,7 +2223,12 @@ async function lostPage() {
       for (const ws of keptHost.sockets) ws.close();
       await row.click();
       check("lost, wide: the thread itself says why its messages don't load", await until(async () => /No connection to attic\. Messages load once it’s back\./.test(await words()), 40000), (await words()).slice(-500));
+      const why = await page.locator("#recent").boundingBox(), chat = await page.locator("#chat").boundingBox();
+      check("lost, wide: and says it in the middle of the empty thread", !!why && !!chat && Math.abs(why.x + why.width / 2 - chat.x - chat.width / 2) < 4 && why.height > 80, [why, chat]);
       await shot("why");
+      await page.setViewportSize({ width: 390, height: 844 });
+      await shot("why-narrow");
+      await page.setViewportSize(viewport);
       Object.assign(keptHost, { on: true, at: new Set([BITRELAY]) });
     } else await row.click();
     check(`lost, ${size}: its messages load`, await until(async () => /The green one from Tuesday\./.test(await words()), 90000), (await words()).slice(-500));
