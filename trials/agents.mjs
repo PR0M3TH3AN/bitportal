@@ -1042,6 +1042,8 @@ async function picturePage() {
     check("shown: a press shows it whole, without widening the chat", await until(() => shown.first().evaluate((i) => i.clientWidth === i.naturalWidth && document.getElementById("record").scrollWidth <= document.getElementById("record").clientWidth + 1), 4000));
     const stay = await reply.locator(".agent-shown small:visible").filter({ hasText: "Pictures stay for up to 7 days, then they delete themselves." }).count();
     check("shown: pressed, it says how long pictures stay, and nothing where its computer keeps them a day", stay === (week ? 1 : 0), await reply.innerText());
+    if (week) await reply.locator(".agent-shown small:visible").filter({ hasText: "Pictures stay" }).scrollIntoViewIfNeeded().catch(() => {});
+    await shot("shown-enlarged.png");
     check("shown: both were large enough for a smaller copy", Math.min(wall.length, floor.length) > 60_000, [wall.length, floor.length]);
     unserve = stop;
   }
