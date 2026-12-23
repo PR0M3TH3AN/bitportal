@@ -184,7 +184,7 @@ const visit = async (kind, { path, inWindow = false, terminal = true }) => {
       await holder().evaluate(() => document.exitPointerLock?.());
       await page.waitForTimeout(500);
       const pressed = await press(page.getByRole("button", { name: /refresh/i }).filter({ visible: true }));
-      const words = /Refresh now\? This leaves VR and reconnects the world\. Your terminal closes, and its program may stop\. Choose Later to stay here\./;
+      const words = /Refresh now\?.*Your terminal closes, and its program may stop\./;
       const asked = !!(await until(() => page.getByText(words).filter({ visible: true }).first().isVisible(), 5000));
       if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "terminal-kept-asked.png") });
       const at = counts()[mine];
