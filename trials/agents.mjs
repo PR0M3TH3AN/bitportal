@@ -2576,13 +2576,19 @@ async function headset(shelf) {
 /**
  * Refresh, pressed in the room by somebody signed in with words not sent yet in two threads of the menu's Agents
  * (src/shared/renew.ts): where the sign-in surely stays, the page around the room is loaded again too, and the words are
- * back; where it isn't sure, or a file is chosen, that page stays and only the room is loaded again.
+ * back, and the menu too if it stood open on a thread; where it isn't sure, or a model is chosen for the next message
+ * (which couldn't be brought back), that page stays and only the room is loaded again.
  */
 async function refreshUnderWords() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
   const seed = { ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true", "bitpulse.usage.v1": "off", "bitportal:fps": "0" };
   const WORDS = { saved: "Half a thought about the menu", cx: "And half of one about the door" };
-  for (const [kind, extra, withFile] of [["surely signed in", { "trial:kept": "true" }, false], ["not sure they stay signed in", { "trial:visit": "true" }, false], ["with a file chosen", { "trial:kept": "true" }, true]]) {
+  for (const [kind, extra, { open = false, model = false, both = false } = {}] of [
+    ["surely signed in", { "trial:kept": "true" }, { both: true }],
+    ["surely signed in, a thread open in the menu", { "trial:kept": "true" }, { both: true, open: true }],
+    ["not sure they stay signed in", { "trial:visit": "true" }],
+    ["with a model chosen", { "trial:kept": "true" }, { open: true, model: true }],
+  ]) {
     const n = (t) => `refresh, ${kind}: ${t}`;
     const ctx = await contextWith({ ...seed, ...extra }, { width: 1440, height: 900 });
     const page = await ctx.newPage(), hud = page.locator(".shell-menu"), chat = hud.locator(".agent-workspace #threads"), draft = chat.locator("#draft");
@@ -2601,9 +2607,13 @@ async function refreshUnderWords() {
       for (let i = 0; i < 30 && !/^Agents/.test(await tabNow()); i++) { await page.keyboard.press("ArrowRight"); await wait(400); }
       return !!(await until(() => chat.isVisible(), 40000));
     };
+    // The list still moves as the computer's threads come in: pressed again where the press found nothing.
     const thread = async (title) => {
-      const pressed = await press(chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: title }));
-      return pressed && !!(await until(async () => (await chat.locator("#title").innerText()).includes(title.slice(0, 20)) && await draft.isVisible(), 15000));
+      for (let i = 0; i < 4; i++) {
+        await press(chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: title }));
+        if (await until(async () => (await chat.locator("#title").innerText()).includes(title.slice(0, 20)) && await draft.isVisible(), 5000)) return true;
+      }
+      return false;
     };
     const kept = () => page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }));
 
@@ -2616,32 +2626,28 @@ async function refreshUnderWords() {
     written = written && await thread(titles.saved);
     if (written) await draft.fill(WORDS.saved);
     check(n("words are written in two threads, and not sent"), written && await draft.inputValue() === WORDS.saved, { title: await chat.locator("#title").innerText().catch(() => "") });
-    if (withFile) {
-      const attach = chat.locator("#attach");
-      if (!(await attach.isVisible().catch(() => false)) || await attach.isDisabled()) {
-        console.log(`     ${n("this stand-in computer takes no files: not tried")}`);
-        await ctx.close();
-        continue;
-      }
-      const asked = page.waitForEvent("filechooser", { timeout: 5000 }).catch(() => null);
-      await press(attach);
-      const chooser = await asked;
-      await chooser?.setFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("A small note.") });
-      check(n("a file is chosen"), !!chooser && !!(await until(async () => /note\.txt/.test(await chat.innerText()), 8000)));
+    if (model) {
+      const offers = await until(async () => await chat.locator("#model option").count() > 1, 8000);
+      if (offers) await chat.locator("#model").selectOption({ index: 1 });
+      check(n("a model is chosen for the next message"), !!offers && !!(await chat.locator("#model").inputValue()), await chat.locator("#model").innerHTML().catch(() => null));
     }
-    if (await closeKey.isVisible().catch(() => false)) await press(closeKey);
+    if (!open && await closeKey.isVisible().catch(() => false)) await press(closeKey);
     const before = { around: await since(page.mainFrame()), room: await since(room()) };
     const turns = calls().filter((c) => c.step === "turn").length;
-    const refresh = hud.getByRole("button", { name: /refresh/i }).filter({ visible: true }).first();
-    const offered = !!(await until(() => refresh.isVisible(), 100000));
-    await press(refresh);
-    await press(refresh);
+    // The one on the bar, at the foot of the screen: the open Agents tab has refresh keys of its own, for its threads.
+    const refresh = async () => {
+      for (const key of await hud.getByRole("button", { name: /refresh/i }).filter({ visible: true }).all()) if (((await key.boundingBox().catch(() => null))?.y ?? 0) > 780) return key;
+      return null;
+    };
+    const offered = !!(await until(refresh, 100000));
+    for (let i = 0; i < 2; i++) { const key = await refresh(); if (key) await press(key); }
     const again = !!(await until(async () => { const now = await since(room()); return now > 0 && now !== before.room; }, 40000)) && !!(await ready());
     await wait(3000);
     const around = await since(page.mainFrame()) !== before.around;
-    const both = kind === "surely signed in";
     check(n(both ? "pressed: the room and the page around it are loaded again" : "pressed: only the room is loaded again"), offered && again && around === both, { offered, again, around });
     console.log(`     ${n(`the menu ${await closeKey.isVisible().catch(() => false) ? "is open" : "is closed"} afterwards`)}`);
+    if (open) check(n("the menu stands open on that thread, with nothing pressed"), !!(await until(async () => await closeKey.isVisible() && (await chat.locator("#title").innerText()).includes(titles.saved) && await draft.inputValue() === WORDS.saved, 25000)), { menu: await closeKey.isVisible().catch(() => false), title: await chat.locator("#title").innerText().catch(() => null) });
+    if (model) check(n("the model is still chosen"), !!(await chat.locator("#model").inputValue().catch(() => "")));
     const back = await openAgents() && await thread(titles.saved);
     check(n("the words in the thread that was open are there"), back && !!(await until(async () => await draft.inputValue() === WORDS.saved, 8000)), await draft.inputValue().catch(() => null));
     check(n("and those in the other"), await thread(titles.cx) && !!(await until(async () => await draft.inputValue() === WORDS.cx, 8000)), await draft.inputValue().catch(() => null));
