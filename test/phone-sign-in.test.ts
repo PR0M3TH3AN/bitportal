@@ -19,7 +19,7 @@ describe("signing in from a phone, in a headset", () => {
   });
   it("is offered under You only in a headset, to nobody signed in or a guest, where the sign-in address can", async () => {
     const you = await read("src/walk/you.ts");
-    expect(you).toContain('{ id: "identity-phone", section: "you", icon: "you", tone: "primary", label: "Sign In using Phone", short: "Phone", hidden: () => !(o.phoneSignIn && o.canPhone?.() && o.presenting?.() && !o.signedInAs()), act: () => o.phoneSignIn?.() },');
+    expect(you).toContain('{ id: "identity-phone", section: "you", icon: "you", tone: "primary", label: "Sign In using Phone", short: "Phone", hidden: () => !(o.phoneSignIn && o.canPhone?.() && o.presenting?.() && !o.signedInAs() && !onlyAllowLeft()), act: () => o.phoneSignIn?.() },');
   });
   it("is the only one: the kit's rows that this room adds have none, so a guest sees one row, and never none", async () => {
     const { readFileSync, readdirSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(p: URL, e: string): string; readdirSync(p: URL): string[] };
@@ -91,7 +91,7 @@ describe("signing in from a phone, in a headset", () => {
     expect(you).toContain("label: () => `Allow BitPortal at ${signInHost()}: one more press`,");
     expect(you).toContain('short: "Allow",\n      hotbar: true,');
     // Or for someone the world signer knows and BitPortal's own client doesn't yet (allowWanted): never for a guest.
-    expect(you).toContain("hidden: () => !(o.allowWanted?.() || (o.needsAllow?.() && !o.signedInAs() && !o.guest?.())),");
+    expect(you).toContain("hidden: () => !(o.allowWanted?.() || onlyAllowLeft()),");
     const room = await read("src/walk/main.ts");
     expect(room).toContain('if (name === "menuOpen" && whoKnown && !signedInKey && !guestKey && needsAllow()) sayNeedsAllow();');
   });

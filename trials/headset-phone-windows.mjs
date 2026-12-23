@@ -317,6 +317,8 @@ async function headset(name, { windows = true, phoneSignsIn = false, less = fals
       const said2 = await until(async () => ((await ev(() => window.__said.slice())).some((t) => t.startsWith(LEFT)) ? true : null), 6000);
       check(n("and the room says one press is left, and which"), !!said2, await ev(() => window.__said.slice()));
       if (world) check(n("the room knows them already, by the world signer"), whoLines.some((l) => /account \(world signer\)/.test(l)), whoLines);
+      const bright = await ev(() => window.__bitportalTest.controls.view().sections.find((s) => s.id === "you").items.filter((i) => i.tone === "primary" && !i.hidden).map((i) => i.label));
+      check(n("Allow is the one bright row on You"), bright.length === 1 && bright[0] === ALLOW, bright);
       if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `allow-left${world ? "-world" : ""}.png`) });
       const row = onYou2 && (await until(() => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, ALLOW), 8000));
       check(n("and the row is there on You, in the headset, to be pressed"), !!row, await menu());
