@@ -9,6 +9,8 @@ const made: Made[] = [];
 /** The page's own frame, and what was signed: in a frame asked for files or not, and its kind. */
 let first: Made | undefined;
 const signed: [boolean, number][] = [];
+/** The whole set each frame asked for, as it was made. */
+const sets: number[][] = [];
 /** What BitLogin holds them for, whether its window opens, how long its frame takes, and whether it signs for a file. */
 const bitlogin = { holds: true, opens: true, loads: 0, signs: true, guest: false };
 
@@ -16,6 +18,7 @@ vi.mock("/vendor/bitlogin/bitlogin-client.js", () => ({
   createBitLoginClient: ({ permissions }: { permissions: { sign: number[] } }) => {
     const me: Made = { files: permissions.sign.includes(24242), windows: 0, destroyed: false };
     made.push(me);
+    sets.push(permissions.sign);
     const state = () => bitlogin.guest ? { signedIn: false, guest: true, pubkey: ME, needsMore: true } :
       !me.files || bitlogin.holds ? { signedIn: true, pubkey: ME } : { signedIn: false, needsMore: true };
     const loaded = new Promise<void>((done) => setTimeout(done, bitlogin.loads));
@@ -37,7 +40,7 @@ const start = async () => {
   const session = await import("../src/shared/session.js");
   await session.readSignedIn();
   first = made[0];
-  made.length = signed.length = 0;
+  made.length = signed.length = sets.length = 0;
   return session;
 };
 beforeEach(() => {
@@ -165,4 +168,25 @@ it("asks no more by itself once BitLogin refuses, and the page stays signed in",
   expect(first!.destroyed).toBe(false);
   expect((await session.quietVault(ME))?.pubkey).toBe(ME);
   expect(await session.filesHeld()).toBe(false);
+});
+
+it("a window for files asks for everything allowed so far too, as it is at the press", async () => {
+  Object.assign(bitlogin, { holds: false, opens: false });
+  localStorage.setItem("bitportal:asks", '["messages"]');
+  const session = await start();
+  expect(await session.filesHeld()).toBe(false);
+  // Allowed from another page meanwhile.
+  localStorage.setItem("bitportal:asks", '["people","messages"]');
+  expect(await session.askFor("agent-files")).toBe("blocked");
+  expect(new Set(sets.at(-1))).toEqual(new Set(session.permissionsFor(true, ["people", "messages", "agent-files"]).sign));
+  // The frame is kept for the next press. If more was allowed since, it is made anew.
+  let frames = sets.length;
+  localStorage.setItem("bitportal:asks", '["people","messages","bag"]');
+  bitlogin.opens = true;
+  expect(await session.askFor("agent-files")).toBe("allowed");
+  expect(sets.length).toBe(frames + 1);
+  expect(sets.at(-1)).toEqual(expect.arrayContaining([3, 13, 10050, 22242, 24242, 37308, 30078]));
+  frames = sets.length;
+  expect(await session.askFor("agent-files")).toBe("allowed");
+  expect(sets.length).toBe(frames);
 });

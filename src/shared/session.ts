@@ -411,6 +411,8 @@ export const askingForAgentFiles = () => changing === "agent-files";
 let fileGrant: { client: SignInClient; owner: string; until?: number } | undefined;
 /** The signer said it holds them for files, and then wouldn't sign for one: next time they are asked in its window. */
 let fileRefused = false;
+/** What the frame made last for a press was asked for besides, in `asks()`'s words. */
+let readyWith = "";
 /** The look without a window, once a page (`filesHeld`), and the frame it was done in while that one signs for files. */
 let filesLook: Promise<boolean> | undefined;
 let fileFrame: SignInClient | undefined;
@@ -762,8 +764,13 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
     await answered(c);
     settle(c);
   };
-  if (!asks().includes(what) && waitingFor !== what) {
+  // An Allow replaces what BitLogin keeps for this site, it adds nothing to it. So the frame that opens the window asks
+  // for everything allowed so far, as it is at this press, and never for this alone: held for less, every page would
+  // look signed out. One kept ready after a blocked window is made anew where another page has been allowed more since.
+  const whole = asks().join();
+  if (!asks().includes(what) && (waitingFor !== what || readyWith !== whole)) {
     changing = what;
+    readyWith = whole;
     dropGrant();
     old.destroy();
     const c = factory([...asks(), what]);
