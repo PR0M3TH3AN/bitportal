@@ -824,6 +824,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (words.textContent !== history?.text) words.textContent = history?.text ?? "";
     words.classList.toggle("spinning", !!history?.loading);
     retry.hidden = !history?.retry;
+    // With nothing else in the thread, why it is empty stands in the middle of it, not in the corner above.
+    recent.classList.toggle("alone", !!history?.retry && !lines.length);
     button("earlier").hidden = !agents.earlier(host, id) || !!history?.loading;
     picker.draw();
     const outcomes = new Map(lines.filter(l=>l.of && l.delivery).map(l=>[l.of,l]));
