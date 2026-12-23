@@ -100,12 +100,18 @@ function openSheet(title: string, words: readonly string[], large: boolean, done
     finish();
   });
   sheet.append(head, ...words.map((w) => Object.assign(document.createElement("p"), { textContent: w })));
-  sheet.append(go);
+  // Always in sight at the sheet's lower edge, the words scrolling above it where a small phone can't show them all.
+  const foot = document.createElement("div");
+  foot.className = "notice-foot";
+  foot.append(go);
+  sheet.append(foot);
   // However it is put away (the button, Escape, a headset's back), they have been told.
   sheet.addEventListener("close", finish);
   document.body.append(sheet);
   sheet.showModal();
-  go.focus();
+  // From its title down: focus alone would scroll a long sheet to its end, its first words out of sight.
+  go.focus({ preventScroll: true });
+  sheet.scrollTop = 0;
 }
 
 /**
