@@ -15,7 +15,8 @@
 //
 //   npm run build && npm run trial -- trials/agents.mjs
 //   --off-only alone: a computer that is off, and one whose only kept relay is gone.
-//   --refresh-only alone: Refresh in the room under words not sent yet, by somebody signed in.
+//   --refresh-only alone: Refresh in the room under words not sent yet, by somebody signed in
+//     (with AGENTS_CHECKOUT also with a model chosen, which that runner offers).
 //   With AGENTS_CHECKOUT set, --app-picture alone: a phone photo to a thread the Claude app holds.
 import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -2580,6 +2581,7 @@ async function headset(shelf) {
  * (which couldn't be brought back), that page stays and only the room is loaded again.
  */
 async function refreshUnderWords() {
+  if (!runner) console.log("     NOT TRIED here: Refresh with a model chosen for the next message (set AGENTS_CHECKOUT for it).");
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
   const seed = { ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true", "bitpulse.usage.v1": "off", "bitportal:fps": "0" };
   const WORDS = { saved: "Half a thought about the menu", cx: "And half of one about the door" };
@@ -2587,7 +2589,8 @@ async function refreshUnderWords() {
     ["surely signed in", { "trial:kept": "true" }, { both: true }],
     ["surely signed in, a thread open in the menu", { "trial:kept": "true" }, { both: true, open: true }],
     ["not sure they stay signed in", { "trial:visit": "true" }],
-    ["with a model chosen", { "trial:kept": "true" }, { open: true, model: true }],
+    // Only the matching runner offers models; the pinned host is older.
+    ...(runner ? [["with a model chosen", { "trial:kept": "true" }, { open: true, model: true }]] : []),
   ]) {
     const n = (t) => `refresh, ${kind}: ${t}`;
     const ctx = await contextWith({ ...seed, ...extra }, { width: 1440, height: 900 });
