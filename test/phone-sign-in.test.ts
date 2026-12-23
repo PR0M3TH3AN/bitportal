@@ -76,6 +76,12 @@ describe("signing in from a phone, in a headset", () => {
     expect(room).toContain('return void chooseAgain("after a press of theirs");');
     expect(room).toContain('const how = phone === "made" ? "Your phone made your account and signed you in." : phone === "signed" ? "Your phone signed you in." : `You are signed in at ${signInHost()}.`;');
     expect(room).toContain("if (needsAllow()) sayNeedsAllow();");
+    // Known by the world signer already (BitLogin inside VR) or not: back in VR, You is up and the press left is named.
+    expect(room).toContain("const allowLeft = (): boolean => whoKnown && !guestKey && (knownByWorldOnly || !signedInKey) && needsAllow();");
+    expect(room).toContain('.then(() => askAllowAfterPhone(create ? "made" : "signed"));');
+    expect(room).toContain("One press is left: Allow BitPortal, first in You");
+    // Never over something they have begun: a press in the first second, or a menu already open.
+    expect(room).toContain("if (!busy && !xrConsole.open) openYou();");
   });
   it("keeps the one more press in sight until it is made: first in You, on the bar, and said as the menu opens", async () => {
     const you = await read("src/walk/you.ts");

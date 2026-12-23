@@ -9,8 +9,10 @@
 //      page, and the session ends, as it must for the page to be seen.
 //   3. as 2, and the phone signs them in: the room reads itself again and says who is signed in, on You.
 //   4. as 3, for less than BitPortal asks (what a phone gives: BitLogin's needsMore; the owner's Quest, 2026-12-11, came
-//      back with nobody): the row for the one more press is first in You, said again as the menu opens, back in VR, and
-//      on You in the headset, until it is pressed.
+//      back with nobody): the row for the one more press is first in You; back in VR the menu is up on it by itself, and
+//      the room says that one press is left.
+//   4b. as 4, a guest who chose BitLogin inside VR on the phone: the kit's world signer knows the account at once, so the
+//      room says "You are … here." and, until 2026-12-22, nothing of the press that is left.
 //   5. as 3, for a guest, as everyone is who comes here first: the same row, and the phone signs them in. (Until
 //      2026-12-22 this trial had only nobody signed in, and a guest had no such row since kit 0.169.0.)
 // On the owner's Quest the session ended as in 2: BitBrowser either didn't say `windows` or gave the page nothing back
@@ -59,13 +61,14 @@ const check = (name, ok, got) => {
  */
 const ACCOUNT = "a1".repeat(32);
 const GUEST = "b2".repeat(32);
-const signerPage = (less, guest) => `<!doctype html><meta charset="utf-8"><script>
+const signerPage = (less, guest, world) => `<!doctype html><meta charset="utf-8"><script>
 const SITE = ${JSON.stringify(PORTAL)};
-let wanted = null;
+let wanted = null, application = false, told = false;
 const say = (m) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...m }, SITE);
 addEventListener("message", async (e) => {
   const d = e.data;
   if (e.origin !== SITE || !d || d.nswp !== "nswp-signer") return;
+  if (d.t === "want") application = !!d.permissions;
   if (d.t === "want" && d.permissions) { wanted = d.permissions; try { sessionStorage.setItem("wanted", JSON.stringify(wanted)); } catch {} }
   if (!wanted) { try { wanted = JSON.parse(sessionStorage.getItem("wanted") || "null"); } catch {} }
   const done = (await window.__phoneDone?.()) === true && wanted;
@@ -75,12 +78,18 @@ addEventListener("message", async (e) => {
     : { t: "state", ...(d.id ? { id: d.id } : {}), unlocked: false, taken: true });
 });
 say({ t: "ready" });
+// BitLogin inside VR, chosen on the phone: the world signer's frame says by itself who is signed in, with no set.
+if (${world}) setInterval(async () => {
+  if (told || application || (await window.__phoneDone?.()) !== true) return;
+  told = true;
+  say({ t: "state", unlocked: true, pubkey: ${JSON.stringify(ACCOUNT)}, name: "Phone Person", until: Math.floor(Date.now() / 1000) + 86400, remembered: true, taken: true });
+}, 300);
 </script>`;
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 
 /** One made-up headset: `windows`, whether the browser says it shows windows in VR. */
-async function headset(name, { windows = true, phoneSignsIn = false, less = false, guest = false }) {
+async function headset(name, { windows = true, phoneSignsIn = false, less = false, guest = false, world = false, busy = false }) {
   const n = (t) => `${name}: ${t}`;
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   let phoneDone = false;
@@ -93,7 +102,7 @@ async function headset(name, { windows = true, phoneSignsIn = false, less = fals
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === SIGN_IN) {
-      if (url.pathname === "/signer/") return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: signerPage(less, guest) });
+      if (url.pathname === "/signer/") return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: signerPage(less, guest, world) });
       opened.push(url.pathname);
       return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: `<!doctype html><title>stand-in BitLogin ${url.pathname}</title>` });
     }
@@ -287,22 +296,28 @@ async function headset(name, { windows = true, phoneSignsIn = false, less = fals
       check(n(`for less than BitPortal asks: "${ALLOW}" is the first row of You`), !!first, (await view()).slice(0, 600));
       await ev(() => { window.__said = []; window.__bitportalTest.controls.onSay((t, more) => window.__said.push(more ? `${t} | ${more}` : t)); });
       // Back into VR by a real press, and the menu brought up on the wrist as before: the line is said again.
+      // Pressed in the room's own time, on its first frames back: a slow machine's trial would come too late for that second.
+      if (busy) await ev(() => { window.__hand = 0; const look = setInterval(() => { if (window.__bitportalTest.state.xr !== "presenting") return; clearInterval(look); window.__hand = 1; window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 1); }, 10); });
       await until(() => pressEnter(), 15000);
       check(n("back in VR by a real press on Enter VR"), await until(presenting, 30000), await ev(() => window.__bitportalTest.state.xr));
-      await placeHands(null);
-      let up2 = false;
-      for (let tries = 0; tries < 3 && !up2; tries++) {
-        let was = "";
-        const at = await until(async () => { const a = await archAt(); const here = a ? a.map((v) => v.toFixed(3)).join(",") : ""; const still = a && here === was; was = here; return still ? a : null; }, 8000);
-        if (at) await pointAndPress(at);
-        up2 = !!(await until(async () => (await menu()).open, 4000));
+      if (busy) {
+        // They press the trigger at nothing as they come back: the words come, and the menu stays away.
+        const hand = await until(() => ev(() => window.__hand === 1), 5000);
+        const heard = await until(async () => ((await ev(() => window.__said.slice())).some((t) => t.includes("One press is left: Allow BitPortal")) ? true : null), 10000);
+        await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 0));
+        await wait(1500);
+        check(n("a press as they come back: the words are said, and no menu opens over what they began"), !!hand && !!heard && !(await menu()).open, { hand, menu: await menu(), said: await ev(() => window.__said.slice()) });
+        await ctx.close();
+        return;
       }
-      check(n("the menu comes up on the wrist again"), up2, await menu());
-      const ASKS = "BitPortal asks for more than a world does: press Sign in here to see what, and allow it.";
-      const said2 = await until(async () => ((await ev(() => window.__said.slice())).some((t) => t.endsWith(ASKS)) ? true : null), 6000);
-      check(n("and as it opens, the one more press is said again"), !!said2, await ev(() => window.__said.slice()));
-      if ((await menu()).section !== "you") await pressOnMenu("You");
-      const onYou2 = await until(async () => ((await menu()).section === "you" ? true : null), 8000);
+      // With nothing pressed: the menu on You, and the words for the press that is left, once they are back.
+      const onYou2 = await until(async () => { const m = await menu(); return m.open && m.section === "you" ? true : null; }, 10000);
+      check(n("back in VR, the menu is up on You with nothing pressed"), !!onYou2, await menu());
+      const LEFT = "Your phone signed you in. One press is left: Allow BitPortal, first in You | ";
+      const said2 = await until(async () => ((await ev(() => window.__said.slice())).some((t) => t.startsWith(LEFT)) ? true : null), 6000);
+      check(n("and the room says one press is left, and which"), !!said2, await ev(() => window.__said.slice()));
+      if (world) check(n("the room knows them already, by the world signer"), whoLines.some((l) => /account \(world signer\)/.test(l)), whoLines);
+      if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `allow-left${world ? "-world" : ""}.png`) });
       const row = onYou2 && (await until(() => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, ALLOW), 8000));
       check(n("and the row is there on You, in the headset, to be pressed"), !!row, await menu());
     }
@@ -322,6 +337,8 @@ try {
   await headset("the Quest's own browser", { windows: false });
   await headset("the Quest's own browser, the phone signs them in", { windows: false, phoneSignsIn: true });
   await headset("the Quest's own browser, the phone signs them in for less than BitPortal asks", { windows: false, phoneSignsIn: true, less: true });
+  await headset("the Quest's own browser, a guest, BitLogin inside VR chosen on the phone", { windows: false, phoneSignsIn: true, less: true, guest: true, world: true });
+  await headset("the Quest's own browser, busy as they come back into VR", { windows: false, phoneSignsIn: true, less: true, guest: true, world: true, busy: true });
   await headset("the Quest's own browser, a guest, the phone signs them in", { windows: false, phoneSignsIn: true, guest: true });
 } finally {
   await browser.close();
