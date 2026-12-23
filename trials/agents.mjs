@@ -891,7 +891,8 @@ const stateWordsShown = (hud) => hud.locator("#groups").evaluate((g) => [...g.qu
 async function rowsPage() {
   const name = "workshop-desktop-upstairs";
   Object.assign(keptHost, { on: true, asked: [], name, state: "working" });
-  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "bitportal:agent-hosts": JSON.stringify([
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true",
+    "bitportal:agent-library": JSON.stringify({ [OWNER]: { stars: [], pins: [core.getPublicKey(KEPT_SK) + "/" + keptId(2)], groups: [] } }), "bitportal:agent-hosts": JSON.stringify([
     { pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() },
     { pubkey: core.getPublicKey(KEPT_SK), owner: OWNER, name, relays: [KEPT_RELAY], addedAt: nowS() }]) }, { width: 1104, height: 608 });
   const page = await ctx.newPage(), hud = page.locator("#threads");
@@ -899,6 +900,8 @@ async function rowsPage() {
   const row = hud.locator("button[data-shortcut]:visible").filter({ hasText: "Paint the wall" }).filter({ hasText: name }).filter({ hasText: "working" }).first();
   const both = async () => await row.isVisible() && await hud.locator("button[data-shortcut]:visible").filter({ hasText: "laptop" }).count() > 0;
   check("rows, two computers: a recent thread names its computer", await until(both, 30000), await hud.locator("#groups").innerText().catch(() => ""));
+  const flat = await hud.locator("#groups").evaluate((g) => [...g.querySelectorAll("button[data-shortcut]")].map((b) => b.innerText)).catch(() => []);
+  check("rows: a pinned thread stands once, above the recent ones", flat.filter((t) => /Hang the door/.test(t)).length === 1 && flat.findIndex((t) => /Hang the door/.test(t)) < flat.findIndex((t) => /Paint the wall/.test(t)), flat);
   for (const [width, height, size] of [[1104, 608, "wide"], [600, 800, "middle"], [480, 760, "small"], [390, 844, "phone"]]) {
     await page.setViewportSize({ width, height });
     await until(both, 5000);
