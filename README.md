@@ -1109,7 +1109,13 @@ A computer shows here once it runs BitPortal Agents' host (nswp-agents, `session
 - **A conversation, as the app shows it.** Press a session to open it: its newest entries come from its computer
   (what was sent in, its replies, and a line for each step it took), in the order its record has them, and again as
   they change while you look (about 2 s behind). A slash command shows as typed ("Command /model opus"), a reply you
-  stopped says so, and a picture is "[picture]". Show earlier brings the page before, as far back as the session goes.
+  stopped says so. Show earlier brings the page before, as far back as the session goes.
+- **Pictures,** those an agent sends or looked at and those you sent, show by themselves, on every device. Each goes to
+  Blossom sealed, for a day, under your own key (nswp-agents D399): your computer seals it, this page has your sign-in
+  address sign that one upload, and the computer sends it. Where the address holds your yes for files, nothing is asked;
+  where it doesn't, the picture's place has one button, **Allow**, for all of them. The page finds that out in a frame of
+  its own beside the one you are signed in with (`filesHeld`), and never signs for more than one sealed file of 2 MB at
+  a time. With no page open nothing goes up.
 - **What you send.** Your words go to that session as you typed them, shown "Sent from here · waiting for its
   record" with how it went (waiting, started, finished, or why not). Once the session's record has them, they are
   shown once, in their place, "Sent from here", and the notes of how it went give way to the record. Wake starts an

@@ -361,12 +361,12 @@ async function refuseOnce(page, paths, from = "/") {
   await page.route(wanted, answer);
   return { asked, stop: () => page.unroute(wanted, answer) };
 }
-async function localDownloadStore(page) {
+async function localDownloadStore(page, other = (route) => route.abort()) {
   const parts=[];
   const storage = "https://blossom.bitblocks.network/**";
   const serve = async route => {
     const hash = new URL(route.request().url()).pathname.slice(1);
-    if (!/^[0-9a-f]{64}$/.test(hash) || route.request().method()!=="GET") return route.abort();
+    if (!/^[0-9a-f]{64}$/.test(hash) || route.request().method()!=="GET") return other(route);
     const data=fs.readFileSync(path.join(STANDIN,hash));
     parts.push(hash);
     await route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Length":String(data.length)},body:data});
@@ -988,7 +988,8 @@ async function picturePage() {
     const [wall, floor, seen] = [await made(20), await made(200), await made(120)];
     fs.writeFileSync(path.join(proj, "the wall.png"), wall);
     fs.writeFileSync(path.join(proj, "floor.png"), floor);
-    const { parts, stop } = await localDownloadStore(page), before = fs.readdirSync(STANDIN).length;
+    // What they send themselves goes on to the store above.
+    const { parts, stop } = await localDownloadStore(page, (route) => route.fallback()), inStore = () => fs.readdirSync(STANDIN).filter((f) => /^[0-9a-f]{64}$/.test(f)).length, before = inStore();
     const say = (type, content) => line({ type, cwd: proj, timestamp: iso(), message: { role: type, ...(type === "assistant" ? { model: "small" } : {}), content } });
     fs.appendFileSync(path.join(path.dirname(SAVED), `${ids.app}.jsonl`),
       say("assistant", [{ type: "tool_use", id: "p1", name: "Read", input: { file_path: "/somewhere/seen.png" } }]) +
@@ -1002,7 +1003,7 @@ async function picturePage() {
     const order = await reply.locator(".prose").evaluate((e) => [...e.querySelectorAll("img, p")].filter((x) => x.tagName === "IMG" || x.innerText.trim() && !x.querySelector("img")).map((x) => x.alt || x.innerText.trim()));
     check("shown: where they were sent, between its words", order[0] === "Two views of it." && order.at(-1) === "Which one?" && order.includes("the wall") && order.includes("floor"), order);
     check("shown: one no longer on the computer says so", /never-made\s+No longer on its computer\./.test(await reply.innerText()), await reply.innerText());
-    check("shown: both came in one sealed upload", parts.length === 1 && fs.readdirSync(STANDIN).length === before + 1 && !fs.readFileSync(path.join(STANDIN, parts[0])).includes(wall.subarray(0, 32)), [parts.length, fs.readdirSync(STANDIN).length - before]);
+    check("shown: both came in one sealed upload", parts.length === 1 && inStore() === before + 1 && !fs.readFileSync(path.join(STANDIN, parts[0])).includes(wall.subarray(0, 32)), [parts.length, inStore() - before]);
     await shot("shown-in-reply.png");
     await page.setViewportSize({ width: 1104, height: 608 });
     await shown.first().scrollIntoViewIfNeeded();
@@ -1019,14 +1020,9 @@ async function picturePage() {
     check("shown: both were large enough for a smaller copy", Math.min(wall.length, floor.length) > 60_000, [wall.length, floor.length]);
     unserve = stop;
   }
-  // Another visit, where BitLogin holds them for all but files: its frame is slow, and the browser blocks its window. That
-  // was taken for a no at every press (the owner, 2026-12-22: "I keep getting this error").
-  await page.evaluate(() => {
-    const asked = JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter((x) => /^asked to sign .*24242/.test(x)).at(-1);
-    localStorage.setItem("trial:grant", JSON.stringify(asked.slice(14).split(",").map(Number).filter((k) => k !== 24242)));
-    localStorage.setItem("trial:slow-frame", "true");
-    localStorage.setItem("trial:signer", "[]");
-  });
+  // Pictures go to the file host under their own key (nswp-agents D399): the page signs, by itself where BitLogin holds their yes.
+  const signs = /unsigned/.test(fs.readFileSync(path.join(runner, "sessions-channel", "downloads.mjs"), "utf8"));
+  const uploads = () => { try { return fs.readFileSync(path.join(STANDIN, "signers.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)); } catch { return []; } };
   await page.reload();
   await press(row);
   // Only the page that sent a picture has the file. Loaded again, as on another device, it comes from the computer.
@@ -1037,9 +1033,47 @@ async function picturePage() {
       return i.complete && i.naturalWidth === 2000 && b.width > 100 && b.left >= row.left && b.right <= row.right + 1;
     }), 25000) && !await mine.locator(".file-card").count() && !/agent-transfers|Private attachment|\[picture\]/.test(await mine.innerText()), await mine.innerText().catch(() => ""));
     await mine.scrollIntoViewIfNeeded().catch(() => {});
+    // A browser says a picture is whole before it has painted it (the desktop's run of 713: an empty box in the shot).
+    check("own: it can really be drawn, and isn't one flat colour", await image.evaluate(async (i) => {
+      await i.decode();
+      const c = Object.assign(document.createElement("canvas"), { width: 64, height: 48 }), g = c.getContext("2d");
+      g.drawImage(i, 0, 0, 64, 48);
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return new Set(new Uint32Array(g.getImageData(0, 0, 64, 48).data.buffer)).size > 20;
+    }).catch(() => false));
     await shot("own-picture.png");
   }
-  await unserve();
+  if (signs) {
+    const now = await signer();
+    check("signed: every picture went up under their own key, one proof for each file, and none under the computer's", uploads().length >= 3 && uploads().every((u) => u.by === OWNER && u.files.join() === u.hash), uploads());
+    check("signed: without a window or a press", now.includes("signed 24242") && !now.some((x) => /^(?:allowed|window blocked)/.test(x)), now);
+  }
+  // Another visit, where BitLogin holds them for all but files: its frame is slow, and the browser blocks its window. That
+  // was taken for a no at every press (the owner, 2026-12-22: "I keep getting this error").
+  await page.evaluate(() => {
+    const asked = JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter((x) => /^asked to sign .*24242/.test(x)).at(-1);
+    localStorage.setItem("trial:grant", JSON.stringify(asked.slice(14).split(",").map(Number).filter((k) => k !== 24242)));
+    localStorage.setItem("trial:slow-frame", "true");
+    localStorage.setItem("trial:signer", "[]");
+    // As on a device where they never allowed it: BitPortal's own note of it is gone too.
+    localStorage.setItem("bitportal:asks", '["messages"]');
+  });
+  const waiting = hud.locator("#lines .agent").filter({ hasText: "One more view." });
+  if (signs) {
+    fs.copyFileSync(path.join(proj, "floor.png"), path.join(proj, "roof.png"));
+    fs.appendFileSync(path.join(path.dirname(SAVED), `${ids.app}.jsonl`),
+      line({ type: "assistant", cwd: proj, timestamp: iso(), message: { role: "assistant", model: "small", content: [{ type: "text", text: "One more view." }, { type: "tool_use", id: "p3", name: "SendUserFile", input: { files: ["roof.png"] } }] } }) +
+      line({ type: "user", cwd: proj, timestamp: iso(), message: { role: "user", content: [{ type: "tool_result", tool_use_id: "p3", content: "sent" }] } }));
+  }
+  const before = uploads().length;
+  await page.reload();
+  await press(row);
+  if (signs) {
+    check("allow: without their yes a picture says so, with one button, and no window opens by itself", await until(async () => /needs your yes in BitLogin/.test(await waiting.innerText()) &&
+      await waiting.getByRole("button", { name: "Allow" }).isVisible(), 25000) && uploads().length === before && !(await signer()).some((x) => /^(?:allowed|window blocked|signed 24242)/.test(x)), [await waiting.innerText().catch(() => ""), await signer()]);
+    await waiting.scrollIntoViewIfNeeded().catch(() => {});
+    await shot("shown-needs-yes.png");
+  }
   await until(async () => await hud.locator("#delivery").isVisible() && await hud.locator("#attach").isEnabled(), 15000);
   const another = page.waitForEvent("filechooser", { timeout: 15000 });
   await press(hud.locator("#attach"));
@@ -1055,7 +1089,12 @@ async function picturePage() {
   await press(hud.locator("#send"));
   const sent = await until(() => inbox("count").trim() === "1", 25000), asked = await signer();
   check("allow: the next press opens the window that was kept ready, and the picture goes once", sent && inbox("read").startsWith("And this one?") &&
-    asked.filter((x) => x.startsWith("asked to sign")).length === 1 && asked.filter((x) => x.startsWith("window blocked")).length === 1 && asked.filter((x) => x.startsWith("allowed")).length === 1, [await status(), asked]);
+    asked.filter((x) => x.startsWith("asked to sign")).length === (signs ? 2 : 1) && asked.filter((x) => x.startsWith("window blocked")).length === 1 && asked.filter((x) => x.startsWith("allowed")).length === 1, [await status(), asked]);
+  if (signs) {
+    check("allow: that one yes brings the waiting picture too, with no other press", await until(() => waiting.locator(".agent-shown img").evaluate((i) => i.complete && i.naturalWidth === 1600), 25000) && uploads().slice(before).every((u) => u.by === OWNER), [await waiting.innerText().catch(() => ""), uploads().slice(before)]);
+    await waiting.scrollIntoViewIfNeeded().catch(() => {});
+  }
+  await unserve();
   check("picture: nothing refused by the page's own rules", (await page.evaluate(() => window.__refused)).length === 0, await page.evaluate(() => window.__refused));
   await ctx.close();
 }
@@ -1794,7 +1833,7 @@ async function agentsPage() {
       check("page: two photos in one visit use a single approval and distinct verified transfers",
         !!second && second[1]!==received?.[1] && fs.readFileSync(second[1]).equals(Buffer.from(png,"base64")) &&
         await approvals()===1 && (await proofs()).filter(x=>x==="signed 24242").length===3 &&
-        await page.evaluate(()=>!JSON.parse(localStorage.getItem("bitportal:asks")??"[]").includes("agent-files")),
+        await page.evaluate(()=>JSON.parse(localStorage.getItem("bitportal:asks")??"[]").includes("agent-files")),
         {approvals:await approvals(),proofs:(await proofs()).filter(x=>x==="signed 24242").length});
       if (process.argv.includes("--file-visit")) {
         await page.evaluate(()=>localStorage.setItem("trial:refuse-file","true"));

@@ -6,6 +6,9 @@ import { getPublicKey } from "@nswp/core";
 const ME = getPublicKey(new Uint8Array(32).fill(5));
 interface Made { files: boolean; windows: number; destroyed: boolean }
 const made: Made[] = [];
+/** The page's own frame, and what was signed: in a frame asked for files or not, and its kind. */
+let first: Made | undefined;
+const signed: [boolean, number][] = [];
 /** What BitLogin holds them for, whether its window opens, how long its frame takes, and whether it signs for a file. */
 const bitlogin = { holds: true, opens: true, loads: 0, signs: true, guest: false };
 
@@ -22,7 +25,7 @@ vi.mock("/vendor/bitlogin/bitlogin-client.js", () => ({
       onChange: () => () => {},
       destroy: () => void (me.destroyed = true),
       signIn: async () => { await loaded; me.windows++; if (bitlogin.opens) bitlogin.holds = true; return bitlogin.opens; },
-      signEvent: async () => { if (!bitlogin.signs) throw new Error("refused"); return {}; },
+      signEvent: async (t: { kind: number }) => { signed.push([me.files, t.kind]); if (!bitlogin.signs) throw new Error("refused"); return {}; },
       nip44: { encrypt: async () => "" },
     };
   },
@@ -32,7 +35,8 @@ const start = async () => {
   vi.resetModules();
   const session = await import("../src/shared/session.js");
   await session.readSignedIn();
-  made.length = 0;
+  first = made[0];
+  made.length = signed.length = 0;
   return session;
 };
 beforeEach(() => {
@@ -116,4 +120,52 @@ it("never takes a guest for someone who allowed it", async () => {
   const session = await start();
   expect(await session.askFor("agent-files")).not.toBe("allowed");
   expect(made[0]!.windows).toBe(1);
+});
+
+it("finds out by itself in a frame beside the page's own, which stays, and keeps the yes for the next page", async () => {
+  let session = await start();
+  const own = made.length;
+  const vault = await session.quietVault(ME);
+  expect(await Promise.all([session.filesHeld(), session.filesHeld()])).toEqual([true, true]);
+  expect(made.slice(own)).toEqual([{ files: true, windows: 0, destroyed: false }]);
+  expect(first!.destroyed).toBe(false);
+  expect(session.asks()).toContain("agent-files");
+  expect(session.canShareAgentFiles()).toBe(true);
+  // Uploads are signed in that frame, everything else where it always was. (The stand-in's signature is made up, so
+  // it is refused here, and a refusal is forgotten: last, then.)
+  const kept = localStorage.getItem("bitportal:asks")!;
+  await vault!.sign({ kind: 13, created_at: 1, tags: [], content: "" }).catch(() => {});
+  await vault!.sign({ kind: 24242, created_at: 1, tags: [], content: "" }).catch(() => {});
+  expect(signed).toEqual([[false, 13], [true, 24242]]);
+  localStorage.setItem("bitportal:asks", kept);
+  // The next page asks for it from the start: one frame.
+  session = await start();
+  expect(await session.filesHeld()).toBe(true);
+  expect(made).toEqual([]);
+});
+
+it("where BitLogin doesn't hold it, opens no window, looks once, and leaves the page's frame alone", async () => {
+  bitlogin.holds = false;
+  const session = await start();
+  expect(await session.filesHeld()).toBe(false);
+  expect(made).toEqual([{ files: true, windows: 0, destroyed: true }]);
+  expect(first!.destroyed).toBe(false);
+  expect(await session.filesHeld()).toBe(false);
+  expect(made).toHaveLength(1);
+  expect(session.asks()).not.toContain("agent-files");
+  // A press asks in the window; from then on it goes by itself.
+  expect(await session.askFor("agent-files")).toBe("allowed");
+  expect(await session.filesHeld()).toBe(true);
+});
+
+it("forgets the yes once BitLogin refuses, so that the next page doesn't ask for everything again", async () => {
+  const session = await start();
+  expect(await session.filesHeld()).toBe(true);
+  bitlogin.signs = false;
+  const vault = await session.quietVault(ME);
+  await expect(vault!.sign({ kind: 24242, created_at: 1, tags: [], content: "" })).rejects.toThrow();
+  expect(made).toEqual([{ files: true, windows: 0, destroyed: true }]);
+  expect(first!.destroyed).toBe(false);
+  expect(session.asks()).not.toContain("agent-files");
+  expect(await session.filesHeld()).toBe(false);
 });

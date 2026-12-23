@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { hashOf } from "../src/agents/attachments.js";
-import { pictureType, pictureView, readBundles } from "../src/agents/pictures.js";
+import { pictureType, pictureView, readBundles, unsignedFile, type Asked } from "../src/agents/pictures.js";
 import { foldSteps, type AgentLine, type HostAnswer } from "../src/shared/agents.js";
 import { readMessages } from "../src/shared/agents-format.js";
 
@@ -52,6 +52,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(
 /** A computer with these pictures, `each` of them in one upload. */
 function computer(pictures: Map<string, Uint8Array>, each = 12) {
   const store = new Map<string, Uint8Array<ArrayBuffer>>(), asked: string[][] = [];
+  const signing = { held: async () => true, allow: async () => "", sign: async (hash: string) => "signed " + hash };
   const ask = async (ids: string[]): Promise<HostAnswer> => {
     asked.push(ids);
     const have = ids.filter(i => pictures.has(i)), now = have.slice(0, each), gone = ids.filter(i => !pictures.has(i));
@@ -69,7 +70,7 @@ function computer(pictures: Map<string, Uint8Array>, each = 12) {
     const body = store.get(url.split("/").at(-1)!)!;
     return new Response(body, { headers: { "Content-Length": String(body.length) } });
   }) as unknown as typeof fetch;
-  return { asked, ask, request };
+  return { asked, ask, request, store, signing };
 }
 /** The page's own timers run at once; the sealing and opening are real, and take the time they take. */
 const real = globalThis.setTimeout;
@@ -79,7 +80,7 @@ const el = (e: HTMLElement) => e as unknown as El;
 it("opens what is near the view, several in one, and says so for one that is gone", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const c = computer(new Map([[id(1), png(40, 1)], [id(2), png(90, 2)], [id(3), png(10, 3)]]));
-  const view = pictureView(new El("record") as unknown as HTMLElement, c.ask, () => true, c.request);
+  const view = pictureView(new El("record") as unknown as HTMLElement, c.ask, () => true, c.signing, c.request);
   const [a, b, gone, hidden] = [["wall.png", 1], ["floor.png", 2], ["lost.png", 9], ["step.png", 3]].map(([name, n]) => el(view.show({ id: id(n as number), name: name as string })));
   hidden!.closed = true;
   expect(a!.words).toBe("Loading wall…");
@@ -98,10 +99,83 @@ it("opens what is near the view, several in one, and says so for one that is gon
   view.clear();
   expect(free).toHaveBeenCalledTimes(3);
 });
+/** A computer that uploads only by their signature (nswp-agents D399). `file`: what it waits to send. */
+function waiting(c: ReturnType<typeof computer>) {
+  const calls: string[] = [], state = { held: true, allow: "", file: "" };
+  let ready: HostAnswer | undefined;
+  const ask = async (ids: string[], more: Asked): Promise<HostAnswer> => {
+    calls.push(more.proof ?? (more.lost ? "lost " + more.lost.join() : "ask"));
+    if (more.lost) ready = undefined;
+    if (ready && !more.proof) return ready;
+    if (more.proof === "signed " + state.file && more.proof !== "signed ") return ready = await c.ask(ids);
+    state.file = calls.length.toString(16).padStart(64, "a");
+    return { answered: true, ok: true, why: "", content: { bundles: [], left: ids, gone: [], sign: [{ hash: state.file, size: 5000 }] } };
+  };
+  const signing = { held: async () => state.held, allow: async () => { calls.push("allow"); if (!state.allow) state.held = true; return state.allow; },
+    sign: async (hash: string) => "signed " + hash };
+  return { calls, state, ask, signing };
+}
+it("signs for what its computer sealed, by itself where BitLogin holds their yes", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const c = computer(new Map([[id(1), png(40, 1)], [id(2), png(50, 2)]])), w = waiting(c);
+  const view = pictureView(new El("record") as unknown as HTMLElement, w.ask, () => true, w.signing, c.request);
+  const [a, b] = [1, 2].map(n => el(view.show({ id: id(n), name: `${n}.png` })));
+  await settle();
+  expect([a!.words, b!.words]).toEqual(["[1]", "[2]"]);
+  expect(w.calls).toEqual(["ask", "signed " + w.state.file]);
+});
+it("without their yes one press on Allow is for every picture, and nothing is signed before", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const c = computer(new Map([[id(1), png(40, 1)], [id(2), png(50, 2)]])), w = waiting(c);
+  Object.assign(w.state, { held: false, allow: "Not allowed." });
+  const view = pictureView(new El("record") as unknown as HTMLElement, w.ask, () => true, w.signing, c.request);
+  const [a, b] = [1, 2].map(n => el(view.show({ id: id(n), name: `${n}.png` })));
+  await settle();
+  expect([a!.words, b!.words]).toEqual(["1: needs your yes in BitLogin, once.|Allow", "2: needs your yes in BitLogin, once.|Allow"]);
+  expect(w.calls).toEqual(["ask"]);
+  a!.children[1]!.onclick!();
+  await settle();
+  expect([a!.words, b!.words]).toEqual(["1: Not allowed.|Allow", "2: needs your yes in BitLogin, once.|Allow"]);
+  expect(w.calls).toEqual(["ask", "allow"]);
+  w.state.allow = "";
+  a!.children[1]!.onclick!();
+  await settle();
+  expect([a!.words, b!.words]).toEqual(["[1]", "[2]"]);
+});
+it("a file the host let go is sealed and signed for again, once", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const c = computer(new Map([[id(1), png(40, 1)]])), w = waiting(c);
+  const first = pictureView(new El("record") as unknown as HTMLElement, w.ask, () => true, w.signing, c.request);
+  first.show({ id: id(1), name: "a.png" });
+  await settle();
+  first.clear();
+  const gone = [...c.store.keys()];
+  const request = (async (url: string) => gone.includes(url.split("/").at(-1)!) ? new Response("", { status: 404 }) : c.request(url)) as unknown as typeof fetch;
+  w.calls.length = 0;
+  const view = pictureView(new El("record") as unknown as HTMLElement, w.ask, () => true, w.signing, request);
+  const a = el(view.show({ id: id(1), name: "a.png" }));
+  await settle();
+  expect(a.words).toBe("[a]");
+  expect(w.calls).toEqual(["ask", "lost " + gone[0], "signed " + w.state.file]);
+  view.clear();
+  // Never round and round.
+  const none = (async () => new Response("", { status: 404 })) as unknown as typeof fetch;
+  w.calls.length = 0;
+  const b = el(pictureView(new El("record") as unknown as HTMLElement, w.ask, () => true, w.signing, none).show({ id: id(1), name: "a.png" }));
+  await settle();
+  expect(b.words).toBe("a: couldn’t be opened.|Try again");
+  expect(w.calls).toHaveLength(3);
+});
+it("signs for one file of a size it could have asked for, and nothing else a computer names", () => {
+  const hash = "a".repeat(64);
+  expect(unsignedFile({ sign: [{ hash, size: 2_000_000 }] })).toBe(hash);
+  for (const sign of [undefined, "x", [], [null], [{ hash, size: 2_000_001 }], [{ hash, size: 28 }], [{ hash: "/etc", size: 99 }], [{ hash, size: 99 }, { hash, size: 99 }]])
+    expect(unsignedFile({ sign })).toBe("");
+});
 it("one the browser can't draw says so, in every place it stands, and isn't asked for again", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const c = computer(new Map([[id(1), png(40, 1)]]));
-  const view = pictureView(new El("record") as unknown as HTMLElement, c.ask, () => true, c.request);
+  const view = pictureView(new El("record") as unknown as HTMLElement, c.ask, () => true, c.signing, c.request);
   const [a, b] = [el(view.show({ id: id(1), name: "wall.png" })), el(view.show({ id: id(1), name: "wall.png", named: true }))];
   await settle();
   expect([a.words, b.words]).toEqual(["[wall]", "[wall]"]);
@@ -113,7 +187,7 @@ it("one the browser can't draw says so, in every place it stands, and isn't aske
 it("one that fits at its own size is no button, until the chat is narrower than it", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const c = computer(new Map([[id(1), png(40, 1)]]));
-  const view = pictureView(new El("record") as unknown as HTMLElement, c.ask, () => true, c.request);
+  const view = pictureView(new El("record") as unknown as HTMLElement, c.ask, () => true, c.signing, c.request);
   const box = el(view.show({ id: id(1), name: "small.png" }));
   await settle();
   const zoom = box.children[0]!, image = zoom.children[0]!;
@@ -133,7 +207,7 @@ it("one that fits at its own size is no button, until the chat is narrower than 
 it("under its name in a reply, the line doesn't say the name again", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const c = computer(new Map());
-  const view = pictureView(new El("record") as unknown as HTMLElement, c.ask, () => true, c.request);
+  const view = pictureView(new El("record") as unknown as HTMLElement, c.ask, () => true, c.signing, c.request);
   const box = el(view.show({ id: id(1), name: "lost.png", named: true }));
   expect(box.words).toBe("Loading…");
   await settle();
@@ -143,7 +217,7 @@ it("under its name in a reply, the line doesn't say the name again", async () =>
 it("far ones wait, and what didn't fit the first upload comes with the next", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const c = computer(new Map([1, 2, 3, 4].map(n => [id(n), png(20, n)])), 2);
-  const view = pictureView(new El("record") as unknown as HTMLElement, c.ask, () => true, c.request);
+  const view = pictureView(new El("record") as unknown as HTMLElement, c.ask, () => true, c.signing, c.request);
   const far = el(view.show({ id: id(4), name: "far.png" }));
   far.top = 5000;
   await settle();
@@ -160,7 +234,7 @@ it("a refusal is said with its reason, once, and Try again asks again", async ()
   const view = pictureView(new El("record") as unknown as HTMLElement, async ids => {
     asks++;
     return refuse ? { answered: true, ok: false, why: "Today’s uploads to Blossom are used up.", content: { bundles: [], left: ids, gone: [] } } : c.ask(ids);
-  }, () => true, c.request);
+  }, () => true, c.signing, c.request);
   const box = el(view.show({ id: id(1), name: "wall.png" }));
   await settle();
   expect(box.children[0]!.textContent).toBe("wall: Today’s uploads to Blossom are used up.");
@@ -178,7 +252,7 @@ it("draws only a picture, by its bytes, and nothing after the thread is left", a
   expect(pictureType(png(3, 0))).toBe("image/png");
   const c = computer(new Map([[id(1), new TextEncoder().encode("<svg onload='bad()'></svg>")], [id(2), png(9, 1)]]));
   let here = true;
-  const view = pictureView(new El("record") as unknown as HTMLElement, c.ask, () => here, c.request);
+  const view = pictureView(new El("record") as unknown as HTMLElement, c.ask, () => here, c.signing, c.request);
   const bad = el(view.show({ id: id(1), name: "drawing.png" }));
   await settle();
   expect(bad.words).toBe("drawing: can’t be shown.");
