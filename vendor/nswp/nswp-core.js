@@ -14,7 +14,7 @@ var VISITOR_DEFAULTS = Object.freeze({
   notificationSounds: false
 });
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.175.0";
+var KIT_VERSION = "0.176.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -10894,7 +10894,7 @@ function readSignerReply(data) {
     const asked = readVrConfirm(d);
     return asked ? { t: "confirm", id: d.id, ...asked } : null;
   }
-  if (d.t === "refused") return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" || d.why === "declined" ? { why: d.why } : {} };
+  if (d.t === "refused") return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" || d.why === "declined" || d.why === "open" || d.why === "unclear" ? { why: d.why } : {} };
   if (d.t === "bagAdded" && hasEventShape(d.event)) return { t: "bagAdded", id: d.id, event: d.event, ...d.had === true ? { had: true } : {} };
   if (d.t === "asking") return { t: "asking", id: d.id };
   if (d.t === "wallet" && cleanWalletUri(d.uri)) return { t: "wallet", id: d.id, uri: cleanWalletUri(d.uri) };
@@ -11148,7 +11148,8 @@ function readState(raw) {
     heldSide: s.heldSide === "left" && id(s.holding) ? "left" : "right",
     items: cleanItemsRule(s.items),
     hum: s.hum === true,
-    echo: s.echo === true
+    echo: s.echo === true,
+    ...typeof s.signOut === "boolean" ? { signOut: s.signOut } : {}
   };
 }
 var MENU_HAND_REFUSED = { icons: ["home", "menu"], words: ["home"] };

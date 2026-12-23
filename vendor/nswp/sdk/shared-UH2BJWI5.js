@@ -236,7 +236,8 @@ async function askOwn(filter, who, o) {
     bitrelay ||= next.includes(BITRELAY);
     return askFirst(next, filter, ms, RELAY_PICK.graceMs, query, now, asked, events, pending);
   };
-  const telling = () => [...asked.entries()].filter(([url]) => url !== BITRELAY || asked.size === 1).map(([, a]) => a);
+  const spare = /* @__PURE__ */ new Set();
+  const telling = () => [...asked.entries()].filter(([url]) => !spare.has(url) && (url !== BITRELAY || asked.size === 1)).map(([, a]) => a);
   const answered = () => telling().filter((a) => a.said === "eose").length;
   const counted = () => telling().filter((a) => !refusedReading(a.said)).length;
   const known = mine ? keptList(who) : lists.get(who) ?? null;
@@ -254,7 +255,7 @@ async function askOwn(filter, who, o) {
       o.onWave?.(wave, askedOfOwn() + batch.length, own.length);
       await ask(batch, RELAY_PICK.waveMs);
     }
-    if (events.size === 0 && answered() < Math.max(RELAY_PICK.least, Math.ceil(counted() / 2))) {
+    if (events.size === 0 && answered() < Math.max(RELAY_PICK.least, moreThanHalf(counted()))) {
       const wider = openOf(usualBeside(own, o.usual), "read", now()).filter((u) => !asked.has(u)).slice(0, ASK_WIDER);
       if (wider.length) await ask(wider, RELAY_PICK.waveMs);
     }
@@ -266,17 +267,18 @@ async function askOwn(filter, who, o) {
   }
   if (answered() === 0 && events.size === 0 && mayAskBackUp([...asked.keys()], o)) {
     const more = (await foundRelays({ not: [...asked.keys()], ...o.query ? { query: o.query } : {}, now })).open.slice(0, BACKUP_AT_ONCE);
+    for (const url of more) spare.add(url);
     if (more.length) await ask(more, first);
   }
   const all = [...events.values()];
-  const saidBy = () => Object.fromEntries([...asked.entries()].filter(([url, a]) => url !== BITRELAY || asked.size === 1 || a.ids.size > 0).map(([url, a]) => [url, a.said]));
+  const saidBy = () => Object.fromEntries([...asked.entries()].filter(([url, a]) => a.ids.size > 0 || !spare.has(url) && (url !== BITRELAY || asked.size === 1)).map(([url, a]) => [url, a.said]));
   const relays = saidBy();
   let state = "found";
   if (!all.length) {
     const n = counted();
-    const need = Math.min(n, Math.max(3, Math.ceil(n / 2)));
     const everyOne = !mine || openOf(own, "read", now()).every((u) => asked.has(u) || bitrelay && u === BITRELAY);
-    state = n > 0 && answered() >= need && everyOne ? "none" : "unreached";
+    const enough = mine ? surelyNone(relays, now()) : n > 0 && answered() >= Math.min(n, Math.max(3, Math.ceil(n / 2)));
+    state = enough && everyOne ? "none" : "unreached";
   }
   const ownDevice = o.mine;
   const shown = newest(all);
@@ -408,14 +410,19 @@ var silences = () => {
   }
   return out;
 };
-function surelyNone(relays, now) {
-  const asked = Object.entries(relays).filter(([, said]) => !refusedReading(said));
-  const answered = asked.filter(([, said]) => said === "eose").length;
+var moreThanHalf = (n) => Math.floor(n / 2) + 1;
+function surelyNone(relays, now, own) {
+  const said = new Map(Object.entries(relays).map(([url, word]) => [cleanRelayUrl(url) || url, word]));
+  const all = own ? [...new Set(own.map((url) => cleanRelayUrl(url) || url))] : [...said.keys()];
+  const counting = all.length > 1 ? all.filter((url) => url !== BITRELAY) : all;
+  if (counting.some((url) => !said.has(url))) return false;
+  const asked = counting.map((url) => [url, said.get(url)]).filter(([, word]) => !refusedReading(word));
+  const answered = asked.filter(([, said2]) => said2 === "eose").length;
   if (!answered) return false;
   const silent = silences();
-  for (const [url, said] of asked) {
+  for (const [url, said2] of asked) {
     const had = silent[url];
-    if (said === "eose") delete silent[url];
+    if (said2 === "eose") delete silent[url];
     else if (!had || had.last > now) silent[url] = { since: now, last: now, times: 1 };
     else if (now - had.last >= SILENT_GONE.apartMs) silent[url] = { since: had.since, last: now, times: had.times + 1 };
   }
@@ -425,8 +432,48 @@ function surelyNone(relays, now) {
   } catch {
   }
   const gone = (s) => !!s && s.times >= SILENT_GONE.times && now - s.since >= SILENT_GONE.overMs;
-  const n = asked.filter(([url, said]) => said === "eose" || !gone(silent[url])).length;
-  return answered >= Math.min(n, Math.max(3, Math.floor(n / 2) + 1));
+  const n = asked.filter(([url, said2]) => said2 === "eose" || !gone(silent[url])).length;
+  return answered >= (own ? n : Math.min(n, Math.max(3, moreThanHalf(n))));
+}
+
+// packages/sdk/src/unasked.ts
+import { isTryingHost, publicAddressProblem } from "@nswp/core";
+var pageHost = () => {
+  try {
+    return globalThis.location?.hostname ?? "";
+  } catch {
+    return "";
+  }
+};
+var pageHref = () => {
+  try {
+    return globalThis.location?.href ?? "";
+  } catch {
+    return "";
+  }
+};
+var pageBase = () => {
+  try {
+    return globalThis.document?.baseURI || pageHref();
+  } catch {
+    return pageHref();
+  }
+};
+function mayFetchUnasked(url, host = pageHost(), page = pageHref(), base = page ? pageBase() || page : "") {
+  if (typeof url !== "string" || !url) return false;
+  let resolved;
+  try {
+    resolved = base ? new URL(url, base) : new URL(url);
+  } catch {
+    return false;
+  }
+  try {
+    if (page && resolved.origin !== "null" && resolved.origin === new URL(page).origin) return !resolved.username && !resolved.password;
+  } catch {
+  }
+  const problem = publicAddressProblem(resolved.href);
+  if (!problem) return true;
+  return problem !== "address" && !!host && isTryingHost(host);
 }
 
 export {
@@ -443,5 +490,6 @@ export {
   foundRelays,
   queryBacked,
   publishBacked,
-  surelyNone
+  surelyNone,
+  mayFetchUnasked
 };

@@ -1,11 +1,11 @@
 import {
   mayFetchUnasked
-} from "./shared-W7K55XR5.js";
+} from "./shared-UH2BJWI5.js";
 import {
   arrivedSettings,
   reportSettings,
   sayWorldLook
-} from "./shared-KHPXV2L6.js";
+} from "./shared-VC5A5HZJ.js";
 
 // packages/sdk/src/ui/icons.ts
 var ICONS = {
@@ -525,6 +525,13 @@ ${e.o.says}`;
     return made;
   };
 }
+
+// packages/sdk/src/ui/help.ts
+function helpWords(whose) {
+  const how = "Drag to look around. Walk with W, A, S, D or the up and down arrows; the left and right arrows turn you. Or point at the floor and select to step there: twice to run. Shift runs and Space jumps. The key left of 1 brings these controls up in any world, whatever is on screen; on a touch screen, hold two fingers still. Select a doorway to see where it leads before you go.";
+  return whose === "world" ? `${how} These controls are this world's own: your headset's or browser's own controls always get you out.` : `${how} This menu is the same in every world. Home always takes you home, whatever a world does.`;
+}
+var helpReadsLog = (rows) => rows.some((r) => r.id === "log-copy");
 
 // packages/sdk/src/ui/feed.ts
 import { CHAT_LIMITS as CHAT_LIMITS2, cleanChat as cleanChat2, cleanLine } from "@nswp/core";
@@ -1313,7 +1320,7 @@ function createControls(opts) {
       };
       const known = new Set(sections.map((s) => s.id));
       const extra = [...new Set(showing.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id) => !known.has(id)))].map((id) => ({ id, label: id }));
-      const shown3 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read(s.note), ...s.toolRail ? { toolRail: true } : {}, ...s.workspace && worldTabs().includes(s.id) ? { workspace: s.workspace } : {}, card: s.card?.() ?? null, items: showing.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...worldTabs().includes(s.id) ? { world: true } : {} })).filter((s) => s.items.length > 0 || s.note || s.card);
+      const shown3 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read(s.note), ...s.toolRail ? { toolRail: true } : {}, ...s.workspace && worldTabs().includes(s.id) ? { workspace: s.workspace } : {}, card: s.card?.() ?? null, items: showing.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...worldTabs().includes(s.id) ? { world: true } : {} })).filter((s) => s.items.length > 0 || s.note || s.card).map((s) => s.id === "help" && helpReadsLog(s.items) ? { ...s, note: "" } : s);
       return {
         title: opts.title,
         address: opts.address ?? "",
@@ -1710,6 +1717,8 @@ export {
   plainPress,
   OFFER_WORDS,
   OFFER_ROW,
+  helpWords,
+  helpReadsLog,
   FEED_LIMITS,
   ago,
   DEFAULT_THEME,

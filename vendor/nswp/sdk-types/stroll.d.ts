@@ -48,10 +48,24 @@ export declare function dragTurn(yaw: number, pitch: number, dx: number, dy: num
 };
 /** The tilt a moment later while they walk: eased back towards level, never past it. */
 export declare function levelled(pitch: number, dt: number, rate?: number): number;
+/** What a camera's tilt is read from: how it is turned about its own three axes. */
+type Turned = {
+    x: number;
+    y?: number;
+    z?: number;
+};
+/** How far a flat view is tilted, or 0 for one a headset turned: that is a head's pose, and never only a tilt. */
+export declare const flatTilt: (r: Turned) => number;
+/**
+ * Cameras whose tilt goes from the casual look to the mouse's as it stands, since the client's window has gone (fps.ts
+ * says so, `createDragLook` asks once). Any other hand-over is level.
+ */
+export declare const tiltKept: WeakSet<object>;
 /**
  * Looking round by dragging, on a flat screen moving the casual way: the rig turns, the camera tilts. While it isn't
  * theirs to move (the intense way of moving holds the view to the mouse, a headset holds it to the head), it leaves
- * the view alone, and hands it over level.
+ * the view alone, and hands it over level. Only a window of the client's that comes and goes (mouse-free.ts) leaves the
+ * tilt as it stands, both ways: the view is the visitor's then too.
  */
 export declare function createDragLook(o: {
     rig: {
@@ -62,6 +76,8 @@ export declare function createDragLook(o: {
     camera: {
         rotation: {
             x: number;
+            y?: number;
+            z?: number;
         };
     };
     scale?: () => number;
@@ -166,3 +182,4 @@ export declare function createStroll(o: {
     /** The time now, in milliseconds. For tests. */
     now?: () => number;
 }): Stroll;
+export {};

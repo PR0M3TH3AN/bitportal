@@ -101,11 +101,13 @@ export declare function relaysOf(who: string, o: {
  *   begins. Their newest note, found or `mine.kept` on the device, is put back where it is missing (`RELAY_PICK.mend`).
  *   Anyone else's note gets the first look and no more: no waves, nothing put back.
  * - "none" only once every relay there was to ask was asked, and at least half of those asked answered to the end,
- *   and never fewer than three of them (or all, where fewer than three could be asked). Otherwise "unreached".
+ *   and never fewer than three of them (or all, where fewer than three could be asked). Otherwise "unreached". For the
+ *   visitor's own note (`mine`), which may be written over on that word, more than half (`surelyNone`).
  * - Relays found closed to reading take no place, in this look too: one that answered CLOSED "auth-required:" or
  *   "restricted:" counts neither as asked nor as answered. One that answered with a challenge to sign in and then to the end
  *   answered like any other.
- * - Where nobody answered at all, a few relays monitors found working are asked, as `askWell` does.
+ * - Where nobody answered at all, a few relays monitors found working are asked, as `askWell` does. What they have is
+ *   taken; that they have nothing says nothing, since nothing of this person's was ever sent to them.
  */
 export declare function askOwn(filter: Filter, who: string, o: {
     usual: string[];
@@ -166,12 +168,20 @@ export declare const SILENT_GONE: {
     readonly apartMs: number;
 };
 /**
- * Whether what these relays said (`AskedOwn.relays`, where none had the note) is enough to believe there is none: more
- * than half of those with a say answered, and never fewer than three, or all where there are fewer. A note goes to
- * three relays, and with six asked, the three silent ones could be the three that have it. One that refuses to be read
- * has no say, nor one long silent (`SILENT_GONE`); that is kept on the device, and forgotten the moment it answers.
+ * Whether what these relays said, where none had the note, is enough to believe there is none. A note not found and a
+ * note that isn't there look alike, and one written over the first is lost: ask this before writing a first one.
+ *
+ * - `relays` alone, as `askOwn` gives them (a person's own and the usual ones): more than half of those with a say
+ *   answered, and never fewer than three, or all where there are fewer. A note goes to three relays, and with six
+ *   asked, the three silent ones could be the three that have it.
+ * - With `own`, the person's own relays: every one of them with a say answered, and nobody else is counted. For a page
+ *   that asked with `queryBacked`, whose answer has the word of backups too, which were never sent anything of theirs.
+ *   Where they have named none, give the relays the page writes their notes to.
+ *
+ * One that refuses to be read has no say, nor one long silent (`SILENT_GONE`); that is kept on the device, and
+ * forgotten the moment it answers. Nor BitRelay beside others. `now` is in milliseconds.
  */
-export declare function surelyNone(relays: Record<string, string>, now: number): boolean;
+export declare function surelyNone(relays: Record<string, string>, now: number, own?: readonly string[]): boolean;
 /** For tests: forget everything. */
 export declare function forgetRelays(): void;
 export {};
