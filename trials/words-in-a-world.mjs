@@ -57,7 +57,14 @@ async function visit(screen, kept = {}, privacy = false, large = false) {
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const menu = page.locator(".shell-menu"), sheet = page.locator("dialog.notice[open]");
-  const at = async (locator) => { const b = await locator.first().boundingBox({ timeout: 8000 }); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  // The menu draws its tabs anew now and then: one asked for in that moment has no box, and is asked for again.
+  const at = async (locator) => {
+    for (const end = Date.now() + 8000; ; await wait(100)) {
+      const b = await locator.first().boundingBox({ timeout: 8000 });
+      if (b) return [b.x + b.width / 2, b.y + b.height / 2];
+      if (Date.now() > end) throw new Error(`not in sight for eight seconds: ${locator}`);
+    }
+  };
   const press = async (locator) => { const [x, y] = await at(locator); await (screen.isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)); await wait(400); };
   const button = menu.getByRole("button", { name: /^Menu/ });
   const go = async () => {
