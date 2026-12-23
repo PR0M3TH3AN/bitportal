@@ -889,7 +889,7 @@ describe("a whole exchange with a computer, sealed for real", () => {
     expect(agents.asking()).toBe(1);
     expect(sessionWords(v.state!.sessions[0]!, false)).toBe("Saved: the menu text, Claude Code, stopped");
 
-    expect(await agents.send(HOST, SESSION, "Run the gate, please.")).toEqual({ ok: true, said: "Sent to the relay. Waiting for your computer." });
+    expect(await agents.send(HOST, SESSION, "Run the gate, please.")).toEqual({ ok: true, line: expect.any(String), said: "Sent to the relay. Waiting for your computer." });
     expect(s.heard.find((h) => h.verb === "send")?.content).toEqual({ session: SESSION, text: "Run the gate, please." });
     expect(s.stored.some(e => e.tags.some(t => t[0] === "p" && t[1] === HOST) && e.tags.some(t => t[0] === "l" && t[1] === "message" && t[2] === "bitblocks.agents"))).toBe(true);
     expect(await until(() => agents.lines(HOST, SESSION).some((l) => l.text === "It has finished its turn."))).toBe(true);
@@ -944,7 +944,7 @@ describe("a whole exchange with a computer, sealed for real", () => {
       const sending = agents.send(HOST, SESSION, "Run the gate, please.");
       expect(await until(() => s.lists.length === asked + 1)).toBe(true);
       clock += 11_000;
-      expect(await sending).toEqual({ ok: false, said: "Nothing was sent: laptop isn't answering. It last answered 3 h ago." });
+      expect(await sending).toEqual({ ok: false, step: "silent", said: "Nothing was sent: laptop isn't answering. It last answered 3 h ago." });
       expect(agents.lines(HOST, SESSION)).toEqual([]);
       expect(s.heard.some((h) => h.verb === "send")).toBe(false);
 
