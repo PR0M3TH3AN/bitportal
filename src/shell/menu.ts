@@ -258,6 +258,8 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // the frame can't be read from here, and holds nothing back. Held where they are drawn, so it is the room's own words
   // too, which never pass through `controls.say` here.
   const noteOpen = (): boolean => {
+    // Not even asked of another site's page: the answer is always nothing, and WebKit reports each asking as an error.
+    if (below.origin && below.origin !== location.origin) return false;
     try {
       return !!o.view.contentDocument?.querySelector("dialog.notice[open]");
     } catch {
