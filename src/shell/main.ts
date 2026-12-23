@@ -108,7 +108,10 @@ const tell = (): void => {
   // sign-in address's panel, and whose.
   // `holds` is whether this page can fill a screen at all: where a browser can't (a phone's, some of them), the
   // place in the frame is told so and offers no control for it, as it wouldn't as a page of its own.
-  view.contentWindow?.postMessage({ nswp: "screen", holds: document.fullscreenEnabled === true, filled: filled(), signIn: SIGN_IN, ...(fillWanted && !filled() ? { fillAtPress: true } : {}) }, "*");
+  // `mouse`: your computers are up over the place, and the visitor needs the mouse for them (the kit's
+  // protocol/02-doors.md, "The mouse left free"). In every word while they are: one without it ends it. A place on an
+  // older kit passes over it, and may hold the mouse still; the menu's own rows put the window away there.
+  view.contentWindow?.postMessage({ nswp: "screen", holds: document.fullscreenEnabled === true, filled: filled(), signIn: SIGN_IN, ...(shellMenu?.computersUp() ? { mouse: "free" } : {}), ...(fillWanted && !filled() ? { fillAtPress: true } : {}) }, "*");
 };
 /** The panel, once it is known where the sign-in address is reached from here (a local copy, on a development server). */
 let panel: Panel | null = null;
@@ -802,6 +805,7 @@ void begin().then((first) => {
           signInHost: host,
           openPanel,
           panelOpen: () => !!panel?.open,
+          computersChanged: tell,
           goHome: () => {
             await_(ROOM_PLAIN);
             sendFrame("/walk/");

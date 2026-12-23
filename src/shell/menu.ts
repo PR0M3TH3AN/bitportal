@@ -56,6 +56,8 @@ export interface ShellMenuOptions {
   openPanel(origin: string, mode: PanelMode): void;
   /** Whether the panel is up. */
   panelOpen(): boolean;
+  /** Your computers have come up over the place in the frame, or gone. */
+  computersChanged?(): void;
   /** Send the frame to the room, whatever is in it. */
   goHome(): void;
   /** Send the frame to the main place, Cyberspace, whatever is in it. */
@@ -111,6 +113,8 @@ export interface ShellMenu {
    * menu's, and not given to the frame.
    */
   panelClosed(): boolean;
+  /** Whether your computers are on the screen, over the place in the frame. */
+  computersUp(): boolean;
   /**
    * The place's own row, pressed in the sheet, has asked for the panel (the room's "Sign in, at …", say): the sheet
    * goes, as it does for the menu's own rows, and comes back up on You when the panel goes. Every row that asks for
@@ -375,13 +379,19 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   const computersWindow = createComputersWindow();
   controls.addSection({ id: "computers", label: "Your computers", icon: "panel", note: () => "A terminal on a computer of your own, beside whatever world you are in. No world sees it, and it stays open through doors." });
   let computerRows: string[] = [];
+  /** The window up, and the menu out of its way: the window first, so that the place hears of it before the menu goes, and
+   *  the kit's menu, closing, leaves the keys with the window that has them. */
+  const showComputers = (pubkey?: string): void => {
+    computersWindow.show(pubkey);
+    menu.setOpen(false);
+  };
   const listComputers = (): void => {
     for (const id of computerRows) controls.remove(id);
     const who = knownSignedIn()?.pubkey ?? null;
     const mine = who ? computersOf(loadComputers(), who) : [];
     const rows = [
-      ...mine.map((c) => ({ id: `shell-terminal-${c.pubkey.slice(0, 12)}`, section: "computers", icon: "panel" as const, label: `A terminal on ${c.name}`, short: "Terminal", hidden: presenting, act: () => computersWindow.show(c.pubkey) })),
-      { id: "shell-computers-show", section: "computers", icon: "panel" as const, label: computersWindow.kept ? "Show your computers" : mine.length ? "Your computers, beside this world" : "Add a computer", short: "Computers", hidden: () => presenting() || computersWindow.open, act: () => computersWindow.show() },
+      ...mine.map((c) => ({ id: `shell-terminal-${c.pubkey.slice(0, 12)}`, section: "computers", icon: "panel" as const, label: `A terminal on ${c.name}`, short: "Terminal", hidden: presenting, act: () => showComputers(c.pubkey) })),
+      { id: "shell-computers-show", section: "computers", icon: "panel" as const, label: computersWindow.kept ? "Show your computers" : mine.length ? "Your computers, beside this world" : "Add a computer", short: "Computers", hidden: () => presenting() || computersWindow.open, act: () => showComputers() },
       { id: "shell-computers-away", section: "computers", icon: "close" as const, label: "Put your computers away (their terminals stay open)", short: "Put away", hidden: () => presenting() || !computersWindow.open, act: () => computersWindow.hide() },
       { id: "shell-computers-close", section: "computers", icon: "close" as const, label: "Close your computers, and their terminals", short: "Close", hidden: () => presenting() || !computersWindow.kept, act: () => computersWindow.close() },
       { id: "shell-computers-headset", section: "computers", kind: "line" as const, icon: "help" as const, label: "In a headset, your computers are in your room (under Panels), and in BitBrowser.", hidden: () => !presenting(), act: () => {} },
@@ -391,6 +401,12 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   };
   listComputers();
   computersWindow.onChange(listComputers);
+  // The place is told too: the mouse is the visitor's while the window is up.
+  // As it goes, the place has the keys again, unless it was put away from the menu, which hands them back itself.
+  computersWindow.onChange(() => {
+    o.computersChanged?.();
+    if (!computersWindow.open && !menu.open) o.view.focus();
+  });
   // Clear of what the menu covers, as a world's view is: nothing of the window's under the menu's marks.
   computersWindow.clear(controls.cover());
   controls.onCover((c) => computersWindow.clear(c));
@@ -541,7 +557,8 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // them back after a press on the bar and as the sheet closes; these are the ways left for this page to come to
   // have them when it shouldn't. Not from Back, on the cover over a place that is opening (main.ts): Enter there is
   // Back's own (as it is a button's on this page's own sheet), and giving the keys away as it went down meant Back was never pressed.
-  const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, dialog[open]");
+  // Nor from your computers, over the place: what is typed there is for a terminal.
+  const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-computers, dialog[open]");
   const frameShouldHaveKeys = (): boolean => !menu.open && !menu.chatOpen && !o.panelOpen() && !onCover();
   const giveBack = (): void => {
     if (frameShouldHaveKeys() && document.activeElement !== o.view) o.view.focus();
@@ -600,6 +617,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       openingNow = place;
       controls.add();
     },
+    computersUp: () => computersWindow.open,
     panelClosed: () => {
       const at = asideFor;
       asideFor = null;
