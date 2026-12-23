@@ -51,6 +51,8 @@ export interface ComputersOptions {
   section?: string;
   /** Where the page says what to do while there is no computer to open a terminal on: `/computers/`, which is empty then. */
   empty?: HTMLElement;
+  /** Before a newer version is loaded, by a press (`manual`) or by itself: the room asks the page around it (shared/renew.ts). */
+  prepare?(how: { manual: boolean }): Promise<boolean>;
 }
 
 export interface Computers {
@@ -139,7 +141,7 @@ export function addComputers(o: ComputersOptions): Computers {
   // The kit loads a newer version by itself as somebody comes back to the tab and isn't busy. With a terminal open they
   // are: the Bridge ends its program as the page goes. They are told instead, and press Refresh when it suits them.
   // Added before the kit adds its own (`addViewControls`), which knows nothing of terminals.
-  if (!o.controls.has("fresh")) o.controls.add(freshAction(o.controls, { busy: () => o.presenting() || running() }));
+  if (!o.controls.has("fresh")) o.controls.add(freshAction(o.controls, { busy: () => o.presenting() || running(), ...(o.prepare ? { prepare: o.prepare } : {}) }));
   let test: { pubkey: string; signer: Signer } | null = null;
   let who: string | null = null;
   let shown: string[] = [];

@@ -18,6 +18,8 @@ export interface ComputersWindow {
   readonly open: boolean;
   /** Whether a frame is kept, on the screen or put away. */
   readonly kept: boolean;
+  /** Whether a terminal is open in it, whose program would end with this page. */
+  readonly running: boolean;
   /** Bring it up, with a terminal on the computer `pubkey` opened in it if one is named. */
   show(pubkey?: string): void;
   /** Put it away, keeping its terminals. */
@@ -99,6 +101,13 @@ export function createComputersWindow(): ComputersWindow {
     },
     get kept() {
       return !!box;
+    },
+    get running() {
+      try {
+        return (frame?.contentWindow as { terminalOpen?: () => boolean } | null | undefined)?.terminalOpen?.() === true;
+      } catch {
+        return false;
+      }
     },
     show(pubkey) {
       const named = pubkey && HEX64.test(pubkey) ? pubkey : undefined;

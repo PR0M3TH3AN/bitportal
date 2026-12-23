@@ -2,8 +2,10 @@
 // room says so and offers Refresh. Pressed, for real: which build is the room from afterwards, and which the page around
 // it? Then the tab is loaded again, as a browser's own reload does it: is the page around new, and where do they stand?
 //
-// Written before any mend (2026-12-23): "the page around it is the new one too" is red until there is one, and the two
-// lines on the tab's own reload say what a mend that reloads the page around has to look after.
+// Written before the mend (2026-12-23), when two lines were red: "the page around it is the new one too", and standing
+// where they stood after the tab's own reload. Since then also: one reload at the press and not two, the room still
+// joined, the filled screen back at their first press, an old mark and a door taken after a reload restoring nothing, and
+// coming back to the tab, which renews the room alone and has the page around say so.
 //
 // Real: this checkout's build under its built rules, every press. Made up: the newer version (the same files with another
 // build's mark on every page and in /nswp-build.json), the relays (empty), BitLogin (blank: a guest), and the step to
@@ -28,14 +30,15 @@ const NEW = "0123456789abcdef".repeat(2);
 const fail = [];
 let total = 0;
 const check = (name, ok, got) => { total++; if (!ok) fail.push(name); console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 600)}`}`); };
-setTimeout(() => { console.error("outer-page-refresh: over eight minutes, stopped"); process.exit(2); }, 8 * 60_000).unref();
+setTimeout(() => { console.error("outer-page-refresh: over twelve minutes, stopped"); process.exit(2); }, 12 * 60_000).unref();
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
+  let newer = false;
+  const newVisit = async () => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
   await ctx.addInitScript(() => { if (location.origin === "https://portal.bitblocks.network") localStorage.setItem("bitpulse.usage.v1", "off"); });
-  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { try { const m = JSON.parse(String(raw)); if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); } catch { /* not a word */ } }));
-  let newer = false;
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { try { const m = JSON.parse(String(raw)); if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); if (m[0] === "EVENT") ws.send(JSON.stringify(["OK", m[1].id, true, ""])); } catch { /* not a word */ } }));
   await ctx.route("**/*", (route) => {
     const u = new URL(route.request().url());
     if (u.protocol === "data:" || u.protocol === "blob:") return route.continue();
@@ -47,10 +50,13 @@ try {
     if (u.origin === ICE_FROM) return iceStandIn(route);
     return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
   });
-  const page = await ctx.newPage();
+  return ctx;
+  };
   const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
-  const until = async (ask, ms) => { for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(200)) { const got = await Promise.resolve().then(ask).catch(() => null); if (got) return got; } return null; };
+  const newPage = async (ctx) => { const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e).slice(0, 200))); return p; };
+  const ctx = await newVisit();
+  const page = await newPage(ctx);
+  const until = async (ask, ms) => { for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 200))) { const got = await Promise.resolve().then(ask).catch(() => null); if (got) return got; } return null; };
   const room = () => page.frames().find((f) => { try { return f !== page.mainFrame() && new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
   const markOf = (frame) => frame.evaluate(() => document.querySelector('meta[name="nswp-build"]')?.content ?? "");
   const ready = (mark) => until(async () => (await room()?.evaluate(() => window.__bitportalTest?.state?.ready === true)) && (!mark || (await markOf(room())) === mark), 90_000);
@@ -59,6 +65,15 @@ try {
   const loadedAs = () => room().evaluate(() => performance.getEntriesByType("navigation")[0]?.type ?? "");
   const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `outer-page-${name}.png`) }); };
 
+  /** A second visitor, in the room with everything put away. */
+  const begin = async () => {
+    const p = await newPage(await newVisit());
+    await p.goto(`${PORTAL}/shell/#to=${encodeURIComponent("/walk/")}`, { timeout: 60_000 });
+    await until(() => p.frames().find((f) => f !== p.mainFrame() && f.url().includes("/walk/"))?.evaluate(() => window.__bitportalTest?.state?.ready === true), 90_000);
+    await p.waitForTimeout(3000);
+    if (await p.locator(".shell-menu").getByRole("button", { name: "Close", exact: true }).first().isVisible().catch(() => false)) await p.keyboard.press("Escape");
+    return p;
+  };
   await page.goto(`${PORTAL}/shell/#to=${encodeURIComponent("/walk/")}`, { timeout: 60_000 });
   check("the room comes up in the page that keeps the screen, both from the same build", !!(await ready(OLD)) && (await markOf(page.mainFrame())) === OLD, page.url());
   await page.waitForTimeout(3000);
@@ -76,23 +91,72 @@ try {
   const refresh = () => page.locator(".shell-menu").getByRole("button", { name: /refresh/i }).filter({ visible: true }).first();
   check("the kit offers Refresh on the bar", !!(await until(() => refresh().isVisible(), 150_000)), await page.locator(".shell-menu button:visible").allInnerTexts());
   await shot("offered");
+  // The screen filled, as somebody might have it: at a press, by the menu's own button.
+  const full = page.locator(".shell-menu").getByRole("button", { name: /full screen/i }).filter({ visible: true }).first();
+  const pressOn = async (l) => { const b = await l.boundingBox().catch(() => null); if (b) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(1200); return !!b; };
+  const filled = () => page.evaluate(() => !!document.fullscreenElement);
+  await pressOn(full);
+  const wasFilled = await filled();
+  const joined = () => page.evaluate(() => window.__bitportalShell?.below?.world?.state?.room?.joined === true);
+  const wasJoined = !!(await until(joined, 15_000));
+  // Which page loads there are from here: the page around's own, and the room's.
+  const loads = { around: 0, room: 0 };
+  const counting = (r) => { if (!r.isNavigationRequest()) return; const p = new URL(r.url()).pathname; if (p.startsWith("/shell/")) loads.around++; else if (p.startsWith("/walk/")) loads.room++; };
+  page.on("request", counting);
   // Pressed, and pressed again: the first asks "Refresh now?".
-  for (let i = 0; i < 2; i++) { const b = await refresh().boundingBox(); if (b) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(1500); }
+  for (let i = 0; i < 2; i++) await pressOn(refresh());
   const renewed = !!(await ready(NEW));
   check("pressed: the room is the new one", renewed, { room: await markOf(room()).catch(() => null) });
-  check("and they stand where they stood", near(await where().catch(() => null), stood), { stood, now: await where().catch(() => null) });
-  await page.waitForTimeout(2000);
+  check("and they stand where they stood", near(await until(where, 10_000), stood), { stood, now: await where().catch(() => null) });
+  await page.waitForTimeout(4000);
   const outer = await markOf(page.mainFrame());
   check("the page around it is the new one too", outer === NEW, { around: outer === OLD ? "still the old one" : outer, sameLoad: await page.evaluate(() => window.__sameLoad === true) });
+  check("one reload, not two: each page was loaded once", loads.around === 1 && loads.room === 1, loads);
+  check("they were in the room, and are in it again", wasJoined && !!(await until(joined, 15_000)), { wasJoined });
+  check("the microphone is still off: nobody turned it on", await page.evaluate(() => window.__bitportalShell.below.world.state.room.mic !== true));
+  await page.mouse.click(900, 330);
+  check("the screen was filled, and their first press fills it again", wasFilled && !!(await until(filled, 5000)), { wasFilled, now: await filled() });
   await shot("refreshed");
+  await page.evaluate(() => document.exitFullscreen().catch(() => {}));
 
-  // The browser's own reload, which is what somebody would have to do today.
+  // The browser's own reload.
   const before = await where().catch(() => null);
   await page.reload({ timeout: 60_000 });
   check("the tab loaded again: the page around is new, and the room is in it", !!(await ready(NEW)) && (await markOf(page.mainFrame())) === NEW, page.url());
   const after = await until(where, 10_000);
   console.log(`     the room in the reloaded tab was loaded as "${await loadedAs().catch(() => "?")}"`);
   check("the tab loaded again: they stand where they stood", near(after, before), { before, after, spawn });
+  await page.waitForTimeout(1500);
+  await page.mouse.click(900, 330);
+  await page.waitForTimeout(1500);
+  check("a screen that wasn't filled isn't filled by it", !(await filled()));
+  check("the mark is used up", (await room().evaluate(() => sessionStorage.getItem("nswp:reloaded"))) === null);
+
+  // Another door after that reload: its entrance, nothing restored. The way the menu's own row takes, to Cyberspace and back.
+  const go = async (path) => { await page.evaluate((p) => { document.getElementById("view").contentWindow.location.href = p; }, path); await page.waitForTimeout(1500); return until(async () => new URL(room().url()).pathname === path && (await room().evaluate(() => window.__bitportalTest?.state?.ready === true)), 90_000); };
+  await go("/walk/cyberspace/");
+  check("a door taken after the reload: the room they come to starts at its entrance", !!(await go("/walk/")) && near(await until(where, 10_000), spawn), { now: await where().catch(() => null), spawn });
+  // A mark that has grown old restores nothing, and is gone.
+  await room().evaluate(([x, z]) => window.__bitportalTest.teleport(x, z), [spawn[0] + 1.5, spawn[1] - 1.5]);
+  await page.waitForTimeout(2500);
+  await page.evaluate(() => sessionStorage.setItem("nswp:reloaded", JSON.stringify({ at: Math.floor(Date.now() / 1000) - 600, path: "/walk/" })));
+  check("an old mark: the entrance, and the mark is gone", !!(await go("/walk/")) && near(await until(where, 10_000), spawn) && (await room().evaluate(() => sessionStorage.getItem("nswp:reloaded"))) === null, { now: await where().catch(() => null) });
+  await ctx.close();
+
+  // Coming back to the tab after an update, with nothing in hand: the room renews itself alone, as before, and then the page
+  // around says that it is the old one. (A trial's browser never hides a tab: the pages are told so.)
+  newer = false;
+  const again = await begin();
+  await again.waitForTimeout(36_000);
+  const frames = async (on) => { for (const f of again.frames()) await f.evaluate((o) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => o }); Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (o ? "hidden" : "visible") }); document.dispatchEvent(new Event("visibilitychange")); }, on).catch(() => {}); };
+  await frames(true);
+  newer = true;
+  await again.waitForTimeout(2000);
+  await frames(false);
+  const inRoom = () => again.frames().find((f) => f !== again.mainFrame() && f.url().includes("/walk/"));
+  const alone = await until(async () => (await markOf(inRoom())) === NEW, 60_000);
+  check("coming back to the tab: the room renews itself, and the page around stays", !!alone && (await markOf(again.mainFrame())) === OLD, { room: await markOf(inRoom()).catch(() => null) });
+  check("and the page around says once that a newer version is ready", !!(await until(() => again.getByText(/A newer version of BitPortal is ready/).filter({ visible: true }).first().isVisible(), 90_000)));
   check("no page errors", errors.length === 0, errors);
 } catch (e) {
   check("ran to its end", false, String(e).slice(0, 400));
