@@ -1386,7 +1386,8 @@ export function createAgents(o: AgentsOptions): Agents {
         const asked = firstAsked.get(host.pubkey) ?? 0;
         const status = statusOf.get(host.pubkey);
         return {
-          host,
+          // By the name it gives itself: an entry made without one says "A computer", and two of those look alike.
+          host: st?.state.host ? { ...host, name: st.state.host } : host,
           state: st?.state ?? null,
           heardAt: st?.heardAt ?? 0,
           trouble,
