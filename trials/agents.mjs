@@ -1777,9 +1777,12 @@ async function agentsPage() {
     await composer.fill("");
     await hud.locator("#model").selectOption("large");
     check("page: rate notice before sending", (await hud.locator("#status").innerText()).includes("rates"));
+    // The list shows Claude's threads alone since the check above: the Codex one stands under All.
+    await press(hud.locator("[data-kind=all]"));
     await press(row(titles.cx));
     const elsewhere = await until(async () => (await hud.locator("#title").innerText()).startsWith(titles.cx.slice(0, 20)), 8000) && await hud.locator("#model").inputValue();
     await press(row(titles.saved));
+    await press(hud.locator("[data-kind=claude]"));
     check("page: a model chosen for the next message is that thread's own, and still chosen when they come back", elsewhere === "" &&
       await until(async () => (await hud.locator("#title").innerText()).startsWith(titles.saved) && await hud.locator("#model").inputValue() === "large" &&
         (await hud.locator("#status").innerText()).includes("Next message uses large"), 8000), [elsewhere, await hud.locator("#title").innerText(), await hud.locator("#model").inputValue(), await hud.locator("#status").innerText()]);
