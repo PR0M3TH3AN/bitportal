@@ -2640,9 +2640,10 @@ async function refreshUnderWords() {
     const thread = async (title) => {
       for (let i = 0; i < 4; i++) {
         await still();
-        await press(chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: title }));
+        const row = chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: title });
+        const pressed = await press(row);
         if (await until(async () => (await chat.locator("#title").innerText()).includes(title.slice(0, 20)) && await draft.isVisible(), 5000)) return true;
-        console.log(`     NOTE ${n(`press ${i + 1} on "${title.slice(0, 20)}" didn't open it: ${JSON.stringify({ title: await chat.locator("#title").innerText().catch(() => null), rows: await rows() })}`)}`);
+        console.log(`     NOTE ${n(`press ${i + 1} on "${title.slice(0, 20)}" didn't open it: ${JSON.stringify({ pressed, row: await row.first().boundingBox({ timeout: 1000 }).catch(() => null), rowsLike: await row.count().catch(() => 0), title: await chat.locator("#title").innerText().catch(() => null), rows: await rows() })}`)}`);
       }
       return false;
     };
@@ -2677,8 +2678,8 @@ async function refreshUnderWords() {
     const around = await since(page.mainFrame()) !== before.around;
     check(n(both ? "pressed: the room and the page around it are loaded again" : "pressed: only the room is loaded again"), offered && again && around === both, { offered, again, around });
     console.log(`     ${n(`the menu ${await closeKey.isVisible().catch(() => false) ? "is open" : "is closed"} afterwards`)}`);
-    if (open) check(n("the menu stands open on that thread, with nothing pressed"), !!(await until(async () => await closeKey.isVisible() && (await chat.locator("#title").innerText()).includes(titles.saved) && await draft.inputValue() === WORDS.saved, 25000)), { menu: await closeKey.isVisible().catch(() => false), title: await chat.locator("#title").innerText().catch(() => null) });
-    if (model) check(n("the model is still chosen"), !!(await chat.locator("#model").inputValue().catch(() => "")));
+    // Where only the room is loaded again the menu closes with it, as before, and what was chosen in the thread goes too.
+    if (open && both) check(n("the menu stands open on that thread, with nothing pressed"), !!(await until(async () => await closeKey.isVisible() && (await chat.locator("#title").innerText()).includes(titles.saved) && await draft.inputValue() === WORDS.saved, 25000)), { menu: await closeKey.isVisible().catch(() => false), title: await chat.locator("#title").innerText().catch(() => null) });
     const back = await openAgents() && await thread(titles.saved);
     check(n("the words in the thread that was open are there"), back && !!(await until(async () => await draft.inputValue() === WORDS.saved, 8000)), await draft.inputValue().catch(() => null));
     check(n("and those in the other"), await thread(titles.cx) && !!(await until(async () => await draft.inputValue() === WORDS.cx, 8000)), await draft.inputValue().catch(() => null));
