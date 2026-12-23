@@ -9,10 +9,12 @@ import { conversations } from "./conversations.js";
  * shell. Nothing here is told to any world, and no world frames it (the site's own rules: `frame-ancestors 'none'`).
  */
 import { threads } from "./threads.js";
-import { askingForAgentFiles, asks, needsAllow, visitOnly } from "../shared/session.js";
+import { askingForAgentFiles, asks, keptSignIn, needsAllow, visitOnly } from "../shared/session.js";
 import { createControls } from "nswp-sdk/ui";
 import { setup } from "./setup.js";
-import { keepOpen, keptOpen, newer, servedVersion } from "./newer.js";
+import { keepOpen, keptOpen } from "./open-again.js";
+import { detectTier } from "../shared/device.js";
+import { loadNewer, NEWER } from "../shared/newer.js";
 import { agentsMe, homeAgents } from "../shared/agents-home.js";
 import { goesAsGuest } from "../shared/look.js";
 import { onSignedInChange, readSignedIn, signIn, signInHost } from "../shared/session.js";
@@ -159,16 +161,18 @@ const resume = () => {
   }
 };
 const reload = document.getElementById("new-version") as HTMLButtonElement;
+reload.textContent = NEWER;
 const loadAgain = () => {
   const kept = keepOpen(render.open());
   // Without that it couldn't tell that it has just done so.
   if (kept || !reload.hidden) location.reload();
 };
 reload.onclick = loadAgain;
-const version = newer({
-  served: servedVersion, last, reload: loadAgain, offer: () => { reload.hidden = false; },
-  // A sign-in for this visit alone ends with the page.
-  safe: () => hooks.state.ready && !signing && !pairing && !managing && !again && !askingForAgentFiles() && !!me() && !visitOnly(me()!) && render.quiet(),
+// A headset may show this page over a world: there it only says so.
+const headset = inBitBrowser() || detectTier(navigator.userAgent, undefined) === "standalone";
+const version = loadNewer({
+  last, reload: loadAgain, offer: () => { reload.hidden = false; },
+  safe: () => !headset && hooks.state.ready && !signing && !pairing && !managing && !again && !!me() && keptSignIn() && render.quiet(),
 });
 for (const kind of ["pointerdown", "keydown", "wheel"]) addEventListener(kind, () => version.touch(), { capture: true, passive: true });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) void version.back(); });

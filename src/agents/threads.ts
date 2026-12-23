@@ -1612,11 +1612,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     draw();
   };
   return Object.assign(render, {
-    /** Nothing typed, chosen, spoken or on its way, and the newest message in view: the page can load again and lose nothing. */
+    /** Nothing typed, chosen, spoken or on its way, no answer being written, and the newest message in view: the page can load again and lose nothing. */
     quiet: () => !panel.hidden && !launch && !draft.value && !attachment && !uploading && !voice && !note.busy() && !local.busy() &&
       ![drafts, pending, pendingFiles, preparing, unsent].some(kept => kept.size) && !search.value && el("exchange").hidden &&
       !root.querySelector("dialog[open]") && !!getSelection()?.isCollapsed &&
-      (!selected || !agents.lines(selected.host, selected.id).some(l => l.sent === "waiting") &&
+      (!selected || agents.session(selected.host, selected.id)?.state !== "working" && !agents.lines(selected.host, selected.id).some(l => l.sent === "waiting") &&
         (!record.clientHeight || record.scrollHeight - record.scrollTop - record.clientHeight < 80)),
     /** The thread in front, and opening it again after that. */
     open: () => selected && owner ? { owner, host: selected.host, id: selected.id, wide: panel.classList.contains("expanded") } : undefined,
