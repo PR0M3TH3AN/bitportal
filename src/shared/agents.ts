@@ -801,7 +801,7 @@ export function createAgents(o: AgentsOptions): Agents {
   // relay has taken a command and brought an answer to one. Only then are the new ones kept, and the old ones left.
   // The same way the page takes over a computer's full list from any answer to `status`, so an entry made with one relay
   // of several doesn't hang on that one (23 December 2026: that one was switched off, and the laptop was out of reach).
-  type Move = { to: string[]; sent: Set<string>; came: Set<string>; done: boolean };
+  type Move = { to: string[]; sent: Set<string>; came: Set<string>; done: boolean; at: number; part: string };
   const moves = new Map<string, Move>();
   /** While one moves: the relays each wrap came by, and whose answer it was. */
   const cameBy = new Map<string, { urls: Set<string>; from: string }>();
@@ -836,6 +836,7 @@ export function createAgents(o: AgentsOptions): Agents {
   };
   /** Each computer in turn, while they look: is it still reached the way it was? */
   const reached = (h: AgentHost): void => {
+    proveMove(h.pubkey, "sent", []);
     const kept = keptRelays(h), l = lost.get(h.pubkey);
     // Another device had its new relays, and their account brought them here.
     if (l && l.kept !== kept.join()) return found(h.pubkey), void list(h.pubkey);
@@ -852,7 +853,7 @@ export function createAgents(o: AgentsOptions): Agents {
     if (!to.length || new Set([...to, ...kept]).size > 8 || (to.length === kept.length && to.every((u) => kept.includes(u)))) return void moves.delete(h.pubkey);
     const was = moves.get(h.pubkey);
     if (was && was.to.join() === to.join()) return;
-    moves.set(h.pubkey, { to, sent: new Set(), came: new Set(), done: false });
+    moves.set(h.pubkey, { to, sent: new Set(), came: new Set(), done: false, at: now(), part: "" });
     sync();
     // It was only just found again: proved at once, so that this device keeps the way.
     if (lost.has(h.pubkey)) void list(h.pubkey);
@@ -862,7 +863,13 @@ export function createAgents(o: AgentsOptions): Agents {
     if (!move || !h || move.done) return;
     for (const u of urls) if (move.to.includes(u)) move[what].add(u);
     const kept = keptRelays(h), works = (u: string) => move.sent.has(u) && move.came.has(u);
-    if (!move.to.some(works) || !move.to.every((u) => kept.includes(u) || works(u))) return;
+    if (!move.to.some(works)) return;
+    if (!move.to.every((u) => kept.includes(u) || works(u))) {
+      // One of them may never answer. After a while those that do are kept beside the old ones, which stay.
+      const more = move.to.filter((u) => !kept.includes(u) && works(u));
+      if (more.length && more.join() !== move.part && now() - move.at >= SILENT_MS) (move.part = more.join()), o.moved?.(host, [...more, ...kept]);
+      return;
+    }
     move.done = true;
     // Where it can't be kept (a private window), this page stays on both.
     if (o.moved?.(host, move.to)) moves.delete(host), lost.delete(host), sync();
