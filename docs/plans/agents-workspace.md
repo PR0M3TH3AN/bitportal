@@ -440,8 +440,14 @@ queued until it reaches the conversation.
 The browser never keeps a plaintext outbox. Closing it cannot replay a command.
 Newer runners read the existing Codex queue, or keep encrypted receipts for
 new accepted sends without a readable queue for up to a day. There is no
-receipt for an unsent draft or a send the runner never acknowledged. Check on
+receipt from the runner for an unsent draft or a send the runner never acknowledged. Check on
 the computer before retrying an uncertain send. A partial queue is labelled.
+
+### Words not sent, on this device
+
+The Agents page keeps what someone has written and not sent, for each thread, so closing the page or the browser never loses it (`src/agents/drafts.ts`). The words are sealed (AES-GCM) with a key made on this device. That key is sealed to the person in a note of their own that is never sent, so only their sign-in address can open it, while they are signed in. The words go once they are sent or cleared, on a sign-out the page sees, when somebody else signs in, and after seven days; a page that opens with nobody signed in removes them once they are a day old. For somebody signed in for this visit only nothing is added. Files and pictures are not kept.
+
+A browser that holds the page behind a closed menu reads `data-holds` on the page's root before it closes it: `words`, `file`, `voice`, `sending` or `answer` is what would be lost. Without the attribute nothing would.
 
 ### Interrupted sends on this device
 
