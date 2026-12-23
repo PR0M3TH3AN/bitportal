@@ -398,6 +398,13 @@ body.walk { overflow: hidden; background: var(--bitportal-paper); }
 .no-graphics h1 { font-size: 1.7rem; font-weight: 750; line-height: 1.15; }
 .no-graphics .actions { justify-content: flex-start; margin-top: 8px; }
 .walk #stage { position: fixed; inset: 0; }
+/* Your computers with none in it yet (src/computers/): in the middle, over the empty scene, which is still there round it. */
+.none-yet { position: fixed; inset: 0; margin: auto; width: min(26rem, calc(100% - 40px)); height: fit-content; max-height: calc(100% - 130px); overflow: auto; text-align: center; }
+.none-yet[hidden] { display: none; }
+.none-yet h1 { font-size: 1.7rem; font-weight: 750; line-height: 1.15; }
+.none-yet p { margin-top: 12px; }
+.none-yet .why { color: var(--bitportal-muted); font-size: .95rem; }
+.none-yet .actions { justify-content: center; margin-top: 20px; }
 .walk #stage canvas { display: block; touch-action: none; }
 .walk.leaving:not(.wormhole) #stage { opacity: 0.35; transition: opacity 0.3s; }
 

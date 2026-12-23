@@ -160,7 +160,8 @@ export function addYou(o: YouOptions): You {
     // No on/off state: it read "Off" beside the one row they wanted, as if it couldn't be used.
     { id: "identity", section: "you", icon: "you", tone: "primary", label: () => `Sign in, at ${signInHost()}`, short: "Sign in", hidden: () => !!o.signedInAs(), act: () => o.signIn() },
     { id: "figure", section: "you", icon: "look", label: "Change how you look", short: "Look", act: () => openLook() },
-    { id: "identity-out", section: "you", icon: "you", label: () => `Signed in as ${o.signedInAs()}. Sign out here`, short: "Sign out", hidden: () => !o.signedInAs(), act: () => o.signOut() },
+    // The one way out, at a desk and in a headset: who they are is on the card above it. The page above adds none beside it.
+    { id: "identity-out", section: "you", icon: "you", label: "Sign out here and be a guest", short: "Sign out", hidden: () => !o.signedInAs(), act: () => o.signOut() },
     // In a headset, the line BitLogin's panel shows at a desk, kept: an account they have at bitlogin.network, brought here.
     { id: "identity-bring", section: "you", icon: "you", tone: "primary", label: "Already have a BitLogin account?", short: "Have one", hidden: () => !(o.bring && o.bringOffered?.() && o.presenting?.() && !o.signedInAs()), act: () => o.bring?.() },
     // In a headset, where nothing can be typed: signing in from their phone, for nobody signed in or a guest. Not

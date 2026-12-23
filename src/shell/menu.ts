@@ -295,7 +295,8 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // A page of this site's own that fills You itself (the room: signing in to BitPortal, their account, how they
   // look) has those rows of its own there, and this page adds none beside them.
   const filledBelow = (tab: string): boolean => below.origin === location.origin && worldFills(tab);
-  controls.add(...signInRows(below, { ask: () => ask("ask") }));
+  // The kit's rows for a world's sign-in, for a world: the room says its own, with one way out.
+  controls.add(...signInRows(below, { ask: () => ask("ask") }).map((row) => ({ ...row, hidden: () => filledBelow("you") || !!(typeof row.hidden === "function" ? row.hidden() : row.hidden) })));
   controls.add(
     // A guest's own press, over any world (BitLogin docs/guest-accounts.md G6): the guest's account made to last.
     { id: "secure", section: "you", icon: "key", tone: "primary", label: "Secure this account", short: "Secure", hidden: () => filledBelow("you") || !!knownSignedIn() || !knownGuest(), act: () => ask("secure") },
