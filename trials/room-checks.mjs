@@ -151,11 +151,14 @@ export async function enterVr(page) {
 /**
  * Press one of the room's own phone rows, in the headset: "identity-phone" ("Sign In using Phone", for nobody or a
  * guest) or "identity-phone-create" ("Create an account using Phone", for a guest). The room leaves VR and opens
- * BitLogin's /headset/ (the case waits for that page, as it does now). False where the row isn't shown (not in the
- * headset, or for an account).
+ * BitLogin's /headset/ (the case waits for that page, as it does now). Throws where the row isn't shown (not in the
+ * headset, or for an account), said with the rows there are: the case waited 30 s for a page that no press had asked for.
  */
 export async function pressPhoneRow(page, id = "identity-phone") {
-  return room(page).evaluate((id) => window.__bitportalTest.controls.run(id), id);
+  const pressed = await room(page).evaluate((id) => window.__bitportalTest.controls.run(id), id);
+  if (pressed) return pressed;
+  const menu = await roomMenu(page);
+  throw new Error(`the room has no row "${id}" to press: phone rows ${JSON.stringify(menu.phoneRows)}; You ${JSON.stringify(menu.you)}; last said ${JSON.stringify((await roomSaid(page)).slice(-3))}`);
 }
 
 /**
@@ -174,9 +177,12 @@ export async function pairedBy(page, signIn) {
   };
 }
 
-/** Sign out from the room, by You's own row ("Sign out here and be a guest"). */
+/**
+ * Sign out from the room, by You's own row ("Sign out here and be a guest"); for nobody signed in, its sign-in row
+ * ("Sign in, at …"). They were one row, "identity", until 2026-12-21, and the case still presses both by this name.
+ */
 export async function signOutHere(page) {
-  return room(page).evaluate(() => window.__bitportalTest.controls.run("identity-out"));
+  return room(page).evaluate(() => window.__bitportalTest.controls.run("identity-out") || window.__bitportalTest.controls.run("identity"));
 }
 
 /** VR way off from the room: You's "Use BitLogin inside VR: on". */

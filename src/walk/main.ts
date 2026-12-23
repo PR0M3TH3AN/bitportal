@@ -2684,8 +2684,6 @@ async function start(): Promise<void> {
     presenting: () => renderer.xr.isPresenting,
     phoneSignIn: () => void phoneSignInHere(),
     canPhone: canSignInFromPhone,
-    // The kit's row shows on exactly this (its sign-in-from-phone, beside the guest's VR way).
-    kitPhone: () => vrSigner.state === "unlocked" && vrSigner.guest === true,
     bring: bringHere,
     bringOffered,
     phoneCreate: () => void phoneSignInHere(true),
