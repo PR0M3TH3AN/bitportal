@@ -6,7 +6,8 @@
 //   - relays of their own: told as anybody is;
 //   - usage off, here or on another page of bitblocks.network, or Global Privacy Control: the older sentence or no sheet, and nothing remembered;
 //   - the script coming late, or not at all: the prototype's sheet goes up all the same, with the older sentence;
-//   - Settings says the words beside the switch.
+//   - Settings says the words beside the switch;
+//   - on small phones the sheet opens at its title, with its press in sight, and its last words can be reached.
 //
 // What is real: this checkout's build under its built rules (trials/served.mjs). Made up: the relays (empty), BitLogin
 // (blank). Nothing reaches the network: what would have gone to BitPulse's collector is noted and dropped.
@@ -26,7 +27,7 @@ if (!existsSync(join(DIST, "index.html"))) throw new Error("Build first: npm run
 const portal = servedFrom(DIST);
 const SHOTS = process.env.SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-setTimeout(() => { console.log("FAIL not over in three minutes"); process.exit(1); }, 180000).unref();
+setTimeout(() => { console.log("FAIL not over in five minutes"); process.exit(1); }, 300000).unref();
 let count = 0;
 const fail = [];
 const check = (name, ok, got) => { count++; if (!ok) fail.push(name); console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 600)}`}`); };
@@ -36,7 +37,7 @@ const OLD = "BitPulse can count public visits without names";
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: SEALED() });
 async function visitor({ kept = {}, gpc = false, noScript = false, late = 0, phone = false, cookies = {} } = {}) {
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 800 } }) });
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(phone ? { viewport: phone === true ? { width: 390, height: 844 } : phone, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 800 } }) });
   const put = Object.entries(cookies).map(([name, value]) => ({ name, value, domain: ".bitblocks.network", path: "/", secure: true, sameSite: "Strict" }));
   if (put.length) await ctx.addCookies(put);
   // A browser driven by a script is told nothing: this one says it isn't. What it keeps is put there once.
@@ -125,6 +126,29 @@ for (const [place, path] of [["front page", "/"], ["lobby", "/doors/"]]) {
     }
   });
 }
+// The longest sheet on the smallest phones: it opens at its title with its press in sight, and every word can be reached.
+for (const [width, height] of [[375, 667], [320, 568], [667, 375]]) cases.push(async () => {
+  const v = await visitor({ phone: { width, height } });
+  await v.go("/");
+  await v.sheet();
+  const seen = () => v.page.evaluate(() => {
+    const d = document.querySelector("dialog.notice[open]");
+    if (!d) return null;
+    const box = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom)]; };
+    const foot = d.querySelector(".notice-foot button");
+    return { title: box(d.querySelector("h2")), button: box(foot), last: box([...d.querySelectorAll("p")].at(-1)), high: innerHeight, scrolls: d.scrollHeight > d.clientHeight, focused: document.activeElement === foot };
+  });
+  const at = await seen();
+  check(`a phone of ${width} by ${height}: the sheet opens with its title and its button both in sight`, !!at && at.title[0] >= 0 && at.title[1] <= at.high && at.button[0] >= at.title[1] && at.button[1] <= at.high && at.focused, at);
+  await v.shot(`small-${width}x${height}`);
+  await v.page.evaluate(() => document.querySelector("dialog.notice[open]")?.scrollTo(0, 1e6));
+  const end = await seen();
+  check(`a phone of ${width} by ${height}: scrolled down, the last words stand clear above the button`, !!end && end.last[1] <= end.button[0] && end.button[1] <= end.high, end);
+  await v.shot(`small-${width}x${height}-end`);
+  await v.press();
+  check(`a phone of ${width} by ${height}: its press puts it away`, (await v.page.locator("dialog.notice[open]").count()) === 0, null);
+  await v.ctx.close();
+});
 cases.push(async () => {
   const v = await visitor({ kept: { "bitpulse.usage.v1": "off" } });
   await v.go("/");
