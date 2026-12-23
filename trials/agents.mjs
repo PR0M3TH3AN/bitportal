@@ -387,11 +387,13 @@ const hud = page.locator(".shell-menu");
 const press = async (locator) => {
   const one = locator.first();
   if (!(await until(() => one.isVisible(), 20000))) return false;
-  // Scrolled to, as the visitor would with the wheel, where the tab is longer than the sheet.
+  // Scrolled to, as the visitor would with the wheel, where the tab is longer than the sheet. Every time round: a list drawn
+  // anew just then takes the row away from under the scrolling, and the press would land beside the list.
   await one.scrollIntoViewIfNeeded().catch(() => {});
   let b = await one.boundingBox();
   for (let i = 0; i < 20; i++) {
     await wait(120);
+    await one.scrollIntoViewIfNeeded({ timeout: 1000 }).catch(() => {});
     const next = await one.boundingBox();
     if (b && next && Math.abs(next.x - b.x) < 0.5 && Math.abs(next.y - b.y) < 0.5) break;
     b = next;
