@@ -113,7 +113,7 @@
       ? "That can include pages you're signed in to, and games. "
       : "") +
     (across
-      ? "It may count how far down a feed you went, and whether a post you opened was near the top. "
+      ? "It may count how far down a list you went, and whether what you opened was near the top. "
       : "") +
     (version === 3
       ? "In our own games it may count which part you reached and how you rated it. "
