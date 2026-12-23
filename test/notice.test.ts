@@ -57,12 +57,18 @@ class El {
   textContent = ""; className = ""; id = ""; type = ""; open = false; scrollTop = 0; into = 0;
   heard = new Map<string, () => void>();
   constructor(readonly tag: string) {}
-  append(...els: (El | string)[]) { this.children.push(...els); }
+  append(...els: (El | string)[]) { for (const el of els) if (typeof el !== "string") el.parent = this; this.children.push(...els); }
   setAttribute() {}
   addEventListener(name: string, then: () => void) { this.heard.set(name, then); }
   showModal() { this.open = true; }
   close() { this.open = false; }
-  remove() {}
+  parent: El | null = null;
+  remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); }
+  replaceWith(el: El) { const all = this.parent!.children; all[all.indexOf(this)] = el; el.parent = this.parent; }
+  classList = { remove: (name: string) => { this.className = this.className.split(" ").filter((c) => c !== name).join(" "); } };
+  /** A screen as high as `room` above the sheet's foot; the press for the whole text ends at 300. */
+  static room = 400;
+  getBoundingClientRect() { return this.tag === "details" ? { top: 252, bottom: 300 } : { top: El.room, bottom: El.room + 150 }; }
   focus() {}
   scrollIntoView() { this.into++; }
   /** What stands in it, a line each, as somebody reads it down. */
@@ -94,6 +100,17 @@ describe("what may be counted, said in a sheet of its own", () => {
     const sheet = say({ text: "All of it." }, true);
     expect(sheet.lines).toEqual(WHOLE_SHEET);
     expect(sheet.className).toBe("sheet notice");
+  });
+
+  it("and where the press for the rest would be out of sight: small screens with large text", () => {
+    try {
+      El.room = 299;
+      const sheet = say({ text: "All of it.", short: "In short." }, true);
+      expect(sheet.lines).toEqual(WHOLE_SHEET);
+      expect(sheet.className).toBe("sheet notice");
+      El.room = 300;
+      expect(say({ text: "All of it.", short: "In short." }, true).className).toBe("sheet notice brief");
+    } finally { El.room = 400; }
   });
 
   it("says the short words first, the whole text closed under a press of its own, and opening it answers nothing", () => {
