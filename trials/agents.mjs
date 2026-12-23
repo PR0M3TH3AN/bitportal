@@ -829,7 +829,13 @@ async function picturePage() {
   const whole = async () => { const b = await hud.locator("#send").boundingBox(); return !!b && b.y >= 0 && b.y + b.height <= page.viewportSize().height; };
   for (const [width, height] of [[480, 760], [390, 844], [1104, 608]]) {
     await page.setViewportSize({ width, height });
-    check(`picture: with that said, Send is still whole in a window of ${width} by ${height}`, await until(whole, 3000), await hud.locator("#send").boundingBox());
+    // A phone's width shows the list or the thread: the thread is opened there, as a person would, and left again.
+    const phone = width < 450;
+    if (phone) await press(row);
+    const told = async () => await outgoing.isVisible() && /can’t go to this thread/.test(await notice());
+    await until(async () => await told() || (await press(hud.locator("#attach")), false), 10000);
+    check(`picture: with that said, Send is still whole in a window of ${width} by ${height}`, await until(async () => await told() && await whole(), 3000), [await notice(), await hud.locator("#send").boundingBox()]);
+    if (phone) await press(hud.locator("#toggle"));
   }
   await page.setViewportSize({ width: 480, height: 760 });
   await shot("picture-why-not.png");
