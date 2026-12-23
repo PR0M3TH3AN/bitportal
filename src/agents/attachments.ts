@@ -30,6 +30,16 @@ export function mediaType(file: File) {
   return mime;
 }
 
+/** Their yes to put exactly this file on our file host, for a day. Written here, never by a computer (nswp-agents D399). */
+export function signUpload(hash: string, vault: Pick<Vault,"sign">) {
+  ensure(isHex64(hash));
+  return vault.sign({ kind:24242, created_at:now(), content:"Upload a temporary agent attachment",
+    tags:[["t","upload"],["server",new URL(SITE).hostname],["x",hash],["expiration",String(now()+300)],
+      ["purpose","bitblocks.agents"],["retention","86400"]] });
+}
+/** The file host no longer has it: it may let a file go before its day ends. */
+export class FileLost extends Error {}
+
 // Both directions use fresh per-file keys. Only ciphertext and its digest reach the server.
 // The signed seal is bound to the recipient and thread even if someone quotes it elsewhere.
 export async function upload(file: File, to: string, session: string, vault: Pick<Vault,"sign"|"sealTo">,
@@ -46,9 +56,7 @@ export async function upload(file: File, to: string, session: string, vault: Pic
     const hash = await hashOf(body.buffer);
     const size = body.length;
     ensure(active());
-    const auth = await vault.sign({ kind:24242, created_at:now(), content:"Upload a temporary agent attachment",
-      tags:[["t","upload"],["server",new URL(SITE).hostname],["x",hash],["expiration",String(now()+300)],
-        ["purpose","bitblocks.agents"],["retention","86400"]] });
+    const auth = await signUpload(hash, vault);
     const proof = btoa(JSON.stringify(auth)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
     const headers = { Authorization:"Nostr " + proof, "X-SHA-256":hash };
     ensure(active());
@@ -97,6 +105,7 @@ export async function decryptPart(d:{hash:string; key:string; size:number; expir
   ensure(active() && Number.isSafeInteger(d.expires) && d.expires > now() && d.expires <= now()+86520 &&
     Number.isSafeInteger(d.size) && d.size > 28 && d.size <= MAX && isHex64(d.hash) && isHex64(d.key));
   const res = await request(SITE+"/"+d.hash, {...http, signal:AbortSignal.timeout(30000)});
+  if (res.status === 404) throw new FileLost();
   ensure(active() && res.ok && Number(res.headers.get("content-length")) === d.size);
   const data = await res.arrayBuffer();
   ensure(active() && data.byteLength === d.size && await hashOf(data) === d.hash && d.expires > now());

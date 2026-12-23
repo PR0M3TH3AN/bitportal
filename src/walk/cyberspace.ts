@@ -174,6 +174,8 @@ export interface SharedDeps {
 
 export interface Cyberspace {
   readonly group: THREE.Group;
+  /** The search box's lectern, read close by: what is said in a headset is kept off it (the console's `reading`). */
+  readonly lectern: THREE.Object3D;
   /** Where to stand on arriving, and which way to face (radians about y). */
   readonly spawn: { x: number; z: number; facing: number };
   /** Where a visitor may stand: the crossing, the way in, and each hall's corridor as far as it goes for now. */
@@ -1678,6 +1680,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   const gatesNow = (): { gate: PortalGate; arm: Arm }[] => (Object.keys(halls) as Arm[]).flatMap((arm) => [...(halls[arm]?.gates ?? [])].map((gate) => ({ gate, arm })));
   return {
     group,
+    lectern: panel,
     spawn: { x: ORIGIN.x + SPAWN.x, z: ORIGIN.z + SPAWN.z, facing: 0 },
     canStand,
     inside: (x, z) => {

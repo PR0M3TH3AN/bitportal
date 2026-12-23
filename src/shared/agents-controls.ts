@@ -40,6 +40,8 @@ export interface AgentsTabOptions {
   agents: Agents;
   syncComputers?(): Promise<string>;
   checkingComputers?(): boolean;
+  /** Why their list of computers isn't in step with their account (agent-sync.ts), or "". */
+  listTrouble?(): string;
   /** Who is signed in, or null. */
   pubkey(): string | null;
   /** Whether their signer may seal to their computers yet (the "messages" permission). */
@@ -99,6 +101,15 @@ export interface AgentsTab {
 }
 
 
+
+/** What to say when their list and their account aren't in step, by why (`SyncOutcome.why`, sync.ts). The button under
+ *  it is "Sync computers", or "Find my computers" while there are none. */
+export function listTroubleWords(why: string): string {
+  if (why === "unsent") return "Changes here aren't in your account yet, so your other devices may show another list. Press the button below to try again.";
+  if (why === "capacity") return "This list and your account's don't fit together: there are too many computers. Forget one you no longer use, then press the button below.";
+  if (why === "locked") return "This list may be missing a computer: BitLogin didn't open your account's copy. Unlock BitLogin, then press the button below.";
+  return "Your account's copy of this list couldn't be checked just now, so a computer you added elsewhere may not show yet. Nothing is lost, and it's tried again by itself.";
+}
 
 /** A computer's line: its name, and whether it is there. */
 export function computerWords(v: HostView, nowMs: number): string {
@@ -885,6 +896,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     }
     if (!settings) return;
     if (split && all.length) computersInfo();
+    const trouble = !offer && o.listTrouble?.();
+    if (trouble) add({ id: `${id}-sync-trouble`, kind: "line", icon: "help", label: listTroubleWords(trouble), act: () => {} });
     if (!offer && o.syncComputers) add({
       id: `${id}-sync`, icon: "turn", tone: computers.length ? "normal" : "primary",
       label: syncing || o.checkingComputers?.() ? "Checking your account…" : computers.length ? "Sync computers" : "Find my computers",

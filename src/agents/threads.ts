@@ -4,7 +4,8 @@ import { voiceNote } from "./voice-note.js";
 import { interactionPanel } from "../shared/agent-interaction.js";
 import { threadChoices } from "./thread-choices.js";
 import { pageActions } from "./page-actions.js";
-import { exportActions } from "./downloads.js";
+import { exportActions, fileOffer } from "./downloads.js";
+import { pictureView, type PictureView } from "./pictures.js";
 import { commandPicker, commands, runCommand, slash } from "../shared/agent-commands.js";
 import { agentDraft } from "../shared/agent-draft.js";
 import { fileCards, fileLabel, fileReceipt, formatSize } from "./file-cards.js";
@@ -14,8 +15,9 @@ import { computerMic } from "./dictate.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { richText } from "./rich.js";
 import { shortNpub } from "@nswp/core";
-import { askFor, canShareAgentFiles, quietVault, onSignedInChange, needsAllow, asks } from "../shared/session.js";
-import { MOST_FILE, download, mediaType, previewFile, splitFile, upload } from "./attachments.js";
+import { canShareAgentFiles, filesHeld, quietVault, onSignedInChange, needsAllow, asks } from "../shared/session.js";
+import { mayShareFiles } from "../shared/agents-allow.js";
+import { MOST_FILE, download, mediaType, previewFile, signUpload, splitFile, upload } from "./attachments.js";
 import { isPicture, photoToSend } from "./photo.js";
 import { describeDrawing, readDrawing, inkPreview } from "./spatial.js";
 import { address, consult, writable } from "./consult.js";
@@ -37,7 +39,9 @@ import type { Voice } from "nswp-sdk/three";
 
 const provider = (s: AgentSession) => s.kind === "codex" ? "Codex" : "Claude";
 const label = (s: AgentSession) => s.title || "Untitled thread";
-const narrow = () => matchMedia("(max-width: 449px)").matches;
+const NEEDS_FILES = "File sharing needs BitLogin permission. Try Send again.";
+const NARROW = "(max-width: 449px)";
+const narrow = () => matchMedia(NARROW).matches;
 
 /** BitBrowser's private panel. Only the host/session pair identifies a thread. Never use its title or folder. */
 export function threads(agents: Agents, settings: () => void, root: Document | ShadowRoot = document,
@@ -189,6 +193,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   // History refreshes can change the page cursor (and therefore every row key).
   // Keep only the current thread's unchanged documents, never its attachment grants.
   let downloads: ReturnType<typeof exportActions> | undefined;
+  let pictures: PictureView | undefined;
   /** Each steps line, by what it is known by, and how many were ever made. */
   let stepRows = new Map<string, HTMLElement>();
   let stepsMade = 0;
@@ -375,6 +380,19 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (narrow()) pause();
     }
   });
+  // Beside its list a thread is in front as well: narrowed to one of the two, as a phone turned upright, it is the thread
+  // that stays. Wide again, the list is back, if this is what had put it away.
+  let turned = false;
+  if (!xr) matchMedia(NARROW).addEventListener("change", e => {
+    if (panel.hidden || !selected) return;
+    if (e.matches && !panel.classList.contains("expanded")) {
+      turned = true;
+      showChat();
+    } else if (!e.matches && turned) {
+      turned = mobileChat = false;
+      expand(false);
+    }
+  });
   const outgoing = el("outgoing");
   let attachment: File | undefined;
   let cardVersion = 0;
@@ -477,6 +495,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     stepRows.clear();
     downloads?.clear();
     downloads = undefined;
+    pictures?.clear();
+    pictures = undefined;
     picker.reset();
     noticeCommand.textContent="";
     draft.value = hint = previousLines = "";
@@ -821,6 +841,23 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const selection = selected;
     const exports = accountForFiles && (downloads ??= exportActions(agents,accountForFiles,host,id,
       ()=>selected===selection && owner===accountForFiles && !panel.hidden));
+    if (exports && !pictures && agents.detail?.(host, id)?.showsPictures) pictures = pictureView(record, (ids, more) => {
+      const from = agents.computers().find(c => c.host.pubkey === host && c.host.owner === accountForFiles)?.host;
+      return from ? agents.ask(from, "pictures", { session: id, ids, ...(more.proof ? {} : { sign: 1 }), ...more }, 60_000) : Promise.reject(Error());
+    }, () => selected === selection && owner === accountForFiles && !panel.hidden, {
+      held: filesHeld,
+      allow: () => mayShareFiles("Not allowed. Pictures go to your file server under your own key.", "Allow"),
+      sign: async hash => {
+        const vault = await quietVault(accountForFiles);
+        if (!vault) throw Error();
+        return JSON.stringify(await signUpload(hash, vault));
+      },
+    });
+    /** A file its agent links to: a picture Claude sent shows in place, anything else is a button. */
+    const linked = (href: string) => {
+      const file = s.kind === "claude" && pictures ? fileOffer(href) : undefined;
+      return file && /\.(?:png|jpe?g|webp|gif)$/i.test(file.name) ? pictures!.show({ id: file.id, name: file.name, named: true }) : exports ? exports.button(href) : undefined;
+    };
     const make = (line: AgentLine) => {
       const row = document.createElement("article");
       const put = new Set<() => void>();
@@ -839,7 +876,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const asked = line.who === "agent" && !seal ? readRequest(said) : null;
       const text = asked ? asked.text : said;
       const received = line.who === "user" ? fileReceipt(text) : undefined;
-      const display = received?.text ?? text;
+      // Their own pictures, from the session's computer (nswp-agents D398): so they stand there after a reload, and on
+      // every device. The page that sent one still has it.
+      const own = line.who === "user" && pictures && line.pictures && !(received && cards.has(received.id, key)) ? line.pictures : [];
+      const display = own.length ? own.reduce(words => words.replace(/(?:^|\n)\[picture\]$/, ""), received?.text ?? text) : received?.text ?? text;
       const outcome = outcomes.get(line.key);
       if (!route && seal && line.who === "you") author.textContent = "You";
       const heading = messageHeading(author, line.undated ? 0 : line.at);
@@ -849,7 +889,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (line.who === "note" || line.command) row.append(display);
       else {
         const identity = line.who + "/" + display;
-        const prose = documents.get(identity)?.shift() ?? richText(display,line.who==="agent" && exports ? exports.button : undefined);
+        const prose = documents.get(identity)?.shift() ?? richText(display,line.who==="agent" && exports ? linked : undefined);
         proses.set(row, { identity, prose });
         row.append(prose);
       }
@@ -879,6 +919,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         };
         box.append(open);
         row.append(box);
+      } else if (own.length) {
+        const strip = document.createElement("div");
+        strip.className = "own-pictures";
+        strip.append(...own.map(p => pictures!.show({ ...p, named: true })));
+        row.append(strip);
       } else if (received || (seal && seal.pubkey === owner && line.who === "you")) {
         cards.render(row,key,received?.id ?? seal!.id,received,outcome,put,line.sent==="queued" || line.sent==="accepted");
       } else if (seal) row.append(" [Encrypted attachment]");
@@ -965,7 +1010,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const { seal } = splitFile(line.text);
       const carded = !!seal || !!fileReceipt(line.text);
       return { key: line.key, news: line.who === "agent" ? line.text : undefined, make: () => make(line),
-        same: JSON.stringify([said, line.undated ? 0 : at, outcomes.get(line.key)?.text, outcomes.get(line.key)?.delivery, carded && cardVersion, s.remote]) };
+        same: JSON.stringify([said, line.undated ? 0 : at, outcomes.get(line.key)?.text, outcomes.get(line.key)?.delivery, carded && cardVersion, !!line.pictures && !!pictures, s.remote]) };
     });
     if (uploading) {
       const { file, text, stage: word, at } = uploading;
@@ -991,6 +1036,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     place.draw(rows);
     documents.clear();
     latestReply = [...el("lines").querySelectorAll<HTMLElement>(":scope > article[data-reply]")].pop();
+    pictures?.look();
     if (exports) {
       exports.restore(el("lines"));
       place.settle();
@@ -1020,6 +1066,32 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     if (latestReply) visibleReply.observe(latestReply);
   }
+  const picturesLabel = (line: AgentLine) => {
+    const n = (line.pictures?.length ?? 0) + (line.morePictures ?? 0);
+    return n ? ` · ${n} ${n === 1 ? "picture" : "pictures"}` : "";
+  };
+  /** What it looked at, small, under its steps. Those already there stay as they are. */
+  function drawStepPictures(box: HTMLDetailsElement, line: AgentLine) {
+    let strip = box.querySelector<HTMLElement>(":scope > .step-pictures");
+    if (!pictures || !line.pictures?.length) return strip?.remove();
+    if (!strip) {
+      strip = document.createElement("div");
+      strip.className = "step-pictures";
+      box.append(strip);
+    }
+    const had = new Map([...strip.querySelectorAll<HTMLElement>(":scope > .agent-shown")].map(p => [p.dataset.picture, p]));
+    const all: HTMLElement[] = line.pictures.map(p => {
+      const kept = had.get(p.id) ?? pictures!.show(p);
+      kept.dataset.picture = p.id;
+      return kept;
+    });
+    if (line.morePictures) {
+      const more = document.createElement("small");
+      more.textContent = `${line.morePictures} earlier ${line.morePictures === 1 ? "picture is" : "pictures are"} on its computer.`;
+      all.push(more);
+    }
+    strip.replaceChildren(...all);
+  }
   /** Whether a list of steps they have open is in view. */
   function stepsInView() {
     const view = record.getBoundingClientRect();
@@ -1030,7 +1102,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   }
   /** What a finished line of steps is known by. A long thread sends its steps cut short, so by the start of the first. */
   const stepsKey = (line: AgentLine) => (line.undated ? "" : line.at) + "/" + line.steps![0]!.slice(0, 40);
-  const stepsSaid = (line: AgentLine, now: boolean) => JSON.stringify([line.steps, line.more, now]);
+  const stepsSaid = (line: AgentLine, now: boolean) => JSON.stringify([line.steps, line.more, line.pictures, line.morePictures, now]);
   /** What the session did between its words, folded to one quiet line. It keeps its own element while steps come in and
    *  as the turn ends, so an open one stays open, under the same pointer and with the keyboard on it. */
   function stepsRow(line: AgentLine, now: boolean, last: boolean, was: Map<string, HTMLElement>): Row {
@@ -1046,7 +1118,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       row.dataset.steps = String(++stepsMade);
       const box = document.createElement("details");
       box.append(document.createElement("summary"), document.createElement("ul"));
-      box.ontoggle = () => { if (!box.open && box.isConnected && !stepsInView()) place.rejoin(); };
+      box.ontoggle = () => { pictures?.look(); if (!box.open && box.isConnected && !stepsInView()) place.rejoin(); };
       row.append(box);
     }
     was.delete(which);
@@ -1055,13 +1127,14 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const box = row.querySelector("details")!, words = stepsSaid(line, now);
     if (row.dataset.words !== words) {
       row.dataset.words = words;
-      box.querySelector("summary")!.textContent = (now ? "Working: " : "Worked: ") + stepsLabel(line) + (now ? " · now " + line.steps!.at(-1) : "");
+      box.querySelector("summary")!.textContent = (now ? "Working: " : "Worked: ") + stepsLabel(line) + (pictures ? picturesLabel(line) : "") + (now ? " · now " + line.steps!.at(-1) : "");
       box.querySelector("ul")!.replaceChildren(...line.steps!.map(step => {
         const item = document.createElement("li");
         item.textContent = step;
         return item;
       }));
-      box.querySelector("small")?.remove();
+      box.querySelector(":scope > small")?.remove();
+      drawStepPictures(box, line);
       if (line.more) {
         const missing = document.createElement("small");
         missing.textContent = "Some earlier steps aren’t listed.";
@@ -1122,6 +1195,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (markSeen(owner,key,Number(latestReply.dataset.reply))) list();
   }
   record.addEventListener("scroll", readVisible);
+  record.addEventListener("scroll", () => pictures?.look());
   document.addEventListener("visibilitychange", readVisible);
   window.addEventListener("bitportal:synced", draw);
   window.addEventListener("storage", e => { if (e.key?.startsWith("bitportal:agent-")) draw(); });
@@ -1215,7 +1289,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     pending.add(key);
     const making = preparing.get(key);
     // BitLogin's window opens only in the press itself, so it is asked for before the wait.
-    const asked = making && askFor("agent-files").catch(() => "refused" as const);
+    const asked = making && mayShareFiles(NEEDS_FILES).catch(() => NEEDS_FILES);
     if (making) {
       const here = selected;
       hint = notice.textContent = "Sending when your picture is ready…";
@@ -1253,7 +1327,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (item) {
         if (!account || !active()) return { ok:false, said:"Reconnect or update this computer to send files." };
         if (words.length > AGENTS_MOST_TEXT-2000) return { ok:false, said:"Shorten the message to leave room for the attachment." };
-        if (await (asked ?? askFor("agent-files")) !== "allowed") return { ok:false, said:"File sharing needs BitLogin permission. Try Send again." };
+        const refused = await (asked ?? mayShareFiles(NEEDS_FILES));
+        if (refused) return { ok:false, said:refused };
+        pictures?.allowed();
         const off = await agents.notThere?.(host);
         if (off) return { ok:false, said:off };
         const vault = await quietVault(account);

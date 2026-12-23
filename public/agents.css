@@ -52,6 +52,17 @@
 #threads #groups .waiting small.asks { font-size: 17px; }
 #threads #groups .waiting .unread > span::before { background: #f0cb89; }
 #threads #groups .waiting small.excerpt { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 16px; color: var(--bitportal-ink); }
+#threads #groups .meta, #threads #groups .meta .at { display: flex; align-items: baseline; white-space: nowrap; }
+#threads #groups .meta :is(.what,.place) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#threads #groups .meta .when { flex: none; white-space: pre; }
+#threads #groups .meta.named, #threads #groups .meta.named .what { display: block; }
+/* A narrow list beside the thread: computer and time have a line of their own, and what it does has two, whether or not
+   it needs them, so that neither a new time nor a new state moves the rows. */
+@media (min-width: 450px) and (max-width: 620px) {
+  #threads #groups .meta, #threads #groups .meta :is(.what,.at,.place,.when) { display: block; }
+  #threads #groups .meta .what { height: 2.7em; white-space: normal; }
+  #threads #groups .meta .when > span { display: none; }
+}
 #threads #computers { border-top: 1px solid var(--hairline); text-align: left; padding: 15px; }
 #chat { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
 #chat header { padding-left: 8px; gap: 6px; }
@@ -238,6 +249,15 @@
 #threads .agent-picture img { display:block; max-width:100%; max-height:65dvh; object-fit:contain; }
 #threads .agent-picture button[aria-pressed=true] { cursor:zoom-out; width:max-content; max-width:none; }
 #threads .agent-picture button[aria-pressed=true] img { max-width:none; max-height:none; }
+#threads .agent-shown.waits { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; min-height:44px; padding:0 12px; box-sizing:border-box; width:fit-content; background:var(--bitportal-raised); }
+#threads .agent-shown small { color:var(--quiet); font-size:14px; overflow-wrap:anywhere; }
+#threads .agent-shown .again { color:var(--lit); min-height:44px; cursor:pointer; background:none; }
+#lines .step-pictures { display:flex; flex-wrap:wrap; align-items:flex-start; gap:8px; margin:0 0 10px; }
+#threads .step-pictures .agent-shown { margin:0; }
+#threads .step-pictures button[aria-pressed=false] img { max-height:140px; max-width:min(240px,100%); }
+#lines .step-pictures > small { flex-basis:100%; color:var(--quiet); font-size:14px; }
+#lines .own-pictures .agent-shown { margin:6px 0 0; }
+#lines .own-pictures img { max-height:min(320px,50dvh); }
 #threads .agent-download { max-width: 100%; min-height: 44px; margin-block: 4px; white-space: normal; overflow-wrap: anywhere; }
 #threads .snippet button { font-size: 1em; min-height: 42px; padding-inline: 10px; }
 .prose pre { overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px; max-height: 44dvh; margin: 0; tab-size: 2; }
@@ -429,6 +449,8 @@
 
 /* Scale the standalone app and BitBrowser panel, leaving the host world's HUD alone. */
 body.agents-page { zoom:.75 }
+/* 65% of the window, as elsewhere: a height here is drawn at three quarters. At less, a notice pushes Send out of view. */
+body.agents-page #chat footer { max-height:87dvh }
 #threads .agent-download { min-height:58px }
 #threads #continue-in,#threads #return-source { min-height:42px;padding:5px 9px;font-size:15px;color:var(--quiet);border-radius:8px }
 #threads #continue-in:hover,#threads #return-source:hover { color:var(--lit);background:#203743 }

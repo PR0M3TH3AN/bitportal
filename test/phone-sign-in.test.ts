@@ -19,12 +19,17 @@ describe("signing in from a phone, in a headset", () => {
   });
   it("is offered under You only in a headset, to nobody signed in or a guest, where the sign-in address can", async () => {
     const you = await read("src/walk/you.ts");
-    expect(you).toContain('{ id: "identity-phone", section: "you", icon: "you", tone: "primary", label: "Sign In using Phone", short: "Phone", hidden: () => !(o.phoneSignIn && o.canPhone?.() && o.presenting?.() && !o.signedInAs()) || !!o.kitPhone?.(), act: () => o.phoneSignIn?.() },');
+    expect(you).toContain('{ id: "identity-phone", section: "you", icon: "you", tone: "primary", label: "Sign In using Phone", short: "Phone", hidden: () => !(o.phoneSignIn && o.canPhone?.() && o.presenting?.() && !o.signedInAs()), act: () => o.phoneSignIn?.() },');
   });
-  it("is hidden beside the kit's own \"Sign In using Phone\", on exactly what shows that one, so a guest sees one row", async () => {
-    const main = await read("src/walk/main.ts");
-    expect(main).toContain('kitPhone: () => vrSigner.state === "unlocked" && vrSigner.guest === true,');
-    // The kit's row (its sign-in-from-phone, in vendor/nswp/sdk) shows on the world signer's guest, in a headset.
+  it("is the only one: the kit's rows that this room adds have none, so a guest sees one row, and never none", async () => {
+    const { readFileSync, readdirSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(p: URL, e: string): string; readdirSync(p: URL): string[] };
+    const sdk = new URL("../vendor/nswp/sdk/", import.meta.url);
+    const kit = readdirSync(sdk).filter((f) => f.endsWith(".js")).map((f) => readFileSync(new URL(f, sdk), "utf8")).join("\n");
+    // What the room adds of the kit's own sign-in: `addVrWayControls`, and nothing else that signs in.
+    const rows = /function vrWayActions\([\s\S]*?\n\}\n/.exec(kit)?.[0] ?? "";
+    expect(rows).toContain('id: "vr-way"');
+    expect(rows).not.toMatch(/signInFromPhone|sign-in-from-phone/);
+    expect(await read("src/walk/main.ts")).not.toContain("signerAction(");
   });
   it("never hides \"Already have a BitLogin account?\" in a headset at a sign-in address that isn't bitlogin.network", async () => {
     const you = await read("src/walk/you.ts");
@@ -65,12 +70,18 @@ describe("signing in from a phone, in a headset", () => {
   });
   it("says plainly what to do where the phone signed this device in as a site, without BitPortal's set", async () => {
     const session = await read("src/shared/session.ts");
-    expect(session).toContain("return made?.state().needsMore === true;");
+    expect(session).toContain("return heldForLess(made?.state());");
     const room = await read("src/walk/main.ts");
     expect(room).toContain("if (needsAllow()) {");
     expect(room).toContain('return void chooseAgain("after a press of theirs");');
     expect(room).toContain('const how = phone === "made" ? "Your phone made your account and signed you in." : phone === "signed" ? "Your phone signed you in." : `You are signed in at ${signInHost()}.`;');
     expect(room).toContain("if (needsAllow()) sayNeedsAllow();");
+    // Known by the world signer already (BitLogin inside VR) or not: back in VR, You is up and the press left is named.
+    expect(room).toContain("const allowLeft = (): boolean => whoKnown && !guestKey && (knownByWorldOnly || !signedInKey) && needsAllow();");
+    expect(room).toContain('.then(() => askAllowAfterPhone(create ? "made" : "signed"));');
+    expect(room).toContain("One press is left: Allow BitPortal, first in You");
+    // Never over something they have begun: a press in the first second, or a menu already open.
+    expect(room).toContain("if (!busy && !xrConsole.open) openYou();");
   });
   it("keeps the one more press in sight until it is made: first in You, on the bar, and said as the menu opens", async () => {
     const you = await read("src/walk/you.ts");

@@ -15,6 +15,7 @@ export function computerSync(o: {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let busy = false;
   let failed = false;
+  let wrong = "";
   let last = -Infinity;
 
   async function check(afterPending: boolean, attempt = 0) {
@@ -29,8 +30,11 @@ export function computerSync(o: {
     if (token !== generation || account !== o.me()) return null;
     busy = false;
     failed = !result || !!result.why;
-    o.changed();
     const delay = delays[attempt];
+    // BitLogin is often still starting at the first try: said once a second one fails, or where none follows.
+    if (!failed) wrong = "";
+    else if (attempt || !delay || result?.why === "capacity") wrong = result?.why ?? "unreadable";
+    o.changed();
     if (delay && result?.why !== "capacity" && (failed || !o.hasComputers())) {
       timer = setTimeout(() => {
         if (token === generation && o.available() && account === o.me()) void check(false, attempt + 1);
@@ -47,6 +51,7 @@ export function computerSync(o: {
     generation++;
     clearTimeout(timer);
     busy = failed = false;
+    wrong = "";
     last = -Infinity;
     if (next && o.available()) void check(changed);
   }
@@ -54,6 +59,8 @@ export function computerSync(o: {
   return {
     accountChanged,
     checking: () => busy && owner === o.me(),
+    /** Why the list and the account differ, as the last round said (`SyncOutcome.why`): "" while all is well. */
+    trouble: () => (owner === o.me() ? wrong : ""),
     resume() {
       accountChanged();
       if (owner && !busy && o.available() && (failed || !o.hasComputers() || Date.now() - last >= 30000))

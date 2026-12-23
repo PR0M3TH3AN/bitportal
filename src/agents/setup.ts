@@ -17,6 +17,36 @@ export function setup(controls: Controls) {
   const title = document.getElementById("heading")!;
   let last = "";
   let active = false;
+  type Row = ReturnType<Controls["view"]>["sections"][number]["items"][number];
+  /** A row's element, for as long as the row is there. */
+  const make = (row: Row): HTMLElement => {
+    if (row.kind === "line") return document.createElement("p");
+    const button = document.createElement("button");
+    if (row.kind !== "field") {
+      button.type = "button";
+      button.onclick = () => { feedback.textContent = ""; controls.run(row.id); };
+      return button;
+    }
+    const form = document.createElement("form");
+    const input = document.createElement("input");
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.placeholder = "npub… and relay addresses";
+    button.type = "submit";
+    button.textContent = "Add computer";
+    button.dataset.action = row.id;
+    form.onsubmit = event => { event.preventDefault(); controls.run(row.id, input.value); };
+    form.append(input, button);
+    return form;
+  };
+  /** What a row says now. Written only where it changed. */
+  const fill = (node: HTMLElement, row: Row) => {
+    if (row.kind === "field") { node.querySelector("input")!.setAttribute("aria-label", row.label); return; }
+    if (node.textContent !== row.label) node.textContent = row.label;
+    if (row.kind === "line") return;
+    node.dataset.action = row.id;
+    node.className = row.tone === "primary" || row.id === "agents-sign-in" ? "primary" : "";
+  };
   const draw = () => {
     if (!active) return;
     const section = controls.view().sections.find(s => s.id === "agents");
@@ -28,42 +58,19 @@ export function setup(controls: Controls) {
     last = key;
     title.textContent = headingOf(rows.map(row => row.id));
     note.textContent = section.note;
-    const old = actions.querySelector("input");
-    const typed = old?.value ?? "";
-    const focused = !!old && document.activeElement === old;
-    const nodes = document.createDocumentFragment();
-    for (const row of rows) {
-      if (row.kind === "line") {
-        const line = document.createElement("p");
-        line.textContent = row.label;
-        nodes.append(line);
-        continue;
-      }
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = row.label;
-      button.dataset.action = row.id;
-      if (row.tone === "primary" || row.id === "agents-sign-in") button.className = "primary";
-      if (row.kind === "field") {
-        const form = document.createElement("form");
-        const input = document.createElement("input");
-        input.autocomplete = "off";
-        input.spellcheck = false;
-        input.value = typed;
-        input.placeholder = "npub… and relay addresses";
-        input.setAttribute("aria-label", row.label);
-        button.type = "submit";
-        button.textContent = "Add computer";
-        form.onsubmit = event => { event.preventDefault(); controls.run(row.id, input.value); };
-        form.append(input, button);
-        nodes.append(form);
-      } else {
-        button.onclick = () => { feedback.textContent = ""; controls.run(row.id); };
-        nodes.append(button);
-      }
+    // Each row keeps its element while it stays: a field rebuilt under someone loses their place in it, and what a
+    // phone's keyboard is composing; and a press that began on a button that is gone does nothing.
+    const kept = new Map([...actions.children].map(node => [(node as HTMLElement).dataset.row!, node as HTMLElement]));
+    const wanted = rows.map(row => [row.kind + " " + row.id, row] as const);
+    for (const [name, node] of kept) if (!wanted.some(([w]) => w === name)) node.remove();
+    let next = actions.firstElementChild;
+    for (const [name, row] of wanted) {
+      const node = kept.get(name) ?? make(row);
+      node.dataset.row = name;
+      fill(node, row);
+      if (node === next) next = next.nextElementSibling;
+      else actions.insertBefore(node, next);
     }
-    actions.replaceChildren(nodes);
-    if (focused) actions.querySelector("input")?.focus();
   };
   controls.onSay((text, more) => {
     if (active) feedback.textContent = [text, more].filter(Boolean).join(" ");

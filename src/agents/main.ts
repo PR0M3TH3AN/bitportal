@@ -14,7 +14,7 @@ import { createControls } from "nswp-sdk/ui";
 import { setup } from "./setup.js";
 import { agentsMe, homeAgents } from "../shared/agents-home.js";
 import { goesAsGuest } from "../shared/look.js";
-import { knownGuest, onSignedInChange, readSignedIn, signIn, signInHost } from "../shared/session.js";
+import { onSignedInChange, readSignedIn, signIn, signInHost } from "../shared/session.js";
 import { loadSettings } from "../shared/settings.js";
 import { readAddLink, type AddLink } from "../shared/agent-hosts.js";
 import { startSync } from "../shared/sync-run.js";
@@ -83,7 +83,7 @@ const home = homeAgents({
   me,
   signIn: signInHere,
   // The tab's own "Sign in" row: BitPortal's own client of the sign-in address, the one Agents signs with.
-  signInRow: { label: () => (knownGuest() ? `Secure this account, at ${signInHost()}` : "Sign in with BitLogin"), press: () => void signInHere() },
+  signInRow: { label: () => "Sign in with BitLogin", press: () => void signInHere() },
   relays: () => loadSettings().relays,
   presenting: () => false,
   pairing: () => pairing,
