@@ -175,6 +175,8 @@ export function validAnswers(request:AgentInteraction, answers:(string|number)[]
 export interface ThreadDetail {
   /** Its computer hands over the thread's pictures (nswp-agents D393). */
   showsPictures?: boolean;
+  /** It takes a file that stays on the file host for a week (nswp-agents D399). One from before refuses those. */
+  fileDays?: 7;
   interaction?: AgentInteraction;
   steerTurn?: string;
   usage?: Usage;
@@ -420,6 +422,7 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     ...(pending.length ? {pending} : {}),
     ...(c.queueIncomplete === true ? {queueIncomplete:true} : {}),
     ...(c.showsPictures === 1 ? { showsPictures: true } : {}),
+    ...(c.fileDays === 7 ? { fileDays: 7 } : {}),
     ...(typeof c.snapshotMs === "number" && Number.isSafeInteger(c.snapshotMs) && Math.abs(c.snapshotMs/1000-Number(c.at))<60 ? { snapshotMs:c.snapshotMs } : {}),
     session: c.session, at: typeof c.at === "number" && Number.isFinite(c.at) ? Math.floor(c.at) : 0, state, turns, earlier: count(c.earlier, 1e6), older: count(c.older, Number.MAX_SAFE_INTEGER), before: count(c.before, Number.MAX_SAFE_INTEGER), why: plainWords(c.why, 300) };
 }

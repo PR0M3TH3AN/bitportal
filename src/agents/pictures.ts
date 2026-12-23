@@ -2,7 +2,7 @@
 // person's own messages (D398). Its computer seals
 // several together in one file on Blossom and says where each one starts; they are opened here and kept in memory only.
 import type { HostAnswer } from "../shared/agents.js";
-import { decryptPart, FileLost, MOST_FILE } from "./attachments.js";
+import { decryptPart, FileLost, MOST_FILE, WEEK_WORDS } from "./attachments.js";
 
 /** Asked for at once: the computer takes 16. */
 const AT_ONCE = 12;
@@ -89,7 +89,10 @@ export function pictureView(record: HTMLElement, ask: (ids: string[], more: Aske
       const size = (large: boolean) => {
         zoom.setAttribute("aria-label", (large ? "Fit to chat " : "Enlarge ") + title);
         zoom.setAttribute("aria-pressed", String(large));
+        if (large) box.append(stays); else stays.remove();
       };
+      const stays = document.createElement("small");
+      stays.textContent = WEEK_WORDS;
       size(false);
       zoom.onclick = () => size(zoom.getAttribute("aria-pressed") !== "true");
       zoom.append(image);

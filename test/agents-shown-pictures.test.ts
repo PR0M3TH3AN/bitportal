@@ -28,6 +28,7 @@ class El {
   append(...els: El[]) { for (const e of els) { e.leave(); e.parentNode = this; this.children.push(e); } }
   replaceChildren(...els: El[]) { this.children = []; this.append(...els); }
   leave() { const p = this.parentNode; if (p) p.children = p.children.filter(c => c !== this); this.parentNode = null; }
+  remove() { this.leave(); }
   replaceWith(e: El) { const p = this.parentNode!, i = p.children.indexOf(this); e.leave(); this.parentNode = null; e.parentNode = p; p.children[i] = e; }
   closest(what: string) { return what === "details:not([open])" && this.closed ? this : null; }
   getBoundingClientRect() { const h = 44; return { top: this.top, bottom: this.top + h, height: this.tag === "record" ? 600 : h, width: h }; }
@@ -201,7 +202,8 @@ it("one that fits at its own size is no button, until the chat is narrower than 
   // Pressed, it stands at its own size too: it stays a button, to fit it again.
   zoom.onclick!();
   across(300);
-  expect(box.children).toEqual([zoom]);
+  expect(box.words).toContain("Pictures stay for up to 7 days, then they delete themselves.");
+  expect(box.children[0]).toBe(zoom);
   view.clear();
 });
 it("under its name in a reply, the line doesn't say the name again", async () => {
