@@ -1,4 +1,5 @@
-// The pictures of a thread, in place: those its agent sent, and those it looked at (nswp-agents D393). Its computer seals
+// The pictures of a thread, in place: those its agent sent, those it looked at (nswp-agents D393), and those in the
+// person's own messages (D398). Its computer seals
 // several together in one file on Blossom and says where each one starts; they are opened here and kept in memory only.
 import type { HostAnswer } from "../shared/agents.js";
 import { decryptPart } from "./attachments.js";
@@ -55,6 +56,13 @@ export function pictureView(record: HTMLElement, ask: (ids: string[]) => Promise
       const image = document.createElement("img"), zoom = document.createElement("button");
       image.alt = title;
       image.decoding = "async";
+      image.onerror = () => {
+        if (kept.get(id) !== got) return;
+        URL.revokeObjectURL(got.url);
+        kept.delete(id);
+        fail([id], "can’t be shown.", false);
+        redraw([id]);
+      };
       image.src = got.url;
       zoom.type = "button";
       zoom.title = title;

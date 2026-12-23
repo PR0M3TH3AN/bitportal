@@ -868,7 +868,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const asked = line.who === "agent" && !seal ? readRequest(said) : null;
       const text = asked ? asked.text : said;
       const received = line.who === "user" ? fileReceipt(text) : undefined;
-      const display = received?.text ?? text;
+      // Their own pictures, from the session's computer (nswp-agents D398): so they stand there after a reload, and on
+      // every device. The page that sent one still has it.
+      const own = line.who === "user" && pictures && line.pictures && !(received && cards.has(received.id, key)) ? line.pictures : [];
+      const display = own.length ? own.reduce(words => words.replace(/(?:^|\n)\[picture\]$/, ""), received?.text ?? text) : received?.text ?? text;
       const outcome = outcomes.get(line.key);
       if (!route && seal && line.who === "you") author.textContent = "You";
       const heading = messageHeading(author, line.undated ? 0 : line.at);
@@ -908,6 +911,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         };
         box.append(open);
         row.append(box);
+      } else if (own.length) {
+        const strip = document.createElement("div");
+        strip.className = "own-pictures";
+        strip.append(...own.map(p => pictures!.show({ ...p, named: true })));
+        row.append(strip);
       } else if (received || (seal && seal.pubkey === owner && line.who === "you")) {
         cards.render(row,key,received?.id ?? seal!.id,received,outcome,put,line.sent==="queued" || line.sent==="accepted");
       } else if (seal) row.append(" [Encrypted attachment]");
@@ -994,7 +1002,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const { seal } = splitFile(line.text);
       const carded = !!seal || !!fileReceipt(line.text);
       return { key: line.key, news: line.who === "agent" ? line.text : undefined, make: () => make(line),
-        same: JSON.stringify([said, line.undated ? 0 : at, outcomes.get(line.key)?.text, outcomes.get(line.key)?.delivery, carded && cardVersion, s.remote]) };
+        same: JSON.stringify([said, line.undated ? 0 : at, outcomes.get(line.key)?.text, outcomes.get(line.key)?.delivery, carded && cardVersion, !!line.pictures && !!pictures, s.remote]) };
     });
     if (uploading) {
       const { file, text, stage: word, at } = uploading;

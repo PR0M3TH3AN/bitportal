@@ -40,6 +40,11 @@ export function fileCards(redraw: () => void) {
         redraw();
       };
     },
+    /** Whether this page still has the file itself. */
+    has(id:string, key:string) {
+      const entry = kept.get(id);
+      return entry?.key === key && entry.expires>Date.now();
+    },
     render(row:HTMLElement, key:string, id:string, receipt:ReturnType<typeof fileReceipt>, note:AgentLine|undefined, cleanup:Set<()=>void>, queued=false) {
       const entry = kept.get(id);
       const local = entry?.key === key && entry.expires>Date.now() ? entry : undefined;

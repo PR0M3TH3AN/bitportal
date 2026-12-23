@@ -256,6 +256,8 @@
 #threads .step-pictures .agent-shown { margin:0; }
 #threads .step-pictures button[aria-pressed=false] img { max-height:140px; max-width:min(240px,100%); }
 #lines .step-pictures > small { flex-basis:100%; color:var(--quiet); font-size:14px; }
+#lines .own-pictures .agent-shown { margin:6px 0 0; }
+#lines .own-pictures img { max-height:min(320px,50dvh); }
 #threads .agent-download { max-width: 100%; min-height: 44px; margin-block: 4px; white-space: normal; overflow-wrap: anywhere; }
 #threads .snippet button { font-size: 1em; min-height: 42px; padding-inline: 10px; }
 .prose pre { overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px; max-height: 44dvh; margin: 0; tab-size: 2; }

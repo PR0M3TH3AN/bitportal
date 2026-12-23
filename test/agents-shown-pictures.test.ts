@@ -98,6 +98,18 @@ it("opens what is near the view, several in one, and says so for one that is gon
   view.clear();
   expect(free).toHaveBeenCalledTimes(3);
 });
+it("one the browser can't draw says so, in every place it stands, and isn't asked for again", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const c = computer(new Map([[id(1), png(40, 1)]]));
+  const view = pictureView(new El("record") as unknown as HTMLElement, c.ask, () => true, c.request);
+  const [a, b] = [el(view.show({ id: id(1), name: "wall.png" })), el(view.show({ id: id(1), name: "wall.png", named: true }))];
+  await settle();
+  expect([a.words, b.words]).toEqual(["[wall]", "[wall]"]);
+  (a.children[0]!.children[0] as unknown as { onerror(): void }).onerror();
+  await settle();
+  expect([a.words, b.words, c.asked.length]).toEqual(["wall: can’t be shown.", "Can’t be shown.", 1]);
+  expect(free).toHaveBeenCalled();
+});
 it("one that fits at its own size is no button, until the chat is narrower than it", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const c = computer(new Map([[id(1), png(40, 1)]]));
@@ -175,13 +187,13 @@ it("draws only a picture, by its bytes, and nothing after the thread is left", a
   await settle();
   expect([late.words, made]).toEqual(["Loading late…", 0]);
 });
-it("reads only whole places in a bundle, and a turn's pictures with its steps", () => {
+it("reads only whole places in a bundle, and a turn's pictures with its steps or the person's own words", () => {
   const b = { hash: "a".repeat(64), key: "b".repeat(64), size: 128, expires: 9, pictures: [{ id: id(1), start: 0, length: 100 }, { id: id(2), start: 50, length: 51 }, { id: "../x", start: 0, length: 1 }, null] };
   expect(readBundles({ bundles: [b, null, { hash: 1 }], left: [id(3), 4], gone: "no" })).toEqual({ bundles: [{ ...b, pictures: [b.pictures[0]] }], left: [id(3)], gone: [] });
   const session = "a1111111-1111-4111-8111-111111111111";
-  const m = readMessages({ session, showsPictures: 1, turns: [{ who: "agent", words: "Done.", steps: ["Read: wall.png"], pictures: [{ id: id(1), name: "wall.png" }, { id: "/etc/passwd", name: "x" }], morePictures: 3 }, { who: "user", words: "Hi", pictures: [{ id: id(1), name: "x" }] }] })!;
+  const m = readMessages({ session, showsPictures: 1, turns: [{ who: "agent", words: "Done.", steps: ["Read: wall.png"], pictures: [{ id: id(1), name: "wall.png" }, { id: "/etc/passwd", name: "x" }], morePictures: 3 }, { who: "user", words: "Hi", pictures: [{ id: id(1), name: "x" }, { id: "no", name: "y" }] }, { who: "agent", words: "Hi", pictures: [{ id: id(1), name: "x" }] }] })!;
   expect(m.showsPictures).toBe(true);
-  expect([m.turns[0]!.pictures, m.turns[0]!.morePictures, m.turns[1]!.pictures]).toEqual([[{ id: id(1), name: "wall.png" }], 3, undefined]);
+  expect([m.turns[0]!.pictures, m.turns[0]!.morePictures, m.turns[1]!.pictures, m.turns[2]!.pictures]).toEqual([[{ id: id(1), name: "wall.png" }], 3, [{ id: id(1), name: "x" }], undefined]);
   const line = (n: number, more?: number): AgentLine => ({ key: String(n), who: "note", text: "", at: 1, steps: ["Read"], pictures: [{ id: id(n), name: `${n}.png` }], ...(more ? { morePictures: more } : {}) });
   expect(foldSteps([line(1, 2), line(2)])[0]).toMatchObject({ pictures: [{ id: id(1) }, { id: id(2) }], morePictures: 2 });
 });

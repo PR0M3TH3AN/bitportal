@@ -976,10 +976,13 @@ async function picturePage() {
   check("picture: it stands in the chat once, with no path", await until(async () => await card.count() === 1 && await card.locator("img").isVisible(), 8000) && !/agent-transfers|bitagentsFile|Private attachment/.test(await hud.locator("#lines").innerText()), (await hud.locator("#lines").innerText()).slice(-300));
   await shot("picture-sent.png");
   // The other way (nswp-agents D393): what Claude sent stands in its words, what it looked at under its steps.
+  let unserve = async () => {};
   if (/"pictures"/.test(fs.readFileSync(path.join(runner, "sessions-channel", "agents-format.mjs"), "utf8"))) {
     const made = async (hue) => Buffer.from(await page.evaluate(async (h) => {
       const canvas = Object.assign(document.createElement("canvas"), { width: 1600, height: 900 }), g = canvas.getContext("2d");
       for (let i = 0; i < 12; i++) (g.fillStyle = `hsl(${h} 60% ${20 + i * 5}%)`), g.fillRect(i * 133, 0, 134, 900);
+      // Over 60 KB, as a real one is: its computer then makes a smaller copy of it, and that has to be one a browser draws.
+      for (let i = 0; i < 6000; i++) (g.fillStyle = `hsl(${(h + i * 47) % 360} 60% 50%)`), g.fillRect((i * 7919) % 1600, (i * 6101) % 900, 9, 9);
       return canvas.toDataURL("image/png").split(",")[1];
     }, hue), "base64");
     const [wall, floor, seen] = [await made(20), await made(200), await made(120)];
@@ -1013,7 +1016,8 @@ async function picturePage() {
     await shot("shown-in-steps.png");
     await press(reply.getByRole("button", { name: "Enlarge the wall" }));
     check("shown: a press shows it whole, without widening the chat", await until(() => shown.first().evaluate((i) => i.clientWidth === i.naturalWidth && document.getElementById("record").scrollWidth <= document.getElementById("record").clientWidth + 1), 4000));
-    await stop();
+    check("shown: both were large enough for a smaller copy", Math.min(wall.length, floor.length) > 60_000, [wall.length, floor.length]);
+    unserve = stop;
   }
   // Another visit, where BitLogin holds them for all but files: its frame is slow, and the browser blocks its window. That
   // was taken for a no at every press (the owner, 2026-12-22: "I keep getting this error").
@@ -1025,6 +1029,31 @@ async function picturePage() {
   });
   await page.reload();
   await press(row);
+  // Only the page that sent a picture has the file. Loaded again, as on another device, it comes from the computer.
+  if (/hisPictures/.test(fs.readFileSync(path.join(runner, "sessions-channel", "host.mjs"), "utf8"))) {
+    const mine = hud.locator("#lines .user").filter({ hasText: "What do you make of this wall?" }), image = mine.locator(".own-pictures img");
+    check("own: the picture they sent stands in their message after a reload", await until(async () => await image.count() === 1 && await image.evaluate((i) => {
+      const b = i.getBoundingClientRect(), row = i.closest("article").getBoundingClientRect();
+      return i.complete && i.naturalWidth === 2000 && b.width > 100 && b.left >= row.left && b.right <= row.right + 1;
+    }), 25000) && !await mine.locator(".file-card").count() && !/agent-transfers|Private attachment|\[picture\]/.test(await mine.innerText()), await mine.innerText().catch(() => ""));
+    await image.scrollIntoViewIfNeeded().catch(() => {});
+    // A browser calls a picture complete before it has painted it: the desktop's shot once had an empty box here with
+    // every check green. So the picture's own place in a shot is read, where nothing painted is one flat colour.
+    await image.evaluate(async (i) => { await i.decode(); await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); }).catch(() => {});
+    const clip = await image.evaluate((i) => {
+      const b = i.getBoundingClientRect(), r = i.closest("#record").getBoundingClientRect(), top = Math.max(b.top, r.top), low = Math.min(b.bottom, r.bottom);
+      return { x: b.left + 8, y: top + 8, width: b.width - 16, height: low - top - 16 };
+    }).catch(() => null);
+    const colours = clip?.height > 20 ? await page.evaluate(async (png) => {
+      const made = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], { type: "image/png" }));
+      const g = new OffscreenCanvas(made.width, made.height).getContext("2d");
+      g.drawImage(made, 0, 0);
+      return new Set(new Uint32Array(g.getImageData(0, 0, made.width, made.height).data.buffer)).size;
+    }, (await page.screenshot({ clip })).toString("base64")) : 0;
+    check("own: it is really painted there", colours > 50, { colours, clip });
+    await shot("own-picture.png");
+  }
+  await unserve();
   await until(async () => await hud.locator("#delivery").isVisible() && await hud.locator("#attach").isEnabled(), 15000);
   const another = page.waitForEvent("filechooser", { timeout: 15000 });
   await press(hud.locator("#attach"));
