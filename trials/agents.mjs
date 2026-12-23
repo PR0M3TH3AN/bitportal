@@ -214,14 +214,21 @@ export function createBitLoginClient({ permissions }) {
   // that still won't sign it), with 22242 among what was asked for.
   const may = (kind) => permissions.sign.includes(kind) && kind !== 22242;
   note("asked to sign " + permissions.sign.join(","));
+  // A frame that asks for files may load slowly (\`trial:slow-frame\`), and the browser may block its window
+  // (\`trial:block-window\`): BitLogin's client waits for the frame before it opens one.
+  const files = permissions.sign.includes(24242);
+  const came = files && kept("trial:slow-frame") ? new Promise((done) => setTimeout(done, 3000)) : undefined;
   return {
     ready: async () => {
+      await came;
       if (window.trialPendingReads) await new Promise(resolve => window.trialPendingReads.push(resolve));
       return state;
     },
     state: () => state,
     onChange: (fn) => (fns.add(fn), () => fns.delete(fn)),
     signIn: async () => {
+      await came;
+      if (files && kept("trial:block-window")) { note("window blocked 24242"); return false; }
       // Mirror BitLogin's separate approval window with a local, inert /connect/ page.
       if (kept("trial:cancel-login")) {
         localStorage.removeItem("trial:cancel-login");
@@ -247,7 +254,12 @@ export function createBitLoginClient({ permissions }) {
     signOut: async () => {},
     destroy: () => fns.clear(),
     signEvent: async (t) => {
-      if (t.kind===24242 && kept("trial:refuse-file")) { note("revoked 24242"); throw Error("revoked"); }
+      if (t.kind===24242 && kept("trial:refuse-file")) {
+        // Taken back at BitLogin: it holds them for less from now on.
+        if (held()) localStorage.setItem("trial:grant", JSON.stringify(held().filter((k) => k !== 24242)));
+        note("revoked 24242");
+        throw Error("revoked");
+      }
       if (!may(t.kind)) { note("refused " + t.kind); throw new Error("not allowed"); }
       note("signed " + t.kind);
       return core.finalizeEvent({ kind: t.kind, created_at: t.created_at, tags: t.tags, content: t.content }, SK);
@@ -949,8 +961,13 @@ async function picturePage() {
   const size = await outgoing.locator("img").evaluate((i) => [i.naturalWidth, i.naturalHeight]);
   check("picture: 2000 across, under the limit, and the place is gone", size.join() === "2000,1500" && ready.length < 2_000_000 && !ready.includes("MADE-UP-PLACE") && !ready.includes("Exif"), [size, ready.length]);
   await hud.locator("#draft").fill("What do you make of this wall?");
+  // BitLogin holds their yes here, and this browser would block its window.
+  await page.evaluate(() => localStorage.setItem("trial:block-window", "true"));
+  const signer = () => page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter((x) => x.includes("24242")));
   await press(hud.locator("#send"));
   check("picture: it waits in the thread's inbox", await until(() => inbox("count").trim() === "1", 25000), [await hud.locator("#status").innerText(), hostLog.slice(-200)]);
+  const quiet = await signer();
+  check("allow: with BitLogin's yes held it went without a window", quiet.includes("signed 24242") && !quiet.some((x) => /^(?:allowed|window blocked)/.test(x)), quiet);
   const words = inbox("read"), file = /\(image\/jpeg, expires [^)]+\) ([^\n]+)\n/.exec(words)?.[1];
   check("picture: the file on the computer is the very one that was ready to send", !!file && fs.readFileSync(file).equals(ready) && words.startsWith("What do you make of this wall?"), words.slice(0, 160));
   check("picture: the file server had only sealed bytes", !!stored && !stored.includes(ready.subarray(0, 64)));
@@ -998,6 +1015,32 @@ async function picturePage() {
     check("shown: a press shows it whole, without widening the chat", await until(() => shown.first().evaluate((i) => i.clientWidth === i.naturalWidth && document.getElementById("record").scrollWidth <= document.getElementById("record").clientWidth + 1), 4000));
     await stop();
   }
+  // Another visit, where BitLogin holds them for all but files: its frame is slow, and the browser blocks its window. That
+  // was taken for a no at every press (the owner, 2026-12-22: "I keep getting this error").
+  await page.evaluate(() => {
+    const asked = JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter((x) => /^asked to sign .*24242/.test(x)).at(-1);
+    localStorage.setItem("trial:grant", JSON.stringify(asked.slice(14).split(",").map(Number).filter((k) => k !== 24242)));
+    localStorage.setItem("trial:slow-frame", "true");
+    localStorage.setItem("trial:signer", "[]");
+  });
+  await page.reload();
+  await press(row);
+  await until(async () => await hud.locator("#delivery").isVisible() && await hud.locator("#attach").isEnabled(), 15000);
+  const another = page.waitForEvent("filechooser", { timeout: 15000 });
+  await press(hud.locator("#attach"));
+  await (await another).setFiles({ name: "IMG_0043.JPG", mimeType: "image/jpeg", buffer: photo });
+  await until(async () => /Image ready/.test(await notice()), 20000);
+  await hud.locator("#draft").fill("And this one?");
+  await press(hud.locator("#send"));
+  const status = () => hud.locator("#status").innerText();
+  check("allow: a blocked window says so, and the picture stays with nothing sent", await until(async () => /held back the window/.test(await status()), 15000) &&
+    await outgoing.locator("img").isVisible() && await hud.locator("#draft").inputValue() === "And this one?" && inbox("count").trim() === "0", [await status(), await notice(), await signer()]);
+  await shot("allow-blocked.png");
+  await page.evaluate(() => localStorage.removeItem("trial:block-window"));
+  await press(hud.locator("#send"));
+  const sent = await until(() => inbox("count").trim() === "1", 25000), asked = await signer();
+  check("allow: the next press opens the window that was kept ready, and the picture goes once", sent && inbox("read").startsWith("And this one?") &&
+    asked.filter((x) => x.startsWith("asked to sign")).length === 1 && asked.filter((x) => x.startsWith("window blocked")).length === 1 && asked.filter((x) => x.startsWith("allowed")).length === 1, [await status(), asked]);
   check("picture: nothing refused by the page's own rules", (await page.evaluate(() => window.__refused)).length === 0, await page.evaluate(() => window.__refused));
   await ctx.close();
 }
@@ -1626,7 +1669,12 @@ async function agentsPage() {
       methods.push(route.request().method());
       await route.fulfill({ status:200, headers:{"Access-Control-Allow-Origin":"*"} });
     });
-    await page.evaluate(()=>localStorage.setItem("trial:pause-files","true"));
+    // Someone BitLogin holds from before, for all but files: this first one has to be allowed in its window.
+    await page.evaluate(()=>{
+      const asked = JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter(x=>x.startsWith("asked to sign ")).at(-1);
+      localStorage.setItem("trial:grant",JSON.stringify(asked.slice(14).split(",").map(Number).filter(k=>k!==24242)));
+      localStorage.setItem("trial:pause-files","true");
+    });
     await send.click();
     await page.evaluate(()=>window.dispatchEvent(new StorageEvent("storage",{key:"bitportal:signed-in"})));
     const sending = page.locator("#lines .file-card");
