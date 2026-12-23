@@ -278,6 +278,7 @@ try {
   const benId = await ada.until(async () => (await ada.rows("people")).find((r) => /^person-[0-9a-f]{12}$/.test(r.id) && r.label.startsWith("Ben")) ?? null, 60000);
   check("Ada sees Ben in the room, by name", !!benId, await ada.rows("people"));
   console.log(`     kinds signed: ${JSON.stringify(signed)} (27300 is the pass that names them in the room)`);
+  check("and Ben sees Ada, by name", !!(await ben.until(async () => (await ben.rows("people")).some((r) => /^person-[0-9a-f]{12}$/.test(r.id) && r.label.startsWith("Ada")), 30000)), await ben.rows("people"));
   if (!benId) throw new Error("Ada doesn't see Ben: stopped here");
 
   // ---- 3 and 4. A tip, refused; and a tip nobody can say the end of.
