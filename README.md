@@ -731,9 +731,9 @@ never takes a way back from its own address.
 
 Signed in, your profile takes the width of the page.
 
-In a headset, a guest of the world signer sees one "Sign In using Phone" under You, not two. The kit's own row shows
-for that guest, so the room hides its row of the same words on exactly the kit's condition (signer unlocked, guest),
-and keeps it for anyone the kit's row isn't shown to (the UX walk, 2026-12-16).
+In a headset, You has one "Sign In using Phone", the room's own, for a guest and for nobody signed in. The kit adds
+none of its own to this room since 0.169.0. From 17 to 22 December 2026 the room still hid its row from a guest to make
+way for the kit's, so a guest had none; `test/phone-sign-in.test.ts` now fails if the kit's row comes back.
 
 A phone signs a headset in to BitLogin without what BitPortal asks for
 (BitLogin's pair-a-headset P1, and its "Create an account using Phone"), so
