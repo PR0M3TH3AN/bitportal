@@ -41,12 +41,22 @@ setTimeout(() => {
 const OWNER_KEY = new Uint8Array(32).fill(21);
 const OWNER = core.getPublicKey(OWNER_KEY);
 const BOX = core.getPublicKey(new Uint8Array(32).fill(22));
-const COMPUTERS = JSON.stringify([{ pubkey: BOX, owner: OWNER, name: "Trial box", relays: [], addedAt: 1 }]);
+/** Without a computer in the list and so without a terminal (NO_TERMINAL=1), as the orchestrator pressed it on the live site. */
+const NO_TERMINAL = process.env.NO_TERMINAL === "1";
+const COMPUTERS = JSON.stringify(NO_TERMINAL ? [] : [{ pubkey: BOX, owner: OWNER, name: "Trial box", relays: [], addedAt: 1 }]);
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
 await ctx.addInitScript(([list, owner]) => {
   window.__refused = [];
+  // Every part of a press, as each page hears it: what it landed on, and whether anything prevented it.
+  window.__presses = [];
+  for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "pointercancel"]) addEventListener(type, (e) => {
+    const t = e.composedPath()[0];
+    const one = { type, on: `${t?.tagName ?? "?"}.${t?.getAttribute?.("class") ?? ""} "${(t?.textContent ?? "").trim().slice(0, 16)}"`, x: Math.round(e.clientX), y: Math.round(e.clientY), at: Math.round(performance.now()) };
+    window.__presses.push(one);
+    setTimeout(() => (one.prevented = e.defaultPrevented), 0);
+  }, { capture: true });
   addEventListener("securitypolicyviolation", (e) => window.__refused.push(`${e.violatedDirective} ${e.blockedURI}`.slice(0, 140)));
   try {
     if (location.origin === "https://portal.bitblocks.network" && !sessionStorage.getItem("seeded")) {
@@ -136,22 +146,51 @@ const onTop = async (locator) => {
     return e ? (inner ? `${e.tagName} > ${said(inner)}` : said(e)) : "nothing there";
   }, [b.x + b.width / 2, b.y + b.height / 2]);
 };
+/** Which frame holds the mouse, if any: every press goes to it then, whatever the mouse is over. */
+const holder = async () => {
+  for (const f of page.frames()) {
+    const on = await f.evaluate(() => (document.pointerLockElement ? document.pointerLockElement.tagName : null)).catch(() => null);
+    if (on) return { frame: new URL(f.url()).pathname, on };
+  }
+  return null;
+};
 /** A press on a button of the window's bar with the menu gone, and what came of it: how long, and what lay on top. */
 const pressBar = async (words, done) => {
   const button = page.locator(".shell-computers-bar button", { hasText: words });
   const got = { menuGone: await shutMenu(), before: await onTop(button) };
+  // The world asks for the mouse a moment after the menu closes.
+  await wait(600);
+  got.held = await holder();
+  got.keys = await page.evaluate(() => document.activeElement?.tagName + "#" + (document.activeElement?.id ?? ""));
+  for (const f of page.frames()) await f.evaluate(() => void (window.__presses = [])).catch(() => {});
   got.pressed = await press(button);
+  got.heard = {};
+  for (const f of page.frames()) {
+    const heard = await f.evaluate(() => window.__presses).catch(() => null);
+    if (heard?.length) got.heard[new URL(f.url()).pathname] = heard;
+  }
   const from = Date.now();
   got.ok = !!(await until(done, 15000));
   got.ms = Date.now() - from;
-  if (!got.ok) Object.assign(got, { after: await onTop(button).catch(() => "gone"), menuBack: await outsideUp() });
+  if (!got.ok) Object.assign(got, { after: await onTop(button).catch(() => "gone"), menuBack: await outsideUp(), heldAfter: await holder() });
+  // Not answered: the same press once more with no page able to hold the mouse (letting it go brings the menu up, which
+  // is closed again first). This says why; it is no pass.
+  if (!got.ok && got.heldAfter) {
+    for (const f of page.frames()) await f.evaluate(() => { Element.prototype.requestPointerLock = () => Promise.resolve(); document.exitPointerLock(); }).catch(() => {});
+    await wait(600);
+    const menuGone = await shutMenu();
+    await wait(600);
+    const heldThen = await holder();
+    await press(button);
+    got.mouseFree = { menuGone, heldThen, ok: !!(await until(done, 5000)) };
+  }
   console.log(`     ${words}: ${JSON.stringify(got)}`);
   return got;
 };
 const row = (text) => hud.locator("button:visible").filter({ hasText: text });
 const computersFrame = () => page.frames().find((f) => f.url().includes("/computers/"));
 const worldUrl = () => page.evaluate(() => document.getElementById("view")?.contentWindow?.location?.href ?? document.getElementById("view")?.src ?? "");
-const terminals = async () => { try { return await computersFrame()?.evaluate(() => window.__bitportalTest?.computers?.terminals().length ?? 0); } catch { return 0; } };
+const terminals = async () => { if (NO_TERMINAL) return 1; try { return await computersFrame()?.evaluate(() => window.__bitportalTest?.computers?.terminals().length ?? 0); } catch { return 0; } };
 
 try {
   await page.goto(`${PORTAL}/shell/#to=${encodeURIComponent("/walk/")}`, { timeout: 60000 });
@@ -159,8 +198,8 @@ try {
   // The room's rows come a moment after it does.
   await until(() => page.evaluate(() => (window.__bitportalShell?.below?.world?.sections?.length ?? 0) > 3), 60000);
   check("its Your computers tab, pressed", await goTab("Your computers"), { tab: await chosen() });
-  check("A terminal on Trial box is listed there, for the signed-in visitor", await until(() => row(/^A terminal on Trial box/).first().isVisible(), 8000));
-  await press(row(/^A terminal on Trial box/));
+  check("A terminal on Trial box is listed there, for the signed-in visitor", NO_TERMINAL || (await until(() => row(/^A terminal on Trial box/).first().isVisible(), 8000)));
+  await press(row(NO_TERMINAL ? /^Add a computer/ : /^A terminal on Trial box/));
   const up = await until(() => page.locator(".shell-computers:not([data-kept])").isVisible(), 10000);
   const frame = await until(() => computersFrame(), 20000);
   check("the shell's own window comes up beside the world, with /computers/ in it", !!up && !!frame, { url: frame?.url() });
