@@ -151,7 +151,7 @@ export function permissionsFor(reserved: boolean, more: readonly Ask[] = []): Ap
 
 /** What BitPortal asks a visitor for only when they first use it, by name. */
 export type Ask = "people" | "messages" | "bag" | "report" | "agent-files";
-const ASKS: readonly Ask[] = ["people", "messages", "bag", "report", "agent-files"];
+const ASKS: readonly Ask[] = ["people", "messages", "bag", "report"];
 const ASKS_KEY = "bitportal:asks";
 
 /**
@@ -793,10 +793,10 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
   if (c !== made) return "declined";
   if (ok) {
     waitingFor = null;
-    // Kept for files too since 2026-12-22: every picture an agent shows needs one, and the owner wants no question for
-    // each ("without being harrassed for every upload to be signed each time").
-    keepAsks([...asks(), what]);
-    if (what === "agent-files") {
+    // Files are never asked for as a page signs in: where BitLogin came to hold them for less, the whole page would
+    // look signed out. BitLogin keeps that yes itself, and `filesHeld` finds it on the next page without a question.
+    if (what !== "agent-files") keepAsks([...asks(), what]);
+    else {
       fileRefused = false;
       const state = c.state();
       if (isHex64(state.pubkey) && grantMatches(state,state.pubkey)) {
@@ -828,9 +828,9 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
 }
 
 /**
- * Whether BitLogin signs file uploads for them, found out without a window, so a page may ask this by itself. Where
- * this page's sign-in wasn't made for files, a second frame of BitLogin's is asked beside it and then signs for them.
- * The page's own frame stays: putting it away here would lose what it is just opening or sending.
+ * Whether BitLogin signs file uploads for them, found out without a window, so a page may ask this by itself. A second
+ * frame of BitLogin's is asked beside the page's own, and then signs for them. The page's own frame stays as it is:
+ * putting it away here would lose what it is just opening or sending, and a no for files never costs them the sign-in.
  */
 export function filesHeld(): Promise<boolean> {
   if (canShareAgentFiles()) return Promise.resolve(true);
@@ -839,28 +839,25 @@ export function filesHeld(): Promise<boolean> {
   return (filesLook ??= lookForFiles(made, me));
 }
 async function lookForFiles(own: SignInClient, me: string): Promise<boolean> {
-  const has = asks().includes("agent-files");
-  const c = has ? own : factory!([...asks(), "agent-files"]);
+  const c = factory!([...asks(), "agent-files"]);
   const state = await answered(c);
   const held = made === own && !changing && !fileRefused && knownSignedIn()?.pubkey === me && !!state && grantMatches(state, me);
   // Asked again after a sign-in as someone else, or once they have allowed it from a press.
   if (made !== own || knownSignedIn()?.pubkey !== me) filesLook = undefined;
   if (!held) {
-    if (!has) c.destroy();
+    c.destroy();
     return false;
   }
+  // They allowed it from a press meanwhile.
   if (canShareAgentFiles()) {
-    if (!has) c.destroy();
+    c.destroy();
     return true;
   }
   filesLook = undefined;
-  if (!has) {
-    fileFrame = c;
-    c.onChange((s) => {
-      if (fileFrame === c && !grantMatches(s, me)) dropGrant();
-    });
-    keepAsks([...asks(), "agent-files"]);
-  }
+  fileFrame = c;
+  c.onChange((s) => {
+    if (fileFrame === c && !grantMatches(s, me)) dropGrant();
+  });
   fileGrant = { client: c, owner: me, ...(state.until === undefined ? {} : { until: state.until }) };
   return true;
 }
@@ -1073,8 +1070,6 @@ export async function quietVault(
         if (t.kind === 24242 && (grant?.client === c || beside) && fileGrant === grant) {
           dropGrant();
           fileRefused = true;
-          // Taken back at BitLogin. The next page must not ask for it with everything else.
-          keepAsks(asks().filter((a) => a !== "agent-files"));
         }
         throw error;
       }

@@ -33,6 +33,7 @@ vi.mock("/vendor/bitlogin/bitlogin-client.js", () => ({
 
 const start = async () => {
   vi.resetModules();
+  made.length = 0;
   const session = await import("../src/shared/session.js");
   await session.readSignedIn();
   first = made[0];
@@ -122,26 +123,22 @@ it("never takes a guest for someone who allowed it", async () => {
   expect(made[0]!.windows).toBe(1);
 });
 
-it("finds out by itself in a frame beside the page's own, which stays, and keeps the yes for the next page", async () => {
-  let session = await start();
-  const own = made.length;
-  const vault = await session.quietVault(ME);
-  expect(await Promise.all([session.filesHeld(), session.filesHeld()])).toEqual([true, true]);
-  expect(made.slice(own)).toEqual([{ files: true, windows: 0, destroyed: false }]);
-  expect(first!.destroyed).toBe(false);
-  expect(session.asks()).toContain("agent-files");
-  expect(session.canShareAgentFiles()).toBe(true);
-  // Uploads are signed in that frame, everything else where it always was. (The stand-in's signature is made up, so
-  // it is refused here, and a refusal is forgotten: last, then.)
-  const kept = localStorage.getItem("bitportal:asks")!;
-  await vault!.sign({ kind: 13, created_at: 1, tags: [], content: "" }).catch(() => {});
-  await vault!.sign({ kind: 24242, created_at: 1, tags: [], content: "" }).catch(() => {});
-  expect(signed).toEqual([[false, 13], [true, 24242]]);
-  localStorage.setItem("bitportal:asks", kept);
-  // The next page asks for it from the start: one frame.
-  session = await start();
-  expect(await session.filesHeld()).toBe(true);
-  expect(made).toEqual([]);
+it("finds out by itself in a frame beside the page's own, which stays, on every page", async () => {
+  for (const _ of ["this page", "the next one"]) {
+    const session = await start();
+    const vault = await session.quietVault(ME);
+    // Never asked for as the page signs in: held for less, the whole page would look signed out.
+    expect(first!.files).toBe(false);
+    expect(await Promise.all([session.filesHeld(), session.filesHeld()])).toEqual([true, true]);
+    expect(made).toEqual([{ files: true, windows: 0, destroyed: false }]);
+    expect(first!.destroyed).toBe(false);
+    expect(session.asks()).not.toContain("agent-files");
+    expect(session.canShareAgentFiles()).toBe(true);
+    // Uploads are signed in that frame, everything else where it always was.
+    await vault!.sign({ kind: 13, created_at: 1, tags: [], content: "" }).catch(() => {});
+    await vault!.sign({ kind: 24242, created_at: 1, tags: [], content: "" }).catch(() => {});
+    expect(signed).toEqual([[false, 13], [true, 24242]]);
+  }
 });
 
 it("where BitLogin doesn't hold it, opens no window, looks once, and leaves the page's frame alone", async () => {
@@ -158,7 +155,7 @@ it("where BitLogin doesn't hold it, opens no window, looks once, and leaves the 
   expect(await session.filesHeld()).toBe(true);
 });
 
-it("forgets the yes once BitLogin refuses, so that the next page doesn't ask for everything again", async () => {
+it("asks no more by itself once BitLogin refuses, and the page stays signed in", async () => {
   const session = await start();
   expect(await session.filesHeld()).toBe(true);
   bitlogin.signs = false;
@@ -166,6 +163,6 @@ it("forgets the yes once BitLogin refuses, so that the next page doesn't ask for
   await expect(vault!.sign({ kind: 24242, created_at: 1, tags: [], content: "" })).rejects.toThrow();
   expect(made).toEqual([{ files: true, windows: 0, destroyed: true }]);
   expect(first!.destroyed).toBe(false);
-  expect(session.asks()).not.toContain("agent-files");
+  expect((await session.quietVault(ME))?.pubkey).toBe(ME);
   expect(await session.filesHeld()).toBe(false);
 });

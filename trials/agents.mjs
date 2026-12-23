@@ -1055,8 +1055,6 @@ async function picturePage() {
     localStorage.setItem("trial:grant", JSON.stringify(asked.slice(14).split(",").map(Number).filter((k) => k !== 24242)));
     localStorage.setItem("trial:slow-frame", "true");
     localStorage.setItem("trial:signer", "[]");
-    // As on a device where they never allowed it: BitPortal's own note of it is gone too.
-    localStorage.setItem("bitportal:asks", '["messages"]');
   });
   const waiting = hud.locator("#lines .agent").filter({ hasText: "One more view." });
   if (signs) {
@@ -1833,7 +1831,7 @@ async function agentsPage() {
       check("page: two photos in one visit use a single approval and distinct verified transfers",
         !!second && second[1]!==received?.[1] && fs.readFileSync(second[1]).equals(Buffer.from(png,"base64")) &&
         await approvals()===1 && (await proofs()).filter(x=>x==="signed 24242").length===3 &&
-        await page.evaluate(()=>JSON.parse(localStorage.getItem("bitportal:asks")??"[]").includes("agent-files")),
+        await page.evaluate(()=>!JSON.parse(localStorage.getItem("bitportal:asks")??"[]").includes("agent-files")),
         {approvals:await approvals(),proofs:(await proofs()).filter(x=>x==="signed 24242").length});
       if (process.argv.includes("--file-visit")) {
         await page.evaluate(()=>localStorage.setItem("trial:refuse-file","true"));
