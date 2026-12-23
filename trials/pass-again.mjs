@@ -4,11 +4,12 @@
 //   npm run build && npm run trial -- trials/pass-again.mjs        (about a minute and a half: the first wait is real)
 //   SHOTS=<folder> …                                               pictures of the line, and of You
 //
-// Four visits side by side:
+// Five visits side by side:
 //   slow    the first pass is refused with `why: "slow"`, the next is signed; their microphone, turned on with a press
 //           meanwhile (Chrome's made-up one), is still on after;
 //   silent  signed in when last here, and BitLogin's frame says nothing at all; a frame made later answers;
 //   no      the pass is refused with no reason: that is a no, and is never asked again;
+//   late    the pass comes a moment after the room was joined: named by themselves, with nothing said of waiting;
 //   guest   they chose to go about as a guest: no pass is asked for, and nothing is said.
 //
 // Real: this checkout's build, BitLogin's own client in it, a real Chrome, the minute's wait. Made up: BitLogin's signer
@@ -70,9 +71,14 @@ const visit = async (kind) => {
   await ctx.grantPermissions(["microphone"], { origin: PORTAL });
   let answers = kind !== "silent";
   const passes = [];
+  let inRoom = () => {};
+  const joinedOnce = new Promise((done) => (inRoom = done));
   await ctx.exposeFunction("__answers", () => answers);
-  await ctx.exposeFunction("__pass", (t) => {
+  await ctx.exposeFunction("__pass", async (t) => {
     passes.push(Date.now());
+    // A second after they are in the room; and before the eight after which the room says that it waits.
+    const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+    if (kind === "late") await Promise.race([joinedOnce.then(() => sleep(1000)), sleep(7000)]);
     if (kind === "no") return { t: "refused" };
     if (kind === "slow" && passes.length === 1) return { t: "refused", why: "slow" };
     return { t: "signed", event: core.finalizeEvent({ kind: t.kind, created_at: t.created_at, tags: t.tags, content: t.content }, key) };
@@ -120,6 +126,8 @@ const visit = async (kind) => {
   const all = async () => ((await ask(() => window.__said)) ?? []).map((s) => `${Math.round((s.at - opened) / 100) / 10}s ${s.text}`);
   const WAITS = /The room sees you as a guest for a moment/;
   const joined = await until(() => ask(() => window.__bitportalTest?.controls?.view().sections.flatMap((x) => x.items).some((i) => i.label === "Leave the room")), 50000);
+  const joinedAt = Date.now();
+  inRoom();
   check(`${kind}: in the room`, !!joined);
   if (kind === "slow" || kind === "silent") {
     const line = await until(() => said(WAITS), 40000);
@@ -162,6 +170,13 @@ const visit = async (kind) => {
     check(`${kind}: You no longer says it`, !WAITS.test((await you()) ?? "") && !!back, await you());
     check(`${kind}: in the same place, the page not loaded again`, loads === was && JSON.stringify(at) === JSON.stringify(await where()), { loads, was, at, now: await where() });
     check(`${kind}: told of the wait once`, ((await ask(() => window.__said)) ?? []).filter((s) => WAITS.test(s.text)).length === 1, await all());
+  } else if (kind === "late") {
+    const back = await until(() => said(/The room sees you as Ada now/), 20000);
+    console.log(`     late: in the room ${joinedAt - opened} ms after the page was opened, the pass asked for at ${passes.map((p) => p - opened)}, named at ${back ? back.at - opened : "never"}`);
+    check("late: the pass was asked for before they were in the room", passes.length > 0 && passes[0] < joinedAt, passes.map((p) => p - opened));
+    check("late: named in the room, by itself", !!back, await all());
+    check("late: once, and nothing said of waiting", ((await ask(() => window.__said)) ?? []).filter((s) => /The room sees you as/.test(s.text)).length === 1 && !(await said(WAITS)), await all());
+    await shot("named");
   } else {
     await new Promise((r) => setTimeout(r, 75000));
     check(kind === "no" ? "no: asked once, never again" : "guest: no pass is asked for", passes.length === (kind === "no" ? 1 : 0), passes.map((p) => p - opened));
@@ -172,7 +187,7 @@ const visit = async (kind) => {
   await ctx.close();
 };
 try {
-  await Promise.all(["slow", "silent", "no", "guest"].map((k) => visit(k).catch((e) => check(`${k}: ran to its end`, false, String(e).slice(0, 300)))));
+  await Promise.all(["slow", "silent", "no", "guest", "late"].map((k) => visit(k).catch((e) => check(`${k}: ran to its end`, false, String(e).slice(0, 300)))));
 } finally {
   await browser.close();
 }
