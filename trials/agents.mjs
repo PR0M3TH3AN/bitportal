@@ -1068,6 +1068,26 @@ async function countLarge() {
   }
   await ctx.close();
 }
+/** Opened new on small screens: the short words with the press for the rest and the switch, all in sight, or else the whole text. */
+async function countSmall() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  for (const [width, height, text] of [[320, 568, ""], [667, 375, ""], [320, 568, "200%"]]) {
+    const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width, height });
+    if (text) await ctx.addInitScript((size) => addEventListener("DOMContentLoaded", () => { if (window === window.top) document.documentElement.style.fontSize = size; }), text);
+    await counted(ctx);
+    const page = await ctx.newPage(), told = page.locator("dialog.notice[open]"), name = `${width} by ${height}${text ? ` with text at ${text}` : ""}`;
+    await page.goto(PORTAL + "/agents/");
+    const came = await told.waitFor({ timeout: 30000 }).then(() => true, () => false);
+    await wait(300);
+    const at = came ? await switchInSight(page) : {}, words = came ? await told.innerText() : "";
+    const short = words.includes("BitPulse, our own counter"), whole = words.includes("how it ended");
+    const fits = came && short && !whole && at.brief && at.over.every(Boolean);
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `counted-small-${width}${text ? "-large-text" : ""}.png`) });
+    check(text ? `count: at ${name}, the whole text, or the short words with everything in sight` : `count: at ${name}, the short words, the press for the rest and the switch are in sight together`,
+      text ? fits || (came && whole && !short && at.over.every(Boolean)) : fits, [came, short, whole, at]);
+    await ctx.close();
+  }
+}
 async function countPage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
   const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 1104, height: 608 });
@@ -3400,7 +3420,7 @@ try {
   } else if (pictureTrial) {
     console.log("Focused picture trial only.");
     await ctx.close();
-    for (const run of [guestPage, rowsPage, pressedPage, picturePage, newerPage, draftsPage, wordsPage, countOffPage, countPage, countLarge, countMenu]) await part(run);
+    for (const run of [guestPage, rowsPage, pressedPage, picturePage, newerPage, draftsPage, wordsPage, countOffPage, countPage, countSmall, countLarge, countMenu]) await part(run);
   } else if (process.argv.includes("--panel-resume")) {
     await ctx.close();
     const before = calls().filter(c => c.step === "turn").length;
