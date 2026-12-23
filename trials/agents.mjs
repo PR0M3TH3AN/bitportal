@@ -1148,6 +1148,11 @@ async function picturePage() {
       await waiting.getByRole("button", { name: "Allow" }).isVisible(), 25000) && uploads().length === before && !(await signer()).some((x) => /^(?:allowed|window blocked|signed 24242)/.test(x)), [await waiting.innerText().catch(() => ""), await signer()]);
     await waiting.scrollIntoViewIfNeeded().catch(() => {});
     await shot("shown-needs-yes.png");
+    check("allow: a press five pixels above or below the button's edge is still its own", await waiting.getByRole("button", { name: "Allow" }).evaluate((b) => {
+      b.scrollIntoView({ block: "center" });
+      const r = b.getBoundingClientRect();
+      return [r.top - 5, r.bottom + 5].every((y) => document.elementFromPoint(r.x + r.width / 2, y) === b);
+    }));
   }
   await until(async () => await hud.locator("#delivery").isVisible() && await hud.locator("#attach").isEnabled(), 15000);
   const another = page.waitForEvent("filechooser", { timeout: 15000 });
