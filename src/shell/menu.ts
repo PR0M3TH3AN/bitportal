@@ -25,7 +25,7 @@ import { isMenuKey } from "../shared/menu-keys.js";
 import { keepOpen, leavingOnPurpose } from "nswp-sdk/keep-open";
 import { createControls } from "nswp-sdk/ui";
 import { goesAsGuest, goMode, inlineLook, loadLook } from "../shared/look.js";
-import { sayNewer } from "../shared/newer-said.js";
+import { ownPlaceRenewed, sayNewer } from "../shared/newer-said.js";
 import { familyOf, knownGuest, knownSignedIn, onSignedInChange } from "../shared/session.js";
 import { INTENSE_KEY, PINNED_ITEMS_KEY } from "../shared/prefs.js";
 import { loadSettings } from "../shared/settings.js";
@@ -115,6 +115,8 @@ export interface ShellMenu {
   panelClosed(): boolean;
   /** Whether your computers are on the screen, over the place in the frame. */
   computersUp(): boolean;
+  /** Whether this page may be loaded again at their press on Refresh, with what is kept over it (the chat's words) kept now. */
+  mayRenew(): boolean;
   /**
    * The place's own row, pressed in the sheet, has asked for the panel (the room's "Sign in, at …", say): the sheet
    * goes, as it does for the menu's own rows, and comes back up on You when the panel goes. Every row that asks for
@@ -259,6 +261,8 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // the frame can't be read from here, and holds nothing back. Held where they are drawn, so it is the room's own words
   // too, which never pass through `controls.say` here.
   const noteOpen = (): boolean => {
+    // Not even asked of another site's page: the answer is always nothing, and WebKit reports each asking as an error.
+    if (below.origin && below.origin !== location.origin) return false;
     try {
       return !!o.view.contentDocument?.querySelector("dialog.notice[open]");
     } catch {
@@ -424,6 +428,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     relays: () => loadSettings().relays,
     presenting,
     elsewhere: "In a headset, Agents is in your room and in Cyberspace, in their menu.",
+    comesBack: true,
   });
 
   // Help: how to move and how to bring these controls up. What a world says of itself comes after, under its name.
@@ -470,6 +475,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   }) as typeof below.port;
   const menu = mountMenu(port, { parent: place });
   agentsHere.tab.mount(menu);
+  let threadWasOpen = agentsHere.tab.staying()?.wasOpen === true;
   sheetOpen = () => menu.open;
   setInterval(() => {
     // Losing the last thread on sign-out can dismiss chat without a close button press.
@@ -484,6 +490,11 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   let heldAt: string | null = o.cameFor ? "" : null;
   const show = (): void => {
     menu.setHidden(!below.speaks);
+    // This page was loaded again under an open thread of theirs: it is up again, with the words they hadn't sent.
+    if (below.speaks && threadWasOpen) {
+      threadWasOpen = false;
+      if (!presenting() && !menu.open) menu.setOpen(true, "agents");
+    }
     if (below.speaks && heldAt !== null) {
       const at = `${below.origin}|${below.world?.title ?? ""}`;
       if (heldAt === "") heldAt = at;
@@ -579,8 +590,9 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   });
 
   // This page stays while places come and go in its frame, for days perhaps. Over somebody else's world it says itself that
-  // there is a newer one: that world's kit watches only its own site. Our own places' kit watches this one, and says it there.
-  sayNewer({ say: (text, more) => controls.say(text, more), quiet: () => below.speaks && below.origin !== location.origin && !presenting() && !menu.open && !menu.chatOpen && !o.panelOpen() && !openingNow });
+  // there is a newer one: that world's kit watches only its own site. Our own places' kit watches this one, and says it there;
+  // but renewed by itself (as they came back to the tab), our place has nothing more to say, and this page is still the old one.
+  sayNewer({ say: (text, more) => controls.say(text, more), quiet: () => below.speaks && (below.origin !== location.origin || ownPlaceRenewed(o.view)) && !presenting() && !menu.open && !menu.chatOpen && !o.panelOpen() && !openingNow });
 
   // For trials, as the room has (`__bitportalTest`): what this page holds, to be read and never pressed through.
   (window as unknown as { __bitportalShell?: unknown }).__bitportalShell = { below, sounds, controls, pictures, kept };
@@ -618,6 +630,8 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       controls.add();
     },
     computersUp: () => computersWindow.open,
+    // Nothing of theirs is lost by it: a program in a terminal, words not sent yet, a sign-in under way.
+    mayRenew: () => !presenting() && !o.panelOpen() && !computersWindow.running && agentsHere.tab.staying()?.waits() !== true && agentsHere.tab.staying()?.keep() !== false,
     panelClosed: () => {
       const at = asideFor;
       asideFor = null;

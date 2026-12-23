@@ -20,6 +20,7 @@
  * It can't see into a world it frames, or into the panel, and doesn't try to.
  */
 import { fromLocal, menuVersionOf, toLocal, type MenuRoomWord } from "@nswp/core";
+import { fillAgain, keepFill, loadedAgain, markRoom } from "../shared/renew.js";
 import { believedRoom, forgetRoomRecord, leftPlace, roomRecordHeld, roomWordFor } from "../shared/room-record.js";
 import { micMayTravel } from "../shared/travel.js";
 import { bindUsage, countOutcome, countUsage, deviceWord, publicWorld, timeWord } from "../shared/usage.js";
@@ -493,6 +494,28 @@ const lendMic = (): void => {
   leftPlace({ has: true, joined: true, mic: true, count: 0 }, true);
   lentFor = { origin, at: Date.now() };
 };
+/** How long a reload may take to go before this page says it is still here. */
+const STAYED_MS = 10_000;
+let renewing = false;
+const renewBoth = (): void => {
+  if (renewing) return;
+  const answer = (word: "going" | "no" | "stayed"): void => view.contentWindow?.postMessage({ bitportal: "renew", answer: word }, location.origin);
+  if (!shellMenu?.mayRenew()) return answer("no");
+  renewing = true;
+  answer("going");
+  keepFill(filled());
+  // A moment for the room to hear it, so that the browser doesn't ask there about leaving.
+  setTimeout(() => {
+    shellMenu?.leaving();
+    location.reload();
+  }, 150);
+  // Still here: they chose to stay when the browser asked.
+  setTimeout(() => {
+    renewing = false;
+    keepFill(false);
+    answer("stayed");
+  }, STAYED_MS);
+};
 /** Whether the place in the frame was handed the microphone by this page (set as it arrives, read as it is left). */
 let micHandedThere = false;
 
@@ -502,6 +525,11 @@ addEventListener("message", (e: MessageEvent) => {
   if (givenUp && e.origin === givenUp) return;
   const said = e.data as { nswp?: unknown; fill?: unknown; at?: unknown; to?: unknown } | null;
   if (!said || typeof said !== "object") return;
+  // Refresh pressed in our own room or Cyberspace: this page is loaded again, and the room with it (shared/renew.ts).
+  if ((said as { bitportal?: unknown }).bitportal === "renew") {
+    if (e.origin === location.origin) renewBoth();
+    return;
+  }
   if (said.nswp === "here") {
     // Another place is up, so nothing of the one given up on can still be coming: from here it is a place like any other,
     // and heard if this one sends its own frame there.
@@ -741,7 +769,7 @@ const begin = async (): Promise<string> => {
   if (handOver()) return new Promise<string>(() => {});
   const said = new URLSearchParams(location.hash.replace(/^#/, ""));
   const asked = said.get("to");
-  if (said.get("fill") === "1") fillAtFirstPress();
+  if (said.get("fill") === "1" || fillAgain()) fillAtFirstPress();
   if (asked) {
     // Taken off the address at once, so loading this page again doesn't arrive a second time.
     history.replaceState(history.state, "", location.pathname);
@@ -752,7 +780,11 @@ const begin = async (): Promise<string> => {
   }
   try {
     const kept = sessionStorage.getItem(AT_KEY);
-    if (kept && (await mayShow(kept))) return kept;
+    if (kept && (await mayShow(kept))) {
+      // Loaded again, and not arrived: the room about to come up puts them back where they stood.
+      if (loadedAgain()) markRoom(kept);
+      return kept;
+    }
   } catch {
     /* the room, then */
   }
