@@ -1,5 +1,7 @@
-import { NEWER, watchBuild, type Watch } from "./newer.js";
+import { watchBuild, type Watch } from "./newer.js";
 
+/** Said, and no button: the whole sentence, where the Agents page has a press with a word of its own (`NEWER`). */
+export const NEWER_SAID = "A newer version is ready";
 /** The rest of the line, behind its More: nothing here loads itself again. */
 export const NEWER_MORE = "Load the page again when it suits you. Until then nothing changes here.";
 
@@ -19,7 +21,7 @@ export function sayNewer(o: { say(text: string, more: string): void; quiet(): bo
   const look = async (): Promise<void> => {
     if (!now() || !(await build.look()) || !now()) return;
     said = true;
-    say(NEWER, NEWER_MORE);
+    say(NEWER_SAID, NEWER_MORE);
   };
   document.addEventListener("visibilitychange", () => void look());
   addEventListener("pageshow", (e: Event) => { if ((e as PageTransitionEvent).persisted) void look(); });

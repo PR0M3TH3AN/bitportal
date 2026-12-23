@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { LOOK_MS, NEWER } from "../src/shared/newer.js";
-import { NEWER_MORE, sayNewer } from "../src/shared/newer-said.js";
+import { LOOK_MS } from "../src/shared/newer.js";
+import { NEWER_MORE, NEWER_SAID, sayNewer } from "../src/shared/newer-said.js";
 
 const ONE = "a".repeat(32), TWO = "b".repeat(32);
 beforeEach(() => {
@@ -14,7 +14,7 @@ it("says a newer version once, by itself, with nothing loaded again", async () =
   const say = vi.fn();
   sayNewer({ say, quiet: () => true, mine: ONE, served: async () => TWO });
   await vi.advanceTimersByTimeAsync(3 * LOOK_MS);
-  expect(say.mock.calls).toEqual([[NEWER, NEWER_MORE]]);
+  expect(say.mock.calls).toEqual([[NEWER_SAID, NEWER_MORE]]);
 });
 
 it("says nothing where the site serves this version, or can't be asked", async () => {
