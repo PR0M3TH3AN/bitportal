@@ -816,17 +816,36 @@ async function start(): Promise<void> {
   controls.onSignal((name) => {
     if (name === "menuOpen" && whoKnown && !signedInKey && !guestKey && needsAllow()) sayNeedsAllow();
   });
+  /** One press is left: BitLogin holds an account here, for less than BitPortal asks, whether or not the room knows it by the world signer. */
+  const allowLeft = (): boolean => whoKnown && !guestKey && (knownByWorldOnly || !signedInKey) && needsAllow();
+  /**
+   * After a phone signed them in for less than BitPortal asks. Where the world signer knows the account (BitLogin
+   * inside VR, chosen on the phone), the room only said "You are … here.", as if all were done, and that while they were
+   * out of VR. So once they are back in VR: the menu on You, where Allow is the first row, and the words for it in view.
+   */
+  const askAllowAfterPhone = (how: "signed" | "made"): void => {
+    if (!allowLeft()) return;
+    if (!renderer.xr.isPresenting) {
+      const back = (): void => {
+        renderer.xr.removeEventListener("sessionstart", back);
+        setTimeout(() => renderer.xr.isPresenting && askAllowAfterPhone(how), 1000);
+      };
+      return renderer.xr.addEventListener("sessionstart", back);
+    }
+    openYou();
+    sayNeedsAllow(how);
+  };
   /** Said where the sign-in address holds someone here for less than BitPortal asks: after a phone, most often. */
-  const sayNeedsAllow = (): void => {
-    let phone: string | null = null;
+  const sayNeedsAllow = (after: "signed" | "made" | null = null): void => {
+    let phone: string | null = after;
     try {
-      phone = sessionStorage.getItem(PHONE_SAID);
+      phone = sessionStorage.getItem(PHONE_SAID) ?? after;
       sessionStorage.removeItem(PHONE_SAID);
     } catch {
       /* said generally */
     }
     const how = phone === "made" ? "Your phone made your account and signed you in." : phone === "signed" ? "Your phone signed you in." : `You are signed in at ${signInHost()}.`;
-    controls.say(how.replace(/\.$/, ""), "BitPortal asks for more than a world does: press Sign in here to see what, and allow it.");
+    controls.say(`${how} One press is left: Allow BitPortal, first in You`, "BitPortal asks for more than a world does: that press shows you what, and you allow it.");
   };
   /**
    * Who they are in the room, chosen the way kit worlds choose (the owner, 2026-12-16: Cyberspace showed a random guest
@@ -2571,7 +2590,7 @@ async function start(): Promise<void> {
             } catch {
               /* said generally once it is back */
             }
-            return void chooseAgain("after a press of theirs");
+            return void chooseAgain("after a press of theirs").then(() => askAllowAfterPhone(create ? "made" : "signed"));
           }
           if (create) controls.say("No account was made from a phone", `The page at ${signInHost()} was closed first. Press Create an account using Phone to try again.`);
           else controls.say("Nobody was signed in from a phone", `The page at ${signInHost()} was closed first. Press Sign In using Phone to try again.`);
