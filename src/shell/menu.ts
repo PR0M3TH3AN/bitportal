@@ -315,7 +315,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   const usage = document.createElement("input");
   usage.type = "checkbox";
   if (o.bindUsage?.(usage)) controls.add({
-    id: "portal-usage-totals", section: "view", label: "Share usage totals across Portal and Forge",
+    id: "portal-usage-totals", section: "view", label: "Share usage totals across bitblocks.network",
     on: () => usage.checked,
     act() {
       if (usage.disabled) return controls.say("Your browser blocks usage sharing.");
@@ -565,7 +565,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
 
   return {
     usageNotice() {
-      controls.say("Public visits are counted", "Turn off usage totals for Portal and Forge in View. No names or page addresses are shared.");
+      controls.say("Public visits are counted", "Turn off usage totals across bitblocks.network in View. No names or page addresses are shared.");
     },
     get open() {
       return menu.open;

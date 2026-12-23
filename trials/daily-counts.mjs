@@ -58,7 +58,7 @@ const visit = async (stored, { privacy = false } = {}) => {
   const counts = () => sent.filter((s) => s.body?.v === 2);
   return { ctx, page, up, counts, refused };
 };
-const SHOWN = { "bitpulse.usage.words": "2" };
+const SHOWN = { "bitpulse.usage.words": "3" };
 try {
   const told = await visit(SHOWN);
   const got = told.counts().map((s) => s.body);

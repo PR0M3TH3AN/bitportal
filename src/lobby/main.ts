@@ -944,7 +944,7 @@ function openSettings(): void {
     "form",
     { method: "dialog" },
     el("h2", {}, "Settings"),
-    unbind && el("label", { class: "check", for: "set-usage" }, usageBox, " Share usage totals across Portal and Forge"),
+    unbind && el("label", { class: "check", for: "set-usage" }, usageBox, " Share usage totals across bitblocks.network"),
     unbind && el("p", { class: "small" }, `${usageAbout()} This choice takes effect immediately.`),
     el("h3", {}, "Lists"),
     el("p", { class: "small" }, "Which lists fill this lobby, and whether to show worlds nobody has listed, are under ", lists, "."),
