@@ -289,6 +289,8 @@ const REOPEN_MS = 240_000;
 // minute and coalesce foreground, online and restored-page notifications.
 const CHECK_MS = 60_000;
 const RESUME_MS = 5_000;
+/** How long a relay's connection has to answer once they are back. One that died while the device slept still says it is open. */
+const ALIVE_MS = 4_000;
 /** How long a list stays fresh enough not to be asked again, while the visitor looks. */
 export const RELIST_MS = 240_000;
 /** Looking, for this long after the visitor last looked. */
@@ -756,6 +758,10 @@ export function createAgents(o: AgentsOptions): Agents {
     authed: boolean;
     waiting: Map<string, (ok: boolean, why: string) => void>;
     timer: ReturnType<typeof setTimeout> | null;
+    /** When this socket was made, or last brought anything. */
+    heardAt: number;
+    /** Being asked whether it still answers. */
+    asked: boolean;
   }
   const conns = new Map<string, Conn>();
   /** Sent where the socket is open; false where it isn't (closing, or gone). */
@@ -826,6 +832,7 @@ export function createAgents(o: AgentsOptions): Agents {
       return changed();
     }
     c.ws = ws;
+    c.heardAt = now();
     const current = () => running && c.ws === ws && conns.get(c.url) === c && me === o.me() && (o.ready?.() ?? true);
     // Some relays ignore the historical limit. Opening the entire replay can use
     // a minute of vault reads before the first live list or steering reply. Keep
@@ -852,12 +859,15 @@ export function createAgents(o: AgentsOptions): Agents {
       put(ws, ["REQ", sub, inbox(me)]);
     };
     ws.onopen = () => {
+      if (c.ws !== ws) return;
+      c.heardAt = now();
       c.open = true;
       c.tries = 0;
       subscribe();
       changed();
     };
     ws.onmessage = (e) => {
+      if (c.ws === ws) c.heardAt = now();
       if (!current()) return;
       let m: unknown[];
       try {
@@ -898,6 +908,8 @@ export function createAgents(o: AgentsOptions): Agents {
     };
     ws.onclose = () => {
       resetReplay();
+      // One already given up says so late, if at all: another stands in its place.
+      if (c.ws !== ws) return;
       c.open = false;
       c.authing = false;
       c.authed = false;
@@ -911,6 +923,36 @@ export function createAgents(o: AgentsOptions): Agents {
       changed();
     };
     ws.onerror = () => {};
+  };
+  /** Its socket is dead, though it doesn't say so: another at once. What was on its way goes again (`WENT`). */
+  const giveUp = (c: Conn, ws: AgentsSocket): void => {
+    if (c.ws !== ws) return;
+    c.tries = 0;
+    ws.onclose?.();
+    try {
+      ws.close();
+    } catch { /* It is gone already. */ }
+    if (!c.timer || !running || conns.get(c.url) !== c) return;
+    clearTimeout(c.timer);
+    c.timer = null;
+    connect(c);
+  };
+  /** Back after a sleep, or another network: each connection that has been quiet is asked for nothing. Any word from it
+   *  will do; one that says none is given up. */
+  const stillThere = (): void => {
+    for (const c of conns.values()) {
+      const ws = c.ws, was = c.heardAt;
+      if (!ws || c.asked || now() - was < RESUME_MS) continue;
+      const probe = sub + "-there";
+      c.asked = true;
+      put(ws, ["REQ", probe, { ids: ["0".repeat(64)], limit: 1 }]);
+      setTimeout(() => {
+        c.asked = false;
+        if (c.ws !== ws) return;
+        if (c.heardAt === was) giveUp(c, ws);
+        else put(ws, ["CLOSE", probe]);
+      }, ALIVE_MS);
+    }
   };
   /** True once a sign-in is sent: its OK says how it went. */
   const signIn = async (c: Conn, challenge: string, subscribe: () => void): Promise<boolean> => {
@@ -981,7 +1023,7 @@ export function createAgents(o: AgentsOptions): Agents {
         }
         continue;
       }
-      const c: Conn = { url, ws: null, open: false, refused: "", tries: 0, authing: false, authed: false, waiting: new Map(), timer: null };
+      const c: Conn = { url, ws: null, open: false, refused: "", tries: 0, authing: false, authed: false, waiting: new Map(), timer: null, heardAt: now(), asked: false };
       conns.set(url, c);
       connect(c);
     }
@@ -1002,7 +1044,13 @@ export function createAgents(o: AgentsOptions): Agents {
               unsure ||= out;
               settle(ok);
             };
-            const t = setTimeout(() => (c.waiting.delete(wrap.id), done(false)), 15_000);
+            const ws = c.ws, was = c.heardAt;
+            const t = setTimeout(() => {
+              c.waiting.delete(wrap.id);
+              done(false);
+              // Not a word from it in all that time, about this or anything else.
+              if (c.heardAt === was) giveUp(c, ws);
+            }, 15_000);
             let again = true;
             const heard = (ok: boolean, why: string): void => {
               if (over) return;
@@ -1598,6 +1646,7 @@ export function createAgents(o: AgentsOptions): Agents {
       const resume = reason === "resume" || now() - was > LOOKING_MS;
       if (resume) {
         sync(true);
+        stillThere();
         for (const h of o.hosts()) {
           if (now() - (listedAt.get(h.pubkey) ?? -Infinity) >= RESUME_MS) void list(h.pubkey);
         }
