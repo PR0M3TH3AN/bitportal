@@ -915,6 +915,16 @@ export function visitOnly(account: string): boolean {
 }
 
 /**
+ * Whether somebody is signed in here and surely still is after the page has loaded again, with nothing of BitLogin's open
+ * or being asked just now. BitLogin says `remembered: false` of some who stay signed in as well (signed in at BitLogin,
+ * with no Allow here), so a no here is only "not sure": never tell anyone from it that they'd be signed out.
+ */
+export function keptSignIn(): boolean {
+  const current = made?.state();
+  return !!current?.signedIn && current.remembered === true && signInFree();
+}
+
+/**
  * Whether the sign-in address holds someone here for less than BitPortal asks (BitLogin's `needsMore`): what a phone
  * pairing gives, which signs a device in as a site and never carries an application's set (BitLogin
  * docs/pair-a-headset.md, P1). BitPortal then sees nobody until they press Sign in here and allow the rest.
