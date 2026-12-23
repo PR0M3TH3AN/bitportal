@@ -20,7 +20,7 @@
  */
 import { buildWorldGrant, DEFAULT_RELAYS, encodeNpub, finalizeEvent, getPublicKey, packBrought, shortNpub, verifyWorldGrant, type EventTemplate, type NostrEvent } from "@nswp/core";
 import { goFrom } from "../shared/shell.js";
-import { wasRefreshed, type Panels } from "nswp-sdk/three";
+import { freshAction, wasRefreshed, type Panels } from "nswp-sdk/three";
 import type { Controls } from "nswp-sdk/ui";
 import type { TerminalPanel } from "nswp-sdk/terminal";
 import { addComputer, computersOf, forgetComputer, loadComputers, pairingRequest, storeComputers, type Computer, type PairingRequest } from "../shared/computers.js";
@@ -75,6 +75,15 @@ export interface Computers {
   bringTo(origin: string, stay?: boolean): Promise<string | null>;
   /** The open terminals, oldest first. */
   terminals(): TerminalPanel[];
+  /** Whether a terminal here has, or is getting, a program at the computer: it ends as this page goes, unless its Bridge keeps it (`--tmux`). */
+  running(): boolean;
+}
+
+/** How long a terminal may be on its way (a signature, a yes at the computer) and count as having a program. */
+export const OPENING_MS = 3 * 60_000;
+/** Whether a terminal has a program to lose: open, or on its way for no longer than `OPENING_MS` (`since`, when that began). */
+export function hasProgram(at: TerminalPanel["status"]["at"], since: number, now = Date.now()): boolean {
+  return at === "open" || (at !== "ended" && at !== "closed" && now - since < OPENING_MS);
 }
 
 /** How many terminals may be open on one computer at once: as many as its Bridge keeps. */
@@ -125,7 +134,12 @@ export function addComputers(o: ComputersOptions): Computers {
   const section = o.section ?? "panels";
   if (section !== "panels") controls.addSection({ id: section, label: "Your computers", icon: "panel", note: () => "A terminal on a computer of your own, in a panel here. It asks at the computer before each one opens." });
   const dialog = document.getElementById("pair") as HTMLDialogElement;
-  const open: { pubkey: string; term: TerminalPanel }[] = [];
+  const open: { pubkey: string; term: TerminalPanel; since: number }[] = [];
+  const running = (): boolean => open.some((t) => hasProgram(t.term.status.at, t.since));
+  // The kit loads a newer version by itself as somebody comes back to the tab and isn't busy. With a terminal open they
+  // are: the Bridge ends its program as the page goes. They are told instead, and press Refresh when it suits them.
+  // Added before the kit adds its own (`addViewControls`), which knows nothing of terminals.
+  if (!o.controls.has("fresh")) o.controls.add(freshAction(o.controls, { busy: () => o.presenting() || running() }));
   let test: { pubkey: string; signer: Signer } | null = null;
   let who: string | null = null;
   let shown: string[] = [];
@@ -320,6 +334,9 @@ export function addComputers(o: ComputersOptions): Computers {
         accent: o.accent,
         presenting: o.presenting,
         onStatus(status) {
+          // Asked for, the first time or pressed again: on its way from now.
+          const mine = status.at === "finding" ? open.find((t) => t.term === term) : undefined;
+          if (mine) mine.since = Date.now();
           if (status.at === "asking") controls.say(`Say yes at ${c.name}. The code is ${status.code}.`);
         },
         onClosed() {
@@ -329,7 +346,7 @@ export function addComputers(o: ComputersOptions): Computers {
           noteOpen();
         },
       });
-      open.push({ pubkey: c.pubkey, term });
+      open.push({ pubkey: c.pubkey, term, since: Date.now() });
       noteOpen();
       return term;
     } catch {
@@ -571,5 +588,6 @@ export function addComputers(o: ComputersOptions): Computers {
     worlds: () => (who ? myWorldsOf(loadMyWorlds(), who) : []),
     bringTo,
     terminals: () => open.map((t) => t.term),
+    running,
   };
 }
