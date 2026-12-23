@@ -40,7 +40,8 @@ import type { Voice } from "nswp-sdk/three";
 const provider = (s: AgentSession) => s.kind === "codex" ? "Codex" : "Claude";
 const label = (s: AgentSession) => s.title || "Untitled thread";
 const NEEDS_FILES = "File sharing needs BitLogin permission. Try Send again.";
-const narrow = () => matchMedia("(max-width: 449px)").matches;
+const NARROW = "(max-width: 449px)";
+const narrow = () => matchMedia(NARROW).matches;
 
 /** BitBrowser's private panel. Only the host/session pair identifies a thread. Never use its title or folder. */
 export function threads(agents: Agents, settings: () => void, root: Document | ShadowRoot = document,
@@ -377,6 +378,19 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       expand(false);
       // Beside the list the conversation is still there, on a tablet or a headset's wide panel: what runs in it goes on.
       if (narrow()) pause();
+    }
+  });
+  // Beside its list a thread is in front as well: narrowed to one of the two, as a phone turned upright, it is the thread
+  // that stays. Wide again, the list is back, if this is what had put it away.
+  let turned = false;
+  if (!xr) matchMedia(NARROW).addEventListener("change", e => {
+    if (panel.hidden || !selected) return;
+    if (e.matches && !panel.classList.contains("expanded")) {
+      turned = true;
+      showChat();
+    } else if (!e.matches && turned) {
+      turned = mobileChat = false;
+      expand(false);
     }
   });
   const outgoing = el("outgoing");

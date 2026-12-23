@@ -52,6 +52,17 @@
 #threads #groups .waiting small.asks { font-size: 17px; }
 #threads #groups .waiting .unread > span::before { background: #f0cb89; }
 #threads #groups .waiting small.excerpt { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 16px; color: var(--bitportal-ink); }
+#threads #groups .meta, #threads #groups .meta .at { display: flex; align-items: baseline; white-space: nowrap; }
+#threads #groups .meta :is(.what,.place) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#threads #groups .meta .when { flex: none; white-space: pre; }
+#threads #groups .meta.named, #threads #groups .meta.named .what { display: block; }
+/* A narrow list beside the thread: computer and time have a line of their own, and what it does has two, whether or not
+   it needs them, so that neither a new time nor a new state moves the rows. */
+@media (min-width: 450px) and (max-width: 620px) {
+  #threads #groups .meta, #threads #groups .meta :is(.what,.at,.place,.when) { display: block; }
+  #threads #groups .meta .what { height: 2.7em; white-space: normal; }
+  #threads #groups .meta .when > span { display: none; }
+}
 #threads #computers { border-top: 1px solid var(--hairline); text-align: left; padding: 15px; }
 #chat { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
 #chat header { padding-left: 8px; gap: 6px; }
