@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readOutcome, refusedEnd, tellAnswerTime, tellArrival, tellCrossing, tellMessage } from "../src/shared/tell-outcome.js";
+import { readOutcome, refusedEnd, tellAnswerTime, tellArrival, tellCrossing, tellMessage, tellUsed } from "../src/shared/tell-outcome.js";
 
 const read = async (path: string): Promise<string> => {
   const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(p: URL, e: string): string };
@@ -45,6 +45,14 @@ describe("what the pages in the frame tell the page above, for the daily totals"
     const shell = await read("src/shell/main.ts");
     expect(shell).toContain('countOutcome("world", told.name, timeWord(told.ms), told.b)');
   });
+  it("tells that BitAgents was used, and where from: the room's menu or a headset", async () => {
+    const own = framed(portal, "/shell/");
+    tellUsed("vr");
+    expect(own.mock.calls.map(([said]) => said)).toEqual([{ nswp: "outcome", name: "used-today", a: "vr" }]);
+    expect(readOutcome({ name: "used-today", a: "menu", b: "npub1x" })).toEqual({ name: "used-today", a: "menu" });
+    for (const a of ["page", "The Grove", 5]) expect(readOutcome({ name: "used-today", a })).toBeNull();
+    expect(await read("src/shell/main.ts")).toContain('countOutcome("world", told.name, told.a, device)');
+  });
   it("says why a door couldn't be opened only as one of four kinds", () => {
     expect(["destination_unresolved", "block_list_unread", "adult_not_allowed", "operator_blocked_maker", "anything_else"].map(refusedEnd)).toEqual(["not-found", "unreachable", "not-here", "not-here", "failed"]);
   });
@@ -52,6 +60,8 @@ describe("what the pages in the frame tell the page above, for the daily totals"
     const script = await read("src/shared/usage-client.js");
     expect(script).toContain('"browser headset page",\n        "went stayed failed unreachable not-here not-found"');
     expect(script).toContain('"sent confirmed read answered failed silent",\n        "claude codex"');
+    expect(script).toMatch(/"used-today": \[\s*"bitagents",\s*1,\s*"page browser-panel menu vr",\s*"@device",\s*"day"/);
+    expect(script).toContain('"answer-time": ["bitagents", 300, "@time", "claude codex", "day"]');
     expect(script).toContain('arrive: ["bitportal", 1, "room cyberspace", "drawn no-graphics"]');
   });
   it("is heard only from this site's own page in the frame", async () => {

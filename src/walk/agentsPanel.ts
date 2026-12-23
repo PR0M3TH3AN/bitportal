@@ -226,7 +226,7 @@ export function agentsPanel(o:Options) {
   }
   const sheet:Panel={
     width,height,get key(){return "agents/"+revision;},
-    press(id){void press(id);},
+    press(id){o.follow?.used(); void press(id);},
     scroll(x,y,delta) {
       if (!mounted || !o.visible()) return;
       const area=regions.slice().reverse().find(({box:b})=>x>=b.x && x<b.x+b.w && y>=b.y && y<b.y+b.h);

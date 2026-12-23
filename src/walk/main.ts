@@ -33,7 +33,7 @@ import { forgetRoomRecord } from "../shared/room-record.js";
 import { joinOnceSeen } from "./first-picture.js";
 import { sayNoGraphics, watchGraphics } from "./no-graphics.js";
 import { signInCard } from "./sign-in-card.js";
-import { refusedEnd, tellAnswerTime, tellArrival, tellCrossing, tellMessage } from "../shared/tell-outcome.js";
+import { refusedEnd, tellAnswerTime, tellArrival, tellCrossing, tellMessage, tellUsed } from "../shared/tell-outcome.js";
 import { askAround, isRenewing } from "../shared/renew.js";
 import { leavingOnPurpose } from "nswp-sdk/keep-open";
 import { enterShell, goFrom, hereAgain, inShell, linksLeaveWhole, markShown } from "../shared/shell.js";
@@ -2819,7 +2819,7 @@ async function start(): Promise<void> {
     xrAgentsVisible: () => renderer.xr.isPresenting && xrConsole.open && xrConsole.section === "agents",
     // Under the shell at a desk, the shell's menu has Agents over every world: this room's then shows it in a headset.
     quiet: () => inShell() && !renderer.xr.isPresenting,
-    counts: { ended: tellMessage, answeredIn: tellAnswerTime },
+    counts: { ended: tellMessage, answeredIn: tellAnswerTime, used: () => tellUsed(renderer.xr.isPresenting ? "vr" : "menu") },
   });
   attachAgents = agentsHere.tab.mount;
   if (hud.own) attachAgents(hud.own);

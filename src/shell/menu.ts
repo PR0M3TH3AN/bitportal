@@ -15,7 +15,6 @@
  *
  * It is loaded after the frame has been sent on its way, so a place is never slower to come up for it.
  */
-import type { Counts } from "../agents/endings.js";
 import { SHARE } from "../shared/usage-words.js";
 import { LOG_SWITCH } from "../shared/debug/switch.js";
 import { faultLog } from "./fault-log.js";
@@ -38,14 +37,14 @@ import { keepReport, keptReport, shellSettings, storage } from "./settings.js";
 import { asOurOwn, inOurOwnWords } from "./own-labels.js";
 import { computersOf, loadComputers } from "../shared/computers.js";
 import { createComputersWindow } from "./computers-window.js";
-import { agentsMe, homeAgents } from "../shared/agents-home.js";
+import { agentsMe, homeAgents, type HomeAgentsOptions } from "../shared/agents-home.js";
 import type { PanelMode } from "./panel.js";
 import { oneLine } from "../shared/one-line.js";
 
 export interface ShellMenuOptions {
   bindUsage?(input: HTMLInputElement): (() => void) | undefined;
   /** Where the daily totals of how messages to their agents end go (agents-home.ts). */
-  agentsCounts?: Counts;
+  agentsCounts?: HomeAgentsOptions["counts"];
   /** This page's own fault log, for the kit's rows in Help (fault-log.ts). */
   log: Parameters<typeof faultLog>[0];
   /** The frame every place is shown in. */

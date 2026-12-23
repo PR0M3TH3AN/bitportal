@@ -651,6 +651,7 @@ addEventListener("message", (e: MessageEvent) => {
     // What this site's own page in the frame saw, in listed words: counted from here, by the same choices as the rest.
     const told = readOutcome(said);
     if (told?.name === "answer-time") countOutcome("world", told.name, timeWord(told.ms), told.b);
+    else if (told?.name === "used-today") countOutcome("world", told.name, told.a, device);
     else if (told) countOutcome("world", told.name, told.a, told.b);
     if (told?.name === "arrive" && told.ms !== undefined) countOutcome("world", "arrive-time", timeWord(told.ms), device);
   } else if (said.nswp === "whole" && e.origin === location.origin && typeof said.to === "string") {
@@ -835,6 +836,7 @@ void begin().then((first) => {
           agentsCounts: {
             ended: (how, kind) => countOutcome("world", "message", how, kind),
             answeredIn: (ms, kind) => countOutcome("world", "answer-time", timeWord(ms), kind),
+            used: () => countOutcome("world", "used-today", "menu", device),
           },
           view,
           hear: heardByMenu,

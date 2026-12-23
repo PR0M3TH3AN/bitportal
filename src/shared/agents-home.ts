@@ -90,7 +90,9 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     sync: runSync,
     changed: () => tab.refresh(),
   });
-  const follows = o.counts && follow(agents, o.counts);
+  // A press by nobody signed in is no use of Agents.
+  const { counts } = o;
+  const follows = counts && follow(agents, { ...counts, used: () => { if (o.me()) counts.used(); } });
   const tab = addAgentsControls(o.controls, {
     agents,
     ...(follows ? { follow: follows } : {}),

@@ -31,8 +31,10 @@ const ok = { ok: true, said: "", line: "send-1" };
 it("follows one page's messages from every view of its threads", () => {
   let lines: AgentLine[] = [you()], changed = () => {};
   const got: string[] = [], f = follow({ lines: () => lines, onChange: (g) => { changed = g; return () => {}; } },
-    { ended: (how, kind) => got.push(`${how} ${kind}`), answeredIn: (ms, kind) => got.push(`${ms}ms ${kind}`) });
+    { ended: (how, kind) => got.push(`${how} ${kind}`), answeredIn: (ms, kind) => got.push(`${ms}ms ${kind}`), used: () => got.push("used") });
   let front = "s";
+  f.used();
+  expect(got.splice(0)).toEqual(["used"]);
   f.watch(() => false);
   f.watch((_, session) => session === front);
   const send = () => f.sent({ host: "h", session: "s", kind: "codex", at: Date.now(), busy: false, result: ok });

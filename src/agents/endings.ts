@@ -46,20 +46,23 @@ export interface Sent {
 export interface Counts {
   ended(how: Ending, kind: Kind): void;
   answeredIn(ms: number, kind: Kind): void;
+  /** They did something here. Told at each press: the script lets the first of a day through. */
+  used(): void;
 }
 
 /** One for a page, whatever it shows its threads in: each tells what was sent there, and what is in front of them. */
 export interface Follow {
   sent(m: Sent): void;
+  used(): void;
   watch(watching: (host: string, session: string) => boolean): void;
 }
 export function follow(agents: Pick<Agents, "lines" | "onChange">, counts: Counts): Follow {
   const views: ((host: string, session: string) => boolean)[] = [];
   const { sent } = endings({ ...counts, agents, watching: (host, session) => views.some((v) => v(host, session)) });
-  return { sent, watch: (v) => void views.push(v) };
+  return { sent, used: () => counts.used(), watch: (v) => void views.push(v) };
 }
 
-export function endings(o: Counts & {
+export function endings(o: Omit<Counts, "used"> & {
   agents: Pick<Agents, "lines" | "onChange">;
   /** Whether they are looking at this thread. */
   watching(host: string, session: string): boolean;

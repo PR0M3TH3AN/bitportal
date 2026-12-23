@@ -331,7 +331,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           return {ok:false,said:"Model unavailable. Reset the model or choose another."};
         const at = now();
         const result = await a.send(host,session,body,model,turn);
-        if (wasMe === o.pubkey()) o.follow?.sent({ host, session, kind:current.kind, at, busy:current.state==="working", result });
+        if (wasMe === o.pubkey()) o.follow?.used(), o.follow?.sent({ host, session, kind:current.kind, at, busy:current.state==="working", result });
         if (result.ok && target===open) {
           if (pin===ref) pin=null;
           if (target.steer===turn) target.steer=undefined;
@@ -378,6 +378,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const files = exportActions(a,accountForFiles ?? "",host,session,
       ()=>open?.conversation===conversation && accountForFiles===o.pubkey() && o.allowed() && !quiet(),refresh);
     open = {host,session,remote,conversation,commandMenu,execute,files, paneLines:()=>messages(true)};
+    o.follow?.used();
     if (pane?.visible() && !o.presenting()) { releaseLetters(); pane.select(); }
     else {
       attached = true;

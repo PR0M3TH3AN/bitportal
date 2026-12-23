@@ -995,11 +995,12 @@ async function countPage() {
     return until(async () => (await hud.locator("#lines").innerText()).includes(answer), 20000);
   };
   const came = await say("Count this private question", "And this private answer.");
-  await until(() => sent.length >= 2, 5000);
+  await until(() => sent.length >= 3, 5000);
   const of = (name) => sent.filter((b) => b.count === name);
-  check("count: an answered message is one 'answered' and one step of time, for codex", came && sent.length === 2 && of("message")[0]?.a === "answered" && of("message")[0].b === "codex" &&
+  check("count: an answered message is one 'answered' and one step of time, for codex", came && sent.length === 3 && of("message")[0]?.a === "answered" && of("message")[0].b === "codex" &&
     /^(under-500ms|500ms-1s|1-2s|2-4s|4-8s|8-15s|15-30s)$/.test(of("answer-time")[0]?.a) && of("answer-time")[0].b === "codex", [came, sent]);
-  check("count: and no other field goes with them", sent.length > 0 && sent.every((b) => Object.keys(b).sort().join() === "a,app,b,count,v" && b.app === "agents"), sent);
+  check("count: and no other field goes with them", sent.length > 0 && sent.every((b) => Object.keys(b).sort().join() === "a,app,b,count,v" && b.app === "bitagents"), sent);
+  check("count: that they used it today is told once, however often they press, with from where and the kind of device", of("used-today").length === 1 && of("used-today")[0].a === "page" && /^(desktop|unknown)$/.test(of("used-today")[0].b), sent);
   const before = sent.length;
   await press(hud.locator("#computers"));
   const totals = page.locator("#actions button").filter({ hasText: /^Share usage totals/ });

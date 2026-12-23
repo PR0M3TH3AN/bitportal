@@ -47,6 +47,7 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
   mount.className = "agent-workspace";
   const shadow = mount.attachShadow({mode:"open"});
   rows.after(mount);
+  for (const press of ["pointerdown", "keydown"]) mount.addEventListener(press, () => follow?.used(), true);
   const back = document.createElement("button");
   back.type="button";
   back.className="return-workspace";

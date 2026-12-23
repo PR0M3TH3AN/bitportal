@@ -105,6 +105,7 @@ const home = homeAgents({
   counts: {
     ended: (how, kind) => void counting().then(t => t?.usage.countOutcome("agents", "message", how, kind)),
     answeredIn: (ms, kind) => void counting().then(t => t?.usage.countOutcome("agents", "answer-time", t.usage.timeWord(ms), kind)),
+    used: () => void counting().then(t => t?.usage.countOutcome("agents", "used-today", inBitBrowser() ? "browser-panel" : "page", t.device)),
   },
 });
 // Their settings and computers, from their account, as the room and Cyberspace keep them.
@@ -123,11 +124,11 @@ let previousAccount: string | null = null;
 const drafts = keepDrafts({ vault: quietVault, mayKeep: account => !visitOnly(account) });
 let managing = false;
 /** The daily totals (shared/usage.ts), fetched once somebody signed in has their threads: nothing here waits for them. */
-let totals: Promise<{ usage: typeof import("../shared/usage.js"); words: UsageWords | null } | null> | undefined;
+let totals: Promise<{ usage: typeof import("../shared/usage.js"); words: UsageWords | null; device: string } | null> | undefined;
 let toTell: UsageWords | null = null;
-const counting = () => totals ??= import("../shared/usage.js").then(usage => {
+const counting = () => totals ??= Promise.all([import("../shared/usage.js"), import("../shared/debug/device.js")]).then(([usage, { madeHere }]) => {
   offerSwitch(usage.bindUsage);
-  return { usage, words: toTell = usage.usageWords("agents") };
+  return { usage, words: toTell = usage.usageWords("agents"), device: usage.deviceWord(madeHere().ran.device) };
 }, () => null);
 /** The switch for it, the same choice as in BitPortal's Settings: in what is said first, and under Computers afterwards. */
 const share = document.createElement("input");
@@ -153,6 +154,7 @@ const tell = async (): Promise<void> => {
 };
 const render = threads(home.agents, () => { managing = true; up(); }, document, undefined, home.follow?.sent);
 home.follow?.watch((host, session) => render.watching(host, session));
+for (const press of ["pointerdown", "keydown"]) addEventListener(press, () => home.follow?.used(), { capture: true, passive: true });
 const now = () => stillAgain(held.again, render.again());
 const words = followDrafts({ drafts, held, here: now, signedOut: signedOutHere, came: () => up() });
 const closeConversation = conversations(home.agents, () => hooks.state.ready && !pairing && !managing && !needsAllow() && asks().includes("messages") ? me() : null);
