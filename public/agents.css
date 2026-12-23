@@ -251,7 +251,10 @@
 #threads .agent-picture button[aria-pressed=true] img { max-width:none; max-height:none; }
 #threads .agent-shown.waits { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; min-height:44px; padding:0 12px; box-sizing:border-box; width:fit-content; background:var(--bitportal-raised); }
 #threads .agent-shown small { color:var(--quiet); font-size:14px; overflow-wrap:anywhere; }
-#threads .agent-shown .again { color:var(--lit); min-height:44px; cursor:pointer; background:none; }
+#threads .agent-shown .again { position:relative; color:var(--lit); min-height:44px; cursor:pointer; background:none; }
+/* The page is drawn at three quarters: 8 px more above and below, unseen, make it 45 to a finger or a ray. */
+#threads .agent-shown.waits { overflow:visible; }
+#threads .agent-shown .again::after { content:""; position:absolute; inset:-8px -6px; }
 #lines .step-pictures { display:flex; flex-wrap:wrap; align-items:flex-start; gap:8px; margin:0 0 10px; }
 #threads .step-pictures .agent-shown { margin:0; }
 #threads .step-pictures button[aria-pressed=false] img { max-height:140px; max-width:min(240px,100%); }
