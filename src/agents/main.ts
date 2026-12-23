@@ -9,9 +9,11 @@ import { conversations } from "./conversations.js";
  * shell. Nothing here is told to any world, and no world frames it (the site's own rules: `frame-ancestors 'none'`).
  */
 import { threads } from "./threads.js";
-import { askingForAgentFiles, asks, keptSignIn, needsAllow, visitOnly } from "../shared/session.js";
+import { askingForAgentFiles, asks, keptSignIn, quietVault, needsAllow, signedOutHere, visitOnly } from "../shared/session.js";
 import { createControls } from "nswp-sdk/ui";
 import { setup } from "./setup.js";
+import { followDrafts, keepDrafts, type Held } from "./drafts.js";
+import { answerHolds } from "./holds.js";
 import { keepAgain, keptAgain, pressToLoad, stillAgain } from "./open-again.js";
 import { detectTier } from "../shared/device.js";
 import { loadNewer, NEWER } from "../shared/newer.js";
@@ -104,12 +106,18 @@ const home = homeAgents({
 startSync();
 
 const showSetup = setup(controls);
-const kept = keptAgain(), started = Date.now();
+const kept = keptAgain();
+/** When this person was first seen signed in here. */
+let started = Date.now();
 /** What was open and written when the page loaded a newer version, until its computer's list is here. */
-let again = kept.again;
+const held: Held = { again: kept.again };
 let previousAccount: string | null = null;
+/** Words not sent stay on this device, sealed, whatever closes the page (drafts.ts). */
+const drafts = keepDrafts({ vault: quietVault, mayKeep: account => !visitOnly(account) });
 let managing = false;
 const render = threads(home.agents, () => { managing = true; up(); });
+const now = () => stillAgain(held.again, render.again());
+const words = followDrafts({ drafts, held, here: now, signedOut: signedOutHere, came: () => up() });
 const closeConversation = conversations(home.agents, () => hooks.state.ready && !pairing && !managing && !needsAllow() && asks().includes("messages") ? me() : null);
 onSignedInChange(() => { if (hooks.state.ready) closeConversation(); });
 controls.add({
@@ -130,10 +138,13 @@ const up = (): void => {
   const temporary = !!account && visitOnly(account);
   document.getElementById("visit-only")!.hidden = !temporary;
   document.getElementById("visit-badge")!.hidden = !temporary;
+  if (account && account !== previousAccount) started = Date.now();
   previousAccount = account;
+  words.who(account);
   render(account, show);
   // The words wait for as long as it takes, the thread for half a minute: by then they have chosen for themselves.
-  if (again && account && (account !== again.owner || render.openAgain(again, Date.now() - started < 30_000))) again = undefined;
+  const { again } = held;
+  if (again && account && (account !== again.owner || render.openAgain(again, Date.now() - started < 30_000))) held.again = undefined;
 };
 home.agents.onChange(up);
 onSignedInChange(up);
@@ -163,8 +174,28 @@ const resume = () => {
 };
 const reload = document.getElementById("new-version") as HTMLButtonElement;
 reload.textContent = NEWER;
-const now = () => stillAgain(again, render.again());
 const keep = () => keepAgain(now());
+/** What would be lost if this page were closed now, in one word; "" for nothing. A sign-in or a computer being added counts. */
+const holds = () => {
+  const here = now();
+  return render.holds() || (signing || pairing ? "sending" : here && drafts.unsaved(here.owner, { drafts: here.drafts, sending: here.sending ?? [] }) ? "words" : "");
+};
+/** The same on the page's root as `data-holds`, for a look from outside and the trials. */
+const mark = () => {
+  const what = holds();
+  if (what) document.documentElement.dataset.holds = what;
+  else delete document.documentElement.dataset.holds;
+};
+const saveDrafts = () => {
+  mark();
+  const here = now();
+  if (here && here.owner === me()) void drafts.save(here.owner, { drafts: here.drafts, sending: here.sending ?? [] }).then(mark);
+};
+document.getElementById("draft")!.addEventListener("input", mark);
+setInterval(saveDrafts, 2000);
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveDrafts(); });
+window.addEventListener("pagehide", saveDrafts);
+window.addEventListener("message", event => { if (window.top === window && !window.opener) answerHolds(event, holds, saveDrafts); });
 reload.onclick = pressToLoad({
   busy: render.busy, losing: render.losing, keep: () => keep() || !now()?.drafts.length,
   reload: () => location.reload(), say: words => { reload.textContent = words; },
@@ -174,7 +205,7 @@ const headset = inBitBrowser() || detectTier(navigator.userAgent, undefined) ===
 const version = loadNewer({
   // Where that can't be kept, it couldn't tell that it has just done so.
   last: kept.last, reload: () => { if (keep()) location.reload(); }, offer: () => { reload.hidden = false; },
-  safe: () => !headset && hooks.state.ready && !signing && !pairing && !managing && !again && !!me() && keptSignIn() && render.quiet(),
+  safe: () => !headset && hooks.state.ready && !signing && !pairing && !managing && !held.again && !!me() && keptSignIn() && render.quiet(),
 });
 for (const kind of ["pointerdown", "keydown", "wheel"]) addEventListener(kind, () => version.touch(), { capture: true, passive: true });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) void version.back(); });

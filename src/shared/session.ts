@@ -261,6 +261,19 @@ interface SignInClient {
 
 const RECORD = "bitportal:signed-in";
 const GUEST_RECORD = "bitportal:guest";
+/** Set by "Sign out" in BitPortal, and gone as somebody signs in. */
+const SIGNED_OUT = "bitportal:signed-out";
+/**
+ * Whether nobody is signed in because they pressed "Sign out" in BitPortal, on this page or another. BitLogin's client
+ * says that nobody is signed in and never why, so a no here is anything else: a sign-in that ran out or got lost, one
+ * taken back at BitLogin itself, or nobody yet.
+ */
+export function signedOutHere(): boolean {
+  try { return localStorage.getItem(SIGNED_OUT) !== null; } catch { return false; }
+}
+const markSignedOut = (out: boolean): void => {
+  try { if (out) localStorage.setItem(SIGNED_OUT, "1"); else localStorage.removeItem(SIGNED_OUT); } catch { /* not kept: then it is not known */ }
+};
 
 /** The guest account a signer's state says this browser is, or null: signed in to an account, or nobody at all. */
 export function guestOf(state: SignInState | null | undefined): string | null {
@@ -296,6 +309,7 @@ export function onSignedInChange(fn: () => void): () => void {
 function keepRecord(state: SignInState): void {
   try {
     const before = `${localStorage.getItem(RECORD)}|${localStorage.getItem(GUEST_RECORD)}`;
+    if (state.signedIn) markSignedOut(false);
     if (state.signedIn && isHex64(state.pubkey)) localStorage.setItem(RECORD, JSON.stringify({ pubkey: state.pubkey, ...(state.name ? { name: state.name } : {}), until: state.until ?? 0 }));
     else localStorage.removeItem(RECORD);
     const guest = guestOf(state);
@@ -1015,7 +1029,14 @@ export async function tipPerson(o: { to?: string; sats: number }): Promise<TipAn
 export async function signOut(): Promise<void> {
   fileGrant = undefined;
   const c = await signInClient();
-  await c?.signOut();
+  // Before the signer says that nobody is signed in any more: every page reads it then.
+  markSignedOut(true);
+  try {
+    await c?.signOut();
+  } catch (error) {
+    markSignedOut(false);
+    throw error;
+  }
   keepRecord({ signedIn: false });
 }
 

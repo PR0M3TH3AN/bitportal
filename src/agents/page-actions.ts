@@ -1,9 +1,9 @@
 // docs/page-actions.md. Labels only. Choice handlers belong to this document and never leave it.
 export type Choice = { title: string; detail: string; open: () => void; current?: () => boolean };
 
-export function fromBrowser(event: MessageEvent): boolean {
+export function fromBrowser(event: MessageEvent, question = "page-actions/1"): boolean {
   return event.isTrusted && event.source === null && event.origin === "https://menu.bitbrowser.invalid" &&
-    event.data === "page-actions/1" && event.ports.length === 1;
+    event.data === question && event.ports.length === 1;
 }
 
 function text(s: string, size: number) {

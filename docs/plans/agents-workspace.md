@@ -440,8 +440,14 @@ queued until it reaches the conversation.
 The browser never keeps a plaintext outbox. Closing it cannot replay a command.
 Newer runners read the existing Codex queue, or keep encrypted receipts for
 new accepted sends without a readable queue for up to a day. There is no
-receipt for an unsent draft or a send the runner never acknowledged. Check on
+receipt from the runner for an unsent draft or a send the runner never acknowledged. Check on
 the computer before retrying an uncertain send. A partial queue is labelled.
+
+### Words not sent, on this device
+
+The Agents page keeps what someone has written and not sent, for each thread, so closing the page or the browser never loses it (`src/agents/drafts.ts`). The words are sealed (AES-GCM) with a key made on this device. That key is sealed to the person in a note of their own that is never sent, so only their sign-in address can open it, while they are signed in. The words go once they are sent or cleared, when they press "Sign out" in BitPortal, when somebody else signs in, and after seven days. BitLogin's client says that nobody is signed in and never why, so any other end of a sign-in (it ran out, it got lost, it was taken back at BitLogin) keeps them sealed for a day at most, and they come back when the same person signs in again. For somebody signed in for this visit only nothing is added. Files and pictures are not kept.
+
+BitBrowser holds the page behind its closed menu, and asks before it closes it early (`src/agents/holds.ts`): a message `agents-holds/1` with one port, under the same checks as `page-actions/1`. The page answers once through that port: `words`, `file`, `voice`, `sending` or `answer` is what would be lost, and an empty text means nothing would. BitBrowser closes the page only on the empty text; no answer leaves it open. The same word stands on the page's root as `data-holds`.
 
 ### Interrupted sends on this device
 
