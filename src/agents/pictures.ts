@@ -197,7 +197,7 @@ export function pictureView(record: HTMLElement, ask: (ids: string[], more: Aske
       // What didn't fit this upload is asked for next; what the computer said nothing of, or couldn't send, says so.
       const waits = (id: string) => bundles.some(b => lost.has(b.hash) && b.pictures.some(p => p.id === id));
       const silent = ids.filter(id => !kept.has(id) && !failed.has(id) && !waits(id) && !(came && !a.why && !needsYes && left.includes(id)));
-      if (needsYes) for (const id of silent) failed.set(id, { why: "needs your yes in BitLogin, once.", again: true, allow: true });
+      if (needsYes) for (const id of silent) failed.set(id, { why: "this picture needs your yes in BitLogin.", again: true, allow: true });
       else fail(silent, why, true);
       spare();
       redraw(ids);
