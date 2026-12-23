@@ -12,6 +12,7 @@ import { threads } from "./threads.js";
 import { askingForAgentFiles, asks, needsAllow, visitOnly } from "../shared/session.js";
 import { createControls } from "nswp-sdk/ui";
 import { setup } from "./setup.js";
+import { keepOpen, keptOpen, newer, servedVersion } from "./newer.js";
 import { agentsMe, homeAgents } from "../shared/agents-home.js";
 import { goesAsGuest } from "../shared/look.js";
 import { onSignedInChange, readSignedIn, signIn, signInHost } from "../shared/session.js";
@@ -101,6 +102,9 @@ const home = homeAgents({
 startSync();
 
 const showSetup = setup(controls);
+const { last, open } = keptOpen(), started = Date.now();
+/** What was open when the page loaded a new version by itself, until its computer's list is here. */
+let again = open;
 let previousAccount: string | null = null;
 let managing = false;
 const render = threads(home.agents, () => { managing = true; up(); });
@@ -126,6 +130,7 @@ const up = (): void => {
   document.getElementById("visit-badge")!.hidden = !temporary;
   previousAccount = account;
   render(account, show);
+  if (again && (Date.now() - started > 30_000 || render.openAgain(again))) again = undefined;
 };
 home.agents.onChange(up);
 onSignedInChange(up);
@@ -153,6 +158,22 @@ const resume = () => {
     home.agents.looking("resume");
   }
 };
+const reload = document.getElementById("new-version") as HTMLButtonElement;
+const loadAgain = () => {
+  const kept = keepOpen(render.open());
+  // Without that it couldn't tell that it has just done so.
+  if (kept || !reload.hidden) location.reload();
+};
+reload.onclick = loadAgain;
+const version = newer({
+  served: servedVersion, last, reload: loadAgain, offer: () => { reload.hidden = false; },
+  // A sign-in for this visit alone ends with the page.
+  safe: () => hooks.state.ready && !signing && !pairing && !managing && !again && !askingForAgentFiles() && !!me() && !visitOnly(me()!) && render.quiet(),
+});
+for (const kind of ["pointerdown", "keydown", "wheel"]) addEventListener(kind, () => version.touch(), { capture: true, passive: true });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) void version.back(); });
+window.addEventListener("pageshow", event => { if (event.persisted) void version.back(); });
+setInterval(() => { if (!document.hidden) void version.stay(); }, 60_000);
 document.addEventListener("visibilitychange", resume);
 window.addEventListener("online", resume);
 window.addEventListener("pageshow", event => { if (event.persisted) resume(); });

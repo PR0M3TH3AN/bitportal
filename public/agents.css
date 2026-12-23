@@ -357,6 +357,7 @@
 #threads .launch-status:not(:empty) {padding:8px 14px;color:var(--lit)}
 #threads .workspace-tools {display:flex;flex-wrap:wrap;padding:0 6px 6px}
 #threads .workspace-tools button {font-size:15px;text-align:left;color:var(--quiet)}
+#threads #new-version {color:var(--lit)}
 #threads #computers {padding:10px 16px 4px}
 #threads #computers::before {content:"";display:inline-block;width:15px;height:10px;border:1.5px solid currentColor;border-radius:2px;margin-right:10px;box-shadow:0 4px 0 -2px currentColor;vertical-align:2px}
 #chat header {min-height:62px;padding-block:8px}

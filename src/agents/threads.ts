@@ -1563,7 +1563,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   };
   document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
   window.addEventListener("pagehide", pause);
-  return (account: string | null, visible: boolean) => {
+  const render = (account: string | null, visible: boolean) => {
     if (owner!==account || !visible) {
       for (const dialog of panel.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();
       create.reset();
@@ -1611,4 +1611,21 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     panel.hidden = !visible;
     draw();
   };
+  return Object.assign(render, {
+    /** Nothing typed, chosen, spoken or on its way, and the newest message in view: the page can load again and lose nothing. */
+    quiet: () => !panel.hidden && !launch && !draft.value && !attachment && !uploading && !voice && !note.busy() && !local.busy() &&
+      ![drafts, pending, pendingFiles, preparing, unsent].some(kept => kept.size) && !search.value && el("exchange").hidden &&
+      !root.querySelector("dialog[open]") && !!getSelection()?.isCollapsed &&
+      (!selected || !agents.lines(selected.host, selected.id).some(l => l.sent === "waiting") &&
+        (!record.clientHeight || record.scrollHeight - record.scrollTop - record.clientHeight < 80)),
+    /** The thread in front, and opening it again after that. */
+    open: () => selected && owner ? { owner, host: selected.host, id: selected.id, wide: panel.classList.contains("expanded") } : undefined,
+    openAgain(o: { owner: string; host: string; id: string; wide: boolean }) {
+      const s = owner === o.owner && !panel.hidden && !selected ? agents.session(o.host, o.id) : undefined;
+      if (!s) return false;
+      choose(o.host, s);
+      if (o.wide) expand(true);
+      return true;
+    },
+  });
 }
