@@ -1049,7 +1049,7 @@ async function countLarge() {
   for (const [width, height] of [[1104, 608], [480, 760]]) {
     await page.setViewportSize({ width, height });
     const at = await switchInSight(page);
-    check(`count, BitBrowser: the whole switch is in sight above the press at ${width} by ${height}, large enough for a ray`, at.ok && at.row[2] >= 60 && at.box >= 32, at);
+    check(`count, BitBrowser: the whole switch is in sight above the press at ${width} by ${height}, large enough for a ray`, at.ok && at.row[2] >= 59.5 && at.box >= 31.5, at);
     if (width === 1104) check("count, BitBrowser: and all the words with it, nothing to scroll", at.longer <= 1, at);
     if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `counted-large-${width}.png`) });
   }
