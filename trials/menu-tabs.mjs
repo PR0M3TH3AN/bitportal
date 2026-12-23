@@ -8,8 +8,8 @@
 // menu where they arrive; then stood in front of the nearest door (put there: W went to the menu's page and not to the
 // room, 2026-12-22), the menu again, You, and a real press on "Change how you look".
 //
-// Real: this checkout's build, the kit in it, every press and key. Made up: BitLogin's signer page and the relays.
-import { existsSync } from "node:fs";
+// Real: this checkout's build, the kit in it, every press and key. Made up: BitLogin's signer page, the relays, and three doors saved.
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ICE_FROM, iceStandIn, servedFrom, SIGN_IN_ORIGIN } from "./served.mjs";
@@ -23,6 +23,9 @@ const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
 const PASS = 27300;
+/** A room begins with no doors but places to save one: three of the starter set, saved, so that there is one to stand at. */
+const SAVED = JSON.stringify(JSON.parse(readFileSync(join(DIST, "..", "src", "starter", "starter-set.json"), "utf8")).worlds.slice(0, 3)
+  .map((event, slot) => ({ id: `${event.kind}:${event.pubkey}:${event.tags.find((t) => t[0] === "d")?.[1] ?? ""}`, event, savedAt: 1, slot })));
 const key = crypto.getRandomValues(new Uint8Array(32));
 const ME = core.getPublicKey(key);
 /** Their own profile, as a relay has it: a pass carries the name from here, and from nowhere else. */
@@ -62,11 +65,12 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 const visit = async (kind) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
   await ctx.exposeFunction("__pass", (t) => ({ t: "signed", event: core.finalizeEvent({ kind: t.kind, created_at: t.created_at, tags: t.tags, content: t.content }, key) }));
-  await ctx.addInitScript(([me, guest]) => {
+  await ctx.addInitScript(([me, guest, saved]) => {
     if (location.origin !== "https://portal.bitblocks.network" || localStorage.getItem("trial")) return;
     localStorage.setItem("trial", "1");
+    localStorage.setItem("bitportal:saved", saved);
     if (!guest) localStorage.setItem("bitportal:signed-in", JSON.stringify({ pubkey: me, name: "Ada", until: 0 }));
-  }, [ME, kind === "guest"]);
+  }, [ME, kind === "guest", SAVED]);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { try { const m = JSON.parse(String(raw)); if (m[0] === "EVENT") ws.send(JSON.stringify(["OK", m[1]?.id, true, ""])); if (m[0] === "REQ") { if (theirs(m.slice(2))) ws.send(JSON.stringify(["EVENT", m[1], PROFILE])); ws.send(JSON.stringify(["EOSE", m[1]])); } } catch { /* not a relay's word */ } }));
   await ctx.route("**/*", (route) => {
     const u = new URL(route.request().url());
@@ -100,6 +104,7 @@ const visit = async (kind) => {
   check(n("the menu comes up"), await menu(true));
   check(n("on arriving, Your look is one of its tabs"), (await drawn()).some((t) => /look/i.test(t)), await drawn());
   await menu(false);
+  check(n("the room has doors to stand at"), !!(await until(() => ask(() => window.__bitportalTest.doors().length > 0), 30000)), await ask(() => localStorage.getItem("bitportal:saved")?.length ?? null));
   // To the nearest door: 2.2 m in front of it, on the side of the room's middle, facing it.
   await ask(() => {
     const h = window.__bitportalTest;
