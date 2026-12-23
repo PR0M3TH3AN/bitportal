@@ -14,7 +14,7 @@ import { createControls } from "nswp-sdk/ui";
 import { setup } from "./setup.js";
 import { followDrafts, keepDrafts, type Held } from "./drafts.js";
 import { answerHolds } from "./holds.js";
-import { keepAgain, keptAgain, pressToLoad, stillAgain } from "./open-again.js";
+import { keepAgain, keptAgain, pressToLoad, stillAgain, theirs } from "./open-again.js";
 import { detectTier } from "../shared/device.js";
 import { loadNewer, NEWER } from "../shared/newer.js";
 import { agentsMe, homeAgents } from "../shared/agents-home.js";
@@ -197,7 +197,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) saveD
 window.addEventListener("pagehide", saveDrafts);
 window.addEventListener("message", event => { if (window.top === window && !window.opener) answerHolds(event, holds, saveDrafts); });
 reload.onclick = pressToLoad({
-  busy: render.busy, losing: render.losing, keep: () => keep() || !now()?.drafts.length,
+  busy: render.busy, losing: render.losing, keep: () => keep() || !theirs(now()),
   reload: () => location.reload(), say: words => { reload.textContent = words; },
 });
 // A headset may show this page over a world: there it only says so.

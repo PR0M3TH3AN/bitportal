@@ -5,6 +5,7 @@ import { interactionPanel } from "../shared/agent-interaction.js";
 import { threadChoices } from "./thread-choices.js";
 import { pageActions } from "./page-actions.js";
 import { holdWhilePressed } from "./press-hold.js";
+import { nextModels } from "./next-model.js";
 import { exportActions, fileOffer } from "./downloads.js";
 import { pictureView, type PictureView } from "./pictures.js";
 import { commandPicker, commands, runCommand, slash } from "../shared/agent-commands.js";
@@ -95,13 +96,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   let keyboardOpen = false;
   queue.onclick = () => { turn = ""; draw(); };
   steerButton.onclick = () => {
-    if (!selected || attachment || model.value) return;
+    if (!selected || attachment || nextModel()) return;
     const active = activeSteer(agents.session(selected.host,selected.id),agents.detail?.(selected.host,selected.id)?.steerTurn);
     if (active) turn = active;
     draw();
   };
   function invalidSteer() {
-    return !!turn && (!selected || !!attachment || preparing.has(selected.key) || !!model.value ||
+    return !!turn && (!selected || !!attachment || preparing.has(selected.key) || !!nextModel() ||
       turn !== activeSteer(agents.session(selected.host,selected.id),agents.detail?.(selected.host,selected.id)?.steerTurn));
   }
   const voiceHelp = el("voice-help");
@@ -158,6 +159,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   const model = el<HTMLSelectElement>("model");
   const suggest = el("suggest");
   let options = "";
+  const models = nextModels();
+  const nextModel = () => selected ? models.of(selected.key) : "";
+  const pickModel = (name: string) => { if (selected) models.pick(selected.key, name); };
   let filter = "all";
   let selected: { host: string; id: string; key: string; remote?: string } | null = null;
   const refreshChat = button("refresh-chat");
@@ -652,11 +656,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const fresh = session.kind === "codex" ? remaining.get(host) : undefined;
     const usage = fresh && fresh.at >= (info.usage?.at ?? 0) ? fresh : info.usage;
     const computer = agents.computers().find(v=>v.host.pubkey===host && v.host.owner===owner);
-    return commands({session,detail:{...info,usage}, model:model.value, steering:turn,
+    return commands({session,detail:{...info,usage}, model:nextModel(), steering:turn,
       writable:session.can.includes("send"), attachment:!!attachment, earlier:agents.earlier(host,id),
       refreshUsage:computer?.codexUsage && !computer.trouble && !refreshing.has(host) ? ()=>refresh.click() : undefined,
       previous:()=>void agents.showEarlier(host,id), refresh:()=>void agents.open(host,id),
-      delivery:value=>{ turn=value; }, select:value=>{ model.value=value; }});
+      delivery:value=>{ turn=value; }, select:pickModel });
   }
   const noticeCommand = document.createElement("small");
   noticeCommand.className="command-result";
@@ -771,13 +775,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     delivery.hidden = !can && !turn;
     const stale = invalidSteer();
     queue.disabled = pending.has(key);
-    steerButton.disabled = pending.has(key) || !active || !!attachment || preparing.has(key) || !!model.value;
+    steerButton.disabled = pending.has(key) || !active || !!attachment || preparing.has(key) || !!nextModel();
     queue.setAttribute("aria-pressed",String(!turn));
     steerButton.setAttribute("aria-pressed",String(!!turn));
     send.classList.toggle("steering",!!turn);
     const help = stale ? "Turn changed. Choose again." :
       turn ? "Guide the current turn." : attachment || preparing.has(key) ? "Files use Queue." :
-      model.value ? "Model changes use Queue." : s.kind==="claude" ? "Claude can’t steer here." :
+      nextModel() ? "Model changes use Queue." : s.kind==="claude" ? "Claude can’t steer here." :
       active ? "Send after this turn." : steerUnavailable(s);
     if (modeHelp.textContent!==help) modeHelp.textContent=help;
     if (stale) status.textContent = "Steer unavailable. Review the draft and select Queue or the new turn.";
@@ -809,9 +813,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       options = next;
       model.replaceChildren(new Option("Session model", ""), ...choices.map(name => new Option(name, name)));
     }
+    // Until the computer has said what it offers, a choice made before stands.
+    if ("models" in info) models.offered(key, choices);
+    const shown = choices.includes(models.of(key)) ? models.of(key) : "";
+    if (model.value !== shown) model.value = shown;
     model.hidden = !can || !choices.length;
     model.disabled = pending.has(key) || !!turn;
-    if (can && model.value && !turn && !pending.has(key)) status.textContent = "Next message uses " + model.value + ". Your provider’s rates may differ.";
+    if (can && !turn && !pending.has(key)) status.textContent = models.words(key) || status.textContent;
     const history = agents.historyStatus?.(host,id);
     const lastReply = lines.slice().reverse().find(l => l.who === "agent")?.replyMs;
     const token = JSON.stringify([lastReply, info.suggestion]);
@@ -1241,7 +1249,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     list();
   };
   search.oninput = list;
-  model.onchange = draw;
+  model.onchange = () => { pickModel(model.value); draw(); };
   function rememberSuggestion() {
     if (!selected) return;
     const { host, id, key } = selected;
@@ -1292,7 +1300,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const { host, id, key } = selected;
     const value = draft.value;
     const account = owner;
-    const choice = model.value;
+    const choice = nextModel();
     const steer = turn;
     if (steer && (attachment || preparing.has(key) || choice || agents.detail?.(host,id)?.steerTurn !== steer)) { draw(); return; }
     voiceHelp.textContent = fileId = receipt = "";
@@ -1375,6 +1383,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     confirm?.(result.ok);
     if (result.ok && item && pendingFiles.get(key) === item) pendingFiles.delete(key);
     if (result.ok && drafts.get(key) === value) drafts.delete(key);
+    if (result.ok) models.used(key, choice);
     if (selected?.key !== key) return;
     hint = result.said;
     if (item && item === attachment) {
@@ -1396,7 +1405,6 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     if (result.ok && draft.value === value) draft.value = "";
     if (result.ok && item && item === attachment) removeFile();
-    if (result.ok) model.value = "";
     updateInk();
     draw();
   };
@@ -1623,6 +1631,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       refreshing.clear();
       failedUsage.clear();
       drafts.clear();
+      models.clear();
       originals.clear();
       pendingFiles.clear();
       preparing.clear();
@@ -1642,8 +1651,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     // An offline paired computer keeps its drafts. Forget them on unlink,
     // even when another computer keeps the thread list open.
-    if (owner && (selected || drafts.size || pendingFiles.size || preparing.size)) {
+    if (owner && (selected || drafts.size || models.size || pendingFiles.size || preparing.size)) {
       const linked = new Set(agents.computers().filter(v => v.host.owner === owner).map(v => v.host.pubkey));
+      models.keep(key => linked.has(key.slice(0, key.indexOf("/"))));
       for (const map of [drafts, pendingFiles, preparing, unsent]) {
         for (const key of map.keys()) if (!linked.has(key.slice(0, key.indexOf("/")))) map.delete(key);
       }
@@ -1658,20 +1668,21 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     !!voice && voice.state !== "idle";
   /** What can't be brought back once the page has loaded again, as words after "You have"; "" for nothing. */
   const losing = (): string => attachment || [...pendingFiles.values()].some(f => typeof f !== "string") ? "a file that isn’t sent" :
-    !el("exchange").hidden && el("exchange").querySelector("button")!.textContent === "Cancel return" ? "an answer still to be sent back to another thread" : model.value ? "a model chosen for your next message" : "";
+    !el("exchange").hidden && el("exchange").querySelector("button")!.textContent === "Cancel return" ? "an answer still to be sent back to another thread" : "";
   return Object.assign(render, {
     /** Nothing typed, chosen, spoken or on its way, no answer being written, and the newest message in view: the page can load again and nobody notices. */
-    quiet: () => !panel.hidden && !busy() && !losing() && !draft.value && !drafts.size && !unsent.size && !search.value && el("exchange").hidden &&
+    quiet: () => !panel.hidden && !busy() && !losing() && !draft.value && !drafts.size && !unsent.size && !models.size && !search.value && el("exchange").hidden &&
       !root.querySelector("dialog[open]") && !!getSelection()?.isCollapsed &&
       (!selected || agents.session(selected.host, selected.id)?.state !== "working" && !agents.lines(selected.host, selected.id).some(l => l.sent === "waiting") &&
         (!record.clientHeight || record.scrollHeight - record.scrollTop - record.clientHeight < 80)),
     busy, losing,
     /** What would be lost if the page were closed now and can't be kept on the device, in one word; "" for nothing. */
     holds: (): string => note.busy() || !!voice && voice.state !== "idle" ? "voice" : attachment || pendingFiles.size || preparing.size ? "file" :
-      busy() ? "sending" : !el("exchange").hidden && losing() ? "answer" : "",
-    /** The thread in front and the words not sent yet, for after the page has loaded again. */
+      busy() ? "sending" : !el("exchange").hidden && losing() ? "answer" : models.size ? "model" : "",
+    /** The thread in front, the words not sent yet and the models chosen for them, for after the page has loaded again. */
     again: () => owner ? { owner, drafts: [...new Map([...drafts, ...(selected && draft.value ? [[selected.key, draft.value] as const] : [])])] as [string, string][],
       ...(pending.size ? { sending: [...pending] } : {}),
+      ...(models.size ? { models: models.all() } : {}),
       ...(selected ? { open: { host: selected.host, id: selected.id, wide: panel.classList.contains("expanded") } } : {}) } : undefined,
     /** Puts them back. False while their computers aren't here yet. `open`: whether the thread is still to be opened. */
     openAgain(was: Again, open: boolean): boolean {
@@ -1682,6 +1693,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         drafts.set(key, words);
         if (was.sending?.includes(key)) unsent.set(key, "This was being sent when the page closed. Check above whether it arrived before you send it again.");
       }
+      models.back(was.models);
       if (o && s) {
         choose(o.host, s);
         if (o.wide) expand(true);
@@ -1689,6 +1701,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         draft.value = drafts.get(selected.key)!;
         draft.dispatchEvent(new Event("input"));
       }
+      if (was.models && selected) draw();
       return true;
     },
   });

@@ -7,8 +7,12 @@ const AGAIN = "bitportal:agents-again";
 export const MENU_AGAIN = "bitportal:agents-menu-again";
 /** The thread that was open. */
 export interface Open { host: string; id: string; wide: boolean }
-/** For one account: the thread, and the words written in any thread, by "computer/session". */
-export interface Again { owner: string; open?: Open; drafts: [string, string][]; /** Those that were on their way as the page went. */ sending?: string[] }
+/** For one account: the thread, and by "computer/session" the words written in any thread and the model chosen for its next message. */
+export interface Again { owner: string; open?: Open; drafts: [string, string][]; models?: [string, string][];
+  /** Words that were on their way as the page went. */ sending?: string[] }
+/** Whether there is anything they wrote or chose, and not only the thread that stood open. */
+export const theirs = (again: Again | undefined): boolean => !!again && (again.drafts.length > 0 || !!again.models?.length);
+const pairs = (list: unknown): [string, string][] => (Array.isArray(list) ? list : []).filter((d): d is [string, string] => Array.isArray(d) && d.length === 2 && d.every(x => typeof x === "string"));
 
 /** Kept for this tab alone, just before the page loads itself: when, and what to bring back. */
 export function keepAgain(again: Again | undefined, at = Date.now(), name = AGAIN): boolean {
@@ -17,14 +21,14 @@ export function keepAgain(again: Again | undefined, at = Date.now(), name = AGAI
 /** Read once: only when it was stays kept. */
 export function keptAgain(now = Date.now(), name = AGAIN): { last: number; again?: Again } {
   try {
-    const v = JSON.parse(sessionStorage.getItem(name) ?? "null") as { at?: unknown; again?: { owner?: unknown; open?: Partial<Open>; drafts?: unknown } } | null;
+    const v = JSON.parse(sessionStorage.getItem(name) ?? "null") as { at?: unknown; again?: { owner?: unknown; open?: Partial<Open>; drafts?: unknown; models?: unknown } } | null;
     if (!v) return { last: 0 };
     sessionStorage.setItem(name, JSON.stringify({ at: v.at }));
     if (typeof v.at !== "number" || v.at > now) return { last: 0 };
     const a = v.again, o = a?.open;
     if (now - v.at >= 60_000 || typeof a?.owner !== "string") return { last: v.at };
-    const drafts = (Array.isArray(a.drafts) ? a.drafts : []).filter((d): d is [string, string] => Array.isArray(d) && d.length === 2 && d.every(x => typeof x === "string"));
-    return { last: v.at, again: { owner: a.owner, drafts,
+    const drafts = pairs(a.drafts), models = pairs(a.models);
+    return { last: v.at, again: { owner: a.owner, drafts, ...(models.length ? { models } : {}),
       ...(typeof o?.host === "string" && typeof o.id === "string" ? { open: { host: o.host, id: o.id, wide: o.wide === true } } : {}) } };
   } catch { return { last: 0 }; }
 }
@@ -34,7 +38,8 @@ export const stillAgain = (was: Again | undefined, here: Again | undefined): Aga
   if (!was || here && here.owner !== was.owner) return here;
   // Written since: no longer what was on its way then.
   const sending = [...new Set([...(was.sending ?? []).filter(key => !here?.drafts.some(([k]) => k === key)), ...here?.sending ?? []])];
-  return { ...was, ...here, drafts: [...new Map([...was.drafts, ...here?.drafts ?? []])], ...(sending.length ? { sending } : {}) };
+  return { ...was, ...here, drafts: [...new Map([...was.drafts, ...here?.drafts ?? []])], ...(sending.length ? { sending } : {}),
+    ...(was.models ? { models: [...new Map([...was.models, ...here?.models ?? []])] } : {}) };
 };
 
 export interface Press {

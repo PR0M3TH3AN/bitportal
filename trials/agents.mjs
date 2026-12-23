@@ -387,11 +387,13 @@ const hud = page.locator(".shell-menu");
 const press = async (locator) => {
   const one = locator.first();
   if (!(await until(() => one.isVisible(), 20000))) return false;
-  // Scrolled to, as the visitor would with the wheel, where the tab is longer than the sheet.
+  // Scrolled to, as the visitor would with the wheel, where the tab is longer than the sheet. Every time round: a list drawn
+  // anew just then takes the row away from under the scrolling, and the press would land beside the list.
   await one.scrollIntoViewIfNeeded().catch(() => {});
   let b = await one.boundingBox();
   for (let i = 0; i < 20; i++) {
     await wait(120);
+    await one.scrollIntoViewIfNeeded({ timeout: 1000 }).catch(() => {});
     const next = await one.boundingBox();
     if (b && next && Math.abs(next.x - b.x) < 0.5 && Math.abs(next.y - b.y) < 0.5) break;
     b = next;
@@ -1624,7 +1626,8 @@ async function agentsPage() {
     await countCommands("list") === lists + 1 && await hud.locator("[data-thread]").count() === 1, 4000));
   await row(titles.cx).first().click();
   await page.setViewportSize({ width: 1024, height: 576 });
-  if (!(await hud.locator("#groups").isVisible())) await hud.locator("#toggle").click();
+  // The page itself opens the list a moment after the width changes; a press before that would shut it again.
+  if (!await until(() => hud.locator("#groups").isVisible(), 2000)) await hud.locator("#toggle").click();
   await content.waitFor({timeout:10000});
   check("wide: formatted replies fit beside threads", await fitsChat());
   if (process.env.SHOTS) {
@@ -1775,6 +1778,15 @@ async function agentsPage() {
     await composer.fill("");
     await hud.locator("#model").selectOption("large");
     check("page: rate notice before sending", (await hud.locator("#status").innerText()).includes("rates"));
+    // The list shows Claude's threads alone since the check above: the Codex one stands under All.
+    await press(hud.locator("[data-kind=all]"));
+    await press(row(titles.cx));
+    const elsewhere = await until(async () => (await hud.locator("#title").innerText()).startsWith(titles.cx.slice(0, 20)), 8000) && await hud.locator("#model").inputValue();
+    await press(row(titles.saved));
+    await press(hud.locator("[data-kind=claude]"));
+    check("page: a model chosen for the next message is that thread's own, and still chosen when they come back", elsewhere === "" &&
+      await until(async () => (await hud.locator("#title").innerText()).startsWith(titles.saved) && await hud.locator("#model").inputValue() === "large" &&
+        (await hud.locator("#status").innerText()).includes("Next message uses large"), 8000), [elsewhere, await hud.locator("#title").innerText(), await hud.locator("#model").inputValue(), await hud.locator("#status").innerText()]);
     await hud.locator("#model").selectOption("");
     const before = await countCommands("send");
     check("chat: Claude suggestion is faded in the empty field", await until(async () =>
@@ -2655,8 +2667,8 @@ async function headset(shelf) {
 /**
  * Refresh, pressed in the room by somebody signed in with words not sent yet in two threads of the menu's Agents
  * (src/shared/renew.ts): where the sign-in surely stays, the page around the room is loaded again too, and the words are
- * back, and the menu too if it stood open on a thread; where it isn't sure, or a model is chosen for the next message
- * (which couldn't be brought back), that page stays and only the room is loaded again.
+ * back, the model chosen for the next message with them, and the menu too if it stood open on a thread; where it isn't
+ * sure, that page stays and only the room is loaded again. The words and the model are there when the menu is opened.
  */
 async function refreshUnderWords() {
   if (!runner) console.log("     NOT TRIED here: Refresh with a model chosen for the next message (set AGENTS_CHECKOUT for it).");
@@ -2666,9 +2678,9 @@ async function refreshUnderWords() {
   for (const [kind, extra, { open = false, model = false, both = false } = {}] of [
     ["surely signed in", { "trial:kept": "true" }, { both: true }],
     ["surely signed in, a thread open in the menu", { "trial:kept": "true" }, { both: true, open: true }],
-    ["not sure they stay signed in", { "trial:visit": "true" }],
     // Only the matching runner offers models; the pinned host is older.
-    ...(runner ? [["with a model chosen", { "trial:kept": "true" }, { open: true, model: true }]] : []),
+    ["not sure they stay signed in", { "trial:visit": "true" }, { model: !!runner }],
+    ...(runner ? [["with a model chosen", { "trial:kept": "true" }, { both: true, open: true, model: true }]] : []),
   ]) {
     const n = (t) => `refresh, ${kind}: ${t}`;
     const ctx = await contextWith({ ...seed, ...extra }, { width: 1440, height: 900 });
@@ -2690,14 +2702,16 @@ async function refreshUnderWords() {
     };
     // Pressed once the list stands still. Where a press doesn't open the thread all the same, that is said, with what
     // stood there, and it is pressed again: this trial is about what comes after (the press itself: #733).
-    const rows = () => chat.locator("#groups").innerText().then((t) => t.replace(/\s+/g, " ").slice(0, 300)).catch(() => "");
+    const rows = () => chat.locator("#groups").innerText().then((t) => t.replace(/\s+/g, " ")).catch(() => "");
+    // The whole list, not its first lines: the row to press may come after those.
     const still = async () => { for (let i = 0, was = null; i < 20; i++) { const now = await rows(); if (now && now === was) return; was = now; await wait(500); } };
     const thread = async (title) => {
       for (let i = 0; i < 4; i++) {
         await still();
-        await press(chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: title }));
+        const row = chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: title });
+        const pressed = await press(row);
         if (await until(async () => (await chat.locator("#title").innerText()).includes(title.slice(0, 20)) && await draft.isVisible(), 5000)) return true;
-        console.log(`     NOTE ${n(`press ${i + 1} on "${title.slice(0, 20)}" didn't open it: ${JSON.stringify({ title: await chat.locator("#title").innerText().catch(() => null), rows: await rows() })}`)}`);
+        console.log(`     NOTE ${n(`press ${i + 1} on "${title.slice(0, 20)}" didn't open it: ${JSON.stringify({ pressed, row: await row.first().boundingBox({ timeout: 1000 }).catch(() => null), rowsLike: await row.count().catch(() => 0), title: await chat.locator("#title").innerText().catch(() => null), rows: (await rows()).slice(0, 900) })}`)}`);
       }
       return false;
     };
@@ -2712,10 +2726,13 @@ async function refreshUnderWords() {
     written = written && await thread(titles.saved);
     if (written) await draft.fill(WORDS.saved);
     check(n("words are written in two threads, and not sent"), written && await draft.inputValue() === WORDS.saved, { title: await chat.locator("#title").innerText().catch(() => "") });
+    let chosen = "";
+    const stillChosen = async () => await chat.locator("#model").inputValue() === chosen && (await chat.locator("#status").innerText()).includes(`Next message uses ${chosen}.`);
     if (model) {
       const offers = await until(async () => await chat.locator("#model option").count() > 1, 8000);
       if (offers) await chat.locator("#model").selectOption({ index: 1 });
-      check(n("a model is chosen for the next message"), !!offers && !!(await chat.locator("#model").inputValue()), await chat.locator("#model").innerHTML().catch(() => null));
+      chosen = await chat.locator("#model").inputValue();
+      check(n("a model is chosen for the next message"), !!offers && !!chosen, await chat.locator("#model").innerHTML().catch(() => null));
     }
     if (!open && await closeKey.isVisible().catch(() => false)) await press(closeKey);
     const before = { around: await since(page.mainFrame()), room: await since(room()) };
@@ -2732,11 +2749,14 @@ async function refreshUnderWords() {
     const around = await since(page.mainFrame()) !== before.around;
     check(n(both ? "pressed: the room and the page around it are loaded again" : "pressed: only the room is loaded again"), offered && again && around === both, { offered, again, around });
     console.log(`     ${n(`the menu ${await closeKey.isVisible().catch(() => false) ? "is open" : "is closed"} afterwards`)}`);
-    if (open) check(n("the menu stands open on that thread, with nothing pressed"), !!(await until(async () => await closeKey.isVisible() && (await chat.locator("#title").innerText()).includes(titles.saved) && await draft.inputValue() === WORDS.saved, 25000)), { menu: await closeKey.isVisible().catch(() => false), title: await chat.locator("#title").innerText().catch(() => null) });
-    if (model) check(n("the model is still chosen"), !!(await chat.locator("#model").inputValue().catch(() => "")));
+    // Where only the room is loaded again the menu closes with it.
+    if (open && both) check(n("the menu stands open on that thread, with nothing pressed"), !!(await until(async () => await closeKey.isVisible() && (await chat.locator("#title").innerText()).includes(titles.saved) && await draft.inputValue() === WORDS.saved, 25000)), { menu: await closeKey.isVisible().catch(() => false), title: await chat.locator("#title").innerText().catch(() => null) });
+    if (open && both && model) check(n("and the model is still chosen, with nothing pressed"), !!(await until(stillChosen, 8000)), [chosen, await chat.locator("#model").inputValue().catch(() => null), await chat.locator("#status").innerText().catch(() => null)]);
     const back = await openAgents() && await thread(titles.saved);
+    if (model) check(n("the model is still chosen in its thread, once opened again"), back && !!(await until(stillChosen, 8000)), [chosen, await chat.locator("#model").inputValue().catch(() => null), await chat.locator("#status").innerText().catch(() => null)]);
     check(n("the words in the thread that was open are there"), back && !!(await until(async () => await draft.inputValue() === WORDS.saved, 8000)), await draft.inputValue().catch(() => null));
     check(n("and those in the other"), await thread(titles.cx) && !!(await until(async () => await draft.inputValue() === WORDS.cx, 8000)), await draft.inputValue().catch(() => null));
+    if (model) check(n("where no model is chosen"), await chat.locator("#model").inputValue() === "" && !(await chat.locator("#status").innerText()).includes("Next message uses"));
     check(n("nothing of them stays in this browser's storage, and nothing was sent"), !(await kept()).includes("Half a thought") && !(await kept()).includes("half of one") && calls().filter((c) => c.step === "turn").length === turns);
     check(n("no page errors"), wrong.length === 0, wrong);
     if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `refresh-${kind.replace(/\W+/g, "-")}.png`) });
