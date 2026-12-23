@@ -940,7 +940,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     if (!offer) add({
       id: `${id}-legacy`,
       icon: "help",
-      label: legacy ? "Hide older setup" : "Connect an older computer",
+      label: legacy ? "Hide adding by npub" : "Add a computer by its npub",
       act: () => { legacy = !legacy; refresh(); },
     });
     if (legacy && !offer) add({

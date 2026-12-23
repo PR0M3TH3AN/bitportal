@@ -296,7 +296,7 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
       c.name = "runner";
       c.value = v.host.pubkey;
       c.checked = true;
-      l.append(c, ` ${v.host.name}${v.backlog?.runner ? " (a runner now)" : ""}`);
+      l.append(c, ` ${v.host.name}${v.backlog?.runner ? " (acts for you now)" : ""}`);
       out.push(l);
     }
     out.push(make("h3", "Agents that may take items"));

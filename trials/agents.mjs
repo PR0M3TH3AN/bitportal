@@ -531,7 +531,7 @@ async function phoneRestore(shelf) {
     await mobile.locator('[data-action="agents-sync"]').waitFor();
     const page = await laptop.newPage();
     await page.goto(PORTAL + "/agents/");
-    await page.getByText("Connect an older computer", { exact: true }).click();
+    await page.getByText("Add a computer by its npub", { exact: true }).click();
     await page.locator("#actions input").fill("npub1half typed");
     // The list redraws while someone types. The field, their place in it and the buttons stay (the orchestrator, 2026-12-22: the field was rebuilt under them).
     const field = await page.locator("#actions input").evaluate(async input => {
@@ -2577,7 +2577,7 @@ async function headset(shelf) {
   check("headset: All restores both providers", await pressOnMenu("All") &&
     await until(async()=>await hasThread(titles.saved) && await hasThread(titles.cx),5000), await menu());
   check("headset: Computers separates pairing and unlink from the thread list",
-    await pressOnMenu("Computers") && await until(async()=>(await menu()).buttons.includes("Connect an older computer") && !(await hasThread(titles.saved)),5000) &&
+    await pressOnMenu("Computers") && await until(async()=>(await menu()).buttons.includes("Add a computer by its npub") && !(await hasThread(titles.saved)),5000) &&
     await pressOnMenu("Threads") && await until(()=>hasThread(titles.saved),5000), await menu());
   if (runner) {
     const beforePicker=calls().filter(c=>c.step==="turn").length;
@@ -2770,7 +2770,7 @@ async function shellConversation() {
   check("allowed: it asks for nothing more, and BitPortal now asks BitLogin for private messages (and relay sign-in)", await until(() => page.evaluate(() => JSON.parse(localStorage.getItem("bitportal:asks") ?? "[]").includes("messages")), 15000), { asks: await page.evaluate(() => localStorage.getItem("bitportal:asks")), said: (await menuText()).slice(0, 600), frames: page.frames().map((f) => f.url()).filter((u) => !u.startsWith("about")) });
   const field = hud.getByRole("textbox", { name: /Add a computer/ });
   check("first setup offers BitAgents without a key or room input", await until(() => row(/^Get BitAgents for this computer/).first().isVisible(), 10000) && !(await field.isVisible()) && !(await menuText()).includes("What you type here goes to"));
-  await press(row(/^Connect an older computer/));
+  await press(row(/^Add a computer by its npub/));
   check("older host setup still accepts its npub", await until(() => field.isVisible(), 10000));
   await press(field);
   await page.keyboard.type(`${core.encodeNpub(HOST)} ${RELAY}`);
