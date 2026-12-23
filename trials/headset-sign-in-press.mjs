@@ -15,10 +15,12 @@
 // from anywhere else.
 //
 //   npm run build && npm run trial -- trials/headset-sign-in-press.mjs
+// AS=guest: the same as a guest (trials/visitor.mjs). Run both.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom, ICE_FROM, iceStandIn } from "./served.mjs";
+import { NOT_SIGNED_IN, VISITOR } from "./visitor.mjs";
 import { SEALED } from "./sealed.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
@@ -53,7 +55,7 @@ const say = (m) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...m }, SITE)
 addEventListener("message", (e) => {
   const d = e.data;
   if (e.origin !== SITE || !d || d.nswp !== "nswp-signer") return;
-  say({ t: "state", ...(d.id ? { id: d.id } : {}), unlocked: false, taken: true });
+  say({ t: "state", ...(d.id ? { id: d.id } : {}), ${NOT_SIGNED_IN} });
 });
 say({ t: "ready" });
 </script>`;
@@ -218,7 +220,7 @@ async function headset(name) {
   const onYou = await until(async () => ((await menu()).section === "you" ? true : null), 8000);
   check(n("the You tab, pointed at and pressed with the trigger"), tab && !!onYou, await menu());
   const shown = await until(() => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, ROW), 8000);
-  check(n(`"${ROW}" is on You, in the headset, for nobody signed in`), !!shown, await menu());
+  check(n(`"${ROW}" is on You, in the headset, for ${VISITOR}`), !!shown, await menu());
   const before = popups.length;
   opened.length = 0;
   await pressOnMenu(ROW);

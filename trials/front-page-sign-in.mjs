@@ -12,10 +12,12 @@
 // show BitLogin's own page, or anyone signing in.
 //
 //   npm run build && npm run trial -- trials/front-page-sign-in.mjs      (SHOTS=<folder> keeps pictures)
+// AS=guest: the same as a guest (trials/visitor.mjs). Run both.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom, TYPES, ICE_FROM, iceStandIn } from "./served.mjs";
+import { NOT_SIGNED_IN } from "./visitor.mjs";
 import { SEALED } from "./sealed.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
@@ -44,7 +46,7 @@ addEventListener("message", (e) => {
   const d = e.data;
   if (e.origin !== SITE || !d || d.nswp !== "nswp-signer") return;
   window.__asked?.(d.t);
-  say({ t: "state", ...(d.id ? { id: d.id } : {}), unlocked: false, taken: true });
+  say({ t: "state", ...(d.id ? { id: d.id } : {}), ${NOT_SIGNED_IN} });
 });
 say({ t: "ready" });
 </script>`;

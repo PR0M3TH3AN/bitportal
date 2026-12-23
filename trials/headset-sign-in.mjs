@@ -18,10 +18,12 @@
 // Nothing is fetched from anywhere else.
 //
 //   npm run build && npm run trial -- trials/headset-sign-in.mjs
+// AS=guest: the same as a guest (trials/visitor.mjs). Run both.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom, TYPES, ICE_FROM, iceStandIn } from "./served.mjs";
+import { NOT_SIGNED_IN } from "./visitor.mjs";
 import { SEALED } from "./sealed.mjs";
 
 /** The kit's line as it leaves VR for BitLogin's sign-in window (its VR_ASIDE_SAYS["sign-in"]), from the vendored kit. */
@@ -62,7 +64,7 @@ addEventListener("message", (e) => {
   const d = e.data;
   if (e.origin !== SITE || !d || d.nswp !== "nswp-signer") return;
   window.__asked?.(d.t);
-  say({ t: "state", ...(d.id ? { id: d.id } : {}), unlocked: false, taken: true });
+  say({ t: "state", ...(d.id ? { id: d.id } : {}), ${NOT_SIGNED_IN} });
 });
 say({ t: "ready" });
 </script>`;

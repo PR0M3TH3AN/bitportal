@@ -7,10 +7,12 @@
 //   - flat: no session at all: the card stays, and "Not now" says where Sign in is.
 // The front page's Sign in and the card's Not now are real presses. The grant is the browser's word, said by the trial.
 // Run: npm run build && npm run trial -- trials/sign-in-card-vr.mjs      (SHOTS=<folder> keeps pictures)
+// AS=guest: the same as a guest (trials/visitor.mjs). Run both.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom, ICE_FROM, iceStandIn, SIGN_IN_ORIGIN } from "./served.mjs";
+import { NOT_SIGNED_IN } from "./visitor.mjs";
 import { SEALED } from "./sealed.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
@@ -36,7 +38,7 @@ const say = (m) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...m }, SITE)
 addEventListener("message", (e) => {
   const d = e.data;
   if (e.origin !== SITE || !d || d.nswp !== "nswp-signer") return;
-  say({ t: "state", ...(d.id ? { id: d.id } : {}), unlocked: false, taken: true });
+  say({ t: "state", ...(d.id ? { id: d.id } : {}), ${NOT_SIGNED_IN} });
 });
 say({ t: "ready" });
 </script>`;
