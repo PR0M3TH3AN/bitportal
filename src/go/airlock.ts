@@ -40,6 +40,7 @@ import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
 import { doorsOf, loadSettings, noteDoors } from "../shared/settings.js";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS, carriedOn, micMayTravel, setMicMayTravel } from "../shared/travel.js";
 import { heedAirlock, roomRecordHeld } from "../shared/room-record.js";
+import { refusedEnd, tellCrossing, type CrossingEnd } from "../shared/tell-outcome.js";
 import { enterShell, goFrom, helloShell, inShell, linksLeaveWhole, markShown, refusesFrame } from "../shared/shell.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { moveOnCarried, releaseHeld, takeGranted } from "../shared/carry-session.js";
@@ -157,7 +158,21 @@ const asked = (way: (typeof bitportalDoor.events.asked.for)[number], headset: bo
   log.add("asked", { from: headset ? "headset" : "screen", for: way });
 };
 type DoorResult = (typeof bitportalDoor.events.door.result)[number];
-const doorWas = (way: (typeof bitportalDoor.events.door.way)[number], result: DoorResult): void => log.add("door", { way, result, ms: performance.now() });
+/** The results that end a crossing, by the daily totals' words. The others go on to another way, or ask again. */
+const ENDS: Partial<Record<DoorResult, CrossingEnd>> = { went: "went", "whole-tab": "went", stayed: "stayed" };
+/** One page of this is one crossing, and is told once: a dead end first, and not also the Back pressed on it. */
+let ended = false;
+/** What going back means: they stayed, or the door couldn't be opened just now. */
+let backIs: CrossingEnd = "stayed";
+const endedAs = (way: (typeof bitportalDoor.events.door.way)[number], end: CrossingEnd | undefined): void => {
+  if (ended || !end) return;
+  ended = true;
+  tellCrossing(way, end);
+};
+const doorWas = (way: (typeof bitportalDoor.events.door.way)[number], result: DoorResult): void => {
+  log.add("door", { way, result, ms: performance.now() });
+  endedAs(way, result === "back" ? backIs : ENDS[result]);
+};
 /** The headset's own answers that go on to this page, by the log's words. */
 const FLAT: Record<string, DoorResult> = { "no-headset": "no-headset", "no-session": "no-session", failed: "failed", request: "bad-request", pass: "no-pass" };
 const checkWas = (a: DoorAssessment | { fatal: Issue }): (typeof bitportalDoor.events.check.result)[number] => {
@@ -343,12 +358,20 @@ async function render(): Promise<void> {
   if (req.immersive) {
     const { crossInHeadset } = await import("./vr.js");
     const there = await crossInHeadset({ controls, req, assessing, self: await selfForWorlds(), entry: entryFromFragment(), emulate: new URLSearchParams(location.search).get("xr") === "emulate" });
+    if ("back" in there) {
+      const why = deadEndOf(await assessing, { allowAdult: !!INSTANCE.allowAdult });
+      if (why) endedAs("headset", refusedEnd(why.reason));
+    }
     doorWas("headset", "went" in there ? "went" : "back" in there ? "back" : FLAT[there.flat] ?? "handed-on");
     if ("went" in there || "back" in there) return;
     if (there.flat !== "no-headset" && there.flat !== "no-session") held = true;
   }
   const a = await assessing;
   $("checking").hidden = true;
+  const nowhere = deadEndOf(a, { allowAdult: !!INSTANCE.allowAdult });
+  // With the lists unread this page asks again by itself: how that ends is known only as they go, or go back.
+  if (nowhere && "operators" in a && a.operators.say === "held") backIs = "unreachable";
+  else if (nowhere) endedAs("page", refusedEnd(nowhere.reason));
   if ("fatal" in a) {
     main.append(
       el("section", { class: "card blocked" }, el("h1", {}, DEAD_END_WORDS.blocked.title), el("p", {}, a.fatal.message), el("p", { class: "muted small" }, `Reason: ${a.fatal.code}`), el("div", { class: "actions" }, backButton())),
