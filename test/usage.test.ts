@@ -98,9 +98,12 @@ it("the words are given only to someone counted here who hasn't been shown them,
   (window as unknown as { BitPulseUsage: object }).BitPulseUsage = { install, words: "What is counted.", needsNotice: () => needs, noticeShown };
   const given = usageWords("lobby");
   expect(given?.text).toBe("What is counted.");
+  expect(given).not.toHaveProperty("short");
   expect(noticeShown).not.toHaveBeenCalled();
   given!.shown();
   expect(noticeShown).toHaveBeenCalledTimes(1);
+  Object.assign((window as unknown as { BitPulseUsage: object }).BitPulseUsage, { shortWords: "Counted, in short." });
+  expect(usageWords("lobby")).toMatchObject({ text: "What is counted.", short: "Counted, in short." });
   needs = false;
   expect(usageWords("lobby")).toBeNull();
   needs = true;

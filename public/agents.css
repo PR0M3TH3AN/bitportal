@@ -454,16 +454,7 @@
 /* Scale the standalone app and BitBrowser panel, leaving the host world's HUD alone. */
 body.agents-page { zoom:.75 }
 /* What BitPulse counts, said once (src/shared/notice.ts): as large as on the other pages. */
-body.agents-page > .sheet.notice { zoom:1.3333;--go:54px }
-/* Its switch stays in sight above the press however short the window, the words scrolling behind both. Not where text at
-   twice its size would leave no room to read them. */
-@media (min-height:22em) {
-  body.agents-page > .sheet.notice .notice-choice { position:sticky;z-index:1;bottom:calc(var(--go) + clamp(20px,4vw,34px) + 10px);background:var(--bitportal-paper);box-shadow:0 8px var(--bitportal-paper),0 -10px 10px var(--bitportal-paper) }
-}
-/* In a headset it is pressed with a ray: larger, and wide enough that the words and the switch fit BitBrowser's panel. */
-body.agents-page > .sheet.notice.large { --go:76px;width:min(760px,calc(100vw - 24px));max-width:none }
-body.agents-page > .sheet.notice.large .notice-choice { min-height:60px;font-size:1.2rem }
-body.agents-page > .sheet.notice.large .notice-choice input { width:32px;height:32px }
+body.agents-page > .sheet.notice { zoom:1.3333 }
 /* 65% of the window, as elsewhere: a height here is drawn at three quarters. At less, a notice pushes Send out of view. */
 body.agents-page #chat footer { max-height:87dvh }
 #threads .agent-download { min-height:58px }

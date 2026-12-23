@@ -75,10 +75,26 @@ const askedFor = (): boolean => new URLSearchParams(location.search).get("notice
 /** Whether `prototypeNotice` would tell them now, so that a page can fetch the words on counting first. */
 export const noticeDue = (): boolean => askedFor() || !(toldLately() || navigator.webdriver);
 
+/** The press that opens the whole text under the shorter words. */
+export const WHOLE = "Everything it may count";
+
+/** The whole text, closed until it is pressed, and opened where it stands. */
+function wholeText(text: string): HTMLDetailsElement {
+  const whole = document.createElement("details");
+  whole.className = "more";
+  const press = Object.assign(document.createElement("summary"), { textContent: WHOLE });
+  whole.append(press, Object.assign(document.createElement("p"), { textContent: text }));
+  // On a small screen it opens behind the sheet's foot: its first words come up to be read.
+  whole.addEventListener("toggle", () => {
+    if (whole.open) whole.scrollIntoView({ block: "start" });
+  });
+  return whole;
+}
+
 /** A sheet over the page with one thing to press. `done` runs once, however it is put away. */
-function openSheet(title: string, words: readonly string[], large: boolean, done: () => void, choice?: HTMLElement): void {
+function openSheet(title: string, words: readonly (string | HTMLElement)[], large: boolean, done: () => void, choice?: HTMLElement, brief = false): void {
   const sheet = document.createElement("dialog");
-  sheet.className = `sheet notice${large ? " large" : ""}`;
+  sheet.className = `sheet notice${large ? " large" : ""}${brief ? " brief" : ""}`;
   sheet.setAttribute("aria-labelledby", "notice-title");
   const head = document.createElement("h2");
   head.id = "notice-title";
@@ -99,7 +115,7 @@ function openSheet(title: string, words: readonly string[], large: boolean, done
     sheet.close();
     finish();
   });
-  sheet.append(head, ...words.map((w) => Object.assign(document.createElement("p"), { textContent: w })));
+  sheet.append(head, ...words.map((w) => typeof w === "string" ? Object.assign(document.createElement("p"), { textContent: w }) : w));
   // Always in sight at the sheet's lower edge, the words scrolling above it where a small phone can't show them all. The
   // choice stands there too: scrolled out of sight, nobody pressing Go on would know there was one.
   const foot = document.createElement("div");
@@ -120,9 +136,11 @@ function openSheet(title: string, words: readonly string[], large: boolean, done
  * What BitPulse may count, to someone told about the prototype before these words were written: a sheet of its own, once.
  * Only as they arrive on the front page or the lobby, once their threads are there on the BitAgents page, or as they open
  * the menu over a world, and never over another sheet. `box`: the switch itself, bound by the page (`bindUsage`), where it has no Settings to
- * point to; `manage` then says where the same switch stays.
+ * point to; `manage` then says where the same switch stays. `short`: BitPulse's shorter words first, the whole text one press
+ * away in the same sheet. By its rule those are enough to have been told, where the words, that press and the switch are in
+ * sight together; opening the whole text answers nothing.
  */
-export function usageNotice(usage: UsageWords | null, opts: { large?: boolean; manage?: string; box?: HTMLInputElement } = {}): boolean {
+export function usageNotice(usage: UsageWords | null, opts: { large?: boolean; manage?: string; box?: HTMLInputElement; short?: boolean } = {}): boolean {
   if (!usage || navigator.webdriver || document.querySelector("dialog[open]")) return false;
   let choice: HTMLLabelElement | undefined;
   if (opts.box) {
@@ -130,7 +148,8 @@ export function usageNotice(usage: UsageWords | null, opts: { large?: boolean; m
     choice.className = "notice-choice";
     choice.append(opts.box, SHARE);
   }
-  openSheet("What may be counted here", [usage.text, opts.manage ?? MANAGE], !!opts.large, () => usage.shown(), choice);
+  const brief = !!opts.short && !!usage.short;
+  openSheet("What may be counted here", [...(brief ? [usage.short!, wholeText(usage.text)] : [usage.text]), opts.manage ?? MANAGE], !!opts.large, () => usage.shown(), choice, brief);
   return true;
 }
 

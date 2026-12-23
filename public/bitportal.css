@@ -599,7 +599,7 @@ input[type="url"], #f-id { font-family: var(--mono); font-size: 0.95rem; }
 /* ---------- the notice that this is an early prototype (src/shared/notice.ts) ---------- */
 .sheet.notice { margin: auto; width: min(520px, calc(100vw - 24px)); border: 1px solid rgba(var(--bitportal-accent-rgb), 0.5); background: var(--bitportal-paper); color: var(--bitportal-ink); max-height: calc(100dvh - 24px); padding-bottom: 0; }
 /* The press stays at the lower edge; words longer than the screen scroll, and fade, behind it. */
-.sheet.notice .notice-foot { position: sticky; bottom: 0; padding: 22px 0 clamp(20px, 4vw, 34px); background: linear-gradient(transparent, var(--bitportal-paper) 20px); }
+.sheet.notice .notice-foot { position: sticky; bottom: 0; padding: 22px 0 clamp(20px, 4vw, 34px); background: linear-gradient(transparent, var(--bitportal-paper) 20px); box-shadow: 0 2px var(--bitportal-paper); }
 .sheet.notice p { font-size: 1.05rem; line-height: 1.5; }
 /* With a browser's text at twice its size on the smallest phone, the title and the choice leave room to read the words
    between them, and a long address breaks rather than running off the side. Ordinary sizes are untouched. */
@@ -608,9 +608,23 @@ input[type="url"], #f-id { font-family: var(--mono); font-size: 0.95rem; }
 .sheet.notice .notice-choice { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-bottom: 12px; font-size: min(1.05rem, 8vw); line-height: 1.4; cursor: pointer; }
 .sheet.notice .notice-choice input { flex: none; width: 24px; height: 24px; accent-color: var(--bitportal-accent); }
 .sheet.notice .button { margin-top: 0; width: 100%; min-height: 54px; font-size: 1.08rem; }
-/* Read on a headset's flat panel with a controller's ray: everything to press is larger. */
+/* The whole text, one press under the shorter words. */
+.sheet.notice .more { margin-top: 10px; border-top: 0; padding-top: 0; }
+.sheet.notice .more > summary { min-height: 48px; font-size: min(1.05rem, 8vw); }
+.sheet.notice .more > p { margin-top: 0; }
+/* Read on a headset's flat panel with a controller's ray: everything to press is larger, and the sheet is wide enough
+   that the words and the switch fit BitBrowser's panel. */
+.sheet.notice.large { width: min(760px, calc(100vw - 24px)); max-width: none; }
 .sheet.notice.large .button { min-height: 76px; font-size: 1.3rem; }
 .sheet.notice.large p { font-size: 1.2rem; }
+.sheet.notice.large .notice-choice, .sheet.notice.large .more > summary { min-height: 60px; font-size: min(1.2rem, 8vw); }
+.sheet.notice.large .notice-choice input { width: 32px; height: 32px; }
+/* A phone held sideways: the switch beside the press, so that the shorter words and the press under them stay in sight. */
+@media (max-height: 480px) and (min-width: 600px) {
+  .sheet.notice.brief { width: min(760px, calc(100vw - 24px)); max-width: none; }
+  .sheet.notice.brief .notice-foot { display: flex; align-items: center; gap: 20px; }
+  .sheet.notice.brief .notice-foot > * { flex: 1; margin-bottom: 0; }
+}
 
 /* ---------- the front page: the way in, and a few words (src/landing/) ---------- */
 body.landing .hero { min-height: min(88vh, 860px); }
