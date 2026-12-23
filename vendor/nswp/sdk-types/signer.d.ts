@@ -365,6 +365,12 @@ export interface WorldSigner {
      */
     readonly panel: boolean;
     /**
+     * The sign-in address's own page (BitLogin's `/connect/`), for the kit to open the visitor's own things at, never
+     * for a world to read anything from. Null before the signer has been found, and for the test signer; missing from a
+     * signer of an older shape, handed over.
+     */
+    readonly page?: string | null;
+    /**
      * Load the signer again and ask it once more: for one that was named and said nothing. False if there is nothing
      * to ask again (none was named, or it has answered).
      */
