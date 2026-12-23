@@ -41,10 +41,10 @@ it("waits for a quiet moment, also where one passed while it was asking", async 
   expect(served).toHaveBeenCalledTimes(1);
 });
 
-it("is said by the page that keeps the screen, and by the room only where it is a page of its own", async () => {
+it("is said over somebody else's world only: the kit says it in our own places", async () => {
   const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(p: URL, e: string): string };
   const read = (file: string): string => readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
-  expect(read("shell/menu.ts")).toContain("  sayNewer({");
-  expect(read("walk/main.ts")).toContain("if (!inShell()) sayNewer({");
+  expect(read("shell/menu.ts")).toMatch(/sayNewer\(\{.*quiet: \(\) => below\.speaks && below\.origin !== location\.origin && !presenting\(\)/);
+  expect(read("walk/main.ts")).not.toContain("sayNewer");
   expect(read("shared/newer-said.ts")).not.toMatch(/reload\(/);
 });

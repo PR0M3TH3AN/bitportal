@@ -561,8 +561,9 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     giveBack();
   });
 
-  // This page stays while places come and go in its frame, for days perhaps: it says itself that there is a newer one.
-  sayNewer({ say: (text, more) => controls.say(text, more), quiet: () => !presenting() && !menu.open && !menu.chatOpen && !o.panelOpen() && !openingNow });
+  // This page stays while places come and go in its frame, for days perhaps. Over somebody else's world it says itself that
+  // there is a newer one: that world's kit watches only its own site. Our own places' kit watches this one, and says it there.
+  sayNewer({ say: (text, more) => controls.say(text, more), quiet: () => below.speaks && below.origin !== location.origin && !presenting() && !menu.open && !menu.chatOpen && !o.panelOpen() && !openingNow });
 
   // For trials, as the room has (`__bitportalTest`): what this page holds, to be read and never pressed through.
   (window as unknown as { __bitportalShell?: unknown }).__bitportalShell = { below, sounds, controls, pictures, kept };
