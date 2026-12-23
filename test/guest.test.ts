@@ -122,8 +122,8 @@ describe("a guest is themselves in the room (the owner: \"the same guest in ever
     const room = await read("src/walk/main.ts");
     expect(room).toContain("if (!signedInKey && guestKey) return `${SECURE_FIRST} to say what you thought of a place.");
     expect(room).toContain("if (!signedInKey && guestKey) return say(`${SECURE_FIRST} to rate a place.`);");
-    // The press, under the line: in Rate, under You, and on the computers sheet. No directions in place of it.
-    expect(room).toContain('controls.add({ id: "rate-secure", section: "rate", icon: "key", tone: "primary", label: SECURE, short: "Secure", hidden: () => !isGuest(), act: () => void secureHere() });');
+    // The press, under the line: beside a door's stars, under You, and on the computers sheet. No directions in place of it.
+    expect(room).toContain('{ id: "rate-secure", icon: "key", tone: "primary", label: SECURE, short: "Secure", hidden: () => !isGuest() || !standsAt(entry), act: () => void secureHere() }');
     expect(room).not.toMatch(/under You, then Your account/);
     const you = await read("src/walk/you.ts");
     expect(you).toContain('{ id: "identity-secure", section: "you", icon: "key", tone: "primary", label: "Secure this account", short: "Secure", hidden: () => !(o.secure && o.guest?.()), act: () => o.secure?.() },');

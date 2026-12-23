@@ -1,6 +1,7 @@
 // Every tab of the room's menu reaches the page that draws it. That page takes sixteen tabs from a place (the kit's
-// MENU_LIMITS.sections) and leaves the rest out, with a line in the console that no visitor sees. "Rate" is there only
-// at a door, and only for somebody signed in: with it there may be one too many, and the last, "Your look", goes.
+// MENU_LIMITS.sections) and leaves the rest out, with a line in the console that no visitor sees. "Rate" was a tab of
+// its own at a door, one too many for somebody signed in, and the last, "Your look", went. It is in that door's details
+// under Doors now: opened from Rate on the bar, given with one press on the stars; a guest is offered to secure first.
 //
 //   npm run build && npm run trial -- trials/menu-tabs.mjs        SHOTS=<folder> for the pictures
 //
@@ -53,6 +54,7 @@ const state = (id) => ({ t: "state", ...(id ? { id } : {}), unlocked: true, pubk
     if (e.origin !== SITE || !d || d.nswp !== "nswp-signer") return;
     if (d.t === "want" && d.permissions) permissions = d.permissions;
     if (d.t === "state" || d.t === "want") return say(state(d.id));
+    if (d.t === "sign" && d.event && d.event.kind === 37305) { const e = await window.__pass(d.event); window.__rated(e.event); return say({ id: d.id, ...e }); }
     if (d.t === "sign" && d.event && d.event.kind === ${PASS}) return say({ id: d.id, ...(await window.__pass({ ...d.event, tags: [...d.event.tags, ["bitlogin:site", SITE]] })) });
     say({ t: "refused", id: d.id });
   });
@@ -65,6 +67,8 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 const visit = async (kind) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
   await ctx.exposeFunction("__pass", (t) => ({ t: "signed", event: core.finalizeEvent({ kind: t.kind, created_at: t.created_at, tags: t.tags, content: t.content }, key) }));
+  const rated = [];
+  await ctx.exposeFunction("__rated", (e) => void rated.push(e));
   await ctx.addInitScript(([me, guest, saved]) => {
     if (location.origin !== "https://portal.bitblocks.network" || localStorage.getItem("trial")) return;
     localStorage.setItem("trial", "1");
@@ -116,7 +120,7 @@ const visit = async (kind) => {
   });
   const at = await until(() => ask(() => window.__bitportalTest.state.atDoor), 8000);
   check(n("stands at a door"), !!at, await ask(() => [window.__bitportalTest.where(), window.__bitportalTest.doors().map((x) => x.position)]));
-  check(n("and Rate is one of the room's tabs there"), !!(await until(async () => (await roomsOwn())?.includes("rate"), 5000)), await roomsOwn());
+  check(n("and Rate has no tab of its own there"), (await roomsOwn())?.includes("rate") === false, await roomsOwn());
   await page.waitForTimeout(1500);
   console.log(`     ${kind}, at a door: the room has ${(await roomsOwn())?.length}: ${(await roomsOwn())?.join(" ")}; left out: ${JSON.stringify(leftOut)}`);
   check(n("the menu comes up there"), await menu(true));
@@ -133,6 +137,35 @@ const visit = async (kind) => {
   const look = await until(async () => /look/i.test(await chosen()), 8000);
   await shot("look-pressed");
   check(n("pressed there, Your look opens"), !!look, { chosen: await chosen(), open: await isOpen() });
+  // Rating the place, by real presses: signed in, from the bar; a guest, from the door's row in the list.
+  await menu(false);
+  const press = async (name, ms = 8000) => {
+    const b = hud.getByRole("button", { name }).filter({ visible: true }).first();
+    const at = (await until(() => b.isVisible().catch(() => false), ms)) ? (await b.scrollIntoViewIfNeeded().catch(() => {}), await b.boundingBox()) : null;
+    if (at) await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    return !!at;
+  };
+  const rows = () => hud.getByRole("button").filter({ visible: true }).evaluateAll((els) => els.map((e) => (e.getAttribute("aria-label") || e.textContent || "").trim().slice(0, 60)));
+  const door = await ask(() => { const h = window.__bitportalTest; return h.doors().find((d) => d.id === h.state.atDoor)?.title ?? null; });
+  if (kind === "guest") {
+    await menu(true);
+    await hud.locator('[role="tab"][aria-selected="true"]:visible').first().click({ timeout: 5000 }).catch(() => {});
+    for (let i = 0; i < 24 && !/^Doors$/.test(await chosen()); i++) { const was = await chosen(); await page.keyboard.press("ArrowRight"); await until(async () => (await chosen()) !== was, 2000); }
+    check(n("the door they stand at is in Doors"), door !== null && (await press(door)), { door, rows: await rows() });
+    check(n("its details offer to rate it"), await press(/^Rate this place/), await rows());
+    check(n("and there, to secure their account first, with no stars to press"), !!(await until(() => hud.getByRole("button", { name: /^Secure this account/ }).filter({ visible: true }).first().isVisible().catch(() => false), 5000)) && !(await rows()).some((t) => t.includes("★")), await rows());
+    await shot("rate");
+  } else {
+    check(n("Rate is on the bar at a door"), await press(/^Rate/), await rows());
+    const stars = hud.getByRole("button", { name: /★★★★☆/ }).filter({ visible: true }).first();
+    check(n("and opens that door's details, on its stars"), !!(await until(() => stars.isVisible().catch(() => false), 8000)) && (await rows()).some((t) => /^Travel here/.test(t)), await rows());
+    check(n("which say that a rating is public"), /A rating is public/.test(await hud.innerText().catch(() => "")), await rows());
+    await shot("rate");
+    await press(/★★★★☆/);
+    await until(() => rated.length > 0, 10000);
+    check(n("four stars pressed: one rating of that door is signed"), rated.length === 1 && rated[0].tags.some((t) => t[0] === "d" && t[1] === at), rated.map((e) => e.tags));
+    check(n("and it says so"), !!(await until(() => ask((t) => window.__bitportalTest.state.said?.startsWith(`You gave ${t} 4 of 5`), door), 8000)), await ask(() => window.__bitportalTest.state.said));
+  }
   check(n("no page errors"), errors.length === 0, errors);
   await ctx.close();
 };

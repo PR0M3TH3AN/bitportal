@@ -684,11 +684,11 @@ const overRoom = await page.evaluate(() => { const b = window.__bitportalShell?.
 check("the room speaks the words, as a page of this site's own", overRoom.speaks && overRoom.own && overRoom.title === "Your room", overRoom);
 check("and says the visitor's own tabs up: who they are, how they look, and its doors", ["you", "your-look", "travel", "doors"].every((t) => overRoom.tabs?.includes(t)), overRoom.tabs);
 // The kit's menu takes at most MENU_LIMITS.sections tabs from a place (sixteen from kit 0.94.0; twelve before, when
-// on 0.92.0 live a guest's fourteen lost Doors and Your computers). A guest or an account adds Bag and Rate to the
+// on 0.92.0 live a guest's fourteen lost Doors and Your computers). A guest or an account adds Bag to the
 // room's: with them it must still be within the limit.
 const LIMIT = Number(process.env.MENU_SECTIONS ?? 16);
-const withBoth = (overRoom.tabs?.length ?? 99) + ["bag", "rate"].filter((t) => !overRoom.tabs?.includes(t)).length;
-check(`the room's tabs, with a guest's or an account's Bag and Rate, are within the kit's ${LIMIT}: none is dropped`, withBoth <= LIMIT, { tabs: overRoom.tabs, withBagAndRate: withBoth });
+const withBoth = (overRoom.tabs?.length ?? 99) + ["bag"].filter((t) => !overRoom.tabs?.includes(t)).length;
+check(`the room's tabs, with a guest's or an account's Bag, are within the kit's ${LIMIT}: none is dropped`, withBoth <= LIMIT, { tabs: overRoom.tabs, withBag: withBoth });
 check("the room draws no menu of its own, and knows the page above has it", ((await room().locator("nswp-hud").count()) === 0 || !(await room().getByRole("button", { name: /^Menu/ }).isVisible().catch(() => false))) && (await room().evaluate(() => window.__bitportalTest?.menuAbove?.())) === true);
 check("the room has the keys as it arrives", (await active()) === "frame", await active());
 // The room's view is kept clear of the menu, whoever draws it: here the shell says what its bar and marks cover of

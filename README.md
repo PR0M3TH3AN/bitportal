@@ -1012,7 +1012,7 @@ Choose someone in your home room (People, in the menu, or the picture over their
 on it, if they came by name and you are signed in. It changes your own Nostr follow list: the same one every other
 Nostr app reads, and the one ratings here are counted from. Who you follow is public.
 
-The menu has a **Following** tab too: everyone you follow, by name. Choose one to see who they are or to unfollow them, or follow someone by a key you copied. At a door, **See who made it** (in Rate) shows the world's maker there, to follow or not. It is the same tab in every world built with the kit.
+The menu has a **Following** tab too: everyone you follow, by name. Choose one to see who they are or to unfollow them, or follow someone by a key you copied. At a door, **See who made it** (in that door's details) shows the world's maker there, to follow or not. It is the same tab in every world built with the kit.
 
 The first time you press it, your sign-in address asks whether BitPortal may change who you follow. It is not part of
 what you are asked when you sign in. Say no and nothing changes; you stay signed in.
@@ -1162,9 +1162,9 @@ npm run build && npm run trial -- trials/agents.mjs
 
 A visitor who is signed in can rate a place from one to five stars
 ([NSWP-13](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/protocol/13-ratings.md)).
-Standing at a door at home, **Rate** is on the bar, and opens the menu's Rate
-tab. The rating is signed with their own key at their sign-in address and
-sent to their relays. It is public, and the tab says so before the first one.
+Standing at a door at home, **Rate** is on the bar, and opens that door's
+details under Doors. The rating is signed with their own key at their sign-in address and
+sent to their relays. It is public, and the stars say so before the first one.
 
 A door's plate, the lobby and the Airlock show a tally: "★ 4.5 from 12".
 It counts the visitor, the people they follow, and the curators of the lists
