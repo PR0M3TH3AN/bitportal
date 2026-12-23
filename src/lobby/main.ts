@@ -5,7 +5,8 @@
  * own site is contacted when the visitor opens its door, never before. The
  * previews on the doors come from BitPortal's own mirror (spec §5.8).
  */
-import { bindUsage, countUsage, usageAbout, usageWords } from "../shared/usage.js";
+import { bindUsage, countOutcome, countUsage, usageAbout, usageWords } from "../shared/usage.js";
+import { shelfCounts } from "../shared/shelf-counts.js";
 import { performanceCheck } from "./performance.js";
 import { startSync } from "../shared/sync-run.js";
 import { prototypeNotice, usageNotice } from "../shared/notice.js";
@@ -313,7 +314,11 @@ function hostParts(url: string): { prefix: string; domain: string } {
   return { prefix: chk.value.hostPrefix, domain: chk.value.registrableDomain ?? chk.value.hostname };
 }
 
-function door(entry: Entry, why: string): HTMLElement {
+/** Which kinds of shelf are seen and picked from: daily totals, behind the same choices as the views (shelf-counts.ts). */
+const shelfTotals = shelfCounts((name, step, kind) => countOutcome("lobby", name, step, kind));
+
+/** A door on the shelf `shelf`, in this place on it, from 1. */
+function door(entry: Entry, why: string, shelf: string, place: number): HTMLElement {
   const art = doorArt(entry.id);
   const fit = deviceFit(entry.world, device);
   const host = hostParts(entry.world.url);
@@ -343,18 +348,23 @@ function door(entry: Entry, why: string): HTMLElement {
       marks.childElementCount > 0 && marks,
     ),
   );
-  button.addEventListener("click", () => openDetail(entry, why));
+  button.addEventListener("click", () => {
+    shelfTotals.picked(shelf, place);
+    openDetail(entry, why);
+  });
   return el("li", { "data-door": entry.id }, button);
 }
 
 function shelfSection(shelf: Shelf, warn = false): HTMLElement {
   const items = shelf.items.map((i) => ({ entry: entryById(i.id), why: i.why })).filter((x): x is { entry: Entry; why: string } => !!x.entry);
+  const doors = items.map((x, i) => door(x.entry, x.why, shelf.id, i + 1));
+  shelfTotals.drawn(shelf.id, doors.length, doors[0]);
   return el(
     "section",
     { class: warn ? "shelf shelf-warn" : "shelf", "aria-labelledby": `shelf-${shelf.id}` },
     el("h2", { id: `shelf-${shelf.id}` }, shelf.title),
     el("p", { class: "shelf-blurb" }, shelf.blurb),
-    el("ul", { class: "doors" }, ...items.map((x) => door(x.entry, x.why))),
+    el("ul", { class: "doors" }, ...doors),
   );
 }
 
@@ -464,12 +474,14 @@ function foundSection(): HTMLElement {
   const hits = pool.filter((e) => matches(e.world, find));
   const heldHits = strangersUnchecked().filter((e) => matches(e.world, find));
   const what = [find.query.trim() ? `"${find.query.trim()}"` : "", find.topic ? `the topic ${find.topic}` : ""].filter(Boolean).join(" and ");
+  const doors = hits.map((e, i) => door(e, "", "found", i + 1));
+  shelfTotals.drawn("found", doors.length, doors[0]);
   const section = el(
     "section",
     { class: "shelf", "aria-labelledby": "shelf-found" },
     el("h2", { id: "shelf-found" }, hits.length ? `${count(hits.length, "world matches", "worlds match")}` : "Nothing here matches"),
     el("p", { class: "shelf-blurb", role: "status" }, hits.length ? `Matching ${what}, among your doors and the lists on show.` : `No world among your doors and the lists on show matches ${what}.`),
-    el("ul", { class: "doors" }, ...hits.map((e) => door(e, ""))),
+    el("ul", { class: "doors" }, ...doors),
   );
   if (checkNote) section.append(el("p", { class: "small", id: "strangers-checked", role: "status" }, checkNote));
   if (heldHits.length > 0) section.append(uncheckedLine(heldHits.length, heldHits, `${count(heldHits.length, "new world", "new worlds")} from people you don't follow also ${heldHits.length === 1 ? "matches" : "match"}, not checked yet.`));
@@ -527,9 +539,11 @@ function tasteButtons(tag: string): HTMLElement {
 function drawShelves(): void {
   const main = $("shelves");
   main.replaceChildren();
+  shelfTotals.clear();
   if (notice) main.append(el("p", { class: "notice", role: "status" }, notice));
   if (isFinding(find)) {
     main.append(foundSection());
+    shelfTotals.watch();
     return;
   }
   const mine = savedEntries(saved, catalog);
@@ -563,6 +577,7 @@ function drawShelves(): void {
   if (worthRanking) for (const s of shelves) main.append(shelfSection(s));
   const theirs = strangersSection();
   if (theirs) main.append(theirs);
+  shelfTotals.watch();
 }
 
 function draw(): void {
@@ -1331,8 +1346,11 @@ async function start(): Promise<void> {
   // And once what BitPulse counts: in that sheet, or in one of its own for someone told about the prototype before.
   const words = usageWords("lobby");
   if (!prototypeNotice({ large, usage: words })) usageNotice(words, { large });
+  let told = () => {};
+  const past = new Promise<void>((done) => (told = done));
   const startTotals = () => {
     countUsage("lobby", () => !document.querySelector("dialog[open]"));
+    told();
   };
   // An opt-out must be reachable for the full notice period.
   const notice = document.querySelector("dialog.notice[open]");
@@ -1414,6 +1432,9 @@ async function start(): Promise<void> {
     openLists(shared);
   }
   await refresh();
+  // The shelves have their doors now, and whoever was told something first has read it.
+  await past;
+  shelfTotals.ready();
 }
 
 void start();
