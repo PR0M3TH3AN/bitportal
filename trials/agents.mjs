@@ -2226,6 +2226,13 @@ async function lostPage() {
       const why = await page.locator("#recent").boundingBox(), chat = await page.locator("#chat").boundingBox();
       check("lost, wide: and says it in the middle of the empty thread", !!why && !!chat && Math.abs(why.x + why.width / 2 - chat.x - chat.width / 2) < 4 && why.height > 80, [why, chat]);
       await shot("why");
+      const again = page.locator("#recent button"), box = await again.boundingBox(), before = await page.locator("#recent").boundingBox();
+      check("lost, wide: Retry is a button to hit, 44 high and 120 wide", !!box && box.height >= 43.5 && box.width >= 119.5, box);
+      await again.click();
+      check("lost, wide: pressed, it says so at once and in the same place", await until(async () => await again.innerText() === "Trying…" && await again.isDisabled(), 1000) &&
+        Math.abs((await page.locator("#recent").boundingBox()).y - before.y) < 2, [await again.innerText(), before]);
+      await shot("trying");
+      check("lost, wide: and after a failed try it can be pressed again", await until(async () => await again.innerText() === "Retry" && await again.isEnabled(), 25000), await again.innerText());
       await page.setViewportSize({ width: 390, height: 844 });
       await shot("why-narrow");
       await page.setViewportSize(viewport);

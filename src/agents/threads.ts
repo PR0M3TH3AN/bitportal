@@ -124,6 +124,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   let latestReply: HTMLElement | undefined;
   const recent = el("recent");
   const retry = recent.querySelector("button")!;
+  /** The thread that has nothing to show and says why, in its middle: also while it is tried again. */
+  let bare = "";
   retry.onclick = () => { if (selected) void agents.open(selected.host,selected.id); };
   const search = el<HTMLInputElement>("search");
   const remote = el<HTMLAnchorElement>("remote");
@@ -820,9 +822,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const words = recent.querySelector("span")!;
     if (words.textContent !== history?.text) words.textContent = history?.text ?? "";
     words.classList.toggle("spinning", !!history?.loading);
-    retry.hidden = !history?.retry;
     // With nothing else in the thread, why it is empty stands in the middle of it, not in the corner above.
-    recent.classList.toggle("alone", !!history?.retry && !lines.length);
+    bare = !lines.length && (history?.retry || (history?.loading && bare === key)) ? key : "";
+    recent.classList.toggle("alone", !!bare);
+    retry.hidden = !history?.retry && !bare;
+    retry.disabled = !!bare && !history?.retry;
+    const press = retry.disabled ? "Trying…" : "Retry";
+    if (retry.textContent !== press) retry.textContent = press;
     button("earlier").hidden = !agents.earlier(host, id) || !!history?.loading;
     picker.draw();
     const outcomes = new Map(lines.filter(l=>l.of && l.delivery).map(l=>[l.of,l]));
