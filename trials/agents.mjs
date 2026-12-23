@@ -938,6 +938,14 @@ async function draftsPage() {
   await ctx.close();
 }
 
+/** The same unsent words on the page and in the menu over a world (trials/agents-same-words.mjs). */
+async function wordsPage() {
+  const { sameWords } = await import("./agents-same-words.mjs");
+  await sameWords({ contextWith, check, press, until, wait, PORTAL, title: titles.saved, turns: () => calls().filter((c) => c.id === ids.saved && c.step === "turn"),
+    seed: { ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true",
+      "bitportal:agent-hosts": JSON.stringify([{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }]) } });
+}
+
 /** The list is drawn anew at any change on any computer: a thread pressed just then opens all the same (src/agents/press-hold.ts). */
 async function pressedPage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
@@ -2546,7 +2554,7 @@ async function headset(shelf) {
       content:[{type:"text",text:"[Design review PDF]("+design+")"}]}}));
   }
   // Fresh headset, no seeded host. Its only pairing source is the laptop's encrypted note.
-  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", ...TOLD }, { width: 1100, height: 700 }, shelf);
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true", ...TOLD }, { width: 1100, height: 700 }, shelf);
   const { sent: totals, of } = await counted(ctx);
   const page = await ctx.newPage();
   const errors = [];
@@ -2784,6 +2792,14 @@ async function headset(shelf) {
     check("count, headset: a message still open at a door is counted once, by the page around, at the step it reached",!!went && of("message").length===open+1 &&
       ["sent","confirmed","read"].includes(of("message").at(-1)?.a) && of("message").at(-1)?.b==="codex" && of("message").at(-1)?.from==="/shell/",{wrote,went:!!went,open,totals});
     check("count, headset: that BitAgents was used today is told once, from VR",of("used-today").length===1 && of("used-today")[0].a==="vr",totals);
+    // What they wrote in the room and didn't send, with the room left behind: on the page, as in every place on this device.
+    const flat=await ctx.newPage(), chat=flat.locator("#threads"), box=chat.locator("#draft");
+    await flat.goto(PORTAL+"/agents/");
+    const row=chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({hasText:titles.saved}).first();
+    await row.waitFor({timeout:20000}).catch(()=>{});
+    for (let i=0;i<4 && !(await box.isVisible().catch(()=>false));i++) {await press(row);await wait(1500);}
+    check("headset: words written in the room and not sent are on the page once the room is left",
+      !!await until(async()=>(await box.inputValue()).toLowerCase()==="a",10000),await box.inputValue().catch(()=>null));
     await ctx.close();
     return;
   }
@@ -3364,7 +3380,7 @@ try {
   } else if (pictureTrial) {
     console.log("Focused picture trial only.");
     await ctx.close();
-    for (const run of [guestPage, rowsPage, pressedPage, picturePage, newerPage, draftsPage, countOffPage, countPage, countLarge, countMenu]) await part(run);
+    for (const run of [guestPage, rowsPage, pressedPage, picturePage, newerPage, draftsPage, wordsPage, countOffPage, countPage, countLarge, countMenu]) await part(run);
   } else if (process.argv.includes("--panel-resume")) {
     await ctx.close();
     const before = calls().filter(c => c.step === "turn").length;
