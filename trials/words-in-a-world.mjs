@@ -3,7 +3,7 @@
 // at a desk and on a phone:
 //   - nothing before they open the menu, and nothing sent until the sheet is closed; then what was held goes;
 //   - the sheet's keys are its own: Escape puts it away and not the menu behind it;
-//   - once only; the box switched off there: nothing is sent, and the row in View says so;
+//   - once only; the box switched off there, by mouse, touch and keyboard: nothing is sent, and the row in View says so;
 //   - told before, switched off, or a browser that asks for privacy: no sheet.
 //
 //   npm run build && npm run trial -- trials/words-in-a-world.mjs        (SHOTS=<folder> for pictures)
@@ -122,20 +122,25 @@ try {
     check("keys: and the next Escape puts the menu away, as ever", !(await tabs.first().isVisible().catch(() => false)));
     await v.ctx.close();
   });
-  await alone("switched off there", async () => {
-    const v = await visit(DESK);
+  // The page keeps presses and keys from the menu while the sheet is up: the sheet's own must still work, each way.
+  for (const [how, screen] of [["mouse", DESK], ["touch", PHONE], ["keyboard", DESK]]) await alone(`switched off by ${how}`, async () => {
+    const v = await visit(screen), keys = how === "keyboard", foot = v.sheet.locator(".notice-foot button"), box = v.sheet.locator("input[type=checkbox]");
+    const flip = async () => { await (keys ? v.page.keyboard.press("Space") : v.press(box)); await wait(300); return (await seen(v))?.on; };
     await v.go();
     await v.open();
     await v.told();
-    await v.press(v.sheet.locator("input[type=checkbox]"));
-    check("the box, pressed: off", (await seen(v))?.on === false, await seen(v));
-    await v.press(v.sheet.locator(".notice-foot button"));
+    if (keys) await v.page.keyboard.press("Shift+Tab");
+    const went = [await flip(), await flip(), await flip()];
+    check(`${how}: the switch in the sheet goes off, on and off, a press each`, went.join() === "false,true,false", went);
+    if (keys) { await v.page.keyboard.press("Tab"); await v.page.keyboard.press("Enter"); } else await v.press(foot);
     await wait(1500);
-    check("switched off in the sheet: nothing is sent", v.daily().length === 0 && (await v.page.evaluate(() => localStorage.getItem("bitpulse.usage.v1"))) === "off", v.daily());
+    check(`${how}: the closing button puts the sheet away, and the menu stays`, !(await v.sheet.isVisible()) && (await v.menu.locator('[role="tab"]:visible').first().isVisible().catch(() => false)));
+    check(`${how}: switched off in the sheet, nothing is sent`, v.daily().length === 0 && (await v.page.evaluate(() => localStorage.getItem("bitpulse.usage.v1"))) === "off", v.daily());
+    // And the menu has its presses back.
     await v.press(v.menu.getByRole("tab", { name: "View" }));
     const row = v.menu.getByRole("button", { name: /Share usage totals/ }).or(v.menu.getByRole("switch", { name: /Share usage totals/ }));
     const state = await row.first().evaluate((e) => [e.getAttribute("aria-pressed"), e.getAttribute("aria-checked")], null, { timeout: 8000 }).catch((e) => String(e).slice(0, 200));
-    check("and the row in View says off", Array.isArray(state) && state.includes("false"), state);
+    check(`${how}: and the row in View says off`, Array.isArray(state) && state.includes("false"), state);
     await v.ctx.close();
   });
   for (const [name, kept, privacy] of [["told before", { "bitpulse.usage.words": "3" }], ["switched off before", { "bitpulse.usage.v1": "off" }], ["a browser that asks for privacy", {}, true]]) await alone(name, async () => {
