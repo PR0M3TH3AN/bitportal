@@ -7166,6 +7166,10 @@ function createSheetMenu(controls, opts) {
     get far() {
       return far;
     },
+    barWide(presence) {
+      const B = drawing().barLayout;
+      return presence === "full" && B?.keys.length ? B.width * perPx() : 0;
+    },
     get layout() {
       return drawing().sheetLayout;
     },
@@ -7302,7 +7306,7 @@ function createSheetMenu(controls, opts) {
     },
     update(dt, session, next, presence) {
       mount = next;
-      barShown = next === "floating" && presence === "full" && (drawing().barLayout?.keys.length ?? 0) > 0;
+      barShown = next === "floating" && s.barWide(presence) > 0;
       bar.visible = barShown;
       if (aimed && aimed !== "pane" ? aimed.startsWith("sheet:") : aimed === "pane") {
         let x = 0;
@@ -7773,6 +7777,15 @@ var FOREARM = {
    */
   menu: { along: 0.103, edge: 0.031, lift: 0.0265, around: -13, tip: -11.5 },
   /**
+   * The open menu on the edge toward the hand that presses (the little finger's with the palm up, the thumb's with the
+   * back up; docs/backlog/arch-covered-by-the-menu.md): its bar's keys stood before the arch and the world's tile, which
+   * only the eyes saw free. There it is slid along the forearm toward the hand, until its bar ends this far up it from
+   * the wrist (`end`), and stands this much farther out (`out`), so that the fingers don't cover the bar. Measured with
+   * one to six keys: the least with both buttons free and every key seen. Not where the menu stands up over the arm
+   * rather than beside it (its up more than `over` upward): slid there, it would be behind the hand.
+   */
+  aside: { end: 8e-3, out: 0.045, over: 0.55 },
+  /**
    * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
    * other edge must be seen above the one the menu is on before it moves there.
    */
@@ -7791,7 +7804,7 @@ var armTurned = (a, b, degrees) => {
   const [c, s] = [Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)];
   return { a: [a[0] * c + b[0] * s, a[1] * c + b[1] * s, a[2] * c + b[2] * s], b: [b[0] * c - a[0] * s, b[1] * c - a[1] * s, b[2] * c - a[2] * s] };
 };
-function armPlace(grip, side, head2, was) {
+function armPlace(grip, side, head2, was, bar) {
   const x = side === "left" ? grip.palm : [-grip.palm[0], -grip.palm[1], -grip.palm[2]];
   const z = grip.z;
   const y = armNorm(armCross(z, x), [0, 1, 0]);
@@ -7818,9 +7831,12 @@ function armPlace(grip, side, head2, was) {
   const world = armOff(tiles2, elbow, ARM_TILE.width + ARM_TILE.gap);
   const m = FOREARM.menu;
   const round2 = armTurned(top, out, m.around);
-  const foot = armOff(armOff(armOff(wrist, elbow, m.along), round2.b, m.edge), round2.a, m.lift);
   const tipped = armTurned(round2.b, round2.a, m.tip);
-  return { wrist, elbow, top, seen, out, edge: edge2, tiles: tiles2, world, arch: flat, menu: { foot, right, up: tipped.a, face: tipped.b } };
+  const a = FOREARM.aside;
+  const stays = was?.seen === seen && was.edge === edge2 ? was.aside : null;
+  const aside = bar === void 0 ? null : stays ?? (seen === "inside" === (edge2 === "little") && tipped.a[1] <= a.over ? bar : 0);
+  const foot = armOff(armOff(armOff(wrist, elbow, aside ? a.end - aside / 2 : m.along), round2.b, aside ? m.edge + a.out : m.edge), round2.a, m.lift);
+  return { wrist, elbow, top, seen, out, edge: edge2, aside, tiles: tiles2, world, arch: flat, menu: { foot, right, up: tipped.a, face: tipped.b } };
 }
 var FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
 var FOUND_ARM = "nswp.console.found-arm";
@@ -8128,7 +8144,7 @@ function createConsole(controls, opts) {
   const toGroup = new THREE9.Matrix4();
   const fromRoom = new THREE9.Matrix4();
   const lower = new THREE9.Vector3();
-  const besideMenu = () => {
+  const besideMenu = (onForearm) => {
     if (!open || !said.showing) return null;
     group.updateMatrixWorld(true);
     fromRoom.copy(group.matrixWorld).invert();
@@ -8150,6 +8166,8 @@ function createConsole(controls, opts) {
       let low = menuBox.min.y;
       for (const tile of [arch.mesh, worldTile.mesh]) if (tile.visible) low = Math.min(low, boxOf2(tile).min.y);
       beside.at.add(lower.set(0, (low - menuBox.min.y) * group.scale.y - 0.01, 0).applyQuaternion(menuLies));
+      const slid = onForearm?.aside ?? 0;
+      if (onForearm && slid) beside.at.addScaledVector(lower.set(...onForearm.elbow), FOREARM.menu.along - FOREARM.aside.end + slid / 2);
       return beside;
     }
     const y = beside.at.y - 0.02;
@@ -8234,14 +8252,15 @@ function createConsole(controls, opts) {
     }
     return low;
   };
+  const armBar = () => sm.layout?.workspace ? 0 : sm.barWide(controls.presence) * ARM_MENU.scale;
   const placeOnArm = (grip, side) => {
     grip.getWorldPosition(hand);
     grip.getWorldQuaternion(turned);
     palmOf(grip, side, palm);
     gripZ.set(0, 0, 1).applyQuaternion(turned);
     if (armSeenOn !== side) armSeen = void 0;
-    const place = armPlace({ at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], z: [gripZ.x, gripZ.y, gripZ.z] }, side, [head2.x, head2.y, head2.z], armSeen);
-    armSeen = { seen: place.seen, edge: place.edge };
+    const place = armPlace({ at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], z: [gripZ.x, gripZ.y, gripZ.z] }, side, [head2.x, head2.y, head2.z], armSeen, open ? armBar() : void 0);
+    armSeen = { seen: place.seen, edge: place.edge, aside: place.aside };
     armSeenOn = side;
     return place;
   };
@@ -8580,7 +8599,7 @@ function createConsole(controls, opts) {
       }
       if (open && !armGrip) arch.mesh.visible = false;
       group.visible = true;
-      said.update(dt, head2, facing2, group, true, besideMenu() ?? besideBoard());
+      said.update(dt, head2, facing2, group, true, besideMenu(onForearm) ?? besideBoard());
       if (open) {
         unfold = Math.min(1, unfold + dt * 4.5);
         sm.root.scale.set(1, t.motion ? 0.2 + 0.8 * (1 - (1 - unfold) ** 2) : 1, 1);
@@ -10206,6 +10225,8 @@ function watchFresh(o = {}) {
 }
 
 // packages/sdk/src/ui/fresh.ts
+var freshInVr = /* @__PURE__ */ new WeakMap();
+var sayInVr = (controls, presenting) => void freshInVr.set(controls, presenting);
 var writing = () => {
   let at4 = typeof document !== "undefined" ? document.activeElement : null;
   while (at4?.shadowRoot?.activeElement) at4 = at4.shadowRoot.activeElement;
@@ -10261,7 +10282,7 @@ function freshAction(controls, opts = {}) {
       else void refresh(true);
     } else {
       confirmUntil = Date.now() + 2e4;
-      controls.say(`Refresh now? This leaves VR and reconnects the world.${programsRunning() ? " Your terminal closes, and its program may stop." : ""} Choose Later to stay here.`);
+      controls.say(`Refresh now? ${freshInVr.get(controls)?.() ?? controls.moving() === "headset" ? programsRunning() ? "This leaves VR." : "This leaves VR and loads the world again." : "The world loads again."}${programsRunning() ? " Your terminal closes, and its program may stop." : ""} Press again to go on, or do nothing to stay.`);
       controls.add();
     }
   };
@@ -27888,6 +27909,7 @@ function sceneOf(rig) {
   return root;
 }
 async function addViewControls(controls, d) {
+  sayInVr(controls, () => d.renderer.xr.isPresenting);
   if (!controls.has("fresh")) controls.add(freshAction(controls, { busy: () => d.renderer.xr.isPresenting }));
   addSavesControls(controls, { presenting: () => d.renderer.xr.isPresenting });
   if (startWorldLog(d.renderer, controls)) noteWorld("open", { step: "menu", result: "ok", ms: performance.now() });

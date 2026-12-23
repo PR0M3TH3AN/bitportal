@@ -5,6 +5,7 @@
  */
 import { type Fresh } from "../fresh.js";
 import type { Controls, UiAction } from "./model.js";
+export declare const sayInVr: (controls: Controls, presenting: () => boolean) => void;
 /**
  * Whether a reload now would break what they are doing: in a room with someone else, or with their microphone open;
  * writing; signing in (BitLogin's grant would go to a page that is gone); a program running in a terminal here, which
