@@ -300,6 +300,7 @@ export { PAY_UNHEARD, type PayAnswer } from "./pay-answer.js";
 export { publishLook, type PublishedLook, type PublishLookOptions, type PublishLookRefusal } from "./publish-look.js";
 export { publishItem, type PublishedItem, type PublishItemRefusal } from "./publish-item.js";
 export { askClientForSignIn, clientPanelOpen, clientSignsInAt, onClientSignIn, type ClientPanelMode } from "./client-frame.js";
+export { clientFreesMouse, onClientFreesMouse } from "./mouse-free.js";
 export { currentForm, deviceForms, formFor, startingForm, usedForm, type DeviceForms, type Form } from "./form.js";
 export { createFps, heldKey, lookAfter, strideOf, takingMouse, LOOK_SPEED, PITCH_LIMIT, SPRINT, type Fps, type FpsOptions, type Held } from "./fps.js";
 export { addSoundControls, createSounds, CUES, type Cue, type Jukebox, type Song, type SoundLevels, type Sounds, type SoundsOptions, type SoundTheme } from "./sound.js";

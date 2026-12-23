@@ -251,7 +251,8 @@ export declare function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptio
  * - Signing in opens the sign-in address's own panel for the world in the frame, which is the client's to do
  *   (`ask`): a world's word can't open it.
  * - Signing out tells the world, which does it without asking (`below.signOut`).
- * - Where the world names nothing that signs for a visitor, neither row is shown.
+ * - Where the world names nothing that signs for a visitor, neither row is shown. Nor is signing out where it says
+ *   it can't (`state.signOut` false): the press would do nothing.
  */
 export declare function signInRows(below: Pick<MenuBelow, "world" | "signOut">, opts: {
     ask(): void;

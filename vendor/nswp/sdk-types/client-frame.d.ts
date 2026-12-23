@@ -10,7 +10,8 @@
  *
  * - the world, as it loads: `{ nswp: "here", at }`, where `at` is its own path. So the client knows the place in
  *   its frame came up (and can go to it the ordinary way if it didn't), and where to come back to.
- * - the client, in answer and whenever it changes: `{ nswp: "screen", holds: true, filled }`.
+ * - the client, in answer and whenever it changes: `{ nswp: "screen", holds: true, filled }`, with `mouse: "free"`
+ *   for as long as a window of the client's own lies over the world (mouse-free.ts).
  * - the world, at the visitor's press: `{ nswp: "screen", fill }`. A browser fills a screen only on a press, and a
  *   press in a frame counts for the page that holds it.
  *
@@ -84,13 +85,13 @@ export declare function heardClientHas(room: {
 }): void;
 /**
  * Be told once the client's first word has come (or at once, if it has), with what it said of the look and the origin
- * it came from: a world takes it only from a client it names (index.ts, `namedHere`). Returns how to stop.
+ * it came from: a world takes it only from a client it believes (index.ts, `clientBelieved`). Returns how to stop.
  */
 export declare function onClientHas(fn: (look: ClientLookWord, origin: string) => void): () => void;
 /**
  * The client's word about the room this visitor came from: `{ joined, mic }` where the page above said, in its first
  * word, that their microphone was on there, and `named` takes its origin (a world believes it only from a client it
- * names itself: index.ts, `namedHere`; never from an arrival, which a link writes). Null where it said nothing, isn't
+ * names or on its own site: index.ts, `clientBelieved`; never from an arrival, which a link writes). Null where it said nothing, isn't
  * named, or hasn't spoken within `waitMs`. Null at once outside a frame.
  */
 export declare function clientRoomWord(named: (origin: string) => boolean, waitMs?: number): Promise<{
@@ -158,6 +159,13 @@ export declare const clientScreenSettled: () => boolean;
 export declare const clientScreenFilled: () => boolean;
 /** Be told when either changes. */
 export declare function onClientScreen(fn: () => void): () => void;
+/** What the page above last said of the mouse, and who it is: read through mouse-free.ts, which asks if it is believed. */
+export declare const clientMouse: () => {
+    free: boolean;
+    origin: string;
+};
+/** Be told when that word changes. */
+export declare function onClientMouseWord(fn: () => void): () => void;
 /**
  * Say, before this page's `here` goes, that it speaks the menu's words: once a client above says it has the menu,
  * this page draws no console of its own. Only the world's end of the menu's port calls it (menu-above.ts), as that

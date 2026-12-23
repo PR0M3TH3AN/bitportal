@@ -12,7 +12,7 @@ import {
   arrivedSettings,
   handUp,
   reportSettings
-} from "./shared-KHPXV2L6.js";
+} from "./shared-VC5A5HZJ.js";
 
 // packages/sdk/src/save-file.ts
 function download(blob, name) {

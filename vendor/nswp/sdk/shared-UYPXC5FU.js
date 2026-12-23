@@ -54,7 +54,7 @@ import {
   pigments,
   signInFirst,
   signInHere
-} from "./shared-BGZMHW6A.js";
+} from "./shared-LYBQSRRF.js";
 import {
   LiveKeys,
   TextEntry,
@@ -90,7 +90,7 @@ import {
   setKeptElsewhere,
   sizeSwitch,
   stepsHeard
-} from "./shared-XKB3LLMH.js";
+} from "./shared-XRLLTNIV.js";
 import {
   DebugLog
 } from "./shared-7UJ77GFS.js";
@@ -103,7 +103,7 @@ import {
   skinOf,
   wholeTabShown,
   wholeTabsBand
-} from "./shared-IPJJYZYG.js";
+} from "./shared-6U2XH4UI.js";
 import {
   RUN,
   addDeskControls,
@@ -120,7 +120,7 @@ import {
   takingMouse,
   unseenSwitch,
   watchFov
-} from "./shared-6XDLMDR5.js";
+} from "./shared-WXYCALOT.js";
 import {
   DEFAULT_THEME,
   FEED_LIMITS,
@@ -146,42 +146,45 @@ import {
   showsPictures,
   viewCovers,
   wrapWords
-} from "./shared-Z5NIWUGM.js";
+} from "./shared-F5SPAEN2.js";
 import {
   ITEM_BUDGET,
   PAYMENT_FIRST,
+  addBagControls,
+  createItemStore,
+  mayHold,
+  mayWear,
+  refusedForNow,
+  refusedWords,
+  scriptAllowed,
+  showsItems,
+  tellPaymentFirst,
+  tellRefused,
+  tellSlow
+} from "./shared-3AUMSMIS.js";
+import {
   VALUE_EVERY_MS,
   VALUE_MEMBERS,
-  addBagControls,
   arrival,
-  createItemStore,
+  clientBelieved,
   devicesOut,
   fetchAtByHash,
   fetchByHashSaying,
   fileFaultLine,
-  mayHold,
-  mayWear,
   namedHere,
   noteWorld,
   onFileHostsChange,
   ownHostsOnly,
   portal,
   prepareRoom,
-  refusedForNow,
-  refusedWords,
-  scriptAllowed,
   setOwnHostsOnly,
-  showsItems,
   signerRetry,
   stayedLine,
   takeNotes,
-  tellPaymentFirst,
-  tellRefused,
-  tellSlow,
   valueJson,
   valueName,
   valueWord
-} from "./shared-LUFKYODW.js";
+} from "./shared-IDDLA4LG.js";
 import {
   askOwn,
   askSoon,
@@ -189,22 +192,16 @@ import {
   createNoAnswer,
   foundRelays,
   learnFrom,
+  mayFetchUnasked,
   relayBackup,
   relaysOf,
   sendWell,
   surelyNone
-} from "./shared-ZYUFTGV2.js";
-import {
-  mayFetchUnasked
-} from "./shared-W7K55XR5.js";
+} from "./shared-UH2BJWI5.js";
 import {
   beforeLeaving,
   leavingOnPurpose
 } from "./shared-KZVZT63N.js";
-import {
-  fullscreenAction,
-  holdFullscreen
-} from "./shared-WPMH4MWO.js";
 import {
   arrivedSettings,
   askClientForLog,
@@ -216,6 +213,8 @@ import {
   clientSpokeMenu,
   copiedRefused,
   currentForm,
+  fullscreenAction,
+  holdFullscreen,
   making,
   mayShareScreen,
   micLentHere,
@@ -227,7 +226,7 @@ import {
   sayToClient,
   screenNotHere,
   sent
-} from "./shared-KHPXV2L6.js";
+} from "./shared-VC5A5HZJ.js";
 
 // packages/sdk/src/home.ts
 import * as THREE50 from "three";
@@ -10634,7 +10633,6 @@ function addLogControls(controls, me) {
   );
 }
 var NOTHING = "Nothing has been noted yet.";
-var clientBelieved = (origin) => namedHere(origin) || typeof location !== "undefined" && origin !== "null" && origin === location.origin;
 
 // packages/sdk/src/ui/agents-row.ts
 var AGENTS_ROW = { label: "Agents \xB7 opens in your room", short: "Agents" };
@@ -17840,7 +17838,7 @@ function addRoomControls(controls, presence, opts = {}) {
     busy = true;
     void (async () => {
       try {
-        const word = carried.from !== "refresh" ? await clientRoomWord(namedHere) : null;
+        const word = carried.from !== "refresh" ? await clientRoomWord(clientBelieved) : null;
         if (carried.from === "arrived" && arrivesUnseen()) return;
         await presence.join(carried.from === "refresh" ? invited : null);
         const open = opensMic(carried, word);

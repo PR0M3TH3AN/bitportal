@@ -10,15 +10,15 @@ import {
   pigments,
   signInHere,
   vouchedWords
-} from "./shared-BGZMHW6A.js";
+} from "./shared-LYBQSRRF.js";
 import {
   mountHud,
   mountMenu,
   portHere
-} from "./shared-5ZAA5PCE.js";
+} from "./shared-G2WDTEGH.js";
 import {
   markSvg
-} from "./shared-IPJJYZYG.js";
+} from "./shared-6U2XH4UI.js";
 import "./shared-36B4AUSG.js";
 import {
   CHAT_KEY,
@@ -55,22 +55,20 @@ import {
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-Z5NIWUGM.js";
+} from "./shared-F5SPAEN2.js";
 import {
   askWell,
   foundRelays,
   learnFrom,
+  mayFetchUnasked,
   publishBacked,
   queryBacked,
   relayBackup,
   relaysWell,
-  sendWell
-} from "./shared-ZYUFTGV2.js";
-import {
-  mayFetchUnasked
-} from "./shared-W7K55XR5.js";
-import "./shared-WPMH4MWO.js";
-import "./shared-KHPXV2L6.js";
+  sendWell,
+  surelyNone
+} from "./shared-UH2BJWI5.js";
+import "./shared-VC5A5HZJ.js";
 import "./shared-QLSLERQ3.js";
 export {
   CHAT_KEY,
@@ -130,5 +128,6 @@ export {
   showsChat,
   showsPictures,
   signInHere,
+  surelyNone,
   vouchedWords
 };

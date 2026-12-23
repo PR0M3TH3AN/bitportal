@@ -177,6 +177,8 @@ var menuHearer = null;
 var menuUnheard = [];
 var met = false;
 var watchers = /* @__PURE__ */ new Set();
+var mouseWord = false;
+var mouseWatchers = /* @__PURE__ */ new Set();
 var signInAt = null;
 var panelOpen = false;
 var panelFailed = false;
@@ -194,6 +196,11 @@ function onClientScreen(fn) {
   watchers.add(fn);
   return () => void watchers.delete(fn);
 }
+var clientMouse = () => ({ free: mouseWord, origin: parentOrigin });
+function onClientMouseWord(fn) {
+  mouseWatchers.add(fn);
+  return () => void mouseWatchers.delete(fn);
+}
 var say = (words) => {
   try {
     window.parent.postMessage({ nswp: words.nswp, ...words }, "*");
@@ -207,9 +214,9 @@ var sinceHere = () => saidHereAt === null ? null : performance.now() - saidHereA
 function hearClientMenu(fn) {
   menuHearer = fn;
   if (!fn) return;
-  const waiting = menuUnheard;
+  const waiting2 = menuUnheard;
   menuUnheard = [];
-  for (const word of waiting) fn(word);
+  for (const word of waiting2) fn(word);
 }
 function sayToClient(word) {
   if (framed()) say({ ...word, nswp: "menu" });
@@ -275,6 +282,10 @@ function meetClient() {
     filled = said.filled === true;
     if (said.signIn !== void 0 && !panelFailed) signInAt = secureOrigin(said.signIn);
     if (was !== `${holds}${filled}${signInAt}`) for (const fn of watchers) fn();
+    const free = said.mouse === "free";
+    if (free === mouseWord) return;
+    mouseWord = free;
+    for (const fn of mouseWatchers) fn();
   });
   let at = "/";
   try {
@@ -285,9 +296,9 @@ function meetClient() {
     saidHereAt = performance.now();
     say({ nswp: "here", at, ...menuSpoken ? { menu: menuSpoken } : {} });
     if (lookWaiting) {
-      const waiting = lookWaiting;
+      const waiting2 = lookWaiting;
       lookWaiting = null;
-      sayWorldLook(waiting);
+      sayWorldLook(waiting2);
     }
   };
   if (typeof queueMicrotask === "function") queueMicrotask(hello);
@@ -374,6 +385,241 @@ function watch() {
   );
 }
 
+// packages/sdk/src/ui/fullscreen.ts
+var resumed = false;
+var waiting = false;
+var FULL_KEY = "nswp:full";
+var prefers = false;
+var keepFull = (on) => {
+  prefers = on;
+  try {
+    if (on) localStorage.setItem(FULL_KEY, "1");
+    else localStorage.removeItem(FULL_KEY);
+  } catch {
+  }
+};
+var prefersFullscreen = () => prefers;
+var held = false;
+var holdFullscreen = (on) => {
+  held = on;
+};
+var mayFillHere = null;
+function pageMayFill() {
+  if (typeof document === "undefined") return false;
+  if (framed() && (clientHoldsScreen() || !clientScreenSettled())) return false;
+  if (mayFillHere === null) {
+    try {
+      mayFillHere = !!document.fullscreenEnabled;
+    } catch {
+      mayFillHere = false;
+    }
+  }
+  return mayFillHere;
+}
+function resumeFullscreen(presenting = () => false, mode = "resume") {
+  if (resumed || typeof document === "undefined") return;
+  resumed = true;
+  if (mode === "manual") {
+    meetClient();
+    return;
+  }
+  const came = arrivedSettings().full;
+  let kept = false;
+  try {
+    kept = localStorage.getItem(FULL_KEY) === "1";
+  } catch {
+  }
+  if (came === void 0) prefers = kept;
+  else keepFull(came);
+  reportSettings("screen", () => ({ full: prefers }));
+  meetClient();
+  const mayAsk = framed();
+  waiting = prefers && (mayAsk || pageMayFill() && !document.fullscreenElement);
+  if (!waiting) return;
+  const presses = ["keydown", "pointerdown", "pointerup", "touchend"];
+  const stop = () => {
+    waiting = false;
+    for (const type of presses) removeEventListener(type, onPress, true);
+    document.removeEventListener("fullscreenchange", onChange);
+    forget();
+  };
+  const onChange = () => {
+    if (document.fullscreenElement || clientScreenFilled()) stop();
+  };
+  const forget = onClientScreen(onChange);
+  const onPress = (e) => {
+    if (e.code === "Escape" || held || presenting() || document.fullscreenElement) return;
+    if (clientHoldsScreen()) return void (clientScreenFilled() ? stop() : askClientForScreen(true));
+    if (!pageMayFill()) return;
+    void document.documentElement.requestFullscreen().then(stop, () => {
+    });
+  };
+  for (const type of presses) addEventListener(type, onPress, true);
+  document.addEventListener("fullscreenchange", onChange);
+  onChange();
+}
+var isFilled = () => clientHoldsScreen() ? clientScreenFilled() : !!document.fullscreenElement;
+var canFill = () => clientHoldsScreen() || pageMayFill();
+function fullscreenState() {
+  return !canFill() ? "unavailable" : isFilled() ? "fullscreen" : "windowed";
+}
+var fullscreenWaiting = () => waiting && canFill() && !isFilled();
+function fullscreenAction(controls, presenting) {
+  resumeFullscreen(presenting);
+  presentingNow = presenting;
+  watchEscape();
+  setTimeout(() => {
+    if (waiting && !held && !presenting() && canFill() && !isFilled()) controls.say("Press any key, or click, to fill the screen again.");
+  }, 600);
+  onClientScreen(() => controls.setTarget(""));
+  return {
+    id: "fullscreen",
+    section: "view",
+    icon: "full",
+    on: () => prefers,
+    // Not every browser lets a page fill the screen (a phone's often won't), and a headset already does.
+    hidden: () => !canFill() || presenting(),
+    // It says what they prefer, in every world, and whether the screen is filled just now.
+    label: () => !prefers ? "Fullscreen: off" : isFilled() ? "Fullscreen: on, in every world" : "Fullscreen: on, in every world. Press to fill the screen again",
+    act: async () => {
+      const fill = !isFilled();
+      if (!fill) keepFull(false);
+      if (clientHoldsScreen()) {
+        if (fill) keepFull(true);
+        askClientForScreen(fill);
+        return void controls.setTarget("");
+      }
+      try {
+        if (fill) {
+          await document.documentElement.requestFullscreen();
+          keepFull(true);
+        } else await leaveFullscreen();
+      } catch {
+        controls.say("This browser wouldn't go fullscreen.");
+      }
+      controls.setTarget("");
+    }
+  };
+}
+var keyboard = () => typeof navigator === "undefined" ? void 0 : navigator.keyboard;
+var holding = false;
+var keysHeldNow = [];
+var leaving = false;
+var watching2 = false;
+var leftByBrowser = /* @__PURE__ */ new Set();
+function onBrowserLeftFullscreen(fn) {
+  leftByBrowser.add(fn);
+  return () => void leftByBrowser.delete(fn);
+}
+var keysWanted = /* @__PURE__ */ new Map();
+var keysLockCall = 0;
+var keysLocked = false;
+var keysLockListening = false;
+function relockKeys() {
+  if (typeof document === "undefined") return;
+  const filled2 = !!document.fullscreenElement;
+  const keys = filled2 ? [.../* @__PURE__ */ new Set([...watching2 ? ["Escape"] : [], ...[...keysWanted.values()].flat()])] : [];
+  const call = ++keysLockCall;
+  holding = false;
+  keysHeldNow = [];
+  if (!keys.length) {
+    if (keysLocked) {
+      try {
+        keyboard()?.unlock?.();
+      } catch {
+      }
+    }
+    keysLocked = false;
+    return;
+  }
+  try {
+    const p = keyboard()?.lock?.(keys);
+    if (!p) return;
+    keysLocked = true;
+    void p.then(
+      () => {
+        if (call !== keysLockCall || !document.fullscreenElement) return;
+        keysHeldNow = keys;
+        holding = keys.includes("Escape");
+      },
+      () => {
+        if (call === keysLockCall) keysLocked = false;
+      }
+    );
+  } catch {
+  }
+}
+var listenForKeysLock = () => {
+  if (keysLockListening || typeof document === "undefined") return;
+  keysLockListening = true;
+  document.addEventListener("fullscreenchange", relockKeys);
+};
+function holdKeys(keys) {
+  const id = /* @__PURE__ */ Symbol("held");
+  keysWanted.set(id, [...keys]);
+  listenForKeysLock();
+  relockKeys();
+  return () => {
+    if (keysWanted.delete(id)) relockKeys();
+  };
+}
+var canHoldKeys = () => typeof keyboard()?.lock === "function";
+function watchEscape() {
+  if (watching2 || typeof document === "undefined") return;
+  watching2 = true;
+  listenForKeysLock();
+  let wasFilled = !!document.fullscreenElement;
+  const onChange = () => {
+    const filled2 = !!document.fullscreenElement;
+    if (!filled2) {
+      if (wasFilled && !leaving) for (const fn of [...leftByBrowser]) fn();
+      leaving = false;
+    }
+    wasFilled = filled2;
+  };
+  document.addEventListener("fullscreenchange", onChange);
+  relockKeys();
+}
+var escapeHeld = () => holding && typeof document !== "undefined" && !!document.fullscreenElement;
+function escapeDoes(state) {
+  if (state.menuOpen) return state.held ? "leave-fullscreen" : "close-menu";
+  return state.held ? "open-menu" : "nothing";
+}
+async function leaveFullscreen() {
+  if (typeof document === "undefined" || !document.fullscreenElement) return;
+  leaving = true;
+  try {
+    await document.exitFullscreen();
+  } catch {
+    leaving = false;
+  }
+}
+function fullPlace(o) {
+  if (o.left >= o.from + o.gap && o.right <= o.to - o.gap) return "middle";
+  return o.to - o.from >= o.tile + 2 * o.gap ? "beside" : "under";
+}
+var presentingNow = () => false;
+var fullscreenButton = {
+  shown() {
+    if (typeof document === "undefined" || presentingNow()) return false;
+    return canFill() && !isFilled() && currentForm() === "desk";
+  },
+  label: "Full screen",
+  async press(controls) {
+    if (clientHoldsScreen()) {
+      keepFull(true);
+      askClientForScreen(true);
+      return;
+    }
+    try {
+      await document.documentElement.requestFullscreen();
+      keepFull(true);
+    } catch {
+      controls?.say("This browser wouldn't go fullscreen.");
+    }
+  }
+};
+
 export {
   arriveWith,
   arrivedSettings,
@@ -396,20 +642,17 @@ export {
   onClientLogClear,
   screenNotHere,
   setMenuPlace,
-  clientHoldsScreen,
-  clientScreenSettled,
-  clientScreenFilled,
   onClientScreen,
+  clientMouse,
+  onClientMouseWord,
   speakMenu,
   sinceHere,
   hearClientMenu,
   sayToClient,
-  askClientForScreen,
   clientSignsInAt,
   clientPanelOpen,
   onClientSignIn,
   askClientForSignIn,
-  meetClient,
   setSaver,
   making,
   sent,
@@ -421,5 +664,20 @@ export {
   arriveAs,
   startingForm,
   currentForm,
-  usedForm
+  usedForm,
+  prefersFullscreen,
+  holdFullscreen,
+  resumeFullscreen,
+  fullscreenState,
+  fullscreenWaiting,
+  fullscreenAction,
+  onBrowserLeftFullscreen,
+  holdKeys,
+  canHoldKeys,
+  watchEscape,
+  escapeHeld,
+  escapeDoes,
+  leaveFullscreen,
+  fullPlace,
+  fullscreenButton
 };

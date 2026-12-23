@@ -9,7 +9,7 @@ import {
   skinCss,
   skinnable,
   wholeTabsBand
-} from "./shared-IPJJYZYG.js";
+} from "./shared-6U2XH4UI.js";
 import {
   barWheel,
   overWorld
@@ -29,20 +29,18 @@ import {
   sayStays,
   sayWhole,
   viewCovers
-} from "./shared-Z5NIWUGM.js";
+} from "./shared-F5SPAEN2.js";
 import {
   escapeDoes,
   escapeHeld,
   fullPlace,
   fullscreenButton,
   leaveFullscreen,
-  onBrowserLeftFullscreen
-} from "./shared-WPMH4MWO.js";
-import {
+  onBrowserLeftFullscreen,
   onClientSignIn,
   setMenuPlace,
   startingForm
-} from "./shared-KHPXV2L6.js";
+} from "./shared-VC5A5HZJ.js";
 
 // packages/sdk/src/ui/port.ts
 function portHere(controls) {

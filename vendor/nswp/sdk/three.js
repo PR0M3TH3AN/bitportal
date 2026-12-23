@@ -248,7 +248,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-VTVCLVXX.js";
+} from "./shared-UYPXC5FU.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -278,7 +278,7 @@ import {
 import {
   addDoorControls,
   vouchedWords
-} from "./shared-BGZMHW6A.js";
+} from "./shared-LYBQSRRF.js";
 import {
   STAY_BACK_SEC,
   browserVoice,
@@ -305,7 +305,7 @@ import {
   searchWavlake,
   wavlakeMatch,
   wavlakeSong
-} from "./shared-XKB3LLMH.js";
+} from "./shared-XRLLTNIV.js";
 import "./shared-FS7S2K2X.js";
 import {
   DebugLog,
@@ -315,7 +315,7 @@ import {
   forgetKept,
   readKept
 } from "./shared-7UJ77GFS.js";
-import "./shared-IPJJYZYG.js";
+import "./shared-6U2XH4UI.js";
 import {
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -337,6 +337,7 @@ import {
   TOP_SPEED,
   WALK_SPEED,
   addDeskControls,
+  clientFreesMouse,
   createCrouch,
   createDragLook,
   createFps,
@@ -348,6 +349,7 @@ import {
   levelled,
   lookAfter,
   lookScale,
+  onClientFreesMouse,
   onDeskChange,
   reachOf,
   setLookScale,
@@ -356,7 +358,7 @@ import {
   takingMouse,
   visitorFov,
   watchFov
-} from "./shared-6XDLMDR5.js";
+} from "./shared-WXYCALOT.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -372,27 +374,24 @@ import {
   setShowsPictures,
   showsPictures,
   viewCovers
-} from "./shared-Z5NIWUGM.js";
+} from "./shared-F5SPAEN2.js";
 import {
   ADD_REFUSED,
   CANCELLED_FRESH_SECONDS,
   CANCELLED_RETRY_SEC,
   FROM_YOUR_PHONE,
   ITEM_BUDGET,
-  LEAD_HAND,
   ONE_MOMENT,
   PAYMENT_FIRST,
   TRYING_WORDS,
   allowScript,
   createBag,
   createCancelled,
-  createLeadHand,
   createPaidShown,
   createSelling,
   fetchCancelled,
   itemIn,
   mayHold,
-  noteWorld,
   onBoughtChange,
   onItemsChange,
   refusedForNow,
@@ -403,7 +402,12 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-LUFKYODW.js";
+} from "./shared-3AUMSMIS.js";
+import {
+  LEAD_HAND,
+  createLeadHand,
+  noteWorld
+} from "./shared-IDDLA4LG.js";
 import {
   askOwn,
   askSoon,
@@ -415,15 +419,8 @@ import {
   relayBackup,
   relaysWell,
   sendWell
-} from "./shared-ZYUFTGV2.js";
-import "./shared-W7K55XR5.js";
+} from "./shared-UH2BJWI5.js";
 import "./shared-KZVZT63N.js";
-import {
-  fullscreenState,
-  fullscreenWaiting,
-  prefersFullscreen,
-  resumeFullscreen
-} from "./shared-WPMH4MWO.js";
 import {
   arriveWith,
   arrivedSettings,
@@ -434,11 +431,15 @@ import {
   currentSettings,
   deviceForms,
   formFor,
+  fullscreenState,
+  fullscreenWaiting,
   onClientSignIn,
+  prefersFullscreen,
   reportSettings,
+  resumeFullscreen,
   startingForm,
   usedForm
-} from "./shared-KHPXV2L6.js";
+} from "./shared-VC5A5HZJ.js";
 import "./shared-QLSLERQ3.js";
 export {
   ADD_REFUSED,
@@ -601,6 +602,7 @@ export {
   cleanRelease,
   cleanTrack,
   clearParts,
+  clientFreesMouse,
   clientPanelOpen,
   clientSignsInAt,
   computerVoice,
@@ -746,6 +748,7 @@ export {
   noteWorld,
   offerItemFor,
   onBoughtChange,
+  onClientFreesMouse,
   onClientSignIn,
   onDeskChange,
   onHereAs,

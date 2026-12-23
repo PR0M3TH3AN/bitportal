@@ -11148,7 +11148,8 @@ function readState(raw) {
     heldSide: s.heldSide === "left" && id(s.holding) ? "left" : "right",
     items: cleanItemsRule(s.items),
     hum: s.hum === true,
-    echo: s.echo === true
+    echo: s.echo === true,
+    ...typeof s.signOut === "boolean" ? { signOut: s.signOut } : {}
   };
 }
 var MENU_HAND_REFUSED = { icons: ["home", "menu"], words: ["home"] };

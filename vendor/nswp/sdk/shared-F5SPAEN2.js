@@ -1,11 +1,11 @@
 import {
   mayFetchUnasked
-} from "./shared-W7K55XR5.js";
+} from "./shared-UH2BJWI5.js";
 import {
   arrivedSettings,
   reportSettings,
   sayWorldLook
-} from "./shared-KHPXV2L6.js";
+} from "./shared-VC5A5HZJ.js";
 
 // packages/sdk/src/ui/icons.ts
 var ICONS = {

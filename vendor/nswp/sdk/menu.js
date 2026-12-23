@@ -13,15 +13,15 @@ import {
   setDrawnAtOwnSize,
   sizeSwitch,
   soundNoteAbove
-} from "./shared-XKB3LLMH.js";
+} from "./shared-XRLLTNIV.js";
 import "./shared-FS7S2K2X.js";
 import "./shared-7UJ77GFS.js";
 import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-5ZAA5PCE.js";
-import "./shared-IPJJYZYG.js";
+} from "./shared-G2WDTEGH.js";
+import "./shared-6U2XH4UI.js";
 import {
   helpWords
 } from "./shared-EGXGKKYY.js";
@@ -36,7 +36,7 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared-6XDLMDR5.js";
+} from "./shared-WXYCALOT.js";
 import "./shared-36B4AUSG.js";
 import {
   BAR_FIRST,
@@ -46,17 +46,17 @@ import {
   coloursFromLook,
   mixHex,
   standardTab
-} from "./shared-Z5NIWUGM.js";
-import "./shared-W7K55XR5.js";
-import {
-  fullscreenAction,
-  watchEscape
-} from "./shared-WPMH4MWO.js";
+} from "./shared-F5SPAEN2.js";
+import "./shared-IDDLA4LG.js";
+import "./shared-UH2BJWI5.js";
+import "./shared-KZVZT63N.js";
 import {
   arriveWith,
   changeSettings,
-  currentSettings
-} from "./shared-KHPXV2L6.js";
+  currentSettings,
+  fullscreenAction,
+  watchEscape
+} from "./shared-VC5A5HZJ.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/ui/port-below.ts
@@ -1013,7 +1013,7 @@ function signInRows(below, opts) {
       id: "world-sign-out",
       section: "you",
       icon: "leave",
-      hidden: () => !state()?.named || guest(),
+      hidden: () => !state()?.named || guest() || state()?.signOut === false,
       label: "Sign out",
       detail: () => `Here only: you become a guest in ${where()}`,
       short: "Sign out",

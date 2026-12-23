@@ -6,15 +6,20 @@ import {
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-Z5NIWUGM.js";
+} from "./shared-F5SPAEN2.js";
+import {
+  clientBelieved
+} from "./shared-IDDLA4LG.js";
 import {
   arrivedSettings,
+  clientMouse,
   clientPanelOpen,
   currentForm,
+  onClientMouseWord,
   onClientSignIn,
   reportSettings,
   startingForm
-} from "./shared-KHPXV2L6.js";
+} from "./shared-VC5A5HZJ.js";
 
 // packages/sdk/src/desk.ts
 import { FOV_RANGE, LOOK_RANGE } from "@nswp/core";
@@ -129,6 +134,21 @@ function watchFov(camera, o = {}) {
   return apply;
 }
 
+// packages/sdk/src/mouse-free.ts
+var clientFreesMouse = () => {
+  const word = clientMouse();
+  return word.free && clientBelieved(word.origin);
+};
+function onClientFreesMouse(fn) {
+  let was = clientFreesMouse();
+  return onClientMouseWord(() => {
+    const now = clientFreesMouse();
+    if (now === was) return;
+    was = now;
+    fn(now);
+  });
+}
+
 // packages/sdk/src/crouch.ts
 var CROUCH_DROP = 0.45;
 var CROUCH_PACE = 0.5;
@@ -168,12 +188,15 @@ var TILT_LIMIT = 60 * Math.PI / 180;
 var LEVEL_RATE = 1.6;
 function dragTurn(yaw, pitch, dx, dy, speed = DRAG_LOOK) {
   const clean = (v) => Number.isFinite(v) ? v : 0;
-  return { yaw: yaw + clean(dx) * speed, pitch: Math.min(TILT_LIMIT, Math.max(-TILT_LIMIT, clean(pitch) + clean(dy) * speed)) };
+  const most = Math.max(TILT_LIMIT, Math.abs(clean(pitch)));
+  return { yaw: yaw + clean(dx) * speed, pitch: Math.min(most, Math.max(-most, clean(pitch) + clean(dy) * speed)) };
 }
 function levelled(pitch, dt, rate = LEVEL_RATE) {
   const step = Math.max(0, dt) * rate;
   return Math.abs(pitch) <= step ? 0 : pitch - Math.sign(pitch) * step;
 }
+var flatTilt = (r) => Number.isFinite(r.x) && !r.y && !r.z ? r.x : 0;
+var tiltKept = /* @__PURE__ */ new WeakSet();
 function createDragLook(o) {
   let pitch = 0;
   let active = true;
@@ -187,11 +210,12 @@ function createDragLook(o) {
     },
     update(dt, s) {
       if (!s.active) {
-        if (active && pitch !== 0) o.camera.rotation.x = 0;
+        if (active && !tiltKept.delete(o.camera) && pitch !== 0) o.camera.rotation.x = 0;
         active = false;
         pitch = 0;
         return;
       }
+      if (!active) pitch = flatTilt(o.camera.rotation);
       active = true;
       if (s.walking && pitch !== 0) {
         pitch = levelled(pitch, dt);
@@ -492,7 +516,8 @@ function createFps(o) {
   const looking = () => document.pointerLockElement === o.dom;
   let lockedBefore = typeof document !== "undefined" && looking();
   const gameMenu = () => o.controls.worldTile?.toggle === true;
-  const active = () => enabled && !o.presenting() && !o.freeCursor?.();
+  const leftFree = () => !!o.freeCursor?.() || clientFreesMouse();
+  const active = () => enabled && !o.presenting() && !leftFree();
   const dot = document.createElement("div");
   dot.setAttribute("aria-hidden", "true");
   dot.style.cssText = "position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;opacity:.75;box-shadow:0 0 0 1px rgba(0,0,0,.55);pointer-events:none;z-index:5;display:none";
@@ -605,6 +630,18 @@ function createFps(o) {
     for (const k of Object.keys(held)) held[k] = false;
     letGo();
   });
+  const stopFreed = onClientFreesMouse((free2) => {
+    if (!enabled || o.presenting()) return;
+    if (!free2) {
+      pitch = Math.min(PITCH_LIMIT, Math.max(-PITCH_LIMIT, flatTilt(o.camera.rotation)));
+      tiltKept.add(o.camera);
+      return;
+    }
+    tiltKept.delete(o.camera);
+    letGo();
+    clicked = false;
+    onBlur();
+  });
   const stopSignals = o.controls.onSignal((name) => {
     if (name === "menuOpen") {
       clicked = false;
@@ -672,7 +709,7 @@ function createFps(o) {
   const at = o.camera.position.clone();
   return {
     get enabled() {
-      return enabled && !o.freeCursor?.();
+      return enabled && !leftFree();
     },
     setEnabled,
     get looking() {
@@ -715,6 +752,7 @@ function createFps(o) {
       dot.remove();
       stopSignals();
       stopPanel();
+      stopFreed();
       o.controls.remove("fps");
       o.dom.removeEventListener("mousedown", onDown);
       document.removeEventListener("mousemove", onMove);
@@ -972,6 +1010,8 @@ export {
   showsModels,
   onModelsChange,
   mayAskHowTheyMove,
+  clientFreesMouse,
+  onClientFreesMouse,
   CROUCH_DROP,
   CROUCH_PACE,
   CROUCH_EASE_S,
