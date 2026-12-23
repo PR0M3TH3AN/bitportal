@@ -1,6 +1,6 @@
 // BitPortal Agents, the panel's side (src/shared/agents-format.ts, agent-hosts.ts, agents.ts, agents-controls.ts):
 // the messages as nswp-agents writes them, the visitor's computers, and a whole exchange with a host sealed for real.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as core from "@nswp/core";
 import { AGENTS_KIND, buildCommand, deliveryWords, readMessages, readReply, readSession, readState } from "../src/shared/agents-format.js";
 import { withLegacyRelays, addAgentHost, hostsOf, parseAgentHosts, readHostLine, removeAgentHost, AGENT_HOST_LIMIT } from "../src/shared/agent-hosts.js";
@@ -175,11 +175,12 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean } = {}) {
+function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean; move?: { to?: string[]; shut: Set<string> } } = {}) {
+  const urls = new Set<string>();
   const stored: core.NostrEvent[] = [];
   const lists: string[] = [];
   const sends: string[] = [];
-  const subs: { ws: AgentsSocket & { deliver(m: unknown[]): void }; id: string; p: string }[] = [];
+  const subs: { ws: AgentsSocket & { deliver(m: unknown[]): void }; id: string; p: string; url: string }[] = [];
   const heard: { verb: string; content: Record<string, unknown> }[] = [];
   const hostVault = vaultOf(HOST_SK);
   const now = () => Math.floor(Date.now() / 1000);
@@ -196,15 +197,19 @@ function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolea
   };
   const publish = (e: core.NostrEvent) => {
     stored.push(e);
-    for (const s of subs) if (e.tags.some((t) => t[0] === "p" && t[1] === s.p)) s.ws.deliver(["EVENT", s.id, e]);
+    for (const s of subs) if (e.tags.some((t) => t[0] === "p" && t[1] === s.p) && !(o.move?.shut.has(s.url) && s.p === OWNER)) s.ws.deliver(["EVENT", s.id, e]);
     void hostHears(e);
   };
+  const took = new Set<string>();
   const hostHears = async (wrap: core.NostrEvent) => {
     if (!wrap.tags.some((t) => t[0] === "p" && t[1] === HOST)) return;
     const seal = core.readSeal(await hostVault.open(wrap));
     if (!seal) return;
     const rumor = JSON.parse(await hostVault.open(seal));
     if (rumor.pubkey !== seal.pubkey || rumor.kind !== AGENTS_KIND) return;
+    // The same command by a second relay is taken once.
+    if (o.move && took.has(rumor.id)) return;
+    took.add(rumor.id);
     const verb = rumor.tags.find((t: string[]) => t[0] === "verb")[1];
     const content = JSON.parse(rumor.content);
     heard.push({ verb, content });
@@ -232,6 +237,7 @@ function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolea
     }
     // What it has, and a named job (nswp-agents D346): a run's first word, a line while it runs, then its end.
     if (o.compute && verb === "resources") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", resources: { at: now(), os: { platform: "linux" }, cpu: { cores: 8, load: [1, 1, 1], busy: 0.125 }, memory: { totalMB: 32768, freeMB: 16384 }, gpus: [], disk: { totalGB: 500, freeGB: 200 }, tools: { node: "22.1.0" }, repos: [{ name: "bitportal", folder: "/home/x/bitportal" }], running: { turns: 0, jobs: 0 }, most: { turns: 4, jobs: 2 } } }, rumor.id);
+    if (o.move && verb === "status") await reply(rumor.pubkey, "result", { ok: true, protocol: 3, ...(o.move.to ? { moveTo: o.move.to } : {}) }, rumor.id);
     if (o.legacy && verb === "status") await reply(rumor.pubkey,"result",{ok:true,protocol:3},rumor.id);
     if (o.compute && verb === "status") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", version: "0.5.0 (D348)", protocol: 5, backlog: { runner: true, agents: [] } }, rumor.id);
     if (o.compute && verb === "backlog" && content.op === "list") await reply(rumor.pubkey, "result", { ok: true, total: 1, leaseMinutes: 30, items: [{ id: "0123456789ab", title: "Hand menu", area: "Forge", priority: 1, status: "ready", checks: ["opens"], body: "", requester: "owner", created: 1, updated: 1, rev: 1 }] }, rumor.id);
@@ -260,7 +266,7 @@ function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolea
       onclose: null as (() => void) | null,
       onerror: null as (() => void) | null,
       deliver: (m: unknown[]) => ws.onmessage?.({ data: JSON.stringify(m) }),
-      close: () => {},
+      close: () => void urls.delete(url),
       send: (data: string) => {
         const m = JSON.parse(data);
         if (m[0] === "AUTH") {
@@ -275,7 +281,8 @@ function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolea
           return;
         }
         if (m[0] === "REQ") {
-          subs.push({ ws, id: m[1], p: m[2]["#p"][0] });
+          urls.add(url);
+          subs.push({ ws, id: m[1], p: m[2]["#p"][0], url });
           // Like the local Sessions relay, deliver all matching history even if REQ asked for less.
           for (const e of stored) if (e.tags.some((t) => t[0] === "p" && t[1] === m[2]["#p"][0])) ws.deliver(["EVENT", m[1], e]);
           if (o.eose) ws.deliver(["EOSE", m[1]]);
@@ -292,7 +299,7 @@ function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolea
     });
     return ws;
   };
-  return { socket, heard, reply, stored, lists, sends };
+  return { socket, heard, reply, stored, lists, sends, urls };
 }
 
 const until = async (f: () => boolean, ms = 3000) => {
@@ -505,6 +512,78 @@ describe("a whole exchange with a computer, sealed for real", () => {
     expect(s.heard.some(m=>["resources","jobs"].includes(m.verb))).toBe(false);
     agents.stop();
   });
+  it("follows a computer to its new relays, and leaves the old one only once they carry both ways (nswp-agents D390)", async () => {
+    const NEW = "wss://new.stand-in.test", BOTH = "wss://both.stand-in.test", OLD = "wss://old.stand-in.test";
+    let kept = [BOTH, OLD];
+    const saved: string[][] = [];
+    const move: { to?: string[]; shut: Set<string> } = { shut: new Set([NEW]) };
+    const s = standIns({ move });
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), relays: () => [], socket: s.socket,
+      hosts: () => [{ pubkey: HOST, owner: OWNER, name: "A computer", relays: kept, addedAt: 1 }],
+      moved: (pubkey, relays) => (expect(pubkey).toBe(HOST), saved.push(relays), (kept = relays), true) });
+    const asked = () => s.heard.filter((h) => h.verb === "status").length;
+    agents.start();
+    agents.looking();
+    expect(await until(() => asked() === 1 && !!agents.computers()[0]?.state)).toBe(true);
+    await new Promise((r) => setTimeout(r, 100));
+    expect([...s.urls].sort()).toEqual([BOTH, OLD]);
+
+    // Its host starts again, now to move: asked what it is, it says where to, and this page is on both.
+    move.to = [NEW, BOTH];
+    await new Promise((r) => setTimeout(r, 1100));
+    await s.reply(OWNER, "state", { host: "laptop", at: Math.floor(Date.now() / 1000), started: true, sessions: [] });
+    expect(await until(() => s.urls.has(NEW))).toBe(true);
+    expect([...s.urls].sort()).toEqual([BOTH, NEW, OLD]);
+    // The new relay takes commands, but brings no answer yet: nothing is left.
+    await agents.list(HOST);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(saved).toEqual([]);
+    expect(s.urls.has(OLD)).toBe(true);
+
+    move.shut.clear();
+    await agents.list(HOST);
+    expect(await until(() => saved.length > 0)).toBe(true);
+    expect(saved).toEqual([[NEW, BOTH]]);
+    expect(await until(() => !s.urls.has(OLD))).toBe(true);
+    expect([...s.urls].sort()).toEqual([BOTH, NEW]);
+    agents.stop();
+  });
+  it("stays on both where the new relays can't be kept, and takes no list that isn't one", async () => {
+    const NEW = "wss://new.stand-in.test", OLD = "wss://old.stand-in.test";
+    const at = async (to: string[], moved: () => boolean) => {
+      const s = standIns({ move: { to, shut: new Set() } });
+      const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), relays: () => [], socket: s.socket, moved,
+        hosts: () => [{ pubkey: HOST, owner: OWNER, name: "A computer", relays: [OLD], addedAt: 1 }] });
+      agents.start();
+      agents.looking();
+      await until(() => s.heard.some((h) => h.verb === "status"));
+      await new Promise((r) => setTimeout(r, 200));
+      await agents.list(HOST);
+      await agents.list(HOST);
+      await new Promise((r) => setTimeout(r, 200));
+      agents.stop();
+    };
+    const tries: number[] = [];
+    const s = standIns({ move: { to: [NEW], shut: new Set() } });
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), relays: () => [], socket: s.socket, moved: () => (tries.push(1), false),
+      hosts: () => [{ pubkey: HOST, owner: OWNER, name: "A computer", relays: [OLD], addedAt: 1 }] });
+    agents.start();
+    agents.looking();
+    expect(await until(() => s.urls.has(NEW))).toBe(true);
+    await new Promise((r) => setTimeout(r, 50));
+    await agents.list(HOST);
+    expect(await until(() => tries.length > 0)).toBe(true);
+    await agents.list(HOST);
+    await new Promise((r) => setTimeout(r, 200));
+    expect([...s.urls].sort()).toEqual([NEW, OLD]);
+    expect(tries).toEqual([1]);
+    agents.stop();
+    for (const bad of [["ws://plain.test"], ["not one"], []]) {
+      let told = 0;
+      await at(bad, () => (told++, true));
+      expect(told).toBe(0);
+    }
+  });
   it("hears what a computer has and its named jobs, and follows a run to its end (nswp-agents D346)", async () => {
     const s = standIns({ compute: true });
     const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
@@ -531,6 +610,148 @@ describe("a whole exchange with a computer, sealed for real", () => {
     const no = await agents.run!(HOST, "deploy");
     expect(no).toMatchObject({ ok: false, said: "no job named deploy on laptop" });
     agents.stop();
+  });
+  /** The stand-in relay, going away right after a message is written to it, before it says it took it: `cuts` times.
+   *  `takes`: whether it had it all the same. Then it is away for `downMs`. */
+  const dropping = (s: ReturnType<typeof standIns>, o: { cuts: number; takes: boolean; downMs?: number }) => {
+    const wrote: string[] = [];
+    let cuts = o.cuts, downUntil = 0;
+    const socket = (url: string): AgentsSocket => {
+      if (Date.now() < downUntil) {
+        const dead = { readyState: 3, onopen: null, onmessage: null, onclose: null as (() => void) | null, onerror: null, send() {}, close() {} };
+        setTimeout(() => dead.onclose?.(), 5);
+        return dead as unknown as AgentsSocket;
+      }
+      const ws = s.socket(url) as AgentsSocket & { deliver(m: unknown[]): void };
+      const send = ws.send.bind(ws), deliver = ws.deliver;
+      let gone = false;
+      ws.deliver = (m) => { if (!gone) deliver(m); };
+      ws.send = (data: string) => {
+        const m = JSON.parse(data);
+        // Only a message with words, as its label says: what the page asks by itself meanwhile isn't cut.
+        if (m[0] !== "EVENT" || !m[1].tags.some((t: string[]) => t[0] === "l" && t[1] === "message")) return send(data);
+        wrote.push(m[1].id);
+        if (cuts <= 0) return send(data);
+        cuts--;
+        gone = true;
+        downUntil = Date.now() + (o.downMs ?? 0);
+        if (o.takes) send(data);
+        setTimeout(() => ws.onclose?.(), 5);
+      };
+      return ws;
+    };
+    return { socket, wrote };
+  };
+  const openTo = async (d: ReturnType<typeof dropping>) => {
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: d.socket });
+    agents.start();
+    agents.looking();
+    for (let i = 0; i < 50 && !agents.session(HOST, codex)?.can.includes("send"); i++) await vi.advanceTimersByTimeAsync(100);
+    expect(agents.session(HOST, codex)?.can).toContain("send");
+    return agents;
+  };
+  const wordsOf = (a: ReturnType<typeof createAgents>) => a.lines(HOST, codex).filter((l) => l.who === "you").length;
+  for (const takes of [true, false])
+    it(`sends the same message again by itself where the relay went before answering (it had it: ${takes})`, async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const s = standIns(), d = dropping(s, { cuts: 1, takes });
+      const agents = await openTo(d);
+      const sending = agents.send(HOST, codex, "Once, please");
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await sending).toMatchObject({ ok: true });
+      expect(d.wrote).toHaveLength(2);
+      expect(new Set(d.wrote).size).toBe(1);
+      expect(new Set(s.sends).size).toBe(1);
+      expect(wordsOf(agents)).toBe(1);
+      expect(agents.lines(HOST, codex).some((l) => /Not sent|may have arrived/.test(l.text))).toBe(false);
+      agents.stop();
+      vi.useRealTimers();
+    });
+  // The orchestrator, 2026-12-22: short words are often sent twice on purpose ("continue"), and those must go.
+  for (const then of ["the agent answers", "its turn ends", "four minutes pass"])
+    it(`the same words go as a new message once it arrived and ${then}`, async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const s = standIns({ deferSend: true }), d = dropping(s, { cuts: 1, takes: true, downMs: 20_000 });
+        const agents = await openTo(d);
+        const turns = (...words: string[]) => s.reply(OWNER, "messages", { session: codex, at: Math.floor(Date.now() / 1000), state: "working", turns: words.map((w, i) => ({ who: "agent", at: new Date(Date.now() - 60_000 + i * 1000).toISOString(), words: w })) });
+        void agents.open(HOST, codex);
+        await vi.advanceTimersByTimeAsync(500);
+        await turns("Step one is done.");
+        await vi.advanceTimersByTimeAsync(500);
+        expect(agents.lines(HOST, codex).some((l) => l.text === "Step one is done.")).toBe(true);
+        const first = agents.send(HOST, codex, "continue");
+        await vi.advanceTimersByTimeAsync(16_000);
+        expect(await first).toMatchObject({ ok: false });
+        await vi.advanceTimersByTimeAsync(20_000);
+        await s.reply(OWNER, "result", { ok: true, how: "resume", delivery: "started" }, s.sends[0]);
+        if (then === "the agent answers") await turns("Step one is done.", "Step two is done.");
+        if (then === "its turn ends") await s.reply(OWNER, "result", { ok: true, how: "resume", delivery: "completed" }, s.sends[0]);
+        await vi.advanceTimersByTimeAsync(then === "four minutes pass" ? 240_000 : 500);
+        const second = agents.send(HOST, codex, "continue");
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(await second).toMatchObject({ ok: true, said: expect.stringMatching(/^Sent/) });
+        expect(new Set(s.sends).size).toBe(2);
+        agents.stop();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  it("says it won't run twice only while that holds, and to look first after that", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const s = standIns({ deferSend: true }), d = dropping(s, { cuts: 1, takes: true, downMs: 30_000 });
+      const agents = await openTo(d);
+      const notes = () => agents.lines(HOST, codex).filter((l) => /arrived/.test(l.text)).map((l) => l.text);
+      const first = agents.send(HOST, codex, "Once, please");
+      await vi.advanceTimersByTimeAsync(16_000);
+      await first;
+      await vi.advanceTimersByTimeAsync(80_000);
+      expect(notes()).toEqual([expect.stringContaining("it won't run twice")]);
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(notes()).toEqual(["It may have arrived. Look at the session before you send it again."]);
+      // Its computer's word, however late, takes the note away.
+      await s.reply(OWNER, "result", { ok: true, how: "resume", delivery: "started" }, s.sends[0]);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(notes()).toEqual([]);
+      agents.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("a second press of Send sends the very same message, and nothing at all once its computer has said it came", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      for (const answers of [false, true]) {
+        const s = standIns({ deferSend: true }), d = dropping(s, { cuts: 1, takes: true, downMs: 20_000 });
+        const agents = await openTo(d);
+        const first = agents.send(HOST, codex, "Once, please");
+        await vi.advanceTimersByTimeAsync(16_000);
+        expect(await first).toMatchObject({ ok: false, said: expect.stringMatching(/may have arrived.*says whether to send it again/) });
+        expect(agents.lines(HOST, codex).filter((l) => /may have arrived.*send it again now: it won't run twice/.test(l.text))).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(20_000);
+        if (answers) {
+          await s.reply(OWNER, "result", { ok: true, how: "resume", delivery: "started" }, s.sends[0]);
+          await vi.advanceTimersByTimeAsync(200);
+          expect(agents.lines(HOST, codex).some((l) => /may have arrived/.test(l.text))).toBe(false);
+        }
+        const second = agents.send(HOST, codex, "Once, please");
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(await second).toMatchObject({ ok: true });
+        expect(d.wrote).toHaveLength(answers ? 1 : 2);
+        expect(new Set(s.sends).size).toBe(1);
+        expect(wordsOf(agents)).toBe(1);
+        expect(agents.lines(HOST, codex).some((l) => /may have arrived/.test(l.text))).toBe(false);
+        // The same words once more, now that it is settled, are a message of their own.
+        const third = agents.send(HOST, codex, "Once, please");
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(await third).toMatchObject({ ok: true });
+        expect(new Set(s.sends).size).toBe(2);
+        agents.stop();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("recovers distinct interrupted sends from their exact sealed results without sending them again", async () => {
     const s = standIns({deferSend:true,eose:true});

@@ -77,7 +77,7 @@ import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollo
 import { stillOpenWords, tipOpen, askSignInAfresh, signInFree, signInSilent, whyUnsigned, knownSignedIn, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
-import { askPastSilence, createPassAgain, passWaitWords } from "./pass-again.js";
+import { askPastSilence, createPassAgain, passWaitWords, seenByName } from "./pass-again.js";
 import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
 import { startSync } from "../shared/sync-run.js";
 import { createJumpList } from "../shared/jump.js";
@@ -609,7 +609,7 @@ async function start(): Promise<void> {
   // look, their bag at home, their doors): the page above takes those from its own origin and from nowhere else.
   // Opened as a page of its own, or where the page above has no menu, the room draws its own as it always has.
   // What the room says of the things every place has and only it can run. Filled in further down, as each starts.
-  const facts: { named?: () => boolean; presenting?: () => boolean; room?: () => { joined: boolean; mic: boolean }; hum?: () => boolean; holding?: () => string } = {};
+  const facts: { named?: () => boolean; presenting?: () => boolean; room?: () => { joined: boolean; mic: boolean }; hum?: () => boolean; holding?: () => string; signOut?: () => void } = {};
   // The visitor's own music, playing in the page above: the room's own steps back while it does. It may be said
   // before the room's sounds are made, so it is kept until they are.
   let ownMusicAbove = false;
@@ -620,6 +620,8 @@ async function start(): Promise<void> {
       ownMusicAbove = on;
       stepBack(on);
     },
+    // Sign out pressed in the page above: done here, as the row under You does it.
+    signOut: () => facts.signOut?.(),
     state: () => ({
       headset: { supported: vr, presenting: facts.presenting?.() ?? false },
       ...(facts.room ? { room: { has: true, joined: facts.room().joined, mic: facts.room().joined ? facts.room().mic : null, count: 0 } } : {}),
@@ -739,6 +741,10 @@ async function start(): Promise<void> {
   hooks.notes = homeNotes;
   /** In a room as a guest, and named now: joined again, where they stand. Set once the room's controls are there. */
   let rejoinNamed: () => Promise<boolean> = async () => false;
+  /** Whether they stand in a room now that sees a guest. Set with it. */
+  let seenAsGuest = (): boolean => false;
+  /** Asked as a pass comes, and as the room is joined: whichever is the later. Never for a guest's own pass. */
+  const nameInRoom = seenByName({ pass: () => (signedInKey ? roomIdentity : undefined), seenAsGuest: () => seenAsGuest(), again: () => rejoinNamed() });
   // Where the sign-in address is busy, or doesn't answer, it is asked again by itself (pass-again.ts), and the visitor
   // is told at once that the room sees a guest, and why. Never for someone going about as one, nor after a no.
   const passAgain = createPassAgain({
@@ -780,7 +786,8 @@ async function start(): Promise<void> {
       const mine = profileOf(pubkey);
       roomIdentity = await issuePass(quiet.signer, { origin: location.origin, ...(mine?.name ? { name: mine.name } : {}), ...(mine?.picture ? { picture: mine.picture } : {}) });
       if (signedInKey !== pubkey) return void (roomIdentity = undefined);
-      if (passAgain.heard(pubkey, "ok") && !(await rejoinNamed())) controls.say(`You are ${signedInAs} here again.`);
+      const waited = passAgain.heard(pubkey, "ok");
+      if (!(await nameInRoom()) && waited) controls.say(`You are ${signedInAs} here again.`);
     } catch (e) {
       // They are a guest in the room until it can be signed.
       if (signedInKey === pubkey) passAgain.heard(pubkey, whyUnsigned(e, since));
@@ -809,17 +816,45 @@ async function start(): Promise<void> {
   controls.onSignal((name) => {
     if (name === "menuOpen" && whoKnown && !signedInKey && !guestKey && needsAllow()) sayNeedsAllow();
   });
+  /** One press is left: BitLogin holds an account here, for less than BitPortal asks, whether or not the room knows it by the world signer. */
+  const allowLeft = (): boolean => whoKnown && !guestKey && (knownByWorldOnly || !signedInKey) && needsAllow();
+  /**
+   * After a phone signed them in for less than BitPortal asks. Where the world signer knows the account (BitLogin
+   * inside VR, chosen on the phone), the room only said "You are … here.", as if all were done, and that while they were
+   * out of VR. So once they are back in VR: the menu on You, where Allow is the first row, and the words for it in view.
+   */
+  const askAllowAfterPhone = (how: "signed" | "made", busy = false): void => {
+    if (!allowLeft()) return;
+    if (!renderer.xr.isPresenting) {
+      const back = (): void => {
+        renderer.xr.removeEventListener("sessionstart", back);
+        // Somebody who presses anything in that second has begun something else: the words then, and no menu over it.
+        let pressed = false;
+        const press = (): void => void (pressed = true);
+        const session = renderer.xr.getSession();
+        for (const type of ["selectstart", "squeezestart"] as const) session?.addEventListener(type, press);
+        setTimeout(() => {
+          for (const type of ["selectstart", "squeezestart"] as const) session?.removeEventListener(type, press);
+          if (renderer.xr.isPresenting) askAllowAfterPhone(how, pressed);
+        }, 1000);
+      };
+      return renderer.xr.addEventListener("sessionstart", back);
+    }
+    // Nor in place of what they have open on the menu already.
+    if (!busy && !xrConsole.open) openYou();
+    sayNeedsAllow(how);
+  };
   /** Said where the sign-in address holds someone here for less than BitPortal asks: after a phone, most often. */
-  const sayNeedsAllow = (): void => {
-    let phone: string | null = null;
+  const sayNeedsAllow = (after: "signed" | "made" | null = null): void => {
+    let phone: string | null = after;
     try {
-      phone = sessionStorage.getItem(PHONE_SAID);
+      phone = sessionStorage.getItem(PHONE_SAID) ?? after;
       sessionStorage.removeItem(PHONE_SAID);
     } catch {
       /* said generally */
     }
     const how = phone === "made" ? "Your phone made your account and signed you in." : phone === "signed" ? "Your phone signed you in." : `You are signed in at ${signInHost()}.`;
-    controls.say(how.replace(/\.$/, ""), "BitPortal asks for more than a world does: press Sign in here to see what, and allow it.");
+    controls.say(`${how} One press is left: Allow BitPortal, first in You`, "BitPortal asks for more than a world does: that press shows you what, and you allow it.");
   };
   /**
    * Who they are in the room, chosen the way kit worlds choose (the owner, 2026-12-16: Cyberspace showed a random guest
@@ -1838,7 +1873,8 @@ async function start(): Promise<void> {
     }
     return xrAgents?.sheet ?? openingAgents;
   };
-  const xrConsole = createConsole(controls, { renderer, rig, ask: consoleAsk, ...{localPanel} });
+  // Cyberspace's lectern is read close by: a line said then hangs over its top edge, never over its words.
+  const xrConsole = createConsole(controls, { renderer, rig, ask: consoleAsk, reading: () => [cyber?.lectern], ...{localPanel} });
   keptInSight.push(xrConsole.group);
   scene.add(xrConsole.group);
   hooks.console = xrConsole;
@@ -2563,7 +2599,7 @@ async function start(): Promise<void> {
             } catch {
               /* said generally once it is back */
             }
-            return void chooseAgain("after a press of theirs");
+            return void chooseAgain("after a press of theirs").then(() => askAllowAfterPhone(create ? "made" : "signed"));
           }
           if (create) controls.say("No account was made from a phone", `The page at ${signInHost()} was closed first. Press Create an account using Phone to try again.`);
           else controls.say("Nobody was signed in from a phone", `The page at ${signInHost()} was closed first. Press Sign In using Phone to try again.`);
@@ -2642,6 +2678,7 @@ async function start(): Promise<void> {
     await signOut();
     await chooseAgain("signed out");
   };
+  facts.signOut = () => void signOutHere();
   const beSomeoneElse = async (): Promise<void> => {
     if (stillOpen()) return;
     if (renderer.xr.isPresenting) {
@@ -2675,8 +2712,6 @@ async function start(): Promise<void> {
     presenting: () => renderer.xr.isPresenting,
     phoneSignIn: () => void phoneSignInHere(),
     canPhone: canSignInFromPhone,
-    // The kit's row shows on exactly this (its sign-in-from-phone, beside the guest's VR way).
-    kitPhone: () => vrSigner.state === "unlocked" && vrSigner.guest === true,
     bring: bringHere,
     bringOffered,
     phoneCreate: () => void phoneSignInHere(true),
@@ -2860,7 +2895,9 @@ async function start(): Promise<void> {
       state.room = s;
       // Opened at Cyberspace's own address, the kit's arrival joins the room's default room: in Cyberspace, its own.
       if (cyber && presence.session && presence.roomName !== CYBER_ROOM) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
+      else void nameInRoom();
     }, arrived, panels, sounds, sharedMusic: INSTANCE.sharedMusic !== false, notes: homeNotes, tip: (o) => carefulHere("wallet", () => tipPerson(o)), tipsWorld: false, noteRelays: settings.relays, follows, messages, about, presenting: () => renderer.xr.isPresenting }));
+  seenAsGuest = () => presence.session?.self.guest === true;
   rejoinNamed = async () => {
     // Busy (a room being joined, just then) is asked a few times more; the room says itself who it sees now.
     for (let i = 0; i < 5; i++) {

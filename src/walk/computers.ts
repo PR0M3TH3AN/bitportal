@@ -23,7 +23,7 @@ import { goFrom } from "../shared/shell.js";
 import { wasRefreshed, type Panels } from "nswp-sdk/three";
 import type { Controls } from "nswp-sdk/ui";
 import type { TerminalPanel } from "nswp-sdk/terminal";
-import { addComputer, computersOf, loadComputers, pairingRequest, removeComputer, storeComputers, type Computer, type PairingRequest } from "../shared/computers.js";
+import { addComputer, computersOf, forgetComputer, loadComputers, pairingRequest, storeComputers, type Computer, type PairingRequest } from "../shared/computers.js";
 import { addMyWorld, cleanWorldUrl, loadMyWorlds, myWorldsOf, removeMyWorld, storeMyWorlds, type MyWorld } from "../shared/my-worlds.js";
 import { checkedSigner, holdsReserved, onSignedInChange, quietSigner, readSignedIn, type Signer } from "../shared/session.js";
 import { SECURE, SECURE_FIRST } from "../shared/guest.js";
@@ -505,7 +505,7 @@ export function addComputers(o: ComputersOptions): Computers {
           hidden: o.presenting,
           act: () => {
             for (const t of open.filter((x) => x.pubkey === c.pubkey)) t.term.close();
-            storeComputers(removeComputer(loadComputers(), c.pubkey, c.owner));
+            forgetComputer(c.pubkey, c.owner);
             refresh();
             controls.say(`${c.name} is forgotten here. Stop the Bridge on it too.`);
           },

@@ -407,6 +407,8 @@ export const askingForAgentFiles = () => changing === "agent-files";
 // file access in asks() or infer it from a previous account or page. BitLogin
 // still verifies and signs each distinct upload on the exact live client.
 let fileGrant: { client: SignInClient; owner: string; until?: number } | undefined;
+/** The signer said it holds them for files, and then wouldn't sign for one: next time they are asked in its window. */
+let fileRefused = false;
 
 function grantMatches(state: SignInState, owner: string, until?: number): boolean {
   const now = Date.now();
@@ -759,16 +761,28 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
     attach(c);
   }
   const c = made!;
-  const began = Date.now();
   let ok = false;
-  try {
-    ok = await ask(c, "ask");
-  } catch {
-    ok = false;
+  // The sign-in address may hold their yes already: a BitBlocks site has its set without a question (BitLogin
+  // docs/no-allow.md NA9), and a yes of another day is kept there. Then there is nothing to open a window for, and a
+  // window the browser blocked would have been taken for a no, at every press (the owner, 2026-12-22).
+  if (what === "agent-files") {
+    const state = await answered(c);
+    if (c !== made) return "declined";
+    ok = !fileRefused && !!state && isHex64(state.pubkey) && grantMatches(state, state.pubkey);
+  }
+  // From here: loading its frame may take longer than a blocked window does.
+  const began = Date.now();
+  if (!ok) {
+    try {
+      ok = await ask(c, "ask");
+    } catch {
+      ok = false;
+    }
   }
   if (c !== made) return "declined";
   if (ok) {
     waitingFor = null;
+    if (what === "agent-files") fileRefused = false;
     // File proof is needed only on a Send with media. Never include it on a later page or sign-in.
     if (what !== "agent-files") keepAsks([...asks(), what]);
     else {
@@ -852,8 +866,10 @@ export function visitOnly(account: string): boolean {
  * docs/pair-a-headset.md, P1). BitPortal then sees nobody until they press Sign in here and allow the rest.
  */
 export function needsAllow(): boolean {
-  return made?.state().needsMore === true;
+  return heldForLess(made?.state());
 }
+/** Never for a guest: BitLogin says `needsMore` of it too, and there is no account of theirs to allow more for. They sign in. */
+export const heldForLess = (state: SignInState | null | undefined): boolean => state?.needsMore === true && state.guest !== true;
 
 /** Whether this page's sign-in address can make an account from the person's phone (a client that has it). */
 export function canCreateFromPhone(): boolean {
@@ -1002,7 +1018,10 @@ export async function quietVault(
       const grant = fileGrant;
       try { return await signer.signEvent(t); }
       catch (error) {
-        if (t.kind === 24242 && grant?.client === c && fileGrant === grant) fileGrant = undefined;
+        if (t.kind === 24242 && grant?.client === c && fileGrant === grant) {
+          fileGrant = undefined;
+          fileRefused = true;
+        }
         throw error;
       }
     },
