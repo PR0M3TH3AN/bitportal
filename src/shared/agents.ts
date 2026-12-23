@@ -109,7 +109,8 @@ export interface AgentLine {
   /** A note for the tools the session used, in order; `more` where its computer may have left out earlier ones. */
   steps?: string[];
   more?: boolean;
-  /** Pictures it looked at in those steps, and how many more its computer left out. */
+  /** Pictures it looked at in those steps, and how many more its computer left out. On the visitor's own words: the
+   *  pictures in that message (nswp-agents D398). */
   pictures?: { id: string; name: string }[];
   morePictures?: number;
   key: string;
@@ -670,7 +671,7 @@ export function createAgents(o: AgentsOptions): Agents {
             ...(t.pictures ? { pictures: t.pictures } : {}), ...(t.morePictures ? { morePictures: t.morePictures } : {}) };
           lines.push({ key: `${id}-steps`, who: "note", ...worked, text: stepsText(worked), ...when });
         }
-        if (t.words) lines.push({ key: id, who: t.who, ...(t.via ? {via:t.via} : {}), ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, ...when, ...(t.command ? { command: true } : {}) });
+        if (t.words) lines.push({ key: id, who: t.who, ...(t.via ? {via:t.via} : {}), ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, ...when, ...(t.command ? { command: true } : {}), ...(t.who === "user" && t.pictures ? { pictures: t.pictures } : {}) });
         for (const [j, step] of t.steps.entries()) if (step.startsWith(SUBAGENT)) lines.push({ key: `${id}-s${j}`, who: "note", text: step, ...when });
         if (t.interrupted) lines.push({ key: `${id}-stopped`, who: "note", text: "Stopped here.", ...when });
         if (t.asks && i === m.turns.length - 1) asks = t.asks;
