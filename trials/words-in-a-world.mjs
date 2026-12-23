@@ -70,7 +70,7 @@ async function visit(screen, kept = {}, privacy = false, large = false) {
   const told = (ms = 5000) => sheet.waitFor({ timeout: ms }).then(() => sheet.innerText(), () => null);
   const daily = () => sent.filter((b) => b?.v === 2);
   const words = () => page.evaluate(() => localStorage.getItem("bitpulse.usage.words"));
-  return { ctx, page, menu, sheet, press, go, open, told, daily, words, errors };
+  return { ctx, page, menu, sheet, at, press, go, open, told, daily, words, errors };
 }
 /** The box in the sheet, and whether everything to press is in sight. */
 const seen = (v) => v.page.evaluate(() => {
@@ -166,7 +166,14 @@ try {
     check(`${how}: the closing button puts the sheet away, and the menu stays`, !(await v.sheet.isVisible()) && (await v.menu.locator('[role="tab"]:visible').first().isVisible().catch(() => false)));
     check(`${how}: switched off in the sheet, nothing is sent`, v.daily().length === 0 && (await v.page.evaluate(() => localStorage.getItem("bitpulse.usage.v1"))) === "off", v.daily());
     // And the menu has its presses back.
-    await v.press(v.menu.getByRole("tab", { name: "View" }));
+    // On a phone the tabs are wider than the screen and slide sideways: View is brought in first, as a finger would.
+    const view = v.menu.getByRole("tab", { name: "View" }).first();
+    await view.scrollIntoViewIfNeeded({ timeout: 8000 });
+    await wait(400);
+    const [vx] = await v.at(view);
+    check(`${how}: View's tab is on the screen to press`, vx > 0 && vx < screen.viewport.width, vx);
+    await v.press(view);
+    check(`${how}: and View opens`, (await view.getAttribute("aria-selected")) === "true");
     const row = v.menu.getByRole("button", { name: /Share usage totals/ }).or(v.menu.getByRole("switch", { name: /Share usage totals/ }));
     const state = await row.first().evaluate((e) => [e.getAttribute("aria-pressed"), e.getAttribute("aria-checked")], null, { timeout: 8000 }).catch((e) => String(e).slice(0, 200));
     check(`${how}: and the row in View says off`, Array.isArray(state) && state.includes("false"), state);
