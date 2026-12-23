@@ -224,9 +224,15 @@ describe("as who is signed in changes on an open page", () => {
 });
 
 describe("the same words in every place on this device", () => {
-  let places: ReturnType<typeof place>[] = [];
+  let places: { words: { stop(): void } }[] = [];
   const listeners = new Set<(e: { key: string }) => void>();
+  let sealing = 0;
   beforeEach(() => {
+    sealing = 0;
+    for (const name of ["importKey", "encrypt", "decrypt"] as const) {
+      const real = crypto.subtle[name].bind(crypto.subtle) as (...a: unknown[]) => Promise<unknown>;
+      vi.spyOn(crypto.subtle, name).mockImplementation((async (...a: unknown[]) => { sealing++; try { return await real(...a); } finally { sealing--; } }) as never);
+    }
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
     vi.stubGlobal("document", { hidden: false, addEventListener() {}, removeEventListener() {} });
     vi.stubGlobal("addEventListener", (type: string, f: (e: { key: string }) => void) => { if (type === "storage") listeners.add(f); });
@@ -238,8 +244,11 @@ describe("the same words in every place on this device", () => {
     listeners.clear();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
-  const settle = async (ms = 0) => { await vi.advanceTimersByTimeAsync(ms); for (let i = 0; i < 40; i++) await new Promise(done => setImmediate(done)); };
+  /** One turn of the real event loop. Sealing the box isn't on the made-up clock, and takes as long as the computer is busy. */
+  const turn = () => new Promise<void>(done => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); done(); }; port2.postMessage(0); });
+  const settle = async (ms = 0) => { await vi.advanceTimersByTimeAsync(ms); for (let quiet = 0; quiet < 5; quiet = sealing ? 0 : quiet + 1) await turn(); };
   /** A place as threads.ts keeps its words: boxes emptied for anybody else, and none put back while it is out of sight. */
   function place(d: ReturnType<typeof device>, out = { signed: false }) {
     let owner: string | null = null, visible = false;
