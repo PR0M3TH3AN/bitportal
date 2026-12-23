@@ -14,6 +14,18 @@ const read = async (path: string): Promise<string> => {
 };
 
 describe("the shell's menu is the kit's, from this site's own copy, and nothing else", () => {
+  it("tells what is counted only as they open it themselves, never in a headset, and leaves the words to the page", async () => {
+    const menu = await read("src/shell/menu.ts"), main = await read("src/shell/main.ts");
+    expect(menu).toContain("if (up && beforeAsks === undefined && !presenting() && navigator.userActivation?.isActive !== false) o.tellCounts?.(usage);");
+    // The sheet's keys are its own: this page's listener stands before the kit's.
+    const first = menu.indexOf('if (document.querySelector("dialog.notice[open]")) e.stopImmediatePropagation();');
+    expect(first).toBeGreaterThan(0);
+    expect(menu.indexOf("mountMenu(port,")).toBeGreaterThan(first);
+    // Only to whoever still has to be told (usage.ts), and with the very box of the row in View: one switch.
+    expect(main).toContain('const words = usageWords("world");');
+    expect(main).toContain("if (shellMenu?.open) usageNotice(words, {");
+  });
+
   it("takes its code from the kit's menu and controls, and from no other place", async () => {
     const menu = await read("src/shell/menu.ts");
     const from = [...menu.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]);
@@ -26,7 +38,8 @@ describe("the shell's menu is the kit's, from this site's own copy, and nothing 
     // ../shared/agents-home.js: Agents, the sessions on the visitor's computers, a tab of the kit's controls drawn
     // here over every world (2026-12-15, BitPortal Agents phase 2).
     // ../shared/newer-said.js: one line, once, that a newer version is ready; it loads nothing again (2026-12-23).
-    expect(from.sort()).toEqual(["../shared/agents-home.js", "../shared/computers.js", "../shared/debug/switch.js", "./computers-window.js", "./conversation.js", "./fault-log.js", "../shared/shell.js", "../shared/look.js", "../shared/main-place.js", "../shared/menu-keys.js", "../shared/newer-said.js", "../shared/one-line.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./settings.js", "@nswp/core", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"].sort());
+    // ../shared/usage-words.js: the counting switch's name, one constant for every place it stands (2026-12-23).
+    expect(from.sort()).toEqual(["../shared/usage-words.js", "../shared/agents-home.js", "../shared/computers.js", "../shared/debug/switch.js", "./computers-window.js", "./conversation.js", "./fault-log.js", "../shared/shell.js", "../shared/look.js", "../shared/main-place.js", "../shared/menu-keys.js", "../shared/newer-said.js", "../shared/one-line.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./settings.js", "@nswp/core", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"].sort());
     // ./fault-log.js: this page's own fault log, as the kit's rows take it (kit 0.174.0); it sends nothing itself.
     // ../shared/shell.js: which sites are this site's own, for the log in a headset.
     // The panel's code stays apart: the menu knows its modes by name, as a type, and asks this page to show it.
@@ -77,7 +90,12 @@ describe("the frame is on its way before the menu is loaded", () => {
     expect(shell).toContain("if (said !== lastHere || said.source !== view.contentWindow || !menuHears.has(fn)) return;\n        fn(said);\n        for (const word of after) fn(word);");
     // Only words from the frame are ever handed on.
     const handler = shell.slice(shell.indexOf('addEventListener("message", (e: MessageEvent) => {'));
-    expect(handler.indexOf("if (e.source !== view.contentWindow) return;")).toBeLessThan(handler.indexOf("for (const fn of [...menuHears]) fn(e);"));
+    const heard = handler.indexOf("for (const fn of [...menuHears]) fn(e);");
+    const guard = handler.indexOf("if (e.source !== view.contentWindow && !lastWord(e)) return;");
+    expect(guard).toBeGreaterThan(-1);
+    expect(guard).toBeLessThan(heard);
+    // The last word of a page that has gone gets past that for the count, and no further.
+    expect(handler.slice(0, heard).endsWith("if (e.source === view.contentWindow) ")).toBe(true);
   });
 });
 

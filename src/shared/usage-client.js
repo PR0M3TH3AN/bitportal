@@ -41,13 +41,80 @@
         "1-3 4-10 11-30 over-30",
         "start gentle new tag other",
       ],
+      "used-today": [
+        "bitagents",
+        1,
+        "page browser-panel menu vr",
+        "@device",
+        "day",
+      ],
       message: [
-        "agents",
-        10,
+        "bitagents",
+        300,
         "sent confirmed read answered failed silent",
         "claude codex",
+        "day",
       ],
-      "answer-time": ["agents", 10, "@time", "claude codex"],
+      "answer-time": ["bitagents", 300, "@time", "claude codex", "day"],
+      computers: [
+        "bitagents",
+        1,
+        "none-linked all-answer some-answer none-answers",
+        null,
+        "day",
+      ],
+      "threads-time": ["bitagents", 1, "@time", "@device"],
+      thread: [
+        "bitagents",
+        300,
+        "opened started continued",
+        "claude codex",
+        "day",
+      ],
+      "sent-with": [
+        "bitagents",
+        300,
+        "words picture file recording view",
+        "typed dictated suggested",
+        "day",
+      ],
+      model: ["bitagents", 300, "own-model chosen", "claude codex", "day"],
+      request: [
+        "bitagents",
+        300,
+        "allowed refused answered unconfirmed too-late",
+        "claude codex",
+        "day",
+      ],
+      older: ["bitagents", 300, "loaded failed no-more", "claude codex", "day"],
+      picture: [
+        "bitagents",
+        300,
+        "shown failed gone too-big not-allowed",
+        "from-agent from-person",
+        "day",
+      ],
+      trouble: [
+        "bitagents",
+        0,
+        "computer-silent relay-refused relay-unreachable sign-in-lost not-allowed files-failed chat-not-loaded threads-not-loaded helper-old",
+        "page browser-panel menu vr",
+        "day",
+      ],
+      used: [
+        "bitagents",
+        0,
+        "new-thread search filter organize older refresh queue steer commands model attach dictate recording read-aloud copy suggestion return-answer wake backlog hardware usage add-computer forget-computer reload",
+        null,
+        "day",
+      ],
+      "day-full": [
+        "bitagents",
+        0,
+        "message answer-time thread sent-with model request older picture",
+        null,
+        "day",
+      ],
       "companion-reply": [
         "companions",
         10,
@@ -113,7 +180,8 @@
       "; Path=/; Domain=bitblocks.network; Secure; SameSite=Strict; Max-Age=" +
       age;
   };
-  // No count is sent until its words have been shown. Version 3 says more than 2: how
+  // Nothing is sent until the words have been shown: no count, and no view either where
+  // an address has counts. Version 3 says more than 2: how
   // far someone got in a feed or a game. Told once on bitblocks.network covers all of it,
   // so every address there has the same words.
   const wordsKey = "bitpulse.usage.words";
@@ -134,7 +202,18 @@
     (version === 3 ? "post, " : "") +
     "product, person, place or file it was. " +
     (across ? "This covers every page on bitblocks.network. " : "") +
-    "Cloudflare handles the connection, including your IP. Only daily totals are saved.";
+    "Cloudflare handles the connection, including your IP. These counts are saved only as daily totals.";
+  // For a small notice, shown first, with the whole text one press away.
+  const shortWords =
+    "BitPulse, our own counter, counts how pages " +
+    (version === 3 ? "and games " : "") +
+    "on " +
+    (across
+      ? "bitblocks.network"
+      : location.origin.replace(/^https:\/\/(www\.)?/, "")) +
+    " are used and how well they run" +
+    (across || inside[location.origin] ? ", also when you're signed in" : "") +
+    ". These counts are saved only as daily totals, never with your account.";
   // Someone who switched off on one address before there was one switch meant "off", so
   // it is told to the others, once. Not again: they may switch on elsewhere later.
   const movedKey = "bitpulse.usage.across";
@@ -240,6 +319,9 @@
   const held = [];
   const counting = new Set();
   const made = new Map();
+  // The same for one UTC day, for pages that stay open for days.
+  const madeToday = new Map();
+  let madeOn;
   function noticed() {
     try {
       return (
@@ -269,7 +351,7 @@
   function count(name, a, b) {
     try {
       if (!Object.hasOwn(names, name) || !enabled()) return;
-      const [app, times, first, second] = names[name];
+      const [app, times, first, second, daily] = names[name];
       const listed = (list, word) =>
         (Object.hasOwn(shared, list) ? shared[list] : list)
           .split(" ")
@@ -277,9 +359,17 @@
       if (!listed(first, a) || (second ? !listed(second, b) : b !== undefined))
         return;
       const slot = times ? name : [name, a, b].join();
-      const used = made.get(slot) || 0;
-      if (used >= (times || 1)) return;
-      made.set(slot, used + 1);
+      const today = new Date().toISOString().slice(0, 10);
+      if (madeOn !== today) madeToday.clear();
+      madeOn = today;
+      const so = daily ? madeToday : made;
+      const used = so.get(slot) || 0;
+      if (used >= (times || 1)) {
+        // Says once that there was more than this, or a flat top looks like the truth.
+        if (daily && times > 1) count("day-full", name);
+        return;
+      }
+      so.set(slot, used + 1);
       const body = { v: 2, app, count: name, a };
       if (second) body.b = b;
       if (noticed()) post(body, counting);
@@ -395,7 +485,8 @@
     }
     function count(metric) {
       const slot = surface + "/" + metric;
-      if (sent.has(slot) || !ready()) return;
+      // Before the notice it waits. It goes with the first tick after, if they're still here.
+      if (sent.has(slot) || needsNotice() || !ready()) return;
       sent.add(slot);
       post({ v: 1, app, surface, metric }, pending);
     }
@@ -450,6 +541,7 @@
     played,
     // An address with no counts keeps its own older words.
     words: Object.keys(names).length ? words : "",
+    shortWords: Object.keys(names).length ? shortWords : "",
     needsNotice,
     noticeShown,
   });

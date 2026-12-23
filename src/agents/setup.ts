@@ -45,6 +45,7 @@ export function setup(controls: Controls) {
     if (node.textContent !== row.label) node.textContent = row.label;
     if (row.kind === "line") return;
     node.dataset.action = row.id;
+    if (typeof row.on === "boolean") node.setAttribute("aria-pressed", String(row.on));
     node.className = row.tone === "primary" || row.id === "agents-sign-in" ? "primary" : "";
   };
   const draw = () => {

@@ -36,7 +36,8 @@ import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
 import { ago, messageHeading } from "../shared/agent-time.js";
 import { cantReply, steerUnavailable, activeSteer, deliveryLabel } from "../shared/agent-delivery.js";
-import { stepsLabel, type AgentLine, type Agents } from "../shared/agents.js";
+import type { Sent } from "./endings.js";
+import { stepsLabel, type AgentLine, type Agents, type SendResult } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
 import type { Again } from "./open-again.js";
 
@@ -48,7 +49,9 @@ const narrow = () => matchMedia(NARROW).matches;
 
 /** BitBrowser's private panel. Only the host/session pair identifies a thread. Never use its title or folder. */
 export function threads(agents: Agents, settings: () => void, root: Document | ShadowRoot = document,
-  xr?:{ capture():{label:string;text:string}; selection(value:unknown):void }) {
+  xr?:{ capture():{label:string;text:string}; selection(value:unknown):void },
+  /** Told of each message they pressed Send on, once it went or couldn't (endings.ts). */
+  onSent?: (m: Sent) => void) {
   const embedded = root !== document;
   const el = <T extends HTMLElement = HTMLElement>(id: string) => root.getElementById(id) as T;
   const button = (id: string) => el<HTMLButtonElement>(id);
@@ -1328,7 +1331,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const item = attachment;
     if (!item) removeFile(); // only a note on why pictures can’t go
     let sealed = "", envelope = "";
-    const at = Math.floor(Date.now()/1000);
+    const pressed = Date.now(), at = Math.floor(pressed/1000);
     if (item) {
       outgoing.hidden = true;
       uploading = { at, file:item, text:value, stage:canShareAgentFiles() ? "Preparing encrypted attachment…" : "Waiting for BitLogin approval…" };
@@ -1340,7 +1343,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const sameDraft = () => owner === account && selected === current && item === attachment;
     const active = () => sameDraft() && !!supportsFiles();
     const pinned=view;
-    const deliver = async () => {
+    const deliver = async (): Promise<SendResult> => {
       let words=pinned ? value+"\n\n"+pinned.text : value;
       if (words.length>AGENTS_MOST_TEXT) return {ok:false,said:"Shorten the message to include your view."};
       if (item) {
@@ -1350,7 +1353,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         if (refused) return { ok:false, said:refused };
         pictures?.allowed();
         const off = await agents.notThere?.(host);
-        if (off) return { ok:false, said:off };
+        if (off) return { ok:false, said:off, step:"silent" };
         const vault = await quietVault(account);
         // A background refresh can disconnect the relay while BitLogin is
         // asking for the extra permission. Reconnect before touching the file.
@@ -1373,12 +1376,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
           uploading = undefined;
           envelope = tail;
           words = [words,tail].filter(Boolean).join("\n\n");
-        } catch { return { ok:false, said:"Couldn’t confirm a temporary upload. Message not sent." }; }
+        } catch { return { ok:false, said:"Couldn’t confirm a temporary upload. Message not sent.", step:"failed" }; }
       }
       return agents.send(host, id, words, choice || undefined,steer || undefined);
     };
-    const result = await deliver().catch(() => ({ ok: false, said: "Check the conversation before retrying." }));
+    const result: SendResult = await deliver().catch(() => ({ ok: false, said: "Check the conversation before retrying." }));
     if (owner !== account) return;
+    onSent?.({ host, session: id, kind: target.kind, at: pressed, busy: target.state === "working", result });
     pending.delete(key);
     confirm?.(result.ok);
     if (result.ok && item && pendingFiles.get(key) === item) pendingFiles.delete(key);
@@ -1679,6 +1683,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     /** What would be lost if the page were closed now and can't be kept on the device, in one word; "" for nothing. */
     holds: (): string => note.busy() || !!voice && voice.state !== "idle" ? "voice" : attachment || pendingFiles.size || preparing.size ? "file" :
       busy() ? "sending" : !el("exchange").hidden && losing() ? "answer" : models.size ? "model" : "",
+    /** Whether this thread is in front of them. */
+    watching: (host: string, id: string): boolean => !document.hidden && !panel.hidden && selected?.host === host && selected.id === id,
     /** The thread in front, the words not sent yet and the models chosen for them, for after the page has loaded again. */
     again: () => owner ? { owner, drafts: [...new Map([...drafts, ...(selected && draft.value ? [[selected.key, draft.value] as const] : [])])] as [string, string][],
       ...(pending.size ? { sending: [...pending] } : {}),

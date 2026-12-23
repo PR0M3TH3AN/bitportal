@@ -14,7 +14,7 @@
  * coming home from a world, and never over a headset session, which a page
  * can't be seen from anyway.
  */
-import type { UsageWords } from "./usage.js";
+import { SHARE, type UsageWords } from "./usage-words.js";
 
 const KEY = "bitportal:told-prototype";
 /** How long someone who has been told is not told again: ninety days. */
@@ -76,7 +76,7 @@ const askedFor = (): boolean => new URLSearchParams(location.search).get("notice
 export const noticeDue = (): boolean => askedFor() || !(toldLately() || navigator.webdriver);
 
 /** A sheet over the page with one thing to press. `done` runs once, however it is put away. */
-function openSheet(title: string, words: readonly string[], large: boolean, done: () => void): void {
+function openSheet(title: string, words: readonly string[], large: boolean, done: () => void, choice?: HTMLElement): void {
   const sheet = document.createElement("dialog");
   sheet.className = `sheet notice${large ? " large" : ""}`;
   sheet.setAttribute("aria-labelledby", "notice-title");
@@ -100,9 +100,11 @@ function openSheet(title: string, words: readonly string[], large: boolean, done
     finish();
   });
   sheet.append(head, ...words.map((w) => Object.assign(document.createElement("p"), { textContent: w })));
-  // Always in sight at the sheet's lower edge, the words scrolling above it where a small phone can't show them all.
+  // Always in sight at the sheet's lower edge, the words scrolling above it where a small phone can't show them all. The
+  // choice stands there too: scrolled out of sight, nobody pressing Go on would know there was one.
   const foot = document.createElement("div");
   foot.className = "notice-foot";
+  if (choice) foot.append(choice);
   foot.append(go);
   sheet.append(foot);
   // However it is put away (the button, Escape, a headset's back), they have been told.
@@ -116,11 +118,19 @@ function openSheet(title: string, words: readonly string[], large: boolean, done
 
 /**
  * What BitPulse may count, to someone told about the prototype before these words were written: a sheet of its own, once.
- * Only as they arrive on the front page or the lobby, and never over anything else that is open.
+ * Only as they arrive on the front page or the lobby, once their threads are there on the BitAgents page, or as they open
+ * the menu over a world, and never over another sheet. `box`: the switch itself, bound by the page (`bindUsage`), where it has no Settings to
+ * point to; `manage` then says where the same switch stays.
  */
-export function usageNotice(usage: UsageWords | null, opts: { large?: boolean } = {}): boolean {
+export function usageNotice(usage: UsageWords | null, opts: { large?: boolean; manage?: string; box?: HTMLInputElement } = {}): boolean {
   if (!usage || navigator.webdriver || document.querySelector("dialog[open]")) return false;
-  openSheet("What may be counted here", [usage.text, MANAGE], !!opts.large, () => usage.shown());
+  let choice: HTMLLabelElement | undefined;
+  if (opts.box) {
+    choice = document.createElement("label");
+    choice.className = "notice-choice";
+    choice.append(opts.box, SHARE);
+  }
+  openSheet("What may be counted here", [usage.text, opts.manage ?? MANAGE], !!opts.large, () => usage.shown(), choice);
   return true;
 }
 

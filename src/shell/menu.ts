@@ -15,6 +15,7 @@
  *
  * It is loaded after the frame has been sent on its way, so a place is never slower to come up for it.
  */
+import { followSwitch, SHARE } from "../shared/usage-words.js";
 import { LOG_SWITCH } from "../shared/debug/switch.js";
 import { faultLog } from "./fault-log.js";
 import { SHELL_WORLDS } from "../shared/shell.js";
@@ -36,12 +37,19 @@ import { keepReport, keptReport, shellSettings, storage } from "./settings.js";
 import { asOurOwn, inOurOwnWords } from "./own-labels.js";
 import { computersOf, loadComputers } from "../shared/computers.js";
 import { createComputersWindow } from "./computers-window.js";
-import { agentsMe, homeAgents } from "../shared/agents-home.js";
+import { agentsMe, homeAgents, type HomeAgentsOptions } from "../shared/agents-home.js";
 import type { PanelMode } from "./panel.js";
 import { oneLine } from "../shared/one-line.js";
 
 export interface ShellMenuOptions {
   bindUsage?(input: HTMLInputElement): (() => void) | undefined;
+  /**
+   * They have opened the menu by a press of their own, at a desk or on a phone: what is counted may be told now, with
+   * its switch, to whoever wasn't yet (main.ts). `box` is the View row's own, bound already.
+   */
+  tellCounts?(box: HTMLInputElement): void;
+  /** Where the daily totals of how messages to their agents end go (agents-home.ts). */
+  agentsCounts?: HomeAgentsOptions["counts"];
   /** This page's own fault log, for the kit's rows in Help (fault-log.ts). */
   log: Parameters<typeof faultLog>[0];
   /** The frame every place is shown in. */
@@ -94,7 +102,6 @@ export function cameFor(path: string): boolean {
 type SeenRoom = NonNullable<MenuBelow["world"]>["state"]["room"];
 
 export interface ShellMenu {
-  usageNotice(): void;
   /** Whether the sheet is up. */
   readonly open: boolean;
   /** Whether this page is drawing the menu for the place in the frame. */
@@ -325,17 +332,20 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Native View preference, never a pinned action, DOM overlay or a setting sent to a world.
   const usage = document.createElement("input");
   usage.type = "checkbox";
-  if (o.bindUsage?.(usage)) controls.add({
-    id: "portal-usage-totals", section: "view", label: "Share usage totals across bitblocks.network",
-    on: () => usage.checked,
-    act() {
-      if (usage.disabled) return controls.say("Your browser blocks usage sharing.");
-      usage.checked = !usage.checked;
-      usage.dispatchEvent(new Event("change"));
-      controls.add();
-      controls.say(usage.checked ? "Sharing public visit counts" : "Public visit counts off");
-    },
-  });
+  const usageBound = !!o.bindUsage?.(usage);
+  if (usageBound) {
+    followSwitch(usage, () => controls.add());
+    controls.add({
+      id: "portal-usage-totals", section: "view", label: SHARE,
+      on: () => usage.checked,
+      act() {
+        if (usage.disabled) return controls.say("Your browser blocks usage sharing.");
+        usage.checked = !usage.checked;
+        usage.dispatchEvent(new Event("change"));
+        controls.say(usage.checked ? "Sharing usage totals" : "Usage totals off");
+      },
+    });
+  }
   controls.add(deskMovingSwitch(controls, { presenting, keep: INTENSE_KEY }));
   controls.add({ ...picturesSwitch(controls), hidden: () => !worldFills("people") }, { ...modelsSwitch(controls), hidden: () => !worldFills("people") }, { ...chatSwitch((text) => controls.say(...oneLine(text))), hidden: () => !worldFills("room") });
   // "Arrive unseen", the client's own row in Room (kit 0.132.0): how they arrive in the next world, so it is shown over
@@ -431,6 +441,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     presenting,
     elsewhere: "In a headset, BitAgents is in your room and in Cyberspace, in their menu.",
     comesBack: true,
+    ...(o.agentsCounts ? { counts: o.agentsCounts } : {}),
   });
 
   // Help: how to move and how to bring these controls up. What a world says of itself comes after, under its name.
@@ -475,6 +486,11 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       },
     },
   }) as typeof below.port;
+  // The kit hears keys and presses on the whole page. While a sheet of this page's own is over the menu they are the
+  // sheet's: Escape would put away the menu behind it, and leave the sheet. Said before the kit listens, so heard first.
+  for (const type of ["keydown", "keyup", "pointerdown"]) addEventListener(type, (e) => {
+    if (document.querySelector("dialog.notice[open]")) e.stopImmediatePropagation();
+  }, true);
   const menu = mountMenu(port, { parent: place });
   agentsHere.tab.mount(menu);
   let threadWasOpen = agentsHere.tab.staying()?.wasOpen === true;
@@ -546,6 +562,19 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   };
   below.onChange(watchAsks);
 
+  // What is counted is said on the front page, in the lobby and in BitAgents. Whoever has only ever come in here is told
+  // as they open the menu, a pause they chose. Not as it comes up by itself, for a question or after this page was
+  // loaded again, and never in a headset, where nobody would see it: then at the next opening.
+  const sheet = menu.element.shadowRoot?.querySelector<HTMLElement>(".sheet");
+  if (usageBound && o.tellCounts && sheet) {
+    let up = menu.open;
+    new MutationObserver(() => {
+      if (menu.open === up) return;
+      up = menu.open;
+      if (up && beforeAsks === undefined && !presenting() && navigator.userActivation?.isActive !== false) o.tellCounts?.(usage);
+    }).observe(sheet, { attributes: true, attributeFilter: ["hidden"] });
+  }
+
   // Escape, while this page fills the screen, is held where the browser lets it: Escape then brings the menu, and
   // Escape again leaves fullscreen (the kit's rule, in the kit's menu). Elsewhere it is the browser's, as before.
   watchEscape();
@@ -600,9 +629,6 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   (window as unknown as { __bitportalShell?: unknown }).__bitportalShell = { below, sounds, controls, pictures, kept };
 
   return {
-    usageNotice() {
-      controls.say("Public visits are counted", "Turn off usage totals across bitblocks.network in View. No names or page addresses are shared.");
-    },
     get open() {
       return menu.open;
     },

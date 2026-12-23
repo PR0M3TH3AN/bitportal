@@ -3,6 +3,7 @@ import type { Agents } from "../shared/agents.js";
 import { askingForAgentFiles, onSignedInChange, visitOnly } from "../shared/session.js";
 import { projectAgents, type Target, type Region } from "./agents-surface.js";
 import { threads } from "../agents/threads.js";
+import type { Follow } from "../agents/endings.js";
 
 const width=1120, height=738, top=48;
 type Panel=WorldSheet & { press(id:string):void; scroll(x:number,y:number,delta:number):void };
@@ -11,6 +12,7 @@ type Options={
   account():string|null; allowed():boolean; visible():boolean;
   ask(o:{title:string;value:string;multiline:boolean;maxLength:number}):Promise<string|null>;
   capture():{text:string;label:string};
+  follow?:Follow;
 };
 
 /** A single local menu texture. Keep the normal browser layout engine and the
@@ -88,7 +90,8 @@ export function agentsPanel(o:Options) {
     managing=true;
     o.controls.run("agents-computers");
     update();
-  },shadow,{capture:o.capture,selection:value=>{selection=value;}});
+  },shadow,{capture:o.capture,selection:value=>{selection=value;}},o.follow?.sent);
+  o.follow?.watch((host,session)=>mounted && render.watching(host,session));
   let asking=false, askAt=0;
   async function style() {
     asking=true;
@@ -223,7 +226,7 @@ export function agentsPanel(o:Options) {
   }
   const sheet:Panel={
     width,height,get key(){return "agents/"+revision;},
-    press(id){void press(id);},
+    press(id){o.follow?.used(); void press(id);},
     scroll(x,y,delta) {
       if (!mounted || !o.visible()) return;
       const area=regions.slice().reverse().find(({box:b})=>x>=b.x && x<b.x+b.w && y>=b.y && y<b.y+b.h);

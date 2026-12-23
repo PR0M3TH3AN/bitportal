@@ -169,3 +169,47 @@ it("the real script takes every word the shell gives it, and sends none before t
     { v: 2, app: "bitportal", count: "menu", a: "ready", b: "quest-3s" },
   ]);
 });
+
+it("the real script holds a page view too until the words were shown, and sends it then if they are still here", async () => {
+  const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(p: URL, e: string): string };
+  vi.useFakeTimers();
+  try {
+    const sent: unknown[] = [];
+    const store = new Map<string, string>();
+    type Script = { install(o: object): { stop(): void }; noticeShown(): void; needsNotice(): boolean; words: string };
+    const win: { top?: unknown; BitPulseUsage?: Script; addEventListener(): void; removeEventListener(): void } = { addEventListener() {}, removeEventListener() {} };
+    win.top = win;
+    const page = { cookie: "", body: {}, visibilityState: "visible", prerendering: false, addEventListener() {}, removeEventListener() {} };
+    const run = new Function("window", "location", "localStorage", "document", "navigator", "fetch", readFileSync(new URL("../src/shared/usage-client.js", import.meta.url), "utf8"));
+    run(win, { origin: portal }, { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) }, page, {}, (_: string, o: { body: string }) => { sent.push(JSON.parse(o.body)); return Promise.resolve(); });
+    const c = win.BitPulseUsage!;
+    expect(c.words).toMatch(/These counts are saved only as daily totals\.$/);
+    const counter = c.install({ app: "bitportal", surface: "lobby", eligible: () => true });
+    vi.advanceTimersByTime(15_000);
+    expect(c.needsNotice()).toBe(true);
+    expect(sent).toEqual([]);
+    c.noticeShown();
+    vi.advanceTimersByTime(1000);
+    expect(sent).toEqual([{ v: 1, app: "bitportal", surface: "lobby", metric: "view" }]);
+    counter.stop();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("counts outcomes on the Agents page alone, at its exact address, and never its views", () => {
+  const count = vi.fn();
+  (window as unknown as { BitPulseUsage: unknown }).BitPulseUsage = { install, count };
+  location.href = portal + "/agents/";
+  countOutcome("agents", "message", "answered", "claude");
+  expect(count).toHaveBeenCalledWith("message", "answered", "claude");
+  for (const at of ["/agents/?a=1", "/agents/#host=x", "/agents/add/", "/shell/", "/doors/"]) {
+    location.href = portal + at;
+    countOutcome("agents", "message", "answered", "claude");
+  }
+  location.href = portal + "/agents/";
+  prefs.set("bitportal:settings", '{"ranking":false}');
+  countOutcome("agents", "message", "answered", "claude");
+  expect(count).toHaveBeenCalledTimes(1);
+  expect(install).not.toHaveBeenCalled();
+});
