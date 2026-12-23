@@ -1,15 +1,15 @@
 import type { Hud } from "nswp-sdk/ui";
 import type { Agents } from "./agents.js";
 import { askAgain } from "./ask-again.js";
-import { keepAgain, keptAgain, MENU_AGAIN, stillAgain } from "../agents/open-again.js";
+import { keepAgain, keptAgain, MENU_AGAIN, stillAgain, theirs } from "../agents/open-again.js";
 import { askingForAgentFiles, visitOnly } from "./session.js";
 import type { threads } from "../agents/threads.js";
 
 /** For a page that is about to load itself again under an open or a closed menu (the shell's Refresh). */
 export interface Staying {
-  /** Something is being sent, made ready or spoken, or couldn't be brought back (a file, a chosen model): not now. */
+  /** Something is being sent, made ready or spoken, or couldn't be brought back (a file): not now. */
   waits(): boolean;
-  /** Just before the page goes: keeps the thread and the words not sent. False where words they wrote couldn't be. */
+  /** Just before the page goes: keeps the thread, the words not sent and the models chosen for them. False where words they wrote couldn't be. */
   keep(): boolean;
   /** Whether a thread stood open in the menu when it was kept: the page may open the menu on Agents for it. */
   readonly wasOpen: boolean;
@@ -168,7 +168,7 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
       waits: () => !!render?.busy() || !!render?.losing() || !!plainChat.querySelector("textarea")?.value,
       keep() {
         const now = stillAgain(again, render?.again());
-        return keepAgain(now, Date.now(), MENU_AGAIN) || !now?.drafts.length;
+        return keepAgain(now, Date.now(), MENU_AGAIN) || !theirs(now);
       },
     } satisfies Staying,
     dispose() {
