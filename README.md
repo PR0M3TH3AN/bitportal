@@ -26,7 +26,7 @@ The official homepage, lobby and approved public world visits count 10 and 30 vi
 
 On the official lobby page at `/doors/`, open Settings and choose **Run check**. Keep the tab visible for ten seconds. The result shows browser callback cadence, the longest gap and how many gaps exceeded 50 milliseconds. This measures the lobby on this device. It cannot establish headset or world frame rates.
 
-Choose **Discard** to keep the result off the network. **Send to BitPulse** sends only those three numbers and a random receipt for this run to the BitPulse diagnostics service over HTTPS. The operator can read that individual report. Cloudflare sees the connection's IP address. Encrypted reports expire within seven days with up to 30 additional days in backups. There is no background reporting or relay publication. The control is unavailable in plain mode, when using custom relay lists, in frames, under browser privacy opt-outs and on other copies of the site.
+Choose **Discard** to keep the result off the network. **Send to BitPulse** sends only those three numbers and a random receipt for this run to the BitPulse diagnostics service over HTTPS. BitPulse's operator and the operator's own AI assistants can read it. Cloudflare sees the connection's IP address. Encrypted reports expire within seven days with up to 30 additional days in backups. There is no background reporting or relay publication. The control is unavailable in plain mode, when using custom relay lists, in frames, under browser privacy opt-outs and on other copies of the site.
 
 ## What it does
 

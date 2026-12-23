@@ -15,6 +15,14 @@ export function summarize(intervals: Float64Array) {
   return { fps: Math.round(1000 / median), peakMs: Math.round(intervals[intervals.length - 1]!), slowFrames };
 }
 
+/**
+ * Asked before anything is sent. Who can read it is said in BitPulse's own sentence, the same word for word in every app
+ * that sends there.
+ */
+export const SEND_QUESTION =
+  "Send only these numbers and a random receipt to BitPulse? BitPulse's operator and the operator's own AI assistants can read it. " +
+  "Cloudflare sees your IP. Encrypted reports stay up to 7 days, with up to 30 more days in backups.";
+
 // A deliberate foreground benchmark. No automatic observer, identity, storage or access to door data.
 export function performanceCheck(dialog: HTMLDialogElement, allowed: () => boolean) {
   const section = document.createElement("section");
@@ -79,7 +87,7 @@ export function performanceCheck(dialog: HTMLDialogElement, allowed: () => boole
         return;
       }
       status.textContent = "Median browser cadence " + result.fps + " FPS · longest gap " + result.peakMs +
-        " ms · " + result.slowFrames + " gaps over 50 ms. Send only these numbers and a random receipt to the BitPulse operator? Cloudflare sees your IP. Encrypted reports stay up to 7 days, with up to 30 more days in backups.";
+        " ms · " + result.slowFrames + " gaps over 50 ms. " + SEND_QUESTION;
       const submit = control("Send to BitPulse");
       actions.prepend(submit);
       submit.onclick = async event => {
