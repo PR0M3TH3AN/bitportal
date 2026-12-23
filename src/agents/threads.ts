@@ -17,7 +17,7 @@ import { richText } from "./rich.js";
 import { shortNpub } from "@nswp/core";
 import { canShareAgentFiles, filesHeld, quietVault, onSignedInChange, needsAllow, asks } from "../shared/session.js";
 import { mayShareFiles } from "../shared/agents-allow.js";
-import { MOST_FILE, download, mediaType, previewFile, signUpload, splitFile, upload } from "./attachments.js";
+import { DAY, MOST_FILE, WEEK, WEEK_WORDS, download, mediaType, previewFile, signUpload, splitFile, upload } from "./attachments.js";
 import { isPicture, photoToSend } from "./photo.js";
 import { describeDrawing, readDrawing, inkPreview } from "./spatial.js";
 import { address, consult, writable } from "./consult.js";
@@ -433,7 +433,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       notice.textContent = fileLabel(mime) + " ready · " + formatSize(value.size) + " · not sent";
       release = previewFile(outgoing,value,mime);
       const detail = document.createElement("small");
-      detail.textContent = (said ? said + " · " : "") + "Encrypted on send · expires in 24 hours";
+      detail.textContent = (said ? said + " · " : "") + "Encrypted on send · " + (keepFor(mime) === WEEK ? WEEK_WORDS : "expires in 24 hours");
       outgoing.append(detail);
     }
     outgoing.append(remove);
@@ -465,6 +465,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     return whyNoFiles(s, agents.computers().find(v => v.host.pubkey === selected?.host && v.host.owner === owner));
   }
   const supportsFiles = () => !noFiles();
+  /** A picture stays a week where its computer takes one that does; anything else a day. */
+  const keepFor = (mime: string, host = selected?.host, id = selected?.id) =>
+    mime.startsWith("image/") && host && id && agents.detail?.(host, id)?.fileDays === 7 ? WEEK : DAY;
   function clear() {
     menus?.close();
     wantedMessage = undefined;
@@ -851,8 +854,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       sign: async hash => {
         const vault = await quietVault(accountForFiles);
         if (!vault) throw Error();
-        return JSON.stringify(await signUpload(hash, vault));
+        return JSON.stringify(await signUpload(hash, vault, WEEK));
       },
+      week: () => agents.detail?.(host, id)?.fileDays === 7,
     });
     /** A file its agent links to: a picture Claude sent shows in place, anything else is a button. */
     const linked = (href: string) => {
@@ -1350,7 +1354,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
           const tail = await upload(item,host,id,vault,active,fetch,(sealId,expires)=>{
             confirm = cards.remember(sealId,key,item,expires);
             sealed = sealId;
-          });
+          },keepFor(mediaType(item),host,id));
           if (!active()) throw Error();
           uploading = undefined;
           envelope = tail;

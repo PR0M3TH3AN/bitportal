@@ -28,6 +28,7 @@ class El {
   append(...els: El[]) { for (const e of els) { e.leave(); e.parentNode = this; this.children.push(e); } }
   replaceChildren(...els: El[]) { this.children = []; this.append(...els); }
   leave() { const p = this.parentNode; if (p) p.children = p.children.filter(c => c !== this); this.parentNode = null; }
+  remove() { this.leave(); }
   replaceWith(e: El) { const p = this.parentNode!, i = p.children.indexOf(this); e.leave(); this.parentNode = null; e.parentNode = p; p.children[i] = e; }
   closest(what: string) { return what === "details:not([open])" && this.closed ? this : null; }
   getBoundingClientRect() { const h = 44; return { top: this.top, bottom: this.top + h, height: this.tag === "record" ? 600 : h, width: h }; }
@@ -52,7 +53,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(
 /** A computer with these pictures, `each` of them in one upload. */
 function computer(pictures: Map<string, Uint8Array>, each = 12) {
   const store = new Map<string, Uint8Array<ArrayBuffer>>(), asked: string[][] = [];
-  const signing = { held: async () => true, allow: async () => "", sign: async (hash: string) => "signed " + hash };
+  const signing = { held: async () => true, allow: async () => "", sign: async (hash: string) => "signed " + hash, week: () => true };
   const ask = async (ids: string[]): Promise<HostAnswer> => {
     asked.push(ids);
     const have = ids.filter(i => pictures.has(i)), now = have.slice(0, each), gone = ids.filter(i => !pictures.has(i));
@@ -112,7 +113,7 @@ function waiting(c: ReturnType<typeof computer>) {
     return { answered: true, ok: true, why: "", content: { bundles: [], left: ids, gone: [], sign: [{ hash: state.file, size: 5000 }] } };
   };
   const signing = { held: async () => state.held, allow: async () => { calls.push("allow"); if (!state.allow) state.held = true; return state.allow; },
-    sign: async (hash: string) => "signed " + hash };
+    sign: async (hash: string) => "signed " + hash, week: () => true };
   return { calls, state, ask, signing };
 }
 it("signs for what its computer sealed, by itself where BitLogin holds their yes", async () => {
@@ -201,7 +202,17 @@ it("one that fits at its own size is no button, until the chat is narrower than 
   // Pressed, it stands at its own size too: it stays a button, to fit it again.
   zoom.onclick!();
   across(300);
+  expect(box.words).toContain("Pictures stay for up to 7 days, then they delete themselves.");
+  // A computer from before puts them up for a day: then nothing is said.
+  c.signing.week = () => false;
+  zoom.onclick!();
   expect(box.children).toEqual([zoom]);
+  zoom.onclick!();
+  expect(box.children).toEqual([zoom]);
+  zoom.onclick!();
+  c.signing.week = () => true;
+  zoom.onclick!();
+  expect(box.children[0]).toBe(zoom);
   view.clear();
 });
 it("under its name in a reply, the line doesn't say the name again", async () => {

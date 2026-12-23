@@ -375,6 +375,8 @@ async function localDownloadStore(page, other = (route) => route.abort()) {
   return {parts, stop:()=>page.unroute(storage,serve)};
 }
 
+/** How long a proof asks the file host to keep a file, in seconds. */
+const keepOf = (req) => JSON.parse(Buffer.from(req.headers().authorization?.slice(6) ?? "", "base64url").toString() || "{}").tags?.find((t) => t[0] === "retention")?.[1] ?? "86400";
 const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(150); } };
 const hud = page.locator(".shell-menu");
 /** A real press at the middle of something, once it stands still. */
@@ -1011,16 +1013,17 @@ async function picturePage() {
   const plain = Buffer.from(jpeg, "base64"), place = Buffer.from("Exif\0\0GPS 12.3456 MADE-UP-PLACE");
   const photo = Buffer.concat([plain.subarray(0, 2), Buffer.from([0xff, 0xe1, 0, place.length + 2]), place, plain.subarray(2)]);
   check("picture: the made-up photo is over the limit", photo.length > 2_000_000, photo.length);
-  let stored;
+  let stored, keptFor;
   await page.route("https://blossom.bitblocks.network/**", async (route) => {
     const req = route.request();
-    const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "X-Agent-Retention", "X-Agent-Retention": "86400" };
+    const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "X-Agent-Retention", "X-Agent-Retention": keepOf(req) };
     if (req.method() === "HEAD") return route.fulfill({ status: 200, headers });
     if (req.method() !== "PUT") return route.abort();
     stored = req.postDataBuffer();
     const hash = createHash("sha256").update(stored).digest("hex");
     fs.writeFileSync(path.join(STANDIN, hash), stored);
-    await route.fulfill({ status: 200, headers, json: { sha256: hash, size: stored.length, expires: nowS() + 86400 } });
+    await route.fulfill({ status: 200, headers, json: { sha256: hash, size: stored.length, expires: nowS() + Number(keepOf(req)) } });
+    keptFor = keepOf(req);
   });
   // Queue shows once the computer has said this thread takes messages now. Attach can be pressed before that.
   const offered = await until(async () => await hud.locator("#delivery").isVisible() && await hud.locator("#attach").isEnabled(), 15000);
@@ -1047,6 +1050,8 @@ async function picturePage() {
   check("allow: with BitLogin's yes held it went without a window", quiet.includes("signed 24242") && !quiet.some((x) => /^(?:allowed|window blocked)/.test(x)), quiet);
   const words = inbox("read"), file = /\(image\/jpeg, expires [^)]+\) ([^\n]+)\n/.exec(words)?.[1];
   check("picture: the file on the computer is the very one that was ready to send", !!file && fs.readFileSync(file).equals(ready) && words.startsWith("What do you make of this wall?"), words.slice(0, 160));
+  const week = /fileDays/.test(fs.readFileSync(path.join(runner, "sessions-channel", "host.mjs"), "utf8"));
+  check("picture: it stays a week where the computer takes that, a day where not", keptFor === (week ? "604800" : "86400"), keptFor);
   check("picture: the file server had only sealed bytes", !!stored && !stored.includes(ready.subarray(0, 64)));
   check("picture: no turn was started for it", !calls().some((c) => c.id === ids.app && c.step === "turn"));
   const card = hud.locator("#lines .file-card");
@@ -1094,6 +1099,8 @@ async function picturePage() {
     await shot("shown-in-steps.png");
     await press(reply.getByRole("button", { name: "Enlarge the wall" }));
     check("shown: a press shows it whole, without widening the chat", await until(() => shown.first().evaluate((i) => i.clientWidth === i.naturalWidth && document.getElementById("record").scrollWidth <= document.getElementById("record").clientWidth + 1), 4000));
+    const stay = await reply.locator(".agent-shown small:visible").filter({ hasText: "Pictures stay for up to 7 days, then they delete themselves." }).count();
+    check("shown: pressed, it says how long pictures stay, and nothing where its computer keeps them a day", stay === (week ? 1 : 0), await reply.innerText());
     check("shown: both were large enough for a smaller copy", Math.min(wall.length, floor.length) > 60_000, [wall.length, floor.length]);
     unserve = stop;
   }
@@ -1115,7 +1122,7 @@ async function picturePage() {
   }
   if (signs) {
     const now = await signer();
-    check("signed: every picture went up under their own key, one proof for each file, and none under the computer's", uploads().length >= 3 && uploads().every((u) => u.by === OWNER && u.files.join() === u.hash), uploads());
+    check("signed: every picture went up under their own key, one proof for each file, for a week, and none under the computer's", uploads().length >= 3 && uploads().every((u) => u.by === OWNER && u.keep === "604800" && u.files.join() === u.hash), uploads());
     check("signed: without a window or a press", now.includes("signed 24242") && !now.some((x) => /^(?:allowed|window blocked)/.test(x)), now);
   }
   // Another visit, where BitLogin holds them for all but files: its frame is slow, and the browser blocks its window. That
@@ -1788,7 +1795,7 @@ async function agentsPage() {
     await hud.locator("#attach").click();
     await page.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
     await (await photo).setFiles({name:"photo.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
-    check("page: local photo preview and retention notice before upload", await until(async () => await hud.locator("#outgoing img").isVisible() && (await hud.locator("#outgoing").innerText()).includes("24 hours")));
+    check("page: local photo preview and retention notice before upload", await until(async () => await hud.locator("#outgoing img").isVisible() && /24 hours|up to 7 days/.test(await hud.locator("#outgoing").innerText())));
     const proofs = () => page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter(x => x.includes("24242")));
     check("page: preview does not request file access", !(await proofs()).length);
     const methods = [];
@@ -1851,14 +1858,14 @@ async function agentsPage() {
     const uploading = new Promise(resolve=>{finishUpload=resolve;});
     await page.route("https://blossom.bitblocks.network/**", async route => {
       const req = route.request();
-      const headers = {"Access-Control-Allow-Origin":"*","Access-Control-Expose-Headers":"X-Agent-Retention","X-Agent-Retention":"86400"};
+      const headers = {"Access-Control-Allow-Origin":"*","Access-Control-Expose-Headers":"X-Agent-Retention","X-Agent-Retention":keepOf(route.request())};
       if (req.method() === "HEAD") return route.fulfill({status:200,headers});
       if (req.method() !== "PUT") return route.abort();
       await uploading;
       const bytes = req.postDataBuffer();
       const hash = createHash("sha256").update(bytes).digest("hex");
       fs.writeFileSync(path.join(STANDIN,hash),bytes);
-      await route.fulfill({status:200,headers,json:{sha256:hash,size:bytes.length,expires:nowS()+86400}});
+      await route.fulfill({status:200,headers,json:{sha256:hash,size:bytes.length,expires:nowS()+Number(keepOf(route.request()))}});
     });
     // Paste again and press Send in the same moment, before the picture can be ready.
     await outgoing.locator("button").click();
