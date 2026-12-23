@@ -94,6 +94,23 @@ it("asks in the window after BitLogin refused to sign for a file it said it hold
   expect(made.at(-1)!.windows).toBe(1);
 });
 
+it("keeps the window ready after such a refusal too, where its frame is slow and the browser blocks it", async () => {
+  vi.useFakeTimers();
+  const starting = start();
+  await vi.advanceTimersByTimeAsync(100);
+  const session = await starting;
+  const allowing = session.askFor("agent-files");
+  await vi.advanceTimersByTimeAsync(100);
+  await allowing;
+  bitlogin.signs = false;
+  const vault = await session.quietVault(ME);
+  await expect(vault!.sign({ kind: 24242, created_at: 1, tags: [], content: "" })).rejects.toThrow();
+  Object.assign(bitlogin, { holds: false, opens: false, loads: 4000 });
+  const first = session.askFor("agent-files");
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(await first).toBe("blocked");
+});
+
 it("never takes a guest for someone who allowed it", async () => {
   Object.assign(bitlogin, { guest: true, opens: false });
   const session = await start();

@@ -765,10 +765,10 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
   // The sign-in address may hold their yes already: a BitBlocks site has its set without a question (BitLogin
   // docs/no-allow.md NA9), and a yes of another day is kept there. Then there is nothing to open a window for, and a
   // window the browser blocked would have been taken for a no, at every press (the owner, 2026-12-22).
-  if (what === "agent-files" && !fileRefused) {
+  if (what === "agent-files") {
     const state = await answered(c);
     if (c !== made) return "declined";
-    ok = !!state && isHex64(state.pubkey) && grantMatches(state, state.pubkey);
+    ok = !fileRefused && !!state && isHex64(state.pubkey) && grantMatches(state, state.pubkey);
   }
   // From here: loading its frame may take longer than a blocked window does.
   const began = Date.now();
