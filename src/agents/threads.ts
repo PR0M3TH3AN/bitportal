@@ -1662,15 +1662,22 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       (!selected || agents.session(selected.host, selected.id)?.state !== "working" && !agents.lines(selected.host, selected.id).some(l => l.sent === "waiting") &&
         (!record.clientHeight || record.scrollHeight - record.scrollTop - record.clientHeight < 80)),
     busy, losing,
+    /** What would be lost if the page were closed now and can't be kept on the device, in one word; "" for nothing. */
+    holds: (): string => note.busy() || !!voice && voice.state !== "idle" ? "voice" : attachment || pendingFiles.size || preparing.size ? "file" :
+      busy() ? "sending" : !el("exchange").hidden && losing() ? "answer" : "",
     /** The thread in front and the words not sent yet, for after the page has loaded again. */
     again: () => owner ? { owner, drafts: [...new Map([...drafts, ...(selected && draft.value ? [[selected.key, draft.value] as const] : [])])] as [string, string][],
+      ...(pending.size ? { sending: [...pending] } : {}),
       ...(selected ? { open: { host: selected.host, id: selected.id, wide: panel.classList.contains("expanded") } } : {}) } : undefined,
     /** Puts them back. False while their computers aren't here yet. `open`: whether the thread is still to be opened. */
     openAgain(was: Again, open: boolean): boolean {
       if (owner !== was.owner || panel.hidden) return false;
       const o = open && !selected ? was.open : undefined, s = o && agents.session(o.host, o.id);
       if (o && !s) return false;
-      for (const [key, words] of was.drafts) if (!drafts.has(key)) drafts.set(key, words);
+      for (const [key, words] of was.drafts) if (!drafts.has(key)) {
+        drafts.set(key, words);
+        if (was.sending?.includes(key)) unsent.set(key, "This was being sent when the page closed. Check above whether it arrived before you send it again.");
+      }
       if (o && s) {
         choose(o.host, s);
         if (o.wide) expand(true);

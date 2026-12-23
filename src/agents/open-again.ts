@@ -8,7 +8,7 @@ export const MENU_AGAIN = "bitportal:agents-menu-again";
 /** The thread that was open. */
 export interface Open { host: string; id: string; wide: boolean }
 /** For one account: the thread, and the words written in any thread, by "computer/session". */
-export interface Again { owner: string; open?: Open; drafts: [string, string][] }
+export interface Again { owner: string; open?: Open; drafts: [string, string][]; /** Those that were on their way as the page went. */ sending?: string[] }
 
 /** Kept for this tab alone, just before the page loads itself: when, and what to bring back. */
 export function keepAgain(again: Again | undefined, at = Date.now(), name = AGAIN): boolean {
@@ -30,8 +30,12 @@ export function keptAgain(now = Date.now(), name = AGAIN): { last: number; again
 }
 
 /** What hasn't come back yet is kept once more, under what they have written since. */
-export const stillAgain = (was: Again | undefined, here: Again | undefined): Again | undefined =>
-  !was || here && here.owner !== was.owner ? here : { ...was, ...here, drafts: [...new Map([...was.drafts, ...here?.drafts ?? []])] };
+export const stillAgain = (was: Again | undefined, here: Again | undefined): Again | undefined => {
+  if (!was || here && here.owner !== was.owner) return here;
+  // Written since: no longer what was on its way then.
+  const sending = [...new Set([...(was.sending ?? []).filter(key => !here?.drafts.some(([k]) => k === key)), ...here?.sending ?? []])];
+  return { ...was, ...here, drafts: [...new Map([...was.drafts, ...here?.drafts ?? []])], ...(sending.length ? { sending } : {}) };
+};
 
 export interface Press {
   /** Something is being sent, made ready or spoken. */

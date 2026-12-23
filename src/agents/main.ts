@@ -9,9 +9,10 @@ import { conversations } from "./conversations.js";
  * shell. Nothing here is told to any world, and no world frames it (the site's own rules: `frame-ancestors 'none'`).
  */
 import { threads } from "./threads.js";
-import { askingForAgentFiles, asks, keptSignIn, needsAllow, visitOnly } from "../shared/session.js";
+import { askingForAgentFiles, asks, keptSignIn, quietVault, needsAllow, visitOnly } from "../shared/session.js";
 import { createControls } from "nswp-sdk/ui";
 import { setup } from "./setup.js";
+import { keepDrafts } from "./drafts.js";
 import { keepAgain, keptAgain, pressToLoad, stillAgain } from "./open-again.js";
 import { detectTier } from "../shared/device.js";
 import { loadNewer, NEWER } from "../shared/newer.js";
@@ -108,6 +109,9 @@ const kept = keptAgain(), started = Date.now();
 /** What was open and written when the page loaded a newer version, until its computer's list is here. */
 let again = kept.again;
 let previousAccount: string | null = null;
+/** Words not sent stay on this device, sealed, whatever closes the page (drafts.ts). */
+const drafts = keepDrafts({ vault: quietVault, mayKeep: account => !visitOnly(account) });
+let draftsOf = "";
 let managing = false;
 const render = threads(home.agents, () => { managing = true; up(); });
 const closeConversation = conversations(home.agents, () => hooks.state.ready && !pairing && !managing && !needsAllow() && asks().includes("messages") ? me() : null);
@@ -131,6 +135,18 @@ const up = (): void => {
   document.getElementById("visit-only")!.hidden = !temporary;
   document.getElementById("visit-badge")!.hidden = !temporary;
   previousAccount = account;
+  if (account && account !== draftsOf) {
+    draftsOf = account;
+    void drafts.load(account).then(left => {
+      if (!left || me() !== account) return;
+      again = stillAgain({ owner: account, ...left }, again);
+      up();
+    });
+  } else if (!account && !needsAllow()) {
+    if (draftsOf) { drafts.forget(); again = undefined; }
+    else drafts.nobody();
+    draftsOf = "";
+  }
   render(account, show);
   // The words wait for as long as it takes, the thread for half a minute: by then they have chosen for themselves.
   if (again && account && (account !== again.owner || render.openAgain(again, Date.now() - started < 30_000))) again = undefined;
@@ -165,6 +181,24 @@ const reload = document.getElementById("new-version") as HTMLButtonElement;
 reload.textContent = NEWER;
 const now = () => stillAgain(again, render.again());
 const keep = () => keepAgain(now());
+/**
+ * What a browser that has this page behind a closed menu reads before it closes it (BitBrowser): `data-holds` on the
+ * page's root is what would be lost, and isn't there when nothing would.
+ */
+const mark = () => {
+  const here = now(), what = render.holds() || (here && drafts.unsaved(here.owner, { drafts: here.drafts, sending: here.sending ?? [] }) ? "words" : "");
+  if (what) document.documentElement.dataset.holds = what;
+  else delete document.documentElement.dataset.holds;
+};
+const saveDrafts = () => {
+  mark();
+  const here = now();
+  if (here && here.owner === me()) void drafts.save(here.owner, { drafts: here.drafts, sending: here.sending ?? [] }).then(mark);
+};
+document.getElementById("draft")!.addEventListener("input", mark);
+setInterval(saveDrafts, 2000);
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveDrafts(); });
+window.addEventListener("pagehide", saveDrafts);
 reload.onclick = pressToLoad({
   busy: render.busy, losing: render.losing, keep: () => keep() || !now()?.drafts.length,
   reload: () => location.reload(), say: words => { reload.textContent = words; },
