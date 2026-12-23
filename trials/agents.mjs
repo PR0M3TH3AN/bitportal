@@ -2607,11 +2607,16 @@ async function refreshUnderWords() {
       for (let i = 0; i < 30 && !/^Agents/.test(await tabNow()); i++) { await page.keyboard.press("ArrowRight"); await wait(400); }
       return !!(await until(() => chat.isVisible(), 40000));
     };
-    // The list still moves as the computer's threads come in: pressed again where the press found nothing.
+    // Pressed once the list stands still. Where a press doesn't open the thread all the same, that is said, with what
+    // stood there, and it is pressed again: this trial is about what comes after (the press itself: #733).
+    const rows = () => chat.locator("#groups").innerText().then((t) => t.replace(/\s+/g, " ").slice(0, 300)).catch(() => "");
+    const still = async () => { for (let i = 0, was = null; i < 20; i++) { const now = await rows(); if (now && now === was) return; was = now; await wait(500); } };
     const thread = async (title) => {
       for (let i = 0; i < 4; i++) {
+        await still();
         await press(chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: title }));
         if (await until(async () => (await chat.locator("#title").innerText()).includes(title.slice(0, 20)) && await draft.isVisible(), 5000)) return true;
+        console.log(`     NOTE ${n(`press ${i + 1} on "${title.slice(0, 20)}" didn't open it: ${JSON.stringify({ title: await chat.locator("#title").innerText().catch(() => null), rows: await rows() })}`)}`);
       }
       return false;
     };
