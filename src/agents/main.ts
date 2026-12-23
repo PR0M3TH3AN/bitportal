@@ -8,6 +8,7 @@ import { conversations } from "./conversations.js";
  * trusted panel. The signer is BitLogin's quiet one and the list of computers is this site's, as in the room and the
  * shell. Nothing here is told to any world, and no world frames it (the site's own rules: `frame-ancestors 'none'`).
  */
+import { endings } from "./endings.js";
 import { threads } from "./threads.js";
 import { askingForAgentFiles, asks, keptSignIn, quietVault, needsAllow, signedOutHere, visitOnly } from "../shared/session.js";
 import { createControls } from "nswp-sdk/ui";
@@ -23,6 +24,7 @@ import { onSignedInChange, readSignedIn, signIn, signInHost } from "../shared/se
 import { loadSettings } from "../shared/settings.js";
 import { readAddLink, type AddLink } from "../shared/agent-hosts.js";
 import { startSync } from "../shared/sync-run.js";
+import type { UsageWords } from "../shared/usage.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 
 // Presentation only. The same page, pairing, controls and permission checks run in either browser.
@@ -105,6 +107,8 @@ const home = homeAgents({
 // Their settings and computers, from their account, as the room and Cyberspace keep them.
 startSync();
 
+// A headset may show this page over a world: there a newer version is only mentioned.
+const headset = inBitBrowser() || detectTier(navigator.userAgent, undefined) === "standalone";
 const showSetup = setup(controls);
 const kept = keptAgain();
 /** When this person was first seen signed in here. */
@@ -115,7 +119,24 @@ let previousAccount: string | null = null;
 /** Words not sent stay on this device, sealed, whatever closes the page (drafts.ts). */
 const drafts = keepDrafts({ vault: quietVault, mayKeep: account => !visitOnly(account) });
 let managing = false;
-const render = threads(home.agents, () => { managing = true; up(); });
+/** The daily totals (shared/usage.ts), fetched once somebody signed in has their threads: nothing here waits for them. */
+let totals: Promise<{ usage: typeof import("../shared/usage.js"); words: UsageWords | null } | null> | undefined;
+let toTell: UsageWords | null = null;
+const counting = () => totals ??= import("../shared/usage.js").then(usage => ({ usage, words: toTell = usage.usageWords("agents") }), () => null);
+/** What is counted is said once, before any of it is sent, and never over something they are doing. */
+const tell = async (): Promise<void> => {
+  await counting();
+  if (!toTell) return;
+  const { usageNotice } = await import("../shared/notice.js");
+  if (toTell && !held.again && !signing && !pairing && render.quiet() && usageNotice(toTell, { large: headset })) toTell = null;
+};
+const ends = endings({
+  agents: home.agents,
+  watching: (host, session) => render.watching(host, session),
+  ended: (how, kind) => void counting().then(t => t?.usage.countOutcome("agents", "message", how, kind)),
+  answeredIn: (ms, kind) => void counting().then(t => t?.usage.countOutcome("agents", "answer-time", t.usage.timeWord(ms), kind)),
+});
+const render = threads(home.agents, () => { managing = true; up(); }, document, undefined, m => ends.sent(m));
 const now = () => stillAgain(held.again, render.again());
 const words = followDrafts({ drafts, held, here: now, signedOut: signedOutHere, came: () => up() });
 const closeConversation = conversations(home.agents, () => hooks.state.ready && !pairing && !managing && !needsAllow() && asks().includes("messages") ? me() : null);
@@ -145,6 +166,7 @@ const up = (): void => {
   // The words wait for as long as it takes, the thread for half a minute: by then they have chosen for themselves.
   const { again } = held;
   if (again && account && (account !== again.owner || render.openAgain(again, Date.now() - started < 30_000))) held.again = undefined;
+  if (show && (!totals || toTell)) void tell();
 };
 home.agents.onChange(up);
 onSignedInChange(up);
@@ -200,8 +222,6 @@ reload.onclick = pressToLoad({
   busy: render.busy, losing: render.losing, keep: () => keep() || !theirs(now()),
   reload: () => location.reload(), say: words => { reload.textContent = words; },
 });
-// A headset may show this page over a world: there it only says so.
-const headset = inBitBrowser() || detectTier(navigator.userAgent, undefined) === "standalone";
 const version = loadNewer({
   // Where that can't be kept, it couldn't tell that it has just done so.
   last: kept.last, reload: () => { if (keep()) location.reload(); }, offer: () => { reload.hidden = false; },

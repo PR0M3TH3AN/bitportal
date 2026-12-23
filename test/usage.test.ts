@@ -169,3 +169,20 @@ it("the real script takes every word the shell gives it, and sends none before t
     { v: 2, app: "bitportal", count: "menu", a: "ready", b: "quest-3s" },
   ]);
 });
+
+it("counts outcomes on the Agents page alone, at its exact address, and never its views", () => {
+  const count = vi.fn();
+  (window as unknown as { BitPulseUsage: unknown }).BitPulseUsage = { install, count };
+  location.href = portal + "/agents/";
+  countOutcome("agents", "message", "answered", "claude");
+  expect(count).toHaveBeenCalledWith("message", "answered", "claude");
+  for (const at of ["/agents/?a=1", "/agents/#host=x", "/agents/add/", "/shell/", "/doors/"]) {
+    location.href = portal + at;
+    countOutcome("agents", "message", "answered", "claude");
+  }
+  location.href = portal + "/agents/";
+  prefs.set("bitportal:settings", '{"ranking":false}');
+  countOutcome("agents", "message", "answered", "claude");
+  expect(count).toHaveBeenCalledTimes(1);
+  expect(install).not.toHaveBeenCalled();
+});

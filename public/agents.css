@@ -453,6 +453,8 @@
 
 /* Scale the standalone app and BitBrowser panel, leaving the host world's HUD alone. */
 body.agents-page { zoom:.75 }
+/* What BitPulse counts, said once (src/shared/notice.ts): as large as on the other pages. */
+body.agents-page > .sheet.notice { zoom:1.3333 }
 /* 65% of the window, as elsewhere: a height here is drawn at three quarters. At less, a notice pushes Send out of view. */
 body.agents-page #chat footer { max-height:87dvh }
 #threads .agent-download { min-height:58px }

@@ -958,6 +958,59 @@ async function pressedPage() {
   await ctx.close();
 }
 
+/** What BitPulse may count is said once, then how a message ended goes to it, in its listed words and nothing else. */
+async function countPage() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 1104, height: 608 });
+  // A browser driven by a script is told nothing: this one says it isn't.
+  await ctx.addInitScript(() => Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false }));
+  const sent = [];
+  await ctx.route("https://collect.relay.bitblocks.network/**", (route) => {
+    sent.push(JSON.parse(route.request().postData() ?? "null"));
+    return route.fulfill({ status: 204, headers: { "access-control-allow-origin": PORTAL } });
+  });
+  const page = await ctx.newPage(), hud = page.locator("#threads"), told = page.locator("dialog.notice[open]");
+  await page.goto(PORTAL + "/agents/");
+  const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.cx }).first();
+  await row.waitFor({ timeout: 20000 });
+  const words = await told.waitFor({ timeout: 8000 }).then(() => told.innerText(), () => "");
+  check("count: what may be counted is said once their threads are here, before anything is sent", words.includes("how it ended") && sent.length === 0, [words, sent]);
+  for (const [width, height] of [[1104, 608], [480, 760], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    const b = await told.locator("button").boundingBox().catch(() => null);
+    check(`count: its press is in sight and large enough at ${width} by ${height}`, !!b && b.height >= 44 && b.x >= 0 && b.x + b.width <= width && b.y + b.height <= height, b);
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `counted-${width}.png`) });
+  }
+  await page.setViewportSize({ width: 1104, height: 608 });
+  if (words) await press(told.locator("button"));
+  await press(row);
+  const say = async (ask, answer) => {
+    await hud.locator("#draft").fill(ask);
+    await until(() => hud.locator("#send").isEnabled(), 10000);
+    await press(hud.locator("#send"));
+    await until(() => calls().some((c) => c.step === "turn" && c.prompt === ask), 15000);
+    fs.appendFileSync(rollout, item("UserMessage", ask) + item("AgentMessage", answer));
+    return until(async () => (await hud.locator("#lines").innerText()).includes(answer), 20000);
+  };
+  const came = await say("Count this private question", "And this private answer.");
+  await until(() => sent.length >= 2, 5000);
+  const of = (name) => sent.filter((b) => b.count === name);
+  check("count: an answered message is one 'answered' and one step of time, for codex", came && sent.length === 2 && of("message")[0]?.a === "answered" && of("message")[0].b === "codex" &&
+    /^(under-500ms|500ms-1s|1-2s|2-4s|4-8s|8-15s|15-30s)$/.test(of("answer-time")[0]?.a) && of("answer-time")[0].b === "codex", [came, sent]);
+  check("count: and no other field goes with them", sent.length > 0 && sent.every((b) => Object.keys(b).sort().join() === "a,app,b,count,v" && b.app === "agents"), sent);
+  const before = sent.length;
+  await page.evaluate(() => localStorage.setItem("bitpulse.usage.v1", "off"));
+  const second = await say("Not counted at all", "Nor is this one.");
+  await wait(1500);
+  check("count: switched off, nothing more is sent", second && sent.length === before, sent);
+  await page.reload();
+  await row.waitFor({ timeout: 20000 });
+  await wait(2500);
+  check("count: nor are they told again", await told.count() === 0);
+  check("count: this site's own rules let it through", !(await page.evaluate(() => window.__refused)).some((r) => r.includes("collect.")), await page.evaluate(() => window.__refused));
+  await ctx.close();
+}
+
 /** A big phone photo, to a thread the Claude app holds: made smaller, sealed, uploaded, and read from its inbox. */
 /** Every row's "Claude · asks you": how wide its words stand, and whether all of them show. */
 const stateWordsShown = (hud) => hud.locator("#groups").evaluate((g) => [...g.querySelectorAll(".entry .what")].filter((e) => e.offsetParent).map((e) => {
@@ -1182,6 +1235,8 @@ async function picturePage() {
     check("shown: a press shows it whole, without widening the chat", await until(() => shown.first().evaluate((i) => i.clientWidth === i.naturalWidth && document.getElementById("record").scrollWidth <= document.getElementById("record").clientWidth + 1), 4000));
     const stay = await reply.locator(".agent-shown small:visible").filter({ hasText: "Pictures are deleted after 7 days at most." }).count();
     check("shown: pressed, it says how long pictures stay, and nothing where its computer keeps them a day", stay === (week ? 1 : 0), await reply.innerText());
+    if (week) await reply.locator(".agent-shown small:visible").filter({ hasText: "Pictures are deleted" }).scrollIntoViewIfNeeded().catch(() => {});
+    await shot("shown-enlarged.png");
     check("shown: both were large enough for a smaller copy", Math.min(wall.length, floor.length) > 60_000, [wall.length, floor.length]);
     unserve = stop;
   }
@@ -3143,6 +3198,7 @@ try {
     await picturePage();
     await newerPage();
     await draftsPage();
+    await countPage();
   } else if (process.argv.includes("--panel-resume")) {
     await ctx.close();
     const before = calls().filter(c => c.step === "turn").length;

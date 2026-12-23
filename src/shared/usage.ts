@@ -5,6 +5,8 @@ import { loadSettings } from "./settings.js";
 import { PLAIN_KEY } from "./shell-way.js";
 
 type Surface = "lobby" | "world" | "landing";
+/** Where outcomes may be counted. Views of Agents aren't: BitPulse has no such surface. */
+type Counted = Surface | "agents";
 type Counter = { stop(): void; enabled(): boolean; setEnabled(value: boolean): void };
 type Client = { bind(input: HTMLInputElement, options: { app: "bitportal" }): () => void; install(options: { app: "bitportal"; surface: Surface; eligible(): boolean }): Counter;
   words: string; needsNotice(): boolean; noticeShown(): void;
@@ -20,9 +22,9 @@ export function publicWorld(origin: string, at: unknown): boolean {
   return publicWorlds.has(origin) && at === "/";
 }
 
-export function permitsTotals(surface: Surface): boolean {
+export function permitsTotals(surface: Counted): boolean {
   try {
-    const path = { lobby: "/doors/", world: "/shell/", landing: "/" }[surface];
+    const path = { lobby: "/doors/", world: "/shell/", landing: "/", agents: "/agents/" }[surface];
     if (window.top !== window || location.href !== "https://portal.bitblocks.network" + path) return false;
     if (sessionStorage.getItem(PLAIN_KEY) === "1" || localStorage.getItem("nswp:unseen") === "1" ||
         localStorage.getItem("bitportal:go-plain") === "1" || localStorage.getItem("bitportal:go-as") === "plain") return false;
@@ -55,7 +57,7 @@ const client = (): Client | undefined => (window as Window & { BitPulseUsage?: C
 export interface UsageWords { text: string; shown(): void }
 
 /** The words this visitor still has to be shown, or null: they were, counting is off, or they aren't counted here. */
-export function usageWords(surface: Surface): UsageWords | null {
+export function usageWords(surface: Counted): UsageWords | null {
   if (!permitsTotals(surface)) return null;
   try {
     const c = client();
@@ -69,7 +71,7 @@ export function usageWords(surface: Surface): UsageWords | null {
  * One outcome of this visit, in BitPulse's listed words and no others: a daily total, tied to nothing. Behind the same
  * choices as the view counts, read each time. Until this visitor has been shown the words, the script holds it in memory.
  */
-export function countOutcome(surface: Surface, name: string, a: string | undefined, b?: string): void {
+export function countOutcome(surface: Counted, name: string, a: string | undefined, b?: string): void {
   if (!a || !permitsTotals(surface)) return;
   try {
     client()?.count(name, a, b);
