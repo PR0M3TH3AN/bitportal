@@ -1,0 +1,19 @@
+# Refresh ends the program in an open terminal
+
+**What happens** (read in the Bridge's code, 2026-12-23; not tried). A terminal in the room, or on the page of your
+computers, is a connection to the Bridge on that computer. When the page goes, the Bridge lets the program go: SIGHUP,
+and SIGKILL if it is still there after about two seconds (NSWP `packages/bridge/src/pty.ts`). After a refresh the terminal
+hangs where it was, with a new program in it. Only a Bridge started with `--tmux` keeps the program. Nothing seen so far
+tells the page which kind of Bridge it is talking to.
+
+So a press on Refresh ends somebody's program without a word.
+
+**Done about it.** The page no longer loads a newer version by itself while a terminal is open (`running`,
+`src/walk/computers.ts`): it says there is one, and leaves the press to them.
+
+**Still open.**
+
+- The press itself. The proper mend is most likely in the Bridge: keep a program for some minutes when its page goes, so
+  that the page can take it up again. Until then the question before Refresh could say what will end.
+- A world its owner is building, with terminals brought from home (the kit's `bring-terminals.ts`): that world's own page
+  still loads a newer version by itself.

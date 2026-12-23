@@ -20,7 +20,7 @@
  */
 import { buildWorldGrant, DEFAULT_RELAYS, encodeNpub, finalizeEvent, getPublicKey, packBrought, shortNpub, verifyWorldGrant, type EventTemplate, type NostrEvent } from "@nswp/core";
 import { goFrom } from "../shared/shell.js";
-import { wasRefreshed, type Panels } from "nswp-sdk/three";
+import { freshAction, wasRefreshed, type Panels } from "nswp-sdk/three";
 import type { Controls } from "nswp-sdk/ui";
 import type { TerminalPanel } from "nswp-sdk/terminal";
 import { addComputer, computersOf, forgetComputer, loadComputers, pairingRequest, storeComputers, type Computer, type PairingRequest } from "../shared/computers.js";
@@ -75,6 +75,8 @@ export interface Computers {
   bringTo(origin: string, stay?: boolean): Promise<string | null>;
   /** The open terminals, oldest first. */
   terminals(): TerminalPanel[];
+  /** Whether a terminal here has, or is getting, a program at the computer: it ends as this page goes, unless its Bridge keeps it (`--tmux`). */
+  running(): boolean;
 }
 
 /** How many terminals may be open on one computer at once: as many as its Bridge keeps. */
@@ -126,6 +128,11 @@ export function addComputers(o: ComputersOptions): Computers {
   if (section !== "panels") controls.addSection({ id: section, label: "Your computers", icon: "panel", note: () => "A terminal on a computer of your own, in a panel here. It asks at the computer before each one opens." });
   const dialog = document.getElementById("pair") as HTMLDialogElement;
   const open: { pubkey: string; term: TerminalPanel }[] = [];
+  const running = (): boolean => open.some(({ term }) => term.status.at !== "ended" && term.status.at !== "closed");
+  // The kit loads a newer version by itself as somebody comes back to the tab and isn't busy. With a terminal open they
+  // are: the Bridge ends its program as the page goes. They are told instead, and press Refresh when it suits them.
+  // Added before the kit adds its own (`addViewControls`), which knows nothing of terminals.
+  if (!o.controls.has("fresh")) o.controls.add(freshAction(o.controls, { busy: () => o.presenting() || running() }));
   let test: { pubkey: string; signer: Signer } | null = null;
   let who: string | null = null;
   let shown: string[] = [];
@@ -571,5 +578,6 @@ export function addComputers(o: ComputersOptions): Computers {
     worlds: () => (who ? myWorldsOf(loadMyWorlds(), who) : []),
     bringTo,
     terminals: () => open.map((t) => t.term),
+    running,
   };
 }

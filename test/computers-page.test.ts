@@ -53,6 +53,20 @@ describe("Your computers, at /computers/", () => {
   });
 });
 
+describe("A newer version, with a terminal open", () => {
+  it("isn't loaded by itself: the page's own row for it says a terminal is busy, before the kit adds one that doesn't", async () => {
+    const computers = await read("src/walk/computers.ts");
+    expect(computers).toContain('if (!o.controls.has("fresh")) o.controls.add(freshAction(o.controls, { busy: () => o.presenting() || running() }));');
+    expect(computers).toContain('open.some(({ term }) => term.status.at !== "ended" && term.status.at !== "closed")');
+    for (const page of ["src/walk/main.ts", "src/computers/main.ts"]) {
+      const s = await read(page);
+      const [mine, kits] = [s.indexOf("= addComputers({"), s.indexOf("void addViewControls(controls")];
+      expect(mine, page).toBeGreaterThan(0);
+      expect(mine, page).toBeLessThan(kits);
+    }
+  });
+});
+
 describe("Your computers in the shell's menu, over every world (shell/computers-window.ts)", () => {
   it("is a frame of the shell's own, of this site's page, handed nothing, beside the world's and under the menu", async () => {
     const win = await read("src/shell/computers-window.ts");
