@@ -881,6 +881,29 @@ async function newerPage() {
   }
 }
 
+/** The list is drawn anew at any change on any computer: a thread pressed just then opens all the same (src/agents/press-hold.ts). */
+async function pressedPage() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 1104, height: 608 });
+  const page = await ctx.newPage(), hud = page.locator("#threads");
+  await page.goto(PORTAL + "/agents/");
+  const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.saved }).first();
+  await row.waitFor({ timeout: 20000 });
+  await row.scrollIntoViewIfNeeded();
+  await wait(1000);
+  const was = await row.elementHandle(), box = await row.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  // A change of the list while the button is down: only Claude's, as this one is.
+  await hud.locator('nav button[data-kind="claude"]').evaluate((b) => b.onclick());
+  await wait(300);
+  const stood = await was.evaluate((e) => e.isConnected);
+  await page.mouse.up();
+  check("pressed: a thread opens though the list changed under the press", stood && await until(async () => await hud.locator("#lines article").count() > 0, 15000), [stood, await hud.locator("#title").innerText().catch(() => "")]);
+  check("pressed: and the list is drawn anew right after", await until(async () => !await was.evaluate((e) => e.isConnected), 2000));
+  await ctx.close();
+}
+
 /** A big phone photo, to a thread the Claude app holds: made smaller, sealed, uploaded, and read from its inbox. */
 /** Every row's "Claude · asks you": how wide its words stand, and whether all of them show. */
 const stateWordsShown = (hud) => hud.locator("#groups").evaluate((g) => [...g.querySelectorAll(".entry .what")].filter((e) => e.offsetParent).map((e) => {
@@ -3048,6 +3071,7 @@ try {
     await ctx.close();
     await guestPage();
     await rowsPage();
+    await pressedPage();
     await picturePage();
     await newerPage();
   } else if (process.argv.includes("--panel-resume")) {
