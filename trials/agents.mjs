@@ -195,7 +195,8 @@ export function createBitLoginClient({ permissions }) {
   const held = () => kept("trial:grant");
   const short = () => !!held() && permissions.sign.some((k) => !held().includes(k));
   // Signed out (\`trial:out\`): nobody is signed in here until they press to.
-  const state = short() ? { signedIn: false, needsMore: true, canAsk: true } : kept("trial:out") ? { signedIn: false, canAsk: true } : { signedIn: true, pubkey: ME, canAsk: true };
+  // Or this browser's guest (\`trial:guest\`): BitLogin's client says needsMore of it as well.
+  const state = kept("trial:guest") ? { signedIn: false, guest: true, pubkey: core.getPublicKey(new Uint8Array(32).fill(7)), needsMore: true, canAsk: true } : short() ? { signedIn: false, needsMore: true, canAsk: true } : kept("trial:out") ? { signedIn: false, canAsk: true } : { signedIn: true, pubkey: ME, canAsk: true };
   const fns = new Set();
   // BitLogin's frames tell one another: allowed on one page of this site (the shell), this one knows it too.
   if (short()) addEventListener("storage", (e) => {
@@ -237,6 +238,8 @@ export function createBitLoginClient({ permissions }) {
       note("allowed " + permissions.sign.join(","));
       localStorage.setItem("trial:grant", JSON.stringify(permissions.sign));
       if (!kept("trial:visit")) localStorage.removeItem("trial:out");
+      localStorage.removeItem("trial:guest");
+      delete state.guest;
       Object.assign(state, { signedIn: true, pubkey: ME, needsMore: false, remembered: !kept("trial:visit") });
       for (const fn of fns) fn(state);
       return true;
@@ -788,6 +791,19 @@ async function threadMenus(page, hud) {
   check("menu: the row under a reply shows only near the pointer", quiet === "0" && await seen() === "1", [quiet, await seen()]);
 }
 
+/** This browser's guest, as BitLogin makes one for everybody who arrives signed out: offered a sign-in, nothing to allow. */
+async function guestPage() {
+  const ctx = await contextWith({ "trial:guest": "true", "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true" }, { width: 480, height: 760 });
+  const page = await ctx.newPage(), said = () => page.locator("body").innerText();
+  await page.goto(PORTAL + "/agents/");
+  const row = page.getByRole("button", { name: "Sign in with BitLogin" });
+  await row.first().waitFor({ timeout: 20000 }).catch(() => {});
+  check("guest: Agents offers a sign-in, not one more thing to allow", await row.count() === 1 && await row.isVisible() && !/one more press|Secure this account/.test(await said()), (await said()).slice(0, 400));
+  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "guest-sign-in.png") });
+  if (await row.count()) await press(row);
+  check("guest: one press and a yes at BitLogin, and they are signed in", await until(async () => !await row.count() && /Agents$/.test(await page.title()), 15000), [await page.title(), (await said()).slice(0, 300)]);
+  await ctx.close();
+}
 /** A big phone photo, to a thread the Claude app holds: made smaller, sealed, uploaded, and read from its inbox. */
 async function picturePage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
@@ -2610,6 +2626,7 @@ try {
   } else if (pictureTrial) {
     console.log("Focused picture trial only.");
     await ctx.close();
+    await guestPage();
     await picturePage();
   } else if (process.argv.includes("--panel-resume")) {
     await ctx.close();
@@ -2635,6 +2652,7 @@ try {
   } else {
     await shellConversation();
     await allowAgain();
+    await guestPage();
     if (runner) await queueRestart();
     await agentsPage();
     const settingsShelf = {};

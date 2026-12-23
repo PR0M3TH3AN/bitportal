@@ -852,8 +852,10 @@ export function visitOnly(account: string): boolean {
  * docs/pair-a-headset.md, P1). BitPortal then sees nobody until they press Sign in here and allow the rest.
  */
 export function needsAllow(): boolean {
-  return made?.state().needsMore === true;
+  return heldForLess(made?.state());
 }
+/** Never for a guest: BitLogin says `needsMore` of it too, and there is no account of theirs to allow more for. They sign in. */
+export const heldForLess = (state: SignInState | null | undefined): boolean => state?.needsMore === true && state.guest !== true;
 
 /** Whether this page's sign-in address can make an account from the person's phone (a client that has it). */
 export function canCreateFromPhone(): boolean {
