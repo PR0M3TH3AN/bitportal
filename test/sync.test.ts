@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { finalizeEvent, getConversationKey, getPublicKey, nip44Decrypt, nip44Encrypt, verifyEvent, type NostrEvent } from "@nswp/core";
+import { addAgentHost, forgetAgentHost, loadAgentHosts, loadForgotten } from "../src/shared/agent-hosts.js";
+import { unblockEverywhere } from "../src/shared/blocked.js";
+import { addComputer, forgetComputer, loadComputers, storeComputers } from "../src/shared/computers.js";
 import { emptyNote, loadSync, merge, noteText, NOTE_LIMIT, readNote, reconcileSaved, SECTIONS, SETTINGS_D, SETTINGS_KIND, snapshot, storeSync, SYNC_KEY, syncOnce, WANTED_KEY, type Shelf, type Snapshot, type Vault } from "../src/shared/sync.js";
 
 /** A browser's storage. */
@@ -179,29 +182,174 @@ describe("saved doors", () => {
     expect(JSON.parse(b.getItem("bitportal:saved")!)).toHaveLength(3);
   });
 
-  it("taken down on one device are taken down on the other", async () => {
+  const all = (id: string) => ({ id: `${id}-event` }) as unknown as NostrEvent;
+  const ids = (b: ReturnType<typeof browser>) => (JSON.parse(b.getItem("bitportal:saved") ?? "[]") as { id: string }[]).map((s) => s.id);
+  const off = (d: string, at: number) => ({ id: door(d, 0).id, at });
+  /** Two browsers in step, with two doors. */
+  const two = async () => {
     const r = relays();
     const me = profile(1);
     const a = browser({ "bitportal:saved": savedWith(door("tour", 0), door("grove", 1)) });
     const b = browser();
-    on(a);
-    on(b);
-    const all = (id: string) => ({ id: `${id}-event` }) as unknown as NostrEvent;
-    await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 1000 });
-    await syncOnce({ store: b, vault: me, shelf: r.shelf, now: 2000, find: all });
-    a.setItem("bitportal:saved", savedWith(door("tour", 0)));
-    await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 3000 });
-    await syncOnce({ store: b, vault: me, shelf: r.shelf, now: 4000, find: all });
-    expect(JSON.parse(b.getItem("bitportal:saved")!).map((s: { id: string }) => s.id)).toEqual([door("tour", 0).id]);
-  });
+    const round = (who: ReturnType<typeof browser>, now: number) => syncOnce({ store: who, vault: me, shelf: r.shelf, now, find: all });
+    await round(a, 1000);
+    await round(b, 2000);
+    return { r, me, a, b, round };
+  };
 
-  it("are added together the first time a browser with doors of its own meets a profile with others", () => {
-    const mine: Snapshot = { saved: { at: 2000, value: JSON.stringify([door("tour", 0)]) } };
-    const theirs: Snapshot = { saved: { at: 1000, value: JSON.stringify([door("grove", 1)]) } };
-    const m = merge(mine, theirs, true);
-    expect(JSON.parse(m.result.saved!.value!).map((d: { id: string }) => d.id)).toEqual([door("tour", 0).id, door("grove", 1).id]);
-    expect(m.take).toContain("saved");
-    expect(m.send).toBe(true);
+  it("taken off in one browser are gone in the other, and then nothing more is sent", async () => {
+    const { a, b, round } = await two();
+    a.setItem("bitportal:saved", savedWith(door("tour", 0)));
+    a.setItem("bitportal:saved-removed", JSON.stringify([off("grove", 2)]));
+    await round(a, 3000);
+    await round(b, 4000);
+    expect(ids(b)).toEqual([door("tour", 0).id]);
+    for (const [who, at] of [[a, 5000], [b, 6000], [a, 7000]] as const) expect(await round(who, at)).toMatchObject({ took: [], sent: false });
+  });
+  it("left out of a list, without having been taken off, stay", async () => {
+    const { a, b, round } = await two();
+    a.setItem("bitportal:saved", savedWith(door("tour", 0)));
+    await round(a, 3000);
+    await round(b, 4000);
+    expect([ids(a), ids(b)]).toEqual([[door("tour", 0).id, door("grove", 1).id], [door("tour", 0).id, door("grove", 1).id]]);
+  });
+  it("saved in two browsers at the same moment are both kept, each in a place of its own", async () => {
+    const { a, b, round } = await two();
+    a.setItem("bitportal:saved", savedWith(door("tour", 0), door("grove", 1), { ...door("arcade", 2), savedAt: 5 }));
+    b.setItem("bitportal:saved", savedWith(door("tour", 0), door("grove", 1), { ...door("bazaar", 2), savedAt: 6 }));
+    for (const [who, at] of [[a, 3000], [b, 4000], [a, 5000]] as const) await round(who, at);
+    expect(ids(a)).toEqual(["tour", "grove", "arcade", "bazaar"].map((d) => door(d, 0).id));
+    expect(ids(b)).toEqual(ids(a));
+    expect(await round(b, 6000)).toMatchObject({ took: [], sent: false });
+  });
+  it("aren't lost, and don't come back, when a page of the version before writes its note", async () => {
+    const { r, me, a, b, round } = await two();
+    a.setItem("bitportal:saved", savedWith(door("tour", 0), { ...door("arcade", 2), savedAt: 5 }));
+    a.setItem("bitportal:saved-removed", JSON.stringify([off("grove", 5)]));
+    await round(a, 3000);
+    // It never heard of the arcade, still has the grove, and knows nothing of what was taken off.
+    const old = JSON.stringify({ v: 1, sections: { saved: { at: 4000, value: JSON.stringify([door("tour", 0), door("grove", 1), { ...door("bazaar", 3), savedAt: 6 }]) } } });
+    r.notes.set(me.pubkey, await me.sign({ kind: SETTINGS_KIND, created_at: 4, tags: [["d", SETTINGS_D]], content: await me.seal(old) }));
+    await round(a, 5000);
+    await round(b, 6000);
+    for (const who of [a, b]) expect(ids(who).sort()).toEqual(["arcade", "bazaar", "tour"].map((d) => door(d, 0).id));
+  });
+  it("saved again after being taken off, come back", async () => {
+    const { a, b, round } = await two();
+    a.setItem("bitportal:saved", savedWith(door("tour", 0)));
+    a.setItem("bitportal:saved-removed", JSON.stringify([off("grove", 5)]));
+    await round(a, 3000);
+    await round(b, 4000);
+    b.setItem("bitportal:saved", savedWith(door("tour", 0), { ...door("grove", 1), savedAt: 9 }));
+    await round(b, 5000);
+    await round(a, 6000);
+    expect(ids(a)).toHaveLength(2);
+  });
+  it("are added together the first time a browser with doors of its own meets a profile, whatever it took off before", async () => {
+    const { a, r, me } = await two();
+    const c = browser({ "bitportal:saved": savedWith(door("arcade", 0)), "bitportal:saved-removed": JSON.stringify([off("grove", 9)]) });
+    await syncOnce({ store: c, vault: me, shelf: r.shelf, now: 3000, find: all });
+    expect(ids(c)).toHaveLength(3);
+    await syncOnce({ store: c, vault: me, shelf: r.shelf, now: 4000, find: all });
+    await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 5000, find: all });
+    expect([ids(a).length, ids(c).length]).toEqual([3, 3]);
+  });
+  it("more than are kept: the ones saved last stay, and each browser that loses one says which, once", async () => {
+    const { a, b, round } = await two();
+    const many = Array.from({ length: 60 }, (_, n) => ({ ...door(`m${n}`, n), savedAt: 100 + n }));
+    a.setItem("bitportal:saved", JSON.stringify(many.map((p) => ({ ...p, event: { id: p.id, tags: [["title", p.id.split(":")[2]!.toUpperCase()]] } }))));
+    b.setItem("bitportal:saved", JSON.stringify([door("tour", 0), { ...door("new", 1), savedAt: 500 }].map((p) => ({ ...p, event: { id: p.id, tags: [["title", "Tour"]] } }))));
+    const outs = [];
+    for (const [who, at] of [[a, 3000], [b, 4000], [a, 5000], [b, 6000], [a, 7000]] as const) outs.push((await round(who, at)).leftOff);
+    // A meets the two old doors of the account and doesn't have them; B loses its tour; A then its oldest.
+    expect(outs).toEqual([undefined, ["Tour"], ["M0"], undefined, undefined]);
+    for (const who of [a, b]) {
+      expect(ids(who)).toHaveLength(60);
+      expect(ids(who)).toContain(door("new", 0).id);
+      expect(ids(who)).not.toContain(door("m0", 0).id);
+    }
+  });
+  it("too many to travel stay where they are", async () => {
+    const long = (n: number) => ({ id: `37300:${"b".repeat(64)}:${n}${"x".repeat(195)}`, slot: n, savedAt: 1 });
+    const { a, b, round } = await two();
+    a.setItem("bitportal:saved", savedWith(...Array.from({ length: 60 }, (_, n) => long(n))));
+    await round(a, 3000);
+    await round(b, 4000);
+    expect([ids(a).length, ids(b).length]).toEqual([60, 2]);
+  });
+});
+
+describe("blocked people", () => {
+  const who = (n: number) => n.toString(16).padStart(64, "0");
+  const block = (n: number, at: number) => ({ key: who(n), at, where: "" });
+  const list = (b: ReturnType<typeof browser>) => (JSON.parse(b.getItem("bitportal:blocked") ?? "[]") as { key: string }[]).map((x) => parseInt(x.key, 16)).sort((x, y) => x - y);
+  const start = async (...both: ReturnType<typeof block>[]) => {
+    const r = relays();
+    const me = profile(1);
+    const [a, b] = [browser({ "bitportal:blocked": JSON.stringify(both) }), browser()];
+    const round = (x: ReturnType<typeof browser>, now: number) => syncOnce({ store: x, vault: me, shelf: r.shelf, now });
+    await round(a, 1000);
+    await round(b, 2000);
+    return { r, me, a, b, round };
+  };
+  const set = (b: ReturnType<typeof browser>, ...l: ReturnType<typeof block>[]) => b.setItem("bitportal:blocked", JSON.stringify(l));
+
+  it("blocked in two browsers at once are blocked in both", async () => {
+    const { a, b, round } = await start(block(1, 10));
+    set(a, block(2, 20), block(1, 10));
+    set(b, block(3, 21), block(1, 10));
+    for (const [x, at] of [[a, 3000], [b, 4000], [a, 5000]] as const) await round(x, at);
+    expect([list(a), list(b)]).toEqual([[1, 2, 3], [1, 2, 3]]);
+    expect(await round(b, 6000)).toMatchObject({ took: [], sent: false });
+  });
+  it("missing from a list stay blocked; only an unblock lets them go", async () => {
+    const { a, b, round } = await start(block(1, 10), block(2, 10));
+    set(a);
+    await round(a, 3000);
+    expect(list(a)).toEqual([1, 2]);
+    unblockEverywhere(who(1), a, 50);
+    await round(a, 4000);
+    await round(b, 5000);
+    expect([list(a), list(b)]).toEqual([[2], [2]]);
+    // The last of them, too.
+    unblockEverywhere(who(2), b, 60);
+    await round(b, 6000);
+    await round(a, 7000);
+    expect([list(a), list(b)]).toEqual([[], []]);
+    expect(await round(b, 8000)).toMatchObject({ took: [], sent: false });
+  });
+  it("blocked and unblocked at the same second stay blocked", async () => {
+    const { a, b, round } = await start(block(2, 5));
+    a.setItem("bitportal:blocked-removed", JSON.stringify([{ id: who(1), at: 30 }]));
+    set(b, block(1, 30), block(2, 5));
+    await round(a, 3000);
+    await round(b, 4000);
+    await round(a, 5000);
+    expect([list(a), list(b)]).toEqual([[1, 2], [1, 2]]);
+  });
+  it("aren't unblocked by what was done here before they came to this account, nor by an older version's list", async () => {
+    const { r, me, a, round } = await start(block(1, 10));
+    const c = browser({ "bitportal:blocked-removed": JSON.stringify([{ id: who(1), at: 99 }]) });
+    await round(c, 3000);
+    await round(c, 4000);
+    expect(list(c)).toEqual([1]);
+    const old = JSON.stringify({ v: 1, sections: { blocked: { at: 9000, value: "[]" } } });
+    r.notes.set(me.pubkey, await me.sign({ kind: SETTINGS_KIND, created_at: 9, tags: [["d", SETTINGS_D]], content: await me.seal(old) }));
+    await round(a, 10_000);
+    await round(c, 11_000);
+    expect([list(a), list(c)]).toEqual([[1], [1]]);
+  });
+  it("too many to travel: none is let go in any browser, and the newest travel", async () => {
+    const many = Array.from({ length: 300 }, (_, n) => ({ ...block(n + 1, n + 1), where: "a-world-with-a-name.example" }));
+    const { r, me, a, b, round } = await start(...many);
+    expect(readNote(await me.open(r.notes.get(me.pubkey)!)).blocked!.value!.length).toBeLessThanOrEqual(16_000);
+    expect(list(a)).toHaveLength(300);
+    expect(list(b).length).toBeGreaterThan(100);
+    expect(list(b)).toContain(300);
+    await round(a, 3000);
+    expect(list(a)).toHaveLength(300);
+    expect(await round(a, 4000)).toMatchObject({ took: [], sent: false });
+    expect(await round(b, 5000)).toMatchObject({ took: [], sent: false });
   });
 });
 
@@ -271,10 +419,37 @@ describe("their computers, kept with their profile (NSWP docs/backlog/your-compu
     await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 1000 });
     await syncOnce({ store: b, vault: me, shelf: r.shelf, now: 2000 });
     expect(JSON.parse(b.getItem("bitportal:computers")!)).toHaveLength(1);
+    // Left out of a list says nothing; forgotten does.
     a.setItem("bitportal:computers", "[]");
     await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 3000 });
-    await syncOnce({ store: b, vault: me, shelf: r.shelf, now: 4000 });
-    expect(JSON.parse(b.getItem("bitportal:computers")!)).toEqual([]);
+    expect(loadComputers(a)).toHaveLength(1);
+    forgetComputer(pc(me.pubkey, 1).pubkey, me.pubkey, 50, a);
+    await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 4000 });
+    await syncOnce({ store: b, vault: me, shelf: r.shelf, now: 5000 });
+    expect([loadComputers(a), loadComputers(b)]).toEqual([[], []]);
+    expect(await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 6000 })).toMatchObject({ took: [], sent: false });
+    // Added again, by a clock that is behind: it is back in both.
+    storeComputers(addComputer([], pc(me.pubkey, 1), JSON.parse(b.getItem("bitportal:computers-removed")!))!, b);
+    await syncOnce({ store: b, vault: me, shelf: r.shelf, now: 7000 });
+    await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 8000 });
+    expect(loadComputers(a)).toHaveLength(1);
+  });
+  it("added in two browsers at once, both there; another account's stay, forgotten or not", async () => {
+    const r = relays();
+    const me = profile(1);
+    const other = profile(2);
+    const a = browser({ "bitportal:computers": JSON.stringify([pc(me.pubkey, 1)]) });
+    const b = browser({ "bitportal:computers": JSON.stringify([pc(other.pubkey, 3), pc(me.pubkey, 2)]), "bitportal:computers-removed": JSON.stringify([{ id: pc(other.pubkey, 4).pubkey, owner: other.pubkey, at: 9 }]) });
+    for (const [store, now] of [[a, 1000], [b, 2000], [a, 3000]] as const) await syncOnce({ store, vault: me, shelf: r.shelf, now });
+    expect(loadComputers(a)).toEqual([pc(me.pubkey, 1), pc(me.pubkey, 2)]);
+    expect(loadComputers(b)).toEqual([pc(other.pubkey, 3), pc(me.pubkey, 1), pc(me.pubkey, 2)]);
+    forgetComputer(pc(me.pubkey, 2).pubkey, me.pubkey, 50, a);
+    for (const [store, now] of [[a, 4000], [b, 5000]] as const) await syncOnce({ store, vault: me, shelf: r.shelf, now });
+    expect(loadComputers(b)).toEqual([pc(other.pubkey, 3), pc(me.pubkey, 1)]);
+    expect((JSON.parse(b.getItem("bitportal:computers-removed")!) as { owner: string }[]).map((f) => f.owner)).toEqual([other.pubkey, me.pubkey]);
+    const text = await me.open(r.notes.get(me.pubkey)!);
+    expect(text).not.toContain(other.pubkey);
+    expect(text).not.toContain(pc(other.pubkey, 4).pubkey);
   });
   it("nothing that doesn't check out comes in from a note", () => {
     const s = SECTIONS.find((x) => x.name === "computers")!;
@@ -287,7 +462,7 @@ describe("phones and multiple runners", () => {
   const key = "bitportal:agent-hosts";
   const vault = profile(6);
   const host = (name: string) => ({ pubkey: profile(name.charCodeAt(0)).pubkey, owner: vault.pubkey, name, relays: ["wss://relay.bitblocks.network"], addedAt: 1 });
-  it("restores the first computer on an empty phone and merges independent additions without reviving a removed computer", async () => {
+  it("restores the first computer on an empty phone and merges independent additions without reviving a forgotten computer", async () => {
     const { shelf, notes } = relays();
     const laptop = browser({ [key]: JSON.stringify([host("a")]) });
     const phone = browser();
@@ -297,6 +472,7 @@ describe("phones and multiple runners", () => {
     expect(notes.get(vault.pubkey)?.content).not.toContain("relay.bitblocks.network");
     expect((await sync(phone)).took).toContain("agent-hosts");
     expect(phone.getItem(key)).toEqual(laptop.getItem(key));
+    expect(forgetAgentHost(vault.pubkey, host("a").pubkey, 12, laptop)).toBe(true);
     laptop.setItem(key, JSON.stringify([host("b")]));
     phone.setItem(key, JSON.stringify([host("a"), host("c")]));
     await sync(laptop);
@@ -304,6 +480,62 @@ describe("phones and multiple runners", () => {
     await sync(laptop);
     expect(JSON.parse(laptop.getItem(key)!)).toEqual([host("b"), host("c")]);
     expect(phone.getItem(key)).toEqual(laptop.getItem(key));
+  });
+  const names = (store: ReturnType<typeof browser>) => (JSON.parse(store.getItem(key) ?? "[]") as { name: string }[]).map((h) => h.name).sort();
+  it("a device that never heard of a computer can't take it off by saving its own list", async () => {
+    const { shelf } = relays();
+    const old = browser({ [key]: JSON.stringify([host("a")]) }), desk = browser();
+    let now = 10000;
+    const sync = (store: typeof old, on = shelf) => syncOnce({ store, vault, shelf: on, now: now += 1000 });
+    await sync(old);
+    await sync(desk);
+    desk.setItem(key, JSON.stringify([...JSON.parse(desk.getItem(key)!), host("d")]));
+    await sync(desk);
+    // Its relay has nothing for it, so it sends the list it has as the newest: without the new computer.
+    expect((await sync(old, { ...shelf, fetch: async () => null })).sent).toBe(true);
+    await sync(desk);
+    expect(names(desk)).toEqual(["a", "d"]);
+    await sync(old);
+    expect(names(old)).toEqual(["a", "d"]);
+  });
+  it("Forget on one device holds on both, against an old copy too, until it is added again", async () => {
+    const { shelf } = relays();
+    const desk = browser({ [key]: JSON.stringify([host("a"), host("d")]) }), phone = browser(), drawer = browser();
+    let now = 1_000_000;
+    const sync = (store: typeof desk) => syncOnce({ store, vault, shelf, now: now += 1000 });
+    for (const store of [desk, phone, drawer]) await sync(store);
+    forgetAgentHost(vault.pubkey, host("d").pubkey, now / 1000, phone);
+    for (const store of [phone, desk, phone]) await sync(store);
+    expect([names(phone), names(desk)]).toEqual([["a"], ["a"]]);
+    // One that slept through it wakes and changes something of its own.
+    drawer.setItem(key, JSON.stringify([...JSON.parse(drawer.getItem(key)!), host("e")]));
+    for (const store of [drawer, desk, phone]) await sync(store);
+    for (const store of [drawer, desk, phone]) expect(names(store)).toEqual(["a", "e"]);
+    // Added again on a device whose clock is behind the one that forgot it.
+    const got = addAgentHost(loadAgentHosts(desk), host("d"), 5, loadForgotten(desk));
+    if ("why" in got) throw Error(got.why);
+    desk.setItem(key, JSON.stringify(got.list));
+    for (const store of [desk, drawer, phone]) await sync(store);
+    for (const store of [drawer, desk, phone]) expect(names(store)).toEqual(["a", "d", "e"]);
+  });
+  it("of two copies of one computer the later wins, and nothing is sent again once all agree", async () => {
+    const { shelf } = relays();
+    const desk = browser({ [key]: JSON.stringify([host("a")]) }), phone = browser();
+    let now = 1_000_000;
+    const sync = (store: typeof desk) => syncOnce({ store, vault, shelf, now: now += 1000 });
+    await sync(desk);
+    await sync(phone);
+    const rename = (store: typeof desk, name: string, at: number) => {
+      const got = addAgentHost(loadAgentHosts(store), { ...host("a"), name }, at);
+      if ("why" in got) throw Error(got.why);
+      store.setItem(key, JSON.stringify(got.list));
+    };
+    rename(phone, "later", 900);
+    rename(desk, "earlier", 800);
+    await sync(phone);
+    await sync(desk);
+    expect([names(desk), names(phone)]).toEqual([["later"], ["later"]]);
+    for (const store of [desk, phone, desk]) expect(await sync(store)).toMatchObject({ took: [], sent: false });
   });
   it("never loses an edit while fetching or calls a refused write synced", async () => {
     const { shelf } = relays();

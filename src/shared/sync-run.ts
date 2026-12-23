@@ -11,6 +11,8 @@ import { finalizeEvent, getConversationKey, getPublicKey, latestAddressable, nip
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { publishBacked as publishEvent, queryBacked as queryRelays } from "nswp-sdk/ui";
 import bundleJson from "../starter/starter-set.json";
+import { noneThere } from "./none-there.js";
+import { noteLeftOff } from "./saved.js";
 import { knownSignedIn, quietVault, readSignedIn } from "./session.js";
 import { loadSettings } from "./settings.js";
 import { emptyNote, loadSync, reconcileSaved, SETTINGS_D, SETTINGS_KIND, storeSync, syncOnce, WANTED_KEY, type DoorPointer, type Shelf, type SyncOutcome, type Vault } from "./sync.js";
@@ -24,13 +26,16 @@ const store = (): Storage | null => {
 };
 
 /** The note's home: the visitor's own relays, the ones BitPortal already reads. */
-const relayShelf = (): Shelf => ({
+export const relayShelf = (): Shelf => ({
   async fetch(pubkey) {
-    const res = await queryRelays(loadSettings().relays, { kinds: [SETTINGS_KIND], authors: [pubkey], "#d": [SETTINGS_D], limit: 4 }, 4000);
-    // No relay answered at all: that is not the same as there being no note, and must not look like it.
-    if (!Object.values(res.relays).some((s) => s === "eose")) throw new Error("no relay answered");
+    const { relays } = loadSettings();
+    const res = await queryRelays(relays, { kinds: [SETTINGS_KIND], authors: [pubkey], "#d": [SETTINGS_D], limit: 4 }, 4000);
     const mine = res.events.filter((e) => e.kind === SETTINGS_KIND && e.pubkey === pubkey && verifyEvent(e) && e.tags.some((t) => t[0] === "d" && t[1] === SETTINGS_D));
-    return latestAddressable(mine)[0] ?? null;
+    const none = noneThere(relays, res.relays, store(), Date.now());
+    const note = latestAddressable(mine)[0];
+    // Not found is not the same as there being no note, and must not look like it (none-there.ts).
+    if (!note && !none) throw new Error("no note found, and not every relay answered");
+    return note ?? null;
   },
   async put(event) {
     const sent = await publishEvent(loadSettings().relays, event);
@@ -129,6 +134,10 @@ export function runSync(afterPending = false): Promise<SyncOutcome> {
         } catch {
           /* nothing wanted */
         }
+      }
+      if (out.leftOff) {
+        noteLeftOff(out.leftOff.length);
+        console.info(`BitPortal: doors left off, since only so many are kept: ${out.leftOff.join(", ")}`);
       }
       window.dispatchEvent(new CustomEvent("bitportal:synced", { detail: out }));
       return out;

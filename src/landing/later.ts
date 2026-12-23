@@ -3,13 +3,16 @@
  * button, and the name of whoever is signed in from this browser's own note of it. These need the protocol's code and
  * the sign-in client, which the first picture of the page doesn't.
  */
-import { countUsage } from "../shared/usage.js";
+import { usageNotice } from "../shared/notice.js";
+import { countUsage, usageWords } from "../shared/usage.js";
 import { attachJumpList } from "../shared/jump.js";
 import { loadSettings } from "../shared/settings.js";
 import { knownSignedIn } from "../shared/session.js";
 import { label, profileOf } from "../shared/profiles.js";
 
-export function later(jump: HTMLButtonElement, account: HTMLElement): void {
+export function later(jump: HTMLButtonElement, account: HTMLElement, o: { large: boolean; pressed: boolean }): void {
+  // Someone told about the prototype before is told once what is counted; not as they press for their doors.
+  if (!o.pressed) usageNotice(usageWords("landing"), { large: o.large });
   // Wait until the arrival sheet closes. Pause whenever a dialog covers the page.
   const start = (): void => { countUsage("landing", () => !document.querySelector("dialog[open]")); };
   const notice = document.querySelector("dialog.notice[open]");

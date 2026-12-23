@@ -361,7 +361,9 @@ const SAID_YES_MS = 4000;
  * The window's question, in the panel if there is one: the same answer either way. The signer is what says who is
  * signed in; the panel only says when to look.
  */
-async function ask(c: SignInClient, mode: "ask" | "switch"): Promise<boolean> {
+const ask = (c: SignInClient, mode: "ask" | "switch"): Promise<boolean> => whileOpen(askWindow(c, mode));
+async function askWindow(c: SignInClient, mode: "ask" | "switch"): Promise<boolean> {
+  if (theirs.length) return false;
   if (!panel?.offered()) return mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn();
   const yes = (): boolean => {
     const state = c.state();
@@ -478,6 +480,7 @@ function signInClient(): Promise<SignInClient | null> {
   return (client ??= (async () => {
     try {
       const at = new URL(await toLocal(signInAddress())).origin;
+      hearSlow(at);
       const url = "/vendor/bitlogin/bitlogin-client.js";
       const mod = (await import(/* @vite-ignore */ url)) as BitLoginModule;
       const make = clientMaker(mod, at, location.origin);
@@ -506,6 +509,81 @@ function signInClient(): Promise<SignInClient | null> {
   })());
 }
 
+/**
+ * When the sign-in address last refused something only because this site had asked for much in a short while (BitLogin
+ * docs/sign-in-window.md, "A refusal says why": `why: "slow"`). Its client throws the same for every refusal, so the
+ * answer itself is heard, before the client hears it: this listener is added before the client is made.
+ */
+let slowAt = -1;
+let hearing = "";
+function hearSlow(at: string): void {
+  if (hearing === at) return;
+  hearing = at;
+  addEventListener("message", (e) => {
+    const d = e.data as { nswp?: unknown; t?: unknown; why?: unknown } | null;
+    if (e.origin === at && d && typeof d === "object" && d.nswp === "nswp-signer" && d.t === "refused" && d.why === "slow") slowAt = performance.now();
+  });
+}
+/** Why a signature asked for at `since` (`performance.now()`) failed with `error`: busy, no answer, or a no. */
+export function whyUnsigned(error: unknown, since: number): "slow" | "silent" | "no" {
+  if (slowAt >= since) return "slow";
+  return error instanceof Error && /did not answer/.test(error.message) ? "silent" : "no";
+}
+
+/** Whether the sign-in address gave no answer when last asked who is signed in: not the same as "nobody is". */
+let silent = false;
+export const signInSilent = (): boolean => silent;
+
+/**
+ * What a person has open on BitLogin's own page just now, asked through this page's client: signing in, in a window or
+ * the panel or from a phone, securing an account, a note put to them, a tip. The answer comes back to that client and no
+ * other, so it is never replaced under them. Each ends by
+ * itself: a tip or a note in BitLogin's client after five minutes and ten seconds, a window's or a phone's question once
+ * its window is closed.
+ */
+let withPerson = 0;
+const whileOpen = <T>(asked: Promise<T>): Promise<T> => {
+  withPerson++;
+  const end = (): void => void withPerson--;
+  asked.then(end, end);
+  return asked;
+};
+/** The tips and notes the person has in progress just now: kept open, so nothing else is asked at BitLogin meanwhile. */
+const theirs: ("tip" | "note")[] = [];
+const whileTheirs = <T>(what: "tip" | "note", asked: Promise<T>): Promise<T> => {
+  theirs.push(what);
+  const end = (): void => void theirs.splice(theirs.indexOf(what), 1);
+  asked.then(end, end);
+  return whileOpen(asked);
+};
+/** What to say, in place of asking for anything else, while their own tip or note is open; "" where none is. */
+export const stillOpenWords = (): string => (theirs.length ? `Your ${theirs[0]} is still open at ${signInHost()}. Finish it there first, then press this again.` : "");
+/** Whether a tip of theirs is open there just now. */
+export const tipOpen = (): boolean => theirs.includes("tip");
+
+/** Whether the client may be replaced: nobody is using it, and nothing is being changed about it. */
+export const signInFree = (): boolean => !changing && !waitingFor && withPerson === 0;
+
+/**
+ * A new frame of the sign-in address in place of one that doesn't answer: one whose page never loaded never does,
+ * however often it is asked. Call it only straight after an asking that got no answer. Whoever listens
+ * (`onSignInChange`) hears the new one. False, and nothing done, where it isn't `signInFree`.
+ */
+export function askSignInAfresh(): boolean {
+  if (!signInFree()) return false;
+  if (!made || !factory) {
+    client = null;
+    return true;
+  }
+  fileGrant = undefined;
+  made.destroy();
+  const c = factory(asks());
+  made = c;
+  client = Promise.resolve(c);
+  attach(c);
+  return true;
+}
+
 /** How long a page waits for the sign-in address to say who is signed in, before carrying on as nobody. */
 const ANSWER_MS = 8000;
 
@@ -524,8 +602,9 @@ async function settled(c: SignInClient): Promise<SignInState | null> {
   try {
     // `ready()` answers with what was so the first time it was asked. What is so now is `state()`.
     const answered = await Promise.race([c.ready().then(() => true), new Promise<false>((done) => setTimeout(() => done(false), ANSWER_MS))]);
-    if (!answered) return null;
     if (c !== made) return null;
+    silent = !answered;
+    if (!answered) return null;
     const state = c.state();
     // A background read can race the permission window just like onChange.
     // Wait for settle() to publish the result. The caller still sees the
@@ -533,6 +612,7 @@ async function settled(c: SignInClient): Promise<SignInState | null> {
     if (!askingForAgentFiles() || state.signedIn) keepRecord(state);
     return state;
   } catch {
+    if (c === made) silent = true;
     return null;
   }
 }
@@ -570,14 +650,14 @@ export function watchSignIn(onChange: (session: Session | null, error?: SessionE
  */
 export function signInWindow(mode: "ask" | "switch" = "ask"): { shown: boolean; done: Promise<boolean> } | null {
   const c = made;
-  if (!c) return null;
+  if (!c || theirs.length) return null;
   let opened: Window | null = null;
   try {
     opened = window.open("", "bitlogin-connect", "popup,width=480,height=760");
   } catch {
     opened = null;
   }
-  const asked = mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn();
+  const asked = whileOpen(mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn());
   const done = asked
     .then(() => {
       const state = c.state();
@@ -608,10 +688,10 @@ export async function signIn(): Promise<boolean> {
  */
 export async function secureAccount(own?: { offered(): boolean; show(mode: "secure"): Promise<{ up: boolean; allowed: boolean }> }): Promise<"secured" | "not" | "no-panel"> {
   const c = made ?? (await signInClient());
-  if (!c) return "not";
+  if (!c || theirs.length) return "not";
   const shown = panel?.offered() ? panel.ask("secure") : own?.offered() ? own.show("secure") : null;
   if (!shown) return "no-panel";
-  const { up } = await shown;
+  const { up } = await whileOpen(shown);
   if (!up) return "no-panel";
   const still = (): boolean => guestOf(c.state()) !== null;
   if (!still()) return "secured";
@@ -641,16 +721,18 @@ let waitingFor: Ask | null = null;
  * - "declined": they said no, or closed the window. They are signed in as they were, with what they had allowed.
  * - "blocked": the window couldn't be opened while the press lasted (the sign-in address had to be loaded again
  *   first, and some browsers only open a window at once). Press again: it is ready now.
+ * - "open": their own tip or note is still open there, which is kept open: nothing was asked (`stillOpenWords`).
  *
  * The sign-in address shows a site one question, for everything it asks. So this page's frame of it is put away
  * and one that asks for the more is put in its place, before the window opens: two frames would be two questions,
  * and the window would not know which to show. While that is done nothing on the page is told that anyone signed
  * out, because nobody did.
  */
-export async function askFor(what: Ask): Promise<"allowed" | "declined" | "blocked"> {
+export async function askFor(what: Ask): Promise<"allowed" | "declined" | "blocked" | "open"> {
   const old = made;
   if (!old || !factory) return "declined";
   if (what === "agent-files" && canShareAgentFiles()) return "allowed";
+  if (theirs.length) return "open";
   const settle = (c: SignInClient): void => {
     changing = null;
     const state = c.state();
@@ -706,9 +788,13 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
   // No window at all, the first time: it stays ready for one more press, and is put back if none comes.
   if (waitingFor !== what && Date.now() - began < 2500 && !c.state().signedIn) {
     waitingFor = what;
-    setTimeout(() => {
-      if (waitingFor === what && made === c) void back();
-    }, 60_000);
+    const putBack = (): void => {
+      if (waitingFor !== what || made !== c) return;
+      // Not under a tip or a note they have open just then: once it is done.
+      if (withPerson) return void setTimeout(putBack, 5000);
+      void back();
+    };
+    setTimeout(putBack, 60_000);
     return "blocked";
   }
   await back();
@@ -746,10 +832,10 @@ export function canSignInFromPhone(): boolean {
  * someone is signed in. Null where this page's sign-in address can't.
  */
 export function signInFromPhone(): { opened: boolean; done: Promise<boolean> } | null {
-  if (!made?.signInFromPhone) return null;
+  if (!made?.signInFromPhone || theirs.length) return null;
   try {
     const p = made.signInFromPhone();
-    return { opened: p.opened, done: p.done.catch(() => false) };
+    return { opened: p.opened, done: whileOpen(p.done).catch(() => false) };
   } catch {
     return null;
   }
@@ -766,8 +852,10 @@ export function visitOnly(account: string): boolean {
  * docs/pair-a-headset.md, P1). BitPortal then sees nobody until they press Sign in here and allow the rest.
  */
 export function needsAllow(): boolean {
-  return made?.state().needsMore === true;
+  return heldForLess(made?.state());
 }
+/** Never for a guest: BitLogin says `needsMore` of it too, and there is no account of theirs to allow more for. They sign in. */
+export const heldForLess = (state: SignInState | null | undefined): boolean => state?.needsMore === true && state.guest !== true;
 
 /** Whether this page's sign-in address can make an account from the person's phone (a client that has it). */
 export function canCreateFromPhone(): boolean {
@@ -780,10 +868,10 @@ export function canCreateFromPhone(): boolean {
  * immersive VR. Null where this page's sign-in address can't.
  */
 export function createFromPhone(): { opened: boolean; done: Promise<boolean> } | null {
-  if (!made?.createFromPhone) return null;
+  if (!made?.createFromPhone || theirs.length) return null;
   try {
     const p = made.createFromPhone();
-    return { opened: p.opened, done: p.done.catch(() => false) };
+    return { opened: p.opened, done: whileOpen(p.done).catch(() => false) };
   } catch {
     return null;
   }
@@ -800,9 +888,9 @@ export function createFromPhone(): { opened: boolean; done: Promise<boolean> } |
  */
 export async function proposeToPerson(note: { kind: number; content: string; tags: string[][] }): Promise<NostrEvent | null> {
   const c = made;
-  if (!c?.propose) return null;
+  if (!c?.propose || theirs.length) return null;
   try {
-    return await c.propose(note, { show: showAsking });
+    return await whileTheirs("note", c.propose(note, { show: showAsking }));
   } catch {
     return null;
   }
@@ -816,25 +904,32 @@ function showAsking(): boolean {
   return true;
 }
 
+/** What became of a tip, in the kit's words for it (its `PayAnswer`). */
+export type TipAnswer = { is: "paid"; preimage: string | null; proven: boolean } | { is: "declined" } | { is: "refused"; words: string } | { is: "unanswered" };
+
 /**
  * Ask the visitor's sign-in address to send a tip to a person in the room, by their key. Call it from the
  * visitor's press, on a page that is already watching (`watchSignIn`). BitLogin's own page says who it is for and
  * how much, and pays from the visitor's own wallet only at their press there: its panel inside the page that
- * keeps the screen, its window otherwise. True if it went. Never why not: they said no, it took too long, the
- * person has nowhere to be paid, or this sign-in address can't.
+ * keeps the screen, its window otherwise. Once it was asked, anything but a yes is "unanswered": BitLogin's client gives
+ * one answer for a no, for no answer in time and for all else, so the room says that it isn't known, and to look in
+ * their wallet before sending again (the kit's `tipEnded`).
  *
  * BitPortal names a key and an amount and nothing else: no invoice, no address, no wallet. It takes no share,
  * and it gates nothing on the answer, which is only something to tell the visitor. Only ever to a person: the
  * room is no world and has no address of its own to be tipped at.
  */
-export async function tipPerson(o: { to?: string; sats: number }): Promise<boolean> {
+export async function tipPerson(o: { to?: string; sats: number }): Promise<TipAnswer> {
   const c = made;
   const sats = cleanTip(o.sats);
-  if (!c?.tip || !sats || !isHex64(o.to)) return false;
+  // Nothing was asked of anyone: that much is sure.
+  if (!c?.tip || !sats || !isHex64(o.to)) return { is: "declined" };
+  if (theirs.length) return { is: "refused", words: stillOpenWords() };
   try {
-    return (await c.tip({ to: o.to, sats }, { show: showAsking })) !== null;
+    const paid = await whileTheirs("tip", c.tip({ to: o.to, sats }, { show: showAsking }));
+    return paid ? { is: "paid", preimage: paid.preimage ?? null, proven: false } : { is: "unanswered" };
   } catch {
-    return false;
+    return { is: "unanswered" };
   }
 }
 
@@ -972,8 +1067,10 @@ export function shortKey(pubkey: string): string {
 /** The family's guest account this browser is (`guestOf`), or null: someone is signed in, or nobody at all. */
 /** Hear BitPortal's own client say again who is signed in (or that nobody is): a sign-in, a switch, a sign-out. */
 export async function onSignInChange(fn: () => void): Promise<() => void> {
-  const c = await signInClient();
-  return c ? c.onChange(fn) : () => {};
+  // Of whichever client the page has: one may take another's place (`askFor`, `askSignInAfresh`).
+  hub.add(fn);
+  await signInClient();
+  return () => void hub.delete(fn);
 }
 
 export async function readGuest(): Promise<string | null> {
@@ -983,6 +1080,7 @@ export async function readGuest(): Promise<string | null> {
 
 export async function readSignedIn(): Promise<{ pubkey: string; name?: string } | null> {
   const c = await signInClient();
+  if (!c) silent = true;
   const state = c ? await settled(c) : null;
   // Never the family guest, even where the client says signed in for it: a guest is read by `readGuest`, and the
   // account the world signer knows comes before it (walk/main.ts, `chooseWho`).

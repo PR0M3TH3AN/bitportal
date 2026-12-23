@@ -25,6 +25,15 @@ export function since(at: number, now = Date.now() / 1000) {
   return min < 1 ? "now" : min < 60 ? min + " min" : min < 1440 ? Math.floor(min / 60) + " h" : Math.floor(min / 1440) + " d";
 }
 
+/** How long ago, in a few words. Both in seconds. */
+export function ago(at: number, now = Date.now() / 1000): string {
+  const d = Math.max(0, now - at);
+  if (d < 90) return "just now";
+  if (d < 3600) return `${Math.round(d / 60)} min ago`;
+  if (d < 86400 * 2) return `${Math.round(d / 3600)} h ago`;
+  return `${Math.round(d / 86400)} days ago`;
+}
+
 /** A working session that has written nothing for this long says so: it may be stuck, or on one long step. */
 export const QUIET_S = 15 * 60;
 

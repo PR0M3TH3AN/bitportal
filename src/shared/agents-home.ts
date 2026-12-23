@@ -9,10 +9,10 @@ import { runSync } from "./sync-run.js";
 import { DEFAULT_RELAYS } from "@nswp/core";
 import { BITRELAY } from "./agents-inbox.js";
 import type { Controls } from "nswp-sdk/ui";
-import { hostsOf, loadAgentHosts, withLegacyRelays } from "./agent-hosts.js";
+import { addAgentHost, hostsOf, loadAgentHosts, storeAgentHosts, withLegacyRelays } from "./agent-hosts.js";
 import { addAgentsControls, type AgentsTab, type PairOffer } from "./agents-controls.js";
 import { createAgents, type Agents } from "./agents.js";
-import { askFor, asks, knownSignedIn, needsAllow, onSignedInChange, quietVault, readSignedIn, signIn, signInHost } from "./session.js";
+import { askFor, asks, knownSignedIn, needsAllow, onSignedInChange, quietVault, readSignedIn, signIn, signInHost, stillOpenWords } from "./session.js";
 
 export interface HomeAgentsOptions {
   controls: Controls;
@@ -60,6 +60,14 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
         withLegacyRelays(h, () => [...o.relays(), ...DEFAULT_RELAYS])) : [];
     },
     relays: () => [BITRELAY],
+    // It answers on its new relays: kept here, and with their account for their other devices.
+    moved: (pubkey, relays) => {
+      const list = loadAgentHosts(), h = hostsOf(list, o.me() ?? "").find((x) => x.pubkey === pubkey);
+      const got = h && addAgentHost(list, { ...h, relays }, h.addedAt);
+      if (!got || "why" in got || !storeAgentHosts(got.list)) return false;
+      void restore.edit();
+      return true;
+    },
     // Nothing is listened for while another page shows Agents: one page opens what comes, not two.
     ready: () => allowed() && !(o.quiet?.() ?? false),
   });
@@ -75,6 +83,7 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     pubkey: o.me,
     allowed,
     checkingComputers: restore.checking,
+    listTrouble: restore.trouble,
     async syncComputers() {
       const account = o.me();
       if (!account) return "Sign in first.";
@@ -123,6 +132,8 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
         restore.resume();
         return "Allowed. Your paired computers will appear here automatically.";
       }
+      const open = answer === "open" ? stillOpenWords() : "";
+      if (open) return open;
       return answer === "blocked" ? `The window of ${where} is ready now. Press again to open it.` : "Nothing was changed: BitPortal can't send private messages to your computers.";
     },
   });

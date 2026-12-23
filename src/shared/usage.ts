@@ -6,7 +6,9 @@ import { PLAIN_KEY } from "./shell-way.js";
 
 type Surface = "lobby" | "world" | "landing";
 type Counter = { stop(): void; enabled(): boolean; setEnabled(value: boolean): void };
-type Client = { bind(input: HTMLInputElement, options: { app: "bitportal" }): () => void; install(options: { app: "bitportal"; surface: Surface; eligible(): boolean }): Counter };
+type Client = { bind(input: HTMLInputElement, options: { app: "bitportal" }): () => void; install(options: { app: "bitportal"; surface: Surface; eligible(): boolean }): Counter;
+  words: string; needsNotice(): boolean; noticeShown(): void;
+  count(name: string, a: string, b?: string): void; time(ms: number): string | undefined; work(ms: number): string | undefined };
 
 // A closed list, independent of the shell's navigable sites. No visitor homes,
 // third-party worlds, editors, item boxes, private rooms, URLs or door details.
@@ -46,6 +48,25 @@ export function countUsage(surface: Surface, ready: () => boolean): Counter | un
     return;
   }
 }
+
+const client = (): Client | undefined => (window as Window & { BitPulseUsage?: Client }).BitPulseUsage;
+
+/** What is counted, in BitPulse's own words (never typed here), and what says that a visitor has been shown them. */
+export interface UsageWords { text: string; shown(): void }
+
+/** The words this visitor still has to be shown, or null: they were, counting is off, or they aren't counted here. */
+export function usageWords(surface: Surface): UsageWords | null {
+  if (!permitsTotals(surface)) return null;
+  try {
+    const c = client();
+    return c?.words && c.needsNotice() ? { text: c.words, shown: () => c.noticeShown() } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The same words, for beside the switch in Settings. */
+export const usageAbout = (): string => client()?.words ?? "";
 
 // Local to the top-level client. Never part of a world message or profile sync.
 export function bindUsage(input: HTMLInputElement): (() => void) | undefined {

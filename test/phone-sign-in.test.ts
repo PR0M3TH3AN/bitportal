@@ -13,18 +13,23 @@ const read = async (path: string): Promise<string> => {
 describe("signing in from a phone, in a headset", () => {
   it("is BitLogin's own, through its client, and nothing of it is shown on this site", async () => {
     const session = await read("src/shared/session.ts");
-    expect(session).toContain("if (!made?.signInFromPhone) return null;");
-    expect(session).toContain("return { opened: p.opened, done: p.done.catch(() => false) };");
+    expect(session).toContain("if (!made?.signInFromPhone || theirs.length) return null;");
+    expect(session).toContain("return { opened: p.opened, done: whileOpen(p.done).catch(() => false) };");
     expect(session).toContain('return typeof made?.signInFromPhone === "function";');
   });
   it("is offered under You only in a headset, to nobody signed in or a guest, where the sign-in address can", async () => {
     const you = await read("src/walk/you.ts");
-    expect(you).toContain('{ id: "identity-phone", section: "you", icon: "you", tone: "primary", label: "Sign In using Phone", short: "Phone", hidden: () => !(o.phoneSignIn && o.canPhone?.() && o.presenting?.() && !o.signedInAs()) || !!o.kitPhone?.(), act: () => o.phoneSignIn?.() },');
+    expect(you).toContain('{ id: "identity-phone", section: "you", icon: "you", tone: "primary", label: "Sign In using Phone", short: "Phone", hidden: () => !(o.phoneSignIn && o.canPhone?.() && o.presenting?.() && !o.signedInAs()), act: () => o.phoneSignIn?.() },');
   });
-  it("is hidden beside the kit's own \"Sign In using Phone\", on exactly what shows that one, so a guest sees one row", async () => {
-    const main = await read("src/walk/main.ts");
-    expect(main).toContain('kitPhone: () => vrSigner.state === "unlocked" && vrSigner.guest === true,');
-    // The kit's row (its sign-in-from-phone, in vendor/nswp/sdk) shows on the world signer's guest, in a headset.
+  it("is the only one: the kit's rows that this room adds have none, so a guest sees one row, and never none", async () => {
+    const { readFileSync, readdirSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(p: URL, e: string): string; readdirSync(p: URL): string[] };
+    const sdk = new URL("../vendor/nswp/sdk/", import.meta.url);
+    const kit = readdirSync(sdk).filter((f) => f.endsWith(".js")).map((f) => readFileSync(new URL(f, sdk), "utf8")).join("\n");
+    // What the room adds of the kit's own sign-in: `addVrWayControls`, and nothing else that signs in.
+    const rows = /function vrWayActions\([\s\S]*?\n\}\n/.exec(kit)?.[0] ?? "";
+    expect(rows).toContain('id: "vr-way"');
+    expect(rows).not.toMatch(/signInFromPhone|sign-in-from-phone/);
+    expect(await read("src/walk/main.ts")).not.toContain("signerAction(");
   });
   it("never hides \"Already have a BitLogin account?\" in a headset at a sign-in address that isn't bitlogin.network", async () => {
     const you = await read("src/walk/you.ts");
@@ -42,7 +47,7 @@ describe("signing in from a phone, in a headset", () => {
     const you = await read("src/walk/you.ts");
     expect(you).toContain('label: "Create an account using Phone", short: "New", hidden: () => !(o.phoneCreate && o.canCreate?.() && o.presenting?.() && !o.signedInAs() && !!o.guest?.())');
     const session = await read("src/shared/session.ts");
-    expect(session).toContain("if (!made?.createFromPhone) return null;");
+    expect(session).toContain("if (!made?.createFromPhone || theirs.length) return null;");
     expect(session).toContain('return typeof made?.createFromPhone === "function";');
     const room = await read("src/walk/main.ts");
     // In the opening the kit runs as it leaves VR, as signing in from the phone is.
@@ -65,7 +70,7 @@ describe("signing in from a phone, in a headset", () => {
   });
   it("says plainly what to do where the phone signed this device in as a site, without BitPortal's set", async () => {
     const session = await read("src/shared/session.ts");
-    expect(session).toContain("return made?.state().needsMore === true;");
+    expect(session).toContain("return heldForLess(made?.state());");
     const room = await read("src/walk/main.ts");
     expect(room).toContain("if (needsAllow()) {");
     expect(room).toContain('return void chooseAgain("after a press of theirs");');
@@ -88,7 +93,7 @@ describe("signing in from a phone, in a headset", () => {
     const room = await read("src/walk/main.ts");
     // Read again after the phone: the guest it was is gone, since BitLogin's client then says nobody's guest.
     // Chosen again in place: an account first, the guest only where nobody's account is known.
-    expect(room).toContain("const guest = who ? null : await readGuest();");
+    expect(room).toContain("const guest = who || unheard ? null : await readGuest();");
     expect(room).toContain("guestKey = who ? null : guest;");
     expect(room).toContain("    needsAllow,");
     const you = await read("src/walk/you.ts");

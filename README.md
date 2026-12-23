@@ -20,7 +20,7 @@ lobby or a world would need to agree with it on is in
 
 ## Public usage totals
 
-The official homepage, lobby and approved public world visits count 10 and 30 visible seconds. Use the on-page switch to turn this off across Portal and Forge. Private routes, plain mode and custom relay settings are excluded. The counter sends only an app, a broad category, a milestone and the format version to BitPulse. It includes no account, search terms, saved doors or page address.
+The official homepage, lobby and approved public world visits count 10 and 30 visible seconds. A visitor is told once what BitPulse counts, in its own words, in the arrival notice or a small one of its own (`usageWords` in `src/shared/usage.ts`); the script sends none of the daily counts those words speak of before that notice has been closed. Use the on-page switch to turn this off across Portal and Forge. Private routes, plain mode and custom relay settings are excluded. The counter sends only an app, a broad category, a milestone and the format version to BitPulse. It includes no account, search terms, saved doors or page address.
 
 ## Optional lobby performance check
 
@@ -731,9 +731,9 @@ never takes a way back from its own address.
 
 Signed in, your profile takes the width of the page.
 
-In a headset, a guest of the world signer sees one "Sign In using Phone" under You, not two. The kit's own row shows
-for that guest, so the room hides its row of the same words on exactly the kit's condition (signer unlocked, guest),
-and keeps it for anyone the kit's row isn't shown to (the UX walk, 2026-12-16).
+In a headset, You has one "Sign In using Phone", the room's own, for a guest and for nobody signed in. The kit adds
+none of its own to this room since 0.169.0. From 17 to 22 December 2026 the room still hid its row from a guest to make
+way for the kit's, so a guest had none; `test/phone-sign-in.test.ts` now fails if the kit's row comes back.
 
 A phone signs a headset in to BitLogin without what BitPortal asks for
 (BitLogin's pair-a-headset P1, and its "Create an account using Phone"), so
@@ -1093,6 +1093,8 @@ A computer shows here once it runs BitPortal Agents' host (nswp-agents, `session
   may have expired…"). The code lasts 10 minutes. **Unlink** on a computer sends `unpair`, and its host shows a new link.
 - **They follow your account.** Your computers are kept with your settings, sealed to your own key (sync.ts,
   "agent-hosts"), so a computer added at a desk shows on your phone and in BitBrowser.
+  Two devices' lists are joined computer by computer: of two copies the later one wins, and only **Forget** takes one
+  off, with its date ("agent-hosts-forgotten"). A device that never heard of a computer can't remove it.
 - **One fix for each state,** on the Agents page's first screen: not signed in (Sign in); no computers (install the
   Agents program, or "I have the nswp-agents repo" for the clone command); a computer that doesn't answer in 10 s
   ("no answer… it last answered 2 h ago"); computers added as another key (which key to sign in as); a host older than

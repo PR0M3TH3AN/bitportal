@@ -5,14 +5,14 @@
  * own site is contacted when the visitor opens its door, never before. The
  * previews on the doors come from BitPortal's own mirror (spec §5.8).
  */
-import { bindUsage, countUsage } from "../shared/usage.js";
+import { bindUsage, countUsage, usageAbout, usageWords } from "../shared/usage.js";
 import { performanceCheck } from "./performance.js";
 import { startSync } from "../shared/sync-run.js";
-import { prototypeNotice } from "../shared/notice.js";
+import { prototypeNotice, usageNotice } from "../shared/notice.js";
 import { ASK_AT_EACH_DOOR, audienceOf, buildAirlockUrl, categoryWords, checkDestination, CURATION_SET_KIND, encodeNaddr, encodeNpub, shortNpub, WORLD_KIND, type Tally } from "@nswp/core";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
-import { loadBlockedEverywhere, loadPendingBlocks, storeBlockedEverywhere, storePendingBlocks, withBlockedEverywhere, withoutBlockedEverywhere, type BlockedEverywhere } from "../shared/blocked.js";
+import { loadBlockedEverywhere, loadPendingBlocks, storeBlockedEverywhere, storePendingBlocks, withBlockedEverywhere, unblockEverywhere, type BlockedEverywhere } from "../shared/blocked.js";
 import bundleJson from "../starter/starter-set.json";
 import { buildCatalog, type Catalog, type Entry, type ListView, type StarterBundle } from "../shared/catalog.js";
 import { detectTier, deviceFit, type Device } from "../shared/device.js";
@@ -23,7 +23,7 @@ import { plateMarks } from "../shared/plate.js";
 import { decidePreview, loadedPreview, loadPreview, type PreviewDecision } from "../shared/preview.js";
 import { attachJumpList } from "../shared/jump.js";
 import { saveRoomText, storedRoomText } from "../shared/room.js";
-import { addSaved, isSaved, loadSaved, readLeft, refreshSaved, rememberLeft, removeSaved, savedEntries, savedUrls, storeSaved, type SavedPlace } from "../shared/saved.js";
+import { addSaved, isSaved, loadSaved, readLeft, refreshSaved, rememberLeft, takeOff, savedEntries, savedUrls, storeSaved, type SavedPlace } from "../shared/saved.js";
 import { countedFor, fetchRatings, followsOf, keptFollows, ratingMark, talliesFor } from "../shared/ratings.js";
 import { askViewer, mutedWorld, type Viewer } from "../shared/viewer.js";
 import { quietSigner, readSignedIn } from "../shared/session.js";
@@ -747,7 +747,7 @@ function openDetail(entry: Entry, why: string): void {
   labelKeep();
   keep.addEventListener("click", () => {
     const had = isSaved(saved, entry.id);
-    const next = had ? removeSaved(saved, entry.id) : addSaved(saved, entry, Math.floor(Date.now() / 1000));
+    const next = had ? takeOff(saved, entry.id, Date.now() / 1000) : addSaved(saved, entry, Math.floor(Date.now() / 1000));
     if (next === saved) {
       keepNote.textContent = "Your doors are full. Remove one to save another.";
       return;
@@ -875,7 +875,7 @@ function openSettings(): void {
       const undo = el("button", { class: "button", type: "button" }, waiting ? "Forget" : "Unblock");
       undo.addEventListener("click", () => {
         if (waiting) storePendingBlocks(loadPendingBlocks().filter((x) => x.key !== b.key));
-        else storeBlockedEverywhere(withoutBlockedEverywhere(loadBlockedEverywhere(), b.key));
+        else unblockEverywhere(b.key);
         drawBlocked();
       });
       const keep = el("button", { class: "button primary", type: "button" }, "Block everywhere");
@@ -945,7 +945,7 @@ function openSettings(): void {
     { method: "dialog" },
     el("h2", {}, "Settings"),
     unbind && el("label", { class: "check", for: "set-usage" }, usageBox, " Share usage totals across Portal and Forge"),
-    unbind && el("p", { class: "small" }, "BitPulse counts public visits at 10 and 30 visible seconds. Only daily totals are saved. No account or page address is sent. This choice takes effect immediately."),
+    unbind && el("p", { class: "small" }, `${usageAbout()} This choice takes effect immediately.`),
     el("h3", {}, "Lists"),
     el("p", { class: "small" }, "Which lists fill this lobby, and whether to show worlds nobody has listed, are under ", lists, "."),
     el("h3", {}, "Doors"),
@@ -1327,7 +1327,10 @@ async function start(): Promise<void> {
   // At BitPortal's old address after the move's switch: handed over, or sent on, to the new (shared/moved.ts).
   if (handOver()) return;
   // Someone arriving is told once that this is an early prototype (shared/notice.ts).
-  prototypeNotice({ large: device.tier === "standalone" });
+  const large = device.tier === "standalone";
+  // And once what BitPulse counts: in that sheet, or in one of its own for someone told about the prototype before.
+  const words = usageWords("lobby");
+  if (!prototypeNotice({ large, usage: words })) usageNotice(words, { large });
   const startTotals = () => {
     countUsage("lobby", () => !document.querySelector("dialog[open]"));
   };

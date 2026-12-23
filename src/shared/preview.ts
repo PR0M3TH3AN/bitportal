@@ -126,6 +126,9 @@ async function readCapped(res: Response, limit: number): Promise<Uint8Array | nu
 const ready = new Map<string, string>();
 const pending = new Map<string, Promise<string | null>>();
 
+/** The waits before a picture of BitPortal's own that was cut off is asked for again. */
+export const PREVIEW_AGAIN_MS: readonly number[] = [4000, 20_000];
+
 /** A preview that has already been fetched and checked this visit, as an object URL. */
 export function loadedPreview(sha256: string): string | undefined {
   return ready.get(sha256);
@@ -133,7 +136,10 @@ export function loadedPreview(sha256: string): string | undefined {
 
 /**
  * Fetch a preview, check it, and return an object URL for it, or null when it
- * can't be shown. A file is fetched at most once per visit.
+ * can't be shown. A file is fetched at most once per visit, and one refused is never asked for again.
+ *
+ * BitPortal's own copy, whose loading was cut off (a connection lost for a moment, the browser's Stop), is asked for
+ * again after `PREVIEW_AGAIN_MS`: a door kept its placeholder for the whole visit. Nobody else's server is asked twice.
  */
 export function loadPreview(decision: Extract<PreviewDecision, { show: "now" }>): Promise<string | null> {
   const { preview, url } = decision;
@@ -141,7 +147,7 @@ export function loadPreview(decision: Extract<PreviewDecision, { show: "now" }>)
   if (have) return Promise.resolve(have);
   let job = pending.get(preview.sha256);
   if (!job) {
-    job = (async () => {
+    const once = async (): Promise<string | null | "cut off"> => {
       try {
         // From a stranger's announcement, fetched unasked: only a public name (the kit's publicAddressProblem), and never followed
         // on through a redirect, from any source (a picture kept behind one shows its placeholder).
@@ -156,8 +162,17 @@ export function loadPreview(decision: Extract<PreviewDecision, { show: "now" }>)
         ready.set(preview.sha256, objectUrl);
         return objectUrl;
       } catch {
-        return null;
+        return "cut off";
       }
+    };
+    job = (async () => {
+      let got = await once();
+      for (const wait of decision.from === "mirror" ? PREVIEW_AGAIN_MS : []) {
+        if (got !== "cut off") break;
+        await new Promise((done) => setTimeout(done, wait));
+        got = await once();
+      }
+      return got === "cut off" ? null : got;
     })();
     pending.set(preview.sha256, job);
   }
