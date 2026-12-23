@@ -29,6 +29,7 @@ import { shortNpub } from "@nswp/core";
 import { signInHere, type Controls, type Hud, type UiAction } from "nswp-sdk/ui";
 import { AGENTS_MOST_TEXT, kindWords, stateWords, type AgentSession } from "./agents-format.js";
 import type { Agents, HostView } from "./agents.js";
+import type { Follow } from "../agents/endings.js";
 import { addAgentHost, forgetAgentHost, loadAgentHosts, loadForgotten, readHostLine, storeAgentHosts } from "./agent-hosts.js";
 
 function attachmentSummary(line: {who:string; text:string; sent?:string}) {
@@ -86,6 +87,8 @@ export interface AgentsTabOptions {
   /** Keys that added computers on this device other than whoever is signed in now: the "wrong key" fix. */
   others?(): string[];
   now?: () => number;
+  /** Told how what they send ends, for the daily totals (endings.ts). */
+  follow?: Follow;
 }
 
 /** A computer asking to be added, from the link its host opened (nswp-agents A1). */
@@ -185,7 +188,10 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   let pairing = false;
   let pin: { host: string; session: string; room: string; label: string; text: string } | null = null;
   let open: Selection | null = null;
+  let hud: Hud | undefined;
   const quiet = (): boolean => o.quiet?.() ?? false;
+  o.follow?.watch((host, session) => open?.host === host && open.session === session && !document.hidden &&
+    (o.presenting() ? !!o.xrAgentsVisible?.() : !!hud && (hud.open || hud.chatOpen)));
 
   const questions = worldQuestions({
     agents:a, now, ask:o.ask, pubkey:o.pubkey, presenting:o.presenting,
@@ -323,7 +329,9 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const model = target.model;
         if (model && (turn || !a.detail?.(host,session)?.models?.includes(model)))
           return {ok:false,said:"Model unavailable. Reset the model or choose another."};
+        const at = now();
         const result = await a.send(host,session,body,model,turn);
+        if (wasMe === o.pubkey()) o.follow?.sent({ host, session, kind:current.kind, at, busy:current.state==="working", result });
         if (result.ok && target===open) {
           if (pin===ref) pin=null;
           if (target.steer===turn) target.steer=undefined;
@@ -1012,6 +1020,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   });
   refresh();
   return { refresh, staying: () => chat?.staying, mount(menu) {
+    hud = menu;
     pane?.dispose();
     chat?.dispose();
     pane = agentsPane(menu,filter);
@@ -1021,7 +1030,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     },()=>{
       if (open) { releaseLetters(); a.close(); open=null; pin=null; speech.stop(); }
       refresh();
-    },o.comesBack);
+    },o.comesBack,o.follow);
     refresh();
   } };
 }

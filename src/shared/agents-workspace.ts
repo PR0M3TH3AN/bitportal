@@ -4,6 +4,7 @@ import { askAgain } from "./ask-again.js";
 import { keepAgain, keptAgain, MENU_AGAIN, stillAgain, theirs } from "../agents/open-again.js";
 import { askingForAgentFiles, visitOnly } from "./session.js";
 import type { threads } from "../agents/threads.js";
+import type { Follow } from "../agents/endings.js";
 
 /** For a page that is about to load itself again under an open or a closed menu (the shell's Refresh). */
 export interface Staying {
@@ -16,7 +17,7 @@ export interface Staying {
 }
 
 /** The shell owns this subtree. The world has no frame, port or copy of the conversation. */
-export function workspace(menu: Hud, agents: Agents, computerStatus: () => string, returnToChat: () => void, comesBack = false) {
+export function workspace(menu: Hud, agents: Agents, computerStatus: () => string, returnToChat: () => void, comesBack = false, follow?: Follow) {
   const root = menu.element.shadowRoot;
   const sheet = root?.querySelector<HTMLElement>(".sheet");
   const tabs = sheet?.querySelector(".tabs");
@@ -72,6 +73,7 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
   const started = Date.now();
   let again = comesBack ? keptAgain(started, MENU_AGAIN).again : undefined;
   const wasOpen = !!again?.open;
+  follow?.watch((host, session) => active && !!render?.watching(host, session));
   const visible = () => menu.tab === "agents" && !menu.element.hidden && !sheet.hidden;
   const draw = () => {
     if (disposed) return;
@@ -97,7 +99,7 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
           const summary = document.createElement("small");
           summary.id = "computer-status";
           shadow.getElementById("computers")!.append(summary);
-          render = threads(agents, () => { managing=true; draw(); }, shadow);
+          render = threads(agents, () => { managing=true; draw(); }, shadow, undefined, follow?.sent);
           draw();
         });
       }).catch(() => {

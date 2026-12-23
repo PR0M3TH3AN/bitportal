@@ -8,7 +8,6 @@ import { conversations } from "./conversations.js";
  * trusted panel. The signer is BitLogin's quiet one and the list of computers is this site's, as in the room and the
  * shell. Nothing here is told to any world, and no world frames it (the site's own rules: `frame-ancestors 'none'`).
  */
-import { endings } from "./endings.js";
 import { threads } from "./threads.js";
 import { askingForAgentFiles, asks, keptSignIn, quietVault, needsAllow, signedOutHere, visitOnly } from "../shared/session.js";
 import { createControls } from "nswp-sdk/ui";
@@ -24,7 +23,7 @@ import { onSignedInChange, readSignedIn, signIn, signInHost } from "../shared/se
 import { loadSettings } from "../shared/settings.js";
 import { readAddLink, type AddLink } from "../shared/agent-hosts.js";
 import { startSync } from "../shared/sync-run.js";
-import type { UsageWords } from "../shared/usage.js";
+import { SHARE, type UsageWords } from "../shared/usage-words.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 
 // Presentation only. The same page, pairing, controls and permission checks run in either browser.
@@ -103,6 +102,10 @@ const home = homeAgents({
     }
 
   },
+  counts: {
+    ended: (how, kind) => void counting().then(t => t?.usage.countOutcome("agents", "message", how, kind)),
+    answeredIn: (ms, kind) => void counting().then(t => t?.usage.countOutcome("agents", "answer-time", t.usage.timeWord(ms), kind)),
+  },
 });
 // Their settings and computers, from their account, as the room and Cyberspace keep them.
 startSync();
@@ -122,21 +125,34 @@ let managing = false;
 /** The daily totals (shared/usage.ts), fetched once somebody signed in has their threads: nothing here waits for them. */
 let totals: Promise<{ usage: typeof import("../shared/usage.js"); words: UsageWords | null } | null> | undefined;
 let toTell: UsageWords | null = null;
-const counting = () => totals ??= import("../shared/usage.js").then(usage => ({ usage, words: toTell = usage.usageWords("agents") }), () => null);
+const counting = () => totals ??= import("../shared/usage.js").then(usage => {
+  offerSwitch(usage.bindUsage);
+  return { usage, words: toTell = usage.usageWords("agents") };
+}, () => null);
+/** The switch for it, the same choice as in BitPortal's Settings: in what is said first, and under Computers afterwards. */
+const share = document.createElement("input");
+share.type = "checkbox";
+const offerSwitch = (bind: typeof import("../shared/usage.js").bindUsage): void => {
+  if (!bind(share)) return;
+  share.addEventListener("change", () => controls.add());
+  controls.add({
+    id: "agents-usage-totals", section: SECTION, label: () => `${SHARE}: ${share.checked ? "on" : "off"}`, on: () => share.checked, hidden: () => !managing,
+    act: () => {
+      if (share.disabled) return controls.say("Your browser blocks usage sharing.");
+      share.checked = !share.checked;
+      share.dispatchEvent(new Event("change"));
+    },
+  });
+};
 /** What is counted is said once, before any of it is sent, and never over something they are doing. */
 const tell = async (): Promise<void> => {
   await counting();
   if (!toTell) return;
   const { usageNotice } = await import("../shared/notice.js");
-  if (toTell && !held.again && !signing && !pairing && render.quiet() && usageNotice(toTell, { large: headset })) toTell = null;
+  if (toTell && !held.again && !signing && !pairing && render.quiet() && usageNotice(toTell, { large: headset, box: share, manage: "You can switch this off here, or later under Computers." })) toTell = null;
 };
-const ends = endings({
-  agents: home.agents,
-  watching: (host, session) => render.watching(host, session),
-  ended: (how, kind) => void counting().then(t => t?.usage.countOutcome("agents", "message", how, kind)),
-  answeredIn: (ms, kind) => void counting().then(t => t?.usage.countOutcome("agents", "answer-time", t.usage.timeWord(ms), kind)),
-});
-const render = threads(home.agents, () => { managing = true; up(); }, document, undefined, m => ends.sent(m));
+const render = threads(home.agents, () => { managing = true; up(); }, document, undefined, home.follow?.sent);
+home.follow?.watch((host, session) => render.watching(host, session));
 const now = () => stillAgain(held.again, render.again());
 const words = followDrafts({ drafts, held, here: now, signedOut: signedOutHere, came: () => up() });
 const closeConversation = conversations(home.agents, () => hooks.state.ready && !pairing && !managing && !needsAllow() && asks().includes("messages") ? me() : null);

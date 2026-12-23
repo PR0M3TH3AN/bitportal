@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readOutcome, refusedEnd, tellArrival, tellCrossing } from "../src/shared/tell-outcome.js";
+import { readOutcome, refusedEnd, tellAnswerTime, tellArrival, tellCrossing, tellMessage } from "../src/shared/tell-outcome.js";
 
 const read = async (path: string): Promise<string> => {
   const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(p: URL, e: string): string };
@@ -33,12 +33,25 @@ describe("what the pages in the frame tell the page above, for the daily totals"
     expect(readOutcome({ name: "arrive", a: "cyberspace", b: "drawn", ms: 1200 })).toEqual({ name: "arrive", a: "cyberspace", b: "drawn", ms: 1200 });
     for (const bad of [null, "arrive", { name: "place", a: "room", b: "came-up" }, { name: "crossing", a: "page", b: "https://x.test" }, { name: "arrive", a: "The Grove", b: "drawn" }]) expect(readOutcome(bad)).toBeNull();
   });
+  it("tells how a message to one of their agents ended, and never which or what", async () => {
+    const own = framed(portal, "/shell/");
+    tellMessage("answered", "claude");
+    tellAnswerTime(2512.7, "codex");
+    expect(own.mock.calls.map(([said]) => said)).toEqual([
+      { nswp: "outcome", name: "message", a: "answered", b: "claude" }, { nswp: "outcome", name: "answer-time", b: "codex", ms: 2513 }]);
+    for (const [said] of own.mock.calls) expect(readOutcome({ ...said, session: "s", text: "private" })).toEqual(Object.fromEntries(Object.entries(said).filter(([k]) => k !== "nswp")));
+    for (const bad of [{ name: "message", a: "answered", b: "my laptop" }, { name: "message", a: "private words", b: "claude" }, { name: "message", a: "sent" },
+      { name: "answer-time", b: "codex" }, { name: "answer-time", b: "codex", ms: Infinity }, { name: "answer-time", b: "The Grove", ms: 5 }]) expect(readOutcome(bad)).toBeNull();
+    const shell = await read("src/shell/main.ts");
+    expect(shell).toContain('countOutcome("world", told.name, timeWord(told.ms), told.b)');
+  });
   it("says why a door couldn't be opened only as one of four kinds", () => {
     expect(["destination_unresolved", "block_list_unread", "adult_not_allowed", "operator_blocked_maker", "anything_else"].map(refusedEnd)).toEqual(["not-found", "unreachable", "not-here", "not-here", "failed"]);
   });
   it("uses only words BitPulse's script takes", async () => {
     const script = await read("src/shared/usage-client.js");
     expect(script).toContain('"browser headset page",\n        "went stayed failed unreachable not-here not-found"');
+    expect(script).toContain('"sent confirmed read answered failed silent",\n        "claude codex"');
     expect(script).toContain('arrive: ["bitportal", 1, "room cyberspace", "drawn no-graphics"]');
   });
   it("is heard only from this site's own page in the frame", async () => {

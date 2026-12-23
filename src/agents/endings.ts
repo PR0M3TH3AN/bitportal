@@ -42,12 +42,27 @@ export interface Sent {
   result: SendResult;
 }
 
-export function endings(o: {
+/** Where the endings go: this page's own totals (shared/usage.ts), or the page above it (shared/tell-outcome.ts). */
+export interface Counts {
+  ended(how: Ending, kind: Kind): void;
+  answeredIn(ms: number, kind: Kind): void;
+}
+
+/** One for a page, whatever it shows its threads in: each tells what was sent there, and what is in front of them. */
+export interface Follow {
+  sent(m: Sent): void;
+  watch(watching: (host: string, session: string) => boolean): void;
+}
+export function follow(agents: Pick<Agents, "lines" | "onChange">, counts: Counts): Follow {
+  const views: ((host: string, session: string) => boolean)[] = [];
+  const { sent } = endings({ ...counts, agents, watching: (host, session) => views.some((v) => v(host, session)) });
+  return { sent, watch: (v) => void views.push(v) };
+}
+
+export function endings(o: Counts & {
   agents: Pick<Agents, "lines" | "onChange">;
   /** Whether they are looking at this thread. */
   watching(host: string, session: string): boolean;
-  ended(how: Ending, kind: Kind): void;
-  answeredIn(ms: number, kind: Kind): void;
   now?: () => number;
 }): { sent(m: Sent): void } {
   interface Open extends Omit<Sent, "result"> { line: string; step: Ending; still: number; seen: number; away: boolean }

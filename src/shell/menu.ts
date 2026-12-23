@@ -15,6 +15,8 @@
  *
  * It is loaded after the frame has been sent on its way, so a place is never slower to come up for it.
  */
+import type { Counts } from "../agents/endings.js";
+import { SHARE } from "../shared/usage-words.js";
 import { LOG_SWITCH } from "../shared/debug/switch.js";
 import { faultLog } from "./fault-log.js";
 import { SHELL_WORLDS } from "../shared/shell.js";
@@ -42,6 +44,8 @@ import { oneLine } from "../shared/one-line.js";
 
 export interface ShellMenuOptions {
   bindUsage?(input: HTMLInputElement): (() => void) | undefined;
+  /** Where the daily totals of how messages to their agents end go (agents-home.ts). */
+  agentsCounts?: Counts;
   /** This page's own fault log, for the kit's rows in Help (fault-log.ts). */
   log: Parameters<typeof faultLog>[0];
   /** The frame every place is shown in. */
@@ -324,7 +328,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   const usage = document.createElement("input");
   usage.type = "checkbox";
   if (o.bindUsage?.(usage)) controls.add({
-    id: "portal-usage-totals", section: "view", label: "Share usage totals across bitblocks.network",
+    id: "portal-usage-totals", section: "view", label: SHARE,
     on: () => usage.checked,
     act() {
       if (usage.disabled) return controls.say("Your browser blocks usage sharing.");
@@ -429,6 +433,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     presenting,
     elsewhere: "In a headset, Agents is in your room and in Cyberspace, in their menu.",
     comesBack: true,
+    ...(o.agentsCounts ? { counts: o.agentsCounts } : {}),
   });
 
   // Help: how to move and how to bring these controls up. What a world says of itself comes after, under its name.

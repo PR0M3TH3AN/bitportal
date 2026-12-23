@@ -3,6 +3,7 @@
 import "./usage-client.js";
 import { loadSettings } from "./settings.js";
 import { PLAIN_KEY } from "./shell-way.js";
+import type { UsageWords } from "./usage-words.js";
 
 type Surface = "lobby" | "world" | "landing";
 /** Where outcomes may be counted. Views of Agents aren't: BitPulse has no such surface. */
@@ -53,8 +54,7 @@ export function countUsage(surface: Surface, ready: () => boolean): Counter | un
 
 const client = (): Client | undefined => (window as Window & { BitPulseUsage?: Client }).BitPulseUsage;
 
-/** What is counted, in BitPulse's own words (never typed here), and what says that a visitor has been shown them. */
-export interface UsageWords { text: string; shown(): void }
+export type { UsageWords };
 
 /** The words this visitor still has to be shown, or null: they were, counting is off, or they aren't counted here. */
 export function usageWords(surface: Counted): UsageWords | null {

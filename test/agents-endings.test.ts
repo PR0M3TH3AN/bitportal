@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { endings, stepOf, type Sent } from "../src/agents/endings.js";
+import { endings, follow, stepOf, type Sent } from "../src/agents/endings.js";
 import type { AgentLine } from "../src/shared/agents.js";
 
 const you = (more: Partial<AgentLine> = {}): AgentLine => ({ key: "send-1", who: "you", text: "private words", at: 1, sent: "waiting", ...more });
@@ -27,6 +27,26 @@ function page() {
   };
 }
 const ok = { ok: true, said: "", line: "send-1" };
+
+it("follows one page's messages from every view of its threads", () => {
+  let lines: AgentLine[] = [you()], changed = () => {};
+  const got: string[] = [], f = follow({ lines: () => lines, onChange: (g) => { changed = g; return () => {}; } },
+    { ended: (how, kind) => got.push(`${how} ${kind}`), answeredIn: (ms, kind) => got.push(`${ms}ms ${kind}`) });
+  let front = "s";
+  f.watch(() => false);
+  f.watch((_, session) => session === front);
+  const send = () => f.sent({ host: "h", session: "s", kind: "codex", at: Date.now(), busy: false, result: ok });
+  send();
+  vi.advanceTimersByTime(3000);
+  lines = [here, reply]; changed();
+  expect(got.splice(0)).toEqual(["3000ms codex", "answered codex"]);
+  // In front in none of them: answered all the same, and no time.
+  front = "another"; lines = [you()]; changed();
+  send();
+  vi.advanceTimersByTime(3000);
+  lines = [here, reply]; changed();
+  expect(got).toEqual(["answered codex"]);
+});
 
 it("reads a message's step from what the thread shows", () => {
   expect(stepOf([], "send-1")).toBeNull();

@@ -982,6 +982,8 @@ async function countPage() {
     if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `counted-${width}.png`) });
   }
   await page.setViewportSize({ width: 1104, height: 608 });
+  const choice = told.getByRole("checkbox", { name: /^Share usage totals/ });
+  check("count: the switch stands where it is said, and is on", await choice.isChecked().catch(() => false), words);
   if (words) await press(told.locator("button"));
   await press(row);
   const say = async (ask, answer) => {
@@ -999,7 +1001,14 @@ async function countPage() {
     /^(under-500ms|500ms-1s|1-2s|2-4s|4-8s|8-15s|15-30s)$/.test(of("answer-time")[0]?.a) && of("answer-time")[0].b === "codex", [came, sent]);
   check("count: and no other field goes with them", sent.length > 0 && sent.every((b) => Object.keys(b).sort().join() === "a,app,b,count,v" && b.app === "agents"), sent);
   const before = sent.length;
-  await page.evaluate(() => localStorage.setItem("bitpulse.usage.v1", "off"));
+  await press(hud.locator("#computers"));
+  const totals = page.locator("#actions button").filter({ hasText: /^Share usage totals/ });
+  const stood = await totals.innerText({ timeout: 5000 }).catch(() => "");
+  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "counted-switch.png") });
+  await press(totals);
+  check("count: the same switch is under Computers, and goes off with one press", stood.endsWith(": on") && await until(async () => (await totals.innerText()).endsWith(": off"), 3000) &&
+    await page.evaluate(() => localStorage.getItem("bitpulse.usage.v1")) === "off", [stood, await totals.innerText().catch(() => "")]);
+  await press(page.locator("#actions button").filter({ hasText: "Back to threads" }));
   const second = await say("Not counted at all", "Nor is this one.");
   await wait(1500);
   check("count: switched off, nothing more is sent", second && sent.length === before, sent);

@@ -1,12 +1,13 @@
 import {expect, it, vi} from "vitest";
 import {createControls} from "nswp-sdk/ui";
 import type {Agents} from "../src/shared/agents.js";
+import type {Follow} from "../src/agents/endings.js";
 import {addAgentsControls} from "../src/shared/agents-controls.js";
 
-function fixture() {
+function fixture(follow?: Follow) {
   const controls = createControls({title:"Cyberspace"});
   const host="b".repeat(64);
-  const state={owner:"a".repeat(64),allowed:true,addedAt:1,steerTurn:"turn1",suggestion:""};
+  const state={owner:"a".repeat(64),allowed:true,addedAt:1,steerTurn:"turn1",suggestion:"",visible:true};
   const sessions=Array.from({length:7},(_,i)=>({
     id:"f1111111-1111-4111-8111-11111111111"+i, kind:i===1 ? "claude" : "codex", where:"runner", can:["send","wake"],
     title:"Thread "+i, folder:"Portal", state:i===0 ? "working" : "idle",updated:100-i,
@@ -25,7 +26,7 @@ function fixture() {
     offers:()=>[],lines:()=>lines,earlier:()=>false,looking:vi.fn(),
   } as unknown as Agents;
   const tab=addAgentsControls(controls,{agents,pubkey:()=>state.owner,allowed:()=>state.allowed,
-    allow:()=>"",now:()=>100000,presenting:()=>true,ask});
+    allow:()=>"",now:()=>100000,presenting:()=>true,xrAgentsVisible:()=>state.visible,ask,...(follow ? {follow} : {})});
   const items=()=>controls.view().sections.find(x=>x.id==="agents")!.items;
   const find=(label:string)=>items().find(x=>x.label===label);
   const press=async(label:string)=>{
@@ -229,4 +230,18 @@ it("keeps a long reply readable and holds its place when a new message arrives",
   expect(find("New reply")).toBeDefined();
   await press("Thread tools");
   expect(find("Draft message")).toBeDefined();
+});
+
+it("tells how a message sent from the headset's own chat went, and whether its thread is in front of them",async()=>{
+  const sent=vi.fn(), views:((host:string,session:string)=>boolean)[]=[];
+  const {controls,press,send,state,host}=fixture({sent,watch:v=>void views.push(v)});
+  const watching=(id:string)=>views.some(v=>v(host,id));
+  await press("Thread 1");
+  const id="f1111111-1111-4111-8111-111111111111";
+  expect([watching(id),watching(id.slice(0,-1)+"2")]).toEqual([true,false]);
+  state.visible=false;
+  expect(watching(id)).toBe(false);
+  await controls.letters.send("private words");
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(sent).toHaveBeenCalledWith({host,session:id,kind:"claude",at:100000,busy:false,result:{ok:true,said:"Sent."}});
 });

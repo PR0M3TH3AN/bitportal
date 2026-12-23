@@ -13,6 +13,7 @@ import { BITRELAY } from "./agents-inbox.js";
 import type { Controls } from "nswp-sdk/ui";
 import { addAgentHost, hostsOf, loadAgentHosts, storeAgentHosts, withLegacyRelays } from "./agent-hosts.js";
 import { addAgentsControls, type AgentsTab, type PairOffer } from "./agents-controls.js";
+import { follow, type Counts, type Follow } from "../agents/endings.js";
 import { createAgents, type Agents } from "./agents.js";
 import { askFor, asks, knownSignedIn, needsAllow, onSignedInChange, quietVault, readSignedIn, signIn, signInHost, stillOpenWords } from "./session.js";
 
@@ -43,6 +44,8 @@ export interface HomeAgentsOptions {
   paired?(added: boolean): void;
   /** This page loads itself again under its menu, and has the chat back after: `tab.staying()` (the shell's). */
   comesBack?: boolean;
+  /** Where the daily totals of how messages end go from this page (endings.ts). */
+  counts?: Counts;
 }
 
 /**
@@ -52,7 +55,7 @@ export interface HomeAgentsOptions {
  */
 export const agentsMe = (asGuest: boolean): string | null => (asGuest ? null : (knownSignedIn()?.pubkey ?? null));
 
-export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsTab; allowed(): boolean; again(): void } {
+export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsTab; follow?: Follow; allowed(): boolean; again(): void } {
   // Let, and not held for less than BitPortal now asks (a sign-in address asking them to allow the grown set again).
   const allowed = () => asks().includes("messages") && !needsAllow();
   const agents = createAgents({
@@ -87,8 +90,10 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     sync: runSync,
     changed: () => tab.refresh(),
   });
+  const follows = o.counts && follow(agents, o.counts);
   const tab = addAgentsControls(o.controls, {
     agents,
+    ...(follows ? { follow: follows } : {}),
     pubkey: o.me,
     allowed,
     checkingComputers: restore.checking,
@@ -185,5 +190,5 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
       if (allowed() && !document.hidden && o.pairing) void agents.list();
     }
   });
-  return { agents, tab, allowed, again: () => { again(); resume(); } };
+  return { agents, tab, ...(follows ? { follow: follows } : {}), allowed, again: () => { again(); resume(); } };
 }

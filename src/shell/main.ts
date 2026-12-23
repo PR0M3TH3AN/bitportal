@@ -650,7 +650,8 @@ addEventListener("message", (e: MessageEvent) => {
   } else if (said.nswp === "outcome" && e.origin === location.origin) {
     // What this site's own page in the frame saw, in listed words: counted from here, by the same choices as the rest.
     const told = readOutcome(said);
-    if (told) countOutcome("world", told.name, told.a, told.b);
+    if (told?.name === "answer-time") countOutcome("world", told.name, timeWord(told.ms), told.b);
+    else if (told) countOutcome("world", told.name, told.a, told.b);
     if (told?.name === "arrive" && told.ms !== undefined) countOutcome("world", "arrive-time", timeWord(told.ms), device);
   } else if (said.nswp === "whole" && e.origin === location.origin && typeof said.to === "string") {
     // This site's own page asking for the whole tab to go somewhere the frame can't show (the front page, the lobby).
@@ -831,6 +832,10 @@ void begin().then((first) => {
         shellMenu = startMenu({
           log,
           bindUsage,
+          agentsCounts: {
+            ended: (how, kind) => countOutcome("world", "message", how, kind),
+            answeredIn: (ms, kind) => countOutcome("world", "answer-time", timeWord(ms), kind),
+          },
           view,
           hear: heardByMenu,
           loaded: viewLoaded,
