@@ -36,8 +36,14 @@ export declare const MENU_AIM: {
     /** The tick as a hand arrives on a button: how strong, and for how many milliseconds; and the least time between two. */
     readonly tick: readonly [0.18, 12];
     readonly apartMs: 50;
-    /** How long a hand keeps the line on an empty place between two buttons, with the other on one. */
-    readonly keepsS: 0.4;
+    /**
+     * How long a hand keeps the line on an empty place of a menu, with the other on a button: longer than an arm's sway off
+     * a button and back, or the line hops from hand to hand while both only sway (at 0.4 s, 32 times in 20 s; BitPortal,
+     * 2026-12-24). The other's press takes it at once, a clear movement as it arrives.
+     */
+    readonly keepsS: 1.5;
+    /** A hand clearly moved has arrived, and takes the line, once it turns by less than this, in degrees a second. */
+    readonly arrives: 25;
 };
 type AimRect = {
     x: number;
