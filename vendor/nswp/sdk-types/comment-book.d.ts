@@ -9,8 +9,11 @@ export declare const COMMENT_BOOK: {
     readonly most: 20;
     readonly chars: 600000;
     readonly key: "nswp:comments:v1:";
+    readonly tried: "nswp:comments:try";
+    readonly room: 4000;
 };
-export type CommentKept = "kept" | "full" | "not-kept";
+/** "full": as many wait as the book holds. "no-room": this browser's store for the site is full. "not-kept": it keeps nothing here, or not this. */
+export type CommentKept = "kept" | "full" | "no-room" | "not-kept";
 /** Twelve random bytes, written as the form's id. A comment that changes gets a new one. */
 export declare function newCommentId(): string;
 export interface CommentBook {
@@ -18,6 +21,8 @@ export interface CommentBook {
     /** Keep this one: in the place of `was` where that is here, else first. Still held for this visit where the browser won't keep it. */
     put(comment: SpatialComment, was?: string): CommentKept;
     remove(id: string): void;
+    /** Whether a comment would be kept now, tried with one's length of letters and taken out again: known before anything is said. */
+    room(): CommentKept;
 }
 type CommentStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 export declare function createCommentBook(place: string, store: CommentStore | null): CommentBook;

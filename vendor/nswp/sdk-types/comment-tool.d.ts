@@ -10,7 +10,8 @@
  *
  * While it is out, a press is the pen's and nothing of the world's. Opening the menu gives the presses back, and
  * closing it goes on. A comment is written down in this browser as it is drawn (comment-book.ts), and until it is
- * sent or thrown away it shows as a pin, in this browser alone. With the tool away and no pins there is nothing in the
+ * sent or thrown away it shows as a pin, in this browser alone. Where the browser can't keep it, the sheet says so
+ * before anything is written, "Save for later" leaves the words on it, and sending needs no saving. With the tool away and no pins there is nothing in the
  * scene, no work in any frame, and no listener on the page.
  */
 import * as THREE from "three";
@@ -45,6 +46,10 @@ export declare const COMMENT_TOOL_WORDS: {
     readonly full: "20 comments wait here. Send or throw away one first.";
     readonly saved: "Saved in this browser. Its pin stays where you made it.";
     readonly notKept: "This browser won't keep it. It is here until you leave.";
+    readonly noRoom: "This browser's store is full. You can send, but not save.";
+    readonly noStore: "This browser saves nothing here. You can still send.";
+    readonly noRoomSave: "Not saved: this browser's store is full. Send it from here.";
+    readonly noStoreSave: "Not saved: this browser keeps nothing here. Send it from here.";
     readonly thrown: "Thrown away.";
     readonly allThatFits: "That is all that fits: 500 characters.";
     readonly sending: "Laying it ready…";

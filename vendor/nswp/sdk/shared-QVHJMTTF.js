@@ -1,9 +1,10 @@
 import {
   controlsOf
-} from "./shared-WKG76TKC.js";
+} from "./shared-HKEPURJB.js";
 
 // packages/sdk/src/ui/lent-tab.ts
 var LENT = "lent:";
+var OPENS_WITHIN_MS = 5e3;
 var lentNow = /* @__PURE__ */ new WeakMap();
 var tabLent = (controls, id) => lentNow.get(controlsOf(controls)) === id;
 function createLentTab(controls, say) {
@@ -11,6 +12,7 @@ function createLentTab(controls, say) {
   let section = "";
   let rows = [];
   let letters = null;
+  let pressedAt = -Infinity;
   const up = (id, typed) => say({ tabPress: id, ...typed === void 0 ? {} : { typed } });
   const putAway = () => {
     for (const id of rows) controls.remove(id);
@@ -50,8 +52,10 @@ function createLentTab(controls, say) {
             ...r.kind === "copy" ? { copy: r.copy ?? "" } : {},
             // A line is read, and a copy row is copied here: neither goes up. A field goes up with what was typed.
             act: (typed) => {
+              if (r.kind !== "button" && !(r.kind === "field" && typed !== void 0)) return;
+              pressedAt = Date.now();
               if (r.kind === "button") up(r.id);
-              else if (r.kind === "field" && typed !== void 0) up(r.id, typed);
+              else up(r.id, typed);
             }
           })
         )
@@ -61,11 +65,14 @@ function createLentTab(controls, say) {
         if (letters !== null) letters = null, controls.letters.detach();
         return;
       }
-      if (letters === l.id) return void controls.letters.touch();
-      letters = l.id;
+      const which = l.id.endsWith("-letters") ? `${l.id} ${l.with}` : l.id;
+      if (letters === which) return void controls.letters.touch();
+      const first = letters === null;
+      letters = which;
       const now = () => tab?.letters;
       controls.letters.attach({
         with: () => now()?.with ?? "",
+        key: `lent ${which}`,
         lines: () => (now()?.lines ?? []).map((x) => ({ key: x.key, mine: x.mine, who: x.who, text: x.text, at: x.at, ...x.state ? { state: x.state } : {} })),
         ordered: true,
         limit: l.limit,
@@ -75,13 +82,13 @@ function createLentTab(controls, say) {
         suggestion: () => now()?.suggestion ?? "",
         // Sent up as words; the client sends it, and its next words show it on its way, or gone.
         send: async (text) => {
-          const id = now()?.id;
+          const id = letters === which ? now()?.id : void 0;
           if (!id) return { ok: false, said: "That conversation has gone." };
           up(id, text);
           return { ok: true, said: "" };
         }
       });
-      controls.signal("open:letters");
+      if (first || Date.now() - pressedAt < OPENS_WITHIN_MS) controls.signal("open:letters");
     }
   };
 }

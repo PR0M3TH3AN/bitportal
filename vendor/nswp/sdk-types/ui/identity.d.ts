@@ -130,6 +130,10 @@ export declare function signerPlace(): {
     under: string | undefined;
     airlock: string | null;
 };
+/** Whose key is unlocked here now, or null. Asked of the signer there is: unlike `worldSigner()`, it makes none. */
+export declare const signerKeyNow: () => string | null;
+/** Told as `worldSigner().onChange` tells, now or once there is a signer. It makes none either. */
+export declare const onSignerKey: (fn: () => void) => (() => void);
 /** This page's one signer, from the visitor's own client (signer.ts), or the one a place handed over. "none" when there is neither. */
 export declare function worldSigner(): WorldSigner;
 /**

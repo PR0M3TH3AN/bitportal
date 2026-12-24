@@ -17,13 +17,17 @@
  *
  * Every menu of the kit says where its pressable things are (`boards()`), and nothing else here knows any of them, so a
  * new one is a new `boards()` and no page changes. A page does this each frame in a headset, and the same `pick` where a
- * trigger is let go, so what was lit is what is pressed:
+ * trigger is let go, so what was lit is what is pressed. The keyboard's keys are pressed as the trigger goes down:
  *
  *   const menus = createMenuAim(scene, { console: xrConsole, panels, crossing, tick: (hand) => input.pulse(hand, ...MENU_AIM.tick) });
  *   const seen = menus.update(dt, camera, hands, { ray, world });   // hands: the lead first (`createLeadHand`)
- *   const on = menus.pick(raycaster); if (on) menus.press(on);      // on `select`, before anything of the world's
+ *   if (menus.down(raycaster, hand)) return;                        // on `selectstart`: a key of the keyboard, typed now
+ *   if (menus.up(raycaster, hand)) return;                          // on `select`: that press was the keyboard's
+ *   const on = menus.pick(raycaster); if (on) menus.press(on);      // and else, before anything of the world's
+ *   menus.drop(hand);                                               // on `selectend`, whatever came of it
  */
 import * as THREE from "three";
+import type { Keyboard } from "./keyboard.js";
 import type { PressBoard, PressBox } from "./press-boxes.js";
 import { type PressPointer, type RayHit } from "./press-pointer.js";
 export declare const MENU_AIM: {
@@ -36,6 +40,8 @@ export declare const MENU_AIM: {
     /** The tick as a hand arrives on a button: how strong, and for how many milliseconds; and the least time between two. */
     readonly tick: readonly [0.18, 12];
     readonly apartMs: 50;
+    /** And as a key of the keyboard goes down. */
+    readonly pressed: readonly [0.5, 20];
     /**
      * How long a hand keeps the line on an empty place of a menu, with the other on a button: longer than an arm's sway off
      * a button and back, or the line hops from hand to hand while both only sway (at 0.4 s, 32 times in 20 s; BitPortal,
@@ -91,7 +97,7 @@ export interface AimedMenus {
     panels?: Aimable & {
         keyboard: {
             pick(raycaster: THREE.Raycaster): string | null;
-        };
+        } & Partial<Pick<Keyboard, "aim" | "down" | "up" | "drop">>;
     };
     /** Panels of the page's own that are up: a palette, a cockpit's dash. Before the kit's hanging panels, behind its menu. */
     own?: () => readonly Aimable[];
@@ -99,6 +105,8 @@ export interface AimedMenus {
     typing?: () => boolean;
     /** The light tick as a hand arrives on a button: `(hand) => input.pulse(hand, ...MENU_AIM.tick)`. */
     tick?: (hand: number) => void;
+    /** The firmer one as a key goes down: `(hand) => input.pulse(hand, ...MENU_AIM.pressed)`. */
+    pressed?: (hand: number) => void;
 }
 export interface AimingHand {
     hand: number;
@@ -137,6 +145,12 @@ export interface MenuAim {
     /** What this ray is on of the kit's, or the button just beside it. The ray is left as it was. */
     pick(raycaster: THREE.Raycaster): MenuOn | null;
     press(on: MenuOn): void;
+    /** This hand's trigger went down. True where that is the keyboard's: the key there is pressed now, and this press is nobody else's. */
+    down(raycaster: THREE.Raycaster, hand: number): boolean;
+    /** It was let go, as a press. True where it began on the keyboard. */
+    up(raycaster: THREE.Raycaster, hand: number): boolean;
+    /** It ended, with or without a press. */
+    drop(hand: number): void;
     /** Each frame in a headset: lights what is pointed at, ticks, and draws the line and dot. `hands`: the lead first, which has it where both are on the floor or on nothing. */
     update(dt: number, camera: THREE.Camera, hands: readonly AimingHand[], frame: MenuAimFrame): MenuSeen;
     /** Everything of the kit's that can be pressed now, the front one first. */
