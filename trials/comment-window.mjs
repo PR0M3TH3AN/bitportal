@@ -22,9 +22,17 @@ export async function commentWindow({ over, room, made, check, press, until, wai
     return frame.evaluate(() => window.__answer);
   };
   const keysInPlace = () => page.evaluate(() => document.activeElement === document.getElementById("view"));
+  // In sight, with nothing squeezed or cut: only a long text of the comment and the exact message scroll in a place of their
+  // own, all else with the window; and nothing lies under Close that can't be scrolled out from under it.
   const whole = (p) => choice(p).evaluate((d) => {
-    const box = d.getBoundingClientRect(), inside = (e) => { if (!e) return false; const b = e.getBoundingClientRect(); return b.height >= 43 && b.top >= box.top - 1 && b.bottom <= box.bottom + 1 && b.left >= box.left - 1 && b.right <= box.right + 1; };
-    return { box: [box.left, box.top, box.right, box.bottom].map(Math.round), in: box.left >= 0 && box.top >= 0 && box.right <= innerWidth + 1 && box.bottom <= innerHeight + 1, close: inside([...d.querySelectorAll(".comment-actions button")].find((b) => !b.hidden)), first: inside(d.querySelector(".comment-choices button")), wide: d.scrollWidth - d.clientWidth };
+    const box = d.getBoundingClientRect(), foot = d.querySelector(".comment-actions").getBoundingClientRect(), rows = [...d.querySelectorAll(".comment-choices button")];
+    const inside = (e, low) => { if (!e) return false; const b = e.getBoundingClientRect(); return b.height >= 43 && b.top >= box.top - 1 && b.bottom <= low + 1 && b.left >= box.left - 1 && b.right <= box.right + 1; };
+    const cut = [...d.querySelectorAll("*")].filter((e) => e.clientHeight && !e.matches("pre, .comment-body > p") && e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY !== "visible").map((e) => e.className || e.tagName);
+    const first = inside(rows[0], foot.top), was = d.scrollTop;
+    d.scrollTop = d.scrollHeight;
+    const end = d.querySelector(".comment-facts")?.getBoundingClientRect(), last = !!end && end.bottom <= foot.top + 1;
+    d.scrollTop = was;
+    return { box: [box.left, box.top, box.right, box.bottom].map(Math.round), in: box.left >= 0 && box.top >= 0 && box.right <= innerWidth + 1 && box.bottom <= innerHeight + 1, close: inside([...d.querySelectorAll(".comment-actions button")].find((b) => !b.hidden), box.bottom), first, last, cut, wide: d.scrollWidth - d.clientWidth };
   });
 
   let count = turns().length;
@@ -32,11 +40,13 @@ export async function commentWindow({ over, room, made, check, press, until, wai
   check(n("a press on Send there opens it"), await until(() => shown(), 10000), first);
   check(n("the world hears that they choose, and nothing else"), JSON.stringify(first) === JSON.stringify({ nswp: "comment", t: "comment-kept", id: "e1".repeat(12), choose: true }), first);
   check(n("it shows the comment over the sessions"), await until(async () => (await choice().innerText()).includes("Move this lamp to the left.") && await pick(titles.cx).count() === 1, 40000), await choice().innerText().catch(() => ""));
+  // A press that soon would be one meant for the world: they can be pressed a moment later.
+  check(n("the sessions can be pressed"), await until(() => pick(titles.cx).isEnabled(), 5000));
   for (const [width, height, name] of [[1440, 900, "desk"], [1104, 608, "panel"], [390, 844, "phone"], [320, 568, "small"], [844, 390, "lying"]]) {
     await page.setViewportSize({ width, height });
     await wait(400);
     const at = await whole(page);
-    check(n(`whole at ${width} by ${height}, with Close and the first session`), at.in && at.close && at.first && at.wide <= 1, at);
+    check(n(`whole at ${width} by ${height}, with Close and the first session, nothing cut`), at.in && at.close && at.first && at.last && !at.cut.length && at.wide <= 1, at);
     await shot(page, `window-${name}`);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -88,7 +98,7 @@ export async function commentWindow({ over, room, made, check, press, until, wai
     else check(n("headset: it is drawn larger"), await choice(p).evaluate((d) => d.getRootNode().querySelector("#threads").classList.contains("large")), null);
     await wait(700);
     const at = await whole(p);
-    check(n(`${name}: whole, with Close`), at.in && at.close && at.wide <= 1, at);
+    check(n(`${name}: whole, with Close, nothing cut`), at.in && at.close && at.last && !at.cut.length && at.wide <= 1, at);
     await shot(p, `window-${name}`);
     check(n(`${name}: no error, and nothing refused`), !threw.length && !(await p.evaluate(() => window.__refused)).length, [threw, await p.evaluate(() => window.__refused)]);
     await ctx.close();

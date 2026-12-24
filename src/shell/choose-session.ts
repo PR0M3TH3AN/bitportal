@@ -33,10 +33,28 @@ export interface Chooser {
   sending(): boolean;
 }
 
+/**
+ * Over a world the window may be small, and a comment long: nothing in it is squeezed or cut. All of it scrolls as one, and
+ * Close stays in sight at the bottom. The sessions are what they came for, so they stand right under the comment's words
+ * and its drawing (a long text scrolls in a place of its own); its details, with exactly what the agent gets, come after them.
+ */
 const SIZES = `
   :host { all: initial; }
   #threads { display: contents; zoom: 1; }
-  #threads .comment-sessions[open] { width: min(620px, 94vw); }
+  #threads .comment-sessions[open] { display: flex; flex-flow: row wrap; align-content: flex-start; align-items: flex-start; width: min(620px, 94vw); padding-bottom: 0; overflow: hidden auto; overscroll-behavior: contain; scroll-padding-bottom: 80px; }
+  #threads .comment-sessions .comment-body:not([hidden]) { display: contents; }
+  #threads .comment-sessions > *, #threads .comment-sessions .comment-body > * { flex: 0 0 100%; min-width: 0; box-sizing: border-box; }
+  #threads .comment-sessions .comment-body > p { flex: 1 1 240px; margin: 0; max-height: 7.6em; overflow: auto; }
+  #threads .comment-sessions .comment-body > .ink { flex: 0 1 auto; margin: 0; padding: 4px; }
+  #threads .comment-sessions .comment-body > .ink canvas { max-width: min(220px, 100%); max-height: 96px; }
+  #threads .comment-sessions .comment-choices { order: 1; min-height: 0; grid-auto-rows: max-content; overflow: visible; }
+  #threads .comment-sessions .comment-choices ~ .comment-state { order: 2; }
+  #threads .comment-sessions .comment-body > .comment-facts { order: 3; }
+  #threads .comment-sessions .comment-actions { order: 4; position: sticky; bottom: 0; padding: 10px 0 14px; background: var(--bitportal-surface); }
+  #threads .comment-sessions .comment-actions button { min-height: 44px; border-radius: 8px; }
+  @media (max-width: 520px) { #threads .comment-sessions .comment-body > .ink { flex-basis: 100%; } }
+  @media (max-width: 340px) { #threads .comment-sessions b { font-size: 14px; } }
+  @media (max-height: 600px) { #threads .comment-sessions[open] { gap: 4px 8px; padding-top: 12px; } #threads .comment-sessions .comment-actions { padding: 6px 0 10px; } }
   #threads.large { zoom: 1.35; }
   #threads.large .comment-sessions[open] { width: min(620px, 69vw); max-height: 67dvh; }
 `;
