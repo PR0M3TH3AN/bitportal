@@ -182,9 +182,10 @@ export async function comments({ contextWith, check, press, until, wait, core, P
     await wait(400);
     const at = await choice.evaluate((d) => {
       const box = d.getBoundingClientRect(), inside = (e) => { const b = e.getBoundingClientRect(); return b.height >= 43 && b.top >= box.top && b.bottom <= box.bottom + 1 && b.left >= box.left && b.right <= box.right + 1; };
-      return { box: [box.left, box.top, box.right, box.bottom].map(Math.round), first: inside(d.querySelector(".comment-choices button")), close: inside(d.querySelector(".comment-actions button")), wide: d.scrollWidth - d.clientWidth, words: d.querySelector(".comment-body").getBoundingClientRect().height };
+      const apart = (e, f) => { const a = e.getBoundingClientRect(), b = f.getBoundingClientRect(); return a.bottom <= b.top + 1 || b.bottom <= a.top + 1; };
+      return { box: [box.left, box.top, box.right, box.bottom].map(Math.round), first: inside(d.querySelector(".comment-choices button")), close: inside(d.querySelector(".comment-actions button")), apart: apart(d.querySelector(".comment-choices"), d.querySelector(".comment-actions button")), wide: d.scrollWidth - d.clientWidth, words: d.querySelector(".comment-body").getBoundingClientRect().height };
     });
-    check(n(`the first session and Close are whole at ${width} by ${height}`), at.first && at.close && at.wide <= 1 && at.words >= 30 && at.box[0] >= 0 && at.box[1] >= 0 && at.box[2] <= width && at.box[3] <= height, at);
+    check(n(`the first session and Close are whole at ${width} by ${height}`), at.first && at.close && at.apart && at.wide <= 1 && at.words >= 30 && at.box[0] >= 0 && at.box[1] >= 0 && at.box[2] <= width && at.box[3] <= height, at);
     await shot(page, `choose-${name}`);
   }
   await page.setViewportSize({ width: 1104, height: 608 });

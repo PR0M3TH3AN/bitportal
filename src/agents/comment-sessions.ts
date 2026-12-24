@@ -48,10 +48,10 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
   title.tabIndex = -1;
   state.setAttribute("role", "status");
   const button = (label: string): HTMLButtonElement => Object.assign(el("button", label), { type: "button" as const });
-  const next = button(""), close = button(W.close), stays = el("p", only ? W.stays : "", "comment-state");
+  const next = button(""), close = button(W.close), stays = el("p", "", "comment-state");
   foot.append(close, next);
-  element.append(title, body, state, none, rows, stays, foot);
-  stays.hidden = !only;
+  element.append(title, body, state, none, stays, rows, foot);
+  stays.hidden = rows.hidden = true;
 
   let shown: Waiting | null = null, drawn = "", settled = 0, sentTo = "", last = "", wake: ReturnType<typeof setTimeout> | undefined, going: ReturnType<typeof setTimeout> | undefined;
   /** In the order they stood in as it opened: nothing slides under a finger. One that goes away stays, and can't be pressed. */
@@ -87,8 +87,10 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
       body.scrollTop = 0;
       settle();
     }
-    body.hidden = rows.hidden = false;
-    const how = desk.going(shown.id), busy = !!how?.busy || desk.sending(), early = performance.now() < settled, open = new Map(list().map((d) => [d.key, d]));
+    const open = new Map(list().map((d) => [d.key, d]));
+    // The first sessions come in where Close stood until now: a press meant for it isn't one on them.
+    if (!places.size && open.size) settle();
+    const how = desk.going(shown.id), busy = !!how?.busy || desk.sending(), early = performance.now() < settled;
     for (const [key, to] of open) if (!places.has(key)) {
       const row = button(""), name = el("strong"), about = el("small");
       row.append(name, about);
@@ -103,8 +105,11 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
       put(p.about, to ? to.about : W.away);
       p.row.disabled = early || busy || !to;
     }
+    body.hidden = false;
+    rows.hidden = !places.size;
     put(state, how?.said ?? "");
     put(none, open.size ? "" : only ? only.none() : W.none);
+    put(stays, only ? [places.size ? W.stays : W.waits, desk.fleeting(shown.id) ? W.fleeting : ""].filter(Boolean).join(" ") : "");
     put(next, all.length < 2 ? "" : `${all.length - 1} more`);
     next.disabled = busy;
   }
