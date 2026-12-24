@@ -259,7 +259,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-SNXOKJLU.js";
+} from "./shared-LNQ7LM2I.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,

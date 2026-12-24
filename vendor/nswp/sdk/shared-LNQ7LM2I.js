@@ -9005,8 +9005,14 @@ var MENU_AIM = {
   /** The tick as a hand arrives on a button: how strong, and for how many milliseconds; and the least time between two. */
   tick: [0.18, 12],
   apartMs: 50,
-  /** How long a hand keeps the line on an empty place between two buttons, with the other on one. */
-  keepsS: 0.4
+  /**
+   * How long a hand keeps the line on an empty place of a menu, with the other on a button: longer than an arm's sway off
+   * a button and back, or the line hops from hand to hand while both only sway (at 0.4 s, 32 times in 20 s; BitPortal,
+   * 2026-12-24). The other's press takes it at once, a clear movement as it arrives.
+   */
+  keepsS: 1.5,
+  /** A hand clearly moved has arrived, and takes the line, once it turns by less than this, in degrees a second. */
+  arrives: 25
 };
 var aimS = {
   origin: new THREE11.Vector3(),
@@ -9104,6 +9110,8 @@ function createMenuAim(parent, o) {
   let lentAt = 0;
   let holder = null;
   let holderOnAt = -Infinity;
+  let claims = false;
+  let past = [];
   const body = new THREE11.Matrix4();
   const at4 = new THREE11.Vector3();
   const toward = new THREE11.Vector3();
@@ -9203,6 +9211,14 @@ function createMenuAim(parent, o) {
     }
     return f;
   };
+  const slowed = (hand, now) => {
+    const [older, newer] = past[hand] ?? [];
+    const was2 = newer && clock - newer.t >= 0.05 ? newer : older;
+    if (!was2) return false;
+    const most = MENU_AIM.arrives * (clock - was2.t);
+    const turned = from.set(...was2.pose.toward).angleTo(along.set(...now.toward)) * 180 / Math.PI;
+    return turned <= most && from.set(...was2.pose.at).distanceTo(along.set(...now.at)) <= most / 100;
+  };
   const whose = (hands, frame3, camera) => {
     if (camera.parent) body.copy(camera.parent.matrixWorld).invert();
     else body.identity();
@@ -9218,8 +9234,18 @@ function createMenuAim(parent, o) {
       else wasDown.delete(h.hand);
     }
     const order = lead.order(poses, clock);
-    if (order[0] !== leads) [leads, lentAt] = [order[0] ?? null, clock];
-    if (holder !== null && wasDown.has(holder) && order.includes(holder)) order.sort((a, b) => Number(b === holder) - Number(a === holder));
+    const held2 = holder !== null && wasDown.has(holder) && order.includes(holder);
+    if (order[0] !== leads) {
+      [leads, lentAt] = [order[0] ?? null, clock];
+      claims = leads !== holder && !held2;
+    }
+    const arrives = claims && leads !== null && !!poses[leads] && slowed(leads, poses[leads]);
+    const first = arrives ? leads : holder;
+    if (first !== null && order.includes(first)) order.sort((a, b) => Number(b === first) - Number(a === first));
+    poses.forEach((pose, i) => {
+      const [, newer] = past[i] ?? [];
+      if (pose && (!newer || clock - newer.t >= 0.05)) past[i] = [newer, { pose, t: clock }];
+    });
     let best = null;
     let last = null;
     let slot = 0;
@@ -9227,12 +9253,14 @@ function createMenuAim(parent, o) {
       const h = hands.find((x) => x.hand === i);
       if (!h) continue;
       const f = last = look2(h, frame3, slot++);
+      if (arrives && i === leads && f.worth >= 2) [holder, holderOnAt] = [i, clock];
       const stays = best?.on && best.worth === 2 && best.hand.hand === holder && (best.hand.down || clock - holderOnAt < MENU_AIM.keepsS);
       if (!best || f.worth > best.worth && !stays) best = f;
       if (best.worth === 3) break;
     }
     if (best?.on && last !== best) pick(frame3.ray(best.hand.hand));
     holder = best && best.worth >= 2 ? best.hand.hand : null;
+    if (holder === leads) claims = false;
     if (best?.worth === 3) holderOnAt = clock;
     if (holder === null || holder === leads) lentAt = clock;
     else if (clock - lentAt >= LEAD_HAND.restS) lead.pressed(holder);
@@ -9311,6 +9339,8 @@ function createMenuAim(parent, o) {
       felt = "";
       holder = leads = null;
       lead = createLeadHand();
+      claims = false;
+      past = [];
       wasDown.clear();
       pointer.hide();
     },
@@ -11750,13 +11780,13 @@ var sheetRgba = (css2, a) => {
   const n = parseInt(css2.slice(1), 16);
   return `rgba(${n >> 16},${n >> 8 & 255},${n & 255},${a})`;
 };
+var SETTLES_MS = 500;
 function createCommentCard(o) {
   const host = document.createElement("div");
   host.setAttribute("data-nswp-comment", "");
   const root = host.attachShadow({ mode: "open" });
   const L = SHEET_LOOK;
-  const style = document.createElement("style");
-  style.textContent = `
+  const css2 = `
 :host { position: fixed; left: 0; right: 0; bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--nswp-cover-bottom, 0px)); z-index: 2147482000; pointer-events: none;
   display: grid; justify-items: center; padding: 0 10px; color: var(--ink); font: 500 calc(${L.text.size}px * var(--s)) / ${L.text.line} ${L.text.family}; }
 :host([hidden]) { display: none; }
@@ -11779,6 +11809,15 @@ button[aria-pressed="true"] { border-color: var(--on); background: var(--onfill)
 button.main { font-weight: 650; border-color: var(--strong); }
 button:hover:not(:disabled), button:focus-visible, textarea:focus-visible { border-color: var(--ink); outline: 0; box-shadow: 0 0 0 1px var(--ink); }
 button:disabled { opacity: .45; cursor: default; }`;
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css2);
+    root.adoptedStyleSheets = [sheet];
+  } catch {
+    const style = document.createElement("style");
+    style.textContent = css2;
+    root.append(style);
+  }
   const section = document.createElement("section");
   section.setAttribute("aria-label", "Your comment");
   const title = document.createElement("h2");
@@ -11787,15 +11826,25 @@ button:disabled { opacity: .45; cursor: default; }`;
   note.setAttribute("role", "status");
   const row = document.createElement("div");
   section.append(title, box2, note, row);
-  root.append(style, section);
+  root.append(section);
   host.hidden = true;
   box2.addEventListener("input", () => o.onWords(box2.value));
   for (const by of ["keydown", "keyup", "keypress", "paste"]) host.addEventListener(by, (e) => e.key !== "Escape" && e.stopPropagation());
   row.addEventListener("click", (e) => {
     const b = e.target.closest("button");
-    if (b?.dataset.id) o.onPress(b.dataset.id);
+    if (b?.dataset.careful !== void 0 && performance.now() - changed < SETTLES_MS) return;
+    if (!b?.dataset.id) return;
+    pressing = true;
+    try {
+      o.onPress(b.dataset.id);
+    } finally {
+      pressing = false;
+    }
   });
   let drawn5 = "";
+  let changed = -Infinity;
+  let pressing = false;
+  let ids = "";
   const uncover = addViewCover(() => host.hidden ? [] : [section.getBoundingClientRect()], "card");
   return {
     show(view, t) {
@@ -11830,12 +11879,16 @@ button:disabled { opacity: .45; cursor: default; }`;
       const next = JSON.stringify(view.buttons);
       if (next === drawn5) return;
       drawn5 = next;
+      const now = view.buttons.map((b) => b.id).join();
+      if (now !== ids && pressing) changed = performance.now();
+      ids = now;
       const held2 = root.activeElement?.dataset.id;
       row.replaceChildren(
         ...view.buttons.map((b) => {
           const el = document.createElement("button");
           el.type = "button";
           el.dataset.id = b.id;
+          if (b.careful) el.dataset.careful = "";
           el.disabled = !!b.off;
           el.className = [b.swatch ? "swatch" : "", b.main ? "main" : ""].join(" ").trim();
           if (b.on !== void 0) el.setAttribute("aria-pressed", String(b.on));
