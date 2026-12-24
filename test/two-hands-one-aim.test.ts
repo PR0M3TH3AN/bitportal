@@ -48,8 +48,11 @@ describe("every page that points with two hands aims with the lead hand first an
       expect(src).toMatch(/addEventListener\("selectstart", \(\) => lead\.pressed\(i\)\)/);
       expect(src).toContain(loop);
       // The first found is lit, and the loop stops there.
-      const after = src.slice(src.indexOf(loop), src.indexOf(loop) + 700);
-      expect(after).toContain("break;");
+      const at = src.indexOf(loop);
+      const indent = src.slice(src.lastIndexOf("\n", at) + 1, at);
+      const whole = src.slice(at, src.indexOf(`\n${indent}}`, at));
+      // The last word where something was found, not the one at the floor.
+      expect(whole).toMatch(new RegExp(`\\n${indent}  if \\(\\w+\\) \\{[^]*?\\n${indent}    break;\\n${indent}  \\}`));
     });
   }
 });
