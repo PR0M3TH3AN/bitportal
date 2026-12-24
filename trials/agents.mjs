@@ -1134,6 +1134,20 @@ async function counted(ctx) {
 }
 /** The words were shown to them before, on a page of ours that shows them. */
 const TOLD = { "bitpulse.usage.words": "3" };
+/** Comments made in worlds, on their card (trials/agents-comments.mjs). */
+async function commentsPage() {
+  const { comments } = await import("./agents-comments.mjs");
+  await comments({ contextWith, check, press, until, wait, core, PORTAL, RELAY, OWNER_KEY, titles, turns: () => calls().filter((c) => c.step === "turn"),
+    seed: { ...SIGNED_IN, ...TOLD, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true",
+      "bitportal:agent-hosts": JSON.stringify([{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }]) },
+    goAgents: async (page) => {
+      const hud = page.locator(".shell-menu"), tabNow = () => hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 1500 }).then((t) => t.trim()).catch(() => "");
+      await press(hud.getByRole("button", { name: /^Menu/ }));
+      await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
+      for (let i = 0; i < 30 && !/^BitAgents/.test(await tabNow()); i++) { await page.keyboard.press("ArrowRight"); await wait(400); }
+    } });
+}
+
 /** The menu over the room, at a desk: its Agents tab counts as the page around, and no other tab does. */
 async function countMenu() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
@@ -1399,6 +1413,8 @@ async function picturePage() {
     check("own: it is really painted there", seen.colours > 50, seen);
     await shot("own-picture.png");
   }
+  if (/MOST_FILES/.test(fs.readFileSync(path.join(runner, "sessions-channel", "host.mjs"), "utf8")))
+    await (await import("./agents-several-files.mjs")).severalFiles({ page, hud, row, press, until, check, shot, inbox });
   if (signs) {
     const now = await signer();
     check("signed: every picture went up under their own key, one proof for each file, for a week, and none under the computer's", uploads().length >= 3 && uploads().every((u) => u.by === OWNER && u.keep === "604800" && u.files.join() === u.hash), uploads());
@@ -3392,6 +3408,10 @@ try {
     if (runner) await deliveryTrial(true);
   } else if (runner && process.argv.includes("--delivery-only")) {
     await ctx.close();
+  } else if (process.argv.includes("--comments")) {
+    console.log("Focused trial of comments from worlds only.");
+    await ctx.close();
+    await part(commentsPage);
   } else if (process.argv.includes("--refresh-only")) {
     console.log("Focused trial of Refresh under unsent words only.");
     await ctx.close();
