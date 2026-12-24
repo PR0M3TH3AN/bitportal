@@ -521,7 +521,7 @@ let micHandedThere = false;
 /** Only from a place that may be shown here. Its file is fetched at the first one: this page starts without it. */
 const keepComment = async (said: unknown, origin: string): Promise<void> => {
   if (origin !== location.origin && !(await mayShow(origin))) return;
-  const { commentWord } = await import("./comment-word.js");
+  const { commentWord } = await import("./commentWord.js");
   const answer = await commentWord(said, origin);
   if (answer && lastHere?.origin === origin) view.contentWindow?.postMessage(answer, origin);
 };

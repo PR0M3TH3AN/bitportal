@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { COMMENT_PACE, commentWords } from "../src/shell/comment-word.js";
+import { COMMENT_PACE, commentWords } from "../src/shell/commentWord.js";
 import { homeMessages } from "../src/shared/messages.js";
 import type { SpatialComment } from "../src/shared/spatial-comment.js";
 import { comment, NOW, person, wraps } from "./helpers-comments.js";
