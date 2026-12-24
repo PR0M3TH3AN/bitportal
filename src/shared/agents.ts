@@ -170,6 +170,8 @@ export interface AgentLine {
 /** A computer, as Agents shows it. */
 export interface HostView {
   temporaryFiles?: boolean;
+  /** How many files one message to it takes. */
+  mostFiles?: number;
   dictation?: boolean;
   codexUsage?: boolean;
   host: AgentHost;
@@ -447,7 +449,7 @@ export function createAgents(o: AgentsOptions): Agents {
   const asking = new Map<string, AgentHost>();
   /** Per host: when it was first asked on this page, and what `status` said (null: not yet; false: nothing in time). */
   const firstAsked = new Map<string, number>();
-  const statusOf = new Map<string, { version: string; temporaryFiles: boolean; dictation:boolean; codexUsage:boolean; compute:boolean; backlog?: { runner: boolean; agents: { name: string; pubkey: string }[] } | null } | false>();
+  const statusOf = new Map<string, { version: string; temporaryFiles: boolean; files?: unknown; dictation:boolean; codexUsage:boolean; compute:boolean; backlog?: { runner: boolean; agents: { name: string; pubkey: string }[] } | null } | false>();
   /** Commands whose answers keep coming (a run's lines, then its end): their callback stays until it says it's done. */
   const streaming = new Set<string>();
   const answered = (id: string | undefined, content: Record<string, unknown>): boolean => {
@@ -1268,7 +1270,7 @@ export function createAgents(o: AgentsOptions): Agents {
         unsaid.add(h.pubkey);
         if (statusOf.get(h.pubkey) || r.why || waiting.has(h.pubkey)) return changed();
       }
-      statusOf.set(h.pubkey, r.answered && r.ok ? { compute:typeof r.content.protocol === "number" && r.content.protocol >= 4, codexUsage:r.content.codexUsage === 1, dictation:r.content.dictation === 1, temporaryFiles: r.content.temporaryFiles === 1, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "", backlog: readBacklogPart(r.content.backlog) } : false);
+      statusOf.set(h.pubkey, r.answered && r.ok ? { compute:typeof r.content.protocol === "number" && r.content.protocol >= 4, codexUsage:r.content.codexUsage === 1, dictation:r.content.dictation === 1, temporaryFiles: r.content.temporaryFiles === 1, files: r.content.files, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "", backlog: readBacklogPart(r.content.backlog) } : false);
       const mine = hostBy(h.pubkey);
       if (r.answered && r.ok && running && mine) hearMove(mine, r.content.moveTo ?? r.content.relays);
       if (running && hostBy(h.pubkey)) void askCompute(h);
@@ -1409,6 +1411,7 @@ export function createAgents(o: AgentsOptions): Agents {
           codexUsage: !!status && status.codexUsage,
           dictation: !!status && status.dictation,
           temporaryFiles: !!status && status.temporaryFiles,
+          mostFiles: status && Number.isSafeInteger(status.files) ? Math.max(1, Number(status.files)) : 1,
           resources: compute.get(host.pubkey)?.resources ?? null,
           resourcesAt: compute.get(host.pubkey)?.heardAt ?? 0,
           jobs: compute.get(host.pubkey)?.jobs ?? null,

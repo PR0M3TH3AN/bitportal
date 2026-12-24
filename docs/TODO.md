@@ -119,6 +119,8 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 - [x] Show local message timestamps and distinguish queued, steered and delivered messages.
 - [x] Restore queued text and attachment receipts after restart without replaying the send. Keep the runner connected when the next queued turn starts.
 - [x] Preserve a failed attachment draft for explicit retry and display upload and delivery state beside the message.
+- [x] Several files in one message, up to ten, where the computer’s BitAgents takes them (nswp-agents D406). One file is sent as before, so an older one still takes it.
+- [ ] A whole folder as one choice. Wait for what BitBrowser’s picker gives a page.
 
 ### Other work
 
