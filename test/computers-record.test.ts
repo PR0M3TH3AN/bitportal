@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BITRELAY, finalizeEvent, getConversationKey, getPublicKey, nip44Decrypt, nip44Encrypt, type NostrEvent } from "@nswp/core";
+import { BITRELAY, finalizeEvent, getConversationKey, getPublicKey, isRelayAuthFor, nip44Decrypt, nip44Encrypt, type NostrEvent } from "@nswp/core";
 import { addAgentHost, forgetAgentHost, loadAgentHosts, loadForgotten, storeAgentHosts } from "../src/shared/agent-hosts.js";
 import { COMPUTERS_D, keepComputers, readRecord, recordShelf } from "../src/shared/computers-record.js";
 import { syncOnce, type Shelf, type Vault } from "../src/shared/sync.js";
@@ -221,11 +221,21 @@ describe("where the record lies", () => {
   });
 
   it("signs in as them where a relay asks, and goes on without where that fails", async () => {
-    await recordShelf([R], async (relay, challenge) => ({ relay, challenge }) as never).put(await note());
+    const sign = async () => { throw new Error("no"); };
+    await recordShelf([R], { sign, relayAuth: async (relay, challenge) => ({ relay, challenge }) as never }).put(await note());
     expect(net.auths).toEqual([{ relay: BITRELAY, challenge: "challenge" }]);
     net.auths = [];
-    await recordShelf([R], async () => { throw new Error("no"); }).put(await note());
+    await recordShelf([R], { sign, relayAuth: sign }).put(await note());
+    await recordShelf([R], { sign }).put(await note());
     await recordShelf([R]).put(await note());
-    expect(net.auths).toEqual([null, null]);
+    expect(net.auths).toEqual([null, null, null]);
+  });
+
+  it("signs the sign-in itself where the sign-in address's client has no way of its own, as BitLogin's has none for BitPortal", async () => {
+    const asked: number[] = [];
+    await recordShelf([R], { sign: async (t) => (asked.push(t.kind), me.sign(t)) }).put(await note());
+    expect(asked).toEqual([22242]);
+    expect(isRelayAuthFor(net.auths[0], BITRELAY, "challenge")).toBe(true);
+    expect(net.auths[0]).toMatchObject({ pubkey: me.pubkey });
   });
 });
