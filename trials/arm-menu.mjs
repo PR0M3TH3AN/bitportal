@@ -61,11 +61,11 @@ export async function pointRight(ev, at, from = [0.12, -0.2]) {
   }, [at, from]);
 }
 
-/** The right trigger, pulled and let go. */
-export async function trigger(ev, wait) {
-  await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 1));
+/** A trigger, the right one's unless said, pulled and let go. */
+export async function trigger(ev, wait, side = "right") {
+  await ev((side) => window.__bitportalTest.device.controllers[side].updateButtonValue("trigger", 1), side);
   await wait(150);
-  await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 0));
+  await ev((side) => window.__bitportalTest.device.controllers[side].updateButtonValue("trigger", 0), side);
   await wait(300);
 }
 

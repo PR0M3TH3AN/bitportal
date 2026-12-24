@@ -11,9 +11,9 @@
  * headset. At a desk a press on a panel is a ray from the mouse; in a headset, from a hand.
  */
 import * as THREE from "three";
-import { addViewControls, createConsole, createLeadHand, createPanels } from "nswp-sdk/three";
+import { addViewControls, createConsole, createPanels } from "nswp-sdk/three";
 import { createHandPointer, type HandPointer } from "../shared/hand-pointer.js";
-import { poseOf } from "../shared/hand-pose.js";
+import { createSteadyLead, poseOf } from "../shared/hand-pose.js";
 import { createControls } from "nswp-sdk/ui";
 import { mountMenu, portHere } from "nswp-sdk/menu";
 import { addComputers } from "../walk/computers.js";
@@ -153,7 +153,7 @@ async function start(): Promise<void> {
     press(pick());
   });
   // With both hands pointing, what is lit is the pressing hand's (the kit's lead hand, kit 0.164.0).
-  const lead = createLeadHand();
+  const lead = createSteadyLead();
   const handPointer = createHandPointer(scene);
   const hands = [0, 1].map((i) => {
     const hand = renderer.xr.getController(i);

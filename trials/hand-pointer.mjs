@@ -272,6 +272,40 @@ try {
     window.__bitportalTest.face((Math.atan2(-(x.at[0] - sx), -(x.at[2] - sz)) * 180) / Math.PI);
   }, { x, m });
   const now = (id) => at((id) => window.__bitportalTest.pressables().find((p) => p.id === id) ?? null, id);
+  /**
+   * One hand (`side`) at `to`, the other hanging at the visitor's side and swaying three degrees each way, as an arm
+   * does: in every frame for three seconds the line is the pointing hand's, on the same thing.
+   */
+  const eitherHand = async (name, side, to, isIt) => {
+    await pointAt(to);
+    const saw = await at(async (side) => {
+      const h = window.__bitportalTest;
+      const { left, right } = h.device.controllers;
+      if (side === "left") for (const [part, keys] of [["position", ["x", "y", "z"]], ["quaternion", ["x", "y", "z", "w"]]]) for (const k of keys) {
+        const kept = left[part][k];
+        left[part][k] = right[part][k];
+        right[part][k] = kept;
+      }
+      const other = side === "left" ? right : left;
+      const frame = () => new Promise((done) => requestAnimationFrame(done));
+      // From level: straight down is 90. A little behind them, clear of the board they stand at.
+      const hang = (deg) => { const a = (deg * Math.PI) / 360; other.quaternion.x = -Math.sin(a); other.quaternion.y = 0; other.quaternion.z = 0; other.quaternion.w = Math.cos(a); };
+      for (let n = 0; n < 12; n++) { hang(120); await frame(); }
+      const out = { frames: 0, here: 0, hands: [], on: [], unlit: 0 };
+      for (const from = performance.now(); performance.now() - from < 3000 || out.frames < 30; ) {
+        hang(120 + 3 * Math.sin((performance.now() - from) / 200));
+        await frame();
+        const p = h.pointing();
+        out.frames++;
+        if (p.shown && p.line) out.here++;
+        if (p.on?.startsWith("mesh:") && !(p.bright || p.grown > 1.05)) out.unlit++;
+        if (!out.hands.includes(p.hand)) out.hands.push(p.hand);
+        if (!out.on.includes(p.on)) out.on.push(p.on);
+      }
+      return out;
+    }, side);
+    check(`${name}: the ${side} hand keeps the line, and what it points at its light, while the other hangs and sways`, saw.here === saw.frames && saw.unlit === 0 && saw.hands.length === 1 && saw.hands[0] === (side === "left" ? 0 : 1) && saw.on.length === 1 && isIt(saw.on[0] ?? ""), saw);
+  };
   /** Everything the room says a ray can press from here, each stood before, pointed at, and pointed beside. */
   let searchSeen = false;
   const everyThing = async (where, keep) => {
@@ -433,6 +467,81 @@ try {
       });
       check("the menu: a button stays lit under one hand while the other, at the floor, moves", other.shown && other.hand === 1 && /^(sheet|bar):/.test(other.on ?? ""), other);
     }
+    const menuAfresh = async () => {
+      await at(() => window.__bitportalTest.console.setOpen(false));
+      await wait(500);
+      await at(() => { window.__bitportalTest.teleport(0, 0); window.__bitportalTest.console.setOpen(true); });
+      await wait(900);
+    };
+    for (const side of ["right", "left"]) {
+      const to = await tabAt("You");
+      if (!to) { check("the menu: the tab You, for either hand", false); continue; }
+      const section = () => at(() => window.__bitportalTest.console.describe().section);
+      await eitherHand("the menu, the tab You", side, to, (on) => /^(sheet|bar):/.test(on));
+      const before = await section();
+      await trigger(at, wait, side === "right" ? "left" : "right");
+      await wait(500);
+      const after = await section();
+      check(`the menu: a press with the hand hanging beside the ${side} one doesn't press what the ${side} one has lit`, after === before, { before, after });
+      await menuAfresh();
+    }
+    // Both on the menu, both swaying: the line stays with one, and goes over by a clear movement or a press.
+    const spots = await at(() => {
+      const o = window.__bitportalTest.console.group.getObjectByName("nswp-menu-sheet")?.getObjectByName("sheet");
+      return o ? [0.3, 0.7].map((u) => o.localToWorld(o.position.clone().set(u - 0.5, 0, 0)).toArray()) : null;
+    });
+    check("the menu: two places on it, for both hands", !!spots);
+    if (spots) {
+      const both = async (what) => {
+        await pointRight(at, spots[0]);
+        await at(() => {
+          const { left, right } = window.__bitportalTest.device.controllers;
+          for (const k of ["x", "y", "z"]) left.position[k] = right.position[k];
+          for (const k of ["x", "y", "z", "w"]) left.quaternion[k] = right.quaternion[k];
+        });
+        await pointRight(at, spots[1]);
+        return at(async (what) => {
+          const h = window.__bitportalTest;
+          const hands = [h.device.controllers.left, h.device.controllers.right];
+          const base = hands.map((c) => ({ x: c.quaternion.x, y: c.quaternion.y, z: c.quaternion.z, w: c.quaternion.w }));
+          // Turned up or down about the hand's own side.
+          const tip = (i, deg) => {
+            const [s, c, q, to] = [Math.sin((deg * Math.PI) / 360), Math.cos((deg * Math.PI) / 360), base[i], hands[i].quaternion];
+            to.x = q.x * c + q.w * s; to.y = q.y * c + q.z * s; to.z = q.z * c - q.y * s; to.w = q.w * c - q.x * s;
+          };
+          const out = { frames: 0, changes: 0, lost: 0, last: null };
+          const run = async (ms, pose, count = true) => {
+            for (const from = performance.now(); performance.now() - from < ms; ) {
+              pose(performance.now() - from);
+              await new Promise((done) => requestAnimationFrame(done));
+              if (!count) continue;
+              const p = h.pointing();
+              out.frames++;
+              if (!p.shown) out.lost++;
+              if (out.last !== null && p.hand !== out.last) out.changes++;
+              out.last = p.hand;
+            }
+          };
+          await run(1500, () => {}, false); // Settled: the line has come.
+          if (what === "sway") await run(20000, (t) => { tip(0, 3 * Math.sin(t / 200)); tip(1, 3 * Math.sin(t / 250)); });
+          if (what === "move") {
+            await run(300, () => {});
+            await run(1200, (t) => tip(0, 25 * Math.sin(Math.min(1, t / 800) * Math.PI)));
+          }
+          return out;
+        }, what);
+      };
+      await both("still");
+      await trigger(at, wait);
+      const sway = await both("sway");
+      check("the menu: both hands on it and swaying for 20 seconds, the line never changes hands", sway.frames >= 60 && sway.changes === 0 && sway.lost === 0 && sway.last === 1, sway);
+      const moved = await both("move");
+      check("the menu: a clear movement of the other hand takes the line over, once", moved.last === 0 && moved.changes === 1, moved);
+      await trigger(at, wait);
+      const pressed = await at(() => window.__bitportalTest.pointing());
+      check("the menu: a press takes it back at once", pressed.hand === 1, pressed);
+      await menuAfresh();
+    }
     await everyRow("the menu");
     await agentsInside();
     const [x, z] = await at(() => window.__bitportalTest.where());
@@ -514,34 +623,17 @@ try {
       await standBefore(box, 1.2);
       await wait(700);
       for (const side of ["right", "left"]) {
-        await pointAt(box.at);
-        const saw = await at(async (side) => {
-          const h = window.__bitportalTest;
-          const { left, right } = h.device.controllers;
-          if (side === "left") for (const [part, keys] of [["position", ["x", "y", "z"]], ["quaternion", ["x", "y", "z", "w"]]]) for (const k of keys) {
-            const kept = left[part][k];
-            left[part][k] = right[part][k];
-            right[part][k] = kept;
-          }
-          const other = side === "left" ? right : left;
-          const frame = () => new Promise((done) => requestAnimationFrame(done));
-          // From level: straight down is 90. A little behind them, clear of the board they stand at.
-          const hang = (deg) => { const a = (deg * Math.PI) / 360; other.quaternion.x = -Math.sin(a); other.quaternion.y = 0; other.quaternion.z = 0; other.quaternion.w = Math.cos(a); };
-          for (let n = 0; n < 12; n++) { hang(105); await frame(); }
-          const out = { frames: 0, here: 0, hands: [], on: [] };
-          for (const from = performance.now(); performance.now() - from < 3000 || out.frames < 30; ) {
-            hang(105 + 5 * Math.sin((performance.now() - from) / 200));
-            await frame();
-            const p = h.pointing();
-            out.frames++;
-            if (p.shown && p.line && p.hand !== null && p.bright) out.here++;
-            if (!out.hands.includes(p.hand)) out.hands.push(p.hand);
-            if (!out.on.includes(p.on)) out.on.push(p.on);
-          }
-          return out;
-        }, side);
-        check(`Cyberspace: the ${side} hand at the search box keeps its line, and the box its light, while the other sways at the floor`, saw.here === saw.frames && saw.hands.length === 1 && saw.on.length === 1 && saw.on[0] === `mesh:${box.id}`, saw);
+        await standBefore(box, 1.2);
+        await wait(700);
+        await eitherHand("Cyberspace, the search box", side, box.at, (on) => on === `mesh:${box.id}`);
         await shot(`the-${side}-hand-in-Cyberspace`);
+        // The hanging hand's press is its own: a step back, and the box the other hand has lit isn't pressed.
+        const from = await at(() => window.__bitportalTest.where());
+        await trigger(at, wait, side === "right" ? "left" : "right");
+        await wait(800);
+        const after = await at(() => ({ where: window.__bitportalTest.where(), keyboard: window.__bitportalTest.panels.keyboard.open }));
+        const step = Math.hypot(after.where[0] - from[0], after.where[1] - from[1]);
+        check(`Cyberspace: a press with the hand hanging beside the ${side} one is a step, and doesn't press what the ${side} one has lit`, step > 0.3 && after.keyboard === false, { from, after, step });
       }
     }
   }
