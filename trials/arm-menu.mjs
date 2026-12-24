@@ -49,7 +49,7 @@ export async function pointRight(ev, at, from = [0.12, -0.2]) {
     }
     rig.updateMatrixWorld(true);
     const eyes = camera.getWorldPosition(camera.position.clone());
-    const a = rig.worldToLocal(eyes.clone().set(eyes.x + from[0], eyes.y + from[1], eyes.z));
+    const a = rig.worldToLocal(eyes.clone().set(eyes.x + from[0], eyes.y + from[1], eyes.z + (from[2] ?? 0)));
     const b = rig.worldToLocal(eyes.clone().set(at[0], at[1], at[2]));
     const d = b.clone().sub(a).normalize();
     const q = { x: d.y, y: -d.x, z: 0 };

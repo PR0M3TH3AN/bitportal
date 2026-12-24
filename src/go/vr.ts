@@ -12,7 +12,7 @@
 import * as THREE from "three";
 import { addViewControls, createCrossing, createLeadHand } from "nswp-sdk/three";
 import { poseOf } from "../shared/hand-pose.js";
-import { createHandPointer } from "../shared/hand-pointer.js";
+import { createHandPointer, type HandPointer } from "../shared/hand-pointer.js";
 import type { Controls } from "nswp-sdk/ui";
 import type { AirlockRequest, Issue } from "@nswp/core";
 import { crossInVr, moveWhileHeld, type HeldMove, type VrCrossingResult } from "../walk/vr-airlock.js";
@@ -30,7 +30,7 @@ export interface GoTestHooks {
   state: { xr: string; moved?: HeldMove; outcome?: HeadsetOutcome };
   card?: { read(): unknown; whereIs(target: string): [number, number, number] | null };
   /** The line and dot: which hand, whether shown, where the dot is (trials/hand-pointer.mjs). */
-  pointing?: () => { hand: number | null; shown: boolean; dot: number[] };
+  pointing?: () => ReturnType<HandPointer["seen"]>;
   device?: unknown;
   /** The visitor's rig and eyes, for a trial to point the made-up controllers from. */
   view?: { rig: unknown; camera: unknown };
@@ -77,7 +77,7 @@ export async function crossInHeadset(o: {
   const handPointer = createHandPointer(scene);
   const crossing = createCrossing({ style: "wormhole", scene, camera, accent: ACCENT, textColor: INK, keep: [rig, handPointer.group], session: () => renderer.xr.getSession() });
   hooks.view = { rig, camera };
-  hooks.pointing = () => ({ hand: handPointer.hand, shown: handPointer.group.visible, dot: handPointer.group.getObjectByName("nswp-press-dot")!.getWorldPosition(new THREE.Vector3()).toArray() });
+  hooks.pointing = () => handPointer.seen();
   hooks.card = { read: () => crossing.read(), whereIs: (t) => crossing.whereIs(t) };
 
   const raycaster = new THREE.Raycaster();
@@ -111,7 +111,7 @@ export async function crossInHeadset(o: {
       raycaster.setFromXRController(hands[i]!);
       aimed = crossing.pick(raycaster);
       if (aimed) {
-        handPointer.on(raycaster, i, true);
+        handPointer.on(raycaster, i, { card: true });
         break;
       }
     }

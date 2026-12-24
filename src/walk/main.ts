@@ -92,7 +92,8 @@ import { morePlace, ROOM_RADIUS, wallPlace } from "../shared/wall.js";
 import { followedAuthors, loadFollowed, refreshFollowed, storeFollowed } from "../shared/lists.js";
 import { loadSettings, saveSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
-import { createHandPointer } from "../shared/hand-pointer.js";
+import { createHandPointer, menuFirst, type HandPointer } from "../shared/hand-pointer.js";
+import { light } from "./lit-area.js";
 import { OWN_PAGE_WINDOWS, ownPageAt, windowsInVr, type OwnPage } from "./own-page.js";
 import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
@@ -247,7 +248,7 @@ interface TestHooks {
   /** Everything in the room a ray can press now, but the menu, panels, card and people: where it is and faces (trials/hand-pointer.mjs). */
   pressables?: () => { id: number; say: string; kind: string; at: number[]; facing: number[] }[];
   /** In a headset: the hand whose line is drawn, where its dot is, and what is lit. */
-  pointing?: () => { hand: number | null; shown: boolean; dot: number[]; on: string | null; grown: number | null };
+  pointing?: () => ReturnType<HandPointer["seen"]> & { on: string | null; grown: number | null; bright: boolean };
   /** Point the mouse ray at a door, as if hovering it. */
   aim(id: string | null): void;
   visit(id: string): void;
@@ -2025,11 +2026,11 @@ async function start(): Promise<void> {
     });
   hooks.pointing = () => {
     const c = pointedAll;
-    const dot = scene.getObjectByName("nswp-press-dot")!;
     return {
-      hand: handPointer.hand, shown: handPointer.group.visible, dot: dot.getWorldPosition(new THREE.Vector3()).toArray(),
+      ...handPointer.seen(),
       on: !c ? null : (c.onCard ?? c.onConsole ?? c.onPanel ?? (c.mesh ? `mesh:${c.mesh.id}` : "person")),
       grown: c?.mesh ? c.mesh.scale.x : null,
+      bright: !!c?.mesh?.userData.litAs && ((c.mesh as THREE.Mesh).material as THREE.Material).visible,
     };
   };
   hooks.where = () => {
@@ -3957,20 +3958,24 @@ async function start(): Promise<void> {
     let going: readonly (readonly [number, number])[] | null = null;
     if (renderer.xr.isPresenting) {
       dragLook.update(dt, { walking: false, active: false });
+      const menuOpen = xrConsole.open || panels!.keyboard.open || panels!.library.showing;
       // The lead hand first, the other only where the lead points at nothing: one thing lit, the first found.
-      for (const i of lead.order(controllers.map(poseOf), t)) {
+      const hands = menuFirst(lead.order(controllers.map(poseOf), t), menuOpen || travelHeld(), (i) => {
+        const on = aimFrom(controllers[i]!);
+        return !!(on?.onCard ?? on?.onConsole ?? on?.onPanel);
+      });
+      for (const i of hands) {
         const thing = aimFrom(controllers[i]!);
         if (thing) {
           pointed = thing;
           // A tile beside a door says what it means and is never pressed. The rest by the kit's rule, for this hand.
           if (!thing.tile) {
             const does = pressOf("trigger", itemDoes() ? { ...underHit, item: { hand: i === presence.holdingHand } } : underHit);
-            const menuOpen = xrConsole.open || panels!.keyboard.open || panels!.library.showing;
             // The room's own buttons are pressed as a panel is, but stand in the room: like a door, they are not pointed
             // at past an open menu, on the move, or in a crossing. The menu, keyboard, panels and card always are.
             const inRoom = !thing.onCard && !thing.onConsole && !thing.onPanel;
             const quiet = inRoom && (menuOpen || travelHeld() || rigSpeed > kitThree.PRESS_POINTER.moving);
-            if (!quiet && kitThree.pointsTo({ press: does, menuOpen, speed: rigSpeed })) handPointer.on(raycaster, i, !!thing.onCard);
+            if (!quiet && kitThree.pointsTo({ press: does, menuOpen, speed: rigSpeed })) handPointer.on(raycaster, i, { card: !!thing.onCard, empty: thing.onConsole === "pane" });
           }
           break;
         }
@@ -4092,7 +4097,7 @@ async function start(): Promise<void> {
       d.info.visible = d.hover > 0.5 && renderer.xr.isPresenting && away > 0.9;
       if (d.info.visible) d.info.scale.copy(d.info.userData.natural as THREE.Vector3).multiplyScalar(viewScale(away, { at: 6, least: 0.16, most: 1.1 }));
     }
-    for (const c of clickables) if (c.mesh && c.mesh !== c.door?.view) c.mesh.scale.setScalar(c === pointed ? 1.12 : 1);
+    for (const c of clickables) if (c.mesh && c.mesh !== c.door?.view && !light(c.mesh, c === pointed)) c.mesh.scale.setScalar(c === pointed ? 1.12 : 1);
     if (toast && performance.now() > toastUntil) {
       camera.remove(toast);
       toast.material.map?.dispose();

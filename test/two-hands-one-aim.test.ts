@@ -38,7 +38,7 @@ describe("a hand's pose, for the kit's lead hand", () => {
 
 describe("every page that points with two hands aims with the lead hand first and lights one thing", () => {
   for (const [page, loop] of [
-    ["src/walk/main.ts", "for (const i of lead.order(controllers.map(poseOf), t))"],
+    ["src/walk/main.ts", "for (const i of hands)"],
     ["src/go/vr.ts", "for (const i of lead.order(hands.map(poseOf), t))"],
     ["src/computers/main.ts", "for (const i of lead.order(hands.map(poseOf), t))"],
   ] as const) {
@@ -47,6 +47,7 @@ describe("every page that points with two hands aims with the lead hand first an
       expect(src).toContain("createLeadHand()");
       expect(src).toMatch(/addEventListener\("selectstart", \(\) => lead\.pressed\(i\)\)/);
       expect(src).toContain(loop);
+      expect(src).toMatch(/lead\.order\((controllers|hands)\.map\(poseOf\), t\)/);
       // The first found is lit, and the loop stops there.
       const at = src.indexOf(loop);
       const indent = src.slice(src.lastIndexOf("\n", at) + 1, at);

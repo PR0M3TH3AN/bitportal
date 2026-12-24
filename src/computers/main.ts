@@ -12,7 +12,7 @@
  */
 import * as THREE from "three";
 import { addViewControls, createConsole, createLeadHand, createPanels } from "nswp-sdk/three";
-import { createHandPointer } from "../shared/hand-pointer.js";
+import { createHandPointer, type HandPointer } from "../shared/hand-pointer.js";
 import { poseOf } from "../shared/hand-pose.js";
 import { createControls } from "nswp-sdk/ui";
 import { mountMenu, portHere } from "nswp-sdk/menu";
@@ -29,7 +29,7 @@ interface ComputersTestHooks {
   /** What the hands lit last frame, in a headset, and which hand leads (the kit's lead hand): for a trial. */
   aimed?: { console: string | null; panel: string | null; lead: number | null };
   /** The line and dot: which hand, whether shown, where the dot is (trials/hand-pointer.mjs). */
-  pointing?: { hand: number | null; shown: boolean; dot: number[] };
+  pointing?: ReturnType<HandPointer["seen"]>;
   computers?: ReturnType<typeof addComputers>;
   panels?: unknown;
   console?: unknown;
@@ -184,7 +184,7 @@ async function start(): Promise<void> {
         if (h?.on === "console") aimedConsole = h.hit;
         else if (h?.on === "panel") aimedPanel = h.hit;
         if (h) {
-          handPointer.on(raycaster, i);
+          handPointer.on(raycaster, i, { empty: h.hit === "pane" });
           break;
         }
       }
@@ -192,7 +192,7 @@ async function start(): Promise<void> {
     else handPointer.hide();
     xrConsole.aim(aimedConsole);
     panels.aim(aimedPanel);
-    if (presenting) hooks.pointing = { hand: handPointer.hand, shown: handPointer.group.visible, dot: handPointer.group.getObjectByName("nswp-press-dot")!.getWorldPosition(new THREE.Vector3()).toArray() };
+    if (presenting) hooks.pointing = handPointer.seen();
     if (presenting) hooks.aimed = { console: aimedConsole, panel: aimedPanel, lead: lead.lead };
     xrConsole.update(dt, camera, presenting);
     panels.update(t, dt);
