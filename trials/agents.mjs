@@ -3264,10 +3264,16 @@ async function shellConversation() {
     (await menuText()).slice(-1200),
   );
   const kinds = (await signer()).slice(signedBefore);
-  // The record of their computers (computers-record.ts), sealed to the person's own key, once for the one that was added.
-  const record = kinds.findIndex((k) => k === "signed 30078 bitportal/agents-computers"), own = `sealed to ${OWNER.slice(0, 8)}`;
-  const rest = kinds.filter((_, i) => !(record > 0 && (i === record || i === kinds.lastIndexOf(own, record))));
-  check("for Agents, the signer signed only seals, the relay's sign-in and once the record of their computers, and sealed only to the computer, that record to themselves", record > 0 && rest.filter((k) => k.startsWith("signed")).every((k) => /^signed (13|22242)$/.test(k)) && rest.filter((k) => k.startsWith("sealed")).every((k) => k === `sealed to ${HOST.slice(0, 8)}`), kinds);
+  // Two records of their own, each sealed to the person's own key and signed once: their computers (computers-record.ts)
+  // and what they typed and didn't send (drafts.ts).
+  const own = `sealed to ${OWNER.slice(0, 8)}`, records = ["signed 30078 bitportal/agents-computers", "signed 30078 bitportal/agents-drafts"], rest = [...kinds];
+  const once = records.every((record) => {
+    const at = rest.indexOf(record), seal = at < 0 ? -1 : rest.lastIndexOf(own, at);
+    if (seal < 0) return false;
+    rest.splice(at, 1), rest.splice(seal, 1);
+    return true;
+  });
+  check("for Agents, the signer signed only seals, the relay's sign-in and once each the records of their computers and unsent words, and sealed only to the computer, those two to themselves", once && rest.filter((k) => k.startsWith("signed")).every((k) => /^signed (13|22242)$/.test(k)) && rest.filter((k) => k.startsWith("sealed")).every((k) => k === `sealed to ${HOST.slice(0, 8)}`), kinds);
   await page.keyboard.press("Escape");
   await wait(400);
 
