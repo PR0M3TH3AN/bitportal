@@ -837,6 +837,14 @@ function openSettings(): void {
   const usageLine = el("p", { class: "small", id: "set-usage-note", hidden: "" });
   const unbind = bindUsage(usageBox, usageLine);
   if (unbind) dialog.addEventListener("close", unbind, { once: true });
+  const usageAll = el("p", { class: "small" }, `${usageAbout()} This choice takes effect immediately.`);
+  // Switched on by somebody who was never told: the whole words stand right here. Brought into sight, they have been.
+  usageBox.addEventListener("change", () => {
+    const words = usageBox.checked ? usageWords("lobby") : null;
+    if (!words) return;
+    usageAll.scrollIntoView({ block: "nearest" });
+    words.shown();
+  });
   const rankBox = el("input", { type: "checkbox", id: "set-ranking" });
   rankBox.checked = settings.ranking;
   const airlockBox = el("input", { type: "checkbox", id: "set-airlock" });
@@ -962,7 +970,7 @@ function openSettings(): void {
     el("h2", {}, "Settings"),
     unbind && el("label", { class: "check", for: "set-usage" }, usageBox, " Share usage totals across bitblocks.network"),
     unbind && usageLine,
-    unbind && el("p", { class: "small" }, `${usageAbout()} This choice takes effect immediately.`),
+    unbind && usageAll,
     el("h3", {}, "Lists"),
     el("p", { class: "small" }, "Which lists fill this lobby, and whether to show worlds nobody has listed, are under ", lists, "."),
     el("h3", {}, "Doors"),

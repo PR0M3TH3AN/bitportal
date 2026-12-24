@@ -4,7 +4,8 @@
 //   - nothing before they open the menu, and nothing sent until the sheet is closed; then what was held goes;
 //   - the sheet's keys are its own: Escape puts it away and not the menu behind it;
 //   - once only; the box switched off there, by mouse, touch and keyboard: nothing is sent, and the row in View says so;
-//   - told before, switched off, or a browser that asks for privacy: no sheet.
+//   - told before, switched off, or a browser that asks for privacy: no sheet. Switched on in View by somebody with
+//     such a browser: told at once, by the sheet; nothing from before is sent.
 //
 //   npm run build && npm run trial -- trials/words-in-a-world.mjs        (SHOTS=<folder> for pictures)
 //
@@ -191,6 +192,20 @@ try {
     const up = await v.go();
     await v.open();
     check(`${name}: no sheet`, up && (await v.told(4000)) === null && await v.menu.locator('[role="tab"]:visible').first().isVisible());
+    if (privacy) {
+      const view = v.menu.getByRole("tab", { name: "View" }).first();
+      await v.press(view);
+      const row = v.menu.getByRole("button", { name: /Share usage totals/ }).or(v.menu.getByRole("switch", { name: /Share usage totals/ })).first();
+      check(`${name}: the row in View says why it is off`, (await v.menu.getByText(/so counting is off here/).first().isVisible().catch(() => false)));
+      await row.scrollIntoViewIfNeeded({ timeout: 8000 });
+      await v.press(row);
+      const text = await v.told();
+      check(`${name}: switched on in View, they are told at once, with the switch on`, !!text?.includes(NEW) && (await seen(v))?.on === true, { text, seen: await seen(v) });
+      check(`${name}: and nothing is sent before they press on`, v.sent.length === 0, v.sent);
+      if (text) await v.press(v.sheet.locator(".notice-foot button"));
+      // What came before they switched it on is not counted afterwards, so there is nothing to see sent yet.
+      check(`${name}: then they have been told, and what comes next may be counted`, (await v.words()) === "3" && v.sent.length === 0, { sent: v.sent, words: await v.words() });
+    }
     await v.ctx.close();
   });
 } finally {
