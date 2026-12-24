@@ -203,7 +203,8 @@ describe("where the record lies", () => {
     expect((await shelf.fetch(me.pubkey))!.created_at).toBe(9);
     expect(net.asked).toEqual([[BITRELAY, R], [BITRELAY], [R, WRITE]]);
     expect(await shelf.put(await note())).toBe(true);
-    expect(net.sent).toEqual([[BITRELAY, R, WRITE]]);
+    // BitRelay by itself: beside others the kit gives it half a second more, and "unsent" would sign it anew each round.
+    expect(net.sent).toEqual([[BITRELAY], [R, WRITE]]);
   });
 
   it("isn't done while BitRelay hasn't it, and knows of none only by BitRelay's word", async () => {

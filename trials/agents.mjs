@@ -267,7 +267,8 @@ export function createBitLoginClient({ permissions }) {
         throw Error("revoked");
       }
       if (!may(t.kind)) { note("refused " + t.kind); throw new Error("not allowed"); }
-      note("signed " + t.kind);
+      // Which of the account's own records it is.
+      note("signed " + t.kind + (t.kind === 30078 ? " " + t.tags.find((x) => x[0] === "d")?.[1] : ""));
       return core.finalizeEvent({ kind: t.kind, created_at: t.created_at, tags: t.tags, content: t.content }, SK);
     },
     messagesAuth: async (relay, challenge) => {
@@ -3262,7 +3263,10 @@ async function shellConversation() {
     (await menuText()).slice(-1200),
   );
   const kinds = (await signer()).slice(signedBefore);
-  check("for Agents, the signer signed only seals and the relay's sign-in, and sealed only to the computer", kinds.length > 0 && kinds.filter((k) => k.startsWith("signed")).every((k) => /^signed (13|22242)$/.test(k)) && kinds.filter((k) => k.startsWith("sealed")).every((k) => k === `sealed to ${HOST.slice(0, 8)}`), kinds);
+  // The record of their computers (computers-record.ts), sealed to the person's own key, once for the one that was added.
+  const record = kinds.findIndex((k) => k === "signed 30078 bitportal/agents-computers"), own = `sealed to ${OWNER.slice(0, 8)}`;
+  const rest = kinds.filter((_, i) => !(record > 0 && (i === record || i === kinds.lastIndexOf(own, record))));
+  check("for Agents, the signer signed only seals, the relay's sign-in and once the record of their computers, and sealed only to the computer, that record to themselves", record > 0 && rest.filter((k) => k.startsWith("signed")).every((k) => /^signed (13|22242)$/.test(k)) && rest.filter((k) => k.startsWith("sealed")).every((k) => k === `sealed to ${HOST.slice(0, 8)}`), kinds);
   await page.keyboard.press("Escape");
   await wait(400);
 

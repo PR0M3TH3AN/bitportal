@@ -63,7 +63,12 @@ export function recordShelf(relays: string[], relayAuth?: (relay: string, challe
       if (!note && first!.relays[BITRELAY] !== "eose") throw new Error("BitRelay didn't answer");
       return note ?? null;
     },
-    put: async (event) => (await publishEvent(await everywhere(event.pubkey), event, 6000, { auth })).relays[BITRELAY] === "ok",
+    async put(event) {
+      const others = (await everywhere(event.pubkey)).filter((url) => url !== BITRELAY);
+      // By itself for the same reason: given up on after half a second, the record would be signed anew each round.
+      const [first] = await Promise.all([publishEvent([BITRELAY], event, 6000, { auth }), others.length ? publishEvent(others, event, 6000, { auth }) : null]);
+      return first.relays[BITRELAY] === "ok";
+    },
   };
 }
 
