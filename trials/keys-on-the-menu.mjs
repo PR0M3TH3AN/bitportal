@@ -3,13 +3,14 @@
 //   - a field of the menu, pressed: the menu stays, and the keys are on it; a key is typed as the trigger goes down;
 //   - another field pressed while the keys are up: it takes the first one's place, whose words wait and go nowhere;
 //   - its words sent with Done: they reach that field alone, and the menu is still there; the first one's are there again;
+//   - a field for a number, holding one: it opens with what it holds, on the number keys, on the menu;
 //   - a keyboard that isn't the menu's: the open menu goes away, and its keys are on a sheet of their own;
 //   - Cyberspace's search box, pressed: the same sheet, and what is typed is searched for.
 //
 // What is real: this checkout's build (trials/served.mjs), the kit, a real Chrome, the room's rays and frame loop, every
 // press a trigger on what is pointed at. Made up: the headset (iwer), the relays (nothing to say), BitLogin (a blank
-// page). Set by the room's test aid: the menu put up, a tab "Trial" with two fields in it (the room has no tab of its own
-// with two for somebody not signed in), and the one keyboard asked for by nobody's press.
+// page). Set by the room's test aid: the menu put up, a tab "Trial" with three fields in it (the room has no tab of its own
+// with more than one for somebody not signed in), and the one keyboard asked for by nobody's press.
 //
 //   npm run build && SHOTS=/some/folder npm run trial -- trials/keys-on-the-menu.mjs
 import { existsSync } from "node:fs";
@@ -68,7 +69,7 @@ const visit = async (path) => {
   const now = () => at(() => {
     const { panels, console: menu } = window.__bitportalTest;
     const k = panels.keyboard;
-    return { open: k.open, inMenu: k.inMenu, value: k.info().value, ownSheet: k.group.visible, menuOpen: menu.open, menuSeen: menu.group.visible, wrote: window.__wrote ?? null };
+    return { open: k.open, inMenu: k.inMenu, value: k.info().value, keys: k.info().keys, ownSheet: k.group.visible, menuOpen: menu.open, menuSeen: menu.group.visible, wrote: window.__wrote ?? null };
   });
   const pull = (down) => at((down) => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", down), down);
   /** The right hand on a thing that may still be moving into place: pointed at until it has stood still. */
@@ -112,6 +113,7 @@ try {
     h.controls.addSection({ id: "trial", label: "Trial", icon: "chat" });
     for (const [id, label] of [["trial-first", "First words"], ["trial-second", "Second words"]])
       h.controls.add({ id, section: "trial", kind: "field", about: "the trial", label, act: (typed) => void window.__wrote.push([id, typed ?? null]) });
+    h.controls.add({ id: "trial-number", section: "trial", kind: "field", fits: "number", holds: () => "12", label: "A number", act: (typed) => void window.__wrote.push(["trial-number", typed ?? null]) });
     h.teleport(0, 0);
     h.console.setOpen(true);
     h.controls.signal("show:trial");
@@ -147,6 +149,17 @@ try {
   await v.key("close");
   s = await v.now();
   check("closed: nothing more was sent", !s.open && s.wrote.length === 1 && s.menuOpen, s);
+
+  // What a row says of its field comes all the way to the keyboard (`consoleAsk` hands the question on whole).
+  await v.row("A number");
+  s = await v.now();
+  check("a field for a number: on the menu, opened with what it holds", s.open && s.inMenu && s.menuOpen && s.value === "12", s);
+  check("and on the number keys: digits, and no letters", s.keys.includes("7") && !s.keys.includes("q"), s.keys);
+  await v.shot("a-number");
+  await v.type("7");
+  await v.key("done");
+  s = await v.now();
+  check("a digit typed and sent: the number reaches that field", s.wrote.length === 2 && s.wrote[1][0] === "trial-number" && s.wrote[1][1] === "127", s);
 
   // Not the menu's own, with the menu open: as the room's list of doors asks for words.
   await v.at(() => void window.__bitportalTest.panels.keyboard.ask({ title: "Not the menu's" }).then((words) => (window.__other = words)));
