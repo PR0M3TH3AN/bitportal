@@ -38,6 +38,15 @@ export interface HandAim {
   seen(): PointerSeen;
 }
 
+/**
+ * How long a hand keeps the line on an empty place of the menu while the other is on a button, in seconds. The kit's own
+ * figure, 0.4, is shorter than an arm's sway off a button and back: with both hands at the menu the line went from one to
+ * the other 32 times in 20 seconds (trials/hand-pointer.mjs, 2026-12-24). A press or a clear movement of the other hand
+ * still takes it at once. Set in the kit's own figures until a kit has it: then this goes.
+ */
+export const KEEPS_S = 1.5;
+(MENU_AIM as { keepsS: number }).keepsS = KEEPS_S;
+
 type Hand = THREE.Object3D<{ selectstart: object; selectend: object; connected: { data?: { handedness?: XRHandedness } }; disconnected: object } & THREE.Object3DEventMap>;
 
 export function createHandAim(scene: THREE.Object3D, hands: readonly THREE.Object3D[], menus: AimedMenus): HandAim {

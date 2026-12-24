@@ -54,6 +54,8 @@ const page = (as: "console" | "crossing" = "console") => {
   return { aim, hands, state, pressed, point, frames, press, down };
 };
 
+const up = (p: ReturnType<typeof page>, i: number) => p.hands[i]!.dispatchEvent({ type: "selectend" } as never);
+
 describe("a hand at a menu", () => {
   it("lights what a press then presses, with the line and dot on it", () => {
     const p = page();
@@ -106,6 +108,41 @@ describe("a hand at a menu", () => {
     expect(p.frames(2).hand).toBe(0);
     p.hands[0]!.visible = false;
     expect(p.frames(40)).toMatchObject({ hand: null, shown: false });
+  });
+
+  it("keeps the line while both hands sway over the menu, on and off its buttons, and gives it to a press at once", () => {
+    for (const [left, right] of [[50, 40], [40, 40], [45, 60]] as const) {
+      const p = page();
+      const at = (t: number) => {
+        // Three degrees each way, a metre off: over the button's edge and back.
+        p.point(0, 25, left + 5.2 * Math.sin(5 * t));
+        p.point(1, 25, right + 5.2 * Math.sin(4 * t));
+        return p.frames().hand;
+      };
+      at(0);
+      p.down(1);
+      at(0);
+      up(p, 1);
+      const had = new Set<number | null>();
+      for (let t = 0; t < 20; t += 1 / 72) had.add(at(t));
+      expect([...had]).toEqual([1]);
+      p.down(0);
+      expect(at(20)).toBe(0);
+    }
+  });
+
+  it("gives it to the other hand, on a button, once this one rests on an empty place", () => {
+    const p = page();
+    p.point(0, 25, 50);
+    p.point(1, 25, 50);
+    p.frames(5);
+    p.down(1);
+    p.frames(5);
+    up(p, 1);
+    p.frames(5);
+    p.point(1, 25, 55 + 12);
+    expect(p.frames(72).hand).toBe(1);
+    expect(p.frames(60).hand).toBe(0);
   });
 
   it("is drawn after the crossing's card while that is up, and in its usual place elsewhere", () => {
