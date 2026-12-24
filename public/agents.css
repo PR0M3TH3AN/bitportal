@@ -180,6 +180,7 @@ body.agents-page #threads .comment-sessions { width:min(620px,122vw); max-height
 #threads .comment-choices small { color:var(--quiet); font-size:14px; }
 #threads .comment-sessions .comment-actions { position:sticky; bottom:0; padding:10px 0 14px; background:var(--bitportal-surface); }
 #threads .comment-sessions .comment-actions button { min-height:58px; padding:8px 18px; color:var(--lit); background:none; border:1px solid #394e5d; border-radius:8px; font-weight:400; }
+#threads .comment-sessions .comment-actions .comment-step { color:var(--bitportal-accent-ink); background:var(--lit); border-color:var(--lit); font-weight:650; }
 @media (max-width:520px) { #threads .comment-sessions .comment-body > .ink { flex-basis:100%; } }
 @media (max-height:600px) {
   #threads .comment-sessions[open] { gap:4px 8px; padding-top:12px; }

@@ -36,9 +36,10 @@ const put = (node: HTMLElement, text: string): void => {
 
 /**
  * `only`: the window over a world (shell/choose-session.ts), for the one comment the person just sent from there.
- * `none()`: why there is no session to choose. `left(sent)`: the window has closed.
+ * `none()`: why there is no session to choose. `left(sent)`: the window has closed. `step()`: what they can press to get
+ * further from there (sign in), or null.
  */
-export function commentSessions(here: CommentsHere, list: () => Destination[], target: (to: Destination) => CommentTarget, only?: { none(): string; left(sent: boolean): void }) {
+export function commentSessions(here: CommentsHere, list: () => Destination[], target: (to: Destination) => CommentTarget, only?: { none(): string; left(sent: boolean): void; step?(): { label: string; press(): void } | null }) {
   const { desk } = here;
   const waiting = (): Waiting[] => { const one = only && shown ? desk.find(shown.id) : null; return only ? (one ? [one] : []) : desk.waiting(); };
   const element = el("dialog", "", "comment-sessions");
@@ -48,8 +49,10 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
   title.tabIndex = -1;
   state.setAttribute("role", "status");
   const button = (label: string): HTMLButtonElement => Object.assign(el("button", label), { type: "button" as const });
-  const next = button(""), close = button(W.close), stays = el("p", "", "comment-state");
-  foot.append(close, next);
+  const step = button(""), next = button(""), close = button(W.close), stays = el("p", "", "comment-state");
+  step.className = "comment-step";
+  step.hidden = true;
+  foot.append(step, close, next);
   // Its details, with exactly what the agent gets, stand under the sessions: those are what they came for.
   element.append(title, body, state, none, rows, stays, more, foot);
   stays.hidden = rows.hidden = true;
@@ -76,7 +79,7 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
       // It went, or another device had it: said for a moment, and the next one waits its turn.
       const said = desk.notice();
       put(state, wentTo(said, sentTo));
-      body.hidden = more.hidden = rows.hidden = next.hidden = none.hidden = stays.hidden = true;
+      body.hidden = more.hidden = rows.hidden = next.hidden = none.hidden = stays.hidden = step.hidden = true;
       clearTimeout(going);
       going = setTimeout(() => { if (all.length) show(all[0]!.id); else element.close(); }, GONE_MS);
       return;
@@ -93,6 +96,9 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
     const open = new Map(list().map((d) => [d.key, d]));
     // The first sessions come in where Close stood until now: a press meant for it isn't one on them.
     if (!places.size && open.size) settle();
+    const further = (!desk.going(shown.id)?.busy && only?.step?.()) || null;
+    // It comes in where Close stood until now.
+    if (further && step.hidden) settle();
     const how = desk.going(shown.id), busy = !!how?.busy || desk.sending(), early = performance.now() < settled;
     for (const [key, to] of open) if (!places.has(key)) {
       const row = button(""), name = el("strong"), about = el("small");
@@ -110,6 +116,8 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
     }
     body.hidden = more.hidden = false;
     rows.hidden = !places.size;
+    put(step, further?.label ?? "");
+    step.disabled = early || busy;
     put(state, how?.said ?? "");
     put(none, open.size ? "" : only ? only.none() : W.none);
     put(stays, only ? [places.size ? W.stays : W.waits, desk.fleeting(shown.id) ? W.fleeting : ""].filter(Boolean).join(" ") : "");
@@ -126,6 +134,14 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
     draw();
   }
   close.onclick = () => element.close();
+  step.onclick = () => {
+    if (!shown || !element.open || performance.now() < settled || desk.sending()) return;
+    const further = only?.step?.();
+    if (!further) return draw();
+    // Their press for this comment: if they sign in with it, it is theirs, and this device keeps it as any other.
+    desk.along(shown.id);
+    further.press();
+  };
   next.onclick = () => {
     const all = waiting();
     show(all[(all.findIndex((w) => w.id === shown?.id) + 1) % all.length]?.id);
@@ -156,7 +172,7 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
       if (went) {
         last = id!;
         put(state, W.already);
-        body.hidden = more.hidden = rows.hidden = next.hidden = none.hidden = stays.hidden = true;
+        body.hidden = more.hidden = rows.hidden = next.hidden = none.hidden = stays.hidden = step.hidden = true;
       } else show(id);
       // Not on Close: an Enter or Space meant for what was in front of them before would shut it unread.
       title.focus({ preventScroll: true });
