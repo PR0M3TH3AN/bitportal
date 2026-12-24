@@ -28,11 +28,17 @@ export async function commentWindow({ over, room, made, check, press, until, wai
     const box = d.getBoundingClientRect(), foot = d.querySelector(".comment-actions").getBoundingClientRect(), rows = [...d.querySelectorAll(".comment-choices button")];
     const inside = (e, low) => { if (!e) return false; const b = e.getBoundingClientRect(); return b.height >= 43 && b.top >= box.top - 1 && b.bottom <= low + 1 && b.left >= box.left - 1 && b.right <= box.right + 1; };
     const cut = [...d.querySelectorAll("*")].filter((e) => e.clientHeight && !e.matches("pre, .comment-body > p") && e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY !== "visible").map((e) => e.className || e.tagName);
-    const first = inside(rows[0], foot.top), was = d.scrollTop;
+    // Close stands under the list, or beside the title where the window is low. What scrolls on under it must not show through.
+    const top = foot.top < box.top + box.height / 2, low = top ? box.bottom : foot.top, solid = /^rgb\(/.test(getComputedStyle(d.querySelector(".comment-actions")).backgroundColor);
+    const apart = rows.every((x) => { const b = x.getBoundingClientRect(); return solid || b.bottom <= foot.top + 1 || b.top >= foot.bottom - 1; });
+    const shut = [...d.querySelectorAll(".comment-actions button")].find((b) => !b.hidden), at = shut.getBoundingClientRect(), root = d.getRootNode();
+    const free = [[4, 4], [at.width - 4, 4], [4, at.height - 4], [at.width - 4, at.height - 4], [at.width / 2, at.height / 2]].every(([x, y]) => root.elementFromPoint(at.left + x, at.top + y) === shut);
+    const points = /^\d+ points$/m.test(d.innerText);
+    const first = inside(rows[0], low), was = d.scrollTop;
     d.scrollTop = d.scrollHeight;
-    const end = d.querySelector(".comment-facts")?.getBoundingClientRect(), last = !!end && end.bottom <= foot.top + 1;
+    const end = d.querySelector(".comment-facts")?.getBoundingClientRect(), last = !!end && end.bottom <= low + 1;
     d.scrollTop = was;
-    return { box: [box.left, box.top, box.right, box.bottom].map(Math.round), in: box.left >= 0 && box.top >= 0 && box.right <= innerWidth + 1 && box.bottom <= innerHeight + 1, close: inside([...d.querySelectorAll(".comment-actions button")].find((b) => !b.hidden), box.bottom), first, last, cut, wide: d.scrollWidth - d.clientWidth };
+    return { box: [box.left, box.top, box.right, box.bottom].map(Math.round), in: box.left >= 0 && box.top >= 0 && box.right <= innerWidth + 1 && box.bottom <= innerHeight + 1, close: inside(shut, box.bottom) && free, apart, points, first, last, cut, wide: d.scrollWidth - d.clientWidth };
   });
 
   let count = turns().length;
@@ -46,7 +52,7 @@ export async function commentWindow({ over, room, made, check, press, until, wai
     await page.setViewportSize({ width, height });
     await wait(400);
     const at = await whole(page);
-    check(n(`whole at ${width} by ${height}, with Close and the first session, nothing cut`), at.in && at.close && at.first && at.last && !at.cut.length && at.wide <= 1, at);
+    check(n(`whole at ${width} by ${height}, with Close and the first session, nothing cut or lying over another`), at.in && at.close && at.apart && !at.points && at.first && at.last && !at.cut.length && at.wide <= 1, at);
     await shot(page, `window-${name}`);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -98,7 +104,7 @@ export async function commentWindow({ over, room, made, check, press, until, wai
     else check(n("headset: it is drawn larger"), await choice(p).evaluate((d) => d.getRootNode().querySelector("#threads").classList.contains("large")), null);
     await wait(700);
     const at = await whole(p);
-    check(n(`${name}: whole, with Close, nothing cut`), at.in && at.close && at.last && !at.cut.length && at.wide <= 1, at);
+    check(n(`${name}: whole, with Close, nothing cut or lying over another`), at.in && at.close && at.apart && !at.points && at.last && !at.cut.length && at.wide <= 1, at);
     await shot(p, `window-${name}`);
     check(n(`${name}: no error, and nothing refused`), !threw.length && !(await p.evaluate(() => window.__refused)).length, [threw, await p.evaluate(() => window.__refused)]);
     await ctx.close();

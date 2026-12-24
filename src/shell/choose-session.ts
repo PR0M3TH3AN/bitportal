@@ -48,13 +48,23 @@ const SIZES = `
   #threads .comment-sessions .comment-body > .ink { flex: 0 1 auto; margin: 0; padding: 4px; }
   #threads .comment-sessions .comment-body > .ink canvas { max-width: min(220px, 100%); max-height: 96px; }
   #threads .comment-sessions .comment-choices { order: 1; min-height: 0; grid-auto-rows: max-content; overflow: visible; }
-  #threads .comment-sessions .comment-choices ~ .comment-state { order: 2; }
+  #threads .comment-sessions .comment-state:has(+ .comment-choices) { order: 2; }
   #threads .comment-sessions .comment-body > .comment-facts { order: 3; }
-  #threads .comment-sessions .comment-actions { order: 4; position: sticky; bottom: 0; padding: 10px 0 14px; background: var(--bitportal-surface); }
+  #threads .comment-sessions .comment-actions { order: 4; position: sticky; inset: auto auto 0; padding: 10px 0 14px; background: var(--bitportal-surface); }
+  /* What goes on under Close fades out, so that a name cut there isn't taken for a whole one. */
+  #threads .comment-sessions .comment-actions::before { content: ""; position: absolute; inset: auto 0 100%; height: 22px; pointer-events: none; background: linear-gradient(transparent, var(--bitportal-surface)); }
   #threads .comment-sessions .comment-actions button { min-height: 44px; border-radius: 8px; }
   @media (max-width: 520px) { #threads .comment-sessions .comment-body > .ink { flex-basis: 100%; } }
   @media (max-width: 340px) { #threads .comment-sessions b { font-size: 14px; } }
   @media (max-height: 600px) { #threads .comment-sessions[open] { gap: 4px 8px; padding-top: 12px; } #threads .comment-sessions .comment-actions { padding: 6px 0 10px; } }
+  /* A phone held sideways: Close beside the title, and all the height for the comment and the sessions. */
+  @media (max-height: 479px) {
+    #threads .comment-sessions[open] { padding-top: 0; padding-bottom: 12px; scroll-padding: 60px 0 12px; }
+    #threads .comment-sessions h2, #threads .comment-sessions .comment-actions { position: sticky; inset: 0 auto auto; z-index: 1; min-height: 56px; background: var(--bitportal-surface); }
+    #threads .comment-sessions h2 { order: -2; flex: 1 1 200px; padding: 0; align-content: center; }
+    #threads .comment-sessions .comment-actions { order: -1; flex: 0 0 auto; padding: 6px 0; }
+    #threads .comment-sessions .comment-actions::before { display: none; }
+  }
   #threads.large { zoom: 1.35; }
   #threads.large .comment-sessions[open] { width: min(620px, 69vw); max-height: 67dvh; }
 `;
@@ -102,6 +112,8 @@ export function chooseSession(id: string, o: ChooseOptions): Chooser | null {
   void Promise.all(css.map((link) => new Promise((ready) => { link.onload = link.onerror = ready; }))).then(() => {
     if (over) return;
     choose.open(id);
+    // How many points they drew is nothing to choose by. That only some of them go is.
+    for (const line of choose.element.querySelectorAll(".comment-facts > small")) if (/^\d+ points$/.test(line.textContent ?? "")) line.remove();
     if (!choose.element.open) over = true, quiet(), choose.dispose(), host.remove(), o.closed(here.desk.sent(id));
   });
   return {
