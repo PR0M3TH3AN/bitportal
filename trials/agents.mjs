@@ -1137,7 +1137,8 @@ const TOLD = { "bitpulse.usage.words": "3" };
 /** The menu over the room, at a desk: its Agents tab counts as the page around, and no other tab does. */
 /** Comments made in worlds, on their card (trials/agents-comments.mjs). */
 async function commentsPage() {
-  const { comments } = await import("./agents-comments.mjs");
+  // With GALLERY, a build of the kit's Gallery that has the comment tool: both halves together (trials/agents-comments-world.mjs).
+  const comments = process.env.GALLERY ? (await import("./agents-comments-world.mjs")).commentsWorld : (await import("./agents-comments.mjs")).comments;
   await comments({ contextWith, check, press, until, wait, core, PORTAL, RELAY, OWNER_KEY, titles, turns: () => calls().filter((c) => c.step === "turn"),
     seed: { ...SIGNED_IN, ...TOLD, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true",
       "bitportal:agent-hosts": JSON.stringify([{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }]) },

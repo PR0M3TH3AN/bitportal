@@ -9,7 +9,7 @@ const ROOT = path.join(import.meta.dirname, "..");
 const INBOX = "wss://inbox.comments.test";
 
 /** A relay in memory: keeps what is published, answers by kind, author, tag and time, and tells who still listens. */
-function memoryRelay() {
+export function memoryRelay() {
   const events = [], open = new Set();
   const fits = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.ids || f.ids.includes(e.id)) && (!f.since || e.created_at >= f.since) &&
     Object.entries(f).every(([k, v]) => k[0] !== "#" || e.tags.some((t) => t[0] === k[1] && v.includes(t[1])));
