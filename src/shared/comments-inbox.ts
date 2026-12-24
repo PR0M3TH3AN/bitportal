@@ -135,7 +135,10 @@ export function commentsInbox(o: CommentsInboxOptions) {
     const { ws, challenge } = l;
     try {
       const vault = await o.vault(of);
-      const auth = await vault?.relayAuth?.(l.url, challenge.slice(0, 256));
+      // As Agents signs in (agents.ts): by the sign-in address's own way where its client has one, else through `sign`.
+      const auth = await (vault?.relayAuth
+        ? vault.relayAuth(l.url, challenge.slice(0, 256))
+        : vault?.sign({ kind: 22242, created_at: Math.floor(now() / 1000), tags: [["relay", l.url], ["challenge", challenge.slice(0, 256)]], content: "" }));
       if (auth && auth.pubkey === of && auth.kind === 22242 && wanted(at) && l.ws === ws) put(l, ["AUTH", auth]);
     } catch {
       /* it stays shut to them until the next connection */
