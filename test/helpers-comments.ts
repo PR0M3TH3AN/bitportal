@@ -38,11 +38,22 @@ export async function wraps(by: ReturnType<typeof person>, reader: string, c: Sp
 /** The clock and the waits are this test's; the browser's own hashing and sealing still take their real time. */
 export const FAKED = { now: NOW, toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] as ("setTimeout" | "Date")[] };
 let under = 0;
+/** What the browser refused meanwhile, for a red that comes once in many runs: the code itself only says "not kept". */
+export const refused: string[] = [];
+const counted = <T>(what: string, work: Promise<T>): Promise<T> => {
+  under++;
+  return work.catch((e: unknown) => { refused.push(`${what}: ${String(e)}`); throw e; }).finally(() => { under--; });
+};
 for (const name of ["digest", "importKey", "encrypt", "decrypt"] as const) {
   const real = crypto.subtle[name].bind(crypto.subtle) as (...a: unknown[]) => Promise<unknown>;
-  Object.defineProperty(crypto.subtle, name, { configurable: true, value: (...a: unknown[]) => (under++, real(...a).finally(() => { under--; })) });
+  Object.defineProperty(crypto.subtle, name, { configurable: true, value: (...a: unknown[]) => counted(name, real(...a)) });
 }
-/** Until nothing is being hashed or sealed any more: however busy the machine is. `step` moves the test's clock a little. */
+{
+  // Packing and unpacking a comment is read out of a stream.
+  const real = ReadableStreamDefaultReader.prototype.read;
+  ReadableStreamDefaultReader.prototype.read = function (this: ReadableStreamDefaultReader) { return counted("read", real.call(this)); } as typeof real;
+}
+/** Until nothing is being hashed, sealed or packed any more: however busy the machine is. `step` moves the test's clock a little. */
 export async function quiet(step: () => Promise<unknown>): Promise<void> {
   for (let still = 0; still < 12; still = under ? 0 : still + 1) {
     await new Promise<void>((done) => (globalThis as unknown as { setImmediate(fn: () => void): void }).setImmediate(done));
