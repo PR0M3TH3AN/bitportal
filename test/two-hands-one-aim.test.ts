@@ -52,7 +52,8 @@ describe("every page that points with two hands aims with the lead hand first an
       const at = src.indexOf(loop);
       const indent = src.slice(src.lastIndexOf("\n", at) + 1, at);
       const whole = src.slice(at, src.indexOf(`\n${indent}}`, at));
-      // The last word where something was found, not the one at the floor.
+      // Only there: a hand at the floor, swaying at the visitor's side, doesn't keep the other from being asked.
+      expect(whole.match(/\bbreak;/g)).toHaveLength(1);
       expect(whole).toMatch(new RegExp(`\\n${indent}  if \\(\\w+\\) \\{[^]*?\\n${indent}    break;\\n${indent}  \\}`));
     });
   }

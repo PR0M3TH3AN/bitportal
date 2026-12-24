@@ -3979,8 +3979,8 @@ async function start(): Promise<void> {
           }
           break;
         }
-        // At the floor a press is a step, with nothing drawn there.
-        if (floorSpot()) break;
+        // At the floor a press is a step, with nothing drawn there: the other hand is asked. A hand hanging down sways,
+        // comes to lead, and took the line from the one at a board (the owner in Cyberspace, 2026-12-23).
       }
       handPointer.draw(dt, camera);
     } else {

@@ -506,6 +506,44 @@ try {
     const n = await everyThing("Cyberspace", (x) => x.kind === "button" || (x.kind === "door" && doors++ < 4));
     check("Cyberspace has boards to point at", n >= 8, n);
     await sky("Cyberspace");
+    // Either hand at the board, the other hanging at the visitor's side and swaying as an arm does: it comes to lead, and
+    // the line stays with the hand that points at something (the owner in Cyberspace, 2026-12-23: neither had one).
+    const box = (await at(() => window.__bitportalTest.pressables())).find((x) => x.say.startsWith("Type what to search for"));
+    check("Cyberspace: the search box, for either hand", !!box);
+    if (box) {
+      await standBefore(box, 1.2);
+      await wait(700);
+      for (const side of ["right", "left"]) {
+        await pointAt(box.at);
+        const saw = await at(async (side) => {
+          const h = window.__bitportalTest;
+          const { left, right } = h.device.controllers;
+          if (side === "left") for (const [part, keys] of [["position", ["x", "y", "z"]], ["quaternion", ["x", "y", "z", "w"]]]) for (const k of keys) {
+            const kept = left[part][k];
+            left[part][k] = right[part][k];
+            right[part][k] = kept;
+          }
+          const other = side === "left" ? right : left;
+          const frame = () => new Promise((done) => requestAnimationFrame(done));
+          // From level: straight down is 90. A little behind them, clear of the board they stand at.
+          const hang = (deg) => { const a = (deg * Math.PI) / 360; other.quaternion.x = -Math.sin(a); other.quaternion.y = 0; other.quaternion.z = 0; other.quaternion.w = Math.cos(a); };
+          for (let n = 0; n < 12; n++) { hang(105); await frame(); }
+          const out = { frames: 0, here: 0, hands: [], on: [] };
+          for (const from = performance.now(); performance.now() - from < 3000 || out.frames < 30; ) {
+            hang(105 + 5 * Math.sin((performance.now() - from) / 200));
+            await frame();
+            const p = h.pointing();
+            out.frames++;
+            if (p.shown && p.line && p.hand !== null && p.bright) out.here++;
+            if (!out.hands.includes(p.hand)) out.hands.push(p.hand);
+            if (!out.on.includes(p.on)) out.on.push(p.on);
+          }
+          return out;
+        }, side);
+        check(`Cyberspace: the ${side} hand at the search box keeps its line, and the box its light, while the other sways at the floor`, saw.here === saw.frames && saw.hands.length === 1 && saw.on.length === 1 && saw.on[0] === `mesh:${box.id}`, saw);
+        await shot(`the-${side}-hand-in-Cyberspace`);
+      }
+    }
   }
   if (ONLY.includes("go")) {
     await page.goto(address, { timeout: 60000 });
