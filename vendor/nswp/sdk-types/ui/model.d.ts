@@ -19,6 +19,7 @@ import { type ChatView, type UiChat } from "./chat.js";
 import { type FeedView, type UiFeed } from "./feed.js";
 import { type LettersView, type UiLetters } from "./letters.js";
 import { type IconName } from "./icons.js";
+import type { FieldFits } from "../keys.js";
 import { DEFAULT_THEME, type UiTheme } from "./theme.js";
 /**
  * The kit's one-time questions on how a visitor moves (fps.ts, visitor-switches.ts, comfort-controls.ts). At a
@@ -113,6 +114,24 @@ export interface UiAction {
     slider?: UiSlider;
     /** For a "copy" row: the text to copy. */
     copy?: Text;
+    /**
+     * For a "field" row: what it holds now. A headset's keyboard opens with it, so that one letter of a name is mended
+     * without typing all of it again; cleared there and sent, `act` is given "". Read by this page alone: no word of the menu's port carries it.
+     */
+    holds?: Text;
+    /**
+     * For a "field" row: what is typed into it, where that decides a headset's keys. "number" and "color" open on a pad of
+     * large keys; "plain" is an address, a key or a search: letters, with no capital put in at the start. Read by this page alone.
+     */
+    fits?: FieldFits;
+    /** For a "field" row: the word on the key that ends the writing in a headset, short: "Search", "Rename". Left out, by its label, or "Done". */
+    does?: Text;
+    /**
+     * For a "field" row: which thing it is about, in a word that is another for each: the song search, this sign, this
+     * person. In a headset, what was typed and not sent is then there again the next time the row is pressed, for the same
+     * thing alone, and only while `holds` is as it was. Left out, the row always opens with what it holds. Read by this page alone.
+     */
+    about?: Text;
     /** For a "file" row: the kinds of file it takes (the core's `MENU_FILE_KINDS`). */
     accept?: readonly MenuFileKind[];
     /**
@@ -297,6 +316,14 @@ export interface UiItemView {
     slider?: UiSlider;
     /** For a "copy" row: the text to copy. */
     copy?: string;
+    /** For a "field" row: what it holds now, where the row says. */
+    holds?: string;
+    /** For a "field" row: what is typed into it, where the row says. */
+    fits?: FieldFits;
+    /** For a "field" row: the word on the key that ends the writing, where the row says. */
+    does?: string;
+    /** For a "field" row: which thing it is about, where the row says. */
+    about?: string;
     /** For a "file" row: the kinds of file it takes. */
     accept?: readonly MenuFileKind[];
     color: string;

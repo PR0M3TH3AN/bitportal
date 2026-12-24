@@ -7,10 +7,11 @@
  * if anything changed. Nothing is ever waited for: the page has already
  * started from what this browser keeps.
  */
-import { finalizeEvent, getConversationKey, getPublicKey, latestAddressable, nip44Decrypt, nip44Encrypt, verifyEvent, WORLD_KIND, type NostrEvent } from "@nswp/core";
+import { DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicKey, latestAddressable, nip44Decrypt, nip44Encrypt, verifyEvent, WORLD_KIND, type NostrEvent } from "@nswp/core";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { publishBacked as publishEvent, queryBacked as queryRelays } from "nswp-sdk/ui";
 import bundleJson from "../starter/starter-set.json";
+import { COMPUTERS_D, keepComputers, recordShelf } from "./computers-record.js";
 import { noneThere } from "./none-there.js";
 import { noteLeftOff } from "./saved.js";
 import { knownSignedIn, quietVault, readSignedIn } from "./session.js";
@@ -60,23 +61,26 @@ function testVault(): Vault {
   const key = getConversationKey(secret, pubkey);
   return { pubkey, sign: async (t) => finalizeEvent(t, secret), seal: async (text) => nip44Encrypt(text, key), open: async (note) => nip44Decrypt(note.content, key) };
 }
-const testShelf: Shelf = {
+const testShelf = (d = SETTINGS_D): Shelf => ({
   async fetch(pubkey) {
     try {
-      const note = JSON.parse(sessionStorage.getItem(TEST_SHELF) ?? "null") as NostrEvent | null;
+      const note = JSON.parse(sessionStorage.getItem(d === SETTINGS_D ? TEST_SHELF : `${TEST_SHELF}:${d}`) ?? "null") as NostrEvent | null;
       return note && note.pubkey === pubkey && verifyEvent(note) ? note : null;
     } catch {
       return null;
     }
   },
   async put(event) {
-    sessionStorage.setItem(TEST_SHELF, JSON.stringify(event));
+    sessionStorage.setItem(d === SETTINGS_D ? TEST_SHELF : `${TEST_SHELF}:${d}`, JSON.stringify(event));
     return true;
   },
-};
+});
+const shelf = (): Shelf => (testing() ? testShelf() : relayShelf());
+const computersShelf = (vault: SyncVault): Shelf => (testing() ? testShelf(COMPUTERS_D) : recordShelf(loadSettings().relays, vault.relayAuth));
 
 /** Who the visitor is for this, and what signs and seals for them. Null for a guest, or a profile that is locked here. */
-async function vaultNow(): Promise<(Vault & { close?(): void }) | null> {
+type SyncVault = Vault & { close?(): void; relayAuth?(relay: string, challenge: string): Promise<NostrEvent> };
+async function vaultNow(): Promise<SyncVault | null> {
   if (testing()) return testVault();
   const who = await readSignedIn();
   return who ? await quietVault(who.pubkey) : null;
@@ -107,6 +111,24 @@ async function fetchWanted(all: DoorPointer[], missing: DoorPointer[]): Promise<
   }
 }
 
+/** The record of their computers, written behind the rounds: nobody waits for it. One at a time; of more, the last. */
+let recording = false, nextRecord: [SyncVault, () => boolean] | null = null;
+function recordBehind(vault: SyncVault, current: () => boolean): void {
+  if (recording) {
+    nextRecord?.[0].close?.();
+    nextRecord = [vault, current];
+    return;
+  }
+  recording = true;
+  void keepComputers({ store: store(), vault, current, shelf: computersShelf(vault), relays: () => [...loadSettings().relays, ...DEFAULT_RELAYS] }).catch(() => "unsent").then(() => {
+    vault.close?.();
+    recording = false;
+    const next = nextRecord;
+    nextRecord = null;
+    if (next) recordBehind(...next);
+  });
+}
+
 let running: Promise<SyncOutcome> | null = null;
 /**
  * One round, if someone is signed in here: their settings are kept with their
@@ -119,10 +141,11 @@ export function runSync(afterPending = false): Promise<SyncOutcome> {
   running = (async (): Promise<SyncOutcome> => {
     const nothing: SyncOutcome = { took: [], sent: false, wanted: null };
     const vault = await vaultNow();
+    let behind = false;
     if (!vault) return { ...nothing, why: "locked" };
     try {
       const current = () => testing() || knownSignedIn()?.pubkey === vault.pubkey;
-      const out = await syncOnce({ store: store(), vault, current, shelf: testing() ? testShelf : relayShelf(), find: (id) => bundled.get(id) ?? null });
+      const out = await syncOnce({ store: store(), vault, current, shelf: shelf(), find: (id) => bundled.get(id) ?? null });
       if (!current()) return { ...nothing, why: "account_changed" };
       if (out.wanted && out.missing?.length) await fetchWanted(out.wanted, out.missing);
       else if (!out.wanted) {
@@ -140,9 +163,14 @@ export function runSync(afterPending = false): Promise<SyncOutcome> {
         console.info(`BitPortal: doors left off, since only so many are kept: ${out.leftOff.join(", ")}`);
       }
       window.dispatchEvent(new CustomEvent("bitportal:synced", { detail: out }));
+      // Only from a list that is up to date with their account.
+      if (!out.why) {
+        behind = true;
+        recordBehind(vault, current);
+      }
       return out;
     } finally {
-      vault.close?.();
+      if (!behind) vault.close?.();
     }
   })().finally(() => {
     running = null;
@@ -161,7 +189,7 @@ export async function forgetSync(): Promise<boolean> {
   const vault = await vaultNow();
   if (!vault) return false;
   try {
-    const done = await emptyNote({ vault, shelf: testing() ? testShelf : relayShelf() });
+    const done = await emptyNote({ vault, shelf: shelf() });
     if (done) storeSync(store(), { on: false, who: "", at: {}, mark: {}, syncedAt: 0 });
     return done;
   } finally {

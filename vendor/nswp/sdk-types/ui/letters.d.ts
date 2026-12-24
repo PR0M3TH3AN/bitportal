@@ -34,6 +34,12 @@ export interface LettersOptions {
     /** Who it is with, as a name. A function is asked each time: a name may arrive late. */
     with: string | (() => string);
     /**
+     * Which conversation it is, where whoever fills it can say so for good: the other person's key, a session's id. Two
+     * people may share a name. What was typed here and not sent is kept for this one alone; left out, it is forgotten when
+     * a conversation is put up again. It stays in this page, and isn't in the view.
+     */
+    key?: string;
+    /**
      * The conversation so far, oldest first. Asked each time it is drawn. A line may say it is still on its way or
      * wasn't sent (`state`), where whoever fills it holds those too (a tab the client lends: lent-tab.ts).
      */
@@ -81,6 +87,8 @@ export interface UiLetters {
      * done where there is no suggestion.
      */
     take(): string | null;
+    /** Which conversation is up, for what is typed here and not sent: another word for each. "" with none. */
+    about(): string;
     view(): LettersView;
 }
 export declare function createUiLetters(changed: () => void, now?: () => number): UiLetters;

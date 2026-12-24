@@ -4,7 +4,6 @@ import {
   ARRIVE_SESSION_INIT,
   ATLAS_PAGE,
   AtlasLabel,
-  BAG_ADD_WAIT_MS,
   CARD,
   CASUAL_COMFORT,
   CHAMBER_ORDER,
@@ -14,7 +13,6 @@ import {
   DOOR_STAYED,
   ENDED_STAYS_S,
   FRAME_GUARD_SAYS,
-  GATE_TIMES,
   GRAB_MARK,
   HALL_DOORS_MOST,
   HALL_GATES_KEPT,
@@ -41,8 +39,6 @@ import {
   MAIN_DOOR_SPOTS,
   MENU_AIM,
   OPENING_MS,
-  OTHER_SAVES,
-  OWN_PAGE_WORDS,
   PAD_SIZES,
   PANEL_LIMITS,
   PANEL_LOOKS,
@@ -54,7 +50,6 @@ import {
   PRESS_POINTER,
   RUN_PAST,
   SAID_MORE,
-  SAVE_NEWS,
   SIGN,
   SITE_CHECK_KEPT_MS,
   STICK_REST,
@@ -71,15 +66,12 @@ import {
   addBagControls,
   addCameraControls,
   addCommentTool,
-  addFollowingControls,
-  addGateControls,
   addItemControls,
   addJump,
   addLookEditor,
   addMessagingControls,
   addPanelControls,
   addRoomControls,
-  addSavesControls,
   addScoreControls,
   addTalk,
   addViewControls,
@@ -89,13 +81,14 @@ import {
   arriveImmersive,
   besideButton,
   boardPoint,
-  byName,
+  browserVoice,
   canRecord,
   capturePanorama,
   carefulRow,
   centrepieceSetting,
   checkHallDoor,
   clearParts,
+  computerVoice,
   costWords,
   createAchievements,
   createChamber,
@@ -120,9 +113,7 @@ import {
   createLookPreview,
   createMenuAim,
   createMessages,
-  createPaidGate,
   createPanels,
-  createPeople,
   createPerformanceMonitor,
   createPlay,
   createPortalProbe,
@@ -131,12 +122,10 @@ import {
   createPortalWindow,
   createPresence,
   createPressPointer,
-  createProfiles,
   createRoomIds,
-  createSaves,
   createScores,
   createTouchPad,
-  createWorldSigner,
+  createVoice,
   createXrInput,
   decodePanorama,
   detailsAt,
@@ -151,7 +140,6 @@ import {
   drawnOver,
   faceAsMeant,
   fetchWorldFile,
-  figureAction,
   fitToSize,
   floorIsClear,
   followHall,
@@ -166,18 +154,12 @@ import {
   heldModelOn,
   heldTagLines,
   heldUntilWarm,
-  hereAs,
   holdUntilWarm,
   hyperspaceMaterial,
-  identityAction,
-  identityHost,
-  identitySection,
-  identityWords,
   isDrawnOver,
   isIntense,
   keepHandsOff,
   keepStill,
-  keyIn,
   labelAtlas,
   lastHit,
   layDetails,
@@ -194,15 +176,11 @@ import {
   noteHit,
   offEdge,
   offerItemFor,
-  onHereAs,
   ordinal,
-  outOfVr,
   overHatLimits,
   paintHealth,
   panoramaTexture,
   partOnView,
-  passWait,
-  passWaitWords,
   pictureAverage,
   pointsTo,
   portalPictureShown,
@@ -211,21 +189,18 @@ import {
   publishItem,
   publishLook,
   readPad,
-  readProfile,
   readingPlace,
   recordClip,
+  recordVoice,
   ripplePortal,
   runInBox,
   runningBuild,
   sayInputSources,
-  seekPass,
   sendCommentToAgents,
   sessionFeatures,
   sessionInit,
   setLabelText,
   setPortalPicture,
-  signerAction,
-  signerNamed,
   skipWhileHidden,
   someOf,
   speechSprite,
@@ -237,9 +212,9 @@ import {
   talkHeardFrom,
   talkLines,
   textSprite,
+  toPcm16,
   turnAbout,
   turnVisitor,
-  useWorldSigner,
   viewScale,
   voiceRanges,
   warmPrograms,
@@ -247,19 +222,13 @@ import {
   watchFresh,
   whenSessionGranted,
   whenWindowDrawn,
-  whenWindowGone,
   windowFragment,
   withinBudget,
   worldBagAdd,
-  worldGate,
   worldLog,
-  worldPeople,
   worldPersonLines,
-  worldPlay,
-  worldSaves,
-  worldSigner,
-  youCard
-} from "./shared-SUY25IIB.js";
+  worldPlay
+} from "./shared-VTGHKAKS.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -289,18 +258,14 @@ import {
 import {
   addDoorControls,
   vouchedWords
-} from "./shared-LVDSFD5X.js";
+} from "./shared-G6IFWLSL.js";
 import {
   STAY_BACK_SEC,
-  browserVoice,
-  computerVoice,
+  clipListener,
   createStay,
-  createVoice,
   markComingBack,
-  recordVoice,
-  toPcm16,
   wasRefreshed
-} from "./shared-N5QFMINK.js";
+} from "./shared-UHVG7QN6.js";
 import {
   CUES,
   WAVLAKE,
@@ -316,7 +281,7 @@ import {
   searchWavlake,
   wavlakeMatch,
   wavlakeSong
-} from "./shared-QCLNRGOI.js";
+} from "./shared-QDSVENSP.js";
 import "./shared-FS7S2K2X.js";
 import {
   DebugLog,
@@ -326,8 +291,45 @@ import {
   forgetKept,
   readKept
 } from "./shared-G653LGVH.js";
-import "./shared-EQD427MM.js";
-import "./shared-REGBBPTP.js";
+import {
+  BAG_ADD_WAIT_MS,
+  GATE_TIMES,
+  OTHER_SAVES,
+  OWN_PAGE_WORDS,
+  SAVE_NEWS,
+  addFollowingControls,
+  addGateControls,
+  addSavesControls,
+  byName,
+  createPaidGate,
+  createPeople,
+  createProfiles,
+  createSaves,
+  createWorldSigner,
+  figureAction,
+  hereAs,
+  identityAction,
+  identityHost,
+  identitySection,
+  identityWords,
+  keyIn,
+  onHereAs,
+  outOfVr,
+  passWait,
+  passWaitWords,
+  readProfile,
+  seekPass,
+  signerAction,
+  signerNamed,
+  useWorldSigner,
+  whenWindowGone,
+  worldGate,
+  worldPeople,
+  worldSaves,
+  worldSigner,
+  youCard
+} from "./shared-FOKDMTFO.js";
+import "./shared-QVHJMTTF.js";
 import {
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -370,7 +372,7 @@ import {
   takingMouse,
   visitorFov,
   watchFov
-} from "./shared-R65R6X2A.js";
+} from "./shared-HVS4LQM6.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -386,16 +388,12 @@ import {
   setShowsPictures,
   showsPictures,
   viewCovers
-} from "./shared-WKG76TKC.js";
+} from "./shared-HKEPURJB.js";
 import {
   ADD_REFUSED,
   CANCELLED_FRESH_SECONDS,
   CANCELLED_RETRY_SEC,
-  FROM_YOUR_PHONE,
   ITEM_BUDGET,
-  ONE_MOMENT,
-  PAYMENT_FIRST,
-  PAYMENT_ON_ITS_WAY,
   TRYING_WORDS,
   allowScript,
   createBag,
@@ -407,36 +405,39 @@ import {
   mayHold,
   onBoughtChange,
   onItemsChange,
-  refusedForNow,
-  refusedWords,
   salePrice,
   scriptAllowed,
   setShowsBought,
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-LE4FEQNM.js";
+} from "./shared-X3IF4HKL.js";
+import {
+  FROM_YOUR_PHONE,
+  ONE_MOMENT,
+  PAYMENT_FIRST,
+  PAYMENT_ON_ITS_WAY,
+  refusedForNow,
+  refusedWords
+} from "./shared-E5U67CEG.js";
 import {
   LEAD_HAND,
-  createLeadHand,
-  noteWorld
-} from "./shared-LINMDUMB.js";
-import {
   askOwn,
   askSoon,
   askWell,
+  createLeadHand,
   foundRelays,
   learnFrom,
+  noteWorld,
   publishBacked,
   queryBacked,
   relayBackup,
   relaysWell,
   sendWell
-} from "./shared-UH2BJWI5.js";
+} from "./shared-GVVLHEJN.js";
 import {
   markReloaded
 } from "./shared-QJXX5VPY.js";
-import "./shared-KZVZT63N.js";
 import {
   arriveWith,
   arrivedSettings,
@@ -455,7 +456,7 @@ import {
   resumeFullscreen,
   startingForm,
   usedForm
-} from "./shared-VC5A5HZJ.js";
+} from "./shared-F5BJG3C5.js";
 import "./shared-QLSLERQ3.js";
 export {
   ADD_REFUSED,
@@ -629,6 +630,7 @@ export {
   clientFreesMouse,
   clientPanelOpen,
   clientSignsInAt,
+  clipListener,
   computerVoice,
   costWords,
   createAchievements,

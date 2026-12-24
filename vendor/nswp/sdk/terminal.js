@@ -1,11 +1,11 @@
 import {
   addProgram,
-  computerVoice,
+  clipListener,
   forApplication,
   keyBytes,
   pasteBytes,
   wasRefreshed
-} from "./shared-N5QFMINK.js";
+} from "./shared-UHVG7QN6.js";
 import "./shared-QJXX5VPY.js";
 import {
   __commonJS,
@@ -5684,7 +5684,7 @@ function openTerminalPanel(o) {
         unlisten?.();
         unlisten = null;
         const through = link;
-        if (next.at === "open" && next.speech && through) unlisten = voice.add(computerVoice(where, (pcm, lang) => through.transcribe(pcm, lang)));
+        if (next.at === "open" && next.speech && through) unlisten = voice.add(clipListener({ name: where, stays: "yours", transcribe: (pcm, lang) => through.transcribe(pcm, lang) }));
         if (next.at !== "open") voice.cancel();
         o.onStatus?.(next);
         redraw();

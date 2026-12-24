@@ -12,8 +12,10 @@
  * Lengths are the flat menu's CSS pixels. A caller draws them at any scale (`scale`): a headset's sheet is 1.0 m
  * for the flat menu's 780.
  */
+import { type Layer } from "./keys.js";
 import { type PressBox } from "./press-boxes.js";
 import { type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
+import type { UiPiece } from "@nswp/core";
 /** How wide words are, in CSS pixels, in a CSS font (`"500 13px …"`). A browser's canvas measures; a test counts. */
 export type Measure = (text: string, font: string) => number;
 /** A thing on the menu, where it is, in the flat menu's CSS pixels from the sheet's (or the bar's) own top left. */
@@ -71,6 +73,44 @@ export interface SheetLayout {
     says: MenuBox;
     pin: MenuBox | null;
     close: MenuBox;
+    /** Being written in: the keys, where the foot was, and the two small buttons over the field. */
+    writing?: WritingPlaces;
+}
+/** Where the parts of a field being written in are: the keys under it, the small ones over it, its words, and all of the field. */
+export interface WritingPlaces {
+    keys: MenuBox[];
+    buttons: MenuBox[];
+    words: MenuPart;
+    field: MenuPart;
+}
+/** A field being written in, in a headset: the menu's own, with the keys under it on the same sheet. */
+export interface Writing {
+    /** The field: a row's box id ("act:<item id>"), or "chat-write". */
+    id: string;
+    words: string;
+    /** Where the next letter goes, in characters from the start. Left out, at the end. */
+    caret?: number;
+    /** What the key that ends it says: "Search", "Send", "Save". */
+    does: string;
+    layer?: Layer;
+    /** The pad this field opened on: the way back to it from the signs. */
+    pad?: "number" | "color";
+    shift?: boolean;
+    /** Shift was pressed by hand: the comma and the full stop have their other signs too. */
+    byHand?: boolean;
+    /** What the page can offer over the field, beside Clear. */
+    paste?: boolean;
+    system?: boolean;
+    /** More than one line: a key for a new one. */
+    lines?: boolean;
+    /** Somebody is speaking to it. */
+    listening?: boolean;
+    /** Nothing here can turn speech into words: Speak is dim, in its place, and says so when it is pressed. */
+    deaf?: boolean;
+    /** A line in place of what the field is for, while it matters more: "The room can't hear you now." */
+    says?: string;
+    /** The keys the hands are on. */
+    aimed?: readonly string[];
 }
 /** Words wrapped into lines no wider than `width`, at spaces, as a browser does where nothing says otherwise. */
 export declare function wrapWords(measure: Measure, text: string, f: string, width: number): string[];
@@ -112,7 +152,16 @@ export interface LayOptions {
      * takes the room it wraps to, as the flat strip's does.
      */
     saysMore?: boolean;
+    /** One of this tab's fields is being written in: the list ends with it, and the keys take the foot's place. */
+    writing?: Writing;
 }
+/** Where in the words a press on them lands, counted as a string is: between the two letters it is nearest to. */
+export declare function caretAt(view: UiView, piece: UiPiece, m: Measure, words: MenuPart, o: Writing, x: number, y: number): number;
+/** The keys on the sheet's lower part, from `top`: a number row, the letters or the signs, and Speak always in one place. */
+export declare function layKeys(width: number, top: number, o: Pick<Writing, "does" | "layer" | "pad" | "shift" | "byHand" | "lines">): {
+    keys: MenuBox[];
+    height: number;
+};
 /** The most lines a said line takes in the sheet's strip, as the flat strip's `line-clamp`. */
 export declare const SAYS_MOST_LINES = 4;
 export declare function laySheet(view: UiView, sectionId: string, o: LayOptions): SheetLayout;
@@ -162,6 +211,17 @@ export interface DrawOptions {
     rowsScroll?: number;
     /** Pictures for tiles and a thing's card, by item id or "card". */
     picture?: (id: string) => CanvasImageSource | null;
+    /** The field being written in, as it was laid out with. */
+    writing?: Writing;
+    /** Only this part of it, in the flat menu's pixels, on a canvas the part's size times the scale: one row, not the sheet. */
+    part?: MenuPart;
+}
+/** A part of the sheet or the bar, in the flat menu's CSS pixels. */
+export interface MenuPart {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
 }
 type G = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 /** Paint a laid-out sheet onto `g`, at `o.scale`. The canvas is the layout's size times the scale. */
@@ -184,6 +244,11 @@ export interface MenuDrawingOptions {
     /** Local XR console only. Never draw a world's workspace on a client tab. */
     localPanel?: (section: string) => import("./ui/model.js").ConsolePanel | undefined;
     workspace?: boolean;
+    /**
+     * What is pointed at is shown by the caller, over the pictures (console-sheet.ts): they stay as they are while a hand
+     * goes from row to row. A world's workspace still draws its own.
+     */
+    aimedApart?: boolean;
     /** Told each time a picture has been drawn anew. */
     painted?: (what: "sheet" | "bar") => void;
 }
@@ -197,6 +262,8 @@ export interface MenuDrawing {
     aimed: string | null;
     /** What has come forward off the sheet, left an empty slot where it was. */
     hollow: string | null;
+    /** The field of this tab that is being written in, with the keys under it on the sheet, or null. */
+    writing: Writing | null;
     /** The same for the bar: what is pointed at on it, and what has come forward off it. */
     barAimed: string | null;
     barHollow: string | null;
@@ -219,6 +286,26 @@ export interface MenuDrawing {
  * thing is comes with them (`sheetLayout`, `sheetAt`), for a ray to find. Pressing is the caller's.
  */
 export declare function createMenuDrawing(controls: Controls, opts?: MenuDrawingOptions): MenuDrawing;
+/** A field and its keys on a sheet of their own, for a scene that asks for words with no menu up: the menu's look. */
+export interface AskLayout {
+    width: number;
+    height: number;
+    /** The lines over the field; none where it is short enough to stand beside the small keys, as a menu's field has it. */
+    title: string[];
+    label: string;
+    writing: WritingPlaces;
+}
+export declare function layAsk(view: UiView, o: {
+    measure: Measure;
+    width: number;
+    title: string;
+    writing: Writing;
+}): AskLayout;
+export declare function drawAsk(g: G, view: UiView, L: AskLayout, o: DrawOptions & {
+    writing: Writing;
+}): void;
+/** How round a key is with this menu's look, in the flat menu's pixels. */
+export declare const keyRound: (view: UiView) => number;
 /** Which side of the panel is up: what the room writes, the visitor's own posts, or a private conversation. */
 export type ChatSide = "room" | "feed" | "letters";
 /** The flat menu's panel at the side (ui/hud.ts, `.chat`): its measures, from its styles. */
@@ -288,6 +375,8 @@ export interface ChatLayout {
     }[];
     /** Nothing written yet: what it says instead. */
     empty: string[];
+    /** Being written in: the keys at the foot, and the two small buttons over the box. */
+    writing?: WritingPlaces;
 }
 /** Which sides are there now, in the flat panel's order. */
 export declare function chatSides(view: UiView): ChatSide[];
@@ -295,13 +384,11 @@ export declare function chatSides(view: UiView): ChatSide[];
 export declare function layChat(view: UiView, side: ChatSide, o: {
     measure: Measure;
     height: number;
+    width?: number;
+    writing?: Writing;
 }): ChatLayout;
 /** Paint a laid-out panel onto `g`, at `o.scale`. */
-export declare function drawChat(g: G, view: UiView, L: ChatLayout, o: {
-    scale: number;
-    glass?: number;
-    hot?: string | null;
-}): void;
+export declare function drawChat(g: G, view: UiView, L: ChatLayout, o: DrawOptions): void;
 /** Where a song's bar runs along its row, in the same pixels: where a press along it lands. */
 export declare function sliderTrack(b: Pick<MenuBox, "x" | "w">, words: string, measure: Measure, scale: number): {
     left: number;

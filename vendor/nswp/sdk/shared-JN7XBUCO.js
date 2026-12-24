@@ -4,12 +4,15 @@ import {
   PIECE_SELECTORS,
   SHEET_LOOK,
   alpha,
+  createChatBox,
   lengths,
+  readersOf,
   scrollMore,
+  signerKeyNow,
   skinCss,
   skinnable,
   wholeTabsBand
-} from "./shared-EQD427MM.js";
+} from "./shared-FOKDMTFO.js";
 import {
   barWheel,
   overWorld
@@ -29,7 +32,7 @@ import {
   sayStays,
   sayWhole,
   viewCovers
-} from "./shared-WKG76TKC.js";
+} from "./shared-HKEPURJB.js";
 import {
   escapeDoes,
   escapeHeld,
@@ -40,7 +43,7 @@ import {
   onClientSignIn,
   setMenuPlace,
   startingForm
-} from "./shared-VC5A5HZJ.js";
+} from "./shared-F5BJG3C5.js";
 
 // packages/sdk/src/ui/port.ts
 function portHere(controls) {
@@ -209,6 +212,41 @@ function keepSheet(menu, now) {
 }
 function sheetOf(menu) {
   return menu && sheets.get(menu)?.() || { box: null, moving: false };
+}
+
+// packages/sdk/src/ui/as-place.ts
+var AS_PLACE = {
+  /** Between the line and what it keeps clear of, in CSS pixels. */
+  gap: 8,
+  /** Its foot never stands lower than this share of the view's height: further down it is in the way of the view itself. */
+  most: 0.45,
+  /** Something pressable that covers more of the view than this is the view (a world that is pressed anywhere), not a button on it. */
+  whole: 0.4
+};
+function asPlace(home, buttons, view) {
+  const { gap, most, whole } = AS_PLACE;
+  if (![home.x, home.y, home.w, home.h, view.w, view.h].every(Number.isFinite) || !(home.w > 0 && home.h > 0 && view.w > 0 && view.h > 0)) return 0;
+  const beside = buttons.filter((b) => b.w > 0 && b.h > 0 && b.w * b.h < view.w * view.h * whole && b.x < home.x + home.w + gap && b.x + b.w > home.x - gap);
+  let y = home.y;
+  for (; ; ) {
+    const under = beside.filter((b) => b.y < y + home.h + gap / 2 && b.y + b.h > y - gap / 2);
+    if (!under.length) return Math.ceil(y - home.y);
+    y = Math.max(...under.map((b) => b.y + b.h)) + gap;
+    if (y + home.h > view.h * most) return null;
+  }
+}
+var AS_PRESSED = 'button,a[href],input,select,textarea,summary,[role="button"],[role="tab"],[role="switch"],[role="slider"],[role="checkbox"],[role="radio"],[role="menuitem"],[role="toolbar"]';
+function pressedOnPage(own) {
+  const out = [];
+  const look = (root) => {
+    for (const e of root.querySelectorAll(AS_PRESSED)) {
+      const r = e.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && e.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false) out.push({ x: r.x, y: r.y, w: r.width, h: r.height });
+    }
+    for (const e of root.querySelectorAll("*")) if (e.shadowRoot && e !== own) look(e.shadowRoot);
+  };
+  if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") look(document);
+  return out;
 }
 
 // packages/sdk/src/ui/says-place.ts
@@ -400,6 +438,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   bottom: calc(max(10px, env(safe-area-inset-bottom)) + 128px * var(--s)); width: min(340px, calc(100vw - 24px));
   display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
 .chat[data-state="closed"] { display: none; }
+.chat:focus { outline: none; }
 .chat [hidden] { display: none !important; }
 .chat .frame { display: flex; flex-direction: column; min-height: 0; max-height: 100%; }
 .chat[data-state="open"] .frame { pointer-events: auto; border-radius: 14px 6px 6px 14px; border-right: 2px solid rgb(var(--accent)); overflow: hidden; }
@@ -425,8 +464,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .chat input:focus { border-color: rgb(var(--accent)); }
 .chat form button { padding: 0 13px; border-radius: 9px; background: rgba(var(--accent), .18); border: 1px solid rgba(var(--accent), .7); }
 .chat form button:hover { background: rgb(var(--accent)); color: rgb(var(--glass)); }
-.chat .hint { margin: 0; padding: 0 12px 8px; font-size: .9em; color: rgb(var(--warn)); }
-.chat .hint:empty { display: none; }
+.chat .tells { margin: 0; padding: 0 12px 8px; font-size: .9em; color: rgb(var(--warn)); }
+.chat .tells:empty { display: none; }
 /* Three sides may be up at once: the strip slides under a finger sooner than run under the button that puts the panel away. */
 .chat header .tabs2 { flex: 1; display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .chat header .tabs2::-webkit-scrollbar { display: none; }
@@ -440,7 +479,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .chat[data-tab="feed"] form { order: 1; border-top: 0; flex-wrap: wrap; }
 .chat[data-tab="feed"] form input { flex: 1 1 100%; min-height: 38px; }
 .chat[data-tab="feed"] form button { margin-left: auto; min-height: 34px; font-weight: 650; }
-.chat[data-tab="feed"] :is(.hint, .said) { order: 2; }
+.chat[data-tab="feed"] :is(.tells, .said) { order: 2; }
 .chat[data-tab="feed"] :is(ol, .empty) { order: 3; border-top: 1px solid rgba(var(--accent), .22); }
 .chat[data-tab="feed"] ol { align-content: start; gap: 0; padding: 0 14px; }
 .chat li.post { padding: 10px 0; border-bottom: 1px solid rgba(var(--ink), .12); overflow-wrap: anywhere; }
@@ -453,7 +492,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .chat li.post.sending, .chat li.post.removing { opacity: .7; }
 .chat li.post .post-remove { font: inherit; color: rgba(var(--ink), .8); text-decoration: underline; text-underline-offset: 3px; padding: 6px 2px; margin: -6px 0; pointer-events: auto; }
 .chat li.post .post-remove:hover { color: rgb(var(--warn)); }
-.chat[data-state="peek"] :is(header, form, .hint, .empty, .lead, .said) { display: none; }
+.chat[data-state="peek"] :is(header, form, .tells, .empty, .lead, .said) { display: none; }
 .chat[data-state="peek"] ol { padding: 0; overflow: hidden; justify-items: end; }
 .chat[data-state="peek"] li { padding: 7px 12px; border-radius: 12px 4px 4px 12px; border-right: 2px solid rgb(var(--accent)); max-width: 100%;
   background: rgba(var(--glass), .7); -webkit-backdrop-filter: blur(12px) saturate(1.25); backdrop-filter: blur(12px) saturate(1.25); animation: chat-in .22s ease-out both; }
@@ -686,8 +725,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* Keys the world has switched off aren't advertised. */
 :host(.no-hotbar-keys) :is(.key .num, .row kbd) { display: none; }
 
-/* Who they are signed in as, said once when it becomes so: top centre, in one place, and gone again. It is never
-   pressed and never in the way: it can't be clicked, and what is under it can. */
+/* Who they are signed in as, said once when it becomes so: top centre, just below what can be pressed there
+   (ui/as-place.ts), in one place, and gone again. It can't be clicked, and what is under it can. */
 .as { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 10px;
   padding: 6px 18px 6px 6px; border-radius: 999px; max-width: min(72vw, 380px); opacity: 0; visibility: hidden; pointer-events: none; }
 .as.plain { padding-left: 18px; }
@@ -1028,10 +1067,10 @@ function mountMenu(port, opts = {}) {
   const ROOM_EMPTY = "Nobody has written anything yet. What is written here goes to the people in this room, and is kept nowhere.";
   const chatEmpty = el("p", { class: "empty" }, ROOM_EMPTY);
   const chatField = el("input", { type: "text", autocomplete: "off", enterkeyhint: "send", "aria-label": "Write to the room", placeholder: "Write to the room" });
-  const chatHint = el("p", { class: "hint", role: "status" });
+  const chatHint = el("p", { class: "tells", role: "status" });
   const chatSend = el("button", { type: "submit" }, "Send");
   const chatForm = el("form", {}, chatField, chatSend);
-  const chat = el("section", { class: "chat", "aria-label": "Room chat", "data-state": "closed", "data-tab": "room" }, el("div", { class: "frame glass" }, chatWhose, el("header", {}, chatTitle, chatTabs, chatClose), feedLead, chatEmpty, chatLines, chatHint, feedSaid, chatForm));
+  const chat = el("section", { class: "chat", tabindex: "-1", "aria-label": "Room chat", "data-state": "closed", "data-tab": "room" }, el("div", { class: "frame glass" }, chatWhose, el("header", {}, chatTitle, chatTabs, chatClose), feedLead, chatEmpty, chatLines, chatHint, feedSaid, chatForm));
   const outside = el("div", { class: "outside", "aria-hidden": "true", hidden: "" });
   const trace = el("div", { class: "trace", "aria-hidden": "true" });
   let rowsFor = "";
@@ -1266,8 +1305,8 @@ function mountMenu(port, opts = {}) {
       const range = el("input", { type: "range", min: "0", step: "1", value: "0" });
       const name = el("span", { class: "name" });
       const time = el("span", { class: "time mono" });
-      const box = el("label", { class: "slide" }, icon(item.icon), name, range, time);
-      const made = { box, name, range, time, item, held: false };
+      const box2 = el("label", { class: "slide" }, icon(item.icon), name, range, time);
+      const made = { box: box2, name, range, time, item, held: false };
       s = made;
       const letGo = () => made.held = false;
       range.addEventListener("pointerdown", () => made.held = true);
@@ -1380,6 +1419,30 @@ function mountMenu(port, opts = {}) {
   let chatState = "closed";
   let dockTab = "room";
   let chatDrawn = "";
+  const box = createChatBox(signerKeyNow, controls);
+  const sideUp = () => chatState === "open" ? dockTab : "room";
+  const turnBox = () => {
+    if (box.anotherTypist()) chatField.value = "";
+    chatField.value = box.turn(readersOf(controls, sideUp()), chatField.value);
+  };
+  const readyNow = (side) => (side === "feed" ? controls.feed : side === "letters" ? controls.letters : controls.chat).view().ready;
+  const turnedByItself = (gone) => {
+    const writing = focused() === chatField;
+    const had = !!chatField.value.trim();
+    const other = box.anotherTypist();
+    if (other) chatField.value = "";
+    if (!other && gone === null && readersOf(controls, sideUp()) === box.for) return false;
+    const side = sideUp();
+    turnBox();
+    if (!writing && !had) return true;
+    const words = `${other ? "Who is signed in here has changed." : gone === "letters" ? "That conversation was closed." : gone === "feed" ? "Your feed was closed." : gone === "room" ? "You are no longer in that room." : side === "letters" ? "Another conversation is open now." : side === "feed" ? "Another feed is open now." : "This is another room now."}${had ? " What you were writing wasn't sent." : ""}`;
+    if (chatState !== "open") controls.say(words);
+    else {
+      if (writing) chat.focus({ preventScroll: true });
+      chatHint.textContent = words;
+    }
+    return true;
+  };
   let putBack = "";
   let chatNewest = "";
   let peekTimer;
@@ -1404,12 +1467,14 @@ function mountMenu(port, opts = {}) {
     const f = view.feed;
     const l = view.letters;
     const readyOf = (tab) => tab === "feed" ? f.ready : tab === "letters" ? l.ready : c.ready;
-    if (chatState === "open" && !readyOf(dockTab)) {
+    const gone = chatState === "open" && !readyOf(dockTab) ? dockTab : null;
+    if (gone) {
       const other = ["room", "letters", "feed"].find(readyOf);
       if (other) dockTab = other;
       else setChatState("closed");
     }
     if (chatState === "peek" && !c.ready) setChatState("closed");
+    turnedByItself(gone);
     const newest = c.lines[c.lines.length - 1]?.key ?? "";
     if (c.ready && newest && newest !== chatNewest && chatState !== "open" && !c.lines[c.lines.length - 1].mine) setChatState("peek");
     chatNewest = newest;
@@ -1521,6 +1586,7 @@ function mountMenu(port, opts = {}) {
       const was = chatState === "open";
       if (was && want === dockTab) return;
       dockTab = want;
+      if (was) turnBox();
       if (want === "feed") controls.feed.opened();
       chatHint.textContent = "";
       if (!was) {
@@ -1528,6 +1594,7 @@ function mountMenu(port, opts = {}) {
         chatCameFrom = focused();
         setChatState("open");
       }
+      turnBox();
       draw();
       chatLines.scrollTop = want === "feed" ? 0 : chatLines.scrollHeight;
       chatField.focus({ preventScroll: true });
@@ -1536,6 +1603,7 @@ function mountMenu(port, opts = {}) {
     }
     if (chatState !== "open") return;
     setChatState("closed");
+    turnBox();
     draw();
     controls.signal("chatClose");
     const back = chatCameFrom;
@@ -1548,14 +1616,20 @@ function mountMenu(port, opts = {}) {
   tabRoom.addEventListener("click", () => setChatOpen(true, "room"));
   tabFeed.addEventListener("click", () => setChatOpen(true, "feed"));
   tabLetters.addEventListener("click", () => setChatOpen(true, "letters"));
+  const boxStands = () => {
+    if (readyNow(dockTab) && !turnedByItself(null)) return true;
+    draw();
+    return false;
+  };
   chatForm.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (!boxStands()) return;
     const text = chatField.value;
     if (!text.trim() && dockTab === "letters" && controls.letters.view().suggestion) {
       chatHint.textContent = controls.letters.take() ?? "";
       return chatField.focus({ preventScroll: true });
     }
-    if (!text.trim()) return setChatOpen(false);
+    if (!text.trim()) return focused() === chatField ? setChatOpen(false) : void 0;
     const trouble = dockTab === "feed" ? controls.feed.send(text) : dockTab === "letters" ? controls.letters.send(text) : controls.chat.send(text);
     chatHint.textContent = trouble ?? "";
     if (!trouble) chatField.value = "";
@@ -1571,8 +1645,15 @@ function mountMenu(port, opts = {}) {
     }
     if (e.key === "Tab" && !e.shiftKey && !chatField.value.trim() && dockTab === "letters" && controls.letters.view().suggestion) {
       e.preventDefault();
-      chatHint.textContent = controls.letters.take() ?? "";
+      if (boxStands()) chatHint.textContent = controls.letters.take() ?? "";
     }
+  });
+  chat.addEventListener("keydown", (e) => {
+    if (e.target !== chat) return;
+    e.stopPropagation();
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    setChatOpen(false);
   });
   chatField.addEventListener("keypress", (e) => e.stopPropagation());
   const vv = typeof visualViewport === "undefined" ? null : visualViewport;
@@ -1618,15 +1699,50 @@ function mountMenu(port, opts = {}) {
       asLead.textContent = "Signed out";
       asName.textContent = "You are a guest here";
     }
-    if (host.hidden) {
-      const words = card ? `Signed in as ${card.title}.` : "Signed out. You are a guest here.";
-      return queueMicrotask(() => controls.say(words));
-    }
+    const words = card ? `Signed in as ${card.title}.` : "Signed out. You are a guest here.";
+    const sayIt = () => queueMicrotask(() => controls.say(words));
+    if (host.hidden) return sayIt();
     asWho.classList.toggle("plain", !card);
+    asSaid = sayIt;
+    asAt = Infinity;
+    asDown = 0;
+    asWho.style.marginTop = "";
+    keepAsClear();
+    if (!asSaid) return;
     asWho.classList.add("shown");
+    asAt = performance.now();
     clearTimeout(asTimer);
-    asTimer = setTimeout(() => asWho.classList.remove("shown"), AS_SHOWN_MS);
+    asTimer = setTimeout(asGone, AS_SHOWN_MS);
   };
+  let asSaid = null;
+  let asDown = 0;
+  let asAt = Infinity;
+  const AS_READ_MS = 1500;
+  const asGone = () => {
+    clearTimeout(asTimer);
+    asSaid = null;
+    asWho.classList.remove("shown");
+  };
+  function keepAsClear() {
+    if (!asSaid) return;
+    const all = host.getBoundingClientRect();
+    const [w, h] = [asWho.offsetWidth, asWho.offsetHeight];
+    const home = { x: all.left + asWho.offsetLeft - w / 2, y: all.top + asWho.offsetTop - asDown, w, h };
+    const covers = [...pressedOnPage(host), ...viewCovers(["buttons", "card", "page"])];
+    const down = asPlace({ ...home, y: home.y + asDown }, covers, { w: innerWidth, h: innerHeight });
+    const toStand = down === null ? null : asDown + down;
+    if (toStand === null || open && toStand > 0) {
+      const say = asAt === Infinity || performance.now() - asAt < AS_READ_MS ? asSaid : () => {
+      };
+      asGone();
+      asDown = 0;
+      asWho.style.marginTop = "";
+      return say();
+    }
+    if (toStand === asDown) return;
+    asDown = toStand;
+    asWho.style.marginTop = `${toStand}px`;
+  }
   const measured = /* @__PURE__ */ new Map();
   let heldFor = "";
   let heldTall = 0;
@@ -1705,7 +1821,8 @@ function mountMenu(port, opts = {}) {
     const over = [];
     let lowest = -Infinity;
     for (const thing of [id, menu, quiet, asWho, full]) {
-      const r = thing.getBoundingClientRect();
+      let r = thing.getBoundingClientRect();
+      if (thing === asWho && asDown) r = new DOMRect(r.x, r.y - asDown, r.width, r.height);
       if (!(r.width > 0 && r.height > 0) || r.right + TOP_GAP <= left || r.left - TOP_GAP >= left + across || r.top >= foot2) continue;
       over.push(thing);
       lowest = Math.max(lowest, r.bottom);
@@ -2610,7 +2727,7 @@ function mountMenu(port, opts = {}) {
       chat.style.bottom = chatOver ? `${chatOver}px` : "";
     }
   }
-  const saysClear = typeof setInterval === "function" ? setInterval(keepSaysClear, 250) : null;
+  const saysClear = typeof setInterval === "function" ? setInterval(() => (keepSaysClear(), keepAsClear()), 250) : null;
   keepSheet(hud, () => {
     if (host.hidden || !open) return { box: null, moving: false };
     const r = sheet.getBoundingClientRect();
