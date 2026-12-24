@@ -2084,6 +2084,8 @@ async function start(): Promise<void> {
     for (let at: THREE.Object3D | null = o; at; at = at.parent) if (!at.visible) return false;
     return true;
   };
+  /** What the kit's console says for that word (its `SAID_MORE`, exported from kit 0.181.0). */
+  const SAID_MORE = "said-more";
   const aimable = (): THREE.Object3D[] => {
     let same = aimedList === clickables && keptMeshes.length === clickables.length;
     for (let i = 0; same && i < clickables.length; i++) same = keptMeshes[i] === clickables[i]!.mesh;
@@ -2110,11 +2112,15 @@ async function start(): Promise<void> {
     const key = panels?.keyboard.pick(raycaster);
     if (key) return { hit: { panel: true, floor: true }, thing: { mesh: null, onPanel: key, say: "", act: () => panels!.press(key) }, door: null };
     const button = xrConsole.pick(raycaster);
-    if (button) return { hit: { panel: true, floor: true }, thing: { mesh: null, onConsole: button, say: "", act: () => xrConsole.press(button) }, door: null };
+    const ofConsole = button ? { hit: { panel: true, floor: true }, thing: { mesh: null, onConsole: button, say: "", act: () => xrConsole.press(button) }, door: null } : null;
+    // The word More on a line the kit just said hangs low before whatever is ahead, so that goes first, as the kit has it
+    // where it asks for both (its menu-aim.ts): a panel, a button, someone, a door near enough to light. Not the floor.
+    if (ofConsole && button !== SAID_MORE) return ofConsole;
     // A panel hangs in front of whatever is behind it, a door included.
     const onPanel = panels?.pick(raycaster);
     if (onPanel) return { hit: { panel: true, floor: true }, thing: { mesh: null, onPanel, say: "", act: () => panels!.press(onPanel) }, door: null };
-    return scanRoom(way);
+    const inRoom = scanRoom(way);
+    return ofConsole && !lit(inRoom) ? ofConsole : inRoom;
   };
   /** The same, past the kit's menus: people, and the room's and Cyberspace's own things. `again`: the ones showing were worked out this frame. */
   const scanRoom = (way?: PressWay, again = false): { hit: PressHit; thing: Clickable | null; door: Clickable | null } => {

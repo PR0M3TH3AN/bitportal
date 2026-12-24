@@ -718,13 +718,14 @@ try {
       const u = x === null ? box.x / b.width + box.w / b.width / 2 : x, v = y === null ? box.y / b.height + box.h / b.height / 2 : y;
       b.surface.updateWorldMatrix(true, false);
       const to = b.surface.localToWorld(b.surface.position.clone().set((u - 0.5) * width, (0.5 - v) * height, 0));
-      return { to: to.toArray(), box: { x: box.x / b.width, w: box.w / b.width, careful: !!box.careful } };
+      return { to: to.toArray(), box: { x: box.x / b.width, w: box.w / b.width, menu: b.menu } };
     }, [x, y]);
     const said = async (x, y) => { await sayNotice(); await wait(500); return onLine(x, y); };
     const more = await said(null, null);
     check("the notice is up, with a More to press", !!more, more);
     if (more) {
-      check("only its word More can be pressed, by a press on itself", more.box.w < 0.5 && more.box.careful, more.box);
+      // Never from beside it: the kit reaches past the edge of its menus alone, and this board isn't one (`menu`).
+      check("only its word More can be pressed, by a press on itself", more.box.w < 0.5 && more.box.menu === false, more.box);
       for (const [name, x] of [["the words before More", 0.4], ["the clear air beside the line", 0.03]]) {
         const spot = await said(x, null);
         const p = await pointAt(spot.to);
