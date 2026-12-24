@@ -1413,6 +1413,8 @@ async function picturePage() {
     check("own: it is really painted there", seen.colours > 50, seen);
     await shot("own-picture.png");
   }
+  if (/MOST_FILES/.test(fs.readFileSync(path.join(runner, "sessions-channel", "host.mjs"), "utf8")))
+    await (await import("./agents-several-files.mjs")).severalFiles({ page, hud, row, press, until, check, shot, inbox });
   if (signs) {
     const now = await signer();
     check("signed: every picture went up under their own key, one proof for each file, for a week, and none under the computer's", uploads().length >= 3 && uploads().every((u) => u.by === OWNER && u.keep === "604800" && u.files.join() === u.hash), uploads());
