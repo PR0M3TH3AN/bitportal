@@ -212,6 +212,8 @@ export function createBitLoginClient({ permissions }) {
   });
   if (kept("trial:late")) addEventListener("trial:login", () => {
     localStorage.removeItem("trial:out");
+    localStorage.removeItem("trial:guest");
+    delete state.guest;
     Object.assign(state, { signedIn:true, pubkey:ME, needsMore:false });
     for (const fn of fns) fn(state);
   }, { once:true });

@@ -2,6 +2,19 @@
 // (trials/agents-comments.mjs), which makes the account, the relays, the computer and its sessions up.
 //
 // A comment goes up at a real press on the place in the frame, as a world's own Send does.
+
+/** BitLogin's panel, stood in: it says who asks and what for (its title), and has a yes and a no. */
+const PANEL = (portal) => `<!doctype html><meta name="viewport" content="width=device-width"><title>nobody has asked</title><h1>BitLogin, stood in</h1><button id="no">Not now</button> <button id="yes">Allow</button><script>
+const say = (word) => parent.postMessage({ bitlogin: "bitlogin-panel", v: 1, ...word }, "${portal}");
+addEventListener("message", (e) => {
+  if (e.source !== parent || e.data?.bitlogin !== "bitlogin-panel" || (e.data.t !== "hello" && e.data.t !== "show")) return;
+  document.title = e.data.mode + " for " + e.data.world;
+  if (e.data.t === "hello") say({ t: "ready" });
+  say({ t: "size", size: "menu", height: 240 });
+});
+document.getElementById("no").onclick = () => say({ t: "close" });
+document.getElementById("yes").onclick = () => say({ t: "close", allowed: true });
+</script>`;
 export async function commentWindow({ over, room, made, check, press, until, wait, shot, titles, ids, turns, sheet, PORTAL, contextWith }) {
   const n = (t) => `comment, over the world: ${t}`, { page } = over;
   const place = { site: PORTAL, world: { name: "Your room" }, object: undefined };
@@ -31,7 +44,7 @@ export async function commentWindow({ over, room, made, check, press, until, wai
     // Close stands under the list, or beside the title where the window is low. What scrolls on under it must not show through.
     const top = foot.top < box.top + box.height / 2, low = top ? box.bottom : foot.top, solid = /^rgb\(/.test(getComputedStyle(d.querySelector(".comment-actions")).backgroundColor);
     const apart = rows.every((x) => { const b = x.getBoundingClientRect(); return solid || b.bottom <= foot.top + 1 || b.top >= foot.bottom - 1; });
-    const shut = [...d.querySelectorAll(".comment-actions button")].find((b) => !b.hidden), at = shut.getBoundingClientRect(), root = d.getRootNode();
+    const shut = [...d.querySelectorAll(".comment-actions button")].find((b) => b.textContent === "Close"), at = shut.getBoundingClientRect(), root = d.getRootNode();
     const free = [[4, 4], [at.width - 4, 4], [4, at.height - 4], [at.width - 4, at.height - 4], [at.width / 2, at.height / 2]].every(([x, y]) => root.elementFromPoint(at.left + x, at.top + y) === shut);
     const points = /^\d+ points$/m.test(d.innerText);
     const first = inside(rows[0], low), was = d.scrollTop;
@@ -42,6 +55,37 @@ export async function commentWindow({ over, room, made, check, press, until, wai
   });
 
   let count = turns().length;
+  /** "Sign in" in the window: no first, and then yes. */
+  async function signsIn(name, ctx, p, frame) {
+    await ctx.route(/\/connect\/panel\//, (route) => route.fulfill({ status: 200, contentType: "text/html", body: PANEL(PORTAL) }));
+    await frame().evaluate(() => { window.__told = []; addEventListener("message", (e) => { if (e.data?.nswp === "sign-in") window.__told.push(e.data); }); });
+    const step = choice(p).getByRole("button", { name: "Sign in", exact: true }), panel = () => p.frames().find((x) => x.url().includes("/connect/panel/"));
+    const up = () => p.locator(".shell-panel:not([data-kept])").isVisible().catch(() => false), says = () => choice(p).innerText().catch(() => "");
+    check(n(`${name}: Sign in stands beside Close`), await until(() => step.isEnabled().catch(() => false), 5000), await says());
+    await press(step);
+    check(n(`${name}: it opens the sign-in, for BitPortal and not for the world, and the window goes`), await until(async () => await up() && !(await shown(p)) && (await panel()?.title()) === `ask for ${PORTAL}`, 15000), await panel()?.title().catch(() => null));
+    await shot(p, `window-${name}-asked`);
+    await press(panel().locator("#no"));
+    check(n(`${name}: not now, and the same comment is back in the window`), await until(async () => !(await up()) && (await says()).includes("Make this door taller.") && (await says()).includes("Sign in to send it."), 10000), await says());
+    check(n(`${name}: with the button again`), await until(() => step.isEnabled().catch(() => false), 5000));
+    await press(step);
+    await until(up, 15000);
+    await press(panel().locator("#yes"));
+    await wait(300);
+    for (const at of [p, frame()]) await at.evaluate(() => dispatchEvent(new Event("trial:login")));
+    const mine = choice(p).locator(".comment-choices button").filter({ hasText: titles.cx });
+    check(n(`${name}: signed in, the same comment is back, over their sessions`), await until(async () => (await says()).includes("Make this door taller.") && await mine.count() === 1, 40000), await says());
+    check(n(`${name}: it is theirs now, and no longer kept in this page alone`), await until(async () => !(await says()).includes("Kept only while") && !(await says()).includes("Sign in"), 10000), await says());
+    check(n(`${name}: the world was told nothing of a sign-in`), !(await frame().evaluate(() => window.__told)).length, await frame().evaluate(() => window.__told));
+    check(n(`${name}: and nothing went by itself`), turns().length === count, turns().length - count);
+    await until(() => mine.isEnabled(), 5000);
+    await wait(700);
+    await shot(p, `window-${name}-signed-in`);
+    const exactly = await choice(p).locator("pre").textContent();
+    await press(mine);
+    check(n(`${name}: one press sends it there, once, as shown`), await until(() => turns().slice(count).some((c) => c.id === ids.cx && c.prompt === exactly), 30000) && turns().length === count + 1, turns().slice(count).map((c) => [c.id, c.prompt?.slice(0, 80)]));
+    check(n(`${name}: it closes, and the place has the keys`), await until(async () => !(await shown(p)) && await p.evaluate(() => document.activeElement === document.getElementById("view")), 20000));
+  }
   const first = await sendByPress(made("e1", { ...place, text: "Move this lamp to the left." }));
   check(n("a press on Send there opens it"), await until(() => shown(), 10000), first);
   check(n("the world hears that they choose, and nothing else"), JSON.stringify(first) === JSON.stringify({ nswp: "comment", t: "comment-kept", id: "e1".repeat(12), choose: true }), first);
@@ -86,8 +130,9 @@ export async function commentWindow({ over, room, made, check, press, until, wai
   check(n("closed twice without sending, it stays away, and the comment is kept"), !(await shown()) && third?.t === "comment-kept" && !("choose" in third), third);
   check(n("nothing was sent by closing"), turns().length === count + 1, turns().length - count);
 
-  // A guest, and a headset's own flat browser.
-  for (const [name, seed, viewport, ua] of [["guest", { "trial:guest": "true" }, { width: 1440, height: 900 }], ["nobody", { "trial:out": "true" }, { width: 390, height: 844 }], ["headset", null, { width: 1280, height: 720 }, "Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/43.0 Chrome/146.0 VR Safari/537.36"]]) {
+  // A guest, somebody who isn't signed in at all, and a headset's own flat browser.
+  const { "bitportal:signed-in": _, ...known } = over.seed;
+  for (const [name, seed, viewport, ua] of [["guest", { ...known, "trial:guest": "true", "trial:late": "true" }, { width: 1440, height: 900 }], ["nobody", { ...known, "trial:out": "true", "trial:late": "true" }, { width: 390, height: 844 }], ["headset", null, { width: 1280, height: 720 }, "Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/43.0 Chrome/146.0 VR Safari/537.36"]]) {
     const ctx = await contextWith({ ...(seed ?? over.seed), "bitportal:fps": "0" }, viewport), p = await ctx.newPage(), threw = [];
     p.on("pageerror", (e) => threw.push(String(e).slice(0, 200)));
     if (ua) await ctx.addInitScript((agent) => Object.defineProperty(navigator, "userAgent", { get: () => agent }), ua);
@@ -106,6 +151,7 @@ export async function commentWindow({ over, room, made, check, press, until, wai
     const at = await whole(p);
     check(n(`${name}: whole, with Close, nothing cut or lying over another`), at.in && at.close && at.apart && !at.points && at.last && !at.cut.length && at.wide <= 1, at);
     await shot(p, `window-${name}`);
+    if (name !== "headset") await signsIn(name, ctx, p, frame);
     check(n(`${name}: no error, and nothing refused`), !threw.length && !(await p.evaluate(() => window.__refused)).length, [threw, await p.evaluate(() => window.__refused)]);
     await ctx.close();
   }

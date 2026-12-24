@@ -17,8 +17,9 @@ function made() {
         const it = { id, o, busy: false };
         here.push(it);
         return { close: () => o.closed(false), sending: () => it.busy };
-      } };
+      }, signedInSoon: async () => void waited++ };
     },
+    signIn: () => (panel ? () => new Promise((done) => { asked = done; }) : null),
     changed: (open) => void changes.push(open),
   });
 }
@@ -27,9 +28,11 @@ const say = async (w: ReturnType<typeof made>, id: string, { site = SITE, press 
   await vi.advanceTimersByTimeAsync(0);
   return done;
 };
+let panel = true, asked: ((yes: boolean) => void) | null = null, waited = 0;
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("document", { hidden: false });
+  panel = true; asked = null; waited = 0;
   here = []; free = true; displaced = false; changes = []; looked = 0; answers = []; wait = 0; missing = new Set(); still = true;
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -103,4 +106,66 @@ it("one that isn't there to show opens nothing, and isn't held against the site"
   expect([here.length, w.up, changes.length]).toEqual([0, false, 6]);
   await say(w, "one");
   expect(here).toHaveLength(1);
+});
+
+/** "Sign in" pressed in the window that is up. */
+const pressSignIn = async () => { now().o.signIn!()!(); await vi.advanceTimersByTimeAsync(0); };
+const answered = async (yes: boolean) => { asked!(yes); await vi.advanceTimersByTimeAsync(0); };
+it("Sign in puts it away, and the same comment comes back after it: signed in or not, and never held against the site", async () => {
+  const w = made();
+  await say(w, "one");
+  for (const yes of [false, false, false, true]) {
+    await pressSignIn();
+    // Behind the sign-in the mouse stays theirs, and no other comment comes up in between.
+    expect([w.up, changes.at(-1), asked !== null]).toEqual([true, false, true]);
+    await say(w, "two");
+    const n = here.length;
+    await answered(yes);
+    expect([here.length, now().id, now().o.site, w.up, changes.at(-1)]).toEqual([n + 1, "one", SITE, true, true]);
+  }
+  expect([waited, answers]).toEqual([1, [true, false, false, false, false]]);
+  now().o.closed(true);
+  expect(w.up).toBe(false);
+});
+it("gone to another place meanwhile, it only waits: by the place's word, or by where they are", async () => {
+  const w = made();
+  await say(w, "one"); await pressSignIn();
+  w.close();
+  expect([w.up, changes.at(-1)]).toEqual([false, false]);
+  await answered(true);
+  expect(here).toHaveLength(1);
+  await say(w, "two"); await pressSignIn();
+  still = false;
+  await answered(true);
+  expect([here.length, w.up, changes.at(-1)]).toEqual([2, false, false]);
+});
+it("the place loaded again is still that place: it comes back there", async () => {
+  const w = made();
+  void w.comes(SITE, true)("one", () => still, () => {}, () => true);
+  await vi.advanceTimersByTimeAsync(0);
+  await pressSignIn();
+  still = false;
+  await answered(true);
+  expect([here.length, w.up]).toEqual([2, true]);
+});
+it("it waits while this page is out of sight, and gives way to what else is in front of them", async () => {
+  const w = made();
+  await say(w, "one"); await pressSignIn();
+  vi.stubGlobal("document", { hidden: true });
+  await answered(true);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(here).toHaveLength(1);
+  vi.stubGlobal("document", { hidden: false });
+  await vi.advanceTimersByTimeAsync(600);
+  expect(here).toHaveLength(2);
+  await pressSignIn();
+  free = false;
+  await answered(true);
+  expect([here.length, w.up, changes.at(-1)]).toEqual([2, false, false]);
+});
+it("no way to sign in here: nothing to press", async () => {
+  const w = made();
+  panel = false;
+  await say(w, "one");
+  expect(now().o.signIn!()).toBeNull();
 });

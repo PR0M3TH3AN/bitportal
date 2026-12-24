@@ -115,6 +115,8 @@ const tell = (): void => {
   // older kit passes over it, and may hold the mouse still; the menu's own rows put the window away there.
   view.contentWindow?.postMessage({ nswp: "screen", holds: document.fullscreenEnabled === true, filled: filled(), signIn: SIGN_IN, ...(shellMenu?.computersUp() || choosing.up ? { mouse: "free" } : {}), ...(fillWanted && !filled() ? { fillAtPress: true } : {}) }, "*");
 };
+/** BitPortal's own sign-in, asked for from the window for a comment: told how it ended. The place below is told nothing. */
+let ownSignIn: ((yes: boolean) => void) | null = null;
 /** The panel, once it is known where the sign-in address is reached from here (a local copy, on a development server). */
 let panel: Panel | null = null;
 void toLocal(`${SIGN_IN}/`)
@@ -126,10 +128,15 @@ void toLocal(`${SIGN_IN}/`)
       noted: panelWas,
       told: (open, more) => {
         panelWas(open ? "ready" : more?.failed ? "never-ready" : more?.allowed ? "allowed" : "closed");
-        view.contentWindow?.postMessage({ nswp: "sign-in", open, ...(more?.failed ? { failed: true } : {}), ...(more?.allowed ? { allowed: true } : {}) }, "*");
+        const own = ownSignIn;
+        if (!own) view.contentWindow?.postMessage({ nswp: "sign-in", open, ...(more?.failed ? { failed: true } : {}), ...(more?.allowed ? { allowed: true } : {}) }, "*");
         // As the panel goes: the menu's sheet comes back up where the panel was asked for from it, and has the keys;
         // otherwise the keys go back to the world.
         if (!open && !shellMenu?.panelClosed()) view.focus();
+        if (!open && own) {
+          ownSignIn = null;
+          own(more?.allowed === true);
+        }
       },
     });
   });
@@ -559,6 +566,12 @@ const choosing = commentWindow({
   ready: () => (shellMenu && !shellMenu.busy() && !panel?.open && cover.hidden && !document.hidden ? { agents: shellMenu.agents, look: shellMenu.look, large: device !== "desktop" && device !== "phone" } : null),
   displaced: () => !!panel?.open || !shellMenu || shellMenu.open || shellMenu.headset(),
   load: () => import("./chooser.js"),
+  signIn: () => (panel && !panel.open ? () => new Promise((done) => {
+    if (!panel || panel.open || !pressed()) return done(false);
+    ownSignIn = done;
+    panelAsked = performance.now();
+    panel.show(location.origin, "ask", null);
+  }) : null),
   changed: (open) => {
     if (open) shellMenu?.down();
     // One thing at a time: the line on counting goes, and its time stands still.
@@ -579,7 +592,8 @@ const keepComment = async (said: unknown, origin: string): Promise<void> => {
   const post = (word: object): void => view.contentWindow?.postMessage(word, origin);
   if (answer.t !== "comment-kept") return post(answer);
   // `choose`: they are being asked here which session gets it. Nothing of who they are, or what they choose.
-  await choose(answer.id, () => lastHere === at, (now) => post(now ? { ...answer, choose: true } : answer));
+  await choose(answer.id, () => lastHere === at, (now) => post(now ? { ...answer, choose: true } : answer),
+    () => !!lastHere && !!at && lastHere.origin === at.origin && (lastHere.data as { at?: unknown }).at === (at.data as { at?: unknown }).at);
 };
 
 addEventListener("message", (e: MessageEvent) => {
