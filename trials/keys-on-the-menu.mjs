@@ -99,7 +99,7 @@ const visit = async (path) => {
   const row = (label) => press(() => whereIs(at, label));
   const key = (id) => press(() => at((id) => window.__bitportalTest.panels.pointOf(`kb:${id}`)?.toArray() ?? null, id));
   const type = async (...ids) => { for (const id of ids) if (!(await key(id))) check(`the key ${id} is there`, false, await now()); };
-  const shot = async (name) => { if (SHOTS) await page.screenshot({ style: ".shell-menu { opacity: 0 !important; }", path: join(SHOTS, `keys-on-the-menu-${name}.png`) }); };
+  const shot = async (name) => { if (SHOTS) await page.screenshot({ style: "nswp-hud { display: none !important; }", path: join(SHOTS, `keys-on-the-menu-${name}.png`) }); };
   return { ctx, at, wait, until, presenting, now, row, key, type, press, shot };
 };
 
