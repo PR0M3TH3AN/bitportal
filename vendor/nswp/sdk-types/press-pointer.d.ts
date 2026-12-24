@@ -1,6 +1,7 @@
 /**
  * What shows that a hand in a headset points at something it can press: a short line from the hand, fading to nothing,
- * and a small dot on the thing itself. There while a press would do something now, gone otherwise (the owner,
+ * and a small dot on the thing itself. There while a press would do something now, or while an open menu is near and
+ * they show the way to it (menu-aim.ts), gone otherwise (the owner,
  * 2026-12-21: "they should be there when the user needs them and gone when they are not needed or might get in the
  * way"). Never a line that runs to the thing, a ring, or anything on the floor.
  *
@@ -21,9 +22,19 @@ export declare const PRESS_POINTER: {
     /** Its width at the hand and where it fades out, in metres. */
     readonly width: readonly [0.005, 0.0015];
     readonly lineAlpha: 0.85;
-    /** The dot, in degrees across as the eye sees it, and its size while the trigger is down. */
-    readonly dot: 0.8;
+    /** The dot on a thing to press, in degrees across as the eye sees it at any distance, and its size while the trigger is down. */
+    readonly dot: 0.9;
     readonly pressed: 0.65;
+    /** It is a see-through disc, so that a word under it can be read, with a small bright middle: how much of it the middle is, and how solid the rest. */
+    readonly middle: 0.34;
+    readonly veil: 0.26;
+    /** On an empty place of a menu, and on the edge of one near by, a plain filled dot: its degrees across, and how clear. */
+    readonly quiet: {
+        readonly dot: 0.6;
+        readonly clear: 0.75;
+    };
+    /** The way to a menu near by: how clear the line is, of what it is on one. */
+    readonly near: 0.4;
     /** Nearer than this, in metres, a finger is at the thing: the dot alone. */
     readonly touching: 0.12;
     /** Seconds to come and go, and to wait after leaving, so an edge doesn't flicker. */
@@ -53,14 +64,22 @@ export interface PointingFacts {
 }
 /** Whether the line and dot show: on what a press would act on now, and never where they would be in the way. */
 export declare function pointsTo(f: PointingFacts): boolean;
+/** What the line and dot are to show (menu-aim.ts gives it whole; a page with no menus of the kit's, just the first three). */
+export interface PointedAt {
+    from: THREE.Vector3;
+    hit: RayHit;
+    down: boolean;
+    /** On a button (the usual), on an empty place, or on the edge of a menu the hand points beside: small and quiet, the last with a faint line. */
+    says?: "button" | "empty" | "near";
+    /** How much of it there is, 0 to 1: it fades in as a hand comes near. */
+    clear?: number;
+    /** The way the line lies, where that isn't to the dot. */
+    along?: THREE.Vector3;
+}
 export interface PressPointer {
     readonly group: THREE.Group;
     /** Each frame: where the hand is and what its ray met, or null for nothing to press. */
-    update(dt: number, camera: THREE.Camera, on: {
-        from: THREE.Vector3;
-        hit: RayHit;
-        down: boolean;
-    } | null): void;
+    update(dt: number, camera: THREE.Camera, on: PointedAt | null): void;
     /** At once, with no fade: the headset is off, or a crossing has begun. */
     hide(): void;
     dispose(): void;

@@ -13,6 +13,7 @@
 import * as THREE from "three";
 import { fileStore } from "./file-store.js";
 import { type LibraryItem } from "./panel-store.js";
+import type { PressBoard } from "./press-boxes.js";
 export { fileStore };
 export interface Library {
     readonly group: THREE.Group;
@@ -24,6 +25,8 @@ export interface Library {
     /** Whether the board is up. */
     showing: boolean;
     pick(raycaster: THREE.Raycaster): string | null;
+    /** What of it can be pressed now, and where (menu-aim.ts). */
+    boards(): PressBoard[];
     aim(hit: string | null): void;
     press(hit: string): void;
     pointOf(hit: string): THREE.Vector3 | null;
