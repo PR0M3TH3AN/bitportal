@@ -188,6 +188,28 @@ try {
     check("the menu: told there, the line doesn't come back", !(await v.line.isVisible()) && (await v.words()) === "3");
     await v.ctx.close();
   });
+  // "Send to an agent" (src/shell/comment-window.ts) opens over the place at a press there, the line with it in sight.
+  for (const [name, screen] of [["desk", DESK], ["phone", PHONE]]) await alone(`a comment's window, ${name}`, async () => {
+    const v = await visit(screen, { kept: { "bitportal:fps": "0" } }), choice = v.page.locator(".choose-session dialog.comment-sessions"), n = (t) => `a comment's window, ${name}: ${t}`;
+    await v.go();
+    check(n("the line is there first"), await v.comes());
+    const spot = [[-900, 900, -3000], [-900, 0, -3000]], room = v.page.frames().find((f) => f.url().includes("/walk/"));
+    await room.evaluate((comment) => addEventListener("pointerdown", () => parent.postMessage({ nswp: "comment", t: "comment", comment }, "*"), { once: true, capture: true }), {
+      type: "spatial-comment", version: 1, id: "c1".repeat(12), created: Math.floor(Date.now() / 1000), site: PORTAL, frame: "world-mm-y-up", world: { name: "Your room" },
+      view: { positionMm: [0, 1200, 600], xyzw: [0, 0, 0, 1], projection: [1.08, 0, 0, 0, 0, 1.73, 0, 0, 0, 0, -1, -1, 0, 0, -0.2, 0], scale: 1, xr: false },
+      color: "#ffbb32", weight: 2, text: "Move this lamp to the left.", marks: [{ mode: "surface", pointsMm: spot }], anchorMm: spot[0] });
+    const { width, height } = screen.viewport, at = [width / 2, height * 0.4];
+    await (screen.isMobile ? v.page.touchscreen.tap(...at) : v.page.mouse.click(...at));
+    check(n("it opens"), await choice.waitFor({ timeout: 10000 }).then(() => true, () => false));
+    check(n("the line goes at once, and doesn't stand under it"), await v.goes(1000));
+    if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-comment-${name}.png`) });
+    await wait(14000);
+    check(n("longer than its twelve seconds: it stays away, nothing sent, not told"), await choice.isVisible() && !(await v.line.isVisible()) && v.sent.length === 0 && (await v.words()) === null, v.sent);
+    await v.press(choice.getByRole("button", { name: "Close", exact: true }));
+    check(n("closed, the line comes back"), await choice.waitFor({ state: "hidden", timeout: 5000 }).then(() => true, () => false) && await v.comes(20000), await v.state());
+    check(n("no page errors"), v.errors.length === 0, v.errors);
+    await v.ctx.close();
+  });
   for (const [name, screen] of [["desk", DESK], ["phone", PHONE]]) await alone(`More, ${name}`, async () => {
     const v = await visit(screen);
     await v.go();
