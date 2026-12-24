@@ -15,6 +15,7 @@ import { commands, runCommand, slash } from "./agent-commands.js";
  * their menu, in a headset too (walk/main.ts). A world never sees it: it is BitPortal's page's alone.
  */
 import { xrLaunch } from "./agents-xr-launch.js";
+import { carefulRowId } from "./agents-press.js";
 import { worldQuestions } from "./agent-questions.js";
 import { ago, messageClock } from "./agent-time.js";
 import { cantReply, activeSteer, deliveryLabel } from "./agent-delivery.js";
@@ -519,7 +520,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     // while they are in one, and back when they aren't, with nothing to draw again.
     const away = (): boolean => quiet() || (!!o.elsewhere && o.presenting());
     const add = (...actions: UiAction[]): void => {
-      next.push(...actions.map((x) => ({ section: id, ...x, hidden: () => away() || (x.hidden?.() ?? false) })));
+      next.push(...actions.map((x) => ({ section: id, careful: carefulRowId(x.id.slice(id.length + 1)), ...x, hidden: () => away() || (x.hidden?.() ?? false) })));
     };
     if (o.elsewhere) {
       next.push({ id: `${id}-elsewhere`, section: id, kind: "line", icon: "help", label: o.elsewhere, hidden: () => quiet() || !o.presenting(), act: () => {} });
