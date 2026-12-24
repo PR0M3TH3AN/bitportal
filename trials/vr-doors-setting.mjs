@@ -6,12 +6,13 @@
 //   - the row is there in a headset, in the kit's own words, off;
 //   - pressed, it is on: kept as the lobby keeps it, and a door that checks out stops at the card;
 //   - off again: the first door that checks out shows the card once, with the kit's note, and the note is kept as seen;
-//   - and the next goes straight through, with no card.
+//   - and the next goes straight through, with no card;
+//   - the wrist's Doors has the door they stand at, its details open, and a row to the panel with every door.
 //
 // What is real: this checkout's build (trials/served.mjs), the kit, a real Chrome, every press. Made up: the relays,
 // the doors the visitor saved, a place they have been before (the Airlock's own note of it), the headset (iwer).
 //
-//   npm run build && npm run trial -- trials/vr-doors-setting.mjs
+//   npm run build && npm run trial -- trials/vr-doors-setting.mjs        SHOTS=<folder> for the pictures
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -304,6 +305,22 @@ try {
   check("then the first door that checks out shows the card once, with the kit's note on it", !!first && (first.lines ?? []).some((l) => (l.text ?? l) === NOTE), first && first.lines);
   check("and the note is kept as seen", (await kept()).doorsNoted === true, await kept());
   await back();
+
+  // ---- The wrist's Doors: the door they stand at, with its details open, and from there the panel with every door.
+  check("standing at a door still", !!(await ev(() => window.__bitportalTest.state.atDoor)), null);
+  await menuUp();
+  check("the wrist's Doors tab, pressed", (await pressOnMenu("Doors")) && !!(await until(async () => (await menu()).section === "doors", 8000)), await menu());
+  const rows = async () => (await menu()).buttons;
+  const has = async (label) => (await rows()).some((b) => b.includes(label));
+  check("it has that door's details open: to travel there, and to rate it", (await has("Travel here")) && (await has("Rate this place")), await rows());
+  check("and no way back to a list of that one door", !(await has("Back to every door")) && (await has("Every door, as a list")), await rows());
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "vr-doors-details.png") });
+  check("Rate this place, pressed: signed out, no stars to press", (await pressOnMenu("Rate this place")) && !(await rows()).some((b) => b.includes("★")), await rows());
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "vr-doors-rate.png") });
+  check("Every door, as a list, pressed: the panel with them all", (await pressOnMenu("Every door, as a list")) && !!(await until(() => ev(() => window.__bitportalTest.everyDoor.showing), 8000)), await rows());
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "vr-doors-panel.png") });
+  await ev(() => window.__bitportalTest.everyDoor.close());
+  await menuAway();
 
   // ---- After the note: straight through, no card.
   const n = worldAsked.length;

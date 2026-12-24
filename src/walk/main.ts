@@ -58,7 +58,7 @@ import { forgetLook, goesAsGuest, inlineLook, keptOf, loadLook, lookOf, newSeed,
 import { OUR_HATS } from "../shared/hats.js";
 import { readWhoDoor, tabStore } from "../shared/who.js";
 import { addYou, type You } from "./you.js";
-import { addDoorControls, createControls, type Controls } from "nswp-sdk/ui";
+import { addDoorControls, createControls, type Controls, type UiAction } from "nswp-sdk/ui";
 // The room's end of the visitor's menu, where the page that keeps the screen draws it (NSWP "The client has the
 // menu"). A plain import, with the page's first files: loading it is what puts `menu` in this page's `here`.
 import { keepMenu, portAbove } from "nswp-sdk/menu-above";
@@ -967,8 +967,8 @@ async function start(): Promise<void> {
   let atDoor: AtDoor | null = null;
   /** What the people this visitor has reason to trust thought of each world, by its coordinate (ratings.ts). */
   let tallies = new Map<string, Tally>();
-  /** Give the door they stand at a rating: set once the walls are built. */
-  let rateDoor: (door: AtDoor, stars: number) => Promise<void> = async () => {};
+  /** Give a world a rating: set once the walls are built. */
+  let rateDoor: (entry: Entry, stars: number) => Promise<void> = async () => {};
   /** Ask relays what people thought of the places on show, and draw it: set once the walls are built. */
   let refreshRatings: () => Promise<void> = async () => {};
   /** Save or remove a door: set once the walls are built (`toggle`). */
@@ -983,58 +983,75 @@ async function start(): Promise<void> {
   // What the visitor thought of the place whose door they stand at. A rating is theirs, signed at their sign-in
   // address from here and never from inside the world it is of (NSWP-13).
   const STARS = ["", "Not for me", "It was all right", "Good", "Very good", "One of the best"];
-  controls.addSection({
-    id: "rate",
-    label: "Rate",
-    icon: "check",
-    note: () => {
-      if (!signedInKey && guestKey) return `${SECURE_FIRST} to say what you thought of a place. A rating is yours, signed with your own key, and a guest's key lives in this browser only.`;
-      if (!signedInKey) return "Sign in to say what you thought of a place. A rating is yours: it is signed with your own key.";
-      if (!atDoor) return "Stand at a door to say what you thought of the place behind it.";
-      const tally = tallies.get(atDoor.entry.id);
-      const yours = tally?.mine ? `You gave ${atDoor.entry.world.title} ${tally.mine} of 5.` : `What did you think of ${atDoor.entry.world.title}?`;
-      const theirs = tally && tally.count > (tally.mine ? 1 : 0) ? ratingWords(tally, true) : "";
-      return `${yours}${theirs ? ` It is rated ${theirs}.` : ""} A rating is public: anyone can see that you rated this place, and how. Choosing another replaces it.`;
-    },
-  });
-  // A guest's press beside that line: BitLogin's panel, straight on "Secure this account".
-  controls.add({ id: "rate-secure", section: "rate", icon: "key", tone: "primary", label: SECURE, short: "Secure", hidden: () => !isGuest(), act: () => void secureHere() });
-  for (let n = 5; n >= 1; n--) {
-    controls.add({
-      id: `rate-${n}`,
-      section: "rate",
+  // No tab of its own: it is about the door they stand at, so it is in that door's own details, under Doors, beside
+  // what its world offers, and the menu's long row of tabs has one fewer.
+  /** The door whose stars are shown in its details, by its coordinate. */
+  let ratingId: string | null = null;
+  /** The world whose details are open under Doors: set once the list is made. */
+  let doorChosen: () => Entry | null = () => null;
+  /** Open a door's details under Doors, on its stars: set once the list is made. */
+  let openRating = (_id: string): void => {};
+  let redrawDoors = (): void => {};
+  const ratingNote = (entry: Entry): string => {
+    if (!signedInKey && guestKey) return `${SECURE_FIRST} to say what you thought of a place. A rating is yours, signed with your own key, and a guest's key lives in this browser only.`;
+    if (!signedInKey) return "Sign in to say what you thought of a place. A rating is yours: it is signed with your own key.";
+    const tally = tallies.get(entry.id);
+    const yours = tally?.mine ? `You gave ${entry.world.title} ${tally.mine} of 5.` : `What did you think of ${entry.world.title}?`;
+    const theirs = tally && tally.count > (tally.mine ? 1 : 0) ? ratingWords(tally, true) : "";
+    return `${yours}${theirs ? ` It is rated ${theirs}.` : ""} A rating is public: anyone can see that you rated this place, and how. Choosing another replaces it.`;
+  };
+  const mineOf = (entry: Entry): number => tallies.get(entry.id)?.mine ?? 0;
+  const starsOf = (n: number): string => `${"★".repeat(n)}${"☆".repeat(5 - n)}`;
+  /** A rating is given only at a door (the owner, 2026-11-20): the one they stand at, and no other on the list. */
+  const standsAt = (entry: Entry): boolean => atDoor?.entry.id === entry.id;
+  /** What a door's details offer beside "Travel here", for the door they stand at: rating it, and who made it. */
+  const aboutDoor = (entry: Entry): UiAction[] => [
+    {
+      id: "rate-open",
       icon: "check",
-      label: () => `${"★".repeat(n)}${"☆".repeat(5 - n)}  ${STARS[n]}${atDoor && tallies.get(atDoor.entry.id)?.mine === n ? ". Yours" : ""}`,
-      short: `${n}`,
-      hidden: () => !atDoor || !signedInKey,
+      label: () => (mineOf(entry) ? `Your rating: ${starsOf(mineOf(entry))}` : "Rate this place"),
+      short: "Rate",
+      hidden: () => !standsAt(entry),
       act: () => {
-        if (atDoor) void rateDoor(atDoor, n);
+        ratingId = ratingId === entry.id ? null : entry.id;
+        redrawDoors();
       },
-    });
-  }
-  // And who made it: followed from here, as from a person's card (NSWP-14). It is the key that announced the
-  // world, which is all "its maker" means: the name beside it is that key's own choice.
-  controls.add({
-    id: "door-maker",
-    section: "rate",
-    icon: "people",
-    label: () => {
-      const maker = atDoor?.entry.event.pubkey;
-      return maker ? `See who made it: ${profileOf(maker)?.name || label(maker)}` : "See who made this place";
     },
-    short: "Maker",
-    hidden: () => !atDoor || !signedInKey || atDoor.entry.event.pubkey === signedInKey,
-    act: () => {
-      const maker = atDoor?.entry.event.pubkey;
-      if (!maker) return;
+    ...(ratingId !== entry.id ? [] : [
+      // A guest's press beside the line above: BitLogin's panel, straight on "Secure this account".
+      { id: "rate-secure", icon: "key", tone: "primary", label: SECURE, short: "Secure", hidden: () => !isGuest() || !standsAt(entry), act: () => void secureHere() } satisfies UiAction,
+      ...[5, 4, 3, 2, 1].map((n): UiAction => ({
+        id: `rate-${n}`,
+        icon: "check",
+        label: () => `${starsOf(n)}  ${STARS[n]}${mineOf(entry) === n ? ". Yours" : ""}`,
+        short: `${n}`,
+        hidden: () => !signedInKey || !standsAt(entry),
+        act: () => {
+          if (standsAt(entry)) void rateDoor(entry, n);
+        },
+      })),
+    ]),
+    // And who made it: followed from here, as from a person's card (NSWP-14). It is the key that announced the
+    // world, which is all "its maker" means: the name beside it is that key's own choice.
+    {
+      id: "door-maker",
+      icon: "people",
+      label: () => `See who made it: ${profileOf(entry.event.pubkey)?.name || label(entry.event.pubkey)}`,
+      short: "Maker",
+      hidden: () => !signedInKey || !standsAt(entry) || entry.event.pubkey === signedInKey,
       // Put them at the head of Following, where they can be followed or not: nobody is followed by one press on a door.
-      showMaker(maker);
+      act: () => showMaker(entry.event.pubkey),
     },
-  });
+  ];
   // Every door this copy shows, on a tab of its own. A place says at most the kit's MENU_LIMITS.sections tabs to the
   // menu above it (sixteen from kit 0.94.0; twelve before, when Doors was under Travel): a guest's room or an
   // account's has thirteen with it. The visitor's computers stay under Panels, where a terminal opens.
-  controls.addSection({ id: "doors", label: "Doors", icon: "list", note: () => "Every door this copy shows, yours first. Choose one to see what its world offers; Travel here leaves from where you stand, and your Airlock shows its real address next." });
+  controls.addSection({ id: "doors", label: "Doors", icon: "list", note: () => {
+    const entry = doorChosen();
+    if (entry && ratingId === entry.id && standsAt(entry)) return ratingNote(entry);
+    if (renderer.xr.isPresenting) return "The door you stand at. Travel here leaves from where you stand, and your Airlock shows its real address next.";
+    return "Every door this copy shows, yours first. Choose one to see what its world offers; Travel here leaves from where you stand, and your Airlock shows its real address next.";
+  } });
   controls.add(
     // The jump list is a page dialog, which can't be seen in a headset. There, the wall is the list.
     { id: "doors", section: "travel", icon: "save", label: "Your doors, as a list", short: "Doors", hidden: () => renderer.xr.isPresenting, act: () => jumpList.open() },
@@ -1057,8 +1074,8 @@ async function start(): Promise<void> {
         if (atDoor) void keepDoor(atDoor);
       },
     },
-    // Offered at a door, to someone signed in: what they thought of the place. It opens the menu's own tab for it,
-    // where the stars are, and where it says a rating is public.
+    // Offered at a door, to someone signed in: what they thought of the place. It opens that door's details under
+    // Doors, where the stars are, and where it says a rating is public.
     {
       id: "door-rate",
       section: "travel",
@@ -1067,7 +1084,9 @@ async function start(): Promise<void> {
       label: () => (atDoor ? `Rate ${atDoor.entry.world.title}` : "Rate this place"),
       short: "Rate",
       hidden: () => !atDoor || !signedInKey || renderer.xr.isPresenting,
-      act: () => hud.setOpen(true, "rate"),
+      act: () => {
+        if (atDoor) openRating(atDoor.entry.id);
+      },
     },
     // The lobby's page has what needs a page: settings, announcing a world, every door as a list. It can't be seen from a headset.
     { id: "front-page", section: "travel", icon: "list", label: "The lobby page: settings, announce a world", short: "Page", hidden: () => renderer.xr.isPresenting, act: () => goFrom("/doors/") },
@@ -1496,19 +1515,50 @@ async function start(): Promise<void> {
    * The list in the menu: every door, in the order the panel in a headset shows them, through the kit's door details
    * (`addDoorControls`): choosing one shows its card and what its world offers, and "Travel here" takes it the way a
    * door chosen in the room is taken, through the visitor's Airlock. In a headset the list is the panel in the room,
-   * so the menu lists none there.
+   * so the menu has only the door they stand at there, with its details open.
    */
+  const menuEntries = (): Entry[] => {
+    const here = atDoor?.entry;
+    if (renderer.xr.isPresenting) return here ? [here] : [];
+    const all = listed.map((x) => x.entry);
+    // A doorway of one of Cyberspace's halls needn't be on the list.
+    return here && !all.some((e) => e.id === here.id) ? [...all, here] : all;
+  };
   const doorMenu = addDoorControls(controls, {
     section: "doors",
-    doors: () => (renderer.xr.isPresenting ? [] : listed.map(({ entry }) => menuDoor(entry, cachedVerification(entry.id, entry.world.createdAt)))),
+    doors: () => menuEntries().map((entry) => menuDoor(entry, cachedVerification(entry.id, entry.world.createdAt))),
     travel: (door) => {
-      const entry = listed.find((x) => x.entry.id === door.id)?.entry;
+      const entry = menuEntries().find((e) => e.id === door.id);
       if (!entry) return;
       hud.setOpen(false);
       void visitEntry({ entry, how: "chosen" });
     },
+    also: (door) => {
+      const entry = menuEntries().find((e) => e.id === door.id);
+      return entry ? aboutDoor(entry) : [];
+    },
   });
-  const fillDoorMenu = () => doorMenu.refresh();
+  doorChosen = () => {
+    const id = doorMenu.chosen()?.id;
+    return (id && menuEntries().find((e) => e.id === id)) || null;
+  };
+  // In a headset the kit's "Back to every door" would lead to a list of the one door they stand at: there it opens the
+  // panel in the room, which has them all. The kit puts its own row back each time it draws, so this comes after it.
+  redrawDoors = () => {
+    doorMenu.refresh();
+    if (renderer.xr.isPresenting && doorMenu.chosen()) controls.add({ id: "door-back", section: "doors", icon: "list", label: "Every door, as a list", act: () => openList() });
+  };
+  openRating = (id) => {
+    ratingId = id;
+    doorMenu.choose(id);
+    redrawDoors();
+    hud.setOpen(true, "doors");
+  };
+  const fillDoorMenu = () => redrawDoors();
+  const showDoorHere = () => {
+    doorMenu.choose(renderer.xr.isPresenting ? (atDoor?.entry.id ?? null) : null);
+    redrawDoors();
+  };
   openList = () => (renderer.xr.isPresenting ? everyDoor?.open() : hud.setOpen(true, "doors"));
 
   const toggle = async (door: AtDoor) => {
@@ -1559,8 +1609,8 @@ async function start(): Promise<void> {
     ratingEvents = await fetchRatings(settings.relays, ids, curators()).catch(() => ratingEvents);
     await retally();
   };
-  rateDoor = async (door, stars) => {
-    const title = door.entry.world.title;
+  rateDoor = async (entry, stars) => {
+    const title = entry.world.title;
     if (!signedInKey && guestKey) return say(`${SECURE_FIRST} to rate a place.`);
     if (!signedInKey) return say("Sign in to rate a place.");
     let quiet = await quietSigner(signedInKey);
@@ -1576,10 +1626,10 @@ async function start(): Promise<void> {
     }
     if (!quiet) return say("Your sign-in didn't answer.\nNothing was sent.");
     try {
-      const given = await giveRating(quiet.signer, settings.relays, door.entry.id, stars);
+      const given = await giveRating(quiet.signer, settings.relays, entry.id, stars);
       if (!given) return say("Your sign-in said no.\nNothing was sent.");
       // Theirs is counted at once, whatever the relays do: it replaces any they gave before.
-      ratingEvents = [...ratingEvents.filter((e) => !(e.pubkey === given.event.pubkey && e.tags.some((t) => t[0] === "d" && t[1] === door.entry.id))), given.event];
+      ratingEvents = [...ratingEvents.filter((e) => !(e.pubkey === given.event.pubkey && e.tags.some((t) => t[0] === "d" && t[1] === entry.id))), given.event];
       await retally();
       say(given.took ? `You gave ${title} ${stars} of 5` : `You gave ${title} ${stars} of 5\nNo relay took it: only you can see it for now`);
       hud.setOpen(false);
@@ -3072,8 +3122,8 @@ async function start(): Promise<void> {
   }, 500);
   renderer.xr.addEventListener("sessionend", fit);
   // The menu's list of doors stands down in a headset, where the panel in the room is the list, and comes back after.
-  renderer.xr.addEventListener("sessionstart", () => fillDoorMenu());
-  renderer.xr.addEventListener("sessionend", () => fillDoorMenu());
+  renderer.xr.addEventListener("sessionstart", () => showDoorHere());
+  renderer.xr.addEventListener("sessionend", () => showDoorHere());
   onDeskChange(fit);
   fit();
 
@@ -4036,6 +4086,8 @@ async function start(): Promise<void> {
     if (standingAt?.entry.id !== atDoor?.entry.id || standingAt?.wall !== atDoor?.wall) {
       atDoor = standingAt;
       state.atDoor = standingAt?.entry.id ?? null;
+      // In a headset the menu has the door they stand at, and no list.
+      if (renderer.xr.isPresenting) showDoorHere();
     }
     for (const d of doors) {
       const offered = d === atDoor || (renderer.xr.isPresenting && d.hover > 0.5) || pointed?.mesh === d.keep;
