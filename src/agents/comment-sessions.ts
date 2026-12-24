@@ -45,6 +45,7 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
   element.setAttribute("aria-labelledby", "comment-sessions-title");
   const title = el("h2", W.title), body = el("div", "", "comment-body"), state = el("p", "", "comment-state"), none = el("p", "", "comment-state"), rows = el("div", "", "comment-choices"), foot = el("div", "", "comment-actions");
   title.id = "comment-sessions-title";
+  title.tabIndex = -1;
   state.setAttribute("role", "status");
   const button = (label: string): HTMLButtonElement => Object.assign(el("button", label), { type: "button" as const });
   const next = button(""), close = button(W.close), stays = el("p", only ? W.stays : "", "comment-state");
@@ -131,7 +132,7 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
     body.replaceChildren();
   });
   // Over a world the press may be meant for the world: one in that first moment makes the moment start anew.
-  if (only) for (const kind of ["pointerdown", "keydown"]) element.addEventListener(kind, () => { if (shown && performance.now() < settled) settle(), draw(); }, true);
+  if (only) element.addEventListener("pointerdown", () => { if (shown && performance.now() < settled) settle(), draw(); }, true);
   const deaf = desk.onChange(draw);
   return {
     element, draw,
@@ -148,7 +149,8 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
         put(state, W.already);
         body.hidden = rows.hidden = next.hidden = none.hidden = stays.hidden = true;
       } else show(id);
-      close.focus({ preventScroll: true });
+      // Not on Close: an Enter or Space meant for what was in front of them before would shut it unread.
+      title.focus({ preventScroll: true });
     },
     close(): void { if (element.open) element.close(); },
   };

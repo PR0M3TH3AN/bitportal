@@ -20,7 +20,7 @@ export interface ChooseOptions {
   agents: Agents;
   /** The world's address as the browser gives it. A comment that says another isn't shown. */
   site: string;
-  /** The menu's element: its colours and letters follow the world, and so do the window's. */
+  /** The kit menu's own element, on which it sets the colours that follow the world. The window takes them from there. */
   look?: Element;
   /** A headset's own browser, outside VR: everything larger. */
   large?: boolean;
