@@ -3,7 +3,8 @@ import { getConversationKey } from "@nswp/core";
 import { AGENTS_MOST_TEXT, plainText } from "../src/shared/agents-format.js";
 import { commentInShort, commentMessage, readCommentMessage, takeComment } from "../src/shared/comment-message.js";
 import { COMMENTS_ADDRESS, COMMENTS_PHRASE, commentParts, joinCommentParts, readSpatialComment } from "../src/shared/spatial-comment.js";
-import { cardWords, chatTarget, lastChat } from "../src/agents/comment-card.js";
+import { cardWords } from "../src/agents/comment-body.js";
+import { chatTarget, lastChat } from "../src/agents/comment-card.js";
 import { comment, line, person } from "./helpers-comments.js";
 
 const char = String.fromCodePoint;

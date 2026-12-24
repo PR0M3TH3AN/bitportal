@@ -1208,7 +1208,7 @@ const TOLD = { "bitpulse.usage.words": "3" };
 /** Comments made in worlds, on their card (trials/agents-comments.mjs). */
 async function commentsPage() {
   const { comments } = await import("./agents-comments.mjs");
-  await comments({ contextWith, check, press, until, wait, core, PORTAL, RELAY, OWNER_KEY, titles, turns: () => calls().filter((c) => c.step === "turn"),
+  await comments({ contextWith, check, press, until, wait, core, PORTAL, RELAY, OWNER_KEY, titles, ids, turns: () => calls().filter((c) => c.step === "turn"),
     seed: { ...SIGNED_IN, ...TOLD, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true",
       "bitportal:agent-hosts": JSON.stringify([{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }]) },
     goAgents: async (page) => {
@@ -2798,7 +2798,8 @@ async function headset(shelf) {
   const tab = await pressOnMenu(agentsTab);
   check("headset: the Agents tab, pointed at and pressed", tab && !!(await until(async () => ((await menu()).section === "agents" ? true : null), 8000)), await menu());
   if ((await menu()).section!=="agents") throw Error("Agents never opened");
-  await shootMenu("all");
+  // On purpose: right after that refusal.
+  await shootMenu("refused-once");
   async function checkDownload(turnsBefore) {
     if (runner) {
       const {parts,stop}=await localDownloadStore(page);
