@@ -141,6 +141,15 @@ export interface ShellMenu {
   /** The place being opened, named at the head of the menu in place of the one they left, until it is up; then null. */
   opening(place: { name: string; address: string } | null): void;
   readonly below: MenuBelow;
+  /** Their agents, as the menu's tab has them, and the menu's element, whose colours are the menu's: for the window over a world (comment-window.ts). */
+  readonly agents: ReturnType<typeof homeAgents>["agents"];
+  readonly look: Element;
+  /** A headset is presenting: the world draws all there is. */
+  headset(): boolean;
+  /** Something is in front of them that a window mustn't stand over: a headset, BitLogin's question, their computers, a notice. */
+  busy(): boolean;
+  /** The sheet goes, and nothing brings it back up. */
+  down(): void;
 }
 
 /** BitLogin's question in the VR way: the kit's `VR_ASKS_TAB`, as a page below describes it. */
@@ -500,6 +509,8 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // sheet's: Escape would put away the menu behind it, and leave the sheet. Said before the kit listens, so heard first.
   for (const type of ["keydown", "keyup", "pointerdown"]) addEventListener(type, (e) => {
     if (document.querySelector("dialog.notice[open]")) e.stopImmediatePropagation();
+    // The same for the keys over the window for a comment. A press goes on: the window counts one that came too early.
+    else if (type !== "pointerdown" && document.querySelector(".choose-session")) e.stopImmediatePropagation();
   }, true);
   const menu = mountMenu(port, { parent: place });
   agentsHere.tab.mount(menu);
@@ -610,7 +621,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // have them when it shouldn't. Not from Back, on the cover over a place that is opening (main.ts): Enter there is
   // Back's own (as it is a button's on this page's own sheet), and giving the keys away as it went down meant Back was never pressed.
   // Nor from your computers, over the place: what is typed there is for a terminal.
-  const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-counting, .shell-computers, dialog[open]");
+  const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-counting, .shell-computers, .choose-session, dialog[open]");
   const frameShouldHaveKeys = (): boolean => !menu.open && !menu.chatOpen && !o.panelOpen() && !onCover();
   const giveBack = (): void => {
     if (frameShouldHaveKeys() && document.activeElement !== o.view) o.view.focus();
@@ -692,5 +703,13 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       return true;
     },
     below,
+    agents: agentsHere.agents,
+    look: menu.element,
+    headset: presenting,
+    busy: () => presenting() || beforeAsks !== undefined || computersWindow.open || noteOpen() || !!document.querySelector("dialog[open]"),
+    down: () => {
+      asideFor = null;
+      menu.setOpen(false);
+    },
   };
 }

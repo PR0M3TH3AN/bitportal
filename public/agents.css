@@ -159,20 +159,32 @@ body.agents-page #threads .comment-card button { min-height:58px; }
 /* All that wait, over the list of threads, and a line where they can't be fetched. */
 #threads .comments-waiting:not([hidden]) { display:block; width:calc(100% - 24px); margin:0 12px 8px; min-height:58px; text-align:left; color:var(--lit); border:1px solid var(--lit); border-radius:8px; padding:8px 14px; }
 #threads .comments-trouble:not([hidden]) { display:block; margin:0 14px 8px; color:#f0cb89; font-size:14px; line-height:1.4; overflow-wrap:anywhere; }
-/* "Send to an agent": the comment, and under it the sessions, which scroll while it stays. */
-#threads .comment-sessions[open] { container-type:inline-size; box-sizing:border-box; display:grid; grid-template-rows:auto auto auto auto minmax(0,1fr) auto; gap:8px; width:min(620px,94vw); max-height:92dvh; padding:16px 18px; overflow:hidden; color:var(--bitportal-ink); background:var(--bitportal-surface); border:1px solid #354855; border-radius:18px; overflow-wrap:anywhere; }
+/* "Send to an agent": the comment's words and its drawing, right under them the sessions, then its details. Nothing is
+   squeezed or cut: all of it scrolls as one, and Close stays in sight. Only a long text scrolls in a place of its own. */
+#threads .comment-sessions[open] { container-type:inline-size; box-sizing:border-box; display:flex; flex-flow:row wrap; align-content:flex-start; align-items:flex-start; gap:8px; width:min(620px,94vw); max-height:92dvh; padding:16px 18px 0; overflow:hidden auto; overscroll-behavior:contain; scroll-padding-bottom:80px; color:var(--bitportal-ink); background:var(--bitportal-surface); border:1px solid #354855; border-radius:18px; overflow-wrap:anywhere; }
 body.agents-page #threads .comment-sessions { width:min(620px,122vw); max-height:120dvh; }
 #threads .comment-sessions::backdrop { background:rgba(0,6,10,.76); }
-#threads .comment-sessions h2 { margin:0; font-size:22px; }
-#threads .comment-sessions b { color:var(--lit); font-size:15px; }
+#threads .comment-sessions > *, #threads .comment-sessions .comment-body > * { flex:0 0 100%; min-width:0; box-sizing:border-box; }
+#threads .comment-sessions .comment-body:not([hidden]) { display:contents; }
+#threads .comment-sessions .comment-body > p { flex:1 1 240px; margin:0; max-height:7.6em; overflow:auto; }
+#threads .comment-sessions .comment-body > .ink { flex:0 1 auto; margin:0; padding:4px; }
+#threads .comment-sessions .comment-body > .ink canvas { max-width:min(220px,100%); max-height:96px; }
 #threads .comment-sessions > [hidden] { display:none; }
+#threads .comment-sessions h2 { margin:0; font-size:22px; }
+#threads .comment-sessions h2:focus { outline:0; }
+#threads .comment-sessions b { color:var(--lit); font-size:15px; }
 #threads .comment-state { margin:0; color:var(--quiet); font-size:15px; }
-#threads .comment-choices:not([hidden]) { grid-row:5; display:grid; align-content:start; gap:6px; min-height:120px; overflow:auto; overscroll-behavior:contain; }
+#threads .comment-choices:not([hidden]) { display:grid; grid-auto-rows:max-content; gap:6px; }
 #threads .comment-choices button { display:grid; gap:2px; width:100%; min-height:60px; padding:9px 14px; text-align:left; border:1px solid #394e5d; border-radius:8px; }
 #threads .comment-choices button:not(:disabled):hover { border-color:var(--lit); }
 #threads .comment-choices small { color:var(--quiet); font-size:14px; }
-#threads .comment-sessions .comment-actions { grid-row:6; }
-#threads .comment-sessions .comment-actions button { min-height:58px; padding:8px 18px; color:var(--lit); background:none; border:1px solid #394e5d; font-weight:400; }
+#threads .comment-sessions .comment-actions { position:sticky; bottom:0; padding:10px 0 14px; background:var(--bitportal-surface); }
+#threads .comment-sessions .comment-actions button { min-height:58px; padding:8px 18px; color:var(--lit); background:none; border:1px solid #394e5d; border-radius:8px; font-weight:400; }
+@media (max-width:520px) { #threads .comment-sessions .comment-body > .ink { flex-basis:100%; } }
+@media (max-height:600px) {
+  #threads .comment-sessions[open] { gap:4px 8px; padding-top:12px; }
+  #threads .comment-sessions .comment-actions { padding:6px 0 10px; }
+}
 .ink { margin: 6px 0; background: #080e15; padding: 8px; }
 .ink canvas { display: block; margin: auto; max-width: 100%; max-height: 13dvh; }
 .ink figcaption { font-size: 14px; max-height: 3em; overflow-y: auto; overflow-wrap: anywhere; }

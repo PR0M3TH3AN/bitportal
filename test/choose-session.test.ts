@@ -1,0 +1,166 @@
+/** The window over a world: which comment it opens for, what it says while there is nothing to choose, and its end. */
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Agents } from "../src/shared/agents.js";
+import { CHOOSE, noneWords, wentTo } from "../src/shared/comment-choice-words.js";
+
+const SITE = "https://world.example", ME = "b".repeat(64), PC = "a".repeat(64);
+let me: string | null = ME, waiting: { id: string; site: string; proved: boolean; message: string }[] = [], went = new Set<string>(), busy = false, heard = new Set<() => void>(), sent: [string, string][] = [];
+const changed = (): void => { for (const fn of [...heard]) fn(); };
+vi.mock("../src/shared/comments-here.js", () => ({
+  commentsHere: () => ({
+    look() {}, desk: {
+      who() {}, notice: () => "Sent", sending: () => busy, going: () => (busy ? { said: "Sending…", busy } : undefined), waiting: () => [],
+      find: (id: string) => waiting.find((w) => w.id === id) ?? null, sent: (id: string) => went.has(id), fleeting: () => !me,
+      onChange: (fn: () => void) => (heard.add(fn), () => heard.delete(fn)),
+      send: async (id: string, message: string, to: { key: string }) => { sent.push([message, to.key]); busy = true; changed(); busy = false; waiting = waiting.filter((w) => w.id !== id); went.add(id); changed(); },
+    },
+  }),
+}));
+vi.mock("../src/agents/comment-body.js", () => ({ commentBody: (w: { message: string; facts?: string[] }) => [Object.assign(new El("p"), { textContent: w.message }), facts(w.facts ?? [])], cardWords: () => null, exact: () => new El("details") }));
+vi.mock("../src/agents/comment-card.js", () => ({ chatTarget: (_: unknown, host: string, session: string) => ({ key: `${host[0]}/${session}` }) }));
+vi.mock("../src/shared/agents-home.js", () => ({ agentsMe: () => me }));
+vi.mock("../src/shared/session.js", () => ({ asks: () => ["messages"], needsAllow: () => false }));
+vi.mock("../src/shared/look.js", () => ({ goesAsGuest: () => false }));
+vi.mock("../src/shared/agent-library.js", () => ({ getSeen: () => ({}) }));
+
+class El extends EventTarget {
+  id = ""; className = ""; type = ""; textContent = ""; hidden = false; disabled = false; open = false; scrollTop = 0; onclick: (() => void) | null = null; onload: (() => void) | null = null;
+  children: El[] = []; parent: El | null = null; adoptedStyleSheets = []; style = { setProperty() {} }; classes = new Set<string>();
+  classList = { toggle: (c: string, on: boolean) => void (on ? this.classes.add(c) : this.classes.delete(c)) };
+  constructor(readonly tag: string) { super(); }
+  setAttribute(): void {}
+  focus(): void { focused = this; }
+  attachShadow(): El { const root = new El("root"); this.append(root); return root; }
+  append(...all: El[]): void { for (const c of all) { c.parent = this; this.children.push(c); if (c.tag === "link") queueMicrotask(() => c.onload?.()); } }
+  replaceChildren(...all: El[]): void { this.children = []; this.append(...all); }
+  remove(): void { this.parent!.children = this.parent!.children.filter((c) => c !== this); }
+  showModal(): void { this.open = true; }
+  close(): void { if (this.open) { this.open = false; this.dispatchEvent(new Event("close")); } }
+  /** The one question the window asks this way. */
+  querySelectorAll(what: string): El[] {
+    if (what !== ".comment-facts > small") throw new Error(`not known here: ${what}`);
+    return this.all().filter((e) => e.tag === "small" && e.parent?.className === "comment-facts");
+  }
+  all(): El[] { return this.children.flatMap((c) => [c, ...c.all()]); }
+}
+const facts = (lines: string[]): El => {
+  const all = Object.assign(new El("div"), { className: "comment-facts" });
+  all.append(...lines.map((textContent) => Object.assign(new El("small"), { textContent })));
+  return all;
+};
+let focused: El | null = null, body: El, sessions: object[] = [], told: Set<() => void>, closed: boolean[] = [];
+const agents = { computers: () => [{ host: { pubkey: PC, name: "laptop" }, state: { host: "laptop", sessions } }], onChange: (fn: () => void) => (told.add(fn), () => told.delete(fn)), looking() {} } as unknown as Agents;
+const session = (id: string, title: string, can = ["send"]) => ({ id, title, kind: "claude", state: "idle", updated: Number(id), can });
+const comment = (id: string, more = {}) => ({ id, site: SITE, proved: true, message: `Words of ${id}`, ...more });
+const seen = (e: El | null): boolean => !e || (!e.hidden && seen(e.parent));
+const says = (): string[] => body.all().filter((e) => seen(e) && ["p", "strong", "small", "h2"].includes(e.tag) && e.textContent).map((e) => e.textContent);
+const rows = (): El[] => body.all().find((e) => e.className === "comment-choices")!.children;
+async function open(id: string, more = {}) {
+  const { chooseSession } = await import("../src/shell/choose-session.js");
+  const c = chooseSession(id, { agents, site: SITE, closed: (s) => closed.push(s), ...more });
+  await vi.advanceTimersByTimeAsync(0);
+  return c;
+}
+beforeEach(() => {
+  vi.useFakeTimers();
+  body = new El("body"); told = new Set(); heard = new Set(); closed = []; sent = []; focused = null; went = new Set(); busy = false; me = ME;
+  waiting = [comment("one"), comment("two")];
+  sessions = [session("1", "Lamps"), session("2", "Doors")];
+  vi.stubGlobal("document", { body, createElement: (tag: string) => new El(tag) });
+  vi.stubGlobal("CSSStyleSheet", class { replaceSync(): void {} });
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+it("shows that one comment over the sessions, and one press after a moment sends it to that one", async () => {
+  await open("one");
+  expect(says()).toEqual([CHOOSE.title, "Words of one", "Doors", "laptop · Claude Code · idle", "Lamps", "laptop · Claude Code · idle", CHOOSE.stays]);
+  // Its details stand under the sessions.
+  const order = body.all().map((e) => e.className);
+  expect(order.indexOf("comment-facts")).toBeGreaterThan(order.indexOf("comment-choices"));
+  rows()[1]!.onclick!();
+  expect(sent).toEqual([]);
+  await vi.advanceTimersByTimeAsync(650);
+  expect(rows()[1]!.disabled).toBe(false);
+  rows()[1]!.onclick!();
+  expect(sent).toEqual([["Words of one", "a/1"]]);
+  expect(says()).toEqual([CHOOSE.title, "Sent to Lamps"]);
+  // The other one that waits isn't brought up: it stays for BitAgents.
+  await vi.advanceTimersByTimeAsync(2000);
+  expect([closed, body.children.length, told.size, heard.size]).toEqual([[true], 0, 0, 0]);
+});
+it("how many points were drawn isn't said, that only some of them go is", async () => {
+  waiting = [comment("one", { facts: ["28 points", "Spot: 1, 2, 3 mm"] }), comment("two", { facts: ["12 of 28 points"] })];
+  const first = await open("one");
+  expect(says()).toContain("Spot: 1, 2, 3 mm");
+  expect(says()).not.toContain("28 points");
+  first!.close();
+  await vi.advanceTimersByTimeAsync(0);
+  await open("two");
+  expect(says()).toContain("12 of 28 points");
+});
+it("a press in the first moment, which may have been meant for the world, makes the moment start anew", async () => {
+  await open("one");
+  await vi.advanceTimersByTimeAsync(500);
+  body.all().find((e) => e.tag === "dialog")!.dispatchEvent(new Event("pointerdown"));
+  await vi.advanceTimersByTimeAsync(500);
+  expect(rows()[0]!.disabled).toBe(true);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(rows()[0]!.disabled).toBe(false);
+});
+it("opens with the focus on its title: a key meant for the world doesn't close it unread", async () => {
+  await open("one");
+  expect([focused!.tag, focused!.textContent]).toEqual(["h2", CHOOSE.title]);
+});
+it("closed without choosing, nothing is sent and it waits on", async () => {
+  const c = await open("one");
+  c!.close();
+  await vi.advanceTimersByTimeAsync(0);
+  expect([closed, sent, waiting.length, body.children.length]).toEqual([[false], [], 2, 0]);
+});
+it("closed before its looks were in, it never opens", async () => {
+  const { chooseSession } = await import("../src/shell/choose-session.js");
+  chooseSession("one", { agents, site: SITE, closed: (s) => closed.push(s) })!.close();
+  await vi.advanceTimersByTimeAsync(10);
+  expect([closed, body.children.length, told.size]).toEqual([[false], 0, 0]);
+});
+it("opens for nothing that isn't waiting, says another site, or came without the browser's word", async () => {
+  waiting = [comment("a", { site: "https://elsewhere.example" }), comment("b", { proved: false })];
+  expect([await open("a"), await open("b"), await open("c")]).toEqual([null, null, null]);
+  expect([body.children.length, closed]).toEqual([0, []]);
+});
+it("one that was sent before says so, and shows nothing to press but Close", async () => {
+  waiting = [];
+  went.add("one");
+  await open("one");
+  expect(says()).toEqual([CHOOSE.title, CHOOSE.already]);
+});
+it("sessions come in as their computers answer, and nothing that stands there moves", async () => {
+  sessions = [];
+  await open("one");
+  expect(says()).toEqual([CHOOSE.title, "Words of one", CHOOSE.none, CHOOSE.waits]);
+  await vi.advanceTimersByTimeAsync(5000);
+  sessions = [session("1", "Lamps")];
+  for (const fn of told) fn();
+  // It stands where Close stood a moment ago.
+  expect([rows()[0]!.disabled, says().includes(CHOOSE.stays)]).toEqual([true, true]);
+  await vi.advanceTimersByTimeAsync(650);
+  expect(rows()[0]!.disabled).toBe(false);
+  sessions = [session("9", "Newest"), session("1", "Lamps", [])];
+  for (const fn of told) fn();
+  expect(rows().map((r) => r.children[0]!.textContent)).toEqual(["Lamps", "Newest"]);
+  expect(rows()[0]!.children[1]!.textContent).toBe(CHOOSE.away);
+});
+it("a guest reads that signing in is what is missing", async () => {
+  me = null;
+  await open("one");
+  expect(says()).toEqual([CHOOSE.title, "Words of one", CHOOSE.guest, `${CHOOSE.waits} ${CHOOSE.fleeting}`]);
+});
+it("the words of an empty list name the nearest reason", () => {
+  const pc = { answered: true, silent: false };
+  expect(noneWords({ signedIn: false, allowed: false, computers: [] })).toBe(CHOOSE.guest);
+  expect(noneWords({ signedIn: true, allowed: false, computers: [pc] })).toBe(CHOOSE.allow);
+  expect(noneWords({ signedIn: true, allowed: true, computers: [] })).toBe(CHOOSE.noComputer);
+  expect(noneWords({ signedIn: true, allowed: true, computers: [{ answered: false, silent: false }, pc] })).toBe(CHOOSE.asking);
+  expect(noneWords({ signedIn: true, allowed: true, computers: [pc, { answered: false, silent: true }] })).toBe(CHOOSE.none);
+  expect([wentTo("Waiting its turn", "Lamps"), wentTo("", "Lamps"), wentTo("Already removed on another page or device", "x")]).toEqual(["Waiting its turn in Lamps", CHOOSE.gone, "Already removed on another page or device"]);
+});
