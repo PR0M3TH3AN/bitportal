@@ -504,24 +504,25 @@ try {
         await wait(400);
         const after = await said();
         kept++;
-        check(`${section}, just beside ${id}, which wants an exact press: it isn't lit, and a press there does nothing`, p.on !== `sheet:${id}` && p.says !== "button" && JSON.stringify(after) === JSON.stringify(before), { p, before, after });
+        check(`${section}, just beside ${id}, which wants an exact press: it isn't lit, and a press there does nothing`, p.on !== id && p.says !== "button" && JSON.stringify(after) === JSON.stringify(before), { p, before, after });
       }
       for (const { id, to } of await besides(false)) {
         const p = await pointAt(to);
         given++;
-        check(`${section}, just beside ${id}: it is lit, with the dot on its edge`, p.on === `sheet:${id}` && p.says === "button" && off(p, to) <= 0.05, { to, p });
+        check(`${section}, just beside ${id}: it is lit, with the dot on its edge`, p.on === id && p.says === "button" && off(p, to) <= 0.05, { to, p });
       }
     }
     check("near misses: some of each kind were tried", kept > 0 && given > 0, { kept, given });
     // One pressed so: a tab, whose press shows.
-    const back = (await besides(false)).find((b) => b.id.startsWith("tab:"));
+    const before = await said();
+    const back = (await besides(false)).find((b) => b.id.startsWith("sheet:tab:") && b.id !== `sheet:tab:${before.section.toLowerCase()}`);
+    check("near misses: another tab has room beside it to press", !!back, before);
     if (back) {
-      const before = await said();
       await pointAt(back.to);
       await trigger(at, wait);
       await wait(600);
       const after = await said();
-      check(`a press just beside ${back.id} opens it`, after.open && (after.section !== before.section || back.id === `tab:${before.section}`), { back, before, after });
+      check(`a press just beside ${back.id} opens it`, after.open && after.section !== before.section, { back, before, after });
     }
     // Beside the whole menu for two seconds, with the hand at its own side and across the body: the menu stays.
     for (const [how, from] of [["at its own side", [0.12, -0.2]], ["across the body", [-0.25, -0.25]]]) {
