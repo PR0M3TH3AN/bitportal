@@ -635,13 +635,3 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
   storeSync(o.store, next);
   return outcome;
 }
-
-/** Take what is kept with the profile off the relays: the note is replaced with an empty one. */
-export async function emptyNote(o: { vault: Vault; shelf: Shelf; now?: number }): Promise<boolean> {
-  try {
-    const now = o.now ?? Date.now();
-    return await o.shelf.put(await o.vault.sign(noteTemplate(await o.vault.seal(JSON.stringify({ v: 1, sections: {} })), now)));
-  } catch {
-    return false;
-  }
-}
