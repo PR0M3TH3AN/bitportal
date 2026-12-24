@@ -102,7 +102,7 @@ describe("the frame is on its way before the menu is loaded", () => {
 describe("Back, on the cover over a place that is opening", () => {
   it("keeps its keys: the menu doesn't hand them to the frame as Enter goes down", async () => {
     const menu = await read("src/shell/menu.ts");
-    expect(menu).toContain('const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-computers, dialog[open]");');
+    expect(menu).toContain('const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-computers, .choose-session, dialog[open]");');
     expect(menu).toContain("!menu.open && !menu.chatOpen && !o.panelOpen() && !onCover();");
   });
 });

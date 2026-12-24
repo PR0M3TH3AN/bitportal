@@ -40,6 +40,7 @@ import { bitportal } from "../shared/debug/bitportal.js";
 import { followSwitch, LOG_SWITCH } from "../shared/debug/switch.js";
 import { madeHere } from "../shared/debug/device.js";
 import { SIGN_IN_PRESS_MS, signInPressedAt } from "../shared/sign-in-press.js";
+import { commentWindow } from "./comment-window.js";
 
 const view = document.getElementById("view") as HTMLIFrameElement;
 /**
@@ -109,10 +110,10 @@ const tell = (): void => {
   // sign-in address's panel, and whose.
   // `holds` is whether this page can fill a screen at all: where a browser can't (a phone's, some of them), the
   // place in the frame is told so and offers no control for it, as it wouldn't as a page of its own.
-  // `mouse`: your computers are up over the place, and the visitor needs the mouse for them (the kit's
+  // `mouse`: your computers, or the window for a comment, are up over the place, and the visitor needs the mouse for them (the kit's
   // protocol/02-doors.md, "The mouse left free"). In every word while they are: one without it ends it. A place on an
   // older kit passes over it, and may hold the mouse still; the menu's own rows put the window away there.
-  view.contentWindow?.postMessage({ nswp: "screen", holds: document.fullscreenEnabled === true, filled: filled(), signIn: SIGN_IN, ...(shellMenu?.computersUp() ? { mouse: "free" } : {}), ...(fillWanted && !filled() ? { fillAtPress: true } : {}) }, "*");
+  view.contentWindow?.postMessage({ nswp: "screen", holds: document.fullscreenEnabled === true, filled: filled(), signIn: SIGN_IN, ...(shellMenu?.computersUp() || choosing.up ? { mouse: "free" } : {}), ...(fillWanted && !filled() ? { fillAtPress: true } : {}) }, "*");
 };
 /** The panel, once it is known where the sign-in address is reached from here (a local copy, on a development server). */
 let panel: Panel | null = null;
@@ -500,7 +501,7 @@ let renewing = false;
 const renewBoth = (): void => {
   if (renewing) return;
   const answer = (word: "going" | "no" | "stayed"): void => view.contentWindow?.postMessage({ bitportal: "renew", answer: word }, location.origin);
-  if (!shellMenu?.mayRenew()) return answer("no");
+  if (!shellMenu?.mayRenew() || choosing.up) return answer("no");
   renewing = true;
   answer("going");
   keepFill(filled());
@@ -518,12 +519,30 @@ const renewBoth = (): void => {
 };
 /** Whether the place in the frame was handed the microphone by this page (set as it arrives, read as it is left). */
 let micHandedThere = false;
+/** "Send to an agent", over the world a comment was just made in (comment-window.ts). */
+const choosing = commentWindow({
+  ready: () => (shellMenu && !shellMenu.busy() && !panel?.open && cover.hidden && !document.hidden ? { agents: shellMenu.agents, look: shellMenu.look, large: device !== "desktop" && device !== "phone" } : null),
+  displaced: () => !!panel?.open || !shellMenu || shellMenu.open || shellMenu.headset(),
+  load: () => import("./choose-session.js"),
+  changed: (open) => {
+    if (open) shellMenu?.down();
+    tell();
+    if (!open && !shellMenu?.open && !panel?.open) view.focus();
+  },
+});
 /** Only from a place that may be shown here. Its file is fetched at the first one: this page starts without it. */
 const keepComment = async (said: unknown, origin: string): Promise<void> => {
+  // Read now: the browser forgets a press within seconds.
+  const at = lastHere, press = pressed();
   if (origin !== location.origin && !(await mayShow(origin))) return;
+  const choose = choosing.comes(origin, press);
   const { commentWord } = await import("./commentWord.js");
   const answer = await commentWord(said, origin);
-  if (answer && lastHere?.origin === origin) view.contentWindow?.postMessage(answer, origin);
+  if (!answer || lastHere?.origin !== origin) return;
+  const post = (word: object): void => view.contentWindow?.postMessage(word, origin);
+  if (answer.t !== "comment-kept") return post(answer);
+  // `choose`: they are being asked here which session gets it. Nothing of who they are, or what they choose.
+  await choose(answer.id, () => lastHere === at, (now) => post(now ? { ...answer, choose: true } : answer));
 };
 
 addEventListener("message", (e: MessageEvent) => {
@@ -552,6 +571,8 @@ addEventListener("message", (e: MessageEvent) => {
     answerPlace();
     // A new place has arrived: the menu's sheet, if it was left up in the last one, is put away.
     shellMenu?.arrived(e.origin);
+    // So is the window for a comment made there: it waits in BitAgents.
+    if (!samePlace) choosing.close();
     // Whether this page handed the place that has just arrived the microphone: its frame was dressed with it, and it is
     // BitPortal's own (a world of someone else's never is, in this step). Read when it is left (`leftPlace` above).
     micHandedThere = micLent();
@@ -610,7 +631,7 @@ addEventListener("message", (e: MessageEvent) => {
     } else heard = true;
     tell();
   } else if (said.nswp === "comment" && e.source === view.contentWindow && lastHere?.origin === e.origin) {
-    // A comment laid ready for an agent of theirs. It waits for their press in BitAgents: nothing opens here for it.
+    // A comment laid ready for an agent of theirs. It waits for their press, here or in BitAgents: it never goes by itself.
     void keepComment(e.data, e.origin);
   } else if (said.nswp === "screen" && typeof said.fill === "boolean") {
     // Asked at the visitor's own press in the frame, which a browser counts for this page too.

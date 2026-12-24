@@ -864,6 +864,13 @@ and BitPortal never holds your key.
 
 ## Privacy rules it follows
 
+- A comment you make in a world is laid ready for your agents, and goes to one
+  only at your press. At a desk or on a phone, BitPortal asks over the world
+  which session gets it. The world hears that you are being asked, whether you
+  are signed in or not, and never which sessions you have or what you chose.
+  Closed twice without sending, the window stays away for that site until
+  BitPortal is loaded again; the comments wait in BitAgents. In a headset it
+  doesn't open, as there the world draws what you see.
 - A door shows a world's **preview** (its own 360° picture) as you come to it,
   for every world that is shown: from a copy BitPortal serves itself where it
   keeps one, and otherwise from where the world's announcement says it is (its

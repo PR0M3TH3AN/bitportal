@@ -1,0 +1,92 @@
+// "Send to an agent" over a world (src/shell/comment-window.ts and choose-session.ts): part of the comments' trial
+// (trials/agents-comments.mjs), which makes the account, the relays, the computer and its sessions up.
+//
+// A comment goes up at a real press on the place in the frame, as a world's own Send does.
+export async function commentWindow({ over, room, made, check, press, until, wait, shot, titles, ids, turns, sheet, PORTAL, contextWith }) {
+  const n = (t) => `comment, over the world: ${t}`, { page } = over;
+  const place = { site: PORTAL, world: { name: "Your room" }, object: undefined };
+  const choice = (p = page) => p.locator(".choose-session dialog.comment-sessions"), shown = (p = page) => choice(p).isVisible().catch(() => false);
+  const pick = (title) => choice().locator(".comment-choices button").filter({ hasText: title });
+  const close = (p = page) => choice(p).getByRole("button", { name: "Close", exact: true });
+  /** The next press on the place sends `c` up; the answer is kept in the frame. */
+  const sendByPress = async (c, p = page, frame = room()) => {
+    await frame.evaluate((comment) => {
+      window.__answer = null;
+      const hear = (e) => { if (e.data?.nswp === "comment") (window.__answer = e.data), removeEventListener("message", hear); };
+      addEventListener("message", hear);
+      addEventListener("pointerdown", () => parent.postMessage({ nswp: "comment", t: "comment", comment }, "*"), { once: true, capture: true });
+    }, c);
+    const { width, height } = p.viewportSize();
+    await p.mouse.click(width / 2, height * 0.4);
+    await until(() => frame.evaluate(() => !!window.__answer), 8000);
+    return frame.evaluate(() => window.__answer);
+  };
+  const keysInPlace = () => page.evaluate(() => document.activeElement === document.getElementById("view"));
+  const whole = (p) => choice(p).evaluate((d) => {
+    const box = d.getBoundingClientRect(), inside = (e) => { if (!e) return false; const b = e.getBoundingClientRect(); return b.height >= 43 && b.top >= box.top - 1 && b.bottom <= box.bottom + 1 && b.left >= box.left - 1 && b.right <= box.right + 1; };
+    return { box: [box.left, box.top, box.right, box.bottom].map(Math.round), in: box.left >= 0 && box.top >= 0 && box.right <= innerWidth + 1 && box.bottom <= innerHeight + 1, close: inside([...d.querySelectorAll(".comment-actions button")].find((b) => !b.hidden)), first: inside(d.querySelector(".comment-choices button")), wide: d.scrollWidth - d.clientWidth };
+  });
+
+  let count = turns().length;
+  const first = await sendByPress(made("e1", { ...place, text: "Move this lamp to the left." }));
+  check(n("a press on Send there opens it"), await until(() => shown(), 10000), first);
+  check(n("the world hears that they choose, and nothing else"), JSON.stringify(first) === JSON.stringify({ nswp: "comment", t: "comment-kept", id: "e1".repeat(12), choose: true }), first);
+  check(n("it shows the comment over the sessions"), await until(async () => (await choice().innerText()).includes("Move this lamp to the left.") && await pick(titles.cx).count() === 1, 40000), await choice().innerText().catch(() => ""));
+  for (const [width, height, name] of [[1440, 900, "desk"], [1104, 608, "panel"], [390, 844, "phone"], [320, 568, "small"], [844, 390, "lying"]]) {
+    await page.setViewportSize({ width, height });
+    await wait(400);
+    const at = await whole(page);
+    check(n(`whole at ${width} by ${height}, with Close and the first session`), at.in && at.close && at.first && at.wide <= 1, at);
+    await shot(page, `window-${name}`);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await wait(900);
+  check(n("nothing goes by opening it"), turns().length === count);
+  const exactly = await choice().locator("pre").textContent();
+  await press(pick(titles.cx));
+  const went = await until(() => turns().slice(count).find((c) => c.prompt === exactly), 30000);
+  check(n("one press on a session sends it there, once, as shown"), !!went && went.id === ids.cx && turns().length === count + 1, turns().slice(count).map((c) => [c.id, c.prompt?.slice(0, 80)]));
+  check(n("it closes, and the place has the keys"), await until(async () => !(await shown()) && await keysInPlace(), 20000), await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
+
+  // Escape is the window's: the menu doesn't come up, or go, with it.
+  await sendByPress(made("e2", { ...place, text: "Another one, kept for later." }));
+  check(n("a second one opens it again"), await until(() => shown(), 10000));
+  await wait(900);
+  await page.keyboard.press("Escape");
+  check(n("Escape closes it"), await until(async () => !(await shown()), 5000));
+  await wait(500);
+  check(n("and leaves the menu down, with the keys in the place"), !(await sheet()) && await keysInPlace(), [await sheet(), await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))]);
+  await sendByPress(made("e3", { ...place, text: "And one more." }));
+  check(n("and again"), await until(() => shown(), 10000));
+  await wait(900);
+  await press(close());
+  await until(async () => !(await shown()), 5000);
+  const third = await sendByPress(made("e4", { ...place, text: "One too many." }));
+  await wait(2000);
+  check(n("closed twice without sending, it stays away, and the comment is kept"), !(await shown()) && third?.t === "comment-kept" && !("choose" in third), third);
+  check(n("nothing was sent by closing"), turns().length === count + 1, turns().length - count);
+
+  // A guest, and a headset's own flat browser.
+  for (const [name, seed, viewport, ua] of [["guest", { "trial:guest": "true" }, { width: 1440, height: 900 }], ["nobody", { "trial:out": "true" }, { width: 390, height: 844 }], ["headset", null, { width: 1280, height: 720 }, "Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/43.0 Chrome/146.0 VR Safari/537.36"]]) {
+    const ctx = await contextWith({ ...(seed ?? over.seed), "bitportal:fps": "0" }, viewport), p = await ctx.newPage(), threw = [];
+    p.on("pageerror", (e) => threw.push(String(e).slice(0, 200)));
+    if (ua) await ctx.addInitScript((agent) => Object.defineProperty(navigator, "userAgent", { get: () => agent }), ua);
+    await p.goto(`${PORTAL}/shell/#to=${encodeURIComponent("/walk/")}`, { timeout: 60000 });
+    const frame = () => p.frames().find((x) => x.url().includes("/walk/"));
+    await until(() => frame()?.evaluate(() => window.__bitportalTest?.state?.ready === true), 90000);
+    // What the room shows a newcomer first is the room's: put away as they would.
+    await wait(1500);
+    for (const f of [p, frame()]) for (const word of [/^Got it$/, /^Go on$/, /^Not now$/]) await f.getByRole("button", { name: word }).first().click({ timeout: 700 }).catch(() => {});
+    count = turns().length;
+    const answer = await sendByPress(made(name === "guest" ? "f1" : name === "nobody" ? "f2" : "f3", { ...place, text: "Make this door taller." }), p, frame());
+    check(n(`${name}: it opens, and the world hears the same`), await until(() => shown(p), 10000) && answer?.choose === true, answer);
+    if (name !== "headset") check(n(`${name}: it says that signing in is what is missing`), await until(async () => (await choice(p).innerText()).includes("Sign in to send it."), 5000), await choice(p).innerText().catch(() => ""));
+    else check(n("headset: it is drawn larger"), await choice(p).evaluate((d) => d.getRootNode().querySelector("#threads").classList.contains("large")), null);
+    await wait(700);
+    const at = await whole(p);
+    check(n(`${name}: whole, with Close`), at.in && at.close && at.wide <= 1, at);
+    await shot(p, `window-${name}`);
+    check(n(`${name}: no error, and nothing refused`), !threw.length && !(await p.evaluate(() => window.__refused)).length, [threw, await p.evaluate(() => window.__refused)]);
+    await ctx.close();
+  }
+}

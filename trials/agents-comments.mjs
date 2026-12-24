@@ -47,6 +47,12 @@ function memoryRelay() {
   return here;
 }
 
+/** The sheet put away again, as they would. */
+async function putAway(page, menu) {
+  await menu.getByRole("button", { name: "Close", exact: true }).first().click({ timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(600);
+}
+
 export async function comments({ contextWith, check, press, until, wait, core, PORTAL, RELAY, OWNER_KEY, seed, titles, ids, turns, goAgents }) {
   const out = path.join(process.env.TMPDIR ?? "/tmp", `spatial-comment-${process.pid}.mjs`);
   await build({ entryPoints: [path.join(ROOT, "src/shared/spatial-comment.ts")], bundle: true, format: "esm", platform: "neutral", outfile: out, alias: { "@nswp/core": path.join(ROOT, "vendor/nswp/nswp-core.js") }, logLevel: "error" });
@@ -248,9 +254,14 @@ export async function comments({ contextWith, check, press, until, wait, core, P
   const id = "d4".repeat(12), here = made("d4", { site: PORTAL, world: { name: "Your room" }, object: undefined, text: "Hang the picture a little lower." });
   check(n("one that says another site made it gets no answer"), await say({ ...here, site: "https://elsewhere.example" }) === null);
   const kept = await say(here);
-  check(n("the page above says it is kept, and nothing else"), JSON.stringify(kept) === JSON.stringify([PORTAL, { nswp: "comment", t: "comment-kept", id }]), kept);
+  // A script's word counts as a press here (the trial's driver gives it one), so the window over the world opens too.
+  check(n("the page above says it is kept, and nothing of who they are"), JSON.stringify(kept) === JSON.stringify([PORTAL, { nswp: "comment", t: "comment-kept", id, choose: true }]), kept);
   const menu = over.page.locator(".shell-menu"), sheet = () => menu.getByRole("button", { name: "Close", exact: true }).isVisible().catch(() => false);
   check(n("no menu opens for it"), !(await sheet()));
+  const above = over.page.locator(".choose-session dialog.comment-sessions");
+  check(n("the window for it does"), await until(() => above.isVisible(), 10000));
+  await press(above.getByRole("button", { name: "Close", exact: true }));
+  check(n("closed, it waits on"), await until(async () => !(await above.isVisible()), 5000));
   const count = turns().length;
   await goAgents(over.page);
   const card3 = menu.locator(".agent-workspace #threads .comment-card");
@@ -265,6 +276,9 @@ export async function comments({ contextWith, check, press, until, wait, core, P
   await press(card3.getByRole("button", { name: "Send here" }));
   const sent = await until(() => turns().slice(count).find((c) => c.prompt === text), 30000);
   check(n("sent from the menu by the press, as shown"), !!sent && turns().length === count + 1, turns().slice(count).map((c) => c.prompt?.slice(0, 200)));
+  await putAway(over.page, menu);
+  const { commentWindow } = await import("./comment-window.mjs");
+  await commentWindow({ over: { ...over, seed }, room, made, check, press, until, wait, shot, titles, ids, turns, sheet, PORTAL, contextWith });
   check(n("the site's own rules refused nothing"), !(await over.page.evaluate(() => window.__refused)).length && !over.threw.length, [await over.page.evaluate(() => window.__refused), over.threw]);
   await over.ctx.close();
 }
