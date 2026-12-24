@@ -99,17 +99,26 @@ const visit = async (path) => {
   const row = (label) => press(() => whereIs(at, label));
   const key = (id) => press(() => at((id) => window.__bitportalTest.panels.pointOf(`kb:${id}`)?.toArray() ?? null, id));
   const type = async (...ids) => { for (const id of ids) if (!(await key(id))) check(`the key ${id} is there`, false, await now()); };
-  // The headset's view alone: the room's own flat menu stands over it on a computer's screen. Taken away by the element's own
-  // style, for the picture only: a sheet of styles put in from outside (Playwright's `style`) is refused by the page's rules.
-  const flat = (shown) => at((shown) => {
-    const all = [...document.querySelectorAll("nswp-hud")];
-    for (const h of all) if (shown) h.style.removeProperty("display"); else h.style.setProperty("display", "none", "important");
-    return all.length > 0 && all.every((h) => (h.getBoundingClientRect().width === 0 && getComputedStyle(h).display === "none") !== shown);
-  }, shown);
+  // The headset's view alone. On a computer's screen a flat menu stands over it: the shell's, in the page around the room (the
+  // room has one of its own, unseen there). Both are taken away for the picture, by the element's own style: a sheet of styles
+  // put in from outside (Playwright's `style`) is refused by the pages' rules.
+  const flat = async (shown) => {
+    for (const f of page.frames()) await f.evaluate((shown) => {
+      for (const h of document.querySelectorAll("nswp-hud")) if (shown) h.style.removeProperty("display"); else h.style.setProperty("display", "none", "important");
+    }, shown).catch(() => {});
+  };
+  /** What stands in sight at the places the flat menu, its bar and its head take, from the outermost page inwards. */
+  const inSight = async () => {
+    const seen = [];
+    for (const f of page.frames()) if (f === page.mainFrame() || f === room()) seen.push(...await f.evaluate(() => [[0.5, 0.35], [0.5, 0.9], [0.05, 0.05], [0.5, 0.04]].map(([x, y]) => document.elementFromPoint(innerWidth * x, innerHeight * y)?.tagName ?? "nothing")));
+    return seen;
+  };
   const shot = async (name) => {
     if (!SHOTS) return;
-    check(`picture ${name}: the flat menu is out of it`, await flat(false));
-    await wait(100);
+    await flat(false);
+    await wait(500);
+    const seen = await inSight();
+    check(`picture ${name}: nothing of the page stands over the headset's view`, seen.every((t) => t === "IFRAME" || t === "CANVAS"), seen);
     await page.screenshot({ path: join(SHOTS, `keys-on-the-menu-${name}.png`) });
     await flat(true);
   };
