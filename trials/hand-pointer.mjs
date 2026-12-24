@@ -330,10 +330,11 @@ try {
         await inPicture(`${where}, the search box`, x.at);
         await litInPicture("a board in Cyberspace", x.at);
       }
-      // A door's own frame lights, not its view: the side away from its buttons and tiles.
+      // A door's frame lights along its thin bright stripe, not in its view or its metal: measured there, narrow, on the
+      // side away from its buttons and tiles.
       if (x.kind === "door" && x.say.startsWith("door:") && !litSeen.includes("a door in the room") && where === "the room") {
-        const out = DOOR_W / 2 + 0.12; // The middle of its frame, about 24 cm across.
-        await litInPicture("a door in the room", x.at, [x.at[0] - x.facing[2] * out, x.at[1], x.at[2] + x.facing[0] * out], [40, 40]);
+        const out = DOOR_W / 2 + 0.15; // The stripe's middle: 8 of the picture's pixels wide from here.
+        await litInPicture("a door in the room", x.at, [x.at[0] - x.facing[2] * out, x.at[1], x.at[2] + x.facing[0] * out], [20, 40]);
       }
       // Beside it: a metre and a half along its own face. Whatever is there, the dot is only on something lit.
       const side = await pointAt([x.at[0] + x.facing[2] * 1.5, x.at[1], x.at[2] - x.facing[0] * 1.5]);
