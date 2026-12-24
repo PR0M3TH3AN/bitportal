@@ -14,7 +14,7 @@ var VISITOR_DEFAULTS = Object.freeze({
   notificationSounds: false
 });
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.178.0";
+var KIT_VERSION = "0.179.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;

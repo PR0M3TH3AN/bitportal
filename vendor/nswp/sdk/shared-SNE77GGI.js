@@ -104,7 +104,7 @@ import {
   skinOf,
   wholeTabShown,
   wholeTabsBand
-} from "./shared-MO7HZX5T.js";
+} from "./shared-KFXR5ASP.js";
 import {
   tabLent
 } from "./shared-3J6NF2ZH.js";
@@ -124,7 +124,7 @@ import {
   takingMouse,
   unseenSwitch,
   watchFov
-} from "./shared-QIYES3S6.js";
+} from "./shared-RUHS2PYH.js";
 import {
   DEFAULT_THEME,
   FEED_LIMITS,
@@ -166,12 +166,14 @@ import {
   tellOpen,
   tellRefused,
   tellSlow
-} from "./shared-XQJGHOXM.js";
+} from "./shared-XOXXHXV4.js";
 import {
+  LEAD_HAND,
   VALUE_EVERY_MS,
   VALUE_MEMBERS,
   arrival,
   clientBelieved,
+  createLeadHand,
   devicesOut,
   fetchAtByHash,
   fetchByHashSaying,
@@ -189,7 +191,7 @@ import {
   valueJson,
   valueName,
   valueWord
-} from "./shared-IDDLA4LG.js";
+} from "./shared-GMIBYS6Y.js";
 import {
   askOwn,
   askSoon,
@@ -1735,7 +1737,7 @@ import * as THREE9 from "three";
 import * as THREE5 from "three";
 
 // packages/sdk/src/press-boxes.ts
-var CAREFUL_WORDS = /^\W*(leave|exit|quit|travel|delete|remove|erase|clear|discard|empty|reset|forget|block|sign out|log out|pay|buy|send|withdraw|allow|approve|confirm|yes|stop|end|cancel|unpublish|publish)\b/i;
+var CAREFUL_WORDS = /^\W*(leave|exit|quit|travel|go to|go home|delete|remove|erase|clear|discard|empty|reset|forget|block|sign out|log out|pay|buy|send|withdraw|allow|approve|confirm|yes|stop|end|cancel|unpublish|publish)\b/i;
 function carefulRow(item) {
   if (!item) return false;
   return item.careful ?? (item.tone === "warn" || CAREFUL_WORDS.test(item.label) || CAREFUL_WORDS.test(item.short ?? ""));
@@ -2100,6 +2102,18 @@ function iconAt(g, name, x, y, size, color) {
   g.restore();
 }
 var corners2 = (r) => (typeof r === "number" ? [r, r, r, r] : [...r]).map((n) => n * skinNow.roundness);
+function lightAimed(g, box2, ink, b, r, fill = SHEET_LOOK.aimed.fill) {
+  const A = SHEET_LOOK.aimed;
+  box2(b.x, b.y, b.w, b.h, r);
+  g.fillStyle = ink(fill);
+  g.fill();
+  const inset = (A.line - 1) / 2;
+  box2(b.x + inset, b.y + inset, b.w - 2 * inset, b.h - 2 * inset, r);
+  g.lineWidth = A.line;
+  g.strokeStyle = ink(A.edge);
+  g.stroke();
+  g.lineWidth = 1;
+}
 function drawSheet(g, view, L, o) {
   const C0 = useSkin(view, "console");
   const k = o.scale;
@@ -2157,11 +2171,12 @@ function drawSheet(g, view, L, o) {
     const on2 = t.id === `tab:${L.section?.id}`;
     const hot = o.hot === t.id;
     const T2 = SHEET_LOOK.tabs.tab;
-    if (on2 || hot) {
+    if (on2) {
       box2(x, t.y, t.w, t.h, [T2.corners, T2.corners, 0, 0]);
-      g.fillStyle = acc(on2 ? T2.on : T2.on * 0.7);
+      g.fillStyle = acc(T2.on);
       g.fill();
     }
+    if (hot) lightAimed(g, box2, ink, { ...t, x }, [T2.corners, T2.corners, 0, 0]);
     if (on2) {
       g.fillStyle = acc(1);
       g.fillRect(x, t.y + t.h - T2.under, t.w, T2.under);
@@ -2195,6 +2210,9 @@ function drawSheet(g, view, L, o) {
     }
     g.fillStyle = fade;
     g.fillRect(x, 1 + 2, M.width, stripBottom - 3);
+    if (o.hollow === `tabs-${side}`) continue;
+    const key = o.hot === `tabs-${side}` ? boxAt(L, `tabs-${side}`, 0) : null;
+    if (key) lightAimed(g, box2, ink, key, SHEET_LOOK.tabs.tab.corners);
     g.textAlign = side === "left" ? "left" : "right";
     textAt(side === "left" ? "\u2039" : "\u203A", side === "left" ? x + M.inset : x + M.width - M.inset, (1 + 2 + stripBottom) / 2, font(scale, SHEET_LOOK.text.icon), o.hot === `tabs-${side}` ? ink(1) : acc(1));
     g.textAlign = "left";
@@ -2239,30 +2257,28 @@ function drawSheet(g, view, L, o) {
     n.lines.forEach((line, i) => textAt(line, n.x + 2 + SHEET_LOOK.note.pad[3], n.y + SHEET_LOOK.note.pad[0] + i * SHEET_LOOK.note.text * S * scale * LH, font(scale, SHEET_LOOK.note.text), ink(SHEET_LOOK.note.ink), false));
   }
   const P = SHEET_LOOK.foot.pin;
-  if (L.pin) {
+  if (L.pin && o.hollow !== "pin") {
     const on2 = !!L.section?.pinned;
     const hot = o.hot === "pin";
     box2(L.pin.x, L.pin.y, L.pin.w, L.pin.h, P.corners);
-    if (on2 || hot) {
-      g.fillStyle = acc(on2 ? 0.12 : 0.08);
+    if (on2) {
+      g.fillStyle = acc(0.12);
       g.fill();
     }
     g.lineWidth = 1;
-    g.strokeStyle = on2 || hot ? acc(0.8) : ink(P.edge);
+    g.strokeStyle = on2 ? acc(0.8) : ink(P.edge);
     g.stroke();
-    const color = on2 || hot ? acc(1) : ink(P.ink);
+    if (hot) lightAimed(g, box2, ink, L.pin, P.corners);
+    const color = on2 ? acc(1) : ink(hot ? 1 : P.ink);
     iconAt(g, "pin", L.pin.x + 1 + P.pad[1], L.pin.y + (L.pin.h - P.icon) / 2, P.icon, color);
     textAt(L.pin.lines?.[0] ?? "", L.pin.x + 1 + P.pad[1] + P.icon + P.gap, L.pin.y + L.pin.h / 2, font(scale, P.text), color);
   }
+  if (o.hollow === "close") return;
   const C = SHEET_LOOK.foot.close;
-  const hotClose = o.hot === "close";
   box2(L.close.x, L.close.y, L.close.w, L.close.h, C.corners);
-  if (hotClose) {
-    g.fillStyle = ink(0.06);
-    g.fill();
-  }
-  g.strokeStyle = hotClose ? ink(1) : ink(C.edge);
+  g.strokeStyle = ink(C.edge);
   g.stroke();
+  if (o.hot === "close") lightAimed(g, box2, ink, L.close, C.corners);
   textAt("Close", L.close.x + 1 + C.padX, L.close.y + L.close.h / 2, font(scale), ink(1));
 }
 function drawBox(g, view, b, o, p) {
@@ -2283,11 +2299,12 @@ function drawBox(g, view, b, o, p) {
   const row = (item, h) => {
     const primary = item.tone === "primary";
     box2(b.x, b.y, b.w, h, R2.corners);
-    g.fillStyle = hot ? acc(R2.hoverFill) : primary ? acc(R2.primaryFill) : ink(R2.fill);
+    g.fillStyle = primary ? acc(R2.primaryFill) : ink(R2.fill);
     g.fill();
     g.lineWidth = 1;
-    g.strokeStyle = hot ? acc(R2.hoverEdge) : primary ? acc(R2.primaryEdge) : item.on ? acc(R2.onEdge) : ink(R2.edge);
+    g.strokeStyle = primary ? acc(R2.primaryEdge) : item.on ? acc(R2.onEdge) : ink(R2.edge);
     g.stroke();
+    if (hot) lightAimed(g, box2, ink, { ...b, h }, R2.corners);
     const color = item.tone === "warn" ? p.warn(1) : ink(1);
     const parts = { lines: b.lines ?? [item.label], detail: b.detail ?? [] };
     const detailLH = R2.detail * S * scale * LH;
@@ -2363,10 +2380,11 @@ function drawBox(g, view, b, o, p) {
       textAt("Press to type", b.x + 1 + F.pad[1] + 1 + F.boxPad[1], inside2 + F.box / 2, f, ink(0.4));
       const bx = b.x + b.w - 1 - F.pad[1] - bw;
       box2(bx, inside2, bw, F.box, F.boxCorners);
-      g.fillStyle = hot ? acc(0.3) : acc(R2.hoverFill);
+      g.fillStyle = acc(R2.hoverFill);
       g.fill();
       g.strokeStyle = acc(R2.hoverEdge);
       g.stroke();
+      if (hot) lightAimed(g, box2, ink, { x: bx, y: inside2, w: bw, h: F.box }, F.boxCorners);
       textAt(b.item.label, bx + 1 + F.buttonPad[1], inside2 + F.box / 2, f, ink(1));
       if (b.lines?.[0]) textAt(b.lines[0], b.x + 1 + F.pad[1], inside2 + F.box + F.gap[0], font(scale, F.to), ink(F.toInk), false);
       return;
@@ -2379,6 +2397,7 @@ function drawBox(g, view, b, o, p) {
       g.fill();
       g.strokeStyle = item.on ? acc(D.onEdge) : ink(R2.edge);
       g.stroke();
+      if (hot) lightAimed(g, box2, ink, b, R2.corners);
       const top = b.y + 1 + D.pad[0];
       const rowH = Math.max(icon2, S * scale * LH);
       iconAt(g, item.icon, b.x + 1 + D.pad[1], top + (rowH - icon2) / 2, icon2, item.on ? acc(1) : ink(1));
@@ -2425,6 +2444,7 @@ function drawBox(g, view, b, o, p) {
         g.stroke();
         g.restore();
       } else g.stroke();
+      if (hot) lightAimed(g, box2, ink, { x: ax, y: ay, w: W4.arch[0], h: W4.arch[1] }, [W4.corners[0], W4.corners[0], W4.corners[1], W4.corners[1]], 0);
       g.fillStyle = item.on ? color : ink(W4.sillInk);
       g.fillRect(b.x + (W4.width - W4.sill[0]) / 2, b.y + W4.arch[1] + W4.gap + W4.sillAt, W4.sill[0], W4.sill[1]);
       g.textAlign = "center";
@@ -2447,10 +2467,11 @@ function drawBox(g, view, b, o, p) {
       g.fill();
       g.setLineDash(item.faint ? [5, 4] : []);
       g.lineWidth = item.on ? 2 : 1;
-      g.strokeStyle = item.on ? acc(1) : hot ? acc(R2.hoverEdge) : ink(R2.edge);
+      g.strokeStyle = item.on ? acc(1) : ink(R2.edge);
       g.stroke();
       g.setLineDash([]);
       g.lineWidth = 1;
+      if (hot) lightAimed(g, box2, ink, b, [T2.corners[0], T2.corners[0], T2.corners[1], T2.corners[1]]);
       const pic = b.w - 2 - 2 * T2.pad[1];
       const px = b.x + 1 + T2.pad[1];
       const py = b.y + 1 + T2.pad[0];
@@ -2611,15 +2632,16 @@ function drawBar(g, view, L, o) {
     const ax = key.x + (key.w - K.arch[0]) / 2;
     const ay = key.y - (hot ? 2 : 0);
     box2(ax, ay, K.arch[0], K.arch[1], [K.corners[0], K.corners[0], K.corners[1], K.corners[1]]);
-    g.fillStyle = primary ? acc(1) : on2 ? acc(K.onFill) : hot ? acc(K.hoverFill) : warn ? `rgba(${Wn}, 0.08)` : acc(K.fill);
+    g.fillStyle = primary ? acc(1) : on2 ? acc(K.onFill) : warn ? `rgba(${Wn}, 0.08)` : acc(K.fill);
     g.fill();
     g.setLineDash(pin ? [4, 3] : []);
-    g.strokeStyle = primary || on2 || hot ? acc(1) : warn ? `rgba(${Wn}, 0.7)` : acc(K.edge);
+    g.strokeStyle = primary || on2 ? acc(1) : warn ? `rgba(${Wn}, 0.7)` : acc(K.edge);
     g.stroke();
     g.setLineDash([]);
+    if (hot) lightAimed(g, box2, ink, { x: ax, y: ay, w: K.arch[0], h: K.arch[1] }, [K.corners[0], K.corners[0], K.corners[1], K.corners[1]]);
     const name = pin ? view.pins.find((p) => `tab:${p.id}` === key.id)?.icon ?? "menu" : item?.icon ?? null;
     iconAt(g, name, ax + (K.arch[0] - icon2) / 2, ay + (K.arch[1] - icon2) / 2, icon2, primary ? `rgba(${Gl}, 1)` : on2 ? acc(1) : warn ? `rgba(${Wn}, 1)` : ink(1));
-    g.fillStyle = on2 || hot ? acc(1) : ink(K.sillInk);
+    g.fillStyle = on2 ? acc(1) : ink(hot ? 1 : K.sillInk);
     g.fillRect(key.x + (key.w - K.sill[0]) / 2, key.y + K.arch[1] + K.gap + K.sillAt, K.sill[0], K.sill[1]);
     g.textAlign = "center";
     g.textBaseline = "top";
@@ -3012,11 +3034,7 @@ function drawChat(g, view, L, o) {
   if (L.tabs.length) {
     for (const t of L.tabs) {
       const on2 = t.id === `chat-tab:${L.side}`;
-      if (o.hot === t.id) {
-        box2(t.x, t.y, t.w, t.h, [8, 8, 0, 0]);
-        g.fillStyle = ink(0.08);
-        g.fill();
-      }
+      if (o.hot === t.id) lightAimed(g, box2, ink, t, [8, 8, 0, 0]);
       if (on2) {
         g.fillStyle = acc(1);
         g.fillRect(t.x, t.y + t.h - 2, t.w, 2);
@@ -3032,33 +3050,30 @@ function drawChat(g, view, L, o) {
     g.fillStyle = ink(1);
     g.fillText(L.title, 1 + H3.pad[3], H3.pad[0] + H3.tab / 2);
   }
-  if (o.hot === L.close.id) {
-    box2(L.close.x, L.close.y, L.close.w, L.close.h, 8);
-    g.fillStyle = ink(0.1);
-    g.fill();
-  }
+  if (o.hot === L.close.id) lightAimed(g, box2, ink, L.close, 8);
   iconAt(g, "close", L.close.x + (30 - 1.2 * S * scale) / 2, L.close.y + (30 - 1.2 * S * scale) / 2, 1.2 * S * scale, o.hot === L.close.id ? ink(1) : ink(0.7));
   g.fillStyle = acc(SHEET_LOOK.rows.line);
   g.fillRect(1, headH, L.width - 2, 1);
   const small = font(scale, 0.9);
   L.lead.forEach((line, i) => text(line, 1 + 14, headH + 1 + 8 + i * 0.9 * LHpx, small, ink(0.7)));
-  const hot = o.hot === L.send.id;
   box2(L.write.x, L.write.y, L.write.w, L.write.h, 9);
   g.fillStyle = ink(0.07);
   g.fill();
-  g.strokeStyle = o.hot === L.write.id ? acc(1) : ink(0.22);
+  g.strokeStyle = ink(0.22);
   g.stroke();
+  if (o.hot === L.write.id) lightAimed(g, box2, ink, L.write, 9);
   g.textBaseline = "middle";
   g.font = font(scale, 16 / (S * scale) * scale);
   g.fillStyle = ink(0.5);
   g.fillText(L.writeLabel, L.write.x + 11, L.write.y + L.write.h / 2, L.write.w - 22);
   box2(L.send.x, L.send.y, L.send.w, L.send.h, 9);
-  g.fillStyle = hot ? acc(1) : acc(0.18);
+  g.fillStyle = acc(0.18);
   g.fill();
   g.strokeStyle = acc(0.7);
   g.stroke();
+  if (o.hot === L.send.id) lightAimed(g, box2, ink, L.send, 9);
   g.font = font(scale, 1, L.side === "feed" ? 650 : 500);
-  g.fillStyle = hot ? `rgba(${Gl}, 1)` : ink(1);
+  g.fillStyle = ink(1);
   g.fillText(L.send.lines?.[0] ?? "", L.send.x + 13, L.send.y + L.send.h / 2);
   const formTop = L.write.y - 1 - C.form.pad;
   g.fillStyle = acc(SHEET_LOOK.rows.line);
@@ -3085,8 +3100,8 @@ function drawChat(g, view, L, o) {
         for (const run2 of runs) {
           const w = g.measureText(run2.text).width;
           if (run2.link !== void 0) {
-            const hot2 = L.links.some((k2) => k2.box.id === o.hot && Math.abs(k2.box.x - x) < 0.5 && Math.abs(k2.box.y - y) < 0.5);
-            if (hot2) {
+            const hot = L.links.some((k2) => k2.box.id === o.hot && Math.abs(k2.box.x - x) < 0.5 && Math.abs(k2.box.y - y) < 0.5);
+            if (hot) {
               box2(x - 2, y - 1, w + 4, LHpx, 4);
               g.fillStyle = acc(0.18);
               g.fill();
@@ -3119,8 +3134,9 @@ function sliderTrack(b, words, measure2, scale) {
 }
 function sheetPresses(L, rowsScroll) {
   const out = [];
+  const careful = (b) => b.careful ?? (b.item || !L.workspace ? carefulRow(b.item) : b.lines?.[0] ? carefulRow({ label: b.lines[0] }) : true);
   const add = (b) => {
-    if (b) out.push({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...carefulRow(b.item) ? { careful: true } : {} });
+    if (b && b.w > 0 && b.h > 0) out.push({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...careful(b) ? { careful: true } : {}, ...b.off ? { off: true } : {} });
   };
   for (const t of L.tabs) add(L.local ? { ...t, x: t.x - L.tabsScroll } : boxAt(L, t.id, rowsScroll));
   for (const id of ["tabs-left", "tabs-right"]) add(boxAt(L, id, rowsScroll));
@@ -7372,7 +7388,8 @@ function createSheetMenu(controls, opts) {
     press(hit) {
       const d = drawing();
       if (hit.startsWith("sheet:local:")) {
-        d.sheetLayout?.local?.press(hit.slice(6));
+        const L = d.sheetLayout;
+        if (!L?.tabs.find((b) => b.id === hit.slice(6))?.off) L?.local?.press(hit.slice(6));
         return;
       }
       if (hit.startsWith("chat:")) {
@@ -8921,7 +8938,9 @@ var MENU_AIM = {
   tie: 0.2,
   /** The tick as a hand arrives on a button: how strong, and for how many milliseconds; and the least time between two. */
   tick: [0.18, 12],
-  apartMs: 50
+  apartMs: 50,
+  /** How long a hand keeps the line on an empty place between two buttons, with the other on one. */
+  keepsS: 0.4
 };
 var aimS = {
   origin: new THREE11.Vector3(),
@@ -9009,6 +9028,17 @@ function createMenuAim(parent, o) {
   const met = { point: new THREE11.Vector3(), facing: new THREE11.Vector3() };
   let felt = "";
   let sinceTick = Infinity;
+  let clock = 0;
+  let lead = createLeadHand();
+  let leads = null;
+  let lentAt = 0;
+  let holder = null;
+  let holderOnAt = -Infinity;
+  const body = new THREE11.Matrix4();
+  const at4 = new THREE11.Vector3();
+  const toward = new THREE11.Vector3();
+  const wasDown = /* @__PURE__ */ new Set();
+  const places = [];
   const boards = () => {
     const card = o.crossing?.boards() ?? [];
     if (card.length) return card;
@@ -9052,8 +9082,66 @@ function createMenuAim(parent, o) {
     }
     return on2 && { ...on2, button: false };
   };
-  const keep = (hit) => {
-    if (hit) met.point.copy(hit.point), met.facing.copy(hit.facing);
+  const look2 = (hand, frame3, slot) => {
+    const f = places[slot] ??= { hand, worth: 0, on: null, what: null, says: null, from: new THREE11.Vector3(), hit: { point: new THREE11.Vector3(), facing: new THREE11.Vector3() } };
+    Object.assign(f, { hand, worth: 0, on: null, what: null, says: null });
+    const keep = (hit2) => {
+      if (hit2) f.hit.point.copy(hit2.point), f.hit.facing.copy(hit2.facing);
+    };
+    const raycaster = frame3.ray(hand.hand);
+    f.on = pick(raycaster);
+    const hit = f.on ? lastHit(raycaster) : null;
+    f.from.copy(raycaster.ray.origin);
+    if (f.on) {
+      keep(hit);
+      f.worth = f.on.button ? 3 : 2;
+      if (frame3.shows?.(hand.hand, f.on) !== false) f.says = f.on.button ? "button" : "empty";
+      return f;
+    }
+    const seen = frame3.world?.(hand.hand) ?? null;
+    if (!seen) return f;
+    f.what = seen.what;
+    f.worth = seen.hit ? 3 : seen.what === "floor" ? 1 : 2;
+    if (seen.hit && frame3.shows?.(hand.hand, null) !== false) {
+      keep(seen.hit);
+      f.says = "button";
+    }
+    return f;
+  };
+  const whose = (hands, frame3, camera) => {
+    if (camera.parent) body.copy(camera.parent.matrixWorld).invert();
+    else body.identity();
+    const poses = [];
+    if (lead.lead === null && hands[0]) lead.pressed(hands[0].hand);
+    for (const h of hands) {
+      const { origin, direction } = frame3.ray(h.hand).ray;
+      at4.copy(origin).applyMatrix4(body);
+      toward.copy(direction).transformDirection(body);
+      poses[h.hand] = { at: [at4.x, at4.y, at4.z], toward: [toward.x, toward.y, toward.z] };
+      if (h.down && !wasDown.has(h.hand)) lead.pressed(holder = h.hand);
+      if (h.down) wasDown.add(h.hand);
+      else wasDown.delete(h.hand);
+    }
+    const order = lead.order(poses, clock);
+    if (order[0] !== leads) [leads, lentAt] = [order[0] ?? null, clock];
+    if (holder !== null && wasDown.has(holder) && order.includes(holder)) order.sort((a, b) => Number(b === holder) - Number(a === holder));
+    let best = null;
+    let last = null;
+    let slot = 0;
+    for (const i of order) {
+      const h = hands.find((x) => x.hand === i);
+      if (!h) continue;
+      const f = last = look2(h, frame3, slot++);
+      const stays = best?.on && best.worth === 2 && best.hand.hand === holder && (best.hand.down || clock - holderOnAt < MENU_AIM.keepsS);
+      if (!best || f.worth > best.worth && !stays) best = f;
+      if (best.worth === 3) break;
+    }
+    if (best?.on && last !== best) pick(frame3.ray(best.hand.hand));
+    holder = best && best.worth >= 2 ? best.hand.hand : null;
+    if (best?.worth === 3) holderOnAt = clock;
+    if (holder === null || holder === leads) lentAt = clock;
+    else if (clock - lentAt >= LEAD_HAND.restS) lead.pressed(holder);
+    return best?.worth ? best : null;
   };
   return {
     pointer,
@@ -9063,31 +9151,17 @@ function createMenuAim(parent, o) {
     },
     boards,
     update(dt, camera, hands, frame3) {
-      let hand = null;
-      let on2 = null;
-      let what = null;
-      let says = null;
-      let down = false;
+      clock += dt;
+      const found = whose(hands, frame3, camera);
+      const on2 = found?.on ?? null;
+      const what = found?.what ?? null;
+      const hand = found?.hand.hand ?? null;
+      let says = found?.says ?? null;
+      let down = found?.hand.down ?? false;
       let clear = 1;
-      for (const h of hands) {
-        const raycaster = frame3.ray(h.hand);
-        on2 = pick(raycaster);
-        const hit = on2 ? lastHit(raycaster) : null;
-        from.copy(raycaster.ray.origin);
-        if (on2) {
-          keep(hit);
-          if (frame3.shows?.(h.hand, on2) !== false) says = on2.button ? "button" : "empty";
-        } else {
-          const seen = frame3.world?.(h.hand) ?? null;
-          if (!seen) continue;
-          what = seen.what;
-          if (seen.hit && frame3.shows?.(h.hand, null) !== false) {
-            keep(seen.hit);
-            says = "button";
-          }
-        }
-        [hand, down] = [h.hand, h.down];
-        break;
+      if (found) {
+        from.copy(found.from);
+        if (says) met.point.copy(found.hit.point), met.facing.copy(found.hit.facing);
       }
       along.set(0, 0, 0);
       if (!says && !on2) {
@@ -9134,6 +9208,9 @@ function createMenuAim(parent, o) {
     },
     hide() {
       felt = "";
+      holder = leads = null;
+      lead = createLeadHand();
+      wasDown.clear();
       pointer.hide();
     },
     dispose: () => pointer.dispose()
