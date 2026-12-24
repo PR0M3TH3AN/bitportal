@@ -1723,7 +1723,7 @@ async function start(): Promise<void> {
       const airlock = buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: w.url }, { immersive: true, joined: travelling().joined, mic: travelling().mic, ...(ask ? { ask: true } : {}), ...going });
       const self = await fromLocal(new URL("/go/", location.origin).href);
       if (id !== departure) return;
-      const done = await crossInVr({ crossing, airlock, self, move: async (...args) => {
+      const done = await crossInVr({ crossing, airlock, self, known: entry.event, move: async (...args) => {
         if (id !== departure) return;
         await moveHeld(...args);
       } });
