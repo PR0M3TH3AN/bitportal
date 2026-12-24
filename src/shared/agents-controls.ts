@@ -19,6 +19,7 @@ import { worldQuestions } from "./agent-questions.js";
 import { ago, messageClock } from "./agent-time.js";
 import { cantReply, activeSteer, deliveryLabel } from "./agent-delivery.js";
 import { fileReceipt, filesLabel } from "./agents-file-receipt.js";
+import { commentInShort } from "./comment-message.js";
 import { workspace, type Staying } from "./agents-workspace.js";
 import { agentsPane, type Conversation, type Filter, type Selection } from "./agents-pane.js";
 import { plainReply, threadPreview } from "../agents/markdown.js";
@@ -235,7 +236,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     };
     // Keep only this session's text and avoid lexing the history on every HUD redraw.
     const cached = new WeakMap<object, { raw: string; text: string }>();
-    const source = (line: { who:string; text:string }) => attachmentSummary(line)
+    const source = (line: { who:string; text:string }) => (line.who !== "agent" && commentInShort(line.text) || attachmentSummary(line))
       .replace(/^\{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the BitAgents panel]")
       .replace(/^\{"bitagentsRequest":.*$/gm, "[A request for a job or a session · approve it in the BitAgents panel]");
     const messages = (flat: boolean) => a.lines(host,session).map(l => {
@@ -1024,7 +1025,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     hud = menu;
     pane?.dispose();
     chat?.dispose();
-    pane = agentsPane(menu,filter);
+    pane = agentsPane(menu,filter,a,o.follow?.sent);
     chat = workspace(menu,a,()=>{
       const hosts=a.computers();
       return hosts.length===1 ? computerWords(hosts[0]!, now()) : hosts.length+" paired computers";

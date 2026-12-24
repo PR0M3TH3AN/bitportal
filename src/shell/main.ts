@@ -518,6 +518,13 @@ const renewBoth = (): void => {
 };
 /** Whether the place in the frame was handed the microphone by this page (set as it arrives, read as it is left). */
 let micHandedThere = false;
+/** Only from a place that may be shown here. Its file is fetched at the first one: this page starts without it. */
+const keepComment = async (said: unknown, origin: string): Promise<void> => {
+  if (origin !== location.origin && !(await mayShow(origin))) return;
+  const { commentWord } = await import("./comment-word.js");
+  const answer = await commentWord(said, origin);
+  if (answer && lastHere?.origin === origin) view.contentWindow?.postMessage(answer, origin);
+};
 
 addEventListener("message", (e: MessageEvent) => {
   if (e.source !== view.contentWindow && !lastWord(e)) return;
@@ -602,6 +609,9 @@ addEventListener("message", (e: MessageEvent) => {
       unheard = null;
     } else heard = true;
     tell();
+  } else if (said.nswp === "comment" && e.source === view.contentWindow && lastHere?.origin === e.origin) {
+    // A comment laid ready for an agent of theirs. It waits for their press in BitAgents: nothing opens here for it.
+    void keepComment(e.data, e.origin);
   } else if (said.nswp === "screen" && typeof said.fill === "boolean") {
     // Asked at the visitor's own press in the frame, which a browser counts for this page too.
     void (said.fill ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => tell());

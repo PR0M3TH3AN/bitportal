@@ -20,6 +20,7 @@ import { fileReceipt } from "./agents-file-receipt.js";
 import { joinPages, olderThan, trimPages, type Page } from "./agents-record.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
 import { peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
+import { openingPace } from "./opening-pace.js";
 import { cleanHostName, cleanHostRelays, type AgentHost } from "./agent-hosts.js";
 import { ago } from "./agent-time.js";
 import { readJobs, readResources, readRun, type JobInfo, type Resources, type RunView } from "./agent-compute.js";
@@ -71,6 +72,8 @@ export interface AgentsOptions {
   lookAgain?(): void;
   /** Whether their signer may open and seal for Agents yet: no relay is joined before. */
   ready?(): boolean;
+  /** Waits until one more may be opened, where the page keeps one count for all it opens (opening-pace.ts). */
+  paced?(): Promise<void>;
   socket?: (url: string) => AgentsSocket;
   /** Now, in milliseconds. */
   now?: () => number;
@@ -322,8 +325,6 @@ const LOOKING_MS = 90_000;
 const WATCH_S = 300;
 /** How far back wraps are asked for: NIP-59 moves a wrap's time back up to two days. */
 const WRAPS_BACK_S = 2 * 24 * 3600 + 600;
-/** Openings a minute: BitLogin refuses past 600 reads a minute, messages take up to 220, and each wrap here is two. */
-const OPENED_A_MINUTE = 150;
 /** Wraps that weren't for Agents, remembered for this tab so they are opened once. */
 const NOT_OURS_KEY = "bitportal:agents-not-ours";
 const NOT_OURS_KEPT = 3000;
@@ -519,15 +520,7 @@ export function createAgents(o: AgentsOptions): Agents {
   };
 
   // ---- Opening, at a pace ----
-  let openedTimes: number[] = [];
-  const paced = async (): Promise<void> => {
-    for (;;) {
-      const t = now();
-      openedTimes = openedTimes.filter((x) => t - x < 60_000);
-      if (openedTimes.length < OPENED_A_MINUTE) return void openedTimes.push(t);
-      await new Promise((done) => setTimeout(done, 60_000 - (t - openedTimes[0]!) + 50));
-    }
-  };
+  const paced = o.paced ?? openingPace(now);
   const seenWraps = new Set<string>();
   const hostKeys = () => new Set(o.hosts().map((h) => h.pubkey));
   const onWrap = async (wrap: NostrEvent, url: string): Promise<void> => {

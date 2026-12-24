@@ -23,6 +23,8 @@ import { mayShareFiles } from "../shared/agents-allow.js";
 import { DAY, MOST_FILE, MOST_FILES, WEEK, WEEK_WORDS, download, mediaType, previewFile, sealedLength, signUpload, splitFile, uploadAll } from "./attachments.js";
 import { isPicture, photoToSend } from "./photo.js";
 import { describeDrawing, readDrawing, inkPreview } from "./spatial.js";
+import { cardIn, sentComment } from "./comment-card.js";
+import { readCommentMessage } from "../shared/comment-message.js";
 import { address, consult, writable } from "./consult.js";
 import { hardware, requestBox } from "./compute.js";
 import { locator, messageLocator, taskLink } from "../shared/agent-backlog.js";
@@ -218,6 +220,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   const hw = hardware(agents,root);
   const interaction = interactionPanel();
   form.parentElement!.prepend(interaction.element);
+  const comment = cardIn(agents, form, groups, onSent);
   const launchStatus = document.createElement("small");
   launchStatus.setAttribute("role","status");
   launchStatus.className="launch-status";
@@ -764,6 +767,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     if (selected && !agents.session(selected.host, selected.id)) { clear(); expand(false); }
     list();
+    comment.draw(owner, selected);
     if (!selected) return;
     const { host, id, key } = selected;
     const s = agents.session(host, id)!;
@@ -1011,6 +1015,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         raw.append(summary, tail);
         row.replaceChildren(heading, richText(line.text.slice(0, -tail.length)), inkPreview(drawing), raw);
       } catch { /* Keep a malformed or incomplete attachment as ordinary text. */ }
+      const made = line.who === "agent" ? null : readCommentMessage(line.text);
+      if (made) row.replaceChildren(heading, sentComment(line.text, made));
       if (asked && owner) {
         const id = key + "\n" + line.key;
         let kept = requests.get(id);
@@ -1712,10 +1718,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     if (!visible && !panel.hidden) { library.reset(); clear(); groups.replaceChildren(); previousList = ""; expand(false); }
     panel.hidden = !visible;
+    if (!visible) comment.draw(null, null);
     draw();
   };
   /** Something of theirs is being sent, made ready or spoken. */
-  const busy = (): boolean => !!launch || !!uploading || pending.size > 0 || picked.making() || note.busy() || local.busy() ||
+  const busy = (): boolean => !!launch || !!uploading || pending.size > 0 || comment.busy() || picked.making() || note.busy() || local.busy() ||
     !!voice && voice.state !== "idle";
   /** What can't be brought back once the page has loaded again, as words after "You have"; "" for nothing. */
   const losing = (): string => picked.any() ? "a file that isn’t sent" :
