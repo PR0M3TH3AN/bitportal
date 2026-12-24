@@ -33,7 +33,10 @@ function put(node: HTMLElement, text: string): void {
 /** Under a comment: the message itself, to the letter. */
 function exact(message: string): HTMLElement {
   const box = el("details");
-  box.append(el("summary", "Exactly what the agent gets"), el("pre", message));
+  const pre = el("pre", message);
+  box.append(el("summary", "Exactly what the agent gets"), pre);
+  // It opens below what they pressed: brought into sight, as the card is only so high.
+  box.ontoggle = () => { if (box.open) pre.scrollIntoView({ block: "nearest" }); };
   return box;
 }
 
@@ -134,8 +137,9 @@ export function commentCard(here: CommentsHere, target: (chat: CardChat) => Comm
       if (shown && words) {
         body.append(el("b", words.title));
         if (words.words) body.append(el("p", words.words));
-        const c = readCommentMessage(shown.message)!.comment!;
-        body.append(drawInk(c, words.ink), ...words.facts.map((f) => el("small", f)), exact(shown.message));
+        const c = readCommentMessage(shown.message)!.comment!, facts = el("div", "", "comment-facts");
+        facts.append(...[words.ink, ...words.facts].filter(Boolean).map((f) => el("small", f)), exact(shown.message));
+        body.append(drawInk(c, ""), facts);
       }
     }
     const how = shown && desk.going(shown.id);
@@ -158,12 +162,13 @@ export function commentCard(here: CommentsHere, target: (chat: CardChat) => Comm
     if (!shown || !chat || send.disabled || element.hidden) return;
     void desk.send(shown.id, shown.message, target(chat));
   };
-  remove.onclick = () => { if (shown && !remove.disabled) desk.remove(shown.id); };
-  later.onclick = () => {
+  const putBy = (): void => {
     if (!shown) return;
     aside.add(shown.id);
     draw();
   };
+  remove.onclick = () => { if (shown && !remove.disabled) desk.remove(shown.id); };
+  later.onclick = putBy;
   back.onclick = () => { aside.clear(); draw(); };
   next.onclick = () => {
     const front = desk.waiting().filter((w) => !aside.has(w.id));
@@ -194,6 +199,12 @@ export function commentCard(here: CommentsHere, target: (chat: CardChat) => Comm
       }
     },
     busy: (): boolean => desk.sending(),
+    /** Their own message needs the room: all that wait go behind their one line. */
+    giveWay(): void {
+      if (!shown || desk.sending()) return;
+      for (const w of desk.waiting()) aside.add(w.id);
+      draw();
+    },
   };
 }
 
@@ -206,6 +217,15 @@ export function cardIn(agents: Agents, form: HTMLElement, list: HTMLElement, onS
     const s = agents.session(host, session), at = Date.now();
     return chatTarget(agents, host, session, (result) => { if (s) onSent?.({ host, session, kind: s.kind, at, busy: s.state === "working", result }); });
   });
+  // Their own press or key, never a focus the page gives the box itself: then they'd not have seen the card at all.
+  for (const kind of ["click", "input"]) form.addEventListener(kind, (e) => { if (e.isTrusted && e.target instanceof HTMLTextAreaElement && matchMedia(TIGHT).matches) card.giveWay(); });
+  // Nor may it push Send out of sight as their message grows, by files chosen or more lines.
+  let was = { w: 0, h: 0 };
+  new ResizeObserver(() => {
+    const now = { w: form.clientWidth, h: form.clientHeight }, foot = form.parentElement!;
+    if (was.h && now.w === was.w && now.h > was.h && foot.scrollHeight > foot.clientHeight + 4) card.giveWay();
+    was = now;
+  }).observe(form);
   return {
     busy: card.busy,
     /** `owner` null: Agents isn't in front of anybody signed in. */
@@ -222,3 +242,5 @@ export function cardIn(agents: Agents, form: HTMLElement, list: HTMLElement, onS
 }
 /** Where the threads and the chat don't fit beside each other (threads.ts, agents.css). */
 const NARROW = "(max-width: 449px)";
+/** Where the card, the message box and a phone's keyboard don't fit above each other. */
+const TIGHT = "(max-width: 620px)";
