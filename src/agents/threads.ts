@@ -1382,7 +1382,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     pending.add(key);
     const making = picked.preparing(key) && picked.wait(key);
     // BitLogin's window opens only in the press itself, so it is asked for before the wait.
-    const asked = making && mayShareFiles(NEEDS_FILES).catch(() => NEEDS_FILES);
+    // Undefined, never false, where nothing is waited for: then it is asked for as they go (`deliver`).
+    const asked: Promise<string> | undefined = making ? mayShareFiles(NEEDS_FILES).catch(() => NEEDS_FILES) : undefined;
     if (making) {
       const here = selected;
       showPicked();
