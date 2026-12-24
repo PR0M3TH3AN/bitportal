@@ -23,7 +23,7 @@ import { fromLocal, menuVersionOf, toLocal, type MenuRoomWord } from "@nswp/core
 import { fillAgain, keepFill, loadedAgain, markRoom } from "../shared/renew.js";
 import { believedRoom, forgetRoomRecord, leftPlace, roomRecordHeld, roomWordFor } from "../shared/room-record.js";
 import { micMayTravel } from "../shared/travel.js";
-import { bindUsage, countOutcome, countUsage, deviceWord, publicWorld, timeWord, usageWords } from "../shared/usage.js";
+import { bindUsage, countOutcome, countUsage, deviceWord, publicWorld, timeWord, usageWords, waitWord } from "../shared/usage.js";
 import { lastWord, readOutcome } from "../shared/tell-outcome.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { INSTANCE } from "../shared/instance.js";
@@ -654,6 +654,7 @@ addEventListener("message", (e: MessageEvent) => {
     // What this site's own page in the frame saw, in listed words: counted from here, by the same choices as the rest.
     const told = readOutcome(said);
     if (told?.name === "answer-time") countOutcome("world", told.name, timeWord(told.ms), told.b);
+    else if (told?.name === "door-time") countOutcome("world", told.name, waitWord(told.ms), device);
     else if (told?.name === "used-today") countOutcome("world", told.name, told.a, device);
     else if (told) countOutcome("world", told.name, told.a, told.b);
     if (told?.name === "arrive" && told.ms !== undefined) countOutcome("world", "arrive-time", timeWord(told.ms), device);

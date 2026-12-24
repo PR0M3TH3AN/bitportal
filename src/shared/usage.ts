@@ -9,9 +9,9 @@ type Surface = "lobby" | "world" | "landing";
 /** Where outcomes may be counted. Views of Agents aren't: BitPulse has no such surface. */
 type Counted = Surface | "agents";
 type Counter = { stop(): void; enabled(): boolean; setEnabled(value: boolean): void };
-type Client = { bind(input: HTMLInputElement, options: { app: "bitportal" }): () => void; install(options: { app: "bitportal"; surface: Surface; eligible(): boolean }): Counter;
+type Client = { bind(input: HTMLInputElement, options: { app: "bitportal"; note?: HTMLElement }): () => void; install(options: { app: "bitportal"; surface: Surface; eligible(): boolean }): Counter;
   words: string; shortWords?: string; needsNotice(): boolean; noticeShown(): void;
-  count(name: string, a: string, b?: string): void; time(ms: number): string | undefined; work(ms: number): string | undefined };
+  count(name: string, a: string, b?: string): void; time(ms: number): string | undefined; work(ms: number): string | undefined; waited(ms: number): string | undefined };
 
 // A closed list, independent of the shell's navigable sites. No visitor homes,
 // third-party worlds, editors, item boxes, private rooms, URLs or door details.
@@ -81,6 +81,8 @@ export function countOutcome(surface: Counted, name: string, a: string | undefin
 }
 /** A time as one of the script's steps ("2-4s"). */
 export const timeWord = (ms: number): string | undefined => client()?.time(ms);
+/** A wait after a press as one of the script's steps ("300ms-1s"), finer than `timeWord`'s. */
+export const waitWord = (ms: number): string | undefined => client()?.waited(ms);
 /** The device, as one of the four words the totals know: any other headset is "unknown". */
 export const deviceWord = (device: string): string => ({ quest_3s: "quest-3s", phone: "phone", desktop: "desktop" })[device] ?? "unknown";
 
@@ -88,7 +90,9 @@ export const deviceWord = (device: string): string => ({ quest_3s: "quest-3s", p
 export const usageAbout = (): string => client()?.words ?? "";
 
 // Local to the top-level client. Never part of a world message or profile sync.
-export function bindUsage(input: HTMLInputElement): (() => void) | undefined {
+// `note`: beside the switch, filled, shown and hidden by the script: what it says to somebody whose browser asks sites not
+// to count, who may still switch it on by a press of their own. Never asked of them, and never done for them.
+export function bindUsage(input: HTMLInputElement, note?: HTMLElement): (() => void) | undefined {
   if (location.origin !== "https://portal.bitblocks.network" || window !== window.top) return;
-  return (window as Window & { BitPulseUsage?: Client }).BitPulseUsage?.bind(input, { app: "bitportal" });
+  return (window as Window & { BitPulseUsage?: Client }).BitPulseUsage?.bind(input, { app: "bitportal", ...(note ? { note } : {}) });
 }
