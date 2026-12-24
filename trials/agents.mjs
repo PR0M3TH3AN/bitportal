@@ -2751,6 +2751,37 @@ async function headset(shelf) {
     fs.writeFileSync(path.join(process.env.SHOTS,"vr-"+name+".png"),Buffer.from(png,"base64"));
   };
   const whereIs = (label) => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label);
+  /**
+   * What the headset shows: once as the head is, once turned to the middle of what is named (a key, or a place on the
+   * menu), and then back. The flat menu stands over the page's view of it and is left out.
+   */
+  const shootView = async (name, at) => {
+    if (!process.env.SHOTS) return;
+    const shoot = (as) => page.screenshot({ style: ".shell-menu { visibility: hidden !important; }", path: path.join(process.env.SHOTS, as + ".png") });
+    await frames(3);
+    await shoot(name);
+    const was = await ev((at) => {
+      const h = window.__bitportalTest;
+      let top = h.console.group;
+      while (top.parent) top = top.parent;
+      let cam = null;
+      top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; });
+      const places = at.map((l) => (l.startsWith("kb:") ? h.panels.keyboard.pointOf(l)?.toArray() : h.console.sheet?.whereIs(l))).filter(Boolean);
+      if (!cam || !places.length) return null;
+      const rig = cam.parent, mid = [0, 1, 2].map((i) => places.reduce((n, p) => n + p[i], 0) / places.length);
+      rig.updateMatrixWorld(true);
+      const eyes = rig.worldToLocal(cam.getWorldPosition(cam.position.clone())), to = rig.worldToLocal(cam.position.clone().set(...mid)).sub(eyes);
+      const yaw = Math.atan2(-to.x, -to.z) / 2, pitch = Math.atan2(to.y, Math.hypot(to.x, to.z)) / 2;
+      const { x, y, z, w } = h.device.quaternion;
+      h.device.quaternion.set(Math.cos(yaw) * Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch), -Math.sin(yaw) * Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+      return [x, y, z, w];
+    }, at);
+    if (!was) return;
+    await frames(3);
+    await shoot(name + "-looked-at");
+    await ev((was) => { window.__bitportalTest.device.quaternion.set(...was); }, was);
+    await frames(3);
+  };
   /** Pointing at one thread of the list, the thumbstick moves the list until another shows. */
   const scrollTo = async (label, over, way = 1) => {
     for (let i = 0; i < 12; i++) {
@@ -2945,6 +2976,7 @@ async function headset(shelf) {
     const k = await keyboard();
     return k.open && k.title.includes(titles.saved);
   }, 6000), await keyboard());
+  await shootView("vr-chat-keys", ["kb:cancel", "chat:write"]);
   const cancel = await ev(() => window.__bitportalTest.panels.keyboard.pointOf("kb:cancel")?.toArray());
   if (cancel) await pointAndPress(cancel);
   check("headset: Cancel restores the same private conversation and sends nothing", !!cancel &&
