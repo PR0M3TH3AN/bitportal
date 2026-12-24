@@ -2757,7 +2757,27 @@ async function headset(shelf) {
    */
   const shootView = async (name, at) => {
     if (!process.env.SHOTS) return;
-    const shoot = (as) => page.screenshot({ style: ".shell-menu { visibility: hidden !important; }", path: path.join(process.env.SHOTS, as + ".png") });
+    // By the element's own style: a sheet of styles put in for the picture is refused by this site's own rules, silently.
+    const flat = async (away) => {
+      let found = 0, left = 0;
+      for (const f of new Set([page.mainFrame(), room()])) {
+        const [all, seen] = await f.evaluate((away) => {
+          const all = [...document.querySelectorAll("nswp-hud")];
+          for (const h of all) away ? h.style.setProperty("display", "none", "important") : h.style.removeProperty("display");
+          return [all.length, all.filter((h) => h.getClientRects().length).length];
+        }, away);
+        found += all;
+        left += seen;
+      }
+      return { found, left };
+    };
+    const shoot = async (as) => {
+      const { found, left } = await flat(true);
+      await frames(2);
+      await page.screenshot({ path: path.join(process.env.SHOTS, as + ".png") });
+      await flat(false);
+      check(`headset: nothing flat stands over the picture ${as}`, found > 0 && left === 0, { found, left });
+    };
     await frames(3);
     await shoot(name);
     const was = await ev((at) => {
