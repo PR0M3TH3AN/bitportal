@@ -38,7 +38,7 @@ import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
 import { ago, messageHeading } from "../shared/agent-time.js";
-import { cantReply, steerUnavailable, activeSteer, deliveryLabel } from "../shared/agent-delivery.js";
+import { cantReply, steerUnavailable, activeSteer, deliveryLabel, typedBy } from "../shared/agent-delivery.js";
 import type { Sent } from "./endings.js";
 import { stepsLabel, type AgentLine, type Agents, type SendResult } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
@@ -966,7 +966,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const route = deliveryLabel(line);
       if (route) row.dataset.route = line.via==="steered" || line.sent==="steered" || line.steering ? "steered" : "queued";
       author.textContent = route || (line.who === "agent" ? provider(s) : line.who === "note" ? "Computer" :
-        line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" || line.sent === "delivered" ? "You" : line.command ? "Command" : "Sent in");
+        line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" || line.sent === "delivered" ? "You" : line.command ? "Command" : typedBy(s));
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
       if (line.starter) author.textContent = "Turn";
       const {text: said, seal} = splitFile(line.text);

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { NOTICE, rememberTold, TOLD_FOR, toldLately } from "../src/shared/notice.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { NOTICE, rememberTold, TOLD_FOR, toldLately, usageNotice, WHOLE } from "../src/shared/notice.js";
 
 const shelf = (start: Record<string, string> = {}) => {
   const kept = new Map(Object.entries(start));
@@ -48,5 +48,81 @@ describe("the notice that this is an early prototype", () => {
     for (const file of ["go/airlock.ts", "shell/main.ts", "shell/panel.ts", "account/main.ts", "publish/main.ts"]) expect(uses(file), file).toBe(false);
     // And it is not kept with a profile, or anywhere but this browser.
     expect(readFileSync(new URL("../src/shared/sync.ts", import.meta.url), "utf8")).not.toMatch(/told-prototype/);
+  });
+});
+
+/** As much of a page as the sheet uses. */
+class El {
+  children: (El | string)[] = [];
+  textContent = ""; className = ""; id = ""; type = ""; open = false; scrollTop = 0; into = 0;
+  heard = new Map<string, () => void>();
+  constructor(readonly tag: string) {}
+  append(...els: (El | string)[]) { for (const el of els) if (typeof el !== "string") el.parent = this; this.children.push(...els); }
+  setAttribute() {}
+  addEventListener(name: string, then: () => void) { this.heard.set(name, then); }
+  showModal() { this.open = true; }
+  close() { this.open = false; }
+  parent: El | null = null;
+  remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); }
+  replaceWith(el: El) { const all = this.parent!.children; all[all.indexOf(this)] = el; el.parent = this.parent; }
+  classList = { remove: (name: string) => { this.className = this.className.split(" ").filter((c) => c !== name).join(" "); } };
+  /** A screen as high as `room` above the sheet's foot; the press for the whole text ends at 300. */
+  static room = 400;
+  getBoundingClientRect() { return this.tag === "details" ? { top: 252, bottom: 300 } : { top: El.room, bottom: El.room + 150 }; }
+  focus() {}
+  scrollIntoView() { this.into++; }
+  /** What stands in it, a line each, as somebody reads it down. */
+  get lines(): string[] { return [...(this.textContent ? [`${this.tag}: ${this.textContent}`] : []), ...this.children.flatMap((c) => typeof c === "string" ? [c] : c.lines)]; }
+}
+
+describe("what may be counted, said in a sheet of its own", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const shown = vi.fn();
+  const say = (usage: { text: string; short?: string }, short?: boolean, large = false) => {
+    const body = new El("body");
+    vi.stubGlobal("navigator", { webdriver: false });
+    vi.stubGlobal("document", { body, createElement: (tag: string) => new El(tag), querySelector: () => null });
+    shown.mockClear();
+    expect(usageNotice({ ...usage, shown }, { large, manage: "Later under Computers.", box: new El("input") as never, ...(short === undefined ? {} : { short }) })).toBe(true);
+    return body.children[0] as El;
+  };
+  const SHARE_LINE = "Share usage totals across bitblocks.network";
+  const WHOLE_SHEET = ["h2: What may be counted here", "p: All of it.", "p: Later under Computers.", SHARE_LINE, "button: Go on"];
+
+  it("says the whole text where nobody asks for the short words, as before", () => {
+    const sheet = say({ text: "All of it.", short: "In short." });
+    expect(sheet.lines).toEqual(WHOLE_SHEET);
+    expect(sheet.className).toBe("sheet notice");
+    expect(say({ text: "All of it.", short: "In short." }, undefined, true).className).toBe("sheet notice large");
+  });
+
+  it("and where the script has no short words", () => {
+    const sheet = say({ text: "All of it." }, true);
+    expect(sheet.lines).toEqual(WHOLE_SHEET);
+    expect(sheet.className).toBe("sheet notice");
+  });
+
+  it("and where the press for the rest would be out of sight: small screens with large text", () => {
+    try {
+      El.room = 299;
+      const sheet = say({ text: "All of it.", short: "In short." }, true);
+      expect(sheet.lines).toEqual(WHOLE_SHEET);
+      expect(sheet.className).toBe("sheet notice");
+      El.room = 300;
+      expect(say({ text: "All of it.", short: "In short." }, true).className).toBe("sheet notice brief");
+    } finally { El.room = 400; }
+  });
+
+  it("says the short words first, the whole text closed under a press of its own, and opening it answers nothing", () => {
+    const sheet = say({ text: "All of it.", short: "In short." }, true);
+    expect(sheet.lines).toEqual(["h2: What may be counted here", "p: In short.", `summary: ${WHOLE}`, "p: All of it.", "p: Later under Computers.", SHARE_LINE, "button: Go on"]);
+    const whole = sheet.children.find((c) => (c as El).tag === "details") as El;
+    expect(whole.open).toBe(false);
+    whole.open = true;
+    whole.heard.get("toggle")!();
+    expect(whole.into).toBe(1);
+    expect(shown).not.toHaveBeenCalled();
+    ((sheet.children.at(-1) as El).children.at(-1) as El).heard.get("click")!();
+    expect(shown).toHaveBeenCalledTimes(1);
   });
 });

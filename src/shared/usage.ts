@@ -10,7 +10,7 @@ type Surface = "lobby" | "world" | "landing";
 type Counted = Surface | "agents";
 type Counter = { stop(): void; enabled(): boolean; setEnabled(value: boolean): void };
 type Client = { bind(input: HTMLInputElement, options: { app: "bitportal" }): () => void; install(options: { app: "bitportal"; surface: Surface; eligible(): boolean }): Counter;
-  words: string; needsNotice(): boolean; noticeShown(): void;
+  words: string; shortWords?: string; needsNotice(): boolean; noticeShown(): void;
   count(name: string, a: string, b?: string): void; time(ms: number): string | undefined; work(ms: number): string | undefined };
 
 // A closed list, independent of the shell's navigable sites. No visitor homes,
@@ -61,7 +61,7 @@ export function usageWords(surface: Counted): UsageWords | null {
   if (!permitsTotals(surface)) return null;
   try {
     const c = client();
-    return c?.words && c.needsNotice() ? { text: c.words, shown: () => c.noticeShown() } : null;
+    return c?.words && c.needsNotice() ? { text: c.words, ...(c.shortWords ? { short: c.shortWords } : {}), shown: () => c.noticeShown() } : null;
   } catch {
     return null;
   }

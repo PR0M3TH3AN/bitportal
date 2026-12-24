@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { activeSteer, cantReply, closedToReplies, deliveryLabel } from "../src/shared/agent-delivery.js";
+import { activeSteer, cantReply, closedToReplies, deliveryLabel, typedBy } from "../src/shared/agent-delivery.js";
 import { readSession, readMessages } from "../src/shared/agents-format.js";
 const session="a4444444-4444-4444-8444-444444444444";
 
@@ -37,4 +37,13 @@ it("says in a few words why a session can't be answered from here, and only last
   const busy=read({kind:"codex",where:"runner"});
   expect([cantReply(busy),closedToReplies(busy)]).toEqual(["its computer is finishing a turn",false]);
   for (const o of [{},{state:"stopped"},{where:"cli"},{state:"unknown"}]) expect(cantReply(read(o))).not.toMatch(/remote-control|run |close /i);
+});
+
+it("names the person only where the record is sure they typed it",()=>{
+  const claude=readSession({id:session,kind:"claude",where:"app",state:"idle",can:[]})!;
+  expect(typedBy(claude)).toBe("You");
+  // A script or another agent may have begun these with the same record.
+  for (const where of ["cli","terminal","runner","unknown"]) expect(typedBy({...claude,where})).toBe("Sent in");
+  expect(typedBy({...claude,kind:"codex",where:"desktop"})).toBe("Sent in");
+  expect(typedBy(null)).toBe("Sent in");
 });
