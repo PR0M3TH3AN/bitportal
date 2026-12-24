@@ -149,7 +149,8 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
         tab.refresh();
         // Their computers, asked at once: a relay that turned them away before is tried afresh, now they can sign in.
         void agents.list();
-        restore.resume();
+        // A round at once, however short ago the last was: what a relay refused for want of a sign-in goes now.
+        void restore.edit();
         return "Allowed. Your paired computers will appear here automatically.";
       }
       const open = answer === "open" ? stillOpenWords() : "";
