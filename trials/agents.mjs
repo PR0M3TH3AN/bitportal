@@ -2704,6 +2704,8 @@ async function headset(shelf) {
   // What a hand points at shows it (src/shared/hand-pointer.ts): the line and dot, on every button of the tab this
   // half presses. The misses are said together at its end; a room without the pointer is not asked.
   const pointed = { read: 0, missed: [] };
+  /** The last presses: what was meant, what the pointer stood on, and how the menu stood after. For a check that fails. */
+  const pressed = [];
   const everyDot = async () => {
     if (await ev(() => typeof window.__bitportalTest.pointing === "function"))
       check("headset: every button pressed had the pointer's dot on it", pointed.read > 0 && pointed.missed.length === 0, pointed);
@@ -2714,6 +2716,7 @@ async function headset(shelf) {
     await frames(2);
     // The wrist and the tab strip can settle on different frames. Aim at the
     // drawn target again if it moved before squeezing the trigger.
+    const on = () => ev(() => window.__bitportalTest.pointing?.()?.on ?? null);
     if (label) {
       const now = await whereIs(label);
       if (!now) throw Error("Lost controller target "+label);
@@ -2729,12 +2732,17 @@ async function headset(shelf) {
         if (!p.shown || p.hand !== 1 || off > 0.03 || !p.on?.startsWith(label.startsWith("chat:") ? "chat:" : "sheet:")) pointed.missed.push({label,on:p.on,hand:p.hand,shown:p.shown,off:Math.round(off*1000)/1000});
       }
     }
+    const meant = await on();
     await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 1));
     await wait(150);
     await frames(2);
+    const held = await on();
     await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 0));
     await frames(2);
     await wait(400);
+    const { open, section } = await menu();
+    pressed.push({ label: label ?? "the arch", on: meant, held, open, section });
+    if (pressed.length > 6) pressed.shift();
   };
   const archAt = () => ev(() => {
     let top = window.__bitportalTest.console.group;
@@ -2850,7 +2858,7 @@ async function headset(shelf) {
   // One of the panel's style sheets refused once: it comes up ten seconds later, by itself.
   const styles = await refuseOnce(page, ["/agents-menu.css"], "/walk/");
   const tab = await pressOnMenu(agentsTab);
-  check("headset: the Agents tab, pointed at and pressed", tab && !!(await until(async () => ((await menu()).section === "agents" ? true : null), 8000)), await menu());
+  check("headset: the Agents tab, pointed at and pressed", tab && !!(await until(async () => ((await menu()).section === "agents" ? true : null), 8000)), { pressed, ...await menu() });
   if ((await menu()).section!=="agents") throw Error("Agents never opened");
   // On purpose: right after that refusal.
   await shootMenu("refused-once");
