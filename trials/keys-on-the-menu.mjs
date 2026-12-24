@@ -99,7 +99,20 @@ const visit = async (path) => {
   const row = (label) => press(() => whereIs(at, label));
   const key = (id) => press(() => at((id) => window.__bitportalTest.panels.pointOf(`kb:${id}`)?.toArray() ?? null, id));
   const type = async (...ids) => { for (const id of ids) if (!(await key(id))) check(`the key ${id} is there`, false, await now()); };
-  const shot = async (name) => { if (SHOTS) await page.screenshot({ style: "nswp-hud { display: none !important; }", path: join(SHOTS, `keys-on-the-menu-${name}.png`) }); };
+  // The headset's view alone: the room's own flat menu stands over it on a computer's screen. Taken away by the element's own
+  // style, for the picture only: a sheet of styles put in from outside (Playwright's `style`) is refused by the page's rules.
+  const flat = (shown) => at((shown) => {
+    const all = [...document.querySelectorAll("nswp-hud")];
+    for (const h of all) if (shown) h.style.removeProperty("display"); else h.style.setProperty("display", "none", "important");
+    return all.length > 0 && all.every((h) => (h.getBoundingClientRect().width === 0 && getComputedStyle(h).display === "none") !== shown);
+  }, shown);
+  const shot = async (name) => {
+    if (!SHOTS) return;
+    check(`picture ${name}: the flat menu is out of it`, await flat(false));
+    await wait(100);
+    await page.screenshot({ path: join(SHOTS, `keys-on-the-menu-${name}.png`) });
+    await flat(true);
+  };
   return { ctx, at, wait, until, presenting, now, row, key, type, press, shot };
 };
 
