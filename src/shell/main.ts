@@ -356,7 +356,7 @@ function tellInPlace(): void {
     words: () => usageWords("world"),
     clear: placeClear,
     topTaken: (left, right) => shellMenu?.topTaken(left, right) ?? 0,
-    taken: (part) => shellMenu?.saysIn(part) ?? false,
+    messages: () => shellMenu?.messages ?? [],
     more: () => {
       const words = usageWords("world");
       if (words) void import("../shared/notice.js").then(({ usageNotice }) => {

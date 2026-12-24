@@ -106,8 +106,8 @@ export interface ShellMenu {
   readonly open: boolean;
   /** Whether the chat is up. */
   readonly chatUp: boolean;
-  /** Whether a message of the menu's ("You are in the room") reaches into this part of the view. They go by themselves. */
-  saysIn(part: DOMRect): boolean;
+  /** The menu's messages in sight ("You are in the room"). They go by themselves. */
+  readonly messages: readonly Element[];
   /** How far down the menu's own parts at the top reach between two sides of the view (the bar is there on some phones), in pixels. */
   topTaken(left: number, right: number): number;
   /** Whether this page is drawing the menu for the place in the frame. */
@@ -645,10 +645,9 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     get chatUp() {
       return menu.chatOpen;
     },
-    saysIn: (part) => [...(menu.element.shadowRoot ?? menu.element).querySelectorAll(".says > *")].some((says) => {
-      const b = says.getBoundingClientRect();
-      return b.height > 0 && b.right > part.left && b.left < part.right && b.bottom > part.top && b.top < part.bottom;
-    }),
+    get messages() {
+      return [...(menu.element.shadowRoot ?? menu.element).querySelectorAll(".says > *")];
+    },
     topTaken: (left, right) => {
       let down = 0;
       for (const part of (menu.element.shadowRoot ?? menu.element).querySelectorAll<HTMLElement>(".id, .menu, .world-tile, .as, .full, .low, .quiet")) {

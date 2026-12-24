@@ -64,6 +64,21 @@ export function pointing(): { moved(x: number, y: number, now: number): void; le
   };
 }
 
+/** How long after a new message of the menu's the line is read out: a screen reader says that message first. */
+export const SPOKEN_MS = 3000;
+
+/** Asked at every look with the messages in sight: whether the last new one is long enough ago to have been read out. */
+export function quietAfter(): (now: number, messages: readonly object[]) => boolean {
+  const heard = new WeakSet<object>();
+  let last = -Infinity;
+  return (now, messages) => {
+    for (const m of messages) if (!heard.has(m)) heard.add(m), (last = now);
+    return now - last >= SPOKEN_MS;
+  };
+}
+
+const touch = (a: DOMRect, b: DOMRect): boolean => a.height > 0 && a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+
 export interface CountingOptions {
   /** The words, while this visitor still has to be shown them. */
   words(): UsageWords | null;
@@ -71,8 +86,8 @@ export interface CountingOptions {
   clear(): boolean;
   /** How far down the menu's own parts at the top reach between two sides of the view. */
   topTaken(left: number, right: number): number;
-  /** Whether something that goes by itself (a message of the menu's) stands in this part of the view. */
-  taken?(part: DOMRect): boolean;
+  /** The menu's messages in sight, which go by themselves: the line never stands on one, and is read out after them. */
+  messages?(): readonly Element[];
   /** At the lower edge, on a page that is read from its top: the front page. */
   foot?: boolean;
   /** All the words, with the switch. */
@@ -145,6 +160,8 @@ export function startCounting(o: CountingOptions): (() => void) | undefined {
     end();
   });
   document.body.append(line, aloud);
+  const messages = (): readonly Element[] => o.messages?.() ?? [];
+  const spoken = quietAfter();
   /** Puts it below what the menu has at the top. Whether its words and presses then all have room. Nothing is painted meanwhile. */
   const fits = (): boolean => {
     const was = line.hidden;
@@ -156,7 +173,7 @@ export function startCounting(o: CountingOptions): (() => void) | undefined {
     const at = line.getBoundingClientRect();
     line.style.visibility = "";
     line.hidden = was;
-    return at.height <= innerHeight * MOST && (!!o.foot || at.bottom <= innerHeight - BELOW) && !o.taken?.(at);
+    return at.height <= innerHeight * MOST && (!!o.foot || at.bottom <= innerHeight - BELOW) && !messages().some((m) => touch(m.getBoundingClientRect(), at));
   };
   const clock = countingClock();
   // Whether it could be read at the last look: faded in whole. Until then its time doesn't count, however slowly the page draws.
@@ -167,7 +184,8 @@ export function startCounting(o: CountingOptions): (() => void) | undefined {
     if (!left) return end();
     const was = read;
     read = !line.hidden && getComputedStyle(line).opacity === "1";
-    const now = clock(performance.now(), { clear: document.visibilityState === "visible" && o.clear() && fits(), held: !was || !read || mouse.now(performance.now()) || inIt() });
+    const quiet = spoken(performance.now(), messages());
+    const now = clock(performance.now(), { clear: document.visibilityState === "visible" && o.clear() && fits(), held: !was || !read || !aloud.textContent || mouse.now(performance.now()) || inIt() });
     if (now === "away") return away();
     if (now === "told") {
       left.shown();
@@ -175,7 +193,7 @@ export function startCounting(o: CountingOptions): (() => void) | undefined {
     }
     line.hidden = false;
     // Once: coming back after the menu, it isn't read out again.
-    if (!aloud.textContent) aloud.textContent = short;
+    if (quiet && !aloud.textContent) aloud.textContent = short;
   };
   timer = setInterval(look, TICK_MS);
   // Not once it has ended, or says that counting is off: that goes by a timer of its own.

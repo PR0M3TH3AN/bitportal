@@ -30,7 +30,7 @@ if (!existsSync(join(DIST, "shell", "index.html"))) throw new Error("Build first
 const GALLERY = process.env.GALLERY_DIST ?? join(NSWP, "sites/gallery/dist");
 const portal = servedFrom(DIST), SHOTS = process.env.SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-setTimeout(() => { console.error("counting-line: over eighteen minutes, stopped"); process.exit(2); }, 18 * 60_000).unref();
+setTimeout(() => { console.error("counting-line: over twenty-five minutes, stopped"); process.exit(2); }, 25 * 60_000).unref();
 let total = 0;
 const fail = [];
 const check = (name, ok, got) => { total++; if (!ok) fail.push(name); console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 700)}`}`); };
@@ -38,6 +38,7 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 /** Asked over and over: true as soon as it is so, false after `ms`. */
 const until = async (ask, ms) => { for (const end = Date.now() + ms; Date.now() < end; await wait(100)) if (await ask().catch(() => false)) return true; return false; };
 const DESK = { viewport: { width: 1280, height: 800 } }, PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, SMALL = { ...PHONE, viewport: { width: 320, height: 568 } };
+const LYING = { ...PHONE, viewport: { width: 844, height: 390 } };
 const WORDS = "BitPulse, our own counter";
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
@@ -74,9 +75,13 @@ async function visit(screen, { kept = {}, privacy = false, large = false, to = "
     new MutationObserver((all) => {
       for (const m of all) if (m.target.nodeType === 1 && m.target.classList.contains("shell-aloud") && m.target.isConnected && m.addedNodes.length) {
         const l = document.querySelector(".shell-counting");
-        window.__aloud.push({ text: m.target.textContent, inSight: !!l && !l.hidden });
+        window.__aloud.push({ at: performance.now(), text: m.target.textContent, inSight: !!l && !l.hidden });
       }
     }).observe(document, { subtree: true, childList: true });
+    // Each message of the menu's, as it is first in sight.
+    window.__said = [];
+    const seen = new WeakSet();
+    setInterval(() => { for (const m of document.querySelector(".shell-menu > *")?.shadowRoot?.querySelectorAll(".says > *") ?? []) if (!seen.has(m)) { seen.add(m); window.__said.push(performance.now()); } }, 50);
   });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -225,7 +230,7 @@ try {
   });
   // With what the Gallery and its menu say on arriving: five seconds in, and as the line comes.
   if (!existsSync(join(GALLERY, "index.html"))) check("the real Gallery: there is a build of it (GALLERY_DIST, or sites/gallery/dist in NSWP)", false, GALLERY);
-  else for (const [name, screen] of [["desk", DESK], ["phone", PHONE]]) await alone(`the real Gallery, ${name}`, async () => {
+  else for (const [name, screen] of [["desk", DESK], ["phone", PHONE], ["phone on its side", LYING]]) await alone(`the real Gallery, ${name}`, async () => {
     const v = await visit(screen, { to: `${OURS}/`, real: true });
     await v.go();
     const said = () => v.page.evaluate(() => [...(document.querySelector(".shell-menu > *")?.shadowRoot?.querySelectorAll(".says > *") ?? [])].map((x) => x.textContent));
@@ -234,13 +239,24 @@ try {
     console.log(`     the real Gallery, ${name}: said on arriving: ${JSON.stringify(first)}`);
     const from = Date.now();
     check(`the real Gallery, ${name}: the menu speaks first`, first.length > 0 && !(await v.line.isVisible()), first);
-    if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-gallery-${name}-arriving.png`) });
-    const came = await v.comes(90000), after = Date.now() - from, look = await v.look();
+    if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-gallery-${name.replace(/ /g, "-")}-arriving.png`) });
+    const came = await v.comes(name === "phone on its side" ? 25000 : 90000), after = Date.now() - from;
+    if (!came && name === "phone on its side") {
+      // No room for it above the thumb controls: the menu's sheet tells them, and until then nothing counts as told.
+      console.log(`     the real Gallery, ${name}: no room for the line`);
+      check(`the real Gallery, ${name}: no room for the line, so nothing sent and not told`, v.sent.length === 0 && (await v.words()) === null, v.sent);
+      if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-gallery-phone-on-its-side.png`) });
+      return void await v.ctx.close();
+    }
+    const look = await v.look();
     console.log(`     the real Gallery, ${name}: the line came ${after} ms after the first message`);
     // Three seconds, half a one between two looks, and what a page drawn in software takes: before, it waited ten more.
     check(`the real Gallery, ${name}: the line comes some three seconds after the place, not once the menu has done speaking`, came && after < 8000, { after, says: await said() });
     check(`the real Gallery, ${name}: on nothing of the menu's`, look.on.length === 0 && look.over.every((b) => b.top), look);
-    if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-gallery-${name}.png`) });
+    if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-gallery-${name.replace(/ /g, "-")}.png`) });
+    await until(() => v.page.evaluate(() => window.__aloud.length > 0), 15000);
+    const order = await v.page.evaluate(() => ({ aloud: window.__aloud.map((a) => a.at), said: window.__said }));
+    check(`the real Gallery, ${name}: read out once, seconds after the last greeting before it`, order.aloud.length === 1 && order.said.length > 0 && order.said.filter((t) => t < order.aloud[0]).every((t) => order.aloud[0] - t >= 2400), order);
     await v.ctx.close();
   });
   // The same made-up world at an address that isn't on the list. It draws no menu, so there is none to wait for: the line has
@@ -283,6 +299,35 @@ try {
     check(`${name}: no line`, !(await v.line.isVisible()), await v.state());
     await v.ctx.close();
   });
+  // A long message of the menu's while the line stands (put into the menu's own place for messages, as the kit does): on a
+  // small window the two would touch, so the line steps back, its time stands still, and it comes again.
+  for (const [name, screen] of [["smallest phone", SMALL], ["phone on its side", LYING]]) await alone(`a long message, ${name}`, async () => {
+    const v = await visit(screen);
+    await v.go();
+    if (!(await v.comes(name === "phone on its side" ? 40000 : 60000))) {
+      const is = await v.state();
+      if (name === "phone on its side") check(`a long message, ${name}: no room for the line at all, so nothing sent and not told`, is.menu && is.words === null && is.sent.length === 0, is);
+      else check(`a long message, ${name}: the line came first`, false, is);
+      return void await v.ctx.close();
+    }
+    await wait(4000);
+    const put = await v.page.evaluate(() => {
+      const box = document.querySelector(".shell-menu > *").shadowRoot.querySelector(".says"), m = document.createElement("div");
+      m.className = "say"; m.id = "trial-long"; m.textContent = "A long message of the menu's, as a place may say it. ".repeat(9);
+      box.append(m);
+      const a = m.getBoundingClientRect(), b = document.querySelector(".shell-counting").getBoundingClientRect();
+      return { message: [a.top, a.bottom, a.left, a.right], line: [b.top, b.bottom, b.left, b.right], touch: a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom };
+    });
+    check(`a long message, ${name}: it reaches the line (else this tries nothing)`, put.touch, put);
+    check(`a long message, ${name}: the line steps back`, await v.goes(1500), put);
+    await wait(12000);
+    check(`a long message, ${name}: twelve seconds behind it tell nobody anything`, (await v.words()) === null && v.sent.length === 0 && !(await v.line.isVisible()), v.sent);
+    await v.page.evaluate(() => document.querySelector(".shell-menu > *").shadowRoot.querySelector("#trial-long").remove());
+    check(`a long message, ${name}: it comes again`, await v.comes(15000), await v.state());
+    const back = Date.now(), gone = await v.goes(30000), after = Date.now() - back;
+    check(`a long message, ${name}: then the rest of its twelve seconds, and told`, gone && after >= 4000 && (await v.words()) === "3", after);
+    await v.ctx.close();
+  });
   // Somebody new, straight into the room: one sheet tells them of the prototype and, in short, of counting, and no line comes after it.
   for (const [name, screen] of [["desk", DESK], ["phone", PHONE], ["smallest phone", SMALL]]) await alone(`new in the room, ${name}`, async () => {
     const v = await visit(screen, { fresh: true });
@@ -301,6 +346,16 @@ try {
     const off = await v.page.evaluate(() => localStorage.getItem("bitpulse.usage.v1") === "off");
     if (name === "phone") check(`new in the room, ${name}: switched off there, it is off everywhere, nothing is sent, and no line comes`, off && v.sent.length === 0 && !(await v.line.isVisible()), v.sent);
     else check(`new in the room, ${name}: one press has told them, what was held goes, and no line comes`, !off && (await v.words()) === "3" && v.daily().some((b) => b.count === "place") && !(await v.line.isVisible()), [await v.words(), v.sent]);
+    // On into one of our worlds, and that page loaded again: told is told, and off is off.
+    const before = v.daily().filter((b) => b.count === "place").length;
+    if (name !== "phone") check(`new in the room, ${name}: the room is counted once`, before === 1, v.sent);
+    await v.page.goto("about:blank");
+    for (const how of ["one of our worlds next", "loaded again"]) {
+      if (how === "loaded again") await v.page.reload(); else await v.page.goto(`${PORTAL}/shell/#to=${encodeURIComponent(`${OURS}/`)}`, { timeout: 60000 });
+      await wait(12000);
+      const at = await v.state();
+      check(`new in the room, ${name}, ${how}: no line and no sheet${name === "phone" ? ", nothing sent" : ""}`, !at.line && !(await v.sheet.isVisible()) && (name !== "phone" || v.sent.length === 0), at);
+    }
     check(`new in the room, ${name}: no page errors`, v.errors.length === 0, v.errors);
     await v.ctx.close();
   });
