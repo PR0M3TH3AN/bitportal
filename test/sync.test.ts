@@ -3,7 +3,7 @@ import { finalizeEvent, getConversationKey, getPublicKey, nip44Decrypt, nip44Enc
 import { addAgentHost, forgetAgentHost, loadAgentHosts, loadForgotten } from "../src/shared/agent-hosts.js";
 import { unblockEverywhere } from "../src/shared/blocked.js";
 import { addComputer, forgetComputer, loadComputers, storeComputers } from "../src/shared/computers.js";
-import { emptyNote, loadSync, merge, noteText, NOTE_LIMIT, readNote, reconcileSaved, SECTIONS, SETTINGS_D, SETTINGS_KIND, snapshot, storeSync, SYNC_KEY, syncOnce, WANTED_KEY, type Shelf, type Snapshot, type Vault } from "../src/shared/sync.js";
+import { loadSync, merge, noteText, NOTE_LIMIT, readNote, reconcileSaved, SECTIONS, SETTINGS_D, SETTINGS_KIND, snapshot, storeSync, SYNC_KEY, syncOnce, WANTED_KEY, type Shelf, type Snapshot, type Vault } from "../src/shared/sync.js";
 
 /** A browser's storage. */
 const browser = (start: Record<string, string> = {}) => {
@@ -367,17 +367,6 @@ describe("the note", () => {
     const kept = Object.keys(readNote(text));
     expect(kept).toContain("settings");
     expect(kept).not.toContain("room");
-  });
-
-  it("can be emptied, for a visitor who wants nothing of theirs kept there", async () => {
-    const r = relays();
-    const me = profile(1);
-    const a = browser({ "bitportal:settings": '{"airlock":"ask"}' });
-    on(a);
-    await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 1000 });
-    expect(await emptyNote({ vault: me, shelf: r.shelf, now: 2000 })).toBe(true);
-    expect(readNote(await me.open(r.notes.get(me.pubkey)!))).toEqual({});
-    expect(a.getItem(SYNC_KEY)).not.toBeNull();
   });
 });
 

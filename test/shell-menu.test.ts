@@ -99,10 +99,18 @@ describe("the frame is on its way before the menu is loaded", () => {
   });
 });
 
+describe("the line on counting and the window that asks which session a comment goes to", () => {
+  it("are never up together: the window opening sends the line away at once", async () => {
+    const main = await read("src/shell/main.ts");
+    expect(main).toMatch(/const placeClear = [^]*?if \([^\n]*\bchoosing\.up\b[^\n]*\) return false;/);
+    expect(main).toMatch(/changed: \(open\) => \{[^]*?if \(open\) lookAtLine\?\.\(\);/);
+  });
+});
+
 describe("Back, on the cover over a place that is opening", () => {
   it("keeps its keys: the menu doesn't hand them to the frame as Enter goes down", async () => {
     const menu = await read("src/shell/menu.ts");
-    expect(menu).toContain('const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-computers, .choose-session, dialog[open]");');
+    expect(menu).toContain('const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-counting, .shell-computers, .choose-session, dialog[open]");');
     expect(menu).toContain("!menu.open && !menu.chatOpen && !o.panelOpen() && !onCover();");
   });
 });

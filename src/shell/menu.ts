@@ -42,9 +42,9 @@ import type { PanelMode } from "./panel.js";
 import { oneLine } from "../shared/one-line.js";
 
 export interface ShellMenuOptions {
-  bindUsage?(input: HTMLInputElement): (() => void) | undefined;
+  bindUsage?(input: HTMLInputElement, note?: HTMLElement): (() => void) | undefined;
   /**
-   * They have opened the menu by a press of their own, at a desk or on a phone: what is counted may be told now, with
+   * They have opened the menu, or switched counting on in it, by a press of their own, at a desk or on a phone: what is counted may be told now, with
    * its switch, to whoever wasn't yet (main.ts). `box` is the View row's own, bound already.
    */
   tellCounts?(box: HTMLInputElement): void;
@@ -104,6 +104,12 @@ type SeenRoom = NonNullable<MenuBelow["world"]>["state"]["room"];
 export interface ShellMenu {
   /** Whether the sheet is up. */
   readonly open: boolean;
+  /** Whether the chat is up. */
+  readonly chatUp: boolean;
+  /** Whether a message of the menu's stands over the place ("You are in the room"). They go by themselves. */
+  readonly saying: boolean;
+  /** How far down the menu's own parts at the top reach between two sides of the view (the bar is there on some phones), in pixels. */
+  topTaken(left: number, right: number): number;
   /** Whether this page is drawing the menu for the place in the frame. */
   readonly shown: boolean;
   /**
@@ -341,17 +347,21 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Native View preference, never a pinned action, DOM overlay or a setting sent to a world.
   const usage = document.createElement("input");
   usage.type = "checkbox";
-  const usageBound = !!o.bindUsage?.(usage);
+  const usageNote = document.createElement("p");
+  const usageBound = !!o.bindUsage?.(usage, usageNote);
   if (usageBound) {
     followSwitch(usage, () => controls.add());
     controls.add({
-      id: "portal-usage-totals", section: "view", label: SHARE,
+      id: "portal-usage-totals", section: "view", label: SHARE, detail: () => usageNote.textContent ?? "",
       on: () => usage.checked,
       act() {
-        if (usage.disabled) return controls.say("Your browser blocks usage sharing.");
+        if (usage.disabled) return controls.say(usageNote.textContent || "This can’t be changed here.");
         usage.checked = !usage.checked;
         usage.dispatchEvent(new Event("change"));
         controls.say(usage.checked ? "Sharing usage totals" : "Usage totals off");
+        // Whoever was never told what is counted is told now: nothing is counted before that. In a headset nobody would
+        // see it: then as they next open the menu out of it.
+        if (usage.checked && !presenting()) o.tellCounts?.(usage);
       },
     });
   }
@@ -611,7 +621,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // have them when it shouldn't. Not from Back, on the cover over a place that is opening (main.ts): Enter there is
   // Back's own (as it is a button's on this page's own sheet), and giving the keys away as it went down meant Back was never pressed.
   // Nor from your computers, over the place: what is typed there is for a terminal.
-  const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-computers, .choose-session, dialog[open]");
+  const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-counting, .shell-computers, .choose-session, dialog[open]");
   const frameShouldHaveKeys = (): boolean => !menu.open && !menu.chatOpen && !o.panelOpen() && !onCover();
   const giveBack = (): void => {
     if (frameShouldHaveKeys() && document.activeElement !== o.view) o.view.focus();
@@ -642,6 +652,20 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   return {
     get open() {
       return menu.open;
+    },
+    get chatUp() {
+      return menu.chatOpen;
+    },
+    get saying() {
+      return !!(menu.element.shadowRoot ?? menu.element).querySelector(".says > *");
+    },
+    topTaken: (left, right) => {
+      let down = 0;
+      for (const part of (menu.element.shadowRoot ?? menu.element).querySelectorAll<HTMLElement>(".id, .menu, .world-tile, .as, .full, .low, .quiet")) {
+        const b = part.getBoundingClientRect();
+        if (b.height > 0 && b.top < innerHeight / 3 && b.right > left && b.left < right && getComputedStyle(part).visibility !== "hidden") down = Math.max(down, b.bottom);
+      }
+      return down;
     },
     get shown() {
       return below.speaks;

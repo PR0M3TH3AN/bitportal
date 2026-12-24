@@ -4,7 +4,8 @@
 //   - nothing before they open the menu, and nothing sent until the sheet is closed; then what was held goes;
 //   - the sheet's keys are its own: Escape puts it away and not the menu behind it;
 //   - once only; the box switched off there, by mouse, touch and keyboard: nothing is sent, and the row in View says so;
-//   - told before, switched off, or a browser that asks for privacy: no sheet.
+//   - told before, switched off, or a browser that asks for privacy: no sheet. Switched on in View by somebody with
+//     such a browser: told at once, by the sheet; nothing from before is sent.
 //
 //   npm run build && npm run trial -- trials/words-in-a-world.mjs        (SHOTS=<folder> for pictures)
 //
@@ -77,7 +78,15 @@ async function visit(screen, kept = {}, privacy = false, large = false) {
   const told = (ms = 5000) => sheet.waitFor({ timeout: ms }).then(() => sheet.innerText(), () => null);
   const daily = () => sent.filter((b) => b?.v === 2);
   const words = () => page.evaluate(() => localStorage.getItem("bitpulse.usage.words"));
-  return { ctx, page, menu, sheet, at, press, go, open, told, daily, words, errors };
+  // The menu makes its tabs and rows anew whenever something in it changes: one replaced while it slides is asked for again.
+  const bring = async (locator) => {
+    for (const end = Date.now() + 8000; ; await wait(100)) {
+      const gone = await locator.scrollIntoViewIfNeeded({ timeout: 8000 }).then(() => null, (e) => e);
+      if (!gone) return;
+      if (!/not attached/.test(String(gone)) || Date.now() > end) throw gone;
+    }
+  };
+  return { ctx, page, menu, sheet, at, press, bring, go, open, told, daily, words, sent, errors };
 }
 /** The box in the sheet, and whether everything to press is in sight. */
 const seen = (v) => v.page.evaluate(() => {
@@ -175,7 +184,7 @@ try {
     // And the menu has its presses back.
     // On a phone the tabs are wider than the screen and slide sideways: View is brought in first, as a finger would.
     const view = v.menu.getByRole("tab", { name: "View" }).first();
-    await view.scrollIntoViewIfNeeded({ timeout: 8000 });
+    await v.bring(view);
     await wait(400);
     const [vx] = await v.at(view);
     check(`${how}: View's tab is on the screen to press`, vx > 0 && vx < screen.viewport.width, vx);
@@ -191,6 +200,20 @@ try {
     const up = await v.go();
     await v.open();
     check(`${name}: no sheet`, up && (await v.told(4000)) === null && await v.menu.locator('[role="tab"]:visible').first().isVisible());
+    if (privacy) {
+      const view = v.menu.getByRole("tab", { name: "View" }).first();
+      await v.press(view);
+      const row = v.menu.getByRole("button", { name: /Share usage totals/ }).or(v.menu.getByRole("switch", { name: /Share usage totals/ })).first();
+      check(`${name}: the row in View says why it is off`, (await v.menu.getByText(/so counting is off here/).first().isVisible().catch(() => false)));
+      await v.bring(row);
+      await v.press(row);
+      const text = await v.told();
+      check(`${name}: switched on in View, they are told at once, with the switch on`, !!text?.includes(NEW) && (await seen(v))?.on === true, { text, seen: await seen(v) });
+      check(`${name}: and nothing is sent before they press on`, v.sent.length === 0, v.sent);
+      if (text) await v.press(v.sheet.locator(".notice-foot button"));
+      // What came before they switched it on is not counted afterwards. (On a slow machine a page view, ten seconds on, may be.)
+      check(`${name}: then they have been told, and what comes next may be counted`, (await v.words()) === "3" && v.daily().length === 0, { sent: v.sent, words: await v.words() });
+    }
     await v.ctx.close();
   });
 } finally {

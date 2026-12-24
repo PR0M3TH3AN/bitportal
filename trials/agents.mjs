@@ -215,10 +215,10 @@ export function createBitLoginClient({ permissions }) {
     Object.assign(state, { signedIn:true, pubkey:ME, needsMore:false });
     for (const fn of fns) fn(state);
   }, { once:true });
-  // A raw relay sign-in through signEvent is refused, as BitLogin refuses it: a relay's sign-in is signed only by its own
-  // way, messagesAuth (BitLogin docs/message-relay-sign-in.md), and that only where the trial says (a sign-in address
-  // that still won't sign it), with 22242 among what was asked for.
-  const may = (kind) => permissions.sign.includes(kind) && kind !== 22242;
+  // A relay's sign-in is signed like the rest, with 22242 among what was asked for, and only where the trial says (a
+  // sign-in address that still won't sign it). BitLogin's client has no way of its own for it: its messagesAuth is for
+  // worlds alone (docs/message-relay-sign-in.md), and a stand-in that had one hid a record that never reached BitRelay.
+  const may = (kind) => permissions.sign.includes(kind) && (kind !== 22242 || kept("trial:auth") === true);
   note("asked to sign " + permissions.sign.join(","));
   // A frame that asks for files may load slowly (\`trial:slow-frame\`), and the browser may block its window
   // (\`trial:block-window\`): BitLogin's client waits for the frame before it opens one.
@@ -271,11 +271,6 @@ export function createBitLoginClient({ permissions }) {
       note("signed " + t.kind + (t.kind === 30078 ? " " + t.tags.find((x) => x[0] === "d")?.[1] : ""));
       return core.finalizeEvent({ kind: t.kind, created_at: t.created_at, tags: t.tags, content: t.content }, SK);
     },
-    messagesAuth: async (relay, challenge) => {
-      if (!permissions.sign.includes(22242) || kept("trial:auth") !== true) { note("refused 22242"); throw new Error("not allowed"); }
-      note("signed 22242");
-      return { event: core.finalizeEvent({ kind: 22242, created_at: Math.floor(Date.now() / 1000), tags: [["relay", relay], ["challenge", challenge]], content: "" }, SK) };
-    },
     nip44: {
       encrypt: async (peer, text) => {
         if (!permissions.sign.includes(13)) { note("refused sealing"); throw new Error("not allowed"); }
@@ -319,9 +314,15 @@ async function contextWith(seed, viewport, shelf, mobile = false) {
       ws.onMessage((raw) => {
         let m;
         try { m = JSON.parse(String(raw)); } catch { return; }
-        if (shelf && m[0] === "EVENT" && m[1].kind === 30078 && core.verifyEvent(m[1])) shelf.event = m[1];
-        if (shelf?.event && m[0] === "REQ" && m[2]?.["#d"]?.includes("bitportal/settings"))
-          ws.send(JSON.stringify(["EVENT", m[1], shelf.event]));
+        // Each note by its own name, as a relay keeps them: the settings (`shelf.event`), and beside them the record of
+        // their computers and the kept drafts, which once took the settings' place here.
+        const named = (e) => e.tags.find((t) => t[0] === "d")?.[1];
+        if (shelf && m[0] === "EVENT" && m[1].kind === 30078 && core.verifyEvent(m[1])) {
+          if (named(m[1]) === "bitportal/settings") shelf.event = m[1];
+          else (shelf.others ??= new Map()).set(named(m[1]), m[1]);
+        }
+        if (shelf && m[0] === "REQ") for (const e of [shelf.event, ...(shelf.others?.values() ?? [])])
+          if (e && m[2]?.["#d"]?.includes(named(e))) ws.send(JSON.stringify(["EVENT", m[1], e]));
         if (m[0] === "EVENT") return ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
         if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]]));
       });

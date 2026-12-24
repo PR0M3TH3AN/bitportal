@@ -20,7 +20,7 @@ lobby or a world would need to agree with it on is in
 
 ## Public usage totals
 
-The official homepage, lobby and approved public world visits count 10 and 30 visible seconds. A visitor is told once what BitPulse counts, in its own words, in the arrival notice or a small one of its own (`usageWords` in `src/shared/usage.ts`): on the homepage, in the lobby, on the BitAgents page, or, for whoever came straight into a place, the first time they open the menu there, with the switch in it, and never in a headset; the script sends nothing, neither a view nor a daily count, before that notice has been closed. The notice and the switch are one for every page on bitblocks.network: told on one is told on all, and switched off on one is off on all (two cookies of that address, `__Secure-bpTold` and `__Secure-bpWorldsOff`, that hold a number and nothing about the visitor). Do Not Track and Global Privacy Control turn it off too. Private routes and plain mode, ranking turned off among it, are excluded; relays of your own make no difference. The counter sends only an app, a broad category, a milestone and the format version to BitPulse. The daily counts send a name and one or two words from fixed lists: whether a place, the menu or a door worked, about how long it took, and the kind of device (`countOutcome`). None includes an account, search terms, saved doors, relays or a page address.
+The official homepage, lobby and approved public world visits count 10 and 30 visible seconds. A visitor is told once what BitPulse counts, in its own words, in the arrival notice or a small one of its own (`usageWords` in `src/shared/usage.ts`): on the homepage, in the lobby, on the BitAgents page, or, for whoever came straight into the room or one of our worlds, in a short line over the place (`src/shell/counting.ts`: "More", "Turn it off", "OK"; it takes neither the view nor the keys) or the first time they open the menu there, with the switch in it, and never in a headset; the script sends nothing, neither a view nor a daily count, before that notice has been closed, or the line has been closed or in sight for twelve seconds. The notice and the switch are one for every page on bitblocks.network: told on one is told on all, and switched off on one is off on all (two cookies of that address, `__Secure-bpTold` and `__Secure-bpWorldsOff`, that hold a number and nothing about the visitor). Do Not Track and Global Privacy Control turn it off too; the switch then says so, and only the visitor's own press on it turns it on, for this site. Nothing ever asks them to. Private routes and plain mode, ranking turned off among it, are excluded; relays of your own make no difference. The counter sends only an app, a broad category, a milestone and the format version to BitPulse. The daily counts send a name and one or two words from fixed lists: whether a place, the menu or a door worked, about how long it took, and the kind of device (`countOutcome`). One of them is how long you waited at a door, from your press on it until you set off, and only for a door that asked nothing (`tellDoorTime`). None includes an account, search terms, saved doors, relays or a page address.
 
 On the BitAgents page, over a world and in the room, the same totals say how a message to one of your agents ended (sent, confirmed, read, answered, failed or silent), how long the first words of an answer took when somebody waited for them, in steps, whether it was Claude or Codex, and once a day for each open page that BitAgents was used on it, from which of those places and on which kind of device: never the words, their length, the thread, the computer or the account (`src/agents/endings.ts`). The room tells the page above it in those listed words alone (`src/shared/tell-outcome.ts`). The BitAgents page shows what is counted once somebody has their threads there, with the switch beside it; afterwards the switch is under **Computers**.
 
@@ -172,7 +172,9 @@ Choose **Discard** to keep the result off the network. **Send to BitPulse** send
   made see-through (dark parts more than light, so a terminal can be letters
   in the air) and pinned in your view. Refreshing the page puts you back
   where you stood, with your terminals where they hung.
-  Which computers you have added is kept in this browser and sent nowhere.
+  Which computers you have added is kept in this browser and, once you sign
+  in, with your settings on your relays, sealed so that only your key opens
+  it: added once, they are there on each of your devices.
   A terminal can do anything you can do on that computer, so add only a
   computer you started the Bridge on yourself. No world can see or reach
   any of this.
@@ -329,6 +331,11 @@ panels, the Airlock's card, doors within reach, the room's buttons, Cyberspace's
 boards and people. It isn't there on the floor, on a door too far off to open, or
 on the room's things while you move, cross or have the menu open.
 `trials/hand-pointer.mjs` points a made-up headset at each and beside it.
+
+A field of the menu is written in on the menu itself, with its keys under it, and
+a key is typed as the trigger goes down. A keyboard for anything else, such as
+Cyberspace's search box, comes up on a sheet of its own, and the menu goes away
+for it (`trials/keys-on-the-menu.mjs`).
 
 ### Arriving in VR at once
 
@@ -845,13 +852,12 @@ BitPortal writes it and goes by the settings.
 - **What is in it:** your volumes, the size of your text and whether things
   move, how you move at a desk and in a headset, your saved doors (which
   doors and where, not their announcements), the lists you follow, your
-  hashtags, your home, your look, your room, the Airlock's switch, and who
-  you have blocked.
+  hashtags, your home, your look, your room, the Airlock's switch, who
+  you have blocked, and your computers: their names, public keys and relays.
 - **What never is:** where you have been and which sites you have checked,
   so a new device is shown the Airlock once; whether your microphone may
   travel and whether you hear other people's music, which are said on each
-  device; going by name as a habit; your computers and the worlds you are
-  building; and your own music, which is files.
+  device; going by name as a habit; the worlds you are building; and your own music, which is files.
 - **A world never reads it.** It couldn't open it, and a world asking relays
   about its visitors would be a way to follow them. A world is told your
   settings the way it always is: by BitPortal, as you arrive.
@@ -860,9 +866,17 @@ BitPortal writes it and goes by the settings.
   BitAgents, the same of its note: BitRelay and the relays you write to can
   see that this key uses BitAgents, and when the list last changed or was
   renewed. That note ends 90 days after BitPortal last signed it.
-- **Taking it back:** "Take my settings off the relays, and stop" replaces
-  the note with an empty one. A relay may keep the old one for a while; it
-  still can't read it.
+- **How long it stays:** signing out stops the keeping, and doesn't clear what
+  is there. All of it is sealed to your own key.
+  - Your settings stay until your next change replaces them. They have no end
+    date.
+  - The list of your BitAgents computers ends 90 days after BitPortal last
+    signed it. A computer you forget is taken off it the next time your
+    settings are kept.
+  - Which comments from worlds you sent or removed is a third note,
+    `bitportal/agents-comments`: the comments' ids, what was done with each and
+    when, and none of their words. Each is dropped after nine days, the next
+    time the note is written. The note itself has no end date.
 - A guest's settings stay in the browser. There is no key to seal them with.
 
 It needs BitLogin unlocked in the browser, since BitLogin does the sealing
@@ -904,13 +918,18 @@ and BitPortal never holds your key.
   in, one copy of your settings is also kept on your relays, sealed so that
   only your own key can open it (below): the sign-in window lists it before
   you allow anything.
-- Saved doors and the room's layout stay in this browser. The room draws only
+- Your saved doors and the room's layout go with your settings. The room draws only
   built-in furniture from a layout: no pictures and nothing else that would
   contact another site.
-- The computers you add for a terminal are kept in this browser. What you
+- The computers you add for a terminal go with your settings too. What you
   type into a terminal goes straight to your computer, sealed; relays carry
   only the sealed notes the two use to find each other.
-- No analytics, and no server-side code.
+- What you typed to an agent and haven't sent stays on that device, sealed so
+  that only your key opens it, and never goes to a relay. It is gone once you
+  send it, when you sign out or somebody else signs in there, or seven days
+  after you wrote it. Signed in for one visit only, none of it is kept.
+- The daily totals above (Public usage totals) are all that is counted, and
+  they can be switched off. No server-side code.
 
 ## The starter set
 

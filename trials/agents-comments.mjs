@@ -270,6 +270,18 @@ export async function comments({ contextWith, check, press, until, wait, core, P
   await openThread(menu.locator(".agent-workspace #threads"), titles.saved);
   await wait(900);
   await shot(over.page, "menu");
+  // A chat's controls come in as it loads, and the message box grows with them: made to grow here, to be sure of it.
+  const shows = () => card3.getByRole("button", { name: "Send here" }).isVisible();
+  const grown = await menu.locator(".agent-workspace #threads #draft").evaluate(async (d) => {
+    const form = d.closest("form"), foot = form.parentElement, before = form.clientHeight;
+    form.style.paddingBottom = "60px";
+    await new Promise((done) => setTimeout(done, 300));
+    const over = foot.scrollHeight > foot.clientHeight + 4;
+    form.style.paddingBottom = "";
+    return { by: form.clientHeight - before, over };
+  });
+  await wait(300);
+  check(n("in the menu the message box growing by itself puts no comment away"), grown.over && await shows(), [grown, await card3.innerText()]);
   const box = await menu.locator(".agent-workspace #threads").evaluate((t) => { const s = t.querySelector("#send").getBoundingClientRect(), b = t.getBoundingClientRect(); return [s.top, s.bottom, b.bottom]; });
   check(n("in the menu the message box's own Send is in sight under it"), box[1] <= box[2] + 1, box);
   const text = await card3.locator("pre").textContent();
