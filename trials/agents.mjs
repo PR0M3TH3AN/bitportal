@@ -14,6 +14,10 @@
 // relay's address (the relay itself runs on this machine; the browser reaches it through the trial).
 //
 //   npm run build && npm run trial -- trials/agents.mjs
+//   In two halves: --desk-only is all but the headset, --headset-only is the rest. The whole takes more than eight minutes.
+//   --off-only alone: a computer that is off, and one whose only kept relay is gone.
+//   --refresh-only alone: Refresh in the room under words not sent yet, by somebody signed in
+//     (with AGENTS_CHECKOUT also with a model chosen, which that runner offers).
 //   With AGENTS_CHECKOUT set, --app-picture alone: a phone photo to a thread the Claude app holds.
 import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -24,7 +28,7 @@ import { servedFrom } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
 import { SIGN_IN_ORIGIN } from "./served.mjs";
 
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Set AGENTS_CHECKOUT to a trusted local nswp-agents checkout to exercise
 // the matching development runner. The pinned compatibility run stays the default.
@@ -57,10 +61,12 @@ const check = (name, ok, got) => {
   if (!ok) fail.push(name);
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 900)}`}`);
 };
+// A part has eight minutes. The whole has grown past that, its headset half alone taking about four.
+const MINUTES = process.argv.some((a) => a.startsWith("--")) ? 8 : 14;
 setTimeout(() => {
-  console.error("agents: over eight minutes, stopped");
+  console.error(`agents: over ${MINUTES} minutes, stopped`);
   process.exit(2);
-}, 8 * 60 * 1000).unref();
+}, MINUTES * 60 * 1000).unref();
 
 // ---- The visitor, their computer, its sessions, its host and its relay: as nswp-agents' own proof makes them ----
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), "bitportal-agents-"));
@@ -195,7 +201,8 @@ export function createBitLoginClient({ permissions }) {
   const held = () => kept("trial:grant");
   const short = () => !!held() && permissions.sign.some((k) => !held().includes(k));
   // Signed out (\`trial:out\`): nobody is signed in here until they press to.
-  const state = short() ? { signedIn: false, needsMore: true, canAsk: true } : kept("trial:out") ? { signedIn: false, canAsk: true } : { signedIn: true, pubkey: ME, canAsk: true };
+  // Or this browser's guest (\`trial:guest\`): BitLogin's client says needsMore of it as well.
+  const state = kept("trial:guest") ? { signedIn: false, guest: true, pubkey: core.getPublicKey(new Uint8Array(32).fill(7)), needsMore: true, canAsk: true } : short() ? { signedIn: false, needsMore: true, canAsk: true } : kept("trial:out") ? { signedIn: false, canAsk: true } : { signedIn: true, pubkey: ME, canAsk: true, ...(kept("trial:kept") ? { remembered: true } : {}) };
   const fns = new Set();
   // BitLogin's frames tell one another: allowed on one page of this site (the shell), this one knows it too.
   if (short()) addEventListener("storage", (e) => {
@@ -213,14 +220,21 @@ export function createBitLoginClient({ permissions }) {
   // that still won't sign it), with 22242 among what was asked for.
   const may = (kind) => permissions.sign.includes(kind) && kind !== 22242;
   note("asked to sign " + permissions.sign.join(","));
+  // A frame that asks for files may load slowly (\`trial:slow-frame\`), and the browser may block its window
+  // (\`trial:block-window\`): BitLogin's client waits for the frame before it opens one.
+  const files = permissions.sign.includes(24242);
+  const came = files && kept("trial:slow-frame") ? new Promise((done) => setTimeout(done, 3000)) : undefined;
   return {
     ready: async () => {
+      await came;
       if (window.trialPendingReads) await new Promise(resolve => window.trialPendingReads.push(resolve));
       return state;
     },
     state: () => state,
     onChange: (fn) => (fns.add(fn), () => fns.delete(fn)),
     signIn: async () => {
+      await came;
+      if (files && kept("trial:block-window")) { note("window blocked 24242"); return false; }
       // Mirror BitLogin's separate approval window with a local, inert /connect/ page.
       if (kept("trial:cancel-login")) {
         localStorage.removeItem("trial:cancel-login");
@@ -237,6 +251,8 @@ export function createBitLoginClient({ permissions }) {
       note("allowed " + permissions.sign.join(","));
       localStorage.setItem("trial:grant", JSON.stringify(permissions.sign));
       if (!kept("trial:visit")) localStorage.removeItem("trial:out");
+      localStorage.removeItem("trial:guest");
+      delete state.guest;
       Object.assign(state, { signedIn: true, pubkey: ME, needsMore: false, remembered: !kept("trial:visit") });
       for (const fn of fns) fn(state);
       return true;
@@ -244,7 +260,12 @@ export function createBitLoginClient({ permissions }) {
     signOut: async () => {},
     destroy: () => fns.clear(),
     signEvent: async (t) => {
-      if (t.kind===24242 && kept("trial:refuse-file")) { note("revoked 24242"); throw Error("revoked"); }
+      if (t.kind===24242 && kept("trial:refuse-file")) {
+        // Taken back at BitLogin: it holds them for less from now on.
+        if (held()) localStorage.setItem("trial:grant", JSON.stringify(held().filter((k) => k !== 24242)));
+        note("revoked 24242");
+        throw Error("revoked");
+      }
       if (!may(t.kind)) { note("refused " + t.kind); throw new Error("not allowed"); }
       note("signed " + t.kind);
       return core.finalizeEvent({ kind: t.kind, created_at: t.created_at, tags: t.tags, content: t.content }, SK);
@@ -291,6 +312,8 @@ async function contextWith(seed, viewport, shelf, mobile = false) {
   }, seed);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
     if (ws.url().startsWith(PAIR_RELAY)) return pairRelay(ws);
+    if (ws.url().startsWith(KEPT_RELAY)) return keptRelay(ws, KEPT_RELAY);
+    if (keptHost.at.has(BITRELAY) && ws.url().startsWith(BITRELAY)) return keptRelay(ws, BITRELAY);
     if (!ws.url().startsWith(RELAY)) {
       ws.onMessage((raw) => {
         let m;
@@ -335,12 +358,22 @@ const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
 const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-async function localDownloadStore(page) {
+/** Refuses each of these files the first time `page` asks for it, as a dropped connection does, then lets it through. In
+ *  `asked`, how often each was asked for, whatever came after its `?`. `from`: only a frame whose path starts so. */
+async function refuseOnce(page, paths, from = "/") {
+  const asked = Object.fromEntries(paths.map((p) => [p, 0]));
+  const theirs = (route) => { try { return new URL(route.request().frame().url()).pathname.startsWith(from); } catch { return false; } };
+  const answer = (route) => (theirs(route) && ++asked[new URL(route.request().url()).pathname] === 1 ? route.abort("connectionfailed") : route.fallback());
+  const wanted = (u) => u.origin === PORTAL && paths.includes(u.pathname);
+  await page.route(wanted, answer);
+  return { asked, stop: () => page.unroute(wanted, answer) };
+}
+async function localDownloadStore(page, other = (route) => route.abort()) {
   const parts=[];
   const storage = "https://blossom.bitblocks.network/**";
   const serve = async route => {
     const hash = new URL(route.request().url()).pathname.slice(1);
-    if (!/^[0-9a-f]{64}$/.test(hash) || route.request().method()!=="GET") return route.abort();
+    if (!/^[0-9a-f]{64}$/.test(hash) || route.request().method()!=="GET") return other(route);
     const data=fs.readFileSync(path.join(STANDIN,hash));
     parts.push(hash);
     await route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Length":String(data.length)},body:data});
@@ -349,17 +382,21 @@ async function localDownloadStore(page) {
   return {parts, stop:()=>page.unroute(storage,serve)};
 }
 
+/** How long a proof asks the file host to keep a file, in seconds. */
+const keepOf = (req) => JSON.parse(Buffer.from(req.headers().authorization?.slice(6) ?? "", "base64url").toString() || "{}").tags?.find((t) => t[0] === "retention")?.[1] ?? "86400";
 const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(150); } };
 const hud = page.locator(".shell-menu");
 /** A real press at the middle of something, once it stands still. */
 const press = async (locator) => {
   const one = locator.first();
   if (!(await until(() => one.isVisible(), 20000))) return false;
-  // Scrolled to, as the visitor would with the wheel, where the tab is longer than the sheet.
+  // Scrolled to, as the visitor would with the wheel, where the tab is longer than the sheet. Every time round: a list drawn
+  // anew just then takes the row away from under the scrolling, and the press would land beside the list.
   await one.scrollIntoViewIfNeeded().catch(() => {});
   let b = await one.boundingBox();
   for (let i = 0; i < 20; i++) {
     await wait(120);
+    await one.scrollIntoViewIfNeeded({ timeout: 1000 }).catch(() => {});
     const next = await one.boundingBox();
     if (b && next && Math.abs(next.x - b.x) < 0.5 && Math.abs(next.y - b.y) < 0.5) break;
     b = next;
@@ -461,7 +498,7 @@ async function allowAgain() {
   await until(() => page.evaluate(() => (window.__bitportalShell?.below?.world?.sections?.length ?? 0) > 3), 60000);
   for (let n = 0; n < 3 && !(await hud.getByRole("button", { name: "Close", exact: true }).isVisible().catch(() => false)); n++) await press(hud.getByRole("button", { name: /^Menu/ }));
   await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
-  for (let n = 0; n < 30 && !/^Agents/.test(await chosen()); n++) {
+  for (let n = 0; n < 30 && !/^BitAgents/.test(await chosen()); n++) {
     const was = await chosen();
     await page.keyboard.press("ArrowRight");
     for (let i = 0; i < 60 && (await chosen()) === was; i++) await wait(100);
@@ -497,11 +534,31 @@ async function phoneRestore(shelf) {
     await mobile.locator('[data-action="agents-sync"]').waitFor();
     const page = await laptop.newPage();
     await page.goto(PORTAL + "/agents/");
-    await page.getByText("Connect an older host", { exact: true }).click();
+    await page.getByText("Add a computer by its npub", { exact: true }).click();
+    await page.locator("#actions input").fill("npub1half typed");
+    // The list redraws while someone types. The field, their place in it and the buttons stay (the orchestrator, 2026-12-22: the field was rebuilt under them).
+    const field = await page.locator("#actions input").evaluate(async input => {
+      const actions = document.querySelector("#actions"), sync = actions.querySelector('[data-action="agents-sync"]');
+      input.focus();
+      input.setSelectionRange(3, 7);
+      let changes = 0;
+      const seen = new MutationObserver(m => { changes += m.length; });
+      seen.observe(actions, { childList: true, subtree: true, characterData: true });
+      dispatchEvent(new CustomEvent("bitportal:synced", { detail: { took: ["agent-hosts"] } }));
+      sync.click();
+      await new Promise(done => setTimeout(done, 1500));
+      seen.disconnect();
+      const now = actions.querySelector("input");
+      return { changes, same: now === input, focused: document.activeElement === input, value: now.value, from: now.selectionStart, to: now.selectionEnd,
+        button: actions.querySelector('[data-action="agents-sync"]') === sync };
+    });
+    check("desktop: a half-typed address, the place in it and the buttons stay through a redraw", field.changes > 0 && field.same && field.focused &&
+      field.value === "npub1half typed" && field.from === 3 && field.to === 7 && field.button, field);
+    const before = shelf.event?.id;
     await page.locator("#actions input").fill(HOST + " " + RELAY);
     await page.locator("#actions form button").click();
     check("desktop: a legacy pairing immediately syncs as encrypted settings", await until(() =>
-      shelf.event && !shelf.event.content.includes(HOST) && shelf.event.pubkey === OWNER));
+      shelf.event && shelf.event.id !== before && !shelf.event.content.includes(HOST) && shelf.event.pubkey === OWNER));
     // This device signed in before the first pairing was published. No manual sync.
 
     check("new phone: automatically retry the initial empty list and reach the same runner", await until(async () =>
@@ -529,6 +586,14 @@ async function phoneRestore(shelf) {
     await select.selectOption(HOST);
     check("phone: one computer or all", await mobile.locator("[data-thread]").count() >= 4 && await select.locator("option").count() === 3);
     await select.selectOption("");
+    // The page's own style makes every such box as wide as what holds it, and this one has space around it.
+    const fits = [];
+    for (const [width, height] of [[1104, 608], [600, 800], [480, 760], [390, 844]]) {
+      await mobile.setViewportSize({ width, height });
+      fits.push([width, ...await select.evaluate((s) => { const a = s.getBoundingClientRect(), b = s.parentElement.getBoundingClientRect(); return [Math.round(a.left - b.left), Math.round(b.right - a.right)]; })]);
+      if (process.env.SHOTS) await mobile.screenshot({ path: path.join(process.env.SHOTS, `all-computers-${width}.png`) });
+    }
+    check("the choice of computer stands whole inside the list, at every width", fits.every(([, left, right]) => left >= 4 && right >= 4 && Math.abs(left - right) <= 2), fits);
   } finally { await laptop.close(); await phone.close(); }
 }
 
@@ -757,8 +822,405 @@ async function threadMenus(page, hud) {
   check("menu: the row under a reply shows only near the pointer", quiet === "0" && await seen() === "1", [quiet, await seen()]);
 }
 
+/** This browser's guest, as BitLogin makes one for everybody who arrives signed out: offered a sign-in, nothing to allow. */
+async function guestPage() {
+  const ctx = await contextWith({ "trial:guest": "true", "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true" }, { width: 480, height: 760 });
+  const page = await ctx.newPage(), said = () => page.locator("body").innerText();
+  await page.goto(PORTAL + "/agents/");
+  const row = page.getByRole("button", { name: "Sign in with BitLogin" });
+  await row.first().waitFor({ timeout: 20000 }).catch(() => {});
+  check("guest: Agents offers a sign-in, not one more thing to allow", await row.count() === 1 && await row.isVisible() && !/one more press|Secure this account/.test(await said()), (await said()).slice(0, 400));
+  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "guest-sign-in.png") });
+  if (await row.count()) await press(row);
+  check("guest: one press and a yes at BitLogin, and they are signed in", await until(async () => !await row.count() && /^BitAgents$/.test(await page.title()), 15000), [await page.title(), (await said()).slice(0, 300)]);
+  await ctx.close();
+}
+/** A newer version goes out while the page is open (src/shared/newer.ts): it says so, and loads it only where nothing is lost. */
+async function newerPage() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const seed = { ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" };
+  for (const sure of [false, true]) {
+    const ctx = await contextWith({ ...seed, ...(sure ? { "trial:kept": "true" } : {}) }, { width: 1104, height: 608 });
+    const page = await ctx.newPage(), hud = page.locator("#threads"), line = hud.locator("#new-version");
+    const since = () => page.evaluate(() => performance.timeOrigin);
+    const comeBack = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    let asked = 0;
+    await page.goto(PORTAL + "/agents/");
+    // The build's own mark is on the page, and the site serves the same one: nothing to say.
+    const same = await page.evaluate(async () => (await (await fetch("/nswp-build.json")).json()).build === document.querySelector('meta[name="nswp-build"]')?.content);
+    await page.route(PORTAL + "/nswp-build.json", (route) => { asked++; return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ build: "f".repeat(32) }) }); });
+    const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.saved }).first();
+    await row.waitFor({ timeout: 20000 });
+    await press(row);
+    const open = () => hud.locator("#title").innerText().catch(() => "");
+    await until(async () => await hud.locator("#lines article").count() > 0, 15000);
+    const from = await since(), name = await open();
+    await wait(100);
+    await comeBack();
+    if (!sure) {
+      check("newer: a page says so where it isn't sure they stay signed in, and doesn't load by itself", same && await until(() => line.isVisible(), 5000) &&
+        await line.innerText() === "Reload to update" && await since() === from, [same, await line.isVisible(), await since() === from]);
+      if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "newer-version.png") });
+      await comeBack();
+      await wait(500);
+      check("newer: the site is asked once, however often they come back", asked === 1, asked);
+      // Words in a thread that isn't in front: the person who gets the line and not the quiet reload.
+      await hud.locator("#draft").fill("Half a thought");
+      await press(hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.app }).first());
+      await until(async () => await open() !== name, 5000);
+      const front = await open();
+      await press(line);
+      check("newer: a press loads it, and the thread is open again", await until(async () => await since() !== from && !!front && front !== name && await open() === front && await hud.locator("#lines article").count() > 0, 25000), [front, await open()]);
+      await press(row);
+      check("newer: words written in another thread are still there, and kept nowhere", await until(async () => await hud.locator("#draft").inputValue() === "Half a thought", 5000) &&
+        !await page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }).includes("Half a thought")), [await open(), await hud.locator("#draft").inputValue()]);
+    } else {
+      check("newer: with nothing to lose it is loaded as they come back, and the thread is open again", await until(async () => await since() !== from && !!name && await open() === name, 25000), [await since() !== from, name, await open()]);
+      const now = await since();
+      await wait(100);
+      await comeBack();
+      check("newer: never twice in a row by itself, then it only says so", await until(() => line.isVisible(), 5000) && await since() === now, [asked, await line.isVisible()]);
+      check("newer: with words in the box it stays as it is", (await hud.locator("#draft").fill("Half a thought"), await comeBack(), await wait(500), await since()) === now && await hud.locator("#draft").inputValue() === "Half a thought");
+    }
+    await ctx.close();
+  }
+}
+
+/** Words not sent outlive the page (src/agents/drafts.ts): BitBrowser closes one it keeps behind its menu for want of room. */
+async function draftsPage() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true", "trial:kept": "true" }, { width: 1104, height: 608 });
+  const KEPT = "bitportal:agents-drafts", WORDS = "Half a thought, kept";
+  const opened = async () => {
+    const page = await ctx.newPage(), hud = page.locator("#threads"), threw = [];
+    page.on("pageerror", (e) => threw.push(String(e).slice(0, 200)));
+    await page.goto(PORTAL + "/agents/");
+    const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.saved }).first();
+    await row.waitFor({ timeout: 20000 });
+    await press(row);
+    await until(async () => await hud.locator("#lines article").count() > 0, 15000);
+    return { page, threw, draft: hud.locator("#draft"), holds: () => page.evaluate(() => document.documentElement.dataset.holds ?? ""), stored: () => page.evaluate((k) => localStorage.getItem(k), KEPT) };
+  };
+  const a = await opened();
+  check("drafts: with nothing written the page may be closed, and nothing is kept", await until(async () => await a.holds() === "", 5000) && await a.stored() === null, [await a.holds(), await a.stored()]);
+  const atOnce = await a.page.evaluate((words) => {
+    const box = document.querySelector("#threads").shadowRoot?.querySelector("#draft") ?? document.querySelector("#draft");
+    box.value = words;
+    box.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    const said = document.documentElement.dataset.holds ?? "";
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    return said;
+  }, WORDS);
+  check("drafts: the page says at once that it holds words, and no longer once they are kept", atOnce === "words" && await until(async () => await a.holds() === "", 10000), [atOnce, await a.holds()]);
+  const sealed = await a.stored();
+  check("drafts: what is kept can't be read on the device", !!sealed && !sealed.includes("Half a thought"), sealed?.slice(0, 200));
+  await a.page.close();
+  const b = await opened();
+  check("drafts: a new page has them back", await until(async () => await b.draft.inputValue() === WORDS, 15000), await b.draft.inputValue());
+  // Their sign-in goes while the page is open, with no press on "Sign out", and comes back: as another page of this site tells it.
+  const beside = await ctx.newPage(), RECORD = "bitportal:signed-in";
+  await beside.goto(PORTAL + "/nswp-build.json");
+  const record = await beside.evaluate((k) => { const was = localStorage.getItem(k); localStorage.removeItem(k); return was; }, RECORD);
+  const gone = await until(async () => !await b.page.locator("#threads").isVisible(), 5000), still = await b.stored();
+  await beside.evaluate(([k, v]) => localStorage.setItem(k, v), [RECORD, record]);
+  await beside.close();
+  const again = b.page.locator("#threads").locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.saved }).first();
+  await again.waitFor({ timeout: 20000 }).catch(() => {});
+  if (await b.draft.inputValue() !== WORDS) await press(again);
+  check("drafts: a sign-in that is lost and comes back leaves them where they were", !!gone && !!still && await until(async () => await b.draft.inputValue() === WORDS, 15000), [gone, !!still, await b.draft.inputValue()]);
+  await b.draft.fill("");
+  check("drafts: cleared, they are gone from the device too", await until(async () => await b.stored() === null, 10000), (await b.stored())?.slice(0, 80));
+  await b.page.close();
+  const c = await opened();
+  await wait(3000);
+  check("drafts: and don't come back", await c.draft.inputValue() === "" && !a.threw.length && !b.threw.length && !c.threw.length, [await c.draft.inputValue(), a.threw, b.threw, c.threw]);
+  await ctx.close();
+}
+
+/** The list is drawn anew at any change on any computer: a thread pressed just then opens all the same (src/agents/press-hold.ts). */
+async function pressedPage() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 1104, height: 608 });
+  const page = await ctx.newPage(), hud = page.locator("#threads");
+  await page.goto(PORTAL + "/agents/");
+  const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.saved }).first();
+  await row.waitFor({ timeout: 20000 });
+  await row.scrollIntoViewIfNeeded();
+  await wait(1000);
+  const was = await row.elementHandle(), box = await row.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  // A change of the list while the button is down: only Claude's, as this one is.
+  await hud.locator('nav button[data-kind="claude"]').evaluate((b) => b.onclick());
+  await wait(300);
+  const stood = await was.evaluate((e) => e.isConnected);
+  await page.mouse.up();
+  check("pressed: a thread opens though the list changed under the press", stood && await until(async () => await hud.locator("#lines article").count() > 0, 15000), [stood, await hud.locator("#title").innerText().catch(() => "")]);
+  check("pressed: and the list is drawn anew right after", await until(async () => !await was.evaluate((e) => e.isConnected), 2000));
+  await ctx.close();
+}
+
+/** A question to the Codex thread that is open in `hud`, and its answer in the thread's own record. True once it shows. */
+async function codexAnswers(hud, ask, answer) {
+  await hud.locator("#draft").fill(ask, { timeout: 10000 });
+  await until(() => hud.locator("#send").isEnabled(), 10000);
+  await press(hud.locator("#send"));
+  await until(() => calls().some((c) => c.step === "turn" && c.prompt === ask), 15000);
+  fs.appendFileSync(rollout, item("UserMessage", ask) + item("AgentMessage", answer));
+  return until(async () => (await hud.locator("#lines").innerText()).includes(answer), 20000);
+}
+/** What a page asks as it goes may never reach the trial's own routes: each page writes down what it asked, for the next. */
+async function askedOn(ctx) {
+  await ctx.addInitScript(() => {
+    const fetched = window.fetch;
+    window.fetch = (to, how) => {
+      if (String(to).startsWith("https://collect.relay.bitblocks.network/") && how?.keepalive) try {
+        sessionStorage.setItem("trial:asked", JSON.stringify([...JSON.parse(sessionStorage.getItem("trial:asked") ?? "[]"), JSON.parse(how.body)]));
+      } catch {}
+      return fetched.call(window, to, how);
+    };
+  });
+  return (page) => page.evaluate(() => JSON.parse(sessionStorage.getItem("trial:asked") ?? "[]"));
+}
+
+/** Switched off under Computers, nothing more is sent: not for an answered message, nor for one open as the page goes. */
+async function countOffPage() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const ctx = await contextWith({ ...SIGNED_IN, ...TOLD, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 1104, height: 608 });
+  const { sent, of } = await counted(ctx), asked = await askedOn(ctx);
+  const page = await ctx.newPage(), hud = page.locator("#threads"), told = page.locator("dialog.notice[open]");
+  await page.goto(PORTAL + "/agents/");
+  const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.cx }).first();
+  await row.waitFor({ timeout: 20000 });
+  await press(row);
+  check("count, off: until then it does count", await until(() => of("used-today").length === 1, 8000), sent);
+  await press(hud.locator("#computers"));
+  const totals = page.locator("#actions button").filter({ hasText: /^Share usage totals/ });
+  const stood = await totals.innerText({ timeout: 5000 }).catch(() => "");
+  await totals.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
+  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "counted-switch.png") });
+  await press(totals);
+  check("count, off: the same switch is under Computers, and goes off with one press", stood.endsWith(": on") && await until(async () => (await totals.innerText()).endsWith(": off"), 3000) &&
+    await page.evaluate(() => localStorage.getItem("bitpulse.usage.v1")) === "off", [stood, await totals.innerText().catch(() => "")]);
+  const before = sent.length, was = (await asked(page)).length;
+  await press(page.locator("#actions button").filter({ hasText: "Back to threads" }));
+  await press(row); // Computers put the thread away.
+  const came = await codexAnswers(hud, "Not counted at all", "Nor is this one.");
+  await wait(1500);
+  check("count, off: an answered message sends nothing", came && before > 0 && sent.length === before && (await asked(page)).length === was, sent);
+  await hud.locator("#draft").fill("Left, and not counted either", { timeout: 10000 });
+  await until(() => hud.locator("#send").isEnabled(), 10000);
+  await press(hud.locator("#send"));
+  const went = await until(() => calls().some((c) => c.step === "turn" && c.prompt === "Left, and not counted either"), 15000);
+  await until(async () => await hud.locator("#draft").inputValue() === "", 10000);
+  await page.reload();
+  await row.waitFor({ timeout: 20000 });
+  await wait(2500);
+  check("count, off: nor does one still open as the page goes, nor the page after it", went && sent.length === before && (await asked(page)).length === was, sent);
+  check("count, off: and nobody is told again", await told.count() === 0);
+  // Answered after all, so that the thread is free for the next part.
+  fs.appendFileSync(rollout, item("UserMessage", "Left, and not counted either") + item("AgentMessage", "Answered to nobody."));
+  await ctx.close();
+}
+
+/** What BitPulse may count is said once, then how a message ended goes to it, in its listed words and nothing else. */
+/** The notice's switch: all of its row on the screen, with nothing over it, before anything is scrolled. */
+const switchInSight = (page) => page.evaluate(() => {
+  const d = document.querySelector("dialog.notice[open]"), l = d?.querySelector(".notice-choice");
+  if (!l) return { ok: false };
+  const b = l.getBoundingClientRect(), g = d.querySelector(".notice-foot button").getBoundingClientRect(), box = l.querySelector("input").getBoundingClientRect();
+  const over = [[b.left + 4, b.top + 3], [b.left + b.width / 2, b.top + b.height / 2], [box.left + box.width / 2, box.top + box.height / 2], [b.left + 4, b.bottom - 3]]
+    .map(([x, y]) => l.contains(document.elementFromPoint(x, y)));
+  // The words that show between the title's edge of the sheet and the switch.
+  const words = b.top - Math.max(d.getBoundingClientRect().top, d.querySelector("p").getBoundingClientRect().top);
+  return { ok: over.every(Boolean) && b.top >= 0 && b.bottom <= g.top && g.bottom <= innerHeight && d.scrollTop === 0 && words >= 60,
+    over, row: [b.top, b.bottom, b.height], box: box.width, press: [g.top, g.bottom], words, longer: d.scrollHeight - d.clientHeight };
+});
+/** As BitBrowser shows it, with everything to press larger: its panel lying (1104 by 608) and standing (480 by 760). */
+async function countLarge() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 1104, height: 608 });
+  await ctx.addInitScript(() => { window.nswp = { navigate() {} }; });
+  await counted(ctx);
+  const page = await ctx.newPage(), told = page.locator("dialog.notice.large[open]");
+  await page.goto(PORTAL + "/agents/");
+  check("count, BitBrowser: the notice comes in its large form", await told.waitFor({ timeout: 30000 }).then(() => true, () => false));
+  for (const [width, height] of [[1104, 608], [480, 760]]) {
+    await page.setViewportSize({ width, height });
+    const at = await switchInSight(page);
+    check(`count, BitBrowser: the whole switch is in sight above the press at ${width} by ${height}, large enough for a ray`, at.ok && at.row[2] >= 59.5 && at.box >= 31.5, at);
+    if (width === 1104) check("count, BitBrowser: and all the words with it, nothing to scroll", at.longer <= 1, at);
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `counted-large-${width}.png`) });
+  }
+  await ctx.close();
+}
+async function countPage() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 1104, height: 608 });
+  // A browser driven by a script is told nothing: this one says it isn't.
+  await ctx.addInitScript(() => Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false }));
+  const sent = [];
+  await ctx.route("https://collect.relay.bitblocks.network/**", (route) => {
+    sent.push(JSON.parse(route.request().postData() ?? "null"));
+    return route.fulfill({ status: 204, headers: { "access-control-allow-origin": PORTAL } });
+  });
+  const askedBy = await askedOn(ctx);
+  const page = await ctx.newPage(), hud = page.locator("#threads"), told = page.locator("dialog.notice[open]");
+  await page.goto(PORTAL + "/agents/");
+  const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.cx }).first();
+  await row.waitFor({ timeout: 20000 });
+  const words = await told.waitFor({ timeout: 8000 }).then(() => told.innerText(), () => "");
+  check("count: what may be counted is said once their threads are here, before anything is sent", words.includes("how it ended") && sent.length === 0, [words, sent]);
+  for (const [width, height] of [[1104, 608], [480, 760], [390, 844], [390, 667], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    const at = await switchInSight(page);
+    check(`count: the whole switch is in sight above it at ${width} by ${height}, before anything is scrolled`, at.ok, at);
+    const b = await told.locator("button").boundingBox().catch(() => null);
+    check(`count: its press is in sight and large enough at ${width} by ${height}`, !!b && b.height >= 44 && b.x >= 0 && b.x + b.width <= width && b.y + b.height <= height, b);
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `counted-${width}${height === 667 ? "-short" : ""}.png`) });
+  }
+  await page.setViewportSize({ width: 1104, height: 608 });
+  const choice = told.getByRole("checkbox", { name: /^Share usage totals/ });
+  check("count: the switch stands where it is said, and is on", await choice.isChecked().catch(() => false), words);
+  if (words) await press(told.locator("button"));
+  await press(row);
+  const came = await codexAnswers(hud, "Count this private question", "And this private answer.");
+  await until(() => sent.length >= 3, 5000);
+  const of = (name) => sent.filter((b) => b.count === name);
+  check("count: an answered message is one 'answered' and one step of time, for codex", came && sent.length === 3 && of("message")[0]?.a === "answered" && of("message")[0].b === "codex" &&
+    /^(under-500ms|500ms-1s|1-2s|2-4s|4-8s|8-15s|15-30s)$/.test(of("answer-time")[0]?.a) && of("answer-time")[0].b === "codex", [came, sent]);
+  check("count: and no other field goes with them", sent.length > 0 && sent.every((b) => Object.keys(b).sort().join() === "a,app,b,count,v" && b.app === "bitagents"), sent);
+  check("count: that they used it today is told once, however often they press, with from where and the kind of device", of("used-today").length === 1 && of("used-today")[0].a === "page" && /^(desktop|unknown)$/.test(of("used-today")[0].b), sent);
+  // A message nobody has answered yet, and the page goes: it ends where it is, and nothing is timed.
+  await hud.locator("#draft").fill("Left before any answer");
+  await until(() => hud.locator("#send").isEnabled(), 10000);
+  await press(hud.locator("#send"));
+  await until(() => calls().some((c) => c.step === "turn" && c.prompt === "Left before any answer"), 15000);
+  const open = of("message").length;
+  // Its Send has been answered by the relay: from here on the page knows how far it came.
+  await until(async () => await hud.locator("#draft").inputValue() === "", 10000);
+  await page.reload();
+  const asked = (await askedBy(page)).filter((b) => b.count === "message" || b.count === "answer-time");
+  const last = asked.filter((b) => b.count === "message");
+  check("count: a message still open when its page goes is counted once, at the step it reached, with no time", open === 1 && last.length === 2 &&
+    ["sent", "confirmed", "read"].includes(last[1].a) && last[1].b === "codex" && asked.length === 3, [asked, sent]);
+  await row.waitFor({ timeout: 20000 });
+  await wait(2500);
+  check("count: what is counted isn't said a second time", words !== "" && await told.count() === 0);
+  check("count: this site's own rules let it through", !(await page.evaluate(() => window.__refused)).some((r) => r.includes("collect.")), await page.evaluate(() => window.__refused));
+  await ctx.close();
+}
+
 /** A big phone photo, to a thread the Claude app holds: made smaller, sealed, uploaded, and read from its inbox. */
+/** Every row's "Claude · asks you": how wide its words stand, and whether all of them show. */
+const stateWordsShown = (hud) => hud.locator("#groups").evaluate((g) => [...g.querySelectorAll(".entry .what")].filter((e) => e.offsetParent).map((e) => {
+  const words = document.createRange();
+  words.selectNodeContents(e);
+  return [e.textContent, Math.round(words.getBoundingClientRect().width), e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1];
+}));
+
+/** Two computers, so that a recent row names its own, one of them with a long name. */
+/** The collector, for a page that may be counted: what reaches it, and the address of the page that sent it. */
+async function counted(ctx) {
+  await ctx.addInitScript(() => Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false }));
+  const sent = [];
+  await ctx.route("https://collect.relay.bitblocks.network/**", (route) => {
+    const from = (() => { try { return new URL(route.request().frame().url()).pathname; } catch { return "gone"; } })();
+    sent.push({ ...JSON.parse(route.request().postData() ?? "null"), from });
+    return route.fulfill({ status: 204, headers: { "access-control-allow-origin": PORTAL } });
+  });
+  return { sent, of: (name) => sent.filter((b) => b.count === name) };
+}
+/** The words were shown to them before, on a page of ours that shows them. */
+const TOLD = { "bitpulse.usage.words": "3" };
+/** The menu over the room, at a desk: its Agents tab counts as the page around, and no other tab does. */
+async function countMenu() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const ctx = await contextWith({ ...SIGNED_IN, ...TOLD, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true", "trial:kept": "true", "bitportal:fps": "0" }, { width: 1440, height: 900 });
+  const { sent, of } = await counted(ctx);
+  const page = await ctx.newPage(), hud = page.locator(".shell-menu"), chat = hud.locator(".agent-workspace #threads");
+  const tabNow = () => hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 1500 }).then((t) => t.trim()).catch(() => "");
+  await page.goto(`${PORTAL}/shell/#to=${encodeURIComponent("/walk/")}`, { timeout: 60000 });
+  await until(() => page.frames().find((f) => f.url().includes("/walk/"))?.evaluate(() => window.__bitportalTest?.state?.ready === true), 90000);
+  await press(hud.getByRole("button", { name: /^Menu/ }));
+  await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
+  check("count, menu: another tab opened and pressed is no use of BitAgents", !/^BitAgents/.test(await tabNow()) && of("used-today").length === 0, [await tabNow(), sent]);
+  for (let i = 0; i < 30 && !/^BitAgents/.test(await tabNow()); i++) { await page.keyboard.press("ArrowRight"); await wait(400); }
+  const row = chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.cx });
+  const up = await until(() => row.first().isVisible(), 40000);
+  for (let i = 0; i < 4 && !(await chat.locator("#draft").isVisible().catch(() => false)); i++) { await press(row); await wait(1500); }
+  await chat.locator("#draft").fill("Counted from the menu");
+  await until(() => chat.locator("#send").isEnabled(), 10000);
+  await press(chat.locator("#send"));
+  await until(() => calls().some((c) => c.step === "turn" && c.prompt === "Counted from the menu"), 15000);
+  fs.appendFileSync(rollout, item("UserMessage", "Counted from the menu") + item("AgentMessage", "Heard over the room."));
+  await until(() => of("message").length > 0 && of("answer-time").length > 0, 20000);
+  await wait(1500);
+  check("count, menu: one message over a place is one count, answered, sent by the page around", up && of("message").length === 1 && of("message")[0].a === "answered" && of("message")[0].b === "codex" &&
+    of("message")[0].app === "bitagents" && of("message")[0].from === "/shell/" && of("answer-time").length === 1, sent);
+  check("count, menu: that BitAgents was used today is told once, from the menu", of("used-today").length === 1 && of("used-today")[0].a === "menu", sent);
+  await ctx.close();
+}
+
+async function rowsPage() {
+  const name = "workshop-desktop-upstairs";
+  Object.assign(keptHost, { on: true, asked: [], name, state: "working" });
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "bitportal:agent-hosts": JSON.stringify([
+    { pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() },
+    { pubkey: core.getPublicKey(KEPT_SK), owner: OWNER, name, relays: [KEPT_RELAY], addedAt: nowS() }]) }, { width: 1104, height: 608 });
+  const page = await ctx.newPage(), hud = page.locator("#threads");
+  await page.goto(PORTAL + "/agents/");
+  const row = hud.locator("button[data-shortcut]:visible").filter({ hasText: "Paint the wall" }).filter({ hasText: name }).filter({ hasText: "working" }).first();
+  const both = async () => await row.isVisible() && await hud.locator("button[data-shortcut]:visible").filter({ hasText: "laptop" }).count() > 0;
+  check("rows, two computers: a recent thread names its computer", await until(both, 30000), await hud.locator("#groups").innerText().catch(() => ""));
+  for (const [width, height, size] of [[1104, 608, "wide"], [600, 800, "middle"], [480, 760, "small"], [390, 844, "phone"]]) {
+    await page.setViewportSize({ width, height });
+    await until(both, 5000);
+    const words = await stateWordsShown(hud);
+    check(`rows, two computers: what a thread is doing is whole, in a window of ${width} by ${height}`, words.length > 1 && words.every(([, wide, whole]) => wide > 40 && whole), words);
+    await row.scrollIntoViewIfNeeded().catch(() => {});
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `rows-${size}-two.png`) });
+    // Whatever the time and the state say, each row stands as high, its computer has one line, and its time is whole.
+    const rows = await hud.locator("#groups").evaluate((g) => [...g.querySelectorAll(".entry .meta.named")].filter((m) => m.offsetParent).map((m) => {
+      const time = m.querySelector("time"), what = m.querySelector(".what"), place = m.querySelector(".place"), was = [time.textContent, what.textContent];
+      const seen = [["now", "Claude · idle"], ["59 min", "Claude · working"], ["quiet 59 min", "Claude · can't tell"]].map(([t, w]) => {
+        time.textContent = t;
+        what.textContent = w;
+        const a = time.getBoundingClientRect(), b = m.getBoundingClientRect();
+        return [Math.round(m.closest(".entry").getBoundingClientRect().height), a.width > 0 && a.left >= b.left - 1 && a.right <= b.right + 1 && a.bottom <= b.bottom + 1];
+      });
+      [time.textContent, what.textContent] = was;
+      return { computer: place.textContent, seen, line: place.getBoundingClientRect().height <= 1.6 * time.getBoundingClientRect().height };
+    }));
+    check(`rows, two computers: each keeps its height, its time whole, in a window of ${width} by ${height}`, rows.some((r) => r.computer === name) && rows.some((r) => r.computer === "laptop") &&
+      rows.every((r) => r.line && r.seen.every(([high, whole]) => whole && high === r.seen[0][0])), rows);
+  }
+  const heard = await row.evaluate((r) => r.getAttribute("aria-label") ?? r.querySelector("time").getAttribute("aria-label"));
+  check("rows, two computers: a screen reader hears how long ago", /(just now|minutes? ago)$/.test(heard ?? ""), heard);
+  await ctx.close();
+  Object.assign(keptHost, { on: false, asked: [], name: undefined, state: undefined });
+}
+
 async function picturePage() {
+  /** How many colours a picture's own place in a shot has. */
+  const painted = async (image) => {
+    await image.scrollIntoViewIfNeeded().catch(() => {});
+    // A browser calls a picture complete before it has painted it: the desktop's shot once had an empty box here with
+    // every check green. So the picture's own place in a shot is read, where nothing painted is one flat colour.
+    await image.evaluate(async (i) => { await i.decode(); await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); }).catch(() => {});
+    const clip = await image.evaluate((i) => {
+      const b = i.getBoundingClientRect(), r = i.closest("#record").getBoundingClientRect(), top = Math.max(b.top, r.top), low = Math.min(b.bottom, r.bottom);
+      return { x: b.left + 8, y: top + 8, width: b.width - 16, height: low - top - 16 };
+    }).catch(() => null);
+    const colours = clip?.height > 20 ? await page.evaluate(async (png) => {
+      const made = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], { type: "image/png" }));
+      const g = new OffscreenCanvas(made.width, made.height).getContext("2d");
+      g.drawImage(made, 0, 0);
+      return new Set(new Uint32Array(g.getImageData(0, 0, made.width, made.height).data.buffer)).size;
+    }, (await page.screenshot({ clip })).toString("base64")) : 0;
+    return { colours, clip };
+  };
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
   const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 480, height: 760 });
   // The page's own rules let nothing fetch a blob: address, so the file behind the preview is noted as it is made.
@@ -779,7 +1241,38 @@ async function picturePage() {
   await press(row);
   await press(hud.locator("#attach"));
   check("picture: a thread that takes none says why before a file is chosen", await until(async () => /can’t go to this thread/.test(await notice()), 5000) && !picker, await notice());
+  const whole = async () => { const b = await hud.locator("#send").boundingBox(); return !!b && b.y >= 0 && b.y + b.height <= page.viewportSize().height; };
+  await hud.locator("#draft").fill("Half a thought");
+  for (const [width, height] of [[480, 760], [390, 844], [1104, 608]]) {
+    await page.setViewportSize({ width, height });
+    // A phone's width shows the list or the thread: turned to it, the thread that is open stays, with what was typed.
+    const open = await until(async () => await hud.locator("#draft").isVisible() && await hud.locator("#draft").inputValue() === "Half a thought" && await row.isVisible() === width > 449, 3000);
+    check(`turned: the open thread stays in front in a window of ${width} by ${height}, with what was typed`, open, [await hud.locator("#draft").isVisible(), await row.isVisible()]);
+    const told = async () => await outgoing.isVisible() && /can’t go to this thread/.test(await notice());
+    await until(async () => await told() || (await press(hud.locator("#attach")), false), 10000);
+    check(`picture: with that said, Send is still whole in a window of ${width} by ${height}`, await until(async () => await told() && await whole(), 3000), [await notice(), await hud.locator("#send").boundingBox()]);
+  }
+  // Its rows keep their height whatever the time says, so that nothing moves under a press.
+  for (const [width, height, name] of [[1104, 608, "wide"], [600, 800, "middle"], [480, 760, "small"], [390, 844, "phone"]]) {
+    await page.setViewportSize({ width, height });
+    if (width < 450) await press(hud.locator("#toggle"));
+    await row.waitFor({ timeout: 5000 }).catch(() => {});
+    const heights = await hud.locator("#groups").evaluate((g) => [...g.querySelectorAll(".entry time")].filter((t) => t.offsetParent).map((t) => {
+      const was = t.textContent, high = ["now", "2 min", "59 min", "quiet 59 min"].map((words) => (t.textContent = words, Math.round(t.closest(".entry").getBoundingClientRect().height)));
+      t.textContent = was;
+      return high;
+    }));
+    check(`rows: each keeps its height as its time changes, in a window of ${width} by ${height}`, heights.length > 1 && heights.every((h) => new Set(h).size === 1), heights);
+    // And what a thread is doing can be read there: its words have room, on two lines at most.
+    const words = await stateWordsShown(hud);
+    check(`rows: each says what its thread is doing, in a window of ${width} by ${height}`, words.length > 1 && words.every(([, wide, whole]) => wide > 40 && whole), words);
+    await shot(`rows-${name}.png`);
+  }
+  await page.setViewportSize({ width: 480, height: 760 });
+  await press(row);
+  await until(async () => /can’t go to this thread/.test(await notice()) || (await press(hud.locator("#attach")), false), 10000);
   await shot("picture-why-not.png");
+  await hud.locator("#draft").fill("");
   // It opens its inbox, as its hook does, and the page hears so.
   inbox("open");
   await page.reload();
@@ -797,16 +1290,17 @@ async function picturePage() {
   const plain = Buffer.from(jpeg, "base64"), place = Buffer.from("Exif\0\0GPS 12.3456 MADE-UP-PLACE");
   const photo = Buffer.concat([plain.subarray(0, 2), Buffer.from([0xff, 0xe1, 0, place.length + 2]), place, plain.subarray(2)]);
   check("picture: the made-up photo is over the limit", photo.length > 2_000_000, photo.length);
-  let stored;
+  let stored, keptFor;
   await page.route("https://blossom.bitblocks.network/**", async (route) => {
     const req = route.request();
-    const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "X-Agent-Retention", "X-Agent-Retention": "86400" };
+    const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "X-Agent-Retention", "X-Agent-Retention": keepOf(req) };
     if (req.method() === "HEAD") return route.fulfill({ status: 200, headers });
     if (req.method() !== "PUT") return route.abort();
     stored = req.postDataBuffer();
     const hash = createHash("sha256").update(stored).digest("hex");
     fs.writeFileSync(path.join(STANDIN, hash), stored);
-    await route.fulfill({ status: 200, headers, json: { sha256: hash, size: stored.length, expires: nowS() + 86400 } });
+    await route.fulfill({ status: 200, headers, json: { sha256: hash, size: stored.length, expires: nowS() + Number(keepOf(req)) } });
+    keptFor = keepOf(req);
   });
   // Queue shows once the computer has said this thread takes messages now. Attach can be pressed before that.
   const offered = await until(async () => await hud.locator("#delivery").isVisible() && await hud.locator("#attach").isEnabled(), 15000);
@@ -824,15 +1318,142 @@ async function picturePage() {
   const size = await outgoing.locator("img").evaluate((i) => [i.naturalWidth, i.naturalHeight]);
   check("picture: 2000 across, under the limit, and the place is gone", size.join() === "2000,1500" && ready.length < 2_000_000 && !ready.includes("MADE-UP-PLACE") && !ready.includes("Exif"), [size, ready.length]);
   await hud.locator("#draft").fill("What do you make of this wall?");
+  // BitLogin holds their yes here, and this browser would block its window.
+  await page.evaluate(() => localStorage.setItem("trial:block-window", "true"));
+  const signer = () => page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter((x) => x.includes("24242")));
   await press(hud.locator("#send"));
   check("picture: it waits in the thread's inbox", await until(() => inbox("count").trim() === "1", 25000), [await hud.locator("#status").innerText(), hostLog.slice(-200)]);
+  const quiet = await signer();
+  check("allow: with BitLogin's yes held it went without a window", quiet.includes("signed 24242") && !quiet.some((x) => /^(?:allowed|window blocked)/.test(x)), quiet);
   const words = inbox("read"), file = /\(image\/jpeg, expires [^)]+\) ([^\n]+)\n/.exec(words)?.[1];
   check("picture: the file on the computer is the very one that was ready to send", !!file && fs.readFileSync(file).equals(ready) && words.startsWith("What do you make of this wall?"), words.slice(0, 160));
+  const week = /fileDays/.test(fs.readFileSync(path.join(runner, "sessions-channel", "host.mjs"), "utf8"));
+  check("picture: it stays a week where the computer takes that, a day where not", keptFor === (week ? "604800" : "86400"), keptFor);
   check("picture: the file server had only sealed bytes", !!stored && !stored.includes(ready.subarray(0, 64)));
   check("picture: no turn was started for it", !calls().some((c) => c.id === ids.app && c.step === "turn"));
   const card = hud.locator("#lines .file-card");
   check("picture: it stands in the chat once, with no path", await until(async () => await card.count() === 1 && await card.locator("img").isVisible(), 8000) && !/agent-transfers|bitagentsFile|Private attachment/.test(await hud.locator("#lines").innerText()), (await hud.locator("#lines").innerText()).slice(-300));
   await shot("picture-sent.png");
+  // The other way (nswp-agents D393): what Claude sent stands in its words, what it looked at under its steps.
+  let unserve = async () => {};
+  if (/"pictures"/.test(fs.readFileSync(path.join(runner, "sessions-channel", "agents-format.mjs"), "utf8"))) {
+    const made = async (hue) => Buffer.from(await page.evaluate(async (h) => {
+      const canvas = Object.assign(document.createElement("canvas"), { width: 1600, height: 900 }), g = canvas.getContext("2d");
+      for (let i = 0; i < 12; i++) (g.fillStyle = `hsl(${h} 60% ${20 + i * 5}%)`), g.fillRect(i * 133, 0, 134, 900);
+      // Over 60 KB, as a real one is: its computer then makes a smaller copy of it, and that has to be one a browser draws.
+      for (let i = 0; i < 6000; i++) (g.fillStyle = `hsl(${(h + i * 47) % 360} 60% 50%)`), g.fillRect((i * 7919) % 1600, (i * 6101) % 900, 9, 9);
+      return canvas.toDataURL("image/png").split(",")[1];
+    }, hue), "base64");
+    const [wall, floor, seen] = [await made(20), await made(200), await made(120)];
+    fs.writeFileSync(path.join(proj, "the wall.png"), wall);
+    fs.writeFileSync(path.join(proj, "floor.png"), floor);
+    // What they send themselves goes on to the store above.
+    const { parts, stop } = await localDownloadStore(page, (route) => route.fallback()), inStore = () => fs.readdirSync(STANDIN).filter((f) => /^[0-9a-f]{64}$/.test(f)).length, before = inStore();
+    const say = (type, content) => line({ type, cwd: proj, timestamp: iso(), message: { role: type, ...(type === "assistant" ? { model: "small" } : {}), content } });
+    fs.appendFileSync(path.join(path.dirname(SAVED), `${ids.app}.jsonl`),
+      say("assistant", [{ type: "tool_use", id: "p1", name: "Read", input: { file_path: "/somewhere/seen.png" } }]) +
+      say("user", [{ type: "tool_result", tool_use_id: "p1", content: [{ type: "image", source: { type: "base64", media_type: "image/png", data: seen.toString("base64") } }] }]) +
+      say("assistant", [{ type: "text", text: "Two views of it." }, { type: "tool_use", id: "p2", name: "SendUserFile", input: { files: ["the wall.png", "floor.png", "never-made.png"] } }]) +
+      say("user", [{ type: "tool_result", tool_use_id: "p2", content: "sent" }]) +
+      say("assistant", [{ type: "text", text: "Which one?" }]));
+    const reply = hud.locator("#lines .agent").filter({ hasText: "Two views of it." }), shown = reply.locator(".agent-shown img");
+    check("shown: pictures Claude sent stand in its reply by themselves, inside the chat", await until(async () => await shown.count() === 2 &&
+      await shown.evaluateAll((all) => all.every((i) => i.complete && i.naturalWidth === 1600 && i.src.startsWith("blob:") && i.getBoundingClientRect().right <= innerWidth)), 25000), await reply.innerText().catch(() => ""));
+    const order = await reply.locator(".prose").evaluate((e) => [...e.querySelectorAll("img, p")].filter((x) => x.tagName === "IMG" || x.innerText.trim() && !x.querySelector("img")).map((x) => x.alt || x.innerText.trim()));
+    check("shown: where they were sent, between its words", order[0] === "Two views of it." && order.at(-1) === "Which one?" && order.includes("the wall") && order.includes("floor"), order);
+    check("shown: one no longer on the computer says so", /never-made\s+No longer on its computer\./.test(await reply.innerText()), await reply.innerText());
+    check("shown: both came in one sealed upload", parts.length === 1 && inStore() === before + 1 && !fs.readFileSync(path.join(STANDIN, parts[0])).includes(wall.subarray(0, 32)), [parts.length, inStore() - before]);
+    await shot("shown-in-reply.png");
+    await page.setViewportSize({ width: 1104, height: 608 });
+    await shown.first().scrollIntoViewIfNeeded();
+    check("shown: in a wide, low window too, inside the chat", await until(() => shown.evaluateAll((all) => all.every((i) => i.complete && i.getBoundingClientRect().height <= 0.66 * innerHeight && i.getBoundingClientRect().right <= innerWidth)), 4000));
+    await shot("shown-in-reply-wide.png");
+    await page.setViewportSize({ width: 480, height: 760 });
+    const steps = hud.locator("#lines .steps").last();
+    check("shown: the steps say a picture was looked at, and don't fetch it yet", /1 picture\b/.test(await steps.innerText()) && !await steps.locator("img").count(), await steps.innerText());
+    await press(steps.locator("summary"));
+    check("shown: opened, the steps show it, small", await until(() => steps.locator(".step-pictures img").evaluate((i) => i.naturalWidth === 1600 && i.getBoundingClientRect().height <= 141), 20000), await steps.innerText());
+    await shot("shown-in-steps.png");
+    await press(reply.getByRole("button", { name: "Enlarge the wall" }));
+    check("shown: a press shows it whole, without widening the chat", await until(() => shown.first().evaluate((i) => i.clientWidth === i.naturalWidth && document.getElementById("record").scrollWidth <= document.getElementById("record").clientWidth + 1), 4000));
+    const stay = await reply.locator(".agent-shown small:visible").filter({ hasText: "Pictures, and what opens them, are deleted after 7 days at most." }).count();
+    check("shown: pressed, it says how long pictures stay, and nothing where its computer keeps them a day", stay === (week ? 1 : 0), await reply.innerText());
+    if (week) await reply.locator(".agent-shown small:visible").filter({ hasText: "Pictures are deleted" }).scrollIntoViewIfNeeded().catch(() => {});
+    await shot("shown-enlarged.png");
+    check("shown: both were large enough for a smaller copy", Math.min(wall.length, floor.length) > 60_000, [wall.length, floor.length]);
+    unserve = stop;
+  }
+  // Pictures go to the file host under their own key (nswp-agents D399): the page signs, by itself where BitLogin holds their yes.
+  const signs = /unsigned/.test(fs.readFileSync(path.join(runner, "sessions-channel", "downloads.mjs"), "utf8"));
+  const uploads = () => { try { return fs.readFileSync(path.join(STANDIN, "signers.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)); } catch { return []; } };
+  await page.reload();
+  await press(row);
+  // Only the page that sent a picture has the file. Loaded again, as on another device, it comes from the computer.
+  if (/hisPictures/.test(fs.readFileSync(path.join(runner, "sessions-channel", "host.mjs"), "utf8"))) {
+    const mine = hud.locator("#lines .user").filter({ hasText: "What do you make of this wall?" }), image = mine.locator(".own-pictures img");
+    check("own: the picture they sent stands in their message after a reload", await until(async () => await image.count() === 1 && await image.evaluate((i) => {
+      const b = i.getBoundingClientRect(), row = i.closest("article").getBoundingClientRect();
+      return i.complete && i.naturalWidth === 2000 && b.width > 100 && b.left >= row.left && b.right <= row.right + 1;
+    }), 25000) && !await mine.locator(".file-card").count() && !/agent-transfers|Private attachment|\[picture\]/.test(await mine.innerText()), await mine.innerText().catch(() => ""));
+    const seen = await painted(image);
+    check("own: it is really painted there", seen.colours > 50, seen);
+    await shot("own-picture.png");
+  }
+  if (signs) {
+    const now = await signer();
+    check("signed: every picture went up under their own key, one proof for each file, for a week, and none under the computer's", uploads().length >= 3 && uploads().every((u) => u.by === OWNER && u.keep === "604800" && u.files.join() === u.hash), uploads());
+    check("signed: without a window or a press", now.includes("signed 24242") && !now.some((x) => /^(?:allowed|window blocked)/.test(x)), now);
+  }
+  // Another visit, where BitLogin holds them for all but files: its frame is slow, and the browser blocks its window. That
+  // was taken for a no at every press (the owner, 2026-12-22: "I keep getting this error").
+  await page.evaluate(() => {
+    const asked = JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter((x) => /^asked to sign .*24242/.test(x)).at(-1);
+    localStorage.setItem("trial:grant", JSON.stringify(asked.slice(14).split(",").map(Number).filter((k) => k !== 24242)));
+    localStorage.setItem("trial:slow-frame", "true");
+    localStorage.setItem("trial:signer", "[]");
+  });
+  const waiting = hud.locator("#lines .agent").filter({ hasText: "One more view." });
+  if (signs) {
+    fs.copyFileSync(path.join(proj, "floor.png"), path.join(proj, "roof.png"));
+    fs.appendFileSync(path.join(path.dirname(SAVED), `${ids.app}.jsonl`),
+      line({ type: "assistant", cwd: proj, timestamp: iso(), message: { role: "assistant", model: "small", content: [{ type: "text", text: "One more view." }, { type: "tool_use", id: "p3", name: "SendUserFile", input: { files: ["roof.png"] } }] } }) +
+      line({ type: "user", cwd: proj, timestamp: iso(), message: { role: "user", content: [{ type: "tool_result", tool_use_id: "p3", content: "sent" }] } }));
+  }
+  const before = uploads().length;
+  await page.reload();
+  await press(row);
+  if (signs) {
+    check("allow: without their yes a picture says so, with one button, and no window opens by itself", await until(async () => /This picture needs your yes in BitLogin\./.test(await waiting.innerText()) &&
+      await waiting.getByRole("button", { name: "Allow" }).isVisible(), 25000) && uploads().length === before && !(await signer()).some((x) => /^(?:allowed|window blocked|signed 24242)/.test(x)), [await waiting.innerText().catch(() => ""), await signer()]);
+    await waiting.scrollIntoViewIfNeeded().catch(() => {});
+    await shot("shown-needs-yes.png");
+  }
+  await until(async () => await hud.locator("#delivery").isVisible() && await hud.locator("#attach").isEnabled(), 15000);
+  const another = page.waitForEvent("filechooser", { timeout: 15000 });
+  await press(hud.locator("#attach"));
+  await (await another).setFiles({ name: "IMG_0043.JPG", mimeType: "image/jpeg", buffer: photo });
+  await until(async () => /Image ready/.test(await notice()), 20000);
+  await hud.locator("#draft").fill("And this one?");
+  await press(hud.locator("#send"));
+  const status = () => hud.locator("#status").innerText();
+  check("allow: a blocked window says so, and the picture stays with nothing sent", await until(async () => /held back the window/.test(await status()), 15000) &&
+    await outgoing.locator("img").isVisible() && await hud.locator("#draft").inputValue() === "And this one?" && inbox("count").trim() === "0", [await status(), await notice(), await signer()]);
+  await shot("allow-blocked.png");
+  await page.evaluate(() => localStorage.removeItem("trial:block-window"));
+  await press(hud.locator("#send"));
+  const sent = await until(() => inbox("count").trim() === "1", 25000), asked = await signer();
+  check("allow: the next press opens the window that was kept ready, and the picture goes once", sent && inbox("read").startsWith("And this one?") &&
+    asked.filter((x) => x.startsWith("asked to sign")).length === (signs ? 2 : 1) && asked.filter((x) => x.startsWith("window blocked")).length === 1 && asked.filter((x) => x.startsWith("allowed")).length === 1, [await status(), asked]);
+  if (signs) {
+    // Its whole answer has three pictures by now: this one is the last.
+    const last = waiting.locator(".agent-shown").last().locator("img");
+    check("allow: that one yes brings the waiting picture too, with no other press", await until(async () => await last.count() === 1 && await last.evaluate((i) => i.complete && i.naturalWidth === 1600), 25000) &&
+      uploads().slice(before).every((u) => u.by === OWNER), [await waiting.innerText().catch(() => ""), uploads().slice(before)]);
+    const seen = await painted(last);
+    check("allow: and it is really painted there", seen.colours > 50, seen);
+    await shot("shown-after-yes.png");
+  }
+  await unserve();
   check("picture: nothing refused by the page's own rules", (await page.evaluate(() => window.__refused)).length === 0, await page.evaluate(() => window.__refused));
   await ctx.close();
 }
@@ -911,7 +1532,7 @@ async function agentsPage() {
   const chosen = () => hud.locator("#heading").innerText({ timeout: 1500 }).catch(() => "");
   const res = await page.goto(`${PORTAL}/agents/`, { timeout: 60000 });
   check("page: /agents/ is served, and framed by nobody", res?.status() === 200 && /frame-ancestors 'none'/.test(res?.headers()["content-security-policy"] ?? ""), { status: res?.status(), csp: res?.headers()["content-security-policy"] });
-  check("page: it opens on Agents, with nothing else to choose", await until(async () => /^Agents/.test(await chosen()), 30000), { chosen: await chosen(), tabs: await hud.locator('[role="tab"]:visible').allInnerTexts() });
+  check("page: it opens on Agents, with nothing else to choose", await until(async () => /^BitAgents/.test(await chosen()), 30000), { chosen: await chosen(), tabs: await hud.locator('[role="tab"]:visible').allInnerTexts() });
   check("page: nobody signed in, it says to sign in", await until(async () => /Sign in to see the Claude Code and Codex sessions on your computers\./.test(await text()), 20000), (await text()).slice(0, 600));
   const signInRow = row(/^Sign in with BitLogin/);
   check("page: with a Sign in row naming the sign-in address", await until(() => signInRow.first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
@@ -919,7 +1540,7 @@ async function agentsPage() {
   const cdp = await ctx.newCDPSession(page);
   const manifest = await cdp.send("Page.getAppManifest");
   const app = JSON.parse(manifest.data || "null");
-  check("page: the web app opens directly in Agents", !manifest.errors.length && app?.name === "Agents" && app.start_url === "/agents/" && app.scope === "/agents/", manifest.errors);
+  check("page: the web app opens directly in Agents", !manifest.errors.length && app?.name === "BitAgents" && app.start_url === "/agents/" && app.scope === "/agents/", manifest.errors);
   if (process.env.SHOTS) await shoot(page, "signin");
   const loaded = await page.evaluate(() => performance.timeOrigin);
   await press(signInRow);
@@ -1027,9 +1648,14 @@ async function agentsPage() {
   const custom = hud.locator("#groups details").filter({hasText:"World edits"});
   await custom.locator(".options").first().click();
   await option("Pin group");
-  check("page: pin group and thread above recent, group remains collapsed, and Starred appears",
-    (await hud.locator("#groups h2").first().innerText()) === "Pinned" && !(await custom.locator(".entry").first().isVisible()) &&
-    await hud.locator("#groups summary").filter({hasText:"Starred"}).count() === 1);
+  // What waits on the visitor comes first, then what they pinned, then the rest by time.
+  const pinnedList = {
+    headings: await hud.locator("#groups h2").allInnerTexts(),
+    groupOpen: await custom.locator(".entry").first().isVisible(),
+    starred: await hud.locator("#groups summary").filter({hasText:"Starred"}).count(),
+  };
+  check("page: what waits is first, then the pinned group and thread, then recent; the group remains collapsed, and Starred appears",
+    pinnedList.headings.slice(0,3).join() === "Waiting on you,Pinned,Recent · 7 days" && !pinnedList.groupOpen && pinnedList.starred === 1, pinnedList);
   await custom.locator("summary").click({position:{x:11,y:16}});
   check("page: the custom group opens to the right conversation", await custom.locator(".entry").innerText().then(t=>t.includes(titles.saved)));
   await custom.locator("summary").click({position:{x:11,y:16}});
@@ -1058,7 +1684,10 @@ async function agentsPage() {
   const reply = (text) => hud.locator("#lines .agent").filter({ hasText: text });
   await reply("The arch is ready.").first().waitFor({ timeout: 15000 });
   await page.setViewportSize({ width: 390, height: 844 });
-  if (await hud.locator("#groups").isVisible()) await row(titles.cx).first().click();
+  // The page hears of the narrower window a moment later: until then the list still shows, and a press on it would wait for
+  // a row that goes away.
+  check("page: made narrow, the open thread stays in front of the list", await until(async () =>
+    !await hud.locator("#groups").isVisible() && await reply("The arch is ready.").first().isVisible(), 5000));
   const content = hud.locator("#lines .agent .prose").first();
   check("chat: Markdown, task markers, entities, links and inline emphasis", await content.evaluate(e =>
     e.querySelector("h5")?.textContent === "Cathedral" && e.querySelector("li.task")?.textContent === "☑ Door raised" &&
@@ -1195,7 +1824,8 @@ async function agentsPage() {
     await countCommands("list") === lists + 1 && await hud.locator("[data-thread]").count() === 1, 4000));
   await row(titles.cx).first().click();
   await page.setViewportSize({ width: 1024, height: 576 });
-  if (!(await hud.locator("#groups").isVisible())) await hud.locator("#toggle").click();
+  // The page itself opens the list a moment after the width changes; a press before that would shut it again.
+  if (!await until(() => hud.locator("#groups").isVisible(), 2000)) await hud.locator("#toggle").click();
   await content.waitFor({timeout:10000});
   check("wide: formatted replies fit beside threads", await fitsChat());
   if (process.env.SHOTS) {
@@ -1346,6 +1976,15 @@ async function agentsPage() {
     await composer.fill("");
     await hud.locator("#model").selectOption("large");
     check("page: rate notice before sending", (await hud.locator("#status").innerText()).includes("rates"));
+    // The list shows Claude's threads alone since the check above: the Codex one stands under All.
+    await press(hud.locator("[data-kind=all]"));
+    await press(row(titles.cx));
+    const elsewhere = await until(async () => (await hud.locator("#title").innerText()).startsWith(titles.cx.slice(0, 20)), 8000) && await hud.locator("#model").inputValue();
+    await press(row(titles.saved));
+    await press(hud.locator("[data-kind=claude]"));
+    check("page: a model chosen for the next message is that thread's own, and still chosen when they come back", elsewhere === "" &&
+      await until(async () => (await hud.locator("#title").innerText()).startsWith(titles.saved) && await hud.locator("#model").inputValue() === "large" &&
+        (await hud.locator("#status").innerText()).includes("Next message uses large"), 8000), [elsewhere, await hud.locator("#title").innerText(), await hud.locator("#model").inputValue(), await hud.locator("#status").innerText()]);
     await hud.locator("#model").selectOption("");
     const before = await countCommands("send");
     check("chat: Claude suggestion is faded in the empty field", await until(async () =>
@@ -1448,7 +2087,7 @@ async function agentsPage() {
     await hud.locator("#attach").click();
     await page.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
     await (await photo).setFiles({name:"photo.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
-    check("page: local photo preview and retention notice before upload", await until(async () => await hud.locator("#outgoing img").isVisible() && (await hud.locator("#outgoing").innerText()).includes("24 hours")));
+    check("page: local photo preview and retention notice before upload", await until(async () => await hud.locator("#outgoing img").isVisible() && (await hud.locator("#outgoing").innerText()).includes("Pictures, and what opens them, are deleted after 7 days at most.")));
     const proofs = () => page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter(x => x.includes("24242")));
     check("page: preview does not request file access", !(await proofs()).length);
     const methods = [];
@@ -1456,7 +2095,12 @@ async function agentsPage() {
       methods.push(route.request().method());
       await route.fulfill({ status:200, headers:{"Access-Control-Allow-Origin":"*"} });
     });
-    await page.evaluate(()=>localStorage.setItem("trial:pause-files","true"));
+    // Someone BitLogin holds from before, for all but files: this first one has to be allowed in its window.
+    await page.evaluate(()=>{
+      const asked = JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter(x=>x.startsWith("asked to sign ")).at(-1);
+      localStorage.setItem("trial:grant",JSON.stringify(asked.slice(14).split(",").map(Number).filter(k=>k!==24242)));
+      localStorage.setItem("trial:pause-files","true");
+    });
     await send.click();
     await page.evaluate(()=>window.dispatchEvent(new StorageEvent("storage",{key:"bitportal:signed-in"})));
     const sending = page.locator("#lines .file-card");
@@ -1506,14 +2150,14 @@ async function agentsPage() {
     const uploading = new Promise(resolve=>{finishUpload=resolve;});
     await page.route("https://blossom.bitblocks.network/**", async route => {
       const req = route.request();
-      const headers = {"Access-Control-Allow-Origin":"*","Access-Control-Expose-Headers":"X-Agent-Retention","X-Agent-Retention":"86400"};
+      const headers = {"Access-Control-Allow-Origin":"*","Access-Control-Expose-Headers":"X-Agent-Retention","X-Agent-Retention":keepOf(route.request())};
       if (req.method() === "HEAD") return route.fulfill({status:200,headers});
       if (req.method() !== "PUT") return route.abort();
       await uploading;
       const bytes = req.postDataBuffer();
       const hash = createHash("sha256").update(bytes).digest("hex");
       fs.writeFileSync(path.join(STANDIN,hash),bytes);
-      await route.fulfill({status:200,headers,json:{sha256:hash,size:bytes.length,expires:nowS()+86400}});
+      await route.fulfill({status:200,headers,json:{sha256:hash,size:bytes.length,expires:nowS()+Number(keepOf(route.request()))}});
     });
     // Paste again and press Send in the same moment, before the picture can be ready.
     await outgoing.locator("button").click();
@@ -1760,7 +2404,7 @@ async function addPage() {
   const p2 = await ctx2.newPage();
   await p2.goto(`${PORTAL}/agents/`, { timeout: 60000 });
   const t2 = () => p2.evaluate(() => { const out = []; const walk = (n) => { if (n.nodeType === 3) return void out.push(n.textContent); if (n.shadowRoot) walk(n.shadowRoot); for (const c of n.childNodes ?? []) walk(c); }; walk(document.querySelector(".agents-page-menu") ?? document.body); return out.join(" ").replace(/\s+/g, " "); }).catch(() => "");
-  const off = await until(async () => { const t = await t2(); return /attic: no answer\. Is it on, with BitPortal Agents' host running\? It last answered 2 h ago\./.test(t) ? t : null; }, 30000);
+  const off = await until(async () => { const t = await t2(); return /attic: no answer\. Is it on, with BitAgents running\? It last answered 2 h ago\./.test(t) ? t : null; }, 30000);
   check("fix: a computer that doesn't answer in 10 s says so, and when it last did", !!off, (await t2()).slice(0, 500));
   if (process.env.SHOTS) await shoot(p2, `fix-off`);
   await p2.evaluate(([list]) => { localStorage.setItem("bitportal:agent-hosts", list); dispatchEvent(new StorageEvent("storage", { key: "bitportal:agent-hosts" })); }, [JSON.stringify(kept(OTHER))]);
@@ -1768,6 +2412,123 @@ async function addPage() {
   check("fix: computers kept for another key say which key to sign in as", !!wrong, (await t2()).slice(0, 500));
   if (process.env.SHOTS) await shoot(p2, `fix-wrong-key`);
   await ctx2.close();
+}
+
+// ---- A computer that's off, whose relay still holds the list it sent two hours ago ----
+const KEPT_RELAY = "wss://kept.agents.test";
+const KEPT_SK = new Uint8Array(32).fill(61);
+const BITRELAY = "wss://relay.bitblocks.network";
+/** `at`: the relays it is on, beside the one that keeps its old list. `gone`: that one is switched off for good. */
+const keptHost = { on: false, asked: [], at: new Set(), gone: false, sockets: new Set() };
+const keptId = (n) => `c${n}111111-1111-4111-8111-111111111111`;
+function keptRelay(ws, url) {
+  if (keptHost.gone && url === KEPT_RELAY) return void ws.close();
+  if (url === KEPT_RELAY) keptHost.sockets.add(ws);
+  const subs = new Map();
+  const answer = (verb, content, answers) => {
+    const rumor = createRumor({ kind: 24140, created_at: nowS(), content: JSON.stringify(content), tags: [["p", OWNER], ["verb", verb], ["nonce", randomBytes(16).toString("hex")], ["e", answers]] }, KEPT_SK);
+    const wrap = createWrap(createSeal(rumor, KEPT_SK, OWNER), OWNER);
+    for (const id of subs.keys()) ws.send(JSON.stringify(["EVENT", id, wrap]));
+  };
+  const list = (at, state, answers) => {
+    const session = (n, title, st) => ({ id: keptId(n), kind: "claude", where: "saved", title, folder: "/home/x/walls", state: st, updated: at - n * 60, can: ["send", "wake"] });
+    const rumor = { ...createRumor({ kind: 24140, created_at: at, content: JSON.stringify({ host: keptHost.name ?? "attic", at, sessions: [session(1, "Paint the wall", state), session(2, "Hang the door", "idle")] }),
+      tags: [["p", OWNER], ["verb", "state"], ...(answers ? [["e", answers]] : [])] }, KEPT_SK) };
+    return createWrap(createSeal(rumor, KEPT_SK, OWNER), OWNER);
+  };
+  const old = list(nowS() - 7200, "working");
+  ws.onMessage((raw) => {
+    let m;
+    try { m = JSON.parse(String(raw)); } catch { return; }
+    if (m[0] === "REQ") return subs.set(m[1], 1), url === KEPT_RELAY && ws.send(JSON.stringify(["EVENT", m[1], old])), ws.send(JSON.stringify(["EOSE", m[1]]));
+    if (m[0] !== "EVENT") return;
+    ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
+    let rumor;
+    try { rumor = unwrapEvent(m[1], KEPT_SK); } catch { return; }
+    const verb = rumor.tags.find((t) => t[0] === "verb")?.[1];
+    keptHost.asked.push(verb);
+    if (keptHost.on && keptHost.at.size && verb === "status") answer("result", { ok: true, protocol: 5, version: "trial", relays: [...keptHost.at] }, rumor.id);
+    if (keptHost.on && keptHost.at.size && verb === "open") {
+      const { session } = JSON.parse(rumor.content);
+      answer("result", { ok: true }, rumor.id);
+      answer("messages", { session, state: "idle", at: nowS(), turns: [{ who: "user", at: iso(Date.now() - 60000), words: "Which paint?" }, { who: "agent", at: iso(Date.now() - 50000), words: "The green one from Tuesday." }] }, rumor.id);
+    }
+    if (keptHost.on && verb === "list") for (const id of subs.keys()) ws.send(JSON.stringify(["EVENT", id, list(nowS(), keptHost.state ?? "idle", rumor.id)]));
+  });
+}
+
+/** It isn't shown as on: its rows stay, it says Offline and since when, and a message waits until it answers. */
+async function offPage() {
+  for (const [size, viewport] of [["phone", { width: 390, height: 844 }], ["wide", { width: 1104, height: 608 }]]) {
+    Object.assign(keptHost, { on: false, asked: [] });
+    const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true",
+      "bitportal:agent-hosts": JSON.stringify([{ pubkey: core.getPublicKey(KEPT_SK), owner: OWNER, name: "attic", relays: [KEPT_RELAY], addedAt: nowS() }]) }, viewport);
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+    const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `off-${name}-${size}.png`) }); };
+    const words = (id) => page.locator(id).innerText().catch(() => "");
+    await page.goto(`${PORTAL}/agents/`, { timeout: 60000 });
+    const row = page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: "Paint the wall" }).first();
+    check(`off, ${size}: the rows its relay still held are there`, await until(() => row.isVisible(), 30000), await words("body"));
+    check(`off, ${size}: they say Offline, not Working`, await until(async () => /Offline/.test(await row.innerText()) && !/Working/i.test(await row.innerText()), 20000), await row.innerText().catch(() => ""));
+    await shot("list");
+    await row.click();
+    check(`off, ${size}: the thread says Offline, and when it last answered`, await until(async () => /Offline · last answered 2 h ago/.test(await words("#detail")), 5000), await words("#detail"));
+    await shot("thread");
+    const draft = page.locator("#draft");
+    await draft.fill("Use the oak.");
+    await page.locator("#send").click();
+    check(`off, ${size}: Send says nothing was sent, and why`, await until(async () => /Nothing was sent: attic isn't answering\. It last answered 2 h ago\./.test(await words("body")), 20000), (await words("body")).slice(-500));
+    check(`off, ${size}: the words stay in the box, and none went to it`, await draft.inputValue() === "Use the oak." && !keptHost.asked.includes("send"), keptHost.asked);
+    await shot("not-sent");
+    keptHost.on = true;
+    await page.locator("#send").click();
+    check(`off, ${size}: back on, the same press sends them, once`, await until(() => keptHost.asked.includes("send"), 20000) && await until(async () => !await draft.inputValue(), 5000) && keptHost.asked.filter((v) => v === "send").length === 1, keptHost.asked);
+    check(`off, ${size}: and it no longer says Offline`, await until(async () => !/Offline/.test(await words("#detail")), 5000), await words("#detail"));
+    await shot("back");
+    check(`off, ${size}: no page errors`, errors.length === 0, errors);
+    await ctx.close();
+  }
+}
+
+/** Its kept entry names one relay, and that relay is gone for good (23 December 2026): it is found by another, and kept. */
+async function lostPage() {
+  const seed = { ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true",
+    "bitportal:agent-hosts": JSON.stringify([{ pubkey: core.getPublicKey(KEPT_SK), owner: OWNER, name: "attic", relays: [KEPT_RELAY], addedAt: nowS() }]) };
+  const relaysKept = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("bitportal:agent-hosts") ?? "[]")[0]?.relays ?? []);
+  for (const [size, viewport] of [["phone", { width: 390, height: 844 }], ["wide", { width: 1104, height: 608 }]]) {
+    // The phone opens with the relay gone already; the wide page has the thread open when it goes.
+    const late = size === "wide";
+    Object.assign(keptHost, { on: true, asked: [], gone: !late, at: new Set(late ? [] : [BITRELAY]) });
+    const ctx = await contextWith(seed, viewport), page = await ctx.newPage(), errors = [];
+    page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+    const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `lost-${name}-${size}.png`) }); };
+    const words = () => page.locator("body").innerText().catch(() => "");
+    await page.goto(`${PORTAL}/agents/`, { timeout: 60000 });
+    const row = page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: "Paint the wall" }).first();
+    check(`lost, ${size}: ${late ? "its rows are there while its relay is" : "its rows come, though its only kept relay is gone"}`, await until(() => row.isVisible(), 60000), await words());
+    if (late) {
+      Object.assign(keptHost, { gone: true, on: false });
+      for (const ws of keptHost.sockets) ws.close();
+      await row.click();
+      check("lost, wide: the thread itself says why its messages don't load", await until(async () => /No connection to attic\. Messages load once it’s back\./.test(await words()), 40000), (await words()).slice(-500));
+      const why = await page.locator("#recent").boundingBox(), chat = await page.locator("#chat").boundingBox();
+      check("lost, wide: and says it in the middle of the empty thread", !!why && !!chat && Math.abs(why.x + why.width / 2 - chat.x - chat.width / 2) < 4 && why.height > 80, [why, chat]);
+      await shot("why");
+      await page.setViewportSize({ width: 390, height: 844 });
+      await shot("why-narrow");
+      await page.setViewportSize(viewport);
+      Object.assign(keptHost, { on: true, at: new Set([BITRELAY]) });
+    } else await row.click();
+    check(`lost, ${size}: its messages load`, await until(async () => /The green one from Tuesday\./.test(await words()), 90000), (await words()).slice(-500));
+    check(`lost, ${size}: the relay that reached it is kept in place of the one that's gone`, await until(async () => (await relaysKept(page)).join() === BITRELAY, 60000), await relaysKept(page));
+    check(`lost, ${size}: nothing about it says out of date, away or unreachable any more`, await until(async () => !/out of date|No connection|can't be reached|Offline/i.test(await words()), 10000), (await words()).slice(-500));
+    await shot("found");
+    check(`lost, ${size}: no page errors`, errors.length === 0, errors);
+    await ctx.close();
+  }
+  Object.assign(keptHost, { on: false, asked: [], gone: false, at: new Set() });
 }
 
 /**
@@ -1785,7 +2546,8 @@ async function headset(shelf) {
       content:[{type:"text",text:"[Design review PDF]("+design+")"}]}}));
   }
   // Fresh headset, no seeded host. Its only pairing source is the laptop's encrypted note.
-  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true" }, { width: 1100, height: 700 }, shelf);
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", ...TOLD }, { width: 1100, height: 700 }, shelf);
+  const { sent: totals, of } = await counted(ctx);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -1887,6 +2649,21 @@ async function headset(shelf) {
     fs.writeFileSync(path.join(process.env.SHOTS,"vr-"+name+".png"),Buffer.from(png,"base64"));
   };
   const whereIs = (label) => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label);
+  /** Pointing at one thread of the list, the thumbstick moves the list until another shows. */
+  const scrollTo = async (label, over, way = 1) => {
+    for (let i = 0; i < 12; i++) {
+      if (await whereIs(label)) return true;
+      const at = await whereIs(over);
+      if (!at) return false;
+      await placeHands(at);
+      await frames(3);
+      await ev((y) => window.__bitportalTest.device.controllers.right.updateAxes("thumbstick", 0, y), way);
+      await wait(150);
+      await ev(() => window.__bitportalTest.device.controllers.right.updateAxes("thumbstick", 0, 0));
+      await frames(3);
+    }
+    return false;
+  };
   const pressOnMenu = async (label) => {
     let was = "";
     const at = await until(async () => {
@@ -1912,9 +2689,11 @@ async function headset(shelf) {
   check("headset: the menu comes up, the left palm turned up and its arch pressed with the right trigger", up, await menu());
   // The tab's name carries the count of sessions waiting on the visitor: none here.
   // Agents is far along the wrist's tabs: its right arrow, pressed until it is in sight.
-  const agentsTab = (await until(async () => (await menu()).sections.find((t) => /^Agents · 1 needs you$/.test(t)) ?? null, 30000)) ?? "Agents";
-  check("headset: the tab says one session needs the visitor", agentsTab === "Agents · 1 needs you", (await menu()).sections);
+  const agentsTab = (await until(async () => (await menu()).sections.find((t) => /^BitAgents · 1 needs you$/.test(t)) ?? null, 30000)) ?? "BitAgents";
+  check("headset: the tab says one session needs the visitor", agentsTab === "BitAgents · 1 needs you", (await menu()).sections);
   for (let n = 0; n < 10 && !(await whereIs(agentsTab)); n++) await pressOnMenu("tabs-right");
+  // One of the panel's style sheets refused once: it comes up ten seconds later, by itself.
+  const styles = await refuseOnce(page, ["/agents-menu.css"], "/walk/");
   const tab = await pressOnMenu(agentsTab);
   check("headset: the Agents tab, pointed at and pressed", tab && !!(await until(async () => ((await menu()).section === "agents" ? true : null), 8000)), await menu());
   if ((await menu()).section!=="agents") throw Error("Agents never opened");
@@ -1936,7 +2715,9 @@ async function headset(shelf) {
       await stop();
     }
   }
-  const integrated=await until(()=>whereIs("Hardware and jobs"),6000);
+  const integrated=await until(()=>whereIs("Hardware and jobs"),18000);
+  check("headset: the panel comes up after one of its style sheets was refused once",!!integrated && styles.asked["/agents-menu.css"]===2,styles.asked);
+  await styles.stop();
   if (process.argv.includes("--require-workspace") && !integrated) throw Error("Missing immersive Agents workspace");
   if (integrated) {
     const turns=()=>calls().filter(c=>c.step==="turn").length;
@@ -1980,10 +2761,10 @@ async function headset(shelf) {
     check("headset: view stays optional",await pressOnMenu("Pin view") && await pressOnMenu("Remove view") && turns()===before);
     check("headset: collapse and restore the sidebar",await pressOnMenu("Hide threads") &&
       !await whereIs("Backlog") && !!await whereIs("Message") && await pressOnMenu("Show threads") && !!await whereIs("Backlog"));
-    check("headset: other threads have their own draft",await pressOnMenu(titles.app) && await pressOnMenu("Message") &&
-      (await keyboard()).open && (await keyboard()).value==="");
+    const there=await scrollTo(titles.app,titles.saved), other=there && await pressOnMenu(titles.app), typing=other && await pressOnMenu("Message");
+    check("headset: other threads have their own draft",typing && (await keyboard()).open && (await keyboard()).value==="",{there,other,typing,keyboard:await keyboard()});
     if ((await keyboard()).open) await key("cancel");
-    check("headset: returning to the saved thread restores its draft",await pressOnMenu(titles.saved) &&
+    check("headset: returning to the saved thread restores its draft",await scrollTo(titles.saved,titles.app,-1) && await pressOnMenu(titles.saved) &&
       await pressOnMenu("Message") && (await keyboard()).value.toLowerCase()==="a" && turns()===before);
     if ((await keyboard()).open) await key("cancel");
     check("headset: Wake uses only the host prompt",await pressOnMenu("Wake") &&
@@ -1991,6 +2772,18 @@ async function headset(shelf) {
     check("headset: computer settings return to the sidebar",await pressOnMenu("Computers") &&
       await pressOnMenu("Threads") && !!await whereIs("Backlog"));
     check("headset: no page errors",errors.length===0,errors);
+    // A message still open as they go through a door: the room's page tells the one around it while it leaves.
+    const cxTurns=()=>calls().filter(c=>c.id===ids.cx && c.step==="turn").length, had=cxTurns();
+    const wrote=await pressOnMenu("Codex") && await pressOnMenu(titles.cx) && await pressOnMenu("Message") && (await keyboard()).open;
+    if (wrote) {await key("b");await key("done");}
+    const went=wrote && await pressOnMenu("Send") && await until(()=>cxTurns()>had,20000);
+    await wait(1500);
+    const open=of("message").length;
+    await ev((to)=>{ location.assign(to); }, world==="/walk/" ? "/walk/cyberspace/" : "/walk/").catch(()=>{});
+    await until(()=>of("message").length>open,8000);
+    check("count, headset: a message still open at a door is counted once, by the page around, at the step it reached",!!went && of("message").length===open+1 &&
+      ["sent","confirmed","read"].includes(of("message").at(-1)?.a) && of("message").at(-1)?.b==="codex" && of("message").at(-1)?.from==="/shell/",{wrote,went:!!went,open,totals});
+    check("count, headset: that BitAgents was used today is told once, from VR",of("used-today").length===1 && of("used-today")[0].a==="vr",totals);
     await ctx.close();
     return;
   }
@@ -2002,7 +2795,7 @@ async function headset(shelf) {
   check("headset: All restores both providers", await pressOnMenu("All") &&
     await until(async()=>await hasThread(titles.saved) && await hasThread(titles.cx),5000), await menu());
   check("headset: Computers separates pairing and unlink from the thread list",
-    await pressOnMenu("Computers") && await until(async()=>(await menu()).buttons.includes("Connect an older host") && !(await hasThread(titles.saved)),5000) &&
+    await pressOnMenu("Computers") && await until(async()=>(await menu()).buttons.includes("Add a computer by its npub") && !(await hasThread(titles.saved)),5000) &&
     await pressOnMenu("Threads") && await until(()=>hasThread(titles.saved),5000), await menu());
   if (runner) {
     const beforePicker=calls().filter(c=>c.step==="turn").length;
@@ -2082,11 +2875,111 @@ async function headset(shelf) {
   await ctx.close();
 }
 
+/**
+ * Refresh, pressed in the room by somebody signed in with words not sent yet in two threads of the menu's Agents
+ * (src/shared/renew.ts): where the sign-in surely stays, the page around the room is loaded again too, and the words are
+ * back, the model chosen for the next message with them, and the menu too if it stood open on a thread; where it isn't
+ * sure, that page stays and only the room is loaded again. The words and the model are there when the menu is opened.
+ */
+async function refreshUnderWords() {
+  if (!runner) console.log("     NOT TRIED here: Refresh with a model chosen for the next message (set AGENTS_CHECKOUT for it).");
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const seed = { ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true", "bitpulse.usage.v1": "off", "bitportal:fps": "0" };
+  const WORDS = { saved: "Half a thought about the menu", cx: "And half of one about the door" };
+  for (const [kind, extra, { open = false, model = false, both = false } = {}] of [
+    ["surely signed in", { "trial:kept": "true" }, { both: true }],
+    ["surely signed in, a thread open in the menu", { "trial:kept": "true" }, { both: true, open: true }],
+    // Only the matching runner offers models; the pinned host is older.
+    ["not sure they stay signed in", { "trial:visit": "true" }, { model: !!runner }],
+    ...(runner ? [["with a model chosen", { "trial:kept": "true" }, { both: true, open: true, model: true }]] : []),
+  ]) {
+    const n = (t) => `refresh, ${kind}: ${t}`;
+    const ctx = await contextWith({ ...seed, ...extra }, { width: 1440, height: 900 });
+    const page = await ctx.newPage(), hud = page.locator(".shell-menu"), chat = hud.locator(".agent-workspace #threads"), draft = chat.locator("#draft");
+    const wrong = [];
+    page.on("pageerror", (e) => wrong.push(String(e).slice(0, 200)));
+    // The site has a newer version from the start: the room says so within a minute or so, and offers Refresh on the bar.
+    await page.route(PORTAL + "/nswp-build.json", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ build: "f".repeat(32) }) }));
+    const room = () => page.frames().find((f) => f !== page.mainFrame() && f.url().includes("/walk/"));
+    const ready = () => until(() => room()?.evaluate(() => window.__bitportalTest?.state?.ready === true), 90000);
+    const since = (f) => f?.evaluate(() => performance.timeOrigin).catch(() => 0);
+    const closeKey = hud.getByRole("button", { name: "Close", exact: true });
+    const tabNow = () => hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 1500 }).then((t) => t.trim()).catch(() => "");
+    const openAgents = async () => {
+      if (!(await closeKey.isVisible().catch(() => false))) await press(hud.getByRole("button", { name: /^Menu/ }));
+      if (!/^BitAgents/.test(await tabNow())) await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
+      for (let i = 0; i < 30 && !/^BitAgents/.test(await tabNow()); i++) { await page.keyboard.press("ArrowRight"); await wait(400); }
+      return !!(await until(() => chat.isVisible(), 40000));
+    };
+    // Pressed once the list stands still. Where a press doesn't open the thread all the same, that is said, with what
+    // stood there, and it is pressed again: this trial is about what comes after (the press itself: #733).
+    const rows = () => chat.locator("#groups").innerText().then((t) => t.replace(/\s+/g, " ")).catch(() => "");
+    // The whole list, not its first lines: the row to press may come after those.
+    const still = async () => { for (let i = 0, was = null; i < 20; i++) { const now = await rows(); if (now && now === was) return; was = now; await wait(500); } };
+    const thread = async (title) => {
+      for (let i = 0; i < 4; i++) {
+        await still();
+        const row = chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: title });
+        const pressed = await press(row);
+        if (await until(async () => (await chat.locator("#title").innerText()).includes(title.slice(0, 20)) && await draft.isVisible(), 5000)) return true;
+        console.log(`     NOTE ${n(`press ${i + 1} on "${title.slice(0, 20)}" didn't open it: ${JSON.stringify({ pressed, row: await row.first().boundingBox({ timeout: 1000 }).catch(() => null), rowsLike: await row.count().catch(() => 0), title: await chat.locator("#title").innerText().catch(() => null), rows: (await rows()).slice(0, 900) })}`)}`);
+      }
+      return false;
+    };
+    const kept = () => page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }));
+
+    await page.goto(`${PORTAL}/shell/#to=${encodeURIComponent("/walk/")}`, { timeout: 60000 });
+    const up = !!(await ready()) && await openAgents();
+    check(n("the room is up, and the menu's Agents has the computer's threads"), up, { tab: await tabNow(), menu: await hud.innerText().catch(() => "").then((t) => t.slice(0, 500)) });
+    if (!up) { await ctx.close(); continue; }
+    let written = await thread(titles.cx);
+    if (written) await draft.fill(WORDS.cx);
+    written = written && await thread(titles.saved);
+    if (written) await draft.fill(WORDS.saved);
+    check(n("words are written in two threads, and not sent"), written && await draft.inputValue() === WORDS.saved, { title: await chat.locator("#title").innerText().catch(() => "") });
+    let chosen = "";
+    const stillChosen = async () => await chat.locator("#model").inputValue() === chosen && (await chat.locator("#status").innerText()).includes(`Next message uses ${chosen}.`);
+    if (model) {
+      const offers = await until(async () => await chat.locator("#model option").count() > 1, 8000);
+      if (offers) await chat.locator("#model").selectOption({ index: 1 });
+      chosen = await chat.locator("#model").inputValue();
+      check(n("a model is chosen for the next message"), !!offers && !!chosen, await chat.locator("#model").innerHTML().catch(() => null));
+    }
+    if (!open && await closeKey.isVisible().catch(() => false)) await press(closeKey);
+    const before = { around: await since(page.mainFrame()), room: await since(room()) };
+    const turns = calls().filter((c) => c.step === "turn").length;
+    // The one on the bar, at the foot of the screen: the open Agents tab has refresh keys of its own, for its threads.
+    const refresh = async () => {
+      for (const key of await hud.getByRole("button", { name: /refresh/i }).filter({ visible: true }).all()) if (((await key.boundingBox().catch(() => null))?.y ?? 0) > 780) return key;
+      return null;
+    };
+    const offered = !!(await until(refresh, 100000));
+    for (let i = 0; i < 2; i++) { const key = await refresh(); if (key) await press(key); }
+    const again = !!(await until(async () => { const now = await since(room()); return now > 0 && now !== before.room; }, 40000)) && !!(await ready());
+    await wait(3000);
+    const around = await since(page.mainFrame()) !== before.around;
+    check(n(both ? "pressed: the room and the page around it are loaded again" : "pressed: only the room is loaded again"), offered && again && around === both, { offered, again, around });
+    console.log(`     ${n(`the menu ${await closeKey.isVisible().catch(() => false) ? "is open" : "is closed"} afterwards`)}`);
+    // Where only the room is loaded again the menu closes with it.
+    if (open && both) check(n("the menu stands open on that thread, with nothing pressed"), !!(await until(async () => await closeKey.isVisible() && (await chat.locator("#title").innerText()).includes(titles.saved) && await draft.inputValue() === WORDS.saved, 25000)), { menu: await closeKey.isVisible().catch(() => false), title: await chat.locator("#title").innerText().catch(() => null) });
+    if (open && both && model) check(n("and the model is still chosen, with nothing pressed"), !!(await until(stillChosen, 8000)), [chosen, await chat.locator("#model").inputValue().catch(() => null), await chat.locator("#status").innerText().catch(() => null)]);
+    const back = await openAgents() && await thread(titles.saved);
+    if (model) check(n("the model is still chosen in its thread, once opened again"), back && !!(await until(stillChosen, 8000)), [chosen, await chat.locator("#model").inputValue().catch(() => null), await chat.locator("#status").innerText().catch(() => null)]);
+    check(n("the words in the thread that was open are there"), back && !!(await until(async () => await draft.inputValue() === WORDS.saved, 8000)), await draft.inputValue().catch(() => null));
+    check(n("and those in the other"), await thread(titles.cx) && !!(await until(async () => await draft.inputValue() === WORDS.cx, 8000)), await draft.inputValue().catch(() => null));
+    if (model) check(n("where no model is chosen"), await chat.locator("#model").inputValue() === "" && !(await chat.locator("#status").innerText()).includes("Next message uses"));
+    check(n("nothing of them stays in this browser's storage, and nothing was sent"), !(await kept()).includes("Half a thought") && !(await kept()).includes("half of one") && calls().filter((c) => c.step === "turn").length === turns);
+    check(n("no page errors"), wrong.length === 0, wrong);
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `refresh-${kind.replace(/\W+/g, "-")}.png`) });
+    await ctx.close();
+  }
+}
+
 async function shellConversation() {
   await page.goto(`${PORTAL}/shell/#to=${encodeURIComponent("/walk/")}`, { timeout: 60000 });
   check("the shell, over the room, with its menu", await until(() => hud.getByRole("button", { name: /^Menu/ }).isVisible(), 60000));
   await until(() => page.evaluate(() => (window.__bitportalShell?.below?.world?.sections?.length ?? 0) > 3), 60000);
-  check("its Agents tab, pressed", await goTab(/^Agents/), { tab: await chosen() });
+  check("its Agents tab, pressed", await goTab(/^BitAgents/), { tab: await chosen() });
 
   // ---- Asked once, then a computer added by its npub, typed.
   check("it asks once to read and send private messages, to reach the visitor's computers", await until(() => row(/^Let BitPortal read and send private messages/).first().isVisible(), 10000));
@@ -2095,7 +2988,7 @@ async function shellConversation() {
   check("allowed: it asks for nothing more, and BitPortal now asks BitLogin for private messages (and relay sign-in)", await until(() => page.evaluate(() => JSON.parse(localStorage.getItem("bitportal:asks") ?? "[]").includes("messages")), 15000), { asks: await page.evaluate(() => localStorage.getItem("bitportal:asks")), said: (await menuText()).slice(0, 600), frames: page.frames().map((f) => f.url()).filter((u) => !u.startsWith("about")) });
   const field = hud.getByRole("textbox", { name: /Add a computer/ });
   check("first setup offers BitAgents without a key or room input", await until(() => row(/^Get BitAgents for this computer/).first().isVisible(), 10000) && !(await field.isVisible()) && !(await menuText()).includes("What you type here goes to"));
-  await press(row(/^Connect an older host/));
+  await press(row(/^Add a computer by its npub/));
   check("older host setup still accepts its npub", await until(() => field.isVisible(), 10000));
   await press(field);
   await page.keyboard.type(`${core.encodeNpub(HOST)} ${RELAY}`);
@@ -2111,11 +3004,23 @@ async function shellConversation() {
 
   // ---- The signer signs a relay's sign-in now (the change asked of BitLogin): asked again, it comes up.
   await page.evaluate(() => localStorage.setItem("trial:auth", "true"));
+  // The chat's own files, which the menu asks for once a computer is there: each refused once, the small one first, then
+  // the one it opens with, where the chat itself is.
+  const small = "/chunks/" + fs.readdirSync(path.join(DIST, "chunks")).find((f) => /^threads-[^.]+\.js$/.test(f));
+  const chatItself = "/chunks/" + /from\s*"\.\/([^"]+\.js)"/.exec(fs.readFileSync(path.join(DIST, small), "utf8"))[1];
+  const late = await refuseOnce(page, [small, chatItself]);
   await press(row(/^Ask your computers again/));
   check("asked again, signed in: the computer is online, with its four sessions", await until(async () => /laptop: online, 4 sessions/.test(await menuText()), 30000), { menu: (await menuText()).slice(0, 900), log: hostLog.slice(-600) });
   const workspace = hud.locator(".agent-workspace");
   const shared = workspace.locator("#threads");
-  check("menu: the shared workspace opens inside Agents",await until(()=>shared.isVisible(),12000),await chosen());
+  // Asked for again ten seconds after each refusal, with nothing pressed. After the second, the page can be reloaded: in
+  // WebKit nothing else mends it.
+  const reloads = hud.locator(".reload-workspace");
+  check("menu: its chat failed twice: Reload is offered over the plain threads",await until(()=>reloads.getByRole("button",{name:"Reload"}).isVisible(),20000) &&
+    !await shared.isVisible() && await row(new RegExp(`^${titles.saved}`)).first().isVisible(),late.asked);
+  check("menu: the shared workspace opens inside Agents, its files each refused once before",await until(()=>shared.isVisible(),40000) &&
+    late.asked[small] === 3 && late.asked[chatItself] === 2 && !await reloads.isVisible(),{tab:await chosen(),asked:late.asked});
+  await late.stop();
   const newThread = shared.locator("#new-thread");
   const starting = calls().filter(c=>c.step==="turn").length;
   if (await newThread.isVisible()) {
@@ -2146,7 +3051,7 @@ async function shellConversation() {
   check("a saved Claude session: stopped", await until(() => row(`${titles.saved}Claude Code, stopped`).first().isVisible(), 5000), await hud.locator("button:visible").allInnerTexts());
   check("one the Claude app holds: working, in the Claude app", await row(`${titles.app}Claude Code, working, in the Claude app`).first().isVisible());
   check("a Codex thread", await row(new RegExp(`^${titles.cx}Codex`)).first().isVisible());
-  check("one waiting on the visitor's answer: it asks you, and the tab says one needs them", (await row(`${titles.ask}Claude Code, asks you, in a terminal`).first().isVisible()) && /Agents · 1 needs you/.test(await menuText()), (await menuText()).slice(0, 600));
+  check("one waiting on the visitor's answer: it asks you, and the tab says one needs them", (await row(`${titles.ask}Claude Code, asks you, in a terminal`).first().isVisible()) && /BitAgents · 1 needs you/.test(await menuText()), (await menuText()).slice(0, 600));
 
   const search = hud.getByRole("searchbox", {name:"Search threads"});
   await press(row(/^Codex \(1\)/));
@@ -2210,7 +3115,7 @@ async function shellConversation() {
   // Show earlier is a row of the session's in Agents, beside its choices and Wake: back to the tab, and pressed.
   await page.keyboard.press("Escape");
   await wait(400);
-  check("return to Agents after Escape in " + (runner ? "mouse-look" : "Casual"), await goTab(/^Agents/));
+  check("return to Agents after Escape in " + (runner ? "mouse-look" : "Casual"), await goTab(/^BitAgents/));
   check("and Show earlier is on the open session, in Agents", await until(() => row(/^Show earlier/).first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
   await press(row(/^Show earlier/));
   await press(row(new RegExp(`^${titles.saved}`)));
@@ -2252,14 +3157,14 @@ async function shellConversation() {
   await wait(400);
 
   // ---- A session the app holds says it can't be written to from here.
-  await goTab(/^Agents/);
+  await goTab(/^BitAgents/);
   await press(row(new RegExp(`^${titles.app}`)));
-  check("a session the Claude app holds says it can't be written to from here, and where it can", await until(async () => /open in the Claude app/.test(await menuText()), 10000), (await menuText()).slice(0, 900));
+  check("a session the Claude app holds with no inbox says it can't be answered from here yet, and why", await until(async () => /Can.t reply here: it isn.t taking messages yet/.test(await menuText()), 10000), (await menuText()).slice(0, 900));
   check("and nothing was sent it", !calls().some((c) => c.id === ids.app && c.step === "turn"));
   await page.keyboard.press("Escape");
   await wait(400);
 
-  await goTab(/^Agents/);
+  await goTab(/^BitAgents/);
   const opened = ctx.waitForEvent("page", { timeout: 10000 });
   await press(row(/^Continue in Claude at claude.ai/));
   const other = await opened;
@@ -2268,12 +3173,12 @@ async function shellConversation() {
   await other.close();
 
   // ---- A session that asks: its choices, each a row; answering from here comes later.
-  await goTab(/^Agents/);
+  await goTab(/^BitAgents/);
   await press(row(new RegExp(`^${titles.ask}`)));
   check("a session that asks: its question shows in its conversation", await until(async () => /It asks you: Which door art\? \(Oak, Iron\)/.test(await menuText()), 20000), (await menuText()).slice(0, 900));
   await page.keyboard.press("Escape");
   await wait(400);
-  await goTab(/^Agents/);
+  await goTab(/^BitAgents/);
   check("and each choice is a row of its own", await until(() => row(/^Oak: Which door art\?/).first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
   await press(row(/^Oak: Which door art\?/));
   check("pressed, a choice says to answer on the computer, and nothing is sent", await until(async () => /Answer it on the computer/.test(await menuText()), 5000) && !calls().some((c) => c.id === ids.ask && c.step === "turn"), (await menuText()).slice(-400));
@@ -2281,7 +3186,7 @@ async function shellConversation() {
   await wait(400);
 
   // ---- Forget.
-  await goTab(/^Agents/);
+  await goTab(/^BitAgents/);
   await press(row(/^Forget laptop on synced devices/));
   check("Forget, pressed: the computer and its sessions are gone", await until(async () => !/laptop: online/.test(await menuText()) && (await row(titles.saved).count()) === 0, 5000), (await menuText()).slice(0, 700));
 
@@ -2434,6 +3339,15 @@ async function panelResume() {
   } finally { await profile.close(); }
 }
 
+/** One part of the trial: what breaks it is one red of its own, its pages are closed, and the parts after it run all the same. */
+const part = async (run, ...given) => {
+  try {
+    await run(...given);
+  } catch (e) {
+    check(`${run.name} ran to the end`, false, String(e).slice(0, 400));
+    for (const open of browser.contexts()) await open.close().catch(() => {});
+  }
+};
 try {
   check("the host starts, on the relay here, for the visitor alone", !!(await until(() => /on 1 relay/.test(hostLog), 30000)), hostLog.slice(-400));
   if (process.argv.includes("--headset-only")) {
@@ -2442,10 +3356,15 @@ try {
     const settingsShelf = {};
     await phoneRestore(settingsShelf);
     await headset(settingsShelf);
+  } else if (process.argv.includes("--off-only")) {
+    console.log("Focused trial of a computer that's off only.");
+    await ctx.close();
+    await offPage();
+    await lostPage();
   } else if (pictureTrial) {
     console.log("Focused picture trial only.");
     await ctx.close();
-    await picturePage();
+    for (const run of [guestPage, rowsPage, pressedPage, picturePage, newerPage, draftsPage, countOffPage, countPage, countLarge, countMenu]) await part(run);
   } else if (process.argv.includes("--panel-resume")) {
     await ctx.close();
     const before = calls().filter(c => c.step === "turn").length;
@@ -2457,6 +3376,10 @@ try {
     if (runner) await deliveryTrial(true);
   } else if (runner && process.argv.includes("--delivery-only")) {
     await ctx.close();
+  } else if (process.argv.includes("--refresh-only")) {
+    console.log("Focused trial of Refresh under unsent words only.");
+    await ctx.close();
+    await refreshUnderWords();
   } else if (process.argv.includes("--menu-only")) {
     console.log("Focused menu trial only. Run without flags for the full release trial.");
     await shellConversation();
@@ -2469,15 +3392,20 @@ try {
     await agentsPage();
   } else {
     await shellConversation();
+    await refreshUnderWords();
     await allowAgain();
+    await guestPage();
     if (runner) await queueRestart();
     await agentsPage();
     const settingsShelf = {};
     await phoneRestore(settingsShelf);
     await addPage();
-    await headset(settingsShelf);
+    await offPage();
+    await lostPage();
+    if (process.argv.includes("--desk-only")) console.log("All but the headset. Run --headset-only for the rest.");
+    else await headset(settingsShelf);
   }
-  if (runner && !interactionTrial && !pictureTrial && !process.argv.includes("--headset-only") && !process.argv.includes("--menu-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();
+  if (runner && !interactionTrial && !pictureTrial && !process.argv.includes("--headset-only") && !process.argv.includes("--menu-only") && !process.argv.includes("--refresh-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();
   // A host older than nswp-agents A1 takes no `status`, which Agents asks once a page to tell an old host from a new
   // one (that is how the tab says to update it): refusing that is the old host doing as it should.
   const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l));

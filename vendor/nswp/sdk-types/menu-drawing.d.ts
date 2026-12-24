@@ -1,3 +1,18 @@
+/**
+ * The menu drawn on a canvas, the same as the flat menu: for a headset, where a page's own elements can't be seen
+ * (docs/plans/headset-menu.md). It lays out what the controls hold (`controls.view()`) by the flat menu's own rules,
+ * with the flat menu's own measures (`SHEET_LOOK`, ui/sheet-look.ts), and draws it: the sheet (its tabs, its rows in
+ * two columns, a card, notes, the strip for a said line, the foot) and the bar of things at hand.
+ *
+ * Laying out and drawing are apart. `laySheet` and `layBar` say where everything is, from the view and a way to
+ * measure words, and nothing else: the gate's test holds them to known numbers without a browser
+ * (test/menu-drawing.test.ts), and `trials/headset-menu-same.mjs` holds them to the flat menu as a browser lays it
+ * out, tab by tab, within 2 px. `drawSheet` and `drawBar` paint a layout.
+ *
+ * Lengths are the flat menu's CSS pixels. A caller draws them at any scale (`scale`): a headset's sheet is 1.0 m
+ * for the flat menu's 780.
+ */
+import { type PressBox } from "./press-boxes.js";
 import { type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
 /** How wide words are, in CSS pixels, in a CSS font (`"500 13px …"`). A browser's canvas measures; a test counts. */
 export type Measure = (text: string, font: string) => number;
@@ -17,6 +32,9 @@ export interface MenuBox {
     detail?: string[];
     item?: UiItemView;
     card?: UiCard;
+    /** What a button on a page's own sheet says of itself (`WorldButton`). */
+    careful?: boolean;
+    off?: boolean;
 }
 /** The sheet, laid out for one tab. */
 export interface SheetLayout {
@@ -289,6 +307,18 @@ export declare function sliderTrack(b: Pick<MenuBox, "x" | "w">, words: string, 
     left: number;
     wide: number;
 };
+/**
+ * Everything on the sheet that can be pressed as it is slid now, where `sheetAt` finds it: for a hand pointing beside
+ * one, and the way to it (menu-aim.ts). Something new to press belongs here as well as in `sheetAt`; menu-aim.test.ts
+ * goes over the whole sheet and fails where the two differ.
+ */
+export declare function sheetPresses(L: SheetLayout, rowsScroll: number): PressBox[];
+/** The same for the bar: a key takes a press a little above it too, as `barAt` does. */
+export declare const barPresses: (B: {
+    keys: MenuBox[];
+}) => PressBox[];
+/** And for the panel of chat, posts and letters. Its suggestion is sent with one press, so only a press on it is one. */
+export declare const chatPresses: (L: ChatLayout) => PressBox[];
 /** What is at a point of the panel: a tab, the press that puts it away, where to write, or a link in a line. */
 export declare function chatAt(L: ChatLayout, x: number, y: number): string | null;
 export {};

@@ -9,8 +9,9 @@
  * short loop added only where motion isn't turned down and data isn't being saved. It says who is signed in from this
  * browser's own note.
  */
-import { prototypeNotice } from "../shared/notice.js";
+import { noticeDue, prototypeNotice } from "../shared/notice.js";
 import { detectTier } from "../shared/device.js";
+import { askAgain } from "../shared/ask-again.js";
 // Only what the first picture of the page needs is loaded with it: the rest (your doors, who is signed in) once it is
 // up, from ./later.ts. On a phone that is most of the page's weight.
 import { inBitBrowser, SHELL_PATH, shellWanted } from "../shared/shell-way.js";
@@ -23,6 +24,12 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 /** Cyberspace, in the page that keeps the screen, filling it at the visitor's first press there. */
 export const ENTER_CYBERSPACE = `${SHELL_PATH}#to=${encodeURIComponent("/walk/cyberspace/")}&fill=1`;
 
+/**
+ * How long the first notice waits for the words on what is counted, before it goes up without them. Set above `start()`'s
+ * call: below it, the wait was none at all, and every new visitor got the older sentence.
+ */
+const WORDS_WITHIN = 1500;
+
 // A link someone kept to the lobby, when it was here: the same thing, where it is now.
 const onward = oldLinkTarget(location.search, location.hash);
 // At BitPortal's old address after the move's switch: handed over, or sent on, to the new (shared/moved.ts).
@@ -32,7 +39,8 @@ if (handOver()) {
 else start();
 
 function start(): void {
-  prototypeNotice({ large: detectTier(navigator.userAgent, undefined) === "standalone" });
+  const large = detectTier(navigator.userAgent, undefined) === "standalone";
+  const told = noticeDue() ? tell(large) : Promise.resolve();
   // Into Cyberspace straight in the page that keeps the screen. Where the plain way is wanted, the link as written.
   const enter = $<HTMLAnchorElement>("walk-in");
   if (shellWanted()) enter.href = ENTER_CYBERSPACE;
@@ -41,16 +49,37 @@ function start(): void {
   noteSignInPress($("account-link"));
   // Once the page has loaded and is idle; or at once, should "Your doors" be pressed before then, which then opens.
   const jump = $<HTMLButtonElement>("jump-button");
-  let asked = false;
+  const load = askAgain(() => import("./later.js"), import.meta.url);
+  let asking = false;
+  // Pressed before the list was there, while it was on its way too: it opens as soon as it is.
+  let wanted = false;
+  let failedPresses = 0;
   const rest = (pressed: boolean): void => {
-    if (asked) return;
-    asked = true;
-    void import("./later.js").then(({ later }) => {
-      later(jump, $("account-link"));
-      if (pressed) jump.click();
-    });
+    wanted ||= pressed;
+    if (asking) return;
+    asking = true;
+    // The notice on arriving first: what is counted is said once, and never over it.
+    told.then(load).then(
+      ({ later }) => {
+        jump.removeEventListener("click", press);
+        document.getElementById("doors-failed")?.remove();
+        later(jump, $("account-link"), { large, pressed: wanted });
+        if (!wanted) return;
+        const notice = document.querySelector("dialog.notice[open]");
+        if (notice) notice.addEventListener("close", () => jump.click(), { once: true });
+        else jump.click();
+      },
+      () => {
+        // Nobody pressed: nothing is said, and a press asks again.
+        asking = false;
+        if (!wanted) return;
+        wanted = false;
+        sayDoorsFailed(++failedPresses > 1);
+      },
+    );
   };
-  jump.addEventListener("click", () => rest(true), { once: true });
+  const press = (): void => rest(true);
+  jump.addEventListener("click", press);
   addEventListener(
     "load",
     () => {
@@ -60,6 +89,33 @@ function start(): void {
     },
     { once: true },
   );
+}
+
+/** The notice on arriving, with what BitPulse counts in it: that code is fetched only for someone who is due the notice. */
+async function tell(large: boolean): Promise<void> {
+  const usage = await Promise.race([
+    import("../shared/usage.js").then(({ usageWords }) => usageWords("landing")).catch(() => null),
+    new Promise<null>((late) => setTimeout(() => late(null), WORDS_WITHIN)),
+  ]);
+  prototypeNotice({ large, usage });
+}
+
+/** "Your doors" was pressed and its file didn't come. A second time, the way that always works: the page opened again. */
+function sayDoorsFailed(again: boolean): void {
+  const line = document.getElementById("doors-failed") ?? document.createElement("p");
+  line.id = "doors-failed";
+  line.className = "frame doors-failed";
+  line.setAttribute("role", "status");
+  line.textContent = again ? "Your doors still couldn’t load. " : "Your doors couldn’t load. Check your connection, then press Your doors again.";
+  if (again) {
+    const reload = document.createElement("button");
+    reload.type = "button";
+    reload.className = "button";
+    reload.textContent = "Reload";
+    reload.addEventListener("click", () => location.reload());
+    line.append(reload);
+  }
+  document.querySelector("header.top")?.append(line);
 }
 
 /** The loop over the still, where it is welcome: not with motion turned down, not while saving data. */

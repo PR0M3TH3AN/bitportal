@@ -39,7 +39,8 @@ import { checkedSigner, knownSignedIn, quietSigner, type Signer } from "../share
 import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
 import { doorsOf, loadSettings, noteDoors } from "../shared/settings.js";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS, carriedOn, micMayTravel, setMicMayTravel } from "../shared/travel.js";
-import { roomRecordHeld } from "../shared/room-record.js";
+import { heedAirlock, roomRecordHeld } from "../shared/room-record.js";
+import { refusedEnd, tellCrossing, type CrossingEnd } from "../shared/tell-outcome.js";
 import { enterShell, goFrom, helloShell, inShell, linksLeaveWhole, markShown, refusesFrame } from "../shared/shell.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { moveOnCarried, releaseHeld, takeGranted } from "../shared/carry-session.js";
@@ -49,9 +50,10 @@ import { controls } from "./menu.js";
 import { kitNote } from "../shared/kit.js";
 import { blocksToAsk, loadBlockedEverywhere, loadPendingBlocks, storeBlockedEverywhere, storePendingBlocks, withBlockedEverywhere } from "../shared/blocked.js";
 import { handOver } from "../shared/moved.js";
-import { DebugLog } from "../shared/debug/log.js";
+import { DebugLog } from "nswp-sdk/debug-log";
 import { bitportalDoor } from "../shared/debug/bitportal.js";
-import { buildHere, deviceHere } from "../shared/debug/device.js";
+import { logsKept } from "../shared/debug/switch.js";
+import { madeHere } from "../shared/debug/device.js";
 import {
   approvalKeyOf,
   arrivalOf,
@@ -148,14 +150,29 @@ function entryFromFragment(): string | undefined {
  * This door's steps, in listed words and times: never which world, who, or why one isn't opened (shared/debug/). This
  * page is gone a moment later, so it is left on this device as the page goes, the last door only, for the menu's Help.
  */
-const log = new DebugLog(bitportalDoor, { device: deviceHere(), build: buildHere() });
+const log = new DebugLog(bitportalDoor, madeHere());
+log.on = logsKept(() => localStorage);
 let logged = false;
 const asked = (way: (typeof bitportalDoor.events.asked.for)[number], headset: boolean): void => {
   logged = true;
   log.add("asked", { from: headset ? "headset" : "screen", for: way });
 };
 type DoorResult = (typeof bitportalDoor.events.door.result)[number];
-const doorWas = (way: (typeof bitportalDoor.events.door.way)[number], result: DoorResult): void => log.add("door", { way, result, ms: performance.now() });
+/** The results that end a crossing, by the daily totals' words. The others go on to another way, or ask again. */
+const ENDS: Partial<Record<DoorResult, CrossingEnd>> = { went: "went", "whole-tab": "went", stayed: "stayed" };
+/** One page of this is one crossing, and is told once: a dead end first, and not also the Back pressed on it. */
+let ended = false;
+/** What going back means: they stayed, or the door couldn't be opened just now. */
+let backIs: CrossingEnd = "stayed";
+const endedAs = (way: (typeof bitportalDoor.events.door.way)[number], end: CrossingEnd | undefined): void => {
+  if (ended || !end) return;
+  ended = true;
+  tellCrossing(way, end);
+};
+const doorWas = (way: (typeof bitportalDoor.events.door.way)[number], result: DoorResult): void => {
+  log.add("door", { way, result, ms: performance.now() });
+  endedAs(way, result === "back" ? backIs : ENDS[result]);
+};
 /** The headset's own answers that go on to this page, by the log's words. */
 const FLAT: Record<string, DoorResult> = { "no-headset": "no-headset", "no-session": "no-session", failed: "failed", request: "bad-request", pass: "no-pass" };
 const checkWas = (a: DoorAssessment | { fatal: Issue }): (typeof bitportalDoor.events.check.result)[number] => {
@@ -164,7 +181,7 @@ const checkWas = (a: DoorAssessment | { fatal: Issue }): (typeof bitportalDoor.e
   return deadEndOf(a, { allowAdult: !!INSTANCE.allowAdult }) ? "not-here" : "ready";
 };
 addEventListener("pagehide", () => {
-  if (!logged) return;
+  if (!logged || !log.on) return;
   try {
     log.keep(localStorage);
   } catch {
@@ -228,6 +245,7 @@ async function render(): Promise<void> {
       // never on the link the world wrote: a link is anyone's to write.
       // How they move goes with them too: a preference, with nothing to decide about it.
       const carry = { ...carriedOn(way, { stay: true, mic: micMayTravel() && roomRecordHeld() }), ...withBlocked(), ...(way.moving ? { moving: way.moving } : {}), ...formToCarry(pressedWith, undefined), ...carriedSettings(way.settings) };
+      heedAirlock(way, carry);
       // Who they blocked where they came from is a link's word. Nothing is asked on the way home, so it waits:
       // for the next door, or for Settings.
       if (way.blocked) storePendingBlocks(blocksToAsk(way.blocked, loadPendingBlocks(), loadBlockedEverywhere(), lastWorld()));
@@ -307,7 +325,11 @@ async function render(): Promise<void> {
       // note), the chamber below shows the card.
       clean: (a): a is DoorAssessment => doorIsClean(a, { allowAdult: INSTANCE.allowAdult }) && atTheDoor(doorsOf(loadSettings()), true, { ask: req.ask === true }) === "through",
       take: async () => takeGranted({ ask: askThroughKit(await arriving, (init) => navigator.xr!.requestSession("immersive-vr", init)) }),
-      carry: (a) => carryOf(req, a, { stay: true, mic: micMayTravel(), micRecorded: roomRecordHeld(), pressed: pressedWith }),
+      carry: (a) => {
+        const carry = carryOf(req, a, { stay: true, mic: micMayTravel(), micRecorded: roomRecordHeld(), pressed: pressedWith });
+        heedAirlock(req, carry);
+        return carry;
+      },
       went: (a) => {
         // Said as it is handed over: a browser that goes doesn't come back to say so.
         doorWas("browser", "went");
@@ -336,12 +358,20 @@ async function render(): Promise<void> {
   if (req.immersive) {
     const { crossInHeadset } = await import("./vr.js");
     const there = await crossInHeadset({ controls, req, assessing, self: await selfForWorlds(), entry: entryFromFragment(), emulate: new URLSearchParams(location.search).get("xr") === "emulate" });
+    if ("back" in there) {
+      const why = deadEndOf(await assessing, { allowAdult: !!INSTANCE.allowAdult });
+      if (why) endedAs("headset", refusedEnd(why.reason));
+    }
     doorWas("headset", "went" in there ? "went" : "back" in there ? "back" : FLAT[there.flat] ?? "handed-on");
     if ("went" in there || "back" in there) return;
     if (there.flat !== "no-headset" && there.flat !== "no-session") held = true;
   }
   const a = await assessing;
   $("checking").hidden = true;
+  const nowhere = deadEndOf(a, { allowAdult: !!INSTANCE.allowAdult });
+  // With the lists unread this page asks again by itself: how that ends is known only as they go, or go back.
+  if (nowhere && "operators" in a && a.operators.say === "held") backIs = "unreachable";
+  else if (nowhere) endedAs("page", refusedEnd(nowhere.reason));
   if ("fatal" in a) {
     main.append(
       el("section", { class: "card blocked" }, el("h1", {}, DEAD_END_WORDS.blocked.title), el("p", {}, a.fatal.message), el("p", { class: "muted small" }, `Reason: ${a.fatal.code}`), el("div", { class: "actions" }, backButton())),
@@ -736,6 +766,8 @@ async function render(): Promise<void> {
       /* the next report says "where you came from" */
     }
     const carry = carryOf(req, a, { stay: !!stayBox?.checked, mic: !!micBox?.checked, micRecorded: roomRecordHeld(), pressed: pressedWith });
+    // Only where they were asked: a site that speaks no NSWP has no room to stay in, and no box about it.
+    if (stayBox) heedAirlock(req, carry);
     // Remembered once it has worked, so a pass that couldn't be signed doesn't become the habit.
     if (mine || who) setGoMode(how);
     if (stopped) {

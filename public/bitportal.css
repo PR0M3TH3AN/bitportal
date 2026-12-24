@@ -374,10 +374,6 @@ body.shell { overflow: hidden; background: var(--bitportal-paper); min-height: 1
 .shell-cover.line .button { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 @keyframes shell-line-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .shell-cover.line { animation: none; } }
-/* The debug log's sheet (src/shell/debug-sheet.ts). */
-.sheet.debug-log { margin: auto; width: min(720px, calc(100vw - 24px)); }
-.debug-log pre { margin-top: 14px; padding: 12px; max-height: 46vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 0.8rem/1.5 var(--mono, monospace); background: var(--bitportal-raised); border: 1px solid var(--bitportal-line); }
-.debug-log .actions { margin-top: 16px; }
 /* Someone else's world, the first time: a passing line, never in the way of a press. */
 .shell-line { position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%); z-index: 2; max-width: min(90vw, 34rem); margin: 0; padding: 0.6rem 1rem; border-radius: 0.6rem; background: rgba(10, 14, 20, 0.85); color: #fff; pointer-events: none; text-align: center; }
 .shell-line[hidden] { display: none; }
@@ -402,6 +398,13 @@ body.walk { overflow: hidden; background: var(--bitportal-paper); }
 .no-graphics h1 { font-size: 1.7rem; font-weight: 750; line-height: 1.15; }
 .no-graphics .actions { justify-content: flex-start; margin-top: 8px; }
 .walk #stage { position: fixed; inset: 0; }
+/* Your computers with none in it yet (src/computers/): in the middle, over the empty scene, which is still there round it. */
+.none-yet { position: fixed; inset: 0; margin: auto; width: min(26rem, calc(100% - 40px)); height: fit-content; max-height: calc(100% - 130px); overflow: auto; text-align: center; }
+.none-yet[hidden] { display: none; }
+.none-yet h1 { font-size: 1.7rem; font-weight: 750; line-height: 1.15; }
+.none-yet p { margin-top: 12px; }
+.none-yet .why { color: var(--bitportal-muted); font-size: .95rem; }
+.none-yet .actions { justify-content: center; margin-top: 20px; }
 .walk #stage canvas { display: block; touch-action: none; }
 .walk.leaving:not(.wormhole) #stage { opacity: 0.35; transition: opacity 0.3s; }
 
@@ -498,13 +501,20 @@ input[type="url"], #f-id { font-family: var(--mono); font-size: 0.95rem; }
   body { font-size: 16px; }
   .top-row { min-height: 60px; gap: 8px; }
   .wordmark { font-size: 1.08rem; gap: 9px; }
-  .top-actions { flex-wrap: nowrap; gap: 6px; }
-  .top-actions .button { min-height: 38px; padding: 6px 9px; font-size: 0.84rem; --px: 4px; }
+  /* Each button stays on one line. Where they leave no room for the word BitPortal beside its mark, the word goes, whole:
+     it falls to a second line of its own, which isn't shown (the room round the mark is for its glow). The link says it all the same. */
+  .wordmark { box-sizing: content-box; flex: 0 1 auto; min-width: 15px; height: 27px; padding: 18px; margin: -18px; flex-wrap: wrap; row-gap: 44px; align-content: flex-start; overflow: hidden; }
+  .top-actions { flex: 0 0 auto; max-width: calc(100vw - 2 * var(--edge) - 31px); flex-wrap: nowrap; gap: 6px; }
+  .top-actions .button { flex: 0 0 auto; min-height: 38px; padding: 6px 9px; font-size: 0.84rem; white-space: nowrap; --px: 4px; }
+  /* Signed in, it is their name, as long as they like: the one that gives way, with an ellipsis. */
+  .top-actions #account-link { display: block; flex: 0 1 auto; min-width: 3em; line-height: 26px; overflow: hidden; text-overflow: ellipsis; }
   .hero-stage { margin-top: 60px; }
   .doors { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 34px 18px; }
   .actions { justify-content: stretch; }
   .actions .button { flex: 1 1 auto; }
 }
+@media (max-width: 380px) { .top-actions .button { padding-inline: 7px; } }
+@media (max-width: 340px) { .top-actions { gap: 4px; } .top-actions .button { padding-inline: 4px; } }
 
 /* --- Your look: the figure on the left, its parts and colours on the right --- */
 .look-page { max-width: 1080px; }
@@ -587,15 +597,25 @@ input[type="url"], #f-id { font-family: var(--mono); font-size: 0.95rem; }
 .from-vr .passing .button, .from-vr .checking .button { min-height: 60px; font-size: 1.15rem; }
 
 /* ---------- the notice that this is an early prototype (src/shared/notice.ts) ---------- */
-.sheet.notice { margin: auto; width: min(520px, calc(100vw - 24px)); border: 1px solid rgba(var(--bitportal-accent-rgb), 0.5); background: var(--bitportal-paper); color: var(--bitportal-ink); }
+.sheet.notice { margin: auto; width: min(520px, calc(100vw - 24px)); border: 1px solid rgba(var(--bitportal-accent-rgb), 0.5); background: var(--bitportal-paper); color: var(--bitportal-ink); max-height: calc(100dvh - 24px); padding-bottom: 0; }
+/* The press stays at the lower edge; words longer than the screen scroll, and fade, behind it. */
+.sheet.notice .notice-foot { position: sticky; bottom: 0; padding: 22px 0 clamp(20px, 4vw, 34px); background: linear-gradient(transparent, var(--bitportal-paper) 20px); }
 .sheet.notice p { font-size: 1.05rem; line-height: 1.5; }
-.sheet.notice .button { margin-top: 22px; width: 100%; min-height: 54px; font-size: 1.08rem; }
+/* With a browser's text at twice its size on the smallest phone, the title and the choice leave room to read the words
+   between them, and a long address breaks rather than running off the side. Ordinary sizes are untouched. */
+.sheet.notice { overflow-wrap: anywhere; }
+.sheet.notice h2 { font-size: min(1.75rem, 9vw); }
+.sheet.notice .notice-choice { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-bottom: 12px; font-size: min(1.05rem, 8vw); line-height: 1.4; cursor: pointer; }
+.sheet.notice .notice-choice input { flex: none; width: 24px; height: 24px; accent-color: var(--bitportal-accent); }
+.sheet.notice .button { margin-top: 0; width: 100%; min-height: 54px; font-size: 1.08rem; }
 /* Read on a headset's flat panel with a controller's ray: everything to press is larger. */
 .sheet.notice.large .button { min-height: 76px; font-size: 1.3rem; }
 .sheet.notice.large p { font-size: 1.2rem; }
 
 /* ---------- the front page: the way in, and a few words (src/landing/) ---------- */
 body.landing .hero { min-height: min(88vh, 860px); }
+/* "Your doors" didn't come (src/landing/main.ts): under the buttons, over the picture. */
+.doors-failed { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding-block: 10px; text-align: right; background: rgba(4, 7, 11, 0.86); }
 body.landing .hero-actions .button.primary { min-height: 60px; padding-inline: 40px; font-size: 1.15rem; }
 body.landing .readout a { color: var(--bitportal-accent); }
 /* The front page's picture of Cyberspace: the still, and the loop over it once it plays (src/landing/main.ts). */

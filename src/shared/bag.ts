@@ -19,7 +19,7 @@
 import { itemCoordinate } from "@nswp/core";
 import { createBag, type Bag } from "nswp-sdk/three";
 import starterJson from "../starter/items.json";
-import { askFor, asks, signInHost, type quietGuestSigner, type quietSigner } from "./session.js";
+import { askFor, asks, signInHost, stillOpenWords, type quietGuestSigner, type quietSigner } from "./session.js";
 
 /**
  * A few items offered here to begin with (`src/starter/items.json`): put in a bag with one press, like any other
@@ -75,6 +75,8 @@ export function homeBag(o: HomeBagOptions): HomeBag {
     bag,
     allowed,
     ask(then) {
+      const open = stillOpenWords();
+      if (open) return open;
       const where = signInHost();
       if (o.presenting()) return `Changing your bag is one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`;
       void askFor("bag").then((answer) => {

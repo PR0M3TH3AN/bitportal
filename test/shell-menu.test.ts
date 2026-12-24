@@ -14,6 +14,18 @@ const read = async (path: string): Promise<string> => {
 };
 
 describe("the shell's menu is the kit's, from this site's own copy, and nothing else", () => {
+  it("tells what is counted only as they open it themselves, never in a headset, and leaves the words to the page", async () => {
+    const menu = await read("src/shell/menu.ts"), main = await read("src/shell/main.ts");
+    expect(menu).toContain("if (up && beforeAsks === undefined && !presenting() && navigator.userActivation?.isActive !== false) o.tellCounts?.(usage);");
+    // The sheet's keys are its own: this page's listener stands before the kit's.
+    const first = menu.indexOf('if (document.querySelector("dialog.notice[open]")) e.stopImmediatePropagation();');
+    expect(first).toBeGreaterThan(0);
+    expect(menu.indexOf("mountMenu(port,")).toBeGreaterThan(first);
+    // Only to whoever still has to be told (usage.ts), and with the very box of the row in View: one switch.
+    expect(main).toContain('const words = usageWords("world");');
+    expect(main).toContain("if (shellMenu?.open) usageNotice(words, {");
+  });
+
   it("takes its code from the kit's menu and controls, and from no other place", async () => {
     const menu = await read("src/shell/menu.ts");
     const from = [...menu.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]);
@@ -25,8 +37,11 @@ describe("the shell's menu is the kit's, from this site's own copy, and nothing 
     // ../shared/one-line.js: one function, a long line of its own said as the kit's one line with More (kit 0.158.0).
     // ../shared/agents-home.js: Agents, the sessions on the visitor's computers, a tab of the kit's controls drawn
     // here over every world (2026-12-15, BitPortal Agents phase 2).
-    expect(from.sort()).toEqual(["../shared/agents-home.js", "../shared/computers.js", "./computers-window.js", "./conversation.js", "./debug-sheet.js", "../shared/look.js", "../shared/main-place.js", "../shared/menu-keys.js", "../shared/one-line.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./settings.js", "@nswp/core", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"].sort());
-    // ./debug-sheet.js: this page's own debug log, read and copied (2026-12-21); it sends nothing.
+    // ../shared/newer-said.js: one line, once, that a newer version is ready; it loads nothing again (2026-12-23).
+    // ../shared/usage-words.js: the counting switch's name, one constant for every place it stands (2026-12-23).
+    expect(from.sort()).toEqual(["../shared/usage-words.js", "../shared/agents-home.js", "../shared/computers.js", "../shared/debug/switch.js", "./computers-window.js", "./conversation.js", "./fault-log.js", "../shared/shell.js", "../shared/look.js", "../shared/main-place.js", "../shared/menu-keys.js", "../shared/newer-said.js", "../shared/one-line.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./settings.js", "@nswp/core", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"].sort());
+    // ./fault-log.js: this page's own fault log, as the kit's rows take it (kit 0.174.0); it sends nothing itself.
+    // ../shared/shell.js: which sites are this site's own, for the log in a headset.
     // The panel's code stays apart: the menu knows its modes by name, as a type, and asks this page to show it.
     expect(menu).toContain('import type { PanelMode } from "./panel.js";');
   });
@@ -75,14 +90,19 @@ describe("the frame is on its way before the menu is loaded", () => {
     expect(shell).toContain("if (said !== lastHere || said.source !== view.contentWindow || !menuHears.has(fn)) return;\n        fn(said);\n        for (const word of after) fn(word);");
     // Only words from the frame are ever handed on.
     const handler = shell.slice(shell.indexOf('addEventListener("message", (e: MessageEvent) => {'));
-    expect(handler.indexOf("if (e.source !== view.contentWindow) return;")).toBeLessThan(handler.indexOf("for (const fn of [...menuHears]) fn(e);"));
+    const heard = handler.indexOf("for (const fn of [...menuHears]) fn(e);");
+    const guard = handler.indexOf("if (e.source !== view.contentWindow && !lastWord(e)) return;");
+    expect(guard).toBeGreaterThan(-1);
+    expect(guard).toBeLessThan(heard);
+    // The last word of a page that has gone gets past that for the count, and no further.
+    expect(handler.slice(0, heard).endsWith("if (e.source === view.contentWindow) ")).toBe(true);
   });
 });
 
 describe("Back, on the cover over a place that is opening", () => {
   it("keeps its keys: the menu doesn't hand them to the frame as Enter goes down", async () => {
     const menu = await read("src/shell/menu.ts");
-    expect(menu).toContain('const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, dialog[open]");');
+    expect(menu).toContain('const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-computers, dialog[open]");');
     expect(menu).toContain("!menu.open && !menu.chatOpen && !o.panelOpen() && !onCover();");
   });
 });
@@ -368,8 +388,8 @@ describe("the room is under the visitor's menu too, and fills its own tabs throu
     const menu = await read("src/shell/menu.ts");
     expect(menu).toContain('controls.add({ id: "home", section: "travel", icon: "home", label: "Home: your room", short: "Home", hotbar: true, hidden: () => o.atRoom(), act: () => below.leave() });');
     expect(menu).toContain('const filledBelow = (tab: string): boolean => below.origin === location.origin && worldFills(tab);');
-    // Account, files, purchases, and a guest's Secure this account.
-    expect(menu.split('hidden: () => filledBelow("you")').length - 1).toBe(4);
+    // Account, files, purchases, a guest's Secure this account, and the kit's rows for a world's sign-in (its Sign out).
+    expect(menu.split('hidden: () => filledBelow("you")').length - 1).toBe(5);
     // Where the place in the frame is, is what the browser reported of its own page, and only this site's own counts.
     const shell = await read("src/shell/main.ts");
     expect(shell).toContain('atRoom: () => !!lastHere && lastHere.origin === location.origin && typeof (lastHere.data as { at?: unknown }).at === "string" && (lastHere.data as { at: string }).at.startsWith("/walk/"),');
@@ -456,7 +476,7 @@ describe("a place is answered from the shell's first file, at once", () => {
     expect(answer).toContain("if (SHELL_MENU && !menuFailed) {");
     // With the microphone's carry beside the settings (kit 0.130.0, protocol/02-doors.md "Staying joined"): this page's
     // own record, taken once for the place, never to someone else's world in this step.
-    expect(answer).toContain('view.contentWindow?.postMessage({ nswp: "menu", has: true, v, settings: shellSettings(), ...(room ? { room } : {}) }, said.origin);');
+    expect(answer).toContain('view.contentWindow?.postMessage({ nswp: "menu", has: true, v, settings: { ...shellSettings(), faultLog: log.on }, ...(room ? { room } : {}) }, said.origin);');
     expect(answer).toContain("const room = roomFor({ origin: said.origin, path: typeof at === \"string\" ? at : \"\" });");
     expect(answer).toContain('view.contentWindow?.postMessage({ nswp: "menu", has: false }, said.origin);');
     expect(shell).not.toMatch(/postMessage\(\{ nswp: "menu"[^)]*\}, "\*"\)/);

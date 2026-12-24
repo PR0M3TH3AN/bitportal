@@ -20,9 +20,11 @@
  * It can't see into a world it frames, or into the panel, and doesn't try to.
  */
 import { fromLocal, menuVersionOf, toLocal, type MenuRoomWord } from "@nswp/core";
+import { fillAgain, keepFill, loadedAgain, markRoom } from "../shared/renew.js";
 import { believedRoom, forgetRoomRecord, leftPlace, roomRecordHeld, roomWordFor } from "../shared/room-record.js";
 import { micMayTravel } from "../shared/travel.js";
-import { bindUsage, countUsage, publicWorld } from "../shared/usage.js";
+import { bindUsage, countOutcome, countUsage, deviceWord, publicWorld, timeWord, usageWords } from "../shared/usage.js";
+import { lastWord, readOutcome } from "../shared/tell-outcome.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { INSTANCE } from "../shared/instance.js";
 import { markRefuses, PLAIN_KEY, showsInShell, strangersSite } from "../shared/shell.js";
@@ -33,9 +35,10 @@ import type { ShellMenu } from "./menu.js";
 import { shellSettings } from "shell-first-settings";
 import { createPanel, isPanelMode, readMenuPlace, type Panel, type PanelMode } from "./panel.js";
 import { handOver } from "../shared/moved.js";
-import { DebugLog } from "../shared/debug/log.js";
+import { DebugLog } from "nswp-sdk/debug-log";
 import { bitportal } from "../shared/debug/bitportal.js";
-import { buildHere, deviceHere } from "../shared/debug/device.js";
+import { followSwitch, LOG_SWITCH } from "../shared/debug/switch.js";
+import { madeHere } from "../shared/debug/device.js";
 import { SIGN_IN_PRESS_MS, signInPressedAt } from "../shared/sign-in-press.js";
 
 const view = document.getElementById("view") as HTMLIFrameElement;
@@ -43,14 +46,17 @@ const view = document.getElementById("view") as HTMLIFrameElement;
  * What this page saw of the places it opened, in listed words and times: never which world, or who (shared/debug/). It
  * is kept in this tab over a page of its own, read under Help in the menu, and sent nowhere.
  */
-const log = new DebugLog(bitportal, { device: deviceHere(), build: buildHere() }, undefined, (() => {
+const log = new DebugLog(bitportal, madeHere(), undefined, (() => {
   try {
     return sessionStorage;
   } catch {
     return undefined;
   }
 })());
-addEventListener("pagehide", () => log.keep());
+// "Keep a fault log" is one switch for this log and the world's: as it is now, and when another of this site's pages changes it.
+followSwitch(log, () => localStorage);
+addEventListener("storage", (e: StorageEvent) => (e.key === LOG_SWITCH || e.key === null) && followSwitch(log, () => localStorage));
+addEventListener("pagehide", () => log.on && log.keep());
 type PlaceResult = (typeof bitportal.events.place.result)[number];
 /** The kind of place an address is, and no more. */
 const kindOf = (at: string): (typeof bitportal.events.place.what)[number] => {
@@ -58,6 +64,15 @@ const kindOf = (at: string): (typeof bitportal.events.place.what)[number] => {
   if (u.origin === location.origin) return u.pathname.startsWith("/walk/") ? "room" : u.pathname.startsWith("/go/") ? "door" : "other";
   return strangersSite(u.href) ? "other" : "listed-world";
 };
+const device = deviceWord(madeHere().ran.device);
+/** The first place of a visit, for the daily totals: its kind, how it turned out, and how long it took if it came up. */
+const countPlace = (what: ReturnType<typeof kindOf>, result: PlaceResult, ms?: number): void => {
+  // The door page is a moment on the way, and no place.
+  if (what === "door") return;
+  countOutcome("world", "place", what, result);
+  if (result === "came-up" && ms !== undefined) countOutcome("world", "place-time", timeWord(ms), device);
+};
+const countMenu = (result: "ready" | "failed"): void => countOutcome("world", "menu", result, device);
 /** How the place being waited for turned out. */
 const placeWas = (result: PlaceResult): void => {
   if (awaited) log.add("place", { what: kindOf(awaited.at), result, ms: Date.now() - awaited.since });
@@ -94,7 +109,10 @@ const tell = (): void => {
   // sign-in address's panel, and whose.
   // `holds` is whether this page can fill a screen at all: where a browser can't (a phone's, some of them), the
   // place in the frame is told so and offers no control for it, as it wouldn't as a page of its own.
-  view.contentWindow?.postMessage({ nswp: "screen", holds: document.fullscreenEnabled === true, filled: filled(), signIn: SIGN_IN, ...(fillWanted && !filled() ? { fillAtPress: true } : {}) }, "*");
+  // `mouse`: your computers are up over the place, and the visitor needs the mouse for them (the kit's
+  // protocol/02-doors.md, "The mouse left free"). In every word while they are: one without it ends it. A place on an
+  // older kit passes over it, and may hold the mouse still; the menu's own rows put the window away there.
+  view.contentWindow?.postMessage({ nswp: "screen", holds: document.fullscreenEnabled === true, filled: filled(), signIn: SIGN_IN, ...(shellMenu?.computersUp() ? { mouse: "free" } : {}), ...(fillWanted && !filled() ? { fillAtPress: true } : {}) }, "*");
 };
 /** The panel, once it is known where the sign-in address is reached from here (a local copy, on a development server). */
 let panel: Panel | null = null;
@@ -148,6 +166,7 @@ const giveUp = (why: string): void => {
   // and hasn't refused anything.
   const slow = leavingStill();
   placeWas("never-said");
+  if (awaited) countPlace(kindOf(awaited.at), "never-said");
   cameUp();
   // Someone else's site that didn't come up here: it refuses to be framed. Remembered on this device, so the Airlock
   // says so before the next door to it, and it is gone to the ordinary way from then on.
@@ -346,6 +365,7 @@ coverBack.addEventListener("click", () => {
 /** What came into the frame isn't a world BitPortal shows: cleared, said, and the way back. */
 const notShown = (): void => {
   log.add("place", { what: "other", result: "not-shown" });
+  countPlace("other", "not-shown");
   cleared = true;
   forgetWhere();
   sendFrame("about:blank");
@@ -449,7 +469,7 @@ const answerPlace = (): void => {
     // starts fast can speak before the menu's file has come, and must not be kept waiting on it.
     const at = (said.data as { at?: unknown }).at;
     const room = roomFor({ origin: said.origin, path: typeof at === "string" ? at : "" });
-    view.contentWindow?.postMessage({ nswp: "menu", has: true, v, settings: shellSettings(), ...(room ? { room } : {}) }, said.origin);
+    view.contentWindow?.postMessage({ nswp: "menu", has: true, v, settings: { ...shellSettings(), faultLog: log.on }, ...(room ? { room } : {}) }, said.origin);
   } else {
     // With the menu's switch off, or its file not come: "this page hasn't the menu", and the place draws its own at
     // once. Otherwise the place waits for an answer that never comes, and its menu is late for every visitor.
@@ -474,15 +494,42 @@ const lendMic = (): void => {
   leftPlace({ has: true, joined: true, mic: true, count: 0 }, true);
   lentFor = { origin, at: Date.now() };
 };
+/** How long a reload may take to go before this page says it is still here. */
+const STAYED_MS = 10_000;
+let renewing = false;
+const renewBoth = (): void => {
+  if (renewing) return;
+  const answer = (word: "going" | "no" | "stayed"): void => view.contentWindow?.postMessage({ bitportal: "renew", answer: word }, location.origin);
+  if (!shellMenu?.mayRenew()) return answer("no");
+  renewing = true;
+  answer("going");
+  keepFill(filled());
+  // A moment for the room to hear it, so that the browser doesn't ask there about leaving.
+  setTimeout(() => {
+    shellMenu?.leaving();
+    location.reload();
+  }, 150);
+  // Still here: they chose to stay when the browser asked.
+  setTimeout(() => {
+    renewing = false;
+    keepFill(false);
+    answer("stayed");
+  }, STAYED_MS);
+};
 /** Whether the place in the frame was handed the microphone by this page (set as it arrives, read as it is left). */
 let micHandedThere = false;
 
 addEventListener("message", (e: MessageEvent) => {
-  if (e.source !== view.contentWindow) return;
+  if (e.source !== view.contentWindow && !lastWord(e)) return;
   // They went back from it while it was opening: whatever it says now is too late.
   if (givenUp && e.origin === givenUp) return;
   const said = e.data as { nswp?: unknown; fill?: unknown; at?: unknown; to?: unknown } | null;
   if (!said || typeof said !== "object") return;
+  // Refresh pressed in our own room or Cyberspace: this page is loaded again, and the room with it (shared/renew.ts).
+  if ((said as { bitportal?: unknown }).bitportal === "renew") {
+    if (e.origin === location.origin) renewBoth();
+    return;
+  }
   if (said.nswp === "here") {
     // Another place is up, so nothing of the one given up on can still be coming: from here it is a place like any other,
     // and heard if this one sends its own frame there.
@@ -511,28 +558,24 @@ addEventListener("message", (e: MessageEvent) => {
     unheardWords.push(e);
     if (unheardWords.length > KEPT_WORDS) unheardWords.shift();
   }
-  for (const fn of [...menuHears]) fn(e);
+  // A page's last word (`lastWord`) is only counted: the menu hears the frame alone.
+  if (e.source === view.contentWindow) for (const fn of [...menuHears]) fn(e);
   if (said.nswp === "here") {
     // Proven by the browser's word for where it came from: a world BitPortal shows stays, anything else is cleared.
     leaveUsage();
     const epoch = usageEpoch;
     const fromOrigin = e.origin;
+    // Counted once it is known that the place may be shown: until then it only says it came up.
+    const came = awaited ? { what: kindOf(awaited.at), ms: Date.now() - awaited.since } : null;
     void (fromOrigin === location.origin ? Promise.resolve(true) : mayShow(fromOrigin)).then((may) => {
       if (e.source !== view.contentWindow) return;
       if (!may) return notShown();
+      if (came) countPlace(came.what, "came-up", came.ms);
       uncover();
       if (strangersSite(fromOrigin)) sayStrangerLineOnce();
       if (epoch === usageEpoch && lastHere === e && publicWorld(fromOrigin, said.at)) {
-        let told = false;
-        usage = countUsage("world", () => {
-          if (lastHere !== e || !cover.hidden || panel?.open || shellMenu?.open) return false;
-          if (!told && shellMenu?.shown && !localStorage.getItem("bitportal:usage-notice")) {
-            told = true;
-            shellMenu.usageNotice();
-            localStorage.setItem("bitportal:usage-notice", "1");
-          }
-          return true;
-        });
+        // Before they have been shown what is counted (notice.ts), the script sends no view.
+        usage = countUsage("world", () => lastHere === e && cover.hidden && !panel?.open && !shellMenu?.open);
       }
     });
     placeWas("came-up");
@@ -591,11 +634,19 @@ addEventListener("message", (e: MessageEvent) => {
     void mayShow(real).then((may) => {
       if (!may) {
         log.add("place", { what: kindOf(real), result: "whole-tab" });
+        countPlace(kindOf(real), "whole-tab");
         return leave(to, "not one this page shows");
       }
       await_(to, real, (said as { title?: unknown }).title);
       sendFrame(to, replace);
     });
+  } else if (said.nswp === "outcome" && e.origin === location.origin) {
+    // What this site's own page in the frame saw, in listed words: counted from here, by the same choices as the rest.
+    const told = readOutcome(said);
+    if (told?.name === "answer-time") countOutcome("world", told.name, timeWord(told.ms), told.b);
+    else if (told?.name === "used-today") countOutcome("world", told.name, told.a, device);
+    else if (told) countOutcome("world", told.name, told.a, told.b);
+    if (told?.name === "arrive" && told.ms !== undefined) countOutcome("world", "arrive-time", timeWord(told.ms), device);
   } else if (said.nswp === "whole" && e.origin === location.origin && typeof said.to === "string") {
     // This site's own page asking for the whole tab to go somewhere the frame can't show (the front page, the lobby).
     const to = webAddress(said.to);
@@ -713,7 +764,7 @@ const begin = async (): Promise<string> => {
   if (handOver()) return new Promise<string>(() => {});
   const said = new URLSearchParams(location.hash.replace(/^#/, ""));
   const asked = said.get("to");
-  if (said.get("fill") === "1") fillAtFirstPress();
+  if (said.get("fill") === "1" || fillAgain()) fillAtFirstPress();
   if (asked) {
     // Taken off the address at once, so loading this page again doesn't arrive a second time.
     history.replaceState(history.state, "", location.pathname);
@@ -724,7 +775,11 @@ const begin = async (): Promise<string> => {
   }
   try {
     const kept = sessionStorage.getItem(AT_KEY);
-    if (kept && (await mayShow(kept))) return kept;
+    if (kept && (await mayShow(kept))) {
+      // Loaded again, and not arrived: the room about to come up puts them back where they stood.
+      if (loadedAgain()) markRoom(kept);
+      return kept;
+    }
   } catch {
     /* the room, then */
   }
@@ -756,6 +811,7 @@ void begin().then((first) => {
       if (menuHears.size > 0) return;
       menuFailed = true;
       log.add("menu", { result: "failed", ms: performance.now() });
+      countMenu("failed");
       answerPlace();
     }, MENU_FILE_MS);
     // The frame is on its way first. Then the menu: this site's own copy of the kit's, as a file of its own.
@@ -770,12 +826,24 @@ void begin().then((first) => {
         shellMenu = startMenu({
           log,
           bindUsage,
+          tellCounts: (box) => {
+            const words = usageWords("world");
+            if (words) void import("../shared/notice.js").then(({ usageNotice }) => {
+              if (shellMenu?.open) usageNotice(words, { large: device !== "desktop" && device !== "phone", box, manage: "You can switch this off here, or later in the menu, under View." });
+            }).catch(() => {});
+          },
+          agentsCounts: {
+            ended: (how, kind) => countOutcome("world", "message", how, kind),
+            answeredIn: (ms, kind) => countOutcome("world", "answer-time", timeWord(ms), kind),
+            used: () => countOutcome("world", "used-today", "menu", device),
+          },
           view,
           hear: heardByMenu,
           loaded: viewLoaded,
           signInHost: host,
           openPanel,
           panelOpen: () => !!panel?.open,
+          computersChanged: tell,
           goHome: () => {
             await_(ROOM_PLAIN);
             sendFrame("/walk/");
@@ -798,12 +866,14 @@ void begin().then((first) => {
         clearTimeout(tooLong);
         menuFailed = false;
         log.add("menu", { result: "ready", ms: performance.now() });
+        countMenu("ready");
         if (awaited) shellMenu?.opening({ name: awaited.name, address: hostOf(awaited.at) });
       })
       .catch(() => {
         // Without it every place draws its own menu: the place in the frame is told so now, and each one after.
         clearTimeout(tooLong);
         if (!menuFailed) log.add("menu", { result: "failed", ms: performance.now() });
+        countMenu("failed");
         menuFailed = true;
         answerPlace();
       });

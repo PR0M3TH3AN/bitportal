@@ -25,7 +25,7 @@
 #threads nav { display: flex; padding: 6px 10px; gap: 2px; }
 #threads nav button { flex: auto; padding: 4px; font-size: 16px; color: var(--quiet); }
 #threads button[aria-pressed=true], #threads button[aria-current=true] { background: #0e2926; color: var(--lit); }
-#threads #machines { min-height: 44px; min-width: 0; margin: 4px 10px; border: 1px solid var(--hairline); border-radius: 8px; color: var(--bitportal-ink); font: inherit; padding: 6px; background: var(--bitportal-raised); }
+#threads #machines { min-height: 44px; min-width: 0; width: auto; margin: 4px 10px; border: 1px solid var(--hairline); border-radius: 8px; color: var(--bitportal-ink); font: inherit; padding: 6px; background: var(--bitportal-raised); }
 #find-threads { display: flex; align-items: center; padding-right: 4px; }
 #threads #search { flex: 1; padding: 11px; margin: 4px 4px 4px 12px; background: var(--bitportal-raised); font-size: 16px; }
 #threads ::placeholder { color: var(--quiet); }
@@ -48,6 +48,21 @@
 #threads small, #detail, #status { font-size: 15px; color: var(--quiet); }
 #threads small { display: block; margin-top: 3px; }
 #threads small.busy { color: var(--lit); }
+#threads small.asks, #threads #groups h2.asks { color: #f0cb89; }
+#threads #groups .waiting small.asks { font-size: 17px; }
+#threads #groups .waiting .unread > span::before { background: #f0cb89; }
+#threads #groups .waiting small.excerpt { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 16px; color: var(--bitportal-ink); }
+#threads #groups .meta, #threads #groups .meta .at { display: flex; align-items: baseline; white-space: nowrap; }
+#threads #groups .meta :is(.what,.place) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#threads #groups .meta .when { flex: none; white-space: pre; }
+#threads #groups .meta.named, #threads #groups .meta.named .what { display: block; }
+/* A narrow list beside the thread: computer and time have a line of their own, and what it does has two, whether or not
+   it needs them, so that neither a new time nor a new state moves the rows. */
+@media (min-width: 450px) and (max-width: 620px) {
+  #threads #groups .meta, #threads #groups .meta :is(.what,.at,.place,.when) { display: block; }
+  #threads #groups .meta .what { height: 2.7em; white-space: normal; }
+  #threads #groups .meta .when > span { display: none; }
+}
 #threads #computers { border-top: 1px solid var(--hairline); text-align: left; padding: 15px; }
 #chat { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
 #chat header { padding-left: 8px; gap: 6px; }
@@ -234,6 +249,15 @@
 #threads .agent-picture img { display:block; max-width:100%; max-height:65dvh; object-fit:contain; }
 #threads .agent-picture button[aria-pressed=true] { cursor:zoom-out; width:max-content; max-width:none; }
 #threads .agent-picture button[aria-pressed=true] img { max-width:none; max-height:none; }
+#threads .agent-shown.waits { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; min-height:44px; padding:0 12px; box-sizing:border-box; width:fit-content; background:var(--bitportal-raised); }
+#threads .agent-shown small { color:var(--quiet); font-size:14px; overflow-wrap:anywhere; }
+#threads .agent-shown .again { color:var(--lit); min-height:44px; cursor:pointer; background:none; }
+#lines .step-pictures { display:flex; flex-wrap:wrap; align-items:flex-start; gap:8px; margin:0 0 10px; }
+#threads .step-pictures .agent-shown { margin:0; }
+#threads .step-pictures button[aria-pressed=false] img { max-height:140px; max-width:min(240px,100%); }
+#lines .step-pictures > small { flex-basis:100%; color:var(--quiet); font-size:14px; }
+#lines .own-pictures .agent-shown { margin:6px 0 0; }
+#lines .own-pictures img { max-height:min(320px,50dvh); }
 #threads .agent-download { max-width: 100%; min-height: 44px; margin-block: 4px; white-space: normal; overflow-wrap: anywhere; }
 #threads .snippet button { font-size: 1em; min-height: 42px; padding-inline: 10px; }
 .prose pre { overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px; max-height: 44dvh; margin: 0; tab-size: 2; }
@@ -332,6 +356,7 @@
   background:var(--lit);color:var(--bitportal-accent-ink);font-weight:650;padding-inline:18px
 }
 #threads #new-thread {margin:14px 12px 6px}
+#threads #new-thread.calm {margin-block:8px 2px;padding-block:6px;min-height:59px;background:none;color:var(--quiet);box-shadow:inset 0 0 0 1px var(--hairline);font-weight:500}
 #threads #new-thread:hover, #threads .new-thread-start:hover, #threads #welcome button:hover {filter:brightness(1.1)}
 #threads nav {padding-inline:12px}
 #threads nav button {border-radius:8px;min-height:42px}
@@ -345,11 +370,15 @@
 #threads .launch-status:not(:empty) {padding:8px 14px;color:var(--lit)}
 #threads .workspace-tools {display:flex;flex-wrap:wrap;padding:0 6px 6px}
 #threads .workspace-tools button {font-size:15px;text-align:left;color:var(--quiet)}
+#threads #new-version {color:var(--lit)}
 #threads #computers {padding:10px 16px 4px}
 #threads #computers::before {content:"";display:inline-block;width:15px;height:10px;border:1.5px solid currentColor;border-radius:2px;margin-right:10px;box-shadow:0 4px 0 -2px currentColor;vertical-align:2px}
 #chat header {min-height:62px;padding-block:8px}
 #chat #activity {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
 #threads #recent {padding-block:2px}
+#threads #recent.alone:not([hidden]) {flex:1 0 100%;display:grid;justify-items:center;gap:10px;box-sizing:border-box;padding:min(14dvh,120px) 24px 0;text-align:center;font-size:17px;line-height:1.5;color:inherit}
+#threads #recent.alone span {max-width:34ch;text-wrap:balance}
+#threads #recent.alone button {margin:0}
 #threads #welcome {min-height:100%;display:grid;justify-items:center;align-content:center;text-align:center}
 #threads #welcome h2 {font-size:clamp(22px,3vw,30px);letter-spacing:-.025em;margin:14px 0 6px}
 #threads #welcome p {margin:0 0 22px;color:var(--quiet);max-width:32ch}
@@ -424,6 +453,19 @@
 
 /* Scale the standalone app and BitBrowser panel, leaving the host world's HUD alone. */
 body.agents-page { zoom:.75 }
+/* What BitPulse counts, said once (src/shared/notice.ts): as large as on the other pages. */
+body.agents-page > .sheet.notice { zoom:1.3333;--go:54px }
+/* Its switch stays in sight above the press however short the window, the words scrolling behind both. Not where text at
+   twice its size would leave no room to read them. */
+@media (min-height:22em) {
+  body.agents-page > .sheet.notice .notice-choice { position:sticky;z-index:1;bottom:calc(var(--go) + clamp(20px,4vw,34px) + 10px);background:var(--bitportal-paper);box-shadow:0 8px var(--bitportal-paper),0 -10px 10px var(--bitportal-paper) }
+}
+/* In a headset it is pressed with a ray: larger, and wide enough that the words and the switch fit BitBrowser's panel. */
+body.agents-page > .sheet.notice.large { --go:76px;width:min(760px,calc(100vw - 24px));max-width:none }
+body.agents-page > .sheet.notice.large .notice-choice { min-height:60px;font-size:1.2rem }
+body.agents-page > .sheet.notice.large .notice-choice input { width:32px;height:32px }
+/* 65% of the window, as elsewhere: a height here is drawn at three quarters. At less, a notice pushes Send out of view. */
+body.agents-page #chat footer { max-height:87dvh }
 #threads .agent-download { min-height:58px }
 #threads #continue-in,#threads #return-source { min-height:42px;padding:5px 9px;font-size:15px;color:var(--quiet);border-radius:8px }
 #threads #continue-in:hover,#threads #return-source:hover { color:var(--lit);background:#203743 }

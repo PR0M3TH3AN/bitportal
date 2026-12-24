@@ -1,6 +1,8 @@
 import { threadPreview } from "./markdown.js";
+import { cantReply, closedToReplies } from "../shared/agent-delivery.js";
 import { getLibrary, getSeen, organize, saveLibrary, toggleRef, unread, type Entry, type Folder, type Library } from "../shared/agent-library.js";
 import { kindWords, stateWords } from "../shared/agents-format.js";
+import { rowTime, spokenTime } from "../shared/agent-time.js";
 import type { ContextMenus, MenuFor, MenuItem } from "./menu.js";
 
 function action(text: string, run: () => void, cls = "") {
@@ -158,13 +160,43 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
         excerpt.textContent = threadPreview(s.preview);
         item.append(excerpt);
       }
-      const meta = document.createElement("small");
-      meta.textContent = (data.stars.includes(key) ? "★ " : "") + (s.kind === "codex" ? "Codex" : "Claude") +
-        " · " + (x.offline ? "Offline" : stateWords(s.state)) + (shortcut && multi ? " · " + x.machine : "");
-      if (s.state === "asks") meta.className = "busy";
-      if (s.state === "working" && !x.offline) meta.className = "busy spinning";
-      if (unread(x,seen)) item.setAttribute("aria-label", title(x) + ", unread reply, " + meta.textContent);
+      // What it is and does, and when it last wrote. The time changes by itself, so it never wraps: a row that grew while
+      // somebody aimed at the one below it would move that one away (agents.css, `.meta`). A row that names its computer
+      // has a second line for that and the time, always.
+      const meta = document.createElement("small"), what = document.createElement("span"), named = shortcut && multi;
+      meta.className = "meta" + (named ? " named" : "") + (s.state === "asks" ? " asks" : s.state === "working" && !x.offline ? " busy" : "");
+      what.className = "what" + (s.state === "working" && !x.offline ? " spinning" : "");
+      what.textContent = (data.stars.includes(key) ? "★ " : "") + (s.kind === "codex" ? "Codex" : "Claude") +
+        " · " + (x.offline ? "Offline" : stateWords(s.state));
+      meta.append(what);
+      let line2: HTMLElement = meta;
+      if (named) {
+        line2 = document.createElement("span");
+        line2.className = "at";
+        const place = document.createElement("span");
+        place.className = "place";
+        place.textContent = place.title = x.machine;
+        line2.append(place);
+        meta.append(line2);
+      }
+      if (unread(x,seen)) item.dataset.says = title(x) + ", unread reply, " + what.textContent + (named ? " · " + x.machine : "");
+      if (item.dataset.says) item.setAttribute("aria-label", item.dataset.says);
+      if (rowTime(s.updated, false)) {
+        const time = document.createElement("time"), when = document.createElement("span"), dot = document.createElement("span");
+        time.dateTime = new Date(s.updated * 1000).toISOString();
+        if (s.state === "working" && !x.offline) time.dataset.working = "";
+        when.className = "when";
+        dot.textContent = " · ";
+        when.append(dot, time);
+        line2.append(when);
+      }
       item.append(meta);
+      if (!x.offline && closedToReplies(s)) {
+        const closed = document.createElement("small");
+        closed.className = "closed";
+        closed.textContent = closed.title = "Can’t reply here: " + cantReply(s);
+        item.append(closed);
+      }
       const more = menu(title(x), () => edit(x));
       if (menus) {
         more.title = "Actions for " + title(x);
@@ -175,8 +207,9 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
       wrap.append(item, more);
       return wrap;
     }
-    function heading(text: string) {
+    function heading(text: string, cls = "") {
       const h = document.createElement("h2");
+      h.className = cls;
       h.textContent = text;
       out.append(h);
     }
@@ -212,14 +245,21 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
       out.append(block);
     }
     if (!query) {
+      if (sections.needs.length) heading("Waiting on you", "asks");
+      for (const x of sections.needs) {
+        const waiting = row(x,true);
+        waiting.classList.add("waiting");
+        out.append(waiting);
+      }
       if (sections.pinned.length || sections.pinnedFolders.length) heading("Pinned");
       for (const x of sections.pinned) out.append(row(x,true));
       for (const f of sections.pinnedFolders) folder(f);
       if (sections.starred.length) folder({ id:"starred", name:"★ Starred", entries:sections.starred, group:undefined });
-      if (sections.recent.length) {
+      const recent = sections.recent.filter(x => !sections.needs.includes(x));
+      if (recent.length) {
         heading("Recent · 7 days");
-        for (const x of sections.recent.slice(0,more ? undefined : 5)) out.append(row(x,true));
-        if (sections.recent.length > 5) out.append(action(more ? "Show fewer" : "Show all recent", () => { more = !more; refresh(); }, "more"));
+        for (const x of recent.slice(0,more ? undefined : 5)) out.append(row(x,true));
+        if (recent.length > 5) out.append(action(more ? "Show fewer" : "Show all recent", () => { more = !more; refresh(); }, "more"));
       }
       const custom = sections.folders.filter(f => f.group);
       if (custom.length) heading("My groups");
@@ -232,7 +272,19 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
       if (first) heading(first.machine + (first.offline ? " · Offline" : ""));
       for (const f of own) folder(f);
     }
+    tick(out);
     return out;
   }
-  return { rows, reset, state: () => [getLibrary(owner() || ""), getSeen(owner() || "")] as const };
+  /** Each row's time as of now. In place, so a list left open keeps its rows, focus and page actions. */
+  function tick(within: ParentNode) {
+    for (const time of within.querySelectorAll<HTMLTimeElement>(".entry time")) {
+      const text = rowTime(Date.parse(time.dateTime) / 1000, "working" in time.dataset);
+      if (time.textContent === text) continue;
+      time.textContent = text;
+      const spoken = spokenTime(text), item = time.closest("button");
+      time.setAttribute("aria-label", spoken);
+      if (item?.dataset.says) item.setAttribute("aria-label", item.dataset.says + ", " + spoken);
+    }
+  }
+  return { rows, tick, reset, state: () => [getLibrary(owner() || ""), getSeen(owner() || "")] as const };
 }

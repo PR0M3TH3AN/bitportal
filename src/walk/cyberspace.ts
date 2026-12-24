@@ -50,6 +50,8 @@ const SPAWN = new THREE.Vector3(0, 0, 9);
  * until he says.
  */
 export const LECTERN_WALKED_AROUND = false;
+/** On a phone, nearer than this (metres) the lectern's buttons are each pressed; further, a tap on it is for typing. */
+export const TAP_NEAR_M = 2.2;
 /**
  * How long a search hall that has run out waits for a page from further back before it ends: three pages asked of the
  * relays at most, six seconds each (src/walk/main.ts, askFurther). Its sign says more doors are on their way meanwhile.
@@ -138,6 +140,8 @@ export interface CyberspaceDeps {
   say(words: string): void;
   /** In a headset: the kit's keyboard, in the scene. Null if they gave up. */
   ask(title: string, value: string): Promise<string | null>;
+  /** The search box has just been given the keys by a press: whatever the browser does next with that press mustn't take them. */
+  keysTaken?(): void;
   presenting(): boolean;
   /** Something to point at and select, as the room's own are. */
   addClickable(c: { mesh: THREE.Mesh; say: string; act(): void }): void;
@@ -170,6 +174,8 @@ export interface SharedDeps {
 
 export interface Cyberspace {
   readonly group: THREE.Group;
+  /** The search box's lectern, read close by: what is said in a headset is kept off it (the console's `reading`). */
+  readonly lectern: THREE.Object3D;
   /** Where to stand on arriving, and which way to face (radians about y). */
   readonly spawn: { x: number; z: number; facing: number };
   /** Where a visitor may stand: the crossing, the way in, and each hall's corridor as far as it goes for now. */
@@ -605,7 +611,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     x.strokeRect(sx, sy, sw, sh);
     x.fillStyle = "#9fb4c8";
     x.font = "400 29px system-ui, sans-serif";
-    x.fillText("Strangers' worlds: where their own site vouches", sx + 20, sy + sh / 2);
+    // Short enough for its box beside "On my own", and never past its edge in a wider font. A press says the whole of it.
+    x.fillText("Strangers' worlds: their own site vouches", sx + 20, sy + sh / 2, sw - 40);
     // "Search on my own" (docs/plans/cyberspace-shared-searches.md): off, people in this room see what is searched.
     if (deps.shared) {
       const [ax, ay, aw, ah] = parts.alone;
@@ -674,6 +681,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     }
     input.value = state.query;
     input.focus({ preventScroll: true });
+    deps.keysTaken?.();
   };
 
   // ---- The halls. Each arm is one, fed a page at a time from what is here. When what feeds it changes (a search, a
@@ -1585,8 +1593,16 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       },
     },
   };
+  // A finger on a phone, further than an arm's length or two from the lectern: there its box and its buttons are a few
+  // pixels apart on the screen (90 px across, the box 16 px above # Tags, from where Cyberspace is arrived at), and a
+  // tap meant for the box took # Tags (UX walk, 2026-12-16, item 4). From there any tap on the lectern is for typing,
+  // which is what most taps on it are; its buttons are each their own once they are walked up to.
+  const at = new THREE.Vector3();
+  const eye = new THREE.Vector3();
+  const fingerFar = (): boolean => !deps.presenting() && matchMedia("(pointer: coarse)").matches && deps.camera.getWorldPosition(eye).distanceTo(panel.getWorldPosition(at)) > TAP_NEAR_M;
+  const byFinger = (name: Part): { say: string; act(): void } => (name === "box" ? panelActs.box : { say: panelActs[name].say, act: () => (fingerFar() ? void type() : panelActs[name].act()) });
   // Both faces of the panel do the same.
-  for (const side of [front, behind]) for (const name of Object.keys(parts) as Part[]) deps.addClickable({ mesh: side[name], ...panelActs[name] });
+  for (const side of [front, behind]) for (const name of Object.keys(parts) as Part[]) deps.addClickable({ mesh: side[name], ...byFinger(name) });
   for (const c of sortHits) deps.addClickable(c);
   deps.addClickable(refreshHit);
   for (const c of [...searchesHits, ...labelHits]) deps.addClickable(c);
@@ -1664,6 +1680,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   const gatesNow = (): { gate: PortalGate; arm: Arm }[] => (Object.keys(halls) as Arm[]).flatMap((arm) => [...(halls[arm]?.gates ?? [])].map((gate) => ({ gate, arm })));
   return {
     group,
+    lectern: panel,
     spawn: { x: ORIGIN.x + SPAWN.x, z: ORIGIN.z + SPAWN.z, facing: 0 },
     canStand,
     inside: (x, z) => {

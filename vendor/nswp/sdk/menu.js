@@ -1,8 +1,10 @@
 import {
+  CLIENT_LOG_LINES,
   OWN_SIZE_TOLD,
   WAVLAKE,
   addSoundControls,
   addWavlakeControls,
+  clientLogShown,
   createSounds,
   createWavlake,
   download,
@@ -11,17 +13,15 @@ import {
   setDrawnAtOwnSize,
   sizeSwitch,
   soundNoteAbove
-} from "./shared-TXSZVB5W.js";
+} from "./shared-A5XCRKAZ.js";
 import "./shared-FS7S2K2X.js";
+import "./shared-G653LGVH.js";
 import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-IFIO7FFH.js";
-import "./shared-RRL5G2GR.js";
-import {
-  helpWords
-} from "./shared-EGXGKKYY.js";
+} from "./shared-E5AOEAG4.js";
+import "./shared-KFXR5ASP.js";
 import {
   VISITOR_SWITCHES,
   addDeskControls,
@@ -33,7 +33,7 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared-YZIZXAP7.js";
+} from "./shared-RUHS2PYH.js";
 import "./shared-36B4AUSG.js";
 import {
   BAR_FIRST,
@@ -41,23 +41,109 @@ import {
   STANDARD_TABS,
   addViewCover,
   coloursFromLook,
+  helpReadsLog,
+  helpWords,
   mixHex,
   standardTab
-} from "./shared-6L5CYHIP.js";
-import "./shared-W7K55XR5.js";
-import {
-  fullscreenAction,
-  watchEscape
-} from "./shared-GQYY5ZF5.js";
+} from "./shared-LG5MCRPH.js";
+import "./shared-GMIBYS6Y.js";
+import "./shared-UH2BJWI5.js";
+import "./shared-KZVZT63N.js";
 import {
   arriveWith,
   changeSettings,
-  currentSettings
-} from "./shared-GREYRXEQ.js";
+  currentSettings,
+  fullscreenAction,
+  watchEscape
+} from "./shared-VC5A5HZJ.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/ui/port-below.ts
 import { cleanMenuSettings, cleanUi, UI_SKIN, LEAVE_MS, MENU_CARD_PICTURE, menuFileKind, menuFileName, MENU_LIMITS as MENU_LIMITS2, MENU_MAKING_MS, MENU_SAVE_MS, menuVersionOf, readMenuWordUp } from "@nswp/core";
+
+// packages/sdk/src/ui/client-log.ts
+var INSTEAD = ["log-read", "log-copy", "log-clear", "log-on"];
+function clientLogRows(controls, log, now) {
+  let read = null;
+  const reading = () => log.on() ? read : read = null;
+  const rowOf = (world, id) => world?.sections.find((s) => s.id === "help")?.rows.find((r) => r.id === id);
+  const worldTo = (open) => {
+    const world = now.world();
+    if (!rowOf(world, "log-read")) return;
+    if ((world.log?.open ?? !!rowOf(world, "log-copy")) !== open) now.say({ press: "log-read" });
+  };
+  const set = (on) => {
+    log.setOn(on);
+    read = null;
+    controls.add();
+  };
+  controls.add(
+    {
+      id: "log-read",
+      section: "help",
+      label: () => reading() ? "Close the fault log" : "Read the fault log",
+      hidden: () => !log.on(),
+      act: () => {
+        read = reading() ? null : clientLogShown(log.name, log.parts(false));
+        worldTo(!!read);
+        controls.add();
+      }
+    },
+    { id: "log-copy", section: "help", kind: "copy", label: "Copy the fault log", copy: () => [rowOf(now.world(), "log-copy")?.copy, reading()?.copy].filter(Boolean).join("\n\n"), hidden: () => !reading(), act: () => {
+    } },
+    ...Array.from({ length: CLIENT_LOG_LINES }, (_, i) => ({
+      id: `log-line-${i}`,
+      section: "help",
+      kind: "line",
+      label: () => reading()?.lines[i]?.slice(0, 120) ?? "",
+      hidden: () => !reading()?.lines[i],
+      act: () => {
+      }
+    })),
+    {
+      id: "log-clear",
+      section: "help",
+      label: "Clear the fault log",
+      hidden: () => !reading(),
+      act: () => {
+        log.clear();
+        worldTo(false);
+        now.say({ log: "clear" });
+        read = null;
+        controls.add();
+        controls.say("The fault log is empty now.");
+      }
+    },
+    {
+      id: "log-on",
+      section: "help",
+      label: "Keep a fault log",
+      on: () => log.on(),
+      act: () => {
+        const on = !log.on();
+        if (!on && !now.world()?.log) worldTo(false);
+        set(on);
+        controls.say(on ? "What loads, what is late and what fails is noted on this device. Nothing is sent." : "The fault log is off, and what it held is gone.");
+      }
+    }
+  );
+  return {
+    lay(view, world) {
+      const instead = new Set(INSTEAD.filter((id) => id !== "log-on" || world?.log).map((id) => now.worldsId + id));
+      return {
+        ...view,
+        sections: view.sections.map((s) => {
+          if (s.id !== "help") return s;
+          const rows = s.items.filter((i) => !instead.has(i.id) && (reading() || !i.id.startsWith(`${now.worldsId}log-line-`)));
+          const mine = (id) => id.startsWith("log-line-");
+          return { ...s, items: [...rows.filter((i) => !mine(i.id)), ...rows.filter((i) => mine(i.id)).map((i) => ({ ...i, from: log.name }))] };
+        })
+      };
+    },
+    setOn: set,
+    close: () => void (read = null)
+  };
+}
 
 // packages/sdk/src/ui/lend-tab.ts
 import { MENU_LIMITS } from "@nswp/core";
@@ -233,7 +319,9 @@ function mergeView(base, world, from) {
     if (there) {
       there.items.push(...items);
       there.card ??= card;
-      if (said.note && there.id === "sound") {
+      if (there.id === "help" && (helpReadsLog(there.items) || helpReadsLog(said.rows))) {
+        there.note = "";
+      } else if (said.note && there.id === "sound") {
         const split = soundNoteAbove(there.note, said.note);
         there.note = split.clients;
         if (split.worlds) there.said = { from: whose, note: split.worlds };
@@ -369,7 +457,7 @@ function portBelow(frame, opts) {
   const self = opts.origin ?? location.origin;
   const settingsNow = () => {
     const { filesAnywhere: _notSaid, holding: _saidAtAPress, ...rest } = cleanMenuSettings(opts.settings ? opts.settings() : currentSettings());
-    return rest;
+    return opts.log ? { ...rest, faultLog: opts.log.on() } : rest;
   };
   let heldAsTheyLeft = void 0;
   const watchers = /* @__PURE__ */ new Set();
@@ -535,8 +623,11 @@ function portBelow(frame, opts) {
     }
   };
   const lending = createLending(say, controls);
+  const logRows = opts.log ? clientLogRows(controls, opts.log, { world: () => speaks ? world : null, worldsId: WORLDS, say }) : null;
+  const logOurs = () => opts.log?.ours?.(origin) === true;
   const drop = () => {
     lending.drop();
+    logRows?.close();
     coloursMayGo();
     const had = !!world || speaks || !!origin;
     origin = "";
@@ -589,6 +680,7 @@ function portBelow(frame, opts) {
       saidPlaying = false;
       pictures.clear();
       lending.drop();
+      logRows?.close();
       origin = typeof e.origin === "string" ? e.origin : "";
       speaks = menuVersionOf(data) > 0 && !!origin && origin !== "null";
       if (speaks) {
@@ -627,6 +719,7 @@ function portBelow(frame, opts) {
       const text = pictured ? "" : JSON.stringify(word.world);
       if (world && text && text === worldText) return;
       worldText = text;
+      if (world && world.state.headset.presenting !== word.world.state.headset.presenting) logRows?.close();
       world = word.world;
       heldAsTheyLeft = cleanMenuSettings(opts.settings ? opts.settings() : currentSettings()).holding;
       const still = new Set(world.sections.flatMap((s) => [...s.rows.map((r) => r.id), ...s.card ? [`${MENU_CARD_PICTURE}${s.id}`] : []]));
@@ -648,7 +741,17 @@ function portBelow(frame, opts) {
       for (const fn of [...sayers]) fn(text, word.more);
       return;
     }
-    if (word.what === "settings") return void (world?.state.headset.presenting && (opts.onReported ?? changeSettings)(word.settings));
+    if (word.what === "settings") {
+      if (!world?.state.headset.presenting) return;
+      const { faultLog, ...rest } = word.settings;
+      if (faultLog !== void 0 && opts.log && logOurs() && faultLog !== opts.log.on()) logRows.setOn(faultLog);
+      return void (opts.onReported ?? changeSettings)(rest);
+    }
+    if (word.what === "log") {
+      if (!world?.state.headset.presenting || !logOurs()) return;
+      if (word.log === "clear") return void opts.log.clear();
+      return say({ log: opts.log.on() ? opts.log.parts(true) : [] });
+    }
     if (word.what === "making") {
       if (!saving || saving.id !== word.id || saving.making || saving.left < MENU_LIMITS2.saves || now() > saving.until) return;
       const held = saving;
@@ -723,7 +826,10 @@ function portBelow(frame, opts) {
   const port = {
     // Whether the frame has the microphone, as this client lent it: only a client that lends it can say it hasn't. One
     // that has no way to lend it never lends on a press, so it takes the world's word for its row.
-    view: () => mergeView(controls.view(), speaks ? world : null, { address: host(), pins: controls.pins, pictures, micLent: micLentNow(), ...worldAccent ? { accent: worldAccent } : {} }),
+    view: () => {
+      const view = mergeView(controls.view(), speaks ? world : null, { address: host(), pins: controls.pins, pictures, micLent: micLentNow(), ...worldAccent ? { accent: worldAccent } : {} });
+      return logRows ? logRows.lay(view, speaks ? world : null) : view;
+    },
     get menuOf() {
       return menuOf === "world" && speaks && world?.tile ? "world" : "kit";
     },
@@ -909,7 +1015,7 @@ function signInRows(below, opts) {
       id: "world-sign-out",
       section: "you",
       icon: "leave",
-      hidden: () => !state()?.named || guest(),
+      hidden: () => !state()?.named || guest() || state()?.signOut === false,
       label: "Sign out",
       detail: () => `Here only: you become a guest in ${where()}`,
       short: "Sign out",

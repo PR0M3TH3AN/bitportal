@@ -18,6 +18,7 @@
  */
 import * as THREE from "three";
 import { type Voice } from "./speech.js";
+import type { PressBoard } from "./press-boxes.js";
 export interface KeyboardOptions {
     scene: THREE.Scene;
     camera: THREE.Camera;
@@ -73,6 +74,8 @@ export interface Keyboard {
     pick(raycaster: THREE.Raycaster): string | null;
     aim(hit: string | null): void;
     press(hit: string): void;
+    /** Its keys, and where they are, while it is up (menu-aim.ts). */
+    boards(): PressBoard[];
     /** Where a key is in the world, for a test to point at. */
     pointOf(hit: string): THREE.Vector3 | null;
     /** What is written so far, and which keys are showing. */

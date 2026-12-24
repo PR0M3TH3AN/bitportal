@@ -1,9 +1,10 @@
 import {
-  helpWords
-} from "./shared-EGXGKKYY.js";
+  LENT,
+  createLentTab
+} from "./shared-3J6NF2ZH.js";
 import {
   visitorsOwnRow
-} from "./shared-YZIZXAP7.js";
+} from "./shared-RUHS2PYH.js";
 import {
   barWheel,
   overWorld
@@ -12,25 +13,29 @@ import {
   KIT_QUESTION_TABS,
   OFFER_ROW,
   addViewCover,
+  helpWords,
   isSummons,
   loadPicture,
   plainPress,
   viewCovers
-} from "./shared-6L5CYHIP.js";
-import "./shared-W7K55XR5.js";
+} from "./shared-LG5MCRPH.js";
+import "./shared-GMIBYS6Y.js";
+import "./shared-UH2BJWI5.js";
+import "./shared-KZVZT63N.js";
 import {
   changeSettings,
   currentSettings,
   framed,
   hearClientMenu,
   heardClientHas,
+  heardClientLog,
   heardClientMic,
   sayToClient,
   setSaver,
   sinceHere,
   speakMenu,
   startingForm
-} from "./shared-GREYRXEQ.js";
+} from "./shared-VC5A5HZJ.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/menu-above.ts
@@ -46,8 +51,7 @@ function keepMenu(controls, above, mount) {
   let gone = false;
   const chatIfNeeded = () => {
     if (gone || !above.has || own || chatPane || chatComing) return;
-    const now = controls.view();
-    if (!now.chat.ready && !now.feed.ready && !now.letters.ready) return;
+    if (!controls.chat.view().ready && !controls.feed.view().ready && !controls.letters.view().ready) return;
     chatComing = true;
     void Promise.resolve(mount("chat")).then(
       (pane) => {
@@ -160,86 +164,6 @@ function keepMenu(controls, above, mount) {
   };
 }
 
-// packages/sdk/src/ui/lent-tab.ts
-var LENT = "lent:";
-function createLentTab(controls, say) {
-  let tab = null;
-  let section = "";
-  let rows = [];
-  let letters = null;
-  const up = (id, typed) => say({ tabPress: id, ...typed === void 0 ? {} : { typed } });
-  const putAway = () => {
-    for (const id of rows) controls.remove(id);
-    rows = [];
-    if (letters !== null) {
-      letters = null;
-      controls.letters.detach();
-    }
-  };
-  return {
-    take(next) {
-      if (!next) {
-        tab = null;
-        putAway();
-        return;
-      }
-      const sectionNow = `${LENT}${next.id}`;
-      if (sectionNow !== section) putAway();
-      section = sectionNow;
-      tab = next;
-      for (const id of rows) controls.remove(id);
-      controls.addSection({ id: section, label: next.label, ...next.icon ? { icon: next.icon } : {}, note: () => tab && `${LENT}${tab.id}` === section ? tab.note ?? "" : "" });
-      rows = next.rows.map((r) => `${LENT}${r.id}`);
-      controls.add(
-        ...next.rows.map(
-          (r) => ({
-            id: `${LENT}${r.id}`,
-            section,
-            label: r.label,
-            ...r.short ? { short: r.short } : {},
-            ...r.icon ? { icon: r.icon } : {},
-            kind: r.kind,
-            ...r.on === void 0 ? {} : { on: () => r.on === true },
-            ...r.tone ? { tone: r.tone } : {},
-            ...r.kind === "copy" ? { copy: r.copy ?? "" } : {},
-            // A line is read, and a copy row is copied here: neither goes up. A field goes up with what was typed.
-            act: (typed) => {
-              if (r.kind === "button") up(r.id);
-              else if (r.kind === "field" && typed !== void 0) up(r.id, typed);
-            }
-          })
-        )
-      );
-      const l = next.letters;
-      if (!l) {
-        if (letters !== null) letters = null, controls.letters.detach();
-        return;
-      }
-      if (letters === l.id) return void controls.letters.touch();
-      letters = l.id;
-      const now = () => tab?.letters;
-      controls.letters.attach({
-        with: () => now()?.with ?? "",
-        lines: () => (now()?.lines ?? []).map((x) => ({ key: x.key, mine: x.mine, who: x.who, text: x.text, at: x.at, ...x.state ? { state: x.state } : {} })),
-        ordered: true,
-        limit: l.limit,
-        title: (name) => now()?.title || name,
-        lead: () => now()?.lead ?? "",
-        said: () => now()?.said ?? "",
-        suggestion: () => now()?.suggestion ?? "",
-        // Sent up as words; the client sends it, and its next words show it on its way, or gone.
-        send: async (text) => {
-          const id = now()?.id;
-          if (!id) return { ok: false, said: "That conversation has gone." };
-          up(id, text);
-          return { ok: true, said: "" };
-        }
-      });
-      controls.signal("open:letters");
-    }
-  };
-}
-
 // packages/sdk/src/menu-above.ts
 speakMenu(MENU_VERSION);
 async function bitmapOf(from) {
@@ -331,6 +255,11 @@ function describeWorld(view, state = {}, help = "", own = false) {
       // Not the visitor's own rows, and not a bar that is moved along: no word of these carries one.
       rows: s.items.filter((i) => !(s.id === "travel" && !own && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id) && !i.id.startsWith(OFFER_ROW)))
     })).filter((s) => s.rows.length > 0 || s.card || s.id === "help" && about),
+    // That there is a fault log here the client can work, and whether it is open (world-log.ts, `addLogControls`).
+    ...(() => {
+      const help2 = view.sections.find((s) => s.id === "help")?.items ?? [];
+      return help2.some((i) => i.id === "log-on") ? { log: { open: help2.some((i) => i.id === "log-copy") } } : {};
+    })(),
     // The world's own tile beside the client's arch (core `MenuTile`): its name and icon, and its tabs or its press.
     ...view.world ? { tile: { name: view.world.name, ...view.world.icon ? { icon: view.world.icon } : {}, ...view.world.press ? { press: true, ...view.world.toggle ? { toggle: true } : {} } : { tabs: view.world.tabs } } } : {},
     // What is in the visitor's hand does on a press ("Fire", "Reload"): the keys that lead the world's own bar. They
@@ -400,6 +329,15 @@ function portAbove(controls, opts = {}) {
     const boxes = viewCovers(["buttons"]).map((b) => ({ x: px(b.x), y: px(b.y), width: px(b.w), height: px(b.h) })).filter((b) => b.width > 0 && b.height > 0).slice(0, MENU_LIMITS.buttons);
     return boxes.length ? { buttons: boxes } : {};
   };
+  let toldNoSignOut = false;
+  const stateNow = () => {
+    const state = opts.state?.() ?? {};
+    if (state.named && !state.guest && !opts.signOut && !toldNoSignOut) {
+      toldNoSignOut = true;
+      globalThis.console?.warn?.('nswp: this page says who the visitor is (`named`) and gives portAbove no `signOut`, so the menu above offers no "Sign out" here. Give it one that forgets them on this page.');
+    }
+    return { ...state, signOut: !!opts.signOut };
+  };
   let last = "";
   let lastAt = -Infinity;
   let waiting = null;
@@ -407,7 +345,7 @@ function portAbove(controls, opts = {}) {
     waiting = null;
     if (!has) return;
     const view = controls.view();
-    const world = { ...describeWorld(view, opts.state?.(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView() };
+    const world = { ...describeWorld(view, stateNow(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView() };
     const text = JSON.stringify(world);
     if (text !== last) {
       last = text;
@@ -555,6 +493,7 @@ function portAbove(controls, opts = {}) {
     if (word.what === "playing") return void hearPlaying(word.playing);
     if (word.what === "covers") return void (covers = word.covers);
     if (word.what === "mic") return void heardClientMic(word.mic);
+    if (word.what === "log") return void heardClientLog(word.log);
     if (word.what === "clientTab") return void lent.take(word.tab);
     if (word.what === "tile") return void (controls.view().world?.press && controls.worldTile?.press?.());
     if (word.what === "press") {

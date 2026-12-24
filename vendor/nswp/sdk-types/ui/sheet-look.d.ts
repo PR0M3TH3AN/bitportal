@@ -75,6 +75,15 @@ export declare const SHEET_LOOK: {
         readonly line: 0.22;
         readonly fade: 28;
     };
+    /**
+     * What a hand points at in a headset, whatever it is (a tab, a row, a key): a light in the colour of the words, round
+     * it and over it, as the pointer's own dot is. Never in the accent, which says what is open or on.
+     */
+    readonly aimed: {
+        readonly fill: 0.2;
+        readonly edge: 0.95;
+        readonly line: 2;
+    };
     /** A row to press. */
     readonly row: {
         readonly height: 46;
@@ -92,6 +101,7 @@ export declare const SHEET_LOOK: {
         readonly state: 0.86;
         readonly stateInk: 0.6;
         readonly detail: 0.82;
+        readonly detailAt: 2;
         readonly detailInk: 0.68;
     };
     /** A line to read. */
@@ -200,8 +210,9 @@ export declare const SHEET_LOOK: {
         readonly edge: 0.6;
         readonly ink: 0.78;
     };
-    /** The strip a said line has in the sheet, above its foot: one line high and `pad` more, then `after`. */
+    /** The strip a said line has in the sheet, above its foot: `before`, one line high and `pad` more, then `after`. */
     readonly says: {
+        readonly before: 6;
         readonly pad: 18;
         readonly after: 8;
     };

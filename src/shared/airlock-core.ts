@@ -28,6 +28,7 @@ import {
   type AirlockRequest,
   type Issue,
   type Manifest,
+  type NostrEvent,
   type TravelSettings,
   type Verification,
   type World,
@@ -115,6 +116,12 @@ export function starterCatalog(): Catalog | null {
   }
 }
 
+/**
+ * Where a world's announcement is looked for: the visitor's own relays first, six at most, then the door's own hints.
+ * Two places are always left for those, however many relays the visitor has: a world may be announced nowhere else.
+ */
+export const doorRelays = (own: readonly string[], hints: readonly string[]): string[] => [...new Set([...own.slice(0, 6), ...hints])].slice(0, 8);
+
 /** Check a door: where it leads, whether its site proves its publisher, and everything known of it here. */
 export async function assessDoor(req: AirlockRequest, store: Storage | null = localStore()): Promise<DoorAssessment | { fatal: Issue }> {
   const warnings: Issue[] = [];
@@ -125,12 +132,18 @@ export async function assessDoor(req: AirlockRequest, store: Storage | null = lo
   // 1. Resolve the world announcement, if the portal named one.
   if (req.to.startsWith("naddr1") && !req.naddr) return { fatal: { code: "naddr_invalid", path: "to", message: "The portal's world reference is malformed." } };
   if (req.naddr) {
-    // The visitor's own relays first; the portal's hints are only extra places to look.
-    const relays = [...new Set([...loadSettings().relays, ...(req.naddr.relays ?? [])])].slice(0, 6);
-    const res = await queryRelays(relays, { kinds: [WORLD_KIND], authors: [req.naddr.pubkey], "#d": [req.naddr.identifier] });
+    const relays = doorRelays(loadSettings().relays, req.naddr.relays ?? []);
+    const filter = { kinds: [WORLD_KIND], authors: [req.naddr.pubkey], "#d": [req.naddr.identifier] };
+    // Every relay asked is waited for, a silent one for four seconds. So the last two are asked at the same moment, but
+    // waited for only where nobody else knows the world: what they have said by then counts, and they hold no door up.
+    const events: NostrEvent[] = [];
+    const last = relays.length > 6 ? queryRelays(relays.slice(6), filter, undefined, { onEvent: (e) => void events.push(e) }).catch(() => null) : null;
+    const res = await queryRelays(relays.slice(0, 6), filter);
     relayStatus = res.relays;
+    events.push(...res.events);
     const bundled = starter?.entries.find((e) => e.event.pubkey === req.naddr!.pubkey && e.world.d === req.naddr!.identifier)?.event;
-    const latest = latestAddressable(bundled ? [...res.events, bundled] : res.events)[0];
+    if (last && !events.length && !bundled) relayStatus = { ...relayStatus, ...(await last)?.relays };
+    const latest = latestAddressable(bundled ? [...events, bundled] : events)[0];
     if (latest) {
       const parsed = parseWorldEvent(latest);
       if (parsed.ok) {

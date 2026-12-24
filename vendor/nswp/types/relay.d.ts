@@ -13,16 +13,31 @@ export interface Filter {
     limit?: number;
     [tag: `#${string}`]: string[] | undefined;
 }
+/**
+ * BitRelay, the first of the usual relays (the owner, 2026-12-21). It keeps records and refuses everything live
+ * (kinds 20000 to 29999: a room's handshake, a terminal's, an agent's state), and has a daily allowance for each key.
+ * So it is always one relay more and never one instead of another (`pickRelays`), and never in a list for live kinds.
+ */
+export declare const BITRELAY = "wss://relay.bitblocks.network";
+/**
+ * Four relays that also pass live kinds on. Checked 2026-11-17: these accepted WebSocket connections and the
+ * reference announcements. relay.damus.io refused WebSocket upgrades from our test network.
+ */
+export declare const LIVE_RELAYS: readonly string[];
+/** The usual relays: where records are looked for and sent, for a world and a person that name none of their own. */
 export declare const DEFAULT_RELAYS: string[];
 /**
- * Where a room's handshake happens (protocol/06-rooms.md, "Finding each other"): eight relays, the four above and
+ * Where a room's handshake happens (protocol/06-rooms.md, "Finding each other"): eight relays, `LIVE_RELAYS` and
  * four more, each run by someone else, so two visitors who each reach most of them share several. The owner,
  * 2026-11-25: two of his computers met in the Grove's room on one relay only, one of them reaching nothing else.
  * The four were chosen on 2026-11-25 by the relay monitors' reports (NIP-66), each one's own document (NIP-11: no
  * sign-in, payment or proof of work asked) and an answer from here; all run strfry, which passes room handshakes on.
- * That they carry them is untried until rooms use them. A world that names its own relays uses those instead.
+ * That they carry them is untried until rooms use them. A world that names its own relays uses those instead, but for
+ * BitRelay (`liveRelays`).
  */
 export declare const ROOM_RELAYS: readonly string[];
+/** The relays someone named, for a live kind: without BitRelay, which refuses them, and `usual` where that leaves none. */
+export declare function liveRelays(named: readonly string[] | null | undefined, usual: readonly string[]): string[];
 /** A person's own relay list (NIP-65): the relays they say they write to and read from. */
 export declare const RELAY_LIST_KIND = 10002;
 export interface RelayList {
@@ -38,6 +53,11 @@ export interface RelayList {
  * never plain `ws`, a bare machine name, or a number for a machine.
  */
 export declare function cleanRelayUrl(url: unknown): string;
+/**
+ * The relays to name in an address (`naddr`), out of the ones a note is on: the first two, and BitRelay as well where
+ * it comes among them. It is one relay more, never one instead of another, so an address still names two others.
+ */
+export declare function relayHints(relays: readonly string[]): string[];
 /**
  * Read someone's relay list out of what relays returned: their newest kind
  * 10002 event, its `r` tags, cleaned, with no relay twice and at most `max`
@@ -120,7 +140,15 @@ export declare const RELAY_PICK: {
      * name, a score, what is for sale. Short, as nothing is lost by it.
      */
     readonly soonMs: 300;
+    /** BitRelay is one relay more: once every other has finished and one has answered, it is waited for this much longer. */
+    readonly oneMoreMs: 500;
 };
+/**
+ * The usual relays, for someone whose own list is `own`. A list of their own that leaves BitRelay out is a choice, and
+ * kept to: BitRelay is no usual relay for them. Someone with no list has all of `usual`, as has everyone where it
+ * names nothing but BitRelay.
+ */
+export declare function usualBeside(own: readonly string[], usual: readonly string[]): string[];
 /** How far a relay can be counted on, 0 to 1, from what is remembered of it. Nothing known is 0.5. */
 export declare function relayScore(note: RelayNote | undefined, now: number): number;
 /**
@@ -135,6 +163,10 @@ export declare function learnRelays(notes: RelayNotes, results: Record<string, s
  * look. They are put in order of how well they have been answering. If fewer than `least` of them are thought to
  * be working, the best of the usual relays are added, so that what is sent is kept somewhere that is up.
  * `own` is how many of the result are the person's own; `added` is which were added.
+ *
+ * BitRelay, among the usual relays, is one more than would otherwise be picked, first, while it is answering: with a
+ * daily allowance and nothing older than itself on it, it must not take a backup's place. Never for someone whose own
+ * list leaves it out (`usualBeside`).
  */
 export declare function pickRelays(o: {
     own: string[];
@@ -168,6 +200,11 @@ export interface QueryOptions {
     soonMs?: number;
     /** Called once after an early answer, when every relay has finished: with everything found and how each answered. */
     onRest?: (whole: QueryResult) => void;
+    /**
+     * Called where the answer was given without BitRelay (`RELAY_PICK.oneMoreMs`), with how it ended after all. It is not
+     * in the answer's `relays`: slow to answer is not failing.
+     */
+    onLate?: (relays: Record<string, string>) => void;
 }
 /**
  * How long a relay is given to answer once it has been asked, at least, where its connection opened late: a page
@@ -194,6 +231,17 @@ export declare const RELAY_KEEP_MS = 30000;
  * connection meets no more on one than it can take (many allow 10 to 20).
  */
 export declare const RELAY_SUBS_PER_SOCKET = 8;
+/**
+ * The most one question may hold, over all its filters: values of one tag, authors, and filters. BitRelay refuses a larger
+ * one whole (2026-12-22), and with it whatever only it has, so `queryRelays` asks such a question in parts.
+ */
+export declare const RELAY_ASK_MOST: {
+    readonly tagValues: 100;
+    readonly authors: 500;
+    readonly filters: 8;
+};
+/** These filters as questions of a size every relay takes (`RELAY_ASK_MOST`). A `limit` then holds for each part. */
+export declare function relayQuestions(filters: readonly Filter[]): Filter[][];
 /**
  * Signing in to a relay that asks (NIP-42): given the relay's address and the challenge it sent on this connection,
  * the visitor's signed kind 22242 for exactly that relay and challenge, or null where they won't or can't. Asked
@@ -224,6 +272,9 @@ export declare const relayCounts: {
  * it is handed that relay's address and the challenge it sent, and the asking is made again once the relay takes the
  * sign-in. Without it, such a relay's status says it was refused, as before.
  *
+ * A question too large for some relays (`RELAY_ASK_MOST`) is asked in parts, one after another on the same connection:
+ * a relay has answered once it has answered them all, and one that refuses any has not.
+ *
  * `soonMs` answers soon after the first relay that finishes, with `early: true`. The first to answer may hold an older
  * version of a note that is replaced, so whoever uses it takes what `onRest` (or `onEvent`) brings after.
  */
@@ -241,4 +292,5 @@ export interface PublishResult {
  */
 export declare function publishEvent(relays: string[], event: NostrEvent, timeoutMs?: number, o?: {
     auth?: RelayAuth;
+    onLate?: (relays: Record<string, string>) => void;
 }): Promise<PublishResult>;

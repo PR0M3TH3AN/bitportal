@@ -5,6 +5,7 @@
 //   - a door (the room's own "Go to Cyberspace"): the world in the other frame changes; the window and its terminal
 //     are the same as they were;
 //   - "Put away" on its bar: hidden, the terminal still open; the menu's "Show your computers": back; "Close": gone.
+//     Each is pressed only once the menu is seen to be gone, and says how long it took and what lay on top.
 //
 // What is real: this checkout's build (trials/served.mjs), the kit, a real Chrome, every press. Made up: the visitor
 // (a key made here, standing in for their sign-in), their computer (a key with nothing listening), the relays.
@@ -40,12 +41,22 @@ setTimeout(() => {
 const OWNER_KEY = new Uint8Array(32).fill(21);
 const OWNER = core.getPublicKey(OWNER_KEY);
 const BOX = core.getPublicKey(new Uint8Array(32).fill(22));
-const COMPUTERS = JSON.stringify([{ pubkey: BOX, owner: OWNER, name: "Trial box", relays: [], addedAt: 1 }]);
+/** Without a computer in the list and so without a terminal (NO_TERMINAL=1), as the orchestrator pressed it on the live site. */
+const NO_TERMINAL = process.env.NO_TERMINAL === "1";
+const COMPUTERS = JSON.stringify(NO_TERMINAL ? [] : [{ pubkey: BOX, owner: OWNER, name: "Trial box", relays: [], addedAt: 1 }]);
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
 await ctx.addInitScript(([list, owner]) => {
   window.__refused = [];
+  // Every part of a press, as each page hears it: what it landed on, and whether anything prevented it.
+  window.__presses = [];
+  for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "pointercancel"]) addEventListener(type, (e) => {
+    const t = e.composedPath()[0];
+    const one = { type, on: `${t?.tagName ?? "?"}.${t?.getAttribute?.("class") ?? ""} "${(t?.textContent ?? "").trim().slice(0, 16)}"`, x: Math.round(e.clientX), y: Math.round(e.clientY), at: Math.round(performance.now()) };
+    window.__presses.push(one);
+    setTimeout(() => (one.prevented = e.defaultPrevented), 0);
+  }, { capture: true });
   addEventListener("securitypolicyviolation", (e) => window.__refused.push(`${e.violatedDirective} ${e.blockedURI}`.slice(0, 140)));
   try {
     if (location.origin === "https://portal.bitblocks.network" && !sessionStorage.getItem("seeded")) {
@@ -92,6 +103,16 @@ const press = async (locator) => {
 };
 const sheetOpen = () => hud.getByRole("button", { name: "Close", exact: true }).isVisible().catch(() => false);
 const openSheet = async () => {
+  // Where a world holds the mouse, a press on the menu's button goes to that world: M, as a visitor would; and where
+  // that does nothing either, let go by script and said so, only so that the rest can be tried.
+  if (!(await sheetOpen()) && (await holder())) {
+    await page.keyboard.press("m");
+    if (!(await until(sheetOpen, 4000))) {
+      console.log(`     the menu can't be had by a press or by M: ${JSON.stringify(await holder())}; let go by script`);
+      for (const f of page.frames()) await f.evaluate(() => document.exitPointerLock()).catch(() => {});
+      await wait(600);
+    }
+  }
   for (let n = 0; n < 3 && !(await sheetOpen()); n++) {
     await press(hud.getByRole("button", { name: /^Menu/ }));
     await until(sheetOpen, 12000);
@@ -114,19 +135,91 @@ const goTab = async (name) => {
   }
   return false;
 };
+/** Whether the menu is up, or the layer it lays over the page while it is: a press there only closes the menu. */
+const outsideUp = () => page.evaluate(() => [...document.querySelectorAll("nswp-hud")].some((h) => [...(h.shadowRoot?.querySelectorAll(".outside") ?? [])].some((e) => e.getClientRects().length > 0 && getComputedStyle(e).pointerEvents !== "none" && getComputedStyle(e).display !== "none")));
+/** The menu closed, and seen to be gone. By its own Close: Escape goes to whichever frame has the keys. */
+const shutMenu = async () => {
+  for (let n = 0; n < 4 && ((await sheetOpen()) || (await outsideUp())); n++) {
+    await press(hud.getByRole("button", { name: "Close", exact: true }));
+    await until(async () => !(await sheetOpen()) && !(await outsideUp()), 5000);
+  }
+  return !(await sheetOpen()) && !(await outsideUp());
+};
+/** What a press at the middle of something would land on: its name, inside the menu's own tree too. */
+const onTop = async (locator) => {
+  const b = await locator.first().boundingBox();
+  if (!b) return "nothing there";
+  return page.evaluate(([x, y]) => {
+    const e = document.elementFromPoint(x, y);
+    const inner = e?.shadowRoot?.elementFromPoint(x, y) ?? null;
+    const said = (n) => `${n.tagName}.${n.getAttribute("class") ?? ""} "${(n.textContent ?? "").trim().slice(0, 30)}"`;
+    return e ? (inner ? `${e.tagName} > ${said(inner)}` : said(e)) : "nothing there";
+  }, [b.x + b.width / 2, b.y + b.height / 2]);
+};
+/** Which frame holds the mouse, if any: every press goes to it then, whatever the mouse is over. */
+const holder = async () => {
+  for (const f of page.frames()) {
+    const on = await f.evaluate(() => (document.pointerLockElement ? document.pointerLockElement.tagName : null)).catch(() => null);
+    if (on) return { frame: new URL(f.url()).pathname, on };
+  }
+  return null;
+};
+/** A press on a button of the window's bar with the menu gone, and what came of it: how long, and what lay on top. */
+const pressBar = async (words, done) => {
+  const button = page.locator(".shell-computers-bar button", { hasText: words });
+  // The menu opened and closed first, over the window: the world asks for the mouse back as it closes.
+  const got = { menuUp: await openSheet(), menuGone: await shutMenu(), before: await onTop(button) };
+  // The world asks for the mouse a moment after the menu closes.
+  await wait(600);
+  got.held = await holder();
+  got.keys = await page.evaluate(() => document.activeElement?.tagName + "#" + (document.activeElement?.id ?? ""));
+  for (const f of page.frames()) await f.evaluate(() => void (window.__presses = [])).catch(() => {});
+  got.pressed = await press(button);
+  got.heard = {};
+  for (const f of page.frames()) {
+    const heard = await f.evaluate(() => window.__presses).catch(() => null);
+    if (heard?.length) got.heard[new URL(f.url()).pathname] = heard;
+  }
+  const from = Date.now();
+  got.ok = !!(await until(done, 15000));
+  got.ms = Date.now() - from;
+  if (!got.ok) Object.assign(got, { after: await onTop(button).catch(() => "gone"), menuBack: await outsideUp(), heldAfter: await holder() });
+  // Not answered: the same press once more with no page able to hold the mouse (letting it go brings the menu up, which
+  // is closed again first). This says why; it is no pass.
+  if (!got.ok && got.heldAfter) {
+    for (const f of page.frames()) await f.evaluate(() => { window.__lock = Element.prototype.requestPointerLock; Element.prototype.requestPointerLock = () => Promise.resolve(); document.exitPointerLock(); }).catch(() => {});
+    await wait(600);
+    const menuGone = await shutMenu();
+    await wait(600);
+    const heldThen = await holder();
+    await press(button);
+    got.mouseFree = { menuGone, heldThen, ok: !!(await until(done, 5000)) };
+    // As it was, so that the next press meets the same world.
+    for (const f of page.frames()) await f.evaluate(() => { if (window.__lock) Element.prototype.requestPointerLock = window.__lock; }).catch(() => {});
+  }
+  console.log(`     ${words}: ${JSON.stringify(got)}`);
+  return got;
+};
+/** Who has the mouse once the menu has been opened and closed: a world moving the intense way takes it then. */
+const heldAfterMenu = async () => {
+  await openSheet();
+  await shutMenu();
+  return until(holder, 3000);
+};
 const row = (text) => hud.locator("button:visible").filter({ hasText: text });
 const computersFrame = () => page.frames().find((f) => f.url().includes("/computers/"));
 const worldUrl = () => page.evaluate(() => document.getElementById("view")?.contentWindow?.location?.href ?? document.getElementById("view")?.src ?? "");
-const terminals = async () => { try { return await computersFrame()?.evaluate(() => window.__bitportalTest?.computers?.terminals().length ?? 0); } catch { return 0; } };
+const terminals = async () => { if (NO_TERMINAL) return 1; try { return await computersFrame()?.evaluate(() => window.__bitportalTest?.computers?.terminals().length ?? 0); } catch { return 0; } };
 
 try {
   await page.goto(`${PORTAL}/shell/#to=${encodeURIComponent("/walk/")}`, { timeout: 60000 });
   check("the shell, over the room, with its menu", await until(() => hud.getByRole("button", { name: /^Menu/ }).isVisible(), 60000));
   // The room's rows come a moment after it does.
   await until(() => page.evaluate(() => (window.__bitportalShell?.below?.world?.sections?.length ?? 0) > 3), 60000);
+  console.log(`     with no window up, over the room: ${JSON.stringify(await heldAfterMenu())}`);
   check("its Your computers tab, pressed", await goTab("Your computers"), { tab: await chosen() });
-  check("A terminal on Trial box is listed there, for the signed-in visitor", await until(() => row(/^A terminal on Trial box/).first().isVisible(), 8000));
-  await press(row(/^A terminal on Trial box/));
+  check("A terminal on Trial box is listed there, for the signed-in visitor", NO_TERMINAL || (await until(() => row(/^A terminal on Trial box/).first().isVisible(), 8000)));
+  await press(row(NO_TERMINAL ? /^Add a computer/ : /^A terminal on Trial box/));
   const up = await until(() => page.locator(".shell-computers:not([data-kept])").isVisible(), 10000);
   const frame = await until(() => computersFrame(), 20000);
   check("the shell's own window comes up beside the world, with /computers/ in it", !!up && !!frame, { url: frame?.url() });
@@ -137,8 +230,6 @@ try {
   }
   check("a terminal opens there on the computer pressed in the menu", await until(async () => (await terminals()) >= 1, 15000), { terminals: await terminals() });
   const before = await worldUrl();
-  await page.keyboard.press("Escape");
-  await wait(400);
 
   // ---- A door: the room's own row, "Go to Cyberspace".
   await goTab("Travel");
@@ -149,23 +240,19 @@ try {
   check("the window is where it was, and its terminal is still open", (await page.locator(".shell-computers:not([data-kept])").isVisible()) && computersFrame() === frame && (await terminals()) >= 1, { terminals: await terminals(), same: computersFrame() === frame });
 
   // ---- Put away, shown again, closed.
-  if (await sheetOpen()) { await page.keyboard.press("Escape"); await wait(400); }
-  await press(page.locator(".shell-computers-bar button", { hasText: "Put away" }));
-  check("Put away, pressed: hidden, its terminal still open", (await until(() => page.locator(".shell-computers[data-kept]").count().then((n) => n === 1), 5000)) && (await terminals()) >= 1);
+  const away = await pressBar("Put away", () => page.locator(".shell-computers[data-kept]").count().then((n) => n === 1));
+  check("Put away: the menu closed over the window, and no world holds the mouse", away.menuUp && away.menuGone && !away.held, away.held);
+  check("Put away, pressed: hidden, its terminal still open", away.ok && (await terminals()) >= 1, { ...away, terminals: await terminals() });
   await goTab("Your computers");
   await press(row(/^Show your computers/));
   check("Show your computers, pressed: back, as it was", (await until(() => page.locator(".shell-computers:not([data-kept])").isVisible(), 5000)) && computersFrame() === frame && (await terminals()) >= 1);
-  if (await sheetOpen()) { await page.keyboard.press("Escape"); await wait(400); }
-  const shut = page.locator(".shell-computers-bar button", { hasText: "Close" });
-  // The menu's sheet closed first, as a visitor would: while it is open, a press outside it only closes it.
-  const outsideUp = () => page.evaluate(() => [...document.querySelectorAll("nswp-hud")].some((h) => [...(h.shadowRoot?.querySelectorAll(".outside") ?? [])].some((e) => e.getClientRects().length > 0 && getComputedStyle(e).pointerEvents !== "none" && getComputedStyle(e).display !== "none")));
-  // Escape would go to the window's frame, which has the keys once it is shown: the sheet's own Close, pressed.
-  for (let n = 0; n < 3 && (await outsideUp()); n++) { await press(hud.getByRole("button", { name: "Close", exact: true })); await wait(500); }
-  const at = await shut.boundingBox();
-  const there = at && (await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); if (!e) return null; const inner = e.shadowRoot?.elementFromPoint(x, y); const r = inner?.getBoundingClientRect(); return inner ? `${e.tagName} > ${inner.tagName}.${inner.className} "${(inner.textContent ?? "").trim().slice(0, 30)}" aria=${inner.getAttribute("aria-label")} at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}; cover ${JSON.stringify(window.__bitportalShell?.controls?.cover?.() ?? null)}` : `${e.tagName}.${e.className}`; }, [at.x + at.width / 2, at.y + at.height / 2]));
-  check("the window's Close is not under anything of the menu's", typeof there === "string" && there.startsWith("BUTTON"), { there, at });
-  await press(shut);
-  check("Close, pressed: the window is gone, and its page with it", await until(async () => (await page.locator(".shell-computers").count()) === 0 && !computersFrame(), 5000));
+  const shut = await pressBar("Close", async () => (await page.locator(".shell-computers").count()) === 0 && !computersFrame());
+  check("Close: the menu closed over the window, and no world holds the mouse", shut.menuUp && shut.menuGone && !shut.held, shut.held);
+  check("the window's Close is not under anything of the menu's", shut.before.startsWith("BUTTON"), shut);
+  check("Close, pressed: the window is gone, and its page with it", shut.ok, shut);
+  // Without this the lines above would prove nothing: with no window up, this world does take the mouse.
+  const taken = await heldAfterMenu();
+  check("with the window gone, the same world takes the mouse as the menu closes", !!taken && taken.frame.includes("cyberspace"), taken);
 
   const refused = [];
   for (const f of page.frames()) refused.push(...(await f.evaluate(() => window.__refused ?? []).catch(() => [])));

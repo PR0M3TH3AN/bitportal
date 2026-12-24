@@ -30,10 +30,24 @@ export function mediaType(file: File) {
   return mime;
 }
 
+/** How long the file host keeps a file, in seconds. Pictures stay up to a week (the owner, 2026-12-22: "Like 7 days
+ *  maybe"), the rest a day. It lets the oldest go sooner where their room for these is full. */
+export const DAY = 86400, WEEK = 7 * DAY;
+export const WEEK_WORDS = "Pictures, and what opens them, are deleted after 7 days at most.";
+/** Their yes to put exactly this file on our file host, for that long. Written here, never by a computer (nswp-agents D399). */
+export function signUpload(hash: string, vault: Pick<Vault,"sign">, keep: typeof DAY | typeof WEEK = DAY) {
+  ensure(isHex64(hash));
+  return vault.sign({ kind:24242, created_at:now(), content:"Upload a temporary agent attachment",
+    tags:[["t","upload"],["server",new URL(SITE).hostname],["x",hash],["expiration",String(now()+300)],
+      ["purpose","bitblocks.agents"],["retention",String(keep)]] });
+}
+/** The file host no longer has it: it may let a file go before its day ends. */
+export class FileLost extends Error {}
+
 // Both directions use fresh per-file keys. Only ciphertext and its digest reach the server.
 // The signed seal is bound to the recipient and thread even if someone quotes it elsewhere.
 export async function upload(file: File, to: string, session: string, vault: Pick<Vault,"sign"|"sealTo">,
-  active: () => boolean, request = fetch, onSealed?: (id:string,expires:number)=>void) {
+  active: () => boolean, request = fetch, onSealed?: (id:string,expires:number)=>void, keep: typeof DAY | typeof WEEK = DAY) {
   const mime = mediaType(file);
   const raw = crypto.getRandomValues(new Uint8Array(32));
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -46,21 +60,19 @@ export async function upload(file: File, to: string, session: string, vault: Pic
     const hash = await hashOf(body.buffer);
     const size = body.length;
     ensure(active());
-    const auth = await vault.sign({ kind:24242, created_at:now(), content:"Upload a temporary agent attachment",
-      tags:[["t","upload"],["server",new URL(SITE).hostname],["x",hash],["expiration",String(now()+300)],
-        ["purpose","bitblocks.agents"],["retention","86400"]] });
+    const auth = await signUpload(hash, vault, keep);
     const proof = btoa(JSON.stringify(auth)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
     const headers = { Authorization:"Nostr " + proof, "X-SHA-256":hash };
     ensure(active());
     const check = await request(SITE+"/upload", { ...http, method:"HEAD", signal:AbortSignal.timeout(12000),
       headers:{ ...headers, "X-Content-Length":String(size), "X-Content-Type":BINARY } });
-    ensure(active() && check.ok && check.headers.get("X-Agent-Retention") === "86400");
+    ensure(active() && check.ok && check.headers.get("X-Agent-Retention") === String(keep));
     const result = await request(SITE+"/upload", { ...http, method:"PUT", signal:AbortSignal.timeout(30000),
       headers:{ ...headers, "Content-Type":BINARY }, body });
     ensure(active() && result.ok);
     const receipt = await result.json();
     const expires = receipt.expires;
-    ensure(receipt.sha256 === hash && receipt.size === size && Number.isSafeInteger(expires) && expires > now() && expires <= now()+86520);
+    ensure(receipt.sha256 === hash && receipt.size === size && Number.isSafeInteger(expires) && expires > now() && expires <= now()+keep+120);
     const content = await vault.sealTo(to, JSON.stringify({v:1, to, session, name:file.name, mime, hash, size, expires, key:hex(raw)}));
     ensure(active());
     const bitagentsFile = await vault.sign(sealTemplate(content, now()));
@@ -86,7 +98,7 @@ export async function download(seal: NostrEvent, from: string, session: string, 
   ensure(seal.kind === 13 && seal.pubkey === from && verifyEvent(seal));
   const d = JSON.parse(await vault.open(seal));
   ensure(active() && d.v === 1 && d.to === vault.pubkey && d.session === session &&
-    Number.isSafeInteger(d.expires) && d.expires > now() && d.expires <= now()+86520 &&
+    Number.isSafeInteger(d.expires) && d.expires > now() && d.expires <= now()+WEEK+120 &&
     Number.isSafeInteger(d.size) && d.size > 28 && d.size <= MAX && isHex64(d.hash) && isHex64(d.key) &&
     typeof d.name === "string" && d.name.length <= 120 && typeof d.mime === "string" && format(d.name,d.mime) === d.mime);
   const bytes = await decryptPart(d, active, request);
@@ -94,9 +106,10 @@ export async function download(seal: NostrEvent, from: string, session: string, 
 }
 
 export async function decryptPart(d:{hash:string; key:string; size:number; expires:number}, active:()=>boolean, request=fetch) {
-  ensure(active() && Number.isSafeInteger(d.expires) && d.expires > now() && d.expires <= now()+86520 &&
+  ensure(active() && Number.isSafeInteger(d.expires) && d.expires > now() && d.expires <= now()+WEEK+120 &&
     Number.isSafeInteger(d.size) && d.size > 28 && d.size <= MAX && isHex64(d.hash) && isHex64(d.key));
   const res = await request(SITE+"/"+d.hash, {...http, signal:AbortSignal.timeout(30000)});
+  if (res.status === 404) throw new FileLost();
   ensure(active() && res.ok && Number(res.headers.get("content-length")) === d.size);
   const data = await res.arrayBuffer();
   ensure(active() && data.byteLength === d.size && await hashOf(data) === d.hash && d.expires > now());

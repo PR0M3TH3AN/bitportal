@@ -3,6 +3,7 @@ import type { Agents } from "../shared/agents.js";
 import { askingForAgentFiles, onSignedInChange, visitOnly } from "../shared/session.js";
 import { projectAgents, type Target, type Region } from "./agents-surface.js";
 import { threads } from "../agents/threads.js";
+import type { Follow } from "../agents/endings.js";
 
 const width=1120, height=738, top=48;
 type Panel=WorldSheet & { press(id:string):void; scroll(x:number,y:number,delta:number):void };
@@ -11,6 +12,7 @@ type Options={
   account():string|null; allowed():boolean; visible():boolean;
   ask(o:{title:string;value:string;multiline:boolean;maxLength:number}):Promise<string|null>;
   capture():{text:string;label:string};
+  follow?:Follow;
 };
 
 /** A single local menu texture. Keep the normal browser layout engine and the
@@ -54,12 +56,17 @@ export function agentsPanel(o:Options) {
   `);
   shadow.adoptedStyleSheets=[css];
   const template=document.querySelector<HTMLTemplateElement>("#agent-workspace")!;
-  const loaded=["/agents.css","/agents-menu.css"].map(href=>new Promise<void>((resolve,reject)=>{
+  // Its two style sheets, each in its own place, as the second draws over the first. One that doesn't come is asked for
+  // again ten seconds later while the panel is open, or when it next is.
+  const styles=["/agents.css","/agents-menu.css"].map(href=>({href,link:document.createElement("link"),here:false}));
+  shadow.append(...styles.map(s=>s.link));
+  const askForStyles=()=>Promise.all(styles.filter(s=>!s.here).map(s=>new Promise<void>(done=>{
     const link=document.createElement("link");
-    link.rel="stylesheet"; link.href=href;
-    link.onload=()=>resolve(); link.onerror=reject;
-    shadow.append(link);
-  }));
+    link.rel="stylesheet"; link.href=s.href;
+    link.onload=()=>{s.here=true;done();}; link.onerror=()=>done();
+    s.link.replaceWith(link);
+    s.link=link;
+  })));
   const settings=document.createElement("div");
   settings.id="xr-settings";
   shadow.append(template.content.cloneNode(true),settings);
@@ -83,8 +90,19 @@ export function agentsPanel(o:Options) {
     managing=true;
     o.controls.run("agents-computers");
     update();
-  },shadow,{capture:o.capture,selection:value=>{selection=value;}});
-  Promise.all(loaded).then(()=>{ready=true;update();},()=>{failed=true;invalidate();});
+  },shadow,{capture:o.capture,selection:value=>{selection=value;}},o.follow?.sent);
+  o.follow?.watch((host,session)=>mounted && render.watching(host,session));
+  let asking=false, askAt=0;
+  async function style() {
+    asking=true;
+    await askForStyles();
+    asking=false;
+    ready=styles.every(s=>s.here);
+    failed=!ready;
+    askAt=performance.now()+10_000;
+    update();
+  }
+  void style();
   new MutationObserver(invalidate).observe(shadow,{childList:true,subtree:true,attributes:true,characterData:true});
   for (const name of ["input","scroll","load","toggle"]) shadow.addEventListener(name,invalidate,true);
   o.agents.onChange(update);
@@ -112,6 +130,7 @@ export function agentsPanel(o:Options) {
       if (mounted || refresh) { hide(); refresh=false; }
       return;
     }
+    if (!ready && !asking && performance.now()>=askAt) void style();
     if (!mounted || refresh) {
       const me=account();
       if (me!==owner) { hide(); owner=me; }
@@ -207,7 +226,7 @@ export function agentsPanel(o:Options) {
   }
   const sheet:Panel={
     width,height,get key(){return "agents/"+revision;},
-    press(id){void press(id);},
+    press(id){o.follow?.used(); void press(id);},
     scroll(x,y,delta) {
       if (!mounted || !o.visible()) return;
       const area=regions.slice().reverse().find(({box:b})=>x>=b.x && x<b.x+b.w && y>=b.y && y<b.y+b.h);
@@ -231,7 +250,7 @@ export function agentsPanel(o:Options) {
         const dialog=choices.open ? choices : shadow.querySelector<HTMLDialogElement>("dialog[open]");
         const root=dialog ?? (settings.hidden?panel:settings);
         if (!mounted || !ready || root.hidden) {
-          g.fillText(failed?"Agents could not load. Reopen the world to retry.":"Opening Agents…",38,130);
+          g.fillText(failed?"BitAgents didn't load. Trying again…":"Opening BitAgents…",38,130);
         } else {
           const b=root.getBoundingClientRect();
           const bounds=dialog ? {x:(width-b.width)/2,y:(height+top-b.height)/2,w:b.width,h:b.height}

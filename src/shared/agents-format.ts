@@ -15,7 +15,7 @@ import { getEventHash, isHex64, type UnsignedEvent } from "@nswp/core";
 
 export const AGENTS_KIND = 24140;
 /** What the panel asks of a host. `open` is a session's live words (phase 3 on the hosts' list, brought forward). */
-export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download" | "answer";
+export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download" | "pictures" | "answer";
 /**
  * `pair` {code}: the one-time code a host with no owner showed, taken from any key while it lasts; the key that sends
  * a good one becomes its owner. `unpair` {}: the owner lets it go. `status` {}: its version, name and relays
@@ -24,7 +24,7 @@ export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | 
  * D346, protocol 4; agent-compute.ts reads the answers). `backlog` {op, ...}: the shared backlog, to the computer that
  * keeps it (nswp-agents D347, protocol 5; agent-backlog.ts reads the answers).
  */
-export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download", "answer"];
+export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download", "pictures", "answer"];
 /** What a host says back. */
 export type ReplyVerb = "state" | "result" | "messages";
 const REPLY_VERBS: readonly ReplyVerb[] = ["state", "result", "messages"];
@@ -104,6 +104,10 @@ export interface AgentTurn {
   /** Characters the host left off words over 8,000. */
   cut: number;
   steps: string[];
+  /** Pictures it looked at in those steps (nswp-agents D393), by the name its computer knows each one by. */
+  pictures?: { id: string; name: string }[];
+  /** How many more of them there were. */
+  morePictures?: number;
   asks: AgentAsks | null;
   /** A slash command, as typed (`/model opus`), not words of his own (D337). */
   command: boolean;
@@ -169,6 +173,10 @@ export function validAnswers(request:AgentInteraction, answers:(string|number)[]
 }
 
 export interface ThreadDetail {
+  /** Its computer hands over the thread's pictures (nswp-agents D393). */
+  showsPictures?: boolean;
+  /** It takes a file that stays on the file host for a week (nswp-agents D399). One from before refuses those. */
+  fileDays?: 7;
   interaction?: AgentInteraction;
   steerTurn?: string;
   usage?: Usage;
@@ -305,7 +313,10 @@ export function readSession(v: unknown): AgentSession | null {
     ...(s.kind === "codex" && s.unavailable === true ? { unavailable:true } : {}),
     ...(Number.isSafeInteger(s.lastReply) && Number(s.lastReply) > 0 ? { lastReply: Number(s.lastReply) } : {}),
     // Nothing is offered for a session whose state can't be told: a host never sends to one (agents-hosts.md).
-    can: state === "unknown" || s.unavailable === true ? [] : app ? can.filter((v) => v === "send" && remote) : can,
+    can: state === "unknown" || s.unavailable === true ? [] : app
+      // A desktop session takes words through its inbox (nswp-agents D351) or its Remote Control link. The host says
+      // whether it can; a link that isn't exactly one is never sent to.
+      ? can.filter((v) => v === "send" && (remote || s.remote === undefined)) : can,
     ...(remote ? { remote } : {}),
     ...(remote && s.files === true && can.includes("send") ? { files: true } : {}),
   };
@@ -360,7 +371,7 @@ function readAsks(v: unknown): AgentAsks | null {
     .slice(0, 4)
     .map((q) => {
       const x = q as Record<string, unknown> | null;
-      return { question: plainWords(x?.question, 300), options: Array.isArray(x?.options) ? x.options.map((o) => plainWords(o, 80)).filter(Boolean).slice(0, 6) : [] };
+      return { question: plainWords(x?.question, 2000), options: Array.isArray(x?.options) ? x.options.map((o) => plainWords(o, 80)).filter(Boolean).slice(0, 6) : [] };
     })
     .filter((q) => q.question);
   return questions.length ? { kind: "question", questions } : null;
@@ -384,6 +395,8 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     const t = v as Record<string, unknown> | null;
     if (!t || typeof t !== "object" || (t.who !== "agent" && t.who !== "user")) continue;
     const steps = Array.isArray(t.steps) ? t.steps.map((x) => plainWords(x, 200)).filter(Boolean).slice(0, 30) : [];
+    const pictures = (t.who === "user" || steps.length) && Array.isArray(t.pictures) ? t.pictures.slice(-12).flatMap((p: Record<string, unknown> | null) =>
+      typeof p?.id === "string" && /^[a-f0-9]{32}$/.test(p.id) ? [{ id: p.id, name: plainWords(p.name, 80) || "Picture" }] : []) : [];
     const asks = t.who === "agent" ? readAsks(t.asks) : null;
     const words = plainText(t.words, AGENTS_MOST_TEXT);
     const ms = typeof t.at === "string" ? Date.parse(t.at) : NaN;
@@ -392,7 +405,7 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     const when = Number.isFinite(ms) ? ms : askedAt;
     if (words || steps.length || asks)
       turns.push({ who: t.who,
-        ...(t.who==="user" && !t.command && (t.via==="queued" || t.via==="steered") ? {via:t.via} : {}), ...(t.who === "agent" && words && ms > 0 ? { replyMs: ms } : {}), at: Number.isFinite(when) ? Math.floor(when / 1000) : 0, words, cut: count(t.cut, 1e9), steps, asks, command: t.who === "user" && t.command === true, interrupted: t.who === "agent" && t.interrupted === true,
+        ...(t.who==="user" && !t.command && (t.via==="queued" || t.via==="steered") ? {via:t.via} : {}), ...(t.who === "agent" && words && ms > 0 ? { replyMs: ms } : {}), at: Number.isFinite(when) ? Math.floor(when / 1000) : 0, words, cut: count(t.cut, 1e9), steps, ...(pictures.length ? { pictures, ...(count(t.morePictures, 1e6) ? { morePictures: count(t.morePictures, 1e6) } : {}) } : {}), asks, command: t.who === "user" && t.command === true, interrupted: t.who === "agent" && t.interrupted === true,
         ...(t.who === "agent" && readStarter(t.by) ? { by: readStarter(t.by) } : {}) });
   }
   const state = c.state === "working" || c.state === "asks" || c.state === "idle" || c.state === "stopped" || c.state === "unknown" ? c.state : null;
@@ -401,13 +414,18 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
   const last = turns.at(-1);
   const suggestion = !c.before && !c.why && last?.who === "agent" && !!last.words && !last.asks && !last.interrupted &&
     (state === "idle" || state === "stopped") &&
-    typeof c.suggestion === "string" && c.suggestion.length <= 1000 ? plainText(c.suggestion, 1000) : "";
+    // Claude's or Codex's own words exactly, or none: one that would have to be cleaned first isn't shown (the owner,
+    // 2026-12-23). A space or line break at an end is no reason to hold it back, and stays as it came.
+    typeof c.suggestion === "string" && c.suggestion.length <= 1000 &&
+    plainText(c.suggestion, 1000) === c.suggestion.replace(/^[ \t\n]+|[ \t\n]+$/g, "") && c.suggestion.trim() ? c.suggestion : "";
   const interaction = !c.before && !c.why ? readInteraction(c.interaction) : undefined;
   const usage = readUsage(c.usage);
   const steerTurn = state === "working" && typeof c.steerTurn === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(c.steerTurn) ? c.steerTurn : "";
   return { ...(interaction ? {interaction} : {}), ...(usage ? {usage} : {}), ...(steerTurn ? {steerTurn} : {}), ...(valid(c.model) ? { model: c.model } : {}), ...(models.length ? { models } : {}), ...(suggestion ? { suggestion } : {}),
     ...(pending.length ? {pending} : {}),
     ...(c.queueIncomplete === true ? {queueIncomplete:true} : {}),
+    ...(c.showsPictures === 1 ? { showsPictures: true } : {}),
+    ...(c.fileDays === 7 ? { fileDays: 7 } : {}),
     ...(typeof c.snapshotMs === "number" && Number.isSafeInteger(c.snapshotMs) && Math.abs(c.snapshotMs/1000-Number(c.at))<60 ? { snapshotMs:c.snapshotMs } : {}),
     session: c.session, at: typeof c.at === "number" && Number.isFinite(c.at) ? Math.floor(c.at) : 0, state, turns, earlier: count(c.earlier, 1e6), older: count(c.older, Number.MAX_SAFE_INTEGER), before: count(c.before, Number.MAX_SAFE_INTEGER), why: plainWords(c.why, 300) };
 }
@@ -421,10 +439,12 @@ export function stateWords(s: SessionState): string {
 export const kindWords = (k: AgentSession["kind"]): string => (k === "claude" ? "Claude Code" : "Codex");
 
 /** How a delivery step reads, for the visitor's own words to a session. */
-export function deliveryWords(r: HostResult): string {
+export function deliveryWords(r: HostResult, state?: SessionState): string {
   if (r.ok && r.delivery === "steered") return "Codex accepted the message in its active turn.";
   if (!r.ok && r.delivery === "unknown") return "Delivery uncertain. Check the conversation before retrying.";
   if (!r.ok) return r.why ? `Not sent: ${r.why}` : "Not sent.";
+  if (r.how === "inbox" && r.delivery === "queued")
+    return `Delivered. ${state === "idle" ? "It was idle, so it should read this now." : "It will read this when its current step ends."}${r.why ? " " + r.why : ""}`;
   const step =
     r.delivery === "queued" ? "Waiting in its queue" : r.delivery === "started" ? "It has started on it" : r.delivery === "completed" ? "It has finished its turn" : r.delivery === "failed" ? "Its turn failed" : r.delivery === "stopped" ? "Its turn was stopped" : r.delivery === "unknown" ? "It may have been queued: the computer can't tell" : "Taken";
   return r.why ? `${step}. ${r.why}` : `${step}.`;

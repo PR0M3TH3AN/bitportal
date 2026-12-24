@@ -1,13 +1,13 @@
-# BitPortal Agents • Building a world from the headset
+# BitAgents • Building a world from the headset
 
-Track open and completed work in [Agents in VR](../TODO.md#agents-in-vr). The dated notes below record earlier milestones.
+Track open and completed work in [BitAgents in VR](../TODO.md#bitagents-in-vr). The dated notes below record earlier milestones.
 The first real-world test is the Cathedral on Quest. Keep the desktop app open, stand next to the thing
 that needs attention, draw around it, dictate a request, and review the change from that same spot.
 The request and reply must appear exactly once in the same desktop thread and in VR.
 
 ## Release checkpoints
 
-Last reviewed 2026-12-21 through BitPortal #610. Use [the checklist](../TODO.md#agents-in-vr) for remaining work.
+Last reviewed 2026-12-21 through BitPortal #610. Use [the checklist](../TODO.md#bitagents-in-vr) for remaining work.
 
 | Work | Evidence | Still to verify |
 | --- | --- | --- |
@@ -268,6 +268,10 @@ headset storage and use only a throwaway account and an isolated relay.
 
 ## Session organization and reply coverage · December 18, evening
 
+- A session that can't be answered from here says so on its row, with one reason: "Can't reply here: it isn't
+  taking messages yet" (it hasn't opened its inbox). It never asks for something to be done at a computer they may not be at.
+- A Claude desktop session takes a reply through its inbox (nswp-agents D351), with or without a Remote Control link.
+  After a send: "Delivered. It will read this when its current step ends."
 - Start with every project and custom group collapsed. Let search reveal matches temporarily.
 - Star individual conversations. Create and name groups, change membership and pin threads or whole groups above Recent.
 - Show recent activity across computers. Use a green unread dot for an unseen agent reply, including in closed groups.
@@ -282,6 +286,12 @@ headset storage and use only a throwaway account and an isolated relay.
 - Scroll bars are the page's own for a mouse; phones, headsets and forced colours keep the system's.
   The menu on a group pins, renames or deletes that group. Its conversations stay on the original computer.
   Project folders can be pinned too. Search expands matching projects until the query clears.
+- **Waiting on you** comes first when a thread has a question or an approval open, the longest wait at the top. The
+  same threads lead the in-world tab's short list. A thread on a computer that is off isn't listed there: its last
+  word may be out of date.
+- Each row says how long ago its thread last wrote. A working thread with nothing new for 15 minutes says "quiet 20
+  min", as a plain fact: a long build is quiet too.
+- While something waits, New thread is an outline, so the first question is the loudest thing on the page.
 - Recent covers the last seven days of activity in the loaded directory. The sidebar shows five first with Show all
   recent. On a headset use the Agents menu. The active session has Star thread and Pin thread actions.
 - A shortcut references a computer key plus the session UUID. It becomes available when that computer lists the
@@ -430,8 +440,14 @@ queued until it reaches the conversation.
 The browser never keeps a plaintext outbox. Closing it cannot replay a command.
 Newer runners read the existing Codex queue, or keep encrypted receipts for
 new accepted sends without a readable queue for up to a day. There is no
-receipt for an unsent draft or a send the runner never acknowledged. Check on
+receipt from the runner for an unsent draft or a send the runner never acknowledged. Check on
 the computer before retrying an uncertain send. A partial queue is labelled.
+
+### Words not sent, on this device
+
+The Agents page keeps what someone has written and not sent, for each thread, so closing the page or the browser never loses it (`src/agents/drafts.ts`). The words are sealed (AES-GCM) with a key made on this device. That key is sealed to the person in a note of their own that is never sent, so only their sign-in address can open it, while they are signed in. The words go once they are sent or cleared, when they press "Sign out" in BitPortal, when somebody else signs in, and after seven days. BitLogin's client says that nobody is signed in and never why, so any other end of a sign-in (it ran out, it got lost, it was taken back at BitLogin) keeps them sealed for the same seven days, and they come back when the same person signs in again. A page that stays open with nobody signed in holds them itself for a day at most. For somebody signed in for this visit only nothing is added. Files and pictures are not kept.
+
+BitBrowser holds the page behind its closed menu, and asks before it closes it early (`src/agents/holds.ts`): a message `agents-holds/1` with one port, under the same checks as `page-actions/1`. The page answers once through that port: `words`, `file`, `voice`, `sending` or `answer` is what would be lost, and an empty text means nothing would. BitBrowser closes the page only on the empty text; no answer leaves it open. The same word stands on the page's root as `data-holds`. A model chosen for a next message counts too: it lives in the page only.
 
 ### Interrupted sends on this device
 

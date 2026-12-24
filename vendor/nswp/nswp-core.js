@@ -14,7 +14,7 @@ var VISITOR_DEFAULTS = Object.freeze({
   notificationSounds: false
 });
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.173.1";
+var KIT_VERSION = "0.179.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -5969,6 +5969,536 @@ function gathered(things, through, worldOf = (t) => t) {
   return things.filter((t) => findable(worldOf(t), through));
 }
 
+// packages/core/src/relay.ts
+var BITRELAY = "wss://relay.bitblocks.network";
+var LIVE_RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.snort.social", "wss://nostr.mom"];
+var DEFAULT_RELAYS = [BITRELAY, ...LIVE_RELAYS];
+var ROOM_RELAYS = [...LIVE_RELAYS, "wss://offchain.pub", "wss://relay.nostr.net", "wss://nostr.bitcoiner.social", "wss://nostr.oxtr.dev"];
+function liveRelays(named, usual) {
+  const live = (named ?? []).filter((url) => cleanRelayUrl(url) !== BITRELAY);
+  return live.length ? live : [...usual];
+}
+var RELAY_LIST_KIND = 10002;
+function cleanRelayUrl(url) {
+  if (typeof url !== "string" || url.length > 200) return "";
+  try {
+    const u = new URL(url.trim());
+    const host = u.hostname;
+    if (u.protocol !== "wss:" || u.username || u.password) return "";
+    if (!host.includes(".") || host.startsWith("[") || /^[0-9.]+$/.test(host) || /\.(local|localhost|internal|lan|home)$/i.test(host)) return "";
+    u.hash = "";
+    return u.href.replace(/\/$/, "");
+  } catch {
+    return "";
+  }
+}
+function relayHints(relays) {
+  const hints = [];
+  let others = 0;
+  for (const url of relays) {
+    if (others === 2) break;
+    hints.push(url);
+    if (cleanRelayUrl(url) !== BITRELAY) others++;
+  }
+  return hints;
+}
+function readRelayList(events, pubkey, max = RELAY_PICK.listed) {
+  const latest = events.filter((e) => e.kind === RELAY_LIST_KIND && e.pubkey === pubkey).sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))[0];
+  if (!latest) return null;
+  const write = [];
+  const read = [];
+  for (const t of latest.tags) {
+    if (t[0] !== "r") continue;
+    const url = cleanRelayUrl(t[1]);
+    if (!url) continue;
+    if ((t[2] === void 0 || t[2] === "" || t[2] === "write") && !write.includes(url) && write.length < max) write.push(url);
+    if ((t[2] === void 0 || t[2] === "" || t[2] === "read") && !read.includes(url) && read.length < max) read.push(url);
+  }
+  return { write, read };
+}
+function writeRelaysFor(list, fallback) {
+  const own2 = (list?.write ?? []).slice(0, 6);
+  if (own2.length >= 2) return { relays: own2, own: own2.length };
+  const relays = [...own2];
+  const usual = usualBeside(own2, fallback);
+  const most = 4 + (usual.length > 1 && usual.includes(BITRELAY) ? 1 : 0);
+  for (const url of usual) {
+    if (relays.length >= most) break;
+    if (!relays.includes(url)) relays.push(url);
+  }
+  return { relays, own: own2.length };
+}
+var RELAY_PICK = {
+  /** A person's own relays are used up to this many. */
+  most: 6,
+  /** There should be this many that are thought to be working, their own or not. */
+  least: 3,
+  /** Below this, a relay is thought not to be working. One nothing is known of scores 0.5. */
+  working: 0.34,
+  /** What is remembered of a relay fades: past this many tries, the counts are halved, so lately counts for more. */
+  remembered: 8,
+  /** A relay that hasn't been tried for this long is given another chance: what was known of it is forgotten. */
+  staleMs: 7 * 24 * 3600 * 1e3,
+  /** No more relays than this are remembered. */
+  kept: 40,
+  /** How many of a person's listed relays are taken from their list (NIP-65): enough to find a note on any of them. */
+  listed: 24,
+  /**
+   * Where a look for a visitor's own note on their own device found nothing, how many more of their relays are asked
+   * at once, and how long each such wave is waited for. Waves go on until it is found or every listed relay is asked.
+   */
+  wave: 4,
+  waveMs: 3e3,
+  /** A relay that ran out of time is asked once more, at the end of the waves, and waited for this long. */
+  lateMs: 6e3,
+  /** A note of a person's is sent once this many relays said they took it (OK true). Fewer is said, and sent again. */
+  took: 3,
+  /** At most this many relays have a visitor's own newest note put back on them after a look, each at most once a day. */
+  mend: 6,
+  /**
+   * A person's own note always goes to at least this many of the usual relays too, whether or not enough of their
+   * own took it: a world that hasn't their relay list yet looks only there, and the list itself is found only there.
+   */
+  usual: 1,
+  /** How long a look waits for a person's relay list, at the most, while the usual relays are asked. */
+  listWaitMs: 6e3,
+  /**
+   * Once one relay has given what was asked for (a person's relay list, or their note), how long the rest are given
+   * before it is taken: a newer one may be on another. Sooner where every relay asked has answered. So one relay
+   * that never answers holds nothing up once another has answered with it.
+   */
+  graceMs: 1e3,
+  /**
+   * The same, where what comes later still replaces what was shown first (`queryRelays`, `soonMs` with `onRest`): a
+   * name, a score, what is for sale. Short, as nothing is lost by it.
+   */
+  soonMs: 300,
+  /** BitRelay is one relay more: once every other has finished and one has answered, it is waited for this much longer. */
+  oneMoreMs: 500
+};
+function usualBeside(own2, usual) {
+  const mine = own2.map(cleanRelayUrl).filter(Boolean);
+  if (!mine.length || mine.includes(BITRELAY)) return [...usual];
+  const others = usual.filter((url) => cleanRelayUrl(url) !== BITRELAY);
+  return others.length ? others : [...usual];
+}
+var allButOneMore = async (urls, all, status, answer) => {
+  const others = all.filter((_, i) => cleanRelayUrl(urls[i]) !== BITRELAY);
+  const whole3 = Promise.all(all).then(() => ({ left: false }));
+  if (!others.length || others.length === all.length) return whole3;
+  let timer;
+  const without = Promise.all(others).then(() => new Promise((resolve) => {
+    if (Object.entries(status).some(([url, said2]) => said2 === answer && cleanRelayUrl(url) !== BITRELAY)) timer = setTimeout(() => resolve({ left: true }), RELAY_PICK.oneMoreMs);
+  }));
+  return Promise.race([whole3, without]).finally(() => clearTimeout(timer));
+};
+function relayClosed(note, to, now) {
+  const at = note?.closed?.[to];
+  return at !== void 0 && now - at <= RELAY_PICK.staleMs;
+}
+function relayScore(note, now) {
+  if (!note || now - note.at > RELAY_PICK.staleMs) return 0.5;
+  return (note.ok + 1) / (note.ok + note.failed + 2);
+}
+function learnRelays(notes, results, now) {
+  const next = { ...notes };
+  for (const [url, said2] of Object.entries(results)) {
+    const clean3 = cleanRelayUrl(url);
+    if (!clean3) continue;
+    const had = next[clean3] && now - next[clean3].at <= RELAY_PICK.staleMs ? next[clean3] : { ok: 0, failed: 0, at: now };
+    let { ok, failed } = had;
+    if (said2 === "ok" || said2 === "eose") ok++;
+    else failed++;
+    if (ok + failed > RELAY_PICK.remembered) {
+      ok = Math.round(ok / 2);
+      failed = Math.round(failed / 2);
+    }
+    const closed = { ...had.closed ?? {} };
+    if (/^closed: (auth-required|restricted):/.test(said2)) closed.read = now;
+    if (/^rejected: (auth-required|restricted):/.test(said2)) closed.write = now;
+    next[clean3] = { ok, failed, at: now, ...closed.read !== void 0 || closed.write !== void 0 ? { closed } : {} };
+  }
+  const kept = Object.entries(next).sort((a, b) => b[1].at - a[1].at).slice(0, RELAY_PICK.kept);
+  return Object.fromEntries(kept);
+}
+function pickRelays(o) {
+  const open = (url) => !o.for || !relayClosed(o.notes[url], o.for, o.now);
+  const score = (url) => relayScore(o.notes[url], o.now);
+  const best = (urls) => urls.map((url, i) => ({ url, i, s: score(url) })).sort((a, b) => b.s - a.s || a.i - b.i).map((x) => x.url);
+  const own2 = best([...new Set(o.own.map(cleanRelayUrl).filter(Boolean))].filter(open)).slice(0, RELAY_PICK.most);
+  const working = own2.filter((url) => score(url) >= RELAY_PICK.working).length;
+  const added = [];
+  const someWorking = () => working + added.filter((u) => score(u) >= RELAY_PICK.working).length > 0;
+  const usual = [...new Set(usualBeside(o.own, o.usual).map(cleanRelayUrl).filter(Boolean))].filter((u) => !own2.includes(u) && open(u));
+  const more = usual.length > 1 && usual.includes(BITRELAY) && score(BITRELAY) >= RELAY_PICK.working ? [BITRELAY] : [];
+  for (const url of best(usual.length > 1 ? usual.filter((u) => u !== BITRELAY) : usual)) {
+    if (working + added.length >= RELAY_PICK.least && added.length >= (o.usualAtLeast ?? 0)) break;
+    if (score(url) < RELAY_PICK.working && added.length > 0 && someWorking()) continue;
+    added.push(url);
+  }
+  return { relays: [...own2, ...more, ...added], own: own2.length, added: [...more, ...added] };
+}
+var RELAY_ANSWER_MS = 1500;
+var RELAY_KEEP_MS = 3e4;
+var RELAY_SUBS_PER_SOCKET = 8;
+var RELAY_ASK_MOST = { tagValues: 100, authors: 500, filters: 8 };
+function relayQuestions(filters) {
+  const mostOf = (key) => key.startsWith("#") ? RELAY_ASK_MOST.tagValues : key === "authors" ? RELAY_ASK_MOST.authors : Infinity;
+  const small = [];
+  const cut = (f) => {
+    for (const [key, list] of Object.entries(f)) {
+      const most = mostOf(key);
+      if (!Array.isArray(list) || list.length <= most) continue;
+      for (let i = 0; i < list.length; i += most) cut({ ...f, [key]: list.slice(i, i + most) });
+      return;
+    }
+    small.push(f);
+  };
+  filters.forEach(cut);
+  const questions = [];
+  let held = {};
+  for (const f of small) {
+    const sizes = Object.entries(f).flatMap(([key, list]) => Array.isArray(list) && mostOf(key) < Infinity ? [[key, list.length]] : []);
+    const last = questions.at(-1);
+    if (last && last.length < RELAY_ASK_MOST.filters && sizes.every(([key, n]) => (held[key] ?? 0) + n <= mostOf(key))) last.push(f);
+    else {
+      questions.push([f]);
+      held = {};
+    }
+    for (const [key, n] of sizes) held[key] = (held[key] ?? 0) + n;
+  }
+  return questions;
+}
+var AUTH_KIND = 22242;
+var RELAY_AUTH_MS = 4e3;
+function isRelayAuthFor(event, relay, challenge2) {
+  if (!verifyEvent(event) || event.kind !== AUTH_KIND || event.content !== "") return false;
+  const one = (name) => event.tags.filter((t) => t[0] === name);
+  const r = one("relay"), c = one("challenge");
+  return r.length === 1 && c.length === 1 && r[0][1] === relay && c[0][1] === challenge2;
+}
+function signInOn(c, auth) {
+  if (c.signIn) return c.signIn;
+  if (c.ended) return Promise.resolve(false);
+  const attempt = (async () => {
+    if (!c.challenge)
+      await new Promise((resolve) => {
+        const waiters = c.challengeWait ??= /* @__PURE__ */ new Set();
+        const go = () => {
+          clearTimeout(timer);
+          waiters.delete(go);
+          resolve();
+        };
+        const timer = setTimeout(go, RELAY_ANSWER_MS);
+        waiters.add(go);
+      });
+    const challenge2 = c.challenge;
+    if (!challenge2 || c.ended) return false;
+    let event = null;
+    try {
+      event = await auth(c.url, challenge2);
+    } catch {
+      event = null;
+    }
+    if (!event || !isRelayAuthFor(event, c.url, challenge2) || c.ended || c.challenge !== challenge2) return false;
+    const sent = event;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => finish(false), RELAY_AUTH_MS);
+      const finish = (ok) => {
+        clearTimeout(timer);
+        if (c.authWait?.id === sent.id) c.authWait = void 0;
+        resolve(ok);
+      };
+      c.authWait = { id: sent.id, done: finish };
+      try {
+        c.ws.send(JSON.stringify(["AUTH", sent]));
+      } catch {
+        finish(false);
+      }
+    });
+  })();
+  c.signIn = attempt;
+  void attempt.then((ok) => {
+    if (!ok && c.signIn === attempt) c.signIn = void 0;
+  });
+  return attempt;
+}
+var wantsAuth = (words) => typeof words === "string" && words.startsWith("auth-required:");
+var conns = /* @__PURE__ */ new Map();
+var keepMs = () => typeof document !== "undefined" ? RELAY_KEEP_MS : 0;
+var relayCounts = { opened: 0, shared: 0 };
+function endConn(c, status) {
+  if (c.ended) return;
+  c.ended = true;
+  c.authWait?.done(false);
+  for (const go of [...c.challengeWait ?? []]) go();
+  clearTimeout(c.idle);
+  const list = conns.get(c.url)?.filter((x) => x !== c) ?? [];
+  if (list.length) conns.set(c.url, list);
+  else conns.delete(c.url);
+  c.ws.onopen = c.ws.onerror = c.ws.onclose = c.ws.onmessage = null;
+  try {
+    c.ws.close();
+  } catch {
+  }
+  const users = [...c.users];
+  c.users.clear();
+  for (const u of users) u.ended(status);
+}
+function joinRelay(url, user) {
+  let c = conns.get(url)?.find((x) => !x.ended && !x.stale && x.users.size < RELAY_SUBS_PER_SOCKET);
+  if (c) relayCounts.shared++;
+  else {
+    let ws;
+    try {
+      ws = new WebSocket(url);
+    } catch (e) {
+      return `error: ${e instanceof Error ? e.message : String(e)}`;
+    }
+    relayCounts.opened++;
+    const made = { url, ws, open: false, ended: false, users: /* @__PURE__ */ new Set(), idle: void 0, heard: 0, stale: false };
+    c = made;
+    conns.set(url, [...conns.get(url) ?? [], made]);
+    ws.onopen = () => {
+      made.open = true;
+      for (const u of [...made.users]) u.opened();
+    };
+    ws.onerror = () => endConn(made, "error: connection failed");
+    ws.onclose = () => endConn(made, "closed");
+    ws.onmessage = (msg) => {
+      made.heard++;
+      let data;
+      try {
+        data = JSON.parse(String(msg.data));
+      } catch {
+        return;
+      }
+      if (!Array.isArray(data)) return;
+      if (data[0] === "AUTH" && typeof data[1] === "string") {
+        if (made.challenge !== data[1] && made.challenge) made.signIn = void 0;
+        made.challenge = data[1];
+        for (const go of [...made.challengeWait ?? []]) go();
+        return;
+      }
+      if (data[0] === "OK" && made.authWait && data[1] === made.authWait.id) return made.authWait.done(data[2] === true);
+      for (const u of [...made.users]) u.heard(data);
+    };
+  }
+  clearTimeout(c.idle);
+  c.idle = void 0;
+  c.users.add(user);
+  return c;
+}
+function leaveRelay(c, user) {
+  if (!c.users.delete(user) || c.users.size || c.ended) return;
+  const keep = keepMs();
+  if (!keep || c.stale) endConn(c, "closed");
+  else c.idle = setTimeout(() => endConn(c, "closed"), keep);
+}
+async function queryRelays(relays, filter, timeoutMs = 4e3, o = {}) {
+  const filters = Array.isArray(filter) ? filter : [filter];
+  if (!filters.length) return { events: [], relays: {} };
+  const parts2 = relayQuestions(filters);
+  const byId = /* @__PURE__ */ new Map();
+  const status = {};
+  let soon;
+  let answerSoon = () => {
+  };
+  const early = o.soonMs === void 0 ? null : new Promise((resolve) => answerSoon = () => resolve("early"));
+  const maybeSoon = () => {
+    if (early && soon === void 0 && byId.size && Object.values(status).includes("eose")) soon = setTimeout(answerSoon, o.soonMs);
+  };
+  const urls = [...new Set(relays)];
+  let left = false;
+  const all = allButOneMore(
+    urls,
+    urls.map(
+      (url) => new Promise((resolve) => {
+        const name = `nswp-${Math.random().toString(36).slice(2, 10)}`;
+        let part = 0;
+        let subId = name;
+        let conn = null;
+        let asked = false;
+        const joinedAt = Date.now();
+        const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
+        let deadline = joinedAt + timeoutMs;
+        let hardest = deadline;
+        let heardBefore = 0;
+        let signing = false;
+        const done = (s) => {
+          if (status[url]) return;
+          status[url] = s;
+          if (left) o.onLate?.({ [url]: s });
+          clearTimeout(timer);
+          const c = conn;
+          if (c && !c.ended) {
+            try {
+              if (asked && c.open) c.ws.send(JSON.stringify(["CLOSE", subId]));
+            } catch {
+            }
+            if (s === "timeout" && c.heard === heardBefore) c.stale = true;
+            leaveRelay(c, user);
+          }
+          maybeSoon();
+          resolve();
+        };
+        const due = () => {
+          const left2 = deadline - Date.now();
+          if (left2 > 1) timer = setTimeout(due, left2);
+          else done("timeout");
+        };
+        let timer = setTimeout(due, timeoutMs);
+        const user = {
+          opened() {
+            if (status[url] || asked || !conn) return;
+            asked = true;
+            conn.ws.send(JSON.stringify(["REQ", subId, ...parts2[part]]));
+            const now = Date.now();
+            hardest = now + timeoutMs + fair;
+            if (now + fair > deadline) {
+              deadline = now + fair;
+              clearTimeout(timer);
+              timer = setTimeout(due, fair);
+            }
+          },
+          heard(data) {
+            if (data[1] !== subId) return;
+            if (data[0] === "EVENT") {
+              if (verifyEvent(data[2])) {
+                const fresh = !byId.has(data[2].id);
+                byId.set(data[2].id, data[2]);
+                maybeSoon();
+                if (fresh && o.onEvent) {
+                  try {
+                    o.onEvent(data[2]);
+                  } catch {
+                  }
+                }
+              }
+              deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
+            } else if (data[0] === "EOSE") {
+              if (part + 1 >= parts2.length || !conn) return done("eose");
+              conn.ws.send(JSON.stringify(["CLOSE", subId]));
+              subId = `${name}-${++part}`;
+              deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
+              conn.ws.send(JSON.stringify(["REQ", subId, ...parts2[part]]));
+            } else if (data[0] === "CLOSED") {
+              const c = conn;
+              if (!o.auth || signing || !c || !wantsAuth(data[2])) return done(`closed: ${String(data[2] ?? "")}`);
+              signing = true;
+              const refused = `closed: ${String(data[2] ?? "")}`;
+              clearTimeout(timer);
+              void signInOn(c, o.auth).then((ok) => {
+                if (status[url]) return;
+                if (!ok || c.ended) return done(refused);
+                try {
+                  c.ws.send(JSON.stringify(["REQ", subId, ...parts2[part]]));
+                } catch {
+                  return done(refused);
+                }
+                const now = Date.now();
+                deadline = now + timeoutMs;
+                hardest = now + timeoutMs + fair;
+                timer = setTimeout(due, timeoutMs);
+              });
+            }
+          },
+          ended: (s) => done(s)
+        };
+        const joined = joinRelay(url, user);
+        if (typeof joined === "string") return done(joined);
+        conn = joined;
+        heardBefore = joined.heard;
+        if (joined.open) user.opened();
+      })
+    ),
+    status,
+    "eose"
+  ).then((got) => (left = got.left, clearTimeout(soon), "whole"));
+  const so = () => ({ events: [...byId.values()], relays: { ...status } });
+  if (!early || await Promise.race([all, early]) === "whole") {
+    await all;
+    return so();
+  }
+  void all.then(() => {
+    try {
+      o.onRest?.(so());
+    } catch {
+    }
+  });
+  return { ...so(), early: true };
+}
+function latestAddressable(events) {
+  const best = /* @__PURE__ */ new Map();
+  for (const e of events) {
+    const d = e.tags.find((t) => t[0] === "d")?.[1] ?? "";
+    const key = `${e.kind}:${e.pubkey}:${d}`;
+    const cur = best.get(key);
+    if (!cur || e.created_at > cur.created_at || e.created_at === cur.created_at && e.id < cur.id) best.set(key, e);
+  }
+  return [...best.values()];
+}
+async function publishEvent(relays, event, timeoutMs = 6e3, o = {}) {
+  const status = {};
+  const urls = [...new Set(relays)];
+  let left = false;
+  const got = await allButOneMore(
+    urls,
+    urls.map(
+      (url) => new Promise((resolve) => {
+        let conn = null;
+        let sent = false;
+        let signing = false;
+        const done = (s) => {
+          if (status[url]) return;
+          status[url] = s;
+          if (left) o.onLate?.({ [url]: s });
+          clearTimeout(timer);
+          if (conn && !conn.ended) leaveRelay(conn, user);
+          resolve();
+        };
+        let timer = setTimeout(() => done("timeout"), timeoutMs);
+        const user = {
+          opened() {
+            if (status[url] || sent || !conn) return;
+            sent = true;
+            conn.ws.send(JSON.stringify(["EVENT", event]));
+          },
+          heard(data) {
+            if (data[0] !== "OK" || data[1] !== event.id) return;
+            if (data[2]) return done("ok");
+            const refused = `rejected: ${String(data[3] ?? "")}`;
+            const c = conn;
+            if (!o.auth || signing || !c || !wantsAuth(data[3])) return done(refused);
+            signing = true;
+            clearTimeout(timer);
+            void signInOn(c, o.auth).then((ok) => {
+              if (status[url]) return;
+              if (!ok || c.ended) return done(refused);
+              try {
+                c.ws.send(JSON.stringify(["EVENT", event]));
+              } catch {
+                return done(refused);
+              }
+              timer = setTimeout(() => done("timeout"), timeoutMs);
+            });
+          },
+          // As before: a connection that fails says so; one closed with no OK is waited out to the bound.
+          ended: (s) => void (s.startsWith("error") && done(s))
+        };
+        const joined = joinRelay(url, user);
+        if (typeof joined === "string") return done(joined);
+        conn = joined;
+        if (joined.open) user.opened();
+      })
+    ),
+    status,
+    "ok"
+  );
+  left = got.left;
+  return { relays: { ...status } };
+}
+
 // packages/core/src/owner-lists.ts
 var LIST_KIND = 30078;
 var LIST_NAMESPACE = "nswp";
@@ -6306,7 +6836,7 @@ function doorFor(manifest, url) {
   const d = Object.keys(manifest.worlds).find((id2) => normalizeUrl(manifest.worlds[id2].entry.url) === here);
   const publishers = d === void 0 ? [] : Object.keys(manifest.publishers).filter((key) => manifest.publishers[key].worlds.includes(d));
   if (d === void 0 || publishers.length !== 1) return { url };
-  return { naddr: encodeNaddr({ kind: WORLD_KIND, pubkey: publishers[0], identifier: d, relays: manifest.relays.slice(0, 2) }), url };
+  return { naddr: encodeNaddr({ kind: WORLD_KIND, pubkey: publishers[0], identifier: d, relays: relayHints(manifest.relays) }), url };
 }
 function accessFor(manifest, url) {
   const here = normalizeUrl(url);
@@ -6478,6 +7008,7 @@ function cleanSettings(input) {
   if (s.doors === "through" || s.doors === "ask") out.doors = s.doors;
   if (s.doorsNoted === true) out.doorsNoted = true;
   if (s.mouseNoted === true) out.mouseNoted = true;
+  if (typeof s.faultLog === "boolean") out.faultLog = s.faultLog;
   if (s.wearing === "") out.wearing = "";
   else {
     const worn = thingThrough(s.wearing);
@@ -6817,6 +7348,7 @@ function decodeArrival(value) {
   if (json.settings !== void 0) {
     const settings = cleanSettings(json.settings);
     if (settings.unseen === false) delete settings.unseen;
+    if (settings.faultLog === true) delete settings.faultLog;
     if (hasSettings(settings)) out.settings = settings;
     else c.warn("invalid_settings", "settings", "Ignoring settings with nothing readable in them.");
   }
@@ -7088,449 +7620,6 @@ function parseAirlockFragment(hash) {
   const settings = decodeSettings(params.get("set"));
   if (hasSettings(settings)) req.settings = settings;
   return req;
-}
-
-// packages/core/src/relay.ts
-var DEFAULT_RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.snort.social", "wss://nostr.mom"];
-var ROOM_RELAYS = [...DEFAULT_RELAYS, "wss://offchain.pub", "wss://relay.nostr.net", "wss://nostr.bitcoiner.social", "wss://nostr.oxtr.dev"];
-var RELAY_LIST_KIND = 10002;
-function cleanRelayUrl(url) {
-  if (typeof url !== "string" || url.length > 200) return "";
-  try {
-    const u = new URL(url.trim());
-    const host = u.hostname;
-    if (u.protocol !== "wss:" || u.username || u.password) return "";
-    if (!host.includes(".") || host.startsWith("[") || /^[0-9.]+$/.test(host) || /\.(local|localhost|internal|lan|home)$/i.test(host)) return "";
-    u.hash = "";
-    return u.href.replace(/\/$/, "");
-  } catch {
-    return "";
-  }
-}
-function readRelayList(events, pubkey, max = RELAY_PICK.listed) {
-  const latest = events.filter((e) => e.kind === RELAY_LIST_KIND && e.pubkey === pubkey).sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))[0];
-  if (!latest) return null;
-  const write = [];
-  const read = [];
-  for (const t of latest.tags) {
-    if (t[0] !== "r") continue;
-    const url = cleanRelayUrl(t[1]);
-    if (!url) continue;
-    if ((t[2] === void 0 || t[2] === "" || t[2] === "write") && !write.includes(url) && write.length < max) write.push(url);
-    if ((t[2] === void 0 || t[2] === "" || t[2] === "read") && !read.includes(url) && read.length < max) read.push(url);
-  }
-  return { write, read };
-}
-function writeRelaysFor(list, fallback) {
-  const own2 = (list?.write ?? []).slice(0, 6);
-  if (own2.length >= 2) return { relays: own2, own: own2.length };
-  const relays = [...own2];
-  for (const url of fallback) {
-    if (relays.length >= 4) break;
-    if (!relays.includes(url)) relays.push(url);
-  }
-  return { relays, own: own2.length };
-}
-var RELAY_PICK = {
-  /** A person's own relays are used up to this many. */
-  most: 6,
-  /** There should be this many that are thought to be working, their own or not. */
-  least: 3,
-  /** Below this, a relay is thought not to be working. One nothing is known of scores 0.5. */
-  working: 0.34,
-  /** What is remembered of a relay fades: past this many tries, the counts are halved, so lately counts for more. */
-  remembered: 8,
-  /** A relay that hasn't been tried for this long is given another chance: what was known of it is forgotten. */
-  staleMs: 7 * 24 * 3600 * 1e3,
-  /** No more relays than this are remembered. */
-  kept: 40,
-  /** How many of a person's listed relays are taken from their list (NIP-65): enough to find a note on any of them. */
-  listed: 24,
-  /**
-   * Where a look for a visitor's own note on their own device found nothing, how many more of their relays are asked
-   * at once, and how long each such wave is waited for. Waves go on until it is found or every listed relay is asked.
-   */
-  wave: 4,
-  waveMs: 3e3,
-  /** A relay that ran out of time is asked once more, at the end of the waves, and waited for this long. */
-  lateMs: 6e3,
-  /** A note of a person's is sent once this many relays said they took it (OK true). Fewer is said, and sent again. */
-  took: 3,
-  /** At most this many relays have a visitor's own newest note put back on them after a look, each at most once a day. */
-  mend: 6,
-  /**
-   * A person's own note always goes to at least this many of the usual relays too, whether or not enough of their
-   * own took it: a world that hasn't their relay list yet looks only there, and the list itself is found only there.
-   */
-  usual: 1,
-  /** How long a look waits for a person's relay list, at the most, while the usual relays are asked. */
-  listWaitMs: 6e3,
-  /**
-   * Once one relay has given what was asked for (a person's relay list, or their note), how long the rest are given
-   * before it is taken: a newer one may be on another. Sooner where every relay asked has answered. So one relay
-   * that never answers holds nothing up once another has answered with it.
-   */
-  graceMs: 1e3,
-  /**
-   * The same, where what comes later still replaces what was shown first (`queryRelays`, `soonMs` with `onRest`): a
-   * name, a score, what is for sale. Short, as nothing is lost by it.
-   */
-  soonMs: 300
-};
-function relayClosed(note, to, now) {
-  const at = note?.closed?.[to];
-  return at !== void 0 && now - at <= RELAY_PICK.staleMs;
-}
-function relayScore(note, now) {
-  if (!note || now - note.at > RELAY_PICK.staleMs) return 0.5;
-  return (note.ok + 1) / (note.ok + note.failed + 2);
-}
-function learnRelays(notes, results, now) {
-  const next = { ...notes };
-  for (const [url, said2] of Object.entries(results)) {
-    const clean3 = cleanRelayUrl(url);
-    if (!clean3) continue;
-    const had = next[clean3] && now - next[clean3].at <= RELAY_PICK.staleMs ? next[clean3] : { ok: 0, failed: 0, at: now };
-    let { ok, failed } = had;
-    if (said2 === "ok" || said2 === "eose") ok++;
-    else failed++;
-    if (ok + failed > RELAY_PICK.remembered) {
-      ok = Math.round(ok / 2);
-      failed = Math.round(failed / 2);
-    }
-    const closed = { ...had.closed ?? {} };
-    if (/^closed: (auth-required|restricted):/.test(said2)) closed.read = now;
-    if (/^rejected: (auth-required|restricted):/.test(said2)) closed.write = now;
-    next[clean3] = { ok, failed, at: now, ...closed.read !== void 0 || closed.write !== void 0 ? { closed } : {} };
-  }
-  const kept = Object.entries(next).sort((a, b) => b[1].at - a[1].at).slice(0, RELAY_PICK.kept);
-  return Object.fromEntries(kept);
-}
-function pickRelays(o) {
-  const open = (url) => !o.for || !relayClosed(o.notes[url], o.for, o.now);
-  const score = (url) => relayScore(o.notes[url], o.now);
-  const best = (urls) => urls.map((url, i) => ({ url, i, s: score(url) })).sort((a, b) => b.s - a.s || a.i - b.i).map((x) => x.url);
-  const own2 = best([...new Set(o.own.map(cleanRelayUrl).filter(Boolean))].filter(open)).slice(0, RELAY_PICK.most);
-  const working = own2.filter((url) => score(url) >= RELAY_PICK.working).length;
-  const added = [];
-  const someWorking = () => working + added.filter((u) => score(u) >= RELAY_PICK.working).length > 0;
-  for (const url of best([...new Set(o.usual.map(cleanRelayUrl).filter(Boolean))].filter((u) => !own2.includes(u) && open(u)))) {
-    if (working + added.length >= RELAY_PICK.least && added.length >= (o.usualAtLeast ?? 0)) break;
-    if (score(url) < RELAY_PICK.working && added.length > 0 && someWorking()) continue;
-    added.push(url);
-  }
-  return { relays: [...own2, ...added], own: own2.length, added };
-}
-var RELAY_ANSWER_MS = 1500;
-var RELAY_KEEP_MS = 3e4;
-var RELAY_SUBS_PER_SOCKET = 8;
-var AUTH_KIND = 22242;
-var RELAY_AUTH_MS = 4e3;
-function isRelayAuthFor(event, relay, challenge2) {
-  if (!verifyEvent(event) || event.kind !== AUTH_KIND || event.content !== "") return false;
-  const one = (name) => event.tags.filter((t) => t[0] === name);
-  const r = one("relay"), c = one("challenge");
-  return r.length === 1 && c.length === 1 && r[0][1] === relay && c[0][1] === challenge2;
-}
-function signInOn(c, auth) {
-  if (c.signIn) return c.signIn;
-  if (c.ended) return Promise.resolve(false);
-  const attempt = (async () => {
-    if (!c.challenge)
-      await new Promise((resolve) => {
-        const waiters = c.challengeWait ??= /* @__PURE__ */ new Set();
-        const go = () => {
-          clearTimeout(timer);
-          waiters.delete(go);
-          resolve();
-        };
-        const timer = setTimeout(go, RELAY_ANSWER_MS);
-        waiters.add(go);
-      });
-    const challenge2 = c.challenge;
-    if (!challenge2 || c.ended) return false;
-    let event = null;
-    try {
-      event = await auth(c.url, challenge2);
-    } catch {
-      event = null;
-    }
-    if (!event || !isRelayAuthFor(event, c.url, challenge2) || c.ended || c.challenge !== challenge2) return false;
-    const sent = event;
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => finish(false), RELAY_AUTH_MS);
-      const finish = (ok) => {
-        clearTimeout(timer);
-        if (c.authWait?.id === sent.id) c.authWait = void 0;
-        resolve(ok);
-      };
-      c.authWait = { id: sent.id, done: finish };
-      try {
-        c.ws.send(JSON.stringify(["AUTH", sent]));
-      } catch {
-        finish(false);
-      }
-    });
-  })();
-  c.signIn = attempt;
-  void attempt.then((ok) => {
-    if (!ok && c.signIn === attempt) c.signIn = void 0;
-  });
-  return attempt;
-}
-var wantsAuth = (words) => typeof words === "string" && words.startsWith("auth-required:");
-var conns = /* @__PURE__ */ new Map();
-var keepMs = () => typeof document !== "undefined" ? RELAY_KEEP_MS : 0;
-var relayCounts = { opened: 0, shared: 0 };
-function endConn(c, status) {
-  if (c.ended) return;
-  c.ended = true;
-  c.authWait?.done(false);
-  for (const go of [...c.challengeWait ?? []]) go();
-  clearTimeout(c.idle);
-  const list = conns.get(c.url)?.filter((x) => x !== c) ?? [];
-  if (list.length) conns.set(c.url, list);
-  else conns.delete(c.url);
-  c.ws.onopen = c.ws.onerror = c.ws.onclose = c.ws.onmessage = null;
-  try {
-    c.ws.close();
-  } catch {
-  }
-  const users = [...c.users];
-  c.users.clear();
-  for (const u of users) u.ended(status);
-}
-function joinRelay(url, user) {
-  let c = conns.get(url)?.find((x) => !x.ended && !x.stale && x.users.size < RELAY_SUBS_PER_SOCKET);
-  if (c) relayCounts.shared++;
-  else {
-    let ws;
-    try {
-      ws = new WebSocket(url);
-    } catch (e) {
-      return `error: ${e instanceof Error ? e.message : String(e)}`;
-    }
-    relayCounts.opened++;
-    const made = { url, ws, open: false, ended: false, users: /* @__PURE__ */ new Set(), idle: void 0, heard: 0, stale: false };
-    c = made;
-    conns.set(url, [...conns.get(url) ?? [], made]);
-    ws.onopen = () => {
-      made.open = true;
-      for (const u of [...made.users]) u.opened();
-    };
-    ws.onerror = () => endConn(made, "error: connection failed");
-    ws.onclose = () => endConn(made, "closed");
-    ws.onmessage = (msg) => {
-      made.heard++;
-      let data;
-      try {
-        data = JSON.parse(String(msg.data));
-      } catch {
-        return;
-      }
-      if (!Array.isArray(data)) return;
-      if (data[0] === "AUTH" && typeof data[1] === "string") {
-        if (made.challenge !== data[1] && made.challenge) made.signIn = void 0;
-        made.challenge = data[1];
-        for (const go of [...made.challengeWait ?? []]) go();
-        return;
-      }
-      if (data[0] === "OK" && made.authWait && data[1] === made.authWait.id) return made.authWait.done(data[2] === true);
-      for (const u of [...made.users]) u.heard(data);
-    };
-  }
-  clearTimeout(c.idle);
-  c.idle = void 0;
-  c.users.add(user);
-  return c;
-}
-function leaveRelay(c, user) {
-  if (!c.users.delete(user) || c.users.size || c.ended) return;
-  const keep = keepMs();
-  if (!keep || c.stale) endConn(c, "closed");
-  else c.idle = setTimeout(() => endConn(c, "closed"), keep);
-}
-async function queryRelays(relays, filter, timeoutMs = 4e3, o = {}) {
-  const filters = Array.isArray(filter) ? filter : [filter];
-  if (!filters.length) return { events: [], relays: {} };
-  const byId = /* @__PURE__ */ new Map();
-  const status = {};
-  let soon;
-  let answerSoon = () => {
-  };
-  const early = o.soonMs === void 0 ? null : new Promise((resolve) => answerSoon = () => resolve("early"));
-  const maybeSoon = () => {
-    if (early && soon === void 0 && byId.size && Object.values(status).includes("eose")) soon = setTimeout(answerSoon, o.soonMs);
-  };
-  const all = Promise.all(
-    [...new Set(relays)].map(
-      (url) => new Promise((resolve) => {
-        const subId = `nswp-${Math.random().toString(36).slice(2, 10)}`;
-        let conn = null;
-        let asked = false;
-        const joinedAt = Date.now();
-        const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
-        let deadline = joinedAt + timeoutMs;
-        let hardest = deadline;
-        let heardBefore = 0;
-        let signing = false;
-        const done = (s) => {
-          if (status[url]) return;
-          status[url] = s;
-          clearTimeout(timer);
-          const c = conn;
-          if (c && !c.ended) {
-            try {
-              if (asked && c.open) c.ws.send(JSON.stringify(["CLOSE", subId]));
-            } catch {
-            }
-            if (s === "timeout" && c.heard === heardBefore) c.stale = true;
-            leaveRelay(c, user);
-          }
-          maybeSoon();
-          resolve();
-        };
-        const due = () => {
-          const left = deadline - Date.now();
-          if (left > 1) timer = setTimeout(due, left);
-          else done("timeout");
-        };
-        let timer = setTimeout(due, timeoutMs);
-        const user = {
-          opened() {
-            if (status[url] || asked || !conn) return;
-            asked = true;
-            conn.ws.send(JSON.stringify(["REQ", subId, ...filters]));
-            const now = Date.now();
-            hardest = now + timeoutMs + fair;
-            if (now + fair > deadline) {
-              deadline = now + fair;
-              clearTimeout(timer);
-              timer = setTimeout(due, fair);
-            }
-          },
-          heard(data) {
-            if (data[1] !== subId) return;
-            if (data[0] === "EVENT") {
-              if (verifyEvent(data[2])) {
-                const fresh = !byId.has(data[2].id);
-                byId.set(data[2].id, data[2]);
-                maybeSoon();
-                if (fresh && o.onEvent) {
-                  try {
-                    o.onEvent(data[2]);
-                  } catch {
-                  }
-                }
-              }
-              deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
-            } else if (data[0] === "EOSE") done("eose");
-            else if (data[0] === "CLOSED") {
-              const c = conn;
-              if (!o.auth || signing || !c || !wantsAuth(data[2])) return done(`closed: ${String(data[2] ?? "")}`);
-              signing = true;
-              const refused = `closed: ${String(data[2] ?? "")}`;
-              clearTimeout(timer);
-              void signInOn(c, o.auth).then((ok) => {
-                if (status[url]) return;
-                if (!ok || c.ended) return done(refused);
-                try {
-                  c.ws.send(JSON.stringify(["REQ", subId, ...filters]));
-                } catch {
-                  return done(refused);
-                }
-                const now = Date.now();
-                deadline = now + timeoutMs;
-                hardest = now + timeoutMs + fair;
-                timer = setTimeout(due, timeoutMs);
-              });
-            }
-          },
-          ended: (s) => done(s)
-        };
-        const joined = joinRelay(url, user);
-        if (typeof joined === "string") return done(joined);
-        conn = joined;
-        heardBefore = joined.heard;
-        if (joined.open) user.opened();
-      })
-    )
-  ).then(() => (clearTimeout(soon), "whole"));
-  const so = () => ({ events: [...byId.values()], relays: { ...status } });
-  if (!early || await Promise.race([all, early]) === "whole") {
-    await all;
-    return so();
-  }
-  void all.then(() => {
-    try {
-      o.onRest?.(so());
-    } catch {
-    }
-  });
-  return { ...so(), early: true };
-}
-function latestAddressable(events) {
-  const best = /* @__PURE__ */ new Map();
-  for (const e of events) {
-    const d = e.tags.find((t) => t[0] === "d")?.[1] ?? "";
-    const key = `${e.kind}:${e.pubkey}:${d}`;
-    const cur = best.get(key);
-    if (!cur || e.created_at > cur.created_at || e.created_at === cur.created_at && e.id < cur.id) best.set(key, e);
-  }
-  return [...best.values()];
-}
-async function publishEvent(relays, event, timeoutMs = 6e3, o = {}) {
-  const status = {};
-  await Promise.all(
-    [...new Set(relays)].map(
-      (url) => new Promise((resolve) => {
-        let conn = null;
-        let sent = false;
-        let signing = false;
-        const done = (s) => {
-          if (status[url]) return;
-          status[url] = s;
-          clearTimeout(timer);
-          if (conn && !conn.ended) leaveRelay(conn, user);
-          resolve();
-        };
-        let timer = setTimeout(() => done("timeout"), timeoutMs);
-        const user = {
-          opened() {
-            if (status[url] || sent || !conn) return;
-            sent = true;
-            conn.ws.send(JSON.stringify(["EVENT", event]));
-          },
-          heard(data) {
-            if (data[0] !== "OK" || data[1] !== event.id) return;
-            if (data[2]) return done("ok");
-            const refused = `rejected: ${String(data[3] ?? "")}`;
-            const c = conn;
-            if (!o.auth || signing || !c || !wantsAuth(data[3])) return done(refused);
-            signing = true;
-            clearTimeout(timer);
-            void signInOn(c, o.auth).then((ok) => {
-              if (status[url]) return;
-              if (!ok || c.ended) return done(refused);
-              try {
-                c.ws.send(JSON.stringify(["EVENT", event]));
-              } catch {
-                return done(refused);
-              }
-              timer = setTimeout(() => done("timeout"), timeoutMs);
-            });
-          },
-          // As before: a connection that fails says so; one closed with no OK is waited out to the bound.
-          ended: (s) => void (s.startsWith("error") && done(s))
-        };
-        const joined = joinRelay(url, user);
-        if (typeof joined === "string") return done(joined);
-        conn = joined;
-        if (joined.open) user.opened();
-      })
-    )
-  );
-  return { relays: status };
 }
 
 // packages/core/src/relay-discovery.ts
@@ -10805,7 +10894,7 @@ function readSignerReply(data) {
     const asked = readVrConfirm(d);
     return asked ? { t: "confirm", id: d.id, ...asked } : null;
   }
-  if (d.t === "refused") return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" || d.why === "declined" ? { why: d.why } : {} };
+  if (d.t === "refused") return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" || d.why === "declined" || d.why === "open" || d.why === "unclear" ? { why: d.why } : {} };
   if (d.t === "bagAdded" && hasEventShape(d.event)) return { t: "bagAdded", id: d.id, event: d.event, ...d.had === true ? { had: true } : {} };
   if (d.t === "asking") return { t: "asking", id: d.id };
   if (d.t === "wallet" && cleanWalletUri(d.uri)) return { t: "wallet", id: d.id, uri: cleanWalletUri(d.uri) };
@@ -10912,7 +11001,10 @@ var MENU_LIMITS = {
   /** Characters in a message of a conversation a client lends a world (`clientTab.letters`): a session's 8,000. */
   letter: 8e3,
   /** Lines of that conversation, the newest: older ones stay with the client. */
-  letterLines: 60
+  letterLines: 60,
+  /** Reports in a client's answer with its fault log, and characters in all of it as JSON. */
+  logParts: 3,
+  log: 65536
 };
 var MENU_WAIT_MS = 100;
 var MENU_SHOW_KEEP_MS = 2e3;
@@ -10937,6 +11029,7 @@ function tellDropped(rest) {
   toldDropped.add(key);
   globalThis.console?.warn?.(`nswp: this place's menu has more than ${MENU_LIMITS.sections} tabs; these are left out: ${ids.join(", ")}`);
 }
+var MENU_LOG_PARTS = ["now", "before", "door"];
 var MENU_TILE_REFUSED = { names: ["bitportal", "menu", "bitportal's menu", "bitportal menu"], icons: ["menu", "door"], nameMost: 24 };
 var TAB_NAME = /^[a-z][a-z0-9-]{0,11}$/;
 var ICON_NAME = /^[a-z][a-z0-9-]{0,23}$/;
@@ -11055,7 +11148,8 @@ function readState(raw) {
     heldSide: s.heldSide === "left" && id(s.holding) ? "left" : "right",
     items: cleanItemsRule(s.items),
     hum: s.hum === true,
-    echo: s.echo === true
+    echo: s.echo === true,
+    ...typeof s.signOut === "boolean" ? { signOut: s.signOut } : {}
   };
 }
 var MENU_HAND_REFUSED = { icons: ["home", "menu"], words: ["home"] };
@@ -11150,6 +11244,7 @@ function cleanMenuWorld(input, opts = {}) {
     const tabs2 = Array.isArray(t.tabs) ? [...new Set(t.tabs.slice(0, MENU_LIMITS.sections).filter((id2) => typeof id2 === "string" && ownTabs.has(id2)))] : [];
     if (!refused && name && (t.press === true || tabs2.length)) world.tile = { name, ...icon ? { icon } : {}, ...t.press === true ? { press: true, ...t.toggle === true ? { toggle: true } : {} } : { tabs: tabs2 } };
   }
+  if (isObject2(input.log)) world.log = { open: input.log.open === true };
   return menuBytes(world) > MENU_LIMITS.bytes ? null : world;
 }
 function menuBytes(world) {
@@ -11164,7 +11259,7 @@ function menuBytes(world) {
 function cleanMenuSettings(input) {
   return cleanSettings(input);
 }
-var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size", "mouseNoted"];
+var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size", "mouseNoted", "faultLog"];
 function reportedSettings(input) {
   const clean3 = cleanSettings(input);
   const out = {};
@@ -11253,6 +11348,21 @@ function cleanMenuClientTab(input) {
   }
   return JSON.stringify(tab).length <= MENU_LIMITS.bytes ? tab : null;
 }
+function cleanLogParts(input) {
+  if (!Array.isArray(input) || input.length > MENU_LIMITS.logParts) return null;
+  const parts2 = [];
+  for (const p of input) {
+    if (!isObject2(p) || !isObject2(p.words) || !isObject2(p.report)) return null;
+    const which = MENU_LOG_PARTS.find((w) => w === p.which);
+    if (!which || parts2.some((q) => q.which === which)) return null;
+    parts2.push({ which, words: p.words, report: p.report });
+  }
+  try {
+    return JSON.stringify(parts2).length <= MENU_LIMITS.log ? parts2 : null;
+  } catch {
+    return null;
+  }
+}
 var isMenu = (data) => isObject2(data) && data.nswp === "menu";
 var DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers", "room", "look", "avatar", "clientTab"];
 var UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show", "tabPress", "typed"];
@@ -11302,6 +11412,10 @@ function readMenuWordDown(data) {
     return covers ? { what: "covers", covers } : null;
   }
   if (data.mic !== void 0) return MIC_ANSWERS.includes(data.mic) ? { what: "mic", mic: data.mic } : null;
+  if (data.log !== void 0) {
+    const log = data.log === "clear" ? "clear" : cleanLogParts(data.log);
+    return log ? { what: "log", log } : null;
+  }
   return null;
 }
 function readMenuWordUp(data, opts = {}) {
@@ -11338,6 +11452,7 @@ function readMenuWordUp(data, opts = {}) {
     return tab ? { what: "show", show: tab } : { what: "show" };
   }
   if (data.mic !== void 0) return data.mic === "wanted" ? { what: "mic", mic: "wanted" } : null;
+  if (data.log !== void 0) return data.log === "wanted" || data.log === "clear" ? { what: "log", log: data.log } : null;
   if (data.tabPress !== void 0) {
     const press = id(data.tabPress);
     if (!press) return null;
@@ -14446,6 +14561,7 @@ export {
   BAG_D,
   BAG_KIND,
   BAG_LIMITS,
+  BITRELAY,
   BRIDGE_GRANT_KIND,
   BRIDGE_LIMITS,
   BRIDGE_WORLD_GRANT_KIND,
@@ -14546,6 +14662,7 @@ export {
   LIST_KIND,
   LIST_LIMITS,
   LIST_NAMESPACE,
+  LIVE_RELAYS,
   LOCAL_BUILD_PATH,
   LOCAL_MAP_LIMIT,
   LOCAL_MAP_PATH,
@@ -14583,6 +14700,7 @@ export {
   MENU_HAND_REFUSED,
   MENU_KEYS,
   MENU_LIMITS,
+  MENU_LOG_PARTS,
   MENU_MAKING_MS,
   MENU_REPORTED,
   MENU_ROW_KINDS,
@@ -14643,6 +14761,7 @@ export {
   RECEIPT_KIND,
   REFUSED_WORDS,
   RELAY_ANSWER_MS,
+  RELAY_ASK_MOST,
   RELAY_AUTH_KIND,
   RELAY_AUTH_MS,
   RELAY_DISCOVERY_KIND,
@@ -14949,6 +15068,7 @@ export {
   listD,
   listedWorlds,
   listingSeller,
+  liveRelays,
   lobbyName,
   localMap,
   lookAskPartsOf,
@@ -15091,6 +15211,8 @@ export {
   readVrConfirm,
   readVrWallet,
   relayCounts,
+  relayHints,
+  relayQuestions,
   relayScore,
   reportedSettings,
   resetMeterForTests,
@@ -15148,6 +15270,7 @@ export {
   unheardPerformers,
   unpackPose,
   urlNamesHash,
+  usualBeside,
   verifyBridgeGrant,
   verifyCounts,
   verifyEntryAssertion,

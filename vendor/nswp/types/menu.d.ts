@@ -66,6 +66,9 @@ export declare const MENU_LIMITS: {
     readonly letter: 8000;
     /** Lines of that conversation, the newest: older ones stay with the client. */
     readonly letterLines: 60;
+    /** Reports in a client's answer with its fault log, and characters in all of it as JSON. */
+    readonly logParts: 3;
+    readonly log: 65536;
 };
 /**
  * How long a framed world waits for a client to say it has the menu, before drawing its own. 100 ms (300 until
@@ -232,6 +235,11 @@ export interface MenuState {
     guest: boolean;
     /** Where the world's own way of signing in stands (`MENU_SIGN_IN`). */
     signIn: MenuSignIn;
+    /**
+     * Whether the world does anything at the client's own "Sign out". Only an exact `false` hides that row; left out, as
+     * by a page from before this was said, the row is shown.
+     */
+    signOut?: boolean;
     /** The address of what is in their hand, or "". */
     holding: string;
     /**
@@ -286,7 +294,23 @@ export interface MenuWorld {
      * the arch's own name or icon (`MENU_TILE_REFUSED`), and only tabs of the world's own, never the visitor's.
      */
     tile?: MenuTile;
+    /**
+     * That this world keeps a fault log its client can work (protocol/02-doors.md, "The fault log"), and whether it is
+     * open for reading just now. A client with a log of its own then draws the rows for both.
+     */
+    log?: {
+        open: boolean;
+    };
 }
+/** One report of a client's fault log, as it answers a world with it. Read here for its shape only: the kit checks it. */
+export interface MenuLogPart {
+    /** This page of the client's, the one before it, or the last door the visitor went through. */
+    which: (typeof MENU_LOG_PARTS)[number];
+    /** The fixed words the report is written in. */
+    words: Record<string, unknown>;
+    report: Record<string, unknown>;
+}
+export declare const MENU_LOG_PARTS: readonly ["now", "before", "door"];
 /** A world's tile as a client keeps it (`MenuWorld.tile`). */
 export interface MenuTile {
     name: string;
@@ -373,9 +397,10 @@ export declare function cleanMenuSettings(input: unknown): MenuSettings;
  * The settings a world may report back, by name: comfort and layout, and nothing else. A world's report can never
  * turn a privacy switch on, or change who the visitor is, what they hold or what they see of other people. And their
  * size (`size`), which only a headset reads, and so only the world they wear it in: their own client keeps it for
- * the next world. "Drawn at my own size" (`ownSize`) is taken from a report only as off.
+ * the next world. "Drawn at my own size" (`ownSize`) is taken from a report only as off. "Keep a fault log" (`faultLog`)
+ * covers the client's own log too, so a client takes it only from a world on a site of its own.
  */
-export declare const MENU_REPORTED: readonly ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size", "mouseNoted"];
+export declare const MENU_REPORTED: readonly ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size", "mouseNoted", "faultLog"];
 /** What a client takes from the settings a world reported: the ones named in `MENU_REPORTED`, cleaned. Never throws. */
 export declare function reportedSettings(input: unknown): TravelSettings;
 /**
@@ -527,6 +552,11 @@ export type MenuWordDown = {
  | {
     what: "clientTab";
     tab: MenuClientTab | null;
+}
+/** The visitor cleared the fault log in their client's menu; or the client's own reports, to a world that asked. */
+ | {
+    what: "log";
+    log: "clear" | MenuLogPart[];
 };
 /** What a world may say to a client. */
 export type MenuWordUp = {
@@ -561,6 +591,11 @@ export type MenuWordUp = {
     what: "mic";
     mic: "wanted";
 }
+/** In a headset the visitor pressed "Read the fault log" (the client's part is wanted), or "Clear the fault log". */
+ | {
+    what: "log";
+    log: "wanted" | "clear";
+}
 /** A press on a row of a lent tab, or a message sent in its conversation (`typed`), by id. */
  | {
     what: "tabPress";
@@ -569,7 +604,7 @@ export type MenuWordUp = {
 };
 /**
  * A word from the page above, as a world reads it, or null if it is none of these words. One word says one thing:
- * the first of `has`, `settings`, `press`, `open`, `go`, `sign`, `playing`, `covers`, `mic` that is there. A word with anything in it that only a world
+ * the first of `has`, `settings`, `press`, `open`, `go`, `sign`, `playing`, `covers`, `mic`, `log` that is there. A word with anything in it that only a world
  * says is not read at all. Never throws.
  *
  * A `press` is given whatever its id: only the world knows what it last described, and it checks. A press may
@@ -579,7 +614,7 @@ export type MenuWordUp = {
 export declare function readMenuWordDown(data: unknown): MenuWordDown | null;
 /**
  * A word from the page in the frame, as a client reads it, or null if it is none of these words. One word says one
- * thing: the first of `world`, `key`, `say`, `settings`, `picture`, `save`, `making`, `show`, `mic` that is there. A word with anything in
+ * thing: the first of `world`, `key`, `say`, `settings`, `picture`, `save`, `making`, `show`, `mic`, `log` that is there. A word with anything in
  * it that only a client says is not read at all. Never throws.
  *
  * A `save` is read here for what it is (a picture or a clip, within the limit, for a row by id). Whether it is the

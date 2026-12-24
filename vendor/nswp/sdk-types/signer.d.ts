@@ -86,7 +86,8 @@ export interface WorldSigner {
     askAllow(): Promise<"drawn" | "refused">;
     /**
      * BitLogin's words where it said no and said why, in the VR way ("Do this on BitLogin's own page.", "Add sats,
-     * then ask again."), as they come. Returns how to stop being told.
+     * then ask again."), as they come; and the kit's own line where a payment is open (`paymentFirst`), in any mode.
+     * Returns how to stop being told.
      */
     onRefusedWords(fn: (words: string) => void): () => void;
     /**
@@ -198,6 +199,14 @@ export interface WorldSigner {
      * guest, where there is no signer, or where no window could be opened. The signer says when they are an account.
      */
     secureInWindow(): boolean;
+    /**
+     * Whether a payment is open: a payment, a tip, a wallet send or a purchase, put to the visitor and not answered yet.
+     * True brings it to the front where it is in a window, and has the kit say "Finish the payment that's open first."
+     * (`onRefusedWords`). Meanwhile nothing else is put to them, and no other page of the sign-in address is opened: each
+     * comes back at once as not asked. False again as soon as it is answered, its page is closed, its time has run out,
+     * or they are signed out. Ask it before a press that would open the sign-in address some other way.
+     */
+    paymentFirst(): boolean;
     /**
      * Put a note of a careful kind to the visitor themselves: their profile
      * (0), a deletion (5) or their relay list (10002). The signer signs none
@@ -356,6 +365,12 @@ export interface WorldSigner {
      */
     readonly panel: boolean;
     /**
+     * The sign-in address's own page (BitLogin's `/connect/`), for the kit to open the visitor's own things at, never
+     * for a world to read anything from. Null before the signer has been found, and for the test signer; missing from a
+     * signer of an older shape, handed over.
+     */
+    readonly page?: string | null;
+    /**
      * Load the signer again and ask it once more: for one that was named and said nothing. False if there is nothing
      * to ask again (none was named, or it has answered).
      */
@@ -383,6 +398,16 @@ export interface WorldSigner {
         pass: NostrEvent;
         device?: NostrEvent;
     } | null>;
+    /**
+     * The last pass asked for was refused only because this site has asked for much in a short while (`why: "slow"`):
+     * a pass may come later. `seekPass` waits and asks again by itself. False, or missing, for any other no.
+     */
+    readonly passSlow?: boolean;
+    /**
+     * The last pass asked for got no answer from a signer that isn't answering just now: a pass may come later, as for
+     * `passSlow`. False, or missing, for a signer that is there and makes no passes, which says nothing to the asking.
+     */
+    readonly passSilent?: boolean;
     /**
      * Ask for something to be kept for this world, in a slot (protocol/12-saves.md). What comes back is a signed
      * save that only the visitor can read: this page sends it to their relays. Null if it is locked, or it
@@ -571,7 +596,8 @@ export type ItemAsked = {
  * - `bought`: with the receipt, checked here;
  * - `unconfirmed`: money went, and there is no receipt this world can be given yet. Never asked for as if anew;
  * - `declined`: they said no, before any payment;
- * - `refused`: the sign-in address said no in words of its own, which are what to show;
+ * - `refused`: the sign-in address said no in words of its own, which are what to show; or it was never asked, since
+ *   another payment is open, and the words say to finish that one first;
  * - `unanswered`: nothing said for certain (it ran out, went wrong, or was a no that doesn't say which).
  */
 export type BuyAnswer = ({

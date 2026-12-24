@@ -7,6 +7,7 @@
  * (agents.ts, `offers`). Never by itself: anyone can seal a message to a visitor's key and say they are a computer.
  * Kept on this device; which computers someone has is nobody's business, and nothing here is published.
  */
+import { joinDated, latestOff } from "./dated-list.js";
 import { BITRELAY } from "./agents-inbox.js";
 import { cleanName, decodeNpub, isPublicKey } from "@nswp/core";
 
@@ -21,9 +22,22 @@ export interface AgentHost {
   relays: string[];
   /** Seconds since 1970. */
   addedAt: number;
+  /** When it was last added, renamed or moved here, in seconds: of two copies the later one is right. */
+  changedAt?: number;
+}
+
+/** A computer they took off their list, and when, in seconds. Without this, leaving one out of a list says nothing: it
+ *  may come from a device that never heard of it. */
+export interface ForgottenHost {
+  pubkey: string;
+  owner: string;
+  at: number;
 }
 
 const KEY = "bitportal:agent-hosts";
+export const FORGOTTEN_KEY = "bitportal:agent-hosts-forgotten";
+/** The most kept of these for one visitor, the latest. */
+const FORGOTTEN_LIMIT = 24;
 /** The most computers kept for one visitor. */
 export const AGENT_HOST_LIMIT = 12;
 /** A host takes one to eight relays (agents-hosts.md, section 1). */
@@ -62,7 +76,7 @@ export function parseAgentHosts(raw: unknown): AgentHost[] {
     // A damaged explicit route must never expand to a different audience.
     const relays = cleanHostRelays(item.relays);
     if (!Array.isArray(item.relays) || (item.relays.length && !relays.length)) continue;
-    out.push({ pubkey: item.pubkey, owner: item.owner, name: cleanHostName(item.name), relays, addedAt: typeof item.addedAt === "number" && Number.isFinite(item.addedAt) ? item.addedAt : 0 });
+    out.push({ pubkey: item.pubkey, owner: item.owner, name: cleanHostName(item.name), relays, addedAt: typeof item.addedAt === "number" && Number.isFinite(item.addedAt) ? item.addedAt : 0, ...(typeof item.changedAt === "number" && Number.isFinite(item.changedAt) ? { changedAt: item.changedAt } : {}) });
   }
   return out;
 }
@@ -84,6 +98,48 @@ export function storeAgentHosts(list: readonly AgentHost[], store: Pick<Storage,
   }
 }
 
+/** Read what was kept of the forgotten ones: each once, its latest date, the latest first. */
+export function parseForgotten(raw: unknown): ForgottenHost[] {
+  if (!Array.isArray(raw)) return [];
+  const byOwner = new Map<string, (ForgottenHost & { id: string })[]>();
+  for (const f of raw as Partial<ForgottenHost>[]) {
+    if (!f || typeof f !== "object" || !isPublicKey(f.pubkey) || !isPublicKey(f.owner) || typeof f.at !== "number" || !Number.isFinite(f.at)) continue;
+    byOwner.set(f.owner, [...(byOwner.get(f.owner) ?? []), { id: f.pubkey, pubkey: f.pubkey, owner: f.owner, at: f.at }]);
+  }
+  return [...byOwner.values()].flatMap((all) => latestOff(all, FORGOTTEN_LIMIT)).map(({ pubkey, owner, at }) => ({ pubkey, owner, at }));
+}
+
+export function loadForgotten(store: Pick<Storage, "getItem"> | null = safeStorage()): ForgottenHost[] {
+  try {
+    return parseForgotten(JSON.parse(store?.getItem(FORGOTTEN_KEY) ?? "[]"));
+  } catch {
+    return [];
+  }
+}
+
+/** When a computer's entry was made or last changed. */
+export const hostDate = (h: AgentHost): number => Math.max(h.addedAt, h.changedAt ?? 0);
+
+/**
+ * Two lists of one visitor's computers as one, computer by computer: the later copy of each, and none that was
+ * forgotten since. `edited`: whether `mine` was changed here since the last sync, for two copies of the same date.
+ */
+export function joinHosts(mine: readonly AgentHost[], theirs: readonly AgentHost[], forgotten: readonly ForgottenHost[], edited: (h: AgentHost) => boolean = () => false): AgentHost[] {
+  return joinDated(mine, theirs, forgotten.map((f) => ({ id: f.pubkey, at: f.at })), { id: (h) => h.pubkey, date: hostDate, edited });
+}
+
+/** Take one off their list, on every device: when it was forgotten is kept first, then the list without it. */
+export function forgetAgentHost(owner: string, pubkey: string, now: number, store: Pick<Storage, "getItem" | "setItem"> | null = safeStorage()): boolean {
+  const list = loadAgentHosts(store), was = list.find((h) => h.owner === owner && h.pubkey === pubkey);
+  try {
+    // Later than its own date, whatever this device's clock says.
+    store?.setItem(FORGOTTEN_KEY, JSON.stringify(parseForgotten([...loadForgotten(store), { owner, pubkey, at: Math.max(Math.floor(now), was ? hostDate(was) + 1 : 0) }])));
+  } catch {
+    return false;
+  }
+  return storeAgentHosts(removeAgentHost(list, owner, pubkey), store);
+}
+
 /** The computers that answer `owner`. */
 export const hostsOf = (list: readonly AgentHost[], owner: string): AgentHost[] => list.filter((h) => h.owner === owner);
 
@@ -93,7 +149,7 @@ export function withLegacyRelays(host: AgentHost, previous: () => string[]): Age
 }
 
 /** Add or update one: its name and relays, if it was there. Null with why, where it can't be. */
-export function addAgentHost(list: readonly AgentHost[], host: Omit<AgentHost, "addedAt">, now: number): { list: AgentHost[] } | { why: string } {
+export function addAgentHost(list: readonly AgentHost[], host: Omit<AgentHost, "addedAt" | "changedAt">, now: number, forgotten: readonly ForgottenHost[] = []): { list: AgentHost[] } | { why: string } {
   if (!isPublicKey(host.pubkey) || !isPublicKey(host.owner)) return { why: "That isn't a computer's key." };
   if (host.pubkey === host.owner) return { why: "That's your own key, not a computer's." };
   const rest = list.filter((h) => !(h.pubkey === host.pubkey && h.owner === host.owner));
@@ -102,6 +158,10 @@ export function addAgentHost(list: readonly AgentHost[], host: Omit<AgentHost, "
   const relays = host.relays.length ? cleanHostRelays(host.relays) : [BITRELAY];
   if (!relays.length) return { why: "This computer needs a secure relay address." };
   const made: AgentHost = { pubkey: host.pubkey, owner: host.owner, name: cleanHostName(host.name), relays, addedAt: was?.addedAt ?? Math.floor(now) };
+  // Later than the copy it replaces, and than its last forgetting, whatever this device's clock says.
+  const gone = forgotten.find((f) => f.pubkey === host.pubkey && f.owner === host.owner)?.at ?? 0;
+  const at = Math.max(Math.floor(now), gone, was ? hostDate(was) + 1 : 0);
+  if (at > made.addedAt) made.changedAt = at;
   return { list: [...rest, made] };
 }
 
@@ -113,14 +173,14 @@ export const removeAgentHost = (list: readonly AgentHost[], owner: string, pubke
  */
 export function readHostLine(text: string): { pubkey: string; relays: string[] } | { why: string } {
   const parts = text.trim().split(/[\s,]+/).filter(Boolean);
-  if (!parts.length) return { why: "Paste the computer's npub, as its host printed it." };
+  if (!parts.length) return { why: "Paste the computer's npub, as BitAgents printed it there." };
   let pubkey = "";
   try {
     pubkey = parts[0]!.startsWith("npub1") ? decodeNpub(parts[0]!) : parts[0]!.toLowerCase();
   } catch {
     /* said below */
   }
-  if (!isPublicKey(pubkey)) return { why: "That isn't a computer's npub. Its host prints it when it starts." };
+  if (!isPublicKey(pubkey)) return { why: "That isn't a computer's npub. BitAgents prints it there when it starts." };
   const asked = parts.slice(1);
   const relays = cleanHostRelays(asked);
   if (relays.length < asked.length) return { why: "A relay has to be a wss:// address, with nothing after it." };

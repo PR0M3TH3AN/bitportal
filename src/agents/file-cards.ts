@@ -1,4 +1,4 @@
-import { mediaType, previewFile } from "./attachments.js";
+import { mediaType, previewFile, WEEK } from "./attachments.js";
 import type { AgentLine } from "../shared/agents.js";
 
 import type { fileReceipt } from "../shared/agents-file-receipt.js";
@@ -40,6 +40,11 @@ export function fileCards(redraw: () => void) {
         redraw();
       };
     },
+    /** Whether this page still has the file itself. */
+    has(id:string, key:string) {
+      const entry = kept.get(id);
+      return entry?.key === key && entry.expires>Date.now();
+    },
     render(row:HTMLElement, key:string, id:string, receipt:ReturnType<typeof fileReceipt>, note:AgentLine|undefined, cleanup:Set<()=>void>, queued=false) {
       const entry = kept.get(id);
       const local = entry?.key === key && entry.expires>Date.now() ? entry : undefined;
@@ -59,7 +64,7 @@ export function fileCards(redraw: () => void) {
         const time = document.createElement("small");
         time.textContent = expires <= Date.now() ? "Expired" : "Expires " + new Date(expires).toLocaleString();
         box.append(time);
-        if (expires>Date.now() && expires-Date.now()<=86520000) {
+        if (expires>Date.now() && expires-Date.now()<=(WEEK+120)*1000) {
           const timer = setTimeout(()=>{time.textContent="Expired";},expires-Date.now());
           cleanup.add(()=>clearTimeout(timer));
         }

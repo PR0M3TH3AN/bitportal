@@ -38,6 +38,7 @@
 import * as THREE from "three";
 import { type SheetMenu, type SliderGrab } from "./console-sheet.js";
 import { type Controls } from "./ui/model.js";
+import type { PressBoard } from "./press-boxes.js";
 export interface XrConsole {
     readonly gameAnchor?: THREE.Group;
     /** For opt-in wrist workspaces only. Grab immediately after pick. */
@@ -53,8 +54,15 @@ export interface XrConsole {
     setOpen(open: boolean): void;
     /** What this ray points at on the console: a name to hand to aim() and press(), or null. */
     pick(raycaster: THREE.Raycaster): string | null;
+    /**
+     * A ray points just beside the open menu, and the way to it is shown (menu-aim.ts): the hand it comes from is still
+     * using the menu, if it was on it a moment ago, and doesn't take it to its own arm.
+     */
+    pointedBeside(raycaster: THREE.Raycaster): void;
     aim(hit: string | null): void;
     press(hit: string): void;
+    /** What of it can be pressed now, and where: the said line's More, the tiles, the open menu (menu-aim.ts). */
+    boards(): PressBoard[];
     /** Call every frame. `presenting` is whether a headset session is running. */
     update(dt: number, camera: THREE.Camera, presenting: boolean): void;
     /** What the kit is saying in the headset just now, low in view (said-line.ts), or "". For tests. */
@@ -110,6 +118,7 @@ export declare function createConsole(controls: Controls, opts: {
     /** Ask for words on the kit's keyboard in the headset (`panels.keyboard.ask`): for a row to type in, and the chat panel. */
     ask?: (o: {
         title: string;
+        value?: string;
         maxLength?: number;
         multiline?: boolean;
     }) => Promise<string | null>;
@@ -121,5 +130,12 @@ export declare function createConsole(controls: Controls, opts: {
     busy?: (hand: "left" | "right") => boolean;
     /** Keep a non-modal workspace on the same tracked arm until explicitly dismissed. */
     keepWrist?: (section: string) => boolean;
+    /**
+     * The boards of your world that people read: a lectern, a search panel, a wall of text. While somebody reads one,
+     * what the kit says in a headset comes over its top edge, never over the board, and the first-time hint for the menu on
+     * the wrist waits (board-read.ts, arm-hint.ts). The kit's own panels and keyboard count by themselves. Asked ten times
+     * a second while something is being said or that hint is still to come, and never else.
+     */
+    reading?: () => Iterable<THREE.Object3D | null | undefined>;
 }): XrConsole;
 export { ARM_MENU, ARM_TILE } from "./arm-up.js";

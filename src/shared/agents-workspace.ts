@@ -1,10 +1,23 @@
 import type { Hud } from "nswp-sdk/ui";
 import type { Agents } from "./agents.js";
+import { askAgain } from "./ask-again.js";
+import { keepAgain, keptAgain, MENU_AGAIN, stillAgain, theirs } from "../agents/open-again.js";
 import { askingForAgentFiles, visitOnly } from "./session.js";
 import type { threads } from "../agents/threads.js";
+import type { Follow } from "../agents/endings.js";
+
+/** For a page that is about to load itself again under an open or a closed menu (the shell's Refresh). */
+export interface Staying {
+  /** Something is being sent, made ready or spoken, or couldn't be brought back (a file): not now. */
+  waits(): boolean;
+  /** Just before the page goes: keeps the thread, the words not sent and the models chosen for them. False where words they wrote couldn't be. */
+  keep(): boolean;
+  /** Whether a thread stood open in the menu when it was kept: the page may open the menu on Agents for it. */
+  readonly wasOpen: boolean;
+}
 
 /** The shell owns this subtree. The world has no frame, port or copy of the conversation. */
-export function workspace(menu: Hud, agents: Agents, computerStatus: () => string, returnToChat: () => void) {
+export function workspace(menu: Hud, agents: Agents, computerStatus: () => string, returnToChat: () => void, comesBack = false, follow?: Follow) {
   const root = menu.element.shadowRoot;
   const sheet = root?.querySelector<HTMLElement>(".sheet");
   const tabs = sheet?.querySelector(".tabs");
@@ -24,6 +37,9 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
     .agent-workspace,.return-workspace[hidden] {display:none}
     .return-workspace {color:rgb(var(--accent));padding:8px 14px;text-align:left}
     .agent-split .return-workspace:not([hidden]) {grid-column:1/-1}
+    .reload-workspace:not([hidden]) {display:flex;flex:none;align-items:center;gap:12px;padding:8px 14px;line-height:1.4}
+    .reload-workspace span {flex:1}
+    .reload-workspace button {color:rgb(var(--accent));min-height:44px;padding:8px 16px;border:1px solid rgba(var(--accent),.48);border-radius:7px;background:rgba(var(--accent),.13)}
     @media(max-height:560px){.sheet.with-workspace:not([hidden]){height:88dvh !important;bottom:6dvh !important}}
   `);
   root.adoptedStyleSheets = [...root.adoptedStyleSheets, style];
@@ -31,22 +47,41 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
   mount.className = "agent-workspace";
   const shadow = mount.attachShadow({mode:"open"});
   rows.after(mount);
+  for (const press of ["pointerdown", "keydown"]) mount.addEventListener(press, () => follow?.used(), true);
   const back = document.createElement("button");
   back.type="button";
   back.className="return-workspace";
   back.textContent="Back to threads";
   back.hidden = true;
-  sheet.querySelector(".agent-tools")!.prepend(back);
+  // The chat's files failed twice. It goes on asking by itself, but WebKit never fetches a file again that failed inside
+  // another (measured 2026-12-22, src/shared/ask-again.ts): there only the page opened again mends it.
+  const offer = document.createElement("div");
+  offer.className="reload-workspace";
+  offer.setAttribute("role","status");
+  offer.hidden = true;
+  const reload = document.createElement("button");
+  reload.type="button";
+  reload.textContent="Reload";
+  reload.onclick = () => location.reload();
+  const tools = sheet.querySelector(".agent-tools")!, plainChat = sheet.querySelector(".agent-chat")!;
+  tools.prepend(back,offer);
   let render: ReturnType<typeof threads> | undefined;
   let account: string | null = null;
   let available=false, managing=false, loading=false, disposed=false, active=false;
+  let notBefore = 0, failures = 0;
+  const threadsFile = askAgain(() => import("../agents/threads.js"), import.meta.url);
+  // Only the page that asks has it back: a room under the shell shares this tab's storage.
+  const started = Date.now();
+  let again = comesBack ? keptAgain(started, MENU_AGAIN).again : undefined;
+  const wasOpen = !!again?.open;
+  follow?.watch((host, session) => active && !!render?.watching(host, session));
   const visible = () => menu.tab === "agents" && !menu.element.hidden && !sheet.hidden;
   const draw = () => {
     if (disposed) return;
     const show = available && visible() && !managing;
-    if (show && !render && !loading) {
+    if (show && !render && !loading && performance.now() >= notBefore) {
       loading = true;
-      void import("../agents/threads.js").then(({threads}) => {
+      void threadsFile().then(({threads}) => {
         if (disposed) return;
         const link = document.createElement("link");
         link.rel = "stylesheet";
@@ -65,14 +100,34 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
           const summary = document.createElement("small");
           summary.id = "computer-status";
           shadow.getElementById("computers")!.append(summary);
-          render = threads(agents, () => { managing=true; draw(); }, shadow);
+          render = threads(agents, () => { managing=true; draw(); }, shadow, undefined, follow?.sent);
           draw();
         });
       }).catch(() => {
         // Leave the original computer controls usable on an interrupted page load.
+        // This runs on every change of the menu, so a file that didn't come is asked for again only after ten seconds:
+        // by itself while they stay on the tab, or when they next come to it.
         loading = false;
+        failures++;
+        notBefore = performance.now() + 9_900;
+        setTimeout(draw, 10_000);
         shadow.replaceChildren();
+        draw();
       });
+    }
+    const stuck = show && !render && failures > 1;
+    if (offer.hidden === stuck) {
+      offer.hidden = !stuck;
+      // Put in as it is shown, so that a screen reader says it.
+      const words = document.createElement("span");
+      words.textContent = "The full chat didn’t load. Reloading the page may help.";
+      offer.replaceChildren(...(stuck ? [words, reload] : []));
+    }
+    if (stuck) {
+      // Over the plain conversation, so the threads beside it keep their room; on a phone, which shows one of the two,
+      // over the threads (the width is the plain chat's own: agents-pane.ts).
+      const over = matchMedia("(max-width:740px)").matches ? tools : plainChat;
+      if (offer.parentElement !== over) over.prepend(offer);
     }
     active = !!render && show;
     sheet.classList.toggle("with-workspace",active);
@@ -84,6 +139,8 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
       shadow.getElementById("visit-badge")!.hidden = !account || !visitOnly(account);
       // Hidden menus still need to clear drafts when a computer is unlinked.
       render(account,active);
+      // The words wait until Agents is next opened, the thread for half a minute: by then they have chosen themselves.
+      if (again && active && account === again.owner && render.openAgain(again, Date.now() - started < 30_000)) again = undefined;
     }
   };
   back.onclick = () => {
@@ -102,16 +159,28 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
   return {
     update(owner:string|null, here:boolean, allowed:boolean) {
       if (owner !== account || !here) managing=false;
+      // Someone else, or signed out again: the words kept for the one before are nobody's here.
+      if (again && (owner ? owner !== again.owner : account)) again = undefined;
       available = !!owner && here && (allowed || (active && owner === account && askingForAgentFiles()));
       account=owner;
       draw();
     },
+    staying: {
+      wasOpen,
+      // Until the full chat has loaded there is only the plain one, whose words stay in its field.
+      waits: () => !!render?.busy() || !!render?.losing() || !!plainChat.querySelector("textarea")?.value,
+      keep() {
+        const now = stillAgain(again, render?.again());
+        return keepAgain(now, Date.now(), MENU_AGAIN) || !theirs(now);
+      },
+    } satisfies Staying,
     dispose() {
       disposed=true;
       observer.disconnect();
       render?.(null,false);
       mount.remove();
       back.remove();
+      offer.remove();
       sheet.classList.remove("with-workspace");
       root.adoptedStyleSheets = root.adoptedStyleSheets.filter(s=>s!==style);
     },

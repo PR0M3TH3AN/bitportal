@@ -16,10 +16,10 @@ import { commands, runCommand, slash } from "./agent-commands.js";
  */
 import { xrLaunch } from "./agents-xr-launch.js";
 import { worldQuestions } from "./agent-questions.js";
-import { messageClock } from "./agent-time.js";
-import { activeSteer, deliveryLabel } from "./agent-delivery.js";
+import { ago, messageClock } from "./agent-time.js";
+import { cantReply, activeSteer, deliveryLabel } from "./agent-delivery.js";
 import { fileReceipt, fileLabel } from "./agents-file-receipt.js";
-import { workspace } from "./agents-workspace.js";
+import { workspace, type Staying } from "./agents-workspace.js";
 import { agentsPane, type Conversation, type Filter, type Selection } from "./agents-pane.js";
 import { plainReply, threadPreview } from "../agents/markdown.js";
 import { getLibrary, getSeen, markSeen, organize, saveLibrary, toggleRef, unread } from "./agent-library.js";
@@ -29,7 +29,8 @@ import { shortNpub } from "@nswp/core";
 import { signInHere, type Controls, type Hud, type UiAction } from "nswp-sdk/ui";
 import { AGENTS_MOST_TEXT, kindWords, stateWords, type AgentSession } from "./agents-format.js";
 import type { Agents, HostView } from "./agents.js";
-import { addAgentHost, loadAgentHosts, readHostLine, removeAgentHost, storeAgentHosts } from "./agent-hosts.js";
+import type { Follow } from "../agents/endings.js";
+import { addAgentHost, forgetAgentHost, loadAgentHosts, loadForgotten, readHostLine, storeAgentHosts } from "./agent-hosts.js";
 
 function attachmentSummary(line: {who:string; text:string; sent?:string}) {
   const file = line.who === "user" ? fileReceipt(line.text) : undefined;
@@ -40,6 +41,8 @@ export interface AgentsTabOptions {
   agents: Agents;
   syncComputers?(): Promise<string>;
   checkingComputers?(): boolean;
+  /** Why their list of computers isn't in step with their account (agent-sync.ts), or "". */
+  listTrouble?(): string;
   /** Who is signed in, or null. */
   pubkey(): string | null;
   /** Whether their signer may seal to their computers yet (the "messages" permission). */
@@ -75,6 +78,8 @@ export interface AgentsTabOptions {
    * [Add this computer], once they are signed in and have allowed Agents.
    */
   pairing?(): PairOffer | null;
+  /** This page keeps the chat over a load of its own (`AgentsTab.staying`), and has it back after. */
+  comesBack?: boolean;
   /** Sample the room only when the visitor presses Pin. */
   captureView?(): { room: string; label: string; text: string };
   /** The add is settled, added or not: no more to show. `added`: it is one of theirs now. */
@@ -82,6 +87,8 @@ export interface AgentsTabOptions {
   /** Keys that added computers on this device other than whoever is signed in now: the "wrong key" fix. */
   others?(): string[];
   now?: () => number;
+  /** Told how what they send ends, for the daily totals (endings.ts). */
+  follow?: Follow;
 }
 
 /** A computer asking to be added, from the link its host opened (nswp-agents A1). */
@@ -96,17 +103,19 @@ export interface AgentsTab {
   /** Who is signed in, or what the signer may do, has changed. */
   refresh(): void;
   mount(menu: Hud): void;
+  /** What the menu's chat holds that a page loading itself again would lose; nothing before `mount`. */
+  staying(): Staying | undefined;
 }
 
 
 
-/** How long ago, in a few words. */
-function ago(sec: number, nowSec: number): string {
-  const d = Math.max(0, nowSec - sec);
-  if (d < 90) return "just now";
-  if (d < 3600) return `${Math.round(d / 60)} min ago`;
-  if (d < 86400 * 2) return `${Math.round(d / 3600)} h ago`;
-  return `${Math.round(d / 86400)} days ago`;
+/** What to say when their list and their account aren't in step, by why (`SyncOutcome.why`, sync.ts). The button under
+ *  it is "Sync computers", or "Find my computers" while there are none. */
+export function listTroubleWords(why: string): string {
+  if (why === "unsent") return "Changes here aren't in your account yet, so your other devices may show another list. Press the button below to try again.";
+  if (why === "capacity") return "This list and your account's don't fit together: there are too many computers. Forget one you no longer use, then press the button below.";
+  if (why === "locked") return "This list may be missing a computer: BitLogin didn't open your account's copy. Unlock BitLogin, then press the button below.";
+  return "Your account's copy of this list couldn't be checked just now, so a computer you added elsewhere may not show yet. Nothing is lost, and it's tried again by itself.";
 }
 
 /** A computer's line: its name, and whether it is there. */
@@ -114,12 +123,14 @@ export function computerWords(v: HostView, nowMs: number): string {
   const name = v.state?.host || v.host.name;
   if (v.trouble) return `${name}: ${v.trouble}`;
   if (!v.state && v.silent)
-    return `${name}: no answer. Is it on, with BitPortal Agents' host running? ${v.seenAt ? `It last answered ${ago(v.seenAt, Math.floor(nowMs / 1000))}.` : "It hasn't answered here yet."}`;
+    return `${name}: no answer. Is it on, with BitAgents running? ${v.seenAt ? `It last answered ${ago(v.seenAt, Math.floor(nowMs / 1000))}.` : "It hasn't answered here yet."}`;
   if (!v.state) return `${name}: asking…`;
   const n = v.state.sessions.length;
+  if (v.silent)
+    return `${name}: no answer. ${v.seenAt ? `It last answered ${ago(v.seenAt, Math.floor(nowMs / 1000))}.` : "It hasn't answered here yet."} ${n} session${n === 1 ? "" : "s"}, as it last said.`;
   const heard = nowMs - v.heardAt < 10 * 60_000 ? "online" : `last heard ${ago(Math.floor(v.heardAt / 1000), Math.floor(nowMs / 1000))}`;
   const missing = Object.values(v.state.missing);
-  const old = v.outdated ? ". Its host is out of date: update BitPortal Agents' host on it, for adding and unlinking from here" : "";
+  const old = v.outdated ? ". BitAgents on it is out of date: update it, for adding and unlinking from here" : "";
   return `${name}: ${heard}, ${n} session${n === 1 ? "" : "s"}${v.state.cut ? " (more than fit)" : ""}${missing.length ? `. ${missing.join(" ")}` : ""}${old}`;
 }
 
@@ -177,7 +188,10 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   let pairing = false;
   let pin: { host: string; session: string; room: string; label: string; text: string } | null = null;
   let open: Selection | null = null;
+  let hud: Hud | undefined;
   const quiet = (): boolean => o.quiet?.() ?? false;
+  o.follow?.watch((host, session) => open?.host === host && open.session === session && !document.hidden &&
+    (o.presenting() ? !!o.xrAgentsVisible?.() : !!hud && ((hud.open && hud.tab === "agents") || hud.chatOpen)));
 
   const questions = worldQuestions({
     agents:a, now, ask:o.ask, pubkey:o.pubkey, presenting:o.presenting,
@@ -222,8 +236,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     // Keep only this session's text and avoid lexing the history on every HUD redraw.
     const cached = new WeakMap<object, { raw: string; text: string }>();
     const source = (line: { who:string; text:string }) => attachmentSummary(line)
-      .replace(/^\{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the Agents panel]")
-      .replace(/^\{"bitagentsRequest":.*$/gm, "[A request for a job or a session · approve it in the Agents panel]");
+      .replace(/^\{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the BitAgents panel]")
+      .replace(/^\{"bitagentsRequest":.*$/gm, "[A request for a job or a session · approve it in the BitAgents panel]");
     const messages = (flat: boolean) => a.lines(host,session).map(l => {
       const agent = l.who === "agent";
       const format = l.who !== "note" && !l.command;
@@ -291,14 +305,14 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
               drafts.has(host+"/"+session) || a.detail?.(host,session)?.interaction) return "";
         }
         const status = a.historyStatus?.(host, session);
-        if (status?.loading || status?.retry || a.computers().find(v => v.host.pubkey === host)?.trouble) return "";
+        if (status?.loading || status?.retry || computer()?.trouble || computer()?.silent) return "";
         const text = a.detail?.(host, session)?.suggestion ?? "";
         return o.presenting() && slash(text) ? "" : text;
       },
       send: async (text) => {
         if (launch?.active()) return {ok:false, said:"Close the new thread picker before replying here."};
         if (a.detail?.(host,session)?.interaction)
-          return {ok:false, said:"Review the pending request in Agents before sending a message."};
+          return {ok:false, said:"Review the pending request in BitAgents before sending a message."};
         const query = slash(text);
         if (query) return execute(query==="/" ? "/help" : query);
         const current = a.session(host,session);
@@ -315,7 +329,9 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const model = target.model;
         if (model && (turn || !a.detail?.(host,session)?.models?.includes(model)))
           return {ok:false,said:"Model unavailable. Reset the model or choose another."};
+        const at = now();
         const result = await a.send(host,session,body,model,turn);
+        if (wasMe === o.pubkey()) o.follow?.used(), o.follow?.sent({ host, session, kind:current.kind, at, busy:current.state==="working", result });
         if (result.ok && target===open) {
           if (pin===ref) pin=null;
           if (target.steer===turn) target.steer=undefined;
@@ -341,21 +357,20 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const model = open?.conversation===conversation ? open.model : undefined;
         const currentModel = a.detail?.(host,session)?.model;
         const modelInfo = model ? " · next message " + model : currentModel ? " · " + currentModel : "";
-        const where = s ? `${a.historyStatus?.(host,session).text ?? ""} · ${kindWords(s.kind)} on ${c?.state?.host || c?.host.name}${s.folder ? `, in ${s.folder}` : ""}, ${stateWords(s.state)}${modelInfo}.` : "";
-        if (a.detail?.(host,session)?.interaction) return "Review the request in the Agents tab. " + where;
+        const where = s ? `${a.historyStatus?.(host,session).text ?? ""} · ${kindWords(s.kind)} on ${c?.state?.host || c?.host.name}${s.folder ? `, in ${s.folder}` : ""}, ${c?.silent ? `offline${c.seenAt ? `, last answered ${ago(c.seenAt, Math.floor(now() / 1000))}` : ""}` : stateWords(s.state)}${modelInfo}.` : "";
+        if (a.detail?.(host,session)?.interaction) return "Review the request in the BitAgents tab. " + where;
         if (open?.conversation===conversation && open.steer)
           return open.steer===activeSteer(s,a.detail?.(host,session)?.steerTurn) ?
             "Steer the current turn. " + (pin ? "Includes your pinned view. " : "") + where :
             "Turn changed. Choose Queue or select the new turn.";
-        if (s?.remote && s.can.includes("send")) return where + " Send queues a message through Claude Remote Control. Check the conversation for delivery.";
-        if (s?.unavailable) return where + " Codex can’t find this transcript. Restore it on the paired computer, then refresh Agents.";
-        if (s?.where === "app" && s.state === "stopped") return where + " The runner couldn’t verify this stopped conversation. Check its folder on the computer.";
-        if (s?.where === "app") return where + (s.remote
-          ? " It’s open in the Claude app. Choose Continue in Claude on the Agents tab to reply."
-          : " It’s open in the Claude app. Run /remote-control there to connect this conversation, then refresh Agents.");
-        const can = !s ? "" : s.can.includes("send") ? " What you write goes in as if you typed it there, privately, to that computer alone." : ` It can't be written to from here now${s.where === "terminal" ? ": it's open in a terminal. Write to it there, or give it the Sessions channel" : s.where === "cli" ? ": another Codex holds it. Write to it there" : s.state === "unknown" ? ": its computer can't tell what it is doing" : ""}.`;
+        if (s?.remote && s.can.includes("send")) return where + " What you write reaches it in the Claude app, privately.";
+        if (s?.unavailable) return where + " Codex can’t find this transcript. Restore it on the paired computer, then refresh BitAgents.";
+        if (s?.where === "app" && s.state === "stopped") return where + " BitAgents couldn’t verify this stopped conversation. Check its folder on the computer.";
+        if (s?.where === "app" && !s.can.includes("send")) return where + ` Can’t reply here: ${cantReply(s)}.` +
+          (s.remote ? " Continue in Claude on the BitAgents tab opens it there." : "");
+        const can = !s ? "" : s.can.includes("send") ? c?.silent ? " It isn't answering now. Send asks it again first, and nothing goes if it doesn't answer." : " What you write goes in as if you typed it there, privately, to that computer alone." : ` It can't be written to from here now${s.where === "terminal" ? ": it's open in a terminal. Write to it there, or give it the Sessions channel" : s.where === "cli" ? ": another Codex holds it. Write to it there" : s.state === "unknown" ? ": its computer can't tell what it is doing" : ""}.`;
         return pin?.host === host && pin.session === session
-          ? "Next message includes your pinned view · " + pin.label + ". Remove it in Agents."
+          ? "Next message includes your pinned view · " + pin.label + ". Remove it in BitAgents."
           : o.presenting() && s?.can.includes("send") ? where : `${where}${can}`;
       },
     };
@@ -363,6 +378,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const files = exportActions(a,accountForFiles ?? "",host,session,
       ()=>open?.conversation===conversation && accountForFiles===o.pubkey() && o.allowed() && !quiet(),refresh);
     open = {host,session,remote,conversation,commandMenu,execute,files, paneLines:()=>messages(true)};
+    o.follow?.used();
     if (pane?.visible() && !o.presenting()) { releaseLetters(); pane.select(); }
     else {
       attached = true;
@@ -464,7 +480,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const others = me ? (o.others?.() ?? []) : [];
     controls.addSection({
       id,
-      label: asking ? `Agents · ${asking} need${asking === 1 ? "s" : ""} you` : "Agents",
+      label: asking ? `BitAgents · ${asking} need${asking === 1 ? "s" : ""} you` : "BitAgents",
       icon: "chat",
       note: () => {
         const said = quiet()
@@ -589,11 +605,11 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
             const r = await a.ask({ pubkey: offer.pubkey, owner: me, name: offer.name, relays: offer.relays, addedAt: 0 }, "pair", { code: offer.code }, 20_000).finally(() => { pairing = false; });
             if (me !== o.pubkey() || o.pairing?.()?.code !== offer.code) return;
             if (!r.answered)
-              return controls.say(r.why || "No answer: the link may have expired (10 minutes) or been used. On the computer, start the host again for a new link.");
+              return controls.say(r.why || "No answer: the link may have expired (10 minutes) or been used. On the computer, start BitAgents again for a new link.");
             if (!r.ok) {
               o.paired?.(false);
               refresh();
-              return controls.say(`${offer.name} said no${r.why ? `: ${r.why}` : ""}.`, "Start its host again for a new link.");
+              return controls.say(`${offer.name} said no${r.why ? `: ${r.why}` : ""}.`, "Start BitAgents on it again for a new link.");
             }
             const name = typeof r.content.name === "string" && r.content.name ? r.content.name : offer.name;
             keep(offer.pubkey, name, offer.relays, `${name} is now your computer. Its sessions show here.`, true);
@@ -612,7 +628,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     }
     for (const offer of a.offers())
       add(
-        { id: `${id}-offer-${offer.pubkey.slice(0, 12)}`, kind: "line", icon: "help", label: `A computer says it's yours: ${offer.name} (${shortNpub(offer.pubkey)}). Add it only if you started a host there.`, act: () => {} },
+        { id: `${id}-offer-${offer.pubkey.slice(0, 12)}`, kind: "line", icon: "help", label: `A computer says it's yours: ${offer.name} (${shortNpub(offer.pubkey)}). Add it only if you started BitAgents there.`, act: () => {} },
         { id: `${id}-offer-add-${offer.pubkey.slice(0, 12)}`, icon: "check", label: `Add ${offer.name}`, act: () => keep(offer.pubkey, offer.name, []) },
         { id: `${id}-offer-no-${offer.pubkey.slice(0, 12)}`, icon: "close", label: `Ignore ${offer.name}`, act: () => a.ignore(offer.pubkey) },
       );
@@ -712,7 +728,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const prefs = getLibrary(me);
     const seen = getSeen(me);
     const available = views.flatMap(v => (v.state?.sessions ?? [])
-      .map(s => ({ key: v.host.pubkey + "/" + s.id, host:v.host.pubkey, s, machine:v.state?.host || v.host.name, offline:!!v.trouble })));
+      .map(s => ({ key: v.host.pubkey + "/" + s.id, host:v.host.pubkey, s, machine:v.state?.host || v.host.name, offline:!!v.trouble || v.silent })));
     const entries = available.filter(x=>matches(x.s));
     const sections = organize(entries,prefs,now());
     const folders = [...sections.pinnedFolders,...sections.folders];
@@ -739,7 +755,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     }
     const computersInfo = () => {
       for (const v of views)
-        add({ id: id + "-computer-" + v.host.pubkey, kind: "line", icon: "panel", label: computerWords(v, now()), on: () => !!v.state && !v.trouble, act: () => {} });
+        add({ id: id + "-computer-" + v.host.pubkey, kind: "line", icon: "panel", label: computerWords(v, now()), on: () => !!v.state && !v.trouble && !v.silent, act: () => {} });
     };
     if (settings && (!split || !all.length)) computersInfo();
     const group = folders.find(x => x.id === folder);
@@ -748,7 +764,9 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     if (!threads || !browsing || deleting!==group?.group?.id) deleting="";
     const chosen = !browsing ? entries : group?.entries ?? (folder === "stars" ? sections.starred : sections.recent);
     const pinned = browsing && !folder ? sections.pinned : [];
-    const unpinned = chosen.filter(x => !pinned.includes(x));
+    // A thread waiting on them is never below the fold of the short list.
+    const first = browsing && !folder ? sections.needs.filter(x => chosen.includes(x) && !pinned.includes(x)) : [];
+    const unpinned = [...first, ...chosen.filter(x => !pinned.includes(x) && !first.includes(x))];
     const limitRecent = xr && browsing && !folder && unpinned.length > 5;
     const list = [...pinned, ...(limitRecent && !more ? unpinned.slice(0,5) : unpinned)];
     if (xr && threads && !list.length)
@@ -805,7 +823,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const elsewhere = () => controls.say("Answer it on the computer. Answering from here comes later.");
         if (waits?.kind === "question")
           waits.questions.forEach((q, i) =>
-            q.options.forEach((opt, j) => add({ id: `${id}-ask-${key}-${s.id}-${i}-${j}`, icon: "help", label: `${opt}: ${q.question}`, short: opt, act: elsewhere })),
+            q.options.forEach((opt, j) => add({ id: `${id}-ask-${key}-${s.id}-${i}-${j}`, icon: "help", label: `${opt}: ${q.question.length > 300 ? q.question.slice(0, 299) + "…" : q.question}`, short: opt, act: elsewhere })),
           );
         if (waits?.kind === "plan") add({ id: `${id}-ask-${key}-${s.id}-plan`, icon: "help", label: "Approve its plan", short: "Approve", act: elsewhere });
         // More of its record, before what is shown (the host's `older`): a page at a time, as he scrolls back in the app.
@@ -891,6 +909,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     }
     if (!settings) return;
     if (split && all.length) computersInfo();
+    const trouble = !offer && o.listTrouble?.();
+    if (trouble) add({ id: `${id}-sync-trouble`, kind: "line", icon: "help", label: listTroubleWords(trouble), act: () => {} });
     if (!offer && o.syncComputers) add({
       id: `${id}-sync`, icon: "turn", tone: computers.length ? "normal" : "primary",
       label: syncing || o.checkingComputers?.() ? "Checking your account…" : computers.length ? "Sync computers" : "Find my computers",
@@ -929,7 +949,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     if (!offer) add({
       id: `${id}-legacy`,
       icon: "help",
-      label: legacy ? "Hide older host setup" : "Connect an older host",
+      label: legacy ? "Hide adding by npub" : "Add a computer by its npub",
       act: () => { legacy = !legacy; refresh(); },
     });
     if (legacy && !offer) add({
@@ -969,7 +989,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   const keep = (pubkey: string, name: string, relays: string[], said = "Added. Asking it for its sessions.", paired = false): void => {
     const me = o.pubkey();
     if (!me) return;
-    const got = addAgentHost(loadAgentHosts(), { pubkey, owner: me, name: name || "A computer", relays }, now() / 1000);
+    const got = addAgentHost(loadAgentHosts(), { pubkey, owner: me, name: name || "A computer", relays }, now() / 1000, loadForgotten());
     if ("why" in got) return controls.say(got.why);
     if (!storeAgentHosts(got.list)) return controls.say("This browser won't keep it: is it a private window?");
     if (paired) o.paired?.(true);
@@ -982,7 +1002,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   const forget = (pubkey: string): void => {
     const me = o.pubkey();
     if (!me) return;
-    if (storeAgentHosts(removeAgentHost(loadAgentHosts(), me, pubkey))) void o.syncComputers?.();
+    if (forgetAgentHost(me, pubkey, now() / 1000)) void o.syncComputers?.();
     if (pin?.host === pubkey) pin = null;
     if (open?.host === pubkey) releaseLetters(), a.close(), (open = null);
     a.start();
@@ -1000,7 +1020,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     });
   });
   refresh();
-  return { refresh, mount(menu) {
+  return { refresh, staying: () => chat?.staying, mount(menu) {
+    hud = menu;
     pane?.dispose();
     chat?.dispose();
     pane = agentsPane(menu,filter);
@@ -1010,7 +1031,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     },()=>{
       if (open) { releaseLetters(); a.close(); open=null; pin=null; speech.stop(); }
       refresh();
-    });
+    },o.comesBack,o.follow);
     refresh();
   } };
 }

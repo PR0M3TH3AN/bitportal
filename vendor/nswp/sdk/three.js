@@ -11,10 +11,10 @@ import {
   DEFAULT_COMFORT,
   DETAILS,
   DOOR_STAYED,
-  DebugLog,
   ENDED_STAYS_S,
   FRAME_GUARD_SAYS,
   GATE_TIMES,
+  GRAB_MARK,
   HALL_DOORS_MOST,
   HALL_GATES_KEPT,
   HALL_PICTURES_KEPT,
@@ -38,7 +38,9 @@ import {
   LOOK_BESIDE_GAP,
   MAIN_DOOR_ROOM,
   MAIN_DOOR_SPOTS,
+  MENU_AIM,
   OPENING_MS,
+  OTHER_SAVES,
   OWN_PAGE_WORDS,
   PAD_SIZES,
   PANEL_LIMITS,
@@ -48,7 +50,9 @@ import {
   PORTAL_PICTURE_FADE_S,
   PORTAL_SOFT_WATER,
   PORTAL_WATER,
+  PRESS_POINTER,
   RUN_PAST,
+  SAVE_NEWS,
   SIGN,
   SITE_CHECK_KEPT_MS,
   STICK_REST,
@@ -72,6 +76,7 @@ import {
   addMessagingControls,
   addPanelControls,
   addRoomControls,
+  addSavesControls,
   addScoreControls,
   addTalk,
   addViewControls,
@@ -79,12 +84,14 @@ import {
   agentsAction,
   arrivalTimes,
   arriveImmersive,
+  besideButton,
+  boardPoint,
   byName,
   canRecord,
   capturePanorama,
+  carefulRow,
   centrepieceSetting,
   checkHallDoor,
-  checkSchema,
   clearParts,
   costWords,
   createAchievements,
@@ -95,10 +102,12 @@ import {
   createDetailsPanel,
   createDoorHall,
   createDoorRatings,
+  createEarlyGrabs,
   createFigure,
   createFloorMarks,
   createFrameGuard,
   createGameHud,
+  createGrabMark,
   createHeldTag,
   createItemPreviews,
   createItems,
@@ -106,6 +115,7 @@ import {
   createKeyboard,
   createLibrary,
   createLookPreview,
+  createMenuAim,
   createMessages,
   createPaidGate,
   createPanels,
@@ -117,6 +127,7 @@ import {
   createPortalWalk,
   createPortalWindow,
   createPresence,
+  createPressPointer,
   createProfiles,
   createRoomIds,
   createSaves,
@@ -125,7 +136,6 @@ import {
   createWorldSigner,
   createXrInput,
   decodePanorama,
-  describe,
   detailsAt,
   detailsFacts,
   detailsFlatPlace,
@@ -166,6 +176,7 @@ import {
   keepStill,
   keyIn,
   labelAtlas,
+  lastHit,
   layDetails,
   laySign,
   leadsToMainPlace,
@@ -177,6 +188,8 @@ import {
   mainDoorSpot,
   mainDoorTries,
   markdownToText,
+  noteHit,
+  offEdge,
   offerItemFor,
   onHereAs,
   ordinal,
@@ -185,15 +198,18 @@ import {
   paintHealth,
   panoramaTexture,
   partOnView,
+  passWait,
+  passWaitWords,
   pictureAverage,
+  pointsTo,
   portalPictureShown,
   portalWindowNow,
   priceWords,
   publishItem,
   publishLook,
-  readKept,
   readPad,
   readProfile,
+  readingPlace,
   recordClip,
   ripplePortal,
   runInBox,
@@ -239,7 +255,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-DHPNSWWS.js";
+} from "./shared-SNE77GGI.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -269,7 +285,7 @@ import {
 import {
   addDoorControls,
   vouchedWords
-} from "./shared-2F2TUHCW.js";
+} from "./shared-UJIQ2OBY.js";
 import {
   STAY_BACK_SEC,
   browserVoice,
@@ -280,7 +296,7 @@ import {
   recordVoice,
   toPcm16,
   wasRefreshed
-} from "./shared-OWXL2DL4.js";
+} from "./shared-N5QFMINK.js";
 import {
   CUES,
   WAVLAKE,
@@ -296,9 +312,18 @@ import {
   searchWavlake,
   wavlakeMatch,
   wavlakeSong
-} from "./shared-TXSZVB5W.js";
+} from "./shared-A5XCRKAZ.js";
 import "./shared-FS7S2K2X.js";
-import "./shared-RRL5G2GR.js";
+import {
+  DebugLog,
+  checkReport,
+  checkSchema,
+  describe,
+  forgetKept,
+  readKept
+} from "./shared-G653LGVH.js";
+import "./shared-KFXR5ASP.js";
+import "./shared-3J6NF2ZH.js";
 import {
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -320,6 +345,7 @@ import {
   TOP_SPEED,
   WALK_SPEED,
   addDeskControls,
+  clientFreesMouse,
   createCrouch,
   createDragLook,
   createFps,
@@ -331,6 +357,7 @@ import {
   levelled,
   lookAfter,
   lookScale,
+  onClientFreesMouse,
   onDeskChange,
   reachOf,
   setLookScale,
@@ -339,7 +366,7 @@ import {
   takingMouse,
   visitorFov,
   watchFov
-} from "./shared-YZIZXAP7.js";
+} from "./shared-RUHS2PYH.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -355,27 +382,28 @@ import {
   setShowsPictures,
   showsPictures,
   viewCovers
-} from "./shared-6L5CYHIP.js";
+} from "./shared-LG5MCRPH.js";
 import {
   ADD_REFUSED,
   CANCELLED_FRESH_SECONDS,
   CANCELLED_RETRY_SEC,
   FROM_YOUR_PHONE,
   ITEM_BUDGET,
-  LEAD_HAND,
+  ONE_MOMENT,
+  PAYMENT_FIRST,
+  PAYMENT_ON_ITS_WAY,
   TRYING_WORDS,
   allowScript,
   createBag,
   createCancelled,
-  createLeadHand,
   createPaidShown,
   createSelling,
   fetchCancelled,
   itemIn,
   mayHold,
-  noteWorld,
   onBoughtChange,
   onItemsChange,
+  refusedForNow,
   refusedWords,
   salePrice,
   scriptAllowed,
@@ -383,7 +411,12 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-Z5HQ2YF7.js";
+} from "./shared-XOXXHXV4.js";
+import {
+  LEAD_HAND,
+  createLeadHand,
+  noteWorld
+} from "./shared-GMIBYS6Y.js";
 import {
   askOwn,
   askSoon,
@@ -395,15 +428,11 @@ import {
   relayBackup,
   relaysWell,
   sendWell
-} from "./shared-CMVA7KW6.js";
-import "./shared-W7K55XR5.js";
-import "./shared-KZVZT63N.js";
+} from "./shared-UH2BJWI5.js";
 import {
-  fullscreenState,
-  fullscreenWaiting,
-  prefersFullscreen,
-  resumeFullscreen
-} from "./shared-GQYY5ZF5.js";
+  markReloaded
+} from "./shared-QJXX5VPY.js";
+import "./shared-KZVZT63N.js";
 import {
   arriveWith,
   arrivedSettings,
@@ -414,11 +443,15 @@ import {
   currentSettings,
   deviceForms,
   formFor,
+  fullscreenState,
+  fullscreenWaiting,
   onClientSignIn,
+  prefersFullscreen,
   reportSettings,
+  resumeFullscreen,
   startingForm,
   usedForm
-} from "./shared-GREYRXEQ.js";
+} from "./shared-VC5A5HZJ.js";
 import "./shared-QLSLERQ3.js";
 export {
   ADD_REFUSED,
@@ -456,6 +489,7 @@ export {
   FRAME_GUARD_SAYS,
   FROM_YOUR_PHONE,
   GATE_TIMES,
+  GRAB_MARK,
   HALL_DOORS_MOST,
   HALL_GATES_KEPT,
   HALL_PICTURES_KEPT,
@@ -495,14 +529,19 @@ export {
   MAIN_DOOR_SPRING,
   MEANT_THINGS_MOST,
   MEAN_REACH,
+  MENU_AIM,
   OFFER_WORDS,
+  ONE_MOMENT,
   OPENING_MS,
+  OTHER_SAVES,
   OWN_PAGE_WORDS,
   PAD_SIZES,
   PANEL_LIMITS,
   PANEL_LOOKS,
   PASTE_SAID,
   PATH_MOST,
+  PAYMENT_FIRST,
+  PAYMENT_ON_ITS_WAY,
   PAY_UNHEARD,
   PERSON_FACES,
   PICTURE_LIMITS,
@@ -510,8 +549,10 @@ export {
   PORTAL_PICTURE_FADE_S,
   PORTAL_SOFT_WATER,
   PORTAL_WATER,
+  PRESS_POINTER,
   RUN,
   RUN_PAST,
+  SAVE_NEWS,
   SIGN,
   SITE_CHECK_KEPT_MS,
   SPRINT,
@@ -546,6 +587,7 @@ export {
   addMessagingControls,
   addPanelControls,
   addRoomControls,
+  addSavesControls,
   addScoreControls,
   addSoundControls,
   addTalk,
@@ -563,16 +605,21 @@ export {
   askOwn,
   askSoon,
   askWell,
+  besideButton,
+  boardPoint,
   browserVoice,
   byName,
   canRecord,
   capturePanorama,
+  carefulRow,
   centrepieceSetting,
   checkHallDoor,
+  checkReport,
   checkSchema,
   cleanRelease,
   cleanTrack,
   clearParts,
+  clientFreesMouse,
   clientPanelOpen,
   clientSignsInAt,
   computerVoice,
@@ -591,11 +638,13 @@ export {
   createDoorHall,
   createDoorRatings,
   createDragLook,
+  createEarlyGrabs,
   createFigure,
   createFloorMarks,
   createFps,
   createFrameGuard,
   createGameHud,
+  createGrabMark,
   createHeldTag,
   createItemPreviews,
   createItems,
@@ -604,6 +653,7 @@ export {
   createLeadHand,
   createLibrary,
   createLookPreview,
+  createMenuAim,
   createMessages,
   createPaidGate,
   createPaidShown,
@@ -616,6 +666,7 @@ export {
   createPortalWalk,
   createPortalWindow,
   createPresence,
+  createPressPointer,
   createProfiles,
   createRoomIds,
   createSaves,
@@ -655,6 +706,7 @@ export {
   fitToSize,
   floorIsClear,
   followHall,
+  forgetKept,
   formFor,
   foundRelays,
   freshAction,
@@ -689,6 +741,7 @@ export {
   keepStill,
   keyIn,
   labelAtlas,
+  lastHit,
   layDetails,
   laySign,
   leadsToMainPlace,
@@ -706,12 +759,16 @@ export {
   mainDoorSpot,
   mainDoorTries,
   markComingBack,
+  markReloaded,
   markdownToText,
   mayHold,
   mirroredGrip,
+  noteHit,
   noteWorld,
+  offEdge,
   offerItemFor,
   onBoughtChange,
+  onClientFreesMouse,
   onClientSignIn,
   onDeskChange,
   onHereAs,
@@ -725,7 +782,10 @@ export {
   palmOnGrip,
   panoramaTexture,
   partOnView,
+  passWait,
+  passWaitWords,
   pictureAverage,
+  pointsTo,
   portalPictureShown,
   portalWindowNow,
   prefersFullscreen,
@@ -738,8 +798,10 @@ export {
   readKept,
   readPad,
   readProfile,
+  readingPlace,
   recordClip,
   recordVoice,
+  refusedForNow,
   refusedWords,
   relayBackup,
   relaysWell,

@@ -12,5 +12,10 @@ export declare const ARM_TILE_PX: {
 };
 /** The arch: the mark with no words, lit while aimed at. Nothing blurs behind it here, so its glass covers more. */
 export declare function paintArchTile(c: CanvasRenderingContext2D, w: number, h: number, theme: Pick<UiView["theme"], "accent" | "ink" | "glass">, hot: boolean): void;
+/** What the world's tile is drawn from: a `UiView` has it, and so does whoever reads the controls for these alone. */
+export interface WorldTileView {
+    readonly theme: Pick<UiView["theme"], "ink" | "glass">;
+    readonly world: Pick<NonNullable<UiView["world"]>, "icon" | "picture" | "accent"> | null;
+}
 /** The world's tile: the same tile in the world's colour, with its icon or picture in place of the arch. Blank for none. */
-export declare function paintWorldTile(c: CanvasRenderingContext2D, w: number, h: number, v: UiView, hot: boolean): void;
+export declare function paintWorldTile(c: CanvasRenderingContext2D, w: number, h: number, v: WorldTileView, hot: boolean): void;

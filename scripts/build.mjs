@@ -114,6 +114,7 @@ const built = await build({
     // Keeping a game open (ask before leaving, the game's keys held in full screen): the shell's half of the keys plan.
     "nswp-sdk/keep-open": join(root, "vendor/nswp/sdk/keep-open.js"),
     "nswp-sdk/music": join(root, "vendor/nswp/sdk/music.js"),
+    "nswp-sdk/debug-log": join(root, "vendor/nswp/sdk/debug-log.js"),
   },
 });
 
@@ -203,7 +204,7 @@ if (shellMenu) {
 // No page entry point, second signer, nested frame or scripts in a world.
 const workspace = readFileSync(join(root, "src/agents/index.html"), "utf8")
   .match(/<main id="threads" hidden>[\s\S]*?<\/main>/)?.[0];
-if (!workspace || /<(script|iframe)\b/i.test(workspace)) throw Error("Missing or invalid Agents workspace");
+if (!workspace || /<(script|iframe)\b/i.test(workspace)) throw Error("Missing or invalid BitAgents workspace");
 for (const page of ["walk", "walk/cyberspace", ...(shellMenu ? ["shell"] : [])]) {
   const file = join(out, page, "index.html");
   const html = readFileSync(file, "utf8");

@@ -18,6 +18,31 @@ export function messageTime(at: number, today = new Date()) {
   return { label: prefix ? prefix + " · " + time : time, time, iso:date.toISOString(), full:full.format(date) };
 }
 
+/** How long since `at` (seconds), in a word or two for a row: "now", "4 min", "2 h", "3 d". "" for no time. */
+export function since(at: number, now = Date.now() / 1000) {
+  if (!messageClock(at)) return "";
+  const min = Math.floor(Math.max(0, now - at) / 60);
+  return min < 1 ? "now" : min < 60 ? min + " min" : min < 1440 ? Math.floor(min / 60) + " h" : Math.floor(min / 1440) + " d";
+}
+
+/** How long ago, in a few words. Both in seconds. */
+export function ago(at: number, now = Date.now() / 1000): string {
+  const d = Math.max(0, now - at);
+  if (d < 90) return "just now";
+  if (d < 3600) return `${Math.round(d / 60)} min ago`;
+  if (d < 86400 * 2) return `${Math.round(d / 3600)} h ago`;
+  return `${Math.round(d / 86400)} days ago`;
+}
+
+/** A working session that has written nothing for this long says so: it may be stuck, or on one long step. */
+export const QUIET_S = 15 * 60;
+
+/** A row's time: when the session last wrote, and for a working one that has gone silent, how long it has been quiet. */
+export function rowTime(at: number, working: boolean, now = Date.now() / 1000) {
+  const time = since(at, now);
+  return time && working && now - at >= QUIET_S ? "quiet " + time : time;
+}
+
 export function messageHeading(author: HTMLElement, at: number) {
   const box = document.createElement("div");
   box.className = "message-heading";
@@ -32,4 +57,11 @@ export function messageHeading(author: HTMLElement, at: number) {
   }
   box.append(author);
   return box;
+}
+
+/** The same for a screen reader, which would read "2 min" as a length: "2 minutes ago", "quiet for 15 minutes". */
+export function spokenTime(text: string) {
+  const words = text.replace(/(\d+) (min|h|d)$/, (_, n, unit) =>
+    `${n} ${{ min: "minute", h: "hour", d: "day" }[unit as "min" | "h" | "d"]}${n === "1" ? "" : "s"}`);
+  return !text || text === "now" ? text && "just now" : text.startsWith("quiet ") ? words.replace("quiet", "quiet for") : words + " ago";
 }

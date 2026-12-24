@@ -10,7 +10,8 @@
  *
  * - the world, as it loads: `{ nswp: "here", at }`, where `at` is its own path. So the client knows the place in
  *   its frame came up (and can go to it the ordinary way if it didn't), and where to come back to.
- * - the client, in answer and whenever it changes: `{ nswp: "screen", holds: true, filled }`.
+ * - the client, in answer and whenever it changes: `{ nswp: "screen", holds: true, filled }`, with `mouse: "free"`
+ *   for as long as a window of the client's own lies over the world (mouse-free.ts).
  * - the world, at the visitor's press: `{ nswp: "screen", fill }`. A browser fills a screen only on a press, and a
  *   press in a frame counts for the page that holds it.
  *
@@ -37,7 +38,7 @@
  * Nothing about the visitor is in any of it. Words are taken only from the page directly above this one, which a
  * world's own rules have already said may frame it (`frame-ancestors`).
  */
-import type { MenuMicAnswer, UiSpec } from "@nswp/core";
+import type { MenuLogPart, MenuMicAnswer, UiSpec } from "@nswp/core";
 /** Whether this page is inside another. */
 export declare const framed: () => boolean;
 /**
@@ -84,13 +85,13 @@ export declare function heardClientHas(room: {
 }): void;
 /**
  * Be told once the client's first word has come (or at once, if it has), with what it said of the look and the origin
- * it came from: a world takes it only from a client it names (index.ts, `namedHere`). Returns how to stop.
+ * it came from: a world takes it only from a client it believes (index.ts, `clientBelieved`). Returns how to stop.
  */
 export declare function onClientHas(fn: (look: ClientLookWord, origin: string) => void): () => void;
 /**
  * The client's word about the room this visitor came from: `{ joined, mic }` where the page above said, in its first
  * word, that their microphone was on there, and `named` takes its origin (a world believes it only from a client it
- * names itself: index.ts, `namedHere`; never from an arrival, which a link writes). Null where it said nothing, isn't
+ * names or on its own site: index.ts, `clientBelieved`; never from an arrival, which a link writes). Null where it said nothing, isn't
  * named, or hasn't spoken within `waitMs`. Null at once outside a frame.
  */
 export declare function clientRoomWord(named: (origin: string) => boolean, waitMs?: number): Promise<{
@@ -112,6 +113,19 @@ export declare function micLentHere(): boolean | null;
 export declare function askClientForMic(waitMs?: number): Promise<MenuMicAnswer | null>;
 /** Told by the page's menu (menu-above.ts) that the client answered. Only an answer that was asked for is taken. */
 export declare function heardClientMic(answer: MenuMicAnswer): void;
+/**
+ * Ask the client above for its part of the fault log (`log: "wanted"`), where this page draws the menu for both: a
+ * headset (protocol/02-doors.md, "The fault log"). Resolves with what it said, unchecked, and its origin as the browser
+ * gave it; null where it said nothing within `waitMs`, or no client has the menu.
+ */
+export declare function askClientForLog(waitMs?: number): Promise<{
+    parts: MenuLogPart[];
+    origin: string;
+} | null>;
+/** Told by the page's menu (menu-above.ts) of the client's word on the fault log. An answer is taken only where asked for. */
+export declare function heardClientLog(log: "clear" | MenuLogPart[]): void;
+/** Be told that the visitor cleared the fault log in their client's menu, and by whom. Returns how to stop. */
+export declare function onClientLogClear(fn: (origin: string) => void): () => void;
 /** For tests: forget the client's first word and its origin. */
 export declare function forgetClientWord(): void;
 /** The address of the page this one is shown inside, where the browser says; "" where it doesn't, or outside a frame. */
@@ -145,6 +159,13 @@ export declare const clientScreenSettled: () => boolean;
 export declare const clientScreenFilled: () => boolean;
 /** Be told when either changes. */
 export declare function onClientScreen(fn: () => void): () => void;
+/** What the page above last said of the mouse, and who it is: read through mouse-free.ts, which asks if it is believed. */
+export declare const clientMouse: () => {
+    free: boolean;
+    origin: string;
+};
+/** Be told when that word changes. */
+export declare function onClientMouseWord(fn: () => void): () => void;
 /**
  * Say, before this page's `here` goes, that it speaks the menu's words: once a client above says it has the menu,
  * this page draws no console of its own. Only the world's end of the menu's port calls it (menu-above.ts), as that

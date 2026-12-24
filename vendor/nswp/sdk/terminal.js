@@ -1,10 +1,12 @@
 import {
+  addProgram,
   computerVoice,
   forApplication,
   keyBytes,
   pasteBytes,
   wasRefreshed
-} from "./shared-OWXL2DL4.js";
+} from "./shared-N5QFMINK.js";
+import "./shared-QJXX5VPY.js";
 import {
   __commonJS,
   __toESM
@@ -5271,7 +5273,7 @@ function openBridgeLink(o) {
 }
 
 // packages/sdk/src/bring-terminals.ts
-import { DEFAULT_RELAYS } from "@nswp/core";
+import { LIVE_RELAYS, liveRelays } from "@nswp/core";
 var EACH = 4;
 var OPEN = "nswp:brought-open";
 function addBroughtTerminals(o) {
@@ -5309,7 +5311,7 @@ function addBroughtTerminals(o) {
         panels: o.panels,
         bridge: brought.bridge,
         held: { grant: brought.grant, sessionKey },
-        relays: brought.relays.length ? brought.relays : DEFAULT_RELAYS,
+        relays: liveRelays(brought.relays, LIVE_RELAYS),
         name: brought.name,
         cols: as?.cols ?? (headset ? 80 : 100),
         ...as?.place && typeof as.place === "object" ? { place: as.place } : {},
@@ -5398,6 +5400,7 @@ var GAP = 12;
 function nearestColumns(cols) {
   return TERMINAL_COLUMNS.reduce((best, c) => Math.abs(c - cols) < Math.abs(best - cols) ? c : best, TERMINAL_COLUMNS[2]);
 }
+var TERMINAL_REACH_MS = 3 * 6e4;
 function openTerminalPanel(o) {
   const accent = `#${new THREE.Color(o.accent ?? 16758364).getHexString()}`;
   const canvas = document.createElement("canvas");
@@ -5659,7 +5662,9 @@ function openTerminalPanel(o) {
     if (id === "forward") return scroll(cell.rows - 2);
     void copy();
   };
+  let askedAt = 0;
   const connect = () => {
+    askedAt = Date.now();
     term.reset();
     status = { at: "signing" };
     link = openBridgeLink({
@@ -5710,6 +5715,7 @@ function openTerminalPanel(o) {
         unheard();
         link?.close();
         removeEventListener("pagehide", onLeave);
+        noProgram();
         term.dispose();
         texture.dispose();
         o.onClosed?.();
@@ -5717,6 +5723,7 @@ function openTerminalPanel(o) {
     },
     { place: { width: 1.3, ...o.place }, keep: false, ...o.look ? { look: o.look } : {}, ...o.pin ? { pin: o.pin } : {} }
   );
+  const noProgram = addProgram(() => status.at === "open" || status.at !== "ended" && status.at !== "closed" && Date.now() - askedAt < TERMINAL_REACH_MS);
   draw();
   connect();
   const onLeave = () => link?.close();

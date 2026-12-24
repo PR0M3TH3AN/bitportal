@@ -185,7 +185,7 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
       threads.setAttribute("aria-label","Working thread");
       const choices: {host:string; link:TaskLink; addedAt:number}[] = [];
       for (const v of agents.computers()) for (const s of v.state?.sessions ?? []) {
-        if (!s.can.includes("send") || s.unavailable || v.trouble || v.host.owner !== owner()) continue;
+        if (!s.can.includes("send") || s.unavailable || v.trouble || v.silent || v.host.owner !== owner()) continue;
         const machine = v.state?.host || v.host.name;
         const link = taskLink({machine, thread:s.id, provider:s.kind, repo:s.folder.split(/[\\/]/).pop()});
         if (!link?.thread) continue;
@@ -284,7 +284,7 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
     const views = agents.computers().filter((v) => v.backlog);
     const out: HTMLElement[] = [];
     if (!views.length) {
-      out.push(make("p", 'None of your computers takes part yet. Add "backlog": {} to a computer\'s host.json and restart its runner.'));
+      out.push(make("p", 'None of your computers takes part yet. Add "backlog": {} to a computer\'s host.json and restart BitAgents there.'));
       return box.replaceChildren(...out);
     }
     out.push(make("p","The people and computers you choose can read item text. Relay filters can expose names, public keys, item IDs and actions."));
@@ -296,7 +296,7 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
       c.name = "runner";
       c.value = v.host.pubkey;
       c.checked = true;
-      l.append(c, ` ${v.host.name}${v.backlog?.runner ? " (a runner now)" : ""}`);
+      l.append(c, ` ${v.host.name}${v.backlog?.runner ? " (acts for you now)" : ""}`);
       out.push(l);
     }
     out.push(make("h3", "Agents that may take items"));

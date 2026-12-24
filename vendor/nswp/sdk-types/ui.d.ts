@@ -19,5 +19,5 @@ export { markSvg } from "./ui/mark.js";
 export { ICONS, type IconName } from "./ui/icons.js";
 export { createHeldButton, createHoldWatch, isSummons, SUMMON_HOLD, SUMMON_KEY, SUMMON_SLOP } from "./ui/summon.js";
 export { loadPicture, onPicturesChange, PICTURE_LIMITS, PICTURES_KEY, setShowsPictures, showsPictures } from "./picture.js";
-export { askWell, foundRelays, learnFrom, publishBacked, queryBacked, relayBackup, relaysWell, sendWell, type SentWell } from "./relay-book.js";
+export { askWell, foundRelays, learnFrom, publishBacked, queryBacked, relayBackup, relaysWell, sendWell, surelyNone, type SentWell } from "./relay-book.js";
 export * from "./ui/game-layout.js";

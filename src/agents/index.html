@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<title>Agents · BitPortal</title>
+<title>BitAgents · BitPortal</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/agents.webmanifest">
 <meta name="theme-color" content="#080e15">
-<meta name="apple-mobile-web-app-title" content="Agents">
+<meta name="apple-mobile-web-app-title" content="BitAgents">
 <link rel="apple-touch-icon" href="/mark/mark-tile-192.png">
 <link rel="stylesheet" href="/bitportal.css">
 <link rel="stylesheet" href="/agents.css">
@@ -19,7 +19,7 @@
 <p id="checking" role="status" hidden>Checking BitLogin…</p>
 <main id="setup" class="agents-page-menu" hidden>
   <section aria-labelledby="heading">
-    <h1><span class="glyph" aria-hidden="true"></span><span id="heading">Agents</span></h1>
+    <h1><span class="glyph" aria-hidden="true"></span><span id="heading">BitAgents</span></h1>
     <p id="intro"></p>
     <p id="visit-only" hidden>BitLogin granted access for this visit. Keep this tab open. Next time, choose Remember on a trusted device if available. A locked account or blocked storage can limit access to one visit.</p>
     <div id="actions"></div>
@@ -29,7 +29,7 @@
 <main id="threads" hidden>
   <dialog id="organize" aria-labelledby="organizing"></dialog>
   <aside aria-label="Threads">
-    <header><span class="glyph" aria-hidden="true"></span><strong>Agents</strong><button id="new-group" aria-label="New group" title="New group">+ Group</button></header>
+    <header><span class="glyph" aria-hidden="true"></span><strong>BitAgents</strong><button id="new-group" aria-label="New group" title="New group">+ Group</button></header>
     <button id="new-thread" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5H5a2 2 0 0 0-2 2v12c0 1 .9 2 2 2h12a2 2 0 0 0 2-2v-7M17 3l4 4-10 10-5 1 1-5zM15 5l4 4"/></svg>New thread</button>
     <nav aria-label="Filter by agent">
       <button data-kind="all" aria-pressed="true">All</button>
@@ -45,7 +45,7 @@
     <details id="copies" hidden><summary>Agent messages</summary><small>Signed copies. Check the sender before trusting a message.</small><div></div></details>
     <button id="computers">Computers<small id="visit-badge" hidden> · This visit only</small></button>
     <div class="workspace-tools"><button id="hardware">Hardware and jobs</button>
-      <button id="backlog-open">Backlog</button></div>
+      <button id="backlog-open">Backlog</button><button id="new-version" hidden></button></div>
   </aside>
   <section id="chat" aria-label="Conversation">
     <header>

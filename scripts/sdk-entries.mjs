@@ -9,7 +9,8 @@
  */
 // ./music: captions of what is sung, for worlds that perform (NSWP 1192, NSWP-18 Performances), a renderer entry like
 // ./three. Taken with the rest; the portal shows no performance yet.
-export const SDK_TAKEN = ["./three", "./home", "./ui", "./terminal", "./menu", "./menu-above", "./bag", "./keep-open", "./music"];
+// ./debug-log (NSWP 2128, kit 0.174.0): the fault log a world and its client share, for the shell and the door page.
+export const SDK_TAKEN = ["./three", "./home", "./ui", "./terminal", "./menu", "./menu-above", "./bag", "./keep-open", "./music", "./debug-log"];
 export const SDK_LEFT = {
   // A world's own way in (portals, arrival). BitPortal isn't a world: what it uses of that comes with the others.
   ".": "the world's own entry, which this site doesn't use by itself",
