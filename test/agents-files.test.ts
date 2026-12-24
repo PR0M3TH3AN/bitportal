@@ -2,7 +2,7 @@ import { fileReceipt, fileLabel, filesLabel, progress } from "../src/agents/file
 import { expect, it } from "vitest";
 import { finalizeEvent, getPublicKey, getConversationKey, nip44Encrypt, nip44Decrypt, verifyEvent, type EventTemplate, type NostrEvent } from "@nswp/core";
 import { permissionsFor } from "../src/shared/session.js";
-import { howMany, pickedFiles } from "../src/agents/picked.js";
+import { howMany, pickedFiles, roomFor } from "../src/agents/picked.js";
 import { DAY, MOST_FILES, WEEK, sealedLength, upload, uploadAll, download, splitFile } from "../src/agents/attachments.js";
 
 const alice = new Uint8Array(32).fill(1);
@@ -180,4 +180,5 @@ it("says how many more they can choose, before they choose", () => {
   expect(howMany(10, Array(9).fill(good))).toBe("Choose up to 1 more file.");
   expect(howMany(10, Array(10).fill(good))).toBe("");
   expect(howMany(1, [])).toBe("");
+  expect([roomFor(10, []), roomFor(10, [good, no]), roomFor(10, [no]), roomFor(1, [good])]).toEqual(["Up to 10 files", "1 of 10 files", "Up to 10 files", ""]);
 });
