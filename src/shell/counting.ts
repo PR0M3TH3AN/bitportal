@@ -85,9 +85,12 @@ export function startCounting(o: CountingOptions): void {
   line.className = "shell-counting";
   line.setAttribute("aria-label", "What may be counted here");
   line.hidden = true;
-  // Read out as it comes, without taking anybody from where they are.
   const words = document.createElement("p");
-  words.setAttribute("role", "status");
+  // Read out as it comes, without taking anybody from where they are: a place of its own, there and empty all along,
+  // because words that are in place already as their line comes into sight aren't announced.
+  const aloud = document.createElement("p");
+  aloud.className = "shell-aloud";
+  aloud.setAttribute("role", "status");
   const presses = document.createElement("div");
   line.append(words, presses);
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -107,6 +110,7 @@ export function startCounting(o: CountingOptions): void {
     clearInterval(timer);
     away();
     line.remove();
+    aloud.remove();
   };
   const press = (label: string, act: () => void): void => {
     const b = Object.assign(document.createElement("button"), { type: "button", className: "button", textContent: label });
@@ -122,7 +126,7 @@ export function startCounting(o: CountingOptions): void {
     clearInterval(timer);
     const had = inIt();
     presses.remove();
-    words.textContent = "Usage totals are off. You can turn them on in the menu, under View.";
+    aloud.textContent = words.textContent = "Usage totals are off. You can turn them on in the menu, under View.";
     if (had) o.back();
     // Gone sooner where something comes up over the place.
     const until = performance.now() + 5000;
@@ -132,7 +136,7 @@ export function startCounting(o: CountingOptions): void {
     o.words()?.shown();
     end();
   });
-  document.body.append(line);
+  document.body.append(line, aloud);
   /** Puts it below what the menu has at the top. Whether its words and presses then all have room. Nothing is painted meanwhile. */
   const fits = (): boolean => {
     const was = line.hidden;
@@ -158,5 +162,7 @@ export function startCounting(o: CountingOptions): void {
       return end();
     }
     line.hidden = false;
+    // Once: coming back after the menu, it isn't read out again.
+    if (!aloud.textContent) aloud.textContent = short;
   }, TICK_MS);
 }

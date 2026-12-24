@@ -377,6 +377,7 @@ body.shell { overflow: hidden; background: var(--bitportal-paper); min-height: 1
 /* What is counted, told once over the place (src/shell/counting.ts): where the line above stands, and never with it. */
 .shell-counting { position: fixed; top: 5rem; left: 50%; transform: translateX(-50%); z-index: 2; box-sizing: border-box; width: min(92vw, 40rem); padding: 0.75rem 1rem; border: 1px solid var(--bitportal-line); border-radius: 0.6rem; background: var(--bitportal-surface); overflow-wrap: anywhere; animation: shell-line-in 0.4s ease-out; }
 .shell-counting[hidden] { display: none; }
+.shell-aloud { position: fixed; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .shell-counting p { margin: 0; font-size: 0.95rem; line-height: 1.45; }
 .shell-counting div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin-top: 0.6rem; }
 .shell-counting .button { margin: 0; min-height: 44px; padding: 0 0.9rem; font-size: 0.95rem; }

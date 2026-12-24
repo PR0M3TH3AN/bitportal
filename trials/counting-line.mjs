@@ -64,6 +64,17 @@ async function visit(screen, { kept = {}, privacy = false, large = false, to = "
     if ((u.origin === OURS || u.origin === OTHER) && u.pathname === "/") return route.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><title>A world</title><body style="background:#fff"><script>parent.postMessage({ nswp: "here", at: "/" }, "*")</script>` });
     return route.abort();
   });
+  // What a screen reader is told: words put into a status that is in place already, and whether the line stood there by then.
+  await ctx.addInitScript(() => {
+    if (window !== window.top) return;
+    window.__aloud = [];
+    new MutationObserver((all) => {
+      for (const m of all) if (m.target.nodeType === 1 && m.target.classList.contains("shell-aloud") && m.target.isConnected && m.addedNodes.length) {
+        const l = document.querySelector(".shell-counting");
+        window.__aloud.push({ text: m.target.textContent, inSight: !!l && !l.hidden });
+      }
+    }).observe(document, { subtree: true, childList: true });
+  });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const line = page.locator(".shell-counting"), menu = page.locator(".shell-menu"), sheet = page.locator("dialog.notice[open]");
@@ -100,6 +111,8 @@ try {
     check(`${name}: BitPulse's short words, with three presses a thumb high, all in sight`, look.text.startsWith(WORDS) && look.in && look.wide && look.over.map((b) => b.label).join() === "More,Turn it off,OK" && look.over.every((b) => b.top && b.high >= 44), look);
     check(`${name}: less than half the view, and the keys stay with the place`, look.share < 0.45 && !look.keys, look);
     check(`${name}: the messages on arriving are gone first, and it stands on nothing of the menu's or the thumbs'`, look.says === 0 && look.on.length === 0 && look.below >= 190, look);
+    const aloud = await v.page.evaluate(() => window.__aloud);
+    check(`${name}: a screen reader is told the words once, as the line stands there`, aloud.length === 1 && aloud[0].text === look.text && aloud[0].inSight, aloud);
     check(`${name}: nothing sent, nothing remembered`, v.sent.length === 0 && (await v.words()) === null, v.sent);
     if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-${name.replace(/ /g, "-")}.png`) });
     if (name === "desk") {
