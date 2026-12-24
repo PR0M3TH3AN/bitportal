@@ -7,14 +7,15 @@
  * if anything changed. Nothing is ever waited for: the page has already
  * started from what this browser keeps.
  */
-import { DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicKey, latestAddressable, nip44Decrypt, nip44Encrypt, verifyEvent, WORLD_KIND, type NostrEvent } from "@nswp/core";
+import { DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicKey, latestAddressable, nip44Decrypt, nip44Encrypt, publishEvent as sendTo, verifyEvent, WORLD_KIND, type NostrEvent } from "@nswp/core";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { publishBacked as publishEvent, queryBacked as queryRelays } from "nswp-sdk/ui";
 import bundleJson from "../starter/starter-set.json";
 import { COMPUTERS_D, keepComputers, recordShelf } from "./computers-record.js";
 import { noneThere } from "./none-there.js";
+import { relaySignIn, type RelaySigner } from "./relay-sign-in.js";
 import { noteLeftOff } from "./saved.js";
-import { knownSignedIn, quietVault, readSignedIn } from "./session.js";
+import { asks, knownSignedIn, quietVault, readSignedIn } from "./session.js";
 import { loadSettings } from "./settings.js";
 import { reconcileSaved, SETTINGS_D, SETTINGS_KIND, syncOnce, WANTED_KEY, type DoorPointer, type Shelf, type SyncOutcome, type Vault } from "./sync.js";
 
@@ -26,8 +27,11 @@ const store = (): Storage | null => {
   }
 };
 
-/** The note's home: the visitor's own relays, the ones BitPortal already reads. */
-export const relayShelf = (): Shelf => ({
+/**
+ * The note's home: the visitor's own relays, the ones BitPortal already reads. One of these that asks who they are
+ * before it takes the note is told by `signer`; a backup that asks isn't.
+ */
+export const relayShelf = (signer?: RelaySigner): Shelf => ({
   async fetch(pubkey) {
     const { relays } = loadSettings();
     const res = await queryRelays(relays, { kinds: [SETTINGS_KIND], authors: [pubkey], "#d": [SETTINGS_D], limit: 4 }, 4000);
@@ -39,7 +43,8 @@ export const relayShelf = (): Shelf => ({
     return note ?? null;
   },
   async put(event) {
-    const sent = await publishEvent(loadSettings().relays, event);
+    const { relays } = loadSettings(), auth = relaySignIn(signer, relays);
+    const sent = await publishEvent(relays, event, { publish: (to, e, ms, o) => sendTo(to, e, ms, { ...o, auth }) });
     return Object.values(sent.relays).some((answer) => answer === "ok");
   },
 });
@@ -75,11 +80,16 @@ const testShelf = (d = SETTINGS_D): Shelf => ({
     return true;
   },
 });
-const shelf = (): Shelf => (testing() ? testShelf() : relayShelf());
-const computersShelf = (vault: SyncVault): Shelf => (testing() ? testShelf(COMPUTERS_D) : recordShelf(loadSettings().relays, vault.relayAuth));
+/**
+ * Who signs in to a relay, only where they allowed messages here: a relay's sign-in is part of that (session.ts). Asked
+ * for without it, BitLogin refuses, and tells the person that BitPortal asked for more than they allowed.
+ */
+const signsIn = (vault: SyncVault): RelaySigner | undefined => (asks().includes("messages") ? vault : undefined);
+const shelf = (vault: SyncVault): Shelf => (testing() ? testShelf() : relayShelf(signsIn(vault)));
+const computersShelf = (vault: SyncVault): Shelf => (testing() ? testShelf(COMPUTERS_D) : recordShelf(loadSettings().relays, signsIn(vault)));
 
 /** Who the visitor is for this, and what signs and seals for them. Null for a guest, or a profile that is locked here. */
-type SyncVault = Vault & { close?(): void; relayAuth?(relay: string, challenge: string): Promise<NostrEvent> };
+type SyncVault = Vault & RelaySigner & { close?(): void };
 async function vaultNow(): Promise<SyncVault | null> {
   if (testing()) return testVault();
   const who = await readSignedIn();
@@ -145,7 +155,7 @@ export function runSync(afterPending = false): Promise<SyncOutcome> {
     if (!vault) return { ...nothing, why: "locked" };
     try {
       const current = () => testing() || knownSignedIn()?.pubkey === vault.pubkey;
-      const out = await syncOnce({ store: store(), vault, current, shelf: shelf(), find: (id) => bundled.get(id) ?? null });
+      const out = await syncOnce({ store: store(), vault, current, shelf: shelf(vault), find: (id) => bundled.get(id) ?? null });
       if (!current()) return { ...nothing, why: "account_changed" };
       if (out.wanted && out.missing?.length) await fetchWanted(out.wanted, out.missing);
       else if (!out.wanted) {
