@@ -16,7 +16,7 @@ vi.mock("../src/shared/comments-here.js", () => ({
     },
   }),
 }));
-vi.mock("../src/agents/comment-body.js", () => ({ commentBody: (w: { message: string }) => [Object.assign(new El("p"), { textContent: w.message }), Object.assign(new El("div"), { className: "comment-facts" })], cardWords: () => null, exact: () => new El("details") }));
+vi.mock("../src/agents/comment-body.js", () => ({ commentBody: (w: { message: string; facts?: string[] }) => [Object.assign(new El("p"), { textContent: w.message }), facts(w.facts ?? [])], cardWords: () => null, exact: () => new El("details") }));
 vi.mock("../src/agents/comment-card.js", () => ({ chatTarget: (_: unknown, host: string, session: string) => ({ key: `${host[0]}/${session}` }) }));
 vi.mock("../src/shared/agents-home.js", () => ({ agentsMe: () => me }));
 vi.mock("../src/shared/session.js", () => ({ asks: () => ["messages"], needsAllow: () => false }));
@@ -36,8 +36,18 @@ class El extends EventTarget {
   remove(): void { this.parent!.children = this.parent!.children.filter((c) => c !== this); }
   showModal(): void { this.open = true; }
   close(): void { if (this.open) { this.open = false; this.dispatchEvent(new Event("close")); } }
+  /** The one question the window asks this way. */
+  querySelectorAll(what: string): El[] {
+    if (what !== ".comment-facts > small") throw new Error(`not known here: ${what}`);
+    return this.all().filter((e) => e.tag === "small" && e.parent?.className === "comment-facts");
+  }
   all(): El[] { return this.children.flatMap((c) => [c, ...c.all()]); }
 }
+const facts = (lines: string[]): El => {
+  const all = Object.assign(new El("div"), { className: "comment-facts" });
+  all.append(...lines.map((textContent) => Object.assign(new El("small"), { textContent })));
+  return all;
+};
 let focused: El | null = null, body: El, sessions: object[] = [], told: Set<() => void>, closed: boolean[] = [];
 const agents = { computers: () => [{ host: { pubkey: PC, name: "laptop" }, state: { host: "laptop", sessions } }], onChange: (fn: () => void) => (told.add(fn), () => told.delete(fn)), looking() {} } as unknown as Agents;
 const session = (id: string, title: string, can = ["send"]) => ({ id, title, kind: "claude", state: "idle", updated: Number(id), can });
@@ -77,6 +87,16 @@ it("shows that one comment over the sessions, and one press after a moment sends
   // The other one that waits isn't brought up: it stays for BitAgents.
   await vi.advanceTimersByTimeAsync(2000);
   expect([closed, body.children.length, told.size, heard.size]).toEqual([[true], 0, 0, 0]);
+});
+it("how many points were drawn isn't said, that only some of them go is", async () => {
+  waiting = [comment("one", { facts: ["28 points", "Spot: 1, 2, 3 mm"] }), comment("two", { facts: ["12 of 28 points"] })];
+  const first = await open("one");
+  expect(says()).toContain("Spot: 1, 2, 3 mm");
+  expect(says()).not.toContain("28 points");
+  first!.close();
+  await vi.advanceTimersByTimeAsync(0);
+  await open("two");
+  expect(says()).toContain("12 of 28 points");
 });
 it("a press in the first moment, which may have been meant for the world, makes the moment start anew", async () => {
   await open("one");
