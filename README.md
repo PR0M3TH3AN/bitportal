@@ -1166,6 +1166,8 @@ npm run build && npm run trial -- trials/agents.mjs
 ```
 
 It takes more than eight minutes. `--desk-only` and, after it, `--headset-only` cover the same in two halves.
+Two shorter parts run only when asked for: `--app-picture` for pictures and files (several in one message too, with
+a host that takes them), and `--comments` for comments made in worlds.
 
 ## What people thought of a place
 

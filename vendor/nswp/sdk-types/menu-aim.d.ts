@@ -12,6 +12,8 @@
  * - **With both hands up,** the one on something to press has it, whichever that is: a hand that hangs, and points at the
  *   floor, never keeps the other from being asked. With both on something, it stays with the hand that has it until the
  *   other presses, or is clearly moved there (`LEAD_HAND`): a hand's own sway is no such move, and nor is walking.
+ * - **The word More on a line just said** hangs low in view and in front of the room, so it gives way: a door, a panel's
+ *   button or a thing of the world's behind it is what the hand is on. The floor behind it is not.
  *
  * Every menu of the kit says where its pressable things are (`boards()`), and nothing else here knows any of them, so a
  * new one is a new `boards()` and no page changes. A page does this each frame in a headset, and the same `pick` where a
@@ -137,5 +139,6 @@ export interface MenuAim {
     hide(): void;
     dispose(): void;
 }
+export declare function holdHands(aim: MenuAim | null): void;
 export declare function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim;
 export {};

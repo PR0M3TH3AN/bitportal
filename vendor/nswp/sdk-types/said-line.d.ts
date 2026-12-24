@@ -12,9 +12,11 @@
  * Where: low in front of the eyes, `SAID_LINE.ahead` out and `below` down (about 24 degrees under the line of sight),
  * just above the console's Menu button while the menu is put away, and under the open menu's bar: below what is
  * aimed at, which is mostly ahead. It is never in the way of a ray: what is pointed at through it is what is pressed.
- * Only a line with the rest of its words behind More (`controls.say(text, more)`, the room's notice) can be pointed
- * at and pressed, by the console's own `pick` (`hit`): pressed, the rest shows in place, as the flat strip's More does
- * (the orchestrator, 2026-12-15: "VR is the point: the headset should be able to read the rest too").
+ * Only the word More, on a line with the rest of its words behind it (`controls.say(text, more)`, the room's notice),
+ * can be pointed at and pressed, by the console's own `pick` (`hit`): pressed, the rest shows in place, as the flat
+ * strip's More does (the orchestrator, 2026-12-15: "VR is the point: the headset should be able to read the rest too").
+ * And More gives way to a door or a button behind it, which is what they came for (`SAID_MORE`, menu-aim.ts): just
+ * arrived, a near door's middle is behind this line, and a press meant for it read out the rest (BitPortal, 2026-12-24).
  *
  * The console owns it (console.ts), so every world with the kit's console has it, with nothing for the world to do.
  */
@@ -40,13 +42,18 @@ export declare const SAID_LINE: {
     /** Drawn after the menu (30) and before the hands (40). */
     readonly order: 35;
 };
+/**
+ * What the console's `pick` says for the word More. A page that asks `pick` itself, not through `createMenuAim`, lets a
+ * door or a button of its own on the same ray go first where it hears this.
+ */
+export declare const SAID_MORE = "said-more";
 export interface SaidLine {
     object: THREE.Mesh;
     /** The words up now, or "" (for tests). */
     readonly showing: string;
     /** Up now with the rest of its words behind More, not yet pressed: the console picks it then (`hit`). */
     readonly pressable: boolean;
-    /** Whether a ray falls on the painted line (only while `pressable`): the console's `pick` asks. */
+    /** Whether a ray falls on the word More (only while `pressable`): the console's `pick` asks. */
     hit(raycaster: THREE.Raycaster): boolean;
     /** Where it can be pressed, while it can (menu-aim.ts). */
     board(): PressBoard | null;

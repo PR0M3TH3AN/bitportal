@@ -938,6 +938,14 @@ async function draftsPage() {
   await ctx.close();
 }
 
+/** The same unsent words on the page and in the menu over a world (trials/agents-same-words.mjs). */
+async function wordsPage() {
+  const { sameWords } = await import("./agents-same-words.mjs");
+  await sameWords({ contextWith, check, press, until, wait, PORTAL, title: titles.saved, turns: () => calls().filter((c) => c.id === ids.saved && c.step === "turn"),
+    seed: { ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true",
+      "bitportal:agent-hosts": JSON.stringify([{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }]) } });
+}
+
 /** The list is drawn anew at any change on any computer: a thread pressed just then opens all the same (src/agents/press-hold.ts). */
 async function pressedPage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
@@ -1025,8 +1033,26 @@ async function countOffPage() {
 }
 
 /** What BitPulse may count is said once, then how a message ended goes to it, in its listed words and nothing else. */
-/** The notice's switch: all of its row on the screen, with nothing over it, before anything is scrolled. */
-const switchInSight = (page) => page.evaluate(() => {
+/**
+ * The notice's switch: all of its row on the screen, with nothing over it, before anything is scrolled. It stands over
+ * "Go on"; only on a phone lying down (low and wide, as bitportal.css has it) beside it. First in reading order and by
+ * the Tab key everywhere, and both at least 44 high.
+ */
+async function switchInSight(page) {
+  const at = await switchSeen(page);
+  if (at.row) {
+    await page.evaluate(() => document.querySelector("dialog.notice[open] .notice-choice input").focus({ preventScroll: true }));
+    await page.keyboard.press("Tab");
+    at.next = await page.evaluate(() => {
+      const go = document.querySelector("dialog.notice[open] .notice-foot button"), next = document.activeElement === go;
+      go.focus({ preventScroll: true });
+      return next;
+    });
+    at.ok &&= at.next;
+  }
+  return at;
+}
+const switchSeen = (page) => page.evaluate(() => {
   const d = document.querySelector("dialog.notice[open]"), l = d?.querySelector(".notice-choice");
   if (!l) return { ok: false };
   const b = l.getBoundingClientRect(), g = d.querySelector(".notice-foot button").getBoundingClientRect(), box = l.querySelector("input").getBoundingClientRect();
@@ -1034,8 +1060,16 @@ const switchInSight = (page) => page.evaluate(() => {
     .map(([x, y]) => l.contains(document.elementFromPoint(x, y)));
   // The words that show between the title's edge of the sheet and the switch.
   const words = b.top - Math.max(d.getBoundingClientRect().top, d.querySelector("p").getBoundingClientRect().top);
-  return { ok: over.every(Boolean) && b.top >= 0 && b.bottom <= g.top && g.bottom <= innerHeight && d.scrollTop === 0 && words >= 60,
-    over, row: [b.top, b.bottom, b.height], box: box.width, press: [g.top, g.bottom], words, longer: d.scrollHeight - d.clientHeight };
+  // The short words whole, and the press for the whole text under them: in sight with the switch, before "Go on" may count.
+  const said = d.querySelector("p").getBoundingClientRect(), more = d.querySelector("details:not([open]) > summary"), m = more?.getBoundingClientRect();
+  const brief = !!m && said.top >= 0 && said.bottom <= m.top + 1 && m.bottom <= innerHeight &&
+    [[m.left + 4, m.top + 3], [m.left + 60, m.top + m.height / 2], [m.left + 4, m.bottom - 3]].every(([x, y]) => more.contains(document.elementFromPoint(x, y)));
+  const lying = innerHeight <= 480 && innerWidth >= 600, go = d.querySelector(".notice-foot button");
+  const whole = [b, g].every((x) => x.top >= 0 && x.left >= 0 && x.bottom <= innerHeight && x.right <= innerWidth && x.height >= 44);
+  const first = !!(l.compareDocumentPosition(go) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const placed = lying && more ? b.right <= g.left : b.bottom <= g.top;
+  return { ok: over.every(Boolean) && whole && first && placed && d.scrollTop === 0 && words >= 60,
+    over, brief, said: [said.top, said.bottom], more: m && [m.top, m.bottom, m.height], row: [b.top, b.bottom, b.height], box: box.width, press: [g.top, g.bottom], beside: [b.right, g.left], lying, whole, first, placed, words, longer: d.scrollHeight - d.clientHeight };
 });
 /** As BitBrowser shows it, with everything to press larger: its panel lying (1104 by 608) and standing (480 by 760). */
 async function countLarge() {
@@ -1050,10 +1084,31 @@ async function countLarge() {
     await page.setViewportSize({ width, height });
     const at = await switchInSight(page);
     check(`count, BitBrowser: the whole switch is in sight above the press at ${width} by ${height}, large enough for a ray`, at.ok && at.row[2] >= 59.5 && at.box >= 31.5, at);
+    check(`count, BitBrowser: so are the short words and the press for the whole text at ${width} by ${height}`, at.brief && at.more[2] >= 59.5, at);
     if (width === 1104) check("count, BitBrowser: and all the words with it, nothing to scroll", at.longer <= 1, at);
     if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `counted-large-${width}.png`) });
   }
   await ctx.close();
+}
+/** Opened new on small screens: the short words with the press for the rest and the switch, all in sight, or else the whole text. */
+async function countSmall() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  for (const [width, height, text] of [[320, 568, ""], [667, 375, ""], [320, 568, "200%"]]) {
+    const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width, height });
+    if (text) await ctx.addInitScript((size) => addEventListener("DOMContentLoaded", () => { if (window === window.top) document.documentElement.style.fontSize = size; }), text);
+    await counted(ctx);
+    const page = await ctx.newPage(), told = page.locator("dialog.notice[open]"), name = `${width} by ${height}${text ? ` with text at ${text}` : ""}`;
+    await page.goto(PORTAL + "/agents/");
+    const came = await told.waitFor({ timeout: 30000 }).then(() => true, () => false);
+    await wait(300);
+    const at = came ? await switchInSight(page) : {}, words = came ? await told.innerText() : "";
+    const short = words.includes("BitPulse, our own counter"), whole = words.includes("how it ended");
+    const fits = came && short && !whole && at.brief && at.ok;
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `counted-small-${width}${text ? "-large-text" : ""}.png`) });
+    check(text ? `count: at ${name}, the whole text, or the short words with everything in sight` : `count: at ${name}, the short words, the press for the rest and the switch are in sight together`,
+      text ? fits || (came && whole && !short && at.over.every(Boolean)) : fits, [came, short, whole, at]);
+    await ctx.close();
+  }
 }
 async function countPage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
@@ -1071,11 +1126,12 @@ async function countPage() {
   const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.cx }).first();
   await row.waitFor({ timeout: 20000 });
   const words = await told.waitFor({ timeout: 8000 }).then(() => told.innerText(), () => "");
-  check("count: what may be counted is said once their threads are here, before anything is sent", words.includes("how it ended") && sent.length === 0, [words, sent]);
+  check("count: what may be counted is said once their threads are here, before anything is sent", words.includes("BitPulse, our own counter") && words.includes("Everything it may count") && !words.includes("how it ended") && sent.length === 0, [words, sent]);
   for (const [width, height] of [[1104, 608], [480, 760], [390, 844], [390, 667], [844, 390]]) {
     await page.setViewportSize({ width, height });
     const at = await switchInSight(page);
-    check(`count: the whole switch is in sight above it at ${width} by ${height}, before anything is scrolled`, at.ok, at);
+    check(`count: the whole switch is in sight ${height <= 480 ? "beside" : "above"} "Go on" at ${width} by ${height}, and comes before it, before anything is scrolled`, at.ok, at);
+    check(`count: so are the short words and the press for the whole text at ${width} by ${height}`, at.brief && at.more[2] >= 47.5, at);
     const b = await told.locator("button").boundingBox().catch(() => null);
     check(`count: its press is in sight and large enough at ${width} by ${height}`, !!b && b.height >= 44 && b.x >= 0 && b.x + b.width <= width && b.y + b.height <= height, b);
     if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `counted-${width}${height === 667 ? "-short" : ""}.png`) });
@@ -1083,6 +1139,20 @@ async function countPage() {
   await page.setViewportSize({ width: 1104, height: 608 });
   const choice = told.getByRole("checkbox", { name: /^Share usage totals/ });
   check("count: the switch stands where it is said, and is on", await choice.isChecked().catch(() => false), words);
+  // The whole text, by the keyboard, on the smallest of them: read there, and it answers nothing.
+  await page.setViewportSize({ width: 390, height: 667 });
+  await told.locator("summary").focus().catch(() => {});
+  await page.keyboard.press("Enter");
+  const whole = await until(async () => (await told.innerText()).includes("how it ended"), 3000);
+  await wait(400);
+  const read = await page.evaluate(() => {
+    const d = document.querySelector("dialog.notice[open]"), p = d.querySelector("details p"), foot = d.querySelector(".notice-foot");
+    const top = p.getBoundingClientRect().top, under = foot.getBoundingClientRect(), box = d.querySelector(".notice-choice input").getBoundingClientRect();
+    return { top, foot: [under.top, under.bottom], words: under.top - top, box: d.querySelector(".notice-choice input").contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)), told: localStorage.getItem("bitpulse.usage.words") };
+  });
+  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "counted-whole.png") });
+  check("count: the whole text opens where it stands, its first words in sight, the switch still there, and nothing is answered by it", !!whole && read.top >= 0 && read.words >= 60 && read.box && read.told !== "3" && sent.length === 0, [!!whole, read, sent]);
+  await page.setViewportSize({ width: 1104, height: 608 });
   if (words) await press(told.locator("button"));
   await press(row);
   const came = await codexAnswers(hud, "Count this private question", "And this private answer.");
@@ -1134,6 +1204,20 @@ async function counted(ctx) {
 }
 /** The words were shown to them before, on a page of ours that shows them. */
 const TOLD = { "bitpulse.usage.words": "3" };
+/** Comments made in worlds, on their card (trials/agents-comments.mjs). */
+async function commentsPage() {
+  const { comments } = await import("./agents-comments.mjs");
+  await comments({ contextWith, check, press, until, wait, core, PORTAL, RELAY, OWNER_KEY, titles, turns: () => calls().filter((c) => c.step === "turn"),
+    seed: { ...SIGNED_IN, ...TOLD, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true",
+      "bitportal:agent-hosts": JSON.stringify([{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }]) },
+    goAgents: async (page) => {
+      const hud = page.locator(".shell-menu"), tabNow = () => hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 1500 }).then((t) => t.trim()).catch(() => "");
+      await press(hud.getByRole("button", { name: /^Menu/ }));
+      await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
+      for (let i = 0; i < 30 && !/^BitAgents/.test(await tabNow()); i++) { await page.keyboard.press("ArrowRight"); await wait(400); }
+    } });
+}
+
 /** The menu over the room, at a desk: its Agents tab counts as the page around, and no other tab does. */
 async function countMenu() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
@@ -1399,6 +1483,8 @@ async function picturePage() {
     check("own: it is really painted there", seen.colours > 50, seen);
     await shot("own-picture.png");
   }
+  if (/MOST_FILES/.test(fs.readFileSync(path.join(runner, "sessions-channel", "host.mjs"), "utf8")))
+    await (await import("./agents-several-files.mjs")).severalFiles({ page, hud, row, press, until, check, shot, inbox });
   if (signs) {
     const now = await signer();
     check("signed: every picture went up under their own key, one proof for each file, for a week, and none under the computer's", uploads().length >= 3 && uploads().every((u) => u.by === OWNER && u.keep === "604800" && u.files.join() === u.hash), uploads());
@@ -2546,7 +2632,7 @@ async function headset(shelf) {
       content:[{type:"text",text:"[Design review PDF]("+design+")"}]}}));
   }
   // Fresh headset, no seeded host. Its only pairing source is the laptop's encrypted note.
-  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", ...TOLD }, { width: 1100, height: 700 }, shelf);
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true", ...TOLD }, { width: 1100, height: 700 }, shelf);
   const { sent: totals, of } = await counted(ctx);
   const page = await ctx.newPage();
   const errors = [];
@@ -2799,6 +2885,14 @@ async function headset(shelf) {
     check("count, headset: a message still open at a door is counted once, by the page around, at the step it reached",!!went && of("message").length===open+1 &&
       ["sent","confirmed","read"].includes(of("message").at(-1)?.a) && of("message").at(-1)?.b==="codex" && of("message").at(-1)?.from==="/shell/",{wrote,went:!!went,open,totals});
     check("count, headset: that BitAgents was used today is told once, from VR",of("used-today").length===1 && of("used-today")[0].a==="vr",totals);
+    // What they wrote in the room and didn't send, with the room left behind: on the page, as in every place on this device.
+    const flat=await ctx.newPage(), chat=flat.locator("#threads"), box=chat.locator("#draft");
+    await flat.goto(PORTAL+"/agents/");
+    const row=chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({hasText:titles.saved}).first();
+    await row.waitFor({timeout:20000}).catch(()=>{});
+    for (let i=0;i<4 && !(await box.isVisible().catch(()=>false));i++) {await press(row);await wait(1500);}
+    check("headset: words written in the room and not sent are on the page once the room is left",
+      !!await until(async()=>(await box.inputValue()).toLowerCase()==="a",10000),await box.inputValue().catch(()=>null));
     await ctx.close();
     return;
   }
@@ -3380,7 +3474,7 @@ try {
   } else if (pictureTrial) {
     console.log("Focused picture trial only.");
     await ctx.close();
-    for (const run of [guestPage, rowsPage, pressedPage, picturePage, newerPage, draftsPage, countOffPage, countPage, countLarge, countMenu]) await part(run);
+    for (const run of [guestPage, rowsPage, pressedPage, picturePage, newerPage, draftsPage, wordsPage, countOffPage, countPage, countSmall, countLarge, countMenu]) await part(run);
   } else if (process.argv.includes("--panel-resume")) {
     await ctx.close();
     const before = calls().filter(c => c.step === "turn").length;
@@ -3392,6 +3486,10 @@ try {
     if (runner) await deliveryTrial(true);
   } else if (runner && process.argv.includes("--delivery-only")) {
     await ctx.close();
+  } else if (process.argv.includes("--comments")) {
+    console.log("Focused trial of comments from worlds only.");
+    await ctx.close();
+    await part(commentsPage);
   } else if (process.argv.includes("--refresh-only")) {
     console.log("Focused trial of Refresh under unsent words only.");
     await ctx.close();

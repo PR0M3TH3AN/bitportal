@@ -13,15 +13,15 @@ import {
   setDrawnAtOwnSize,
   sizeSwitch,
   soundNoteAbove
-} from "./shared-A5XCRKAZ.js";
+} from "./shared-QCLNRGOI.js";
 import "./shared-FS7S2K2X.js";
 import "./shared-G653LGVH.js";
 import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-E5AOEAG4.js";
-import "./shared-KFXR5ASP.js";
+} from "./shared-5W66IUZX.js";
+import "./shared-EQD427MM.js";
 import {
   VISITOR_SWITCHES,
   addDeskControls,
@@ -33,7 +33,7 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared-RUHS2PYH.js";
+} from "./shared-N6WTSP7L.js";
 import "./shared-36B4AUSG.js";
 import {
   BAR_FIRST,
@@ -45,7 +45,7 @@ import {
   helpWords,
   mixHex,
   standardTab
-} from "./shared-LG5MCRPH.js";
+} from "./shared-WKG76TKC.js";
 import "./shared-GMIBYS6Y.js";
 import "./shared-UH2BJWI5.js";
 import "./shared-KZVZT63N.js";

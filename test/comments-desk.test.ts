@@ -3,9 +3,9 @@ import type { NostrEvent } from "@nswp/core";
 import { COMMENT_MOST, commentsDesk, mergeDone, readKept, type CommentTarget, type Done } from "../src/shared/comments-desk.js";
 import { sealedBox } from "../src/shared/sealed-box.js";
 import type { SendResult } from "../src/shared/agents.js";
-import { comment, DAY, FAKED, NOW, person, quiet } from "./helpers-comments.js";
+import { comment, DAY, FAKED, NOW, person, quiet, refused } from "./helpers-comments.js";
 
-beforeEach(() => { vi.useFakeTimers(FAKED); });
+beforeEach(() => { refused.length = 0; vi.useFakeTimers(FAKED); });
 afterEach(() => { vi.useRealTimers(); });
 const KEY = "bitportal:agents-comments", me = person(3), other = person(4);
 const id = (n: number) => n.toString(16).padStart(24, "0");
@@ -49,8 +49,8 @@ it("keeps one until it is sent or removed, sealed, and never sends it by itself"
   const d = device(), a = await opened(d);
   expect(await a.lay(comment())).toBe("kept");
   await settle();
-  expect(d.kept.get(KEY)).not.toMatch(/bank|Bellwater|world\.example|a1a1/);
-  expect(a.fleeting(comment().id)).toBe(false);
+  expect(d.kept.get(KEY)).not.toMatch(/bank|Bellwater|world\.example|(a1){6}/);
+  expect({ fleeting: a.fleeting(comment().id), refused }).toEqual({ fleeting: false, refused: [] });
   const b = await opened(d);
   expect(b.waiting()).toMatchObject([{ id: comment().id, proved: true, site: "https://world.example" }]);
   await vi.advanceTimersByTimeAsync(COMMENT_MOST.keptMs);

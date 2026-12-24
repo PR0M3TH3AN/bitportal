@@ -30,6 +30,14 @@ export function cantReply(s: AgentSession): string {
 export const closedToReplies = (s: AgentSession) =>
   !!cantReply(s) && (s.unavailable || s.state === "unknown" || ["app","cli","terminal"].includes(s.where));
 
+/**
+ * Whose words a message in the record is, where it wasn't sent from here. The Claude app marks each one a person typed,
+ * and its computer shows another session's, a task's and the app's own as what started a turn. Anywhere else a script or
+ * another agent may have begun it with the same record, so nobody is named.
+ */
+export const typedBy = (s: Pick<AgentSession, "kind" | "where"> | null | undefined): "You" | "Sent in" =>
+  s?.kind === "claude" && s.where === "app" ? "You" : "Sent in";
+
 export function deliveryLabel(line: AgentLine) {
   if (line.sent==="steered" || line.via==="steered") return "Steered";
   if (line.sent==="queued") return "Queued on your computer";
