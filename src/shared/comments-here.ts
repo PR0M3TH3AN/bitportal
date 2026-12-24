@@ -51,7 +51,7 @@ export function commentsHere(): CommentsHere {
     me,
     vault: async (account) => (allowed() ? quietVault(account) : null),
     relays: async (account) => readMessageRelays((await queryBacked(theirs(), { kinds: [MESSAGE_RELAYS_KIND], authors: [account], limit: 4 }, 5000)).events.filter((e) => verifyEvent(e)), account),
-    came: (account, comment, at, wraps) => void desk.found(account, comment, at, wraps),
+    came: desk.found,
     known: desk.known,
     paced: openings,
   });

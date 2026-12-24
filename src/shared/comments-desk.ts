@@ -43,12 +43,16 @@ export interface CommentsKept { waiting: Waiting[]; done: Done[]; wraps: string[
 const HEX = (n: number) => new RegExp(`^[0-9a-f]{${n}}$`);
 const ID = HEX(24), WRAP = HEX(64), AS: readonly unknown[] = ["back", "going", "removed", "sent"];
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v.slice(0, 1000) : []);
-/** What was done with each, the latest word on it; none older than nine days, by when nothing can bring it back. */
+/** What was done with each: sent is sent, else the latest word on it. None older than nine days, by when nothing can bring it back. */
 export function mergeDone(a: readonly Done[], b: readonly Done[], now: number): Done[] {
   const all = new Map<string, Done>();
+  const after = (d: Done, was: Done): boolean => {
+    if ((d[1] === "sent") !== (was[1] === "sent")) return d[1] === "sent";
+    return d[2] > was[2] || (d[2] === was[2] && AS.indexOf(d[1]) > AS.indexOf(was[1]));
+  };
   for (const d of [...a, ...b]) {
     const was = all.get(d[0]);
-    if (now / 1000 - d[2] < COMMENT_MOST.doneMs / 1000 && (!was || d[2] > was[2] || (d[2] === was[2] && AS.indexOf(d[1]) > AS.indexOf(was[1])))) all.set(d[0], d);
+    if (now / 1000 - d[2] < COMMENT_MOST.doneMs / 1000 && (!was || after(d, was))) all.set(d[0], d);
   }
   return [...all.values()].sort((x, y) => x[2] - y[2] || (x[0] < y[0] ? -1 : 1)).slice(-COMMENT_MOST.done);
 }
@@ -107,7 +111,7 @@ export function commentsDesk(o: CommentsDeskOptions) {
   let of: string | null | undefined, kept = none(), loose: { one: Waiting; owner: string | null; guest: boolean; failed?: true }[] = [], epoch = 0;
   let forgotten = false, loading: Promise<unknown> = Promise.resolve();
   let checked = false, checkedAt = -Infinity, unsaid = false, checking: Promise<boolean> | null = null, more = false, notice = "", noticed: ReturnType<typeof setTimeout> | undefined;
-  const going = new Map<string, Going>(), mine = new Set<string>(), watches = new Set<() => void>();
+  const going = new Map<string, Going>(), mine = new Set<string>(), wrote = new Map<string, number>(), watches = new Set<() => void>();
   const changed = () => { for (const fn of [...fns]) fn(); };
   const say = (words: string): void => {
     notice = words;
@@ -150,7 +154,11 @@ export function commentsDesk(o: CommentsDeskOptions) {
       const vault = await o.vault(me);
       if (!vault || at !== epoch) return false;
       const note = await o.record.fetch(me);
-      const theirs = note ? readRecord(await vault.open(note), now()) : [];
+      const theirs = (note ? readRecord(await vault.open(note), now()) : []).map((d): Done => {
+        // Tried here a moment ago, and it didn't go; another device is sending it by now. That is the newer word.
+        const here = doneOf(d[0]);
+        return d[1] === "going" && wrote.get(d[0]) !== d[2] && here?.[1] === "back" && here[2] - d[2] <= 5 ? [d[0], "going", here[2] + 1] : d;
+      });
       if (at !== epoch) return false;
       checkedAt = now();
       await change(theirs.length ? (k) => { k.done = mergeDone(k.done, theirs, now()); } : undefined);
@@ -335,6 +343,8 @@ export function commentsDesk(o: CommentsDeskOptions) {
         if (!heard) return stand(id, "Not sent. Whether it was sent before couldn’t be checked. Check your connection and try again."), true;
         await change(mark(id, "going"));
         mine.add(id);
+        // Its own word, to be told from another device's.
+        wrote.set(id, doneOf(id)![2]);
         unsaid = true;
         const told = await record(true);
         if (at !== epoch) return true;

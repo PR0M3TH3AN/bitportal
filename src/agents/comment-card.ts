@@ -24,6 +24,12 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = ""):
   if (cls) node.className = cls;
   return node;
 }
+const hide = (node: HTMLElement, away: boolean): void => { if (node.hidden !== away) node.hidden = away; };
+/** Only what changed is touched: a headset paints the panel again at every change, and a screen reader says it again. */
+function put(node: HTMLElement, text: string): void {
+  if (node.textContent !== text) node.textContent = text;
+  hide(node, !text);
+}
 /** Under a comment: the message itself, to the letter. */
 function exact(message: string): HTMLElement {
   const box = el("details");
@@ -102,7 +108,7 @@ export function commentCard(here: CommentsHere, target: (chat: CardChat) => Comm
   foot.append(send, later, remove, next);
   element.append(notice, back, body, to, state, foot);
 
-  let chat: CardChat | null = null, on = false, shown: Waiting | null = null, read: { id: string; words: ReturnType<typeof cardWords> } | null = null, stands = "", settled = 0, wake: ReturnType<typeof setTimeout> | undefined;
+  let chat: CardChat | null = null, on = false, shown: Waiting | null = null, read: { message: string; words: ReturnType<typeof cardWords> } | null = null, drawn = "", stands = "", settled = 0, wake: ReturnType<typeof setTimeout> | undefined;
   /** Put by with "Not now", on this page: they wait on, behind one line. */
   const aside = new Set<string>();
   /** The one they turned to with "2 more". */
@@ -113,17 +119,16 @@ export function commentCard(here: CommentsHere, target: (chat: CardChat) => Comm
     for (const id of aside) if (on && !all.some((w) => w.id === id)) aside.delete(id);
     // The same one stays until something is done with it: a new one never slides under a finger.
     shown = front.find((w) => w.id === turned) ?? front.find((w) => w.id === shown?.id) ?? front[0] ?? null;
-    if (shown?.id !== read?.id) read = shown && { id: shown.id, words: cardWords(shown) };
+    if (shown?.message !== read?.message) read = shown && { message: shown.message, words: cardWords(shown) };
     const words = read?.words;
     if (!words) shown = null;
-    notice.textContent = [desk.notice(), on && desk.more() ? "More came than fit here. Send or remove some to make room." : ""].filter(Boolean).join(" ");
-    notice.hidden = !notice.textContent;
-    element.hidden = !on || (!all.length && !notice.textContent);
-    back.hidden = !!shown || !all.length;
-    back.textContent = `${all.length} comment${all.length > 1 ? "s" : ""} waiting`;
-    body.hidden = to.hidden = foot.hidden = !shown;
-    if (body.dataset.id !== (shown?.id ?? "")) {
-      body.dataset.id = shown?.id ?? "";
+    put(notice, [desk.notice(), on && desk.more() ? "More came than fit here. Send or remove some to make room." : ""].filter(Boolean).join(" "));
+    put(back, shown || !all.length ? "" : `${all.length} comment${all.length > 1 ? "s" : ""} waiting`);
+    hide(element, !on || (!all.length && !notice.textContent));
+    for (const part of [body, to, foot]) hide(part, !shown);
+    // What stands on the card is what would be sent, to the letter.
+    if (drawn !== (shown?.message ?? "")) {
+      drawn = shown?.message ?? "";
       body.replaceChildren();
       body.scrollTop = 0;
       if (shown && words) {
@@ -134,9 +139,8 @@ export function commentCard(here: CommentsHere, target: (chat: CardChat) => Comm
       }
     }
     const how = shown && desk.going(shown.id);
-    state.textContent = [how?.said ?? "", shown && desk.fleeting(shown.id) ? "Kept only while this page is open." : ""].filter(Boolean).join(" ");
-    state.hidden = !state.textContent;
-    to.textContent = chat ? (chat.why ? `${chat.title}: ${chat.why}` : `To: ${chat.title}`) : "Choose a chat to send it to.";
+    put(state, [how?.said ?? "", shown && desk.fleeting(shown.id) ? "Kept only while this page is open." : ""].filter(Boolean).join(" "));
+    put(to, shown ? chat ? (chat.why ? `${chat.title}: ${chat.why}` : `To: ${chat.title}`) : "Choose a chat to send it to." : "");
     const now = shown ? `${shown.id} ${chat?.host ?? ""}/${chat?.session ?? ""}` : "";
     if (now !== stands) {
       stands = now;
@@ -148,8 +152,7 @@ export function commentCard(here: CommentsHere, target: (chat: CardChat) => Comm
     send.disabled = early || busy || desk.sending() || !chat || !!chat.why;
     remove.disabled = early || busy;
     later.disabled = early;
-    next.hidden = front.length < 2;
-    next.textContent = `${front.length - 1} more`;
+    put(next, front.length < 2 ? "" : `${front.length - 1} more`);
   }
   send.onclick = () => {
     if (!shown || !chat || send.disabled || element.hidden) return;

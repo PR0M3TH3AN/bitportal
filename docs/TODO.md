@@ -25,6 +25,9 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 
 - [ ] On a physical headset check focus, BitLogin approval and return, project selection, keyboard, microphone, upload, save and reopening the full panel while in a world.
 - [ ] Verify file picking, job execution and backlog controls with the immersive menu on the device. Check controller navigation and permission prompts on a physical headset.
+- [ ] Comments made in a world (NSWP-19): take the form from the kit once a release carries it. `src/shared/spatial-comment.ts` is a copy that stands in for it.
+- [ ] Comments made in a world: try the card in a browser, on a phone, in BitBrowser’s panel and in a headset, with a real inbox relay. Only its parts are tested so far.
+- [ ] Comments made in a world: two devices that press Send within the same few seconds can both send one. It needs the computers to refuse the second by its id.
 - [ ] Keep approvals recoverable only while a live, authenticated provider request can still be answered.
 - [ ] Preview per-turn changes in isolated worktrees and relate them to a world revision and spatial annotations before any selective restore.
 - [ ] Query a runner for a missing delivery result when relay replay has no receipt. Keep uncertain sends separate from confirmed delivery.

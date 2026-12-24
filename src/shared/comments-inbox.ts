@@ -23,8 +23,8 @@ export interface CommentsInboxOptions {
   vault(me: string): Promise<AgentsVault | null>;
   /** Their inbox list (kind 10050). Empty where it isn't known. */
   relays(me: string): Promise<string[]>;
-  /** One whole comment of theirs, when they sent it (seconds), and the wraps it came in. */
-  came(me: string, comment: SpatialComment, at: number, wraps: string[]): void;
+  /** One whole comment of theirs, when they sent it (seconds), and the wraps it came in. "full": there is no room for it now. */
+  came(me: string, comment: SpatialComment, at: number, wraps: string[]): unknown;
   /** Whether this wrap needs no opening: what it held is here, or was sent or removed. */
   known(wrap: string): boolean;
   /** The page's own count of openings (opening-pace.ts). */
@@ -85,8 +85,8 @@ export function commentsInbox(o: CommentsInboxOptions) {
       await o.paced();
       message = readMessage(await vault.open(seal), seal, me);
     } catch {
-      // The signer said no, or it can't be opened. It is tried again when they next open the page.
-      return;
+      // The signer said no, or it can't be opened: tried again when they next come back to it.
+      return void seen.delete(wrap.id);
     }
     if (at !== epoch || !message || message.from !== me || message.to.length !== 1 || !isCommentMessage(message)) return;
     const hash = /^Spatial comment v1 ([0-9a-f]{64}) /.exec(message.text)?.[1];
@@ -98,7 +98,11 @@ export function commentsInbox(o: CommentsInboxOptions) {
     const [comment] = await joinCommentParts(mine.map((p) => p.message), { from: me });
     if (at !== epoch || !comment) return;
     given.set(hash, sent);
-    o.came(me, comment, sent, mine.map((p) => p.wrap));
+    if (await o.came(me, comment, sent, mine.map((p) => p.wrap)) !== "full" || at !== epoch) return;
+    // It waits at the relay, to be asked for again when they next come back.
+    given.delete(hash);
+    parts = parts.filter((p) => p.hash !== hash);
+    for (const p of mine) seen.delete(p.wrap);
   }
   async function work(): Promise<void> {
     if (opening) return;
