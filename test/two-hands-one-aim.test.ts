@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { createLeadHand } from "nswp-sdk/three";
-import { createSteadyLead, poseOf } from "../src/shared/hand-pose";
+import { poseOf } from "../src/shared/hand-pose";
 
 // Read as the other tests read sources: node's fs, out of the browser's types.
 const read = async (path: string): Promise<string> => {
@@ -36,6 +36,7 @@ describe("a hand's pose, for the kit's lead hand", () => {
   });
 });
 
+// The kit's own rule since 0.179.0, with the figures BitPortal asked for: held here, as the pages count on it.
 describe("with both hands on something, the line", () => {
   const pose = (deg: number, x = 0) => ({ at: [x, 1, 0] as const, toward: [0, -Math.sin((deg * Math.PI) / 180), -Math.cos((deg * Math.PI) / 180)] as const });
   /** Two arms that sway by `sway` degrees each way, 20 seconds at 72 frames a second: when the lead changed. */
@@ -51,19 +52,18 @@ describe("with both hands on something, the line", () => {
     return at;
   };
 
-  it("doesn't change hands while they only sway, where the kit's own rule changed it dozens of times", () => {
-    expect(changes(createLeadHand(), 3).length).toBeGreaterThan(30);
-    for (const sway of [1, 3, 4, 6]) expect(changes(createSteadyLead(), sway)).toEqual([]);
+  it("doesn't change hands while they only sway", () => {
+    for (const sway of [1, 3, 4, 6]) expect(changes(createLeadHand(), sway)).toEqual([]);
   });
 
   it("changes at most once a second, however much both move", () => {
-    const at = changes(createSteadyLead(), 15);
+    const at = changes(createLeadHand(), 15);
     expect(at.length).toBeGreaterThan(0);
     for (let i = 1; i < at.length; i++) expect(at[i]! - at[i - 1]!).toBeGreaterThanOrEqual(0.99);
   });
 
   it("goes over by a clear movement within half a second, and by a press at once, even just after another change", () => {
-    const lead = createSteadyLead();
+    const lead = createLeadHand();
     lead.pressed(0);
     let when = -1;
     for (let t = 0; t < 3 && when < 0; t += 1 / 72) if (lead.order([pose(10), pose(60 - 30 * Math.min(1, Math.max(0, t - 1.5) / 0.8))], t)[0] === 1) when = t - 1.5;
@@ -87,7 +87,7 @@ describe("every page that points with two hands aims with the lead hand first an
   ] as const) {
     it(page, async () => {
       const src = await read(page);
-      expect(src).toContain("createSteadyLead()");
+      expect(src).toContain("createLeadHand()");
       expect(src).toMatch(/addEventListener\("selectstart", \(\) => lead\.pressed\(i\)\)/);
       expect(src).toContain(loop);
       expect(src).toMatch(/lead\.order\((controllers|hands)\.map\(poseOf\), t\)/);

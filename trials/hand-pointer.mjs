@@ -240,8 +240,8 @@ try {
    * and dot left out of both; twice in the dark, so that what moves by itself isn't taken for light.
    */
   const litSeen = [];
-  const litInPicture = async (kind, to, part = to, size = [24, 10], judged = true) => {
-    if (judged) litSeen.push(kind);
+  const litInPicture = async (kind, to, part = to, size = [24, 10]) => {
+    litSeen.push(kind);
     const bright = async (at_) => {
       const p = await pointAt(at_);
       await wait(400);
@@ -259,7 +259,7 @@ try {
     const more = lit.mean - Math.max(before.mean, after.mean);
     const alone = Math.abs(before.mean - after.mean);
     const figures = { more, alone, before: before.mean, lit: lit.mean, after: after.mean };
-    if (!judged) return console.log(`     ${kind}: its light in the picture`, JSON.stringify(figures));
+    console.log(`     ${kind}: its light in the picture`, JSON.stringify(figures));
     check(`${kind}: lit in the picture`, lit.p.shown && !before.p.shown && !after.p.shown && more >= 12 && more > 2 * alone, figures);
   };
   const shot = async (name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `hand-pointer-${name}.png`) }); };
@@ -452,9 +452,9 @@ try {
       await shot("the-line-from-the-hand");
       const differs = await tells("nswp-press-line", line);
       check("the menu: the line is in the picture, from the hand", differs >= 40, { line, differs });
-      // A tab lights far less than a button, and as the kit draws it: its figure is written down, not judged.
+      // A tab too: before kit 0.179.0 it lit far less than a button (17 to 30 of 255, the open tab beside it 31.5).
       const tab = await tabAt("You");
-      if (tab) await litInPicture("a tab of the menu", tab, tab, [30, 10], false);
+      if (tab) await litInPicture("a tab of the menu", tab, tab, [30, 10]);
       await pointAt(you, held);
       // The other hand moves and comes to lead, at the floor: this one is still on its button, and it stays lit.
       const other = await at(async () => {

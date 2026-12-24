@@ -10,8 +10,8 @@
  * flat Airlock, as it always was.
  */
 import * as THREE from "three";
-import { addViewControls, createCrossing } from "nswp-sdk/three";
-import { createSteadyLead, poseOf } from "../shared/hand-pose.js";
+import { addViewControls, createCrossing, createLeadHand } from "nswp-sdk/three";
+import { poseOf } from "../shared/hand-pose.js";
 import { createHandPointer, type HandPointer } from "../shared/hand-pointer.js";
 import type { Controls } from "nswp-sdk/ui";
 import type { AirlockRequest, Issue } from "@nswp/core";
@@ -82,7 +82,7 @@ export async function crossInHeadset(o: {
 
   const raycaster = new THREE.Raycaster();
   // With both hands pointing, the card's lit row is the pressing hand's (the kit's lead hand, kit 0.164.0).
-  const lead = createSteadyLead();
+  const lead = createLeadHand();
   const hands = [0, 1].map((i) => {
     const hand = renderer.xr.getController(i);
     rig.add(hand);

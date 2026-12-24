@@ -52,7 +52,7 @@ import { arrivalTurn, doorEdges, nearestViewFirst, phoneLanding } from "./arriva
 import { createDoorWalk } from "./door-walk.js";
 import { keepTipLine } from "./tip-line.js";
 import * as kitThree from "nswp-sdk/three";
-import { createSteadyLead, poseOf } from "../shared/hand-pose.js";
+import { poseOf } from "../shared/hand-pose.js";
 import { forgetLook, goesAsGuest, inlineLook, keptOf, loadLook, lookOf, newSeed, storeLook, type KeptLook } from "../shared/look.js";
 import { OUR_HATS } from "../shared/hats.js";
 import { readWhoDoor, tabStore } from "../shared/who.js";
@@ -2318,7 +2318,7 @@ async function start(): Promise<void> {
   const controllers: THREE.Group[] = [];
   // With both hands pointing, what is lit (a door, a panel's row, a spot on the floor) is the pressing hand's: the kit's
   // lead hand (kit 0.164.0). It was the last hand in the loop's, while the other pressed.
-  const lead = createSteadyLead();
+  const lead = kitThree.createLeadHand();
   // The kit's short line and dot on what that hand's press would act on now, and nothing anywhere else.
   const handPointer = createHandPointer(scene);
   keptInSight.push(handPointer.group);
