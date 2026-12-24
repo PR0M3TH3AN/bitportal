@@ -912,6 +912,10 @@ and BitPortal never holds your key.
 - The computers you add for a terminal go with your settings too. What you
   type into a terminal goes straight to your computer, sealed; relays carry
   only the sealed notes the two use to find each other.
+- What you typed to an agent and haven't sent stays on that device, sealed so
+  that only your key opens it, and never goes to a relay. It is gone once you
+  send it, when you sign out or somebody else signs in there, or seven days
+  after you wrote it. Signed in for one visit only, none of it is kept.
 - The daily totals above (Public usage totals) are all that is counted, and
   they can be switched off. No server-side code.
 
