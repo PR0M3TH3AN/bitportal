@@ -2635,7 +2635,7 @@ async function headset(shelf) {
       content:[{type:"text",text:"[Design review PDF]("+design+")"}]}}));
   }
   // Fresh headset, no seeded host. Its only pairing source is the laptop's encrypted note.
-  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true", ...TOLD }, { width: 1100, height: 700 }, shelf);
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true", ...TOLD, "bitportal:told-prototype": String(Date.now()) }, { width: 1100, height: 700 }, shelf);
   const { sent: totals, of } = await counted(ctx);
   const page = await ctx.newPage();
   const errors = [];
@@ -2726,7 +2726,7 @@ async function headset(shelf) {
       if (p) {
         pointed.read++;
         const off = Math.hypot(...at.map((v,i)=>v-p.dot[i]));
-        if (!p.shown || p.hand !== 1 || off > 0.03 || !p.on?.startsWith("sheet:")) pointed.missed.push({label,on:p.on,hand:p.hand,shown:p.shown,off:Math.round(off*1000)/1000});
+        if (!p.shown || p.hand !== 1 || off > 0.03 || !p.on?.startsWith(label.startsWith("chat:") ? "chat:" : "sheet:")) pointed.missed.push({label,on:p.on,hand:p.hand,shown:p.shown,off:Math.round(off*1000)/1000});
       }
     }
     await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 1));
@@ -2756,54 +2756,52 @@ async function headset(shelf) {
   };
   const whereIs = (label) => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label);
   /**
-   * What the headset shows: once as the head is, once turned to the middle of what is named (a key, or a place on the
-   * menu), and then back. The flat menu stands over the page's view of it and is left out.
+   * What the headset shows with the keyboard up: once as the head is, once turned to the middle of the keys, and then
+   * back. The right hand is out of the way meanwhile, and the flat menu, which stands over the page's view of it.
    */
-  const shootView = async (name, at) => {
+  const shootKeys = async (name) => {
     if (!process.env.SHOTS) return;
     // By the element's own style: a sheet of styles put in for the picture is refused by this site's own rules, silently.
     const flat = async (away) => {
-      let found = 0, left = 0;
-      for (const f of new Set([page.mainFrame(), room()])) {
-        const [all, seen] = await f.evaluate((away) => {
-          const all = [...document.querySelectorAll("nswp-hud")];
-          for (const h of all) away ? h.style.setProperty("display", "none", "important") : h.style.removeProperty("display");
-          return [all.length, all.filter((h) => h.getClientRects().length).length];
-        }, away);
-        found += all;
-        left += seen;
-      }
-      return { found, left };
+      for (const f of new Set([page.mainFrame(), room()])) await f.evaluate((away) => {
+        for (const h of document.querySelectorAll("nswp-hud")) away ? h.style.setProperty("display", "none", "important") : h.style.removeProperty("display");
+      }, away);
     };
     const shoot = async (as) => {
-      const { found, left } = await flat(true);
-      await frames(2);
+      await flat(true);
+      await wait(500);
+      const seen = [];
+      for (const f of new Set([page.mainFrame(), room()])) seen.push(...await f.evaluate(() => [[0.5, 0.5], [0.5, 0.35], [0.5, 0.9], [0.05, 0.05], [0.5, 0.04], [0.95, 0.05]].map(([x, y]) => document.elementFromPoint(innerWidth * x, innerHeight * y)?.tagName ?? "nothing")));
+      check(`headset: nothing flat stands over the picture ${as}`, seen.every((t) => t === "IFRAME" || t === "CANVAS"), seen);
       await page.screenshot({ path: path.join(process.env.SHOTS, as + ".png") });
       await flat(false);
-      check(`headset: nothing flat stands over the picture ${as}`, found > 0 && left === 0, { found, left });
     };
+    const hand = await ev(() => { const { right } = window.__bitportalTest.device.controllers, was = right.position.y; right.position.y = was - 1.5; return was; });
     await frames(3);
     await shoot(name);
-    const was = await ev((at) => {
-      const h = window.__bitportalTest;
+    const was = await ev(() => {
+      const h = window.__bitportalTest, { keyboard } = h.panels;
       let top = h.console.group;
       while (top.parent) top = top.parent;
       let cam = null;
       top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; });
-      const places = at.map((l) => (l.startsWith("kb:") ? h.panels.keyboard.pointOf(l)?.toArray() : h.console.sheet?.whereIs(l))).filter(Boolean);
-      if (!cam || !places.length) return null;
-      const rig = cam.parent, mid = [0, 1, 2].map((i) => places.reduce((n, p) => n + p[i], 0) / places.length);
+      const keys = keyboard.info().keys.map((k) => keyboard.pointOf("kb:" + k)?.toArray()).filter(Boolean);
+      if (!cam || !keys.length) return null;
+      const rig = cam.parent, mid = [0, 1, 2].map((i) => { const all = keys.map((p) => p[i]); return (Math.min(...all) + Math.max(...all)) / 2; });
       rig.updateMatrixWorld(true);
       const eyes = rig.worldToLocal(cam.getWorldPosition(cam.position.clone())), to = rig.worldToLocal(cam.position.clone().set(...mid)).sub(eyes);
       const yaw = Math.atan2(-to.x, -to.z) / 2, pitch = Math.atan2(to.y, Math.hypot(to.x, to.z)) / 2;
       const { x, y, z, w } = h.device.quaternion;
       h.device.quaternion.set(Math.cos(yaw) * Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch), -Math.sin(yaw) * Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
       return [x, y, z, w];
-    }, at);
-    if (!was) return;
-    await frames(3);
-    await shoot(name + "-looked-at");
-    await ev((was) => { window.__bitportalTest.device.quaternion.set(...was); }, was);
+    });
+    check(`headset: the keys are there to be looked at for ${name}`, !!was);
+    if (was) {
+      await frames(3);
+      await shoot(name + "-looked-at");
+      await ev((was) => { window.__bitportalTest.device.quaternion.set(...was); }, was);
+    }
+    await ev((y) => { window.__bitportalTest.device.controllers.right.position.y = y; }, hand);
     await frames(3);
   };
   /** Pointing at one thread of the list, the thumbstick moves the list until another shows. */
@@ -2912,7 +2910,7 @@ async function headset(shelf) {
     if ((await keyboard()).open) await key("cancel");
     check("headset: cancelling search returns to the conversation",!!await whereIs("Wake") && await pressOnMenu("All"));
     check("headset: draft keyboard opens",await pressOnMenu("Message") && (await keyboard()).open);
-    await shootView("vr-chat-keys", ["kb:cancel", "Message"]);
+    await shootKeys("vr-chat-keys");
     if ((await keyboard()).open) {await key("a");await key("done");}
     await shootMenu("draft");
     check("headset: Done retains an editable draft without a turn",await pressOnMenu("Message") &&
@@ -3002,7 +3000,7 @@ async function headset(shelf) {
     const k = await keyboard();
     return k.open && k.title.includes(titles.saved);
   }, 6000), await keyboard());
-  await shootView("vr-plain-chat-keys", ["kb:cancel", "chat:write"]);
+  await shootKeys("vr-plain-chat-keys");
   const cancel = await ev(() => window.__bitportalTest.panels.keyboard.pointOf("kb:cancel")?.toArray());
   if (cancel) await pointAndPress(cancel);
   check("headset: Cancel restores the same private conversation and sends nothing", !!cancel &&
