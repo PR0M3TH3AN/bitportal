@@ -9,6 +9,7 @@ import { runSync } from "./sync-run.js";
 import { DEFAULT_RELAYS, MESSAGE_RELAYS_KIND, readMessageRelays } from "@nswp/core";
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { loadSettings } from "./settings.js";
+import { openings } from "./opening-pace.js";
 import { BITRELAY } from "./agents-inbox.js";
 import type { Controls } from "nswp-sdk/ui";
 import { addAgentHost, hostsOf, loadAgentHosts, storeAgentHosts, withLegacyRelays } from "./agent-hosts.js";
@@ -79,6 +80,7 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
       const { events } = await queryRelays([...new Set([BITRELAY, ...loadSettings().relays])], { kinds: [MESSAGE_RELAYS_KIND], authors: [me], limit: 4 }, 5000);
       return readMessageRelays(events, me);
     },
+    paced: openings,
     lookAgain: () => restore.resume(),
     // Nothing is listened for while another page shows Agents: one page opens what comes, not two.
     ready: () => allowed() && !(o.quiet?.() ?? false),

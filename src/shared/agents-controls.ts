@@ -15,10 +15,12 @@ import { commands, runCommand, slash } from "./agent-commands.js";
  * their menu, in a headset too (walk/main.ts). A world never sees it: it is BitPortal's page's alone.
  */
 import { xrLaunch } from "./agents-xr-launch.js";
+import { carefulRowId } from "./agents-press.js";
 import { worldQuestions } from "./agent-questions.js";
 import { ago, messageClock } from "./agent-time.js";
 import { cantReply, activeSteer, deliveryLabel } from "./agent-delivery.js";
-import { fileReceipt, fileLabel } from "./agents-file-receipt.js";
+import { fileReceipt, filesLabel } from "./agents-file-receipt.js";
+import { commentInShort } from "./comment-message.js";
 import { workspace, type Staying } from "./agents-workspace.js";
 import { agentsPane, type Conversation, type Filter, type Selection } from "./agents-pane.js";
 import { plainReply, threadPreview } from "../agents/markdown.js";
@@ -34,7 +36,7 @@ import { addAgentHost, forgetAgentHost, loadAgentHosts, loadForgotten, readHostL
 
 function attachmentSummary(line: {who:string; text:string; sent?:string}) {
   const file = line.who === "user" ? fileReceipt(line.text) : undefined;
-  return file ? [file.text,fileLabel(file.mime)+" attachment · "+(line.sent==="queued" || line.sent==="accepted" ? "Queued" : "In conversation")].filter(Boolean).join("\n") : line.text;
+  return file ? [file.text,filesLabel(file.files.map(f=>f.mime))+(file.files.length>1 ? "" : " attachment")+" · "+(line.sent==="queued" || line.sent==="accepted" ? "Queued" : "In conversation")].filter(Boolean).join("\n") : line.text;
 }
 
 export interface AgentsTabOptions {
@@ -235,7 +237,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     };
     // Keep only this session's text and avoid lexing the history on every HUD redraw.
     const cached = new WeakMap<object, { raw: string; text: string }>();
-    const source = (line: { who:string; text:string }) => attachmentSummary(line)
+    const source = (line: { who:string; text:string }) => (line.who !== "agent" && commentInShort(line.text) || attachmentSummary(line))
       .replace(/^\{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the BitAgents panel]")
       .replace(/^\{"bitagentsRequest":.*$/gm, "[A request for a job or a session · approve it in the BitAgents panel]");
     const messages = (flat: boolean) => a.lines(host,session).map(l => {
@@ -518,7 +520,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     // while they are in one, and back when they aren't, with nothing to draw again.
     const away = (): boolean => quiet() || (!!o.elsewhere && o.presenting());
     const add = (...actions: UiAction[]): void => {
-      next.push(...actions.map((x) => ({ section: id, ...x, hidden: () => away() || (x.hidden?.() ?? false) })));
+      next.push(...actions.map((x) => ({ section: id, careful: carefulRowId(x.id.slice(id.length + 1)), ...x, hidden: () => away() || (x.hidden?.() ?? false) })));
     };
     if (o.elsewhere) {
       next.push({ id: `${id}-elsewhere`, section: id, kind: "line", icon: "help", label: o.elsewhere, hidden: () => quiet() || !o.presenting(), act: () => {} });
@@ -1024,7 +1026,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     hud = menu;
     pane?.dispose();
     chat?.dispose();
-    pane = agentsPane(menu,filter);
+    pane = agentsPane(menu,filter,a,o.follow?.sent);
     chat = workspace(menu,a,()=>{
       const hosts=a.computers();
       return hosts.length===1 ? computerWords(hosts[0]!, now()) : hosts.length+" paired computers";

@@ -44,10 +44,9 @@ export function signUpload(hash: string, vault: Pick<Vault,"sign">, keep: typeof
 /** The file host no longer has it: it may let a file go before its day ends. */
 export class FileLost extends Error {}
 
-// Both directions use fresh per-file keys. Only ciphertext and its digest reach the server.
-// The signed seal is bound to the recipient and thread even if someone quotes it elsewhere.
-export async function upload(file: File, to: string, session: string, vault: Pick<Vault,"sign"|"sealTo">,
-  active: () => boolean, request = fetch, onSealed?: (id:string,expires:number)=>void, keep: typeof DAY | typeof WEEK = DAY) {
+type Sealed = { name:string; mime:string; hash:string; size:number; expires:number; key:string };
+/** One file, encrypted under a key of its own and put on our file host: what opens it. */
+async function put(file: File, vault: Pick<Vault,"sign">, active: () => boolean, request: typeof fetch, keep: typeof DAY | typeof WEEK): Promise<Sealed> {
   const mime = mediaType(file);
   const raw = crypto.getRandomValues(new Uint8Array(32));
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -73,14 +72,43 @@ export async function upload(file: File, to: string, session: string, vault: Pic
     const receipt = await result.json();
     const expires = receipt.expires;
     ensure(receipt.sha256 === hash && receipt.size === size && Number.isSafeInteger(expires) && expires > now() && expires <= now()+keep+120);
-    const content = await vault.sealTo(to, JSON.stringify({v:1, to, session, name:file.name, mime, hash, size, expires, key:hex(raw)}));
-    ensure(active());
-    const bitagentsFile = await vault.sign(sealTemplate(content, now()));
-    ensure(active());
-    onSealed?.(bitagentsFile.id,expires*1000);
-    return JSON.stringify({bitagentsFile});
+    return { name:file.name, mime, hash, size, expires, key:hex(raw) };
   } finally { raw.fill(0); }
 }
+
+/** The most files one message takes, where its computer takes several (nswp-agents D406). */
+export const MOST_FILES = 10;
+/** How long the line that carries these files is, at most: the message's words have to leave room for it. */
+export function sealedLength(files: Pick<File,"name">[]): number {
+  const bytes = 170 + files.reduce((n, f) => n + 225 + new TextEncoder().encode(JSON.stringify(f.name)).length, 0);
+  // NIP-44 fills a text up to a round size before it encrypts it.
+  const step = Math.max(32, 2 ** Math.ceil(Math.log2(bytes)) / 8);
+  return Math.ceil((Math.ceil(bytes / step) * step + 67) / 3) * 4 + 420;
+}
+
+// Both directions use fresh per-file keys. Only ciphertext and its digest reach the server.
+// The signed seal is bound to the recipient and thread even if someone quotes it elsewhere.
+/** Puts them on our file host one after the other and seals one list of them. One alone is sealed as it always was, so
+ *  an older helper takes it. `at(n)`: the n-th is going now. */
+export async function uploadAll(files: File[], to: string, session: string, vault: Pick<Vault,"sign"|"sealTo">, active: () => boolean,
+  o: { request?: typeof fetch; onSealed?: (id:string,expires:number)=>void; keep?: (file: File) => typeof DAY | typeof WEEK; at?: (n: number) => void } = {}) {
+  ensure(files.length > 0 && files.length <= MOST_FILES);
+  files.forEach(mediaType); // all of them could go, before the first does
+  const done: Sealed[] = [];
+  for (const [i, file] of files.entries()) {
+    o.at?.(i + 1);
+    done.push(await put(file, vault, active, o.request ?? fetch, o.keep?.(file) ?? DAY));
+  }
+  const content = await vault.sealTo(to, JSON.stringify(done.length === 1 ? {v:1, to, session, ...done[0]} : {v:2, to, session, files:done}));
+  ensure(active());
+  const bitagentsFile = await vault.sign(sealTemplate(content, now()));
+  ensure(active());
+  o.onSealed?.(bitagentsFile.id,Math.min(...done.map(d => d.expires))*1000);
+  return JSON.stringify({bitagentsFile});
+}
+export const upload = (file: File, to: string, session: string, vault: Pick<Vault,"sign"|"sealTo">, active: () => boolean, request = fetch,
+  onSealed?: (id:string,expires:number)=>void, keep: typeof DAY | typeof WEEK = DAY) =>
+  uploadAll([file], to, session, vault, active, { request, onSealed, keep:() => keep });
 
 export function splitFile(text: string) {
   const tail = text.split("\n").at(-1)!;
