@@ -560,7 +560,10 @@ try {
       await surface(`the keyboard, ${k}`, to, (p) => p.on === `kb:${k}`);
     }
     const m = await at(() => window.__bitportalTest.panels.pointOf("kb:m")?.toArray() ?? null);
-    if (m) { await inPicture("the keyboard", m); await litInPicture("the keyboard", m); }
+    const n = await at(() => window.__bitportalTest.panels.pointOf("kb:n")?.toArray() ?? null);
+    // Beside the key's letter, a third of a key along: the letter darkens as its key brightens, and the two cancel out.
+    if (m && n) { await inPicture("the keyboard", m); await litInPicture("the keyboard", m, m.map((v, i) => v + (v - n[i]) * 0.3), [8, 10]); }
+    else check("the keyboard has the keys m and n", false);
     await at(() => window.__bitportalTest.panels.keyboard.cancel?.());
     await wait(500);
   }
