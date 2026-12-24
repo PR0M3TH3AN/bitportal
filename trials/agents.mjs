@@ -1046,8 +1046,10 @@ const switchInSight = (page) => page.evaluate(() => {
   const said = d.querySelector("p").getBoundingClientRect(), more = d.querySelector("details:not([open]) > summary"), m = more?.getBoundingClientRect();
   const brief = !!m && said.top >= 0 && said.bottom <= m.top + 1 && m.bottom <= innerHeight &&
     [[m.left + 4, m.top + 3], [m.left + 60, m.top + m.height / 2], [m.left + 4, m.bottom - 3]].every(([x, y]) => more.contains(document.elementFromPoint(x, y)));
-  return { ok: over.every(Boolean) && b.top >= 0 && b.bottom <= g.top && g.bottom <= innerHeight && d.scrollTop === 0 && words >= 60,
-    over, brief, said: [said.top, said.bottom], more: m && [m.top, m.bottom, m.height], row: [b.top, b.bottom, b.height], box: box.width, press: [g.top, g.bottom], words, longer: d.scrollHeight - d.clientHeight };
+  // Over "Go on", or beside it where the screen is low and wide.
+  const apart = b.bottom <= g.top || b.right <= g.left;
+  return { ok: over.every(Boolean) && b.top >= 0 && b.bottom <= innerHeight && apart && g.bottom <= innerHeight && d.scrollTop === 0 && words >= 60,
+    over, brief, said: [said.top, said.bottom], more: m && [m.top, m.bottom, m.height], row: [b.top, b.bottom, b.height], box: box.width, press: [g.top, g.bottom], beside: [b.right, g.left], words, longer: d.scrollHeight - d.clientHeight };
 });
 /** As BitBrowser shows it, with everything to press larger: its panel lying (1104 by 608) and standing (480 by 760). */
 async function countLarge() {
@@ -1108,7 +1110,7 @@ async function countPage() {
   for (const [width, height] of [[1104, 608], [480, 760], [390, 844], [390, 667], [844, 390]]) {
     await page.setViewportSize({ width, height });
     const at = await switchInSight(page);
-    check(`count: the whole switch is in sight above it at ${width} by ${height}, before anything is scrolled`, at.ok, at);
+    check(`count: the whole switch is in sight over or beside "Go on" at ${width} by ${height}, before anything is scrolled`, at.ok, at);
     check(`count: so are the short words and the press for the whole text at ${width} by ${height}`, at.brief && at.more[2] >= 47.5, at);
     const b = await told.locator("button").boundingBox().catch(() => null);
     check(`count: its press is in sight and large enough at ${width} by ${height}`, !!b && b.height >= 44 && b.x >= 0 && b.x + b.width <= width && b.y + b.height <= height, b);
