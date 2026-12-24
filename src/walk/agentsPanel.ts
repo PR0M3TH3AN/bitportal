@@ -258,10 +258,10 @@ export function agentsPanel(o:Options) {
           ({targets,regions}=projectAgents(g,root,bounds,identify));
         }
       }
-      const fixed:WorldButton[]=[{id:"tab:travel",label:"Menu",x:2,y:1,w:110,h:46},
-        {id:"close",label:"Close",x:width-110,y:1,w:108,h:46},...targets.map(t=>t.box)];
+      const fixed:WorldButton[]=[{id:"tab:travel",label:"Menu",careful:false,x:2,y:1,w:110,h:46},
+        {id:"close",label:"Close",careful:false,x:width-110,y:1,w:108,h:46},...targets.map(t=>t.box)];
       out.drawImage(bitmap,0,0);
-      const hover=fixed.find(b=>b.id===hot);
+      const hover=fixed.find(b=>b.id===hot && !b.off);
       if (hover) {
         out.fillStyle="rgba(66,238,173,.13)";
         out.strokeStyle=o.controls.theme.accent;out.lineWidth=2;
