@@ -4092,7 +4092,7 @@ async function start(): Promise<void> {
       state.atDoor = standingAt?.entry.id ?? null;
     }
     // Only where this page makes the check itself: at a desk the Airlock's own page does, and nothing is asked here.
-    doorsAhead.near(renderer.xr.isPresenting && !leaving ? (standingAt?.entry ?? null) : null);
+    doorsAhead.near(renderer.xr.isPresenting && !leaving ? (standingAt?.entry ?? null) : null, eyeAt);
     for (const d of doors) {
       const offered = d === atDoor || (renderer.xr.isPresenting && d.hover > 0.5) || pointed?.mesh === d.keep;
       d.shown += ((offered ? 1 : 0) - d.shown) * Math.min(1, dt * 9);

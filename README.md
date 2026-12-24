@@ -884,7 +884,7 @@ and BitPortal never holds your key.
 - A preview is held back until you ask for any world with a content warning.
 - In a headset, when you stand at a door, BitPortal asks that world's site for its public details (its NSWP manifest), so
   the door's check is done by the time you press (`src/shared/door-ahead.ts`). Only at a door whose picture shows
-  unasked, after 0.4 seconds there, once a door in 60 seconds, with no cookies and no referrer. It tells the site your
+  unasked, after 0.4 seconds standing still there, once a door in 60 seconds, with no cookies and no referrer. It tells the site your
   address, also where BitPortal shows its own copy of the picture. Walking past asks nothing, and at a desk nothing is
   asked before the press.
 - An address taken from an announcement (a picture, or a stranger's site asked

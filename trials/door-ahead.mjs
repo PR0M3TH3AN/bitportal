@@ -1,6 +1,6 @@
 // A door's check begun as the visitor stands at it, in the made-up headset (src/shared/door-ahead.ts), and what it saves:
 // the time from the trigger until the room moves to the world, where the world's site takes 0.8 seconds to answer.
-//   - passing a door for a moment asks its site nothing;
+//   - passing a door for a moment, or walking slowly past it, asks its site nothing;
 //   - standing at it asks once, with no referrer, and stepping away and back asks nothing more;
 //   - pressing it then leaves with nothing more asked of the site, and sooner than a door pressed at once;
 //   - at a desk, standing at a door asks nothing.
@@ -175,6 +175,23 @@ try {
     await v.ev(([there, back]) => { const t = window.__bitportalTest; t.teleport(there[0], there[1]); setTimeout(() => t.teleport(back[0], back[1]), 200); }, [v.before(passed), v.before(doors[0])]);
     await v.wait(2500);
     check("passing a door for a moment asks its site nothing", v.askedOf(passed).length === 0, v.asked);
+    // And walked past in front of it, two metres in about two seconds: at that door all the while, and never still.
+    const along = await v.ev(([x, z, a]) => new Promise((done) => {
+      const t = window.__bitportalTest;
+      const [ux, uz] = [Math.cos((a * Math.PI) / 180), -Math.sin((a * Math.PI) / 180)];
+      const from = performance.now();
+      let at = 0;
+      const step = () => {
+        const s = (performance.now() - from) / 1000;
+        if (s > 2) { t.teleport(0, 0); return done(at); }
+        t.teleport(x + ux * (s - 1), z + uz * (s - 1));
+        if (t.state.atDoor) at++;
+        setTimeout(step, 30);
+      };
+      step();
+    }), v.before(passed));
+    await v.wait(2500);
+    check("walking slowly past a door asks its site nothing", along > 10 && v.askedOf(passed).length === 0, { along, asked: v.asked });
     await v.stand(passed);
     await v.until(() => v.askedOf(passed).length, 5000);
     check("standing at it asks its site, with no referrer", (await v.stood()) === passed.id && v.askedOf(passed).length === 1 && v.askedOf(passed)[0].from === null, { stood: await v.stood(), asked: v.asked });
