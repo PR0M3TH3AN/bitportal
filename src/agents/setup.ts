@@ -42,7 +42,12 @@ export function setup(controls: Controls) {
   /** What a row says now. Written only where it changed. */
   const fill = (node: HTMLElement, row: Row) => {
     if (row.kind === "field") { node.querySelector("input")!.setAttribute("aria-label", row.label); return; }
-    if (node.textContent !== row.label) node.textContent = row.label;
+    // The few words under its name, where it has them.
+    const detail = row.detail ?? "";
+    if (node.textContent !== row.label + detail) {
+      node.textContent = row.label;
+      if (detail) node.append(Object.assign(document.createElement("small"), { textContent: detail }));
+    }
     if (row.kind === "line") return;
     node.dataset.action = row.id;
     if (typeof row.on === "boolean") node.setAttribute("aria-pressed", String(row.on));
