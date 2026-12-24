@@ -20,10 +20,17 @@ export async function severalFiles({ page, hud, row, press, until, check, shot, 
     await c.setFiles(files);
     return many;
   };
+  // Beside the button, or not there at all: never cut off.
+  const room = () => hud.locator("#attach-room").evaluate((e) => {
+    const box = e.getBoundingClientRect(), t = e.firstElementChild, b = t.getBoundingClientRect();
+    return { words: t.textContent, whole: b.top < box.bottom - 2 && b.right <= box.right + 1, gone: b.top >= box.bottom - 2 };
+  });
   const names = () => rows.locator("a").allInnerTexts();
   const drawn = () => rows.locator("img").evaluateAll((all) => all.filter((i) => i.complete && i.naturalWidth > 0 && i.getBoundingClientRect().width > 40).length);
   await until(() => hud.locator("#attach").isEnabled(), 15000);
   check(n("the attach button says how many, for a pointer and for a screen reader"), await until(async () => /up to 10 files/i.test(await hud.locator("#attach").getAttribute("aria-label")) && /up to 10 files/i.test(await hud.locator("#attach").getAttribute("title")), 5000));
+  await page.setViewportSize({ width: 1104, height: 608 });
+  check(n("in BitBrowser's panel the words stand beside the button, whole"), await until(async () => { const r = await room(); return r.words === "Up to 10 files" && r.whole; }, 5000), await room());
   const opening = page.waitForEvent("filechooser", { timeout: 15000 });
   await press(hud.locator("#attach"));
   await opening;
@@ -39,6 +46,8 @@ export async function severalFiles({ page, hud, row, press, until, check, shot, 
       return !!b && b.y >= 0 && b.y + b.height <= height && b.x + b.width <= width && o[0] <= 1 && o[1] <= 0;
     }, 5000);
     check(n(`Send is whole and nothing runs off the side at ${width} by ${height}`), at, [await hud.locator("#send").boundingBox(), await outgoing.boundingBox()]);
+    const r = await room();
+    check(n(`how many are there stands whole or not at all at ${width} by ${height}`), r.words === "5 of 10 files" && (r.whole || r.gone) && (name !== "panel" || r.whole), r);
     await shot(`several-ready-${name}.png`);
   }
   await press(rows.nth(1).locator("button"));
@@ -46,6 +55,10 @@ export async function severalFiles({ page, hud, row, press, until, check, shot, 
   await choose(pictures.slice(4, 12));
   check(n("more are added to them, ten at most, and it says how many weren't"), await until(async () => await rows.count() === 10 && /10 files ready/.test(await said()) && /takes 10 files\. 2 weren’t added/.test(await said()), 20000), await said());
   await page.setViewportSize({ width: 1104, height: 608 });
+  check(n("in BitBrowser's panel it is seen without scrolling that some weren't added"), await until(async () => outgoing.evaluate((e) => {
+    const line = [...e.querySelectorAll("*")].find((x) => !x.children.length && /weren’t added/.test(x.textContent)), b = line?.getBoundingClientRect(), box = e.getBoundingClientRect();
+    return !!b && b.top >= box.top - 1 && b.bottom <= box.bottom + 1;
+  }), 5000), await said());
   await shot("several-ten.png");
   const before = Number(inbox("count").trim());
   await press(hud.locator("#send"));
