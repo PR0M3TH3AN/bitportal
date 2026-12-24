@@ -62,6 +62,9 @@ function createLeadHand(o = {}) {
       take(hand, tookAt);
       pressedNow = true;
     },
+    given(hand) {
+      if (hand !== lead) take(hand, tookAt);
+    },
     order(hands, now) {
       const shown = hands.flatMap((p, i) => p ? [i] : []);
       for (const i of [...since.keys()]) if (!hands[i]) since.delete(i), before.delete(i);

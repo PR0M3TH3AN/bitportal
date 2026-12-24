@@ -125,7 +125,7 @@ import {
   takingMouse,
   unseenSwitch,
   watchFov
-} from "./shared-N6WTSP7L.js";
+} from "./shared-R65R6X2A.js";
 import {
   DEFAULT_THEME,
   FEED_LIMITS,
@@ -167,7 +167,7 @@ import {
   tellOpen,
   tellRefused,
   tellSlow
-} from "./shared-XOXXHXV4.js";
+} from "./shared-LE4FEQNM.js";
 import {
   LEAD_HAND,
   VALUE_EVERY_MS,
@@ -192,7 +192,7 @@ import {
   valueJson,
   valueName,
   valueWord
-} from "./shared-GMIBYS6Y.js";
+} from "./shared-LINMDUMB.js";
 import {
   askOwn,
   askSoon,
@@ -9262,6 +9262,7 @@ function createMenuAim(parent, o) {
     holder = best && best.worth >= 2 ? best.hand.hand : null;
     if (holder === leads) claims = false;
     if (best?.worth === 3) holderOnAt = clock;
+    if (holder !== null && holder !== leads && !claims) lead.given(leads = holder);
     if (holder === null || holder === leads) lentAt = clock;
     else if (clock - lentAt >= LEAD_HAND.restS) lead.pressed(holder);
     return best?.worth ? best : null;
