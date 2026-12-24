@@ -646,7 +646,11 @@ try {
               const m = ["x", "y", "z", "w"].map((a) => q[a] + (e[a] - q[a]) * k), len = Math.hypot(...m);
               ["x", "y", "z", "w"].forEach((a, i) => { hands[0].quaternion[a] = m[i] / len; });
             };
+            // Put in its place, the other hand was moved too: so this one is, away and back, and has the line to begin with.
+            await run(500, () => tip(1, 14), false);
+            await run(2500, () => tip(1, 0), false);
             await run(300, () => {});
+            out.began = out.last;
             await run(2500, (t) => to(Math.min(1, t / 300)));
             out.on = h.pointing().on;
           }
@@ -683,7 +687,7 @@ try {
       });
       check("the menu: it is wide enough for a clear movement on it", !!way && way.degrees >= 12, way);
       const moved = way ? await both("move", way.from, way.to) : null;
-      check("the menu: a clear movement of the other hand to a button takes the line over, once", moved?.last === 0 && moved.changes === 1 && moved.on === way.id, { way, moved });
+      check("the menu: a clear movement of the other hand to a button takes the line over, once", moved?.began === 1 && moved.last === 0 && moved.changes === 1 && moved.on === way.id, { way, moved });
       await trigger(at, wait);
       const pressed = await at(() => window.__bitportalTest.pointing());
       check("the menu: a press takes it back at once", pressed.hand === 1, pressed);
