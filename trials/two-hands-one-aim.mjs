@@ -97,8 +97,9 @@ try {
         ctl.quaternion.x = q.x / len; ctl.quaternion.y = q.y / len; ctl.quaternion.z = q.z / len; ctl.quaternion.w = w / len;
       }
     }, at);
-    // Longer than the lead hand's half second, so the move itself has settled before anything is read or pressed.
-    await wait(900);
+    // Longer than the second in which a movement can't take the lead again (kit 0.179.0), so the move has settled before
+    // anything is read or pressed.
+    await wait(1300);
   };
   const trigger = async (side) => {
     await ev((s) => window.__bitportalTest.device.controllers[s].updateButtonValue("trigger", 1), side);

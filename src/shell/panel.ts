@@ -343,7 +343,8 @@ export function createPanel(o: { at: string; told(open: boolean, more?: { failed
     const frame = document.createElement("iframe");
     frame.title = "Sign in";
     // A passkey may be used and made in it, by BitLogin's own address and nobody else. Nothing else is handed on.
-    frame.allow = `publickey-credentials-get ${o.at}; publickey-credentials-create ${o.at}`;
+    // And to copy an invoice or a link at a press there. Never to read the clipboard.
+    frame.allow = `publickey-credentials-get ${o.at}; publickey-credentials-create ${o.at}; clipboard-write ${o.at}`;
     frame.referrerPolicy = "no-referrer";
     // With the last slash: without it BitLogin serves its window's rules, which refuse to be framed.
     frame.src = `${o.at}/connect/panel/`;

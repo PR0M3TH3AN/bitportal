@@ -35,10 +35,21 @@ export interface PressBoard {
     /** The hand that wears it: the way to it is never shown from that one. */
     worn?: "left" | "right";
 }
-/** Whether a row leaves, deletes, pays or the like. What the row says of itself (`UiAction.careful`) comes first. */
+/** The two lists, for the test that every row of the kit is in one of them. */
+export declare const pressRows: () => {
+    beside: string[];
+    exact: string[];
+};
+/**
+ * Whether only a press on the row itself is one. What the row says of itself (`UiAction.careful`) comes first, then its
+ * warning tone, then which row of the kit's it is, never its words: those are translated, and begin with people's names.
+ * A row the kit doesn't know, a world's own, takes only a press on itself until it says `careful: false`; a bar that is
+ * moved along is harmless by its kind.
+ */
 export declare function carefulRow(item: {
-    label: string;
-    short?: string;
+    id?: string;
+    label?: string;
+    kind?: string;
     tone?: string;
     careful?: boolean;
 } | null | undefined): boolean;

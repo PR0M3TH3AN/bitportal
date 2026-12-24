@@ -49,7 +49,7 @@ export async function pointRight(ev, at, from = [0.12, -0.2]) {
     }
     rig.updateMatrixWorld(true);
     const eyes = camera.getWorldPosition(camera.position.clone());
-    const a = rig.worldToLocal(eyes.clone().set(eyes.x + from[0], eyes.y + from[1], eyes.z));
+    const a = rig.worldToLocal(eyes.clone().set(eyes.x + from[0], eyes.y + from[1], eyes.z + (from[2] ?? 0)));
     const b = rig.worldToLocal(eyes.clone().set(at[0], at[1], at[2]));
     const d = b.clone().sub(a).normalize();
     const q = { x: d.y, y: -d.x, z: 0 };
@@ -61,11 +61,11 @@ export async function pointRight(ev, at, from = [0.12, -0.2]) {
   }, [at, from]);
 }
 
-/** The right trigger, pulled and let go. */
-export async function trigger(ev, wait) {
-  await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 1));
+/** A trigger, the right one's unless said, pulled and let go. */
+export async function trigger(ev, wait, side = "right") {
+  await ev((side) => window.__bitportalTest.device.controllers[side].updateButtonValue("trigger", 1), side);
   await wait(150);
-  await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 0));
+  await ev((side) => window.__bitportalTest.device.controllers[side].updateButtonValue("trigger", 0), side);
   await wait(300);
 }
 

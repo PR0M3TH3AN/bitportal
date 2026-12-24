@@ -15,7 +15,7 @@
  *    never kept for the next.
  *  - At the countdown's end it resolves `{ button: "timeout" }` and does nothing else: the move is the caller's.
  */
-import { type PressBox } from "./press-boxes.js";
+import type { PressBox } from "./press-boxes.js";
 import type { Measure } from "./menu-drawing.js";
 export interface CardLine {
     text: string;
@@ -49,6 +49,11 @@ export interface CardButton {
     id: string;
     label: string;
     enabled?: boolean;
+    /**
+     * In a headset only a press on the button itself is one: a card's buttons decide where somebody goes and what they
+     * agree to. `false` for a harmless one ("Back"): a press just beside it is its press too.
+     */
+    careful?: boolean;
 }
 export interface CrossingCard {
     /** Where the door leads. */
@@ -105,6 +110,7 @@ export interface CardRead {
         label: string;
         enabled: boolean;
         lead: boolean;
+        careful: boolean;
     }[];
     pages: {
         id: string;
@@ -180,6 +186,7 @@ export interface CardBox {
     on?: boolean;
     enabled?: boolean;
     lead?: boolean;
+    careful?: boolean;
     scrolls: boolean;
 }
 export interface CardLayout {
