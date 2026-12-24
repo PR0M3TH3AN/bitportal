@@ -139,6 +139,9 @@ export function projectAgents(g:G, root:HTMLElement, bounds:Box, id:(el:HTMLElem
         const scale=Math.min(b.w/el.naturalWidth,b.h/el.naturalHeight);
         g.drawImage(el,b.x,b.y,el.naturalWidth*scale,el.naturalHeight*scale);
       }
+    } else if (el instanceof HTMLCanvasElement) {
+      // Only lines this page drew itself (agents/spatial.ts, `drawInk`).
+      if (el.width && el.closest(".ink")) g.drawImage(el,b.x,b.y,b.w,b.h);
     } else {
       for (const child of el.childNodes) {
         // Chromium can measure children of collapsed details even though they are not painted.
