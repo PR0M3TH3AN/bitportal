@@ -239,24 +239,34 @@ try {
    * How bright a small part of it is while it is pointed at, and while the hand points up past everything, the line
    * and dot left out of both; twice in the dark, so that what moves by itself isn't taken for light. Given a `cell`, the
    * part is looked over cell by cell and the one that brightens most counts: for a face that lights only along a stripe,
-   * or whose letter darkens as the rest brightens.
+   * or whose letter darkens as the rest brightens. Given `round`, a glint runs over it by itself, once in so many ms: it
+   * is watched for that long each time, and every cell counts at its dimmest, without the glint.
    */
   const litSeen = [];
-  const litInPicture = async (kind, to, part = to, size = [24, 10], cell = size) => {
+  const litInPicture = async (kind, to, part = to, size = [24, 10], cell = size, round = 0) => {
     litSeen.push(kind);
     const bright = async (at_) => {
       const p = await pointAt(at_);
       await wait(400);
       for (const n of ["nswp-press-line", "nswp-press-dot"]) await drawn(n, false);
-      const d = await pixels(await onScreen(part), size);
+      const spot = await onScreen(part);
+      const across = Math.floor(size[0] / cell[0]), down = Math.floor(size[1] / cell[1]);
+      const cells = Array.from({ length: across * down }, () => Infinity);
+      const from = Date.now();
+      let looks = 0;
+      do {
+        if (looks) await wait(200);
+        const d = await pixels(spot, size);
+        const now_ = cells.map(() => 0);
+        d.forEach((v, i) => {
+          const x = Math.floor(((i >> 2) % size[0]) / cell[0]), y = Math.floor(Math.floor((i >> 2) / size[0]) / cell[1]);
+          if (i % 4 !== 3 && x < across && y < down) now_[y * across + x] += v / (cell[0] * cell[1] * 3);
+        });
+        now_.forEach((n, i) => { cells[i] = Math.min(cells[i], n); });
+        looks++;
+      } while (Date.now() - from < round || (round && looks < 6));
       await shot(`${at_ === to ? "lit" : "dark"}-${kind.replace(/\W+/g, "-")}`);
       for (const n of ["nswp-press-line", "nswp-press-dot"]) await drawn(n, true);
-      const across = Math.floor(size[0] / cell[0]), down = Math.floor(size[1] / cell[1]);
-      const cells = Array.from({ length: across * down }, () => 0);
-      d.forEach((v, i) => {
-        const x = Math.floor(((i >> 2) % size[0]) / cell[0]), y = Math.floor(Math.floor((i >> 2) / size[0]) / cell[1]);
-        if (i % 4 !== 3 && x < across && y < down) cells[y * across + x] += v / (cell[0] * cell[1] * 3);
-      });
       return { p, cells };
     };
     await onScreen(part); // The first ask may only have brought the canvas up.
@@ -343,7 +353,7 @@ try {
       // the side away from its buttons and tiles.
       if (x.kind === "door" && x.say.startsWith("door:") && !litSeen.includes("a door in the room") && where === "the room") {
         const out = DOOR_W / 2 + 0.12; // The middle of its frame, about 24 cm across.
-        await litInPicture("a door in the room", x.at, [x.at[0] - x.facing[2] * out, x.at[1], x.at[2] + x.facing[0] * out], [40, 40], [8, 10]);
+        await litInPicture("a door in the room", x.at, [x.at[0] - x.facing[2] * out, x.at[1], x.at[2] + x.facing[0] * out], [40, 40], [8, 10], 5000); // The kit's metal: a pulse every 4.5 s.
       }
       // Beside it: a metre and a half along its own face. Whatever is there, the dot is only on something lit.
       const side = await pointAt([x.at[0] + x.facing[2] * 1.5, x.at[1], x.at[2] - x.facing[0] * 1.5]);
