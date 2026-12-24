@@ -11,7 +11,7 @@ type Counted = Surface | "agents";
 type Counter = { stop(): void; enabled(): boolean; setEnabled(value: boolean): void };
 type Client = { bind(input: HTMLInputElement, options: { app: "bitportal" }): () => void; install(options: { app: "bitportal"; surface: Surface; eligible(): boolean }): Counter;
   words: string; needsNotice(): boolean; noticeShown(): void;
-  count(name: string, a: string, b?: string): void; time(ms: number): string | undefined; work(ms: number): string | undefined };
+  count(name: string, a: string, b?: string): void; time(ms: number): string | undefined; work(ms: number): string | undefined; waited(ms: number): string | undefined };
 
 // A closed list, independent of the shell's navigable sites. No visitor homes,
 // third-party worlds, editors, item boxes, private rooms, URLs or door details.
@@ -81,6 +81,8 @@ export function countOutcome(surface: Counted, name: string, a: string | undefin
 }
 /** A time as one of the script's steps ("2-4s"). */
 export const timeWord = (ms: number): string | undefined => client()?.time(ms);
+/** A wait after a press as one of the script's steps ("300ms-1s"), finer than `timeWord`'s. */
+export const waitWord = (ms: number): string | undefined => client()?.waited(ms);
 /** The device, as one of the four words the totals know: any other headset is "unknown". */
 export const deviceWord = (device: string): string => ({ quest_3s: "quest-3s", phone: "phone", desktop: "desktop" })[device] ?? "unknown";
 

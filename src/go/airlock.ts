@@ -40,7 +40,8 @@ import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
 import { doorsOf, loadSettings, noteDoors } from "../shared/settings.js";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS, carriedOn, micMayTravel, setMicMayTravel } from "../shared/travel.js";
 import { heedAirlock, roomRecordHeld } from "../shared/room-record.js";
-import { refusedEnd, tellCrossing, type CrossingEnd } from "../shared/tell-outcome.js";
+import { refusedEnd, tellCrossing, tellDoorTime, type CrossingEnd } from "../shared/tell-outcome.js";
+import { takePress } from "../shared/door-press.js";
 import { enterShell, goFrom, helloShell, inShell, linksLeaveWhole, markShown, refusesFrame } from "../shared/shell.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { moveOnCarried, releaseHeld, takeGranted } from "../shared/carry-session.js";
@@ -162,6 +163,9 @@ type DoorResult = (typeof bitportalDoor.events.door.result)[number];
 const ENDS: Partial<Record<DoorResult, CrossingEnd>> = { went: "went", "whole-tab": "went", stayed: "stayed" };
 /** One page of this is one crossing, and is told once: a dead end first, and not also the Back pressed on it. */
 let ended = false;
+/** When the door was pressed in the room, and whether it is being gone straight through: how long they waited is told then. */
+let pressedAt: number | null = null;
+let straight = false;
 /** What going back means: they stayed, or the door couldn't be opened just now. */
 let backIs: CrossingEnd = "stayed";
 const endedAs = (way: (typeof bitportalDoor.events.door.way)[number], end: CrossingEnd | undefined): void => {
@@ -195,6 +199,7 @@ async function render(): Promise<void> {
   // At BitPortal's old address after the move's switch: handed over, or sent on, to the new (shared/moved.ts).
   if (handOver()) return;
   if (enterShell()) return;
+  pressedAt = takePress();
   helloShell({ saidByKit: true });
   // Inside the page that keeps the screen, a link to a page that won't be framed (the front page, the lobby, the
   // page a look is made on) opens in the whole page, on every screen this shows: without it the frame shows
@@ -779,6 +784,7 @@ async function render(): Promise<void> {
     // it goes. Anything else is gone to the ordinary way.
     if (a.onList || verified) markShown(target);
     doorWas("page", "went");
+    if (straight && pressedAt !== null) tellDoorTime(Date.now() - pressedAt);
     // `real` is where it really leads: a local copy's address stands for its world's (the kit's `fromLocal`), which is
     // what says whether it is shown in the frame (on a development server, the door to a named world left the page
     // that keeps the screen: runner job 27b, 2026-12-16).
@@ -827,6 +833,7 @@ async function render(): Promise<void> {
     noteDoors();
   }
   if (crossing === "straight") {
+    straight = true;
     card.hidden = true;
     const halt = el("button", { class: "button", id: "stop-passing", type: "button" }, "Stop");
     const passing = el(
@@ -842,6 +849,7 @@ async function render(): Promise<void> {
     main.append(passing);
     // Anything that keeps them here shows the whole screen: they said stop, or a pass couldn't be signed.
     const reveal = () => {
+      straight = false;
       passing.remove();
       card.hidden = false;
       go.focus();

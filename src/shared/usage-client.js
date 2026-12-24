@@ -26,6 +26,12 @@
         "browser headset page",
         "went stayed failed unreachable not-here not-found",
       ],
+      "door-time": [
+        "bitportal",
+        10,
+        "@wait",
+        "quest-3s bitbrowser phone desktop unknown",
+      ],
       arrive: ["bitportal", 1, "room cyberspace", "drawn no-graphics"],
       "arrive-time": ["bitportal", 1, "@time", "@device"],
       menu: ["bitportal", 1, "ready failed", "@device"],
@@ -155,6 +161,9 @@
   const inside = { "https://portal.bitblocks.network": true };
   const shared = {
     "@time": "under-500ms 500ms-1s 1-2s 2-4s 4-8s 8-15s 15-30s 30-60s over-60s",
+    "@wait": "under-100ms 100-300ms 300ms-1s 1-3s 3-8s over-8s",
+    "@arrive": "under-300ms 300-700ms 700ms-1.5s 1.5-3s 3-8s over-8s",
+    "@busy": "none under-100ms 100-300ms 300-700ms 700ms-1.5s 1.5-3s over-3s",
     "@work": "under-16ms 16-50ms 50-200ms over-200ms",
     "@device": "quest-3s phone desktop unknown",
     "@play": "under-30s 30-60s 1-2m 2-5m 5-15m over-15m",
@@ -385,6 +394,9 @@
   }
   const time = (ms) =>
     step(ms, [500, 1000, 2000, 4000, 8000, 15000, 30000, 60000], "@time");
+  const waited = (ms) => step(ms, [100, 300, 1000, 3000, 8000], "@wait");
+  const arrived = (ms) => step(ms, [300, 700, 1500, 3000, 8000], "@arrive");
+  const busy = (ms) => step(ms, [1, 100, 300, 700, 1500, 3000], "@busy");
   const work = (ms) => step(ms, [16, 50, 200], "@work");
   const played = (ms) =>
     step(ms, [30000, 60000, 120000, 300000, 900000], "@play");
@@ -537,6 +549,9 @@
     bind,
     count,
     time,
+    waited,
+    arrived,
+    busy,
     work,
     played,
     // An address with no counts keeps its own older words.

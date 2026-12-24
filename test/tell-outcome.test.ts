@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { lastWord, readOutcome, refusedEnd, tellAnswerTime, tellArrival, tellCrossing, tellMessage, tellUsed } from "../src/shared/tell-outcome.js";
+import { inBitBrowser } from "../src/shared/shell-way.js";
+import { lastWord, readOutcome, refusedEnd, tellAnswerTime, tellArrival, tellCrossing, tellDoorTime, tellMessage, tellUsed } from "../src/shared/tell-outcome.js";
 
 const read = async (path: string): Promise<string> => {
   const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(p: URL, e: string): string };
@@ -62,6 +63,28 @@ describe("what the pages in the frame tell the page above, for the daily totals"
     for (const a of ["page", "The Grove", 5]) expect(readOutcome({ name: "used-today", a })).toBeNull();
     expect(await read("src/shell/main.ts")).toContain('countOutcome("world", told.name, told.a, device)');
   });
+  it("tells how long a door took, as a time alone, and not in BitBrowser", async () => {
+    const own = framed(portal, "/shell/");
+    tellDoorTime(412.6);
+    expect(own.mock.calls.map(([said]) => said)).toEqual([{ nswp: "outcome", name: "door-time", ms: 413 }]);
+    expect(readOutcome({ name: "door-time", ms: 413, a: "The Grove", to: "https://x.test" })).toEqual({ name: "door-time", ms: 413 });
+    for (const ms of [undefined, -5, NaN, "400"]) expect(readOutcome({ name: "door-time", ms })).toBeNull();
+    vi.stubGlobal("window", { ...(window as object), nswp: { navigate: () => {} } });
+    own.mockClear();
+    if (inBitBrowser()) tellDoorTime(400);
+    expect(inBitBrowser()).toBe(true);
+    expect(own).not.toHaveBeenCalled();
+    expect(await read("src/shell/main.ts")).toContain('countOutcome("world", told.name, waitWord(told.ms), device)');
+  });
+  it("tells it only where a door was gone straight through, at a desk and in a headset", async () => {
+    const go = await read("src/go/airlock.ts");
+    expect(go.match(/tellDoorTime\(/g)).toHaveLength(1);
+    expect(go).toContain("if (straight && pressedAt !== null) tellDoorTime(Date.now() - pressedAt);");
+    const room = await read("src/walk/main.ts");
+    expect(room.match(/tellDoorTime\(/g)).toHaveLength(1);
+    expect(room).toContain("if (done.straightAt) tellDoorTime(done.straightAt - pressed);");
+    expect(await read("src/walk/vr-airlock.ts")).toContain('if (crossing === "straight" && !held) return go(true);');
+  });
   it("says why a door couldn't be opened only as one of four kinds", () => {
     expect(["destination_unresolved", "block_list_unread", "adult_not_allowed", "operator_blocked_maker", "anything_else"].map(refusedEnd)).toEqual(["not-found", "unreachable", "not-here", "not-here", "failed"]);
   });
@@ -71,6 +94,7 @@ describe("what the pages in the frame tell the page above, for the daily totals"
     expect(script).toContain('"sent confirmed read answered failed silent",\n        "claude codex"');
     expect(script).toMatch(/"used-today": \[\s*"bitagents",\s*1,\s*"page browser-panel menu vr",\s*"@device",\s*"day"/);
     expect(script).toContain('"answer-time": ["bitagents", 300, "@time", "claude codex", "day"]');
+    expect(script).toMatch(/"door-time": \[\s*"bitportal",\s*10,\s*"@wait",\s*"quest-3s bitbrowser phone desktop unknown",\s*\]/);
     expect(script).toContain('arrive: ["bitportal", 1, "room cyberspace", "drawn no-graphics"]');
   });
   it("is heard only from this site's own page in the frame", async () => {
