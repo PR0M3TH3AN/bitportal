@@ -190,7 +190,7 @@ export async function comments({ contextWith, check, press, until, wait, core, P
       d.scrollTop = d.scrollHeight;
       const last = d.querySelector(".comment-facts").getBoundingClientRect().bottom <= foot.top + 1;
       d.scrollTop = was;
-      return { box: [box.left, box.top, box.right, box.bottom].map(Math.round), first, last, cut, close: inside(d.querySelector(".comment-actions button"), box.bottom), wide: d.scrollWidth - d.clientWidth, words: d.querySelector(".comment-body > p").getBoundingClientRect().height };
+      return { box: [box.left, box.top, box.right, box.bottom].map(Math.round), first, last, cut, close: inside([...d.querySelectorAll(".comment-actions button")].find((b) => !b.hidden), box.bottom), wide: d.scrollWidth - d.clientWidth, words: d.querySelector(".comment-body > p").getBoundingClientRect().height };
     });
     check(n(`the first session and Close are whole at ${width} by ${height}, nothing cut`), at.first && at.last && !at.cut.length && at.close && at.wide <= 1 && at.words >= 14 && at.box[0] >= 0 && at.box[1] >= 0 && at.box[2] <= width && at.box[3] <= height, at);
     await shot(page, `choose-${name}`);
