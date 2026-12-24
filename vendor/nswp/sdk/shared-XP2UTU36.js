@@ -1737,10 +1737,52 @@ import * as THREE9 from "three";
 import * as THREE5 from "three";
 
 // packages/sdk/src/press-boxes.ts
-var CAREFUL_WORDS = /^\W*(leave|exit|quit|travel|go to|go home|delete|remove|erase|clear|discard|empty|reset|forget|block|sign out|log out|pay|buy|send|withdraw|allow|approve|confirm|yes|stop|end|cancel|unpublish|publish)\b/i;
+var PRESS_BESIDE = `
+  achievements-* bag-again bag-look bag-more bag-nohold bag-taking door-back door-detail:# files-# files-back files-refresh wallet-back
+  wallet-copy-invoice wallet-refresh figure following-& following-again following-more messages-& messages-look messages-requests
+  scores-*-& scores-look-* scores-others-* sessions-* sessions-again person-& room-chat log-copy log-read refresh-later
+  desk-casual desk-intense how-casual how-intense fov fps jump turn turn-mode vr-performance look-* look-motion look-own look-size
+  look-speed look-wrist move-fade move-hand move-mode move-narrow move-style item-swap-hands item-thumbs seat-sit seat-stand
+  your-look-*-* your-look-*-emoji-# your-look-*-type your-look-back your-look-done your-look-finish-* your-look-part-*
+  your-look-part-hat your-look-top-* panel-hide panel-library panel-note
+  sound-all sound-delay sound-echo sound-effects sound-hear sound-hum sound-music sound-nudge sound-piece sound-shared sound-voices
+  sound-words song-* juke-back juke-bar juke-forward juke-next juke-place juke-play juke-previous juke-repeat juke-shuffle
+  wavlake-after wavlake-all wavlake-back wavlake-next wavlake-playing wavlake-release-# wavlake-search wavlake-track-#`;
+var PRESS_EXACT = `
+  bitlogin-asks-* bitlogin-asks-yes bitlogin-asks-no bitlogin-own-page vr-way *-tip *-tip-* gate-buy gate-buy-* bag-buy your-look-hat-buy
+  wallet-receive wallet-send wallet-take following-let following-key following-toggle following-write person-follow person-write
+  messages-let messages-setup scores-post-* achievements-show feed *-ask-* camera-picture camera-selfie camera-clip camera-save
+  room-mic room-screen room-invite room-join sound-share juke-add juke-remove wavlake-whole panel-file
+  person-block person-mute person-mute-items person-music person-simple person-watch unblock-* guests-allow-* guests-block-* guests-copied
+  bag-items bag-items-on bag-shows-bought bag-files-makers files-own-hosts people-models people-pictures room-chat-show room-arrive-unseen
+  bag-*-* bag-kept-*-* bag-try-* bag-offer-*-* bag-tint-* bag-add bag-away bag-hold bag-keep bag-off bag-remove bag-take bag-wear
+  your-look-hat-* your-look-hat-offered-* your-look-hat-none your-look-keep look-reset log-clear log-on item-use item-second
+  identity signer sign-in-* sign-in-other sessions-sign-in keep-guest switch-account other-save-* world-sign-in world-sign-out world-secure
+  account agents files library wallet fresh refresh-world fullscreen home main vr door-travel hall-see-* hall-check-* brought-terminal
+  offer-*-show offer-*-not-now lent:*`;
+var pressRows = () => ({ beside: PRESS_BESIDE.trim().split(/\s+/), exact: PRESS_EXACT.trim().split(/\s+/) });
+var pressFits = (ids, filled) => {
+  const some = ids.filter((id) => /[#&*]/.test(id) === filled).map((id) => id.replace(/[#&*]/g, (c) => c === "#" ? "\\d+" : c === "&" ? "[0-9a-f]{8,}" : ".+"));
+  return new RegExp(`^(?:${some.join("|")})$`);
+};
+var pressListsNow = () => {
+  const { beside, exact } = pressRows();
+  return { exact: [pressFits(exact, false), pressFits(exact, true)], beside: [pressFits(beside, false), pressFits(beside, true)] };
+};
+var pressLists = null;
+function exactById(id) {
+  const L = pressLists ??= pressListsNow();
+  for (const n of [0, 1]) {
+    if (L.exact[n].test(id)) return true;
+    if (L.beside[n].test(id)) return false;
+  }
+  return null;
+}
 function carefulRow(item) {
   if (!item) return false;
-  return item.careful ?? (item.tone === "warn" || CAREFUL_WORDS.test(item.label) || CAREFUL_WORDS.test(item.short ?? ""));
+  if (item.careful !== void 0) return item.careful;
+  if (item.tone === "warn") return true;
+  return (item.id ? exactById(item.id) : null) ?? item.kind !== "slider";
 }
 
 // packages/sdk/src/menu-drawing.ts
@@ -3134,7 +3176,8 @@ function sliderTrack(b, words, measure2, scale) {
 }
 function sheetPresses(L, rowsScroll) {
   const out = [];
-  const careful = (b) => b.careful ?? (b.item || !L.workspace ? carefulRow(b.item) : b.lines?.[0] ? carefulRow({ label: b.lines[0] }) : true);
+  const plain = (id) => ["close", "pin", "tabs-left", "tabs-right"].includes(id) || id.startsWith("tab:");
+  const careful = (b) => b.careful ?? (b.item ? carefulRow(b.item) : !!L.workspace && !plain(b.id));
   const add = (b) => {
     if (b && b.w > 0 && b.h > 0) out.push({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...careful(b) ? { careful: true } : {}, ...b.off ? { off: true } : {} });
   };
@@ -3156,7 +3199,10 @@ function sheetPresses(L, rowsScroll) {
   return out;
 }
 var barPresses = (B) => B.keys.map((k) => ({ id: k.id, x: k.x, y: k.y - 6, w: k.w, h: k.h + 6, ...carefulRow(k.item) ? { careful: true } : {} }));
-var chatPresses = (L) => [...L.tabs, L.close, L.write, L.send, ...L.links.map((k) => k.box)].map((b) => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...b.id === "chat-suggestion" ? { careful: true } : {} }));
+var chatPresses = (L) => {
+  const links = L.links.map((k) => k.box);
+  return [...L.tabs, L.close, L.write, L.send, ...links].map((b) => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...b.id === "chat-suggestion" || links.includes(b) ? { careful: true } : {} }));
+};
 function chatAt(L, x, y) {
   for (const b of [...L.tabs, L.close, L.write, L.send, ...L.links.map((k) => k.box)]) if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return b.id;
   return null;
@@ -24890,7 +24936,7 @@ var CARD = {
 };
 var cleanLines = (lines) => (lines ?? []).map((l) => ({ text: String(l.text ?? ""), ...l.warn ? { warn: true } : {} }));
 function cleanCard(c) {
-  const buttons = (c.buttons ?? []).slice(0, CARD.buttons).map((b) => ({ id: String(b.id), label: String(b.label), ...b.enabled === false ? { enabled: false } : {} }));
+  const buttons = (c.buttons ?? []).slice(0, CARD.buttons).map((b) => ({ id: String(b.id), label: String(b.label), ...b.enabled === false ? { enabled: false } : {}, ...b.careful === false ? { careful: false } : {} }));
   const choices = (c.choices ?? []).map((ch) => {
     const options = ch.options.map((o) => ({ id: String(o.id), label: String(o.label), ...o.enabled === false ? { enabled: false } : {} }));
     const chosen = options.some((o) => o.id === ch.chosen) ? ch.chosen : options.find((o) => o.enabled !== false)?.id ?? options[0]?.id ?? "";
@@ -25100,7 +25146,7 @@ function createCardModel() {
         lines: cleanLines(card.lines),
         switches: (card.switches ?? []).map((s) => ({ id: s.id, label: s.label, on: s.on, enabled: s.enabled !== false })),
         choices: (card.choices ?? []).map((c) => ({ id: c.id, label: c.label, chosen: c.chosen, options: c.options.map((o) => ({ id: o.id, label: o.label, enabled: o.enabled !== false })) })),
-        buttons: card.buttons.map((b) => ({ id: b.id, label: b.label, enabled: b.enabled !== false, lead: card.lead === b.id })),
+        buttons: card.buttons.map((b) => ({ id: b.id, label: b.label, enabled: b.enabled !== false, lead: card.lead === b.id, careful: b.careful !== false })),
         pages: (card.pages ?? []).map((p) => ({ id: p.id, label: p.label })),
         page,
         pageLines: page ? cleanLines(card.pages?.find((p) => p.id === page)?.lines) : [],
@@ -25230,7 +25276,7 @@ function layCard2(m, countdown, measure2) {
     const ordered = card.lead ? [...card.buttons.filter((b) => b.id === card.lead), ...card.buttons.filter((b) => b.id !== card.lead)] : card.buttons;
     const w = (inner - (ordered.length - 1) * CARD.gap) / ordered.length;
     ordered.forEach((b, i) => {
-      foot.push({ id: `button:${b.id}`, kind: "button", x: P + i * (w + CARD.gap), y: fy, w, h: CARD.button, lines: wrapWhole(measure2, b.label, cardFont("button"), w - 16), enabled: b.enabled !== false, lead: card.lead === b.id, scrolls: false });
+      foot.push({ id: `button:${b.id}`, kind: "button", x: P + i * (w + CARD.gap), y: fy, w, h: CARD.button, lines: wrapWhole(measure2, b.label, cardFont("button"), w - 16), enabled: b.enabled !== false, lead: card.lead === b.id, careful: b.careful, scrolls: false });
     });
     fy += CARD.button + CARD.gap;
   }
@@ -25248,7 +25294,7 @@ function cardPresses(L, scroll) {
     const y = b.scrolls ? Math.max(by, L.view.y) : by;
     const h = (b.scrolls ? Math.min(by + b.h, L.view.y + L.view.h) : by + b.h) - y;
     if (h <= 0) continue;
-    const careful = b.kind === "stop" || b.kind === "button" && carefulRow({ label: b.lines.join(" "), ...b.warn ? { tone: "warn" } : {} });
+    const careful = b.kind === "stop" || b.kind === "button" && b.careful !== false;
     out.push({ id: b.id, x: b.x, y, w: b.w, h, ...careful ? { careful } : {}, ...b.enabled === false ? { off: true } : {} });
   }
   return out;
