@@ -16,6 +16,7 @@ import { stepOf, type Sent } from "./endings.js";
 import { cardWords, commentBody, exact } from "./comment-body.js";
 import { commentSessions, destinations, SETTLE_MS } from "./comment-sessions.js";
 import { drawInk } from "./spatial.js";
+import { CHOOSE } from "../shared/comment-choice-words.js";
 
 const LOOK_MS = 30_000;
 
@@ -110,7 +111,7 @@ export function commentCard(here: CommentsHere, target: (chat: CardChat) => Comm
       if (shown) body.append(...commentBody(shown));
     }
     const how = shown && desk.going(shown.id);
-    put(state, [how?.said ?? "", shown && desk.fleeting(shown.id) ? "Kept only while this page is open." : ""].filter(Boolean).join(" "));
+    put(state, [how?.said ?? "", shown && desk.fleeting(shown.id) ? CHOOSE.fleeting : ""].filter(Boolean).join(" "));
     const goes = chat && (chat.why ? `${chat.title}: ${chat.why}` : `To: ${chat.title}`);
     put(to, !shown ? "" : other ? goes ? `${goes} · Choose another` : "Choose a session" : goes ?? "Choose a chat to send it to.");
     const now = shown ? `${shown.id} ${chat?.host ?? ""}/${chat?.session ?? ""}` : "";

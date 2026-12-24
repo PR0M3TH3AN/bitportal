@@ -90,4 +90,14 @@ describe("only hashed scripts are kept for good under /chunks/", () => {
     expect(deploy.indexOf("const chunkFaults = keptForGoodFaults(dist);")).toBeGreaterThan(0);
     expect(deploy.indexOf("if (chunkFaults.length) throw new Error(")).toBeLessThan(deploy.indexOf("prebuild(dist"));
   });
+
+  // Known here before a whole build stops on it: a script fetched only when it is needed is named after its file.
+  it("fetches no file of ours later whose name the build would refuse", async () => {
+    const fs = await node<Fs & { readdirSync(path: URL, how: { recursive: true }): string[] }>("fs");
+    const src = new URL("../src/", import.meta.url);
+    const later = fs.readdirSync(src, { recursive: true }).filter((name) => name.endsWith(".ts"))
+      .flatMap((name) => [...fs.readFileSync(new URL(name, src), "utf8").matchAll(/\bimport\(\s*"(\.[^"]+)"\s*\)/g)].map((m) => `${name}: ${m[1]}`));
+    expect(later.length).toBeGreaterThan(5);
+    expect(later.filter((one) => !/\/[A-Za-z0-9_]+\.js$/.test(one))).toEqual([]);
+  });
 });
