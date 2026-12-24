@@ -11,7 +11,7 @@ import { pictureView, type PictureView } from "./pictures.js";
 import { commandPicker, commands, runCommand, slash } from "../shared/agent-commands.js";
 import { agentDraft } from "../shared/agent-draft.js";
 import { fileCards, fileReceipt, filesLabel, formatSize, previewFiles } from "./file-cards.js";
-import { pickedFiles, type Picked } from "./picked.js";
+import { howMany, pickedFiles, type Picked } from "./picked.js";
 import { allowance, readUsage, type Usage } from "../shared/agent-usage.js";
 import { copyMessage } from "./copy.js";
 import { computerMic } from "./dictate.js";
@@ -46,6 +46,7 @@ const provider = (s: AgentSession) => s.kind === "codex" ? "Codex" : "Claude";
 const label = (s: AgentSession) => s.title || "Untitled thread";
 const NEEDS_FILES = "File sharing needs BitLogin permission. Try Send again.";
 const NARROW = "(max-width: 449px)";
+const ATTACH_KINDS = " of any size, audio or video under 2 MB, text, small SVG or OBJ files, or a Forge drawing";
 const narrow = () => matchMedia(NARROW).matches;
 
 /** BitBrowser's private panel. Only the host/session pair identifies a thread. Never use its title or folder. */
@@ -796,6 +797,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     mic.disabled = local.busy() || loading || voice?.state === "working" || pending.has(key);
     for (const b of [button("attach"),...outgoing.querySelectorAll("button")]) b.disabled = pending.has(key);
     if (turn) button("attach").disabled = true;
+    // How many, before they choose: a picker can't know it.
+    const most = mostFiles();
+    button("attach").setAttribute("aria-label", most > 1 ? `Attach up to ${most} files, or a Forge drawing` : "Attach a file or Forge drawing");
+    button("attach").title = (most > 1 ? `Up to ${most} files: pictures` : "Pictures") + ATTACH_KINDS;
     draftButtons(can, key);
     noteButton.hidden=!note.busy() && (!note.supported || !supportsFiles() || picked.some(key) || !!turn);
     noteButton.disabled=pending.has(key) || local.busy() || loading || !!voice && voice.state!=="idle";
@@ -1560,9 +1565,14 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     file.accept = accept;
     file.multiple = accept === TEXT_FILES || mostFiles() > 1;
     file.value = "";
+    const said = accept === TEXT_FILES ? "" : howMany(mostFiles(),picked.list(here.key));
+    const quiet = () => { if (said && hint === said) { hint = ""; draw(); } };
+    if (said) { hint = said; draw(); }
+    file.oncancel = quiet;
     file.onchange = () => {
       const files = Array.from(file.files ?? []);
       file.value = "";
+      quiet();
       if (selected === here && files.length) void chooseFile(files);
     };
     file.click();
