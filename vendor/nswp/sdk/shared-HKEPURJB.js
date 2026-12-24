@@ -1,11 +1,11 @@
 import {
   mayFetchUnasked
-} from "./shared-UH2BJWI5.js";
+} from "./shared-GVVLHEJN.js";
 import {
   arrivedSettings,
   reportSettings,
   sayWorldLook
-} from "./shared-VC5A5HZJ.js";
+} from "./shared-F5BJG3C5.js";
 
 // packages/sdk/src/ui/icons.ts
 var ICONS = {
@@ -143,6 +143,7 @@ function createUiChat(changed) {
   let unread = 0;
   let version = 0;
   let count = 0;
+  let ups = 0;
   const bump = () => {
     version++;
     changed();
@@ -157,6 +158,7 @@ function createUiChat(changed) {
   return {
     attach(fn, opts = {}) {
       send = fn;
+      ups++;
       title = opts.title ?? "Room chat";
       company = opts.company ?? (() => true);
       lines = [];
@@ -189,6 +191,7 @@ function createUiChat(changed) {
       unread = 0;
       bump();
     },
+    about: () => send ? ups : 0,
     follow(url) {
       const chk = checkDestination(url);
       if (follow && chk.ok) follow(chk.value.url);
@@ -545,6 +548,7 @@ function createUiFeed(changed, now = () => Date.now()) {
   let version = 0;
   let count = 0;
   let asked = 0;
+  let ups = 0;
   const bump = () => {
     version++;
     changed();
@@ -557,6 +561,7 @@ function createUiFeed(changed, now = () => Date.now()) {
   return {
     attach(next) {
       opts = next;
+      ups++;
       posts = [];
       unsent = "";
       loading = false;
@@ -634,6 +639,7 @@ function createUiFeed(changed, now = () => Date.now()) {
       });
       return null;
     },
+    about: () => opts ? ups : 0,
     view() {
       const who = typeof opts?.who === "function" ? opts.who() : opts?.who ?? "";
       const back = opts?.remove ? "and deleting it later only asks relays to drop it: copies may remain" : "and it can't be taken back";
@@ -758,6 +764,8 @@ function createUiLetters(changed, now = () => Date.now()) {
   let said = "";
   let version = 0;
   let count = 0;
+  let about = "";
+  let ups = 0;
   let taken = "";
   const suggested = () => {
     const mine = opts;
@@ -777,6 +785,7 @@ function createUiLetters(changed, now = () => Date.now()) {
   const ui = {
     attach(next) {
       opts = next;
+      about = next.key ? `key ${next.key}` : `no ${++ups}`;
       waiting = [];
       said = "";
       taken = "";
@@ -785,6 +794,7 @@ function createUiLetters(changed, now = () => Date.now()) {
     detach() {
       if (!opts) return;
       opts = null;
+      about = "";
       waiting = [];
       said = "";
       bump();
@@ -817,6 +827,7 @@ function createUiLetters(changed, now = () => Date.now()) {
       });
       return null;
     },
+    about: () => about,
     view() {
       const name = typeof opts?.with === "function" ? opts.with() : opts?.with ?? "";
       const given = opts ? opts.lines().map((l) => ({ ...l, state: l.state ?? "out" })) : [];
@@ -1316,7 +1327,7 @@ function createControls(opts) {
       const bar = [...barInOrder(own.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
       const item = (a) => {
         const slot = bar.indexOf(a);
-        return { id: a.id, label: read(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read(a.short) || read(a.label), ...a.detail && read(a.detail) ? { detail: read(a.detail) } : {}, kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.careful !== void 0 ? { careful: a.careful } : {}, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
+        return { id: a.id, label: read(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read(a.short) || read(a.label), ...a.detail && read(a.detail) ? { detail: read(a.detail) } : {}, kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read(a.copy) } : {}, ...a.kind === "field" && a.holds !== void 0 ? { holds: read(a.holds) } : {}, ...a.kind === "field" && a.fits ? { fits: a.fits } : {}, ...a.kind === "field" && a.does !== void 0 ? { does: read(a.does) } : {}, ...a.kind === "field" && a.about !== void 0 ? { about: read(a.about) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.careful !== void 0 ? { careful: a.careful } : {}, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
       };
       const known = new Set(sections.map((s) => s.id));
       const extra = [...new Set(showing.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id) => !known.has(id)))].map((id) => ({ id, label: id }));

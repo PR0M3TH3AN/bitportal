@@ -1,11 +1,13 @@
 import { type Measure, type MenuDrawing } from "./menu-drawing.js";
 import type { Controls } from "./ui/model.js";
+import type { AskOptions } from "./keyboard.js";
 /** Ask for words on a keyboard in the headset (the kit's, keyboard.ts): null where there is none, or they gave up. */
-export type AskWords = (o: {
-    title: string;
-    maxLength?: number;
-    multiline?: boolean;
-}) => Promise<string | null>;
+export type AskWords = (o: AskOptions) => Promise<string | null>;
+/** What the key that ends the writing says: the row's own word for it where it has one, else "Done". */
+export declare const rowDoes: (item: {
+    label: string;
+    does?: string;
+}) => string;
 export interface PressOptions {
     /** Where on the sheet the press landed, in the flat menu's pixels: where a press along a song's bar lands. */
     at?: {

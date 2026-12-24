@@ -1,10 +1,10 @@
 import {
   LENT,
   createLentTab
-} from "./shared-REGBBPTP.js";
+} from "./shared-QVHJMTTF.js";
 import {
   visitorsOwnRow
-} from "./shared-R65R6X2A.js";
+} from "./shared-HVS4LQM6.js";
 import {
   barWheel,
   overWorld
@@ -18,10 +18,8 @@ import {
   loadPicture,
   plainPress,
   viewCovers
-} from "./shared-WKG76TKC.js";
-import "./shared-LINMDUMB.js";
-import "./shared-UH2BJWI5.js";
-import "./shared-KZVZT63N.js";
+} from "./shared-HKEPURJB.js";
+import "./shared-GVVLHEJN.js";
 import {
   changeSettings,
   currentSettings,
@@ -35,7 +33,7 @@ import {
   sinceHere,
   speakMenu,
   startingForm
-} from "./shared-VC5A5HZJ.js";
+} from "./shared-F5BJG3C5.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/menu-above.ts
