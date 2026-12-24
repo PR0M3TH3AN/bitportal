@@ -3,7 +3,7 @@ import { MESSAGE_RELAYS_KIND, readMessageRelays, verifyEvent } from "@nswp/core"
 import { publishBacked, queryBacked } from "nswp-sdk/ui";
 import { BITRELAY } from "./agents-inbox.js";
 import { commentsDesk, COMMENTS_RECORD, readKept, type CommentsDesk } from "./comments-desk.js";
-import { commentsInbox } from "./comments-inbox.js";
+import { commentsInbox, troubleWords } from "./comments-inbox.js";
 import { goesAsGuest } from "./look.js";
 import { openings } from "./opening-pace.js";
 import { sealedBox } from "./sealed-box.js";
@@ -21,6 +21,9 @@ export interface CommentsHere {
   desk: CommentsDesk;
   /** They are looking at Agents: the inbox is listened to for a minute and a half more, and what other devices did is read. */
   look(): void;
+  /** One line where comments made in worlds can't be fetched, "" where they can. */
+  trouble(): string;
+  onTrouble(fn: () => void): void;
 }
 
 let made: CommentsHere | undefined;
@@ -47,10 +50,16 @@ export function commentsHere(): CommentsHere {
     },
   });
   const allowed = (): boolean => asks().includes("messages") && !needsAllow();
+  const troubled = new Set<() => void>();
   const inbox = commentsInbox({
     me,
     vault: async (account) => (allowed() ? quietVault(account) : null),
-    relays: async (account) => readMessageRelays((await queryBacked(theirs(), { kinds: [MESSAGE_RELAYS_KIND], authors: [account], limit: 4 }, 5000)).events.filter((e) => verifyEvent(e)), account),
+    async relays(account) {
+      const relays = theirs(), res = await queryBacked(relays, { kinds: [MESSAGE_RELAYS_KIND], authors: [account], limit: 4 }, 5000);
+      if (!res.events.length && !relays.some((url) => res.relays[url] === "eose")) throw new Error("no relay answered");
+      return readMessageRelays(res.events.filter((e) => verifyEvent(e)), account);
+    },
+    changed: () => { for (const fn of troubled) fn(); },
     came: desk.found,
     known: desk.known,
     paced: openings,
@@ -62,6 +71,8 @@ export function commentsHere(): CommentsHere {
   });
   return made = {
     desk,
+    trouble: () => troubleWords(inbox.trouble()),
+    onTrouble: (fn) => void troubled.add(fn),
     look() {
       desk.look();
       // First what this device has read already, so that none of it is opened again.
