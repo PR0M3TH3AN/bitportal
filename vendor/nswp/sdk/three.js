@@ -8,6 +8,7 @@ import {
   CARD,
   CASUAL_COMFORT,
   CHAMBER_ORDER,
+  COMMENT_SAID,
   DEFAULT_COMFORT,
   DETAILS,
   DOOR_STAYED,
@@ -52,6 +53,7 @@ import {
   PORTAL_WATER,
   PRESS_POINTER,
   RUN_PAST,
+  SAID_MORE,
   SAVE_NEWS,
   SIGN,
   SITE_CHECK_KEPT_MS,
@@ -68,6 +70,7 @@ import {
   addAchievementControls,
   addBagControls,
   addCameraControls,
+  addCommentTool,
   addFollowingControls,
   addGateControls,
   addItemControls,
@@ -216,6 +219,7 @@ import {
   runningBuild,
   sayInputSources,
   seekPass,
+  sendCommentToAgents,
   sessionFeatures,
   sessionInit,
   setLabelText,
@@ -255,7 +259,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-XP2UTU36.js";
+} from "./shared-SNXOKJLU.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -285,7 +289,7 @@ import {
 import {
   addDoorControls,
   vouchedWords
-} from "./shared-UJIQ2OBY.js";
+} from "./shared-LVDSFD5X.js";
 import {
   STAY_BACK_SEC,
   browserVoice,
@@ -312,7 +316,7 @@ import {
   searchWavlake,
   wavlakeMatch,
   wavlakeSong
-} from "./shared-A5XCRKAZ.js";
+} from "./shared-QCLNRGOI.js";
 import "./shared-FS7S2K2X.js";
 import {
   DebugLog,
@@ -322,8 +326,8 @@ import {
   forgetKept,
   readKept
 } from "./shared-G653LGVH.js";
-import "./shared-KFXR5ASP.js";
-import "./shared-3J6NF2ZH.js";
+import "./shared-EQD427MM.js";
+import "./shared-REGBBPTP.js";
 import {
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -366,7 +370,7 @@ import {
   takingMouse,
   visitorFov,
   watchFov
-} from "./shared-RUHS2PYH.js";
+} from "./shared-N6WTSP7L.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -382,7 +386,7 @@ import {
   setShowsPictures,
   showsPictures,
   viewCovers
-} from "./shared-LG5MCRPH.js";
+} from "./shared-WKG76TKC.js";
 import {
   ADD_REFUSED,
   CANCELLED_FRESH_SECONDS,
@@ -467,6 +471,7 @@ export {
   CASUAL_COMFORT,
   CHAMBER_ORDER,
   CLICKED_MEANINGS,
+  COMMENT_SAID,
   CROUCH_DROP,
   CROUCH_EASE_S,
   CROUCH_PACE,
@@ -552,6 +557,7 @@ export {
   PRESS_POINTER,
   RUN,
   RUN_PAST,
+  SAID_MORE,
   SAVE_NEWS,
   SIGN,
   SITE_CHECK_KEPT_MS,
@@ -577,6 +583,7 @@ export {
   addAchievementControls,
   addBagControls,
   addCameraControls,
+  addCommentTool,
   addDeskControls,
   addDoorControls,
   addFollowingControls,
@@ -817,6 +824,7 @@ export {
   scriptAllowed,
   searchWavlake,
   seekPass,
+  sendCommentToAgents,
   sendWell,
   sessionFeatures,
   sessionInit,

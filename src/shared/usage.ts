@@ -9,8 +9,8 @@ type Surface = "lobby" | "world" | "landing";
 /** Where outcomes may be counted. Views of Agents aren't: BitPulse has no such surface. */
 type Counted = Surface | "agents";
 type Counter = { stop(): void; enabled(): boolean; setEnabled(value: boolean): void };
-type Client = { bind(input: HTMLInputElement, options: { app: "bitportal" }): () => void; install(options: { app: "bitportal"; surface: Surface; eligible(): boolean }): Counter;
-  words: string; needsNotice(): boolean; noticeShown(): void;
+type Client = { bind(input: HTMLInputElement, options: { app: "bitportal"; note?: HTMLElement }): () => void; install(options: { app: "bitportal"; surface: Surface; eligible(): boolean }): Counter;
+  words: string; shortWords?: string; needsNotice(): boolean; noticeShown(): void;
   count(name: string, a: string, b?: string): void; time(ms: number): string | undefined; work(ms: number): string | undefined; waited(ms: number): string | undefined };
 
 // A closed list, independent of the shell's navigable sites. No visitor homes,
@@ -61,7 +61,7 @@ export function usageWords(surface: Counted): UsageWords | null {
   if (!permitsTotals(surface)) return null;
   try {
     const c = client();
-    return c?.words && c.needsNotice() ? { text: c.words, shown: () => c.noticeShown() } : null;
+    return c?.words && c.needsNotice() ? { text: c.words, ...(c.shortWords ? { short: c.shortWords } : {}), shown: () => c.noticeShown() } : null;
   } catch {
     return null;
   }
@@ -90,7 +90,9 @@ export const deviceWord = (device: string): string => ({ quest_3s: "quest-3s", p
 export const usageAbout = (): string => client()?.words ?? "";
 
 // Local to the top-level client. Never part of a world message or profile sync.
-export function bindUsage(input: HTMLInputElement): (() => void) | undefined {
+// `note`: beside the switch, filled, shown and hidden by the script: what it says to somebody whose browser asks sites not
+// to count, who may still switch it on by a press of their own. Never asked of them, and never done for them.
+export function bindUsage(input: HTMLInputElement, note?: HTMLElement): (() => void) | undefined {
   if (location.origin !== "https://portal.bitblocks.network" || window !== window.top) return;
-  return (window as Window & { BitPulseUsage?: Client }).BitPulseUsage?.bind(input, { app: "bitportal" });
+  return (window as Window & { BitPulseUsage?: Client }).BitPulseUsage?.bind(input, { app: "bitportal", ...(note ? { note } : {}) });
 }

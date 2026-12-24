@@ -92,15 +92,67 @@ it("lets a top-level visitor adjust the local preference without starting any co
   expect(bind).toHaveBeenCalledTimes(1);
 });
 
+it("gives the switch's own line to the script, where the page has one", async () => {
+  const { bindUsage } = await import("../src/shared/usage.js");
+  const bind = vi.fn(() => () => {});
+  const host: { top?: unknown; BitPulseUsage: object } = { BitPulseUsage: { bind, install } };
+  host.top = host;
+  vi.stubGlobal("window", host);
+  vi.stubGlobal("location", { origin: portal, href: portal + "/doors/" });
+  const [input, note] = [{} as HTMLInputElement, {} as HTMLElement];
+  bindUsage(input, note);
+  expect(bind).toHaveBeenCalledWith(input, { app: "bitportal", note });
+});
+
+it("the real script: a browser that asks sites not to count stops it, until a press of the visitor's own", async () => {
+  const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(p: URL, e: string): string };
+  const sent: Record<string, unknown>[] = [];
+  const store = new Map<string, string>();
+  const jar = new Map<string, string>();
+  const page = { get cookie() { return [...jar].map(([k, v]) => `${k}=${v}`).join("; "); }, set cookie(c: string) { const [k, v] = c.split(";")[0]!.split("="); if (/Max-Age=0\b/i.test(c)) jar.delete(k!); else jar.set(k!, v!); } };
+  type Script = { bind(i: HTMLInputElement, o: { app: string; note: HTMLElement }): () => void; count(n: string, a: string, b?: string): void; noticeShown(): void; needsNotice(): boolean };
+  const win: { top?: unknown; BitPulseUsage?: Script; addEventListener(): void; removeEventListener(): void } = { addEventListener() {}, removeEventListener() {} };
+  win.top = win;
+  const hand = { isActive: false };
+  new Function("window", "location", "localStorage", "document", "navigator", "fetch", readFileSync(new URL("../src/shared/usage-client.js", import.meta.url), "utf8"))(
+    win, { origin: portal }, { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) }, page,
+    { globalPrivacyControl: true, userActivation: hand }, (_: string, o: { body: string }) => { sent.push(JSON.parse(o.body)); return Promise.resolve(); });
+  const c = win.BitPulseUsage!;
+  const box = Object.assign(new EventTarget(), { type: "checkbox", checked: false, disabled: false });
+  const note = { textContent: "", hidden: true };
+  c.bind(box as unknown as HTMLInputElement, { app: "bitportal", note: note as unknown as HTMLElement });
+  const change = (on: boolean) => { box.checked = on; box.dispatchEvent(new Event("change")); };
+  expect(box).toMatchObject({ checked: false, disabled: false });
+  expect(note).toMatchObject({ hidden: false, textContent: expect.stringContaining("counting is off here") });
+  change(true); // by code: nothing
+  expect(box.checked).toBe(false);
+  hand.isActive = true;
+  change(true);
+  expect(box.checked).toBe(true);
+  expect(note.textContent).toContain("You turned counting on for this site.");
+  expect(c.needsNotice()).toBe(true);
+  c.count("place", "room", "came-up");
+  expect(sent).toEqual([]);
+  c.noticeShown();
+  expect(sent).toHaveLength(1);
+  change(false);
+  c.count("menu", "ready", "desktop");
+  expect(box.checked).toBe(false);
+  expect(sent).toHaveLength(1);
+});
+
 it("the words are given only to someone counted here who hasn't been shown them, and a closed sheet says so", () => {
   const noticeShown = vi.fn();
   let needs = true;
   (window as unknown as { BitPulseUsage: object }).BitPulseUsage = { install, words: "What is counted.", needsNotice: () => needs, noticeShown };
   const given = usageWords("lobby");
   expect(given?.text).toBe("What is counted.");
+  expect(given).not.toHaveProperty("short");
   expect(noticeShown).not.toHaveBeenCalled();
   given!.shown();
   expect(noticeShown).toHaveBeenCalledTimes(1);
+  Object.assign((window as unknown as { BitPulseUsage: object }).BitPulseUsage, { shortWords: "Counted, in short." });
+  expect(usageWords("lobby")).toMatchObject({ text: "What is counted.", short: "Counted, in short." });
   needs = false;
   expect(usageWords("lobby")).toBeNull();
   needs = true;

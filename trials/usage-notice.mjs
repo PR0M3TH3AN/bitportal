@@ -7,6 +7,8 @@
 //   - usage off, here or on another page of bitblocks.network, or Global Privacy Control: the older sentence or no sheet, and nothing remembered;
 //   - the script coming late, or not at all: the prototype's sheet goes up all the same, with the older sentence;
 //   - Settings says the words beside the switch;
+//   - a browser that asks for privacy: the switch in Settings is off and says why; pressed, it is on and says so, still
+//     sending nothing before the words were shown; pressed again, off;
 //   - on small phones the sheet opens at its title, with its press in sight, and its last words can be reached.
 //
 // What is real: this checkout's build under its built rules (trials/served.mjs). Made up: the relays (empty), BitLogin
@@ -188,6 +190,34 @@ cases.push(async () => {
   await v.page.waitForTimeout(500);
   const daily = v.sent.filter((b) => { try { return JSON.parse(b).v === 2; } catch { return true; } });
   check("nothing but view counts was meant for the collector", daily.length === 0, v.sent);
+  await v.ctx.close();
+}, async () => {
+  const v = await visitor({ kept: told(), gpc: true });
+  const settings = async () => {
+    await v.go("/doors/");
+    await v.page.locator("#open-settings").click();
+    await v.page.locator("#set-usage").waitFor({ state: "visible" });
+  };
+  const said = () => v.page.evaluate(() => { const [box, note] = [document.getElementById("set-usage"), document.getElementById("set-usage-note")]; return { on: box.checked, stuck: box.disabled, note: note.hidden ? "" : note.textContent }; });
+  await settings();
+  const off = await said();
+  check("asks for privacy: the switch is off, can be pressed, and says why", !off.on && !off.stuck && off.note.includes("so counting is off here"), off);
+  await v.shot("privacy-off");
+  await v.page.locator("#set-usage").click();
+  const on = await said();
+  check("pressed: it is on, and says it was their choice", on.on && on.note.includes("You turned counting on for this site"), on);
+  await v.shot("privacy-on");
+  await v.page.waitForTimeout(12_000);
+  check("nothing is sent before the words were shown", v.sent.length === 0, v.sent);
+  await v.go("/doors/");
+  const s = await v.sheet();
+  check("the next time they come: the words, once", !!s && s.text.includes(NEW), s);
+  if (s) await v.press();
+  await settings();
+  check("still on", (await said()).on, await said());
+  await v.page.locator("#set-usage").click();
+  const again = await said();
+  check("pressed again: off", !again.on && again.note.includes("so counting is off here"), again);
   await v.ctx.close();
 });
 try {

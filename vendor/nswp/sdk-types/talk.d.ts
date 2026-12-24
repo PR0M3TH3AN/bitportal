@@ -17,8 +17,12 @@
  *   they don't walk or use what is ahead. W and S still walk, ← and → still step aside. Escape stays the menu's.
  * - **Casual desk:** click a line; ↑ ↓ or the wheel and F too; Escape leaves.
  * - **Phone:** tap a line. The panel hangs nearer, so its lines are larger.
- * - **Headset:** point at a line and pull the trigger, as the kit's menus are pressed. The stick isn't taken: it
- *   walks, and the wrist menu is as it always is.
+ * - **Headset:** point at a line and pull the trigger, as the kit's menus are pressed. The line pointed at is lit, and
+ *   none is while no hand points at one. The stick isn't taken: it walks, and the wrist menu is as it always is.
+ *
+ * A page that points with the kit's `createMenuAim` hands it the open ones (`own: () => [talk]`): then a hand finds a
+ * line as it finds a menu's row, lit, with the dot and one light tick. Under a mouse, `talk.aim(talk.pick(raycaster))`
+ * marks the line it is over.
  *
  * Given a `voice` (`nswp-sdk/voice`, where the world switches it on), each line is also heard, in the character's own
  * voice, from where they stand; the lines they may say next are made while the visitor chooses, and closing stops it.
@@ -32,6 +36,7 @@
  */
 import * as THREE from "three";
 import { DialogueRunner, type Conversation, type DialogueHost, type StoryStore, type Turn } from "./dialogue.js";
+import type { PressBoard } from "./press-boxes.js";
 import type { Controls, ControlsMoving } from "./ui/model.js";
 /** Metres along the floor from the one talked to at which walking away ends it. */
 export declare const WALK_AWAY = 4.5;
@@ -133,6 +138,8 @@ export interface TalkView {
     says: string;
     lines: string[];
     marked: number;
+    /** The line drawn lit: the marked one, or in a headset the one a hand points at. Null for none. */
+    lit: number | null;
     hint: string;
     way: ControlsMoving;
 }
@@ -148,6 +155,14 @@ export interface Talk {
     readonly runner: DialogueRunner | null;
     /** The panel, in its parent. */
     readonly panel: THREE.Group;
+    /** What a ray is on of the panel: a line ("line:0"), the rest of it ("sheet"), or null. Nothing while it is closed. */
+    pick(raycaster: THREE.Raycaster): string | null;
+    /** Light the line pointed at. Under a mouse the mark goes there and stays when it moves off; in a headset it goes out. */
+    aim(hit: string | null): void;
+    /** Say the line `pick` named. */
+    press(hit: string): void;
+    /** Its lines and where they are, for a hand's pointer (menu-aim.ts). Empty while it is closed. */
+    boards(): PressBoard[];
     describe(): TalkView;
     /** For tests: where a line is in the room (its middle), by its place or its words; null when not shown. */
     whereIs(line: number | string): [number, number, number] | null;

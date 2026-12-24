@@ -53,7 +53,6 @@ import { arrivalTurn, doorEdges, nearestViewFirst, phoneLanding } from "./arriva
 import { createDoorWalk } from "./door-walk.js";
 import { keepTipLine } from "./tip-line.js";
 import * as kitThree from "nswp-sdk/three";
-import { poseOf } from "../shared/hand-pose.js";
 import { forgetLook, goesAsGuest, inlineLook, keptOf, loadLook, lookOf, newSeed, storeLook, type KeptLook } from "../shared/look.js";
 import { OUR_HATS } from "../shared/hats.js";
 import { readWhoDoor, tabStore } from "../shared/who.js";
@@ -93,7 +92,8 @@ import { morePlace, ROOM_RADIUS, wallPlace } from "../shared/wall.js";
 import { followedAuthors, loadFollowed, refreshFollowed, storeFollowed } from "../shared/lists.js";
 import { loadSettings, saveSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
-import { createHandPointer, menuFirst, type HandPointer } from "../shared/hand-pointer.js";
+import { createHandAim, tickBy, type MenuOn, type PointerSeen } from "../shared/hand-pointer.js";
+import { markExactRows } from "../shared/exact-press.js";
 import { light } from "./lit-area.js";
 import { OWN_PAGE_WINDOWS, ownPageAt, windowsInVr, type OwnPage } from "./own-page.js";
 import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
@@ -249,7 +249,7 @@ interface TestHooks {
   /** Everything in the room a ray can press now, but the menu, panels, card and people: where it is and faces (trials/hand-pointer.mjs). */
   pressables?: () => { id: number; say: string; kind: string; at: number[]; facing: number[] }[];
   /** In a headset: the hand whose line is drawn, where its dot is, and what is lit. */
-  pointing?: () => ReturnType<HandPointer["seen"]> & { on: string | null; grown: number | null; bright: boolean };
+  pointing?: () => PointerSeen & { on: string | null; grown: number | null; bright: boolean };
   /** Point the mouse ray at a door, as if hovering it. */
   aim(id: string | null): void;
   visit(id: string): void;
@@ -611,7 +611,7 @@ async function start(): Promise<void> {
   }
   // What the place is called, on the title card and before every line it says: "Your room", and "Cyberspace" while
   // the visitor is there (`controls.setTitle`).
-  const controls = createControls({ title: startsInCyberspace ? "Cyberspace" : "Your room", address: location.host, theme: { accent: room.layout.room.accent } });
+  const controls = markExactRows(createControls({ title: startsInCyberspace ? "Cyberspace" : "Your room", address: location.host, theme: { accent: room.layout.room.accent } }));
   if (startsInCyberspace) document.title = "Cyberspace · BitPortal";
   // The visitor's menu. In the page that keeps the screen, that page draws it, over the room as over every world:
   // the room asks whether it does (`portAbove`), and if so draws none, says upward what it fills, and takes presses
@@ -2033,7 +2033,7 @@ async function start(): Promise<void> {
   hooks.pointing = () => {
     const c = pointedAll;
     return {
-      ...handPointer.seen(),
+      ...handAim.seen(),
       on: !c ? null : (c.onCard ?? c.onConsole ?? c.onPanel ?? (c.mesh ? `mesh:${c.mesh.id}` : "person")),
       grown: c?.mesh ? c.mesh.scale.x : null,
       bright: !!c?.mesh?.userData.litAs && ((c.mesh as THREE.Mesh).material as THREE.Material).visible,
@@ -2116,13 +2116,22 @@ async function start(): Promise<void> {
     const key = panels?.keyboard.pick(raycaster);
     if (key) return { hit: { panel: true, floor: true }, thing: { mesh: null, onPanel: key, say: "", act: () => panels!.press(key) }, door: null };
     const button = xrConsole.pick(raycaster);
-    if (button) return { hit: { panel: true, floor: true }, thing: { mesh: null, onConsole: button, say: "", act: () => xrConsole.press(button) }, door: null };
+    const ofConsole = button ? { hit: { panel: true, floor: true }, thing: { mesh: null, onConsole: button, say: "", act: () => xrConsole.press(button) }, door: null } : null;
+    // The word More on a line the kit just said hangs low before whatever is ahead, so that goes first, as the kit has it
+    // where it asks for both (its menu-aim.ts): a panel, a button, someone, a door near enough to light. Not the floor.
+    if (ofConsole && button !== kitThree.SAID_MORE) return ofConsole;
     // A panel hangs in front of whatever is behind it, a door included.
     const onPanel = panels?.pick(raycaster);
     if (onPanel) return { hit: { panel: true, floor: true }, thing: { mesh: null, onPanel, say: "", act: () => panels!.press(onPanel) }, door: null };
+    const inRoom = scanRoom(way);
+    return ofConsole && !lit(inRoom) ? ofConsole : inRoom;
+  };
+  /** The same, past the kit's menus: people, and the room's and Cyberspace's own things. `again`: the ones showing were worked out this frame. */
+  const scanRoom = (way?: PressWay, again = false): { hit: PressHit; thing: Clickable | null; door: Clickable | null } => {
+    farDoorStop = null;
     // Someone's picture, over their head, is a button: pressing it chooses them.
     if (presence.personAt(raycaster)) return { hit: { person: true, floor: true }, thing: { mesh: null, say: "", act: () => void presence.pressAt(raycaster) }, door: null };
-    for (const hit of raycaster.intersectObjects(aimable(), false)) {
+    for (const hit of raycaster.intersectObjects(again ? showing : aimable(), false)) {
       const found = byMesh.get(hit.object);
       if (!found) continue;
       // A door is its arch, not the rectangle the arch is drawn on. The corners
@@ -2154,13 +2163,8 @@ async function start(): Promise<void> {
     return { hit: { floor: true }, thing: null, door: null };
   };
   /** What the pointer points at, to light it: a door only where a press on it would go through (`doorLit`). */
-  let underHit: PressHit = { floor: true };
-  const under = (): Clickable | null => {
-    const { hit, thing, door } = scan();
-    underHit = hit;
-    if (thing) return thing;
-    return door && hit.door && doorLit(hit.door.far) ? door : null;
-  };
+  const lit = ({ hit, thing, door }: ReturnType<typeof scan>): Clickable | null => thing ?? (door && hit.door && doorLit(hit.door.far) ? door : null);
+  const under = (): Clickable | null => lit(scan());
   /** Whether what is in their hand does something on a press. */
   const itemDoes = (): boolean => !!presence.play?.does?.use;
   /**
@@ -2191,11 +2195,12 @@ async function start(): Promise<void> {
     return does;
   };
   const tmp = new THREE.Matrix4();
-  const aimFrom = (source: THREE.Object3D): Clickable | null => {
+  /** The ray where this hand points. */
+  const rayFrom = (source: THREE.Object3D): THREE.Raycaster => {
     tmp.identity().extractRotation(source.matrixWorld);
     raycaster.ray.origin.setFromMatrixPosition(source.matrixWorld);
     raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tmp);
-    return under();
+    return raycaster;
   };
 
   let dragging = false;
@@ -2322,19 +2327,18 @@ async function start(): Promise<void> {
   });
 
   const controllers: THREE.Group[] = [];
-  // With both hands pointing, what is lit (a door, a panel's row, a spot on the floor) is the pressing hand's: the kit's
-  // lead hand (kit 0.164.0). It was the last hand in the loop's, while the other pressed.
-  const lead = kitThree.createLeadHand();
-  // The kit's short line and dot on what that hand's press would act on now, and nothing anywhere else.
-  const handPointer = createHandPointer(scene);
-  keptInSight.push(handPointer.group);
   let rigSpeed = 0;
   for (let i = 0; i < 2; i++) {
     const c = renderer.xr.getController(i);
-    c.addEventListener("selectstart", () => lead.pressed(i));
-    handPointer.watch(c, i);
     c.addEventListener("select", () => {
-      aimFrom(c); // leaves the ray pointing where this hand points
+      rayFrom(c);
+      // The kit's menus first, by the same rule that lights them: a press just beside a button is that button's.
+      const on = handAim.pick(raycaster);
+      if (on) {
+        handAim.press(on);
+        if (on.button) xrInput.pulse(i, 0.5, 30);
+        return;
+      }
       // The kit's one rule, from this hand: the hand that holds something that does something fires it, on anything
       // but a panel; the other hand chooses, a door only within reach.
       const does = press("trigger", { hand: i });
@@ -2344,6 +2348,17 @@ async function start(): Promise<void> {
     rig.add(c);
     controllers.push(c);
   }
+  // What each hand points at, of the kit's menus and then of the room, with the kit's line, dot and tick. One hand has
+  // it, by the kit's rule for two; the pressing one at once.
+  const handAim = createHandAim(scene, controllers, {
+    crossing,
+    console: xrConsole,
+    get panels() { return panels ?? undefined; },
+    tick: tickBy((hand, strength, ms) => xrInput.pulse(hand, strength, ms)),
+  });
+  keptInSight.push(handAim.group);
+  /** What a hand is on of the kit's menus, as the room's own things are told: for what reads `pointed`. */
+  const onMenu = ({ of, id }: MenuOn): Clickable => ({ mesh: null, say: "", act: () => {}, ...(of === "card" ? { onCard: id } : of === "menu" ? { onConsole: id } : { onPanel: id }) });
   // Sticks and buttons, for visitors who have them, from any make of controller (the NSWP kit's input
   // layer). They add to pointing and selecting and never replace it: a stick's step is the same step.
   // Nothing in this room is picked up. A Quest's controllers are drawn as the kit's held hands, served by this site
@@ -2363,7 +2378,8 @@ async function start(): Promise<void> {
     // While a ray rests on the Airlock's card, a stick scrolls it and doesn't walk or turn them.
     sticksTaken: () => travelHeld() || crossing.holding,
     stepFrom: (i) => {
-      if (!aimFrom(controllers[i]!)) stepToFloor();
+      rayFrom(controllers[i]!);
+      if (!handAim.pick(raycaster) && !lit(scanRoom())) stepToFloor();
     },
     onMenu: () => xrConsole.setOpen(!xrConsole.open),
     onJump: () => void jump.jump(),
@@ -3169,7 +3185,7 @@ async function start(): Promise<void> {
     camera,
     look: () => presence.selfLook(),
     recording: (on) => presence.setRecording(on),
-    hide: () => [xrConsole.group, handPointer.group, ...(toast ? [toast] : [])],
+    hide: () => [xrConsole.group, handAim.group, ...(toast ? [toast] : [])],
     name: "BitPortal room",
     // Whatever is taken here goes into the visitor's library, so it can be hung without leaving the headset.
     onCapture: (capture) => void panels?.library.add(capture.blob, capture.name),
@@ -3965,32 +3981,29 @@ async function start(): Promise<void> {
     if (renderer.xr.isPresenting) {
       dragLook.update(dt, { walking: false, active: false });
       const menuOpen = xrConsole.open || panels!.keyboard.open || panels!.library.showing;
-      // The lead hand first, the other only where the lead points at nothing: one thing lit, the first found.
-      const hands = menuFirst(lead.order(controllers.map(poseOf), t), menuOpen || travelHeld(), (i) => {
-        const on = aimFrom(controllers[i]!);
-        return !!(on?.onCard ?? on?.onConsole ?? on?.onPanel);
+      const inRoom: (Clickable | null)[] = [];
+      let again = false;
+      const seen = handAim.update(dt, camera, {
+        ray: (i) => rayFrom(controllers[i]!),
+        // Asked only of a hand on nothing of the kit's, once a frame at most.
+        world: (i) => {
+          const found = scanRoom(undefined, again);
+          again = true;
+          const thing = (inRoom[i] = lit(found));
+          // At the floor a press is a step, with nothing drawn there: anything the other hand is on comes before it.
+          if (!thing) return { what: "floor" };
+          // A tile beside a door says what it means and is never pressed: lit, with no line and no dot.
+          if (thing.tile) return { what: "tile" };
+          // The room's own buttons are pressed as a panel is, but stand in the room: like a door, they are not pointed
+          // at past an open menu, on the move, or in a crossing.
+          const press = pressOf("trigger", itemDoes() ? { ...found.hit, item: { hand: i === presence.holdingHand } } : found.hit);
+          const quiet = menuOpen || travelHeld() || rigSpeed > kitThree.PRESS_POINTER.moving;
+          return { what: "thing", hit: !quiet && kitThree.pointsTo({ press, menuOpen, speed: rigSpeed }) ? kitThree.lastHit(raycaster) : null };
+        },
       });
-      for (const i of hands) {
-        const thing = aimFrom(controllers[i]!);
-        if (thing) {
-          pointed = thing;
-          // A tile beside a door says what it means and is never pressed. The rest by the kit's rule, for this hand.
-          if (!thing.tile) {
-            const does = pressOf("trigger", itemDoes() ? { ...underHit, item: { hand: i === presence.holdingHand } } : underHit);
-            // The room's own buttons are pressed as a panel is, but stand in the room: like a door, they are not pointed
-            // at past an open menu, on the move, or in a crossing. The menu, keyboard, panels and card always are.
-            const inRoom = !thing.onCard && !thing.onConsole && !thing.onPanel;
-            const quiet = inRoom && (menuOpen || travelHeld() || rigSpeed > kitThree.PRESS_POINTER.moving);
-            if (!quiet && kitThree.pointsTo({ press: does, menuOpen, speed: rigSpeed })) handPointer.on(raycaster, i, { card: !!thing.onCard, empty: thing.onConsole === "pane" });
-          }
-          break;
-        }
-        // At the floor a press is a step, with nothing drawn there: the other hand is asked. A hand hanging down sways,
-        // comes to lead, and took the line from the one at a board (the owner in Cyberspace, 2026-12-23).
-      }
-      handPointer.draw(dt, camera);
+      pointed = seen.on ? onMenu(seen.on) : seen.hand === null ? null : (inRoom[seen.hand] ?? null);
     } else {
-      handPointer.hide();
+      handAim.hide();
       // Game controls have the visitor's movement when they are on, and aim from the middle of the view.
       if (fps!.update(dt)) {
         ndc.set(0, 0);
