@@ -427,6 +427,8 @@ describe("a whole exchange with a computer, sealed for real", () => {
       const host = "reply-" + n;
       await s.reply(OWNER,"state",{host,at:at+n,sessions,started:!request},request,at+n,at+(request ? 20 : 120));
       expect(await until(()=>agents.computers()[0]?.state?.host === host)).toBe(true);
+      // The name it gives itself is the one every screen gets, whatever its entry was made with.
+      expect(agents.computers()[0]!.host).toEqual({ ...hosts()[0], name: host });
     };
     agents.start();
     try {
