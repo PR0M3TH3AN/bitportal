@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { AHEAD_AFTER_MS, AHEAD_GOOD_MS, createDoorsAhead, mayAskAhead, type DoorAhead } from "../src/shared/door-ahead.js";
+
+// A door checked before it is pressed (src/shared/door-ahead.ts). Nothing here reaches the network.
+const picture = { type: "pano", url: "https://moss.example/pano.webp", sha256: "a".repeat(64) };
+const world = (over: object = {}) => ({ url: "https://moss.example/", previews: [picture], modes: ["inline-3d"], ...over }) as unknown as DoorAhead["world"];
+const door = (id = "moss", event = "e1", over: object = {}) => ({ id, event: { id: event }, world: world(over) }) as unknown as DoorAhead;
+type Found = Awaited<ReturnType<Parameters<typeof createDoorsAhead>[0]["assess"]>>;
+const open = (from: string) => ({ from, manifest: {}, operators: { say: "open" } }) as unknown as Found;
+const setUp = (found: () => Promise<Found> = async () => open("ahead")) => {
+  let t = 1000;
+  const asked: string[] = [];
+  const ahead = createDoorsAhead<DoorAhead>({ now: () => t, assess: (d) => (asked.push(d.id), found()) });
+  const stand = (d: DoorAhead | null) => {
+    ahead.near(d);
+    t += AHEAD_AFTER_MS;
+    ahead.near(d);
+  };
+  const press = async (d: DoorAhead) => (await ahead.take(d, async () => open("press"))) as unknown as { from: string };
+  return { ahead, asked, stand, press, later: (ms: number) => void (t += ms), settle: () => new Promise((r) => setTimeout(r, 0)) };
+};
+
+describe("which doors are checked ahead", () => {
+  it("are those whose picture shows unasked, at a public name", () => {
+    expect(mayAskAhead(world())).toBe(true);
+    expect(mayAskAhead(world({ contentWarning: "loud" }))).toBe(false);
+    expect(mayAskAhead(world({ previews: [] }))).toBe(false);
+    expect(mayAskAhead(world({ url: "https://192.168.1.4/" }))).toBe(false);
+  });
+  it("isn't one only walked past, and is asked once however long they stand there", async () => {
+    const s = setUp();
+    s.ahead.near(door("one"));
+    s.later(100);
+    s.ahead.near(door("two"));
+    s.later(100);
+    s.ahead.near(null);
+    expect(s.asked).toEqual([]);
+    s.stand(door("two"));
+    for (let i = 0; i < 100; i++) s.ahead.near(door("two"));
+    expect(s.asked).toEqual(["two"]);
+  });
+});
+
+describe("the press", () => {
+  it("takes what was found ahead, once", async () => {
+    const s = setUp();
+    s.stand(door());
+    await s.settle();
+    expect((await s.press(door())).from).toBe("ahead");
+    expect((await s.press(door())).from).toBe("press");
+  });
+  it("asks again after 60 seconds, for another door, and where the door's announcement is another now", async () => {
+    const s = setUp();
+    s.stand(door());
+    await s.settle();
+    expect((await s.press(door("other"))).from).toBe("press");
+    expect((await s.press(door("moss", "e2"))).from).toBe("press");
+    s.stand(door());
+    await s.settle();
+    s.later(AHEAD_GOOD_MS);
+    expect((await s.press(door())).from).toBe("press");
+  });
+  it("asks again where what was found isn't an open door with its site's manifest", async () => {
+    const said = (over: object) => async () => ({ ...open("ahead"), ...over }) as Found;
+    for (const found of [said({ operators: { say: "held" } }), said({ operators: { say: "blocked" } }), said({ manifest: null }), said({ fatal: {} }), () => Promise.reject(new Error("gone"))]) {
+      const s = setUp(found);
+      s.stand(door());
+      await s.settle();
+      expect((await s.press(door())).from).toBe("press");
+    }
+  });
+  it("waits for a check still under way, and doesn't start another", async () => {
+    let done = (_: Found) => {};
+    const s = setUp(() => new Promise((r) => (done = r)));
+    s.stand(door());
+    const pressed = s.press(door());
+    done({ ...open("ahead"), manifest: null } as Found);
+    expect((await pressed).from).toBe("ahead");
+  });
+});

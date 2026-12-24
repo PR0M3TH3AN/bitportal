@@ -133,6 +133,9 @@ function inHand(event: NostrEvent | undefined, naddr: { pubkey: string; identifi
 
 /** How long a door's relays are waited for where the page holds the world's announcement already: only a newer one is looked for. */
 const NEWER_MS = 1500;
+/** How long a check waits for sites altogether, and what a site heard of late is given at least. */
+const SITES_MS = 8000;
+const SITE_LEAST_MS = 1000;
 
 /**
  * Check a door: where it leads, whether its site proves its publisher, and everything known of it here.
@@ -143,7 +146,7 @@ const NEWER_MS = 1500;
  * otherwise at the link's address. Whatever a relay sends until all three are in still counts: a newer announcement
  * is the one the door is checked by, and one that names another site has that site asked instead.
  */
-export async function assessDoor(req: AirlockRequest, store: Storage | null = localStore(), o: { known?: NostrEvent } = {}): Promise<DoorAssessment | { fatal: Issue }> {
+export async function assessDoor(req: AirlockRequest, store: Storage | null = localStore(), o: { known?: NostrEvent; fetch?: typeof fetch } = {}): Promise<DoorAssessment | { fatal: Issue }> {
   if (req.to.startsWith("naddr1") && !req.naddr) return { fatal: { code: "naddr_invalid", path: "to", message: "The portal's world reference is malformed." } };
   const starter = starterCatalog();
   const naddr = req.naddr;
@@ -153,11 +156,12 @@ export async function assessDoor(req: AirlockRequest, store: Storage | null = lo
   // Asked now, for every door, whatever the rest says: a block made since the lists were kept takes hold here.
   const lists = askOperators();
   lists.catch(() => {}); // waited for below; a door that leads nowhere returns before that
-  /** Each site's manifest, asked for once a check. */
+  /** Each site's manifest, asked for once a check: eight seconds for them all, so a world that moved isn't waited for twice. */
   const manifests = new Map<string, ReturnType<typeof fetchManifest>>();
+  const until = performance.now() + SITES_MS;
   const manifestOf = (url: string) => {
     const at = new URL(url).origin;
-    const asked = manifests.get(at) ?? fetchManifest(url);
+    const asked = manifests.get(at) ?? fetchManifest(url, o.fetch, Math.max(SITE_LEAST_MS, until - performance.now()));
     manifests.set(at, asked);
     return asked;
   };

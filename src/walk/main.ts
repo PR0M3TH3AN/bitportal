@@ -94,7 +94,9 @@ import { followedAuthors, loadFollowed, refreshFollowed, storeFollowed } from ".
 import { loadSettings, saveSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
 import { createRays } from "./rays.js";
-import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
+import { askVouch, cachedVerification, quietFetch, vouchedNow } from "../shared/verify.js";
+import { assessDoor } from "../shared/airlock-core.js";
+import { createDoorsAhead } from "../shared/door-ahead.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
 import { accessOf, askAccess, denyRead, denyUnread, itemsRefused, keepAccess, listRelays, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
 /** Said entering Cyberspace while the operators' block lists are unread, and once if no relay ever gives the operators' block lists this visit. */
@@ -1702,6 +1704,12 @@ async function start(): Promise<void> {
       say("That door couldn’t open. Try again.");
     });
   };
+  /** The address a door of this room leads by: its world by name, with two relays to find it on. */
+  const doorNaddr = (entry: Entry) => encodeNaddr({ kind: WORLD_KIND, pubkey: entry.event.pubkey, identifier: entry.world.d, relays: settings.relays.slice(0, 2) });
+  /** In a headset the door's check is made here, so it begins as they stand at the door (door-ahead.ts). */
+  const doorsAhead = createDoorsAhead<Entry>({
+    assess: (entry) => assessDoor(parseAirlockFragment(new URL(buildAirlockUrl(new URL("/go/", location.origin).href, { naddr: doorNaddr(entry), url: entry.world.url }, { immersive: true })).hash)!, undefined, { known: entry.event, fetch: quietFetch }),
+  });
   const dispatch = async ({ entry, how, ask, contact }: Trip, id: number) => {
     state.leaving = entry.id;
     state.left = how;
@@ -1723,7 +1731,7 @@ async function start(): Promise<void> {
       const airlock = buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: w.url }, { immersive: true, joined: travelling().joined, mic: travelling().mic, ...(ask ? { ask: true } : {}), ...going });
       const self = await fromLocal(new URL("/go/", location.origin).href);
       if (id !== departure) return;
-      const done = await crossInVr({ crossing, airlock, self, known: entry.event, move: async (...args) => {
+      const done = await crossInVr({ crossing, airlock, self, known: entry.event, assess: (req) => doorsAhead.take(entry, () => assessDoor(req, undefined, { known: entry.event })), move: async (...args) => {
         if (id !== departure) return;
         await moveHeld(...args);
       } });
@@ -4037,6 +4045,8 @@ async function start(): Promise<void> {
       atDoor = standingAt;
       state.atDoor = standingAt?.entry.id ?? null;
     }
+    // Only where this page makes the check itself: at a desk the Airlock's own page does, and nothing is asked here.
+    doorsAhead.near(renderer.xr.isPresenting && !leaving ? (standingAt?.entry ?? null) : null);
     for (const d of doors) {
       const offered = d === atDoor || (renderer.xr.isPresenting && d.hover > 0.5) || pointed?.mesh === d.keep;
       d.shown += ((offered ? 1 : 0) - d.shown) * Math.min(1, dt * 9);
