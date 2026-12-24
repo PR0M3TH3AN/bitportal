@@ -13,6 +13,7 @@
 import * as THREE from "three";
 import { addViewControls, createConsole, createPanels } from "nswp-sdk/three";
 import { createHandAim, type PointerSeen } from "../shared/hand-pointer.js";
+import { markExactRows } from "../shared/exact-press.js";
 import { createControls } from "nswp-sdk/ui";
 import { mountMenu, portHere } from "nswp-sdk/menu";
 import { addComputers } from "../walk/computers.js";
@@ -47,7 +48,7 @@ async function start(): Promise<void> {
     hooks.device = device;
   }
   const settings = loadSettings();
-  const controls = createControls({ title: "Your computers", address: location.host, theme: { accent: `#${ACCENT.toString(16).padStart(6, "0")}` } });
+  const controls = markExactRows(createControls({ title: "Your computers", address: location.host, theme: { accent: `#${ACCENT.toString(16).padStart(6, "0")}` } }));
   mountMenu(portHere(controls));
 
   // ------------------------------------------------------------- the scene

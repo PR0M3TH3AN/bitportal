@@ -127,13 +127,4 @@ describe("what the pages do with it", () => {
     expect(src).toContain("if (m && inSight(m)) showing.push(m)");
     expect(src).toContain("for (let at: THREE.Object3D | null = o; at; at = at.parent) if (!at.visible) return false;");
   });
-
-  it("asks for an exact press where a row leaves, is public, or changes who they are", async () => {
-    const [walk, you] = [await read("src/walk/main.ts"), await read("src/walk/you.ts")];
-    expect(walk).toMatch(/label: "Home: your room",\n\s+short: "Home",\n\s+careful: true/);
-    const star = walk.slice(walk.indexOf("id: `rate-${n}`"));
-    expect(star.slice(0, star.indexOf("act:"))).toContain("careful: true");
-    expect(you).toMatch(/id: "identity-another"[^\n]*careful: true/);
-    expect(you).toMatch(/id: "back"[^\n]*careful: true/);
-  });
 });

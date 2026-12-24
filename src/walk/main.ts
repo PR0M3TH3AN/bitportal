@@ -92,6 +92,7 @@ import { followedAuthors, loadFollowed, refreshFollowed, storeFollowed } from ".
 import { loadSettings, saveSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
 import { createHandAim, tickBy, type MenuOn, type PointerSeen } from "../shared/hand-pointer.js";
+import { markExactRows } from "../shared/exact-press.js";
 import { light } from "./lit-area.js";
 import { OWN_PAGE_WINDOWS, ownPageAt, windowsInVr, type OwnPage } from "./own-page.js";
 import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
@@ -609,7 +610,7 @@ async function start(): Promise<void> {
   }
   // What the place is called, on the title card and before every line it says: "Your room", and "Cyberspace" while
   // the visitor is there (`controls.setTitle`).
-  const controls = createControls({ title: startsInCyberspace ? "Cyberspace" : "Your room", address: location.host, theme: { accent: room.layout.room.accent } });
+  const controls = markExactRows(createControls({ title: startsInCyberspace ? "Cyberspace" : "Your room", address: location.host, theme: { accent: room.layout.room.accent } }));
   if (startsInCyberspace) document.title = "Cyberspace · BitPortal";
   // The visitor's menu. In the page that keeps the screen, that page draws it, over the room as over every world:
   // the room asks whether it does (`portAbove`), and if so draws none, says upward what it fills, and takes presses
@@ -1010,7 +1011,6 @@ async function start(): Promise<void> {
       icon: "check",
       label: () => `${"★".repeat(n)}${"☆".repeat(5 - n)}  ${STARS[n]}${atDoor && tallies.get(atDoor.entry.id)?.mine === n ? ". Yours" : ""}`,
       short: `${n}`,
-      careful: true, // Public, and the next star is close by.
       hidden: () => !atDoor || !signedInKey,
       act: () => {
         if (atDoor) void rateDoor(atDoor, n);
@@ -3726,7 +3726,6 @@ async function start(): Promise<void> {
     hotbar: true,
     label: "Home: your room",
     short: "Home",
-    careful: true, // It leaves Cyberspace: in a headset only a press on it is one, never one beside it.
     hidden: () => !cyber,
     act: () => leaveCyber(),
   });
