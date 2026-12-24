@@ -215,10 +215,10 @@ export function createBitLoginClient({ permissions }) {
     Object.assign(state, { signedIn:true, pubkey:ME, needsMore:false });
     for (const fn of fns) fn(state);
   }, { once:true });
-  // A raw relay sign-in through signEvent is refused, as BitLogin refuses it: a relay's sign-in is signed only by its own
-  // way, messagesAuth (BitLogin docs/message-relay-sign-in.md), and that only where the trial says (a sign-in address
-  // that still won't sign it), with 22242 among what was asked for.
-  const may = (kind) => permissions.sign.includes(kind) && kind !== 22242;
+  // A relay's sign-in is signed like the rest, with 22242 among what was asked for, and only where the trial says (a
+  // sign-in address that still won't sign it). BitLogin's client has no way of its own for it: its messagesAuth is for
+  // worlds alone (docs/message-relay-sign-in.md), and a stand-in that had one hid a record that never reached BitRelay.
+  const may = (kind) => permissions.sign.includes(kind) && (kind !== 22242 || kept("trial:auth") === true);
   note("asked to sign " + permissions.sign.join(","));
   // A frame that asks for files may load slowly (\`trial:slow-frame\`), and the browser may block its window
   // (\`trial:block-window\`): BitLogin's client waits for the frame before it opens one.
@@ -270,11 +270,6 @@ export function createBitLoginClient({ permissions }) {
       // Which of the account's own records it is.
       note("signed " + t.kind + (t.kind === 30078 ? " " + t.tags.find((x) => x[0] === "d")?.[1] : ""));
       return core.finalizeEvent({ kind: t.kind, created_at: t.created_at, tags: t.tags, content: t.content }, SK);
-    },
-    messagesAuth: async (relay, challenge) => {
-      if (!permissions.sign.includes(22242) || kept("trial:auth") !== true) { note("refused 22242"); throw new Error("not allowed"); }
-      note("signed 22242");
-      return { event: core.finalizeEvent({ kind: 22242, created_at: Math.floor(Date.now() / 1000), tags: [["relay", relay], ["challenge", challenge]], content: "" }, SK) };
     },
     nip44: {
       encrypt: async (peer, text) => {
