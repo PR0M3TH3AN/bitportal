@@ -7,10 +7,10 @@ const world = (over: object = {}) => ({ url: "https://moss.example/", previews: 
 const door = (id = "moss", event = "e1", over: object = {}) => ({ id, event: { id: event }, world: world(over) }) as unknown as DoorAhead;
 type Found = Awaited<ReturnType<Parameters<typeof createDoorsAhead>[0]["assess"]>>;
 const open = (from: string) => ({ from, manifest: {}, operators: { say: "open" } }) as unknown as Found;
-const setUp = (found: () => Promise<Found> = async () => open("ahead")) => {
+const setUp = (found: () => Promise<Found> = async () => open("ahead"), still = async () => true) => {
   let t = 1000;
   const asked: string[] = [];
-  const ahead = createDoorsAhead<DoorAhead>({ now: () => t, assess: (d) => (asked.push(d.id), found()) });
+  const ahead = createDoorsAhead<DoorAhead>({ still, now: () => t, assess: (d) => (asked.push(d.id), found()) });
   const stand = (d: DoorAhead | null) => {
     ahead.near(d);
     t += AHEAD_AFTER_MS;
@@ -41,7 +41,34 @@ describe("which doors are checked ahead", () => {
   });
 });
 
+describe("a door already asked about", () => {
+  it("isn't asked again for 60 seconds, among many doors, after a press, or whatever came of it", async () => {
+    for (const found of [undefined, () => Promise.reject(new Error("gone"))]) {
+      const s = setUp(found);
+      const doors = ["a", "b", "c", "d", "e", "f"].map((id) => door(id));
+      for (const d of [...doors, ...doors]) s.stand(d);
+      await s.press(doors[5]!);
+      s.stand(doors[5]!);
+      expect(s.asked).toEqual(["a", "b", "c", "d", "e", "f"]);
+      s.later(AHEAD_GOOD_MS);
+      s.stand(doors[0]!);
+      expect(s.asked).toHaveLength(7);
+    }
+  });
+  it("is never asked about with a content warning", () => {
+    const s = setUp();
+    s.stand(door("loud", "e1", { contentWarning: "loud" }));
+    expect(s.asked).toEqual([]);
+  });
+});
+
 describe("the press", () => {
+  it("asks again where the lists kept since then have closed the door", async () => {
+    const s = setUp(undefined, async () => false);
+    s.stand(door());
+    await s.settle();
+    expect((await s.press(door())).from).toBe("press");
+  });
   it("takes what was found ahead, once", async () => {
     const s = setUp();
     s.stand(door());

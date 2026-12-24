@@ -95,7 +95,7 @@ import { loadSettings, saveSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
 import { createRays } from "./rays.js";
 import { askVouch, cachedVerification, quietFetch, vouchedNow } from "../shared/verify.js";
-import { assessDoor } from "../shared/airlock-core.js";
+import { assessDoor, stillOpen as doorStillOpen } from "../shared/airlock-core.js";
 import { createDoorsAhead } from "../shared/door-ahead.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
 import { accessOf, askAccess, denyRead, denyUnread, itemsRefused, keepAccess, listRelays, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
@@ -1131,7 +1131,7 @@ async function start(): Promise<void> {
     id: "help",
     label: "Help",
     icon: "help",
-    note: "Your doors are on one wall, and suggested ones on the wall behind it. Drag to look around. Walk with W, A, S, D or the up and down arrows; the left and right arrows turn you. Or point at the floor and select to step there: twice to run. Shift runs and Space jumps. The key left of 1 brings these controls up here and in any world, whatever is on screen; on a touch screen, hold two fingers still. Select a door, or walk through it, to see where it leads before you go.",
+    note: "Your doors are on one wall, and suggested ones on the wall behind it. Drag to look around. Walk with W, A, S, D or the up and down arrows; the left and right arrows turn you. Or point at the floor and select to step there: twice to run. Shift runs and Space jumps. The key left of 1 brings these controls up here and in any world, whatever is on screen; on a touch screen, hold two fingers still. Select a door, or walk through it, to see where it leads before you go. In a headset, when you stand at a door, BitPortal asks that world's site for its public details.",
   });
   // The ground and the skyline come with the home (nswp-sdk/home), in the room's own colours.
   scene.background = new THREE.Color(0x04070b);
@@ -1709,6 +1709,7 @@ async function start(): Promise<void> {
   /** In a headset the door's check is made here, so it begins as they stand at the door (door-ahead.ts). */
   const doorsAhead = createDoorsAhead<Entry>({
     assess: (entry) => assessDoor(parseAirlockFragment(new URL(buildAirlockUrl(new URL("/go/", location.origin).href, { naddr: doorNaddr(entry), url: entry.world.url }, { immersive: true })).hash)!, undefined, { known: entry.event, fetch: quietFetch }),
+    still: doorStillOpen,
   });
   const dispatch = async ({ entry, how, ask, contact }: Trip, id: number) => {
     state.leaving = entry.id;

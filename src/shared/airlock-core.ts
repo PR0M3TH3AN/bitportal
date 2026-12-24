@@ -359,6 +359,11 @@ async function operatorsSay(world: World | null, origin: string, starter: Catalo
   return known ? { say: "open" } : { say: "held", reason: "block_list_unread" };
 }
 
+/** Whether a door found open a moment ago still is, by the operators' lists as this device keeps them now: nobody is asked. */
+export async function stillOpen(a: Pick<DoorAssessment, "origin" | "world">): Promise<boolean> {
+  return !!a.world && (await operatorsSay(a.world, a.origin, starterCatalog(), { snap: accessFor(loadKeptAccess()), relays: [] })).say === "open";
+}
+
 /** The key the visitor's ticks for one world are kept under: its site, its publisher and its `d`. Null for an unlisted site. */
 export function approvalKeyOf(a: Pick<DoorAssessment, "origin" | "world">): string | null {
   return a.world?.pubkey ? `${a.origin}|${a.world.pubkey}|${a.world.d}` : null;

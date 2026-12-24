@@ -245,6 +245,8 @@ By the orchestrator, 2026-12-02, with the plan and the mock put to the owner:
    announced it. Whether to have a public save at all is the owner's, put to him. Nothing is built for it.
 3. **Strangers: no stranger's manifest is fetched just because a door comes near.** That would show the visitor's
    address to a site they never chose, the same reason a stranger's picture is held.
+   Superseded for a door one stands at in a headset (2026-12-23): its site is asked for its manifest then, as its
+   picture has been fetched since 2026-12-04 (`src/shared/door-ahead.ts`).
    - By default the arms show only worlds from their lists, their follows and the curator's list, which need no check.
    - ~~Strangers' worlds, vouched or not, are behind one switch on the panel, "Include worlds from strangers".~~
      Superseded (the owner, 2026-12-02, worlds-by-block-list, design B): there is no switch. Strangers come after

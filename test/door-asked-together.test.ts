@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildWorldEvent, encodeNaddr, finalizeEvent, parseAirlockFragment, type NostrEvent } from "@nswp/core";
 
 // A door's three questions go out together (src/shared/airlock-core.ts): the announcement, the site's manifest and the
@@ -51,8 +51,11 @@ vi.stubGlobal("WebSocket", Socket);
 let sites: { url: string; at: number }[] = [];
 let siteMs = 0;
 let begun = 0;
-vi.stubGlobal("fetch", async (url: string) => {
+let over = 0;
+vi.stubGlobal("fetch", async (url: string, init?: RequestInit): Promise<Response> => {
   sites.push({ url: String(url), at: performance.now() - begun });
+  // A site that never answers ends as the browser ends it, when the kit gives up.
+  if (siteMs === Infinity) return new Promise((_, no) => init?.signal?.addEventListener("abort", () => no(new DOMException("over", "AbortError"))));
   await new Promise((r) => setTimeout(r, siteMs));
   return new Response(
     JSON.stringify({
@@ -75,7 +78,8 @@ const door = async (known?: NostrEvent) => {
   const to = encodeNaddr({ kind: 37300, pubkey: here.pubkey, identifier: "moss", relays: [] });
   const a = await assessDoor(parseAirlockFragment(`#${new URLSearchParams({ to, url: "https://moss.example/" })}`)!, null, known ? { known } : {});
   if ("fatal" in a) throw new Error(a.fatal.code);
-  return { a, ms: performance.now() - begun };
+  over = performance.now() - begun;
+  return { a, ms: over };
 };
 
 beforeEach(() => {
@@ -131,6 +135,22 @@ describe("a world that has changed its address", () => {
     const { a } = await door(here);
     expect(a.origin).toBe("https://moss-moved.example");
     expect(a.world?.url).toBe("https://moss-moved.example/");
+  });
+});
+
+describe("sites that never answer", () => {
+  afterEach(() => void vi.useRealTimers());
+  it("are waited for eight seconds altogether, and one heard of late for one more", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance", "Date"] });
+    relays["wss://slow.example"] = { ms: 600, events: [moved] };
+    siteMs = Infinity;
+    const checked = door(here);
+    await vi.advanceTimersByTimeAsync(20_000);
+    const { a } = await checked;
+    expect(sites.map((s) => [new URL(s.url).host, Math.round(s.at / 1000)])).toEqual([["moss.example", 0], ["moss-moved.example", 8]]);
+    expect(a.origin).toBe("https://moss-moved.example");
+    expect(a.manifest).toBeNull();
+    expect(over).toBeLessThan(9200);
   });
 });
 

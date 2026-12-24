@@ -8,6 +8,8 @@
  * - **How long it stands:** 60 seconds from when it was begun, for the very announcement the door shows.
  * - **What the press takes:** a check still under way, whatever it says, or a finished one that found the door open and
  *   its site's manifest. Anything else finished before the press is asked again then, as if nothing had been asked.
+ *   An open door is asked again too where the operators' lists kept since then say otherwise (`still`).
+ * - **How often:** once a door in 60 seconds, however often the visitor steps back and forth, and whatever came of it.
  */
 import { publicAddressProblem, type NostrEvent, type World } from "@nswp/core";
 import type { DoorAssessment } from "./airlock-core.js";
@@ -33,9 +35,11 @@ export function mayAskAhead(world: DoorAhead["world"]): boolean {
 
 const holdsGood = (a: Answer | null): a is DoorAssessment => !!a && !("fatal" in a) && a.operators.say === "open" && !!a.manifest;
 
-export function createDoorsAhead<D extends DoorAhead>(o: { assess: (door: D) => Promise<Answer>; now?: () => number }) {
+export function createDoorsAhead<D extends DoorAhead>(o: { assess: (door: D) => Promise<Answer>; still?: (found: DoorAssessment) => Promise<boolean>; now?: () => number }) {
   const now = o.now ?? (() => performance.now());
   const kept = new Map<string, { event: string; begun: number; answer: Promise<Answer | null>; over: boolean }>();
+  /** When each door was last asked about ahead, for as long as it isn't asked again. */
+  const askedAt = new Map<string, number>();
   let at: { id: string; since: number } | null = null;
   const standing = (door: D) => {
     const k = kept.get(door.id);
@@ -46,7 +50,9 @@ export function createDoorsAhead<D extends DoorAhead>(o: { assess: (door: D) => 
     near(door: D | null): void {
       if (!door) return void (at = null);
       if (at?.id !== door.id) at = { id: door.id, since: now() };
-      if (now() - at.since < AHEAD_AFTER_MS || standing(door) || !mayAskAhead(door.world)) return;
+      if (now() - at.since < AHEAD_AFTER_MS || now() - (askedAt.get(door.id) ?? -Infinity) < AHEAD_GOOD_MS || !mayAskAhead(door.world)) return;
+      for (const [id, when] of askedAt) if (now() - when >= AHEAD_GOOD_MS) askedAt.delete(id);
+      askedAt.set(door.id, now());
       const k = { event: door.event.id, begun: now(), answer: o.assess(door).catch(() => null), over: false };
       void k.answer.then(() => void (k.over = true));
       kept.delete(door.id);
@@ -60,7 +66,8 @@ export function createDoorsAhead<D extends DoorAhead>(o: { assess: (door: D) => 
       if (!k) return ask();
       const underWay = !k.over;
       const a = await k.answer;
-      return a && (underWay || holdsGood(a)) ? a : ask();
+      if (!a || (!underWay && !holdsGood(a))) return ask();
+      return holdsGood(a) && o.still && !(await o.still(a).catch(() => false)) ? ask() : a;
     },
   };
 }

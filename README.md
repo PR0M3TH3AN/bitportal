@@ -299,6 +299,14 @@ headset:
 npm run build && npm run trial -- trials/airlock-vr-go.mjs
 ```
 
+A door's check begins as the visitor stands at it in a headset, and
+`trials/door-ahead.mjs` says what that saves, from the trigger to leaving, and
+that a door passed by, or stood at from a desk, asks its site nothing.
+
+```bash
+npm run build && npm run trial -- trials/door-ahead.mjs
+```
+
 The way home from a world, and the way to change your look from one, pass
 through `/go/`, which sends you straight on to the room. In BitBrowser, coming
 from a headset, `/go/` takes the session BitBrowser grants it (waiting at most
@@ -872,6 +880,11 @@ and BitPortal never holds your key.
   before, a world nobody you'd chosen listed, and a picture BitPortal didn't
   copy, waited until you asked or opened its door.)
 - A preview is held back until you ask for any world with a content warning.
+- In a headset, when you stand at a door, BitPortal asks that world's site for its public details (its NSWP manifest), so
+  the door's check is done by the time you press (`src/shared/door-ahead.ts`). Only at a door whose picture shows
+  unasked, after 0.4 seconds there, once a door in 60 seconds, with no cookies and no referrer. It tells the site your
+  address, also where BitPortal shows its own copy of the picture. Walking past asks nothing, and at a desk nothing is
+  asked before the press.
 - An address taken from an announcement (a picture, or a stranger's site asked
   for its manifest) is fetched unasked only where it is https, on a public host
   name (never a bare IP address, `localhost`, a one-word name, or a name ending
