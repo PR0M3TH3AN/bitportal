@@ -25,6 +25,9 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 
 - [ ] On a physical headset check focus, BitLogin approval and return, project selection, keyboard, microphone, upload, save and reopening the full panel while in a world.
 - [ ] Verify file picking, job execution and backlog controls with the immersive menu on the device. Check controller navigation and permission prompts on a physical headset.
+- [ ] Comments made in a world (NSWP-19): take the form from the kit once a release carries it. `src/shared/spatial-comment.ts` is a copy that stands in for it.
+- [ ] Comments made in a world: try the card in a browser, on a phone, in BitBrowser’s panel and in a headset, with a real inbox relay. Only its parts are tested so far.
+- [ ] Comments made in a world: two devices that press Send within the same few seconds can both send one. It needs the computers to refuse the second by its id.
 - [ ] Keep approvals recoverable only while a live, authenticated provider request can still be answered.
 - [ ] Preview per-turn changes in isolated worktrees and relate them to a world revision and spatial annotations before any selective restore.
 - [ ] Query a runner for a missing delivery result when relay replay has no receipt. Keep uncertain sends separate from confirmed delivery.
@@ -119,12 +122,15 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 - [x] Show local message timestamps and distinguish queued, steered and delivered messages.
 - [x] Restore queued text and attachment receipts after restart without replaying the send. Keep the runner connected when the next queued turn starts.
 - [x] Preserve a failed attachment draft for explicit retry and display upload and delivery state beside the message.
+- [x] Several files in one message, up to ten, where the computer’s BitAgents takes them (nswp-agents D406). One file is sent as before, so an older one still takes it.
+- [ ] A whole folder as one choice. Wait for what BitBrowser’s picker gives a page.
 
 ### Other work
 
 - [x] A door's three questions go out together: the world's announcement on relays, its site's manifest and the operators' lists (`assessDoor`, src/shared/airlock-core.ts). They were asked one after another, so a press waited for their sum, 13.5 s at the worst. In a headset the check begins from the announcement the door was drawn from, and one silent relay holds nothing up once another has sent the world. The operators' lists are still asked at every door.
 - [ ] The same check begun as a door is neared, under exactly the rule that already lets its picture load, good for 60 seconds.
 - [x] In a headset, the kit's short line and dot on everything a press acts on, in the room, Cyberspace, the Airlock and the computers' page; the old rays are gone (`src/shared/hand-pointer.ts`, `trials/hand-pointer.mjs`).
+- [x] A press just beside a menu's button is that button's, and near an open menu the pointer shows the way to it: the room, Cyberspace, the Airlock and the computers' page point by the kit's `createMenuAim`. Every row of the menu, the kit's too, wants an exact press unless it is listed as harmless, by what it is and never by its words (`src/shared/exact-press.ts`, `test/exact-press.test.ts`; `src/shared/hand-pointer.ts`, `trials/hand-pointer.mjs`).
 - [ ] `trials/hand-pointer.mjs` also over the picture library's board, the menu on the forearm with tracked hands, and another person.
 - [x] One way to sign out in You, in your own room: "Sign out here and be a guest". The second row, drawn by the page above, did nothing there; the room now also acts on that press if it ever comes (2026-12-22, `src/shell/menu.ts`, `src/walk/you.ts`, `trials/sign-out-row.mjs`).
 - [x] "Sign In using Phone" is on You again for a guest in a headset. The room hid its own row to make way for the kit's, which kit 0.169.0 took out (`trials/headset-phone-windows.mjs`, a guest).

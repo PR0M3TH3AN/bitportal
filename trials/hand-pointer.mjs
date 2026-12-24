@@ -9,6 +9,8 @@
 //   - the computers' page: its menu's tabs.
 // Each time: the dot is on what is pointed at (within 3 cm of the ray's way to it), and that thing is what is lit. Pointed
 // beside it: no line and no dot, or they are on something else that is itself lit. At the sky and the floor: none.
+// Near a menu (the kit's menu-aim.ts): just beside a button is that button's, lit and pressed; just beside one that
+// leaves, allows or deletes, nothing's; and beside the whole menu the way to it shows and the menu stays.
 //
 // What is real: this checkout's build (trials/served.mjs), the kit, a real Chrome, the pages' rays and frame loop, every
 // press a trigger. Made up: the headset (iwer), the relays (nothing to say), the worlds' sites, BitLogin (a blank page).
@@ -444,7 +446,8 @@ try {
       }, [((i % across) + 0.5) / across, (Math.floor(i / across) + 0.5) / down]);
       if (!spot) return check("the BitAgents tab is drawn", false);
       const p = await pointAt(spot);
-      const good = p.shown && p.hand === 1 && off(p, spot) <= 0.03;
+      // Beside a button it is that button's, and the dot is on its edge: up to a degree and a half away.
+      const good = p.shown && p.hand === 1 && off(p, spot) <= 0.05;
       if (p.on === "pane") { blank ??= { spot, good, p }; continue; }
       if (!p.on?.startsWith("sheet:")) continue;
       const kept = met.get(p.on);
@@ -459,6 +462,87 @@ try {
     const first = [...met.values()].at(-1);
     if (first) { await pointAt(first.spot); await shot("on-a-button"); }
     if (blank) { await pointAt(blank.spot); await shot("on-a-blank-part"); }
+  };
+  /**
+   * Places a centimetre outside a button of the menu's sheet and nearer to it than to any other: `careful` ones, or the
+   * rest. From the menu's own list of what can be pressed (`boards`), so a new row is tried without being named here.
+   */
+  const besides = (careful) => at((careful) => {
+    const c = window.__bitportalTest.console;
+    const sheet = c.boards().find((b) => b.surface.name === "sheet");
+    if (!sheet) return [];
+    const { surface: o, width: W, height: H, boxes } = sheet;
+    const metres = o.localToWorld(o.position.clone().set(0.5, 0, 0)).distanceTo(o.localToWorld(o.position.clone().set(-0.5, 0, 0)));
+    const m = (0.01 * W) / metres;
+    const away = (b, x, y) => Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h));
+    const out = [];
+    for (const b of boxes) {
+      if (!!b.careful !== careful || b.off) continue;
+      const spots = [[b.x + b.w / 2, b.y - m], [b.x + b.w / 2, b.y + b.h + m], [b.x - m, b.y + b.h / 2], [b.x + b.w + m, b.y + b.h / 2]];
+      const s = spots.find(([x, y]) => x > 0 && y > 0 && x < W && y < H && boxes.every((x2) => x2.id === b.id || away(x2, x, y) > m * 1.6));
+      if (s) out.push({ id: b.id, to: o.localToWorld(o.position.clone().set(s[0] / W - 0.5, 0.5 - s[1] / H, 0)).toArray() });
+    }
+    return out;
+  }, careful);
+  const nearMisses = async () => {
+    const said = () => at(() => { const d = window.__bitportalTest.console.describe(); return { open: d.open, section: d.section, buttons: d.buttons, xr: window.__bitportalTest.state.xr }; });
+    let kept = 0, given = 0;
+    for (const section of ["You", "Travel"]) {
+      const tab = await tabAt(section);
+      if (!tab) { check(`near misses: the tab ${section}`, false); continue; }
+      await pointAt(tab);
+      await trigger(at, wait);
+      await wait(600);
+      for (const { id, to } of await besides(true)) {
+        const before = await said();
+        const p = await pointAt(to);
+        await trigger(at, wait);
+        await wait(400);
+        const after = await said();
+        kept++;
+        check(`${section}, just beside ${id}, which wants an exact press: it isn't lit, and a press there does nothing`, p.on !== `sheet:${id}` && p.says !== "button" && JSON.stringify(after) === JSON.stringify(before), { p, before, after });
+      }
+      for (const { id, to } of await besides(false)) {
+        const p = await pointAt(to);
+        given++;
+        check(`${section}, just beside ${id}: it is lit, with the dot on its edge`, p.on === `sheet:${id}` && p.says === "button" && off(p, to) <= 0.05, { to, p });
+      }
+    }
+    check("near misses: some of each kind were tried", kept > 0 && given > 0, { kept, given });
+    // One pressed so: a tab, whose press shows.
+    const back = (await besides(false)).find((b) => b.id.startsWith("tab:"));
+    if (back) {
+      const before = await said();
+      await pointAt(back.to);
+      await trigger(at, wait);
+      await wait(600);
+      const after = await said();
+      check(`a press just beside ${back.id} opens it`, after.open && (after.section !== before.section || back.id === `tab:${before.section}`), { back, before, after });
+    }
+    // Beside the whole menu for two seconds, with the hand at its own side and across the body: the menu stays.
+    for (const [how, from] of [["at its own side", [0.12, -0.2]], ["across the body", [-0.25, -0.25]]]) {
+      const edge = await at(() => {
+        const o = window.__bitportalTest.console.boards().find((b) => b.surface.name === "sheet")?.surface;
+        if (!o) return null;
+        const [a, b] = [0.5, -0.5].map((x) => o.localToWorld(o.position.clone().set(x, 0, 0)));
+        return a.clone().lerp(b, -0.06 / a.distanceTo(b)).toArray();
+      });
+      if (!edge) { check("beside the menu: its sheet", false); continue; }
+      const p = await pointAt(edge, from);
+      const seen = await at(async () => {
+        const h = window.__bitportalTest;
+        const out = { frames: 0, open: 0, shown: 0 };
+        for (const t = performance.now(); performance.now() - t < 2000; ) {
+          await new Promise((done) => requestAnimationFrame(done));
+          out.frames++;
+          if (h.console.describe().open) out.open++;
+          if (h.pointing().shown) out.shown++;
+        }
+        return out;
+      });
+      check(`beside the menu, the hand ${how}: the way to it shows, and it stays two seconds`, p.says === "near" && seen.frames > 10 && seen.open === seen.frames && seen.shown === seen.frames, { p, seen });
+      await shot(`beside-the-menu-${how.replace(/\W+/g, "-")}`);
+    }
   };
   if (ONLY.includes("menu")) {
     await at(() => { window.__bitportalTest.teleport(0, 0); window.__bitportalTest.console.setOpen(true); });
@@ -562,6 +646,7 @@ try {
       check("the menu: a press takes it back at once", pressed.hand === 1, pressed);
       await menuAfresh();
     }
+    await nearMisses();
     await everyRow("the menu");
     await agentsInside();
     const [x, z] = await at(() => window.__bitportalTest.where());

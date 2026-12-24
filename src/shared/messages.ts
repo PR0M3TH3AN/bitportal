@@ -11,6 +11,7 @@
  */
 import { buildMessage, buildMessageRelays, readMessage, readSeal, sealTemplate } from "@nswp/core";
 import { createMessages, type MessagingHand } from "nswp-sdk/three";
+import { COMMENTS_LABEL, isCommentMessage } from "./spatial-comment.js";
 import { askFor, asks, signInHost, stillOpenWords, type quietVault } from "./session.js";
 
 export interface HomeMessagesOptions {
@@ -65,6 +66,8 @@ export function homeMessages(o: HomeMessagesOptions): MessagingHand {
       },
       async open(wrap) {
         const me = o.me();
+        // A comment made in a world, on its way to an agent (comments-inbox.ts): no conversation, and not opened here.
+        if (wrap.tags.some((t) => t[0] === "L" && t[1] === COMMENTS_LABEL)) return null;
         const vault = me ? await o.vaultFor(me) : null;
         if (!me || !vault) return null;
         await paced();
@@ -72,7 +75,8 @@ export function homeMessages(o: HomeMessagesOptions): MessagingHand {
           // Each layer is opened by the signer, and checked here: a seal that is one, and a message written by
           // whoever signed the seal.
           const seal = readSeal(await vault.open(wrap));
-          return seal ? readMessage(await vault.open(seal), seal, me) : null;
+          const message = seal ? readMessage(await vault.open(seal), seal, me) : null;
+          return message && !isCommentMessage(message) ? message : null;
         } catch {
           return null;
         }

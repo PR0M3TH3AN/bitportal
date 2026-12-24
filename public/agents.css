@@ -129,6 +129,30 @@
 #threads #draft.suggested::placeholder { color: var(--quiet); opacity: .85; }
 #suggest button { color: var(--lit); }
 #detail { overflow-wrap: anywhere; font-size: 14px; }
+/* A comment made in a world, waiting above the message box (src/agents/comment-card.ts). */
+#threads .comment-card:not([hidden]) { container-type:inline-size; display:grid; grid-template-columns:minmax(0,1fr); gap:6px; border:1px solid var(--lit); background:var(--bitportal-raised); padding:10px 12px; margin:6px 0; overflow-wrap:anywhere; }
+#threads .comment-card small { display:block; color:var(--quiet); font-size:14px; line-height:1.4; }
+#threads .comment-card b { color:var(--lit); font-size:15px; }
+#threads .comment-body { max-height:30dvh; overflow:auto; }
+/* Beside each other where there is width: Send stays in sight in BitBrowser's panel and in the menu over a world. */
+@container (min-width:480px) {
+  #threads .comment-body { display:grid; grid-template:auto auto 1fr / minmax(0,1fr) auto; column-gap:12px; max-height:min(18dvh,108px); }
+  #threads .comment-body > :is(b,p,.comment-facts) { grid-column:1; }
+  #threads .comment-body > .comment-facts { grid-row:3; }
+  #threads .comment-body > .ink { grid-column:2; grid-row:1/4; align-self:start; margin:0; padding:4px; }
+  #threads .comment-body > .ink canvas { max-height:96px; max-width:220px; }
+}
+#threads .comment-body:has(details[open]) { max-height:34dvh; }
+#threads .comment-body[hidden], #threads .comment-card > [hidden] { display:none; }
+#threads :is(.comment-card,.sent-comment) p { white-space:pre-wrap; margin:6px 0; }
+#threads :is(.comment-card,.sent-comment) pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:30dvh; overflow:auto; font-size:13px; }
+#threads :is(.comment-card,.sent-comment) summary { cursor:pointer; color:var(--lit); min-height:40px; padding-block:9px; font-size:14px; }
+#threads .comment-actions:not([hidden]) { display:flex; flex-wrap:wrap; gap:6px; }
+#threads .comment-card button { min-height:44px; padding:8px 14px; color:var(--lit); border:1px solid #394e5d; }
+/* Drawn at three quarters there: 44 high under a finger. */
+body.agents-page #threads .comment-card button { min-height:58px; }
+#threads .comment-actions button:first-child { background:var(--lit); color:var(--bitportal-accent-ink); font-weight:650; }
+#threads #chat .agent-interaction:not([hidden]) ~ .comment-card { display:none; }
 .ink { margin: 6px 0; background: #080e15; padding: 8px; }
 .ink canvas { display: block; margin: auto; max-width: 100%; max-height: 13dvh; }
 .ink figcaption { font-size: 14px; max-height: 3em; overflow-y: auto; overflow-wrap: anywhere; }
@@ -204,6 +228,21 @@
 #threads :is(.file-card,#outgoing) > img { grid-column:2; grid-row:1/5; width:72px; height:64px; object-fit:contain; border-radius:5px; }
 #threads #outgoing > button { grid-column:2; grid-row:5; padding:4px 6px; min-height:34px; color:var(--lit); }
 #lines article:has(.file-card) { width:min(100%,360px); }
+/* Several files of one message, beside each other. */
+#threads .attachment ul { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:10px; margin:4px 0; padding:0; list-style:none; }
+#threads .attachment li { width:96px; min-width:0; }
+#threads .attachment li a { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#threads .attachment li :is(img,video) { width:96px; height:72px; object-fit:contain; border-radius:5px; background:#0008; }
+#threads .attachment li:has(audio) { width:202px; }
+#threads .attachment li audio { width:100%; }
+#threads .attachment li small { display:block; color:var(--quiet); }
+/* One line high to look at, and high enough to press: it takes a press on the foot of its picture too, and beneath a
+   player, which has presses of its own, on what is below. */
+#threads .attachment li button { position:relative; display:block; width:100%; min-height:44px; margin-top:-22px; padding:22px 0 0; background:none; color:var(--lit); }
+body.agents-page #threads .attachment li button { min-height:58px; margin-top:-36px; padding-top:36px; }
+#threads .attachment li:has(audio,video) button { margin-top:0; padding:0 0 22px; }
+body.agents-page #threads .attachment li:has(audio,video) button { margin-top:0; padding:0 0 36px; }
+#threads #outgoing > strong > span { color:#f0cb89; }
 #threads .file-card { width:100%; }
 #threads .attachment a { overflow-wrap:anywhere; }
 
@@ -401,6 +440,10 @@
 #chat form > .compose-actions {flex-wrap:wrap;gap:3px;justify-content:flex-start;margin-top:4px}
 #threads .compose-actions button {border-radius:9px;min-width:44px;min-height:44px;padding:7px}
 #threads #voice {margin-left:auto}
+/* Takes only what the buttons leave. Where its words don't fit whole, they fall to a second line, out of sight. */
+#threads #attach-room {flex:1 1 0;min-width:0;display:flex;flex-wrap:wrap;height:1.5em;line-height:1.5;overflow:hidden;color:var(--quiet)}
+#threads #attach-room::before {content:"";width:1px;height:100%}
+#threads #attach-room span {white-space:nowrap;padding-inline:6px}
 #threads #voice-note[aria-pressed=true] {color:#ffb799;background:#38231c}
 #threads #voice-note[aria-pressed=true] svg {display:none}
 #threads #voice-note[aria-pressed=true]::before {content:"";display:block;width:14px;height:14px;margin:auto;background:currentColor;border-radius:3px}
