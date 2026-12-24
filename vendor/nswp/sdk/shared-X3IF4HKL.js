@@ -1,53 +1,27 @@
 import {
+  refusedWords
+} from "./shared-E5U67CEG.js";
+import {
+  NO_ANSWER_HOLD,
   arrival,
+  askOwn,
+  askWell,
   bytesToHex,
+  createNoAnswer,
   fetchAtByHash,
   fetchByHashSaying,
   fileFaultLine,
   onFileHostsChange,
   ownHostsOnly,
+  sendWell,
   setOwnHostsOnly,
   sha256
-} from "./shared-LINMDUMB.js";
-import {
-  NO_ANSWER_HOLD,
-  askOwn,
-  askWell,
-  createNoAnswer,
-  sendWell
-} from "./shared-UH2BJWI5.js";
+} from "./shared-GVVLHEJN.js";
 import {
   arrivedSettings,
   copiedRefused,
   reportSettings
-} from "./shared-VC5A5HZJ.js";
-
-// packages/sdk/src/refused.ts
-var FROM_YOUR_PHONE = "Do this from your phone.";
-var ONE_MOMENT = "One moment, then try again.";
-var PAYMENT_FIRST = "Finish the payment that's open first.";
-var PAYMENT_ON_ITS_WAY = "A payment is still on its way. Try again in a moment.";
-var onDevice = false;
-var askedToWait = false;
-var openWords = "";
-var wordsFromSigner = "";
-function tellRefused(o) {
-  onDevice = o.device;
-  if (o.words !== void 0) wordsFromSigner = o.words;
-  if (!onDevice) wordsFromSigner = "";
-}
-function tellSlow(slow) {
-  askedToWait = slow;
-}
-function tellOpen(words) {
-  openWords = words;
-}
-var refusedForNow = () => askedToWait;
-function refusedWords(otherwise) {
-  if (openWords) return openWords;
-  if (askedToWait) return ONE_MOMENT;
-  return onDevice ? wordsFromSigner || FROM_YOUR_PHONE : otherwise;
-}
+} from "./shared-F5BJG3C5.js";
 
 // packages/sdk/src/item-keep.ts
 import { ITEM_KIND, parseItem, verifyEvent } from "@nswp/core";
@@ -1329,7 +1303,7 @@ function addBagControls(controls, opts) {
   const fromCopy = async () => {
     let text = "";
     const keyboard = opts.presenting?.() ? opts.keyboard?.() ?? null : null;
-    if (keyboard) text = await keyboard.ask({ title: "The item's address: naddr1\u2026 Paste it, or type it.", maxLength: 420 }).catch(() => null) ?? "";
+    if (keyboard) text = await keyboard.ask({ title: "The item's address: naddr1\u2026 Paste it, or type it.", fits: "plain", maxLength: 420 }).catch(() => null) ?? "";
     else {
       try {
         text = await (opts.copied ? opts.copied() : navigator.clipboard.readText());
@@ -2105,15 +2079,6 @@ ${word}`;
 }
 
 export {
-  FROM_YOUR_PHONE,
-  ONE_MOMENT,
-  PAYMENT_FIRST,
-  PAYMENT_ON_ITS_WAY,
-  tellRefused,
-  tellSlow,
-  tellOpen,
-  refusedForNow,
-  refusedWords,
   ITEM_KEEP_LIMITS,
   createItemKeep,
   ITEM_BUDGET,

@@ -206,7 +206,7 @@ export function commentsDesk(o: CommentsDeskOptions) {
 
   async function add(raw: SpatialComment, proved: boolean, sentAt: number, wraps: string[] = []): Promise<"kept" | "full" | "no"> {
     who();
-    const me = of ?? null, at = epoch, comment = takeComment(raw), written = comment && await commentMessage(comment, proved);
+    const me = of ?? null, at = epoch, comment = takeComment(raw), written = comment && await commentMessage(comment, { came: { pressed: "BitAgents", proved } });
     // What was done with it before is on the device: a moment for that, and no more, as a world waits for its answer.
     await Promise.race([loading, new Promise((go) => setTimeout(go, SOON_MS))]);
     if (!comment || !written || at !== epoch) return "no";

@@ -26,6 +26,12 @@
         "browser headset page",
         "went stayed failed unreachable not-here not-found",
       ],
+      "door-time": [
+        "bitportal",
+        10,
+        "@wait",
+        "quest-3s bitbrowser phone desktop unknown",
+      ],
       arrive: ["bitportal", 1, "room cyberspace", "drawn no-graphics"],
       "arrive-time": ["bitportal", 1, "@time", "@device"],
       menu: ["bitportal", 1, "ready failed", "@device"],
@@ -155,6 +161,9 @@
   const inside = { "https://portal.bitblocks.network": true };
   const shared = {
     "@time": "under-500ms 500ms-1s 1-2s 2-4s 4-8s 8-15s 15-30s 30-60s over-60s",
+    "@wait": "under-100ms 100-300ms 300ms-1s 1-3s 3-8s over-8s",
+    "@arrive": "under-300ms 300-700ms 700ms-1.5s 1.5-3s 3-8s over-8s",
+    "@busy": "none under-100ms 100-300ms 300-700ms 700ms-1.5s 1.5-3s over-3s",
     "@work": "under-16ms 16-50ms 50-200ms over-200ms",
     "@device": "quest-3s phone desktop unknown",
     "@play": "under-30s 30-60s 1-2m 2-5m 5-15m over-15m",
@@ -166,6 +175,12 @@
   );
   const offCookie = "__Secure-bpWorldsOff";
   const toldCookie = "__Secure-bpTold";
+  // Somebody whose browser asks sites not to count may turn it on themself, for one site
+  // (the owner, 23 December 2026). On bitblocks.network this names the sites where they
+  // did, so that switching off on any of them ends it on all.
+  const pressedKey = "bitpulse.usage.pressed";
+  const pressedCookie = "__Secure-bpPressed";
+  const site = location.origin.replace(/^https:\/\//, "").split(".")[0];
   const YEAR = 34560000;
   const cookie = (name) =>
     document.cookie
@@ -245,10 +260,17 @@
   function refusal() {
     return across && cookie(offCookie) === "1";
   }
+  const pressedOn = () => (cookie(pressedCookie) || "").split(".");
   function enabled() {
     try {
-      if (failed || blocked() || refusal()) return false;
+      if (failed || refusal()) return false;
       const value = localStorage.getItem(key);
+      if (blocked())
+        return (
+          value === "on" &&
+          localStorage.getItem(pressedKey) === "1" &&
+          (!across || pressedOn().includes(site))
+        );
       return value === null || value === "seen" || value === "on";
     } catch {
       return false;
@@ -264,6 +286,10 @@
       keep(offCookie, 1, YEAR);
       localStorage.setItem(movedKey, "1");
     }
+    // Some browsers keep a page's cookies for a week only, so each visit renews them.
+    if (across && top)
+      for (const name of [offCookie, toldCookie, pressedCookie])
+        if (cookie(name)) keep(name, cookie(name), YEAR);
   } catch {
     // Without storage nothing is counted anyway.
   }
@@ -271,9 +297,26 @@
   function notify() {
     for (const fn of listeners) fn();
   }
+  // Against the browser's wish only a person's own press turns it on, never code.
+  const canPress = !!navigator.userActivation;
   function change(on) {
-    if (typeof on !== "boolean" || (on && blocked())) return;
+    if (typeof on !== "boolean") return;
+    const against = on && blocked();
+    if (against && !(canPress && navigator.userActivation.isActive))
+      return notify();
     try {
+      if (against) localStorage.setItem(pressedKey, "1");
+      else if (!on && localStorage.getItem(pressedKey) !== null)
+        localStorage.setItem(pressedKey, "0");
+      if (across) {
+        if (against)
+          keep(
+            pressedCookie,
+            [...new Set([...pressedOn(), site])].filter(Boolean).join("."),
+            YEAR,
+          );
+        else if (!on && cookie(pressedCookie)) keep(pressedCookie, 0, 0);
+      }
       localStorage.setItem(key, on ? "on" : "off");
       if (across) {
         localStorage.setItem(movedKey, "1");
@@ -288,7 +331,20 @@
     }
     notify();
   }
+  // What to say beside the switch when the browser asks sites not to count. Else "".
+  function switchWords() {
+    if (!blocked()) return "";
+    const asks = "Your browser asks sites not to count you";
+    if (enabled()) return asks + ". You turned counting on for this site.";
+    return (
+      asks +
+      ", so counting is off here." +
+      (canPress && !failed ? " You can turn it on for this site." : "")
+    );
+  }
   function post(body, pending) {
+    // Tells the collector why this comes although the browser asks. It isn't saved.
+    if (blocked()) body = { ...body, pressed: true };
     const controller = new AbortController();
     pending.add(controller);
     const expiry = setTimeout(() => controller.abort(), 5000);
@@ -385,20 +441,28 @@
   }
   const time = (ms) =>
     step(ms, [500, 1000, 2000, 4000, 8000, 15000, 30000, 60000], "@time");
+  const waited = (ms) => step(ms, [100, 300, 1000, 3000, 8000], "@wait");
+  const arrived = (ms) => step(ms, [300, 700, 1500, 3000, 8000], "@arrive");
+  const busy = (ms) => step(ms, [1, 100, 300, 700, 1500, 3000], "@busy");
   const work = (ms) => step(ms, [16, 50, 200], "@work");
   const played = (ms) =>
     step(ms, [30000, 60000, 120000, 300000, 900000], "@play");
   // A privacy page can edit preferences without starting a counter.
-  function bind(input, { app } = {}) {
+  // `note` is an element of the page's own for switchWords, kept up to date here.
+  function bind(input, { app, note } = {}) {
     if (!input || input.type !== "checkbox") return () => {};
     if (!allowed(app)) {
       input.checked = false;
       input.disabled = true;
+      if (note) note.hidden = true;
       return () => {};
     }
     function update() {
       input.checked = enabled();
-      input.disabled = failed || blocked();
+      input.disabled = failed || (blocked() && !canPress);
+      if (!note) return;
+      note.textContent = switchWords();
+      note.hidden = !note.textContent;
     }
     function save() {
       change(input.checked);
@@ -449,11 +513,13 @@
           ? " Share anonymous usage totals across bitblocks.network"
           : " Share anonymous usage totals",
       );
-      mount.append(label);
-      const cleanup = bind(input, { app });
+      const note = document.createElement("p");
+      mount.append(label, note);
+      const cleanup = bind(input, { app, note });
       unmount = () => {
         cleanup();
         label.remove();
+        note.remove();
       };
     }
     function reset() {
@@ -537,6 +603,9 @@
     bind,
     count,
     time,
+    waited,
+    arrived,
+    busy,
     work,
     played,
     // An address with no counts keeps its own older words.
@@ -544,5 +613,6 @@
     shortWords: Object.keys(names).length ? shortWords : "",
     needsNotice,
     noticeShown,
+    switchWords,
   });
 })();

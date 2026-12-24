@@ -215,10 +215,10 @@ export function createBitLoginClient({ permissions }) {
     Object.assign(state, { signedIn:true, pubkey:ME, needsMore:false });
     for (const fn of fns) fn(state);
   }, { once:true });
-  // A raw relay sign-in through signEvent is refused, as BitLogin refuses it: a relay's sign-in is signed only by its own
-  // way, messagesAuth (BitLogin docs/message-relay-sign-in.md), and that only where the trial says (a sign-in address
-  // that still won't sign it), with 22242 among what was asked for.
-  const may = (kind) => permissions.sign.includes(kind) && kind !== 22242;
+  // A relay's sign-in is signed like the rest, with 22242 among what was asked for, and only where the trial says (a
+  // sign-in address that still won't sign it). BitLogin's client has no way of its own for it: its messagesAuth is for
+  // worlds alone (docs/message-relay-sign-in.md), and a stand-in that had one hid a record that never reached BitRelay.
+  const may = (kind) => permissions.sign.includes(kind) && (kind !== 22242 || kept("trial:auth") === true);
   note("asked to sign " + permissions.sign.join(","));
   // A frame that asks for files may load slowly (\`trial:slow-frame\`), and the browser may block its window
   // (\`trial:block-window\`): BitLogin's client waits for the frame before it opens one.
@@ -267,13 +267,9 @@ export function createBitLoginClient({ permissions }) {
         throw Error("revoked");
       }
       if (!may(t.kind)) { note("refused " + t.kind); throw new Error("not allowed"); }
-      note("signed " + t.kind);
+      // Which of the account's own records it is.
+      note("signed " + t.kind + (t.kind === 30078 ? " " + t.tags.find((x) => x[0] === "d")?.[1] : ""));
       return core.finalizeEvent({ kind: t.kind, created_at: t.created_at, tags: t.tags, content: t.content }, SK);
-    },
-    messagesAuth: async (relay, challenge) => {
-      if (!permissions.sign.includes(22242) || kept("trial:auth") !== true) { note("refused 22242"); throw new Error("not allowed"); }
-      note("signed 22242");
-      return { event: core.finalizeEvent({ kind: 22242, created_at: Math.floor(Date.now() / 1000), tags: [["relay", relay], ["challenge", challenge]], content: "" }, SK) };
     },
     nip44: {
       encrypt: async (peer, text) => {
@@ -318,9 +314,15 @@ async function contextWith(seed, viewport, shelf, mobile = false) {
       ws.onMessage((raw) => {
         let m;
         try { m = JSON.parse(String(raw)); } catch { return; }
-        if (shelf && m[0] === "EVENT" && m[1].kind === 30078 && core.verifyEvent(m[1])) shelf.event = m[1];
-        if (shelf?.event && m[0] === "REQ" && m[2]?.["#d"]?.includes("bitportal/settings"))
-          ws.send(JSON.stringify(["EVENT", m[1], shelf.event]));
+        // Each note by its own name, as a relay keeps them: the settings (`shelf.event`), and beside them the record of
+        // their computers and the kept drafts, which once took the settings' place here.
+        const named = (e) => e.tags.find((t) => t[0] === "d")?.[1];
+        if (shelf && m[0] === "EVENT" && m[1].kind === 30078 && core.verifyEvent(m[1])) {
+          if (named(m[1]) === "bitportal/settings") shelf.event = m[1];
+          else (shelf.others ??= new Map()).set(named(m[1]), m[1]);
+        }
+        if (shelf && m[0] === "REQ") for (const e of [shelf.event, ...(shelf.others?.values() ?? [])])
+          if (e && m[2]?.["#d"]?.includes(named(e))) ws.send(JSON.stringify(["EVENT", m[1], e]));
         if (m[0] === "EVENT") return ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
         if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]]));
       });
@@ -2749,6 +2751,37 @@ async function headset(shelf) {
     fs.writeFileSync(path.join(process.env.SHOTS,"vr-"+name+".png"),Buffer.from(png,"base64"));
   };
   const whereIs = (label) => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label);
+  /**
+   * What the headset shows: once as the head is, once turned to the middle of what is named (a key, or a place on the
+   * menu), and then back. The flat menu stands over the page's view of it and is left out.
+   */
+  const shootView = async (name, at) => {
+    if (!process.env.SHOTS) return;
+    const shoot = (as) => page.screenshot({ style: ".shell-menu { visibility: hidden !important; }", path: path.join(process.env.SHOTS, as + ".png") });
+    await frames(3);
+    await shoot(name);
+    const was = await ev((at) => {
+      const h = window.__bitportalTest;
+      let top = h.console.group;
+      while (top.parent) top = top.parent;
+      let cam = null;
+      top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; });
+      const places = at.map((l) => (l.startsWith("kb:") ? h.panels.keyboard.pointOf(l)?.toArray() : h.console.sheet?.whereIs(l))).filter(Boolean);
+      if (!cam || !places.length) return null;
+      const rig = cam.parent, mid = [0, 1, 2].map((i) => places.reduce((n, p) => n + p[i], 0) / places.length);
+      rig.updateMatrixWorld(true);
+      const eyes = rig.worldToLocal(cam.getWorldPosition(cam.position.clone())), to = rig.worldToLocal(cam.position.clone().set(...mid)).sub(eyes);
+      const yaw = Math.atan2(-to.x, -to.z) / 2, pitch = Math.atan2(to.y, Math.hypot(to.x, to.z)) / 2;
+      const { x, y, z, w } = h.device.quaternion;
+      h.device.quaternion.set(Math.cos(yaw) * Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch), -Math.sin(yaw) * Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+      return [x, y, z, w];
+    }, at);
+    if (!was) return;
+    await frames(3);
+    await shoot(name + "-looked-at");
+    await ev((was) => { window.__bitportalTest.device.quaternion.set(...was); }, was);
+    await frames(3);
+  };
   /** Pointing at one thread of the list, the thumbstick moves the list until another shows. */
   const scrollTo = async (label, over, way = 1) => {
     for (let i = 0; i < 12; i++) {
@@ -2943,6 +2976,7 @@ async function headset(shelf) {
     const k = await keyboard();
     return k.open && k.title.includes(titles.saved);
   }, 6000), await keyboard());
+  await shootView("vr-chat-keys", ["kb:cancel", "chat:write"]);
   const cancel = await ev(() => window.__bitportalTest.panels.keyboard.pointOf("kb:cancel")?.toArray());
   if (cancel) await pointAndPress(cancel);
   check("headset: Cancel restores the same private conversation and sends nothing", !!cancel &&
@@ -3263,7 +3297,16 @@ async function shellConversation() {
     (await menuText()).slice(-1200),
   );
   const kinds = (await signer()).slice(signedBefore);
-  check("for Agents, the signer signed only seals and the relay's sign-in, and sealed only to the computer", kinds.length > 0 && kinds.filter((k) => k.startsWith("signed")).every((k) => /^signed (13|22242)$/.test(k)) && kinds.filter((k) => k.startsWith("sealed")).every((k) => k === `sealed to ${HOST.slice(0, 8)}`), kinds);
+  // Two records of their own, each sealed to the person's own key and signed once: their computers (computers-record.ts)
+  // and what they typed and didn't send (drafts.ts).
+  const own = `sealed to ${OWNER.slice(0, 8)}`, records = ["signed 30078 bitportal/agents-computers", "signed 30078 bitportal/agents-drafts"], rest = [...kinds];
+  const once = records.every((record) => {
+    const at = rest.indexOf(record), seal = at < 0 ? -1 : rest.lastIndexOf(own, at);
+    if (seal < 0) return false;
+    rest.splice(at, 1), rest.splice(seal, 1);
+    return true;
+  });
+  check("for Agents, the signer signed only seals, the relay's sign-in and once each the records of their computers and unsent words, and sealed only to the computer, those two to themselves", once && rest.filter((k) => k.startsWith("signed")).every((k) => /^signed (13|22242)$/.test(k)) && rest.filter((k) => k.startsWith("sealed")).every((k) => k === `sealed to ${HOST.slice(0, 8)}`), kinds);
   await page.keyboard.press("Escape");
   await wait(400);
 
