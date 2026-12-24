@@ -620,8 +620,23 @@ try {
     if (d) {
       await standBefore(d, 1.5);
       await wait(700);
-      await pointAt(d.at);
+      // Run first of all, this part found no card, on two builds (2026-12-24): so it says what the hand was on as it
+      // pressed, what the menu showed, and what came of the press.
+      const how = () => at(() => {
+        const h = window.__bitportalTest;
+        const m = h.console.describe();
+        const { leaving, left, vrAirlock, moved, steps, xr } = h.state;
+        return { crossing: h.crossing(), where: h.where(), leaving, left, vrAirlock, moved, steps, xr, menu: { open: m.open, section: m.section, buttons: m.buttons }, card: h.card.read() };
+      }).catch((e) => ({ gone: String(e).slice(0, 160), url: page.url() }));
+      const p = await pointAt(d.at);
+      const before = await how();
+      const there = await now(d.id);
+      check("the door is what the hand is on, before it is pressed", p.on === `mesh:${d.id}` && !!there, { p, door: d, there, before });
+      await shot("the-door-before-its-press");
       await trigger(at, wait);
+      const said = [];
+      for (let n = 0; n < 5; n++) { said.push(await how()); if (said.at(-1).card?.asking) break; await wait(1500); }
+      console.log(`     after the press: ${JSON.stringify(said).slice(0, 2400)}`);
       await everyOnCard("the Airlock's card in the room");
     }
   }
