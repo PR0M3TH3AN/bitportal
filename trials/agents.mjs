@@ -15,6 +15,7 @@
 //
 //   npm run build && npm run trial -- trials/agents.mjs
 //   In two halves: --desk-only is all but the headset, --headset-only is the rest. The whole takes more than eight minutes.
+//   --headset-only --without-workspace: the headset's own BitAgents file never arrives, so the kit's plain chat stands in.
 //   --off-only alone: a computer that is off, and one whose only kept relay is gone.
 //   --refresh-only alone: Refresh in the room under words not sent yet, by somebody signed in
 //     (with AGENTS_CHECKOUT also with a model chosen, which that runner offers).
@@ -2641,6 +2642,9 @@ async function headset(shelf) {
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const wait = (ms) => page.waitForTimeout(ms);
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(150); } };
+  const plain = process.argv.includes("--without-workspace");
+  let kept = 0;
+  if (plain) await page.route((u) => u.origin === PORTAL && /\/agentsPanel-[^/]*\.js$/.test(u.pathname), (route) => (kept++, route.abort("connectionfailed")));
   // The room opened at its own address comes up inside the shell: its frame is the room's.
   const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } }) ?? page.mainFrame();
   const ev = (fn, a) => room().evaluate(fn, a);
@@ -2757,7 +2761,27 @@ async function headset(shelf) {
    */
   const shootView = async (name, at) => {
     if (!process.env.SHOTS) return;
-    const shoot = (as) => page.screenshot({ style: ".shell-menu { visibility: hidden !important; }", path: path.join(process.env.SHOTS, as + ".png") });
+    // By the element's own style: a sheet of styles put in for the picture is refused by this site's own rules, silently.
+    const flat = async (away) => {
+      let found = 0, left = 0;
+      for (const f of new Set([page.mainFrame(), room()])) {
+        const [all, seen] = await f.evaluate((away) => {
+          const all = [...document.querySelectorAll("nswp-hud")];
+          for (const h of all) away ? h.style.setProperty("display", "none", "important") : h.style.removeProperty("display");
+          return [all.length, all.filter((h) => h.getClientRects().length).length];
+        }, away);
+        found += all;
+        left += seen;
+      }
+      return { found, left };
+    };
+    const shoot = async (as) => {
+      const { found, left } = await flat(true);
+      await frames(2);
+      await page.screenshot({ path: path.join(process.env.SHOTS, as + ".png") });
+      await flat(false);
+      check(`headset: nothing flat stands over the picture ${as}`, found > 0 && left === 0, { found, left });
+    };
     await frames(3);
     await shoot(name);
     const was = await ev((at) => {
@@ -2849,8 +2873,9 @@ async function headset(shelf) {
       await stop();
     }
   }
-  const integrated=await until(()=>whereIs("Hardware and jobs"),18000);
-  check("headset: the panel comes up after one of its style sheets was refused once",!!integrated && styles.asked["/agents-menu.css"]===2,styles.asked);
+  const integrated=!plain && await until(()=>whereIs("Hardware and jobs"),18000);
+  if (plain) check("headset: without its own file the kit's plain chat stands in",!!await until(()=>whereIs("Codex"),18000) && kept>0 && !await whereIs("Hardware and jobs"),{kept,...await menu()});
+  else check("headset: the panel comes up after one of its style sheets was refused once",!!integrated && styles.asked["/agents-menu.css"]===2,styles.asked);
   await styles.stop();
   if (process.argv.includes("--require-workspace") && !integrated) throw Error("Missing immersive Agents workspace");
   if (integrated) {
@@ -2887,6 +2912,7 @@ async function headset(shelf) {
     if ((await keyboard()).open) await key("cancel");
     check("headset: cancelling search returns to the conversation",!!await whereIs("Wake") && await pressOnMenu("All"));
     check("headset: draft keyboard opens",await pressOnMenu("Message") && (await keyboard()).open);
+    await shootView("vr-chat-keys", ["kb:cancel", "Message"]);
     if ((await keyboard()).open) {await key("a");await key("done");}
     await shootMenu("draft");
     check("headset: Done retains an editable draft without a turn",await pressOnMenu("Message") &&
@@ -2976,7 +3002,7 @@ async function headset(shelf) {
     const k = await keyboard();
     return k.open && k.title.includes(titles.saved);
   }, 6000), await keyboard());
-  await shootView("vr-chat-keys", ["kb:cancel", "chat:write"]);
+  await shootView("vr-plain-chat-keys", ["kb:cancel", "chat:write"]);
   const cancel = await ev(() => window.__bitportalTest.panels.keyboard.pointOf("kb:cancel")?.toArray());
   if (cancel) await pointAndPress(cancel);
   check("headset: Cancel restores the same private conversation and sends nothing", !!cancel &&
