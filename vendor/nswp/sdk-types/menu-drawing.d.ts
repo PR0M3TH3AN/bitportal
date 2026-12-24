@@ -317,7 +317,10 @@ export declare function sheetPresses(L: SheetLayout, rowsScroll: number): PressB
 export declare const barPresses: (B: {
     keys: MenuBox[];
 }) => PressBox[];
-/** And for the panel of chat, posts and letters. Its suggestion is sent with one press, so only a press on it is one. */
+/**
+ * And for the panel of chat, posts and letters. Its suggestion is sent with one press, and a link somebody wrote leads away:
+ * only a press on them is one. With no suggestion its Send only asks the keyboard for the words, as the box beside it does.
+ */
 export declare const chatPresses: (L: ChatLayout) => PressBox[];
 /** What is at a point of the panel: a tab, the press that puts it away, where to write, or a link in a line. */
 export declare function chatAt(L: ChatLayout, x: number, y: number): string | null;
