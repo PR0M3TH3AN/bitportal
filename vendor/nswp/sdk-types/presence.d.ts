@@ -370,6 +370,11 @@ export interface Presence {
     rulesChanged(): void;
     leave(): void;
     setMicrophone(track: MediaStreamTrack | null): Promise<void>;
+    /** For the keyboard's Speak (`voice.room`): the room doesn't hear them while they speak to it, whatever microphone it has then. */
+    readonly speaking: {
+        track(): MediaStreamTrack | null;
+        hush(on: boolean): void;
+    };
     /** A quiet test tone to use in place of a microphone. */
     testTone(): MediaStreamTrack;
     /** Tell the others you are recording what you see, or have stopped. They are shown a light on your figure. */
