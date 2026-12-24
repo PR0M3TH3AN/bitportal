@@ -172,7 +172,9 @@ Choose **Discard** to keep the result off the network. **Send to BitPulse** send
   made see-through (dark parts more than light, so a terminal can be letters
   in the air) and pinned in your view. Refreshing the page puts you back
   where you stood, with your terminals where they hung.
-  Which computers you have added is kept in this browser and sent nowhere.
+  Which computers you have added is kept in this browser and, once you sign
+  in, with your settings on your relays, sealed so that only your key opens
+  it: added once, they are there on each of your devices.
   A terminal can do anything you can do on that computer, so add only a
   computer you started the Bridge on yourself. No world can see or reach
   any of this.
@@ -907,10 +909,11 @@ and BitPortal never holds your key.
 - Your saved doors and the room's layout go with your settings. The room draws only
   built-in furniture from a layout: no pictures and nothing else that would
   contact another site.
-- The computers you add for a terminal are kept in this browser. What you
+- The computers you add for a terminal go with your settings too. What you
   type into a terminal goes straight to your computer, sealed; relays carry
   only the sealed notes the two use to find each other.
-- No analytics, and no server-side code.
+- The daily totals above (Public usage totals) are all that is counted, and
+  they can be switched off. No server-side code.
 
 ## The starter set
 
