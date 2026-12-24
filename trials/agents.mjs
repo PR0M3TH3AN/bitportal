@@ -1135,6 +1135,20 @@ async function counted(ctx) {
 /** The words were shown to them before, on a page of ours that shows them. */
 const TOLD = { "bitpulse.usage.words": "3" };
 /** The menu over the room, at a desk: its Agents tab counts as the page around, and no other tab does. */
+/** Comments made in worlds, on their card (trials/agents-comments.mjs). */
+async function commentsPage() {
+  const { comments } = await import("./agents-comments.mjs");
+  await comments({ contextWith, check, press, until, wait, core, PORTAL, RELAY, OWNER_KEY, titles, turns: () => calls().filter((c) => c.step === "turn"),
+    seed: { ...SIGNED_IN, ...TOLD, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true",
+      "bitportal:agent-hosts": JSON.stringify([{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }]) },
+    goAgents: async (page) => {
+      const hud = page.locator(".shell-menu"), tabNow = () => hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 1500 }).then((t) => t.trim()).catch(() => "");
+      await press(hud.getByRole("button", { name: /^Menu/ }));
+      await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
+      for (let i = 0; i < 30 && !/^BitAgents/.test(await tabNow()); i++) { await page.keyboard.press("ArrowRight"); await wait(400); }
+    } });
+}
+
 async function countMenu() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
   const ctx = await contextWith({ ...SIGNED_IN, ...TOLD, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true", "trial:kept": "true", "bitportal:fps": "0" }, { width: 1440, height: 900 });
@@ -3376,6 +3390,10 @@ try {
     if (runner) await deliveryTrial(true);
   } else if (runner && process.argv.includes("--delivery-only")) {
     await ctx.close();
+  } else if (process.argv.includes("--comments")) {
+    console.log("Focused trial of comments from worlds only.");
+    await ctx.close();
+    await part(commentsPage);
   } else if (process.argv.includes("--refresh-only")) {
     console.log("Focused trial of Refresh under unsent words only.");
     await ctx.close();
