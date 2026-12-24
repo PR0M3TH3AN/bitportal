@@ -20,8 +20,8 @@ import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-5LZFPFLG.js";
-import "./shared-ZHSNZVLZ.js";
+} from "./shared-E5AOEAG4.js";
+import "./shared-KFXR5ASP.js";
 import {
   VISITOR_SWITCHES,
   addDeskControls,
@@ -33,7 +33,7 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared-62THCKWM.js";
+} from "./shared-RUHS2PYH.js";
 import "./shared-36B4AUSG.js";
 import {
   BAR_FIRST,
@@ -45,8 +45,8 @@ import {
   helpWords,
   mixHex,
   standardTab
-} from "./shared-C4OJ7RJI.js";
-import "./shared-IDDLA4LG.js";
+} from "./shared-LG5MCRPH.js";
+import "./shared-GMIBYS6Y.js";
 import "./shared-UH2BJWI5.js";
 import "./shared-KZVZT63N.js";
 import {

@@ -75,6 +75,15 @@ export declare const SHEET_LOOK: {
         readonly line: 0.22;
         readonly fade: 28;
     };
+    /**
+     * What a hand points at in a headset, whatever it is (a tab, a row, a key): a light in the colour of the words, round
+     * it and over it, as the pointer's own dot is. Never in the accent, which says what is open or on.
+     */
+    readonly aimed: {
+        readonly fill: 0.2;
+        readonly edge: 0.95;
+        readonly line: 2;
+    };
     /** A row to press. */
     readonly row: {
         readonly height: 46;

@@ -15,7 +15,6 @@
  * Input uses only the WebXR `select` event, so it works with controllers,
  * hand pinches and gaze-and-pinch alike (spec §21.2).
  */
-import { VISITOR_DEFAULTS } from "@nswp/core";
 import * as THREE from "three";
 import { captureView } from "./agent-view.js";
 import { cameFromHeadset } from "../shared/came-from-headset.js";
@@ -93,7 +92,9 @@ import { morePlace, ROOM_RADIUS, wallPlace } from "../shared/wall.js";
 import { followedAuthors, loadFollowed, refreshFollowed, storeFollowed } from "../shared/lists.js";
 import { loadSettings, saveSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
-import { createRays } from "./rays.js";
+import { createHandPointer, menuFirst, type HandPointer } from "../shared/hand-pointer.js";
+import { light } from "./lit-area.js";
+import { OWN_PAGE_WINDOWS, ownPageAt, windowsInVr, type OwnPage } from "./own-page.js";
 import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
 import { accessOf, askAccess, denyRead, denyUnread, itemsRefused, keepAccess, listRelays, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
@@ -244,6 +245,10 @@ interface TestHooks {
   heldSide?: () => string | null;
   /** Where a named thing is, in the space a headset's controllers are placed in. */
   thing?: (name: string) => { world: number[]; local: number[] } | null;
+  /** Everything in the room a ray can press now, but the menu, panels, card and people: where it is and faces (trials/hand-pointer.mjs). */
+  pressables?: () => { id: number; say: string; kind: string; at: number[]; facing: number[] }[];
+  /** In a headset: the hand whose line is drawn, where its dot is, and what is lit. */
+  pointing?: () => ReturnType<HandPointer["seen"]> & { on: string | null; grown: number | null; bright: boolean };
   /** Point the mouse ray at a door, as if hovering it. */
   aim(id: string | null): void;
   visit(id: string): void;
@@ -1723,7 +1728,7 @@ async function start(): Promise<void> {
       const airlock = buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: w.url }, { immersive: true, joined: travelling().joined, mic: travelling().mic, ...(ask ? { ask: true } : {}), ...going });
       const self = await fromLocal(new URL("/go/", location.origin).href);
       if (id !== departure) return;
-      const done = await crossInVr({ crossing, airlock, self, move: async (...args) => {
+      const done = await crossInVr({ crossing, airlock, self, known: entry.event, move: async (...args) => {
         if (id !== departure) return;
         await moveHeld(...args);
       } });
@@ -1974,7 +1979,7 @@ async function start(): Promise<void> {
     const to = floorSpot();
     if (!to) return;
     // In a headset, where a slide turns stomachs, it is a step that lands at once, at the pace of someone running:
-    // a press that comes too soon does nothing, and the ring on the floor is dim until one would.
+    // a press that comes too soon does nothing, and nothing is drawn on the floor.
     camera.getWorldPosition(headNow);
     if (!pace.take(Math.hypot(to.x - headNow.x, to.z - headNow.z))) return;
     state.steps = ((state.steps as number | undefined) ?? 0) + 1;
@@ -1982,11 +1987,6 @@ async function start(): Promise<void> {
     rig.position.x += to.x - headNow.x;
     rig.position.z += to.z - headNow.z;
   };
-  const reticle = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.28, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthTest: false }));
-  reticle.rotation.x = -Math.PI / 2;
-  reticle.renderOrder = 5;
-  reticle.visible = false;
-  scene.add(reticle);
   hooks.step = (x, z) => {
     camera.getWorldPosition(raycaster.ray.origin);
     raycaster.ray.direction.set(x, 0, z).sub(raycaster.ray.origin).normalize();
@@ -2017,6 +2017,22 @@ async function start(): Promise<void> {
     const at = world.clone().project(camera);
     return { local: rig.worldToLocal(world.clone()).toArray(), screen: [Math.round(((at.x + 1) / 2) * innerWidth), Math.round(((1 - at.y) / 2) * innerHeight)] };
   };
+  hooks.pressables = () =>
+    aimable().map((m) => {
+      const c = byMesh.get(m)!;
+      const at = m.getWorldPosition(new THREE.Vector3());
+      const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(m.getWorldQuaternion(new THREE.Quaternion()));
+      return { id: m.id, say: c.say || (c.door ? `door: ${c.door.entry.world.title}` : ""), kind: c.tile ? "tile" : c.door?.view === m || c.reach ? "door" : "button", at: at.toArray(), facing: facing.toArray() };
+    });
+  hooks.pointing = () => {
+    const c = pointedAll;
+    return {
+      ...handPointer.seen(),
+      on: !c ? null : (c.onCard ?? c.onConsole ?? c.onPanel ?? (c.mesh ? `mesh:${c.mesh.id}` : "person")),
+      grown: c?.mesh ? c.mesh.scale.x : null,
+      bright: !!c?.mesh?.userData.litAs && ((c.mesh as THREE.Mesh).material as THREE.Material).visible,
+    };
+  };
   hooks.where = () => {
     camera.getWorldPosition(headNow);
     return [Math.round(headNow.x * 100) / 100, Math.round(headNow.z * 100) / 100];
@@ -2034,6 +2050,8 @@ async function start(): Promise<void> {
   let itemControls: ItemControls | null = null;
   /** When the current press on the view began: a short one is the first press of what they hold. */
   let downAt = 0;
+  /** Everything pointed at this frame, for trials. */
+  let pointedAll: Clickable | null = null;
   /** What the current ray points at: a door, or one of the room's buttons. */
   const doorSpot = new THREE.Vector3();
   /**
@@ -2061,6 +2079,11 @@ async function start(): Promise<void> {
   const keptMeshes: (THREE.Object3D | null)[] = [];
   const byMesh = new Map<THREE.Object3D, Clickable>();
   const showing: THREE.Object3D[] = [];
+  /** Showing, and in nothing that is hidden: inside Cyberspace the room's things are hidden by their groups. */
+  const inSight = (o: THREE.Object3D): boolean => {
+    for (let at: THREE.Object3D | null = o; at; at = at.parent) if (!at.visible) return false;
+    return true;
+  };
   const aimable = (): THREE.Object3D[] => {
     let same = aimedList === clickables && keptMeshes.length === clickables.length;
     for (let i = 0; same && i < clickables.length; i++) same = keptMeshes[i] === clickables[i]!.mesh;
@@ -2075,7 +2098,7 @@ async function start(): Promise<void> {
       }
     }
     showing.length = 0;
-    for (const m of keptMeshes) if (m && m.visible) showing.push(m);
+    for (const m of keptMeshes) if (m && inSight(m)) showing.push(m);
     return showing;
   };
   const scan = (way?: PressWay): { hit: PressHit; thing: Clickable | null; door: Clickable | null } => {
@@ -2104,6 +2127,8 @@ async function start(): Promise<void> {
         const spring = DOOR_H - DOOR_W / 2;
         if (y > spring && Math.hypot(x, y - spring) > DOOR_W / 2) continue;
       }
+      // Where it was met, for the dot on it: the kit's own picks say theirs.
+      kitThree.noteHit(raycaster, hit);
       // With something to use in hand it follows the rule every door does: the press is that thing's, or is made from near by.
       const meantFromAfar = !itemDoes() && (way ? way === "touch" || way === "trigger" : renderer.xr.isPresenting || currentForm() === "touch");
       const stands = found.door?.view === found.mesh ? found.door.group : found.mouseNear && meantFromAfar ? undefined : found.reach;
@@ -2123,8 +2148,10 @@ async function start(): Promise<void> {
     return { hit: { floor: true }, thing: null, door: null };
   };
   /** What the pointer points at, to light it: a door only where a press on it would go through (`doorLit`). */
+  let underHit: PressHit = { floor: true };
   const under = (): Clickable | null => {
     const { hit, thing, door } = scan();
+    underHit = hit;
     if (thing) return thing;
     return door && hit.door && doorLit(hit.door.far) ? door : null;
   };
@@ -2292,9 +2319,14 @@ async function start(): Promise<void> {
   // With both hands pointing, what is lit (a door, a panel's row, a spot on the floor) is the pressing hand's: the kit's
   // lead hand (kit 0.164.0). It was the last hand in the loop's, while the other pressed.
   const lead = kitThree.createLeadHand();
+  // The kit's short line and dot on what that hand's press would act on now, and nothing anywhere else.
+  const handPointer = createHandPointer(scene);
+  keptInSight.push(handPointer.group);
+  let rigSpeed = 0;
   for (let i = 0; i < 2; i++) {
     const c = renderer.xr.getController(i);
     c.addEventListener("selectstart", () => lead.pressed(i));
+    handPointer.watch(c, i);
     c.addEventListener("select", () => {
       aimFrom(c); // leaves the ray pointing where this hand points
       // The kit's one rule, from this hand: the hand that holds something that does something fires it, on anything
@@ -2306,9 +2338,6 @@ async function start(): Promise<void> {
     rig.add(c);
     controllers.push(c);
   }
-  // Both hands' pointer rays, one draw an eye (src/walk/rays.ts): set from the controllers each frame, below.
-  const rays = VISITOR_DEFAULTS.handPointers ? createRays(controllers) : null;
-  if (rays) rig.add(rays.object);
   // Sticks and buttons, for visitors who have them, from any make of controller (the NSWP kit's input
   // layer). They add to pointing and selecting and never replace it: a stick's step is the same step.
   // Nothing in this room is picked up. A Quest's controllers are drawn as the kit's held hands, served by this site
@@ -2549,8 +2578,15 @@ async function start(): Promise<void> {
       });
     });
   /** A page of their own, BitLogin's panel over the room: out of VR first in a headset, as the kit's identity rows do. */
-  const ownPageHere = (mode: "account" | "files" | "library", why: VrAsideWhy): void => {
+  const ownPageHere = (mode: OwnPage, why: VrAsideWhy): void => {
     if (stillOpen()) return;
+    if (renderer.xr.isPresenting && windowsInVr()) {
+      // From the press itself. `noopener`: their page knows it wasn't opened to sign in here, and what comes back is
+      // null whether it opened or not, so nothing is read of it.
+      window.open(ownPageAt(signInAddress(), mode), "_blank", "noopener");
+      controls.say(OWN_PAGE_WINDOWS[mode].says);
+      return;
+    }
     const show = (): boolean => askClientForSignIn(mode);
     if (!renderer.xr.isPresenting) {
       if (!show()) controls.say(`${signInHost()} couldn't be shown here just now.`);
@@ -2657,13 +2693,7 @@ async function start(): Promise<void> {
    * exists, whose phone half is at bitlogin.network, where their account is, so they stay in the room.
    */
   const bringHere = (): void => {
-    let windows = false;
-    try {
-      windows = (globalThis as { nswp?: { can?: (name: string) => unknown } }).nswp?.can?.("windows") === true;
-    } catch {
-      windows = false;
-    }
-    if (windows) return void signInHere();
+    if (windowsInVr()) return void signInHere();
     if (canSignInFromPhone()) return phoneSignInHere();
     controls.say(`${signInHost()} can't bring your BitLogin account from a phone just now`, 'At a screen, press Sign in and then "Already have a BitLogin account?".');
   };
@@ -2730,9 +2760,11 @@ async function start(): Promise<void> {
     signIn: () => void signInHere(),
     signOut: () => void signOutHere(),
     another: () => void beSomeoneElse(),
-    canAccount: panelHere,
+    // By BitLogin's panel, or in a headset by a window over the room (own-page.ts).
+    canAccount: () => panelHere() || (renderer.xr.isPresenting && windowsInVr()),
     account: () => ownPageHere("account", "wallet"),
     files: () => ownPageHere("files", "files"),
+    wallet: () => ownPageHere("wallet", "wallet"),
     library: () => ownPageHere("library", "wallet"),
     signedInAs: () => signedInAs,
     guest: () => (isGuest() && !goesAsGuest() ? guestKey : null),
@@ -3131,7 +3163,7 @@ async function start(): Promise<void> {
     camera,
     look: () => presence.selfLook(),
     recording: (on) => presence.setRecording(on),
-    hide: () => [xrConsole.group, reticle, ...(toast ? [toast] : [])],
+    hide: () => [xrConsole.group, handPointer.group, ...(toast ? [toast] : [])],
     name: "BitPortal room",
     // Whatever is taken here goes into the visitor's library, so it can be hung without leaving the headset.
     onCapture: (capture) => void panels?.library.add(capture.blob, capture.name),
@@ -3894,11 +3926,14 @@ async function start(): Promise<void> {
     // menu) follows the device. Without it, a headset was "casual" too.
     controls.setMoving(renderer.xr.isPresenting ? "headset" : currentForm() === "touch" ? "touch" : fps?.enabled ? "intense" : "casual");
     // Steps are made from how far the visitor was moved, not from how their head sways, and not while they are in the air.
-    if (state.ready && !jump.airborne) sounds.moved(Math.hypot(rig.position.x - movedFrom.x, rig.position.z - movedFrom.z));
+    const movedBy = Math.hypot(rig.position.x - movedFrom.x, rig.position.z - movedFrom.z);
+    if (state.ready && !jump.airborne) sounds.moved(movedBy);
     movedFrom.copy(rig.position);
     const t = (performance.now() - started) / 1000;
     const dt = Math.min(t - lastT, 0.1);
     lastT = t;
+    // How fast they go over the ground, for the pointer; a step or a change of place is no speed.
+    if (dt > 0 && movedBy < 0.5) rigSpeed += (movedBy / dt - rigSpeed) * Math.min(1, dt * 12);
     rig.position.y = floorY + jump.update(dt);
     xrInput.update(dt);
     panels!.update(t, dt);
@@ -3921,27 +3956,35 @@ async function start(): Promise<void> {
     let pointed: Clickable | null = null;
     let hover: [number, number] | null = null;
     let going: readonly (readonly [number, number])[] | null = null;
-    reticle.visible = false;
-    rays?.update();
     if (renderer.xr.isPresenting) {
       dragLook.update(dt, { walking: false, active: false });
+      const menuOpen = xrConsole.open || panels!.keyboard.open || panels!.library.showing;
       // The lead hand first, the other only where the lead points at nothing: one thing lit, the first found.
-      for (const i of lead.order(controllers.map(poseOf), t)) {
+      const hands = menuFirst(lead.order(controllers.map(poseOf), t), menuOpen || travelHeld(), (i) => {
+        const on = aimFrom(controllers[i]!);
+        return !!(on?.onCard ?? on?.onConsole ?? on?.onPanel);
+      });
+      for (const i of hands) {
         const thing = aimFrom(controllers[i]!);
         if (thing) {
           pointed = thing;
+          // A tile beside a door says what it means and is never pressed. The rest by the kit's rule, for this hand.
+          if (!thing.tile) {
+            const does = pressOf("trigger", itemDoes() ? { ...underHit, item: { hand: i === presence.holdingHand } } : underHit);
+            // The room's own buttons are pressed as a panel is, but stand in the room: like a door, they are not pointed
+            // at past an open menu, on the move, or in a crossing. The menu, keyboard, panels and card always are.
+            const inRoom = !thing.onCard && !thing.onConsole && !thing.onPanel;
+            const quiet = inRoom && (menuOpen || travelHeld() || rigSpeed > kitThree.PRESS_POINTER.moving);
+            if (!quiet && kitThree.pointsTo({ press: does, menuOpen, speed: rigSpeed })) handPointer.on(raycaster, i, { card: !!thing.onCard, empty: thing.onConsole === "pane" });
+          }
           break;
         }
-        const to = floorSpot();
-        if (to) {
-          reticle.position.set(to.x, 0.02, to.z);
-          reticle.visible = VISITOR_DEFAULTS.handPointers;
-          // Dim while the last step is still being paid for: a press now would do nothing.
-          (reticle.material as THREE.MeshBasicMaterial).opacity = pace.ready ? 0.8 : 0.22;
-          break;
-        }
+        // At the floor a press is a step, with nothing drawn there: the other hand is asked. A hand hanging down sways,
+        // comes to lead, and took the line from the one at a board (the owner in Cyberspace, 2026-12-23).
       }
+      handPointer.draw(dt, camera);
     } else {
+      handPointer.hide();
       // Game controls have the visitor's movement when they are on, and aim from the middle of the view.
       if (fps!.update(dt)) {
         ndc.set(0, 0);
@@ -3968,6 +4011,7 @@ async function start(): Promise<void> {
     camera.getWorldPosition(headNow);
     // What is pointed at, for a doorway's glow: a hall's in Cyberspace, and the Room's own door to it.
     pointedNow = pointed?.mesh ?? null;
+    pointedAll = pointed;
     walkDoors.begin();
     if (cyber) cyber.update(dt, headNow, includeHall);
     else {
@@ -4053,7 +4097,7 @@ async function start(): Promise<void> {
       d.info.visible = d.hover > 0.5 && renderer.xr.isPresenting && away > 0.9;
       if (d.info.visible) d.info.scale.copy(d.info.userData.natural as THREE.Vector3).multiplyScalar(viewScale(away, { at: 6, least: 0.16, most: 1.1 }));
     }
-    for (const c of clickables) if (c.mesh && c.mesh !== c.door?.view) c.mesh.scale.setScalar(c === pointed ? 1.12 : 1);
+    for (const c of clickables) if (c.mesh && c.mesh !== c.door?.view && !light(c.mesh, c === pointed)) c.mesh.scale.setScalar(c === pointed ? 1.12 : 1);
     if (toast && performance.now() > toastUntil) {
       camera.remove(toast);
       toast.material.map?.dispose();

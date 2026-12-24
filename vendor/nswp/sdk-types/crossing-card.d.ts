@@ -1,3 +1,21 @@
+/**
+ * A card in the crossing chamber, drawn by the client and never the world (docs/backlog/crossing-chamber-card.md; the
+ * shape agreed with BitPortal through the orchestrator, 2026-12-09). BitPortal's Airlock asks with it in a headset:
+ * where a door leads, the address whole, what to know first, what goes with the visitor, and Go or Back.
+ *
+ * Three parts, apart: the model (`createCardModel`), which holds what is up, what was pressed and the guard and the
+ * countdown, given the time; the layout (`layCard`), which says where everything is from the model and a way to
+ * measure words; and the drawing (`drawCard`), which paints a layout in the menu's own look (ui/sheet-look.ts). The
+ * chamber (chamber.ts, `crossing.ask`) puts the drawing on a plane in front of the visitor and presses it by ray.
+ *
+ * What it promises the caller:
+ *  - The address is drawn whole: wrapped, broken inside a word where it must be, never ended with an ellipsis.
+ *  - No button is pressed sooner than `CARD.guardMs` after the card came up, or after its buttons changed.
+ *  - A press resolves the `ask` that is waiting and leaves the card up. With no `ask` waiting it does nothing, and is
+ *    never kept for the next.
+ *  - At the countdown's end it resolves `{ button: "timeout" }` and does nothing else: the move is the caller's.
+ */
+import type { PressBox } from "./press-boxes.js";
 import type { Measure } from "./menu-drawing.js";
 export interface CardLine {
     text: string;
@@ -31,6 +49,11 @@ export interface CardButton {
     id: string;
     label: string;
     enabled?: boolean;
+    /**
+     * In a headset only a press on the button itself is one: a card's buttons decide where somebody goes and what they
+     * agree to. `false` for a harmless one ("Back"): a press just beside it is its press too.
+     */
+    careful?: boolean;
 }
 export interface CrossingCard {
     /** Where the door leads. */
@@ -87,6 +110,7 @@ export interface CardRead {
         label: string;
         enabled: boolean;
         lead: boolean;
+        careful: boolean;
     }[];
     pages: {
         id: string;
@@ -162,6 +186,7 @@ export interface CardBox {
     on?: boolean;
     enabled?: boolean;
     lead?: boolean;
+    careful?: boolean;
     scrolls: boolean;
 }
 export interface CardLayout {
@@ -192,6 +217,8 @@ export declare const cardFont: (part: "title" | "address" | "text" | "label" | "
 export declare function wrapWhole(measure: Measure, text: string, f: string, width: number): string[];
 /** Where everything on the card (or its open page, or Stop) is. */
 export declare function layCard(m: Pick<CardModel, "card" | "page" | "stopLabel">, countdown: number | null, measure: Measure): CardLayout;
+/** Everything on the card that can be pressed as it is scrolled now, where `cardAt` finds it (menu-aim.ts). */
+export declare function cardPresses(L: CardLayout, scroll: number): PressBox[];
 /** What is at (x, y) on the card, in its CSS pixels, with what scrolls scrolled by `scroll`: a target, "pane", or null. */
 export declare function cardAt(L: CardLayout, x: number, y: number, scroll: number): string | null;
 type G = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;

@@ -55,6 +55,13 @@ export interface UiAction {
     on?: () => boolean;
     /** A function is read again as things change, like the label: a row that is the main button only some of the time. */
     tone?: "normal" | "primary" | "warn" | (() => "normal" | "primary" | "warn");
+    /**
+     * Whether, in a headset, only a press on the row itself is one. Beside any other row a press up to 1.5° off counts as
+     * that row's (menu-aim.ts), since a held-out hand sways. The kit knows its own rows; a world's own takes only a press on
+     * itself until it says `careful: false`. Say that of one that only opens, shows or changes something the same press
+     * puts back.
+     */
+    careful?: boolean;
     /** A tile's small icon in its corner, saying something about the thing at a glance (the bag's: it is in your bag). */
     mark?: IconName | (() => IconName | null);
     /** A tile drawn greyed: not the visitor's yet (offered here). Still pressable: grey is never "unavailable". */
@@ -193,6 +200,7 @@ export interface WorldSheet {
         content: number;
     };
 }
+/** A button on a sheet a page draws itself. Give each its `label`, and `careful: false` where a near miss does no harm. */
 export interface WorldButton {
     id: string;
     x: number;
@@ -200,6 +208,13 @@ export interface WorldButton {
     w: number;
     h: number;
     label?: string;
+    /**
+     * As `UiAction.careful`: in a headset only a press on the button itself is one, until it says `false`. The menu's tabs
+     * (`tab:…`) and its `close` need not say it. One with a row of the menu behind it (`act:…`) goes by that row.
+     */
+    careful?: boolean;
+    /** It is there, and does nothing now: the kit gives it no press, and gives a press on it to no other button. */
+    off?: boolean;
 }
 export interface UiSection {
     workspace?: () => WorldSheet | undefined;
@@ -270,6 +285,8 @@ export interface UiItemView {
     icon: IconName | null;
     on: boolean | null;
     tone: "normal" | "primary" | "warn";
+    /** What the row says of itself (`UiAction.careful`), where it does. */
+    careful?: boolean;
     /** The number key that presses it from the hotbar, or "". */
     key: string;
     short: string;
