@@ -8,7 +8,7 @@ import { conversations } from "./conversations.js";
  * trusted panel. The signer is BitLogin's quiet one and the list of computers is this site's, as in the room and the
  * shell. Nothing here is told to any world, and no world frames it (the site's own rules: `frame-ancestors 'none'`).
  */
-import { threads } from "./threads.js";
+import { threads, WORDS_MOVED } from "./threads.js";
 import { askingForAgentFiles, asks, keptSignIn, quietVault, needsAllow, signedOutHere, visitOnly } from "../shared/session.js";
 import { createControls } from "nswp-sdk/ui";
 import { setup } from "./setup.js";
@@ -235,6 +235,7 @@ const saveDrafts = () => {
   if (here && here.owner === me()) void drafts.save(here.owner, { drafts: here.drafts, sending: here.sending ?? [] }).then(mark);
 };
 document.getElementById("draft")!.addEventListener("input", mark);
+document.addEventListener(WORDS_MOVED, saveDrafts);
 setInterval(saveDrafts, 2000);
 document.addEventListener("visibilitychange", () => { if (document.hidden) saveDrafts(); });
 window.addEventListener("pagehide", saveDrafts);
