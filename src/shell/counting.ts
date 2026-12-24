@@ -1,0 +1,125 @@
+/**
+ * What is counted, told to whoever came straight into the room or one of our worlds: BitPulse's short words in a line over
+ * the place, on a flat screen. It takes neither the view nor the keys. Before this they were told only as they opened the
+ * menu, so whoever never opened it was never counted.
+ *
+ * Told is: the line stood in sight for twelve seconds, or they put it away. Whoever leaves sooner is told the next time.
+ * "Turn it off" works at once. A file of its own, fetched only for whoever still has to be told.
+ */
+import type { UsageWords } from "../shared/usage-words.js";
+
+/** How long the words are in sight before they count as told, and how long a place is left alone first. */
+export const TOLD_MS = 12_000;
+export const SETTLED_MS = 3_000;
+const TICK_MS = 500;
+/** The most of the screen's height the line may take: past that (a small phone, large text) the menu's sheet tells them. */
+const MOST = 0.45;
+
+/**
+ * The line's clock, asked every little while. "clear": nothing stands over the place, and the tab is in sight. "held": they
+ * are pointing at the line or have gone into it with the keys: it stays as long as they do, and the time doesn't count.
+ */
+export function countingClock(): (now: number, s: { clear: boolean; held: boolean }) => "away" | "up" | "told" {
+  let last: number | undefined, settled = 0, inSight = 0;
+  return (now, { clear, held }) => {
+    // A tab that slept, or a page too busy to ask, has shown nobody anything meanwhile.
+    const passed = last === undefined ? 0 : Math.min(2 * TICK_MS, Math.max(0, now - last));
+    last = now;
+    if (!clear) {
+      settled = 0;
+      return "away";
+    }
+    if (settled < SETTLED_MS) {
+      settled += passed;
+      if (settled < SETTLED_MS) return "away";
+      return "up";
+    }
+    if (!held) inSight += passed;
+    return inSight >= TOLD_MS ? "told" : "up";
+  };
+}
+
+export interface CountingOptions {
+  /** The words, while this visitor still has to be shown them. */
+  words(): UsageWords | null;
+  /** Whether the place is in sight with nothing over it, and is one of ours, on a flat screen. */
+  clear(): boolean;
+  /** All the words, with the switch. */
+  more(): void;
+  /** Counting off, for good. */
+  off(): void;
+  /** The keys go back to the place. */
+  back(): void;
+}
+
+export function startCounting(o: CountingOptions): void {
+  const short = o.words()?.short;
+  if (!short) return;
+  const line = document.createElement("section");
+  line.className = "shell-counting";
+  line.setAttribute("aria-label", "What may be counted here");
+  line.hidden = true;
+  // Read out as it comes, without taking anybody from where they are: the words are put in once the line is there.
+  const words = document.createElement("p");
+  words.setAttribute("role", "status");
+  const presses = document.createElement("div");
+  line.append(words, presses);
+  let pointed = false, timer: ReturnType<typeof setInterval> | undefined;
+  line.addEventListener("pointerenter", (e) => { pointed = e.pointerType === "mouse"; });
+  line.addEventListener("pointerleave", () => { pointed = false; });
+  const inIt = (): boolean => line.contains(document.activeElement);
+  const away = (): void => {
+    const had = inIt();
+    line.hidden = true;
+    pointed = false;
+    if (had) o.back();
+  };
+  const end = (): void => {
+    clearInterval(timer);
+    away();
+    line.remove();
+  };
+  const press = (label: string, act: () => void): void => {
+    const b = Object.assign(document.createElement("button"), { type: "button", className: "button", textContent: label });
+    b.addEventListener("click", act);
+    presses.append(b);
+  };
+  press("More", () => {
+    end();
+    o.more();
+  });
+  press("Turn it off", () => {
+    o.off();
+    clearInterval(timer);
+    const had = inIt();
+    presses.remove();
+    words.textContent = "Usage totals are off. You can turn them on in the menu, under View.";
+    if (had) o.back();
+    // Gone sooner where something comes up over the place.
+    const until = performance.now() + 5000;
+    timer = setInterval(() => { if (performance.now() > until || !o.clear()) end(); }, TICK_MS);
+  });
+  press("OK", () => {
+    o.words()?.shown();
+    end();
+  });
+  document.body.append(line);
+  const clock = countingClock();
+  timer = setInterval(() => {
+    // Told elsewhere meanwhile (the menu, another tab), or switched off.
+    const left = o.words();
+    if (!left) return end();
+    const now = clock(performance.now(), { clear: document.visibilityState === "visible" && o.clear(), held: pointed || inIt() });
+    if (now === "away") return away();
+    if (now === "told") {
+      left.shown();
+      return end();
+    }
+    if (line.hidden) {
+      line.hidden = false;
+      if (!words.textContent) words.textContent = short;
+    }
+    // Words they can't have in sight whole were not shown.
+    if (line.getBoundingClientRect().height > innerHeight * MOST) end();
+  }, TICK_MS);
+}

@@ -1,0 +1,195 @@
+// What is counted, told in a line over the place (src/shell/counting.ts) to somebody who came straight into the room or one
+// of our worlds and never opens the menu. In a real Chrome, every press real, at a desk, on a phone, and on the smallest one:
+//   - it comes over the room, in sight and to be pressed, and takes neither the keys nor the view; nothing is sent before it;
+//   - twelve seconds in sight, or OK: told, it goes, what was held is sent, and it doesn't come again;
+//   - gone sooner: not told, nothing sent, and it comes again the next time;
+//   - the menu opened: it goes, and the menu's own sheet tells them; "More": the whole words with the switch;
+//   - "Turn it off": off at once, nothing sent, said where to turn it on;
+//   - over one of our worlds too; over somebody else's never; nor for who was told, is off, or asks not to be counted;
+//   - small screen with large text: there it would fill the view, so it goes and nothing counts as told.
+//
+//   npm run build && npm run trial -- trials/counting-line.mjs        (SHOTS=<folder> for pictures)
+//
+// Real: this checkout's build, BitPulse's script in it. Made up: the collector (it writes down what it is sent: nothing
+// reaches the real one), the relays, BitLogin (a blank page), the two worlds. Not tried: a headset, where it never comes.
+import { existsSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { ICE_FROM, iceStandIn, servedFrom, SIGN_IN_ORIGIN } from "./served.mjs";
+import { SEALED } from "./sealed.mjs";
+
+const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const PORTAL = "https://portal.bitblocks.network", COLLECTOR = "https://collect.relay.bitblocks.network";
+const OURS = "https://gallery.bitblocks.network", OTHER = "https://forge.bitblocks.network";
+const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+if (!existsSync(join(DIST, "shell", "index.html"))) throw new Error("Build first: npm run build");
+const portal = servedFrom(DIST), SHOTS = process.env.SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+setTimeout(() => { console.error("counting-line: over ten minutes, stopped"); process.exit(2); }, 10 * 60_000).unref();
+let total = 0;
+const fail = [];
+const check = (name, ok, got) => { total++; if (!ok) fail.push(name); console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 700)}`}`); };
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const DESK = { viewport: { width: 1280, height: 800 } }, PHONE = { viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true }, SMALL = { ...PHONE, viewport: { width: 320, height: 568 } };
+const WORDS = "BitPulse, our own counter";
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+async function visit(screen, { kept = {}, privacy = false, large = false, to = "/walk/" } = {}) {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...screen });
+  const sent = [], errors = [];
+  await ctx.addInitScript(([kept, privacy, large]) => {
+    Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false });
+    if (privacy) Object.defineProperty(Navigator.prototype, "globalPrivacyControl", { get: () => true });
+    if (location.origin !== "https://portal.bitblocks.network" || window !== window.top) return;
+    if (large) addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = "200%"; });
+    if (localStorage.getItem("trial:kept")) return;
+    for (const [k, v] of Object.entries({ ...kept, "trial:kept": "1", "bitportal:told-prototype": String(Date.now() - 60_000) })) localStorage.setItem(k, v);
+  }, [kept, privacy, large]);
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { try { const m = JSON.parse(String(raw)); if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); } catch { /* not a request */ } }));
+  await ctx.route("**/*", (route) => {
+    const u = new URL(route.request().url());
+    if (u.protocol === "data:" || u.protocol === "blob:") return route.continue();
+    if (u.origin === PORTAL) return portal(route, u.pathname);
+    if (u.origin === COLLECTOR) { sent.push(JSON.parse(route.request().postData() ?? "null")); return route.fulfill({ status: 204, headers: { "access-control-allow-origin": PORTAL } }); }
+    if (u.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html>" });
+    if (u.origin === ICE_FROM) return iceStandIn(route);
+    if ((u.origin === OURS || u.origin === OTHER) && u.pathname === "/") return route.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><title>A world</title><body style="background:#243"><script>parent.postMessage({ nswp: "here", at: "/" }, "*")</script>` });
+    return route.abort();
+  });
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  const line = page.locator(".shell-counting"), menu = page.locator(".shell-menu"), sheet = page.locator("dialog.notice[open]");
+  const press = async (locator) => { const b = await locator.first().boundingBox({ timeout: 8000 }); const at = [b.x + b.width / 2, b.y + b.height / 2]; await (screen.isMobile ? page.touchscreen.tap(...at) : page.mouse.click(...at)); };
+  const v = {
+    ctx, page, line, menu, sheet, sent, errors, press,
+    go: () => page.goto(`${PORTAL}/shell/#to=${encodeURIComponent(to)}`, { timeout: 60000 }),
+    /** Until it is there: the room takes its time where a page is drawn in software. */
+    comes: (ms = 60000) => line.waitFor({ state: "visible", timeout: ms }).then(() => true, () => false),
+    goes: (ms) => line.waitFor({ state: "hidden", timeout: ms }).then(() => true, () => false),
+    /** The menu has come, and longer than the line would take after it. */
+    settled: async () => { const up = await menu.getByRole("button", { name: /^Menu/ }).first().waitFor({ timeout: 90000 }).then(() => true, () => false); await wait(8000); return up; },
+    daily: () => sent.filter((b) => b?.v === 2),
+    words: () => page.evaluate(() => localStorage.getItem("bitpulse.usage.words")),
+    /** Everything of it in sight with nothing over it, and who has the keys. */
+    look: () => page.evaluate(() => {
+      const l = document.querySelector(".shell-counting"), b = l.getBoundingClientRect();
+      const over = [...l.querySelectorAll("button")].map((x) => { const r = x.getBoundingClientRect(); return { label: x.textContent, high: r.height, top: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === x }; });
+      return { text: l.querySelector("p").textContent, in: b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight, wide: l.scrollWidth <= l.clientWidth, share: b.height / innerHeight, over, keys: l.contains(document.activeElement) };
+    }),
+  };
+  return v;
+}
+const alone = (name, run) => run().catch((e) => check(`${name}: ran to its end`, false, String(e).slice(0, 400)));
+try {
+  for (const [name, screen] of [["desk", DESK], ["phone", PHONE], ["smallest phone", SMALL]]) await alone(name, async () => {
+    const v = await visit(screen);
+    await v.go();
+    check(`${name}: the line comes over the room`, await v.comes());
+    const came = Date.now(), look = await v.look();
+    check(`${name}: BitPulse's short words, with three presses a thumb high, all in sight`, look.text.startsWith(WORDS) && look.in && look.wide && look.over.map((b) => b.label).join() === "More,Turn it off,OK" && look.over.every((b) => b.top && b.high >= 44), look);
+    check(`${name}: less than half the view, and the keys stay with the place`, look.share < 0.45 && !look.keys, look);
+    check(`${name}: nothing sent, nothing remembered`, v.sent.length === 0 && (await v.words()) === null, v.sent);
+    if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-${name.replace(/ /g, "-")}.png`) });
+    if (name === "desk") {
+      const gone = await v.goes(60000), after = Date.now() - came;
+      check(`${name}: it goes by itself, after its twelve seconds`, gone && after >= 11_000, after);
+    } else {
+      await v.press(v.line.getByRole("button", { name: "OK" }));
+      check(`${name}: OK puts it away`, await v.goes(3000));
+    }
+    await wait(1500);
+    check(`${name}: told, and what was held goes`, (await v.words()) === "3" && v.daily().some((b) => b.count === "place"), [await v.words(), v.sent]);
+    await v.go();
+    check(`${name}: it doesn't come again`, (await v.settled()) && !(await v.line.isVisible()));
+    check(`${name}: no page errors`, v.errors.length === 0, v.errors);
+    await v.ctx.close();
+  });
+  await alone("gone sooner", async () => {
+    const v = await visit(DESK);
+    await v.go();
+    await v.comes();
+    await wait(3000);
+    await v.page.goto("about:blank");
+    check("gone sooner: nothing was sent", v.sent.length === 0, v.sent);
+    await v.go();
+    check("gone sooner: not told, so it comes again", (await v.words()) === null && await v.comes());
+    await v.ctx.close();
+  });
+  await alone("pointed at", async () => {
+    const v = await visit(DESK);
+    await v.go();
+    await v.comes();
+    const b = await v.line.boundingBox();
+    await v.page.mouse.move(b.x + 20, b.y + 12);
+    await wait(16000);
+    check("pointed at: it stays for as long as the mouse is on it", (await v.line.isVisible()) && (await v.words()) === null);
+    await v.ctx.close();
+  });
+  await alone("the menu", async () => {
+    const v = await visit(DESK);
+    await v.go();
+    await v.comes();
+    await v.press(v.menu.getByRole("button", { name: /^Menu/ }));
+    const told = await v.sheet.waitFor({ timeout: 8000 }).then(() => v.sheet.innerText(), () => "");
+    check("the menu: opened, the line is gone and the sheet tells them", told.includes("BitPulse counts views") && await v.goes(2000), told);
+    await v.press(v.sheet.locator(".notice-foot button"));
+    await wait(500);
+    await v.page.keyboard.press("Escape");
+    await wait(6000);
+    check("the menu: told there, the line doesn't come back", !(await v.line.isVisible()) && (await v.words()) === "3");
+    await v.ctx.close();
+  });
+  for (const [name, screen] of [["desk", DESK], ["phone", PHONE]]) await alone(`More, ${name}`, async () => {
+    const v = await visit(screen);
+    await v.go();
+    await v.comes();
+    await v.press(v.line.getByRole("button", { name: "More" }));
+    const told = await v.sheet.waitFor({ timeout: 8000 }).then(() => v.sheet.innerText(), () => "");
+    check(`More, ${name}: the whole words, with the switch on`, told.includes("BitPulse counts views") && await v.sheet.locator("input[type=checkbox]").isChecked() && !(await v.line.isVisible()), told);
+    check(`More, ${name}: still nothing sent`, v.sent.length === 0, v.sent);
+    await v.press(v.sheet.locator("input[type=checkbox]"));
+    await v.press(v.sheet.locator(".notice-foot button"));
+    await wait(1500);
+    check(`More, ${name}: switched off there, nothing is sent, and the place has the keys`, v.sent.length === 0 && await v.page.evaluate(() => localStorage.getItem("bitpulse.usage.v1") === "off" && document.activeElement?.id === "view"), v.sent);
+    await v.ctx.close();
+  });
+  for (const [name, screen] of [["desk", DESK], ["phone", PHONE]]) await alone(`Turn it off, ${name}`, async () => {
+    const v = await visit(screen);
+    await v.go();
+    await v.comes();
+    await v.press(v.line.getByRole("button", { name: "Turn it off" }));
+    await wait(300);
+    check(`Turn it off, ${name}: off at once, and said where to turn it on`, (await v.line.innerText()).includes("in the menu, under View") && (await v.page.evaluate(() => localStorage.getItem("bitpulse.usage.v1"))) === "off");
+    if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-off-${name}.png`) });
+    check(`Turn it off, ${name}: then it goes`, await v.goes(8000));
+    await wait(12000);
+    check(`Turn it off, ${name}: nothing is sent, and it wasn't taken for told`, v.sent.length === 0 && (await v.words()) === null, v.sent);
+    await v.ctx.close();
+  });
+  await alone("one of our worlds", async () => {
+    const v = await visit(DESK, { to: `${OURS}/` });
+    await v.go();
+    check("one of our worlds: the line comes there too", await v.comes());
+    await v.ctx.close();
+  });
+  for (const [name, o] of [["a world not on BitPulse's list", { to: `${OTHER}/` }], ["told before", { kept: { "bitpulse.usage.words": "3" } }], ["switched off before", { kept: { "bitpulse.usage.v1": "off" } }], ["a browser that asks for privacy", { privacy: true }]]) await alone(name, async () => {
+    const v = await visit(DESK, o);
+    await v.go();
+    check(`${name}: no line`, (await v.settled()) && !(await v.line.isVisible()));
+    await v.ctx.close();
+  });
+  await alone("large text", async () => {
+    const v = await visit(SMALL, { large: true });
+    await v.go();
+    await v.settled();
+    await wait(14000);
+    const up = await v.line.isVisible(), share = up ? (await v.look()).share : 0;
+    check("large text on the smallest phone: never most of the view; what wasn't shown isn't told", share < 0.45 && (up || (await v.words()) === null), { up, share, words: await v.words() });
+    await v.ctx.close();
+  });
+} finally {
+  await browser.close();
+}
+console.log(fail.length ? `${fail.length} of ${total} failed: ${fail.join("; ")}` : `all ${total} checks passed`);
+process.exit(fail.length ? 1 : 0);

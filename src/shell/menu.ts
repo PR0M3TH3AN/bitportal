@@ -104,6 +104,8 @@ type SeenRoom = NonNullable<MenuBelow["world"]>["state"]["room"];
 export interface ShellMenu {
   /** Whether the sheet is up. */
   readonly open: boolean;
+  /** Whether the chat is up. */
+  readonly chatUp: boolean;
   /** Whether this page is drawing the menu for the place in the frame. */
   readonly shown: boolean;
   /**
@@ -604,7 +606,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // have them when it shouldn't. Not from Back, on the cover over a place that is opening (main.ts): Enter there is
   // Back's own (as it is a button's on this page's own sheet), and giving the keys away as it went down meant Back was never pressed.
   // Nor from your computers, over the place: what is typed there is for a terminal.
-  const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-computers, dialog[open]");
+  const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-counting, .shell-computers, dialog[open]");
   const frameShouldHaveKeys = (): boolean => !menu.open && !menu.chatOpen && !o.panelOpen() && !onCover();
   const giveBack = (): void => {
     if (frameShouldHaveKeys() && document.activeElement !== o.view) o.view.focus();
@@ -635,6 +637,9 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   return {
     get open() {
       return menu.open;
+    },
+    get chatUp() {
+      return menu.chatOpen;
     },
     get shown() {
       return below.speaks;
