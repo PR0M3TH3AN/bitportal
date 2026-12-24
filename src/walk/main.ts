@@ -93,6 +93,7 @@ import { loadSettings, saveSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
 import { createHandAim, pressedBy, tickBy, type MenuOn, type PointerSeen } from "../shared/hand-pointer.js";
 import { markExactRows } from "../shared/exact-press.js";
+import { createMenuAsk } from "./menu-ask.js";
 import { light } from "./lit-area.js";
 import { OWN_PAGE_WINDOWS, ownPageAt, windowsInVr, type OwnPage } from "./own-page.js";
 import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
@@ -1843,17 +1844,8 @@ async function start(): Promise<void> {
   // in the scene. Turn around matters most there: the other wall is behind the
   // visitor, and someone seated can't turn to face it.
   facts.presenting = () => renderer.xr.isPresenting;
-  // Keep the selected thread and scroll position while the keyboard covers its console.
-  let typingInConsole = false;
-  const consoleAsk = async (options: Parameters<Panels["keyboard"]["ask"]>[0]) => {
-    if (!panels || panels.keyboard.open) return null;
-    typingInConsole = true;
-    try {
-      return await panels.keyboard.ask(options);
-    } finally {
-      typingInConsole = false;
-    }
-  };
+  // Its own questions, on the kit's keyboard: it isn't closed for them.
+  const menuAsk = createMenuAsk(() => panels?.keyboard);
   let xrAgents:ReturnType<typeof import("./agentsPanel.js").agentsPanel> | undefined;
   let loadingAgents=false;
   // Keep the heavy chat module out of world startup. On a current console
@@ -1880,7 +1872,7 @@ async function start(): Promise<void> {
       loadingAgents=true;
       void agentsPanelFile().then(({agentsPanel})=>{
         xrAgents=agentsPanel({
-          agents:agentsHere.agents, controls, ask:consoleAsk, account:()=>agentsMe(goesAsGuest()),
+          agents:agentsHere.agents, controls, ask:menuAsk.ask, account:()=>agentsMe(goesAsGuest()),
           allowed:agentsHere.allowed, capture:captureAgentView, ...(agentsHere.follow ? {follow:agentsHere.follow} : {}),
           visible:()=>!document.hidden && renderer.xr.isPresenting && xrConsole.open && xrConsole.section==="agents",
         });
@@ -1889,7 +1881,7 @@ async function start(): Promise<void> {
     return xrAgents?.sheet ?? openingAgents;
   };
   // Cyberspace's lectern is read close by: a line said then hangs over its top edge, never over its words.
-  const xrConsole = createConsole(controls, { renderer, rig, ask: consoleAsk, reading: () => [cyber?.lectern], ...{localPanel} });
+  const xrConsole = createConsole(controls, { renderer, rig, ask: menuAsk.ask, reading: () => [cyber?.lectern], ...{localPanel} });
   keptInSight.push(xrConsole.group);
   scene.add(xrConsole.group);
   hooks.console = xrConsole;
@@ -2871,7 +2863,7 @@ async function start(): Promise<void> {
     signIn: () => signInHere(),
     relays: () => settings.relays,
     presenting: () => renderer.xr.isPresenting,
-    ask: (title, value, draftLimit) => consoleAsk({ title, value, maxLength: draftLimit ?? 300, multiline: !!draftLimit }),
+    ask: (title, value, draftLimit) => menuAsk.ask({ title, value, maxLength: draftLimit ?? 300, multiline: !!draftLimit }),
     xrAgentsVisible: () => renderer.xr.isPresenting && xrConsole.open && xrConsole.section === "agents",
     // Under the shell at a desk, the shell's menu has Agents over every world: this room's then shows it in a headset.
     quiet: () => inShell() && !renderer.xr.isPresenting,
@@ -3964,7 +3956,7 @@ async function start(): Promise<void> {
     // A field of the menu's own is written in on the menu, with its keys under it. A keyboard for anything else and the
     // library's board come up where the console is: it steps aside for them.
     const busy = (panels!.keyboard.open && !panels!.keyboard.inMenu) || panels!.library.showing;
-    if (busy && !wasBusy && !typingInConsole) xrConsole.setOpen(false);
+    if (busy && !wasBusy && !menuAsk.typing) xrConsole.setOpen(false);
     wasBusy = busy;
     crossing.update(t, dt);
     if (toTell && crossing.state === "none") {
