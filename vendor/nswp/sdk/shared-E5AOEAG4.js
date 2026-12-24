@@ -9,7 +9,7 @@ import {
   skinCss,
   skinnable,
   wholeTabsBand
-} from "./shared-MO7HZX5T.js";
+} from "./shared-KFXR5ASP.js";
 import {
   barWheel,
   overWorld

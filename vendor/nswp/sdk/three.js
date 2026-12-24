@@ -255,7 +255,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-PTPCNU4K.js";
+} from "./shared-SNE77GGI.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -322,7 +322,7 @@ import {
   forgetKept,
   readKept
 } from "./shared-G653LGVH.js";
-import "./shared-MO7HZX5T.js";
+import "./shared-KFXR5ASP.js";
 import "./shared-3J6NF2ZH.js";
 import {
   CROUCH_DROP,
@@ -366,7 +366,7 @@ import {
   takingMouse,
   visitorFov,
   watchFov
-} from "./shared-QIYES3S6.js";
+} from "./shared-RUHS2PYH.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -411,12 +411,12 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-XQJGHOXM.js";
+} from "./shared-XOXXHXV4.js";
 import {
   LEAD_HAND,
   createLeadHand,
   noteWorld
-} from "./shared-IDDLA4LG.js";
+} from "./shared-GMIBYS6Y.js";
 import {
   askOwn,
   askSoon,
