@@ -169,7 +169,7 @@ export function addYou(o: YouOptions): You {
     { id: "identity-phone-create", section: "you", icon: "you", label: "Create an account using Phone", short: "New", hidden: () => !(o.phoneCreate && o.canCreate?.() && o.presenting?.() && !o.signedInAs() && !!o.guest?.()), act: () => o.phoneCreate?.() },
     // The guest's own press (BitLogin docs/guest-accounts.md G6): the account kept, made to last, by the same key.
     { id: "identity-secure", section: "you", icon: "key", tone: "primary", label: "Secure this account", short: "Secure", hidden: () => !(o.secure && o.guest?.()), act: () => o.secure?.() },
-    { id: "identity-another", section: "you", icon: "you", label: "Be someone else", short: "Other", hidden: () => !o.signedInAs(), act: () => o.another() },
+    { id: "identity-another", section: "you", icon: "you", label: "Be someone else", short: "Other", careful: true, hidden: () => !o.signedInAs(), act: () => o.another() },
     // These are for someone signed in: to anyone else they are more rows naming BitLogin, beside the one that signs in.
     // A guest has no files or purchases there (BitLogin, 2026-12-21); keeping the guest account is the row above.
     // The same row every world has (the kit's `accountAction`): everything the sign-in address does, without leaving.
@@ -183,7 +183,7 @@ export function addYou(o: YouOptions): You {
   );
   if (o.door) {
     const where = o.door.host || "the world you came from";
-    controls.add({ id: "back", section: "travel", icon: "leave", hotbar: true, tone: "primary", label: `Back to ${where}`, short: "Back", act: () => o.goBack() });
+    controls.add({ id: "back", section: "travel", icon: "leave", hotbar: true, tone: "primary", label: `Back to ${where}`, short: "Back", careful: true, act: () => o.goBack() });
   }
 
   // -------------------------------------------------------------- look
