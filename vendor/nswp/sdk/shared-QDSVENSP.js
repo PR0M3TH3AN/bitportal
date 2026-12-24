@@ -12,7 +12,7 @@ import {
   arrivedSettings,
   handUp,
   reportSettings
-} from "./shared-VC5A5HZJ.js";
+} from "./shared-F5BJG3C5.js";
 
 // packages/sdk/src/save-file.ts
 function download(blob, name) {
@@ -2053,6 +2053,8 @@ function addWavlakeControls(controls, sounds, opts = {}) {
       id: "wavlake-search",
       section,
       kind: "field",
+      fits: "plain",
+      about: "search",
       icon: "music",
       label: "Search Wavlake: an artist, an album or a song",
       short: "Wavlake",

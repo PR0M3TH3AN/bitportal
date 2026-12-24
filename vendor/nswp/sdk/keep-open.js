@@ -2,13 +2,11 @@ import {
   markReloaded
 } from "./shared-QJXX5VPY.js";
 import {
+  canHoldKeys,
+  holdKeys,
   leavingOnPurpose,
   leftOnPurpose
-} from "./shared-KZVZT63N.js";
-import {
-  canHoldKeys,
-  holdKeys
-} from "./shared-VC5A5HZJ.js";
+} from "./shared-F5BJG3C5.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/keep-open.ts

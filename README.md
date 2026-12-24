@@ -833,7 +833,10 @@ else. It also means a second device starts from nothing.
 So, once you are signed in, one note is kept on your relays,
 sealed with your own key (NIP-44) so that nobody else can open it, relays
 included. It is ordinary Nostr application data (NIP-78, kind 30078), named
-`bitportal/settings`.
+`bitportal/settings`. The computers of BitAgents are also in a note of their own,
+`bitportal/agents-computers`, sealed the same way: the sign-in address needs only
+that list, not everything else. It lies on BitRelay and where you write as well.
+BitPortal writes it and goes by the settings.
 
 - **The browser's copy is still the one that is used.** A page starts from
   it at once, as before. The note is fetched behind it, and whichever of the
@@ -853,7 +856,10 @@ included. It is ordinary Nostr application data (NIP-78, kind 30078), named
   about its visitors would be a way to follow them. A world is told your
   settings the way it always is: by BitPortal, as you arrive.
 - **What a relay can see:** that your key keeps a BitPortal settings note,
-  and when it last changed. Nothing in it.
+  and when it last changed. Nothing in it. If you have added a computer to
+  BitAgents, the same of its note: BitRelay and the relays you write to can
+  see that this key uses BitAgents, and when the list last changed or was
+  renewed. That note ends 90 days after BitPortal last signed it.
 - **Taking it back:** "Take my settings off the relays, and stop" replaces
   the note with an empty one. A relay may keep the old one for a while; it
   still can't read it.
