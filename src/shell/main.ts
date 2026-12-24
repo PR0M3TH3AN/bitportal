@@ -523,7 +523,7 @@ let micHandedThere = false;
 const choosing = commentWindow({
   ready: () => (shellMenu && !shellMenu.busy() && !panel?.open && cover.hidden && !document.hidden ? { agents: shellMenu.agents, look: shellMenu.look, large: device !== "desktop" && device !== "phone" } : null),
   displaced: () => !!panel?.open || !shellMenu || shellMenu.open || shellMenu.headset(),
-  load: () => import("./choose-session.js"),
+  load: () => import("./chooser.js"),
   changed: (open) => {
     if (open) shellMenu?.down();
     tell();
