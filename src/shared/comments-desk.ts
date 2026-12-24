@@ -300,6 +300,10 @@ export function commentsDesk(o: CommentsDeskOptions) {
     known: (wrap: string): boolean => kept.wraps.includes(wrap),
     /** Those that wait, the oldest first. None before other devices have been heard, or couldn't be. */
     waiting: (): Waiting[] => (o.me() !== of || (of && !checked) ? [] : all()),
+    /** One of them, also before other devices have been heard: sending asks them first. */
+    find: (id: string): Waiting | null => (o.me() === of && all().find((w) => w.id === id)) || null,
+    /** Whether it went to an agent, as far as this device has heard. */
+    sent: (id: string): boolean => o.me() === of && doneOf(id)?.[1] === "sent",
     /** Whether it is kept in this page's memory alone, and goes with it. */
     fleeting: (id: string): boolean => loose.some((w) => w.one.id === id && (w.guest || !!w.failed)),
     /** Whether more came than are kept. */

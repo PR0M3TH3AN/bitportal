@@ -8,6 +8,7 @@ import { kindWords, stateWords } from "../shared/agents-format.js";
 import { commentBody } from "./comment-body.js";
 import type { CommentsHere } from "../shared/comments-here.js";
 import type { CommentTarget, Waiting } from "../shared/comments-desk.js";
+import { CHOOSE as W, wentTo } from "../shared/comment-choice-words.js";
 
 /** A press this soon after what stands there changed was meant for what stood there before. */
 export const SETTLE_MS = 600;
@@ -33,19 +34,25 @@ const put = (node: HTMLElement, text: string): void => {
   if (node.hidden === !!text) node.hidden = !text;
 };
 
-export function commentSessions(here: CommentsHere, list: () => Destination[], target: (to: Destination) => CommentTarget) {
+/**
+ * `only`: the window over a world (shell/choose-session.ts), for the one comment the person just sent from there.
+ * `none()`: why there is no session to choose. `left(sent)`: the window has closed.
+ */
+export function commentSessions(here: CommentsHere, list: () => Destination[], target: (to: Destination) => CommentTarget, only?: { none(): string; left(sent: boolean): void }) {
   const { desk } = here;
+  const waiting = (): Waiting[] => { const one = only && shown ? desk.find(shown.id) : null; return only ? (one ? [one] : []) : desk.waiting(); };
   const element = el("dialog", "", "comment-sessions");
   element.setAttribute("aria-labelledby", "comment-sessions-title");
-  const title = el("h2", "Send to an agent"), body = el("div", "", "comment-body"), state = el("p", "", "comment-state"), none = el("p", "", "comment-state"), rows = el("div", "", "comment-choices"), foot = el("div", "", "comment-actions");
+  const title = el("h2", W.title), body = el("div", "", "comment-body"), state = el("p", "", "comment-state"), none = el("p", "", "comment-state"), rows = el("div", "", "comment-choices"), foot = el("div", "", "comment-actions");
   title.id = "comment-sessions-title";
   state.setAttribute("role", "status");
   const button = (label: string): HTMLButtonElement => Object.assign(el("button", label), { type: "button" as const });
-  const next = button(""), close = button("Close");
+  const next = button(""), close = button(W.close), stays = el("p", only ? W.stays : "", "comment-state");
   foot.append(close, next);
-  element.append(title, body, state, none, rows, foot);
+  element.append(title, body, state, none, rows, stays, foot);
+  stays.hidden = !only;
 
-  let shown: Waiting | null = null, drawn = "", settled = 0, sentTo = "", wake: ReturnType<typeof setTimeout> | undefined, going: ReturnType<typeof setTimeout> | undefined;
+  let shown: Waiting | null = null, drawn = "", settled = 0, sentTo = "", last = "", wake: ReturnType<typeof setTimeout> | undefined, going: ReturnType<typeof setTimeout> | undefined;
   /** In the order they stood in as it opened: nothing slides under a finger. One that goes away stays, and can't be pressed. */
   const places = new Map<string, { to: Destination; row: HTMLButtonElement; name: HTMLElement; about: HTMLElement }>();
 
@@ -61,13 +68,13 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
   }
   function draw(): void {
     if (!element.open) return;
-    const all = desk.waiting(), was = shown;
+    const all = waiting(), was = shown;
     shown = all.find((w) => w.id === shown?.id) ?? null;
     if (was && !shown) {
       // It went, or another device had it: said for a moment, and the next one waits its turn.
       const said = desk.notice();
-      put(state, said === "Sent" || said === "Waiting its turn" ? `${said === "Sent" ? "Sent to" : "Waiting its turn in"} ${sentTo}` : said || "It’s no longer waiting.");
-      body.hidden = rows.hidden = next.hidden = none.hidden = true;
+      put(state, wentTo(said, sentTo));
+      body.hidden = rows.hidden = next.hidden = none.hidden = stays.hidden = true;
       clearTimeout(going);
       going = setTimeout(() => { if (all.length) show(all[0]!.id); else element.close(); }, GONE_MS);
       return;
@@ -92,43 +99,55 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
       const to = open.get(key);
       if (to) p.to = to;
       put(p.name, p.to.title);
-      put(p.about, to ? to.about : "Can’t be sent to just now");
+      put(p.about, to ? to.about : W.away);
       p.row.disabled = early || busy || !to;
     }
     put(state, how?.said ?? "");
-    put(none, open.size ? "" : "No session takes a message just now. Is your computer on?");
+    put(none, open.size ? "" : only ? only.none() : W.none);
     put(next, all.length < 2 ? "" : `${all.length - 1} more`);
     next.disabled = busy;
   }
   function show(id?: string): void {
-    const all = desk.waiting();
+    const one = only && id ? desk.find(id) : null, all = only ? (one ? [one] : []) : desk.waiting();
     clearTimeout(going);
     shown = all.find((w) => w.id === id) ?? all[0] ?? null;
     if (!shown) return element.close();
+    last = shown.id;
     drawn = "";
     draw();
   }
   close.onclick = () => element.close();
   next.onclick = () => {
-    const all = desk.waiting();
+    const all = waiting();
     show(all[(all.findIndex((w) => w.id === shown?.id) + 1) % all.length]?.id);
   };
   element.addEventListener("close", () => {
     clearTimeout(going);
     clearTimeout(wake);
+    only?.left(!!last && desk.sent(last));
     shown = null;
     places.clear();
     rows.replaceChildren();
     body.replaceChildren();
   });
-  desk.onChange(draw);
+  // Over a world the press may be meant for the world: one in that first moment makes the moment start anew.
+  if (only) for (const kind of ["pointerdown", "keydown"]) element.addEventListener(kind, () => { if (shown && performance.now() < settled) settle(), draw(); }, true);
+  const deaf = desk.onChange(draw);
   return {
     element, draw,
+    /** Their comment is on its way. */
+    sending: (): boolean => !!shown && !!desk.going(shown.id)?.busy,
+    dispose(): void { deaf(); if (element.open) element.close(); },
     /** Their press: `id` where one of those that wait stood in front of them. */
     open(id?: string): void {
-      if (element.open || !desk.waiting().length) return;
+      const went = !!only && !!id && !desk.find(id) && desk.sent(id);
+      if (element.open || (only ? !went && !(id && desk.find(id)) : !desk.waiting().length)) return;
       element.showModal();
-      show(id);
+      if (went) {
+        last = id!;
+        put(state, W.already);
+        body.hidden = rows.hidden = next.hidden = none.hidden = stays.hidden = true;
+      } else show(id);
       close.focus({ preventScroll: true });
     },
     close(): void { if (element.open) element.close(); },
