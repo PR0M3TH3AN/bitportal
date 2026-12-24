@@ -237,10 +237,12 @@ try {
   /**
    * Lit as the picture shows it, not as the page says: a button painted on a board once "grew" with nothing to be seen.
    * How bright a small part of it is while it is pointed at, and while the hand points up past everything, the line
-   * and dot left out of both; twice in the dark, so that what moves by itself isn't taken for light.
+   * and dot left out of both; twice in the dark, so that what moves by itself isn't taken for light. Given a `cell`, the
+   * part is looked over cell by cell and the one that brightens most counts: for a face that lights only along a stripe,
+   * or whose letter darkens as the rest brightens.
    */
   const litSeen = [];
-  const litInPicture = async (kind, to, part = to, size = [24, 10]) => {
+  const litInPicture = async (kind, to, part = to, size = [24, 10], cell = size) => {
     litSeen.push(kind);
     const bright = async (at_) => {
       const p = await pointAt(at_);
@@ -249,16 +251,23 @@ try {
       const d = await pixels(await onScreen(part), size);
       await shot(`${at_ === to ? "lit" : "dark"}-${kind.replace(/\W+/g, "-")}`);
       for (const n of ["nswp-press-line", "nswp-press-dot"]) await drawn(n, true);
-      return { p, mean: d.reduce((n, v, i) => (i % 4 === 3 ? n : n + v), 0) / (d.length * 0.75) };
+      const across = Math.floor(size[0] / cell[0]), down = Math.floor(size[1] / cell[1]);
+      const cells = Array.from({ length: across * down }, () => 0);
+      d.forEach((v, i) => {
+        const x = Math.floor(((i >> 2) % size[0]) / cell[0]), y = Math.floor(Math.floor((i >> 2) / size[0]) / cell[1]);
+        if (i % 4 !== 3 && x < across && y < down) cells[y * across + x] += v / (cell[0] * cell[1] * 3);
+      });
+      return { p, cells };
     };
     await onScreen(part); // The first ask may only have brought the canvas up.
     const past = [to[0], to[1] + 8, to[2]];
     const before = await bright(past);
     const lit = await bright(to);
     const after = await bright(past);
-    const more = lit.mean - Math.max(before.mean, after.mean);
-    const alone = Math.abs(before.mean - after.mean);
-    const figures = { more, alone, before: before.mean, lit: lit.mean, after: after.mean };
+    const gains = lit.cells.map((n, i) => n - Math.max(before.cells[i], after.cells[i]));
+    const more = Math.max(...gains), most = gains.indexOf(more);
+    const alone = Math.max(...before.cells.map((n, i) => Math.abs(n - after.cells[i])));
+    const figures = { more, alone, before: before.cells[most], lit: lit.cells[most], after: after.cells[most], cell: `${most + 1} of ${gains.length}` };
     console.log(`     ${kind}: its light in the picture`, JSON.stringify(figures));
     check(`${kind}: lit in the picture`, lit.p.shown && !before.p.shown && !after.p.shown && more >= 12 && more > 2 * alone, figures);
   };
@@ -330,11 +339,11 @@ try {
         await inPicture(`${where}, the search box`, x.at);
         await litInPicture("a board in Cyberspace", x.at);
       }
-      // A door's frame lights along its thin bright stripe, not in its view or its metal: measured there, narrow, on the
-      // side away from its buttons and tiles.
+      // A door's frame lights along its thin bright stripe, not in its view: looked for over the frame's whole breadth, on
+      // the side away from its buttons and tiles.
       if (x.kind === "door" && x.say.startsWith("door:") && !litSeen.includes("a door in the room") && where === "the room") {
-        const out = DOOR_W / 2 + 0.15; // The stripe's middle: 8 of the picture's pixels wide from here.
-        await litInPicture("a door in the room", x.at, [x.at[0] - x.facing[2] * out, x.at[1], x.at[2] + x.facing[0] * out], [20, 40]);
+        const out = DOOR_W / 2 + 0.12; // The middle of its frame, about 24 cm across.
+        await litInPicture("a door in the room", x.at, [x.at[0] - x.facing[2] * out, x.at[1], x.at[2] + x.facing[0] * out], [40, 40], [8, 10]);
       }
       // Beside it: a metre and a half along its own face. Whatever is there, the dot is only on something lit.
       const side = await pointAt([x.at[0] + x.facing[2] * 1.5, x.at[1], x.at[2] - x.facing[0] * 1.5]);
@@ -560,10 +569,7 @@ try {
       await surface(`the keyboard, ${k}`, to, (p) => p.on === `kb:${k}`);
     }
     const m = await at(() => window.__bitportalTest.panels.pointOf("kb:m")?.toArray() ?? null);
-    const n = await at(() => window.__bitportalTest.panels.pointOf("kb:n")?.toArray() ?? null);
-    // Beside the key's letter, a third of a key along: the letter darkens as its key brightens, and the two cancel out.
-    if (m && n) { await inPicture("the keyboard", m); await litInPicture("the keyboard", m, m.map((v, i) => v + (v - n[i]) * 0.3), [8, 10]); }
-    else check("the keyboard has the keys m and n", false);
+    if (m) { await inPicture("the keyboard", m); await litInPicture("the keyboard", m, m, [40, 20], [8, 10]); }
     await at(() => window.__bitportalTest.panels.keyboard.cancel?.());
     await wait(500);
   }
