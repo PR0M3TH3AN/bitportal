@@ -16,7 +16,7 @@ import { noneThere } from "./none-there.js";
 import { noteLeftOff } from "./saved.js";
 import { knownSignedIn, quietVault, readSignedIn } from "./session.js";
 import { loadSettings } from "./settings.js";
-import { emptyNote, loadSync, reconcileSaved, SETTINGS_D, SETTINGS_KIND, storeSync, syncOnce, WANTED_KEY, type DoorPointer, type Shelf, type SyncOutcome, type Vault } from "./sync.js";
+import { reconcileSaved, SETTINGS_D, SETTINGS_KIND, syncOnce, WANTED_KEY, type DoorPointer, type Shelf, type SyncOutcome, type Vault } from "./sync.js";
 
 const store = (): Storage | null => {
   try {
@@ -178,25 +178,6 @@ export function runSync(afterPending = false): Promise<SyncOutcome> {
   return running;
 }
 
-/** Turn it on or off. Turning it on makes a round at once. */
-export function setSyncOn(on: boolean): Promise<SyncOutcome> | null {
-  storeSync(store(), { ...loadSync(store()), on });
-  return on ? runSync() : null;
-}
-
-/** Take the visitor's settings off the relays, and stop keeping them there. */
-export async function forgetSync(): Promise<boolean> {
-  const vault = await vaultNow();
-  if (!vault) return false;
-  try {
-    const done = await emptyNote({ vault, shelf: shelf() });
-    if (done) storeSync(store(), { on: false, who: "", at: {}, mark: {}, syncedAt: 0 });
-    return done;
-  } finally {
-    vault.close?.();
-  }
-}
-
 /** Make a round as the page comes up, and another as it is put away. Call once on a page. */
 export function startSync(): void {
   void runSync();
@@ -204,6 +185,3 @@ export function startSync(): void {
     if (document.visibilityState === "hidden") void runSync();
   });
 }
-
-/** What this browser remembers of syncing: whether it is on, and when it was last in step. */
-export const syncState = () => loadSync(store());
