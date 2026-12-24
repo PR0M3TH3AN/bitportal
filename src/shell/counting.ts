@@ -4,8 +4,9 @@
  * menu, so whoever never opened it was never counted.
  *
  * Told is: the line could be read for twelve seconds (faded in whole), or they put it away. Whoever leaves sooner is told the next time.
- * One thing at a time: it waits until the menu's own messages on arriving have gone, and goes while another is up. It stands
- * below whatever the menu has at the top. Where there is no room for it (a small phone with large text, one lying on its
+ * It comes three seconds after the place is in sight. The menu's own messages on arriving stand low in the view for ten
+ * seconds; it waits for them, and goes while one is up, only where they would stand in its way. It stands below whatever the
+ * menu has at the top; on the front page at the lower edge. Where there is no room for it (a small phone with large text, one lying on its
  * side) it isn't shown, and the menu's sheet tells them. "Turn it off" works at once. A file of its own, fetched only for whoever still has to be told.
  */
 import type { UsageWords } from "../shared/usage-words.js";
@@ -70,10 +71,16 @@ export interface CountingOptions {
   clear(): boolean;
   /** How far down the menu's own parts at the top reach between two sides of the view. */
   topTaken(left: number, right: number): number;
+  /** Whether something that goes by itself (a message of the menu's) stands in this part of the view. */
+  taken?(part: DOMRect): boolean;
+  /** At the lower edge, on a page that is read from its top: the front page. */
+  foot?: boolean;
   /** All the words, with the switch. */
   more(): void;
   /** Counting off, for good. */
   off(): void;
+  /** What it then says, where the switch isn't in the menu. */
+  offSays?: string;
   /** The keys go back to the place. */
   back(): void;
 }
@@ -83,7 +90,7 @@ export function startCounting(o: CountingOptions): (() => void) | undefined {
   const short = o.words()?.short;
   if (!short) return undefined;
   const line = document.createElement("section");
-  line.className = "shell-counting";
+  line.className = `shell-counting${o.foot ? " foot" : ""}`;
   line.setAttribute("aria-label", "What may be counted here");
   line.hidden = true;
   const words = document.createElement("p");
@@ -127,7 +134,7 @@ export function startCounting(o: CountingOptions): (() => void) | undefined {
     clearInterval(timer);
     const had = inIt();
     presses.remove();
-    aloud.textContent = words.textContent = "Usage totals are off. You can turn them on in the menu, under View.";
+    aloud.textContent = words.textContent = o.offSays ?? "Usage totals are off. You can turn them on in the menu, under View.";
     if (had) o.back();
     // Gone sooner where something comes up over the place.
     const until = performance.now() + 5000;
@@ -146,10 +153,10 @@ export function startCounting(o: CountingOptions): (() => void) | undefined {
     if (!words.textContent) words.textContent = short;
     const b = line.getBoundingClientRect(), taken = o.topTaken(b.left, b.right);
     line.style.top = taken ? `max(5rem, ${Math.ceil(taken) + 12}px)` : "";
-    const { bottom, height } = line.getBoundingClientRect();
+    const at = line.getBoundingClientRect();
     line.style.visibility = "";
     line.hidden = was;
-    return height <= innerHeight * MOST && bottom <= innerHeight - BELOW;
+    return at.height <= innerHeight * MOST && (!!o.foot || at.bottom <= innerHeight - BELOW) && !o.taken?.(at);
   };
   const clock = countingClock();
   // Whether it could be read at the last look: faded in whole. Until then its time doesn't count, however slowly the page draws.

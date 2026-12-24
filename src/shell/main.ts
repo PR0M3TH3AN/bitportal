@@ -23,6 +23,7 @@ import { fromLocal, menuVersionOf, toLocal, type MenuRoomWord } from "@nswp/core
 import { fillAgain, keepFill, loadedAgain, markRoom } from "../shared/renew.js";
 import { believedRoom, forgetRoomRecord, leftPlace, roomRecordHeld, roomWordFor } from "../shared/room-record.js";
 import { micMayTravel } from "../shared/travel.js";
+import { switchFor, WORDS_FOR_ROOM, type ShellWindow } from "../shared/usage-words.js";
 import { bindUsage, countOutcome, countUsage, deviceWord, publicWorld, timeWord, usageWords, waitWord } from "../shared/usage.js";
 import { lastWord, readOutcome } from "../shared/tell-outcome.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
@@ -332,7 +333,7 @@ function leaveUsage(): void {
 /** Whether one of our own places is in sight, on a flat screen, with nothing over it that they are busy with. */
 const placeClear = (): boolean => {
   // On the way to another place it goes with the one they leave.
-  if (!lastHere || awaited || !cover.hidden || !shellMenu || shellMenu.open || shellMenu.chatUp || shellMenu.saying || shellMenu.computersUp() || panel?.open) return false;
+  if (!lastHere || awaited || !cover.hidden || !shellMenu || shellMenu.open || shellMenu.chatUp || shellMenu.computersUp() || panel?.open) return false;
   const { world } = shellMenu.below;
   if (world?.playing || world?.state.headset.presenting || document.querySelector("dialog[open]")) return false;
   const at = (lastHere.data as { at?: unknown }).at;
@@ -340,17 +341,22 @@ const placeClear = (): boolean => {
   // The room, unless a sheet of its own is up.
   return typeof at === "string" && at.startsWith("/walk/") && !view.contentDocument?.querySelector("dialog[open]");
 };
+/** For the room's notice on arriving, which says in one sheet what the line would (shared/usage-words.ts, `wordsFromShell`). */
+(window as ShellWindow)[WORDS_FOR_ROOM] = () => {
+  const words = usageWords("world");
+  return words && { ...words, bind: (box) => bindUsage(box) };
+};
 /** Has the line on counting look again whether it may stand here, at once. */
 let lookAtLine: (() => void) | undefined;
 /** Whoever hasn't been told what is counted is told in a line over the place (counting.ts). A browser driven by a script isn't. */
 function tellInPlace(): void {
   if (navigator.webdriver || !usageWords("world")?.short) return;
-  const box = Object.assign(document.createElement("input"), { type: "checkbox" });
-  bindUsage(box);
+  const box = switchFor(bindUsage);
   void import("./counting.js").then(({ startCounting }) => { lookAtLine = startCounting({
     words: () => usageWords("world"),
     clear: placeClear,
     topTaken: (left, right) => shellMenu?.topTaken(left, right) ?? 0,
+    taken: (part) => shellMenu?.saysIn(part) ?? false,
     more: () => {
       const words = usageWords("world");
       if (words) void import("../shared/notice.js").then(({ usageNotice }) => {
