@@ -167,9 +167,10 @@ export async function comments({ contextWith, check, press, until, wait, core, P
   await fromWorld(made("e5", { text: "Send this one somewhere else." }));
   check(n("the line is there with a chat open too"), await until(async () => (await line.innerText()) === "1 comment waiting", 40000), await line.innerText().catch(() => null));
   await press(line);
-  check(n("it opens the comment over the sessions it can go to"), await until(() => choice.isVisible(), 5000) && (await choice.innerText()).includes("Send this one somewhere else.") && await pick(choice, titles.app).count() === 1, await choice.innerText().catch(() => ""));
-  const about = await pick(choice, titles.app).innerText().catch(() => "");
-  check(n("each session says its computer and what it is doing"), /laptop · Claude Code · (working|idle|stopped)/.test(about), about);
+  check(n("it opens the comment over the sessions it can go to"), await until(() => choice.isVisible(), 5000) && (await choice.innerText()).includes("Send this one somewhere else.") && await pick(choice, titles.cx).count() === 1, await choice.innerText().catch(() => ""));
+  check(n("and none that takes no message just now: the Claude app holds this one, and its inbox is shut"), await pick(choice, titles.app).count() === 0, await choice.innerText().catch(() => ""));
+  const about = await pick(choice, titles.cx).innerText().catch(() => "");
+  check(n("each session says its computer and what it is doing"), /laptop · Codex · (working|idle|stopped)/.test(about), about);
   for (const [width, height, name] of [[1104, 608, "panel"], [390, 844, "phone"], [320, 568, "small"], [844, 390, "lying"]]) {
     await page.setViewportSize({ width, height });
     await wait(400);
@@ -184,9 +185,9 @@ export async function comments({ contextWith, check, press, until, wait, core, P
   await wait(900);
   check(n("nothing goes by opening it"), turns().length === had);
   const exactly = await choice.locator("pre").textContent();
-  await press(pick(choice, titles.app));
+  await press(pick(choice, titles.cx));
   const there = await until(() => turns().slice(had).find((c) => c.prompt === exactly), 30000);
-  check(n("one press on a session sends it there, once, and not to the open one"), !!there && turns().length === had + 1 && there.id === ids.app, turns().slice(had).map((c) => [c.id, c.prompt?.slice(0, 80)]));
+  check(n("one press on a session sends it there, once, and not to the open one"), !!there && turns().length === had + 1 && there.id === ids.cx, turns().slice(had).map((c) => [c.id, c.prompt?.slice(0, 80)]));
   check(n("it says so, closes, and the line goes"), await until(async () => !(await choice.isVisible()) && !(await line.isVisible()), 20000), await choice.innerText().catch(() => ""));
   check(n("the open chat stayed as it was"), (await hud.locator("#title").innerText()).includes(titles.saved));
 

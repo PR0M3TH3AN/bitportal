@@ -65,8 +65,8 @@ export function chatTarget(agents: Pick<Agents, "send" | "lines" | "onChange">, 
   };
 }
 
-/** `elsewhere`: they want another session than the one the card names, for this comment. */
-export function commentCard(here: CommentsHere, target: (chat: CardChat) => CommentTarget, elsewhere: (id: string) => void) {
+/** `elsewhere`: they want another session than the one the card names, for this comment. Without it the card only says where it goes. */
+export function commentCard(here: CommentsHere, target: (chat: CardChat) => CommentTarget, elsewhere?: (id: string) => void) {
   const { desk } = here;
   const element = el("section", "", "comment-card");
   element.setAttribute("aria-label", "Comment from a world");
@@ -78,7 +78,7 @@ export function commentCard(here: CommentsHere, target: (chat: CardChat) => Comm
     b.type = "button";
     return b;
   };
-  const send = button("Send here"), later = button("Not now"), remove = button("Remove"), next = button(""), back = button(""), to = button("");
+  const send = button("Send here"), later = button("Not now"), remove = button("Remove"), next = button(""), back = button(""), other = elsewhere && button(""), to = other ?? el("small");
   to.className = "comment-to";
   foot.append(send, later, remove, next);
   element.append(notice, back, body, to, state, foot);
@@ -110,7 +110,8 @@ export function commentCard(here: CommentsHere, target: (chat: CardChat) => Comm
     }
     const how = shown && desk.going(shown.id);
     put(state, [how?.said ?? "", shown && desk.fleeting(shown.id) ? "Kept only while this page is open." : ""].filter(Boolean).join(" "));
-    put(to, shown ? chat ? `${chat.why ? `${chat.title}: ${chat.why}` : `To: ${chat.title}`} · Choose another` : "Choose a session" : "");
+    const goes = chat && (chat.why ? `${chat.title}: ${chat.why}` : `To: ${chat.title}`);
+    put(to, !shown ? "" : other ? goes ? `${goes} · Choose another` : "Choose a session" : goes ?? "Choose a chat to send it to.");
     const now = shown ? `${shown.id} ${chat?.host ?? ""}/${chat?.session ?? ""}` : "";
     if (now !== stands) {
       stands = now;
@@ -122,7 +123,7 @@ export function commentCard(here: CommentsHere, target: (chat: CardChat) => Comm
     send.disabled = early || busy || desk.sending() || !chat || !!chat.why;
     remove.disabled = early || busy;
     later.disabled = early;
-    to.disabled = early || busy;
+    if (other) other.disabled = early || busy;
     put(next, front.length < 2 ? "" : `${front.length - 1} more`);
   }
   send.onclick = () => {
@@ -136,7 +137,7 @@ export function commentCard(here: CommentsHere, target: (chat: CardChat) => Comm
   };
   remove.onclick = () => { if (shown && !remove.disabled) desk.remove(shown.id); };
   later.onclick = putBy;
-  to.onclick = () => { if (shown && !to.disabled) elsewhere(shown.id); };
+  if (other) other.onclick = () => { if (shown && !other.disabled) elsewhere(shown.id); };
   back.onclick = () => { aside.clear(); draw(); };
   next.onclick = () => {
     const front = desk.waiting().filter((w) => !aside.has(w.id));
@@ -179,7 +180,8 @@ export function commentCard(here: CommentsHere, target: (chat: CardChat) => Comm
 /**
  * The card in the full chat (threads.ts): above the message box of the chat in front, or, while none is open on a narrow
  * screen, over the list of them. It sends as Send does, and counts the same. Over the list stands one line for all that
- * wait, whichever chat is open, and one where they can't be fetched.
+ * wait, whichever chat is open, and one where they can't be fetched. The menu's plain chat (shared/agents-pane.ts), which
+ * stands in until the full one has loaded, has neither a list of its own nor room for the sessions: there it is the card alone.
  */
 export function cardIn(agents: Agents, form: HTMLElement, list: HTMLElement, onSent?: (m: Sent) => void) {
   const here = commentsHere();
@@ -189,14 +191,16 @@ export function cardIn(agents: Agents, form: HTMLElement, list: HTMLElement, onS
   };
   let of: string | null = null, over = false;
   const choose = commentSessions(here, () => (of ? destinations(agents, getSeen(of)) : []), to);
-  const card = commentCard(here, to, choose.open);
+  const full = form.closest("#threads"), card = commentCard(here, to, full ? choose.open : undefined);
   const line = el("button", "", "comments-waiting"), trouble = el("small", "", "comments-trouble");
   line.type = "button";
   line.onclick = () => choose.open();
   trouble.setAttribute("role", "status");
   line.hidden = trouble.hidden = true;
-  list.before(line, trouble);
-  form.closest("#threads")!.append(choose.element);
+  if (full) {
+    list.before(line, trouble);
+    full.append(choose.element);
+  }
   function lines(): void {
     const n = of ? here.desk.waiting().length : 0;
     // On a phone's list the card itself stands there.
