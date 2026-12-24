@@ -11,7 +11,7 @@ import { pictureView, type PictureView } from "./pictures.js";
 import { commandPicker, commands, runCommand, slash } from "../shared/agent-commands.js";
 import { agentDraft } from "../shared/agent-draft.js";
 import { fileCards, fileReceipt, filesLabel, formatSize, previewFiles } from "./file-cards.js";
-import { howMany, pickedFiles, type Picked } from "./picked.js";
+import { howMany, pickedFiles, roomFor, type Picked } from "./picked.js";
 import { allowance, readUsage, type Usage } from "../shared/agent-usage.js";
 import { copyMessage } from "./copy.js";
 import { computerMic } from "./dictate.js";
@@ -468,8 +468,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     notice.textContent = waiting ? (sending ? "Sending when your " : "Preparing your ") + (one ? "picture" : "files") + (sending ? (one ? " is" : " are") + " ready…" : "…") :
       one?.why ? "Not attached · " + one.why : !ready.length ? "Not attached" :
       filesLabel(ready.map(mediaType)) + " ready · " + formatSize(ready.reduce((n,f) => n + f.size,0)) + " · not sent";
+    // Above the previews, where it is seen: those scroll in a low window.
+    if (picked.note(key)) notice.textContent += (/[.…]$/.test(notice.textContent) ? " " : ". ") + picked.note(key);
     const below = ready.length && !waiting ? [small((one?.said ? one.said + " · " : "") + stays(ready))] : [];
-    if (picked.note(key)) below.push(small(picked.note(key)));
     if (one) {
       outgoing.append(notice);
       release = showOne(outgoing,one);
@@ -721,7 +722,12 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   noticeCommand.setAttribute("role","status");
   const picker = commandPicker(draft,commandMenu,execute);
   draft.before(noticeCommand,picker.panel);
-  button("attach").after(picker.toggle);
+  // The button's own name says it to a screen reader.
+  const room = document.createElement("small");
+  room.id = "attach-room";
+  room.setAttribute("aria-hidden","true");
+  room.append(document.createElement("span"));
+  button("attach").after(picker.toggle,room);
   function execute(query:string) {
     const menu = commandMenu();
     if (!menu || !selected) return;
@@ -801,6 +807,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const most = mostFiles();
     button("attach").setAttribute("aria-label", most > 1 ? `Attach up to ${most} files, or a Forge drawing` : "Attach a file or Forge drawing");
     button("attach").title = (most > 1 ? `Up to ${most} files: pictures` : "Pictures") + ATTACH_KINDS;
+    room.firstElementChild!.textContent = roomFor(most,picked.list(key));
     draftButtons(can, key);
     noteButton.hidden=!note.busy() && (!note.supported || !supportsFiles() || picked.some(key) || !!turn);
     noteButton.disabled=pending.has(key) || local.busy() || loading || !!voice && voice.state!=="idle";
@@ -1514,6 +1521,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         `A message takes ${most} files. ${over} ${over > 1 ? "weren’t" : "wasn’t"} added.`);
     }
     showPicked();
+    if (picked.note(key)) outgoing.scrollTop = 0;
     draw();
     for (const item of files.filter(isText)) {
       let words = "", no = "";
