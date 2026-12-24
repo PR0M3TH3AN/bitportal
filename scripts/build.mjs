@@ -4,7 +4,7 @@ import { particleField } from "./particle-field.mjs";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CHUNK_LICENCES, CHUNK_SCRIPTS, KEPT_FOR_GOOD, keptForGoodFaults } from "./kept-for-good.mjs";
+import { CHUNK_LICENCES, keepForGood, keptForGoodFaults } from "./kept-for-good.mjs";
 import { loadedAtStart, nameCode } from "./named-code.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -360,11 +360,12 @@ writeFileSync(
         // The build's own chunks are named by what is in them, so a changed one is a new name: kept for good (the
         // owner's yes, 2026-12-08). Their licence files are not named by their words, and are asked for each time.
         // scripts/kept-for-good.mjs, run below, stops the build if anything kept for good there has no hash in its name.
-        { source: CHUNK_SCRIPTS, headers: [{ key: "Cache-Control", value: KEPT_FOR_GOOD }] },
+        // Each rule names the files that are in this build, so a missing one is never kept (keepForGood).
+        ...keepForGood(out, "chunks", (name) => name.endsWith(".js")),
         { source: CHUNK_LICENCES, headers: [{ key: "Cache-Control", value: "no-cache" }] },
-        { source: "/fonts/(.*)", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+        ...keepForGood(out, "fonts"),
         // Mirrored previews are named by their hash, so a file never changes.
-        { source: "/previews/(.*)", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+        ...keepForGood(out, "previews"),
         // How to make a world, as plain text for an agent (landing-02): read as text by anything that fetches it.
         { source: "/start.md", headers: [{ key: "Content-Type", value: "text/markdown; charset=utf-8" }] },
         // The web app manifest (BitPortal can be added to a home screen, opening full screen): its own type. Its cache is
