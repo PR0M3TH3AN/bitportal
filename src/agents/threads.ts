@@ -472,7 +472,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       one?.why ? "Not attached · " + one.why : !ready.length ? "Not attached" :
       filesLabel(ready.map(mediaType)) + " ready · " + formatSize(ready.reduce((n,f) => n + f.size,0)) + " · not sent";
     // Above the previews, where it is seen: those scroll in a low window.
-    if (picked.note(key)) notice.textContent += (/[.…]$/.test(notice.textContent) ? " " : ". ") + picked.note(key);
+    if (picked.note(key)) {
+      const note = document.createElement("span");
+      note.textContent = picked.note(key);
+      notice.append(/[.…]$/.test(notice.textContent!) ? " " : ". ",note);
+    }
     const below = ready.length && !waiting ? [small((one?.said ? one.said + " · " : "") + stays(ready))] : [];
     if (one) {
       outgoing.append(notice);
@@ -493,7 +497,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         const row = document.createElement("li"), shown = document.createElement("div");
         const free = showOne(shown,p);
         if (!shown.childNodes.length) shown.append(p.item.name);
-        row.append(shown,small(p.why ? "Not attached · " + p.why : p.ready ? formatSize(p.ready.size) + (p.said ? " · " + p.said : "") : "Preparing…"),removeButton(p,true));
+        // Remove right under the preview: in a low window the box ends there, and nobody looks for it further down.
+        row.append(shown,removeButton(p,true),small(p.why ? "Not attached · " + p.why : p.ready ? formatSize(p.ready.size) + (p.said ? " · " + p.said : "") : "Preparing…"));
         was?.row.replaceWith(row);
         pickedRows.set(p,{ row, state, free });
         return row;

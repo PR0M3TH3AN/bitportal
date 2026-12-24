@@ -233,9 +233,16 @@ body.agents-page #threads .comment-card button { min-height:58px; }
 #threads .attachment li { width:96px; min-width:0; }
 #threads .attachment li a { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #threads .attachment li :is(img,video) { width:96px; height:72px; object-fit:contain; border-radius:5px; background:#0008; }
-#threads .attachment li audio { width:96px; }
+#threads .attachment li:has(audio) { width:202px; }
+#threads .attachment li audio { width:100%; }
 #threads .attachment li small { display:block; color:var(--quiet); }
-#threads .attachment li button { width:100%; margin-top:4px; color:var(--lit); }
+/* One line high to look at, and high enough to press: it takes a press on the foot of its picture too, and beneath a
+   player, which has presses of its own, on what is below. */
+#threads .attachment li button { position:relative; display:block; width:100%; min-height:44px; margin-top:-22px; padding:22px 0 0; background:none; color:var(--lit); }
+body.agents-page #threads .attachment li button { min-height:58px; margin-top:-36px; padding-top:36px; }
+#threads .attachment li:has(audio,video) button { margin-top:0; padding:0 0 22px; }
+body.agents-page #threads .attachment li:has(audio,video) button { margin-top:0; padding:0 0 36px; }
+#threads #outgoing > strong > span { color:#f0cb89; }
 #threads .file-card { width:100%; }
 #threads .attachment a { overflow-wrap:anywhere; }
 
