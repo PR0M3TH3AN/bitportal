@@ -22,6 +22,13 @@ describe("spatial notes", () => {
   });
 });
 
+it("takes a drawing with no words, and places as far as a world reaches", () => {
+  const far = [[1_000_000_000, 0, -1_000_000_000], [0, 0, 0]];
+  expect(readDrawing(JSON.stringify({ ...data, text: "", anchorMm: far[0], marks: [{ mode: "tip", pointsMm: far }] })).marks[0]!.pointsMm).toEqual(far);
+  expect(() => readDrawing(JSON.stringify({ ...data, text: "", anchorMm: far[1], marks: [{ mode: "tip", pointsMm: [far[1]] }] }))).toThrow();
+  expect(() => readDrawing(JSON.stringify({ ...data, anchorMm: [1_000_000_001, 0, 0], marks: [{ mode: "tip", pointsMm: [[1_000_000_001, 0, 0]] }] }))).toThrow();
+});
+
 it("projects the exact samples, respecting the stored view and omitting points behind it", () => {
   const d = readDrawing(JSON.stringify(data));
   d.view.projection = [1,0,0,0, 0,1,0,0, 0,0,-1,-1, 0,0,-0.2,0];

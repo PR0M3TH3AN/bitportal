@@ -35,8 +35,10 @@ const portal = servedFrom(DIST);
 
 const results = {};
 const fail = [];
+const began = Date.now();
 const check = (name, ok, got) => {
   results[name] = ok ? "ok" : { failed: got ?? null };
+  console.log(`${((Date.now() - began) / 1000).toFixed(1).padStart(6)} s  ${ok ? "ok  " : "FAIL"} ${name}`);
   if (!ok) fail.push(name);
 };
 
@@ -101,11 +103,11 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const dropped = [];
-  page.on("console", (m) => { if (/drop|will not be in a client's/i.test(m.text())) dropped.push(m.text().slice(0, 200)); });
+  page.on("console", (m) => { if (/drop|left out|will not be in a client's/i.test(m.text())) dropped.push(m.text().slice(0, 200)); });
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(150); } };
   await page.goto(`${PORTAL}/walk/`, { timeout: 60000 });
   const room = () => page.frames().find((f) => new URL(f.url()).pathname.startsWith("/walk/")) ?? page.mainFrame();
-  await until(() => room().evaluate(() => window.__bitportalTest?.state?.ready === true), 60000);
+  check("the room was ready within 60 s", (await until(() => room().evaluate(() => window.__bitportalTest?.state?.ready === true), 60000)) === true, { waited: "60 s for the room", frames: page.frames().map((f) => f.url()) });
   const said = [];
   await room().evaluate(() => { window.__said = []; window.__bitportalTest.controls.onSay((t) => window.__said.push(t)); });
   const saidNow = () => room().evaluate(() => window.__said.slice());
@@ -120,7 +122,9 @@ try {
   const files = await until(async () => { const s = await section("bl-files"); return s?.items.some((l) => l.startsWith("notes.txt")) ? s : null; }, 10000);
   check("the Files tab lists the files", !!files, await section("bl-files"));
   const shownTabs = (await view()).filter((s) => s.items.length > 0 || s.card);
-  check("within the kit's limit of tabs, with the VR way's", shownTabs.length <= 16 && !dropped.length, { tabs: shownTabs.map((s) => s.id), dropped });
+  // Counted by the kit itself, of what the room says up to the menu above it (`tellDropped`), not of the room's own
+  // list: the client's own tabs are taken out of that first.
+  check("no tab is left out above, with the VR way's", !dropped.length, { tabs: shownTabs.map((s) => s.id), dropped });
 
   // ---- Above, in the page that keeps the screen (/shell/), on a flat screen: the kit sends up only "BitLogin asks",
   // and never the VR way's Wallet and Files (the client's own Wallet and Files rows are its own).
@@ -168,12 +172,18 @@ try {
   check("the question's tab goes once answered", (await section("bl-asks")) === null, await section("bl-asks"));
 
   // ---- Where BitLogin says it is done on its own page (today, once BitPortal's set is allowed): there after all.
-  const signerFrame = page.frames().find((f) => f.url().startsWith(`${SIGN_IN}/signer/`));
-  await signerFrame?.evaluate(() => { window.postMessage("trial-own-page", "*"); });
+  // Every signer frame there is, each saying itself that it changed over. Not waited for before 2026-12-24: when the
+  // second note came first, the stand-in put a question nobody answered, for its whole minute, and the words were missing.
+  const signers = page.frames().filter((f) => f.url().startsWith(`${SIGN_IN}/signer/`));
+  const over = await Promise.all(signers.map((f) => f.evaluate(() => new Promise((done) => { setTimeout(() => done(false), 5000); addEventListener("message", (e) => { if (e.data === "trial-own-page") done(true); }); postMessage("trial-own-page", "*"); })).catch((e) => String(e).slice(0, 120))));
+  check("the stand-in for BitLogin changed over to its own page", over.length > 0 && over.every((x) => x === true), { signers: signers.map((f) => f.url()), over });
+  const vrOn = await section("you");
+  check("BitLogin inside VR is still on before the second note", !!vrOn?.items.includes("Use BitLogin inside VR: on"), vrOn);
   asked.length = 0;
   await room().evaluate(() => { window.__proposed2 = window.__bitportalTest.propose({ kind: 5, content: "", tags: [["e", "ef".repeat(32)]] }).then((r) => ({ done: true, signed: !!r })); });
   const outcome2 = await until(() => room().evaluate(() => window.__proposed2), 8000);
   check("where BitLogin says Do this on BitLogin's own page, nothing waits", outcome2?.done === true, outcome2);
+  check("the stand-in was asked, and answered", asked.some((a) => a.t === "propose"), { why: "the stand-in wasn't asked", asked });
   check("and BitLogin's words are said", (await until(async () => ((await saidNow()).includes("Do this on BitLogin's own page.") ? true : null), 4000)) === true, await saidNow());
   check("no question was drawn for it", !asked.some((a) => a.t === "confirmed"), asked);
 
