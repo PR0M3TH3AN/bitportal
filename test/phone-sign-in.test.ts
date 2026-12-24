@@ -38,8 +38,7 @@ describe("signing in from a phone, in a headset", () => {
     const room = await read("src/walk/main.ts");
     expect(room).toContain('return new URL(signInAddress()).origin !== "https://bitlogin.network";');
     // BitLogin's window, VR kept, where windows are shown in VR (kit 1461); else the phone; else said, never silent.
-    expect(room).toContain('windows = (globalThis as { nswp?: { can?: (name: string) => unknown } }).nswp?.can?.("windows") === true;');
-    expect(room).toContain("if (windows) return void signInHere();");
+    expect(room).toContain("if (windowsInVr()) return void signInHere();");
     expect(room).toContain("if (canSignInFromPhone()) return phoneSignInHere();");
     expect(room).toContain("bring: bringHere,");
   });

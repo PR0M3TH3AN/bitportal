@@ -49,6 +49,8 @@ export interface YouOptions {
   canAccount?(): boolean;
   /** Show their own files, kept by the sign-in address, the same way. */
   files?(): void;
+  /** Their wallet, on the sign-in address's own page. */
+  wallet?(): void;
   /** Show what they have bought, kept by the sign-in address, the same way. */
   library?(): void;
   signedInAs(): string;
@@ -174,6 +176,8 @@ export function addYou(o: YouOptions): You {
     { id: "account", section: "you", icon: "key", label: () => `Your account, at ${signInHost()}`, short: "Account", hidden: () => !(o.account && o.canAccount?.() && known()), act: () => o.account?.() },
     // And their own files (the kit's `filesAction`): the sign-in address's file browser, over the room.
     { id: "files", section: "you", icon: "list", label: () => `Your files, at ${signInHost()}`, short: "Files", hidden: () => !(o.files && o.canAccount?.() && known()), act: () => o.files?.() },
+    // And their wallet (the kit's `walletAction`), until it and the files are tabs of their own.
+    { id: "wallet", section: "you", icon: "coin", label: () => `Your wallet, at ${signInHost()}`, short: "Wallet", hidden: () => !(o.wallet && o.canAccount?.() && known()), act: () => o.wallet?.() },
     // And what they have bought (the kit's `libraryAction`): the receipts the sign-in address keeps for them.
     { id: "library", section: "you", icon: "save", label: () => `Your purchases, at ${signInHost()}`, short: "Purchases", hidden: () => !(o.library && o.canAccount?.() && known()), act: () => o.library?.() },
   );

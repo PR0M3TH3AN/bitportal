@@ -30,6 +30,7 @@ describe("BitLogin from a headset", () => {
     const room = await read("src/walk/main.ts");
     expect(room).toContain('account: () => ownPageHere("account", "wallet"),');
     expect(room).toContain('files: () => ownPageHere("files", "files"),');
+    expect(room).toContain('wallet: () => ownPageHere("wallet", "wallet"),');
     expect(room).toContain('library: () => ownPageHere("library", "wallet"),');
     expect(room).toContain("renderer.xr.isPresenting ? asideFor(why, () => ({ shown: true, done: ask() })) : ask();");
   });

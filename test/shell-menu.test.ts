@@ -388,8 +388,8 @@ describe("the room is under the visitor's menu too, and fills its own tabs throu
     const menu = await read("src/shell/menu.ts");
     expect(menu).toContain('controls.add({ id: "home", section: "travel", icon: "home", label: "Home: your room", short: "Home", hotbar: true, hidden: () => o.atRoom(), act: () => below.leave() });');
     expect(menu).toContain('const filledBelow = (tab: string): boolean => below.origin === location.origin && worldFills(tab);');
-    // Account, files, purchases, a guest's Secure this account, and the kit's rows for a world's sign-in (its Sign out).
-    expect(menu.split('hidden: () => filledBelow("you")').length - 1).toBe(5);
+    // Account, files, wallet, purchases, a guest's Secure this account, and the kit's rows for a world's sign-in (its Sign out).
+    expect(menu.split('hidden: () => filledBelow("you")').length - 1).toBe(6);
     // Where the place in the frame is, is what the browser reported of its own page, and only this site's own counts.
     const shell = await read("src/shell/main.ts");
     expect(shell).toContain('atRoom: () => !!lastHere && lastHere.origin === location.origin && typeof (lastHere.data as { at?: unknown }).at === "string" && (lastHere.data as { at: string }).at.startsWith("/walk/"),');

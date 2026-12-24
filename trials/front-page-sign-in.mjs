@@ -98,7 +98,7 @@ const walk = async (name, how) => {
   check(`${name}: and the menu is there in its place`, await until(() => sheetUp(page), 10000));
   const rows = await you(page);
   check(`${name}: Sign in is the first row, bright, with no On or Off`, /^Sign in, at /.test(rows[0]?.label ?? "") && rows[0].on === null && rows[0].tone === "primary", rows);
-  check(`${name}: no Your account, Your files or Your purchases`, !rows.some((r) => ["account", "files", "library"].includes(r.id)), rows.map((r) => r.id));
+  check(`${name}: no Your account, Your files, Your wallet or Your purchases`, !rows.some((r) => ["account", "files", "wallet", "library"].includes(r.id)), rows.map((r) => r.id));
   await shot(page, "closed");
   await page.reload();
   await ready(page);
