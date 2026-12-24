@@ -38,7 +38,7 @@ export function keepDrafts(o: DraftsOptions) {
     navigator.locks ? navigator.locks.request(DRAFTS_KEY, work) as Promise<T> : work());
   let mine: { owner: string; lock: NostrEvent; key: CryptoKey } | null = null;
   /** What this page has written or read, so that it changes only what it changed itself: another page may be open. */
-  let last = new Map<string, string>(), lastOwner = "", epoch = 0, locks = 0;
+  let last = new Map<string, string>(), lastOwner = "", epoch = 0, locks = 0, saving = 0;
   const said = ({ drafts, sending }: Drafts) => new Map(drafts.filter(([, text]) => text).map(([key, text]) => [key, (sending.includes(key) ? ">" : "=") + text]));
   const changes = (owner: string, here: Drafts) => {
     const next = said(here), was = owner === lastOwner ? last : new Map<string, string>();
@@ -105,12 +105,16 @@ export function keepDrafts(o: DraftsOptions) {
     },
     /** Writes what changed here. False where something of theirs isn't on the device. */
     async save(owner: string, here: Drafts): Promise<boolean> {
-      const { next, list: changed } = changes(owner, here), at = epoch;
-      if (!changed.length) return true;
-      // For this visit only: what they send or clear still goes from here, and nothing is added.
-      const list = o.mayKeep(owner) ? changed : changed.filter(key => !next.has(key));
-      if (!list.length) return false;
+      const at = epoch;
+      if (!saving && !changes(owner, here).list.length) return true;
+      saving++;
       return alone(async () => {
+        // Against what the save before this one wrote: words sent while it was still under way are taken back out.
+        const { next, list: changed } = changes(owner, here);
+        if (!changed.length) return true;
+        // For this visit only: what they send or clear still goes from here, and nothing is added.
+        const list = o.mayKeep(owner) ? changed : changed.filter(key => !next.has(key));
+        if (!list.length) return false;
         const found = read(), stored = found?.owner === owner ? found : null;
         const got = await unlock(owner, stored);
         if (!got) return false;
@@ -132,7 +136,7 @@ export function keepDrafts(o: DraftsOptions) {
         else for (const key of list) last.delete(key);
         lastOwner = owner;
         return list === changed && [...next.keys()].every(key => kept.some(([k]) => k === key));
-      }).catch(() => false);
+      }).catch(() => false).finally(() => { saving--; });
     },
     /** Nobody is signed in any more: the key goes from this page, and the words stay sealed where they are. */
     lock(): void { locks++; mine = null; },
