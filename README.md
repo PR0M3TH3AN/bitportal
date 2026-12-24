@@ -845,13 +845,12 @@ BitPortal writes it and goes by the settings.
 - **What is in it:** your volumes, the size of your text and whether things
   move, how you move at a desk and in a headset, your saved doors (which
   doors and where, not their announcements), the lists you follow, your
-  hashtags, your home, your look, your room, the Airlock's switch, and who
-  you have blocked.
+  hashtags, your home, your look, your room, the Airlock's switch, who
+  you have blocked, and your computers: their names, public keys and relays.
 - **What never is:** where you have been and which sites you have checked,
   so a new device is shown the Airlock once; whether your microphone may
   travel and whether you hear other people's music, which are said on each
-  device; going by name as a habit; your computers and the worlds you are
-  building; and your own music, which is files.
+  device; going by name as a habit; the worlds you are building; and your own music, which is files.
 - **A world never reads it.** It couldn't open it, and a world asking relays
   about its visitors would be a way to follow them. A world is told your
   settings the way it always is: by BitPortal, as you arrive.
@@ -860,9 +859,17 @@ BitPortal writes it and goes by the settings.
   BitAgents, the same of its note: BitRelay and the relays you write to can
   see that this key uses BitAgents, and when the list last changed or was
   renewed. That note ends 90 days after BitPortal last signed it.
-- **Taking it back:** "Take my settings off the relays, and stop" replaces
-  the note with an empty one. A relay may keep the old one for a while; it
-  still can't read it.
+- **How long it stays:** signing out stops the keeping, and doesn't clear what
+  is there. All of it is sealed to your own key.
+  - Your settings stay until your next change replaces them. They have no end
+    date.
+  - The list of your BitAgents computers ends 90 days after BitPortal last
+    signed it. A computer you forget is taken off it the next time your
+    settings are kept.
+  - Which comments from worlds you sent or removed is a third note,
+    `bitportal/agents-comments`: the comments' ids, what was done with each and
+    when, and none of their words. Each is dropped after nine days, the next
+    time the note is written. The note itself has no end date.
 - A guest's settings stay in the browser. There is no key to seal them with.
 
 It needs BitLogin unlocked in the browser, since BitLogin does the sealing
@@ -897,7 +904,7 @@ and BitPortal never holds your key.
   in, one copy of your settings is also kept on your relays, sealed so that
   only your own key can open it (below): the sign-in window lists it before
   you allow anything.
-- Saved doors and the room's layout stay in this browser. The room draws only
+- Your saved doors and the room's layout go with your settings. The room draws only
   built-in furniture from a layout: no pictures and nothing else that would
   contact another site.
 - The computers you add for a terminal are kept in this browser. What you
