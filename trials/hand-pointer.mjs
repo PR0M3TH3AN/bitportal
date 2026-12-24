@@ -164,8 +164,15 @@ try {
   };
   const off = (p, to) => Math.hypot(...p.dot.map((n, i) => n - to[i]));
   /** One surface: pointed at, the dot is on it and it is lit. */
-  const surface = async (name, to, lit, near = 0.03) => {
-    const p = await pointAt(to);
+  const surface = async (name, to, lit, near = 0.03, again = null) => {
+    let p = await pointAt(to);
+    // A menu just opened settles as the hand comes up: aimed at again where it stands now, as trials/agents.mjs does.
+    const now = again && (await again());
+    if (now && Math.hypot(...now.map((n, i) => n - to[i])) > 0.001) {
+      console.log(`     ${name}: it had moved by ${Math.hypot(...now.map((n, i) => n - to[i])).toFixed(3)} m, aimed at again`);
+      to = now;
+      p = await pointAt(to);
+    }
     covered.push(name);
     check(`${name}: the dot is on it, and it is lit`, p.shown && p.hand === 1 && off(p, to) <= near && lit(p), { to, off: off(p, to), p });
     return p;
@@ -173,7 +180,7 @@ try {
   const nothing = async (name, to) => { const p = await pointAt(to); check(`${name}: no line and no dot`, !p.shown && p.hand === null, p); };
   /**
    * The dot as the picture shows it, not as the scene says: something drawn after it can cover it (the Airlock's card did,
-   * on this trial's first run). The brightest of the few pixels at its middle, and of the same ones with the hand turned away.
+   * on this trial's first run). The few pixels at its middle, with the dot and without it.
    */
   const inPicture = async (name, to) => {
     const middle = async () => {
@@ -193,28 +200,34 @@ try {
       });
       return spot;
     };
-    const bright = async ([x, y]) => {
+    const dotDrawn = (on) => at((on) => new Promise((done) => {
+      let top = window.__bitportalTest.view?.camera ?? window.__bitportalTest.console.group;
+      while (top.parent) top = top.parent;
+      top.getObjectByName("nswp-press-dot").visible = on;
+      const next = (k) => (k ? requestAnimationFrame(() => next(k - 1)) : done());
+      next(3);
+    }), on);
+    const pixels = async ([x, y]) => {
       const png = await page.screenshot({ clip: { x: Math.round(x) - 2, y: Math.round(y) - 2, width: 5, height: 5 } });
       return page.evaluate(async (bytes) => {
         const b = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
         const g = new OffscreenCanvas(b.width, b.height).getContext("2d");
         g.drawImage(b, 0, 0);
-        const d = g.getImageData(0, 0, b.width, b.height).data;
-        let most = 0;
-        for (let i = 0; i < d.length; i += 4) most = Math.max(most, 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]);
-        return Math.round(most);
+        return [...g.getImageData(0, 0, b.width, b.height).data];
       }, [...png]);
     };
     await pointAt(to);
     await middle(); // The first ask may only have brought the canvas up.
     await pointAt(to);
     const spot = await middle();
-    const there = await bright(spot);
+    const there = await pixels(spot);
     await shot(name.replace(/\W+/g, "-"));
-    const [x, z] = await at(() => { const h = window.__bitportalTest; return h.where ? h.where() : [0, 0]; });
-    await pointAt([x + 0.3, 0, z + 0.3]);
-    const away = await bright(spot);
-    check(`${name}: the dot is in the picture, nothing drawn over it`, there >= 200 && there - away >= 40, { spot, there, away });
+    // The same aim with the dot alone left out, so that what is lit stays lit.
+    await dotDrawn(false);
+    const without = await pixels(spot);
+    await dotDrawn(true);
+    const differs = Math.max(...there.map((n, i) => Math.abs(n - without[i])));
+    check(`${name}: the dot is in the picture, nothing drawn over it`, differs >= 40, { spot, differs });
   };
   const shot = async (name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `hand-pointer-${name}.png`) }); };
   /** Stood in front of a thing, facing it. */
@@ -271,6 +284,11 @@ try {
   }
   /** Where a tab is, the strip turned to it by presses on its arrows where it isn't in sight; null if it never comes. */
   const tabAt = async (label) => {
+    // The BitAgents tab fills the sheet, with "Menu" in place of the strip.
+    if (!(await whereIs(at, label)) && !(await whereIs(at, "tabs-right")) && !(await whereIs(at, "tabs-left"))) {
+      const back = await whereIs(at, "Menu");
+      if (back) { await surface("the BitAgents tab, Menu", back, (p) => p.on === "sheet:tab:travel"); await trigger(at, wait); await wait(400); }
+    }
     for (const arrow of ["tabs-right", "tabs-left"])
       for (let n = 0; n < 12; n++) {
         const to = await whereIs(at, label);
@@ -290,7 +308,7 @@ try {
     for (const section of sections) {
       const tab = await tabAt(section);
       if (!tab) { check(`${where}: the tab ${section} is on the menu`, false, sections); continue; }
-      await surface(`${where}, the tab ${section}`, tab, (p) => !!p.forward || /^(sheet|bar):/.test(p.on ?? p.aimed?.console ?? ""));
+      await surface(`${where}, the tab ${section}`, tab, (p) => !!p.forward || /^(sheet|bar):/.test(p.on ?? p.aimed?.console ?? ""), 0.03, () => whereIs(at, section));
       await trigger(at, wait);
       await until(() => at((s) => window.__bitportalTest.console.describe().section !== "" && s, section), 3000);
       await wait(500);
@@ -307,7 +325,8 @@ try {
   };
   /**
    * The BitAgents tab is one drawn sheet with buttons of its own, which the menu doesn't name: the hand goes over the
-   * whole of it, and every button it meets has the dot and is lit. (The buttons of a real thread: trials/agents.mjs.)
+   * whole of it, and every button it meets has the dot and is lit. (Nobody is signed in here, so it has two: Menu
+   * and Close. The buttons of real threads: trials/agents.mjs.)
    */
   const agentsInside = async () => {
     const tab = (await at(() => window.__bitportalTest.console.describe().sections)).find((s) => s.startsWith("BitAgents"));
@@ -332,7 +351,7 @@ try {
       const kept = met.get(p.on);
       met.set(p.on, { good: good && (kept?.good ?? true), spot, p });
     }
-    check("the BitAgents tab has buttons inside it to point at", met.size >= 3, [...met.keys()]);
+    check("the BitAgents tab has buttons inside it to point at", met.size >= 2, [...met.keys()]);
     for (const [on, m] of met) {
       covered.push(`the BitAgents tab, ${on}`);
       check(`the BitAgents tab, ${on}: the dot is on it, and it is lit`, m.good, m);
