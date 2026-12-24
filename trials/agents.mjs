@@ -314,9 +314,15 @@ async function contextWith(seed, viewport, shelf, mobile = false) {
       ws.onMessage((raw) => {
         let m;
         try { m = JSON.parse(String(raw)); } catch { return; }
-        if (shelf && m[0] === "EVENT" && m[1].kind === 30078 && core.verifyEvent(m[1])) shelf.event = m[1];
-        if (shelf?.event && m[0] === "REQ" && m[2]?.["#d"]?.includes("bitportal/settings"))
-          ws.send(JSON.stringify(["EVENT", m[1], shelf.event]));
+        // Each note by its own name, as a relay keeps them: the settings (`shelf.event`), and beside them the record of
+        // their computers and the kept drafts, which once took the settings' place here.
+        const named = (e) => e.tags.find((t) => t[0] === "d")?.[1];
+        if (shelf && m[0] === "EVENT" && m[1].kind === 30078 && core.verifyEvent(m[1])) {
+          if (named(m[1]) === "bitportal/settings") shelf.event = m[1];
+          else (shelf.others ??= new Map()).set(named(m[1]), m[1]);
+        }
+        if (shelf && m[0] === "REQ") for (const e of [shelf.event, ...(shelf.others?.values() ?? [])])
+          if (e && m[2]?.["#d"]?.includes(named(e))) ws.send(JSON.stringify(["EVENT", m[1], e]));
         if (m[0] === "EVENT") return ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
         if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]]));
       });
