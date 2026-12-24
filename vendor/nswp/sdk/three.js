@@ -8,6 +8,7 @@ import {
   CARD,
   CASUAL_COMFORT,
   CHAMBER_ORDER,
+  COMMENT_SAID,
   DEFAULT_COMFORT,
   DETAILS,
   DOOR_STAYED,
@@ -38,6 +39,7 @@ import {
   LOOK_BESIDE_GAP,
   MAIN_DOOR_ROOM,
   MAIN_DOOR_SPOTS,
+  MENU_AIM,
   OPENING_MS,
   OTHER_SAVES,
   OWN_PAGE_WORDS,
@@ -51,6 +53,7 @@ import {
   PORTAL_WATER,
   PRESS_POINTER,
   RUN_PAST,
+  SAID_MORE,
   SAVE_NEWS,
   SIGN,
   SITE_CHECK_KEPT_MS,
@@ -67,6 +70,7 @@ import {
   addAchievementControls,
   addBagControls,
   addCameraControls,
+  addCommentTool,
   addFollowingControls,
   addGateControls,
   addItemControls,
@@ -83,9 +87,12 @@ import {
   agentsAction,
   arrivalTimes,
   arriveImmersive,
+  besideButton,
+  boardPoint,
   byName,
   canRecord,
   capturePanorama,
+  carefulRow,
   centrepieceSetting,
   checkHallDoor,
   clearParts,
@@ -111,6 +118,7 @@ import {
   createKeyboard,
   createLibrary,
   createLookPreview,
+  createMenuAim,
   createMessages,
   createPaidGate,
   createPanels,
@@ -184,6 +192,7 @@ import {
   mainDoorTries,
   markdownToText,
   noteHit,
+  offEdge,
   offerItemFor,
   onHereAs,
   ordinal,
@@ -210,6 +219,7 @@ import {
   runningBuild,
   sayInputSources,
   seekPass,
+  sendCommentToAgents,
   sessionFeatures,
   sessionInit,
   setLabelText,
@@ -249,7 +259,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-BWQ6QSAV.js";
+} from "./shared-SNXOKJLU.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -279,7 +289,7 @@ import {
 import {
   addDoorControls,
   vouchedWords
-} from "./shared-PINYJA24.js";
+} from "./shared-LVDSFD5X.js";
 import {
   STAY_BACK_SEC,
   browserVoice,
@@ -306,7 +316,7 @@ import {
   searchWavlake,
   wavlakeMatch,
   wavlakeSong
-} from "./shared-A5XCRKAZ.js";
+} from "./shared-QCLNRGOI.js";
 import "./shared-FS7S2K2X.js";
 import {
   DebugLog,
@@ -316,7 +326,8 @@ import {
   forgetKept,
   readKept
 } from "./shared-G653LGVH.js";
-import "./shared-ZHSNZVLZ.js";
+import "./shared-EQD427MM.js";
+import "./shared-REGBBPTP.js";
 import {
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -359,7 +370,7 @@ import {
   takingMouse,
   visitorFov,
   watchFov
-} from "./shared-62THCKWM.js";
+} from "./shared-N6WTSP7L.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -375,7 +386,7 @@ import {
   setShowsPictures,
   showsPictures,
   viewCovers
-} from "./shared-C4OJ7RJI.js";
+} from "./shared-WKG76TKC.js";
 import {
   ADD_REFUSED,
   CANCELLED_FRESH_SECONDS,
@@ -404,12 +415,12 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-XQJGHOXM.js";
+} from "./shared-XOXXHXV4.js";
 import {
   LEAD_HAND,
   createLeadHand,
   noteWorld
-} from "./shared-IDDLA4LG.js";
+} from "./shared-GMIBYS6Y.js";
 import {
   askOwn,
   askSoon,
@@ -460,6 +471,7 @@ export {
   CASUAL_COMFORT,
   CHAMBER_ORDER,
   CLICKED_MEANINGS,
+  COMMENT_SAID,
   CROUCH_DROP,
   CROUCH_EASE_S,
   CROUCH_PACE,
@@ -522,6 +534,7 @@ export {
   MAIN_DOOR_SPRING,
   MEANT_THINGS_MOST,
   MEAN_REACH,
+  MENU_AIM,
   OFFER_WORDS,
   ONE_MOMENT,
   OPENING_MS,
@@ -544,6 +557,7 @@ export {
   PRESS_POINTER,
   RUN,
   RUN_PAST,
+  SAID_MORE,
   SAVE_NEWS,
   SIGN,
   SITE_CHECK_KEPT_MS,
@@ -569,6 +583,7 @@ export {
   addAchievementControls,
   addBagControls,
   addCameraControls,
+  addCommentTool,
   addDeskControls,
   addDoorControls,
   addFollowingControls,
@@ -597,10 +612,13 @@ export {
   askOwn,
   askSoon,
   askWell,
+  besideButton,
+  boardPoint,
   browserVoice,
   byName,
   canRecord,
   capturePanorama,
+  carefulRow,
   centrepieceSetting,
   checkHallDoor,
   checkReport,
@@ -642,6 +660,7 @@ export {
   createLeadHand,
   createLibrary,
   createLookPreview,
+  createMenuAim,
   createMessages,
   createPaidGate,
   createPaidShown,
@@ -753,6 +772,7 @@ export {
   mirroredGrip,
   noteHit,
   noteWorld,
+  offEdge,
   offerItemFor,
   onBoughtChange,
   onClientFreesMouse,
@@ -804,6 +824,7 @@ export {
   scriptAllowed,
   searchWavlake,
   seekPass,
+  sendCommentToAgents,
   sendWell,
   sessionFeatures,
   sessionInit,

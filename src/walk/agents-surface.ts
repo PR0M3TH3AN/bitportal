@@ -1,4 +1,5 @@
 import type { WorldButton } from "nswp-sdk/ui";
+import { carefulButton } from "../shared/agents-press.js";
 
 type Box = { x:number; y:number; w:number; h:number };
 type G = CanvasRenderingContext2D;
@@ -91,7 +92,7 @@ export function projectAgents(g:G, root:HTMLElement, bounds:Box, id:(el:HTMLElem
     if (el.matches("button,input,textarea,select,summary,a[href]") && seen.w>=12 && seen.h>=12) {
       const label=el.closest(".agent-commands")?.contains(el) && el.querySelector("b")?.textContent ||
         (el.dataset.thread || el.dataset.shortcut ? el.title : "") || el.getAttribute("aria-label") || el.innerText?.trim().split("\n")[0] || el.title || el.id;
-      targets.push({element:el,box:{...seen,id:id(el),label:label.trim()}});
+      targets.push({element:el,box:{...seen,id:id(el),label:label.trim(),careful:carefulButton(el),off:el.matches(":disabled")}});
     }
     if (/auto|scroll/.test(s.overflowY) && el.scrollHeight>el.clientHeight)
       regions.push({element:el,box:seen});
@@ -139,6 +140,9 @@ export function projectAgents(g:G, root:HTMLElement, bounds:Box, id:(el:HTMLElem
         const scale=Math.min(b.w/el.naturalWidth,b.h/el.naturalHeight);
         g.drawImage(el,b.x,b.y,el.naturalWidth*scale,el.naturalHeight*scale);
       }
+    } else if (el instanceof HTMLCanvasElement) {
+      // Only lines this page drew itself (agents/spatial.ts, `drawInk`).
+      if (el.width && el.closest(".ink")) g.drawImage(el,b.x,b.y,b.w,b.h);
     } else {
       for (const child of el.childNodes) {
         // Chromium can measure children of collapsed details even though they are not painted.

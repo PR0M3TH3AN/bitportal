@@ -1,8 +1,10 @@
 import type { Controls, WorldSheet, WorldButton, UiSectionView } from "nswp-sdk/ui";
 import type { Agents } from "../shared/agents.js";
-import { askingForAgentFiles, onSignedInChange, visitOnly } from "../shared/session.js";
+import { askingForAgentFiles, onSignedInChange, quietVault, signedOutHere, visitOnly } from "../shared/session.js";
 import { projectAgents, type Target, type Region } from "./agents-surface.js";
-import { threads } from "../agents/threads.js";
+import { keepDrafts, sameWords } from "../agents/drafts.js";
+import { threads, WORDS_MOVED } from "../agents/threads.js";
+import type { Follow } from "../agents/endings.js";
 
 const width=1120, height=738, top=48;
 type Panel=WorldSheet & { press(id:string):void; scroll(x:number,y:number,delta:number):void };
@@ -11,6 +13,7 @@ type Options={
   account():string|null; allowed():boolean; visible():boolean;
   ask(o:{title:string;value:string;multiline:boolean;maxLength:number}):Promise<string|null>;
   capture():{text:string;label:string};
+  follow?:Follow;
 };
 
 /** A single local menu texture. Keep the normal browser layout engine and the
@@ -88,7 +91,13 @@ export function agentsPanel(o:Options) {
     managing=true;
     o.controls.run("agents-computers");
     update();
-  },shadow,{capture:o.capture,selection:value=>{selection=value;}});
+  },shadow,{capture:o.capture,selection:value=>{selection=value;}},o.follow?.sent);
+  // The words not sent are the same as on the Agents page and in the menu over a world: leaving the room loses none.
+  const words=sameWords({render,drafts:keepDrafts({vault:quietVault,mayKeep:who=>!visitOnly(who)}),
+    signedOut:signedOutHere,came:update,openToo:()=>false});
+  shadow.addEventListener("input",()=>words.wrote());
+  shadow.addEventListener(WORDS_MOVED,()=>void words.save());
+  o.follow?.watch((host,session)=>mounted && render.watching(host,session));
   let asking=false, askAt=0;
   async function style() {
     asking=true;
@@ -117,7 +126,7 @@ export function agentsPanel(o:Options) {
     if (!mounted && owner===account()) return;
     mounted=false; epoch++; managing=false; owner=account();
     painted=-1;
-    render(owner,false);
+    words.draw(owner,false);
     targets=[];regions=[];settings.replaceChildren();previous="";
     g.clearRect(0,0,width,height);
     refresh=dirty=true;
@@ -134,7 +143,7 @@ export function agentsPanel(o:Options) {
       mounted=true; refresh=false;
       settings.hidden=!!owner && !managing;
       shadow.getElementById("visit-badge")!.hidden=!owner || !visitOnly(owner);
-      render(owner,settings.hidden && ready);
+      words.draw(owner,settings.hidden && ready);
       dirty=true;
     }
     if (dirty) {
@@ -223,7 +232,7 @@ export function agentsPanel(o:Options) {
   }
   const sheet:Panel={
     width,height,get key(){return "agents/"+revision;},
-    press(id){void press(id);},
+    press(id){o.follow?.used(); void press(id);},
     scroll(x,y,delta) {
       if (!mounted || !o.visible()) return;
       const area=regions.slice().reverse().find(({box:b})=>x>=b.x && x<b.x+b.w && y>=b.y && y<b.y+b.h);
@@ -247,7 +256,7 @@ export function agentsPanel(o:Options) {
         const dialog=choices.open ? choices : shadow.querySelector<HTMLDialogElement>("dialog[open]");
         const root=dialog ?? (settings.hidden?panel:settings);
         if (!mounted || !ready || root.hidden) {
-          g.fillText(failed?"Agents didn't load. Trying again…":"Opening Agents…",38,130);
+          g.fillText(failed?"BitAgents didn't load. Trying again…":"Opening BitAgents…",38,130);
         } else {
           const b=root.getBoundingClientRect();
           const bounds=dialog ? {x:(width-b.width)/2,y:(height+top-b.height)/2,w:b.width,h:b.height}
@@ -255,10 +264,10 @@ export function agentsPanel(o:Options) {
           ({targets,regions}=projectAgents(g,root,bounds,identify));
         }
       }
-      const fixed:WorldButton[]=[{id:"tab:travel",label:"Menu",x:2,y:1,w:110,h:46},
-        {id:"close",label:"Close",x:width-110,y:1,w:108,h:46},...targets.map(t=>t.box)];
+      const fixed:WorldButton[]=[{id:"tab:travel",label:"Menu",careful:false,x:2,y:1,w:110,h:46},
+        {id:"close",label:"Close",careful:false,x:width-110,y:1,w:108,h:46},...targets.map(t=>t.box)];
       out.drawImage(bitmap,0,0);
-      const hover=fixed.find(b=>b.id===hot);
+      const hover=fixed.find(b=>b.id===hot && !b.off);
       if (hover) {
         out.fillStyle="rgba(66,238,173,.13)";
         out.strokeStyle=o.controls.theme.accent;out.lineWidth=2;

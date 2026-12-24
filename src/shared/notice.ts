@@ -14,7 +14,7 @@
  * coming home from a world, and never over a headset session, which a page
  * can't be seen from anyway.
  */
-import type { UsageWords } from "./usage.js";
+import { SHARE, type UsageWords } from "./usage-words.js";
 
 const KEY = "bitportal:told-prototype";
 /** How long someone who has been told is not told again: ninety days. */
@@ -75,10 +75,31 @@ const askedFor = (): boolean => new URLSearchParams(location.search).get("notice
 /** Whether `prototypeNotice` would tell them now, so that a page can fetch the words on counting first. */
 export const noticeDue = (): boolean => askedFor() || !(toldLately() || navigator.webdriver);
 
-/** A sheet over the page with one thing to press. `done` runs once, however it is put away. */
-function openSheet(title: string, words: readonly string[], large: boolean, done: () => void): void {
+/** The press that opens the whole text under the shorter words. */
+export const WHOLE = "Everything it may count";
+
+/** The whole text, closed until it is pressed, and opened where it stands. */
+function wholeText(text: string): HTMLDetailsElement {
+  const whole = document.createElement("details");
+  whole.className = "more";
+  const press = Object.assign(document.createElement("summary"), { textContent: WHOLE });
+  whole.append(press, para(text));
+  // On a small screen it opens behind the sheet's foot: its first words come up to be read.
+  whole.addEventListener("toggle", () => {
+    if (whole.open) whole.scrollIntoView({ block: "start" });
+  });
+  return whole;
+}
+
+const para = (text: string): HTMLParagraphElement => Object.assign(document.createElement("p"), { textContent: text });
+
+/**
+ * A sheet over the page with one thing to press. `done` runs once, however it is put away. `short`: said in place of the
+ * first of the words, which then stand whole under a press of their own.
+ */
+function openSheet(title: string, words: readonly string[], large: boolean, done: () => void, choice?: HTMLElement, short?: string): void {
   const sheet = document.createElement("dialog");
-  sheet.className = `sheet notice${large ? " large" : ""}`;
+  sheet.className = `sheet notice${large ? " large" : ""}${short ? " brief" : ""}`;
   sheet.setAttribute("aria-labelledby", "notice-title");
   const head = document.createElement("h2");
   head.id = "notice-title";
@@ -99,10 +120,13 @@ function openSheet(title: string, words: readonly string[], large: boolean, done
     sheet.close();
     finish();
   });
-  sheet.append(head, ...words.map((w) => Object.assign(document.createElement("p"), { textContent: w })));
-  // Always in sight at the sheet's lower edge, the words scrolling above it where a small phone can't show them all.
+  const [first, ...rest] = words.map(para), brief = short ? { said: para(short), whole: wholeText(words[0]!) } : null;
+  sheet.append(head, ...(brief ? [brief.said, brief.whole] : [first!]), ...rest);
+  // Always in sight at the sheet's lower edge, the words scrolling above it where a small phone can't show them all. The
+  // choice stands there too: scrolled out of sight, nobody pressing Go on would know there was one.
   const foot = document.createElement("div");
   foot.className = "notice-foot";
+  if (choice) foot.append(choice);
   foot.append(go);
   sheet.append(foot);
   // However it is put away (the button, Escape, a headset's back), they have been told.
@@ -112,15 +136,32 @@ function openSheet(title: string, words: readonly string[], large: boolean, done
   // From its title down: focus alone would scroll a long sheet to its end, its first words out of sight.
   go.focus({ preventScroll: true });
   sheet.scrollTop = 0;
+  // Short words are enough only where the press for the rest is in sight with them, above the foot. On a small screen
+  // with large text it wouldn't be, and nobody would know there is more: there the whole text stands, and scrolls.
+  if (brief && brief.whole.getBoundingClientRect().bottom > foot.getBoundingClientRect().top) {
+    brief.said.replaceWith(first!);
+    brief.whole.remove();
+    sheet.classList.remove("brief");
+  }
 }
 
 /**
  * What BitPulse may count, to someone told about the prototype before these words were written: a sheet of its own, once.
- * Only as they arrive on the front page or the lobby, and never over anything else that is open.
+ * Only as they arrive on the front page or the lobby, once their threads are there on the BitAgents page, or as they open
+ * the menu over a world, and never over another sheet. `box`: the switch itself, bound by the page (`bindUsage`), where it has no Settings to
+ * point to; `manage` then says where the same switch stays. `short`: BitPulse's shorter words first, the whole text one press
+ * away in the same sheet. By its rule those are enough to have been told, where the words, that press and the switch are in
+ * sight together (`openSheet` sees to it); opening the whole text answers nothing.
  */
-export function usageNotice(usage: UsageWords | null, opts: { large?: boolean } = {}): boolean {
+export function usageNotice(usage: UsageWords | null, opts: { large?: boolean; manage?: string; box?: HTMLInputElement; short?: boolean } = {}): boolean {
   if (!usage || navigator.webdriver || document.querySelector("dialog[open]")) return false;
-  openSheet("What may be counted here", [usage.text, MANAGE], !!opts.large, () => usage.shown());
+  let choice: HTMLLabelElement | undefined;
+  if (opts.box) {
+    choice = document.createElement("label");
+    choice.className = "notice-choice";
+    choice.append(opts.box, SHARE);
+  }
+  openSheet("What may be counted here", [usage.text, opts.manage ?? MANAGE], !!opts.large, () => usage.shown(), choice, opts.short ? usage.short : undefined);
   return true;
 }
 

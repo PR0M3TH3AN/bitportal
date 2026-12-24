@@ -9,7 +9,7 @@ import {
   skinCss,
   skinnable,
   wholeTabsBand
-} from "./shared-ZHSNZVLZ.js";
+} from "./shared-EQD427MM.js";
 import {
   barWheel,
   overWorld
@@ -29,7 +29,7 @@ import {
   sayStays,
   sayWhole,
   viewCovers
-} from "./shared-C4OJ7RJI.js";
+} from "./shared-WKG76TKC.js";
 import {
   escapeDoes,
   escapeHeld,
@@ -213,14 +213,15 @@ function sheetOf(menu) {
 
 // packages/sdk/src/ui/says-place.ts
 var SAYS_LIFT_MOST = 0.5;
-function saysLift(buttons, view, from) {
+var SAYS_LIFT_CARD = 0.8;
+function saysLift(buttons, view, from, most = SAYS_LIFT_MOST) {
   if (!buttons.length || !(view.h > 0)) return null;
   const left = Math.min(...buttons.map((b) => b.x));
   const top = Math.min(...buttons.map((b) => b.y));
   const wide = Math.min(view.w * 0.8, 360);
   if (left - from - 8 >= wide) return null;
   const lift = Math.ceil(view.h - top + 8);
-  if (!Number.isFinite(lift) || lift <= 0 || lift > view.h * SAYS_LIFT_MOST) return null;
+  if (!Number.isFinite(lift) || lift <= 0 || lift > view.h * most) return null;
   return lift;
 }
 
@@ -2489,6 +2490,7 @@ function mountMenu(port, opts = {}) {
   const stopAsking = controls.onSignal((name) => {
     if (name.startsWith("show:") && !host.hidden) setOpen(true, name.slice(5));
     if (name === "openMenu" && !host.hidden && !open) setOpen(true);
+    if (name === "closeMenu" && open) setOpen(false);
     if (name === "toggle:chat" && !host.hidden) setChatOpen(!(chatState === "open" && dockTab === "room"), "room");
     if (name === "toggle:feed" && !host.hidden) setChatOpen(!(chatState === "open" && dockTab === "feed"), "feed");
     if (name === "open:letters" && !host.hidden) setChatOpen(true, "letters");
@@ -2592,17 +2594,20 @@ function mountMenu(port, opts = {}) {
     says.classList.toggle("right", right);
     if (says.parentElement === sheet || typeof innerWidth !== "number") return;
     const r = says.getBoundingClientRect();
-    const covers = viewCovers(["buttons"]);
-    const lift = right ? saysLift(covers.map((c) => ({ ...c, x: innerWidth - c.x - c.w })), { w: innerWidth, h: innerHeight }, innerWidth - r.right || 12) : saysLift(covers, { w: innerWidth, h: innerHeight }, r.left || 12);
+    const over = (kind, most) => {
+      const covers = viewCovers([kind]);
+      return right ? saysLift(covers.map((c) => ({ ...c, x: innerWidth - c.x - c.w })), { w: innerWidth, h: innerHeight }, innerWidth - r.right || 12, most) : saysLift(covers, { w: innerWidth, h: innerHeight }, r.left || 12, most);
+    };
+    const lift = Math.max(over("buttons") ?? 0, over("card", SAYS_LIFT_CARD) ?? 0) || null;
     const place = lift === null ? "" : `${lift}`;
     if (place !== saysPlace) {
       saysPlace = place;
       says.style.bottom = place ? `${place}px` : "";
     }
-    const over = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";
-    if (over !== chatPlace) {
-      chatPlace = over;
-      chat.style.bottom = over ? `${over}px` : "";
+    const chatOver = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";
+    if (chatOver !== chatPlace) {
+      chatPlace = chatOver;
+      chat.style.bottom = chatOver ? `${chatOver}px` : "";
     }
   }
   const saysClear = typeof setInterval === "function" ? setInterval(keepSaysClear, 250) : null;

@@ -17,6 +17,7 @@
  * What is typed, found or walked past is never sent anywhere (src/shared/cyberspace.ts says how the search is done).
  */
 import * as THREE from "three";
+import { litAs } from "./lit-area.js";
 import { createDoorHall, followHall, HALL_WALL_X, HALL_WALLS_PAST_END, portalPictureShown, type DoorHall, type FollowedHall, type HallDevice, type HallDoor, type HallPage } from "nswp-sdk/three";
 import type { Controls } from "nswp-sdk/ui";
 import { createGlowWalls, type PortalGate } from "nswp-sdk/home";
@@ -546,7 +547,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     const out = {} as Record<Part, THREE.Mesh>;
     for (const name of Object.keys(parts) as Part[]) {
       const [x, y, w, h] = parts[name];
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry((w / PW) * PANEL_W, (h / PH) * PANEL_H), hitArea());
+      const mesh = litAs(new THREE.Mesh(new THREE.PlaneGeometry((w / PW) * PANEL_W, (h / PH) * PANEL_H), hitArea()), w, h, name === "search" || name === "topic" || name === "clear" ? h / 2 : 0);
       mesh.position.set(((x + w / 2) / PW - 0.5) * PANEL_W, -PANEL_H / 2 + (0.5 - (y + h / 2) / PH) * PANEL_H, 0.015);
       mesh.name = `cyberspace-${name}${suffix}`;
       lean.add(mesh);
@@ -1203,7 +1204,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   };
   const searchesHits = [0, 1, 2, 3].map((i) => {
     const [bx, by, bw, bh] = rowAt(i);
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry((bw / QW) * QBW, (bh / QH) * QBH), hitArea());
+    const mesh = litAs(new THREE.Mesh(new THREE.PlaneGeometry((bw / QW) * QBW, (bh / QH) * QBH), hitArea()), bw, bh, 24);
     mesh.position.set(((bx + bw / 2) / QW - 0.5) * QBW, QBY + (0.5 - (by + bh / 2) / QH) * QBH, 0.01);
     mesh.name = `cyberspace-searches-${i}`;
     searchesBoard.add(mesh);
@@ -1488,7 +1489,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   };
   const refreshHit = (() => {
     const [bx, by, bw, bh] = REFRESH_AT;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry((bw / FW) * FBW, (bh / FH) * FBH), hitArea());
+    const mesh = litAs(new THREE.Mesh(new THREE.PlaneGeometry((bw / FW) * FBW, (bh / FH) * FBH), hitArea()), bw, bh, 30);
     mesh.position.set(((bx + bw / 2) / FW - 0.5) * FBW, 3.6 + (0.5 - (by + bh / 2) / FH) * FBH, 0.01);
     mesh.name = "cyberspace-feed-refresh";
     feedBoard.add(mesh);
@@ -1496,7 +1497,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   })();
   const sortHits = FEED_SORTS.map((d, i) => {
     const [bx, by, bw, bh] = sortAt(i);
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry((bw / FW) * FBW, (bh / FH) * FBH), hitArea());
+    const mesh = litAs(new THREE.Mesh(new THREE.PlaneGeometry((bw / FW) * FBW, (bh / FH) * FBH), hitArea()), bw, bh, 30);
     mesh.position.set(((bx + bw / 2) / FW - 0.5) * FBW, 3.6 + (0.5 - (by + bh / 2) / FH) * FBH, 0.01);
     mesh.name = `cyberspace-feed-${d.id}`;
     feedBoard.add(mesh);

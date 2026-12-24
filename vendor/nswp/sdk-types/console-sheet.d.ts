@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { type SheetLayout } from "./menu-drawing.js";
 import type { Controls } from "./ui/model.js";
+import type { PressBoard } from "./press-boxes.js";
 /** The sheet's width, in metres, floating (the owner's B) and on the wrist. */
 export declare const SHEET_M: {
     readonly floating: 1;
@@ -40,6 +41,8 @@ export interface SheetMenu {
     paint(mount: "wrist" | "floating"): void;
     /** What this ray points at: "sheet:<id>", "bar:<id>", "pane" (the glass, nothing on it), or null. */
     pick(raycaster: THREE.Raycaster): string | null;
+    /** What of it can be pressed now, and where, the front one first (menu-aim.ts). */
+    boards(worn?: "left" | "right"): PressBoard[];
     /** How far along its ray the last `pick` met the menu, in metres. */
     readonly far: number;
     /** How wide the bar is, in metres at the menu's own size: 0 where none is shown. */

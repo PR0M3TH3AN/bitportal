@@ -43,13 +43,13 @@ describe("the first screen's fixes", () => {
   const view = (v: Partial<HostView>): HostView => ({ host: { pubkey: HOST, owner: ME, name: "attic", relays: [], addedAt: 0 }, state: null, heardAt: 0, trouble: "", silent: false, seenAt: 0, outdated: false, version: "", ...v });
   const now = 1_800_000_000_000;
   it("off: no answer, with when it last did", () => {
-    expect(computerWords(view({ silent: true, seenAt: now / 1000 - 7200 }), now)).toBe("attic: no answer. Is it on, with BitPortal Agents' host running? It last answered 2 h ago.");
+    expect(computerWords(view({ silent: true, seenAt: now / 1000 - 7200 }), now)).toBe("attic: no answer. Is it on, with BitAgents running? It last answered 2 h ago.");
     expect(computerWords(view({ silent: true }), now)).toMatch(/It hasn't answered here yet\.$/);
     expect(computerWords(view({}), now)).toBe("attic: asking…");
   });
   it("outdated: still listed, and says to update its host", () => {
     const state = { host: "attic", at: 0, sessions: [], started: false, missing: {}, cut: false };
-    expect(computerWords(view({ state, heardAt: now, outdated: true }), now)).toBe("attic: online, 0 sessions. Its host is out of date: update BitPortal Agents' host on it, for adding and unlinking from here");
+    expect(computerWords(view({ state, heardAt: now, outdated: true }), now)).toBe("attic: online, 0 sessions. BitAgents on it is out of date: update it, for adding and unlinking from here");
   });
   it("off, with rows a relay still held: says so, not online", () => {
     const state = { host: "attic", at: 0, sessions: [], started: false, missing: {}, cut: false };

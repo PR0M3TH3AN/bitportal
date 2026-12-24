@@ -1,9 +1,11 @@
 import type { Hud } from "nswp-sdk/ui";
 import type { Agents } from "./agents.js";
 import { askAgain } from "./ask-again.js";
-import { keepAgain, keptAgain, MENU_AGAIN, stillAgain, theirs } from "../agents/open-again.js";
-import { askingForAgentFiles, visitOnly } from "./session.js";
+import { keepAgain, keptAgain, MENU_AGAIN, theirs } from "../agents/open-again.js";
+import { keepDrafts, sameWords } from "../agents/drafts.js";
+import { askingForAgentFiles, quietVault, signedOutHere, visitOnly } from "./session.js";
 import type { threads } from "../agents/threads.js";
+import type { Follow } from "../agents/endings.js";
 
 /** For a page that is about to load itself again under an open or a closed menu (the shell's Refresh). */
 export interface Staying {
@@ -16,7 +18,7 @@ export interface Staying {
 }
 
 /** The shell owns this subtree. The world has no frame, port or copy of the conversation. */
-export function workspace(menu: Hud, agents: Agents, computerStatus: () => string, returnToChat: () => void, comesBack = false) {
+export function workspace(menu: Hud, agents: Agents, computerStatus: () => string, returnToChat: () => void, comesBack = false, follow?: Follow) {
   const root = menu.element.shadowRoot;
   const sheet = root?.querySelector<HTMLElement>(".sheet");
   const tabs = sheet?.querySelector(".tabs");
@@ -46,6 +48,7 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
   mount.className = "agent-workspace";
   const shadow = mount.attachShadow({mode:"open"});
   rows.after(mount);
+  for (const press of ["pointerdown", "keydown"]) mount.addEventListener(press, () => follow?.used(), true);
   const back = document.createElement("button");
   back.type="button";
   back.className="return-workspace";
@@ -64,6 +67,8 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
   const tools = sheet.querySelector(".agent-tools")!, plainChat = sheet.querySelector(".agent-chat")!;
   tools.prepend(back,offer);
   let render: ReturnType<typeof threads> | undefined;
+  /** The words not sent, the same as on the Agents page and in a headset (drafts.ts). */
+  let unsent: ReturnType<typeof sameWords> | undefined;
   let account: string | null = null;
   let available=false, managing=false, loading=false, disposed=false, active=false;
   let notBefore = 0, failures = 0;
@@ -72,13 +77,14 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
   const started = Date.now();
   let again = comesBack ? keptAgain(started, MENU_AGAIN).again : undefined;
   const wasOpen = !!again?.open;
+  follow?.watch((host, session) => active && !!render?.watching(host, session));
   const visible = () => menu.tab === "agents" && !menu.element.hidden && !sheet.hidden;
   const draw = () => {
     if (disposed) return;
     const show = available && visible() && !managing;
     if (show && !render && !loading && performance.now() >= notBefore) {
       loading = true;
-      void threadsFile().then(({threads}) => {
+      void threadsFile().then(({threads,WORDS_MOVED}) => {
         if (disposed) return;
         const link = document.createElement("link");
         link.rel = "stylesheet";
@@ -97,7 +103,15 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
           const summary = document.createElement("small");
           summary.id = "computer-status";
           shadow.getElementById("computers")!.append(summary);
-          render = threads(agents, () => { managing=true; draw(); }, shadow);
+          render = threads(agents, () => { managing=true; draw(); }, shadow, undefined, follow?.sent);
+          unsent = sameWords({
+            render, drafts: keepDrafts({ vault: quietVault, mayKeep: who => !visitOnly(who) }), signedOut: signedOutHere, came: draw,
+            // The words wait until Agents is next opened, the thread for half a minute: by then they have chosen themselves.
+            ...(again ? { again } : {}), openToo: () => Date.now() - started < 30_000,
+          });
+          again = undefined;
+          shadow.getElementById("draft")!.addEventListener("input", () => unsent?.wrote());
+          shadow.addEventListener(WORDS_MOVED, () => void unsent?.save());
           draw();
         });
       }).catch(() => {
@@ -129,15 +143,13 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
     active = !!render && show;
     sheet.classList.toggle("with-workspace",active);
     back.hidden = !available || !managing || !visible();
-    if (render) {
+    if (unsent) {
       const status = shadow.getElementById("computer-status")!;
       const words = active ? computerStatus() : "";
       if (status.textContent !== words) status.textContent=words;
       shadow.getElementById("visit-badge")!.hidden = !account || !visitOnly(account);
       // Hidden menus still need to clear drafts when a computer is unlinked.
-      render(account,active);
-      // The words wait until Agents is next opened, the thread for half a minute: by then they have chosen themselves.
-      if (again && active && account === again.owner && render.openAgain(again, Date.now() - started < 30_000)) again = undefined;
+      unsent.draw(account,active);
     }
   };
   back.onclick = () => {
@@ -167,13 +179,14 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
       // Until the full chat has loaded there is only the plain one, whose words stay in its field.
       waits: () => !!render?.busy() || !!render?.losing() || !!plainChat.querySelector("textarea")?.value,
       keep() {
-        const now = stillAgain(again, render?.again());
+        const now = unsent ? unsent.here() : again;
         return keepAgain(now, Date.now(), MENU_AGAIN) || !theirs(now);
       },
     } satisfies Staying,
     dispose() {
       disposed=true;
       observer.disconnect();
+      unsent?.stop();
       render?.(null,false);
       mount.remove();
       back.remove();

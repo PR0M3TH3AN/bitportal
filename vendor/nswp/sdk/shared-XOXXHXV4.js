@@ -8,7 +8,7 @@ import {
   ownHostsOnly,
   setOwnHostsOnly,
   sha256
-} from "./shared-IDDLA4LG.js";
+} from "./shared-GMIBYS6Y.js";
 import {
   NO_ANSWER_HOLD,
   askOwn,

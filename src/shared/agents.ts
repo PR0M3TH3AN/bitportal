@@ -20,6 +20,7 @@ import { fileReceipt } from "./agents-file-receipt.js";
 import { joinPages, olderThan, trimPages, type Page } from "./agents-record.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
 import { peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
+import { openingPace } from "./opening-pace.js";
 import { cleanHostName, cleanHostRelays, type AgentHost } from "./agent-hosts.js";
 import { ago } from "./agent-time.js";
 import { readJobs, readResources, readRun, type JobInfo, type Resources, type RunView } from "./agent-compute.js";
@@ -71,6 +72,8 @@ export interface AgentsOptions {
   lookAgain?(): void;
   /** Whether their signer may open and seal for Agents yet: no relay is joined before. */
   ready?(): boolean;
+  /** Waits until one more may be opened, where the page keeps one count for all it opens (opening-pace.ts). */
+  paced?(): Promise<void>;
   socket?: (url: string) => AgentsSocket;
   /** Now, in milliseconds. */
   now?: () => number;
@@ -110,6 +113,16 @@ export function foldSteps(lines: AgentLine[]): AgentLine[] {
   return out;
 }
 
+/** How a send went. */
+export interface SendResult {
+  ok: boolean;
+  said: string;
+  /** This page's own line for the message, where it has one (`AgentLine.mine`). Without `ok` or `step`: it may have arrived. */
+  line?: string;
+  /** Nothing went: it failed here, or the computer isn't answering. Left out where the visitor has something to put right. */
+  step?: "failed" | "silent";
+}
+
 /** A line of a session's conversation, as Agents shows it. */
 export interface AgentLine {
   replyMs?: number;
@@ -139,6 +152,8 @@ export interface AgentLine {
    * record's own line (D337's "marked once the host's record has it").
    */
   sent?: "waiting" | "here" | "queued" | "accepted" | "steered" | "delivered";
+  /** On the record's line, or its queue's: the key of this page's own line for the same message (`SendResult.line`). */
+  mine?: string;
   /** A "delivered" message with a reply of the session's after it. */
   replied?: boolean;
   /** Only the runner's receipt or a provider-labelled transcript can confirm a route. */
@@ -158,6 +173,8 @@ export interface AgentLine {
 /** A computer, as Agents shows it. */
 export interface HostView {
   temporaryFiles?: boolean;
+  /** How many files one message to it takes. */
+  mostFiles?: number;
   dictation?: boolean;
   codexUsage?: boolean;
   host: AgentHost;
@@ -259,7 +276,7 @@ export interface Agents {
   historyStatus?(host: string, session: string): { text: string; loading: boolean; retry: boolean };
   answer?(host:string, session:string, id:string, answers:(string|number)[]|null): Promise<HostAnswer>;
   detail?(host: string, session: string): ThreadDetail;
-  send(host: string, session: string, text: string, model?: string, steerTurn?: string): Promise<{ ok: boolean; said: string }>;
+  send(host: string, session: string, text: string, model?: string, steerTurn?: string): Promise<SendResult>;
   /** Start an idle session's turn, with the waker's fixed line. */
   wake(host: string, session: string): Promise<{ ok: boolean; said: string }>;
   /** The visitor is looking at Agents now: lists are kept fresh while they do. */
@@ -308,8 +325,6 @@ const LOOKING_MS = 90_000;
 const WATCH_S = 300;
 /** How far back wraps are asked for: NIP-59 moves a wrap's time back up to two days. */
 const WRAPS_BACK_S = 2 * 24 * 3600 + 600;
-/** Openings a minute: BitLogin refuses past 600 reads a minute, messages take up to 220, and each wrap here is two. */
-const OPENED_A_MINUTE = 150;
 /** Wraps that weren't for Agents, remembered for this tab so they are opened once. */
 const NOT_OURS_KEY = "bitportal:agents-not-ours";
 const NOT_OURS_KEPT = 3000;
@@ -435,7 +450,7 @@ export function createAgents(o: AgentsOptions): Agents {
   const asking = new Map<string, AgentHost>();
   /** Per host: when it was first asked on this page, and what `status` said (null: not yet; false: nothing in time). */
   const firstAsked = new Map<string, number>();
-  const statusOf = new Map<string, { version: string; temporaryFiles: boolean; dictation:boolean; codexUsage:boolean; compute:boolean; backlog?: { runner: boolean; agents: { name: string; pubkey: string }[] } | null } | false>();
+  const statusOf = new Map<string, { version: string; temporaryFiles: boolean; files?: unknown; dictation:boolean; codexUsage:boolean; compute:boolean; backlog?: { runner: boolean; agents: { name: string; pubkey: string }[] } | null } | false>();
   /** Commands whose answers keep coming (a run's lines, then its end): their callback stays until it says it's done. */
   const streaming = new Set<string>();
   const answered = (id: string | undefined, content: Record<string, unknown>): boolean => {
@@ -505,15 +520,7 @@ export function createAgents(o: AgentsOptions): Agents {
   };
 
   // ---- Opening, at a pace ----
-  let openedTimes: number[] = [];
-  const paced = async (): Promise<void> => {
-    for (;;) {
-      const t = now();
-      openedTimes = openedTimes.filter((x) => t - x < 60_000);
-      if (openedTimes.length < OPENED_A_MINUTE) return void openedTimes.push(t);
-      await new Promise((done) => setTimeout(done, 60_000 - (t - openedTimes[0]!) + 50));
-    }
-  };
+  const paced = o.paced ?? openingPace(now);
   const seenWraps = new Set<string>();
   const hostKeys = () => new Set(o.hosts().map((h) => h.pubkey));
   const onWrap = async (wrap: NostrEvent, url: string): Promise<void> => {
@@ -1256,7 +1263,7 @@ export function createAgents(o: AgentsOptions): Agents {
         unsaid.add(h.pubkey);
         if (statusOf.get(h.pubkey) || r.why || waiting.has(h.pubkey)) return changed();
       }
-      statusOf.set(h.pubkey, r.answered && r.ok ? { compute:typeof r.content.protocol === "number" && r.content.protocol >= 4, codexUsage:r.content.codexUsage === 1, dictation:r.content.dictation === 1, temporaryFiles: r.content.temporaryFiles === 1, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "", backlog: readBacklogPart(r.content.backlog) } : false);
+      statusOf.set(h.pubkey, r.answered && r.ok ? { compute:typeof r.content.protocol === "number" && r.content.protocol >= 4, codexUsage:r.content.codexUsage === 1, dictation:r.content.dictation === 1, temporaryFiles: r.content.temporaryFiles === 1, files: r.content.files, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "", backlog: readBacklogPart(r.content.backlog) } : false);
       const mine = hostBy(h.pubkey);
       if (r.answered && r.ok && running && mine) hearMove(mine, r.content.moveTo ?? r.content.relays);
       if (running && hostBy(h.pubkey)) void askCompute(h);
@@ -1398,6 +1405,7 @@ export function createAgents(o: AgentsOptions): Agents {
           codexUsage: !!status && status.codexUsage,
           dictation: !!status && status.dictation,
           temporaryFiles: !!status && status.temporaryFiles,
+          mostFiles: status && Number.isSafeInteger(status.files) ? Math.max(1, Number(status.files)) : 1,
           resources: compute.get(host.pubkey)?.resources ?? null,
           resourcesAt: compute.get(host.pubkey)?.heardAt ?? 0,
           jobs: compute.get(host.pubkey)?.jobs ?? null,
@@ -1453,8 +1461,9 @@ export function createAgents(o: AgentsOptions): Agents {
       for (const note of local) if (note.of && (note.delivery==="steered" || note.delivery==="queued"))
         confirmed.set(note.of,note.delivery);
       const here = new Map([...matched].map(([localKey,key])=>[key,confirmed.get(localKey)]));
+      const mine = new Map([...matched].map(([localKey, key]) => [key, localKey]));
       const done = new Set(matched.keys());
-      const shown = recordLines.map((l) => (here.has(l.key) ? { ...l, sent: "here" as const, via:l.via ?? here.get(l.key) } : l));
+      const shown = recordLines.map((l) => (here.has(l.key) ? { ...l, sent: "here" as const, mine: mine.get(l.key), via:l.via ?? here.get(l.key) } : l));
       // This page's own lines not in the record, by their time among what came after the record's newest; a send not
       // yet in the record, and its notes, last: it is newer than anything the record has.
       const rest = local.filter((l) => !done.has(l.key) && !(l.of && done.has(l.of))).map((l) => (l.who === "you" ? { ...l, sent: "waiting" as const } : l));
@@ -1481,7 +1490,8 @@ export function createAgents(o: AgentsOptions): Agents {
       const placed: { at: number; lines: AgentLine[] }[] = loose.map((l) => ({ at: l.at, lines: [l] }));
       const start = r && olderThan(r) ? recordLines.find((l) => !l.undated)?.at ?? 0 : 0;
       const last: AgentLine[] = [];
-      for (const l of queued) {
+      for (const waits of queued) {
+        const l = mine.has(waits.key) ? { ...waits, mine: mine.get(waits.key) } : waits;
         if (!inbox || l.sent !== "accepted") last.push(l);
         // From before the oldest turn shown: it comes with that part of the record.
         else if (l.at >= start) placed.push({ at: l.at, lines: [{ ...l, sent: "delivered" }] });
@@ -1603,7 +1613,7 @@ export function createAgents(o: AgentsOptions): Agents {
       if (words.length > AGENTS_MOST_TEXT) return { ok: false, said: `At most ${AGENTS_MOST_TEXT} characters.` };
       const started = generation;
       const off = states.get(host)?.state.sessions.find((x) => x.id === session)?.can.includes("send") ? await notThere(h) : "";
-      if (off) return { ok: false, said: off };
+      if (off) return { ok: false, said: off, step: "silent" };
       if (started !== generation || h.owner !== o.me() || hostBy(host)?.addedAt !== h.addedAt) return { ok: false, said: "Account or computer changed. Nothing sent." };
       const s = states.get(host)?.state.sessions.find((x) => x.id === session);
       if (!s || !s.can.includes("send")) return { ok: false, said: "It can't be sent to from here just now: its computer says why under its name." };
@@ -1632,12 +1642,12 @@ export function createAgents(o: AgentsOptions): Agents {
       else push(host, session, { who: "you", text: words, at: sec(), of: line, ...(steerTurn ? {steering:true} : {}), ...(priorAt ? {priorAt,priorCount} : {}), ...(priorQueue?.length ? {priorQueue} : {}) }, line);
       changed();
       const r = await command(h, steerTurn ? "steer" : "send", { session, text: words, ...(steerTurn ? {turn:steerTurn} : {}), ...(model ? { model } : {}), ...(s.remote ? { remote: s.remote } : {}) }, session, line, undefined, undefined, kept);
-      if (h.owner !== o.me()) return r;
+      if (h.owner !== o.me()) return { ok: r.ok, said: r.said };
       if (r.ok) maybe.delete(same);
       else {
         const m = r.unsure ?? kept, note = `unsent-${++sends}`, asked = m && sent.get(m.id);
         // Its computer may have answered while this was waiting: then it arrived, whatever the relay left unsaid.
-        if (asked?.heard) return maybe.delete(same), changed(), { ok: true, said: "Your computer has it." };
+        if (asked?.heard) return maybe.delete(same), changed(), { ok: true, said: "Your computer has it.", line };
         const left = m ? m.at + SAME_MS - now() : 0;
         push(host, session, { who: "note", text: !m ? `Not sent: ${r.said}` : left > 0 ? `${r.said} You can send it again now: it won't run twice.` : LOOK_FIRST, delivery:"unknown", at: sec(), of: line }, note);
         if (m) {
@@ -1650,10 +1660,10 @@ export function createAgents(o: AgentsOptions): Agents {
           }, left);
         }
         changed();
-        return m ? { ok: false, said: `${r.said} The note in the conversation says whether to send it again.` } : { ok: false, said: r.said };
+        return m ? { ok: false, said: `${r.said} The note in the conversation says whether to send it again.`, line } : { ok: false, said: r.said, line, step: "failed" };
       }
       changed();
-      return r.ok ? {ok:true,said:"Sent to the relay. Waiting for your computer."} : r;
+      return { ok: true, said: "Sent to the relay. Waiting for your computer.", line };
     },
     wake: async (host, session) => {
       const h = hostBy(host);
@@ -1694,7 +1704,7 @@ export function createAgents(o: AgentsOptions): Agents {
       const t = setTimeout(() => gate.first?.(null), SILENT_MS);
       const c = await firstAnswer;
       clearTimeout(t);
-      if (!c) return end(), { ok: false, said: `${h.name} didn't answer in time. Is its host running and up to date?` };
+      if (!c) return end(), { ok: false, said: `${h.name} didn't answer in time. Is BitAgents running there, and up to date?` };
       const v = readRun(c);
       return v ? { ok: true, said: "", run: v } : { ok: false, said: readResult(c).why || "It wouldn't run that." };
     },

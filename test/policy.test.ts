@@ -271,7 +271,8 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     // The frame is BitLogin's panel page and nothing else, handed passkeys and nothing else, and it is made in one
     // file: a frame of this page directly, beside the world's, which is where BitLogin's panel looks for the signer.
     const panel = readFileSync(new URL("../src/shell/panel.ts", import.meta.url), "utf8");
-    expect(panel).toContain("frame.allow = `publickey-credentials-get ${o.at}; publickey-credentials-create ${o.at}`;");
+    expect(panel).toContain("frame.allow = `publickey-credentials-get ${o.at}; publickey-credentials-create ${o.at}; clipboard-write ${o.at}`;");
+    expect(panel).not.toContain("clipboard-read");
     expect(panel).toContain("frame.src = `${o.at}/connect/panel/`;");
     expect(panel).toContain("document.body.append(scrim, box);");
     // It listens only to that frame, at that address; and tells it who is asking at that address only.

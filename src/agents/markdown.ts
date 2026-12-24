@@ -30,7 +30,7 @@ export function linkTarget(raw: string): URL | undefined {
 
 export function plainReply(source: string, speech = false): string {
   if (speech && /^\s*<svg[\s>]/i.test(source)) return "";
-  const tokens = markdown(speech ? source.replace(/^[ \t]*\{"(?:bitagentsFile"|type":"forge-review").*$/gm, "") : source);
+  const tokens = markdown(speech ? source.replace(/^[ \t]*\{"(?:bitagentsFile"|type":"(?:forge-review|spatial-comment)").*$/gm, "") : source);
   function walk(list: Token[], depth = 0): string {
     if (depth > 24) return "";
     const children = (items: Token[] = []) => walk(items, depth + 1);

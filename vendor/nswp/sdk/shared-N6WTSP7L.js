@@ -6,10 +6,10 @@ import {
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-C4OJ7RJI.js";
+} from "./shared-WKG76TKC.js";
 import {
   clientBelieved
-} from "./shared-IDDLA4LG.js";
+} from "./shared-GMIBYS6Y.js";
 import {
   arrivedSettings,
   clientMouse,
@@ -135,18 +135,31 @@ function watchFov(camera, o = {}) {
 }
 
 // packages/sdk/src/mouse-free.ts
+var toolFreesMouse = false;
+var toolFreeWatchers = /* @__PURE__ */ new Set();
+function freeMouseForTool(free) {
+  if (free === toolFreesMouse) return;
+  toolFreesMouse = free;
+  for (const fn of [...toolFreeWatchers]) fn();
+}
 var clientFreesMouse = () => {
   const word = clientMouse();
-  return word.free && clientBelieved(word.origin);
+  return toolFreesMouse || word.free && clientBelieved(word.origin);
 };
 function onClientFreesMouse(fn) {
   let was = clientFreesMouse();
-  return onClientMouseWord(() => {
+  const looked = () => {
     const now = clientFreesMouse();
     if (now === was) return;
     was = now;
     fn(now);
-  });
+  };
+  toolFreeWatchers.add(looked);
+  const stopClient = onClientMouseWord(looked);
+  return () => {
+    toolFreeWatchers.delete(looked);
+    stopClient();
+  };
 }
 
 // packages/sdk/src/crouch.ts
@@ -1007,11 +1020,12 @@ export {
   onDeskChange,
   addDeskControls,
   watchFov,
+  freeMouseForTool,
+  clientFreesMouse,
+  onClientFreesMouse,
   showsModels,
   onModelsChange,
   mayAskHowTheyMove,
-  clientFreesMouse,
-  onClientFreesMouse,
   CROUCH_DROP,
   CROUCH_PACE,
   CROUCH_EASE_S,

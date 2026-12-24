@@ -173,14 +173,14 @@ export const removeAgentHost = (list: readonly AgentHost[], owner: string, pubke
  */
 export function readHostLine(text: string): { pubkey: string; relays: string[] } | { why: string } {
   const parts = text.trim().split(/[\s,]+/).filter(Boolean);
-  if (!parts.length) return { why: "Paste the computer's npub, as its host printed it." };
+  if (!parts.length) return { why: "Paste the computer's npub, as BitAgents printed it there." };
   let pubkey = "";
   try {
     pubkey = parts[0]!.startsWith("npub1") ? decodeNpub(parts[0]!) : parts[0]!.toLowerCase();
   } catch {
     /* said below */
   }
-  if (!isPublicKey(pubkey)) return { why: "That isn't a computer's npub. Its host prints it when it starts." };
+  if (!isPublicKey(pubkey)) return { why: "That isn't a computer's npub. BitAgents prints it there when it starts." };
   const asked = parts.slice(1);
   const relays = cleanHostRelays(asked);
   if (relays.length < asked.length) return { why: "A relay has to be a wss:// address, with nothing after it." };
