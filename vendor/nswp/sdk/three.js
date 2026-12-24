@@ -259,7 +259,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-LNQ7LM2I.js";
+} from "./shared-SUY25IIB.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -370,7 +370,7 @@ import {
   takingMouse,
   visitorFov,
   watchFov
-} from "./shared-N6WTSP7L.js";
+} from "./shared-R65R6X2A.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -415,12 +415,12 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-XOXXHXV4.js";
+} from "./shared-LE4FEQNM.js";
 import {
   LEAD_HAND,
   createLeadHand,
   noteWorld
-} from "./shared-GMIBYS6Y.js";
+} from "./shared-LINMDUMB.js";
 import {
   askOwn,
   askSoon,
