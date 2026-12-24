@@ -172,7 +172,8 @@ try {
   check("the question's tab goes once answered", (await section("bl-asks")) === null, await section("bl-asks"));
 
   // ---- Where BitLogin says it is done on its own page (today, once BitPortal's set is allowed): there after all.
-  // Every signer frame there is, each saying itself that it changed over.
+  // Every signer frame there is, each saying itself that it changed over. Not waited for before 2026-12-24: when the
+  // second note came first, the stand-in put a question nobody answered, for its whole minute, and the words were missing.
   const signers = page.frames().filter((f) => f.url().startsWith(`${SIGN_IN}/signer/`));
   const over = await Promise.all(signers.map((f) => f.evaluate(() => new Promise((done) => { setTimeout(() => done(false), 5000); addEventListener("message", (e) => { if (e.data === "trial-own-page") done(true); }); postMessage("trial-own-page", "*"); })).catch((e) => String(e).slice(0, 120))));
   check("the stand-in for BitLogin changed over to its own page", over.length > 0 && over.every((x) => x === true), { signers: signers.map((f) => f.url()), over });
