@@ -13,10 +13,10 @@
 //
 // Real: this checkout's build, BitPulse's script in it. Made up: the collector (it writes down what it is sent: nothing
 // reaches the real one), the relays, BitLogin (a blank page), the two worlds. Not tried: a headset, where it never comes.
-import { existsSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ICE_FROM, iceStandIn, servedFrom, SIGN_IN_ORIGIN } from "./served.mjs";
+import { ICE_FROM, iceStandIn, servedFrom, SIGN_IN_ORIGIN, TYPES } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
@@ -25,6 +25,8 @@ const PORTAL = "https://portal.bitblocks.network", COLLECTOR = "https://collect.
 const OURS = "https://gallery.bitblocks.network", OTHER = "https://forge.bitblocks.network";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "shell", "index.html"))) throw new Error("Build first: npm run build");
+// The real Gallery, as NSWP builds it (sites/gallery/dist), for what it says on arriving itself. Without a build of it: the empty page.
+const GALLERY = process.env.GALLERY_DIST ?? join(NSWP, "sites/gallery/dist");
 const portal = servedFrom(DIST), SHOTS = process.env.SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 setTimeout(() => { console.error("counting-line: over ten minutes, stopped"); process.exit(2); }, 10 * 60_000).unref();
@@ -36,7 +38,7 @@ const DESK = { viewport: { width: 1280, height: 800 } }, PHONE = { viewport: { w
 const WORDS = "BitPulse, our own counter";
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-async function visit(screen, { kept = {}, privacy = false, large = false, to = "/walk/" } = {}) {
+async function visit(screen, { kept = {}, privacy = false, large = false, to = "/walk/", real = false } = {}) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...screen });
   const sent = [], errors = [];
   await ctx.addInitScript(([kept, privacy, large]) => {
@@ -55,6 +57,10 @@ async function visit(screen, { kept = {}, privacy = false, large = false, to = "
     if (u.origin === COLLECTOR) { sent.push(JSON.parse(route.request().postData() ?? "null")); return route.fulfill({ status: 204, headers: { "access-control-allow-origin": PORTAL } }); }
     if (u.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html>" });
     if (u.origin === ICE_FROM) return iceStandIn(route);
+    if (real && u.origin === OURS) {
+      const file = normalize(join(GALLERY, u.pathname.endsWith("/") ? `${u.pathname}index.html` : u.pathname));
+      return file.startsWith(GALLERY) && existsSync(file) ? route.fulfill({ status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", body: readFileSync(file) }) : route.fulfill({ status: 404, body: "" });
+    }
     if ((u.origin === OURS || u.origin === OTHER) && u.pathname === "/") return route.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><title>A world</title><body style="background:#fff"><script>parent.postMessage({ nswp: "here", at: "/" }, "*")</script>` });
     return route.abort();
   });
@@ -128,9 +134,20 @@ try {
     await v.go();
     await v.comes();
     const b = await v.line.boundingBox();
-    await v.page.mouse.move(b.x + 20, b.y + 12);
-    await wait(16000);
-    check("pointed at: it stays for as long as the mouse is on it", (await v.line.isVisible()) && (await v.words()) === null);
+    for (const end = Date.now() + 16000; Date.now() < end; await wait(500)) await v.page.mouse.move(b.x + 20 + (Date.now() % 40), b.y + 12);
+    check("pointed at: it stays for as long as the mouse moves on it", (await v.line.isVisible()) && (await v.words()) === null);
+    check("pointed at: left lying there, the mouse doesn't hold it", await v.goes(20000) && (await v.words()) === "3");
+    await v.ctx.close();
+  });
+  await alone("a mouse at rest", async () => {
+    const v = await visit(DESK);
+    await v.go();
+    // Where the line will come, long before it does, and never moved again.
+    await v.page.mouse.move(DESK.viewport.width / 2, 110);
+    check("a mouse at rest: the line comes under it", await v.comes());
+    const came = Date.now(), b = await v.line.boundingBox();
+    const gone = await v.goes(30000), after = Date.now() - came;
+    check("a mouse at rest: and it goes after its twelve seconds all the same, told", b.y < 110 && b.y + b.height > 110 && gone && after < 20000 && (await v.words()) === "3", { b, after });
     await v.ctx.close();
   });
   await alone("the menu", async () => {
@@ -182,6 +199,23 @@ try {
     await v.press(v.line.getByRole("button", { name: "Turn it off" }));
     await wait(300);
     if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-light-off-${name}.png`) });
+    await v.ctx.close();
+  });
+  // With what the Gallery and its menu say on arriving: five seconds in, and as the line comes.
+  if (!existsSync(join(GALLERY, "index.html"))) check("the real Gallery: there is a build of it (GALLERY_DIST, or sites/gallery/dist in NSWP)", false, GALLERY);
+  else for (const [name, screen] of [["desk", DESK], ["phone", PHONE]]) await alone(`the real Gallery, ${name}`, async () => {
+    const v = await visit(screen, { to: `${OURS}/`, real: true });
+    await v.go();
+    const said = () => v.page.evaluate(() => [...(document.querySelector(".shell-menu > *")?.shadowRoot?.querySelectorAll(".says > *") ?? [])].map((x) => x.textContent));
+    let first = [];
+    for (const end = Date.now() + 60000; Date.now() < end && !first.length && !(await v.line.isVisible()); await wait(200)) first = await said();
+    console.log(`     the real Gallery, ${name}: said on arriving: ${JSON.stringify(first)}`);
+    check(`the real Gallery, ${name}: while the menu says something, the line isn't there`, first.length > 0 && !(await v.line.isVisible()), first);
+    if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-gallery-${name}-arriving.png`) });
+    check(`the real Gallery, ${name}: then it comes, with nothing else said`, (await v.comes(90000)) && (await said()).length === 0, await said());
+    const look = await v.look();
+    check(`the real Gallery, ${name}: on nothing of the menu's`, look.on.length === 0 && look.over.every((b) => b.top), look);
+    if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-gallery-${name}.png`) });
     await v.ctx.close();
   });
   for (const [name, o] of [["a world not on BitPulse's list", { to: `${OTHER}/` }], ["told before", { kept: { "bitpulse.usage.words": "3" } }], ["switched off before", { kept: { "bitpulse.usage.v1": "off" } }], ["a browser that asks for privacy", { privacy: true }]]) await alone(name, async () => {

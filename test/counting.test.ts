@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SETTLED_MS, TOLD_MS, countingClock } from "../src/shell/counting.js";
+import { SETTLED_MS, TOLD_MS, countingClock, pointing } from "../src/shell/counting.js";
 
 /** The clock asked every half second for `ms`, and what it said last. */
 const run = (clock: ReturnType<typeof countingClock>, from: number, ms: number, s: { clear: boolean; held: boolean }) => {
@@ -31,6 +31,20 @@ describe("the line that tells what is counted, over the place", () => {
     const clock = countingClock();
     run(clock, 0, SETTLED_MS, free);
     expect(run(clock, SETTLED_MS + 500, 120_000, { clear: true, held: true })).toBe("up");
+  });
+
+  it("takes no mouse that only lies where the line comes for pointing, and a moved one only for some seconds", () => {
+    const mouse = pointing();
+    expect(mouse.now(0)).toBe(false);
+    mouse.moved(600, 100, 0); // "entered", as the line came up under it
+    mouse.moved(600, 100, 200); // said again, in the same place
+    expect(mouse.now(300)).toBe(false);
+    mouse.moved(604, 101, 1000);
+    expect(mouse.now(4500)).toBe(true);
+    expect(mouse.now(5500)).toBe(false);
+    mouse.moved(610, 101, 6000);
+    mouse.left();
+    expect(mouse.now(6100)).toBe(false);
   });
 
   it("takes a tab that slept for one that showed nothing", () => {

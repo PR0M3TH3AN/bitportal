@@ -14,12 +14,14 @@ import type { UsageWords } from "../shared/usage-words.js";
 export const TOLD_MS = 12_000;
 export const SETTLED_MS = 3_000;
 const TICK_MS = 500;
+/** How long after its last movement a mouse on the line still counts as pointing at it. */
+const POINTED_MS = 4000;
 /** The most of the screen's height the line may take, and what is left free below it for the bar and the thumb controls. */
 const MOST = 0.45, BELOW = 190;
 
 /**
  * The line's clock, asked every little while. "clear": nothing stands over the place, and the tab is in sight. "held": they
- * are pointing at the line or have gone into it with the keys: it stays as long as they do, and the time doesn't count.
+ * are pointing at the line (`pointing`) or have gone into it with the keys: it stays as long as they do, and the time doesn't count.
  */
 export function countingClock(): (now: number, s: { clear: boolean; held: boolean }) => "away" | "up" | "told" {
   let last: number | undefined, settled = 0, inSight = 0;
@@ -38,6 +40,26 @@ export function countingClock(): (now: number, s: { clear: boolean; held: boolea
     }
     if (!held) inSight += passed;
     return inSight >= TOLD_MS ? "told" : "up";
+  };
+}
+
+/**
+ * Whether they point at the line: a mouse that moved on it in the last few seconds. Not one that only lies there: the line
+ * comes where it may be resting, and the browser then says it has "entered", so the line would stand for good.
+ */
+export function pointing(): { moved(x: number, y: number, now: number): void; left(): void; now(now: number): boolean } {
+  let at: readonly [number, number] | undefined, last = -Infinity;
+  return {
+    moved(x, y, now) {
+      // The first place heard of may be where it lay already.
+      if (at && (at[0] !== x || at[1] !== y)) last = now;
+      at = [x, y];
+    },
+    left() {
+      at = undefined;
+      last = -Infinity;
+    },
+    now: (now) => now - last < POINTED_MS,
   };
 }
 
@@ -68,14 +90,17 @@ export function startCounting(o: CountingOptions): void {
   words.setAttribute("role", "status");
   const presses = document.createElement("div");
   line.append(words, presses);
-  let pointed = false, timer: ReturnType<typeof setInterval> | undefined;
-  line.addEventListener("pointerenter", (e) => { pointed = e.pointerType === "mouse"; });
-  line.addEventListener("pointerleave", () => { pointed = false; });
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const mouse = pointing();
+  for (const type of ["pointerenter", "pointermove"] as const) line.addEventListener(type, (e) => {
+    if (e.pointerType === "mouse") mouse.moved(e.screenX, e.screenY, performance.now());
+  });
+  line.addEventListener("pointerleave", () => mouse.left());
   const inIt = (): boolean => line.contains(document.activeElement);
   const away = (): void => {
     const had = inIt();
     line.hidden = true;
-    pointed = false;
+    mouse.left();
     if (had) o.back();
   };
   const end = (): void => {
@@ -126,7 +151,7 @@ export function startCounting(o: CountingOptions): void {
     // Told elsewhere meanwhile (the menu, another tab), or switched off.
     const left = o.words();
     if (!left) return end();
-    const now = clock(performance.now(), { clear: document.visibilityState === "visible" && o.clear() && fits(), held: pointed || inIt() });
+    const now = clock(performance.now(), { clear: document.visibilityState === "visible" && o.clear() && fits(), held: mouse.now(performance.now()) || inIt() });
     if (now === "away") return away();
     if (now === "told") {
       left.shown();
