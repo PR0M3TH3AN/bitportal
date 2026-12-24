@@ -5,6 +5,7 @@
 //   - the menu: every tab, and on every tab every button it says it has, and all over the BitAgents tab; the room's things behind it are then not pointed at;
 //   - the keyboard: every key; a panel hung in the room, and each button on its bar;
 //   - Cyberspace: every board, the lectern on both sides, and doors of its halls;
+//   - what the kit says in one line (its said-line.ts): only its word More is a button, and a door behind it comes first;
 //   - the Airlock's card, in the room's chamber and on its own page: every button, switch and page;
 //   - the computers' page: its menu's tabs.
 // Each time: the dot is on what is pointed at (within 3 cm of the ray's way to it), and that thing is what is lit. Pointed
@@ -17,7 +18,10 @@
 // Set by the room's test aid: where the visitor stands and faces, the panel hung, and the menu put up. Not covered here:
 // pointing at another person, which needs a second visitor.
 //
-//   npm run build && npm run trial -- trials/hand-pointer.mjs            # ONLY=room,menu,keys,panel,card,cyber,go,computers
+// Against a kit that isn't released: a clean clone of its branch, `npm ci` and its core built, then here
+// `NSWP_CHECKOUT=<the clone> node scripts/vendor.mjs --only nswp`, and build. Never committed.
+//
+//   npm run build && npm run trial -- trials/hand-pointer.mjs            # ONLY=room,menu,keys,panel,said,card,cyber,go,computers
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,7 +53,7 @@ const check = (name, ok, got) => {
   if (!ok) fail.push(name);
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 900)}`}`);
 };
-const ONLY = (process.env.ONLY ?? "room,menu,keys,panel,card,cyber,go,computers").split(",");
+const ONLY = (process.env.ONLY ?? "room,menu,keys,panel,said,card,cyber,go,computers").split(",");
 const SHOTS = process.env.SHOTS;
 /** As src/shared/door3d.ts has it. */
 const DOOR_W = 1.5;
@@ -368,7 +372,7 @@ try {
     await nothing(`${where}, the floor`, [x + 0.3, 0, z + 0.3]);
   };
 
-  if (ONLY.some((o) => ["room", "menu", "keys", "panel", "card"].includes(o))) {
+  if (ONLY.some((o) => ["room", "menu", "keys", "panel", "said", "card"].includes(o))) {
     check("the room, in the made-up headset", await intoVr(`${PORTAL}/walk/?xr=emulate`));
     await until(() => at(() => window.__bitportalTest.doors().length > 0), 60000);
     await until(() => at(() => window.__bitportalTest.crossing() === "none"), 30000);
@@ -699,14 +703,54 @@ try {
     const mid = await at((t) => window.__bitportalTest.card.whereIs(t), targets[0]);
     await nothing(`${where}, beside the card`, [mid[0], mid[1] + 8, mid[2]]);
   };
+  /** The room's notice, said anew: up for a few seconds, low before the eyes, the rest of its words behind More. */
+  const sayNotice = () => at(() => window.__bitportalTest.controls.say("You are in the room", "others here can see you. Your microphone is off."));
+  if (ONLY.includes("said")) {
+    // In the middle of the room, so that behind the line, low as it hangs, is only the floor.
+    await at(() => { window.__bitportalTest.teleport(0, 0); window.__bitportalTest.face(0); });
+    await wait(700);
+    /** A place on the line, from its left and top (0 to 1), and the box the kit says can be pressed. */
+    const onLine = (x, y) => at(([x, y]) => {
+      const b = window.__bitportalTest.console.boards().find((b) => b.boxes.some((k) => k.id === "said-more"));
+      if (!b) return null;
+      const box = b.boxes.find((k) => k.id === "said-more");
+      const { width, height } = b.surface.geometry.parameters;
+      const u = x === null ? box.x / b.width + box.w / b.width / 2 : x, v = y === null ? box.y / b.height + box.h / b.height / 2 : y;
+      b.surface.updateWorldMatrix(true, false);
+      const to = b.surface.localToWorld(b.surface.position.clone().set((u - 0.5) * width, (0.5 - v) * height, 0));
+      return { to: to.toArray(), box: { x: box.x / b.width, w: box.w / b.width, careful: !!box.careful } };
+    }, [x, y]);
+    const said = async (x, y) => { await sayNotice(); await wait(500); return onLine(x, y); };
+    const more = await said(null, null);
+    check("the notice is up, with a More to press", !!more, more);
+    if (more) {
+      check("only its word More can be pressed, by a press on itself", more.box.w < 0.5 && more.box.careful, more.box);
+      for (const [name, x] of [["the words before More", 0.4], ["the clear air beside the line", 0.03]]) {
+        const spot = await said(x, null);
+        const p = await pointAt(spot.to);
+        check(`${name}: the ray goes through, and nothing of the line is lit`, p.on !== "said-more", p);
+      }
+      const spot = await said(null, null);
+      await at(() => { window.__saidMore = 0; window.__bitportalTest.controls.onSignal((n) => { if (n === "said:more") window.__saidMore++; }); });
+      const p = await pointAt(spot.to);
+      check("on More: it is what the hand is on, with the line and the dot", p.on === "said-more" && p.shown, p);
+      await shot("the-notice-s-more");
+      await trigger(at, wait);
+      const opened = await at(() => ({ pressed: window.__saidMore, still: window.__bitportalTest.console.boards().some((b) => b.boxes.some((k) => k.id === "said-more")) }));
+      check("a press on More opens the rest", opened.pressed === 1 && !opened.still, opened);
+      await shot("the-notice-opened");
+    }
+  }
   if (ONLY.includes("card")) {
     const d = (await at(() => window.__bitportalTest.pressables())).find((x) => x.kind === "door" && x.say.startsWith("door:"));
     check("a door to press", !!d);
     if (d) {
       await standBefore(d, 1.5);
       await wait(700);
-      // Run first of all, this part found no card, on two builds (2026-12-24): so it says what the hand was on as it
-      // pressed, what the menu showed, and what came of the press.
+      // With the notice up before the door, as it is when one has just arrived: the press is the door's (2026-12-24: the
+      // notice's More took it). So this says what the hand was on as it pressed, and what came of the press.
+      await sayNotice();
+      await wait(500);
       const how = () => at(() => {
         const h = window.__bitportalTest;
         const m = h.console.describe();
