@@ -49,6 +49,8 @@ const check = (name, ok, got) => {
 };
 const ONLY = (process.env.ONLY ?? "room,menu,keys,panel,card,cyber,go,computers").split(",");
 const SHOTS = process.env.SHOTS;
+/** As src/shared/door3d.ts has it. */
+const DOOR_W = 1.5;
 setTimeout(() => {
   console.error("hand-pointer: over forty minutes, stopped");
   process.exit(2);
@@ -206,8 +208,8 @@ try {
     const next = (k) => (k ? requestAnimationFrame(() => next(k - 1)) : done());
     next(3);
   }), [name, on]);
-  const pixels = async ([x, y]) => {
-    const png = await page.screenshot({ clip: { x: Math.round(x) - 2, y: Math.round(y) - 2, width: 5, height: 5 } });
+  const pixels = async ([x, y], [width, height] = [5, 5]) => {
+    const png = await page.screenshot({ clip: { x: Math.round(x - width / 2), y: Math.round(y - height / 2), width, height } });
     return page.evaluate(async (bytes) => {
       const b = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
       const g = new OffscreenCanvas(b.width, b.height).getContext("2d");
@@ -231,6 +233,32 @@ try {
     await shot(name.replace(/\W+/g, "-"));
     const differs = await tells("nswp-press-dot", spot);
     check(`${name}: the dot is in the picture, nothing drawn over it`, differs >= 40, { spot, differs });
+  };
+  /**
+   * Lit as the picture shows it, not as the page says: a button painted on a board once "grew" with nothing to be seen.
+   * How bright a small part of it is while it is pointed at, and while the hand points up past everything, the line
+   * and dot left out of both; twice in the dark, so that what moves by itself isn't taken for light.
+   */
+  const litSeen = [];
+  const litInPicture = async (kind, to, part = to, size = [24, 10]) => {
+    litSeen.push(kind);
+    const bright = async (at_) => {
+      const p = await pointAt(at_);
+      await wait(400);
+      for (const n of ["nswp-press-line", "nswp-press-dot"]) await drawn(n, false);
+      const d = await pixels(await onScreen(part), size);
+      await shot(`${at_ === to ? "lit" : "dark"}-${kind.replace(/\W+/g, "-")}`);
+      for (const n of ["nswp-press-line", "nswp-press-dot"]) await drawn(n, true);
+      return { p, mean: d.reduce((n, v, i) => (i % 4 === 3 ? n : n + v), 0) / (d.length * 0.75) };
+    };
+    await onScreen(part); // The first ask may only have brought the canvas up.
+    const past = [to[0], to[1] + 8, to[2]];
+    const before = await bright(past);
+    const lit = await bright(to);
+    const after = await bright(past);
+    const more = lit.mean - Math.max(before.mean, after.mean);
+    const alone = Math.abs(before.mean - after.mean);
+    check(`${kind}: lit in the picture`, lit.p.shown && !before.p.shown && !after.p.shown && more >= 12 && more > 2 * alone, { more, alone, before: before.mean, lit: lit.mean, after: after.mean });
   };
   const shot = async (name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `hand-pointer-${name}.png`) }); };
   /** Stood in front of a thing, facing it. */
@@ -260,18 +288,16 @@ try {
       }
       const p = await surface(`${where}, ${x.say.split("\n")[0] || "a button"} (${x.kind})`, x.at, (p) => p.on === `mesh:${x.id}` && (x.kind === "door" || p.grown > 1.05 || p.bright));
       if (seen.size === 1) await shot(where.replace(/\W+/g, "-"));
-      // A button painted on a board, in the picture: its dot, and its light, a hand's width beside the dot.
+      // A button painted on a board, in the picture: its dot, and its light.
       if (x.say.startsWith("Type what to search for") && !searchSeen) {
         searchSeen = true;
         await inPicture(`${where}, the search box`, x.at);
-        const beside = [x.at[0] + x.facing[2] * 0.5, x.at[1], x.at[2] - x.facing[0] * 0.5];
-        await pointAt(x.at);
-        const lit = await pixels(await onScreen(beside));
-        const [hx, hz] = await at(() => window.__bitportalTest.where());
-        await pointAt([hx + 0.3, 0, hz + 0.3]);
-        const dark = await pixels(await onScreen(beside));
-        const mean = (d) => d.reduce((n, v, i) => (i % 4 === 3 ? n : n + v), 0) / (d.length * 0.75);
-        check(`${where}, the search box: lit in the picture`, mean(lit) - mean(dark) >= 12, { lit: mean(lit), dark: mean(dark) });
+        await litInPicture("a board in Cyberspace", x.at);
+      }
+      // A door's own frame lights, not its view: the side away from its buttons and tiles.
+      if (x.kind === "door" && x.say.startsWith("door:") && !litSeen.includes("a door in the room") && where === "the room") {
+        const out = DOOR_W / 2 + 0.12; // The middle of its frame, about 24 cm across.
+        await litInPicture("a door in the room", x.at, [x.at[0] - x.facing[2] * out, x.at[1], x.at[2] + x.facing[0] * out], [40, 40]);
       }
       // Beside it: a metre and a half along its own face. Whatever is there, the dot is only on something lit.
       const side = await pointAt([x.at[0] + x.facing[2] * 1.5, x.at[1], x.at[2] - x.facing[0] * 1.5]);
@@ -338,7 +364,7 @@ try {
       }
     }
     const last = await whereIs(at, "Close");
-    if (last) await inPicture(where, last);
+    if (last) { await inPicture(where, last); await litInPicture(where, last); }
   };
   /**
    * The BitAgents tab is one drawn sheet with buttons of its own, which the menu doesn't name: the hand goes over the
@@ -418,7 +444,7 @@ try {
       await surface(`the keyboard, ${k}`, to, (p) => p.on === `kb:${k}`);
     }
     const m = await at(() => window.__bitportalTest.panels.pointOf("kb:m")?.toArray() ?? null);
-    if (m) await inPicture("the keyboard", m);
+    if (m) { await inPicture("the keyboard", m); await litInPicture("the keyboard", m); }
     await at(() => window.__bitportalTest.panels.keyboard.cancel?.());
     await wait(500);
   }
@@ -449,7 +475,7 @@ try {
       else if (t.startsWith("button:")) check(`${where}: ${t} is drawn`, false, c);
     }
     const first = await at((t) => window.__bitportalTest.card.whereIs(t), targets[0]);
-    if (first) await inPicture(where, first);
+    if (first) { await inPicture(where, first); await litInPicture(where, first); }
     const mid = await at((t) => window.__bitportalTest.card.whereIs(t), targets[0]);
     await nothing(`${where}, beside the card`, [mid[0], mid[1] + 8, mid[2]]);
   };
@@ -487,6 +513,9 @@ try {
     await wait(900);
     await everyRow("the computers' page");
   }
+  // Said by name, so that a kind this run never reached can't pass unseen.
+  const KINDS = { room: "a door in the room", menu: "the menu", keys: "the keyboard", card: "the Airlock's card in the room", cyber: "a board in Cyberspace", go: "the Airlock's own page", computers: "the computers' page" };
+  for (const [part, kind] of Object.entries(KINDS)) if (ONLY.includes(part)) check(`${kind}: its light was looked for in the picture`, litSeen.includes(kind), litSeen);
   check("no error on any page", errors.length === 0, errors);
 } finally {
   await browser.close();
