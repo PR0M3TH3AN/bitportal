@@ -37,6 +37,14 @@ it("has them back in a new page, an hour after the browser closed the old one, a
   expect(me.asked).toEqual({ sign: 1, seal: 1, open: 1 });
 });
 
+it("doesn't bring back what was sent while it was still being written down", async () => {
+  const d = device(), a = d.page(me);
+  const going = a.save(me.pubkey, { drafts: [["h/1", "Typed and sent at once"]], sending: ["h/1"] }), gone = a.save(me.pubkey, words());
+  expect(await Promise.all([going, gone])).toEqual([true, true]);
+  expect(d.kept.size).toBe(0);
+  expect(await d.page(me).load(me.pubkey)).toBeUndefined();
+});
+
 it("lets them go once sent, on sign-out, for somebody else, and after seven days", async () => {
   const d = device(), a = d.page(me), here = words(["h/1", "Words"]);
   await a.save(me.pubkey, here);
