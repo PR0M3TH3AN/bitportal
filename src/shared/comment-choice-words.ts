@@ -5,8 +5,11 @@
 export const CHOOSE = {
   title: "Send to an agent",
   close: "Close",
-  /** Under the sessions, over a world: what closing means. */
+  /** Over a world, what closing means: with sessions to choose from, and with none. */
   stays: "If you don’t choose, it waits in BitAgents.",
+  waits: "It waits in BitAgents.",
+  /** After either: a guest's, or one this device couldn't keep. */
+  fleeting: "Kept only while this page is open.",
   /** A session that went away while the list stood there. */
   away: "Can’t be sent to just now",
   none: "No session takes a message just now. Is your computer on?",

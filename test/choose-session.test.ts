@@ -10,7 +10,7 @@ vi.mock("../src/shared/comments-here.js", () => ({
   commentsHere: () => ({
     look() {}, desk: {
       who() {}, notice: () => "Sent", sending: () => busy, going: () => (busy ? { said: "Sending…", busy } : undefined), waiting: () => [],
-      find: (id: string) => waiting.find((w) => w.id === id) ?? null, sent: (id: string) => went.has(id),
+      find: (id: string) => waiting.find((w) => w.id === id) ?? null, sent: (id: string) => went.has(id), fleeting: () => !me,
       onChange: (fn: () => void) => (heard.add(fn), () => heard.delete(fn)),
       send: async (id: string, message: string, to: { key: string }) => { sent.push([message, to.key]); busy = true; changed(); busy = false; waiting = waiting.filter((w) => w.id !== id); went.add(id); changed(); },
     },
@@ -63,7 +63,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 it("shows that one comment over the sessions, and one press after a moment sends it to that one", async () => {
   await open("one");
-  expect(says()).toEqual([CHOOSE.title, "Words of one", "Doors", "laptop · Claude Code · idle", "Lamps", "laptop · Claude Code · idle", CHOOSE.stays]);
+  expect(says()).toEqual([CHOOSE.title, "Words of one", CHOOSE.stays, "Doors", "laptop · Claude Code · idle", "Lamps", "laptop · Claude Code · idle"]);
   rows()[1]!.onclick!();
   expect(sent).toEqual([]);
   await vi.advanceTimersByTimeAsync(650);
@@ -114,9 +114,14 @@ it("one that was sent before says so, and shows nothing to press but Close", asy
 it("sessions come in as their computers answer, and nothing that stands there moves", async () => {
   sessions = [];
   await open("one");
-  expect(says()).toContain(CHOOSE.none);
+  expect(says()).toEqual([CHOOSE.title, "Words of one", CHOOSE.none, CHOOSE.waits]);
+  await vi.advanceTimersByTimeAsync(5000);
   sessions = [session("1", "Lamps")];
   for (const fn of told) fn();
+  // It stands where Close stood a moment ago.
+  expect([rows()[0]!.disabled, says().includes(CHOOSE.stays)]).toEqual([true, true]);
+  await vi.advanceTimersByTimeAsync(650);
+  expect(rows()[0]!.disabled).toBe(false);
   sessions = [session("9", "Newest"), session("1", "Lamps", [])];
   for (const fn of told) fn();
   expect(rows().map((r) => r.children[0]!.textContent)).toEqual(["Lamps", "Newest"]);
@@ -125,7 +130,7 @@ it("sessions come in as their computers answer, and nothing that stands there mo
 it("a guest reads that signing in is what is missing", async () => {
   me = null;
   await open("one");
-  expect(says()).toContain(CHOOSE.guest);
+  expect(says()).toEqual([CHOOSE.title, "Words of one", CHOOSE.guest, `${CHOOSE.waits} ${CHOOSE.fleeting}`]);
 });
 it("the words of an empty list name the nearest reason", () => {
   const pc = { answered: true, silent: false };
