@@ -1,9 +1,9 @@
 /**
  * The BitPortal lobby (NSWP spec Phase 1): a read-only wall of doors.
  *
- * Daily totals are separate from loading doors (shared/usage.ts). A world's
- * own site is contacted when the visitor opens its door, never before. The
- * previews on the doors come from BitPortal's own mirror (spec §5.8).
+ * Daily totals are separate from loading doors (shared/usage.ts). Before a door
+ * is opened here, a world's own site is asked only for a picture BitPortal keeps
+ * no copy of and, for a stranger's world, its manifest (AGENTS.md, "Lobby privacy").
  */
 import { bindUsage, countOutcome, countUsage, usageAbout, usageWords } from "../shared/usage.js";
 import { shelfCounts } from "../shared/shelf-counts.js";
