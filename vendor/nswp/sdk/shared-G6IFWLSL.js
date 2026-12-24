@@ -1,7 +1,3 @@
-import {
-  controlsOf
-} from "./shared-WKG76TKC.js";
-
 // packages/sdk/src/ui/game-layout.ts
 var gameRoles = ["health", "stamina", "other", "toolbar", "inventory", "map", "craft", "menu"];
 var corners = ["top left", "top right", "bottom left", "bottom right"];
@@ -94,38 +90,6 @@ function gauge(p, v) {
     low: percent <= (p.low ?? 0),
     text: p.value === "filters" ? r.current + " / " + r.maximum : percent + "%"
   };
-}
-
-// packages/sdk/src/ui/sign-in-here.ts
-var offers = /* @__PURE__ */ new WeakMap();
-function offerSignIn(controls, offer) {
-  offers.set(controlsOf(controls), offer);
-}
-function signInHere(controls, section) {
-  const offer = () => offers.get(controlsOf(controls));
-  return {
-    id: `sign-in-${section}`,
-    section,
-    icon: "key",
-    tone: "primary",
-    label: () => offer()?.guest() ? "Secure this account" : offer()?.label() ?? "Sign in",
-    short: () => offer()?.guest() ? "Secure" : "Sign in",
-    hidden: () => !offer()?.wanted(),
-    act: () => offer()?.guest() ? offer()?.secure() : offer()?.press()
-  };
-}
-function signInFirst(controls, line) {
-  const offer = offers.get(controlsOf(controls));
-  if (offer?.guest()) {
-    controls.say("Secure this account first.");
-    offer.secure();
-    return;
-  }
-  controls.say(line);
-  if (offer?.wanted()) offer.press();
-}
-function guestHere(controls) {
-  return !!offers.get(controlsOf(controls))?.guest();
 }
 
 // packages/sdk/src/offer-icons.ts
@@ -227,10 +191,6 @@ export {
   decodeGameLayout,
   displayed,
   gauge,
-  offerSignIn,
-  signInHere,
-  signInFirst,
-  guestHere,
   OFFER_ICONS,
   vouchedWords,
   addDoorControls

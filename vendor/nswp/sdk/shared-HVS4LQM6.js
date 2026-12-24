@@ -6,10 +6,10 @@ import {
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-WKG76TKC.js";
+} from "./shared-HKEPURJB.js";
 import {
   clientBelieved
-} from "./shared-LINMDUMB.js";
+} from "./shared-GVVLHEJN.js";
 import {
   arrivedSettings,
   clientMouse,
@@ -19,7 +19,7 @@ import {
   onClientSignIn,
   reportSettings,
   startingForm
-} from "./shared-VC5A5HZJ.js";
+} from "./shared-F5BJG3C5.js";
 
 // packages/sdk/src/desk.ts
 import { FOV_RANGE, LOOK_RANGE } from "@nswp/core";
