@@ -32,12 +32,13 @@ import { forgetRoomRecord } from "../shared/room-record.js";
 import { joinOnceSeen } from "./first-picture.js";
 import { sayNoGraphics, watchGraphics } from "./no-graphics.js";
 import { signInCard } from "./sign-in-card.js";
-import { refusedEnd, tellAnswerTime, tellArrival, tellCrossing, tellMessage, tellUsed } from "../shared/tell-outcome.js";
+import { refusedEnd, tellAnswerTime, tellArrival, tellCrossing, tellDoorTime, tellMessage, tellUsed } from "../shared/tell-outcome.js";
 import { askAround, isRenewing } from "../shared/renew.js";
 import { leavingOnPurpose } from "nswp-sdk/keep-open";
 import { enterShell, goFrom, hereAgain, inShell, linksLeaveWhole, markShown } from "../shared/shell.js";
 import { linesAsOne, oneLine } from "../shared/one-line.js";
 import { inBitBrowser } from "../shared/shell-way.js";
+import { keepPress } from "../shared/door-press.js";
 import { crossInVr, moveWhileHeld } from "./vr-airlock.js";
 import { whenStopped } from "../shared/stopped.js";
 import { isMenuKey } from "../shared/menu-keys.js";
@@ -91,8 +92,9 @@ import { morePlace, ROOM_RADIUS, wallPlace } from "../shared/wall.js";
 import { followedAuthors, loadFollowed, refreshFollowed, storeFollowed } from "../shared/lists.js";
 import { loadSettings, saveSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
-import { createHandAim, tickBy, type MenuOn, type PointerSeen } from "../shared/hand-pointer.js";
+import { createHandAim, pressedBy, tickBy, type MenuOn, type PointerSeen } from "../shared/hand-pointer.js";
 import { markExactRows } from "../shared/exact-press.js";
+import { createMenuAsk } from "./menu-ask.js";
 import { light } from "./lit-area.js";
 import { OWN_PAGE_WINDOWS, ownPageAt, windowsInVr, type OwnPage } from "./own-page.js";
 import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
@@ -1695,19 +1697,20 @@ async function start(): Promise<void> {
   const visitEntry = ({ entry, how, ask, contact }: Trip) => {
     if (travelHeld()) return;
     leaving = true;
+    const pressed = Date.now();
     const frame = contact && walkDoors.departurePlane(contact);
     returnPlane = frame && contact ? { frame, contact } : undefined;
     const id = ++departure;
     stroll.stop();
     crossing.coverNow();
     presence.setTransit(true);
-    return dispatch({ entry, how, ask, contact }, id).catch(() => {
+    return dispatch({ entry, how, ask, contact }, id, pressed).catch(() => {
       if (id !== departure) return;
       stayed();
       say("That door couldn’t open. Try again.");
     });
   };
-  const dispatch = async ({ entry, how, ask, contact }: Trip, id: number) => {
+  const dispatch = async ({ entry, how, ask, contact }: Trip, id: number, pressed: number) => {
     state.leaving = entry.id;
     state.left = how;
     everyDoor?.close();
@@ -1734,7 +1737,10 @@ async function start(): Promise<void> {
       } });
       if (id !== departure) return;
       state.vrAirlock = "went" in done ? "went" : "back" in done ? "back" : `flat:${done.flat}`;
-      if ("went" in done) return tellCrossing("headset", "went");
+      if ("went" in done) {
+        if (done.straightAt) tellDoorTime(done.straightAt - pressed);
+        return tellCrossing("headset", "went");
+      }
       if ("back" in done) {
         tellCrossing("headset", done.refused ? refusedEnd(done.refused) : "stayed");
         return stayed();
@@ -1769,6 +1775,7 @@ async function start(): Promise<void> {
       /* already ended */
     }
     if (id !== departure) return;
+    keepPress(pressed);
     // In the room here, and heard: that goes along, so the world at the other end needn't ask again.
     location.assign(buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: w.url }, { immersive, joined: travelling().joined, mic: travelling().mic, ...(ask ? { ask: true } : {}), ...going }));
   };
@@ -1843,17 +1850,8 @@ async function start(): Promise<void> {
   // in the scene. Turn around matters most there: the other wall is behind the
   // visitor, and someone seated can't turn to face it.
   facts.presenting = () => renderer.xr.isPresenting;
-  // Keep the selected thread and scroll position while the keyboard covers its console.
-  let typingInConsole = false;
-  const consoleAsk = async (options: Parameters<Panels["keyboard"]["ask"]>[0]) => {
-    if (!panels || panels.keyboard.open) return null;
-    typingInConsole = true;
-    try {
-      return await panels.keyboard.ask(options);
-    } finally {
-      typingInConsole = false;
-    }
-  };
+  // Its own questions, on the kit's keyboard: it isn't closed for them.
+  const menuAsk = createMenuAsk(() => panels?.keyboard);
   let xrAgents:ReturnType<typeof import("./agentsPanel.js").agentsPanel> | undefined;
   let loadingAgents=false;
   // Keep the heavy chat module out of world startup. On a current console
@@ -1880,7 +1878,7 @@ async function start(): Promise<void> {
       loadingAgents=true;
       void agentsPanelFile().then(({agentsPanel})=>{
         xrAgents=agentsPanel({
-          agents:agentsHere.agents, controls, ask:consoleAsk, account:()=>agentsMe(goesAsGuest()),
+          agents:agentsHere.agents, controls, ask:menuAsk.ask, account:()=>agentsMe(goesAsGuest()),
           allowed:agentsHere.allowed, capture:captureAgentView, ...(agentsHere.follow ? {follow:agentsHere.follow} : {}),
           visible:()=>!document.hidden && renderer.xr.isPresenting && xrConsole.open && xrConsole.section==="agents",
         });
@@ -1889,7 +1887,7 @@ async function start(): Promise<void> {
     return xrAgents?.sheet ?? openingAgents;
   };
   // Cyberspace's lectern is read close by: a line said then hangs over its top edge, never over its words.
-  const xrConsole = createConsole(controls, { renderer, rig, ask: consoleAsk, reading: () => [cyber?.lectern], ...{localPanel} });
+  const xrConsole = createConsole(controls, { renderer, rig, ask: menuAsk.ask, reading: () => [cyber?.lectern], ...{localPanel} });
   keptInSight.push(xrConsole.group);
   scene.add(xrConsole.group);
   hooks.console = xrConsole;
@@ -2324,8 +2322,15 @@ async function start(): Promise<void> {
   let rigSpeed = 0;
   for (let i = 0; i < 2; i++) {
     const c = renderer.xr.getController(i);
+    // A key of the keyboard is typed as the trigger goes down, and that press is nobody else's.
+    c.addEventListener("selectstart", () => {
+      rayFrom(c);
+      handAim.down(raycaster, i);
+    });
+    c.addEventListener("selectend", () => handAim.drop(i));
     c.addEventListener("select", () => {
       rayFrom(c);
+      if (handAim.up(raycaster, i)) return;
       // The kit's menus first, by the same rule that lights them: a press just beside a button is that button's.
       const on = handAim.pick(raycaster);
       if (on) {
@@ -2349,6 +2354,7 @@ async function start(): Promise<void> {
     console: xrConsole,
     get panels() { return panels ?? undefined; },
     tick: tickBy((hand, strength, ms) => xrInput.pulse(hand, strength, ms)),
+    pressed: pressedBy((hand, strength, ms) => xrInput.pulse(hand, strength, ms)),
   });
   keptInSight.push(handAim.group);
   /** What a hand is on of the kit's menus, as the room's own things are told: for what reads `pointed`. */
@@ -2863,7 +2869,7 @@ async function start(): Promise<void> {
     signIn: () => signInHere(),
     relays: () => settings.relays,
     presenting: () => renderer.xr.isPresenting,
-    ask: (title, value, draftLimit) => consoleAsk({ title, value, maxLength: draftLimit ?? 300, multiline: !!draftLimit }),
+    ask: (title, value, draftLimit) => menuAsk.ask({ title, value, maxLength: draftLimit ?? 300, multiline: !!draftLimit }),
     xrAgentsVisible: () => renderer.xr.isPresenting && xrConsole.open && xrConsole.section === "agents",
     // Under the shell at a desk, the shell's menu has Agents over every world: this room's then shows it in a headset.
     quiet: () => inShell() && !renderer.xr.isPresenting,
@@ -3953,9 +3959,10 @@ async function start(): Promise<void> {
     rig.position.y = floorY + jump.update(dt);
     xrInput.update(dt);
     panels!.update(t, dt);
-    // The keyboard and the library's board come up where the console is: it steps aside for them.
-    const busy = panels!.keyboard.open || panels!.library.showing;
-    if (busy && !wasBusy && !typingInConsole) xrConsole.setOpen(false);
+    // A field of the menu's own is written in on the menu, with its keys under it. A keyboard for anything else and the
+    // library's board come up where the console is: it steps aside for them.
+    const busy = (panels!.keyboard.open && !panels!.keyboard.inMenu) || panels!.library.showing;
+    if (busy && !wasBusy && !menuAsk.typing) xrConsole.setOpen(false);
     wasBusy = busy;
     crossing.update(t, dt);
     if (toTell && crossing.state === "none") {
@@ -4125,8 +4132,8 @@ async function start(): Promise<void> {
     if (failedAgents && !(xrConsole.open && xrConsole.section === "agents")) failedAgents = false;
     xrAgents?.tick();
     xrConsole.update(dt, camera, renderer.xr.isPresenting);
-    // The console's own button sits where the keyboard comes up, and shows through it: away while typing.
-    if (panels!.keyboard.open) xrConsole.group.visible = false;
+    // The console's own button sits where a keyboard of its own comes up, and shows through it: away while typing there.
+    if (panels!.keyboard.open && !panels!.keyboard.inMenu) xrConsole.group.visible = false;
     furniture.update(t, dt);
     surroundings?.update(t);
     // Their body beside the headset's menu while "Your look" is open there; nothing otherwise.

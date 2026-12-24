@@ -228,8 +228,8 @@ export function visitorHere(): Visitor {
   };
 }
 
-/** Gone; gone back (`refused` where the door went nowhere: why, as a reason code); or left to `/go/` as a page. */
-export type VrCrossingResult = { went: true } | { back: true; refused?: string } | { flat: string };
+/** Gone (`straightAt`: when they set off, where nothing was asked); gone back (`refused` where the door went nowhere: why, as a reason code); or left to `/go/` as a page. */
+export type VrCrossingResult = { went: true; straightAt?: number } | { back: true; refused?: string } | { flat: string };
 
 /**
  * Cross in the chamber. `airlock` is the address the room would have opened `/go/` at (with what goes along already
@@ -309,7 +309,7 @@ export async function crossInVr(o: {
     block: false,
   };
   /** Through the door, as chosen. A pass to sign here is `/go/`'s to sign, with its own words while it waits. */
-  const go = async (): Promise<VrCrossingResult> => {
+  const go = async (straight = false): Promise<VrCrossingResult> => {
     if (chosen.how === "name" && offer.name.can) return { flat: "pass" };
     keepCrossing(a, { remember: chosen.remember, askAlways: chosen.askAlways }, o.store);
     if (offer.name.shown) setGoesAsGuest(chosen.how !== "name");
@@ -328,13 +328,14 @@ export async function crossInVr(o: {
     heedAirlock(req, carry);
     if (v.look || v.who) setGoMode(chosen.how);
     const look = lookFor(chosen.how, v.look ? inlineLook(v.look) : null, v.who?.pubkey ?? null);
+    const straightAt = straight ? { straightAt: Date.now() } : {};
     await o.move(arrivalOf(target, { ...(o.entry ? { entry: o.entry } : {}), airlock: o.self, ...(INSTANCE.signer ? { signer: INSTANCE.signer } : {}), ...(look ? { look } : {}), immersive: true, carry }), target, a);
-    return { went: true };
+    return { went: true, ...straightAt };
   };
 
   // A door someone else chose (`ask=1`): the whole card, whatever their setting.
   const crossing = crossingOf(a, { asking: asking.length, fit: fit.tone, doors: doorsOf(loadSettings()), ask: req.ask === true, held, unmet: going.unmet, store: o.store });
-  if (crossing === "straight" && !held) return go();
+  if (crossing === "straight" && !held) return go(true);
   // The first door that checks out: the card, once, with the kit's note on what straight through means and where to
   // turn it off. Shown, it is not shown again.
   const note = crossing === "note";

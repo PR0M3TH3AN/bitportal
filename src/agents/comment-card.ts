@@ -7,7 +7,7 @@
  * files chosen there stay. Nothing opens by itself for it.
  */
 import type { Agents, SendResult } from "../shared/agents.js";
-import { readCommentMessage, type SentComment } from "../shared/comment-message.js";
+import { FROM_WORLD, readCommentMessage, type SentComment } from "../shared/comment-message.js";
 import type { CommentTarget, Waiting } from "../shared/comments-desk.js";
 import { commentsHere, type CommentsHere } from "../shared/comments-here.js";
 import { cantReply } from "../shared/agent-delivery.js";
@@ -31,10 +31,11 @@ function put(node: HTMLElement, text: string): void {
   if (node.textContent !== text) node.textContent = text;
   hide(node, !text);
 }
-/** A comment already in a chat, in place of its raw text. */
+/** A comment already in a chat, in place of its raw text. It says so where a world sent it, not they. */
 export function sentComment(message: string, c: SentComment = readCommentMessage(message)!): HTMLElement {
   const box = el("div", "", "sent-comment");
   box.append(el("small", `Comment · ${c.where}`));
+  if (!c.pressed) box.append(el("small", FROM_WORLD));
   if (c.words) box.append(el("p", c.words));
   if (c.comment) box.append(drawInk(c.comment, ""));
   box.append(exact(message));
@@ -211,11 +212,13 @@ export function cardIn(agents: Agents, form: HTMLElement, list: HTMLElement, onS
   here.onTrouble(lines);
   // Their own press or key, never a focus the page gives the box itself: then they'd not have seen the card at all.
   for (const kind of ["click", "input"]) form.addEventListener(kind, (e) => { if (e.isTrusted && e.target instanceof HTMLTextAreaElement && matchMedia(TIGHT).matches) card.giveWay(); });
-  // Nor may it push Send out of sight as their message grows, by files chosen or more lines.
+  // Nor may it push Send out of sight as their message grows, by files chosen or more lines. Only theirs: the box also
+  // grows by itself while a chat loads (its delivery, its models), and a comment they only just opened stays open then.
   let was = { w: 0, h: 0 };
+  const writing = (): boolean => !!form.querySelector("textarea")?.value || !!form.querySelector("#outgoing:not([hidden])");
   new ResizeObserver(() => {
     const now = { w: form.clientWidth, h: form.clientHeight }, foot = form.parentElement!;
-    if (was.h && now.w === was.w && now.h > was.h && foot.scrollHeight > foot.clientHeight + 4) card.giveWay();
+    if (was.h && now.w === was.w && now.h > was.h && foot.scrollHeight > foot.clientHeight + 4 && writing()) card.giveWay();
     was = now;
   }).observe(form);
   return {
