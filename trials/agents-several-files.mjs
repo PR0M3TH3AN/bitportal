@@ -48,6 +48,17 @@ export async function severalFiles({ page, hud, row, press, until, check, shot, 
     check(n(`Send is whole and nothing runs off the side at ${width} by ${height}`), at, [await hud.locator("#send").boundingBox(), await outgoing.boundingBox()]);
     const r = await room();
     check(n(`how many are there stands whole or not at all at ${width} by ${height}`), r.words === "5 of 10 files" && (r.whole || r.gone) && (name !== "panel" || r.whole), r);
+    const under = await rows.evaluateAll((all) => {
+      const box = document.querySelector("#outgoing").getBoundingClientRect(), first = all[0].getBoundingClientRect().top;
+      document.querySelector("#outgoing").scrollTop = 0;
+      return all.filter((li) => Math.abs(li.getBoundingClientRect().top - first) < 4).map((li) => {
+        const b = li.querySelector("button"), r = document.createRange();
+        r.selectNodeContents(b);
+        const words = r.getBoundingClientRect(), x = words.x + words.width / 2;
+        return { seen: words.height > 0 && words.bottom <= box.bottom && document.elementFromPoint(x, words.y + words.height / 2) === b, high: b.getBoundingClientRect().height };
+      });
+    });
+    check(n(`Remove is in sight under each file of the first row, and high enough to press, at ${width} by ${height}`), under.length >= 2 && under.every((u) => u.seen && u.high >= 43), under);
     await shot(`several-ready-${name}.png`);
   }
   await press(rows.nth(1).locator("button"));
@@ -73,9 +84,10 @@ export async function severalFiles({ page, hud, row, press, until, check, shot, 
   check(n("nothing is left beside the next message"), !(await outgoing.isVisible()) && await hud.locator("#draft").inputValue() === "");
   await mine.first().scrollIntoViewIfNeeded().catch(() => {});
   await shot("several-sent.png");
-  // As on another device: only their computer has them.
+  // As on another device: only their computer has them. The page went right after the message did.
   await page.reload();
   await press(row);
+  check(n("the words that were sent aren't in the box again"), await until(() => hud.locator("#draft").isEnabled(), 15000) && !(await until(async () => await hud.locator("#draft").inputValue() !== "", 4000)), await hud.locator("#draft").inputValue());
   check(n("after a reload all nine pictures stand in the message, and the clip has its card"), await until(async () => await mine.count() === 1 && await mine.locator(".own-pictures img").evaluateAll((all) => all.filter((i) => i.complete && i.naturalWidth > 0).length) === 9 &&
     await mine.locator(".file-card").count() === 1 && /Audio attachment/.test(await mine.locator(".file-card").innerText()) && await clean(), 60000), await mine.allInnerTexts());
   await mine.first().scrollIntoViewIfNeeded().catch(() => {});
