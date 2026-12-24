@@ -23,6 +23,12 @@ export async function severalFiles({ page, hud, row, press, until, check, shot, 
   const names = () => rows.locator("a").allInnerTexts();
   const drawn = () => rows.locator("img").evaluateAll((all) => all.filter((i) => i.complete && i.naturalWidth > 0 && i.getBoundingClientRect().width > 40).length);
   await until(() => hud.locator("#attach").isEnabled(), 15000);
+  check(n("the attach button says how many, for a pointer and for a screen reader"), await until(async () => /up to 10 files/i.test(await hud.locator("#attach").getAttribute("aria-label")) && /up to 10 files/i.test(await hud.locator("#attach").getAttribute("title")), 5000));
+  const opening = page.waitForEvent("filechooser", { timeout: 15000 });
+  await press(hud.locator("#attach"));
+  await opening;
+  check(n("and a line says so as the picker opens"), await until(async () => (await hud.locator("#status").innerText()).includes("Choose up to 10 files."), 5000), await hud.locator("#status").innerText());
+  await shot("several-choose.png");
   check(n("the picker takes several at once"), await choose([...pictures.slice(0, 4), clip]));
   check(n("five chosen together stand there, each picture drawn"), await until(async () => /5 files ready/.test(await said()) && await rows.count() === 5 && await drawn() === 4, 20000), [await said(), await drawn()]);
   await hud.locator("#draft").fill("Which of these is best?");
