@@ -329,6 +329,41 @@ function leaveUsage(): void {
   usage?.stop();
   usage = undefined;
 }
+/** Whether one of our own places is in sight, on a flat screen, with nothing over it that they are busy with. */
+const placeClear = (): boolean => {
+  // On the way to another place it goes with the one they leave.
+  if (!lastHere || awaited || !cover.hidden || !shellMenu || shellMenu.open || shellMenu.chatUp || shellMenu.saying || shellMenu.computersUp() || panel?.open) return false;
+  const { world } = shellMenu.below;
+  if (world?.playing || world?.state.headset.presenting || document.querySelector("dialog[open]")) return false;
+  const at = (lastHere.data as { at?: unknown }).at;
+  if (lastHere.origin !== location.origin) return publicWorld(lastHere.origin, at);
+  // The room, unless a sheet of its own is up.
+  return typeof at === "string" && at.startsWith("/walk/") && !view.contentDocument?.querySelector("dialog[open]");
+};
+/** Has the line on counting look again whether it may stand here, at once. */
+let lookAtLine: (() => void) | undefined;
+/** Whoever hasn't been told what is counted is told in a line over the place (counting.ts). A browser driven by a script isn't. */
+function tellInPlace(): void {
+  if (navigator.webdriver || !usageWords("world")?.short) return;
+  const box = Object.assign(document.createElement("input"), { type: "checkbox" });
+  bindUsage(box);
+  void import("./counting.js").then(({ startCounting }) => { lookAtLine = startCounting({
+    words: () => usageWords("world"),
+    clear: placeClear,
+    topTaken: (left, right) => shellMenu?.topTaken(left, right) ?? 0,
+    more: () => {
+      const words = usageWords("world");
+      if (words) void import("../shared/notice.js").then(({ usageNotice }) => {
+        if (usageNotice(words, { box, manage: "You can switch this off here, or later in the menu, under View." })) document.querySelector("dialog.notice[open]")?.addEventListener("close", () => view.focus(), { once: true });
+      }).catch(() => {});
+    },
+    off: () => {
+      box.checked = false;
+      box.dispatchEvent(new Event("change"));
+    },
+    back: () => view.focus(),
+  }); }).catch(() => {});
+}
 const covered = (words: string, back: boolean, o: { line?: boolean; address?: string } = {}): void => {
   leaveUsage();
   const whole = !o.line && (cover.hidden || cover.classList.contains("line"));
@@ -587,6 +622,8 @@ addEventListener("message", (e: MessageEvent) => {
     });
     placeWas("came-up");
     cameUp();
+    // The line on counting doesn't stand over a place that isn't on the list, not for a moment.
+    lookAtLine?.();
     // A panel kept for the last place is not for this one, unless this is a page of the same origin.
     panel?.placeIs(e.origin);
     // Where they are, to come back to: a page of this site by its path, a world by its address. Never the
@@ -879,6 +916,7 @@ void begin().then((first) => {
         log.add("menu", { result: "ready", ms: performance.now() });
         countMenu("ready");
         if (awaited) shellMenu?.opening({ name: awaited.name, address: hostOf(awaited.at) });
+        tellInPlace();
       })
       .catch(() => {
         // Without it every place draws its own menu: the place in the frame is told so now, and each one after.
