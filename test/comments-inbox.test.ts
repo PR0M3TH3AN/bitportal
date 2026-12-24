@@ -93,6 +93,19 @@ it("opens nothing again that it knows, and signs in where the relay asks", async
   box.stop();
 });
 
+it("signs in through sign where the sign-in address has no way of its own for it", async () => {
+  const r = relay({ auth: true }), [fresh] = await wraps(me, me.pubkey, comment({ id: "d4".repeat(12) }));
+  me.vault.relayAuth = undefined;
+  r.events.push(fresh!);
+  const { box, came } = inbox(r);
+  box.look();
+  await until(() => came.length > 0);
+  const auth = r.made[0]!.said.find((s) => s[0] === "AUTH")![1] as NostrEvent;
+  expect([auth.kind, auth.pubkey, auth.tags]).toEqual([22242, me.pubkey, [["relay", RELAY], ["challenge", "challenge"]]]);
+  expect(came.map((x) => x.c.id)).toEqual(["d4".repeat(12)]);
+  box.stop();
+});
+
 it("shares the page's count of openings, and holds a flood to its own", async () => {
   const r = relay();
   for (let i = 0; i < 60; i++) r.events.push((await wraps(other, me.pubkey, comment()))[0]!);
