@@ -32,7 +32,7 @@ var noteWorld = (event, values) => {
 };
 
 // packages/sdk/src/lead-hand.ts
-var LEAD_HAND = { degrees: 2, metres: 0.02, withinS: 0.5 };
+var LEAD_HAND = { degrees: 10, metres: 0.08, withinS: 0.5, restS: 1 };
 var angleBetween = (a, b) => {
   const la = Math.hypot(a[0], a[1], a[2]);
   const lb = Math.hypot(b[0], b[1], b[2]);
@@ -44,33 +44,45 @@ function createLeadHand(o = {}) {
   const degrees = o.degrees ?? LEAD_HAND.degrees;
   const metres = o.metres ?? LEAD_HAND.metres;
   const withinS = o.withinS ?? LEAD_HAND.withinS;
+  const restS = o.restS ?? LEAD_HAND.restS;
   let lead = null;
   const since = /* @__PURE__ */ new Map();
+  const before = /* @__PURE__ */ new Map();
+  let tookAt = -Infinity;
+  let pressedNow = false;
+  let next = null;
+  const apart = (a, b) => Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1], a.at[2] - b.at[2]);
+  const take = (hand, now) => {
+    [lead, tookAt, next] = [hand, now, null];
+    since.clear();
+    before.clear();
+  };
   return {
     pressed(hand) {
-      lead = hand;
-      since.clear();
+      take(hand, tookAt);
+      pressedNow = true;
     },
     order(hands, now) {
       const shown = hands.flatMap((p, i) => p ? [i] : []);
-      for (const i of [...since.keys()]) if (!hands[i]) since.delete(i);
-      if (lead !== null && !hands[lead]) lead = null;
-      for (const i of shown) {
-        const pose = hands[i];
-        const was = since.get(i);
-        if (!was || i === lead || now - was.t > withinS) {
-          since.set(i, { pose, t: now });
-          continue;
-        }
-        const moved = Math.hypot(pose.at[0] - was.pose.at[0], pose.at[1] - was.pose.at[1], pose.at[2] - was.pose.at[2]);
-        if (moved > metres || angleBetween(pose.toward, was.pose.toward) > degrees) {
-          lead = i;
-          since.clear();
-          for (const j of shown) since.set(j, { pose: hands[j], t: now });
-          break;
-        }
-      }
+      for (const i of [...since.keys()]) if (!hands[i]) since.delete(i), before.delete(i);
+      if (pressedNow) [tookAt, pressedNow] = [now, false];
+      if (lead !== null && !hands[lead]) lead = next = null;
+      if (next !== null && !hands[next]) next = null;
       if (lead === null && shown.length > 0) lead = shown[shown.length - 1];
+      const its = lead === null ? null : hands[lead];
+      for (const i of shown) {
+        if (i === lead) continue;
+        const pose = hands[i];
+        let was = since.get(i);
+        if (was && now - was.t > withinS) was = before.get(i);
+        if (!was || now - was.t > withinS) was = { pose, of: its, t: now };
+        since.set(i, was);
+        before.set(i, { pose, of: its, t: now });
+        if (apart(pose, was.pose) <= metres && angleBetween(pose.toward, was.pose.toward) <= degrees) continue;
+        const carried2 = its && was.of && (apart(its, was.of) > metres / 2 || angleBetween(its.toward, was.of.toward) > degrees / 2) && Math.abs(apart(pose, its) - apart(was.pose, was.of)) < metres && Math.abs(pose.at[1] - its.at[1] - was.pose.at[1] + was.of.at[1]) < metres && Math.abs(angleBetween(pose.toward, its.toward) - angleBetween(was.pose.toward, was.of.toward)) < degrees;
+        if (!carried2) next = i;
+      }
+      if (next !== null && now - tookAt >= restS) take(next, now);
       return lead === null ? shown : [lead, ...shown.filter((i) => i !== lead)];
     },
     get lead() {

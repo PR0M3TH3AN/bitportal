@@ -9,6 +9,9 @@
  *   those are pressed on themselves.
  * - **Near an open menu** (`MENU_AIM.near` round its edge): a faint line, and the dot on the edge nearest to where the
  *   hand points, so it always shows which way to go. With no menu, keyboard or card open there is none of this.
+ * - **With both hands up,** the one on something to press has it, whichever that is: a hand that hangs, and points at the
+ *   floor, never keeps the other from being asked. With both on something, it stays with the hand that has it until the
+ *   other presses, or is clearly moved there (`LEAD_HAND`): a hand's own sway is no such move, and nor is walking.
  *
  * Every menu of the kit says where its pressable things are (`boards()`), and nothing else here knows any of them, so a
  * new one is a new `boards()` and no page changes. A page does this each frame in a headset, and the same `pick` where a
@@ -31,6 +34,8 @@ export declare const MENU_AIM: {
     /** The tick as a hand arrives on a button: how strong, and for how many milliseconds; and the least time between two. */
     readonly tick: readonly [0.18, 12];
     readonly apartMs: 50;
+    /** How long a hand keeps the line on an empty place between two buttons, with the other on one. */
+    readonly keepsS: 0.4;
 };
 type AimRect = {
     x: number;
@@ -99,7 +104,8 @@ export interface MenuAimFrame {
     /**
      * What this hand is on in the world, asked only where it is on nothing of the kit's; null for nothing. With `hit`, the
      * line and dot show there (`pointsTo` is the kit's rule for when); without, the hand is only taken as the one that
-     * points.
+     * points. `what: "floor"` is the least of all: that is where a hand points that hangs, so anything else comes before it.
+     * Both hands may be asked in one frame, so act on the answer of the one that has it (`MenuSeen.hand`) afterwards.
      */
     world?(hand: number): {
         hit?: RayHit | null;
@@ -109,7 +115,7 @@ export interface MenuAimFrame {
     shows?(hand: number, on: MenuOn | null): boolean;
 }
 export interface MenuSeen {
-    /** The hand whose target is lit, or null. */
+    /** The hand that has it: whose target is lit, or null. */
     hand: number | null;
     /** What of the kit's it is on. */
     on: MenuOn | null;
@@ -123,7 +129,7 @@ export interface MenuAim {
     /** What this ray is on of the kit's, or the button just beside it. The ray is left as it was. */
     pick(raycaster: THREE.Raycaster): MenuOn | null;
     press(on: MenuOn): void;
-    /** Each frame in a headset: lights what is pointed at, ticks, and draws the line and dot. `hands`: the lead first. */
+    /** Each frame in a headset: lights what is pointed at, ticks, and draws the line and dot. `hands`: the lead first, which has it where both are on the floor or on nothing. */
     update(dt: number, camera: THREE.Camera, hands: readonly AimingHand[], frame: MenuAimFrame): MenuSeen;
     /** Everything of the kit's that can be pressed now, the front one first. */
     boards(): PressBoard[];

@@ -32,6 +32,9 @@ export interface MenuBox {
     detail?: string[];
     item?: UiItemView;
     card?: UiCard;
+    /** What a button on a page's own sheet says of itself (`WorldButton`). */
+    careful?: boolean;
+    off?: boolean;
 }
 /** The sheet, laid out for one tab. */
 export interface SheetLayout {
