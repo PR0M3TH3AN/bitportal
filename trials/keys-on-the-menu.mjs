@@ -99,7 +99,29 @@ const visit = async (path) => {
   const row = (label) => press(() => whereIs(at, label));
   const key = (id) => press(() => at((id) => window.__bitportalTest.panels.pointOf(`kb:${id}`)?.toArray() ?? null, id));
   const type = async (...ids) => { for (const id of ids) if (!(await key(id))) check(`the key ${id} is there`, false, await now()); };
-  const shot = async (name) => { if (SHOTS) await page.screenshot({ style: ".shell-menu { visibility: hidden !important; }", path: join(SHOTS, `keys-on-the-menu-${name}.png`) }); };
+  // The headset's view alone. On a computer's screen a flat menu stands over it: the shell's, in the page around the room (the
+  // room has one of its own, unseen there). Both are taken away for the picture, by the element's own style: a sheet of styles
+  // put in from outside (Playwright's `style`) is refused by the pages' rules.
+  const flat = async (shown) => {
+    for (const f of page.frames()) await f.evaluate((shown) => {
+      for (const h of document.querySelectorAll("nswp-hud")) if (shown) h.style.removeProperty("display"); else h.style.setProperty("display", "none", "important");
+    }, shown).catch(() => {});
+  };
+  /** What stands in sight at the places the flat menu, its bar and its head take, from the outermost page inwards. */
+  const inSight = async () => {
+    const seen = [];
+    for (const f of page.frames()) if (f === page.mainFrame() || f === room()) seen.push(...await f.evaluate(() => [[0.5, 0.35], [0.5, 0.9], [0.05, 0.05], [0.5, 0.04]].map(([x, y]) => document.elementFromPoint(innerWidth * x, innerHeight * y)?.tagName ?? "nothing")));
+    return seen;
+  };
+  const shot = async (name) => {
+    if (!SHOTS) return;
+    await flat(false);
+    await wait(500);
+    const seen = await inSight();
+    check(`picture ${name}: nothing of the page stands over the headset's view`, seen.every((t) => t === "IFRAME" || t === "CANVAS"), seen);
+    await page.screenshot({ path: join(SHOTS, `keys-on-the-menu-${name}.png`) });
+    await flat(true);
+  };
   return { ctx, at, wait, until, presenting, now, row, key, type, press, shot };
 };
 
