@@ -1,4 +1,6 @@
 import {expect, it, vi} from "vitest";
+// @ts-expect-error node:fs, in the test runner only.
+import {readdirSync, readFileSync} from "node:fs";
 import {createControls} from "nswp-sdk/ui";
 import type {Agents} from "../src/shared/agents.js";
 import type {Follow} from "../src/agents/endings.js";
@@ -22,7 +24,7 @@ function fixture(follow?: Follow) {
       state:{sessions,host:"Desk",missing:{}}}],
     session:(_:string,id:string)=>sessions.find(x=>x.id===id),
     detail:()=>({model:"standard",models:["standard","small"],steerTurn:state.steerTurn,suggestion:state.suggestion}),
-    send, open, onChange:vi.fn(),start:vi.fn(),close:vi.fn(),asking:()=>0,asks:()=>null,
+    send, open, onChange:vi.fn(),start:vi.fn(),stop:vi.fn(),close:vi.fn(),asking:()=>0,asks:()=>null,
     offers:()=>[],lines:()=>lines,earlier:()=>false,looking:vi.fn(),
   } as unknown as Agents;
   const tab=addAgentsControls(controls,{agents,pubkey:()=>state.owner,allowed:()=>state.allowed,
@@ -247,4 +249,72 @@ it("tells how a message sent from the headset's own chat went, and whether its t
   expect(send).toHaveBeenCalledTimes(1);
   expect(used).toHaveBeenCalled();
   expect(sent).toHaveBeenCalledWith({host,session:id,kind:"claude",at:100000,busy:false,result:{ok:true,said:"Sent."}});
+});
+
+/** The kit's own box for unsent words, as its chat panel turns it: `look()` is a look at the panel. It isn't one of the
+ *  kit's entries, so it is found among its files. It is never told who is signed in, as BitPortal's page doesn't tell it. */
+async function box(controls: ReturnType<typeof createControls>) {
+  const dir = new URL("../vendor/nswp/sdk/", import.meta.url);
+  const file = readdirSync(dir).find((f: string) => /^export \{[^}]*\bcreateChatBox,/m.test(readFileSync(new URL(f, dir), "utf8")));
+  expect(file, "the kit's box for unsent words").toBeDefined();
+  const { createChatBox } = await import(new URL(file!, dir).href);
+  const kept = createChatBox(() => null, controls);
+  let holds = "";
+  return {
+    look: (): string => (holds = kept.turn("letters " + controls.letters.about(), holds)),
+    type(words: string) { this.look(); holds = words; },
+  };
+}
+
+it("keeps what was typed for one session while another is open, and has it again on coming back",async()=>{
+  const {controls,press}=fixture();
+  await press("Thread 0");
+  const quick=await box(controls);
+  quick.type("Half a thought");
+  await press("Threads");
+  await press("Thread 2");
+  expect(controls.letters.view().with).toBe("Thread 2");
+  expect(quick.look()).toBe("");
+  quick.type("For the second");
+  await press("Threads");
+  await press("Thread 0");
+  expect(quick.look()).toBe("Half a thought");
+  await press("Threads");
+  await press("Thread 2");
+  expect(quick.look()).toBe("For the second");
+});
+
+it("shows nobody the words another person typed for the same session in this browser",async()=>{
+  const {controls,press,state,tab}=fixture(), first=state.owner;
+  await press("Thread 0");
+  const quick=await box(controls);
+  quick.type("Only mine");
+  await press("Threads");
+  await press("Thread 2");
+  quick.look();
+  state.owner="c".repeat(64);
+  tab.refresh();
+  await press("Thread 0");
+  expect(controls.letters.view().with).toBe("Thread 0");
+  expect(quick.look()).toBe("");
+  state.owner=first;
+  tab.refresh();
+  await press("Thread 0");
+  expect(quick.look()).toBe("Only mine");
+});
+
+it("empties the open box when the account changes under it, or signs out",async()=>{
+  for (const next of ["c".repeat(64), ""]) {
+    const {controls,press,state,tab,send}=fixture();
+    await press("Thread 0");
+    const quick=await box(controls);
+    quick.type("Still standing here");
+    state.owner=next;
+    // Before the menu is drawn again, a press sends nothing under the new account.
+    await controls.letters.send("Still standing here");
+    expect(send).not.toHaveBeenCalled();
+    tab.refresh();
+    expect(quick.look()).toBe("");
+    if (next) { await press("Thread 0"); expect(quick.look()).toBe(""); }
+  }
 });

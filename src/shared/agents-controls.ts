@@ -287,7 +287,11 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       }
       return result;
     }
+    const typist = o.pubkey();
     const conversation: Conversation = {
+      // What is typed and not sent waits for this session, and for whoever is signed in now: the kit doesn't see
+      // BitPortal's own sign-in.
+      ...(typist ? { key: `agent ${typist} ${host}/${session}` } : {}),
       with: nameOf,
       // Its record as its computer has it, in that order. The visitor's own words: "Sent from here", and "waiting for
       // its record" until the session has them. A slash command as typed. Drawn as the record's (the kit names every
