@@ -7,9 +7,10 @@
  * - Point at a door (mouse, controller ray, or a pinch) and select it, or walk
  *   through it. Either way you go to the Airlock, which is always a flat page:
  *   a 3D scene can't be trusted to show an address (NSWP spec §6.2).
- * - Like the list, drawing the hall contacts relays only. A door looks into
- *   its world's preview when BitPortal mirrors one (spec §5.8); otherwise its
- *   art is drawn from the world's address. Nothing is fetched from a world.
+ * - A door looks into its world's preview (spec §5.8), from BitPortal's own
+ *   copy, or else from where its announcement says it is; without one its art
+ *   is drawn from the world's address. In a headset, a world's site is also
+ *   asked for its manifest as the visitor stands at its door (door-ahead.ts).
  * - Other visitors appear only after you press "Join the room".
  *
  * Input uses only the WebXR `select` event, so it works with controllers,
@@ -95,7 +96,9 @@ import type { Candidate } from "../shared/shelves.js";
 import { createHandPointer, menuFirst, type HandPointer } from "../shared/hand-pointer.js";
 import { light } from "./lit-area.js";
 import { OWN_PAGE_WINDOWS, ownPageAt, windowsInVr, type OwnPage } from "./own-page.js";
-import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
+import { askVouch, cachedVerification, quietFetch, vouchedNow } from "../shared/verify.js";
+import { assessDoor, stillOpen as doorStillOpen } from "../shared/airlock-core.js";
+import { createDoorsAhead } from "../shared/door-ahead.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
 import { accessOf, askAccess, denyRead, denyUnread, itemsRefused, keepAccess, listRelays, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
 /** Said entering Cyberspace while the operators' block lists are unread, and once if no relay ever gives the operators' block lists this visit. */
@@ -1134,7 +1137,7 @@ async function start(): Promise<void> {
     id: "help",
     label: "Help",
     icon: "help",
-    note: "Your doors are on one wall, and suggested ones on the wall behind it. Drag to look around. Walk with W, A, S, D or the up and down arrows; the left and right arrows turn you. Or point at the floor and select to step there: twice to run. Shift runs and Space jumps. The key left of 1 brings these controls up here and in any world, whatever is on screen; on a touch screen, hold two fingers still. Select a door, or walk through it, to see where it leads before you go.",
+    note: "Your doors are on one wall, and suggested ones on the wall behind it. Drag to look around. Walk with W, A, S, D or the up and down arrows; the left and right arrows turn you. Or point at the floor and select to step there: twice to run. Shift runs and Space jumps. The key left of 1 brings these controls up here and in any world, whatever is on screen; on a touch screen, hold two fingers still. Select a door, or walk through it, to see where it leads before you go. In a headset, when you stand at a door, BitPortal asks that world's site for its public details.",
   });
   // The ground and the skyline come with the home (nswp-sdk/home), in the room's own colours.
   scene.background = new THREE.Color(0x04070b);
@@ -1707,6 +1710,13 @@ async function start(): Promise<void> {
       say("That door couldn’t open. Try again.");
     });
   };
+  /** The address a door of this room leads by: its world by name, with two relays to find it on. */
+  const doorNaddr = (entry: Entry) => encodeNaddr({ kind: WORLD_KIND, pubkey: entry.event.pubkey, identifier: entry.world.d, relays: settings.relays.slice(0, 2) });
+  /** In a headset the door's check is made here, so it begins as they stand at the door (door-ahead.ts). */
+  const doorsAhead = createDoorsAhead<Entry>({
+    assess: (entry) => assessDoor(parseAirlockFragment(new URL(buildAirlockUrl(new URL("/go/", location.origin).href, { naddr: doorNaddr(entry), url: entry.world.url }, { immersive: true })).hash)!, undefined, { known: entry.event, fetch: quietFetch }),
+    still: doorStillOpen,
+  });
   const dispatch = async ({ entry, how, ask, contact }: Trip, id: number) => {
     state.leaving = entry.id;
     state.left = how;
@@ -1728,7 +1738,7 @@ async function start(): Promise<void> {
       const airlock = buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: w.url }, { immersive: true, joined: travelling().joined, mic: travelling().mic, ...(ask ? { ask: true } : {}), ...going });
       const self = await fromLocal(new URL("/go/", location.origin).href);
       if (id !== departure) return;
-      const done = await crossInVr({ crossing, airlock, self, known: entry.event, move: async (...args) => {
+      const done = await crossInVr({ crossing, airlock, self, known: entry.event, assess: (req) => doorsAhead.take(entry, () => assessDoor(req, undefined, { known: entry.event })), move: async (...args) => {
         if (id !== departure) return;
         await moveHeld(...args);
       } });
@@ -4081,6 +4091,8 @@ async function start(): Promise<void> {
       atDoor = standingAt;
       state.atDoor = standingAt?.entry.id ?? null;
     }
+    // Only where this page makes the check itself: at a desk the Airlock's own page does, and nothing is asked here.
+    doorsAhead.near(renderer.xr.isPresenting && !leaving ? (standingAt?.entry ?? null) : null, eyeAt);
     for (const d of doors) {
       const offered = d === atDoor || (renderer.xr.isPresenting && d.hover > 0.5) || pointed?.mesh === d.keep;
       d.shown += ((offered ? 1 : 0) - d.shown) * Math.min(1, dt * 9);

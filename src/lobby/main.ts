@@ -1,9 +1,9 @@
 /**
  * The BitPortal lobby (NSWP spec Phase 1): a read-only wall of doors.
  *
- * Daily totals are separate from loading doors (shared/usage.ts). A world's
- * own site is contacted when the visitor opens its door, never before. The
- * previews on the doors come from BitPortal's own mirror (spec §5.8).
+ * Daily totals are separate from loading doors (shared/usage.ts). Before a door
+ * is opened here, a world's own site is asked only for a picture BitPortal keeps
+ * no copy of and, for a stranger's world, its manifest (AGENTS.md, "Lobby privacy").
  */
 import { bindUsage, countOutcome, countUsage, usageAbout, usageWords } from "../shared/usage.js";
 import { shelfCounts } from "../shared/shelf-counts.js";
@@ -720,7 +720,7 @@ function openDetail(entry: Entry, why: string): void {
   const host = hostParts(w.url);
   const fit = deviceFit(w, device);
   const dialog = $<HTMLDialogElement>("detail");
-  const status = el("p", { class: "verify", role: "status" }, `Checking ${host.domain} now. This is when BitPortal first contacts the site.`);
+  const status = el("p", { class: "verify", role: "status" }, `Checking ${host.domain} now. BitPortal is asking the site for its public details.`);
   const chips = el("div", { class: "chips" });
   if (w.modes.includes("immersive-vr")) chips.append(chip("VR"));
   if (w.modes.includes("inline-3d") || w.modes.includes("2d")) chips.append(chip("Works without a headset"));
@@ -970,6 +970,7 @@ function openSettings(): void {
       { class: "small" },
       "The Airlock always stops you the first time you go somewhere, and shows you the real address. With this on, it doesn't stop you again for a place you have already been, as long as the site still proves it is who it says, it is on this copy's list, nothing about it has changed, and nothing needs an answer. You are still shown where you are going, with a Stop button. Off, it stops at every door.",
     ),
+    el("p", { class: "small" }, "In a headset, when you stand at a door, BitPortal asks that world's site for its public details, so the check is done by the time you press. That tells the site your address, as opening its page would. A door with a content warning waits until you press."),
     el("h3", {}, "In every world"),
     el("label", { class: "check", for: "set-full" }, fullBox, " Fill the screen"),
     el("label", { class: "check", for: "set-intense" }, intenseBox, " At a desk, move the intense way: the mouse looks round and keys walk"),
