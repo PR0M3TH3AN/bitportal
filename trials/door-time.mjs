@@ -1,6 +1,8 @@
 // How long a visitor waits at a door, counted (src/shared/tell-outcome.ts, `tellDoorTime`): from their press on it in the
 // room until they set off for the world, as a step of time and the kind of device, sent by the page that keeps the screen.
-//   - at a desk, a door gone straight through: one, no quicker than the world's site answered, and nothing more in it;
+//   - at a desk as it starts, the mouse held: a click on the door opens nothing and counts nothing; walked into with W and
+//     gone straight through: one, no quicker than the world's site answered, and nothing more in it;
+//   - at a desk the casual way, where a click opens a door: one as well;
 //   - the first door ever, which stops at the card: none, however long the card is read, though the crossing is counted;
 //   - a door page come to by a link, with no press in the room: none, though it goes straight through;
 //   - somebody who switched counting off: nothing at all;
@@ -8,7 +10,7 @@
 //
 //   npm run build && npm run trial -- trials/door-time.mjs
 //
-// Real: this checkout's build under its built rules, BitPulse's script in it, a real Chrome, the click, the trigger. Made
+// Real: this checkout's build under its built rules, BitPulse's script in it, a real Chrome, the click, the key, the trigger. Made
 // up: the collector (it only writes down what it is sent), the relays, the saved doors, the worlds' sites (0.8 seconds
 // to answer), BitLogin (a blank page), the headset (iwer), and where the visitor stands (the room's test aid).
 import { existsSync, readFileSync } from "node:fs";
@@ -46,10 +48,12 @@ const check = (name, ok, got) => {
 setTimeout(() => { console.error("door-time: over nine minutes, stopped"); process.exit(2); }, 9 * 60_000).unref();
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const visit = async (to, { noted = true, off = false } = {}) => {
+const visit = async (to, { noted = true, off = false, casual = false } = {}) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
   const kept = {
     "bitpulse.usage.words": "3",
+    // The casual way at a desk, as a visitor who chose it has it kept: a click opens a door. A desk starts the other way.
+    ...(casual ? { "bitportal:fps": "0" } : {}),
     ...(off ? { "bitpulse.usage.v1": "off" } : {}),
     "bitportal:settings": JSON.stringify({ doors: "through", ...(noted ? { doorsNoted: true } : {}) }),
     "bitportal:saved": JSON.stringify(SAVED.map((event, slot) => ({ id: idOf(event), event, savedAt: 1, slot }))),
@@ -94,6 +98,9 @@ const visit = async (to, { noted = true, off = false } = {}) => {
     await until(() => ev(() => window.__bitportalTest?.state?.ready === true && window.__bitportalTest.doors().length > 0), 90000);
     const door = (await ev(() => window.__bitportalTest.doors())).find((d) => SAVED.some((e) => idOf(e) === d.id));
     if (!door) return null;
+    // The pointer in the middle first: before the mouse is held, a move turns the view.
+    await page.mouse.move(640, 400);
+    await wait(300);
     const [x, , z] = door.position;
     const len = Math.hypot(x, z) || 1;
     const [sx, sz] = [x - (x / len) * 1.6, z - (z / len) * 1.6];
@@ -108,19 +115,37 @@ const visit = async (to, { noted = true, off = false } = {}) => {
   return { ctx, page, ev, until, wait, at, sent, counted, standAtDoor, inWorld };
 };
 const one = (v) => v.counted("door-time").length === 1 && STEPS.includes(v.counted("door-time")[0].a) && Object.keys(v.counted("door-time")[0]).sort().join() === "a,app,b,count,v";
+const frames = (v) => v.page.frames().map((f) => f.url().slice(0, 90));
+/** Where they stand in the room and what it says, for a check that failed; null once they have left it. */
+const room = (v) => v.at("/walk/")?.evaluate(() => { const t = window.__bitportalTest; return { where: t.where(), crossing: t.crossing(), atDoor: t.state.atDoor ?? null, said: t.state.said ?? null, held: !!document.pointerLockElement }; }).catch(() => null) ?? null;
+const counts = async (v, how) => {
+  await v.wait(1500);
+  console.log(`     sent: ${JSON.stringify(v.counted("door-time"))}`);
+  check(`${how}: one wait is counted, over 0.8 seconds, on a desktop, and nothing else in it`, one(v) && v.counted("door-time")[0].b === "desktop", v.sent);
+  check(`${how}: beside the crossing, as before`, v.counted("crossing").length === 1 && v.counted("crossing")[0].b === "went", v.sent);
+};
 
 try {
   const desk = await visit("/walk/");
   check("at a desk: in front of a saved door", !!(await desk.standAtDoor()));
   await desk.page.mouse.click(640, 400);
-  check("clicked, they go straight through to the world", !!(await desk.inWorld()), desk.page.frames().map((f) => f.url().slice(0, 90)));
-  await desk.wait(1500);
-  console.log(`     sent: ${JSON.stringify(desk.counted("door-time"))}`);
-  check("one wait is counted: over 0.8 seconds, on a desktop, and nothing else in it", one(desk) && desk.counted("door-time")[0].b === "desktop", desk.sent);
-  check("beside the crossing, as before", desk.counted("crossing").length === 1 && desk.counted("crossing")[0].b === "went", desk.sent);
+  await desk.wait(2000);
+  check("with the mouse held, a click on it opens nothing and counts no wait", !!desk.at("/walk/") && (await desk.ev(() => window.__bitportalTest.crossing())) === "none" && desk.counted("door-time").length === 0, { frames: frames(desk), sent: desk.sent });
+  await desk.page.keyboard.down("w");
+  const walked = await desk.inWorld();
+  await desk.page.keyboard.up("w");
+  check("walked into with W, they go straight through to the world", !!walked, { frames: frames(desk), room: await room(desk) });
+  await counts(desk, "walked into");
   await desk.ctx.close();
 
-  const first = await visit("/walk/", { noted: false });
+  const click = await visit("/walk/", { casual: true });
+  check("the casual way: in front of a saved door", !!(await click.standAtDoor()));
+  await click.page.mouse.click(640, 400);
+  check("clicked, they go straight through to the world", !!(await click.inWorld()), { frames: frames(click), room: await room(click) });
+  await counts(click, "clicked");
+  await click.ctx.close();
+
+  const first = await visit("/walk/", { noted: false, casual: true });
   await first.standAtDoor();
   await first.page.mouse.click(640, 400);
   const go = await first.until(async () => { const f = first.at("/go/"); const b = f?.locator("#continue"); return (await b?.isVisible()) ? b : null; }, 30000);
@@ -141,7 +166,7 @@ try {
   check("that crossing is counted, and no wait: nobody pressed a door here", link.counted("crossing").length === 1 && link.counted("door-time").length === 0, link.sent);
   await link.ctx.close();
 
-  const off = await visit("/walk/", { off: true });
+  const off = await visit("/walk/", { off: true, casual: true });
   await off.standAtDoor();
   await off.page.mouse.click(640, 400);
   check("somebody who switched counting off goes through as well", !!(await off.inWorld()));
