@@ -52,6 +52,10 @@ export async function commentWindow({ over, room, made, check, press, until, wai
   await sendByPress(made("e2", { ...place, text: "Another one, kept for later." }));
   check(n("a second one opens it again"), await until(() => shown(), 10000));
   await wait(900);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  await wait(400);
+  check(n("an Enter or Space meant for the world doesn't close it"), await shown());
   await page.keyboard.press("Escape");
   check(n("Escape closes it"), await until(async () => !(await shown()), 5000));
   await wait(500);
