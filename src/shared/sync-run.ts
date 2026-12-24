@@ -76,7 +76,7 @@ const testShelf = (d = SETTINGS_D): Shelf => ({
   },
 });
 const shelf = (): Shelf => (testing() ? testShelf() : relayShelf());
-const computersShelf = (vault: SyncVault): Shelf => (testing() ? testShelf(COMPUTERS_D) : recordShelf(loadSettings().relays, vault.relayAuth));
+const computersShelf = (vault: SyncVault): Shelf => (testing() ? testShelf(COMPUTERS_D) : recordShelf(loadSettings().relays, vault));
 
 /** Who the visitor is for this, and what signs and seals for them. Null for a guest, or a profile that is locked here. */
 type SyncVault = Vault & { close?(): void; relayAuth?(relay: string, challenge: string): Promise<NostrEvent> };
