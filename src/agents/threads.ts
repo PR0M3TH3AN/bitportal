@@ -50,6 +50,8 @@ const NEEDS_FILES = "File sharing needs BitLogin permission. Try Send again.";
 const NARROW = "(max-width: 449px)";
 const ATTACH_KINDS = " of any size, audio or video under 2 MB, text, small SVG or OBJ files, or a Forge drawing";
 const narrow = () => matchMedia(NARROW).matches;
+/** Told on the message box as its words begin to go, and once they went or didn't. */
+export const WORDS_MOVED = "agents-words-moved";
 
 /** BitBrowser's private panel. Only the host/session pair identifies a thread. Never use its title or folder. */
 export function threads(agents: Agents, settings: () => void, root: Document | ShadowRoot = document,
@@ -472,7 +474,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       one?.why ? "Not attached · " + one.why : !ready.length ? "Not attached" :
       filesLabel(ready.map(mediaType)) + " ready · " + formatSize(ready.reduce((n,f) => n + f.size,0)) + " · not sent";
     // Above the previews, where it is seen: those scroll in a low window.
-    if (picked.note(key)) notice.textContent += (/[.…]$/.test(notice.textContent) ? " " : ". ") + picked.note(key);
+    if (picked.note(key)) {
+      const note = document.createElement("span");
+      note.textContent = picked.note(key);
+      notice.append(/[.…]$/.test(notice.textContent!) ? " " : ". ",note);
+    }
     const below = ready.length && !waiting ? [small((one?.said ? one.said + " · " : "") + stays(ready))] : [];
     if (one) {
       outgoing.append(notice);
@@ -493,7 +499,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         const row = document.createElement("li"), shown = document.createElement("div");
         const free = showOne(shown,p);
         if (!shown.childNodes.length) shown.append(p.item.name);
-        row.append(shown,small(p.why ? "Not attached · " + p.why : p.ready ? formatSize(p.ready.size) + (p.said ? " · " + p.said : "") : "Preparing…"),removeButton(p,true));
+        // Remove right under the preview: in a low window the box ends there, and nobody looks for it further down.
+        row.append(shown,removeButton(p,true),small(p.why ? "Not attached · " + p.why : p.ready ? formatSize(p.ready.size) + (p.said ? " · " + p.said : "") : "Preparing…"));
         was?.row.replaceWith(row);
         pickedRows.set(p,{ row, state, free });
         return row;
@@ -1363,6 +1370,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const s = agents.session(selected.host, selected.id);
     draftButtons(!!s && s.remote === selected.remote && s.can.includes("send"), selected.key);
   };
+  /** The kept words follow at once (main.ts): left for the next look every two seconds, a page closed right after a send
+   *  brought the sent words back, to be sent twice. */
+  const wordsMoved = () => draft.dispatchEvent(new Event(WORDS_MOVED, { bubbles: true, composed: true }));
   send.onclick = async () => {
     if (!selected || send.disabled || form.hidden) return;
     const query = slash(draft.value);
@@ -1380,6 +1390,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     voiceHelp.textContent = fileId = receipt = "";
     rememberSuggestion();
     pending.add(key);
+    wordsMoved();
     const making = picked.preparing(key) && picked.wait(key);
     // BitLogin's window opens only in the press itself, so it is asked for before the wait.
     // Undefined, never false, where nothing is waited for: then it is asked for as they go (`deliver`).
@@ -1469,7 +1480,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (result.ok && items.length && same) picked.delete(key);
     if (result.ok && drafts.get(key) === value) drafts.delete(key);
     if (result.ok) models.used(key, choice);
-    if (selected?.key !== key) return;
+    if (selected?.key !== key) return wordsMoved();
     hint = result.said;
     if (items.length && same) {
       uploading = undefined;
@@ -1489,6 +1500,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       pin.setAttribute("aria-pressed","false");
     }
     if (result.ok && draft.value === value) draft.value = "";
+    wordsMoved();
     if (result.ok && items.length && same) hidePicked();
     updateInk();
     draw();
