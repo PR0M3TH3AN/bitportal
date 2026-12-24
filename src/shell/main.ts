@@ -331,7 +331,7 @@ function leaveUsage(): void {
 }
 /** Whether one of our own places is in sight, on a flat screen, with nothing over it that they are busy with. */
 const placeClear = (): boolean => {
-  if (!lastHere || !cover.hidden || !shellMenu || shellMenu.open || shellMenu.chatUp || shellMenu.computersUp() || panel?.open) return false;
+  if (!lastHere || !cover.hidden || !shellMenu || shellMenu.open || shellMenu.chatUp || shellMenu.saying || shellMenu.computersUp() || panel?.open) return false;
   const { world } = shellMenu.below;
   if (world?.playing || world?.state.headset.presenting || document.querySelector("dialog[open]")) return false;
   const at = (lastHere.data as { at?: unknown }).at;
@@ -347,6 +347,7 @@ function tellInPlace(): void {
   void import("./counting.js").then(({ startCounting }) => startCounting({
     words: () => usageWords("world"),
     clear: placeClear,
+    topTaken: (left, right) => shellMenu?.topTaken(left, right) ?? 0,
     more: () => {
       const words = usageWords("world");
       if (words) void import("../shared/notice.js").then(({ usageNotice }) => {

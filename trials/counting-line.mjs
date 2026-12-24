@@ -6,7 +6,8 @@
 //   - the menu opened: it goes, and the menu's own sheet tells them; "More": the whole words with the switch;
 //   - "Turn it off": off at once, nothing sent, said where to turn it on;
 //   - over one of our worlds too; over somebody else's never; nor for who was told, is off, or asks not to be counted;
-//   - small screen with large text: there it would fill the view, so it goes and nothing counts as told.
+//   - one thing at a time: it waits for the messages on arriving, stands clear of everything the menu has in sight, and
+//     where there is no room for it (the smallest phone with large text, a phone lying on its side) nothing counts as told.
 //
 //   npm run build && npm run trial -- trials/counting-line.mjs        (SHOTS=<folder> for pictures)
 //
@@ -31,7 +32,7 @@ let total = 0;
 const fail = [];
 const check = (name, ok, got) => { total++; if (!ok) fail.push(name); console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 700)}`}`); };
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-const DESK = { viewport: { width: 1280, height: 800 } }, PHONE = { viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true }, SMALL = { ...PHONE, viewport: { width: 320, height: 568 } };
+const DESK = { viewport: { width: 1280, height: 800 } }, PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, SMALL = { ...PHONE, viewport: { width: 320, height: 568 } };
 const WORDS = "BitPulse, our own counter";
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
@@ -54,7 +55,7 @@ async function visit(screen, { kept = {}, privacy = false, large = false, to = "
     if (u.origin === COLLECTOR) { sent.push(JSON.parse(route.request().postData() ?? "null")); return route.fulfill({ status: 204, headers: { "access-control-allow-origin": PORTAL } }); }
     if (u.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html>" });
     if (u.origin === ICE_FROM) return iceStandIn(route);
-    if ((u.origin === OURS || u.origin === OTHER) && u.pathname === "/") return route.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><title>A world</title><body style="background:#243"><script>parent.postMessage({ nswp: "here", at: "/" }, "*")</script>` });
+    if ((u.origin === OURS || u.origin === OTHER) && u.pathname === "/") return route.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><title>A world</title><body style="background:#fff"><script>parent.postMessage({ nswp: "here", at: "/" }, "*")</script>` });
     return route.abort();
   });
   const page = await ctx.newPage();
@@ -75,7 +76,10 @@ async function visit(screen, { kept = {}, privacy = false, large = false, to = "
     look: () => page.evaluate(() => {
       const l = document.querySelector(".shell-counting"), b = l.getBoundingClientRect();
       const over = [...l.querySelectorAll("button")].map((x) => { const r = x.getBoundingClientRect(); return { label: x.textContent, high: r.height, top: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === x }; });
-      return { text: l.querySelector("p").textContent, in: b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight, wide: l.scrollWidth <= l.clientWidth, share: b.height / innerHeight, over, keys: l.contains(document.activeElement) };
+      return { text: l.querySelector("p").textContent, in: b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight, wide: l.scrollWidth <= l.clientWidth, share: b.height / innerHeight, over, keys: l.contains(document.activeElement),
+        // The menu's own parts in sight that it stands on, and its messages still up.
+        on: [...document.querySelector(".shell-menu > *").shadowRoot.querySelectorAll(".id, .menu, .as, .full, .bar, .world-tile")].filter((x) => { const r = x.getBoundingClientRect(); return r.height && getComputedStyle(x).visibility !== "hidden" && r.right > b.left && r.left < b.right && r.bottom > b.top && r.top < b.bottom; }).map((x) => x.className),
+        says: document.querySelector(".shell-menu > *").shadowRoot.querySelectorAll(".says > *").length, below: innerHeight - b.bottom };
     }),
   };
   return v;
@@ -89,9 +93,12 @@ try {
     const came = Date.now(), look = await v.look();
     check(`${name}: BitPulse's short words, with three presses a thumb high, all in sight`, look.text.startsWith(WORDS) && look.in && look.wide && look.over.map((b) => b.label).join() === "More,Turn it off,OK" && look.over.every((b) => b.top && b.high >= 44), look);
     check(`${name}: less than half the view, and the keys stay with the place`, look.share < 0.45 && !look.keys, look);
+    check(`${name}: the messages on arriving are gone first, and it stands on nothing of the menu's or the thumbs'`, look.says === 0 && look.on.length === 0 && look.below >= 190, look);
     check(`${name}: nothing sent, nothing remembered`, v.sent.length === 0 && (await v.words()) === null, v.sent);
     if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-${name.replace(/ /g, "-")}.png`) });
     if (name === "desk") {
+      await wait(Math.max(0, 9500 - (Date.now() - came)));
+      check(`${name}: nine seconds on, still nothing sent and not told`, v.sent.length === 0 && (await v.words()) === null, v.sent);
       const gone = await v.goes(60000), after = Date.now() - came;
       check(`${name}: it goes by itself, after its twelve seconds`, gone && after >= 11_000, after);
     } else {
@@ -167,10 +174,14 @@ try {
     check(`Turn it off, ${name}: nothing is sent, and it wasn't taken for told`, v.sent.length === 0 && (await v.words()) === null, v.sent);
     await v.ctx.close();
   });
-  await alone("one of our worlds", async () => {
-    const v = await visit(DESK, { to: `${OURS}/` });
+  for (const [name, screen] of [["desk", DESK], ["phone", PHONE]]) await alone(`one of our worlds, ${name}`, async () => {
+    const v = await visit(screen, { to: `${OURS}/` });
     await v.go();
-    check("one of our worlds: the line comes there too", await v.comes());
+    check(`one of our worlds, ${name}: the line comes there too`, await v.comes());
+    if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-light-${name}.png`) });
+    await v.press(v.line.getByRole("button", { name: "Turn it off" }));
+    await wait(300);
+    if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-light-off-${name}.png`) });
     await v.ctx.close();
   });
   for (const [name, o] of [["a world not on BitPulse's list", { to: `${OTHER}/` }], ["told before", { kept: { "bitpulse.usage.words": "3" } }], ["switched off before", { kept: { "bitpulse.usage.v1": "off" } }], ["a browser that asks for privacy", { privacy: true }]]) await alone(name, async () => {
@@ -179,13 +190,14 @@ try {
     check(`${name}: no line`, (await v.settled()) && !(await v.line.isVisible()));
     await v.ctx.close();
   });
-  await alone("large text", async () => {
-    const v = await visit(SMALL, { large: true });
+  for (const [name, screen, large] of [["large text on the smallest phone", SMALL, true], ["a phone on its side", { ...PHONE, viewport: { width: 844, height: 390 } }, false]]) await alone(name, async () => {
+    const v = await visit(screen, { large });
     await v.go();
-    await v.settled();
+    const ready = await v.settled();
     await wait(14000);
-    const up = await v.line.isVisible(), share = up ? (await v.look()).share : 0;
-    check("large text on the smallest phone: never most of the view; what wasn't shown isn't told", share < 0.45 && (up || (await v.words()) === null), { up, share, words: await v.words() });
+    const up = await v.line.isVisible(), look = up ? await v.look() : null, words = await v.words();
+    check(`${name}: shown only with room for it, and what wasn't shown isn't told`, ready && (up ? look.on.length === 0 && look.below >= 190 : words === null && v.sent.length === 0), { up, look, words, sent: v.sent });
+    if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-${large ? "large-text" : "lying"}.png`) });
     await v.ctx.close();
   });
 } finally {

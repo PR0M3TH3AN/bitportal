@@ -4,7 +4,9 @@
  * menu, so whoever never opened it was never counted.
  *
  * Told is: the line stood in sight for twelve seconds, or they put it away. Whoever leaves sooner is told the next time.
- * "Turn it off" works at once. A file of its own, fetched only for whoever still has to be told.
+ * One thing at a time: it waits until the menu's own messages on arriving have gone, and goes while another is up. It stands
+ * below whatever the menu has at the top. Where there is no room for it (a small phone with large text, one lying on its
+ * side) it isn't shown, and the menu's sheet tells them. "Turn it off" works at once. A file of its own, fetched only for whoever still has to be told.
  */
 import type { UsageWords } from "../shared/usage-words.js";
 
@@ -12,8 +14,8 @@ import type { UsageWords } from "../shared/usage-words.js";
 export const TOLD_MS = 12_000;
 export const SETTLED_MS = 3_000;
 const TICK_MS = 500;
-/** The most of the screen's height the line may take: past that (a small phone, large text) the menu's sheet tells them. */
-const MOST = 0.45;
+/** The most of the screen's height the line may take, and what is left free below it for the bar and the thumb controls. */
+const MOST = 0.45, BELOW = 190;
 
 /**
  * The line's clock, asked every little while. "clear": nothing stands over the place, and the tab is in sight. "held": they
@@ -44,6 +46,8 @@ export interface CountingOptions {
   words(): UsageWords | null;
   /** Whether the place is in sight with nothing over it, and is one of ours, on a flat screen. */
   clear(): boolean;
+  /** How far down the menu's own parts at the top reach between two sides of the view. */
+  topTaken(left: number, right: number): number;
   /** All the words, with the switch. */
   more(): void;
   /** Counting off, for good. */
@@ -59,7 +63,7 @@ export function startCounting(o: CountingOptions): void {
   line.className = "shell-counting";
   line.setAttribute("aria-label", "What may be counted here");
   line.hidden = true;
-  // Read out as it comes, without taking anybody from where they are: the words are put in once the line is there.
+  // Read out as it comes, without taking anybody from where they are.
   const words = document.createElement("p");
   words.setAttribute("role", "status");
   const presses = document.createElement("div");
@@ -104,22 +108,30 @@ export function startCounting(o: CountingOptions): void {
     end();
   });
   document.body.append(line);
+  /** Puts it below what the menu has at the top. Whether its words and presses then all have room. Nothing is painted meanwhile. */
+  const fits = (): boolean => {
+    const was = line.hidden;
+    line.hidden = false;
+    if (was) line.style.visibility = "hidden";
+    if (!words.textContent) words.textContent = short;
+    const b = line.getBoundingClientRect(), taken = o.topTaken(b.left, b.right);
+    line.style.top = taken ? `max(5rem, ${Math.ceil(taken) + 12}px)` : "";
+    const { bottom, height } = line.getBoundingClientRect();
+    line.style.visibility = "";
+    line.hidden = was;
+    return height <= innerHeight * MOST && bottom <= innerHeight - BELOW;
+  };
   const clock = countingClock();
   timer = setInterval(() => {
     // Told elsewhere meanwhile (the menu, another tab), or switched off.
     const left = o.words();
     if (!left) return end();
-    const now = clock(performance.now(), { clear: document.visibilityState === "visible" && o.clear(), held: pointed || inIt() });
+    const now = clock(performance.now(), { clear: document.visibilityState === "visible" && o.clear() && fits(), held: pointed || inIt() });
     if (now === "away") return away();
     if (now === "told") {
       left.shown();
       return end();
     }
-    if (line.hidden) {
-      line.hidden = false;
-      if (!words.textContent) words.textContent = short;
-    }
-    // Words they can't have in sight whole were not shown.
-    if (line.getBoundingClientRect().height > innerHeight * MOST) end();
+    line.hidden = false;
   }, TICK_MS);
 }
