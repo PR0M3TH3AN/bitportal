@@ -42,9 +42,9 @@ import type { PanelMode } from "./panel.js";
 import { oneLine } from "../shared/one-line.js";
 
 export interface ShellMenuOptions {
-  bindUsage?(input: HTMLInputElement): (() => void) | undefined;
+  bindUsage?(input: HTMLInputElement, note?: HTMLElement): (() => void) | undefined;
   /**
-   * They have opened the menu by a press of their own, at a desk or on a phone: what is counted may be told now, with
+   * They have opened the menu, or switched counting on in it, by a press of their own, at a desk or on a phone: what is counted may be told now, with
    * its switch, to whoever wasn't yet (main.ts). `box` is the View row's own, bound already.
    */
   tellCounts?(box: HTMLInputElement): void;
@@ -332,17 +332,21 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Native View preference, never a pinned action, DOM overlay or a setting sent to a world.
   const usage = document.createElement("input");
   usage.type = "checkbox";
-  const usageBound = !!o.bindUsage?.(usage);
+  const usageNote = document.createElement("p");
+  const usageBound = !!o.bindUsage?.(usage, usageNote);
   if (usageBound) {
     followSwitch(usage, () => controls.add());
     controls.add({
-      id: "portal-usage-totals", section: "view", label: SHARE,
+      id: "portal-usage-totals", section: "view", label: SHARE, detail: () => usageNote.textContent ?? "",
       on: () => usage.checked,
       act() {
-        if (usage.disabled) return controls.say("Your browser blocks usage sharing.");
+        if (usage.disabled) return controls.say(usageNote.textContent || "This can’t be changed here.");
         usage.checked = !usage.checked;
         usage.dispatchEvent(new Event("change"));
         controls.say(usage.checked ? "Sharing usage totals" : "Usage totals off");
+        // Whoever was never told what is counted is told now: nothing is counted before that. In a headset nobody would
+        // see it: then as they next open the menu out of it.
+        if (usage.checked && !presenting()) o.tellCounts?.(usage);
       },
     });
   }

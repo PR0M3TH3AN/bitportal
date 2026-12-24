@@ -32,12 +32,13 @@ import { forgetRoomRecord } from "../shared/room-record.js";
 import { joinOnceSeen } from "./first-picture.js";
 import { sayNoGraphics, watchGraphics } from "./no-graphics.js";
 import { signInCard } from "./sign-in-card.js";
-import { refusedEnd, tellAnswerTime, tellArrival, tellCrossing, tellMessage, tellUsed } from "../shared/tell-outcome.js";
+import { refusedEnd, tellAnswerTime, tellArrival, tellCrossing, tellDoorTime, tellMessage, tellUsed } from "../shared/tell-outcome.js";
 import { askAround, isRenewing } from "../shared/renew.js";
 import { leavingOnPurpose } from "nswp-sdk/keep-open";
 import { enterShell, goFrom, hereAgain, inShell, linksLeaveWhole, markShown } from "../shared/shell.js";
 import { linesAsOne, oneLine } from "../shared/one-line.js";
 import { inBitBrowser } from "../shared/shell-way.js";
+import { keepPress } from "../shared/door-press.js";
 import { crossInVr, moveWhileHeld } from "./vr-airlock.js";
 import { whenStopped } from "../shared/stopped.js";
 import { isMenuKey } from "../shared/menu-keys.js";
@@ -1695,19 +1696,20 @@ async function start(): Promise<void> {
   const visitEntry = ({ entry, how, ask, contact }: Trip) => {
     if (travelHeld()) return;
     leaving = true;
+    const pressed = Date.now();
     const frame = contact && walkDoors.departurePlane(contact);
     returnPlane = frame && contact ? { frame, contact } : undefined;
     const id = ++departure;
     stroll.stop();
     crossing.coverNow();
     presence.setTransit(true);
-    return dispatch({ entry, how, ask, contact }, id).catch(() => {
+    return dispatch({ entry, how, ask, contact }, id, pressed).catch(() => {
       if (id !== departure) return;
       stayed();
       say("That door couldn’t open. Try again.");
     });
   };
-  const dispatch = async ({ entry, how, ask, contact }: Trip, id: number) => {
+  const dispatch = async ({ entry, how, ask, contact }: Trip, id: number, pressed: number) => {
     state.leaving = entry.id;
     state.left = how;
     everyDoor?.close();
@@ -1734,7 +1736,10 @@ async function start(): Promise<void> {
       } });
       if (id !== departure) return;
       state.vrAirlock = "went" in done ? "went" : "back" in done ? "back" : `flat:${done.flat}`;
-      if ("went" in done) return tellCrossing("headset", "went");
+      if ("went" in done) {
+        if (done.straightAt) tellDoorTime(done.straightAt - pressed);
+        return tellCrossing("headset", "went");
+      }
       if ("back" in done) {
         tellCrossing("headset", done.refused ? refusedEnd(done.refused) : "stayed");
         return stayed();
@@ -1769,6 +1774,7 @@ async function start(): Promise<void> {
       /* already ended */
     }
     if (id !== departure) return;
+    keepPress(pressed);
     // In the room here, and heard: that goes along, so the world at the other end needn't ask again.
     location.assign(buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: w.url }, { immersive, joined: travelling().joined, mic: travelling().mic, ...(ask ? { ask: true } : {}), ...going }));
   };
