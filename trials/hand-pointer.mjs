@@ -157,7 +157,9 @@ try {
       const c = window.__bitportalTest.device.controllers.left;
       c.quaternion.x = -Math.SQRT1_2; c.quaternion.y = 0; c.quaternion.z = 0; c.quaternion.w = Math.SQRT1_2;
     });
-    await wait(450);
+    await wait(350);
+    // Frames, not time: the first picture of a thing can take longer than any wait here, and a pointer fades over several.
+    await at(() => new Promise((done) => { const next = (k) => (k ? requestAnimationFrame(() => next(k - 1)) : done()); next(6); }));
     return at(() => { const h = window.__bitportalTest; const p = typeof h.pointing === "function" ? h.pointing() : h.pointing; return { ...p, aimed: h.aimed, forward: h.console?.sheet?.state?.forward ?? null }; });
   };
   const off = (p, to) => Math.hypot(...p.dot.map((n, i) => n - to[i]));
@@ -169,6 +171,51 @@ try {
     return p;
   };
   const nothing = async (name, to) => { const p = await pointAt(to); check(`${name}: no line and no dot`, !p.shown && p.hand === null, p); };
+  /**
+   * The dot as the picture shows it, not as the scene says: something drawn after it can cover it (the Airlock's card did,
+   * on this trial's first run). The brightest of the few pixels at its middle, and of the same ones with the hand turned away.
+   */
+  const inPicture = async (name, to) => {
+    const middle = async () => {
+      const spot = await at(() => {
+        const h = window.__bitportalTest;
+        const canvas = document.querySelector("canvas[data-engine]") ?? document.querySelector("canvas");
+        // The Airlock's own page draws for the headset alone: brought into the picture, over the page.
+        if (canvas.hidden) { canvas.hidden = false; Object.assign(canvas.style, { position: "fixed", inset: "0", zIndex: "2147483647" }); }
+        let { camera } = h.view ?? {};
+        let top = camera ?? h.console.group;
+        while (top.parent) top = top.parent;
+        if (!camera) top.traverse((o) => { if (!camera && o.isPerspectiveCamera && o.parent && o.parent !== top) camera = o; });
+        const dot = top.getObjectByName("nswp-press-dot");
+        const p = dot.getWorldPosition(dot.position.clone()).project(camera);
+        const r = canvas.getBoundingClientRect();
+        return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height];
+      });
+      return spot;
+    };
+    const bright = async ([x, y]) => {
+      const png = await page.screenshot({ clip: { x: Math.round(x) - 2, y: Math.round(y) - 2, width: 5, height: 5 } });
+      return page.evaluate(async (bytes) => {
+        const b = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
+        const g = new OffscreenCanvas(b.width, b.height).getContext("2d");
+        g.drawImage(b, 0, 0);
+        const d = g.getImageData(0, 0, b.width, b.height).data;
+        let most = 0;
+        for (let i = 0; i < d.length; i += 4) most = Math.max(most, 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]);
+        return Math.round(most);
+      }, [...png]);
+    };
+    await pointAt(to);
+    await middle(); // The first ask may only have brought the canvas up.
+    await pointAt(to);
+    const spot = await middle();
+    const there = await bright(spot);
+    await shot(name.replace(/\W+/g, "-"));
+    const [x, z] = await at(() => { const h = window.__bitportalTest; return h.where ? h.where() : [0, 0]; });
+    await pointAt([x + 0.3, 0, z + 0.3]);
+    const away = await bright(spot);
+    check(`${name}: the dot is in the picture, nothing drawn over it`, there >= 200 && there - away >= 40, { spot, there, away });
+  };
   const shot = async (name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `hand-pointer-${name}.png`) }); };
   /** Stood in front of a thing, facing it. */
   const standBefore = (x, m) => at(({ x, m }) => {
@@ -222,11 +269,26 @@ try {
     const d = (await at(() => window.__bitportalTest.pressables())).find((x) => x.kind === "door" && x.say.startsWith("door:"));
     if (d) { await standBefore(d, 7); await wait(700); await nothing("a door seven metres off", d.at); }
   }
+  /** Where a tab is, the strip turned to it by presses on its arrows where it isn't in sight; null if it never comes. */
+  const tabAt = async (label) => {
+    for (const arrow of ["tabs-right", "tabs-left"])
+      for (let n = 0; n < 12; n++) {
+        const to = await whereIs(at, label);
+        if (to) return to;
+        const next = await whereIs(at, arrow);
+        if (!next) break;
+        if (!covered.includes(`the menu's arrow, ${arrow}`)) await surface(`the menu's arrow, ${arrow}`, next, (p) => (p.on ?? p.aimed?.console ?? "").endsWith(arrow));
+        else await pointAt(next);
+        await trigger(at, wait);
+        await wait(400);
+      }
+    return whereIs(at, label);
+  };
   /** The menu up, and every tab with every button on it. */
   const everyRow = async (where) => {
     const { sections } = await at(() => window.__bitportalTest.console.describe());
     for (const section of sections) {
-      const tab = await whereIs(at, section);
+      const tab = await tabAt(section);
       if (!tab) { check(`${where}: the tab ${section} is on the menu`, false, sections); continue; }
       await surface(`${where}, the tab ${section}`, tab, (p) => !!p.forward || /^(sheet|bar):/.test(p.on ?? p.aimed?.console ?? ""));
       await trigger(at, wait);
@@ -236,10 +298,12 @@ try {
       for (const b of new Set(buttons)) {
         const to = await whereIs(at, b);
         // One scrolled out of the list is not drawn, so nothing to point at.
+        if (!to) console.log(`     ${where}, ${section}, ${b}: scrolled out of sight, not pointed at`);
         if (to) await surface(`${where}, ${section}, ${b}`, to, (p) => /^(sheet|bar|chat):./.test(p.on ?? p.aimed?.console ?? ""));
       }
     }
-    await shot(where.replace(/\W+/g, "-"));
+    const last = await whereIs(at, "Close");
+    if (last) await inPicture(where, last);
   };
   /**
    * The BitAgents tab is one drawn sheet with buttons of its own, which the menu doesn't name: the hand goes over the
@@ -247,7 +311,7 @@ try {
    */
   const agentsInside = async () => {
     const tab = (await at(() => window.__bitportalTest.console.describe().sections)).find((s) => s.startsWith("BitAgents"));
-    const to = tab && (await whereIs(at, tab));
+    const to = tab && (await tabAt(tab));
     if (!to) return check("the BitAgents tab is on the menu", false, tab);
     await pointAt(to);
     await trigger(at, wait);
@@ -297,7 +361,8 @@ try {
       if (!to) { check(`the keyboard has the key ${k}`, false); continue; }
       await surface(`the keyboard, ${k}`, to, (p) => p.on === `kb:${k}`);
     }
-    await shot("keyboard");
+    const m = await at(() => window.__bitportalTest.panels.pointOf("kb:m")?.toArray() ?? null);
+    if (m) await inPicture("the keyboard", m);
     await at(() => window.__bitportalTest.panels.keyboard.cancel?.());
     await wait(500);
   }
@@ -327,7 +392,8 @@ try {
       if (to) await surface(`${where}, ${t}`, to, (p) => p.on === undefined || p.on === `card:${t}`);
       else if (t.startsWith("button:")) check(`${where}: ${t} is drawn`, false, c);
     }
-    await shot(where.replace(/\W+/g, "-"));
+    const first = await at((t) => window.__bitportalTest.card.whereIs(t), targets[0]);
+    if (first) await inPicture(where, first);
     const mid = await at((t) => window.__bitportalTest.card.whereIs(t), targets[0]);
     await nothing(`${where}, beside the card`, [mid[0], mid[1] + 8, mid[2]]);
   };

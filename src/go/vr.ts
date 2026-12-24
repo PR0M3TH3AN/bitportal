@@ -111,7 +111,7 @@ export async function crossInHeadset(o: {
       raycaster.setFromXRController(hands[i]!);
       aimed = crossing.pick(raycaster);
       if (aimed) {
-        handPointer.on(raycaster, i);
+        handPointer.on(raycaster, i, true);
         break;
       }
     }

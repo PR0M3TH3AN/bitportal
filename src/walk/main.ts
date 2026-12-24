@@ -2078,6 +2078,11 @@ async function start(): Promise<void> {
   const keptMeshes: (THREE.Object3D | null)[] = [];
   const byMesh = new Map<THREE.Object3D, Clickable>();
   const showing: THREE.Object3D[] = [];
+  /** Showing, and in nothing that is hidden: inside Cyberspace the room's things are hidden by their groups. */
+  const inSight = (o: THREE.Object3D): boolean => {
+    for (let at: THREE.Object3D | null = o; at; at = at.parent) if (!at.visible) return false;
+    return true;
+  };
   const aimable = (): THREE.Object3D[] => {
     let same = aimedList === clickables && keptMeshes.length === clickables.length;
     for (let i = 0; same && i < clickables.length; i++) same = keptMeshes[i] === clickables[i]!.mesh;
@@ -2092,7 +2097,7 @@ async function start(): Promise<void> {
       }
     }
     showing.length = 0;
-    for (const m of keptMeshes) if (m && m.visible) showing.push(m);
+    for (const m of keptMeshes) if (m && inSight(m)) showing.push(m);
     return showing;
   };
   const scan = (way?: PressWay): { hit: PressHit; thing: Clickable | null; door: Clickable | null } => {
@@ -3965,7 +3970,7 @@ async function start(): Promise<void> {
             // at past an open menu, on the move, or in a crossing. The menu, keyboard, panels and card always are.
             const inRoom = !thing.onCard && !thing.onConsole && !thing.onPanel;
             const quiet = inRoom && (menuOpen || travelHeld() || rigSpeed > kitThree.PRESS_POINTER.moving);
-            if (!quiet && kitThree.pointsTo({ press: does, menuOpen, speed: rigSpeed })) handPointer.on(raycaster, i);
+            if (!quiet && kitThree.pointsTo({ press: does, menuOpen, speed: rigSpeed })) handPointer.on(raycaster, i, !!thing.onCard);
           }
           break;
         }
