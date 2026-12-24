@@ -43,14 +43,15 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
   const waiting = (): Waiting[] => { const one = only && shown ? desk.find(shown.id) : null; return only ? (one ? [one] : []) : desk.waiting(); };
   const element = el("dialog", "", "comment-sessions");
   element.setAttribute("aria-labelledby", "comment-sessions-title");
-  const title = el("h2", W.title), body = el("div", "", "comment-body"), state = el("p", "", "comment-state"), none = el("p", "", "comment-state"), rows = el("div", "", "comment-choices"), foot = el("div", "", "comment-actions");
+  const title = el("h2", W.title), body = el("div", "", "comment-body"), state = el("p", "", "comment-state"), none = el("p", "", "comment-state"), rows = el("div", "", "comment-choices"), more = el("div"), foot = el("div", "", "comment-actions");
   title.id = "comment-sessions-title";
   title.tabIndex = -1;
   state.setAttribute("role", "status");
   const button = (label: string): HTMLButtonElement => Object.assign(el("button", label), { type: "button" as const });
   const next = button(""), close = button(W.close), stays = el("p", "", "comment-state");
   foot.append(close, next);
-  element.append(title, body, state, none, stays, rows, foot);
+  // Its details, with exactly what the agent gets, stand under the sessions: those are what they came for.
+  element.append(title, body, state, none, rows, stays, more, foot);
   stays.hidden = rows.hidden = true;
 
   let shown: Waiting | null = null, drawn = "", settled = 0, sentTo = "", last = "", wake: ReturnType<typeof setTimeout> | undefined, going: ReturnType<typeof setTimeout> | undefined;
@@ -75,7 +76,7 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
       // It went, or another device had it: said for a moment, and the next one waits its turn.
       const said = desk.notice();
       put(state, wentTo(said, sentTo));
-      body.hidden = rows.hidden = next.hidden = none.hidden = stays.hidden = true;
+      body.hidden = more.hidden = rows.hidden = next.hidden = none.hidden = stays.hidden = true;
       clearTimeout(going);
       going = setTimeout(() => { if (all.length) show(all[0]!.id); else element.close(); }, GONE_MS);
       return;
@@ -83,8 +84,10 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
     if (!shown) return;
     if (drawn !== shown.message) {
       drawn = shown.message;
-      body.replaceChildren(...commentBody(shown));
-      body.scrollTop = 0;
+      const parts = commentBody(shown), facts = parts.findIndex((e) => e.className === "comment-facts");
+      more.replaceChildren(...(facts < 0 ? [] : parts.splice(facts)));
+      body.replaceChildren(...parts);
+      element.scrollTop = 0;
       settle();
     }
     const open = new Map(list().map((d) => [d.key, d]));
@@ -105,7 +108,7 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
       put(p.about, to ? to.about : W.away);
       p.row.disabled = early || busy || !to;
     }
-    body.hidden = false;
+    body.hidden = more.hidden = false;
     rows.hidden = !places.size;
     put(state, how?.said ?? "");
     put(none, open.size ? "" : only ? only.none() : W.none);
@@ -135,6 +138,7 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
     places.clear();
     rows.replaceChildren();
     body.replaceChildren();
+    more.replaceChildren();
   });
   // Over a world the press may be meant for the world: one in that first moment makes the moment start anew.
   if (only) element.addEventListener("pointerdown", () => { if (shown && performance.now() < settled) settle(), draw(); }, true);
@@ -152,7 +156,7 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
       if (went) {
         last = id!;
         put(state, W.already);
-        body.hidden = rows.hidden = next.hidden = none.hidden = stays.hidden = true;
+        body.hidden = more.hidden = rows.hidden = next.hidden = none.hidden = stays.hidden = true;
       } else show(id);
       // Not on Close: an Enter or Space meant for what was in front of them before would shut it unread.
       title.focus({ preventScroll: true });
