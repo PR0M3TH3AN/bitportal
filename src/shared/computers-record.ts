@@ -8,9 +8,10 @@
  * before it is written, computer by computer by date, so that a browser that is behind takes none away. It is sealed
  * to the person's own key like the settings, and ends 90 days after it was last signed: nothing else ever clears it.
  */
-import { BITRELAY, latestAddressable, publishEvent, queryRelays, verifyEvent, type NostrEvent, type RelayAuth } from "@nswp/core";
+import { BITRELAY, latestAddressable, publishEvent, queryRelays, verifyEvent, type NostrEvent } from "@nswp/core";
 import { AGENT_HOST_LIMIT, hostsOf, joinHosts, loadAgentHosts, loadForgotten, parseAgentHosts, parseForgotten, withLegacyRelays, type AgentHost, type ForgottenHost } from "./agent-hosts.js";
 import { writeRelays } from "./publishing.js";
+import { relaySignIn, type RelaySigner } from "./relay-sign-in.js";
 import { markOf, SETTINGS_KIND, type Shelf, type Vault } from "./sync.js";
 
 export const COMPUTERS_D = "bitportal/agents-computers";
@@ -43,19 +44,10 @@ export function readRecord(text: string, owner: string): Lists {
 
 /**
  * Where the record lies: BitRelay, their relays here, and those of their own list (NIP-65), at most six of these. A relay
- * that asks who they are is told, as BitRelay asks at a save: by the sign-in address's own way for it where its client
- * has one, else signed as BitAgents' own connections sign it (agents.ts). `put` is done once BitRelay has it, the one place always looked in.
+ * that asks who they are is told (relay-sign-in.ts). `put` is done once BitRelay has it, the one place always looked in.
  */
-export function recordShelf(relays: string[], signer?: Pick<Vault, "sign"> & { relayAuth?(relay: string, challenge: string): Promise<NostrEvent> }): Shelf {
-  const auth: RelayAuth = async (relay, challenge) => {
-    try {
-      return (await (signer?.relayAuth
-        ? signer.relayAuth(relay, challenge)
-        : signer?.sign({ kind: 22242, created_at: Math.floor(Date.now() / 1000), tags: [["relay", relay], ["challenge", challenge]], content: "" }))) ?? null;
-    } catch {
-      return null;
-    }
-  };
+export function recordShelf(relays: string[], signer?: RelaySigner): Shelf {
+  const auth = relaySignIn(signer);
   const here = [...new Set([BITRELAY, ...relays])];
   let all: Promise<string[]> | null = null;
   const everywhere = (pubkey: string): Promise<string[]> => (all ??= queryRelays(here, { kinds: [10002], authors: [pubkey], limit: 4 }, 4000, { auth })

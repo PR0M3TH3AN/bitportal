@@ -222,7 +222,11 @@ interface SignInClient {
   signEvent(e: EventTemplate): Promise<unknown>;
   nip44: { encrypt(peer: string, text: string): Promise<string> };
   decryptEvent(event: NostrEvent): Promise<string>;
-  /** A relay's sign-in (NIP-42), for a relay that asks: BitLogin's own way for it (docs/message-relay-sign-in.md). */
+  /**
+   * A relay's sign-in (NIP-42), for a relay that asks, by a way of its own. BitLogin has one for worlds only
+   * (docs/message-relay-sign-in.md): its client for an application has none, and signs a 22242 like any other kind
+   * they allowed (`relay-sign-in.ts`).
+   */
   messagesAuth?(relay: string, challenge: string): Promise<unknown>;
   /**
    * Put a note of a careful kind (0, 5, 10002) to the person on BitLogin's own page, and resolve with it signed
@@ -1112,7 +1116,8 @@ export async function quietVault(
         throw error;
       }
     },
-    // A relay's sign-in, by BitLogin's own way for it where its client has one: it refuses a raw 22242 through sign.
+    // A relay's sign-in, by the sign-in address's own way for it where its client has one. BitLogin's hasn't: there it
+    // goes through `sign`, where they allowed messages.
     // What comes back is checked by the caller (agents.ts): a 22242, by them.
     ...(c.messagesAuth
       ? {
