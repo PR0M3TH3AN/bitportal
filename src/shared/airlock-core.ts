@@ -23,6 +23,8 @@ import {
   latestAddressable,
   parseWorldEvent,
   queryRelays,
+  RELAY_PICK,
+  verifyEvent,
   verifyOrigin,
   WORLD_KIND,
   type AirlockRequest,
@@ -122,36 +124,106 @@ export function starterCatalog(): Catalog | null {
  */
 export const doorRelays = (own: readonly string[], hints: readonly string[]): string[] => [...new Set([...own.slice(0, 6), ...hints])].slice(0, 8);
 
-/** Check a door: where it leads, whether its site proves its publisher, and everything known of it here. */
-export async function assessDoor(req: AirlockRequest, store: Storage | null = localStore()): Promise<DoorAssessment | { fatal: Issue }> {
+/** The world's announcement as a page already holds it: read only where it is signed, and is this very world's. */
+function inHand(event: NostrEvent | undefined, naddr: { pubkey: string; identifier: string }): NostrEvent | null {
+  if (!event || event.kind !== WORLD_KIND || event.pubkey !== naddr.pubkey || !verifyEvent(event)) return null;
+  const parsed = parseWorldEvent(event);
+  return parsed.ok && parsed.value.d === naddr.identifier ? event : null;
+}
+
+/** How long a door's relays are waited for where the page holds the world's announcement already: only a newer one is looked for. */
+const NEWER_MS = 1500;
+
+/**
+ * Check a door: where it leads, whether its site proves its publisher, and everything known of it here.
+ *
+ * The three questions go out together, so the door waits for the slowest of them and not for their sum: the world's
+ * announcement on relays, the site's manifest, and the operators' lists. The manifest is asked for where the
+ * announcement in hand says the world is (`known`, what the page drew the door from; or this copy's own list), and
+ * otherwise at the link's address. Whatever a relay sends until all three are in still counts: a newer announcement
+ * is the one the door is checked by, and one that names another site has that site asked instead.
+ */
+export async function assessDoor(req: AirlockRequest, store: Storage | null = localStore(), o: { known?: NostrEvent } = {}): Promise<DoorAssessment | { fatal: Issue }> {
+  if (req.to.startsWith("naddr1") && !req.naddr) return { fatal: { code: "naddr_invalid", path: "to", message: "The portal's world reference is malformed." } };
+  const starter = starterCatalog();
+  const naddr = req.naddr;
+  const bundled = naddr && starter?.entries.find((e) => e.event.pubkey === naddr.pubkey && e.world.d === naddr.identifier)?.event;
+  const known = naddr ? inHand(o.known, naddr) : null;
+
+  // Asked now, for every door, whatever the rest says: a block made since the lists were kept takes hold here.
+  const lists = askOperators();
+  lists.catch(() => {}); // waited for below; a door that leads nowhere returns before that
+  /** Each site's manifest, asked for once a check. */
+  const manifests = new Map<string, ReturnType<typeof fetchManifest>>();
+  const manifestOf = (url: string) => {
+    const at = new URL(url).origin;
+    const asked = manifests.get(at) ?? fetchManifest(url);
+    manifests.set(at, asked);
+    return asked;
+  };
+  const held = latestAddressable([bundled, known].filter((e): e is NostrEvent => !!e))[0];
+  const heldWorld = held ? parseWorldEvent(held) : null;
+  const first = checkDestination((heldWorld?.ok ? heldWorld.value.url : req.url) ?? "");
+  if (first.ok) void manifestOf(first.value.url);
+
+  // 1. The world announcement, if the portal named one.
+  const events: NostrEvent[] = [];
+  let relayStatus: Record<string, string> = {};
+  /** What the page holds counts too, unless every relay asked has answered and none has it: then it was taken back. */
+  let holds = bundled ? [bundled] : [];
+  if (naddr) {
+    const relays = doorRelays(loadSettings().relays, naddr.relays ?? []);
+    const filter = { kinds: [WORLD_KIND], authors: [naddr.pubkey], "#d": [naddr.identifier] };
+    const onEvent = (e: NostrEvent) => void events.push(e);
+    // The last two are asked at the same moment, but waited for only where nobody else knows the world: what they have
+    // said by then counts, and they hold no door up. Of the first, one that never answers holds nothing up once
+    // another has sent the world (`soonMs`).
+    const last = relays.length > 6 ? queryRelays(relays.slice(6), filter, undefined, { onEvent }).catch(() => null) : null;
+    const asked = relays.slice(0, 6);
+    relayStatus = Object.fromEntries(asked.map((r) => [r, "waiting"]));
+    const res = await queryRelays(asked, filter, held ? NEWER_MS : undefined, {
+      onEvent,
+      soonMs: RELAY_PICK.soonMs,
+      onRest: (whole) => void Object.assign(relayStatus, whole.relays),
+    });
+    Object.assign(relayStatus, res.relays);
+    events.push(...res.events);
+    const allAnswered = () => Object.values(relayStatus).every((x) => x === "eose");
+    if (last && !events.length && !bundled && (!known || allAnswered())) Object.assign(relayStatus, (await last)?.relays);
+    if (known && (events.length || !allAnswered())) holds = [...holds, known];
+  }
+  const newest = () => latestAddressable([...events, ...holds])[0];
+
+  for (;;) {
+    const latest = newest();
+    const door = await throughAnnouncement(req, latest, manifestOf);
+    if ("fatal" in door) return door;
+    const asked = await lists;
+    // A newer announcement came while the others were waited for: the door is checked by that one.
+    if (newest()?.id !== latest?.id) continue;
+    return assessed({ ...door, starter, store, relayStatus, operators: await operatorsSay(door.world, door.dest.origin, starter, asked) });
+  }
+}
+
+type Destination = Extract<ReturnType<typeof checkDestination>, { ok: true }>["value"];
+interface DoorRead {
+  world: World | null;
+  warnings: Issue[];
+  dest: Destination;
+  m: Awaited<ReturnType<typeof fetchManifest>>;
+}
+
+/** Where the door leads by this announcement (or by the link alone), and that site's manifest. */
+async function throughAnnouncement(req: AirlockRequest, latest: NostrEvent | undefined, manifestOf: (url: string) => ReturnType<typeof fetchManifest>): Promise<DoorRead | { fatal: Issue }> {
   const warnings: Issue[] = [];
   let world: World | null = null;
-  let relayStatus: Record<string, string> = {};
-  const starter = starterCatalog();
-
-  // 1. Resolve the world announcement, if the portal named one.
-  if (req.to.startsWith("naddr1") && !req.naddr) return { fatal: { code: "naddr_invalid", path: "to", message: "The portal's world reference is malformed." } };
-  if (req.naddr) {
-    const relays = doorRelays(loadSettings().relays, req.naddr.relays ?? []);
-    const filter = { kinds: [WORLD_KIND], authors: [req.naddr.pubkey], "#d": [req.naddr.identifier] };
-    // Every relay asked is waited for, a silent one for four seconds. So the last two are asked at the same moment, but
-    // waited for only where nobody else knows the world: what they have said by then counts, and they hold no door up.
-    const events: NostrEvent[] = [];
-    const last = relays.length > 6 ? queryRelays(relays.slice(6), filter, undefined, { onEvent: (e) => void events.push(e) }).catch(() => null) : null;
-    const res = await queryRelays(relays.slice(0, 6), filter);
-    relayStatus = res.relays;
-    events.push(...res.events);
-    const bundled = starter?.entries.find((e) => e.event.pubkey === req.naddr!.pubkey && e.world.d === req.naddr!.identifier)?.event;
-    if (last && !events.length && !bundled) relayStatus = { ...relayStatus, ...(await last)?.relays };
-    const latest = latestAddressable(bundled ? [...events, bundled] : events)[0];
-    if (latest) {
-      const parsed = parseWorldEvent(latest);
-      if (parsed.ok) {
-        world = parsed.value;
-        warnings.push(...parsed.warnings);
-      } else warnings.push({ code: "announcement_invalid", path: "", message: "The world's announcement is invalid, so it is treated as unlisted." });
-    } else warnings.push({ code: "announcement_not_found", path: "", message: "This world's announcement wasn't found on your relays, so it can't be verified." });
-  }
+  if (latest) {
+    const parsed = parseWorldEvent(latest);
+    if (parsed.ok) {
+      world = parsed.value;
+      warnings.push(...parsed.warnings);
+    } else warnings.push({ code: "announcement_invalid", path: "", message: "The world's announcement is invalid, so it is treated as unlisted." });
+  } else if (req.naddr) warnings.push({ code: "announcement_not_found", path: "", message: "This world's announcement wasn't found on your relays, so it can't be verified." });
 
   // 2. Decide the URL. The announcement wins; a differing portal URL is a warning.
   const url = world?.url ?? req.url;
@@ -162,9 +234,14 @@ export async function assessDoor(req: AirlockRequest, store: Storage | null = lo
   const dest = checkDestination(url);
   if (!dest.ok) return { fatal: dest.error };
   warnings.push(...dest.warnings);
+  return { world, warnings, dest: dest.value, m: await manifestOf(dest.value.url) };
+}
 
+/** The door's answer, from everything that was asked. */
+function assessed(o: DoorRead & { starter: Catalog | null; store: Storage | null; relayStatus: Record<string, string>; operators: DoorAssessment["operators"] }): DoorAssessment {
+  const { world, dest, m, starter, store, relayStatus } = o;
+  const warnings = [...o.warnings];
   // 3. The origin's manifest decides verification (spec §7.3).
-  const m = await fetchManifest(dest.value.url);
   let verification: Verification | null = null;
   if (m.manifest && world) verification = verifyOrigin(world, m.manifest, m.url);
   // Only a world its curator listed for someone else's site, not one the same key announced as its own.
@@ -182,7 +259,7 @@ export async function assessDoor(req: AirlockRequest, store: Storage | null = lo
   const pins = kept<Record<string, string>>(store, PINS, {});
   let publisherChanged = false;
   if (verification?.verified && world?.pubkey) {
-    const pinned = pins[dest.value.origin];
+    const pinned = pins[dest.origin];
     if (pinned && pinned !== world.pubkey) {
       publisherChanged = true;
       warnings.push({
@@ -196,10 +273,10 @@ export async function assessDoor(req: AirlockRequest, store: Storage | null = lo
   return {
     nswpAware: !!m.manifest,
     listedBy,
-    url: dest.value.url,
-    origin: dest.value.origin,
-    hostPrefix: dest.value.hostPrefix,
-    domain: dest.value.registrableDomain ?? dest.value.hostname,
+    url: dest.url,
+    origin: dest.origin,
+    hostPrefix: dest.hostPrefix,
+    domain: dest.registrableDomain ?? dest.hostname,
     world,
     manifest: m.manifest ?? null,
     verification,
@@ -208,13 +285,31 @@ export async function assessDoor(req: AirlockRequest, store: Storage | null = lo
     relayStatus,
     publisherChanged,
     onList: !!world && !!starter && starter.allowed.has(`${WORLD_KIND}:${world.pubkey}:${world.d}`),
-    operators: await operatorsSay(world, dest.value.origin, starter),
-    beenBefore: !!verification?.verified && !!world?.pubkey && pins[dest.value.origin] === world.pubkey,
+    operators: o.operators,
+    beenBefore: !!verification?.verified && !!world?.pubkey && pins[dest.origin] === world.pubkey,
   };
 }
 
 /** How long the door page waits for fresh lists where a kept copy of them reads already. */
 const FRESH_LISTS_MS = 1500;
+
+/**
+ * The operators' lists as they stand now, asked of relays (the visitor's own and the kit's defaults): four seconds at
+ * most, or a moment where a kept copy reads. A fresh copy is kept for next time.
+ */
+async function askOperators(): Promise<{ snap: ReturnType<typeof accessFor>; relays: string[] }> {
+  const relays = listRelays(loadSettings().relays);
+  // The door page is where a block must be freshest: the relays are asked every time, and waited for a moment even
+  // where a kept copy reads (a block made since it was kept takes hold here). The kept copy alone only if no relay
+  // answered in that time; and where nothing kept reads, as long as a relay may take.
+  const keptLists = accessFor(loadKeptAccess());
+  // How many relays answered the whole request is counted too (BitFeed's `relaysAnswered`): with two or more, a list
+  // no relay had is its operator's unpublished one, and read.
+  const got = await askAccess(queryRelays as never, relays, denyRead(keptLists) ? FRESH_LISTS_MS : 4000);
+  // Kept beside what was kept: the newest copy of each wins.
+  const fresh = keepAccess(got.events);
+  return { snap: got.relaysAnswered > 0 ? accessFor(fresh) : keptLists, relays };
+}
 
 /**
  * What the operators' lists say of where this door leads, whatever door or link led here: the same rule the room and
@@ -223,24 +318,9 @@ const FRESH_LISTS_MS = 1500;
  *   the address is a blocked world's own. Never opened, with no way on.
  * - **held:** a stranger's world (not theirs, not on the starter set or an allow list, not one of the visitor's saved
  *   doors) while their block lists are unread: not opened yet, with a way to ask again.
- * A kept copy of the lists is used at once where it is read; otherwise relays are asked (the visitor's own and the kit's
- * defaults), four seconds at most. Either way a fresh copy is kept for next time.
+ * The lists are asked for as the door's check begins (`askOperators`), beside everything else it asks.
  */
-export async function operatorsSay(world: World | null, origin: string, starter: Catalog | null): Promise<{ say: "blocked" | "held" | "open"; reason?: string }> {
-  const relays = listRelays(loadSettings().relays);
-  /** The lists from relays, `ms` at most: kept beside what was kept (the newest copy of each wins), and whether any relay answered. */
-  const ask = async (ms: number) => {
-    // How many relays answered the whole request is counted too (BitFeed's `relaysAnswered`): with two or more, a list
-    // no relay had is its operator's unpublished one, and read.
-    const got = await askAccess(queryRelays as never, relays, ms);
-    return { kept: keepAccess(got.events), answered: got.relaysAnswered > 0 };
-  };
-  // The door page is where a block must be freshest: the relays are asked every time, and waited for a moment even
-  // where a kept copy reads (a block made since it was kept takes hold here). The kept copy alone only if no relay
-  // answered in that time; and where nothing kept reads, as long as a relay may take.
-  const keptLists = accessFor(loadKeptAccess());
-  const fresh = await ask(denyRead(keptLists) ? FRESH_LISTS_MS : 4000);
-  const snap = fresh.answered ? accessFor(fresh.kept) : keptLists;
+async function operatorsSay(world: World | null, origin: string, starter: Catalog | null, { snap, relays }: Awaited<ReturnType<typeof askOperators>>): Promise<DoorAssessment["operators"]> {
   const ops = new Set(INSTANCE.operators);
   const maker = world?.pubkey ?? "";
   const coordinate = world && maker ? `${WORLD_KIND}:${maker}:${world.d}` : "";
