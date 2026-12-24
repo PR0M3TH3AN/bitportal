@@ -29,6 +29,8 @@ export const BESIDE: readonly string[] = [
   "bag-again", "bag-look", "bag-more", "following-again", "following-more", "messages-look", "messages-requests", "sessions-again", "scores-look-*", "scores-others-*",
   "files-back", "files-refresh", "wallet-back", "wallet-refresh", "wallet-copy-invoice", "log-copy", "log-read", "refresh-later",
   "room-chat", "panel-hide", "panel-library", "panel-note",
+  // The kit's comments on a place: its pen, and those that wait here. Nothing is sent by either.
+  "comment", "comments-waiting",
 ];
 
 const whole = new Set(BESIDE.filter((id) => !id.endsWith("*")));
