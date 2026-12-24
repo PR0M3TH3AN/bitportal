@@ -2612,6 +2612,10 @@ async function headset(shelf) {
   // What a hand points at shows it (src/shared/hand-pointer.ts): the line and dot, on every button of the tab this
   // half presses. The misses are said together at its end; a room without the pointer is not asked.
   const pointed = { read: 0, missed: [] };
+  const everyDot = async () => {
+    if (await ev(() => typeof window.__bitportalTest.pointing === "function"))
+      check("headset: every button pressed had the pointer's dot on it", pointed.read > 0 && pointed.missed.length === 0, pointed);
+  };
   const pointAndPress = async (at,label) => {
     await placeHands(at);
     await wait(400);
@@ -2788,6 +2792,7 @@ async function headset(shelf) {
     if (wrote) {await key("b");await key("done");}
     const went=wrote && await pressOnMenu("Send") && await until(()=>cxTurns()>had,20000);
     await wait(1500);
+    await everyDot(); // The door below makes the page anew.
     const open=of("message").length;
     await ev((to)=>{ location.assign(to); }, world==="/walk/" ? "/walk/cyberspace/" : "/walk/").catch(()=>{});
     await until(()=>of("message").length>open,8000);
@@ -2881,8 +2886,7 @@ async function headset(shelf) {
     await until(() => calls().filter((c) => c.id === ids.saved && c.step === "turn").length > turnsBefore && calls().filter((c) => c.id === ids.saved && c.step === "turn").at(-1).prompt === WAKE_PROMPT, 30000),
     calls().slice(-3),
   );
-  if (await ev(() => typeof window.__bitportalTest.pointing === "function"))
-    check("headset: every button pressed had the pointer's dot on it", pointed.read > 0 && pointed.missed.length === 0, pointed);
+  await everyDot();
   check("headset: no page errors", errors.length === 0, errors);
   await ctx.close();
 }
