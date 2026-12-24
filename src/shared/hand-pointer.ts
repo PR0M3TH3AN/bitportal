@@ -31,6 +31,12 @@ export interface HandAim {
   /** What this ray is on of the kit's, or the button just beside it: asked where a trigger is let go, before the world. */
   pick(raycaster: THREE.Raycaster): MenuOn | null;
   press(on: MenuOn): void;
+  /** This hand's trigger went down. True where it is on a key: typed now, and this press is nobody else's (kit 0.182.0). */
+  down(raycaster: THREE.Raycaster, hand: number): boolean;
+  /** Let go, as a press. True where it began on the keyboard: asked before `pick`. */
+  up(raycaster: THREE.Raycaster, hand: number): boolean;
+  /** It ended, whatever came of it. */
+  drop(hand: number): void;
   /** Once a frame, in a headset. */
   update(dt: number, camera: THREE.Camera, frame: Frame): MenuSeen;
   /** No headset: gone at once. */
@@ -66,6 +72,9 @@ export function createHandAim(scene: THREE.Object3D, hands: readonly THREE.Objec
     group: aim.pointer.group,
     pick: aim.pick,
     press: aim.press,
+    down: aim.down,
+    up: aim.up,
+    drop: aim.drop,
     update(dt, camera, frame) {
       // The kit draws its card after everything it keeps in sight, over the dot: a group's order comes before its
       // meshes', so while the card is up the pointer is drawn last.
@@ -88,3 +97,5 @@ export function createHandAim(scene: THREE.Object3D, hands: readonly THREE.Objec
 
 /** The light tick as a hand arrives on a button, by the kit's own figures. */
 export const tickBy = (pulse: (hand: number, strength: number, ms: number) => void) => (hand: number): void => pulse(hand, MENU_AIM.tick[0], MENU_AIM.tick[1]);
+/** And the firmer one as a key of the keyboard goes down. */
+export const pressedBy = (pulse: (hand: number, strength: number, ms: number) => void) => (hand: number): void => pulse(hand, MENU_AIM.pressed[0], MENU_AIM.pressed[1]);

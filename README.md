@@ -330,6 +330,11 @@ boards and people. It isn't there on the floor, on a door too far off to open, o
 on the room's things while you move, cross or have the menu open.
 `trials/hand-pointer.mjs` points a made-up headset at each and beside it.
 
+A field of the menu is written in on the menu itself, with its keys under it, and
+a key is typed as the trigger goes down. A keyboard for anything else, such as
+Cyberspace's search box, comes up on a sheet of its own, and the menu goes away
+for it (`trials/keys-on-the-menu.mjs`).
+
 ### Arriving in VR at once
 
 Travel from site to site stays in VR (the owner, 2026-12-15). A browser that

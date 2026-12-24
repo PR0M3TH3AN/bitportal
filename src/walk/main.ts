@@ -91,7 +91,7 @@ import { morePlace, ROOM_RADIUS, wallPlace } from "../shared/wall.js";
 import { followedAuthors, loadFollowed, refreshFollowed, storeFollowed } from "../shared/lists.js";
 import { loadSettings, saveSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
-import { createHandAim, tickBy, type MenuOn, type PointerSeen } from "../shared/hand-pointer.js";
+import { createHandAim, pressedBy, tickBy, type MenuOn, type PointerSeen } from "../shared/hand-pointer.js";
 import { markExactRows } from "../shared/exact-press.js";
 import { light } from "./lit-area.js";
 import { OWN_PAGE_WINDOWS, ownPageAt, windowsInVr, type OwnPage } from "./own-page.js";
@@ -2324,8 +2324,15 @@ async function start(): Promise<void> {
   let rigSpeed = 0;
   for (let i = 0; i < 2; i++) {
     const c = renderer.xr.getController(i);
+    // A key of the keyboard is typed as the trigger goes down, and that press is nobody else's.
+    c.addEventListener("selectstart", () => {
+      rayFrom(c);
+      handAim.down(raycaster, i);
+    });
+    c.addEventListener("selectend", () => handAim.drop(i));
     c.addEventListener("select", () => {
       rayFrom(c);
+      if (handAim.up(raycaster, i)) return;
       // The kit's menus first, by the same rule that lights them: a press just beside a button is that button's.
       const on = handAim.pick(raycaster);
       if (on) {
@@ -2349,6 +2356,7 @@ async function start(): Promise<void> {
     console: xrConsole,
     get panels() { return panels ?? undefined; },
     tick: tickBy((hand, strength, ms) => xrInput.pulse(hand, strength, ms)),
+    pressed: pressedBy((hand, strength, ms) => xrInput.pulse(hand, strength, ms)),
   });
   keptInSight.push(handAim.group);
   /** What a hand is on of the kit's menus, as the room's own things are told: for what reads `pointed`. */
@@ -3953,8 +3961,9 @@ async function start(): Promise<void> {
     rig.position.y = floorY + jump.update(dt);
     xrInput.update(dt);
     panels!.update(t, dt);
-    // The keyboard and the library's board come up where the console is: it steps aside for them.
-    const busy = panels!.keyboard.open || panels!.library.showing;
+    // A field of the menu's own is written in on the menu, with its keys under it. A keyboard for anything else and the
+    // library's board come up where the console is: it steps aside for them.
+    const busy = (panels!.keyboard.open && !panels!.keyboard.inMenu) || panels!.library.showing;
     if (busy && !wasBusy && !typingInConsole) xrConsole.setOpen(false);
     wasBusy = busy;
     crossing.update(t, dt);
@@ -4125,8 +4134,8 @@ async function start(): Promise<void> {
     if (failedAgents && !(xrConsole.open && xrConsole.section === "agents")) failedAgents = false;
     xrAgents?.tick();
     xrConsole.update(dt, camera, renderer.xr.isPresenting);
-    // The console's own button sits where the keyboard comes up, and shows through it: away while typing.
-    if (panels!.keyboard.open) xrConsole.group.visible = false;
+    // The console's own button sits where a keyboard of its own comes up, and shows through it: away while typing there.
+    if (panels!.keyboard.open && !panels!.keyboard.inMenu) xrConsole.group.visible = false;
     furniture.update(t, dt);
     surroundings?.update(t);
     // Their body beside the headset's menu while "Your look" is open there; nothing otherwise.
