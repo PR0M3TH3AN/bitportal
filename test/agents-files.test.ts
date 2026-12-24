@@ -2,7 +2,7 @@ import { fileReceipt, fileLabel, filesLabel, progress } from "../src/agents/file
 import { expect, it } from "vitest";
 import { finalizeEvent, getPublicKey, getConversationKey, nip44Encrypt, nip44Decrypt, verifyEvent, type EventTemplate, type NostrEvent } from "@nswp/core";
 import { permissionsFor } from "../src/shared/session.js";
-import { pickedFiles } from "../src/agents/picked.js";
+import { howMany, pickedFiles } from "../src/agents/picked.js";
 import { DAY, MOST_FILES, WEEK, sealedLength, upload, uploadAll, download, splitFile } from "../src/agents/attachments.js";
 
 const alice = new Uint8Array(32).fill(1);
@@ -172,4 +172,12 @@ it("keeps each thread's chosen files in order, makes them ready one at a time, a
   expect([p.has("one"),p.note("one"),p.keys(),p.any()]).toEqual([false,"",["two"],true]);
   p.clear();
   expect([p.size,p.any()]).toEqual([0,false]);
+});
+it("says how many more they can choose, before they choose", () => {
+  const item = new File(["x"], "x.png"), good = { item }, no = { item, why: "Too big" };
+  expect(howMany(10, [])).toBe("Choose up to 10 files.");
+  expect(howMany(10, [good, no])).toBe("Choose up to 9 more files.");
+  expect(howMany(10, Array(9).fill(good))).toBe("Choose up to 1 more file.");
+  expect(howMany(10, Array(10).fill(good))).toBe("");
+  expect(howMany(1, [])).toBe("");
 });
