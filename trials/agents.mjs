@@ -267,7 +267,8 @@ export function createBitLoginClient({ permissions }) {
         throw Error("revoked");
       }
       if (!may(t.kind)) { note("refused " + t.kind); throw new Error("not allowed"); }
-      note("signed " + t.kind);
+      // Which of the account's own records it is.
+      note("signed " + t.kind + (t.kind === 30078 ? " " + t.tags.find((x) => x[0] === "d")?.[1] : ""));
       return core.finalizeEvent({ kind: t.kind, created_at: t.created_at, tags: t.tags, content: t.content }, SK);
     },
     messagesAuth: async (relay, challenge) => {
@@ -3263,7 +3264,16 @@ async function shellConversation() {
     (await menuText()).slice(-1200),
   );
   const kinds = (await signer()).slice(signedBefore);
-  check("for Agents, the signer signed only seals and the relay's sign-in, and sealed only to the computer", kinds.length > 0 && kinds.filter((k) => k.startsWith("signed")).every((k) => /^signed (13|22242)$/.test(k)) && kinds.filter((k) => k.startsWith("sealed")).every((k) => k === `sealed to ${HOST.slice(0, 8)}`), kinds);
+  // Two records of their own, each sealed to the person's own key and signed once: their computers (computers-record.ts)
+  // and what they typed and didn't send (drafts.ts).
+  const own = `sealed to ${OWNER.slice(0, 8)}`, records = ["signed 30078 bitportal/agents-computers", "signed 30078 bitportal/agents-drafts"], rest = [...kinds];
+  const once = records.every((record) => {
+    const at = rest.indexOf(record), seal = at < 0 ? -1 : rest.lastIndexOf(own, at);
+    if (seal < 0) return false;
+    rest.splice(at, 1), rest.splice(seal, 1);
+    return true;
+  });
+  check("for Agents, the signer signed only seals, the relay's sign-in and once each the records of their computers and unsent words, and sealed only to the computer, those two to themselves", once && rest.filter((k) => k.startsWith("signed")).every((k) => /^signed (13|22242)$/.test(k)) && rest.filter((k) => k.startsWith("sealed")).every((k) => k === `sealed to ${HOST.slice(0, 8)}`), kinds);
   await page.keyboard.press("Escape");
   await wait(400);
 
