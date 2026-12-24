@@ -216,7 +216,8 @@ try {
       const v = await visit();
       if (!(await v.intoVr(`${PORTAL}/walk/?xr=emulate`))) { check(`round ${n}, ${kind}: presenting`, false); await v.ctx.close(); continue; }
       const doors = await v.doorsHere();
-      const door = doors.find((d) => !v.askedOf(d).length);
+      // One door for every figure, in this build and in the one before: the first of the list by its name.
+      const door = [...doors].sort((a, b) => (a.id < b.id ? -1 : 1))[0];
       // At once: pointed at and pressed before the 0.4 seconds are over isn't to be had here, so its site is one the
       // visitor stands too far from to have asked: pressed from the middle of the room.
       if (kind === "at once") await v.ev(([x, z, a]) => { window.__bitportalTest.teleport(x, z); window.__bitportalTest.face(a); }, [0, 0, v.before(door)[2]]);
@@ -226,7 +227,7 @@ try {
       const ms = await v.press(door);
       check(`round ${n}, a door pressed ${kind}: they leave for the world`, ms !== null && (BEFORE || askedFirst === (kind === "at once" ? 0 : 1)), { ms, askedFirst });
       if (ms !== null) times[kind].push(ms);
-      console.log(`     ${ms} ms from the trigger to leaving; its site was asked ${askedFirst} times before the press`);
+      console.log(`     ${ms} ms from the trigger to leaving; the door to ${door.site}, asked ${askedFirst} times before the press`);
       await v.ctx.close();
     }
   const [once, ahead] = [middle(times["at once"]), middle(times["after standing there"])];
