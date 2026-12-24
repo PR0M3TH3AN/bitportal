@@ -1463,7 +1463,7 @@ function createControls(opts) {
   const keep4 = (patch) => controls.setTheme(patch, true);
   controls.add(
     ...UI_PRESETS.map(
-      (p) => ({ id: `look-${p.id}`, section: "look", kind: "swatch", color: p.accent, label: p.label, on: () => theme.accent === p.accent, act: () => keep4({ accent: p.accent }) })
+      (p) => ({ id: `look-${p.id}`, careful: false, section: "look", kind: "swatch", color: p.accent, label: p.label, on: () => theme.accent === p.accent, act: () => keep4({ accent: p.accent }) })
     ),
     { id: "look-size", section: "look", icon: "size", label: () => theme.scale > 1 ? "Text: larger" : "Text: normal", on: () => theme.scale > 1, act: () => keep4({ scale: theme.scale > 1 ? 1 : 1.25 }) },
     { id: "look-motion", section: "look", icon: "motion", label: () => theme.motion ? "Motion: on" : "Motion: off", on: () => theme.motion, act: () => keep4({ motion: !theme.motion }) },
@@ -1637,7 +1637,7 @@ function keepAboveBars(apply) {
 function viewCovers(kinds) {
   const out = [];
   for (const [source, kind] of sources) {
-    if (kinds && !kinds.includes(kind)) continue;
+    if (kinds ? !kinds.includes(kind) : kind === "card") continue;
     let boxes = [];
     try {
       boxes = source();

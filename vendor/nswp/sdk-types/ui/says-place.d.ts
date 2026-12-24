@@ -10,10 +10,12 @@
  * read (the orchestrator's ruling, 2026-12-04, sending back NSWP PR 1077).
  */
 export declare const SAYS_LIFT_MOST = 0.5;
+/** And above a card of this page's own (a `card` in view-covers.ts), which no framed world can say: on a small phone it is most of it. */
+export declare const SAYS_LIFT_CARD = 0.8;
 /**
  * How far above the foot of the view the lines' foot stands, in pixels, or null for where they always stand: beside
  * the buttons where the lines fit as they are (`wide`, from the lines' left edge `from`); else just above the highest
- * button; and never higher than `SAYS_LIFT_MOST` of the view.
+ * button; and never higher than `most` of the view.
  */
 export declare function saysLift(buttons: readonly {
     x: number;
@@ -23,4 +25,4 @@ export declare function saysLift(buttons: readonly {
 }[], view: {
     w: number;
     h: number;
-}, from: number): number | null;
+}, from: number, most?: number): number | null;
