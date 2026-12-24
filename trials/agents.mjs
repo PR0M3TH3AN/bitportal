@@ -938,10 +938,10 @@ async function draftsPage() {
   await ctx.close();
 }
 
-/** The same unsent words on the page and in the menu over a world (trials/agents-same-words.mjs). */
+/** The same unsent words, open thread and reading place on the page and in the menu over a world (trials/agents-same-words.mjs). */
 async function wordsPage() {
   const { sameWords } = await import("./agents-same-words.mjs");
-  await sameWords({ contextWith, check, press, until, wait, PORTAL, title: titles.saved, turns: () => calls().filter((c) => c.id === ids.saved && c.step === "turn"),
+  await sameWords({ contextWith, check, press, until, wait, PORTAL, title: titles.saved, other: titles.app, turns: () => calls().filter((c) => c.id === ids.saved && c.step === "turn"),
     seed: { ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true",
       "bitportal:agent-hosts": JSON.stringify([{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }]) } });
 }
@@ -2890,7 +2890,9 @@ async function headset(shelf) {
     await flat.goto(PORTAL+"/agents/");
     const row=chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({hasText:titles.saved}).first();
     await row.waitFor({timeout:20000}).catch(()=>{});
-    for (let i=0;i<4 && !(await box.isVisible().catch(()=>false));i++) {await press(row);await wait(1500);}
+    check("headset: the thread last in front in the room opens by itself on the page",
+      !!await until(async()=>(await chat.locator("#title").innerText()).startsWith(titles.cx.slice(0,20)),15000),await chat.locator("#title").innerText().catch(()=>null));
+    for (let i=0;i<4 && !(await chat.locator("#title").innerText().catch(()=>"")).startsWith(titles.saved);i++) {await press(row);await wait(1500);}
     check("headset: words written in the room and not sent are on the page once the room is left",
       !!await until(async()=>(await box.inputValue()).toLowerCase()==="a",10000),await box.inputValue().catch(()=>null));
     await ctx.close();

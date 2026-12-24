@@ -42,7 +42,7 @@ import { cantReply, steerUnavailable, activeSteer, deliveryLabel, typedBy } from
 import type { Sent } from "./endings.js";
 import { stepsLabel, type AgentLine, type Agents, type SendResult } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
-import type { Again } from "./open-again.js";
+import { findMark, lineName, type Again, type Mark, type Open } from "./open-again.js";
 import type { News } from "./drafts.js";
 
 const provider = (s: AgentSession) => s.kind === "codex" ? "Codex" : "Claude";
@@ -269,6 +269,40 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
   };
   let wantedMessage: string | undefined;
+  /** Where they were reading this thread, until its messages are here to show it or they move themselves. */
+  let reading: { mark: Mark; until: number; pages: number } | undefined;
+  /** The message at the top, named once for as long as it stands there. */
+  let marked: { at: ReturnType<typeof place.at>; mark: Mark | undefined } | undefined;
+  function readingAt(): Mark | undefined {
+    if (reading) return reading.mark;
+    const at = place.at();
+    if (!at || !selected) return undefined;
+    if (marked?.at?.key !== at.key || marked.at.by !== at.by || marked.at.path !== at.path) {
+      const line = agents.lines(selected.host, selected.id).find(l => l.key === at.key);
+      marked = { at, mark: line && { line: lineName(line), at: line.undated ? 0 : line.at, path: at.path, by: at.by } };
+    }
+    return marked.mark;
+  }
+  /** Back to it, once it is here: a few pages of older messages are asked for where it lies before them. */
+  function comeBack(lines: AgentLine[], loading: boolean): void {
+    if (!reading || !selected) return;
+    if (Date.now() > reading.until) return void (reading = undefined);
+    const { index, older, same } = findMark(reading.mark, lines), line = lines[index];
+    if (line && (same || !loading)) {
+      if (place.to(line.key, reading.mark.path, reading.mark.by)) reading = undefined;
+      return;
+    }
+    if (loading || !lines.length) return;
+    if (!older || !agents.earlier(selected.host, selected.id) || reading.pages++ >= 4) return void (reading = undefined);
+    // Not from within the drawing that found out.
+    const { host, id } = selected;
+    queueMicrotask(() => { if (reading && selected?.host === host && selected.id === id) void agents.showEarlier(host, id); });
+  }
+  /** They did something here since it was shown: nothing is opened or moved for them any more. */
+  let touched = false;
+  const touch = (e: Event) => { if (e.type !== "scroll" || !e.isTrusted) { touched = true; reading = undefined; } };
+  // A headset's panel presses with a bare click and says itself that it was scrolled (src/walk/agentsPanel.ts).
+  for (const kind of ["pointerdown", "touchstart", "wheel", "keydown", "click", "scroll"]) panel.addEventListener(kind, touch, { capture: true, passive: true });
   const backlog = backlogView(agents, () => owner, root, async (link, handover) => {
     const account = owner;
     const epoch = generation;
@@ -549,6 +583,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   function clear() {
     menus?.close();
     wantedMessage = undefined;
+    reading = marked = undefined;
     const hadSelection = !!selected;
     releaseEditor();
     hidePicked();
@@ -619,6 +654,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     void agents.open(host, s.id);
     draw();
     place.end();
+    render.placed?.();
   }
   // Native browser actions belong only to the dedicated trusted page.
   const revoke = embedded ? () => {} : pageActions(() => {
@@ -925,7 +961,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     });
     requestAnimationFrame(readVisible);
     // Show earlier, above the messages, may just have come or gone.
-    if (signature === previousLines) return place.settle();
+    if (signature === previousLines) {
+      place.settle();
+      return comeBack(lines, !!history?.loading);
+    }
     if (!previousLines) place.end();
     previousLines = signature;
     const newest = lines.map(l => !!l.steps).lastIndexOf(true);
@@ -1144,6 +1183,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       exports.restore(el("lines"));
       place.settle();
     }
+    comeBack(lines, !!history?.loading);
     if (wantedMessage && crypto.subtle) {
       const digest = wantedMessage;
       const rows = Array.from(el("lines").querySelectorAll<HTMLElement>(":scope > article"));
@@ -1298,6 +1338,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (markSeen(owner,key,Number(latestReply.dataset.reply))) list();
   }
   record.addEventListener("scroll", readVisible);
+  record.addEventListener("scroll", () => render.placed?.());
   record.addEventListener("scroll", () => pictures?.look());
   document.addEventListener("visibilitychange", readVisible);
   window.addEventListener("bitportal:synced", draw);
@@ -1705,7 +1746,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   };
   document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
   window.addEventListener("pagehide", pause);
-  const render = (account: string | null, visible: boolean) => {
+  const render: { (account: string | null, visible: boolean): void; placed?: () => void } = (account, visible) => {
     if (owner!==account || !visible) {
       for (const dialog of panel.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();
       create.reset();
@@ -1751,6 +1792,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (selected && !linked.has(selected.host)) { clear(); expand(false); }
     }
     if (!visible && !panel.hidden) { library.reset(); clear(); groups.replaceChildren(); previousList = ""; expand(false); }
+    if (visible && panel.hidden) touched = false;
     panel.hidden = !visible;
     if (!visible) comment.draw(null, null);
     draw();
@@ -1758,6 +1800,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   /** Something of theirs is being sent, made ready or spoken. */
   const busy = (): boolean => !!launch || !!uploading || pending.size > 0 || comment.busy() || picked.making() || note.busy() || local.busy() ||
     !!voice && voice.state !== "idle";
+  /** The thread in front, for wherever it is opened next on this device. On a phone the threads may stand in its place. */
+  const front = (): Open => {
+    const small = !xr && narrow(), wide = panel.classList.contains("expanded"), mark = readingAt();
+    return { host: selected!.host, id: selected!.id, wide: wide && !small, ...(mark ? { mark } : {}), ...(small && !wide ? { list: true as const } : {}) };
+  };
   /** What can't be brought back once the page has loaded again, as words after "You have"; "" for nothing. */
   const losing = (): string => picked.any() ? "a file that isn’t sent" :
     !el("exchange").hidden && el("exchange").querySelector("button")!.textContent === "Cancel return" ? "an answer still to be sent back to another thread" : "";
@@ -1777,11 +1824,12 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     again: () => owner ? { owner, drafts: [...new Map([...drafts, ...(selected && draft.value ? [[selected.key, draft.value] as const] : [])])] as [string, string][],
       ...(pending.size ? { sending: [...pending] } : {}),
       ...(models.size ? { models: models.all() } : {}),
-      ...(selected ? { open: { host: selected.host, id: selected.id, wide: panel.classList.contains("expanded") } } : {}) } : undefined,
+      ...(selected ? { open: front() } : {}) } : undefined,
+    touched: () => touched,
     /** Puts them back. False while their computers aren't here yet. `open`: whether the thread is still to be opened. */
     openAgain(was: Again, open: boolean): boolean {
       if (owner !== was.owner || panel.hidden) return false;
-      const o = open && !selected ? was.open : undefined, s = o && agents.session(o.host, o.id);
+      const o = open && !selected && !was.open?.list ? was.open : undefined, s = o && agents.session(o.host, o.id);
       if (o && !s) return false;
       for (const [key, words] of was.drafts) if (!drafts.has(key)) {
         drafts.set(key, words);
@@ -1791,6 +1839,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (o && s) {
         choose(o.host, s);
         if (o.wide) expand(true);
+        if (o.mark) {
+          reading = { mark: o.mark, until: Date.now() + 30_000, pages: 0 };
+          previousLines = "";
+          draw();
+        }
       } else if (selected && !draft.value && drafts.has(selected.key)) {
         draft.value = drafts.get(selected.key)!;
         draft.dispatchEvent(new Event("input"));
