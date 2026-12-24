@@ -29,7 +29,7 @@ class El extends EventTarget {
   classList = { toggle: (c: string, on: boolean) => void (on ? this.classes.add(c) : this.classes.delete(c)) };
   constructor(readonly tag: string) { super(); }
   setAttribute(): void {}
-  focus(): void {}
+  focus(): void { focused = this; }
   attachShadow(): El { const root = new El("root"); this.append(root); return root; }
   append(...all: El[]): void { for (const c of all) { c.parent = this; this.children.push(c); if (c.tag === "link") queueMicrotask(() => c.onload?.()); } }
   replaceChildren(...all: El[]): void { this.children = []; this.append(...all); }
@@ -38,7 +38,7 @@ class El extends EventTarget {
   close(): void { if (this.open) { this.open = false; this.dispatchEvent(new Event("close")); } }
   all(): El[] { return this.children.flatMap((c) => [c, ...c.all()]); }
 }
-let body: El, sessions: object[] = [], told: Set<() => void>, closed: boolean[] = [];
+let focused: El | null = null, body: El, sessions: object[] = [], told: Set<() => void>, closed: boolean[] = [];
 const agents = { computers: () => [{ host: { pubkey: PC, name: "laptop" }, state: { host: "laptop", sessions } }], onChange: (fn: () => void) => (told.add(fn), () => told.delete(fn)), looking() {} } as unknown as Agents;
 const session = (id: string, title: string, can = ["send"]) => ({ id, title, kind: "claude", state: "idle", updated: Number(id), can });
 const comment = (id: string, more = {}) => ({ id, site: SITE, proved: true, message: `Words of ${id}`, ...more });
@@ -53,7 +53,7 @@ async function open(id: string, more = {}) {
 }
 beforeEach(() => {
   vi.useFakeTimers();
-  body = new El("body"); told = new Set(); heard = new Set(); closed = []; sent = []; went = new Set(); busy = false; me = ME;
+  body = new El("body"); told = new Set(); heard = new Set(); closed = []; sent = []; focused = null; went = new Set(); busy = false; me = ME;
   waiting = [comment("one"), comment("two")];
   sessions = [session("1", "Lamps"), session("2", "Doors")];
   vi.stubGlobal("document", { body, createElement: (tag: string) => new El(tag) });
@@ -83,6 +83,10 @@ it("a press in the first moment, which may have been meant for the world, makes 
   expect(rows()[0]!.disabled).toBe(true);
   await vi.advanceTimersByTimeAsync(200);
   expect(rows()[0]!.disabled).toBe(false);
+});
+it("opens with the focus on its title: a key meant for the world doesn't close it unread", async () => {
+  await open("one");
+  expect([focused!.tag, focused!.textContent]).toEqual(["h2", CHOOSE.title]);
 });
 it("closed without choosing, nothing is sent and it waits on", async () => {
   const c = await open("one");

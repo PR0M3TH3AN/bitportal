@@ -164,6 +164,7 @@ body.agents-page #threads .comment-card button { min-height:58px; }
 body.agents-page #threads .comment-sessions { width:min(620px,122vw); max-height:120dvh; }
 #threads .comment-sessions::backdrop { background:rgba(0,6,10,.76); }
 #threads .comment-sessions h2 { margin:0; font-size:22px; }
+#threads .comment-sessions h2:focus { outline:0; }
 #threads .comment-sessions b { color:var(--lit); font-size:15px; }
 #threads .comment-sessions > [hidden] { display:none; }
 #threads .comment-state { margin:0; color:var(--quiet); font-size:15px; }
