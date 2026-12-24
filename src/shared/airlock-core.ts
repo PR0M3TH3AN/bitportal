@@ -138,6 +138,12 @@ const SITES_MS = 8000;
 const SITE_LEAST_MS = 1000;
 
 /**
+ * All of a request that a door's check reads: which world, and where. Not how the visitor goes (in the room, with their
+ * microphone on, asked at each door), so a check begun before the press is the check the press would make (door-ahead.ts).
+ */
+export type DoorAsked = Pick<AirlockRequest, "to" | "naddr" | "url">;
+
+/**
  * Check a door: where it leads, whether its site proves its publisher, and everything known of it here.
  *
  * The three questions go out together, so the door waits for the slowest of them and not for their sum: the world's
@@ -146,7 +152,7 @@ const SITE_LEAST_MS = 1000;
  * otherwise at the link's address. Whatever a relay sends until all three are in still counts: a newer announcement
  * is the one the door is checked by, and one that names another site has that site asked instead.
  */
-export async function assessDoor(req: AirlockRequest, store: Storage | null = localStore(), o: { known?: NostrEvent; fetch?: typeof fetch } = {}): Promise<DoorAssessment | { fatal: Issue }> {
+export async function assessDoor(req: DoorAsked, store: Storage | null = localStore(), o: { known?: NostrEvent; fetch?: typeof fetch } = {}): Promise<DoorAssessment | { fatal: Issue }> {
   if (req.to.startsWith("naddr1") && !req.naddr) return { fatal: { code: "naddr_invalid", path: "to", message: "The portal's world reference is malformed." } };
   const starter = starterCatalog();
   const naddr = req.naddr;
@@ -218,7 +224,7 @@ interface DoorRead {
 }
 
 /** Where the door leads by this announcement (or by the link alone), and that site's manifest. */
-async function throughAnnouncement(req: AirlockRequest, latest: NostrEvent | undefined, manifestOf: (url: string) => ReturnType<typeof fetchManifest>): Promise<DoorRead | { fatal: Issue }> {
+async function throughAnnouncement(req: DoorAsked, latest: NostrEvent | undefined, manifestOf: (url: string) => ReturnType<typeof fetchManifest>): Promise<DoorRead | { fatal: Issue }> {
   const warnings: Issue[] = [];
   let world: World | null = null;
   if (latest) {

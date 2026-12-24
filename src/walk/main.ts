@@ -7,9 +7,10 @@
  * - Point at a door (mouse, controller ray, or a pinch) and select it, or walk
  *   through it. Either way you go to the Airlock, which is always a flat page:
  *   a 3D scene can't be trusted to show an address (NSWP spec §6.2).
- * - Like the list, drawing the hall contacts relays only. A door looks into
- *   its world's preview when BitPortal mirrors one (spec §5.8); otherwise its
- *   art is drawn from the world's address. Nothing is fetched from a world.
+ * - A door looks into its world's preview (spec §5.8), from BitPortal's own
+ *   copy, or else from where its announcement says it is; without one its art
+ *   is drawn from the world's address. In a headset, a world's site is also
+ *   asked for its manifest as the visitor stands at its door (door-ahead.ts).
  * - Other visitors appear only after you press "Join the room".
  *
  * Input uses only the WebXR `select` event, so it works with controllers,
