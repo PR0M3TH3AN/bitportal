@@ -468,16 +468,16 @@ try {
     if (blank) { await pointAt(blank.spot); await shot("on-a-blank-part"); }
   };
   /**
-   * Places a centimetre outside a button of the menu's sheet and nearer to it than to any other: `careful` ones, or the
+   * Places a centimetre (`cm`) outside a button of the menu's sheet and nearer to it than to any other: `careful` ones, or the
    * rest. From the menu's own list of what can be pressed (`boards`), so a new row is tried without being named here.
    */
-  const besides = (careful) => at((careful) => {
+  const besides = (careful, cm = 1) => at(([careful, cm]) => {
     const c = window.__bitportalTest.console;
     const sheet = c.boards().find((b) => b.surface.name === "sheet");
     if (!sheet) return [];
     const { surface: o, width: W, height: H, boxes } = sheet;
     const metres = o.localToWorld(o.position.clone().set(0.5, 0, 0)).distanceTo(o.localToWorld(o.position.clone().set(-0.5, 0, 0)));
-    const m = (0.01 * W) / metres;
+    const m = (0.01 * cm * W) / metres;
     const away = (b, x, y) => Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h));
     const out = [];
     for (const b of boxes) {
@@ -487,7 +487,7 @@ try {
       if (s) out.push({ id: b.id, to: o.localToWorld(o.position.clone().set(s[0] / W - 0.5, 0.5 - s[1] / H, 0)).toArray() });
     }
     return out;
-  }, careful);
+  }, [careful, cm]);
   const nearMisses = async () => {
     const said = () => at(() => { const d = window.__bitportalTest.console.describe(); return { open: d.open, section: d.section, buttons: d.buttons, xr: window.__bitportalTest.state.xr }; });
     let kept = 0, given = 0;
@@ -515,8 +515,10 @@ try {
     check("near misses: some of each kind were tried", kept > 0 && given > 0, { kept, given });
     // One pressed so: a tab, whose press shows.
     const before = await said();
-    const back = (await besides(false)).find((b) => b.id.startsWith("sheet:tab:") && b.id !== `sheet:tab:${before.section.toLowerCase()}`);
-    check("near misses: another tab has room beside it to press", !!back, before);
+    // Tabs stand close together, so it is looked for ever nearer to them.
+    let back = null;
+    for (const cm of [1, 0.75, 0.5, 0.35]) back ??= (await besides(false, cm)).find((b) => b.id.startsWith("sheet:tab:") && b.id !== `sheet:tab:${before.section.toLowerCase()}`);
+    check("near misses: another tab has room beside it to press", !!back, { before, boxes: await at(() => window.__bitportalTest.console.boards().map((b) => ({ of: b.surface.name, width: b.width, height: b.height, boxes: b.boxes.filter((x) => /tab/.test(x.id)) }))) });
     if (back) {
       await pointAt(back.to);
       await trigger(at, wait);
@@ -595,20 +597,35 @@ try {
       await menuAfresh();
     }
     // Both on the menu, both swaying: the line stays with one, and goes over by a clear movement or a press.
+    // Each hand is on something to press to begin with. A hand resting on an empty place gives the line to one on a button
+    // after a second and a half, and that is meant so: placed on the empty middle of a short page, as this once had them,
+    // it went over by that.
     const spots = await at(() => {
-      const o = window.__bitportalTest.console.group.getObjectByName("nswp-menu-sheet")?.getObjectByName("sheet");
-      return o ? [0.3, 0.7].map((u) => o.localToWorld(o.position.clone().set(u - 0.5, 0, 0)).toArray()) : null;
+      const h = window.__bitportalTest, sheet = h.console.boards().find((b) => b.surface.name === "sheet");
+      if (!sheet) return null;
+      const { surface: o, width: W, height: H, boxes } = sheet;
+      const spot = (b) => ({ id: b.id, at: o.localToWorld(o.position.clone().set((b.x + b.w / 2) / W - 0.5, 0.5 - (b.y + b.h / 2) / H, 0)).toArray() });
+      // The row of each half that is farthest from the sheet's edges, so that a sway doesn't leave the menu.
+      const deep = (b) => Math.min(b.y + b.h / 2, H - b.y - b.h / 2);
+      const rows = boxes.filter((b) => !b.off && b.id.startsWith("sheet:act:")).sort((a, b) => deep(b) - deep(a));
+      const left = rows.find((b) => b.x + b.w / 2 < W / 2), right = rows.find((b) => b.x + b.w / 2 > W / 2);
+      const tab = boxes.filter((b) => !b.off && b.id.startsWith("sheet:tab:")).sort((a, b) => b.x - a.x)[0];
+      return left && right && tab ? { left: spot(left), right: spot(right), tab: spot(tab) } : null;
     });
-    check("the menu: two places on it, for both hands", !!spots);
+    check("the menu: a row for each hand, and a tab", !!spots, await at(() => window.__bitportalTest.console.boards().map((b) => [b.surface.name, b.boxes.map((x) => x.id)])));
     if (spots) {
-      const both = async (what) => {
-        await pointRight(at, spots[0]);
+      const both = async (what, from, mine, to = null) => {
+        if (to) {
+          await pointRight(at, to);
+          await at(() => { const q = window.__bitportalTest.device.controllers.right.quaternion; window.__trialEnd = { x: q.x, y: q.y, z: q.z, w: q.w }; });
+        }
+        await pointRight(at, from);
         await at(() => {
           const { left, right } = window.__bitportalTest.device.controllers;
           for (const k of ["x", "y", "z"]) left.position[k] = right.position[k];
           for (const k of ["x", "y", "z", "w"]) left.quaternion[k] = right.quaternion[k];
         });
-        await pointRight(at, spots[1]);
+        await pointRight(at, mine);
         return at(async (what) => {
           const h = window.__bitportalTest;
           const hands = [h.device.controllers.left, h.device.controllers.right];
@@ -618,7 +635,8 @@ try {
             const [s, c, q, to] = [Math.sin((deg * Math.PI) / 360), Math.cos((deg * Math.PI) / 360), base[i], hands[i].quaternion];
             to.x = q.x * c + q.w * s; to.y = q.y * c + q.z * s; to.z = q.z * c - q.y * s; to.w = q.w * c - q.x * s;
           };
-          const out = { frames: 0, changes: 0, lost: 0, last: null };
+          const out = { frames: 0, changes: 0, lost: 0, last: null, began: null, went: [] };
+          const start = performance.now();
           const run = async (ms, pose, count = true) => {
             for (const from = performance.now(); performance.now() - from < ms; ) {
               pose(performance.now() - from);
@@ -628,24 +646,60 @@ try {
               out.frames++;
               if (!p.shown) out.lost++;
               if (out.last !== null && p.hand !== out.last) out.changes++;
+              // Each time it goes over: when, to which hand, and on what.
+              if (p.hand !== out.last) out.went.push([Math.round(performance.now() - start), p.hand, p.on]);
               out.last = p.hand;
             }
           };
           await run(1500, () => {}, false); // Settled: the line has come.
+          // Put in its place, the other hand was moved too: so this one is, away and back, and has the line to begin with.
+          await run(500, () => tip(1, 14), false);
+          await run(2500, () => tip(1, 0), false);
+          out.began = h.pointing().hand;
           if (what === "sway") await run(20000, (t) => { tip(0, 3 * Math.sin(t / 200)); tip(1, 3 * Math.sin(t / 250)); });
           if (what === "move") {
+            // From one place of the menu straight to a button of it, in 0.3 seconds, and there it stays.
+            const [q, e] = [base[0], window.__trialEnd];
+            const to = (k) => {
+              const m = ["x", "y", "z", "w"].map((a) => q[a] + (e[a] - q[a]) * k), len = Math.hypot(...m);
+              ["x", "y", "z", "w"].forEach((a, i) => { hands[0].quaternion[a] = m[i] / len; });
+            };
             await run(300, () => {});
-            await run(1200, (t) => tip(0, 25 * Math.sin(Math.min(1, t / 800) * Math.PI)));
+            await run(2500, (t) => to(Math.min(1, t / 300)));
+            out.on = h.pointing().on;
           }
           return out;
         }, what);
       };
-      await both("still");
-      await trigger(at, wait);
-      const sway = await both("sway");
-      check("the menu: both hands on it and swaying for 20 seconds, the line never changes hands", sway.frames >= 60 && sway.changes === 0 && sway.lost === 0 && sway.last === 1, sway);
-      const moved = await both("move");
-      check("the menu: a clear movement of the other hand takes the line over, once", moved.last === 0 && moved.changes === 1, moved);
+      const sway = await both("sway", spots.left.at, spots.right.at);
+      check("the menu: both hands on it and swaying for 20 seconds, the line never changes hands", sway.began === 1 && sway.frames >= 60 && sway.changes === 0 && sway.lost === 0 && sway.last === 1, { spots, sway });
+      // The farthest a hand can go on the sheet and end on a button: more than the ten degrees of a clear movement, and
+      // on the menu all the way. (Out over its edge and back, as this once had it, the hand still on the menu has the line.)
+      const way = await at((not) => {
+        const h = window.__bitportalTest, sheet = h.console.boards().find((b) => b.surface.name === "sheet");
+        if (!sheet) return null;
+        const { surface: o, width: W, height: H, boxes } = sheet;
+        const point = (x, y) => o.localToWorld(o.position.clone().set(x / W - 0.5, 0.5 - y / H, 0));
+        let top = o;
+        while (top.parent) top = top.parent;
+        let cam = null;
+        top.traverse((x) => { if (!cam && x.isPerspectiveCamera && x.parent && x.parent !== top) cam = x; });
+        const eyes = cam.getWorldPosition(cam.position.clone());
+        const hand = eyes.clone().set(eyes.x + 0.12, eyes.y - 0.2, eyes.z);
+        let best = null;
+        for (const b of boxes.filter((b) => !b.off && b.id !== not)) {
+          const end = point(b.x + b.w / 2, b.y + b.h / 2);
+          for (const [u, v] of [[0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9], [0.5, 0.1], [0.5, 0.9]]) {
+            const from = point(u * W, v * H);
+            const degrees = (from.clone().sub(hand).angleTo(end.clone().sub(hand)) * 180) / Math.PI;
+            if (!best || degrees > best.degrees) best = { id: b.id, degrees, from: from.toArray(), to: end.toArray() };
+          }
+        }
+        return best;
+      }, spots.tab.id);
+      check("the menu: it is wide enough for a clear movement on it", !!way && way.degrees >= 12, way);
+      const moved = way ? await both("move", way.from, spots.tab.at, way.to) : null;
+      check("the menu: a clear movement of the other hand to a button takes the line over, once", moved?.began === 1 && moved.last === 0 && moved.changes === 1 && moved.on === way.id, { way, moved });
       await trigger(at, wait);
       const pressed = await at(() => window.__bitportalTest.pointing());
       check("the menu: a press takes it back at once", pressed.hand === 1, pressed);
