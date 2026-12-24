@@ -7,7 +7,7 @@
  * files chosen there stay. Nothing opens by itself for it.
  */
 import type { Agents, SendResult } from "../shared/agents.js";
-import { readCommentMessage, type SentComment } from "../shared/comment-message.js";
+import { FROM_WORLD, readCommentMessage, type SentComment } from "../shared/comment-message.js";
 import type { CommentTarget, Waiting } from "../shared/comments-desk.js";
 import { commentsHere, type CommentsHere } from "../shared/comments-here.js";
 import { cantReply } from "../shared/agent-delivery.js";
@@ -31,10 +31,11 @@ function put(node: HTMLElement, text: string): void {
   if (node.textContent !== text) node.textContent = text;
   hide(node, !text);
 }
-/** A comment already in a chat, in place of its raw text. */
+/** A comment already in a chat, in place of its raw text. It says so where a world sent it, not they. */
 export function sentComment(message: string, c: SentComment = readCommentMessage(message)!): HTMLElement {
   const box = el("div", "", "sent-comment");
   box.append(el("small", `Comment · ${c.where}`));
+  if (!c.pressed) box.append(el("small", FROM_WORLD));
   if (c.words) box.append(el("p", c.words));
   if (c.comment) box.append(drawInk(c.comment, ""));
   box.append(exact(message));
