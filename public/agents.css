@@ -422,6 +422,10 @@
 #chat form > .compose-actions {flex-wrap:wrap;gap:3px;justify-content:flex-start;margin-top:4px}
 #threads .compose-actions button {border-radius:9px;min-width:44px;min-height:44px;padding:7px}
 #threads #voice {margin-left:auto}
+/* Takes only what the buttons leave. Where its words don't fit whole, they fall to a second line, out of sight. */
+#threads #attach-room {flex:1 1 0;min-width:0;display:flex;flex-wrap:wrap;height:1.5em;line-height:1.5;overflow:hidden;color:var(--quiet)}
+#threads #attach-room::before {content:"";width:1px;height:100%}
+#threads #attach-room span {white-space:nowrap;padding-inline:6px}
 #threads #voice-note[aria-pressed=true] {color:#ffb799;background:#38231c}
 #threads #voice-note[aria-pressed=true] svg {display:none}
 #threads #voice-note[aria-pressed=true]::before {content:"";display:block;width:14px;height:14px;margin:auto;background:currentColor;border-radius:3px}

@@ -10,6 +10,16 @@ export interface Picked {
   /** Why it can't go. It stands in the way of Send until it is removed or another is chosen. */
   why?: string;
 }
+/** Said as the picker opens, which can't know it. Those that can't go make room. "" where there is nothing to say. */
+export function howMany(most: number, there: readonly Picked[]): string {
+  const kept = there.filter(p => !p.why).length, left = most - kept;
+  return most < 2 || left < 1 ? "" : `Choose up to ${left} ${kept ? "more " : ""}${left > 1 ? "files" : "file"}.`;
+}
+/** Always beside the attach button: a browser's own list may cover the whole chat while they choose. */
+export function roomFor(most: number, there: readonly Picked[]): string {
+  const kept = there.filter(p => !p.why).length;
+  return most < 2 ? "" : kept ? `${kept} of ${most} files` : `Up to ${most} files`;
+}
 export function pickedFiles(make: (file: File) => Promise<{ file: File; said: string }>, changed: (key: string) => void) {
   const all = new Map<string, Picked[]>();
   const notes = new Map<string, string>();
