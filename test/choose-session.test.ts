@@ -16,7 +16,7 @@ vi.mock("../src/shared/comments-here.js", () => ({
     },
   }),
 }));
-vi.mock("../src/agents/comment-body.js", () => ({ commentBody: (w: { message: string }) => [Object.assign(new El("p"), { textContent: w.message })], cardWords: () => null, exact: () => new El("details") }));
+vi.mock("../src/agents/comment-body.js", () => ({ commentBody: (w: { message: string }) => [Object.assign(new El("p"), { textContent: w.message }), Object.assign(new El("div"), { className: "comment-facts" })], cardWords: () => null, exact: () => new El("details") }));
 vi.mock("../src/agents/comment-card.js", () => ({ chatTarget: (_: unknown, host: string, session: string) => ({ key: `${host[0]}/${session}` }) }));
 vi.mock("../src/shared/agents-home.js", () => ({ agentsMe: () => me }));
 vi.mock("../src/shared/session.js", () => ({ asks: () => ["messages"], needsAllow: () => false }));
@@ -63,7 +63,10 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 it("shows that one comment over the sessions, and one press after a moment sends it to that one", async () => {
   await open("one");
-  expect(says()).toEqual([CHOOSE.title, "Words of one", CHOOSE.stays, "Doors", "laptop · Claude Code · idle", "Lamps", "laptop · Claude Code · idle"]);
+  expect(says()).toEqual([CHOOSE.title, "Words of one", "Doors", "laptop · Claude Code · idle", "Lamps", "laptop · Claude Code · idle", CHOOSE.stays]);
+  // Its details stand under the sessions.
+  const order = body.all().map((e) => e.className);
+  expect(order.indexOf("comment-facts")).toBeGreaterThan(order.indexOf("comment-choices"));
   rows()[1]!.onclick!();
   expect(sent).toEqual([]);
   await vi.advanceTimersByTimeAsync(650);
