@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BITRELAY, finalizeEvent, getConversationKey, getPublicKey, nip44Decrypt, nip44Encrypt, type NostrEvent } from "@nswp/core";
 import { addAgentHost, forgetAgentHost, loadAgentHosts, loadForgotten, storeAgentHosts } from "../src/shared/agent-hosts.js";
-import { COMPUTERS_D, emptyComputers, keepComputers, readRecord, recordShelf } from "../src/shared/computers-record.js";
+import { COMPUTERS_D, keepComputers, readRecord, recordShelf } from "../src/shared/computers-record.js";
 import { syncOnce, type Shelf, type Vault } from "../src/shared/sync.js";
 
 const net = vi.hoisted(() => ({ held: [] as unknown[], says: {} as Record<string, string>, takes: {} as Record<string, string>, asked: [] as string[][], sent: [] as string[][], auths: [] as unknown[] }));
@@ -37,7 +37,7 @@ const shelves = () => {
   }) satisfies Shelf;
   return { notes, settings: shelf("bitportal/settings"), record: shelf(COMPUTERS_D) };
 };
-const me = profile(1), LAPTOP = profile(3).pubkey, DESKTOP = profile(4).pubkey, R = "wss://relay.example";
+const me = profile(1), LAPTOP = profile(3).pubkey, DESKTOP = profile(4).pubkey, R = "wss://relay.example", DAY = 86_400;
 const add = (b: Browser, pubkey: string, name: string, now: number, relays = [R], owner = me.pubkey) => {
   const made = addAgentHost(loadAgentHosts(b), { pubkey, owner, name, relays }, now, loadForgotten(b));
   if ("why" in made) throw new Error(made.why);
@@ -54,7 +54,7 @@ describe("the computers of Agents as a record of their own", () => {
     add(b, DESKTOP, "theirs", 100, [R], profile(2).pubkey);
     expect(await keep(b, r.record, 200)).toBe("sent");
     const note = r.notes.get(COMPUTERS_D)!;
-    expect(note).toMatchObject({ kind: 30078, tags: [["d", "bitportal/agents-computers"]] });
+    expect(note).toMatchObject({ kind: 30078, tags: [["d", "bitportal/agents-computers"], ["expiration", String(200 + 90 * DAY)]] });
     expect(note.content).not.toContain("laptop");
     expect(JSON.parse(await me.open(note))).toEqual({ v: 1, computers: [{ pubkey: LAPTOP, name: "laptop", relays: [R], addedAt: 100 }], forgotten: [] });
   });
@@ -123,12 +123,47 @@ describe("the computers of Agents as a record of their own", () => {
     expect(await keep(b, r.record, 240)).toBe("sent");
   });
 
-  it("is emptied when the settings come off the relays", async () => {
-    const b = browser(), r = shelves();
+  it("ends after 90 days, and is signed anew once less than 60 are left", async () => {
+    const b = browser(), r = shelves(), ends = () => Number(r.notes.get(COMPUTERS_D)!.tags.find((t) => t[0] === "expiration")![1]);
     add(b, LAPTOP, "laptop", 100);
     await keep(b, r.record, 200);
-    expect(await emptyComputers({ store: b, vault: me, shelf: r.record, now: 300_000 })).toBe(true);
-    expect(await said(r.notes)).toEqual({ hosts: [], forgotten: [] });
+    expect(ends()).toBe(200 + 90 * DAY);
+    expect(await keep(b, r.record, 200 + 29 * DAY)).toBe("same");
+    expect(ends()).toBe(200 + 90 * DAY);
+    expect(await keep(b, r.record, 200 + 31 * DAY)).toBe("sent");
+    expect(ends()).toBe(200 + 121 * DAY);
+  });
+
+  it("settles between two browsers that read an old pairing's relays differently", async () => {
+    const a = browser(), b = browser(), r = shelves();
+    for (const x of [a, b]) storeAgentHosts([{ pubkey: LAPTOP, owner: me.pubkey, name: "laptop", relays: [], addedAt: 1 }], x);
+    expect(await keep(a, r.record, 200)).toBe("sent");
+    const first = r.notes.get(COMPUTERS_D);
+    for (const day of [0, 1, 2]) {
+      expect(await keep(b, r.record, 300 + day * DAY, { relays: () => ["wss://other.example"] })).toBe("same");
+      expect(await keep(a, r.record, 400 + (day + 1) * DAY)).toBe("same");
+    }
+    expect(r.notes.get(COMPUTERS_D)).toBe(first);
+  });
+
+  it("writes nothing for an account that changed at any wait, and dates it after the one it replaces", async () => {
+    // Asked once after the fetch, once after the sealing and once before sending.
+    for (const turn of [1, 2, 3]) {
+      const b = browser(), r = shelves();
+      add(b, LAPTOP, "laptop", 100);
+      let asked = 0;
+      expect(await keep(b, r.record, 200, { current: () => ++asked < turn })).toBe("unsent");
+      expect(asked).toBe(turn);
+      expect(r.record.put).not.toHaveBeenCalled();
+    }
+    const b = browser(), r = shelves();
+    add(b, LAPTOP, "laptop", 100);
+    await keep(b, r.record, 5000);
+    add(b, LAPTOP, "renamed", 6000);
+    // This device's clock is behind.
+    await keep(b, r.record, 300);
+    expect(r.notes.get(COMPUTERS_D)!.created_at).toBe(5001);
+    expect(await names(r.notes)).toEqual(["renamed"]);
   });
 
   it("follows a device that has only the settings' round, as the version before", async () => {
@@ -166,19 +201,22 @@ describe("where the record lies", () => {
     net.held = [await list(), await note(5), await note(9), await profile(2).sign({ kind: 30078, created_at: 99, tags: [["d", COMPUTERS_D]], content: "x" })];
     const shelf = recordShelf([R]);
     expect((await shelf.fetch(me.pubkey))!.created_at).toBe(9);
-    expect(net.asked).toEqual([[BITRELAY, R], [BITRELAY, R, WRITE]]);
+    expect(net.asked).toEqual([[BITRELAY, R], [BITRELAY], [R, WRITE]]);
     expect(await shelf.put(await note())).toBe(true);
     expect(net.sent).toEqual([[BITRELAY, R, WRITE]]);
   });
 
-  it("isn't done while BitRelay hasn't it, and knows nothing where nobody answers", async () => {
+  it("isn't done while BitRelay hasn't it, and knows of none only by BitRelay's word", async () => {
     const shelf = recordShelf([R]);
     net.takes = { [BITRELAY]: "timeout" };
     expect(await shelf.put(await note())).toBe(false);
-    net.says = { [BITRELAY]: "timeout" };
+    net.says = { [R]: "timeout" };
     expect(await shelf.fetch(me.pubkey)).toBeNull();
-    net.says = { [BITRELAY]: "timeout", [R]: "timeout" };
+    // BitRelay's own word is needed for "none", and only for that.
+    net.says = { [BITRELAY]: "timeout" };
     await expect(shelf.fetch(me.pubkey)).rejects.toThrow();
+    net.held = [await note(9)];
+    expect((await shelf.fetch(me.pubkey))!.created_at).toBe(9);
   });
 
   it("signs in as them where a relay asks, and goes on without where that fails", async () => {

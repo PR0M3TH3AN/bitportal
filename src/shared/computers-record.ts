@@ -6,7 +6,7 @@
  *
  * BitPortal itself goes by the settings and reads nothing back from here. The record is joined with what lies there
  * before it is written, computer by computer by date, so that a browser that is behind takes none away. It is sealed
- * to the person's own key like the settings.
+ * to the person's own key like the settings, and ends 90 days after it was last signed: nothing else ever clears it.
  */
 import { BITRELAY, latestAddressable, publishEvent, queryRelays, verifyEvent, type NostrEvent, type RelayAuth } from "@nswp/core";
 import { AGENT_HOST_LIMIT, hostsOf, joinHosts, loadAgentHosts, loadForgotten, parseAgentHosts, parseForgotten, withLegacyRelays, type AgentHost, type ForgottenHost } from "./agent-hosts.js";
@@ -18,6 +18,8 @@ export const COMPUTERS_D = "bitportal/agents-computers";
 export const RECORD_KEY = "bitportal:agents-computers-kept";
 /** The same list is looked at again after this long, in case the relays lost it. */
 const AGAIN_MS = 86_400_000;
+/** How long the record lasts, and with how much left it is signed anew, in seconds. */
+const LASTS_S = 90 * 86_400, RENEW_S = 60 * 86_400;
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 interface Lists { hosts: AgentHost[]; forgotten: ForgottenHost[] }
@@ -52,10 +54,13 @@ export function recordShelf(relays: string[], relayAuth?: (relay: string, challe
   return {
     async fetch(pubkey) {
       const where = await everywhere(pubkey);
-      const res = await queryRelays(where, { kinds: [SETTINGS_KIND], authors: [pubkey], "#d": [COMPUTERS_D], limit: 4 }, 4000, { auth });
-      const note = latestAddressable(res.events.filter((e) => ours(e, pubkey) && verifyEvent(e)))[0];
-      // One silent relay holds nothing up: the list here is their account's already. Nobody answering does.
-      if (!note && !Object.values(res.relays).includes("eose")) throw new Error("no relay answered");
+      // BitRelay by itself: beside others the kit waits for it half a second only, and its sign-in may take longer.
+      const [first, rest] = await Promise.all([[BITRELAY], where.filter((url) => url !== BITRELAY)].map((relays) =>
+        queryRelays(relays, { kinds: [SETTINGS_KIND], authors: [pubkey], "#d": [COMPUTERS_D], limit: 4 }, 4000, { auth })));
+      const note = latestAddressable([...first!.events, ...rest!.events].filter((e) => ours(e, pubkey) && verifyEvent(e)))[0];
+      // None found is none there only by BitRelay's own word, as it always lies there. Another silent one holds nothing
+      // up: the list here is their account's already.
+      if (!note && first!.relays[BITRELAY] !== "eose") throw new Error("BitRelay didn't answer");
       return note ?? null;
     },
     put: async (event) => (await publishEvent(await everywhere(event.pubkey), event, 6000, { auth })).relays[BITRELAY] === "ok",
@@ -89,28 +94,19 @@ export async function keepComputers(o: { store: Store | null; vault: Vault; shel
     const text = recordText({ hosts, forgotten });
     if (hosts.length > AGENT_HOST_LIMIT) return "unsent";
     // It says so already: the same note goes once more to every place, for one that lost it or never had it.
-    if (was !== null && text === recordText(theirs)) {
-      if (o.current && !o.current()) return "unsent";
+    const left = Number(note?.tags.find((t) => t[0] === "expiration")?.[1] ?? 0) - now / 1000;
+    if (o.current && !o.current()) return "unsent";
+    if (was !== null && text === recordText(theirs) && left > RENEW_S) {
       return (await o.shelf.put(note!)) ? (remember(), "same") : "unsent";
     }
-    const sealed = await o.vault.seal(text);
-    const signed = await o.vault.sign({ kind: SETTINGS_KIND, created_at: Math.max(Math.floor(now / 1000), (note?.created_at ?? 0) + 1), tags: [["d", COMPUTERS_D]], content: sealed });
+    const sealed = await o.vault.seal(text), at = Math.max(Math.floor(now / 1000), (note?.created_at ?? 0) + 1);
+    if (o.current && !o.current()) return "unsent";
+    const signed = await o.vault.sign({ kind: SETTINGS_KIND, created_at: at, tags: [["d", COMPUTERS_D], ["expiration", String(at + LASTS_S)]], content: sealed });
     if (o.current && !o.current()) return "unsent";
     if (!(await o.shelf.put(signed))) return "unsent";
     return remember(), "sent";
   } catch {
     return "unsent";
-  }
-}
-
-/** The settings come off the relays: so does this. */
-export async function emptyComputers(o: { store: Store | null; vault: Vault; shelf: Shelf; now?: number }): Promise<boolean> {
-  try {
-    o.store?.removeItem(RECORD_KEY);
-    const text = recordText({ hosts: [], forgotten: [] });
-    return await o.shelf.put(await o.vault.sign({ kind: SETTINGS_KIND, created_at: Math.floor((o.now ?? Date.now()) / 1000), tags: [["d", COMPUTERS_D]], content: await o.vault.seal(text) }));
-  } catch {
-    return false;
   }
 }
 
