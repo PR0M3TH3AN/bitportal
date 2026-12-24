@@ -331,7 +331,8 @@ function leaveUsage(): void {
 }
 /** Whether one of our own places is in sight, on a flat screen, with nothing over it that they are busy with. */
 const placeClear = (): boolean => {
-  if (!lastHere || !cover.hidden || !shellMenu || shellMenu.open || shellMenu.chatUp || shellMenu.saying || shellMenu.computersUp() || panel?.open) return false;
+  // On the way to another place it goes with the one they leave.
+  if (!lastHere || awaited || !cover.hidden || !shellMenu || shellMenu.open || shellMenu.chatUp || shellMenu.saying || shellMenu.computersUp() || panel?.open) return false;
   const { world } = shellMenu.below;
   if (world?.playing || world?.state.headset.presenting || document.querySelector("dialog[open]")) return false;
   const at = (lastHere.data as { at?: unknown }).at;
@@ -339,12 +340,14 @@ const placeClear = (): boolean => {
   // The room, unless a sheet of its own is up.
   return typeof at === "string" && at.startsWith("/walk/") && !view.contentDocument?.querySelector("dialog[open]");
 };
+/** Has the line on counting look again whether it may stand here, at once. */
+let lookAtLine: (() => void) | undefined;
 /** Whoever hasn't been told what is counted is told in a line over the place (counting.ts). A browser driven by a script isn't. */
 function tellInPlace(): void {
   if (navigator.webdriver || !usageWords("world")?.short) return;
   const box = Object.assign(document.createElement("input"), { type: "checkbox" });
   bindUsage(box);
-  void import("./counting.js").then(({ startCounting }) => startCounting({
+  void import("./counting.js").then(({ startCounting }) => { lookAtLine = startCounting({
     words: () => usageWords("world"),
     clear: placeClear,
     topTaken: (left, right) => shellMenu?.topTaken(left, right) ?? 0,
@@ -359,7 +362,7 @@ function tellInPlace(): void {
       box.dispatchEvent(new Event("change"));
     },
     back: () => view.focus(),
-  })).catch(() => {});
+  }); }).catch(() => {});
 }
 const covered = (words: string, back: boolean, o: { line?: boolean; address?: string } = {}): void => {
   leaveUsage();
@@ -619,6 +622,8 @@ addEventListener("message", (e: MessageEvent) => {
     });
     placeWas("came-up");
     cameUp();
+    // The line on counting doesn't stand over a place that isn't on the list, not for a moment.
+    lookAtLine?.();
     // A panel kept for the last place is not for this one, unless this is a page of the same origin.
     panel?.placeIs(e.origin);
     // Where they are, to come back to: a page of this site by its path, a world by its address. Never the

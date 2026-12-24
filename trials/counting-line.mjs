@@ -29,11 +29,13 @@ if (!existsSync(join(DIST, "shell", "index.html"))) throw new Error("Build first
 const GALLERY = process.env.GALLERY_DIST ?? join(NSWP, "sites/gallery/dist");
 const portal = servedFrom(DIST), SHOTS = process.env.SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-setTimeout(() => { console.error("counting-line: over ten minutes, stopped"); process.exit(2); }, 10 * 60_000).unref();
+setTimeout(() => { console.error("counting-line: over fourteen minutes, stopped"); process.exit(2); }, 14 * 60_000).unref();
 let total = 0;
 const fail = [];
 const check = (name, ok, got) => { total++; if (!ok) fail.push(name); console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 700)}`}`); };
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+/** Asked over and over: true as soon as it is so, false after `ms`. */
+const until = async (ask, ms) => { for (const end = Date.now() + ms; Date.now() < end; await wait(100)) if (await ask().catch(() => false)) return true; return false; };
 const DESK = { viewport: { width: 1280, height: 800 } }, PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, SMALL = { ...PHONE, viewport: { width: 320, height: 568 } };
 const WORDS = "BitPulse, our own counter";
 
@@ -82,10 +84,10 @@ async function visit(screen, { kept = {}, privacy = false, large = false, to = "
   const v = {
     ctx, page, line, menu, sheet, sent, errors, press,
     go: () => page.goto(`${PORTAL}/shell/#to=${encodeURIComponent(to)}`, { timeout: 60000 }),
-    /** Until it is there: the room takes its time where a page is drawn in software. */
-    comes: (ms = 60000) => line.waitFor({ state: "visible", timeout: ms }).then(() => true, () => false),
-    /** Faded in whole, before a picture of it. */
-    drawn: () => line.evaluate((l) => Promise.all(l.getAnimations().map((a) => a.finished.catch(() => {}))).then(() => {})),
+    /** Until it can be read, faded in whole (Playwright calls it visible at no opacity too): the room takes its time where a page is drawn in software. */
+    comes: (ms = 60000) => until(() => page.evaluate(() => { const l = document.querySelector(".shell-counting"); return !!l && !l.hidden && getComputedStyle(l).opacity === "1"; }), ms),
+    /** Where the frame is, whether the line stands there, and what is written down of it. */
+    state: async () => ({ at: page.frames().map((f) => f.url()), menu: await menu.getByRole("button", { name: /^Menu/ }).first().isVisible(), line: await line.isVisible(), words: await v.words(), sent }),
     goes: (ms) => line.waitFor({ state: "hidden", timeout: ms }).then(() => true, () => false),
     /** The menu has come, and longer than the line would take after it. */
     settled: async () => { const up = await menu.getByRole("button", { name: /^Menu/ }).first().waitFor({ timeout: 90000 }).then(() => true, () => false); await wait(8000); return up; },
@@ -116,7 +118,7 @@ try {
     const aloud = await v.page.evaluate(() => window.__aloud);
     check(`${name}: a screen reader is told the words once, as the line stands there`, aloud.length === 1 && aloud[0].text === look.text && aloud[0].inSight, aloud);
     check(`${name}: nothing sent, nothing remembered`, v.sent.length === 0 && (await v.words()) === null, v.sent);
-    if (SHOTS) { await v.drawn(); await v.page.screenshot({ path: join(SHOTS, `counting-line-${name.replace(/ /g, "-")}.png`) }); }
+    if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-${name.replace(/ /g, "-")}.png`) });
     if (name === "desk") {
       await wait(Math.max(0, 9500 - (Date.now() - came)));
       check(`${name}: nine seconds on, still nothing sent and not told`, v.sent.length === 0 && (await v.words()) === null, v.sent);
@@ -129,8 +131,8 @@ try {
     await wait(1500);
     check(`${name}: told, and what was held goes`, (await v.words()) === "3" && v.daily().some((b) => b.count === "place"), [await v.words(), v.sent]);
     await v.go();
-    const settled = await v.settled(), again = await v.line.isVisible();
-    check(`${name}: it doesn't come again`, settled && !again, { settled, again });
+    check(`${name}: come again, the menu is there`, await v.settled(), await v.state());
+    check(`${name}: it doesn't come again`, !(await v.line.isVisible()), await v.state());
     check(`${name}: no page errors`, v.errors.length === 0, v.errors);
     await v.ctx.close();
   });
@@ -214,7 +216,7 @@ try {
     const from = Date.now(), came = await v.comes();
     if (came && name === "desk") took = Date.now() - from;
     check(`one of our worlds, ${name}: the line comes there too`, came);
-    if (SHOTS) { await v.drawn(); await v.page.screenshot({ path: join(SHOTS, `counting-line-light-${name}.png`) }); }
+    if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-light-${name}.png`) });
     await v.press(v.line.getByRole("button", { name: "Turn it off" }));
     await wait(300);
     if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-light-off-${name}.png`) });
@@ -234,7 +236,7 @@ try {
     check(`the real Gallery, ${name}: then it comes, with nothing else said`, (await v.comes(90000)) && (await said()).length === 0, await said());
     const look = await v.look();
     check(`the real Gallery, ${name}: on nothing of the menu's`, look.on.length === 0 && look.over.every((b) => b.top), look);
-    if (SHOTS) { await v.drawn(); await v.page.screenshot({ path: join(SHOTS, `counting-line-gallery-${name}.png`) }); }
+    if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-gallery-${name}.png`) });
     await v.ctx.close();
   });
   // The same made-up world at an address that isn't on the list. It draws no menu, so there is none to wait for: the line has
@@ -242,17 +244,39 @@ try {
   await alone("a world not on BitPulse's list", async () => {
     const v = await visit(DESK, { to: `${OTHER}/` });
     await v.go();
-    const came = await v.comes(took + 15000);
-    check("a world not on BitPulse's list: the line never comes", !came, { took });
-    const at = v.page.frames().map((f) => f.url());
-    check("a world not on BitPulse's list: and they are in it", at.some((u) => u.startsWith(`${OTHER}/`)), at);
+    const came = await v.line.waitFor({ state: "visible", timeout: took + 15000 }).then(() => true, () => false), is = await v.state();
+    console.log(`     a world not on BitPulse's list: ${JSON.stringify({ took, came, ...is })}`);
+    check("a world not on BitPulse's list: the line never comes", !came && !is.line, is);
+    check("a world not on BitPulse's list: and they are in it", is.at.some((u) => u.startsWith(`${OTHER}/`)), is.at);
+    check("a world not on BitPulse's list: nothing sent, and not told", is.sent.length === 0 && is.words === null, is);
+    await v.ctx.close();
+  });
+  // The line stands in the room, and they go on into such a world: it goes with the room. The frame goes there itself, as by a
+  // world's own door: the page around it hears of it only as the world says it is there.
+  await alone("from the room into a world not on the list", async () => {
+    const v = await visit(DESK);
+    await v.go();
+    check("from the room into a world not on the list: the line stands in the room", await v.comes(), await v.state());
+    await v.page.evaluate((other) => {
+      window.__over = null;
+      const l = document.querySelector(".shell-counting");
+      // After the page's own hearing of the same word.
+      addEventListener("message", (e) => { if (e.origin === other && e.data?.nswp === "here") setTimeout(() => { window.__over = l.isConnected && !l.hidden; }, 0); });
+    }, OTHER);
+    await v.page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } }).evaluate((to) => { location.assign(to); }, `${OTHER}/`).catch(() => {});
+    await until(() => v.page.evaluate(() => window.__over !== null), 30000);
+    const over = await v.page.evaluate(() => window.__over);
+    check("from the room into a world not on the list: gone as the world says it is there", over === false, { over, ...await v.state() });
+    await wait(15000);
+    const is = await v.state();
+    check("from the room into a world not on the list: it stays away there, nothing sent, and not told", !is.line && is.sent.length === 0 && is.words === null && is.at.some((u) => u.startsWith(`${OTHER}/`)), is);
     await v.ctx.close();
   });
   for (const [name, o] of [["told before", { kept: { "bitpulse.usage.words": "3" } }], ["switched off before", { kept: { "bitpulse.usage.v1": "off" } }], ["a browser that asks for privacy", { privacy: true }]]) await alone(name, async () => {
     const v = await visit(DESK, o);
     await v.go();
-    const settled = await v.settled(), line = await v.line.isVisible();
-    check(`${name}: no line`, settled && !line, { settled, line });
+    check(`${name}: the menu came`, await v.settled(), await v.state());
+    check(`${name}: no line`, !(await v.line.isVisible()), await v.state());
     await v.ctx.close();
   });
   for (const [name, screen, large] of [["large text on the smallest phone", SMALL, true], ["a phone on its side", { ...PHONE, viewport: { width: 844, height: 390 } }, false]]) await alone(name, async () => {

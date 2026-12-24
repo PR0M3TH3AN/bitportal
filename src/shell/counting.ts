@@ -3,7 +3,7 @@
  * the place, on a flat screen. It takes neither the view nor the keys. Before this they were told only as they opened the
  * menu, so whoever never opened it was never counted.
  *
- * Told is: the line stood in sight for twelve seconds, or they put it away. Whoever leaves sooner is told the next time.
+ * Told is: the line could be read for twelve seconds (faded in whole), or they put it away. Whoever leaves sooner is told the next time.
  * One thing at a time: it waits until the menu's own messages on arriving have gone, and goes while another is up. It stands
  * below whatever the menu has at the top. Where there is no room for it (a small phone with large text, one lying on its
  * side) it isn't shown, and the menu's sheet tells them. "Turn it off" works at once. A file of its own, fetched only for whoever still has to be told.
@@ -78,9 +78,10 @@ export interface CountingOptions {
   back(): void;
 }
 
-export function startCounting(o: CountingOptions): void {
+/** Gives back what looks again at once: for when another place has come, so the line doesn't stand over it for a moment. */
+export function startCounting(o: CountingOptions): (() => void) | undefined {
   const short = o.words()?.short;
-  if (!short) return;
+  if (!short) return undefined;
   const line = document.createElement("section");
   line.className = "shell-counting";
   line.setAttribute("aria-label", "What may be counted here");
@@ -151,11 +152,15 @@ export function startCounting(o: CountingOptions): void {
     return height <= innerHeight * MOST && bottom <= innerHeight - BELOW;
   };
   const clock = countingClock();
-  timer = setInterval(() => {
+  // Whether it could be read at the last look: faded in whole. Until then its time doesn't count, however slowly the page draws.
+  let read = false;
+  const look = (): void => {
     // Told elsewhere meanwhile (the menu, another tab), or switched off.
     const left = o.words();
     if (!left) return end();
-    const now = clock(performance.now(), { clear: document.visibilityState === "visible" && o.clear() && fits(), held: mouse.now(performance.now()) || inIt() });
+    const was = read;
+    read = !line.hidden && getComputedStyle(line).opacity === "1";
+    const now = clock(performance.now(), { clear: document.visibilityState === "visible" && o.clear() && fits(), held: !was || !read || mouse.now(performance.now()) || inIt() });
     if (now === "away") return away();
     if (now === "told") {
       left.shown();
@@ -164,5 +169,9 @@ export function startCounting(o: CountingOptions): void {
     line.hidden = false;
     // Once: coming back after the menu, it isn't read out again.
     if (!aloud.textContent) aloud.textContent = short;
-  }, TICK_MS);
+  };
+  timer = setInterval(look, TICK_MS);
+  // Not once it has ended, or says that counting is off: that goes by a timer of its own.
+  const mine = timer;
+  return () => { if (timer === mine && line.isConnected) look(); };
 }
