@@ -3,7 +3,7 @@ import type { Agents } from "../shared/agents.js";
 import { askingForAgentFiles, onSignedInChange, quietVault, signedOutHere, visitOnly } from "../shared/session.js";
 import { projectAgents, type Target, type Region } from "./agents-surface.js";
 import { keepDrafts, sameWords } from "../agents/drafts.js";
-import { threads } from "../agents/threads.js";
+import { threads, WORDS_MOVED } from "../agents/threads.js";
 import type { Follow } from "../agents/endings.js";
 
 const width=1120, height=738, top=48;
@@ -96,6 +96,7 @@ export function agentsPanel(o:Options) {
   const words=sameWords({render,drafts:keepDrafts({vault:quietVault,mayKeep:who=>!visitOnly(who)}),
     signedOut:signedOutHere,came:update,openToo:()=>false});
   shadow.addEventListener("input",()=>words.wrote());
+  shadow.addEventListener(WORDS_MOVED,()=>void words.save());
   o.follow?.watch((host,session)=>mounted && render.watching(host,session));
   let asking=false, askAt=0;
   async function style() {

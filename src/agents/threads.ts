@@ -10,7 +10,8 @@ import { exportActions, fileOffer } from "./downloads.js";
 import { pictureView, type PictureView } from "./pictures.js";
 import { commandPicker, commands, runCommand, slash } from "../shared/agent-commands.js";
 import { agentDraft } from "../shared/agent-draft.js";
-import { fileCards, fileLabel, fileReceipt, formatSize } from "./file-cards.js";
+import { fileCards, fileReceipt, filesLabel, formatSize, previewFiles } from "./file-cards.js";
+import { howMany, pickedFiles, roomFor, type Picked } from "./picked.js";
 import { allowance, readUsage, type Usage } from "../shared/agent-usage.js";
 import { copyMessage } from "./copy.js";
 import { computerMic } from "./dictate.js";
@@ -19,9 +20,11 @@ import { richText } from "./rich.js";
 import { shortNpub } from "@nswp/core";
 import { canShareAgentFiles, filesHeld, quietVault, onSignedInChange, needsAllow, asks } from "../shared/session.js";
 import { mayShareFiles } from "../shared/agents-allow.js";
-import { DAY, MOST_FILE, WEEK, WEEK_WORDS, download, mediaType, previewFile, signUpload, splitFile, upload } from "./attachments.js";
+import { DAY, MOST_FILE, MOST_FILES, WEEK, WEEK_WORDS, download, mediaType, previewFile, sealedLength, signUpload, splitFile, uploadAll } from "./attachments.js";
 import { isPicture, photoToSend } from "./photo.js";
 import { describeDrawing, readDrawing, inkPreview } from "./spatial.js";
+import { cardIn, sentComment } from "./comment-card.js";
+import { readCommentMessage } from "../shared/comment-message.js";
 import { address, consult, writable } from "./consult.js";
 import { hardware, requestBox } from "./compute.js";
 import { locator, messageLocator, taskLink } from "../shared/agent-backlog.js";
@@ -46,7 +49,10 @@ const provider = (s: AgentSession) => s.kind === "codex" ? "Codex" : "Claude";
 const label = (s: AgentSession) => s.title || "Untitled thread";
 const NEEDS_FILES = "File sharing needs BitLogin permission. Try Send again.";
 const NARROW = "(max-width: 449px)";
+const ATTACH_KINDS = " of any size, audio or video under 2 MB, text, small SVG or OBJ files, or a Forge drawing";
 const narrow = () => matchMedia(NARROW).matches;
+/** Told on the message box as its words begin to go, and once they went or didn't. */
+export const WORDS_MOVED = "agents-words-moved";
 
 const MAYBE_SENT = "This was being sent when the page closed. Check above whether it arrived before you send it again.";
 
@@ -96,19 +102,19 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   let turn = "";
   let receipt = "";
   let fileId = "";
-  let uploading: { file:File; text:string; stage:string; at:number } | undefined;
+  let uploading: { files:File[]; text:string; stage:string; at:number } | undefined;
   let keyboardReady = false;
   /** Keyboard mic was pressed, and the message box has kept the focus since. */
   let keyboardOpen = false;
   queue.onclick = () => { turn = ""; draw(); };
   steerButton.onclick = () => {
-    if (!selected || attachment || nextModel()) return;
+    if (!selected || picked.some(selected.key) || nextModel()) return;
     const active = activeSteer(agents.session(selected.host,selected.id),agents.detail?.(selected.host,selected.id)?.steerTurn);
     if (active) turn = active;
     draw();
   };
   function invalidSteer() {
-    return !!turn && (!selected || !!attachment || preparing.has(selected.key) || !!nextModel() ||
+    return !!turn && (!selected || picked.some(selected.key) || !!nextModel() ||
       turn !== activeSteer(agents.session(selected.host,selected.id),agents.detail?.(selected.host,selected.id)?.steerTurn));
   }
   const voiceHelp = el("voice-help");
@@ -220,6 +226,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   const hw = hardware(agents,root);
   const interaction = interactionPanel();
   form.parentElement!.prepend(interaction.element);
+  const comment = cardIn(agents, form, groups, onSent);
   const launchStatus = document.createElement("small");
   launchStatus.setAttribute("role","status");
   launchStatus.className="launch-status";
@@ -278,8 +285,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const session = agents.session(host,link.thread);
     const key = host + "/" + link.thread;
     if (!session || session.kind !== link.provider || session.unavailable ||
-        (handover && (!session.can.includes("send") || drafts.get(key) || pending.has(key) || pendingFiles.has(key) || preparing.has(key) ||
-          (selected?.key === key && (draft.value || attachment))))) return false;
+        (handover && (!session.can.includes("send") || drafts.get(key) || pending.has(key) || picked.has(key) ||
+          (selected?.key === key && draft.value)))) return false;
     machine = machines.value = "";
     search.value = "";
     filter = "all";
@@ -323,7 +330,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     message=>{voiceHelp.textContent=message;},draw);
   noteButton.onclick=()=>{
     if (note.busy()) return void note.press();
-    if (!selected || attachment || !supportsFiles() || form.hidden || pending.has(selected.key) || preparing.has(selected.key)) return;
+    if (!selected || picked.some(selected.key) || !supportsFiles() || form.hidden || pending.has(selected.key)) return;
     stopAudio();
     void note.press();
   };
@@ -408,48 +415,100 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
   });
   const outgoing = el("outgoing");
-  let attachment: File | undefined;
   let cardVersion = 0;
   const cards = fileCards(()=>{ cardVersion++; draw(); });
-  const pendingFiles = new Map<string,File | string>();
-  /** Threads whose picture is being made ready. Send waits for `done`, so the words never go without it. */
-  const preparing = new Map<string,{item:File; done:Promise<void>}>();
+  /** The files chosen for each thread's next message. Send waits until they are ready, so the words never go without them. */
+  const picked = pickedFiles(async item => {
+    const made = await photoToSend(item,MOST_FILE);
+    mediaType(made.file);
+    return made;
+  }, key => {
+    if (selected?.key !== key) return;
+    showPicked();
+    if (!picked.preparing(key)) hint = picked.blocked(key) ? "Remove or replace the file before sending." :
+      "Review your " + (picked.list(key).length > 1 ? "files" : "attachment") + " before sending.";
+    draw();
+  });
   /** Why a message whose Send was pressed didn't go, for a thread left before it could. */
   const unsent = new Map<string,string>();
-  let blocked = false;
-  let picking = 0;
   const notice = document.createElement("strong");
   notice.setAttribute("role","status");
-  const remove = document.createElement("button");
-  remove.type = "button";
-  remove.textContent = "Remove";
-  remove.onclick = () => {
-    if (!selected || pending.has(selected.key)) return;
-    pendingFiles.delete(selected.key);
-    preparing.delete(selected.key);
-    removeFile();
-    hint = "Attachment removed.";
-    draw();
-  };
-  function stage(value: File|string, said = "") {
-    if (!selected) return;
-    removeFile();
-    pendingFiles.set(selected.key,value);
-    blocked = typeof value === "string";
-    outgoing.hidden = false;
-    outgoing.append(notice);
-    if (typeof value === "string") {
-      notice.textContent = "Not attached · " + value;
+  function removeButton(p: Picked, several: boolean) {
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Remove";
+    if (several) remove.setAttribute("aria-label","Remove " + p.item.name);
+    remove.onclick = () => {
+      if (!selected || pending.has(selected.key)) return;
+      const at = picked.list(selected.key).indexOf(p);
+      picked.remove(selected.key,p);
+      picked.say(selected.key,"");
+      showPicked();
+      hint = several ? p.item.name + " removed." : "Attachment removed.";
+      draw();
+      // The next one's Remove is under the hand that pressed this one.
+      if (several) [...outgoing.querySelectorAll("button")].at(Math.min(at,picked.list(selected.key).length-1))?.focus({ preventScroll:true });
+    };
+    return remove;
+  }
+  /** One of them, as it stands now: its preview in `box`, and how to put that away. */
+  function showOne(box: HTMLElement, p: Picked) {
+    if (p.ready) return previewFile(box,p.ready,mediaType(p.ready));
+    if (p.why || !isPicture(p.item)) return () => {};
+    const free = previewFile(box,p.item,"image/*"), shown = box.querySelector("img")!;
+    shown.onerror = () => shown.remove(); // such as HEIC: its name is there
+    return free;
+  }
+  /** The rows of several files: each is made again only when it changed. */
+  const pickedRows = new Map<Picked, { row: HTMLElement; state: unknown; free: () => void }>();
+  const stays = (files: File[]) => "Encrypted on send · " + (files.every(f => keepFor(mediaType(f)) === WEEK) ? WEEK_WORDS :
+    files.length > 1 && files.some(f => keepFor(mediaType(f)) === WEEK) ? "pictures stay 7 days at most, other files 24 hours" : "expires in 24 hours");
+  function showPicked() {
+    const key = selected?.key, list = picked.list(key), one = list.length === 1 ? list[0]! : undefined, ready = picked.files(key);
+    if (list.length < 2) hidePicked();
+    if (!list.length) return;
+    const waiting = picked.preparing(key), sending = pending.has(key!);
+    const small = (text: string) => {
+      const line = document.createElement("small");
+      line.textContent = text;
+      return line;
+    };
+    notice.textContent = waiting ? (sending ? "Sending when your " : "Preparing your ") + (one ? "picture" : "files") + (sending ? (one ? " is" : " are") + " ready…" : "…") :
+      one?.why ? "Not attached · " + one.why : !ready.length ? "Not attached" :
+      filesLabel(ready.map(mediaType)) + " ready · " + formatSize(ready.reduce((n,f) => n + f.size,0)) + " · not sent";
+    // Above the previews, where it is seen: those scroll in a low window.
+    if (picked.note(key)) notice.textContent += (/[.…]$/.test(notice.textContent) ? " " : ". ") + picked.note(key);
+    const below = ready.length && !waiting ? [small((one?.said ? one.said + " · " : "") + stays(ready))] : [];
+    if (one) {
+      outgoing.append(notice);
+      release = showOne(outgoing,one);
+      outgoing.append(...below,removeButton(one,false));
     } else {
-      attachment = value;
-      const mime = mediaType(value);
-      notice.textContent = fileLabel(mime) + " ready · " + formatSize(value.size) + " · not sent";
-      release = previewFile(outgoing,value,mime);
-      const detail = document.createElement("small");
-      detail.textContent = (said ? said + " · " : "") + "Encrypted on send · " + (keepFor(mime) === WEEK ? WEEK_WORDS : "expires in 24 hours");
-      outgoing.append(detail);
+      let rows = outgoing.querySelector("ul");
+      if (!rows) {
+        hidePicked();
+        rows = document.createElement("ul");
+        outgoing.append(notice,rows);
+      }
+      for (const [p, was] of pickedRows) if (!list.includes(p)) { was.free(); was.row.remove(); pickedRows.delete(p); }
+      const now = list.map(p => {
+        const state = p.why ?? p.ready, was = pickedRows.get(p);
+        if (was && was.state === state) return was.row;
+        was?.free();
+        const row = document.createElement("li"), shown = document.createElement("div");
+        const free = showOne(shown,p);
+        if (!shown.childNodes.length) shown.append(p.item.name);
+        row.append(shown,small(p.why ? "Not attached · " + p.why : p.ready ? formatSize(p.ready.size) + (p.said ? " · " + p.said : "") : "Preparing…"),removeButton(p,true));
+        was?.row.replaceWith(row);
+        pickedRows.set(p,{ row, state, free });
+        return row;
+      });
+      // Those already there stay where they are: a clip plays on, and a hand stays on its button.
+      now.forEach((row,i) => { if (rows.children[i] !== row) rows.insertBefore(row,rows.children[i] ?? null); });
+      while (rows.nextSibling) rows.nextSibling.remove();
+      outgoing.append(...below);
     }
-    outgoing.append(remove);
+    outgoing.hidden = false;
   }
   let release: (() => void) | undefined;
   /** What each message's row has to put away when it goes: open previews, and their timers. */
@@ -463,12 +522,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const kept = proses.get(row);
     if (kept) documents.set(kept.identity, [...documents.get(kept.identity) ?? [], kept.prose]);
   });
-  function removeFile() {
-    picking++;
-    blocked = false;
+  /** Takes them off the screen. Which files are chosen stays as it is. */
+  function hidePicked() {
     release?.();
+    release = undefined;
+    for (const { free } of pickedRows.values()) free();
+    pickedRows.clear();
     outgoing.replaceChildren();
-    attachment = release = undefined;
     outgoing.hidden = true;
   }
   function noFiles() {
@@ -486,7 +546,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     wantedMessage = undefined;
     const hadSelection = !!selected;
     releaseEditor();
-    removeFile();
+    hidePicked();
     peer.clear();
     generation++;
     stopAudio();
@@ -546,10 +606,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     refreshChat.hidden = false;
     xr?.selection(selected);
     draft.value = drafts.get(key) ?? "";
-    const saved = pendingFiles.get(key);
-    const making = preparing.get(key);
-    if (making) waitForFile(making.item);
-    else if (saved) stage(saved);
+    showPicked();
     hint = unsent.get(key) ?? "";
     unsent.delete(key);
     updateInk();
@@ -663,7 +720,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const usage = fresh && fresh.at >= (info.usage?.at ?? 0) ? fresh : info.usage;
     const computer = agents.computers().find(v=>v.host.pubkey===host && v.host.owner===owner);
     return commands({session,detail:{...info,usage}, model:nextModel(), steering:turn,
-      writable:session.can.includes("send"), attachment:!!attachment, earlier:agents.earlier(host,id),
+      writable:session.can.includes("send"), attachment:picked.some(selected?.key), earlier:agents.earlier(host,id),
       refreshUsage:computer?.codexUsage && !computer.trouble && !refreshing.has(host) ? ()=>refresh.click() : undefined,
       previous:()=>void agents.showEarlier(host,id), refresh:()=>void agents.open(host,id),
       delivery:value=>{ turn=value; }, select:pickModel });
@@ -673,7 +730,12 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   noticeCommand.setAttribute("role","status");
   const picker = commandPicker(draft,commandMenu,execute);
   draft.before(noticeCommand,picker.panel);
-  button("attach").after(picker.toggle);
+  // The button's own name says it to a screen reader.
+  const room = document.createElement("small");
+  room.id = "attach-room";
+  room.setAttribute("aria-hidden","true");
+  room.append(document.createElement("span"));
+  button("attach").after(picker.toggle,room);
   function execute(query:string) {
     const menu = commandMenu();
     if (!menu || !selected) return;
@@ -693,7 +755,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     button("copy-draft").disabled = !draft.value.trim();
     const query = slash(draft.value);
     send.firstChild!.textContent = query ? "Run " : "Send ";
-    send.disabled = note.busy() || (query ? !commandMenu() : invalidSteer() || blocked || !can || (!draft.value.trim() && !attachment && !preparing.has(key))) ||
+    send.disabled = note.busy() || (query ? !commandMenu() : invalidSteer() || picked.blocked(key) || !can || (!draft.value.trim() && !picked.has(key))) ||
       local.busy() || pending.has(key) ||
       voice?.state === "listening" || voice?.state === "working";
   }
@@ -717,6 +779,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     if (selected && !agents.session(selected.host, selected.id)) { clear(); expand(false); }
     list();
+    comment.draw(owner, selected);
     if (!selected) return;
     const { host, id, key } = selected;
     const s = agents.session(host, id)!;
@@ -747,11 +810,16 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     mic.querySelector("span")!.textContent = keyboardMic() ? "Keyboard mic" : listening ? "Stop" : voice?.state === "asking" ? "Allow voice" : "Dictate";
     local.paint(loading || pending.has(key) || !!voice && voice.state !== "idle");
     mic.disabled = local.busy() || loading || voice?.state === "working" || pending.has(key);
-    remove.disabled = button("attach").disabled = pending.has(key);
+    for (const b of [button("attach"),...outgoing.querySelectorAll("button")]) b.disabled = pending.has(key);
     if (turn) button("attach").disabled = true;
+    // How many, before they choose: a picker can't know it.
+    const most = mostFiles();
+    button("attach").setAttribute("aria-label", most > 1 ? `Attach up to ${most} files, or a Forge drawing` : "Attach a file or Forge drawing");
+    button("attach").title = (most > 1 ? `Up to ${most} files: pictures` : "Pictures") + ATTACH_KINDS;
+    room.firstElementChild!.textContent = roomFor(most,picked.list(key));
     draftButtons(can, key);
-    noteButton.hidden=!note.busy() && (!note.supported || !supportsFiles() || !!attachment || !!turn);
-    noteButton.disabled=pending.has(key) || preparing.has(key) || local.busy() || loading || !!voice && voice.state!=="idle";
+    noteButton.hidden=!note.busy() && (!note.supported || !supportsFiles() || picked.some(key) || !!turn);
+    noteButton.disabled=pending.has(key) || local.busy() || loading || !!voice && voice.state!=="idle";
     if (note.busy()) {
       send.disabled=mic.disabled=button("attach").disabled=button("local-voice").disabled=true;
     }
@@ -781,12 +849,12 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     delivery.hidden = !can && !turn;
     const stale = invalidSteer();
     queue.disabled = pending.has(key);
-    steerButton.disabled = pending.has(key) || !active || !!attachment || preparing.has(key) || !!nextModel();
+    steerButton.disabled = pending.has(key) || !active || picked.some(key) || !!nextModel();
     queue.setAttribute("aria-pressed",String(!turn));
     steerButton.setAttribute("aria-pressed",String(!!turn));
     send.classList.toggle("steering",!!turn);
     const help = stale ? "Turn changed. Choose again." :
-      turn ? "Guide the current turn." : attachment || preparing.has(key) ? "Files use Queue." :
+      turn ? "Guide the current turn." : picked.some(key) ? "Files use Queue." :
       nextModel() ? "Model changes use Queue." : s.kind==="claude" ? "Claude can’t steer here." :
       active ? "Send after this turn." : steerUnavailable(s);
     if (modeHelp.textContent!==help) modeHelp.textContent=help;
@@ -829,7 +897,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const history = agents.historyStatus?.(host,id);
     const lastReply = lines.slice().reverse().find(l => l.who === "agent")?.replyMs;
     const token = JSON.stringify([lastReply, info.suggestion]);
-    suggest.hidden = !!attachment || !can || offline || !!draft.value || pending.has(key) || !!voice && voice.state !== "idle" ||
+    suggest.hidden = picked.some(key) || !can || offline || !!draft.value || pending.has(key) || !!voice && voice.state !== "idle" ||
       !!history?.loading || !!history?.retry || local.busy() || (s.state !== "idle" && s.state !== "stopped") ||
       !info.suggestion || token === used.get(key);
     draft.placeholder = !suggest.hidden ? info.suggestion! : can ? "Message" : "Draft a reply";
@@ -904,6 +972,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       // Their own pictures, from the session's computer (nswp-agents D398): so they stand there after a reload, and on
       // every device. The page that sent one still has it.
       const own = line.who === "user" && pictures && line.pictures && !(received && cards.has(received.id, key)) ? line.pictures : [];
+      // What came with them and isn't a picture still has its card.
+      const others = own.length ? received?.files.filter(f => !f.mime.startsWith("image/")) ?? [] : [];
       const display = own.length ? own.reduce(words => words.replace(/(?:^|\n)\[picture\]$/, ""), received?.text ?? text) : received?.text ?? text;
       const outcome = outcomes.get(line.key);
       if (!route && seal && line.who === "you") author.textContent = "You";
@@ -949,6 +1019,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         strip.className = "own-pictures";
         strip.append(...own.map(p => pictures!.show({ ...p, named: true })));
         row.append(strip);
+        if (others.length) cards.render(row,key,received!.id,{ ...received!, files:others },outcome,put,line.sent==="queued" || line.sent==="accepted");
       } else if (received || (seal && seal.pubkey === owner && line.who === "you")) {
         cards.render(row,key,received?.id ?? seal!.id,received,outcome,put,line.sent==="queued" || line.sent==="accepted");
       } else if (seal) row.append(" [Encrypted attachment]");
@@ -961,6 +1032,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         raw.append(summary, tail);
         row.replaceChildren(heading, richText(line.text.slice(0, -tail.length)), inkPreview(drawing), raw);
       } catch { /* Keep a malformed or incomplete attachment as ordinary text. */ }
+      const made = line.who === "agent" ? null : readCommentMessage(line.text);
+      if (made) row.replaceChildren(heading, sentComment(line.text, made));
       if (asked && owner) {
         const id = key + "\n" + line.key;
         let kept = requests.get(id);
@@ -1038,7 +1111,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         same: JSON.stringify([said, line.undated ? 0 : at, outcomes.get(line.key)?.text, outcomes.get(line.key)?.delivery, carded && cardVersion, !!line.pictures && !!pictures, s.remote]) };
     });
     if (uploading) {
-      const { file, text, stage: word, at } = uploading;
+      const { files, text, stage: word, at } = uploading;
       rows.push({ key: "sending", same: "sending " + at + word, make() {
         const row = document.createElement("article");
         const put = new Set<() => void>();
@@ -1052,7 +1125,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         stage.setAttribute("role","status");
         stage.textContent = word;
         box.append(stage);
-        put.add(previewFile(box,file,mediaType(file)));
+        put.add(previewFiles(box,files));
         row.append(messageHeading(heading,at),text,box);
         return row;
       } });
@@ -1295,6 +1368,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const s = agents.session(selected.host, selected.id);
     draftButtons(!!s && s.remote === selected.remote && s.can.includes("send"), selected.key);
   };
+  /** The kept words follow at once (main.ts): left for the next look every two seconds, a page closed right after a send
+   *  brought the sent words back, to be sent twice. */
+  const wordsMoved = () => draft.dispatchEvent(new Event(WORDS_MOVED, { bubbles: true, composed: true }));
   send.onclick = async () => {
     if (!selected || send.disabled || form.hidden) return;
     const query = slash(draft.value);
@@ -1308,50 +1384,55 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const account = owner;
     const choice = nextModel();
     const steer = turn;
-    if (steer && (attachment || preparing.has(key) || choice || agents.detail?.(host,id)?.steerTurn !== steer)) { draw(); return; }
+    if (steer && (picked.some(key) || choice || agents.detail?.(host,id)?.steerTurn !== steer)) { draw(); return; }
     voiceHelp.textContent = fileId = receipt = "";
     rememberSuggestion();
     pending.add(key);
-    const making = preparing.get(key);
+    wordsMoved();
+    const making = picked.preparing(key) && picked.wait(key);
     // BitLogin's window opens only in the press itself, so it is asked for before the wait.
-    const asked = making && mayShareFiles(NEEDS_FILES).catch(() => NEEDS_FILES);
+    // Undefined, never false, where nothing is waited for: then it is asked for as they go (`deliver`).
+    const asked: Promise<string> | undefined = making ? mayShareFiles(NEEDS_FILES).catch(() => NEEDS_FILES) : undefined;
     if (making) {
       const here = selected;
-      hint = notice.textContent = "Sending when your picture is ready…";
+      showPicked();
+      hint = notice.textContent!;
       draw();
-      await making.done;
+      await making;
       const now = agents.session(host,id);
       if (owner !== account) return;
-      if (selected !== here || !attachment || !now?.can.includes("send") || now.remote !== here.remote) {
+      const ready = picked.has(key) && !picked.blocked(key);
+      if (selected !== here || !ready || !now?.can.includes("send") || now.remote !== here.remote) {
         pending.delete(key);
         if (selected?.key !== key) unsent.set(key,"Not sent: another thread was opened before the picture was ready. Press Send again.");
-        else if (attachment) hint = "Not sent. Press Send again.";
+        else if (ready) hint = "Not sent. Press Send again.";
         draw();
         return;
       }
     }
     hint = steer ? "Steering…" : "Sending…";
-    const item = attachment;
-    if (!item) removeFile(); // only a note on why pictures can’t go
+    const items = picked.files(key), several = items.length > 1;
+    if (!items.length) hidePicked(); // only a note on why pictures can’t go
     let sealed = "", envelope = "";
     const pressed = Date.now(), at = Math.floor(pressed/1000);
-    if (item) {
+    if (items.length) {
       outgoing.hidden = true;
-      uploading = { at, file:item, text:value, stage:canShareAgentFiles() ? "Preparing encrypted attachment…" : "Waiting for BitLogin approval…" };
+      uploading = { at, files:items, text:value, stage:canShareAgentFiles() ? several ? "Preparing encrypted files…" : "Preparing encrypted attachment…" : "Waiting for BitLogin approval…" };
     }
     draw();
     place.end();
     let confirm: ((ok:boolean)=>void) | undefined;
     const current = selected;
-    const sameDraft = () => owner === account && selected === current && item === attachment;
+    const sameDraft = () => owner === account && selected === current && picked.same(key,items);
     const active = () => sameDraft() && !!supportsFiles();
     const pinned=view;
     const deliver = async (): Promise<SendResult> => {
       let words=pinned ? value+"\n\n"+pinned.text : value;
       if (words.length>AGENTS_MOST_TEXT) return {ok:false,said:"Shorten the message to include your view."};
-      if (item) {
+      if (items.length) {
         if (!account || !active()) return { ok:false, said:"Reconnect or update this computer to send files." };
-        if (words.length > AGENTS_MOST_TEXT-2000) return { ok:false, said:"Shorten the message to leave room for the attachment." };
+        const over = words.length + 2 + sealedLength(items) - AGENTS_MOST_TEXT;
+        if (over > 0) return { ok:false, said:`Shorten the message by ${over} characters to leave room for the ${several ? "files" : "attachment"}.` };
         const refused = await (asked ?? mayShareFiles(NEEDS_FILES));
         if (refused) return { ok:false, said:refused };
         pictures?.allowed();
@@ -1361,7 +1442,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         // A background refresh can disconnect the relay while BitLogin is
         // asking for the extra permission. Reconnect before touching the file.
         if (vault && sameDraft() && !supportsFiles()) {
-          uploading = { at, file:item, text:value, stage:"Reconnecting to your computer…" };
+          uploading = { at, files:items, text:value, stage:"Reconnecting to your computer…" };
           agents.start();
           const until = Date.now() + 5000;
           while (sameDraft() && !supportsFiles() && Date.now() < until)
@@ -1369,12 +1450,17 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         }
         if (!active() || !vault) return { ok:false, said:"Check your account and computer before sending." };
         try {
-          uploading = { at, file:item, text:value, stage:"Encrypting and uploading…" };
-          draw();
-          const tail = await upload(item,host,id,vault,active,fetch,(sealId,expires)=>{
-            confirm = cards.remember(sealId,key,item,expires);
-            sealed = sealId;
-          },keepFor(mediaType(item),host,id));
+          const tail = await uploadAll(items,host,id,vault,active,{
+            at:n => {
+              uploading = { at, files:items, text:value, stage:several ? `Encrypting and uploading ${n} of ${items.length}…` : "Encrypting and uploading…" };
+              draw();
+            },
+            onSealed:(sealId,expires)=>{
+              confirm = cards.remember(sealId,key,items,expires);
+              sealed = sealId;
+            },
+            keep:file => keepFor(mediaType(file),host,id),
+          });
           if (!active()) throw Error();
           uploading = undefined;
           envelope = tail;
@@ -1388,21 +1474,22 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     onSent?.({ host, session: id, kind: target.kind, at: pressed, busy: target.state === "working", result });
     pending.delete(key);
     confirm?.(result.ok);
-    if (result.ok && item && pendingFiles.get(key) === item) pendingFiles.delete(key);
+    const same = picked.same(key,items);
+    if (result.ok && items.length && same) picked.delete(key);
     if (result.ok && drafts.get(key) === value) drafts.delete(key);
     if (result.ok) models.used(key, choice);
-    if (selected?.key !== key) return;
+    if (selected?.key !== key) return wordsMoved();
     hint = result.said;
-    if (item && item === attachment) {
+    if (items.length && same) {
       uploading = undefined;
       if (result.ok) { fileId = sealed; receipt = envelope; }
       else {
         outgoing.hidden = false;
-        notice.textContent = confirm ? "Send unconfirmed · check before retrying" : "Not sent · attachment kept for retry";
+        notice.textContent = confirm ? "Send unconfirmed · check before retrying" : several ? "Not sent · files kept for retry" : "Not sent · attachment kept for retry";
       }
     }
     if (result.ok) {
-      if (!item) receipt = value.trim();
+      if (!items.length) receipt = value.trim();
       turn = "";
     }
     if (result.ok && pinned && pinned===view && current===selected) {
@@ -1411,86 +1498,73 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       pin.setAttribute("aria-pressed","false");
     }
     if (result.ok && draft.value === value) draft.value = "";
-    if (result.ok && item && item === attachment) removeFile();
+    wordsMoved();
+    if (result.ok && items.length && same) hidePicked();
     updateInk();
     draw();
   };
   // Send was pressed for a file that hasn't gone yet: the browser asks before the page closes and loses both.
   if (!embedded) window.addEventListener("beforeunload", e => {
-    if (selected && pending.has(selected.key) && (preparing.has(selected.key) || uploading)) e.preventDefault();
+    if (selected && pending.has(selected.key) && (picked.preparing(selected.key) || uploading)) e.preventDefault();
   });
   const file = el<HTMLInputElement>("file");
-  /** The file as it was chosen, shown at once while it is made ready. */
-  function waitForFile(item: File) {
-    removeFile();
-    notice.textContent = pending.has(selected!.key) ? "Sending when your picture is ready…" : "Preparing your picture…";
-    outgoing.append(notice);
-    if (isPicture(item)) {
-      release = previewFile(outgoing,item,"image/*");
-      const shown = outgoing.querySelector("img")!;
-      shown.onerror = () => shown.remove(); // such as HEIC: its name is there
-    }
-    outgoing.append(remove);
-    outgoing.hidden = false;
+  /** How many files a message to this thread's computer takes. */
+  const mostFiles = () => Math.min(MOST_FILES,agents.computers().find(v => v.host.pubkey === selected?.host)?.mostFiles ?? 1);
+  /** A text file's words, as they go into the draft. */
+  async function wordsOf(item: File) {
+    if (item.size > 240000) throw Error("This file is too large for one message.");
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(await item.arrayBuffer());
+    if (!text.trim() || text.includes("\0")) throw Error("Choose a non-empty text file.");
+    const format = /\.(svg|obj)$/i.exec(item.name)?.[1]?.toLowerCase();
+    const fence = "~".repeat((text.match(/~+/g) ?? []).reduce((n, run) => Math.max(n, run.length + 1), 3));
+    return format ? [fence + format, text, fence].join("\n") :
+      /\.json$/i.test(item.name) ? describeDrawing(readDrawing(text)).message : text;
   }
-  /** Makes a file ready and puts it with its own thread's draft, even where another thread is open by then. */
-  function prepare(key: string, item: File) {
-    const making = { item, done:photoToSend(item,MOST_FILE).then(made => {
-      mediaType(made.file);
-      return made;
-    }).catch((err: unknown) => ({ file:err instanceof Error ? err.message : "Couldn’t open that file.", said:"" })).then(({file:ready,said}) => {
-      if (preparing.get(key) !== making) return; // removed, replaced, or signed out meanwhile
-      preparing.delete(key);
-      if (selected?.key !== key) return void pendingFiles.set(key,ready);
-      stage(ready,said);
-      hint = blocked ? "Remove or replace the file before sending." : "Review your attachment before sending.";
-      draw();
-    }) };
-    preparing.set(key,making);
-    pendingFiles.delete(key);
-    hint = "";
-    waitForFile(item);
-    draw();
-  }
+  /** Adds what was chosen, dropped or pasted: a text file's words to the draft, any other file beside it. */
   async function chooseFile(files: File[]) {
-    if (note.busy() || !selected || form.hidden || pending.has(selected.key)) return;
-    const here = selected;
-    const pick = ++picking;
-    try {
-      if (files.length !== 1) throw Error("Choose one file at a time.");
-      const item = files[0]!;
-      if (!/\.(md|txt|json|obj|svg)$/i.test(item.name)) {
-        const why = noFiles();
-        if (why) throw Error(why);
-        return prepare(here.key,item);
-      }
-      if (item.size > 240000) throw Error("This file is too large for one message.");
-      const text = new TextDecoder("utf-8", { fatal: true }).decode(await item.arrayBuffer());
-      if (selected !== here || picking !== pick || form.hidden) return;
-      if (!text.trim() || text.includes("\0")) throw Error("Choose a non-empty text file.");
-      const format = /\.(svg|obj)$/i.exec(item.name)?.[1]?.toLowerCase();
-      const fence = "~".repeat((text.match(/~+/g) ?? []).reduce((n, run) => Math.max(n, run.length + 1), 3));
-      const content = format ? [fence + format, text, fence].join("\n") :
-        /\.json$/i.test(item.name) ? describeDrawing(readDrawing(text)).message : text;
-      const next = [draft.value, content].filter(Boolean).join("\n\n");
-      if (next.length > draft.maxLength) throw Error("This won’t fit in one message. Nothing was added.");
-      if (blocked && selected) { pendingFiles.delete(selected.key); removeFile(); }
-      draft.value = next;
-      draft.dispatchEvent(new Event("input"));
-      draft.focus();
-      hint = "Inserted in the draft. Review before sending.";
-    } catch (err) {
-      if (selected !== here || picking !== pick) return;
-      hint = err instanceof SyntaxError ? "Choose a valid Forge review." : err instanceof Error ? err.message : "Couldn’t open that file.";
-      stage(hint);
-      hint = "Remove or replace the file before sending.";
+    if (!files.length || note.busy() || !selected || form.hidden || pending.has(selected.key)) return;
+    const here = selected, { key } = here;
+    const isText = (item: File) => /\.(md|txt|json|obj|svg)$/i.test(item.name);
+    const others = files.filter(item => !isText(item)), why = others.length ? noFiles() : "", most = mostFiles();
+    picked.forgive(key);
+    picked.say(key,"");
+    hint = "";
+    if (why) picked.refuse(key,others[0]!,why);
+    else if (others.length) {
+      if (most === 1) picked.delete(key); // the new one takes its place
+      const room = Math.max(0,most - picked.list(key).length), over = others.length - room;
+      for (const item of others.slice(0,room)) picked.add(key,item);
+      if (over > 0) picked.say(key,most === 1 ? "Only the first was added. BitAgents on this computer needs an update to take more than one." :
+        `A message takes ${most} files. ${over} ${over > 1 ? "weren’t" : "wasn’t"} added.`);
     }
+    showPicked();
+    if (picked.note(key)) outgoing.scrollTop = 0;
     draw();
+    for (const item of files.filter(isText)) {
+      let words = "", no = "";
+      try { words = await wordsOf(item); }
+      catch (err) { no = err instanceof SyntaxError ? "Choose a valid Forge review." : err instanceof Error ? err.message : "Couldn’t open that file."; }
+      if (selected !== here || form.hidden || pending.has(key)) return;
+      const next = [draft.value, words].filter(Boolean).join("\n\n");
+      if (!no && next.length > draft.maxLength) no = "This won’t fit in one message. Nothing was added.";
+      if (no) {
+        picked.refuse(key,item,no);
+        showPicked();
+        hint = "Remove or replace the file before sending.";
+      } else {
+        draft.value = next;
+        draft.dispatchEvent(new Event("input"));
+        draft.focus();
+        if (!picked.blocked(key)) hint = "Inserted in the draft. Review before sending.";
+      }
+      draw();
+    }
+    if (why && selected === here) { hint = "Remove or replace the file before sending."; draw(); }
   }
   // Said before anything is chosen. A text file still works: its words go in the message itself.
   function explain(why: string) {
     const again = !!outgoing.querySelector("[data-why]");
-    removeFile();
+    hidePicked();
     if (again) return;
     const title = document.createElement("strong"), reason = document.createElement("small"), text = document.createElement("button");
     title.dataset.why = "";
@@ -1499,7 +1573,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     reason.textContent = why;
     text.type = "button";
     text.textContent = "Choose a text file";
-    text.onclick = () => { removeFile(); browse(TEXT_FILES); };
+    text.onclick = () => { hidePicked(); browse(TEXT_FILES); };
     outgoing.append(title,reason,text);
     outgoing.hidden = false;
   }
@@ -1507,17 +1581,23 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   button("attach").onclick = () => {
     if (!selected || form.hidden) return;
     const why = noFiles();
-    if (why && !attachment && !blocked) return explain(why);
+    if (why && !picked.has(selected.key)) return explain(why);
     browse(why ? TEXT_FILES : ANY_FILE);
   };
   function browse(accept: string) {
     if (!selected || form.hidden) return;
     const here = selected;
     file.accept = accept;
+    file.multiple = accept === TEXT_FILES || mostFiles() > 1;
     file.value = "";
+    const said = accept === TEXT_FILES ? "" : howMany(mostFiles(),picked.list(here.key));
+    const quiet = () => { if (said && hint === said) { hint = ""; draw(); } };
+    if (said) { hint = said; draw(); }
+    file.oncancel = quiet;
     file.onchange = () => {
       const files = Array.from(file.files ?? []);
       file.value = "";
+      quiet();
       if (selected === here && files.length) void chooseFile(files);
     };
     file.click();
@@ -1640,8 +1720,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       drafts.clear();
       models.clear();
       originals.clear();
-      pendingFiles.clear();
-      preparing.clear();
+      picked.clear();
       unsent.clear();
       cards.clear();
       pending.clear();
@@ -1658,23 +1737,24 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     // An offline paired computer keeps its drafts. Forget them on unlink,
     // even when another computer keeps the thread list open.
-    if (owner && (selected || drafts.size || models.size || pendingFiles.size || preparing.size)) {
+    if (owner && (selected || drafts.size || models.size || picked.size)) {
       const linked = new Set(agents.computers().filter(v => v.host.owner === owner).map(v => v.host.pubkey));
       models.keep(key => linked.has(key.slice(0, key.indexOf("/"))));
-      for (const map of [drafts, pendingFiles, preparing, unsent]) {
+      for (const map of [drafts, picked, unsent]) {
         for (const key of map.keys()) if (!linked.has(key.slice(0, key.indexOf("/")))) map.delete(key);
       }
       if (selected && !linked.has(selected.host)) { clear(); expand(false); }
     }
     if (!visible && !panel.hidden) { library.reset(); clear(); groups.replaceChildren(); previousList = ""; expand(false); }
     panel.hidden = !visible;
+    if (!visible) comment.draw(null, null);
     draw();
   };
   /** Something of theirs is being sent, made ready or spoken. */
-  const busy = (): boolean => !!launch || !!uploading || pending.size > 0 || preparing.size > 0 || note.busy() || local.busy() ||
+  const busy = (): boolean => !!launch || !!uploading || pending.size > 0 || comment.busy() || picked.making() || note.busy() || local.busy() ||
     !!voice && voice.state !== "idle";
   /** What can't be brought back once the page has loaded again, as words after "You have"; "" for nothing. */
-  const losing = (): string => attachment || [...pendingFiles.values()].some(f => typeof f !== "string") ? "a file that isn’t sent" :
+  const losing = (): string => picked.any() ? "a file that isn’t sent" :
     !el("exchange").hidden && el("exchange").querySelector("button")!.textContent === "Cancel return" ? "an answer still to be sent back to another thread" : "";
   return Object.assign(render, {
     /** Nothing typed, chosen, spoken or on its way, no answer being written, and the newest message in view: the page can load again and nobody notices. */
@@ -1684,7 +1764,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         (!record.clientHeight || record.scrollHeight - record.scrollTop - record.clientHeight < 80)),
     busy, losing,
     /** What would be lost if the page were closed now and can't be kept on the device, in one word; "" for nothing. */
-    holds: (): string => note.busy() || !!voice && voice.state !== "idle" ? "voice" : attachment || pendingFiles.size || preparing.size ? "file" :
+    holds: (): string => note.busy() || !!voice && voice.state !== "idle" ? "voice" : picked.size ? "file" :
       busy() ? "sending" : !el("exchange").hidden && losing() ? "answer" : models.size ? "model" : "",
     /** Whether this thread is in front of them. */
     watching: (host: string, id: string): boolean => !document.hidden && !panel.hidden && selected?.host === host && selected.id === id,
@@ -1717,7 +1797,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     takeWords(news: News[]): void {
       for (const { key, was, text, sending } of news) {
         const front = selected?.key === key;
-        if (pending.has(key) || preparing.has(key) || note.busy() || (front && !!voice && voice.state !== "idle") ||
+        if (pending.has(key) || picked.preparing(key) || note.busy() || (front && !!voice && voice.state !== "idle") ||
           (front ? draft.value : drafts.get(key) ?? "") !== was) continue;
         if (text) drafts.set(key, text);
         else drafts.delete(key);

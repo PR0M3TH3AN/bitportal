@@ -9,7 +9,7 @@ import {
   skinCss,
   skinnable,
   wholeTabsBand
-} from "./shared-ZHSNZVLZ.js";
+} from "./shared-KFXR5ASP.js";
 import {
   barWheel,
   overWorld
@@ -29,7 +29,7 @@ import {
   sayStays,
   sayWhole,
   viewCovers
-} from "./shared-C4OJ7RJI.js";
+} from "./shared-LG5MCRPH.js";
 import {
   escapeDoes,
   escapeHeld,

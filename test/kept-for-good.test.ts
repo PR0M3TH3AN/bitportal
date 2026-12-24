@@ -8,21 +8,21 @@ import { describe, expect, it } from "vitest";
 type Fs = { mkdtempSync(prefix: string): string; mkdirSync(path: string): void; writeFileSync(path: string, text: string): void; readFileSync(path: URL, encoding: string): string; rmSync(path: string, how?: { recursive: boolean; force: boolean }): void };
 type Path = { join(...parts: string[]): string };
 const node = async <T>(name: string): Promise<T> => (await import(/* @vite-ignore */ ["node", name].join(":"))) as T;
-const check = async () => (await import(/* @vite-ignore */ ["..", "scripts", "kept-for-good.mjs"].join("/"))) as { keptForGoodFaults(dir: string): string[]; CHUNK_SCRIPTS: string; CHUNK_LICENCES: string; KEPT_FOR_GOOD: string; HASHED_WORDS: string };
+const check = async () => (await import(/* @vite-ignore */ ["..", "scripts", "kept-for-good.mjs"].join("/"))) as { keptForGoodFaults(dir: string): string[]; keepForGood(dir: string, folder: string, which?: (name: string) => boolean): { source: string; headers: { key: string; value: string }[] }[]; CHUNK_LICENCES: string; KEPT_FOR_GOOD: string; HASHED_WORDS: string };
 
 describe("only hashed scripts are kept for good under /chunks/", () => {
   it("passes a build whose kept scripts are hashed, and names each one that is not, or that no rule covers", async () => {
     const fs = await node<Fs>("fs");
     const path = await node<Path>("path");
     const os = await node<{ tmpdir(): string }>("os");
-    const { keptForGoodFaults, CHUNK_SCRIPTS, CHUNK_LICENCES, KEPT_FOR_GOOD, HASHED_WORDS } = await check();
+    const { keptForGoodFaults, CHUNK_LICENCES, KEPT_FOR_GOOD, HASHED_WORDS } = await check();
       const unhashed = (p: string) => `${p} is kept for good with no content hash in its name (${HASHED_WORDS})`;
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kept-for-good-"));
     try {
       expect(keptForGoodFaults(dir)).toEqual(["dist/vercel.json is missing: run npm run build"]);
       const rules = [
         { source: "/((?!fonts/|previews/|chunks/).*)", headers: [{ key: "Cache-Control", value: "no-cache" }] },
-        { source: CHUNK_SCRIPTS, headers: [{ key: "Cache-Control", value: KEPT_FOR_GOOD }] },
+        { source: "/chunks/(.*)\\.js", headers: [{ key: "Cache-Control", value: KEPT_FOR_GOOD }] },
         { source: CHUNK_LICENCES, headers: [{ key: "Cache-Control", value: "no-cache" }] },
       ];
       fs.writeFileSync(path.join(dir, "vercel.json"), JSON.stringify({ headers: rules }));
@@ -52,11 +52,37 @@ describe("only hashed scripts are kept for good under /chunks/", () => {
     }
   });
 
+  it("keeps the files that are in the build, by name, and none that is missing", async () => {
+    const fs = await node<Fs>("fs");
+    const path = await node<Path>("path");
+    const os = await node<{ tmpdir(): string }>("os");
+    const { keepForGood, KEPT_FOR_GOOD } = await check();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keep-for-good-"));
+    try {
+      expect(keepForGood(dir, "chunks")).toEqual([]);
+      fs.mkdirSync(path.join(dir, "chunks"));
+      const names = Array.from({ length: 200 }, (_, i) => `chunk-${String(i).padStart(8, "A")}.js`);
+      for (const name of [...names, "chunk-AAAAAAA1.js.LEGAL.txt"]) fs.writeFileSync(path.join(dir, "chunks", name), "x");
+      const rules = keepForGood(dir, "chunks", (name) => name.endsWith(".js"));
+      const kept = (p: string) => rules.filter((r) => new RegExp(`^${r.source}$`).test(p)).length;
+      expect(names.map((n) => kept(`/chunks/${n}`))).toEqual(names.map(() => 1));
+      for (const missing of ["none-ABCDEFGH.js", "chunk-AAAAAAA1.js.LEGAL.txt", "chunk-AAAAAAA1xjs", "chunk-AAAAAAA1.js/more", ""]) expect(kept(`/chunks/${missing}`), missing).toBe(0);
+      expect(rules.length).toBeGreaterThan(1);
+      expect(rules.every((r) => r.source.length < 1100 && r.headers[0]!.value === KEPT_FOR_GOOD)).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("is what the build writes and checks", async () => {
     const fs = await node<Fs>("fs");
     const build = fs.readFileSync(new URL("../scripts/build.mjs", import.meta.url), "utf8");
     expect(build).toContain('{ source: "/((?!fonts/|previews/|chunks/).*)", headers: [{ key: "Cache-Control", value: "no-cache" }] },');
-    expect(build).toContain('{ source: CHUNK_SCRIPTS, headers: [{ key: "Cache-Control", value: KEPT_FOR_GOOD }] },');
+    expect(build).toContain('...keepForGood(out, "chunks", (name) => name.endsWith(".js")),');
+    expect(build).toContain('...keepForGood(out, "fonts"),');
+    expect(build).toContain('...keepForGood(out, "previews"),');
+    // No rule of the build's keeps a whole folder: that is what kept a missing file.
+    expect(build).not.toContain("immutable");
     expect(build).toContain('{ source: CHUNK_LICENCES, headers: [{ key: "Cache-Control", value: "no-cache" }] },');
     expect(build).toContain("const chunkFaults = keptForGoodFaults(out);");
     expect(build).toContain('chunkNames: "chunks/[name]-[hash]"');

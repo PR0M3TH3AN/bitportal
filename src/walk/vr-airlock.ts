@@ -16,7 +16,7 @@
  * the session, and the room ends it as before.
  */
 import { whenStopped } from "../shared/stopped.js";
-import { DOORS_NOTE, parseAirlockFragment, toLocal, WORLD_KIND, worldDownload, type AirlockRequest, type Issue } from "@nswp/core";
+import { DOORS_NOTE, parseAirlockFragment, toLocal, WORLD_KIND, worldDownload, type AirlockRequest, type Issue, type NostrEvent } from "@nswp/core";
 import { goFrom, inShell, markShown } from "../shared/shell.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import type { CrossingAnswer, CrossingCard } from "nswp-sdk/three";
@@ -244,6 +244,8 @@ export async function crossInVr(o: {
   assess?: (req: AirlockRequest) => Promise<DoorAssessment | { fatal: Issue }>;
   visitor?: Visitor;
   store?: Storage | null;
+  /** The announcement the door was drawn from: the check begins from it, and asks relays only for a newer one. */
+  known?: NostrEvent;
   /** The world's entry point the door named (`/go/` reads it from its own address), if any. */
   entry?: string;
 }): Promise<VrCrossingResult> {
@@ -255,7 +257,7 @@ export async function crossInVr(o: {
     held = true;
   });
   const started = performance.now();
-  const a = await (o.assess ?? assessDoor)(req);
+  const a = await (o.assess ? o.assess(req) : assessDoor(req, undefined, o.known ? { known: o.known } : {}));
   const checkedMs = performance.now() - started;
   const v = o.visitor ?? visitorHere();
   // A door that goes nowhere from here is said so on the card, with Back: nobody is dropped onto a flat page to read it.

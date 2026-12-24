@@ -84,7 +84,7 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
     const show = available && visible() && !managing;
     if (show && !render && !loading && performance.now() >= notBefore) {
       loading = true;
-      void threadsFile().then(({threads}) => {
+      void threadsFile().then(({threads,WORDS_MOVED}) => {
         if (disposed) return;
         const link = document.createElement("link");
         link.rel = "stylesheet";
@@ -111,6 +111,7 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
           });
           again = undefined;
           shadow.getElementById("draft")!.addEventListener("input", () => unsent?.wrote());
+          shadow.addEventListener(WORDS_MOVED, () => void unsent?.save());
           draw();
         });
       }).catch(() => {

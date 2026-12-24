@@ -41,7 +41,9 @@ export function keepDrafts(o: DraftsOptions) {
     navigator.locks ? navigator.locks.request(DRAFTS_KEY, work) as Promise<T> : work());
   let mine: { owner: string; lock: NostrEvent; key: CryptoKey } | null = null;
   /** What this page has written or read, so that it changes only what it changed itself: another page may be open. */
-  let last = new Map<string, string>(), lastOwner = "", epoch = 0, locks = 0;
+  let last = new Map<string, string>(), lastOwner = "", epoch = 0, locks = 0, saving = 0, told = 0;
+  /** By thread: when another place's words for it were last taken in (`news`), counted by `told`. */
+  const heard = new Map<string, number>();
   const said = ({ drafts, sending }: Drafts) => new Map(drafts.filter(([, text]) => text).map(([key, text]) => [key, (sending.includes(key) ? ">" : "=") + text]));
   const changes = (owner: string, here: Drafts) => {
     const next = said(here), was = owner === lastOwner ? last : new Map<string, string>();
@@ -110,12 +112,17 @@ export function keepDrafts(o: DraftsOptions) {
     },
     /** Writes what changed here. False where something of theirs isn't on the device. */
     async save(owner: string, here: Drafts): Promise<boolean> {
-      const { next, list: changed } = changes(owner, here), at = epoch;
-      if (!changed.length) return true;
-      // For this visit only: what they send or clear still goes from here, and nothing is added.
-      const list = o.mayKeep(owner) ? changed : changed.filter(key => !next.has(key));
-      if (!list.length) return false;
+      const at = epoch, since = told;
+      if (!saving && !changes(owner, here).list.length) return true;
+      saving++;
       return alone(async () => {
+        // Against what the save before this one wrote: words sent while it was still under way are taken back out.
+        // And not what another place sent or wrote after this was asked for: here it is only the older words.
+        const { next, list: differ } = changes(owner, here), changed = differ.filter(key => (heard.get(key) ?? 0) <= since);
+        if (!changed.length) return true;
+        // For this visit only: what they send or clear still goes from here, and nothing is added.
+        const list = o.mayKeep(owner) ? changed : changed.filter(key => !next.has(key));
+        if (!list.length) return false;
         const found = read(), stored = found?.owner === owner ? found : null;
         const got = await unlock(owner, stored);
         if (!got) return false;
@@ -141,7 +148,7 @@ export function keepDrafts(o: DraftsOptions) {
           else last.delete(key);
         }
         return list === changed && [...next.keys()].every(key => kept.some(([k]) => k === key));
-      }).catch(() => false);
+      }).catch(() => false).finally(() => { saving--; });
     },
     /**
      * What another place of theirs wrote, sent or cleared since. Only for words nobody touched here: what is being
@@ -163,10 +170,11 @@ export function keepDrafts(o: DraftsOptions) {
           // On its way from there just now: what becomes of it is told in a moment.
           if (e?.sending && now() - e.at < 60_000) continue;
           news.push({ key, was: was?.slice(1) ?? "", text: e?.text ?? "", sending: !!e?.sending });
+          heard.set(key, told + 1);
           if (is) last.set(key, is);
           else last.delete(key);
         }
-        if (news.length) take(news);
+        if (news.length) told++, take(news);
       }).catch(() => {});
     },
     /** Nobody is signed in any more: the key goes from this page, and the words stay sealed where they are. */
