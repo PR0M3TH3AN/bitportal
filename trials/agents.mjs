@@ -2634,8 +2634,9 @@ async function headset(shelf) {
     fs.appendFileSync(SAVED,line({type:"assistant",timestamp:iso(Date.now()),message:{role:"assistant",model:"small",
       content:[{type:"text",text:"[Design review PDF]("+design+")"}]}}));
   }
-  // Fresh headset, no seeded host. Its only pairing source is the laptop's encrypted note.
-  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true", ...TOLD, "bitportal:told-prototype": String(Date.now()) }, { width: 1100, height: 700 }, shelf);
+  // Fresh headset, no seeded host. Its only pairing source is the laptop's encrypted note. The kit's first-time note on
+  // how they move counts as answered: it opens the menu by itself, and puts it away 15 seconds later, under these presses.
+  const ctx = await contextWith({ ...SIGNED_IN, "nswp:comfort": JSON.stringify({ move: "smooth", turn: "smooth" }), "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true", ...TOLD, "bitportal:told-prototype": String(Date.now()) }, { width: 1100, height: 700 }, shelf);
   const { sent: totals, of } = await counted(ctx);
   const page = await ctx.newPage();
   const errors = [];
