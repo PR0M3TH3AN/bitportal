@@ -5,6 +5,9 @@ import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { writeSync } from "node:fs";
 
+// The script runs as anybody's would: a setting of whoever runs the tests (BITPORTAL_LISTS=off asks no relay) isn't its own.
+for (const name of Object.keys(process.env)) if (name.startsWith("BITPORTAL_")) delete process.env[name];
+
 const text = (words) => { const b = Buffer.from(words); return Buffer.concat([b.length < 126 ? Buffer.from([0x81, b.length]) : Buffer.from([0x81, 126, b.length >> 8, b.length & 255]), b]); };
 const server = createServer();
 server.on("upgrade", (req, socket) => {
