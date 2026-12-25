@@ -146,10 +146,10 @@ import {
   windowsShownInVr,
   worldPeople,
   worldSigner
-} from "./shared-FOKDMTFO.js";
+} from "./shared-MQEQCD42.js";
 import {
   tabLent
-} from "./shared-QVHJMTTF.js";
+} from "./shared-LTFXM65U.js";
 import {
   RUN,
   addDeskControls,
@@ -167,7 +167,7 @@ import {
   takingMouse,
   unseenSwitch,
   watchFov
-} from "./shared-HVS4LQM6.js";
+} from "./shared-YAWJLKEF.js";
 import {
   DEFAULT_THEME,
   FEED_LIMITS,
@@ -182,6 +182,7 @@ import {
   keepAboveBars,
   loadPicture,
   loadPictureDots,
+  loadVisitorTheme,
   onChatChange,
   onPicturesChange,
   plainPress,
@@ -193,7 +194,7 @@ import {
   showsPictures,
   viewCovers,
   wrapWords
-} from "./shared-HKEPURJB.js";
+} from "./shared-2QUPX7MR.js";
 import {
   ITEM_BUDGET,
   addBagControls,
@@ -825,39 +826,31 @@ function createEnvironment(accent, opts = {}) {
 // packages/sdk/src/main-door.ts
 import * as THREE2 from "three";
 
-// packages/sdk/src/main-place.ts
-function mainPlaceParts(url) {
-  try {
-    const u = new URL(url);
-    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
-    return { origin: u.origin, path: u.pathname.replace(/\/index\.html$/, "/").replace(/\/+$/, ""), hash: u.hash };
-  } catch {
-    return null;
-  }
-}
-function leadsToMainPlace(url, main = arrival.mainPlace()?.url) {
-  if (!url || !main) return false;
-  const a = mainPlaceParts(url);
-  const b = mainPlaceParts(main);
-  return !!a && !!b && a.origin === b.origin && a.path === b.path && (!b.hash || a.hash === b.hash);
-}
-
-// packages/sdk/src/main-door.ts
-function mainDoorDetail(presenting = false) {
-  if (presenting) return "full";
-  try {
-    return globalThis.matchMedia?.("(hover: none) and (pointer: coarse)").matches ? "light" : "full";
-  } catch {
-    return "full";
-  }
-}
-var frameGeometry = null;
-function mainDoorFrameGeometry() {
-  if (frameGeometry) return frameGeometry;
-  const b = new MeshBuilder().at();
-  addMainDoorFrame(b);
-  frameGeometry = b.geometry();
-  return frameGeometry;
+// packages/sdk/src/hyperspace.ts
+var HYPERSPACE = {
+  /** The pattern's time for each second of the day's: streaks pass at 4 to 5 metres a second, about half as fast as in the main door. */
+  pace: 0.5,
+  /** The pattern's time starts again at 0 here, for the shader's precision (each 68 minutes, a single step). */
+  loop: 2048,
+  /** The streaks' own blue: the main door's (`MAIN_DOOR_HYPERSPACE`, gate-size.ts; a test holds them the same). */
+  blue: "#5aa8ff",
+  /** Walls of streaks drawn in a headset. */
+  layers: 2,
+  /** The pattern's own ground, as sRGB: drawn plain until its program is ready, so that nothing goes dark. */
+  ground: [30, 64, 100],
+  /** The most a drawing's own clock may be from the day's before it goes there at once: after a pause, say. */
+  slack: 0.05
+};
+var hyperspaceTime = (ms2) => ms2 / 1e3 * HYPERSPACE.pace % HYPERSPACE.loop;
+function hyperspaceClock(day = Date.now) {
+  let at4 = NaN;
+  return (seconds, moving) => {
+    if (!moving) return at4 = NaN, 0;
+    const now = hyperspaceTime(day());
+    const own2 = at4 + Math.max(0, seconds) * HYPERSPACE.pace;
+    const off = now - own2;
+    return at4 = Math.abs(off) < HYPERSPACE.slack ? own2 + off * 0.05 : now;
+  };
 }
 var hyperspaceField = `
       float hash(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
@@ -899,7 +892,41 @@ var hyperspaceField = `
         c = mix(c, vec3(0.0, 0.005, 0.02) + star * vec3(0.55, 0.7, 1.0) * 0.5, far * 0.85);
         return c;
       }`;
-var hyperspaceClocks = /* @__PURE__ */ new WeakMap();
+
+// packages/sdk/src/main-place.ts
+function mainPlaceParts(url) {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    return { origin: u.origin, path: u.pathname.replace(/\/index\.html$/, "/").replace(/\/+$/, ""), hash: u.hash };
+  } catch {
+    return null;
+  }
+}
+function leadsToMainPlace(url, main = arrival.mainPlace()?.url) {
+  if (!url || !main) return false;
+  const a = mainPlaceParts(url);
+  const b = mainPlaceParts(main);
+  return !!a && !!b && a.origin === b.origin && a.path === b.path && (!b.hash || a.hash === b.hash);
+}
+
+// packages/sdk/src/main-door.ts
+function mainDoorDetail(presenting = false) {
+  if (presenting) return "full";
+  try {
+    return globalThis.matchMedia?.("(hover: none) and (pointer: coarse)").matches ? "light" : "full";
+  } catch {
+    return "full";
+  }
+}
+var frameGeometry = null;
+function mainDoorFrameGeometry() {
+  if (frameGeometry) return frameGeometry;
+  const b = new MeshBuilder().at();
+  addMainDoorFrame(b);
+  frameGeometry = b.geometry();
+  return frameGeometry;
+}
 function hyperspaceMaterial(detail = "full") {
   return new THREE2.ShaderMaterial({
     side: THREE2.DoubleSide,
@@ -3959,7 +3986,7 @@ function createPressPointer(parent) {
   const way2 = new THREE7.Vector3();
   const [x, y, z] = [new THREE7.Vector3(), new THREE7.Vector3(), new THREE7.Vector3()];
   const basis = new THREE7.Matrix4();
-  const front = new THREE7.Vector3(0, 0, 1);
+  const front2 = new THREE7.Vector3(0, 0, 1);
   return {
     group,
     update(dt, camera, on2) {
@@ -3998,7 +4025,7 @@ function createPressPointer(parent) {
       line.material.opacity = PRESS_POINTER.lineAlpha * shown2 * withLine * lineClear;
       line.visible = line.material.opacity > 0.01;
       dot.material.opacity = shown2 * dotClear;
-      dot.quaternion.setFromUnitVectors(front, facing2);
+      dot.quaternion.setFromUnitVectors(front2, facing2);
       dot.position.copy(point).addScaledVector(facing2, 2e-3);
       dot.scale.setScalar(2 * eye2.distanceTo(point) * Math.tan(THREE7.MathUtils.degToRad(size / 2)));
     },
@@ -5121,12 +5148,12 @@ function kitBoard(board) {
 }
 var kitBoardsNow = () => kitBoards;
 var kitFronts = /* @__PURE__ */ new Set();
-function kitFront(front) {
-  kitFronts.add(front);
-  return () => void kitFronts.delete(front);
+function kitFront(front2) {
+  kitFronts.add(front2);
+  return () => void kitFronts.delete(front2);
 }
 function onKitFront(raycaster) {
-  for (const front of kitFronts) if (front.pick(raycaster)) return true;
+  for (const front2 of kitFronts) if (front2.pick(raycaster)) return true;
   return false;
 }
 
@@ -5273,7 +5300,7 @@ function createConsole(controls, opts) {
   sm.root.visible = false;
   group.add(sm.root);
   setKeyLookOfPage(() => controls.view());
-  const front = createInFront();
+  const front2 = createInFront();
   let inFront2 = false;
   let homing = false;
   let staysNear = false;
@@ -5724,13 +5751,13 @@ function createConsole(controls, opts) {
       if (open && mount === "floating" && armVisitor && onForearm && !typing) setOpen(true, "wrist");
       if (typing !== inFront2) {
         inFront2 = typing;
-        front.begin(t.motion);
+        front2.begin(t.motion);
         homing = !typing;
         staysNear = !typing && open && !onForearm;
         if (staysNear) mount = "floating";
       }
       if (typing) {
-        front.update(dt, camera, group);
+        front2.update(dt, camera, group);
         group.scale.setScalar(THREE12.MathUtils.lerp(group.scale.x, 1, t.motion ? Math.min(1, dt * 14) : 1));
         placed = true;
       } else if (open && mount === "wrist" && onForearm) {
@@ -5975,7 +6002,7 @@ function createGrabMark(parent, accent) {
   };
   let shown2 = 0;
   let close = 0;
-  const front = new THREE13.Vector3(0, 0, 1);
+  const front2 = new THREE13.Vector3(0, 0, 1);
   const toEye = new THREE13.Vector3();
   return {
     mesh,
@@ -5990,7 +6017,7 @@ function createGrabMark(parent, accent) {
       if (!mesh.visible) return;
       shape(close, motion ? close : 0);
       mesh.material.opacity = shown2;
-      if (toEye.copy(eye2).sub(mesh.position).lengthSq() > 1e-8) mesh.quaternion.setFromUnitVectors(front, toEye.normalize());
+      if (toEye.copy(eye2).sub(mesh.position).lengthSq() > 1e-8) mesh.quaternion.setFromUnitVectors(front2, toEye.normalize());
     },
     hide() {
       shown2 = 0;
@@ -6584,6 +6611,231 @@ function offerHeadset(title, enter, stay, opts = {}) {
   };
 }
 
+// packages/sdk/src/stars.ts
+var VERTEX = `#version 300 es
+in vec2 corner;
+uniform mat4 proj, view;
+out vec3 ray;
+void main() {
+  ray = (inverse(proj) * vec4(corner, -1.0, 1.0)).xyz * mat3(view);
+  gl_Position = vec4(corner, 0.0, 1.0);
+}`;
+var FRAGMENT = `#version 300 es
+precision highp float;
+in vec3 ray;
+uniform vec3 front, eye, uBlue;
+uniform float uTime, uLayers, opening;
+out vec4 colour;
+${hyperspaceField}
+void main() {
+  vec3 v = normalize(ray);
+  vec3 right = vec3(-front.z, 0.0, front.x);
+  vec3 D = vec3(dot(v, right), v.y, dot(v, front));
+  float alpha = 1.0;
+  if (opening > 0.0) alpha = smoothstep(-min(0.16, 0.3 * opening), 0.0, 1.0 - D.z - 2.16 * opening * opening);
+  vec3 c = hyperspace(D, vec2(dot(eye, right), eye.y), dot(eye, front), true);
+  c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+  colour = vec4(c * alpha, alpha);
+}`;
+var NAMES = ["proj", "view", "front", "eye", "uBlue", "uTime", "uLayers", "opening"];
+var linear = (hex2) => [1, 3, 5].map((i) => {
+  const v = parseInt(hex2.slice(i, i + 2), 16) / 255;
+  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+});
+function createStars(gl, o = {}) {
+  if (!gl || gl.isContextLost()) return null;
+  const parallel = gl.getExtension("KHR_parallel_shader_compile");
+  const program = gl.createProgram();
+  const shape = gl.createVertexArray();
+  const corners3 = gl.createBuffer();
+  for (const [type, src] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, src);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+    gl.deleteShader(shader);
+  }
+  gl.bindAttribLocation(program, 0, "corner");
+  gl.linkProgram(program);
+  gl.bindVertexArray(shape);
+  gl.bindBuffer(gl.ARRAY_BUFFER, corners3);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
+  const blue = linear(HYPERSPACE.blue);
+  const [r, g, b] = HYPERSPACE.ground.map((v) => v / 255);
+  let at4 = null;
+  let done = false;
+  return {
+    draw(views, { time, front: front2 = [0, -1], open = 0 }) {
+      if (done || gl.isContextLost()) return "lost";
+      if (!at4 && (!parallel || gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR))) {
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return "lost";
+        at4 = Object.fromEntries(NAMES.map((n) => [n, gl.getUniformLocation(program, n)]));
+      }
+      const alpha2 = open > 0 ? 0 : 1;
+      gl.clearColor(r * alpha2, g * alpha2, b * alpha2, alpha2);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (!at4) return "ground";
+      gl.useProgram(program);
+      gl.bindVertexArray(shape);
+      gl.uniform3f(at4.front, front2[0], 0, front2[1]);
+      gl.uniform3f(at4.uBlue, blue[0], blue[1], blue[2]);
+      gl.uniform1f(at4.uTime, time);
+      gl.uniform1f(at4.uLayers, o.layers ?? HYPERSPACE.layers);
+      gl.uniform1f(at4.opening, Math.min(1, Math.max(0, open)));
+      for (const v of views) {
+        gl.viewport(v.x, v.y, v.width, v.height);
+        gl.uniformMatrix4fv(at4.proj, false, v.proj);
+        gl.uniformMatrix4fv(at4.view, false, v.view);
+        gl.uniform3f(at4.eye, v.eye?.[0] ?? 0, v.eye?.[1] ?? 0, v.eye?.[2] ?? 0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+      gl.bindVertexArray(null);
+      return "stars";
+    },
+    dispose() {
+      if (done) return;
+      done = true;
+      gl.deleteProgram(program);
+      gl.deleteBuffer(corners3);
+      gl.deleteVertexArray(shape);
+    }
+  };
+}
+
+// packages/sdk/src/wrap-whole.ts
+function wrapWhole(measure2, text, f, width) {
+  const out = [];
+  const fits2 = (s) => measure2(s, f) <= width + 0.01;
+  const breakWord = (word) => {
+    const parts = [];
+    let rest = word;
+    while (rest && !fits2(rest)) {
+      let n = 1;
+      while (n < rest.length && fits2(rest.slice(0, n + 1))) n++;
+      const soft2 = Math.max(...["/", ".", "?", "&", "="].map((c) => rest.slice(0, n).lastIndexOf(c)));
+      let cut = soft2 > 0 && soft2 + 1 < n ? soft2 + 1 : n;
+      while (cut > 1 && rest[cut - 1] === "-") cut--;
+      if (rest[cut - 1] === "-") cut = n;
+      parts.push(rest.slice(0, cut));
+      rest = rest.slice(cut);
+    }
+    if (rest) parts.push(rest);
+    return parts;
+  };
+  for (const para of String(text).split("\n")) {
+    let line = "";
+    for (const word of para.split(/ +/)) {
+      const next = line ? `${line} ${word}` : word;
+      if (fits2(next)) {
+        line = next;
+        continue;
+      }
+      if (line) out.push(line);
+      const pieces = breakWord(word);
+      line = pieces.pop() ?? "";
+      out.push(...pieces);
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+// packages/sdk/src/crossing-sign.ts
+var CROSSING_SIGN = {
+  away: 2.5,
+  below: 0.45,
+  wide: 0.82,
+  px: 1024,
+  across: 916,
+  pad: 54,
+  under: 62,
+  least: 450,
+  most: 1100,
+  title: [64, 56, 50],
+  address: [56, 50, 44],
+  note: 44,
+  ground: "#101e34",
+  edge: "#6784a5",
+  soft: "#b2c7df",
+  corner: 66,
+  line: 4
+};
+var fontOf = (px, bold) => `${bold ? "600 " : ""}${px}px ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif`;
+function layCrossingSign(measure2, lines, foot = 0) {
+  const S3 = CROSSING_SIGN;
+  const [title = "", address = "", note = ""] = lines;
+  const rowsOf = (text, sizes, bold) => {
+    if (!text) return [];
+    const px = sizes.find((v) => measure2(text, fontOf(v, bold)) <= S3.across) ?? sizes[sizes.length - 1];
+    return wrapWhole(measure2, text, fontOf(px, bold), S3.across).map((t) => ({ text: t, px, bold, soft: !bold }));
+  };
+  const room = S3.most - S3.pad - S3.under - foot;
+  const high = (rs) => rs.reduce((h, r) => h + r.px, 0);
+  const own2 = [...rowsOf(title, S3.title, true), ...rowsOf(address, S3.address, false)];
+  const all2 = [...own2, ...rowsOf(note, [S3.note], false)];
+  const rows = high(all2) * 1.25 <= room ? all2 : own2;
+  const step = Math.min(1.25, room / Math.max(1, high(rows)));
+  let y = S3.pad;
+  return {
+    rows: rows.map((r) => {
+      const at4 = y + r.px * step / 2;
+      y += r.px * step;
+      return { ...r, y: at4 };
+    }),
+    tall: Math.max(S3.least, Math.min(S3.most, Math.ceil(y + foot + S3.under))),
+    end: y
+  };
+}
+function crossingGround(g, w, h) {
+  const S3 = CROSSING_SIGN;
+  g.beginPath();
+  g.roundRect(S3.line / 2, S3.line / 2, w - S3.line, h - S3.line, S3.corner);
+  g.fillStyle = S3.ground;
+  g.fill();
+  g.lineWidth = S3.line;
+  g.strokeStyle = S3.edge;
+  g.stroke();
+}
+function drawCrossingSign(lines, ink, foot = 0) {
+  const S3 = CROSSING_SIGN;
+  const canvas = document.createElement("canvas");
+  const g = canvas.getContext("2d");
+  const measure2 = (t, f) => {
+    if (!g) return 0;
+    g.font = f;
+    return g.measureText(t).width;
+  };
+  const { rows, tall, end } = layCrossingSign(measure2, lines, foot);
+  canvas.width = S3.px;
+  canvas.height = tall;
+  if (g) {
+    crossingGround(g, S3.px, tall);
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    for (const r of rows) {
+      g.font = fontOf(r.px, r.bold);
+      g.fillStyle = r.soft ? S3.soft : ink;
+      g.fillText(r.text, S3.px / 2, r.y);
+    }
+  }
+  return { canvas, tall: tall * S3.wide / S3.px, end };
+}
+
+// packages/sdk/src/reduced-motion.ts
+var reducedMotionQuery = null;
+function prefersReducedMotion() {
+  try {
+    if (typeof matchMedia !== "function") return false;
+    if (reducedMotionQuery?.from !== matchMedia) reducedMotionQuery = { from: matchMedia, query: matchMedia("(prefers-reduced-motion: reduce)") };
+    return reducedMotionQuery.query.matches;
+  } catch {
+    return false;
+  }
+}
+
 // packages/sdk/src/arrive.ts
 var ARRIVE_SESSION_INIT = { optionalFeatures: ["local-floor", "hand-tracking"] };
 var added = /* @__PURE__ */ new Set();
@@ -6603,16 +6855,19 @@ var holding = null;
 var times = { called: null, asked: null, given: null, taken: null, why: null };
 var granted = false;
 var ARRIVAL_CHARS = 16 * 1024;
-var cameImmersive = (() => {
+var came = (() => {
+  const no = { immersive: false };
   try {
-    if (typeof location === "undefined" || typeof location.hash !== "string") return false;
+    if (typeof location === "undefined" || typeof location.hash !== "string") return no;
     const value = new URLSearchParams(location.hash.slice(1)).get("nswp");
-    if (!value || value.length > ARRIVAL_CHARS) return false;
+    if (!value || value.length > ARRIVAL_CHARS) return no;
     const bytes = Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
     const json = JSON.parse(new TextDecoder().decode(bytes));
-    return typeof json?.v === "string" && json.v.startsWith("nswp/arrival/") && json.immersive === true;
+    if (typeof json?.v !== "string" || !json.v.startsWith("nswp/arrival/")) return no;
+    const motion = json.settings?.motion;
+    return { immersive: json.immersive === true, ...typeof motion === "boolean" ? { motion } : {} };
   } catch {
-    return false;
+    return no;
   }
 })();
 function arriveImmersive(o = {}) {
@@ -6631,8 +6886,9 @@ function arriveImmersive(o = {}) {
         session.addEventListener("end", () => {
           holding?.stop();
           holding = null;
+          front = null;
         });
-        if (!taken) holding = holdArrival(session, o.title || (typeof document !== "undefined" ? document.title : "") || location.hostname, o.accent, o.style === "wormhole");
+        if (!taken) holding = holdArrival(session, o.title || (typeof document !== "undefined" ? document.title : "") || location.hostname, o.accent, o.style === "wormhole", o.motion);
         return session;
       },
       () => {
@@ -6650,7 +6906,7 @@ function arriveImmersive(o = {}) {
     granted = true;
     if (!asked && !taken) ask("grant");
   });
-  if (!asked && (cameImmersive || o.immersive === true)) ask("arrival");
+  if (!asked && (came.immersive || o.immersive === true)) ask("arrival");
 }
 function takeArrival() {
   if (!asked || taken) return null;
@@ -6677,7 +6933,13 @@ function sayInputSources(session, heard = []) {
 function arrivalTimes() {
   return { ...times };
 }
-function holdArrival(session, title, own2, tunnel = false) {
+var front = null;
+function heldFront() {
+  const was = front;
+  front = null;
+  return was;
+}
+function holdArrival(session, title, own2, tunnel = false, motion) {
   session.addEventListener("end", () => ended.add(session));
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
@@ -6696,10 +6958,14 @@ function holdArrival(session, title, own2, tunnel = false) {
   const glass = shade(t.glass);
   const accent = shade(t.accent);
   const [pw, ph] = ARRIVE_CARD.px;
-  const paper = document.createElement("canvas");
-  paper.width = pw;
-  paper.height = ph;
-  const c = paper.getContext("2d");
+  const words = `Arriving at ${title}`;
+  const sign2 = tunnel ? drawCrossingSign([words, title === location.hostname ? "" : location.hostname], t.ink, 44) : null;
+  const paper = sign2?.canvas ?? document.createElement("canvas");
+  const wide = sign2 ? CROSSING_SIGN.wide : ARRIVE_CARD.wide;
+  const tall = sign2?.tall ?? ARRIVE_CARD.tall;
+  if (!sign2) [paper.width, paper.height] = [pw, ph];
+  const lineAt = sign2 ? [(sign2.end + 22) / paper.height, (sign2.end + 34) / paper.height] : [0.74, 0.78];
+  const c = sign2 ? null : paper.getContext("2d");
   if (c) {
     c.fillStyle = t.glass;
     c.beginPath();
@@ -6715,48 +6981,50 @@ function holdArrival(session, title, own2, tunnel = false) {
     c.textBaseline = "middle";
     const family = 'ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif';
     let size = 64;
-    const words = `Arriving at ${title}`;
     do
       c.font = `600 ${size}px ${family}`;
     while (c.measureText(words).width > pw - 96 && (size -= 4) > 28);
     c.fillText(words, pw / 2, ph * 0.44);
   }
-  const shader = (type, src) => {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    return s;
+  const link = (vertex, fragment) => {
+    const made2 = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      gl.attachShader(made2, s);
+    }
+    gl.bindAttribLocation(made2, 0, "corner");
+    gl.linkProgram(made2);
+    return made2;
   };
-  const program = gl.createProgram();
-  gl.attachShader(program, shader(gl.VERTEX_SHADER, `#version 300 es
+  const stars = tunnel ? createStars(gl) : null;
+  const program = link(`#version 300 es
 in vec2 corner;
 uniform mat4 proj, view;
 uniform vec3 at;
-uniform vec2 size;
+uniform vec2 size, front;
 out vec2 uv;
 void main() {
   uv = vec2(corner.x + 0.5, 0.5 - corner.y);
-  gl_Position = proj * view * vec4(at + vec3(corner * size, 0.0), 1.0);
-}`));
-  gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `#version 300 es
+  gl_Position = proj * view * vec4(at + vec3(-front.y * corner.x * size.x, corner.y * size.y, front.x * corner.x * size.x), 1.0);
+}`, `#version 300 es
 precision mediump float;
 in vec2 uv;
 uniform sampler2D words;
 uniform vec3 accent;
 uniform float time;
+uniform vec2 line;
 out vec4 colour;
 void main() {
   vec4 w = texture(words, uv);
   // The line that moves: a short bar running along under the words, so a held moment never looks stuck.
   float along = fract(time * 0.45);
-  float bar = step(0.74, uv.y) * step(uv.y, 0.78) * step(0.12, uv.x) * step(uv.x, 0.88);
+  float bar = step(line.x, uv.y) * step(uv.y, line.y) * step(0.12, uv.x) * step(uv.x, 0.88);
   float lit = bar * (1.0 - smoothstep(0.0, 0.12, abs(uv.x - (0.12 + along * 0.76))));
   vec3 rgb = mix(w.rgb, accent, max(lit, bar * 0.18));
-  if (w.a < 0.02) discard;
-  colour = vec4(rgb, 1.0);
-}`));
-  gl.bindAttribLocation(program, 0, "corner");
-  gl.linkProgram(program);
+  ${sign2 ? "colour = vec4(rgb * w.a, w.a);" : "if (w.a < 0.02) discard;\n  colour = vec4(rgb, 1.0);"}
+}`);
   const ok = gl.getProgramParameter(program, gl.LINK_STATUS);
   const buffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -6764,11 +7032,12 @@ void main() {
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, paper);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  if (sign2) gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, sign2 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   const where = (n) => gl.getUniformLocation(program, n);
-  const u = { proj: where("proj"), view: where("view"), at: where("at"), size: where("size"), words: where("words"), accent: where("accent"), time: where("time") };
+  const u = { proj: where("proj"), view: where("view"), at: where("at"), size: where("size"), front: where("front"), line: where("line"), words: where("words"), accent: where("accent"), time: where("time") };
   let space = null;
   session.requestReferenceSpace("local").then(
     (s) => space = s,
@@ -6776,6 +7045,11 @@ void main() {
     })
   );
   const start = performance.now();
+  const chose = (came.motion ?? loadVisitorTheme().motion) !== false;
+  const clock = hyperspaceClock();
+  let last = start;
+  let middle2 = null;
+  let ahead = [0, -1];
   const frame3 = (_now, f) => {
     if (stopped) return;
     const layer = session.renderState.baseLayer;
@@ -6783,11 +7057,31 @@ void main() {
     session.requestAnimationFrame(frame3);
     if (!layer) return;
     gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
-    if (tunnel) gl.clearColor(5 / 255, 13 / 255, 32 / 255, 1);
+    if (tunnel) gl.clearColor(HYPERSPACE.ground[0] / 255, HYPERSPACE.ground[1] / 255, HYPERSPACE.ground[2] / 255, 1);
     else gl.clearColor(glass[0] * 0.35, glass[1] * 0.35, glass[2] * 0.35, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     const pose = space ? f.getViewerPose(space) : null;
-    if (!pose || !ok) return;
+    if (!pose) return;
+    const moving = !tunnel || !prefersReducedMotion() && (motion ? motion() : chose);
+    if (tunnel) {
+      if (!middle2) {
+        middle2 = pose.transform.position;
+        const m = pose.transform.matrix;
+        const across = Math.hypot(m[8], m[10]);
+        if (across > 1e-3) ahead = [-m[8] / across, -m[10] / across];
+        front = ahead;
+      }
+      const at4 = performance.now();
+      const from = middle2;
+      const views = pose.views.flatMap((view) => {
+        const vp = layer.getViewport(view);
+        const eye2 = view.transform.position;
+        return vp ? [{ x: vp.x, y: vp.y, width: vp.width, height: vp.height, proj: view.projectionMatrix, view: view.transform.inverse.matrix, eye: [eye2.x - from.x, eye2.y - from.y, eye2.z - from.z] }] : [];
+      });
+      stars?.draw(views, { time: clock((at4 - last) / 1e3, moving), front: ahead });
+      last = at4;
+    }
+    if (!ok) return;
     gl.useProgram(program);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.enableVertexAttribArray(0);
@@ -6795,10 +7089,15 @@ void main() {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.uniform1i(u.words, 0);
-    gl.uniform3f(u.at, 0, 0, -ARRIVE_CARD.ahead);
-    gl.uniform2f(u.size, ARRIVE_CARD.wide, ARRIVE_CARD.tall);
+    if (sign2 && middle2) gl.uniform3f(u.at, middle2.x + ahead[0] * CROSSING_SIGN.away, middle2.y - CROSSING_SIGN.below - tall / 2, middle2.z + ahead[1] * CROSSING_SIGN.away);
+    else gl.uniform3f(u.at, 0, 0, -ARRIVE_CARD.ahead);
+    gl.uniform2f(u.front, ahead[0], ahead[1]);
+    gl.uniform2f(u.size, wide, tall);
+    gl.uniform2f(u.line, lineAt[0], lineAt[1]);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.uniform3f(u.accent, accent[0], accent[1], accent[2]);
-    gl.uniform1f(u.time, tunnel ? 0 : (performance.now() - start) / 1e3);
+    gl.uniform1f(u.time, moving ? (performance.now() - start) / 1e3 : 0);
     for (const view of pose.views) {
       const vp = layer.getViewport(view);
       if (!vp) continue;
@@ -6807,6 +7106,7 @@ void main() {
       gl.uniformMatrix4fv(u.view, false, view.transform.inverse.matrix);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
+    gl.disable(gl.BLEND);
   };
   session.requestAnimationFrame(frame3);
   const quiet = {
@@ -6990,7 +7290,7 @@ var ShelfPacker = class {
     while (this.shelves.length && this.shelves[this.shelves.length - 1].spans.length === 0) this.shelves.pop();
   }
 };
-var VERTEX = (
+var VERTEX2 = (
   /* glsl */
   `
 attribute vec4 labelUv;
@@ -7024,7 +7324,7 @@ void main() {
 }
 `
 );
-var FRAGMENT = (
+var FRAGMENT2 = (
   /* glsl */
   `
 uniform sampler2D atlas;
@@ -7059,8 +7359,8 @@ var AtlasBatch = class {
     this.material = new THREE16.ShaderMaterial({
       name: "nswp label atlas",
       uniforms,
-      vertexShader: VERTEX,
-      fragmentShader: FRAGMENT,
+      vertexShader: VERTEX2,
+      fragmentShader: FRAGMENT2,
       depthTest: (state.flags & 1) !== 0,
       depthWrite: (state.flags & 2) !== 0,
       transparent: (state.flags & 4) !== 0,
@@ -8228,8 +8528,8 @@ function addLogControls(controls, me) {
       close();
     }
   );
-  const came = arrivedSettings().faultLog;
-  if (came !== void 0 && came !== me.on) me.take(came);
+  const came2 = arrivedSettings().faultLog;
+  if (came2 !== void 0 && came2 !== me.on) me.take(came2);
   onClientLogClear((origin) => {
     if (!clientBelieved(origin)) return;
     me.log.clear();
@@ -9970,7 +10270,7 @@ function createKeyboard(o) {
   group.add(marks.mesh);
   const own2 = createKeySheet({ accent, ink });
   group.add(own2.mesh);
-  const front = createInFront();
+  const front2 = createInFront();
   group.visible = false;
   o.scene.add(group);
   const unread = kitBoard(group);
@@ -10063,8 +10363,8 @@ function createKeyboard(o) {
     seat = { sheet: own2, id: "", does: seat?.does ?? "Done" };
     laid = null;
     group.visible = true;
-    front.begin(false);
-    front.update(0, o.camera, group);
+    front2.begin(false);
+    front2.update(0, o.camera, group);
     write();
   };
   const paint2 = () => {
@@ -10426,7 +10726,7 @@ function createKeyboard(o) {
       const sincePut = Math.max(0, Math.min(0.1, t - clock));
       clock = t;
       if (!done && !live || leaving) return;
-      if (seat?.sheet === own2) front.update(sincePut, o.camera, group);
+      if (seat?.sheet === own2) front2.update(sincePut, o.camera, group);
       else if (seat && !seat.sheet.keys) sitOnOwn();
       for (const [hand, h] of held2) {
         if (clock < h.next || over.get(hand) !== h.id) continue;
@@ -11698,18 +11998,6 @@ function addVrWayControls(controls, opts = {}) {
   controls.add(...vrWalletActions(controls), ...vrFilesActions(controls));
 }
 
-// packages/sdk/src/reduced-motion.ts
-var reducedMotionQuery = null;
-function prefersReducedMotion() {
-  try {
-    if (typeof matchMedia !== "function") return false;
-    if (reducedMotionQuery?.from !== matchMedia) reducedMotionQuery = { from: matchMedia, query: matchMedia("(prefers-reduced-motion: reduce)") };
-    return reducedMotionQuery.query.matches;
-  } catch {
-    return false;
-  }
-}
-
 // packages/sdk/src/own-grips.ts
 import * as THREE24 from "three";
 var HAND_READING = { pinchClosed: 0.015, pinchOpen: 0.06, curlOpen: 0.95, curlClosed: 0.5 };
@@ -11891,10 +12179,10 @@ function buildHead(b, look2, main, accent, omit) {
       fit = { front: 0.122, top: 0.14, half: 0.075 };
   }
   b.lathe([[0.06, -0.135], [0.075, -0.125]], [0, 0, 0], 8, () => ({ glow: 0.8 }), { turn: Math.PI / 8 });
-  const { front, half } = fit;
+  const { front: front2, half } = fit;
   const tallFace = look2.face === "tee" || look2.face === "wide";
-  b.box([half * 2 + 0.03, tallFace ? 0.13 : 0.085, 0.03], [0, tallFace ? 0 : 0.02, -(front - 6e-3)], { color: DARK, bevel: 8e-3 });
-  const z = -(front + 95e-4);
+  b.box([half * 2 + 0.03, tallFace ? 0.13 : 0.085, 0.03], [0, tallFace ? 0 : 0.02, -(front2 - 6e-3)], { color: DARK, bevel: 8e-3 });
+  const z = -(front2 + 95e-4);
   const lit = (w, h, x, y) => b.quad([x - w / 2, y - h / 2, z], [x + w / 2, y - h / 2, z], [x + w / 2, y + h / 2, z], [x - w / 2, y + h / 2, z], { glow: 1 }, [0, 0, -1]);
   switch (look2.face) {
     case "split":
@@ -13901,11 +14189,11 @@ function createPlay(o) {
   const landedFns = /* @__PURE__ */ new Set();
   const landings = [];
   const hitsSeen = { kept: 0, dropped: 0, late: 0, again: 0, away: 0, muted: 0, unknown: 0 };
-  const toldLanded = (came) => {
-    landings.push({ ...came, object: came.object ? `${came.object.type}:${came.object.name}` : null });
+  const toldLanded = (came2) => {
+    landings.push({ ...came2, object: came2.object ? `${came2.object.type}:${came2.object.name}` : null });
     if (landings.length > 16) landings.shift();
-    o.onLanded?.(came);
-    for (const fn of landedFns) fn(came);
+    o.onLanded?.(came2);
+    for (const fn of landedFns) fn(came2);
   };
   const headMiddle = (eyes, turn4) => eyes.clone().add(new THREE33.Vector3(0, HEAD_BALL.up, HEAD_BALL.back).applyQuaternion(turn4 ?? new THREE33.Quaternion()));
   const partOf = (thing, middle2) => {
@@ -16694,7 +16982,7 @@ function createPresence(d) {
       const controller = ownHeld.model?.group.children[0] ?? null;
       const gripOff = mineModel.localToWorld(new THREE36.Vector3(...handGrip.at)).distanceTo(ownHeld.palm.getWorldPosition(new THREE36.Vector3()));
       const turn4 = mineModel.getWorldQuaternion(new THREE36.Quaternion());
-      const front = new THREE36.Vector3(0, 0, -1).applyQuaternion(turn4);
+      const front2 = new THREE36.Vector3(0, 0, -1).applyQuaternion(turn4);
       const heldUp = new THREE36.Vector3(0, 1, 0).applyQuaternion(turn4);
       const rayTurn = d.controllers[i].getWorldQuaternion(new THREE36.Quaternion());
       const ray = new THREE36.Vector3(0, 0, -1).applyQuaternion(rayTurn);
@@ -16704,7 +16992,7 @@ function createPresence(d) {
       const across = (v2) => v2.clone().sub(ray.clone().multiplyScalar(v2.dot(ray))).normalize();
       const roll = Math.round(across(heldUp).angleTo(across(new THREE36.Vector3(0, 1, 0).applyQuaternion(rayTurn))) * 1800 / Math.PI) / 10;
       const otherModel = side ? heldModelOn(gripOf(side === "left" ? "right" : "left")) : null;
-      return { side, otherHand: otherModel?.holding ?? null, otherControllerShown: otherModel ? !!otherModel.group.children[0]?.visible : null, item: mine, palm: ownHeld.palm.name, gripOff: r(gripOff), offRay: Math.round(front.angleTo(ray) * 1800 / Math.PI) / 10, tilt: Math.round(heldUp.angleTo(new THREE36.Vector3(0, 1, 0)) * 1800 / Math.PI) / 10, inGrip, roll, hand: ownHeld.model?.holding ?? null, controllerShown: ownHeld.model ? !!controller?.visible : null };
+      return { side, otherHand: otherModel?.holding ?? null, otherControllerShown: otherModel ? !!otherModel.group.children[0]?.visible : null, item: mine, palm: ownHeld.palm.name, gripOff: r(gripOff), offRay: Math.round(front2.angleTo(ray) * 1800 / Math.PI) / 10, tilt: Math.round(heldUp.angleTo(new THREE36.Vector3(0, 1, 0)) * 1800 / Math.PI) / 10, inGrip, roll, hand: ownHeld.model?.holding ?? null, controllerShown: ownHeld.model ? !!controller?.visible : null };
     },
     setSighting(on2) {
       sightWant = on2 && !!mine && !d.renderer.xr.isPresenting;
@@ -18856,7 +19144,7 @@ function pictureAverage(image) {
     if (!g || typeof g.getImageData !== "function") return null;
     g.drawImage(image, 0, 0, 32, 16);
     const px = g.getImageData(0, 4, 32, 8).data;
-    const linear = (c) => {
+    const linear2 = (c) => {
       const v = c / 255;
       return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
     };
@@ -18866,9 +19154,9 @@ function pictureAverage(image) {
     const n = px.length / 4;
     if (!n) return null;
     for (let i = 0; i < px.length; i += 4) {
-      r += linear(px[i]);
-      gr += linear(px[i + 1]);
-      b += linear(px[i + 2]);
+      r += linear2(px[i]);
+      gr += linear2(px[i + 1]);
+      b += linear2(px[i + 2]);
     }
     return [r / n, gr / n, b / n];
   } catch {
@@ -20157,12 +20445,12 @@ function createDoorHall(o) {
             ...hasEventShape(d.listedBy) ? { listedBy: d.listedBy } : {}
           });
         }
-        const came = doors2.slice(before);
+        const came2 = doors2.slice(before);
         if (o.arriving && moving()) {
           for (let i = before; i < doors2.length; i++) fresh.add(i);
           nextArrival = t;
         }
-        if (came.length) for (const fn of [...pageWatchers]) fn(came);
+        if (came2.length) for (const fn of [...pageWatchers]) fn(came2);
         const next = typeof page?.next === "string" && page.next ? page.next : null;
         cursor = next;
         if (next === null) done = true;
@@ -20654,7 +20942,7 @@ function checkHallDoor(door) {
     const list = parseListEvent(door.listedBy, { requireSigned: true });
     if (list.ok && list.value.worlds.includes(coordinate)) listedBy = shortNpub4(door.listedBy.pubkey);
   }
-  const offers = world ? worldOffers({ modes: world.modes, capabilities: world.capabilities, ...world.items ? { items: world.items } : {}, ...world.access?.length ? { access: world.access } : {} }) : null;
+  const offers = world ? worldOffers(world) : null;
   return { world, coordinate, offers, listedBy };
 }
 function followHall(hall, page) {
@@ -21044,10 +21332,10 @@ var MOVE_NOTE = {
   stays: 15
 };
 function keepComfort(o) {
-  const came = arrivedSettings();
-  let answered = came.headset !== void 0 || hasComfort() || o.arrivedIntense === true;
-  let comfort = { ...loadComfort(), ...came.headset === "intense" ? INTENSE_COMFORT : came.headset === "casual" ? CASUAL_COMFORT : {}, ...came.turn !== void 0 ? { turnStep: came.turn } : {}, ...came.hand !== void 0 ? { moveHand: came.hand } : {}, ...came.narrow !== void 0 ? { narrow: came.narrow } : {}, ...came.fade !== void 0 ? { fade: came.fade } : {} };
-  if (came.turn !== void 0 || came.hand !== void 0 || came.narrow !== void 0 || came.fade !== void 0 || came.headset !== void 0) saveComfort(comfort);
+  const came2 = arrivedSettings();
+  let answered = came2.headset !== void 0 || hasComfort() || o.arrivedIntense === true;
+  let comfort = { ...loadComfort(), ...came2.headset === "intense" ? INTENSE_COMFORT : came2.headset === "casual" ? CASUAL_COMFORT : {}, ...came2.turn !== void 0 ? { turnStep: came2.turn } : {}, ...came2.hand !== void 0 ? { moveHand: came2.hand } : {}, ...came2.narrow !== void 0 ? { narrow: came2.narrow } : {}, ...came2.fade !== void 0 ? { fade: came2.fade } : {} };
+  if (came2.turn !== void 0 || came2.hand !== void 0 || came2.narrow !== void 0 || came2.fade !== void 0 || came2.headset !== void 0) saveComfort(comfort);
   reportSettings("hands", () => ({ turn: comfort.turnStep, hand: comfort.moveHand, narrow: comfort.narrow, fade: comfort.fade, ...answered ? { headset: isIntense(comfort) ? "intense" : "casual" } : {} }), (now) => {
     const patch = { ...now.headset === "intense" ? INTENSE_COMFORT : now.headset === "casual" ? CASUAL_COMFORT : {}, ...now.turn !== void 0 ? { turnStep: now.turn } : {}, ...now.hand !== void 0 ? { moveHand: now.hand } : {}, ...now.narrow !== void 0 ? { narrow: now.narrow } : {}, ...now.fade !== void 0 ? { fade: now.fade } : {} };
     if (now.headset !== void 0) answered = true;
@@ -21224,9 +21512,9 @@ function isBlocking(eyes, facing2, middle2, length) {
   const ahead = [facing2[0] / fl, 0, facing2[2] / fl];
   const across = [-ahead[2], 0, ahead[0]];
   const d = [middle2[0] - eyes[0], middle2[1] - eyes[1], middle2[2] - eyes[2]];
-  const front = d[0] * ahead[0] + d[2] * ahead[2];
+  const front2 = d[0] * ahead[0] + d[2] * ahead[2];
   const below = -d[1];
-  if (front < BLOCK_AHEAD.least || front > BLOCK_AHEAD.most || below < BLOCK_BELOW.least || below > BLOCK_BELOW.most) return false;
+  if (front2 < BLOCK_AHEAD.least || front2 > BLOCK_AHEAD.most || below < BLOCK_BELOW.least || below > BLOCK_BELOW.most) return false;
   const cos = Math.abs((length[0] * across[0] + length[2] * across[2]) / ll);
   return Math.acos(Math.min(1, cos)) <= BLOCK_ACROSS;
 }
@@ -21560,7 +21848,7 @@ function createXrInput(opts) {
         if (!thing.far || !thing.object.visible || isHeld(thing.object)) continue;
         box2.setFromObject(thing.object).getBoundingSphere(ball);
         const along = ball.center.clone().sub(raycaster.ray.origin).dot(raycaster.ray.direction);
-        if (along <= 0 || (thing.farReach === void 0 ? along > FAR_REACH : camera.getWorldPosition(eyesAt).distanceTo(ball.center) > thing.farReach)) continue;
+        if (along <= 0 || (thing.farReach === void 0 ? along > FAR_REACH : camera.getWorldPosition(eyesAt2).distanceTo(ball.center) > thing.farReach)) continue;
         const off = raycaster.ray.distanceToPoint(ball.center);
         if (off > ball.radius + 0.04 + along * 0.02) continue;
         if (off / along < closest) [best, closest] = [thing, off / along];
@@ -21674,7 +21962,7 @@ function createXrInput(opts) {
   });
   const marks = [null, null];
   const buzzedAt = [-Infinity, -Infinity];
-  const eyesAt = new THREE42.Vector3();
+  const eyesAt2 = new THREE42.Vector3();
   const carried = { middle: new THREE42.Vector3(), at: new THREE42.Vector3(), turn: new THREE42.Quaternion() };
   const lookAt = new THREE42.Vector3();
   const placeAt = new THREE42.Vector3();
@@ -21746,7 +22034,7 @@ function createXrInput(opts) {
       if (!now && !marks[slot]) return;
       const mark = marks[slot] ??= createGrabMark(opts.scene, accent);
       if (!renderer.xr.isPresenting || held2.has(slot)) mark.hide();
-      else mark.update(dt, camera.getWorldPosition(eyesAt), now, opts.controls?.theme.motion ?? true);
+      else mark.update(dt, camera.getWorldPosition(eyesAt2), now, opts.controls?.theme.motion ?? true);
     });
   };
   let aiming = [];
@@ -24860,42 +25148,6 @@ var S2 = SHEET_LOOK.text.size;
 var LH2 = SHEET_LOOK.text.line;
 var ADDRESS = 1.15;
 var cardFont = (part, scale = 1) => part === "title" ? `600 ${1.3 * S2 * scale}px ${SHEET_LOOK.text.family}` : part === "address" ? `400 ${ADDRESS * S2 * scale}px ${SHEET_LOOK.text.mono}` : part === "button" ? `600 ${1.05 * S2 * scale}px ${SHEET_LOOK.text.family}` : `500 ${S2 * scale}px ${SHEET_LOOK.text.family}`;
-function wrapWhole(measure2, text, f, width) {
-  const out = [];
-  const fits2 = (s) => measure2(s, f) <= width + 0.01;
-  const breakWord = (word) => {
-    const parts = [];
-    let rest = word;
-    while (rest && !fits2(rest)) {
-      let n = 1;
-      while (n < rest.length && fits2(rest.slice(0, n + 1))) n++;
-      const soft2 = Math.max(...["/", ".", "?", "&", "="].map((c) => rest.slice(0, n).lastIndexOf(c)));
-      let cut = soft2 > 0 && soft2 + 1 < n ? soft2 + 1 : n;
-      while (cut > 1 && rest[cut - 1] === "-") cut--;
-      if (rest[cut - 1] === "-") cut = n;
-      parts.push(rest.slice(0, cut));
-      rest = rest.slice(cut);
-    }
-    if (rest) parts.push(rest);
-    return parts;
-  };
-  for (const para of String(text).split("\n")) {
-    let line = "";
-    for (const word of para.split(/ +/)) {
-      const next = line ? `${line} ${word}` : word;
-      if (fits2(next)) {
-        line = next;
-        continue;
-      }
-      if (line) out.push(line);
-      const pieces = breakWord(word);
-      line = pieces.pop() ?? "";
-      out.push(...pieces);
-    }
-    out.push(line);
-  }
-  return out;
-}
 function layCard2(m, countdown, measure2) {
   const W4 = CARD.width;
   const P = CARD.pad;
@@ -25154,17 +25406,25 @@ var fragmentShader = `
     gl_FragColor = vec4(c, alpha);
     #include <colorspace_fragment>
   }`;
+var oneEye = new THREE48.Vector3();
+function eyesAt(renderer, camera, out) {
+  const eyes = renderer.xr.isPresenting ? renderer.xr.getCamera().cameras : [];
+  if (eyes.length < 2) return camera.getWorldPosition(out);
+  out.set(0, 0, 0);
+  for (const eye2 of eyes) out.addScaledVector(oneEye.setFromMatrixPosition(eye2.matrixWorld), 1 / eyes.length);
+  return out;
+}
 function wormhole(scene, camera) {
   const backdrop = new THREE48.Scene();
   backdrop.name = "nswp-wormhole";
   const origin = new THREE48.Vector3();
-  const front = new THREE48.Vector3(0, 0, -1);
+  const front2 = new THREE48.Vector3(0, 0, -1);
   const localOrigin = new THREE48.Vector3(), localFront = new THREE48.Vector3();
   const inverse2 = new THREE48.Matrix4();
   const layers2 = mainDoorDetail() === "light" ? 2 : 3;
   const uniforms = {
     origin: { value: origin },
-    front: { value: front },
+    front: { value: front2 },
     opening: { value: 0 },
     uTime: { value: 0 },
     uLayers: { value: layers2 },
@@ -25214,13 +25474,15 @@ function wormhole(scene, camera) {
     if (drawn5 === scene) views.add(eye2);
   };
   const clear = new THREE48.Color();
+  const ground = new THREE48.Color(`rgb(${HYPERSPACE.ground.join(",")})`);
+  const clock = hyperspaceClock();
   const foreground = new THREE48.Scene();
   foreground.name = "nswp-crossing-controls";
   let available = true;
   return {
     approach(surface, side = 1, mix = 0) {
       approaching = false;
-      if (!surface || mix <= 0.56 || hyperspaceClocks.has(surface.frame)) return;
+      if (!surface || mix <= 0.56) return;
       const { frame: frame3, profile: p } = surface;
       profile.set(p.width / 2, p.height, p.shape === "rect" ? p.height : p.spring);
       blend.value = THREE48.MathUtils.smoothstep(mix, 0.56, 0.96);
@@ -25229,10 +25491,10 @@ function wormhole(scene, camera) {
       pane.matrixWorldNeedsUpdate = true;
       approaching = true;
     },
-    world(renderer, draw2, step) {
+    world(renderer, draw2, moving, step) {
       if (!approaching || !available) return draw2();
       uniforms.uLayers.value = renderer.xr.isPresenting ? 2 : layers2;
-      uniforms.uTime.value += Math.min(0.1, Math.max(0, step));
+      uniforms.uTime.value = clock(step, moving);
       scene.add(pane);
       try {
         draw2();
@@ -25243,10 +25505,10 @@ function wormhole(scene, camera) {
     orient(surface, side = 1) {
       const gate = surface?.frame;
       camera.getWorldPosition(origin);
-      camera.getWorldDirection(front);
-      front.y = 0;
-      if (front.lengthSq() < 1e-6) front.set(0, 0, -1);
-      else front.normalize();
+      camera.getWorldDirection(front2);
+      front2.y = 0;
+      if (front2.lengthSq() < 1e-6) front2.set(0, 0, -1);
+      else front2.normalize();
       if (gate) {
         gate.updateWorldMatrix(true, false);
         const normal = localFront.set(0, 0, 1).transformDirection(gate.matrixWorld);
@@ -25254,17 +25516,27 @@ function wormhole(scene, camera) {
         if (normal.lengthSq() > 1e-3) {
           normal.normalize();
           normal.multiplyScalar(-side);
-          front.copy(normal);
+          front2.copy(normal);
         }
-        const clock = hyperspaceClocks.get(gate);
-        if (clock) uniforms.uTime.value = clock();
         origin.set(0, (surface?.profile.height ?? MAIN_DOOR_HEIGHT) / 2, 0).applyMatrix4(gate.matrixWorld);
       }
       if (camera.parent) inverse2.copy(camera.parent.matrixWorld).invert();
       else inverse2.identity();
       localOrigin.copy(origin).applyMatrix4(inverse2);
-      localFront.copy(front).transformDirection(inverse2);
+      localFront.copy(front2).transformDirection(inverse2);
     },
+    /** The quiet room (arrive.ts) drew these stars in this session before now: they go on running the same way. */
+    goOn(renderer) {
+      const held2 = renderer.xr.isPresenting ? heldFront() : null;
+      if (!held2) return false;
+      renderer.xr.updateCamera(camera);
+      eyesAt(renderer, camera, localOrigin);
+      if (camera.parent) localOrigin.applyMatrix4(inverse2.copy(camera.parent.matrixWorld).invert());
+      localFront.set(held2[0], 0, held2[1]);
+      return true;
+    },
+    /** The level way the stars come from, in the space the camera stands in (its rig's). */
+    far: localFront,
     warm(renderer) {
       try {
         backdrop.add(pane);
@@ -25305,19 +25577,19 @@ function wormhole(scene, camera) {
         renderer.shadowMap.enabled = false;
         if (scissor) renderer.setScissorTest(false);
         if (opening <= 0) {
-          renderer.setClearColor(331040, 1);
+          renderer.setClearColor(ground, 1);
           renderer.clear(true, true, true);
         }
         uniforms.opening.value = opening;
         origin.copy(localOrigin);
-        front.copy(localFront);
+        front2.copy(localFront);
         if (camera.parent) {
           camera.parent.updateWorldMatrix(true, false);
           origin.applyMatrix4(camera.parent.matrixWorld);
-          front.transformDirection(camera.parent.matrixWorld);
+          front2.transformDirection(camera.parent.matrixWorld);
         }
         uniforms.uLayers.value = renderer.xr.isPresenting ? 2 : layers2;
-        if (moving) uniforms.uTime.value += Math.min(0.1, Math.max(0, time));
+        uniforms.uTime.value = clock(time, moving);
         if (available) {
           try {
             renderer.render(backdrop, camera);
@@ -25391,13 +25663,16 @@ function laySign(measure2, lines) {
     return { ...r, y: at4 };
   });
 }
-function signTexture(lines, color) {
+function signTexture(lines, color, amongStars = false) {
   const canvas = document.createElement("canvas");
   canvas.width = SIGN.w;
   canvas.height = SIGN.h;
   const g = canvas.getContext("2d");
-  g.fillStyle = "rgba(6,9,14,0.92)";
-  g.fillRect(0, 0, canvas.width, canvas.height);
+  if (amongStars) crossingGround(g, canvas.width, canvas.height);
+  else {
+    g.fillStyle = "rgba(6,9,14,0.92)";
+    g.fillRect(0, 0, canvas.width, canvas.height);
+  }
   g.fillStyle = color;
   g.textAlign = "center";
   g.textBaseline = "middle";
@@ -25549,6 +25824,10 @@ function createCrossing(o) {
   let failure = false;
   let sign2 = null;
   let words = [];
+  let signFor = null;
+  const signAt = new THREE49.Matrix4();
+  let signEye = null;
+  let signNow = false;
   let chamber = null;
   let state = "none";
   let since = 0;
@@ -25556,6 +25835,7 @@ function createCrossing(o) {
   let hold;
   let shut = null;
   const moves = () => (o.motion?.() ?? true) && (!tunnel || !prefersReducedMotion());
+  const streaming = () => o.animated !== false && moves();
   const at4 = new THREE49.Vector3();
   const facing2 = new THREE49.Vector3();
   const place = () => {
@@ -25598,6 +25878,8 @@ function createCrossing(o) {
     words = [];
   };
   const protect = (next, lines = []) => {
+    if (state === "none") signEye = null;
+    signNow = false;
     if (!guarded && state === "none") tunnel?.orient();
     tunnel?.approach();
     generation++;
@@ -25824,26 +26106,46 @@ function createCrossing(o) {
   const scrolls = () => !!laid && laid.content > laid.view.h;
   const DRAG_PX = 8;
   const drags = /* @__PURE__ */ new Map();
-  const shownSign = () => {
-    if (typeof document === "undefined" || !words.length || (model.up ? model.stopLabel === null : !failure && since < 0.35)) return null;
+  const standSign = (renderer, away, below) => {
+    const rig = o.camera.parent;
+    const inRig = signAt.identity();
+    if (rig) inRig.copy(rig.matrixWorld).invert();
+    if (!signEye) signEye = eyesAt(renderer, o.camera, new THREE49.Vector3()).applyMatrix4(inRig);
+    o.camera.getWorldDirection(facing2).transformDirection(inRig).setY(0);
+    if (facing2.lengthSq() < 1e-6 || facing2.normalize().dot(tunnel.far) > 0.5) facing2.copy(tunnel.far);
+    signAt.makeRotationY(Math.atan2(-facing2.x, -facing2.z)).setPosition(signEye.x + facing2.x * away, signEye.y - below, signEye.z + facing2.z * away);
+  };
+  const shownSign = (renderer) => {
+    const headset = renderer.xr.isPresenting;
+    if (typeof document === "undefined" || !words.length || (model.up ? model.stopLabel === null : !failure && !signNow && since < 0.35)) return null;
+    const kind = model.up ? "card" : headset ? "headset" : "screen";
+    if (sign2 && signFor !== kind) {
+      if (signFor === "headset" !== headset) signEye = null;
+      const kept2 = words;
+      dropSign();
+      words = kept2;
+    }
     if (!sign2) {
-      sign2 = new THREE49.Mesh(new THREE49.PlaneGeometry(1.04, 0.39), new THREE49.MeshBasicMaterial({
-        map: signTexture(words, o.textColor ?? "#eef5fb"),
-        transparent: true,
-        depthWrite: false,
-        depthTest: false
-      }));
+      signFor = kind;
+      const ink = o.textColor ?? "#eef5fb";
+      const own2 = kind === "headset" ? drawCrossingSign(words, ink) : null;
+      const map = own2 ? new THREE49.CanvasTexture(own2.canvas) : signTexture(words, ink, true);
+      map.colorSpace = THREE49.SRGBColorSpace;
+      const [wide, tall] = own2 ? [CROSSING_SIGN.wide, own2.tall] : [1.04, 0.39];
+      sign2 = new THREE49.Mesh(new THREE49.PlaneGeometry(wide, tall), new THREE49.MeshBasicMaterial({ map, transparent: true, depthWrite: false, depthTest: false, toneMapped: false }));
       sign2.name = "nswp-crossing-address";
       sign2.renderOrder = CHAMBER_ORDER;
-      o.camera.getWorldPosition(sign2.position);
-      o.camera.getWorldDirection(facing2);
-      sign2.rotation.y = Math.atan2(-facing2.x, -facing2.z);
-      sign2.translateZ(-1.6);
+      if (own2) standSign(renderer, CROSSING_SIGN.away, CROSSING_SIGN.below + tall / 2);
+      else if (kind === "screen") standSign(renderer, 1.6, 1.6 * CROSSING_SIGN.below / CROSSING_SIGN.away + tall / 2);
     }
-    if (model.up && cardMesh) {
+    if (kind === "card" && cardMesh) {
       sign2.position.copy(cardMesh.position);
       sign2.rotation.copy(cardMesh.rotation);
       sign2.position.y += cardMesh.scale.y * 0.5 + 0.235;
+    } else {
+      sign2.matrix.copy(signAt);
+      if (o.camera.parent) sign2.matrix.premultiply(o.camera.parent.matrixWorld);
+      sign2.matrix.decompose(sign2.position, sign2.quaternion, sign2.scale);
     }
     return sign2;
   };
@@ -25866,7 +26168,7 @@ function createCrossing(o) {
     renderFrame(renderer, drawWorld) {
       const mode = frameMode();
       if (!tunnel) return drawWorld();
-      if (mode === "world") return tunnel.world(renderer, drawWorld, moves() ? fieldStep : 0);
+      if (mode === "world") return tunnel.world(renderer, drawWorld, streaming(), fieldStep);
       const id = generation;
       let tested = false;
       try {
@@ -25879,13 +26181,13 @@ function createCrossing(o) {
         if (id === generation) fail(error);
       }
       const opening = mode === "reveal" && id === generation ? Math.min(1, since / OPEN) : 0;
-      const moving = moves() && (o.animated ?? !renderer.xr.isPresenting) && !model.up && !failure && since < 1.5 && state !== "none";
+      if (state === "arriving" && tunnel.goOn(renderer)) [signNow, signEye] = [true, null];
       tunnel.draw(
         renderer,
         opening,
-        moving,
+        streaming(),
         fieldStep,
-        mode === "cover" ? shownSign() : null,
+        mode === "cover" ? shownSign(renderer) : null,
         model.up ? cardMesh : null,
         mode === "cover" && (model.up || failure || o.showControls?.()) ? o.keep : void 0
       );
@@ -28462,7 +28764,7 @@ function sendLayers(renderer, shown2) {
   }
 }
 var quad = new THREE55.PlaneGeometry(1, 1);
-var VERTEX2 = `attribute vec4 aLook; attribute vec4 aState; attribute vec3 aField;
+var VERTEX3 = `attribute vec4 aLook; attribute vec4 aState; attribute vec3 aField;
   // What is a window's own is the same over its quad: flat, never worked out again for each point drawn.
   varying vec3 vWorld; varying vec2 vUv; flat varying vec4 vLook; flat varying vec4 vState; flat varying vec3 vField; flat varying vec3 vCenter; flat varying mat3 vToLocal;
   void main(){
@@ -28584,7 +28886,7 @@ function materialFor(mask) {
       rippleS: { value: PORTAL_WATER.rippleS },
       ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE55.Vector4(0, 0, -1e4, 0)) }
     },
-    vertexShader: VERTEX2,
+    vertexShader: VERTEX3,
     fragmentShader: windowFragment(true),
     side: THREE55.DoubleSide
   });
@@ -29640,18 +29942,18 @@ function frontOf(place) {
   return [place.at[0] + fx * SEAT_FRONT_M, place.at[2] + fz * SEAT_FRONT_M];
 }
 function routeTo(seats, place, from, clear) {
-  const front = frontOf(place);
+  const front2 = frontOf(place);
   const [fx, fz] = facingStep(place.facing);
   const seat = seats[place.seat];
   const mid = seat ? seat.at : place.at;
-  if ((from[0] - mid[0]) * fx + (from[1] - mid[2]) * fz >= 0) return [front];
+  if ((from[0] - mid[0]) * fx + (from[1] - mid[2]) * fz >= 0) return [front2];
   const ax = fz;
   const az = -fx;
   const half = (seat?.w ?? 0) / 2 + ROUND_M;
   const nearer = (from[0] - mid[0]) * ax + (from[1] - mid[2]) * az >= 0 ? 1 : -1;
   const round2 = (side) => {
     const past = (ahead) => [mid[0] + ax * half * side + fx * ahead, mid[2] + az * half * side + fz * ahead];
-    return [past(-SEAT_FRONT_M), past(SEAT_FRONT_M), front];
+    return [past(-SEAT_FRONT_M), past(SEAT_FRONT_M), front2];
   };
   const way2 = round2(nearer);
   if (!clear) return way2;
@@ -29877,8 +30179,6 @@ function createPortalGate(destination, opts = {}) {
   const oneDraw = main ? mainDoorMaterial(mainDoorDetail()) : null;
   const frame3 = skipWhileHidden(new THREE59.Mesh(main ? mainDoorGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), oneDraw ?? DRAWS_NOTHING));
   const still = main ? mainDoorStill() : null;
-  let hyperTime = 0;
-  if (main) hyperspaceClocks.set(group, () => hyperTime);
   const plane = new THREE59.PlaneGeometry(PORTAL_WIDTH, height);
   const target = skipWhileHidden(new THREE59.Mesh(plane, main ? new THREE59.MeshBasicMaterial({ visible: false }) : DRAWS_NOTHING));
   target.name = "portal";
@@ -29996,7 +30296,7 @@ ${items}` : ""}`;
         noticeDoor(batched, t);
       }
       if (oneDraw && mainLight) {
-        if (still) oneDraw.uniforms.uHyperTime.value = hyperTime = still() ? hyperTime : hyperTime + Math.max(0, Math.min(dt, 0.1));
+        if (still && !still()) oneDraw.uniforms.uHyperTime.value += Math.max(0, Math.min(dt, 0.1));
         oneDraw.uniforms.uAim.value = aim;
         mainLight.material.uniforms.uAim.value = aim;
         oneDraw.uniforms.uTime.value = t;

@@ -5,7 +5,7 @@ import {
   readableOn,
   rgb,
   showsPictures
-} from "./shared-HKEPURJB.js";
+} from "./shared-2QUPX7MR.js";
 import {
   PAYMENT_FIRST,
   PAYMENT_ON_ITS_WAY,
