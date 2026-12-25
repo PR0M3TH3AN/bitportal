@@ -888,6 +888,8 @@ and BitPortal never holds your key.
   only at your press. At a desk or on a phone, BitPortal asks over the world
   which session gets it. The world hears that you are being asked, whether you
   are signed in or not, and never which sessions you have or what you chose.
+  Not signed in, you can sign in from there, and the same comment comes back
+  with your sessions; the world isn't told of that either.
   Closed twice without sending, the window stays away for that site until
   BitPortal is loaded again; the comments wait in BitAgents. In a headset it
   doesn't open, as there the world draws what you see.

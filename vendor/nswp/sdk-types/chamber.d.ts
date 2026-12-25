@@ -87,7 +87,8 @@ export declare function createChamber(accent: THREE.ColorRepresentation, opts?: 
 export interface CrossingOptions {
     /** Wormhole callers must draw through renderFrame, including while the world is not ready. */
     style?: "chamber" | "wormhole";
-    /** Moving streaks are opt-in in a headset. Motion preferences always win. */
+    /** False holds the streaks still. Left out, they move for as long as the crossing lasts, in a headset too, unless the
+     *  visitor or their device asks for less motion: that always wins. */
     animated?: boolean;
     /** Restore a safe scene and dismiss, or offer recovery while the cover stays opaque. */
     onFailure?: (error: unknown) => void;

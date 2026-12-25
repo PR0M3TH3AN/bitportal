@@ -21,6 +21,9 @@ export const SDK_LEFT = {
   // The dialogue-voice PR (NSWP): a character's spoken voice (nswp-sdk/voice, `createVoice`). Named before the kit
   // has it, so release:prepare's step 0 passes the release that brings it.
   "./voice": "a character's spoken voice; the portal has no characters that speak yet",
+  // NSWP 2452 (kit 0.183.0): the crossing's stars, with no three.js. For the stars over a world while it loads, which this
+  // site doesn't draw yet; the pull request that does moves it to SDK_TAKEN.
+  "./stars": "the stars between two worlds; the portal doesn't draw them over a loading world yet",
 };
 /** The source files to build, from the kit's own list. Throws where the two lists disagree, saying how. */
 export function sdkEntries(exported) {

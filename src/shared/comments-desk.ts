@@ -108,7 +108,7 @@ export function commentsDesk(o: CommentsDeskOptions) {
   const fns = new Set<() => void>();
   const none = (): CommentsKept => ({ waiting: [], done: [], wraps: [] });
   /** `kept` is what is on the device. `loose` is in this page's memory alone: a guest's, or one that couldn't be put there. */
-  let of: string | null | undefined, kept = none(), loose: { one: Waiting; owner: string | null; guest: boolean; failed?: true }[] = [], epoch = 0;
+  let of: string | null | undefined, kept = none(), loose: { one: Waiting; owner: string | null; guest: boolean; along?: true; failed?: true }[] = [], epoch = 0;
   let forgotten = false, loading: Promise<unknown> = Promise.resolve();
   let checked = false, checkedAt = -Infinity, unsaid = false, checking: Promise<boolean> | null = null, more = false, notice = "", noticed: ReturnType<typeof setTimeout> | undefined;
   const going = new Map<string, Going>(), mine = new Set<string>(), wrote = new Map<string, number>(), watches = new Set<() => void>();
@@ -190,8 +190,9 @@ export function commentsDesk(o: CommentsDeskOptions) {
     if (me === of) return;
     epoch++;
     if (!me && !signedOut) o.box.lock();
-    // A guest's go on with them into the account they sign in to, on this page alone. One account's never into another.
-    if (me) loose = loose.filter((w) => w.owner === null || w.owner === me).map((w) => ({ ...w, owner: me, ...(w.guest ? {} : { failed: true as const }) }));
+    // A guest's go on with them into the account they sign in to, on this page alone, but for one they signed in to send
+    // (`along`): that one is kept as their own are, at the next look. One account's never into another.
+    if (me) loose = loose.filter((w) => w.owner === null || w.owner === me).map((w) => ({ ...w, owner: me, ...(w.guest && !w.along ? {} : { guest: false, failed: true as const }) }));
     of = me;
     kept = none();
     checked = more = unsaid = false;
@@ -306,6 +307,8 @@ export function commentsDesk(o: CommentsDeskOptions) {
     sent: (id: string): boolean => o.me() === of && doneOf(id)?.[1] === "sent",
     /** Whether it is kept in this page's memory alone, and goes with it. */
     fleeting: (id: string): boolean => loose.some((w) => w.one.id === id && (w.guest || !!w.failed)),
+    /** A guest pressed "Sign in" for this one: it is kept for whoever they are then. */
+    along(id: string): void { for (const w of loose) if (w.one.id === id && w.guest && w.owner === null) w.along = true; },
     /** Whether more came than are kept. */
     more: (): boolean => more,
     notice: (): string => notice,

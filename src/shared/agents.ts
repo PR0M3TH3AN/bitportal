@@ -35,9 +35,9 @@ export const wrapCategory = (verb: AgentVerb): "message" | "status" => (MESSAGE_
 export interface AgentsVault {
   sign(t: EventTemplate): Promise<NostrEvent>;
   /**
-   * A relay's sign-in (NIP-42), signed by the sign-in address's own way for it (BitLogin's `messagesAuth`; its
-   * docs/message-relay-sign-in.md), which signs only a 22242 for that relay and challenge: a raw 22242 through `sign`
-   * is refused there. Left out, `sign` is asked.
+   * A relay's sign-in (NIP-42), by a way of the sign-in address's own, where it has one. BitLogin has one for worlds
+   * only: BitPortal is an application to it, whose 22242 goes through `sign` like any other kind they allowed
+   * (`relay-sign-in.ts`). Left out, `sign` is asked.
    */
   relayAuth?(relay: string, challenge: string): Promise<NostrEvent>;
   sealTo(peer: string, text: string): Promise<string>;

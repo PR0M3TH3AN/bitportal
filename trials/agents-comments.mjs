@@ -186,13 +186,15 @@ export async function comments({ contextWith, check, press, until, wait, core, P
       const box = d.getBoundingClientRect(), foot = d.querySelector(".comment-actions").getBoundingClientRect();
       const inside = (e, low) => { const b = e.getBoundingClientRect(); return b.height >= 43 && b.top >= box.top && b.bottom <= low + 1 && b.left >= box.left && b.right <= box.right + 1; };
       const cut = [...d.querySelectorAll("*")].filter((e) => e.clientHeight && !e.matches("pre, .comment-body > p") && e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY !== "visible").map((e) => e.className || e.tagName);
-      const first = inside(d.querySelector(".comment-choices button"), foot.top), was = d.scrollTop;
+      // Close stands under the list, or beside the title on a phone held sideways.
+      const top = foot.top < box.top + box.height / 2, low = top ? box.bottom : foot.top, count = /^\d+ points$/m.test(d.innerText);
+      const first = inside(d.querySelector(".comment-choices button"), low), was = d.scrollTop;
       d.scrollTop = d.scrollHeight;
-      const last = d.querySelector(".comment-facts").getBoundingClientRect().bottom <= foot.top + 1;
+      const last = d.querySelector(".comment-facts").getBoundingClientRect().bottom <= low + 1;
       d.scrollTop = was;
-      return { box: [box.left, box.top, box.right, box.bottom].map(Math.round), first, last, cut, close: inside(d.querySelector(".comment-actions button"), box.bottom), wide: d.scrollWidth - d.clientWidth, words: d.querySelector(".comment-body > p").getBoundingClientRect().height };
+      return { box: [box.left, box.top, box.right, box.bottom].map(Math.round), top, count, first, last, cut, close: inside([...d.querySelectorAll(".comment-actions button")].find((b) => !b.hidden), box.bottom), wide: d.scrollWidth - d.clientWidth, words: d.querySelector(".comment-body > p").getBoundingClientRect().height };
     });
-    check(n(`the first session and Close are whole at ${width} by ${height}, nothing cut`), at.first && at.last && !at.cut.length && at.close && at.wide <= 1 && at.words >= 14 && at.box[0] >= 0 && at.box[1] >= 0 && at.box[2] <= width && at.box[3] <= height, at);
+    check(n(`the first session and Close are whole at ${width} by ${height}, nothing cut`), at.top === (name === "lying") && !at.count && at.first && at.last && !at.cut.length && at.close && at.wide <= 1 && at.words >= 14 && at.box[0] >= 0 && at.box[1] >= 0 && at.box[2] <= width && at.box[3] <= height, at);
     await shot(page, `choose-${name}`);
   }
   await page.setViewportSize({ width: 1104, height: 608 });
