@@ -193,6 +193,9 @@ try {
   check("in the made-up headset", !!(await h.until(presenting, 30000)), await h.ev(() => window.__bitportalTest.state.xr));
   await h.ev(() => window.__bitportalTest.hud?.setOpen?.(false));
   await h.says("sign-in", 20000);
+  // From where they arrive, before a step is taken: whether the words can be read from there.
+  await h.page.waitForTimeout(800);
+  await h.page.screenshot({ path: join(SHOTS, "doors-elsewhere-headset-arriving.png") });
   await h.standBy(FRAME, 0.66);
   await h.page.screenshot({ path: join(SHOTS, "doors-elsewhere-headset.png") });
   // Pointed at from just below and beside the eyes, and the trigger held through two drawn frames.
