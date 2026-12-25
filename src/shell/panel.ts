@@ -249,11 +249,18 @@ export function createPanel(o: { at: string; told(open: boolean, more?: { failed
     else letGo(behind.find((one) => e.source === one.frame.contentWindow));
   });
   // Whether something is under way in it that needs its frame, heard from any of its frames, up or hidden,
-  // each for itself. One that says `ready` again has loaded afresh, and what it had under way is gone with it.
+  // each for itself; and whether they have typed something in it (yes or no, never what), which alone keeps no frame:
+  // it only isn't put away by a press beside it. One that says `ready` again has loaded afresh, and what it had under way is gone with it.
+  const typed = new WeakSet<object>();
   addEventListener("message", (e: MessageEvent) => {
     if (e.origin !== o.at) return;
     const said = e.data as { bitlogin?: unknown; v?: unknown; t?: unknown } | null;
-    const afresh = !!said && typeof said === "object" && said.bitlogin === PROTOCOL && said.v === VERSION && said.t === "ready";
+    const word = !!said && typeof said === "object" && said.bitlogin === PROTOCOL && said.v === VERSION;
+    const afresh = word && said.t === "ready";
+    if (e.source && (afresh || (word && said.t === "typed"))) {
+      if (!afresh && (said as { typed?: unknown }).typed === true) typed.add(e.source);
+      else typed.delete(e.source);
+    }
     const busy = afresh ? false : busyWord(said);
     if (busy === null) return;
     if (up && e.source === up.frame.contentWindow) up.busy = busy;
@@ -323,7 +330,7 @@ export function createPanel(o: { at: string; told(open: boolean, more?: { failed
     const scrim = document.createElement("div");
     scrim.className = "shell-scrim";
     // A press beside it puts it away, but not while something is under way in it (a payment): its own Close is there for that.
-    scrim.addEventListener("click", () => (up?.busy ? up.frame.focus() : end()));
+    scrim.addEventListener("click", () => (up && (up.busy || (up.frame.contentWindow && typed.has(up.frame.contentWindow))) ? up.frame.focus() : end()));
     return scrim;
   };
   /** A new frame, loaded from nothing and told who is asking until it says it heard. */

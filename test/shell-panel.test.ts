@@ -340,6 +340,26 @@ describe("a panel that says it is busy stays, hidden, when its place goes", () =
     expect(panel.open).toBe(false);
   });
 
+  it("isn't put away by a press beside it either while something they typed stands in it, and isn't kept for that when its place goes", () => {
+    const typed = (frame: El, on: unknown = true) => says(frame, { t: "typed", typed: on });
+    const beside = () => scrims()[0]!.listeners.click!.forEach((fn) => fn());
+    for (const over of [(f: El) => typed(f, false), (f: El) => typed(f, "true"), (f: El) => says(f, { t: "ready" })]) {
+      const frame = openCold(ROOM, "wallet");
+      typed(frame);
+      beside();
+      expect(panel.open).toBe(true);
+      over(frame);
+      beside();
+      expect(panel.open).toBe(false);
+      panel.drop();
+    }
+    const frame = openCold(ROOM, "wallet");
+    typed(frame);
+    says(frame, { t: "close" });
+    panel.placeIs(WORLD);
+    expect(frames()).toEqual([]);
+  });
+
   it("one that isn't busy is removed at once, as before: never said, said over, or said wrongly", () => {
     for (const words of [[], [true, false], ["true"], [1]]) {
       const frame = openCold(ROOM);
