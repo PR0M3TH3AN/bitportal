@@ -434,3 +434,6 @@ const chunkFaults = keptForGoodFaults(out);
 if (chunkFaults.length) throw new Error(`Kept for good, and must not be:\n${chunkFaults.join("\n")}`);
 if (!shellMenu) console.log("\nThe shell's menu is OFF in this build (BITPORTAL_SHELL_MENU=0). It is a trial's comparison build and must not be deployed: `npm run deploy` refuses it.\n");
 console.log(`built dist/ (BitPortal ${pkg.version})`);
+// Everything is written, so it ends here, with the code it has. A relay that never answers the closing of its connection
+// (the block lists, above) would keep it standing, with the machine's lock in hand (2026-12-25). A fault above has thrown.
+process.exit();
