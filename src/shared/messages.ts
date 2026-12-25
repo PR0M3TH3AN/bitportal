@@ -12,7 +12,7 @@
 import { buildMessage, buildMessageRelays, readMessage, readSeal, sealTemplate } from "@nswp/core";
 import { createMessages, type MessagingHand } from "nswp-sdk/three";
 import { COMMENTS_LABEL, isCommentMessage } from "./spatial-comment.js";
-import { askFor, asks, signInHost, stillOpenWords, type quietVault } from "./session.js";
+import { askFor, asks, held, signInHost, stillOpenWords, type quietVault } from "./session.js";
 
 export interface HomeMessagesOptions {
   /** Who is signed in, or null: a guest, or someone going about as one. */
@@ -102,12 +102,16 @@ export function homeMessages(o: HomeMessagesOptions): MessagingHand {
       const open = stillOpenWords();
       if (open) return open;
       const where = signInHost();
-      if (o.presenting()) return `Private messages are one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`;
+      if (o.presenting()) {
+        // No window is opened from in here, and mostly none is needed.
+        void held("messages", { pressed: true }).then((yes) => (yes ? then() : o.say(`Private messages are one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`)));
+        return `Asking ${where}…`;
+      }
       void askFor("messages").then((answer) => {
         if (answer === "allowed") then();
         else o.say(answer === "blocked" ? `The window of ${where} is ready now. Press again to open it.` : "Nothing was changed: BitPortal can't send or read your private messages.");
       });
-      return `Private messages are one more thing ${where} asks you about, once. Its window is opening.`;
+      return `Asking ${where}. If it needs your yes, its window opens.`;
     },
   };
 }

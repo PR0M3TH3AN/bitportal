@@ -11,7 +11,7 @@
  */
 import { changeFollows } from "@nswp/core";
 import { createPeople, type RoomFollows } from "nswp-sdk/three";
-import { askFor, asks, signInHost, stillOpenWords, type quietSigner } from "./session.js";
+import { askFor, asks, held, signInHost, stillOpenWords, type quietSigner } from "./session.js";
 
 export interface HomeFollowsOptions {
   /** Who is signed in, or null: a guest, or someone going about as one. */
@@ -34,7 +34,7 @@ export function homeFollows(o: HomeFollowsOptions): RoomFollows {
       async change(list, change) {
         const me = o.me();
         const made = me ? changeFollows(list, { ...change, now: Date.now() / 1000, fromNothing: list === null }) : null;
-        const quiet = made && me ? await o.signerFor(me) : null;
+        const quiet = made && me ? await o.signerFor(me, "people") : null;
         if (!made || !quiet) return null;
         try {
           return await quiet.signer.signEvent(made);
@@ -54,12 +54,16 @@ export function homeFollows(o: HomeFollowsOptions): RoomFollows {
       const open = stillOpenWords();
       if (open) return open;
       const where = signInHost();
-      if (o.presenting()) return `Following is one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`;
+      if (o.presenting()) {
+        // No window is opened from in here, and mostly none is needed.
+        void held("people", { pressed: true }).then((yes) => (yes ? then() : o.say(`Following is one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`)));
+        return `Asking ${where}…`;
+      }
       void askFor("people").then((answer) => {
         if (answer === "allowed") then();
         else o.say(answer === "blocked" ? `The window of ${where} is ready now. Press again to open it.` : "Who you follow is as it was.");
       });
-      return `Following is one more thing ${where} asks you about, once. Its window is opening.`;
+      return `Asking ${where}. If it needs your yes, its window opens.`;
     },
   };
 }
