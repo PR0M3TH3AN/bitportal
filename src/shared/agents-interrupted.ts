@@ -117,14 +117,14 @@ export function interruptedSends(now: () => number, store = browserStore()) {
           v.host.addedAt !== host.addedAt || now() - t.at >= lifetime) continue;
       const result = outcomes.get(id)?.result;
       const verified = result && matches(v.route,result) ? result : undefined;
-      const status = !verified || verified.delivery === "unknown" ? "Delivery uncertain. Check the conversation before retrying." :
-        !verified.ok ? "The computer reported a failure. Check the conversation before retrying." :
-        verified.delivery === "steered" ? "Steered into the active turn." :
-        verified.delivery === "queued" ? "Queue accepted on your computer." :
-        verified.delivery === "completed" ? "Turn completed." :
-        verified.delivery === "started" ? "Turn started." : "Your computer acknowledged the request.";
+      const status = !verified || verified.delivery === "unknown" ? "Not sure it arrived. Look before you send it again." :
+        !verified.ok ? "Your computer says it didn’t go in. Look before you send it again." :
+        verified.delivery === "steered" ? "On your computer. It went into the step the agent was on." :
+        verified.delivery === "queued" ? "On your computer. It goes in after this step." :
+        verified.delivery === "completed" ? "Read. The agent has finished with it." :
+        verified.delivery === "started" ? "Read. The agent has started on it." : "On your computer.";
       rows.push({key:"interrupted-"+id, who:"note", at:t.at,
-        text:(v.route === "steer" ? "Earlier Steer request · " : "Earlier send · ") + status});
+        text:"Sent earlier · " + status});
     }
     return rows.reverse();
   }

@@ -18,7 +18,7 @@ import { xrLaunch } from "./agents-xr-launch.js";
 import { carefulRowId } from "./agents-press.js";
 import { worldQuestions } from "./agent-questions.js";
 import { ago, messageClock } from "./agent-time.js";
-import { cantReply, activeSteer, deliveryLabel, typedBy } from "./agent-delivery.js";
+import { ANSWER_THERE, askedThere, cantReply, activeSteer, deliveryLabel, STEP, typedBy } from "./agent-delivery.js";
 import { fileReceipt, filesLabel } from "./agents-file-receipt.js";
 import { commentInShort } from "./comment-message.js";
 import { workspace, type Staying } from "./agents-workspace.js";
@@ -36,7 +36,7 @@ import { addAgentHost, forgetAgentHost, loadAgentHosts, loadForgotten, readHostL
 
 function attachmentSummary(line: {who:string; text:string; sent?:string}) {
   const file = line.who === "user" ? fileReceipt(line.text) : undefined;
-  return file ? [file.text,filesLabel(file.files.map(f=>f.mime))+(file.files.length>1 ? "" : " attachment")+" · "+(line.sent==="queued" || line.sent==="accepted" ? "Queued" : "In conversation")].filter(Boolean).join("\n") : line.text;
+  return file ? [file.text,filesLabel(file.files.map(f=>f.mime))+(file.files.length>1 ? "" : " attachment")+" · "+(line.sent==="queued" || line.sent==="accepted" ? STEP.there : STEP.read)].filter(Boolean).join("\n") : line.text;
 }
 
 export interface AgentsTabOptions {
@@ -143,6 +143,11 @@ export function sessionWords(s: AgentSession, open: boolean): string {
   return `${name}, ${kindWords(s.kind)}, ${stateWords(s.state)}${reach}${open ? ", open" : ""}`;
 }
 
+/** What BitAgents is and what it needs, to somebody not signed in: before they allow anything. */
+export const WAY_IN = "Talk to Claude Code and Codex on your own computer, from your phone or headset. It needs a small program on that computer, which isn’t out yet.";
+/** On the page's own button: only who has that program gets anything from signing in. */
+export const HAVE_IT = "I have it: sign in";
+
 export function addAgentsControls(controls: Controls, o: AgentsTabOptions): AgentsTab {
   const a = o.agents;
   const id = o.section ?? "agents";
@@ -187,6 +192,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   const speech = reader(message => controls.say(message));
   if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.hidden) speech.stop(); });
   let legacy = false;
+  /** "Other ways" to add a computer, folded out. */
+  let ways = false;
   let pairing = false;
   let pin: { host: string; session: string; room: string; label: string; text: string } | null = null;
   let open: Selection | null = null;
@@ -254,8 +261,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         text = cachedLine.text;
       }
       const who = deliveryLabel(l) || (
-        l.sent === "waiting" ? "Sent from here · waiting for its record" :
-        l.sent === "here" || l.sent === "delivered" ? "Sent from here" : l.command ? "Command" :
+        l.sent === "delivered" ? "You" : l.command ? "Command" :
         agent ? nameOf() : l.starter ? "Turn" : l.who === "note" ? "Its computer" : typedBy(a.session(host,session)));
       // The headset draws the relative age itself. Keep the inline clock
       // compact and leave the full thread title in the panel header.
@@ -293,8 +299,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       // BitPortal's own sign-in.
       ...(typist ? { key: `agent ${typist} ${host}/${session}` } : {}),
       with: nameOf,
-      // Its record as its computer has it, in that order. The visitor's own words: "Sent from here", and "waiting for
-      // its record" until the session has them. A slash command as typed. Drawn as the record's (the kit names every
+      // Its record as its computer has it, in that order. The visitor's own words: "You · Sent", "On your computer",
+      // and "Read" once the session has them (agent-delivery.ts). A slash command as typed. Drawn as the record's (the kit names every
       // line of the visitor's own "You", which would hide which have landed).
       lines: () => {
         const lines=messages(false);
@@ -331,7 +337,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         if (body.length > AGENTS_MOST_TEXT) return { ok:false, said:"Shorten the message to include your view." };
         const turn = target.steer;
         if (turn && turn!==activeSteer(current,a.detail?.(host,session)?.steerTurn))
-          return {ok:false,said:"The turn changed. Choose Queue or select the new turn."};
+          return {ok:false,said:"That step has ended. Choose again when it goes in."};
         const model = target.model;
         if (model && (turn || !a.detail?.(host,session)?.models?.includes(model)))
           return {ok:false,said:"Model unavailable. Reset the model or choose another."};
@@ -367,11 +373,12 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         if (a.detail?.(host,session)?.interaction) return "Review the request in the BitAgents tab. " + where;
         if (open?.conversation===conversation && open.steer)
           return open.steer===activeSteer(s,a.detail?.(host,session)?.steerTurn) ?
-            "Steer the current turn. " + (pin ? "Includes your pinned view. " : "") + where :
-            "Turn changed. Choose Queue or select the new turn.";
+            "Goes into the step it is on. " + (pin ? "Includes your pinned view. " : "") + where :
+            "That step has ended. Choose again when it goes in.";
         if (s?.remote && s.can.includes("send")) return where + " What you write reaches it in the Claude app, privately.";
         if (s?.unavailable) return where + " Codex can’t find this transcript. Restore it on the paired computer, then refresh BitAgents.";
         if (s?.where === "app" && s.state === "stopped") return where + " BitAgents couldn’t verify this stopped conversation. Check its folder on the computer.";
+        if (s && askedThere(s)) return where + " " + ANSWER_THERE;
         if (s?.where === "app" && !s.can.includes("send")) return where + ` Can’t reply here: ${cantReply(s)}.` +
           (s.remote ? " Continue in Claude on the BitAgents tab opens it there." : "");
         const can = !s ? "" : s.can.includes("send") ? c?.silent ? " It isn't answering now. Send asks it again first, and nothing goes if it doesn't answer." : " What you write goes in as if you typed it there, privately, to that computer alone." : ` It can't be written to from here now${s.where === "terminal" ? ": it's open in a terminal. Write to it there, or give it the Sessions channel" : s.where === "cli" ? ": another Codex holds it. Write to it there" : s.state === "unknown" ? ": its computer can't tell what it is doing" : ""}.`;
@@ -496,7 +503,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           : !me
             ? offer
               ? `Sign in to add ${offer.name} as your computer. Its Claude Code and Codex sessions then show here, and in BitBrowser.`
-              : "Sign in to see the Claude Code and Codex sessions on your computers."
+              : WAY_IN
             : !o.allowed()
             ? "See and answer the Claude Code and Codex sessions on your computers. They reach you as encrypted private messages, so this press lets BitPortal read and send private messages as you, and sign you in to relays that ask. Your sign-in address lists it all first, and asks once."
             : offer
@@ -707,13 +714,13 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       if (active || target.steer) {
         const choose = (steer:boolean) => {
           if (open!==target) return;
-          if (steer && (!active || active!==currentTurn())) return controls.say("Turn changed. Check the current turn.");
+          if (steer && (!active || active!==currentTurn())) return controls.say("That step has ended. Choose again.");
           target.steer = steer ? active : undefined;
           controls.letters.touch();
           refresh();
         };
-        tools({id:id+"-queue",icon:"list",label:"Queue",on:()=>!target.steer,act:()=>choose(false)},
-          {id:id+"-steer",icon:"turn",label:active ? "Steer" : "Steer unavailable",on:()=>!!active && target.steer===active,act:()=>choose(true)});
+        tools({id:id+"-queue",icon:"list",label:"After this step",on:()=>!target.steer,act:()=>choose(false)},
+          {id:id+"-steer",icon:"turn",label:active ? "Right now" : "That step has ended",on:()=>!!active && target.steer===active,act:()=>choose(true)});
       }
     }
     if (xr && threads) {
@@ -933,14 +940,21 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     if (views.length) add({ id: `${id}-again`, icon: "turn", label: "Ask your computers again", short: "Again", act: () => void a.list() });
     // The way in for someone who already has the host's code (the orchestrator, 2026-12-17: a private repository's
     // clone is too much for most, so it is shown only to whoever says they have it), until the Agents program is out.
-    if (!views.length && !offer)
-      add({
+    if (!views.length && !offer) add({
         id: `${id}-get`,
         icon: "panel",
         label: "Get BitAgents for this computer",
         short: "Get BitAgents",
-        act: () => controls.say("The installer isn’t available yet.", "If you have the nswp-agents repository, run its host on the computer you want to add. It opens the pairing page."),
-      }, {
+        act: () => controls.say("The small program for your computer isn’t out yet.", "Once it is, you get it here, and it opens this page to add that computer."),
+      });
+    if (!offer) add({
+      id: `${id}-ways`,
+      icon: "list",
+      label: ways ? "Hide other ways" : "Other ways",
+      act: () => { ways = !ways; if (!ways) legacy = false; refresh(); },
+    });
+    if (ways && !views.length && !offer)
+      add({
         id: `${id}-have-repo`,
         icon: "help",
         label: "I have the nswp-agents repo",
@@ -952,7 +966,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           ),
       });
     // Older hosts (including existing installations) have no pairing link.
-    if (!offer) add({
+    if (ways && !offer) add({
       id: `${id}-legacy`,
       icon: "help",
       label: legacy ? "Hide adding by npub" : "Add a computer by its npub",

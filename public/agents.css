@@ -220,6 +220,14 @@ body.agents-page #threads .comment-sessions { width:min(620px,122vw); max-height
 #setup .glyph { flex: none; }
 #setup p { margin: 14px 0; color: #afbfca; }
 #setup #intro { margin-bottom: 24px; }
+#example { display: grid; gap: 1px; margin: 22px 0 0; border: 1px solid #334654; border-radius: 12px; overflow: hidden; background: #334654; font-size: 15px; line-height: 1.4; }
+#example[hidden] { display: none; }
+#example div { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 11px 14px; background: var(--bitportal-raised); }
+#example b { font-weight: 600; }
+#example span { color: #afbfca; font-size: 14px; }
+#example .asks { color: #f0cb89; }
+#example .busy { color: var(--bitportal-accent); }
+#example small { grid-column: 1 / -1; color: #afbfca; font-size: 14px; }
 #actions { display: grid; gap: 9px; grid-template-columns: minmax(0, 1fr); }
 #actions :is(button,input) {
   width: 100%;
@@ -414,8 +422,10 @@ body.agents-page #threads .attachment li:has(audio,video) button { margin-top:0;
 #threads #delivery #steer[aria-pressed=true] { color:#b4ccff; background:#1a2944 }
 #threads #delivery svg { width:18px; height:18px }
 #threads #delivery-help { flex:1; margin:0 4px 0 6px; line-height:1.25; font-size:14px }
-#lines article[data-route=queued] .message-heading b { color:#f0cb89 }
-#lines article[data-route=steered] .message-heading b { color:#b4ccff }
+#lines article:is([data-step=unsure],[data-step=not]) .message-heading b { color:#f0cb89 }
+#threads #lines .message-heading button.step { min-height:0; padding:0; border:0; background:none; font:inherit; color:inherit; text-align:inherit; text-decoration:underline dotted; text-underline-offset:3px }
+#lines .exact { display:block; margin:0 0 4px; color:var(--quiet); font-size:14px }
+#lines .exact[hidden] { display:none }
 #threads #send.steering { background:#b4ccff; color:#0b1a31 }
 @media(max-width:360px) { #threads #delivery { flex-wrap:wrap } #threads #delivery-help { flex-basis:100% } }
 #voice-help:not(:empty) {display:block;color:var(--lit);padding:6px 2px}

@@ -38,7 +38,7 @@ import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
 import { ago, messageHeading } from "../shared/agent-time.js";
-import { cantReply, steerUnavailable, activeSteer, deliveryLabel, typedBy } from "../shared/agent-delivery.js";
+import { ANSWER_THERE, askedThere, cantReply, activeSteer, deliveryLabel, deliveryStep, STEP, typedBy } from "../shared/agent-delivery.js";
 import type { Sent } from "./endings.js";
 import { stepsLabel, type AgentLine, type Agents, type SendResult } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
@@ -100,6 +100,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
   };
   let turn = "";
+  /** The chat whose "After this step / Right now" they were shown. */
+  let choosing = "";
+  /** The message whose exact state they opened. */
+  let exactOpen = "";
   let receipt = "";
   let fileId = "";
   let uploading: { files:File[]; text:string; stage:string; at:number } | undefined;
@@ -808,6 +812,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     button("recheck").hidden = button("copy-draft").hidden = can;
     status.textContent = !can
       ? selected.remote !== s.remote ? "Connection changed. Reopen this thread to verify the destination."
+        : askedThere(s) ? `Needs you. ${ANSWER_THERE} Your draft stays here.`
         : `Can’t reply here: ${cantReply(s) || "its connection is changing"}. Your draft stays here.`
       : hint || (computer?.silent && !computer.trouble ? "This computer isn’t answering. Send asks it again first, and keeps your draft if it doesn’t." : "");
     const listening = voice?.state === "listening";
@@ -851,19 +856,23 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const report = budget.querySelector("span")!;
     if (report.textContent !== budgetText) report.textContent = budgetText;
     const active = activeSteer(s,info.steerTurn);
-    delivery.hidden = !can && !turn;
+    // Shown where both are possible. Once there it stays while they write: it doesn't go from under a finger.
+    const both = !!active || !!turn;
+    if (both && can) choosing = key;
+    else if (choosing !== key || !draft.value) choosing = "";
+    delivery.hidden = !both && choosing !== key;
     const stale = invalidSteer();
     queue.disabled = pending.has(key);
     steerButton.disabled = pending.has(key) || !active || picked.some(key) || !!nextModel();
     queue.setAttribute("aria-pressed",String(!turn));
     steerButton.setAttribute("aria-pressed",String(!!turn));
     send.classList.toggle("steering",!!turn);
-    const help = stale ? "Turn changed. Choose again." :
-      turn ? "Guide the current turn." : picked.some(key) ? "Files use Queue." :
-      nextModel() ? "Model changes use Queue." : s.kind==="claude" ? "Claude can’t steer here." :
-      active ? "Send after this turn." : steerUnavailable(s);
+    const help = stale ? "That step has ended. Choose again." :
+      turn ? "Goes into the step it is on." : picked.some(key) ? "Files go in after this step." :
+      nextModel() ? "Another model starts after this step." :
+      active ? "It finishes this step first." : "That step has ended.";
     if (modeHelp.textContent!==help) modeHelp.textContent=help;
-    if (stale) status.textContent = "Steer unavailable. Review the draft and select Queue or the new turn.";
+    if (stale) status.textContent = "That step has ended. Your words are still here: choose when they go in.";
     const lines = agents.lines(host, id);
     if ((receipt || fileId) && !turn && can && !pending.has(key)) {
       const i = lines.map(l => {
@@ -873,13 +882,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       }).lastIndexOf(true);
       if (i >= 0) {
         const note = lines.slice(i+1).reverse().find(l => l.who === "note" && l.of && l.of === lines[i].of);
-        if (lines[i].sent === "steered" || lines[i].via==="steered") status.textContent = "Steered · accepted in the active turn.";
-        else if (lines[i].sent === "here") status.textContent = "Delivered · confirmed in the conversation.";
-        else if (lines[i].sent === "delivered") status.textContent = lines[i].replied ? "Delivered." : "Delivered to its inbox.";
-        else if (lines[i].sent === "queued") status.textContent = "Queued on your computer.";
-        else if (lines[i].sent === "accepted" && s.kind === "claude" && s.where === "app") status.textContent = note?.text || "Delivered to its inbox.";
-        else if (lines[i].sent === "accepted") status.textContent = "Queue accepted · waiting for the conversation.";
-        else if (note) status.textContent = note.text;
+        const at = deliveryStep(lines[i]);
+        // The computer's own line says more: that it was idle, or why it didn't go in. Once it was read, that is old.
+        if (note && at?.step !== "read") status.textContent = note.text;
+        else status.textContent = at ? STEP[at.step] + (at.step === "read" || at.step === "sending" ? "" : ". " + at.exact) : "";
       }
     }
     if (info.model) el("detail").textContent += " · " + info.model;
@@ -964,9 +970,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (line.replyMs) row.dataset.reply = String(line.replyMs);
       const author = document.createElement("b");
       const route = deliveryLabel(line);
-      if (route) row.dataset.route = line.via==="steered" || line.sent==="steered" || line.steering ? "steered" : "queued";
+      const step = deliveryStep(line);
+      if (step) row.dataset.step = step.step;
       author.textContent = route || (line.who === "agent" ? provider(s) : line.who === "note" ? "Computer" :
-        line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" || line.sent === "delivered" ? "You" : line.command ? "Command" : typedBy(s));
+        line.sent === "delivered" ? "You" : line.command ? "Command" : typedBy(s));
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
       if (line.starter) author.textContent = "Turn";
       const {text: said, seal} = splitFile(line.text);
@@ -984,6 +991,20 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (!route && seal && line.who === "you") author.textContent = "You";
       const heading = messageHeading(author, line.undated ? 0 : line.at);
       row.append(heading);
+      // What is known, to the letter, behind a press on where it is.
+      if (step) {
+        const open = document.createElement("button"), exact = document.createElement("small");
+        open.type = "button";
+        open.className = "step";
+        open.textContent = author.textContent;
+        author.replaceChildren(open);
+        exact.className = "exact";
+        exact.textContent = step.exact;
+        const unfold = (on: boolean) => { exact.hidden = !on; open.setAttribute("aria-expanded", String(on)); };
+        unfold(exactOpen === line.key);
+        open.onclick = () => { unfold(!!exact.hidden); exactOpen = exact.hidden ? "" : line.key; };
+        heading.after(exact);
+      }
       const tools = document.createElement("div");
       tools.className = "reply-tools";
       if (line.who === "note" || line.command) row.append(display);
@@ -1415,7 +1436,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         return;
       }
     }
-    hint = steer ? "Steering…" : "Sending…";
+    hint = "Sending…";
     const items = picked.files(key), several = items.length > 1;
     if (!items.length) hidePicked(); // only a note on why pictures can’t go
     let sealed = "", envelope = "";
@@ -1490,7 +1511,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (result.ok) { fileId = sealed; receipt = envelope; }
       else {
         outgoing.hidden = false;
-        notice.textContent = confirm ? "Send unconfirmed · check before retrying" : several ? "Not sent · files kept for retry" : "Not sent · attachment kept for retry";
+        notice.textContent = confirm ? "Not sure it arrived. Look before you send it again." : several ? "Not sent · files kept for retry" : "Not sent · attachment kept for retry";
       }
     }
     if (result.ok) {

@@ -539,6 +539,7 @@ async function phoneRestore(shelf) {
     await mobile.locator('[data-action="agents-sync"]').waitFor();
     const page = await laptop.newPage();
     await page.goto(PORTAL + "/agents/");
+    await page.getByText("Other ways", { exact: true }).click();
     await page.getByText("Add a computer by its npub", { exact: true }).click();
     await page.locator("#actions input").fill("npub1half typed");
     // The list redraws while someone types. The field, their place in it and the buttons stay (the orchestrator, 2026-12-22: the field was rebuilt under them).
@@ -574,7 +575,7 @@ async function phoneRestore(shelf) {
     try {
       const window = await panel.newPage();
       await window.goto(PORTAL + "/agents/");
-      await window.getByText("Sign in with BitLogin", {exact:true}).waitFor();
+      await window.getByText(/^(Sign in with BitLogin|I have it: sign in)/).waitFor();
       check("fresh panel: signed out, no computer stored", await window.evaluate(() => !localStorage.getItem("bitportal:agent-hosts")));
       await window.evaluate(() => dispatchEvent(new Event("trial:login")));
       check("fresh panel: late BitLogin sign-in restores threads without pressing sync or reloading", await until(async () =>
@@ -632,14 +633,14 @@ async function queueRestart() {
         const messages = page.locator("#lines");
         const count = async () => (await messages.innerText()).split(queued).length-1;
         check("queue: fresh profile at "+width+" recovers just the requested thread",await until(async () =>
-          await count()===1 && (await messages.innerText()).includes("Queued on your computer") &&
+          await count()===1 && (await messages.innerText()).includes("On your computer") &&
           !(await messages.innerText()).includes("OTHER-THREAD-INPUT"),15000));
         const card = messages.locator("article").filter({hasText:photo});
         check("queue: original upload time survives restart at "+width,await card.locator("time").evaluate((t,at)=>
           Date.parse(t.dateTime)===at && t.title && t.getAttribute("aria-label")===t.title &&
           t.textContent.includes(new Intl.DateTimeFormat(undefined,{hour:"numeric",minute:"2-digit"}).format(at)),photoTime));
         check("queue: recovered PNG and caption visible once at "+width+" with expiry, no local path",
-          await card.count()===1 && (await card.locator("b").innerText()).includes("Queued on your computer") &&
+          await card.count()===1 && (await card.locator("b").innerText()).includes("On your computer") &&
           /Image attachment.*image\/png/.test(await card.locator(".file-card").innerText()) &&
           (await card.innerText()).includes("Expires") && !/Private attachment|my-image|\[private\]/.test(await messages.innerText()));
         if (width === 390) {
@@ -716,16 +717,16 @@ async function deliveryTrial(panel = false) {
     const control=page.locator("#steer"), draft=page.locator("#draft"), send=page.locator("#send");
     const queuedInput=page.locator("#queue");
     const row=text=>page.locator("#lines article").filter({hasText:text});
-    const labelled=async (text,label)=>await row(text).count()===1 && await row(text).locator("b").first().innerText()===label;
+    const labelled=async (text,label)=>await row(text).count()===1 && label.test(await row(text).locator("b").first().innerText());
+    const there=/^(You · )?On your computer$/, inRecord=/^(You · Read|Sent in)$/;
     const evidence=async()=>({state:await page.locator("#detail").textContent(),help:await page.locator("#delivery-help").textContent(),
       status:await page.locator("#status").textContent(),recent:await page.locator("#recent").textContent(),exit:desktop.exitCode,host:hostLog.slice(-230)});
     check("delivery: a socket without the thread cannot enable steering",
-      await until(async()=>await page.locator("#delivery-help").textContent()==="Desktop owns this turn. Steer there or queue here." &&
-        await control.isDisabled() && await page.locator("#lines article").count()>0),await evidence());
+      await until(async()=>await page.locator("#delivery").isHidden() && await page.locator("#lines article").count()>0),await evidence());
     loaded=true;
     await open();
     const available=await until(()=>control.isEnabled(),15000);
-    check("delivery: a working Desktop thread offers both choices, Queue selected",available &&
+    check("delivery: a working Desktop thread offers both choices, After this step selected",available &&
       await queuedInput.getAttribute("aria-pressed")==="true",await evidence());
     if (!available) return;
     await draft.fill("/st");
@@ -740,36 +741,35 @@ async function deliveryTrial(panel = false) {
     check("delivery: Run handles a command without a provider turn",await queuedInput.getAttribute("aria-pressed")==="true" && !dispatches().length);
     await control.click();
     await draft.fill(steer);
-    check("delivery: choosing Steer alone never sends",!dispatches().length && await control.getAttribute("aria-pressed")==="true");
+    check("delivery: choosing Right now alone never sends",!dispatches().length && await control.getAttribute("aria-pressed")==="true");
     await send.click();
-    check("delivery: Steered only after the exact turn acknowledges",await until(()=>labelled(steer,"Steered")) &&
+    check("delivery: on their computer only after the exact turn acknowledges",await until(()=>labelled(steer,there)) &&
       dispatches().length===1 && dispatches()[0].turn==="turn-one" && dispatches()[0].id===ids.cx);
     input("turn-one",steer);
     await draft.fill(queued);
     await send.click();
-    check("delivery: the next send defaults back to Queue",await until(()=>dispatches().length===2) &&
+    check("delivery: the next send defaults back to After this step",await until(()=>dispatches().length===2) &&
       dispatches()[1].step==="queue" && dispatches()[1].prompt===queued);
-    check("delivery: Desktop accepted the queue request before reload",await until(async()=>
-      (await labelled(queued,"Queued")) || (await labelled(queued,"Queue accepted · awaiting confirmation")),15000));
+    check("delivery: Desktop accepted the queue request before reload",await until(()=>labelled(queued,there),15000));
     // A native queue can drain before the matching user entry reaches the rollout.
     // This fixture leaves queue_1.sqlite empty, and the only evidence is the receipt.
     await open();
     check("delivery: a restart in the queue-to-history gap preserves each accepted message exactly once",
-      await until(async()=>await labelled(queued,"Queue accepted · awaiting confirmation") &&
-        await labelled(steer,"Steered"),15000) && dispatches().length===2,await evidence());
+      await until(async()=>await labelled(queued,there) &&
+        (await labelled(steer,there) || await labelled(steer,inRecord)),15000) && dispatches().length===2,await evidence());
     event("task_complete","turn-one");
     event("task_started","turn-two",{turn_attribution:{turn_trigger:"queue"}});
     input("turn-two",queued);
     await open();
-    check("delivery: reopening keeps Steered distinct from Delivered from queue",await until(async()=>
-      await labelled(steer,"Steered") && await labelled(queued,"Delivered from queue") && await control.isEnabled()));
+    check("delivery: reopening, both stand in the conversation and neither is on its way any more",await until(async()=>
+      await labelled(steer,inRecord) && await labelled(queued,inRecord) && await control.isEnabled()));
     await control.click();
     await draft.fill("Keep as a draft");
     event("task_complete","turn-two");
     check("delivery: a closed turn disables Send without discarding the draft",await until(()=>send.isDisabled()) &&
       await draft.inputValue()==="Keep as a draft" && dispatches().length===2);
     await queuedInput.click();
-    check("delivery: selecting Queue again keeps the text for review",await send.isEnabled() && dispatches().length===2);
+    check("delivery: selecting After this step again keeps the text for review",await send.isEnabled() && dispatches().length===2);
     if (process.env.SHOTS) await shoot(page,"delivery");
   } finally {
     await profile.close();
@@ -832,7 +832,7 @@ async function guestPage() {
   const ctx = await contextWith({ "trial:guest": "true", "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true" }, { width: 480, height: 760 });
   const page = await ctx.newPage(), said = () => page.locator("body").innerText();
   await page.goto(PORTAL + "/agents/");
-  const row = page.getByRole("button", { name: "Sign in with BitLogin" });
+  const row = page.getByRole("button", { name: /^(Sign in with BitLogin|I have it: sign in)/ });
   await row.first().waitFor({ timeout: 20000 }).catch(() => {});
   check("guest: Agents offers a sign-in, not one more thing to allow", await row.count() === 1 && await row.isVisible() && !/one more press|Secure this account/.test(await said()), (await said()).slice(0, 400));
   if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "guest-sign-in.png") });
@@ -1188,7 +1188,7 @@ async function countPage() {
 }
 
 /** A big phone photo, to a thread the Claude app holds: made smaller, sealed, uploaded, and read from its inbox. */
-/** Every row's "Claude · asks you": how wide its words stand, and whether all of them show. */
+/** Every row's "Claude · needs you": how wide its words stand, and whether all of them show. */
 const stateWordsShown = (hud) => hud.locator("#groups").evaluate((g) => [...g.querySelectorAll(".entry .what")].filter((e) => e.offsetParent).map((e) => {
   const words = document.createRange();
   words.selectNodeContents(e);
@@ -1391,8 +1391,8 @@ async function picturePage() {
     await route.fulfill({ status: 200, headers, json: { sha256: hash, size: stored.length, expires: nowS() + Number(keepOf(req)) } });
     keptFor = keepOf(req);
   });
-  // Queue shows once the computer has said this thread takes messages now. Attach can be pressed before that.
-  const offered = await until(async () => await hud.locator("#delivery").isVisible() && await hud.locator("#attach").isEnabled(), 15000);
+  // "Check again" is gone once the computer has said this thread takes messages now. Attach can be pressed before that.
+  const offered = await until(async () => await hud.locator("#recheck").isHidden() && await hud.locator("#attach").isEnabled(), 15000);
   const chooser = page.waitForEvent("filechooser", { timeout: 15000 });
   await press(hud.locator("#attach"));
   await (await chooser).setFiles({ name: "IMG_0042.JPG", mimeType: "image/jpeg", buffer: photo });
@@ -1624,9 +1624,9 @@ async function agentsPage() {
   const res = await page.goto(`${PORTAL}/agents/`, { timeout: 60000 });
   check("page: /agents/ is served, and framed by nobody", res?.status() === 200 && /frame-ancestors 'none'/.test(res?.headers()["content-security-policy"] ?? ""), { status: res?.status(), csp: res?.headers()["content-security-policy"] });
   check("page: it opens on Agents, with nothing else to choose", await until(async () => /^BitAgents/.test(await chosen()), 30000), { chosen: await chosen(), tabs: await hud.locator('[role="tab"]:visible').allInnerTexts() });
-  check("page: nobody signed in, it says to sign in", await until(async () => /Sign in to see the Claude Code and Codex sessions on your computers\./.test(await text()), 20000), (await text()).slice(0, 600));
-  const signInRow = row(/^Sign in with BitLogin/);
-  check("page: with a Sign in row naming the sign-in address", await until(() => signInRow.first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
+  check("page: nobody signed in, it says what it is and what it needs, with a picture of it", await until(async () => await hud.locator("#example").isVisible() && /Talk to Claude Code and Codex on your own computer.*isn.t out yet\./s.test(await text()), 20000), (await text()).slice(0, 600));
+  const signInRow = row(/^(Sign in with BitLogin|I have it: sign in)/);
+  check("page: with one button, for who has the program", await until(() => signInRow.first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
   check("page: only BitLogin, no world menu on the sign-in screen", await hud.locator("button:visible").count() === 1 && await hud.locator('[role="tab"]').count() === 0);
   const cdp = await ctx.newCDPSession(page);
   const manifest = await cdp.send("Page.getAppManifest");
@@ -1757,7 +1757,7 @@ async function agentsPage() {
     await hud.locator("[data-shortcut].unread").filter({hasText:titles.saved}).count() > 0, 6000),
     { rows: await hud.locator("[data-shortcut]").evaluateAll(rows => rows.map(row => [row.innerText.slice(0,80), row.className])),
       commands: await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer")).filter(x => x.startsWith("command"))) });
-  check("page: the Sign in row is gone once they are", (await row(/^Sign in with BitLogin/).count()) === 0, await hud.locator("button:visible").allInnerTexts());
+  check("page: the Sign in row is gone once they are", (await row(/^(Sign in with BitLogin|I have it: sign in)/).count()) === 0, await hud.locator("button:visible").allInnerTexts());
   const fits = await page.evaluate(() => {
     const m = document.querySelector("#threads:not([hidden]), .agents-page-menu:not([hidden])");
     const r = [...(m?.shadowRoot ?? m)?.querySelectorAll("*") ?? []].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0);
@@ -2273,11 +2273,11 @@ async function agentsPage() {
       {status:await hud.locator("#status").innerText(),host:hostLog.slice(-200)});
     const cards = hud.locator("#lines .file-card");
     check("page: sent photo visible with a computer receipt", await until(async()=>await cards.count() === 1 &&
-      (await cards.innerText()).includes("Received by computer") && await cards.locator("img").isVisible() && !(await outgoing.isVisible()),5000));
+      (await cards.innerText()).includes("On your computer") && await cards.locator("img").isVisible() && !(await outgoing.isVisible()),5000));
     if (got) {
       fs.appendFileSync(SAVED,line({type:"user",cwd:proj,timestamp:iso(Date.now()),message:{role:"user",content:got.prompt}}));
       check("page: transcript confirms the same photo once with no path or envelope", await until(async()=>await cards.count() === 1 &&
-        (await cards.innerText()).includes("In conversation") && await cards.locator("img").isVisible() &&
+        (await cards.innerText()).includes("Read") && await cards.locator("img").isVisible() &&
         !/agent-transfers|bitagentsFile/.test(await hud.locator("#lines").innerText()),15000));
       check("page: photo fits in the chat column",await hud.locator("#lines").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
       check("page: photo receipt is in view after sending",await cards.evaluate(card=>{
@@ -2429,7 +2429,7 @@ function pairRelay(ws) {
  */
 /** Pictures for the PR (SHOTS=<dir>): BitBrowser's panel (480×760, as in a headset), a desk and a phone. */
 async function shoot(page, name) {
-  for (const [size, vp] of [["panel", { width: 480, height: 760 }], ["wide", { width: 1024, height: 576 }], ["desk", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
+  for (const [size, vp] of [["panel", { width: 480, height: 760 }], ["bitbrowser", { width: 1104, height: 608 }], ["wide", { width: 1024, height: 576 }], ["desk", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
     await page.setViewportSize(vp);
     await new Promise((r) => setTimeout(r, 600));
     await page.screenshot({ path: `${process.env.SHOTS}/${name}-${size}.png` });
@@ -2476,7 +2476,7 @@ async function addPage() {
   check("add: the address is plain /agents/ at once: no code or key kept in history", await until(() => page.evaluate(() => location.pathname === "/agents/" && !location.hash), 10000), page.url());
   check("add: nobody signed in, it says to sign in to add desk-pc", await until(async () => /Sign in to add desk-pc as your computer\./.test(await text()), 20000), (await text()).slice(0, 500));
   if (process.env.SHOTS) await shoot(page, `add-signed-out`);
-  await press(row(/^Sign in with BitLogin/));
+  await press(row(/^(Sign in with BitLogin|I have it: sign in)/));
   check("add: signed in, it asks to add desk-pc, naming its key", await until(async () => new RegExp(`Add desk-pc \\(${npub.slice(0, 10)}…${npub.slice(-4)}\\) as your computer\\?`).test(await text()), 30000), (await text()).slice(0, 500));
   if (process.env.SHOTS) await shoot(page, `add-ask`);
   await press(row(/^Add this computer: desk-pc/));
@@ -2973,7 +2973,7 @@ async function headset(shelf) {
   check("headset: All restores both providers", await pressOnMenu("All") &&
     await until(async()=>await hasThread(titles.saved) && await hasThread(titles.cx),5000), await menu());
   check("headset: Computers separates pairing and unlink from the thread list",
-    await pressOnMenu("Computers") && await until(async()=>(await menu()).buttons.includes("Add a computer by its npub") && !(await hasThread(titles.saved)),5000) &&
+    await pressOnMenu("Computers") && await until(async()=>(await menu()).buttons.includes("Other ways") && !(await hasThread(titles.saved)),5000) &&
     await pressOnMenu("Threads") && await until(()=>hasThread(titles.saved),5000), await menu());
   if (runner) {
     const beforePicker=calls().filter(c=>c.step==="turn").length;
@@ -3168,6 +3168,7 @@ async function shellConversation() {
   check("allowed: it asks for nothing more, and BitPortal now asks BitLogin for private messages (and relay sign-in)", await until(() => page.evaluate(() => JSON.parse(localStorage.getItem("bitportal:asks") ?? "[]").includes("messages")), 15000), { asks: await page.evaluate(() => localStorage.getItem("bitportal:asks")), said: (await menuText()).slice(0, 600), frames: page.frames().map((f) => f.url()).filter((u) => !u.startsWith("about")) });
   const field = hud.getByRole("textbox", { name: /Add a computer/ });
   check("first setup offers BitAgents without a key or room input", await until(() => row(/^Get BitAgents for this computer/).first().isVisible(), 10000) && !(await field.isVisible()) && !(await menuText()).includes("What you type here goes to"));
+  await press(row(/^Other ways/));
   await press(row(/^Add a computer by its npub/));
   check("older host setup still accepts its npub", await until(() => field.isVisible(), 10000));
   await press(field);
@@ -3231,7 +3232,7 @@ async function shellConversation() {
   check("a saved Claude session: stopped", await until(() => row(`${titles.saved}Claude Code, stopped`).first().isVisible(), 5000), await hud.locator("button:visible").allInnerTexts());
   check("one the Claude app holds: working, in the Claude app", await row(`${titles.app}Claude Code, working, in the Claude app`).first().isVisible());
   check("a Codex thread", await row(new RegExp(`^${titles.cx}Codex`)).first().isVisible());
-  check("one waiting on the visitor's answer: it asks you, and the tab says one needs them", (await row(`${titles.ask}Claude Code, asks you, in a terminal`).first().isVisible()) && /BitAgents · 1 needs you/.test(await menuText()), (await menuText()).slice(0, 600));
+  check("one waiting on the visitor's answer: it needs them, and the tab says one does", (await row(`${titles.ask}Claude Code, needs you, in a terminal`).first().isVisible()) && /BitAgents · 1 needs you/.test(await menuText()), (await menuText()).slice(0, 600));
 
   const search = hud.getByRole("searchbox", {name:"Search threads"});
   await press(row(/^Codex \(1\)/));
@@ -3322,13 +3323,13 @@ async function shellConversation() {
   check("the whole draft reaches the composer before sending", await box.inputValue() === WORDS);
   check("Send is pressed in the conversation", await press(hud.getByRole("button", { name: "Send", exact: true })));
   check("the words reach that session, as typed: a turn of Claude Code's, resumed with them", await until(() => calls().some((c) => c.kind === "claude" && c.id === ids.saved && c.step === "turn" && c.prompt === WORDS), 30000), calls().slice(-4));
-  check("they are shown as the visitor's, waiting for its record", await until(async () => (await menuText()).includes(`Sent from here · waiting for its record ${WORDS}`), 5000), (await menuText()).slice(-900));
+  check("they are shown as the visitor's, on their way", await until(async () => { const t = await menuText(); return ["Sending…", "Sent", "On your computer"].some((w) => t.includes(`You · ${w} ${WORDS}`)); }, 5000), (await menuText()).slice(-900));
   check("and how it went, as the host says: started, then finished", await until(async () => /started on it/.test(await menuText()) && /finished its turn/.test(await menuText()), 30000), (await menuText()).slice(-900));
   // Claude Code writes them in its transcript, and its reply (the stand-in turn doesn't: written here, as it would).
   fs.appendFileSync(SAVED, line({ type: "user", cwd: proj, timestamp: iso(Date.now()), message: { role: "user", content: WORDS } }) + line({ type: "assistant", timestamp: iso(Date.now() + 500), message: { role: "assistant", content: [{ type: "text", text: "The gate passed." }] } }));
   check(
-    "its record has them now, followed live: marked sent from here, once, in its place before its reply, and the notes of how it went give way to it",
-    await until(async () => { const t = await menuText(); return t.includes(`Sent from here ${WORDS}`) && !t.includes("waiting for its record") && t.split(WORDS).length === 2 && t.indexOf(WORDS) < t.indexOf("The gate passed.") && !/finished its turn/.test(t) ? t : null; }, 30000),
+    "its record has them now, followed live: marked read, once, in its place before its reply, and the notes of how it went give way to it",
+    await until(async () => { const t = await menuText(); return t.includes(`You · Read ${WORDS}`) && t.split(WORDS).length === 2 && t.indexOf(WORDS) < t.indexOf("The gate passed.") && !/finished its turn/.test(t) ? t : null; }, 30000),
     (await menuText()).slice(-1200),
   );
   const kinds = (await signer()).slice(signedBefore);

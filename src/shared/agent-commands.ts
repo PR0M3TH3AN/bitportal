@@ -31,7 +31,7 @@ export function commands(c: CommandContext): Commands {
   const caps = providerCapabilities({ ...c, canRefreshUsage: !!c.refreshUsage }, Date.now()/1000);
   const { usage, approval, steer, children } = caps;
   add("/status", "Thread, model and delivery", () => [title,stateWords(s.state),
-    !c.writable ? "Read only" : c.steering ? "Steer" : "Queue", usage.text,
+    !c.writable ? "Read only" : c.steering ? "Right now" : "After this step", usage.text,
     steer.reason, approval.reason, children.reason].join(" · "));
   add("/model", d.model || "Check the session model", () => title +
     " · " + caps.model.reason);
@@ -53,14 +53,14 @@ export function commands(c: CommandContext): Commands {
     return "Checking Codex usage…";
   });
   if (c.writable) {
-    add("/queue","Wait for the current turn to finish", () => {
+    add("/queue","Send after this step", () => {
       c.delivery("");
-      return "Queue selected for your next message.";
+      return "Your next message goes in after this step.";
     });
     const turn = steer.turn;
-    if (turn) add("/steer","Guide the active Codex turn", () => {
+    if (turn) add("/steer","Send right now, into the step it is on", () => {
       c.delivery(turn);
-      return "Steer selected for the current turn.";
+      return "Your next message goes in right now.";
     });
   }
   if (c.earlier) add("/earlier","Load older messages", () => { c.previous(); return "Loading earlier messages…"; });

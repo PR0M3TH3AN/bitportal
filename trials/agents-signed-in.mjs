@@ -159,7 +159,7 @@ try {
     for (let i = 0; i < 60 && (await chosen()) === was; i++) await wait(100);
   }
   check("over the world, the menu is on Agents", /^BitAgents/.test(await chosen()), await chosen());
-  check("nobody is signed in: Agents says to sign in", await until(async () => /Sign in to see the Claude Code and Codex sessions on your computers\./.test(await menuText()), 20000), (await menuText()).slice(0, 400));
+  check("nobody is signed in: Agents says to sign in", await until(async () => /Talk to Claude Code and Codex on your own computer/.test(await menuText()), 20000), (await menuText()).slice(0, 400));
   const loadsBefore = loads;
   // The shell's own client of the sign-in address, up and asked (agents-home.ts asks it as Agents is made): its frame,
   // and a moment for its first answer, as a visitor takes more than that to sign in.
@@ -183,7 +183,7 @@ try {
   };
   await signedAt("in");
   check("BitLogin's page took the press", (await frame.evaluate(() => localStorage.getItem("trial:in"))) === "1");
-  const signedNote = await until(async () => { const t = await menuText(); return /Signed in as npub/.test(t) && !/Sign in to see the Claude Code/.test(t) ? t : null; }, 20000);
+  const signedNote = await until(async () => { const t = await menuText(); return /Signed in as npub/.test(t) && !/Talk to Claude Code and Codex/.test(t) ? t : null; }, 20000);
   check("signed in elsewhere, the open Agents tab says so at once, without a reload", !!signedNote && loads === loadsBefore, { note: (signedNote ?? (await menuText())).slice(0, 400), reloaded: loads - loadsBefore });
   check("it names the key Agents is for: the one signed in", (signedNote ?? "").includes(`${NPUB.slice(0, 10)}…${NPUB.slice(-4)}`), { npub: NPUB, note: (signedNote ?? "").slice(0, 400) });
 
@@ -197,7 +197,7 @@ try {
   // ---- Signed out the same way: the tab and the page's title both follow, with nothing reloaded.
   await signedAt("out");
   await page.bringToFront();
-  const outNote = await until(async () => { const t = await menuText(); return /Sign in to see the Claude Code and Codex sessions on your computers\./.test(t) ? t : null; }, 20000);
+  const outNote = await until(async () => { const t = await menuText(); return /Talk to Claude Code and Codex on your own computer/.test(t) ? t : null; }, 20000);
   check("signed out elsewhere, the Agents tab says to sign in again, without a reload", !!outNote && loads === loadsBefore, (await menuText()).slice(0, 400));
   check("the Agents page, signed out: titled BitAgents · Sign in", !!(await until(async () => (await agentsPage.title()) === "BitAgents · Sign in", 20000)), await agentsPage.title());
   check("no page errors", errors.length === 0, errors);
