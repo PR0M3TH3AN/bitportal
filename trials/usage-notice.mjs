@@ -30,7 +30,7 @@ if (!existsSync(join(DIST, "index.html"))) throw new Error("Build first: npm run
 const portal = servedFrom(DIST);
 const SHOTS = process.env.SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-setTimeout(() => { console.log("FAIL not over in ten minutes"); process.exit(1); }, 600000).unref();
+setTimeout(() => { console.log("FAIL not over in twelve minutes"); process.exit(1); }, 720000).unref();
 let count = 0;
 const fail = [];
 const check = (name, ok, got) => { count++; if (!ok) fail.push(name); console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 600)}`}`); };
@@ -262,6 +262,8 @@ for (const [how, phone] of [["desk", false], ["phone", true]]) for (const button
   await v.press(link);
   await v.page.waitForURL("**/doors/", { timeout: 30000 });
   check(n("no sheet there"), (await v.sheet(4500)) === null, null);
+  // A view is counted after ten seconds with nothing open over the page (usage-client.js): only past that does nothing mean "off".
+  await v.page.waitForTimeout(10000);
   await v.press(v.page.locator("#open-settings"));
   const box = v.page.locator("#set-usage");
   await box.waitFor({ state: "attached", timeout: 10000 });
