@@ -196,7 +196,10 @@ Choose **Discard** to keep the result off the network. **Send to BitPulse** send
 - **Announce a world** (`/publish/`) checks your site, builds the announcement,
   writes the manifest file your site needs to host to be shown as verified,
   and publishes to your own relays. Nothing is published until you press the
-  button.
+  button. Changing a world there keeps what the form doesn't show, in the
+  announcement (pictures, price, who may enter, where it may be found) and in
+  the site's file. If relays don't answer and nothing was found, it says what
+  could be lost, and a second press publishes.
 - **Plain mode** (`/?plain=1`, or Settings) is the same lobby with no BitFeed:
   one list in date order. It exists so the protocol never depends on BitBlocks.
 

@@ -21,8 +21,8 @@ import {
   type NostrEvent,
 } from "@nswp/core";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
-import { publishBacked as publishEvent, queryBacked as queryRelays } from "nswp-sdk/ui";
-import { formToEvent, manifestFor, manifestLocation, slugify, validateForm, worldToForm, writeRelays, type WorldForm } from "../shared/publishing.js";
+import { publishBacked as publishEvent, queryBacked as queryRelays, surelyNone } from "nswp-sdk/ui";
+import { changedEvent, manifestFor, manifestLocation, slugify, validateForm, worldToForm, writeRelays, type WorldForm } from "../shared/publishing.js";
 import { checkedSigner, signIn, signInHost, watchSignIn, type Session } from "../shared/session.js";
 import { label } from "../shared/profiles.js";
 import { attachJumpList } from "../shared/jump.js";
@@ -56,9 +56,17 @@ const manifestIntro = $("manifest-intro");
 let session: Session | null = null;
 let manifest: Manifest | null = null;
 let manifestUrl = "";
+/** The site's file as it stands, every word of it: the one offered here is built on it. */
+let manifestFile: Record<string, unknown> | null = null;
+/** Whether the last check found that the site has no such file, and not only that it couldn't be read. */
+let noFile = false;
 let checkedOrigin = "";
 let targets: { relays: string[]; fromOwnList: boolean } = { relays: settings.relays, fromOwnList: false };
 let idTouched = false;
+/** Whether this person's own relay list was read, or surely isn't there: until then `targets` may be the wrong place to look. */
+let listRead = false;
+/** The world they were told of that BitPortal couldn't look up. Publishing it again is their word that it is new. */
+let toldOf = "";
 
 type Child = Node | string | null | false | undefined;
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
@@ -126,11 +134,13 @@ function refresh(): void {
   if (session && f.url && f.id) {
     manifestBox.hidden = false;
     $("manifest-path").textContent = manifestLocation(f.url);
-    $("manifest-json").textContent = JSON.stringify(manifestFor(session.pubkey, f, sameSite ? manifest : null, targets.relays), null, 2);
+    $("manifest-json").textContent = JSON.stringify(manifestFor(session.pubkey, f, sameSite ? manifestFile : null, targets.relays), null, 2);
     const listed = sameSite && !!manifest?.publishers[session.pubkey]?.worlds.includes(f.id);
     manifestIntro.textContent = listed
       ? "Your site already lists your key for this world. If its entry address matches, the announcement will show as verified."
-      : "Your site doesn't list your key for this world yet. Host this file to be shown as verified.";
+      : sameSite && (manifestFile || noFile)
+        ? "Your site doesn't list your key for this world yet. Host this file to be shown as verified."
+        : "Host this file to be shown as verified. If your site has one already, press “Check this site” first: this one was made without it, and putting it in its place would lose what yours says, such as who may enter.";
   } else {
     manifestBox.hidden = true;
     manifestIntro.textContent = "Sign in and enter your address to see the file your site needs to host.";
@@ -148,12 +158,15 @@ async function onSession(next: Session | null): Promise<void> {
   session = next;
   identity.open = !next;
   targets = { relays: settings.relays, fromOwnList: false };
+  listRead = false;
+  toldOf = "";
   refresh();
   if (!next || dryRun) return;
   // Where this person publishes: their own relay list, if they have one.
   const lists = await queryRelays(settings.relays, { kinds: [10002], authors: [next.pubkey], limit: 4 }, 4000);
   if (session?.pubkey !== next.pubkey) return;
   targets = writeRelays(lists.events, next.pubkey, settings.relays);
+  listRead = targets.fromOwnList || surelyNone(lists.relays, Date.now(), settings.relays);
   refresh();
 }
 
@@ -199,8 +212,15 @@ checkButton.addEventListener("click", async () => {
   checkResult.append(line("", "Checking the site."));
   try {
     const origin = new URL(f.url).origin;
-    const m = await fetchManifest(f.url);
+    let answer: Response | null = null;
+    const m = await fetchManifest(f.url, async (...asked) => {
+      const got = await fetch(...asked);
+      answer = got.clone();
+      return got;
+    });
     manifest = m.manifest ?? null;
+    manifestFile = manifest && answer ? ((await (answer as Response).json()) as Record<string, unknown>) : null;
+    noFile = !manifest && m.issues.length > 0 && m.issues.every((i) => i.code === "manifest_not_found");
     manifestUrl = m.url;
     checkedOrigin = origin;
     checkResult.replaceChildren();
@@ -210,11 +230,10 @@ checkButton.addEventListener("click", async () => {
       if (session && !m.manifest.publishers[session.pubkey]) checkResult.append(line("warn", "It doesn't list your key. Add it with the file below to be shown as verified."));
       if (m.manifest.listing === "deny") checkResult.append(line("warn", "It asks not to be listed by third parties. Your own announcement is unaffected."));
     } else {
-      const notFound = m.issues.every((i) => i.code === "manifest_not_found");
       checkResult.append(
         line(
           "warn",
-          notFound
+          noFile
             ? "This site has no manifest yet. You can still announce it; it will show as listed, not verified."
             : `The manifest couldn't be read: ${m.issues.map((i) => i.message).join(" ")}`,
         ),
@@ -269,9 +288,27 @@ form.addEventListener("submit", async (e) => {
 
   publishButton.disabled = true;
   try {
+    // What is out under this name is read again now, however the form was filled: the new one replaces it whole.
+    let was: NostrEvent | null = null;
+    if (!dryRun) {
+      const by = session.pubkey;
+      publishResult.append(line("", "Looking for an earlier announcement of this world."));
+      // BitPortal's relays too: it may have been announced before they had a list of their own.
+      const asked = await queryRelays([...new Set([...targets.relays, ...settings.relays])], { kinds: [WORLD_KIND], authors: [by], "#d": [f.id] }, 6000);
+      publishResult.replaceChildren();
+      if (session?.pubkey !== by) return;
+      was = latestAddressable(asked.events).find((e) => e.pubkey === by && e.tags.some((t) => t[0] === "d" && t[1] === f.id)) ?? null;
+      // Not found is not the same as there being none, and what an earlier one says beyond this form would be lost.
+      if (!was && !(listRead && surelyNone(asked.relays, Date.now(), targets.relays)) && toldOf !== f.id) {
+        toldOf = f.id;
+        publishResult.append(line("warn", "Nothing is published yet. Some relays didn't answer, so BitPortal can't tell whether you have announced this world before. If you have, try again later: publishing now could lose its pictures, its price or who may enter. If it's new, press the button again."));
+        return;
+      }
+    }
+    const { event, kept } = changedEvent(f, Math.floor(Date.now() / 1000), was);
     let signed: NostrEvent;
     try {
-      signed = await session.signer.signEvent(formToEvent(f, Math.floor(Date.now() / 1000)));
+      signed = await session.signer.signEvent(event);
     } catch (err) {
       publishResult.append(line("bad", `Signing didn't complete: ${err instanceof Error ? err.message : "the signer refused"}`));
       return;
@@ -301,6 +338,7 @@ form.addEventListener("submit", async (e) => {
       return;
     }
     publishResult.append(line("ok", `Published to ${accepted.length} of ${Object.keys(sent.relays).length} relays.`));
+    if (kept) publishResult.append(line("", "What this form doesn't show, such as pictures, a price or where the world may be found, was kept as it was."));
     if (refused.length) publishResult.append(line("warn", `Not accepted by ${refused.map(([r, s]) => `${r.replace("wss://", "")} (${s})`).join(", ")}.`));
     publishResult.append(
       line(verified ? "ok" : "warn", verified ? "It shows as verified for this site." : "It shows as listed, not verified, until your site hosts the file above."),
