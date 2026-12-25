@@ -21,6 +21,7 @@
       "nswp-sdk/keep-open": ["./vendor/nswp/sdk-types/keep-open.d.ts"],
       "nswp-sdk/music": ["./vendor/nswp/sdk-types/music.d.ts"],
       "nswp-sdk/debug-log": ["./vendor/nswp/sdk-types/debug-log.d.ts"],
+      "nswp-sdk/stars": ["./vendor/nswp/sdk-types/stars.d.ts"],
       "shell-first-settings": ["./src/shell/settings.ts"],
       "bitfeed": ["./vendor/bitfeed/bitfeed.d.ts"],
       "bitfeed/access": ["./vendor/bitfeed/bitfeed-access.d.ts"],

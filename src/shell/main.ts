@@ -42,6 +42,7 @@ import { followSwitch, LOG_SWITCH } from "../shared/debug/switch.js";
 import { madeHere } from "../shared/debug/device.js";
 import { SIGN_IN_PRESS_MS, signInPressedAt } from "../shared/sign-in-press.js";
 import { commentWindow } from "./comment-window.js";
+import { overFrame } from "./over-frame.js";
 
 const view = document.getElementById("view") as HTMLIFrameElement;
 /**
@@ -262,7 +263,8 @@ const sayOpening = (): void => {
   const now = Date.now();
   clearTimeout(awaited.slow);
   awaited.slow = setTimeout(sayOpening, 250);
-  const line = leavingStill();
+  // Under the stars the place they leave isn't in sight any more: the words have the screen.
+  const line = leavingStill() && !stars.up;
   if (line && now - since < LINE_MS) return;
   const words = until - now <= LAST_MS ? `${name} is taking a while. Opening it on its own…` : now - since >= STILL_MS ? `Still opening ${name}…` : `Opening ${name}…`;
   covered(words, backFrom(at) !== null, { line, address: name === hostOf(at) ? "" : hostOf(at) });
@@ -328,6 +330,26 @@ coverAddress.className = "shell-cover-address";
 coverAddress.hidden = true;
 cover.append(coverWords, coverAddress, coverBack);
 view.after(cover);
+/** Motion switched off in the menu's own settings, as the kit keeps them for this site (shared/prefs.ts reads the same). */
+const motionOff = (): boolean => {
+  try {
+    return (JSON.parse(localStorage.getItem("nswp:ui") ?? "null") as { motion?: unknown } | null)?.motion === false;
+  } catch {
+    return false;
+  }
+};
+/** The kit's stars over the frame while this page sends it somewhere (over-frame.ts), under the cover's words. */
+const stars = overFrame({
+  view,
+  phone: device !== "desktop",
+  still: () => matchMedia("(prefers-reduced-motion: reduce)").matches || motionOff(),
+  presenting: () => !!shellMenu?.below.world?.state.headset.presenting,
+  // The keys go to the place that is there now, unless they are in use on this page.
+  opened: () => {
+    if (!shellMenu?.open && (document.activeElement === document.body || document.activeElement === coverBack)) view.focus();
+    lookAtLine?.();
+  },
+});
 /** The last place that proved where it was, to go back to. */
 let lastProven = "/walk/";
 let cleared = false;
@@ -341,7 +363,7 @@ function leaveUsage(): void {
 /** Whether one of our own places is in sight, on a flat screen, with nothing over it that they are busy with. */
 const placeClear = (): boolean => {
   // On the way to another place it goes with the one they leave.
-  if (!lastHere || awaited || !cover.hidden || !shellMenu || shellMenu.open || shellMenu.chatUp || shellMenu.computersUp() || choosing.up || panel?.open) return false;
+  if (!lastHere || awaited || !cover.hidden || stars.up || !shellMenu || shellMenu.open || shellMenu.chatUp || shellMenu.computersUp() || choosing.up || panel?.open) return false;
   const { world } = shellMenu.below;
   if (world?.playing || world?.state.headset.presenting || document.querySelector("dialog[open]")) return false;
   const at = (lastHere.data as { at?: unknown }).at;
@@ -386,6 +408,8 @@ const covered = (words: string, back: boolean, o: { line?: boolean; address?: st
   if (coverAddress.textContent !== (o.address ?? "")) coverAddress.textContent = o.address ?? "";
   coverAddress.hidden = !o.address;
   cover.classList.toggle("line", o.line === true);
+  cover.classList.toggle("starry", stars.up);
+  stars.behind(!o.line);
   coverBack.hidden = !back;
   cover.hidden = false;
   // The keys go to Back as the view is covered, there being nothing else to use them on; never while the place they
@@ -395,6 +419,7 @@ const covered = (words: string, back: boolean, o: { line?: boolean; address?: st
 const uncover = (): void => {
   const had = document.activeElement === coverBack;
   cover.hidden = true;
+  stars.behind(false);
   if (had) view.focus();
 };
 coverBack.addEventListener("click", () => {
@@ -416,6 +441,7 @@ const notShown = (): void => {
   log.add("place", { what: "other", result: "not-shown" });
   countPlace("other", "not-shown");
   cleared = true;
+  stars.end();
   forgetWhere();
   sendFrame("about:blank");
   covered("That world sent you somewhere BitPortal doesn't show.", true);
@@ -442,8 +468,9 @@ const sayStrangerLineOnce = (): void => {
   strangerLine.hidden = false;
   setTimeout(() => (strangerLine.hidden = true), 8000);
 };
-/** Send the frame somewhere, dressed for it. */
+/** Send the frame somewhere, dressed for it, under the stars; but for the first place of a visit, which follows no other. */
 const sendFrame = (to: string, replace = false): void => {
+  if (lastHere && to !== "about:blank") stars.cover();
   dressFor(to);
   leaveUsage();
   if (replace) view.contentWindow?.location.replace(to);
@@ -569,7 +596,7 @@ const renewBoth = (): void => {
 let micHandedThere = false;
 /** "Send to an agent", over the world a comment was just made in (comment-window.ts). */
 const choosing = commentWindow({
-  ready: () => (shellMenu && !shellMenu.busy() && !panel?.open && cover.hidden && !document.hidden ? { agents: shellMenu.agents, look: shellMenu.look, large: device !== "desktop" && device !== "phone" } : null),
+  ready: () => (shellMenu && !shellMenu.busy() && !panel?.open && cover.hidden && !stars.up && !document.hidden ? { agents: shellMenu.agents, look: shellMenu.look, large: device !== "desktop" && device !== "phone" } : null),
   displaced: () => !!panel?.open || !shellMenu || shellMenu.open || shellMenu.headset(),
   load: () => import("./chooser.js"),
   signIn: () => (panel && !panel.open ? () => new Promise((done) => {
@@ -658,10 +685,12 @@ addEventListener("message", (e: MessageEvent) => {
       if (!may) return notShown();
       if (came) countPlace(came.what, "came-up", came.ms);
       uncover();
+      // Our own places say when they are drawn (tell-outcome.ts); any other is shown from here on, as it always was.
+      stars.uncover(!(fromOrigin === location.origin && typeof said.at === "string" && said.at.startsWith("/walk/")));
       if (strangersSite(fromOrigin)) sayStrangerLineOnce();
       if (epoch === usageEpoch && lastHere === e && publicWorld(fromOrigin, said.at)) {
         // Before they have been shown what is counted (notice.ts), the script sends no view.
-        usage = countUsage("world", () => lastHere === e && cover.hidden && !panel?.open && !shellMenu?.open);
+        usage = countUsage("world", () => lastHere === e && cover.hidden && !stars.up && !panel?.open && !shellMenu?.open);
       }
     });
     placeWas("came-up");
@@ -734,6 +763,7 @@ addEventListener("message", (e: MessageEvent) => {
   } else if (said.nswp === "outcome" && e.origin === location.origin) {
     // What this site's own page in the frame saw, in listed words: counted from here, by the same choices as the rest.
     const told = readOutcome(said);
+    if (told?.name === "arrive" && e.source === view.contentWindow) stars.drew();
     if (told?.name === "answer-time") countOutcome("world", told.name, timeWord(told.ms), told.b);
     else if (told?.name === "door-time") countOutcome("world", told.name, waitWord(told.ms), device);
     else if (told?.name === "used-today") countOutcome("world", told.name, told.a, device);
@@ -961,6 +991,8 @@ void begin().then((first) => {
         countMenu("ready");
         if (awaited) shellMenu?.opening({ name: awaited.name, address: hostOf(awaited.at) });
         tellInPlace();
+        // Fetched while they look round, for the first door they take.
+        setTimeout(() => stars.ready(), 3000);
       })
       .catch(() => {
         // Without it every place draws its own menu: the place in the frame is told so now, and each one after.

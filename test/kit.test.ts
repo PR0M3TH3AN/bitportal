@@ -56,11 +56,11 @@ describe("the kit's menu, as a client carries it", () => {
 
 describe("no entry of the kit's is left out without a word", () => {
   const load = async () => (await import(/* @vite-ignore */ ["..", "scripts", "sdk-entries.mjs"].join("/"))) as { SDK_TAKEN: string[]; SDK_LEFT: Record<string, string>; sdkEntries(exported: unknown): string[] };
-  const kit = { ".": "./src/index.ts", "./three": "./src/three.ts", "./home": "./src/home.ts", "./ui": "./src/ui.ts", "./menu": "./src/menu.ts", "./menu-above": "./src/menu-above.ts", "./bag": "./src/bag-entry.ts", "./terminal": "./src/terminal.ts", "./keep-open": "./src/keep-open.ts", "./music": "./src/music.ts", "./debug-log": "./src/debug-log.ts" };
+  const kit = { ".": "./src/index.ts", "./three": "./src/three.ts", "./home": "./src/home.ts", "./ui": "./src/ui.ts", "./menu": "./src/menu.ts", "./menu-above": "./src/menu-above.ts", "./bag": "./src/bag-entry.ts", "./terminal": "./src/terminal.ts", "./keep-open": "./src/keep-open.ts", "./music": "./src/music.ts", "./debug-log": "./src/debug-log.ts", "./stars": "./src/stars.ts" };
 
   it("takes the files the kit itself names for the entries this site uses", async () => {
     const { sdkEntries } = await load();
-    expect(sdkEntries(kit)).toEqual(["./src/three.ts", "./src/home.ts", "./src/ui.ts", "./src/terminal.ts", "./src/menu.ts", "./src/menu-above.ts", "./src/bag-entry.ts", "./src/keep-open.ts", "./src/music.ts", "./src/debug-log.ts"]);
+    expect(sdkEntries(kit)).toEqual(["./src/three.ts", "./src/home.ts", "./src/ui.ts", "./src/terminal.ts", "./src/menu.ts", "./src/menu-above.ts", "./src/bag-entry.ts", "./src/keep-open.ts", "./src/music.ts", "./src/debug-log.ts", "./src/stars.ts"]);
     // A file the kit renames is followed, since the name comes from the kit.
     expect(sdkEntries({ ...kit, "./bag": "./src/bag.entry.ts" })).toContain("./src/bag.entry.ts");
     // The light ./arrive (NSWP 1666, kit 0.159.0) is left: BitPortal takes the same from ./three.
@@ -69,8 +69,6 @@ describe("no entry of the kit's is left out without a word", () => {
     expect(sdkEntries({ ...kit, "./dialogue": "./src/dialogue.ts" })).not.toContain("./src/dialogue.ts");
     // And ./voice (NSWP's dialogue-voice PR): a character's spoken voice, which the portal has no use for yet.
     expect(sdkEntries({ ...kit, "./voice": "./src/voice.ts" })).not.toContain("./src/voice.ts");
-    // And ./stars (NSWP 2452): the stars over a world while it loads, which the portal doesn't draw yet.
-    expect(sdkEntries({ ...kit, "./stars": "./src/stars.ts" })).not.toContain("./src/stars.ts");
   });
 
   it("stops where the kit has an entry this site hasn't named, and where one it takes is gone", async () => {
@@ -95,6 +93,6 @@ describe("no entry of the kit's is left out without a word", () => {
       expect(build, name).toContain(`"nswp-sdk/${name.slice(2)}": join(root, "vendor/nswp/sdk/`);
       expect(types, name).toContain(`"nswp-sdk/${name.slice(2)}": ["./vendor/nswp/sdk-types/`);
     }
-    expect(Object.keys(SDK_LEFT)).toEqual([".", "./arrive", "./dialogue", "./voice", "./stars"]);
+    expect(Object.keys(SDK_LEFT)).toEqual([".", "./arrive", "./dialogue", "./voice"]);
   });
 });

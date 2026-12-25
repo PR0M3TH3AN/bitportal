@@ -10,7 +10,8 @@
 // ./music: captions of what is sung, for worlds that perform (NSWP 1192, NSWP-18 Performances), a renderer entry like
 // ./three. Taken with the rest; the portal shows no performance yet.
 // ./debug-log (NSWP 2128, kit 0.174.0): the fault log a world and its client share, for the shell and the door page.
-export const SDK_TAKEN = ["./three", "./home", "./ui", "./terminal", "./menu", "./menu-above", "./bag", "./keep-open", "./music", "./debug-log"];
+// ./stars (NSWP 2452, kit 0.183.0): the crossing's stars, with no three.js, for the shell (src/shell/stars.ts).
+export const SDK_TAKEN = ["./three", "./home", "./ui", "./terminal", "./menu", "./menu-above", "./bag", "./keep-open", "./music", "./debug-log", "./stars"];
 export const SDK_LEFT = {
   // A world's own way in (portals, arrival). BitPortal isn't a world: what it uses of that comes with the others.
   ".": "the world's own entry, which this site doesn't use by itself",
@@ -21,9 +22,6 @@ export const SDK_LEFT = {
   // The dialogue-voice PR (NSWP): a character's spoken voice (nswp-sdk/voice, `createVoice`). Named before the kit
   // has it, so release:prepare's step 0 passes the release that brings it.
   "./voice": "a character's spoken voice; the portal has no characters that speak yet",
-  // NSWP 2452 (kit 0.183.0): the crossing's stars, with no three.js. For the stars over a world while it loads, which this
-  // site doesn't draw yet; the pull request that does moves it to SDK_TAKEN.
-  "./stars": "the stars between two worlds; the portal doesn't draw them over a loading world yet",
 };
 /** The source files to build, from the kit's own list. Throws where the two lists disagree, saying how. */
 export function sdkEntries(exported) {

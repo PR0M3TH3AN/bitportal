@@ -228,7 +228,7 @@ import {
   worldLog,
   worldPersonLines,
   worldPlay
-} from "./shared-U6DI6TSY.js";
+} from "./shared-WVVKO2LO.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -255,6 +255,7 @@ import {
   palmOnGrip,
   shareSkeletons
 } from "./shared-D2I4EASO.js";
+import "./shared-VKSFNZKG.js";
 import {
   addDoorControls,
   vouchedWords

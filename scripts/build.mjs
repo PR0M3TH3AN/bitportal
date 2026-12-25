@@ -65,6 +65,9 @@ const built = await build({
     "library/main": join(root, "src/library/main.ts"),
     "publish/main": join(root, "src/publish/main.ts"),
     "shell/main": join(root, "src/shell/main.ts"),
+    // The stars over the frame while the next place opens (src/shell/stars.ts): a worker, and the same file for a
+    // browser that can't draw in one.
+    "shell/stars": join(root, "src/shell/stars.ts"),
     // The visitor's own computers, a page of their own (src/computers/main.ts).
     "computers/main": join(root, "src/computers/main.ts"),
     // Agents, a page of its own (src/agents/main.ts): what BitBrowser opens as its trusted panel over anything.
@@ -90,7 +93,7 @@ const built = await build({
   outdir: out,
   // BitLogin is served as its own static files and loaded by URL at run time.
   // And the shell's menu, where a build has it, is a file of its own (an entry above), loaded by its address.
-  external: ["/vendor/bitlogin/*", "/shell/menu.js"],
+  external: ["/vendor/bitlogin/*", "/shell/menu.js", "/shell/stars.js"],
   legalComments: "linked",
   logLevel: "warning",
   metafile: true,
@@ -115,6 +118,7 @@ const built = await build({
     "nswp-sdk/keep-open": join(root, "vendor/nswp/sdk/keep-open.js"),
     "nswp-sdk/music": join(root, "vendor/nswp/sdk/music.js"),
     "nswp-sdk/debug-log": join(root, "vendor/nswp/sdk/debug-log.js"),
+    "nswp-sdk/stars": join(root, "vendor/nswp/sdk/stars.js"),
   },
 });
 

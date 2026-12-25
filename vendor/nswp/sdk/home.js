@@ -57,7 +57,7 @@ import {
   taken,
   throughDoorway,
   wireFrameGeometry
-} from "./shared-U6DI6TSY.js";
+} from "./shared-WVVKO2LO.js";
 import {
   BENCH_LENGTH,
   BENCH_LONGEST,
@@ -90,6 +90,7 @@ import {
   mouldingPaint,
   mouldingProfile
 } from "./shared-D2I4EASO.js";
+import "./shared-VKSFNZKG.js";
 import {
   OFFER_ICONS
 } from "./shared-G6IFWLSL.js";
