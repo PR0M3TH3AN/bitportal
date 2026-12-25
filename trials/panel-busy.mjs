@@ -102,7 +102,13 @@ const visit = async (name, payMs, back = false) => {
   if (pays) await pay.click();
   const pressed = Date.now();
   await page.mouse.click(20, 400);
-  check(`${name}: a press outside closes it, its frame kept hidden`, !!(await until(async () => (await page.locator(".shell-panel[data-kept]").count()) === 1 && (await page.locator(".shell-scrim").count()) === 0, 5000)));
+  if (pays) {
+    // While something is under way in it, a press beside it changes nothing; its own Close puts it away.
+    await sleep(600);
+    check(`${name}: a press beside it leaves it up while it pays`, (await page.locator(".shell-scrim").count()) === 1 && (await page.locator(".shell-panel:not([data-kept])").count()) === 1);
+    await pay.evaluate((_, to) => parent.postMessage({ bitlogin: "bitlogin-panel", v: 1, t: "close", allowed: false }, to), PORTAL);
+  }
+  check(`${name}: ${pays ? "its own Close" : "a press outside"} closes it, its frame kept hidden`, !!(await until(async () => (await page.locator(".shell-panel[data-kept]").count()) === 1 && (await page.locator(".shell-scrim").count()) === 0, 5000)));
   await room().evaluate((to) => parent.postMessage({ nswp: "send", to, real: to }, location.origin), `${WORLD}/`);
   const up = await until(() => page.frames().some((f) => f.url().startsWith(WORLD)), 15000);
   const upAt = Date.now();

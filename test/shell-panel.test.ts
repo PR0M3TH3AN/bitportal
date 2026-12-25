@@ -327,6 +327,19 @@ describe("a panel that says it is busy stays, hidden, when its place goes", () =
   const busy = (frame: El, on: unknown = true) => says(frame, { t: "busy", busy: on });
   const heard = (frame: El) => frame.heard.map((h) => h.said.t);
 
+  it("isn't put away by a press beside it, and has the keys again; once it is over, it is", () => {
+    const frame = openCold(ROOM, "wallet");
+    const beside = () => scrims()[0]!.listeners.click!.forEach((fn) => fn());
+    busy(frame);
+    const focused = frame.focused;
+    beside();
+    expect(panel.open).toBe(true);
+    expect(frame.focused).toBe(focused + 1);
+    busy(frame, false);
+    beside();
+    expect(panel.open).toBe(false);
+  });
+
   it("one that isn't busy is removed at once, as before: never said, said over, or said wrongly", () => {
     for (const words of [[], [true, false], ["true"], [1]]) {
       const frame = openCold(ROOM);

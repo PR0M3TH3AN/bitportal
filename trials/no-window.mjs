@@ -309,7 +309,7 @@ async function pressed(thing, inVr, less) {
   const after = (await said()).slice(before);
   check(`${name}: "Asking" is said, and isn't the last word`, after.some((t) => t.startsWith("Asking ")) && !after.at(-1).startsWith("Asking "), after);
   if (inVr) check(less ? `${name}: out of VR by their own press` : `${name}: still in VR`, (await presenting()) !== less);
-  if (less) check(`${name}: the button has gone`, !(await ev(() => window.__bitportalTest.controls.view().sections.some((s) => s.items.some((i) => i.id === "step-out-allow")))));
+  if (less) check(`${name}: the button has gone`, !(await ev(() => window.__bitportalTest.controls.view().sections.some((s) => s.items.some((i) => i.id === "one-button")))));
   check(`${name}: no page errors`, errors.length === 0, errors);
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `no-window-${inVr ? "headset" : "desk"}-${thing.what}${less ? "-less" : ""}.png`) }).catch(() => {});
   await ctx.close();

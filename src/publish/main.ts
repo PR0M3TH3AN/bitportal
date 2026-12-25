@@ -23,7 +23,7 @@ import {
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { publishBacked as publishEvent, queryBacked as queryRelays, surelyNone } from "nswp-sdk/ui";
 import { changedEvent, filledFrom, manifestFor, manifestLocation, slugify, validateForm, worldToForm, writeRelays, type WorldForm } from "../shared/publishing.js";
-import { checkedSigner, signIn, signInHost, watchSignIn, type Session } from "../shared/session.js";
+import { checkedSigner, signIn, signInHeldBack, signInHost, watchSignIn, type Session } from "../shared/session.js";
 import { label } from "../shared/profiles.js";
 import { attachJumpList } from "../shared/jump.js";
 import { loadSettings } from "../shared/settings.js";
@@ -198,7 +198,11 @@ if (dryRun) {
     button.disabled = true;
     const done = await signIn();
     button.disabled = false;
-    if (!done) who.textContent = `You weren't signed in: the window at ${host} was closed before you allowed BitPortal, or your browser didn't let it open.`;
+    // Closed without a yes, nothing is said: they know. The same button opens a window the browser held back.
+    if (!done && signInHeldBack()) {
+      who.textContent = "Your browser held BitLogin's window back.";
+      button.textContent = "Open BitLogin";
+    }
   };
   button.addEventListener("click", () => void signInNow?.());
   refresh();

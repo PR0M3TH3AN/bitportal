@@ -17,6 +17,10 @@ describe("rating a place, where BitPortal isn't yet allowed at the sign-in addre
     expect(body).toContain("A rating is signed by BitPortal at ${signInHost()}. Allow BitPortal there, once, and it is sent.");
     // Out of VR for the panel in a headset; the panel itself at a desk (`signIn` asks the shell's panel where there is one).
     expect(body).toContain('renderer.xr.isPresenting ? await asideFor("sign-in", () => ({ shown: true, done: signIn() })) : await signIn()');
-    expect(body).toContain("if (allowed) quiet = await quietSigner(signedInKey);");
+    // The rating they pressed is given after it, for the same account, with no second press.
+    expect(body).toContain("const signer = signedInKey === me ? await quietSigner(me) : null;");
+    expect(body).toContain("await rateDoor(door, stars);");
+    // And out of VR only by a button that says so.
+    expect(body).toContain('return oneButton("rate", { label: "Step out and allow", short: "Allow", act: allow });');
   });
 });

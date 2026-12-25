@@ -377,14 +377,29 @@ export function usePanel(p: SignInPanel | null): void {
 }
 /** How long the signer is given to say who is signed in, once the panel has gone having been told yes. */
 const SAID_YES_MS = 4000;
+/** A no sooner than this is the browser's, which opened no window: nobody has read the question and closed it by then. */
+const HELD_BACK_MS = 2500;
 /**
  * The window's question, in the panel if there is one: the same answer either way. The signer is what says who is
  * signed in; the panel only says when to look.
  */
 const ask = (c: SignInClient, mode: "ask" | "switch"): Promise<boolean> => whileOpen(askWindow(c, mode));
+/** The last sign-in they asked for ended with no window at all, as far as can be told. */
+let windowHeld = false;
+/**
+ * After a sign-in that came to nothing: whether the browser held BitLogin's window back, and not they who closed it. BitLogin's
+ * client says only "no" to both, and one held back is a no at once. Then a button is offered; somebody who closed it knows.
+ */
+export const signInHeldBack = (): boolean => windowHeld;
 async function askWindow(c: SignInClient, mode: "ask" | "switch"): Promise<boolean> {
   if (theirs.length) return false;
-  if (!panel?.offered()) return mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn();
+  windowHeld = false;
+  if (!panel?.offered()) {
+    const began = Date.now();
+    const ok = await (mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn());
+    windowHeld = !ok && Date.now() - began < HELD_BACK_MS;
+    return ok;
+  }
   const yes = (): boolean => {
     const state = c.state();
     return mode === "switch" ? state.signedIn : state.signedIn && !state.needsMore;
@@ -696,6 +711,7 @@ export function signInWindow(mode: "ask" | "switch" = "ask"): { shown: boolean; 
   } catch {
     opened = null;
   }
+  windowHeld = !opened;
   const asked = whileOpen(mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn());
   const done = asked
     .then(() => {
@@ -841,7 +857,7 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
     return "declined";
   }
   // No window at all, the first time: it stays ready for one more press, and is put back if none comes.
-  if (waitingFor !== what && Date.now() - began < 2500 && !c.state().signedIn) {
+  if (waitingFor !== what && Date.now() - began < HELD_BACK_MS && !c.state().signedIn) {
     waitingFor = what;
     const putBack = (): void => {
       if (waitingFor !== what || made !== c) return;

@@ -6,7 +6,7 @@
  * - Mostly it holds the yes already, and nothing opens (session.ts, `askFor` and `held`).
  * - At a screen, or in a headset whose browser shows a page's windows there: its window or panel, from this press.
  * - In any other headset nothing of it can be seen, and nobody leaves VR but by their own press: the tab then has a
- *   button that says so ("Step out and allow", walk/step-out.ts), and what they wanted is done after it.
+ *   button that says so ("Step out and allow", walk/one-button.ts), and what they wanted is done after it.
  *
  * A no, or a window simply closed, is theirs: nothing is said of it, and everything stands as it was.
  */
@@ -16,8 +16,11 @@ import { askFor, held, signInHost, stillOpenWords } from "./session.js";
 export interface InHeadset {
   /** Whether this browser shows a page's windows in the headset (walk/own-page.ts, `windowsInVr`). */
   windows(): boolean;
-  /** Put the button on `tab` and bring that tab up. `act` runs out of VR, and says whether it is over (else the button stays). */
-  offer(tab: string, act: () => Promise<boolean>): void;
+  /**
+   * Put one button on `tab` and bring that tab up (walk/one-button.ts). `act` runs where BitLogin's screen can be seen,
+   * out of VR where it must be, and says whether it is over (else the button stays). `held`: the browser held the window back.
+   */
+  offer(tab: string, act: () => Promise<boolean>, held?: boolean): void;
 }
 
 export interface OneMoreYes {
@@ -32,10 +35,11 @@ export interface OneMoreYes {
 export function oneMoreYes(o: OneMoreYes, what: "bag" | "people" | "messages", tab: string, needs: string, then: () => void): string {
   const open = stillOpenWords();
   if (open) return open;
-  const where = signInHost(), who = o.me();
+  const where = signInHost(), who = o.me(), until = Date.now() + 5 * 60_000;
   /** "Asking…" is never the last word: what follows may only redraw the tab. */
   const go = (): void => {
-    if (o.me() !== who) return;
+    // What somebody wanted is never done for another account, nor long after.
+    if (o.me() !== who || Date.now() > until) return;
     o.say("Ready.");
     then();
   };
@@ -43,7 +47,10 @@ export function oneMoreYes(o: OneMoreYes, what: "bag" | "people" | "messages", t
     if (o.me() !== who) return true;
     const answer = await askFor(what);
     if (answer === "allowed") go();
-    else if (answer === "blocked") o.say(`The window of ${where} is ready now. Press again to open it.`);
+    else if (answer === "blocked") {
+      o.say("Your browser held BitLogin's window back.");
+      o.headset?.offer(tab, inWindow, true);
+    }
     else if (answer === "open") o.say(stillOpenWords());
     return answer === "allowed" || answer === "declined";
   };

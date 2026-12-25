@@ -322,7 +322,8 @@ export function createPanel(o: { at: string; told(open: boolean, more?: { failed
   const scrimFor = (): HTMLElement => {
     const scrim = document.createElement("div");
     scrim.className = "shell-scrim";
-    scrim.addEventListener("click", () => end());
+    // A press beside it puts it away, but not while something is under way in it (a payment): its own Close is there for that.
+    scrim.addEventListener("click", () => (up?.busy ? up.frame.focus() : end()));
     return scrim;
   };
   /** A new frame, loaded from nothing and told who is asking until it says it heard. */
