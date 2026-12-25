@@ -86,6 +86,16 @@ export function toggleRef(refs: string[], key: string) {
   if (i >= 0) refs.splice(i, 1);
   else refs.push(key);
 }
+/** A chat goes on as another one: what they pinned, starred or grouped goes along. */
+export function carryRefs(owner: string, from: string, to: string): void {
+  const data = getLibrary(owner), was = JSON.stringify(data);
+  const carry = (refs: string[]) => {
+    const i = refs.indexOf(from);
+    if (i >= 0) refs.splice(i, 1, ...(refs.includes(to) ? [] : [to]));
+  };
+  for (const refs of [data.stars, data.pins, ...data.groups.map(g => g.members)]) carry(refs);
+  if (JSON.stringify(data) !== was) saveLibrary(owner, data);
+}
 export function organize(entries: Entry[], data: Library, now = Date.now()) {
   const ordered = [...entries].sort((a,b) => b.s.updated - a.s.updated || a.key.localeCompare(b.key));
   const projects = new Map<string, Folder>();

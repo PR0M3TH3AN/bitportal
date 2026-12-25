@@ -19,6 +19,7 @@ export function steerUnavailable(s: AgentSession) {
  */
 export function cantReply(s: AgentSession): string {
   if (s.can.includes("send")) return "";
+  if (s.goesOn) return `${s.goesOn.kind === "codex" ? "Codex" : "Claude"} goes on with this chat`;
   if (s.unavailable) return "its transcript is missing on that computer";
   if (s.state === "unknown") return "its computer can’t tell what it is doing";
   if (s.kind === "claude" && s.where === "app")

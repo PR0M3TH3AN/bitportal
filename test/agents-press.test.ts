@@ -8,12 +8,12 @@ import type { Agents } from "../src/shared/agents.js";
 
 const read = (path: string) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 /** Decided: only a press on the button itself. Something new belongs here, or in agents-press.ts as harmless. */
-const CAREFUL_BUTTONS = ["new-group", "new-version", "copy-draft", "use", "accept", "local-voice", "queue", "steer", "attach", "voice-note", "discard-note", "voice", "send", "ask-peer"];
+const CAREFUL_BUTTONS = ["new-group", "new-version", "copy-draft", "use", "accept", "local-voice", "queue", "steer", "attach", "voice-note", "discard-note", "voice", "send", "ask-peer", "goes-undo"];
 const CAREFUL_ROWS = ["allow-again", "allow", "sign-in", "inbox", "pair", "pair-no", "offer-add-1", "offer-no-1", "pin", "download-1", "command-1", "model-1", "queue", "steer",
-  "continue-1", "ask-1", "wake-1", "star", "pin-group", "pin-thread", "add-1", "add", "group", "read", "rename", "delete", "keep", "create", "sync", "get", "have-repo", "unlink-1", "forget-1"];
+  "continue-1", "ask-1", "wake-1", "star", "pin-group", "pin-thread", "add-1", "add", "group", "read", "rename", "delete", "keep", "create", "sync", "get", "have-repo", "unlink-1", "forget-1", "answers"];
 const LAUNCH_CAREFUL = ["cancel", "default", "custom", "start", "permissions", "provider", "context", "remove"];
 /** Lines: there is nothing on them to press. */
-const LINES = ["elsewhere", "offer-1", "sync-trouble", "computer-1", "empty", "top"];
+const LINES = ["elsewhere", "offer-1", "sync-trouble", "computer-1", "empty", "top", "answers-word-1"];
 
 it("every button of the page is decided: harmless there, or careful here", () => {
   const ids = [...read("src/agents/index.html").matchAll(/<button\b[^>]*?\bid="([^"]+)"/g)].map((m) => m[1]!);

@@ -28,7 +28,7 @@ import { readJobs, readResources, readRun, type JobInfo, type Resources, type Ru
 /** The NIP-32 namespace every agent wrap carries outside (nswp-agents D345): BitRelay's category for it. */
 export const AGENTS_LABEL = "bitblocks.agents";
 /** Commands that carry the visitor's words or answers are messages; every other command is status (D345). */
-const MESSAGE_VERBS: ReadonlySet<AgentVerb> = new Set<AgentVerb>(["send", "steer", "start", "answer", "dictate"]);
+const MESSAGE_VERBS: ReadonlySet<AgentVerb> = new Set<AgentVerb>(["send", "steer", "start", "answer", "dictate", "takeover"]);
 export const wrapCategory = (verb: AgentVerb): "message" | "status" => (MESSAGE_VERBS.has(verb) ? "message" : "status");
 
 /** What signs, seals and opens for the visitor: `quietVault`'s. */
@@ -168,6 +168,11 @@ export interface AgentLine {
   /** Which of this page's sends a line or a note belongs to. */
   of?: string;
   delivery?: string;
+  /** Where two AIs share one chat (agents-one-chat.ts): whose session it is from, and which AI answered there. */
+  session?: string;
+  by?: "claude" | "codex";
+  /** Here the other one took over. */
+  turnover?: true;
 }
 
 /** A computer, as Agents shows it. */
@@ -177,6 +182,8 @@ export interface HostView {
   mostFiles?: number;
   dictation?: boolean;
   codexUsage?: boolean;
+  /** Another AI can go on with a chat there (nswp-agents D415 to D417). */
+  switches?: boolean;
   host: AgentHost;
   /** Its host's latest list, or null until one is heard. */
   state: HostState | null;
@@ -261,6 +268,13 @@ export interface Agents {
   runs?(host: string): RunView[];
   /** A new session on that computer (nswp-agents D338): only on the visitor's press. */
   startSession?(host: string, content: { kind: "claude" | "codex"; folder: string; text: string; model?: string; autonomy?: "plan" | "ask" | "edits" | "auto" }): Promise<HostAnswer>;
+  /**
+   * The other AI goes on with a chat (nswp-agents D415): from their press, or, without `text`, only asked how the press
+   * with that `id` went. `heard` gets every answer, some of them minutes later. `ok` false: nothing left this device.
+   */
+  takeover?(host: string, content: { id: string; session: string; kind: "claude" | "codex"; text?: string; model?: string; autonomy?: "plan" | "ask" | "edits" | "auto" }, heard: (content: Record<string, unknown>) => void): Promise<{ ok: boolean; said: string }>;
+  /** Asks once for a session's record, beside the one that is followed. */
+  glance?(host: string, session: string): void;
   /** One backlog command through a computer his roster names a runner (nswp-agents D348); a roster through any that takes part. */
   backlog?(content: Record<string, unknown>): Promise<HostAnswer>;
   /** Ask each computer (or one) for its list, with changes to follow while the visitor looks. */
@@ -306,7 +320,19 @@ function readBacklogPart(v: unknown): { runner: boolean; agents: { name: string;
   return { runner: b.runner === true, agents };
 }
 
-export type AskVerb = "pair" | "unpair" | "status" | "resources" | "jobs" | "cancel" | "start" | "backlog" | "dictate" | "usage" | "download" | "pictures";
+export type AskVerb = "pair" | "unpair" | "status" | "resources" | "jobs" | "cancel" | "start" | "backlog" | "dictate" | "usage" | "download" | "pictures" | "leaves";
+
+/** A chat that another AI goes on with has one row: the one that goes on. */
+const rowsOf = new WeakMap<HostState, HostState>();
+function oneRowEach(st: HostState): HostState {
+  if (!st.sessions.some((s) => s.goesOn?.session)) return st;
+  let one = rowsOf.get(st);
+  if (!one) {
+    const here = new Set(st.sessions.map((s) => s.id));
+    rowsOf.set(st, one = { ...st, sessions: st.sessions.filter((s) => !s.goesOn?.session || !here.has(s.goesOn.session)) });
+  }
+  return one;
+}
 
 /** How long a session's record is followed for (`open`), and how often it is asked again while shown. */
 const OPEN_S = 300;
@@ -450,7 +476,7 @@ export function createAgents(o: AgentsOptions): Agents {
   const asking = new Map<string, AgentHost>();
   /** Per host: when it was first asked on this page, and what `status` said (null: not yet; false: nothing in time). */
   const firstAsked = new Map<string, number>();
-  const statusOf = new Map<string, { version: string; temporaryFiles: boolean; files?: unknown; dictation:boolean; codexUsage:boolean; compute:boolean; backlog?: { runner: boolean; agents: { name: string; pubkey: string }[] } | null } | false>();
+  const statusOf = new Map<string, { version: string; temporaryFiles: boolean; files?: unknown; dictation:boolean; codexUsage:boolean; switches:boolean; compute:boolean; backlog?: { runner: boolean; agents: { name: string; pubkey: string }[] } | null } | false>();
   /** Commands whose answers keep coming (a run's lines, then its end): their callback stays until it says it's done. */
   const streaming = new Set<string>();
   const answered = (id: string | undefined, content: Record<string, unknown>): boolean => {
@@ -1263,7 +1289,7 @@ export function createAgents(o: AgentsOptions): Agents {
         unsaid.add(h.pubkey);
         if (statusOf.get(h.pubkey) || r.why || waiting.has(h.pubkey)) return changed();
       }
-      statusOf.set(h.pubkey, r.answered && r.ok ? { compute:typeof r.content.protocol === "number" && r.content.protocol >= 4, codexUsage:r.content.codexUsage === 1, dictation:r.content.dictation === 1, temporaryFiles: r.content.temporaryFiles === 1, files: r.content.files, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "", backlog: readBacklogPart(r.content.backlog) } : false);
+      statusOf.set(h.pubkey, r.answered && r.ok ? { compute:typeof r.content.protocol === "number" && r.content.protocol >= 4, codexUsage:r.content.codexUsage === 1, switches:r.content.switches === 1, dictation:r.content.dictation === 1, temporaryFiles: r.content.temporaryFiles === 1, files: r.content.files, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "", backlog: readBacklogPart(r.content.backlog) } : false);
       const mine = hostBy(h.pubkey);
       if (r.answered && r.ok && running && mine) hearMove(mine, r.content.moveTo ?? r.content.relays);
       if (running && hostBy(h.pubkey)) void askCompute(h);
@@ -1394,7 +1420,7 @@ export function createAgents(o: AgentsOptions): Agents {
         const status = statusOf.get(host.pubkey);
         return {
           host,
-          state: st?.state ?? null,
+          state: st ? oneRowEach(st.state) : null,
           heardAt: st?.heardAt ?? 0,
           trouble,
           silent: !trouble && (isSilent(host.pubkey) || (!st && !!asked && now() - asked > SILENT_MS)),
@@ -1402,6 +1428,7 @@ export function createAgents(o: AgentsOptions): Agents {
           outdated: !!st && status === false,
           version: status ? status.version : "",
           codexUsage: !!status && status.codexUsage,
+          switches: !!status && status.switches,
           dictation: !!status && status.dictation,
           temporaryFiles: !!status && status.temporaryFiles,
           mostFiles: status && Number.isSafeInteger(status.files) ? Math.max(1, Number(status.files)) : 1,
@@ -1730,6 +1757,29 @@ export function createAgents(o: AgentsOptions): Agents {
         () => hostBy(host)?.addedAt === h.addedAt && hostBy(host)?.owner === h.owner);
       void list(host);
       return r;
+    },
+    takeover: async (host, content, heard) => {
+      const h = hostBy(host);
+      if (!h) return { ok: false, said: "That computer isn't one of yours here any more." };
+      let id = "";
+      const end = () => (streaming.delete(id), awaited.delete(id));
+      const r = await command(h, "takeover", content, null, undefined, (rid) => {
+        id = rid;
+        streaming.add(rid);
+        // A turn ends after half an hour at most; a question about one is answered at once, or with the next question.
+        setTimeout(end, content.text === undefined ? 180_000 : 2_100_000);
+        awaited.set(rid, (c) => {
+          if (c.ok === false || ["completed", "stopped"].includes(String(c.delivery))) end();
+          heard(c);
+        });
+      });
+      // The connection went meanwhile: it may have arrived, and its answer may still come.
+      if (!r.ok && !r.unsure) end();
+      return { ok: r.ok || !!r.unsure, said: r.said };
+    },
+    glance: (host, session) => {
+      const h = hostBy(host);
+      if (h && !openRefused.has(keyOf(host, session))) void command(h, "open", { session, for: 30 }, session);
     },
     looking: reason => {
       if (!running || !(o.ready?.() ?? true)) return;

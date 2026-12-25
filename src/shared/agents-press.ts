@@ -10,7 +10,7 @@
 /** On BitAgents' own page, which the headset draws (src/walk/agents-surface.ts). */
 export const BESIDE = [
   "[data-thread]", "[data-shortcut]", "[data-kind]", ".entry > .options", ".message-more", "button.more", "summary",
-  "#toggle", "#new-thread", "#start-here", "#computers", "#hardware", "#backlog-open", "#continue-in", "#return-source",
+  "#toggle", "#new-thread", "#start-here", "#computers", "#hardware", "#backlog-open", "#continue-in", "#return-source", "#who-answers",
   "#refresh-groups", "#refresh-chat", "#refresh-usage", "#compute-refresh", "#backlog-refresh", "#recheck", "#earlier", "#new-messages",
   // A field opens the keyboard and a list opens its choices; what is chosen there is careful again.
   "select", "textarea", "input:not([type=checkbox],[type=radio],[type=file],[type=submit])",

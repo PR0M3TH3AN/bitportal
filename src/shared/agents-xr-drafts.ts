@@ -88,5 +88,11 @@ export function xrDrafts(a: Agents, refresh: () => void, say: (message:string) =
     }});
     return actions;
   }
-  return {rows,retain,clear:()=>drafts.clear(),has:(key:string)=>drafts.has(key)};
+  /** Words that came back, because whoever they went to never began: only where nothing else is written there. */
+  function back(host:string, session:string, paired:number, text:string) {
+    const key = host+"/"+session;
+    if (text.trim() && !drafts.has(key) && drafts.size<24)
+      drafts.set(key,{host,session,remote:a.session(host,session)?.remote,paired,text,sending:false});
+  }
+  return {rows,retain,back,clear:()=>drafts.clear(),has:(key:string)=>drafts.has(key)};
 }

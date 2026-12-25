@@ -84,6 +84,7 @@
         <div id="outgoing" class="attachment" hidden></div>
         <button id="local-voice" type="button" hidden>Dictate on computer</button>
         <small id="voice-help" role="status"></small>
+        <div id="goes-next" hidden><div role="status"></div><button type="button" id="goes-undo" hidden></button></div>
         <textarea rows="2" aria-describedby="voice-help" id="draft" aria-label="Message" placeholder="Message"></textarea>
         <div class="compose-settings">
         <section id="delivery" role="group" aria-label="Delivery mode" hidden>
@@ -98,6 +99,7 @@
         <button type="button" id="continue-in" title="Continue on another computer, project, agent or model">Continue in…</button>
         <button type="button" id="return-source" hidden>Original thread</button>
         <select id="model" aria-label="Model for the next message" hidden></select>
+        <button type="button" id="who-answers" aria-haspopup="dialog" hidden></button>
         </div>
         <div class="compose-actions">
           <input id="file" type="file" accept=".txt,.md,.json,.svg,.obj,.png,.jpeg,.jpg,.webp,.heic,.heif,.gif,.mp3,.wav,.webm,.m4a,.ogg,.mp4" hidden>
