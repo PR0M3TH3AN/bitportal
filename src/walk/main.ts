@@ -49,7 +49,7 @@ import { MOUSE_REFUSED, mouseHold } from "./mouse-hold.js";
 import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { createPlaceChange } from "./place-change.js";
 import { askAgain } from "../shared/ask-again.js";
-import { forgetBack, keepBack, takeBack, type Back } from "../shared/cyber-back.js";
+import { forgetBack, keepBack, staysTheirs, takeBack, type Back } from "../shared/cyber-back.js";
 import { arrivalTurn, doorEdges, nearestViewFirst, phoneLanding, turnToShow, turnTowards } from "./arrival-turn.js";
 import { createDoorWalk } from "./door-walk.js";
 import { createCornerWalk, reachOf, type Spot } from "./round-corners.js";
@@ -78,7 +78,7 @@ import { agentsMe, homeAgents } from "../shared/agents-home.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
-import { keptSignIn, stillOpenWords, tipOpen, askSignInAfresh, signInFree, signInSilent, whyUnsigned, knownSignedIn, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
+import { keptSignIn, stillOpenWords, tipOpen, askSignInAfresh, signInFree, signInSilent, whyUnsigned, knownSignedIn, onSignedInChange, whoIsHere, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
 import { askPastSilence, createPassAgain, passWaitWords, seenByName } from "./pass-again.js";
@@ -2788,7 +2788,6 @@ async function start(): Promise<void> {
   const signOutHere = async (): Promise<void> => {
     if (tipOpen()) keepTipLine(controls);
     await signOut();
-    cyber?.clearSearch();
     await chooseAgain("signed out");
   };
   facts.signOut = () => void signOutHere();
@@ -2796,17 +2795,11 @@ async function start(): Promise<void> {
     if (stillOpen()) return;
     if (renderer.xr.isPresenting) {
       const changed = await asideFor("sign-in", () => signInWindow("switch") ?? { shown: false, done: Promise.resolve(false) });
-      if (changed) {
-        cyber?.clearSearch();
-        return void chooseAgain("after a press of theirs");
-      }
+      if (changed) return void chooseAgain("after a press of theirs");
       return void controls.say("Nothing changed", `The window at ${signInHost()} was closed, or your browser didn't let it open.`);
     }
     const here = panelHere();
-    if (await switchAccount()) {
-      cyber?.clearSearch();
-      return void chooseAgain("after a press of theirs");
-    }
+    if (await switchAccount()) return void chooseAgain("after a press of theirs");
     if (here && !panelHere()) return;
     if (here) controls.say(`Nothing changed: ${signInHost()} was closed.`);
     else controls.say("Nothing changed", `The window at ${signInHost()} was closed, or your browser didn't let it open.`);
@@ -3575,8 +3568,15 @@ async function start(): Promise<void> {
     // In a headset, which way they look is their head's, not the rig's.
     camera.getWorldDirection(looking);
     const yaw = renderer.xr.isPresenting && Math.hypot(looking.x, looking.z) >= 0.3 ? Math.atan2(-looking.x, -looking.z) : rig.rotation.y;
-    keepBack({ by: id ? "door" : "here", ...cyber.whereIs(headNow, id), x: headNow.x, z: headNow.z, yaw, query: cyber.state.query, topic: cyber.state.topic });
+    keepBack({ by: id ? "door" : "here", ...cyber.whereIs(headNow, id), x: headNow.x, z: headNow.z, yaw, query: cyber.state.query, topic: cyber.state.topic }, whoIsHere());
   };
+  // Somebody else is here now, however that came: what was searched for goes from the panel too.
+  let whoWas = whoIsHere();
+  onSignedInChange(() => {
+    const who = whoIsHere();
+    if (!staysTheirs(whoWas, who)) cyber?.clearSearch();
+    whoWas = who;
+  });
   const keepHere = (): void => {
     if (!places.pending && !leaving) keepWhere();
   };
@@ -3681,7 +3681,7 @@ async function start(): Promise<void> {
       if (!trip.current()) return;
       cyberPool = kept.events;
       // By the door they left through; or, this page loaded again, where they stood. Come to search for something, neither.
-      const kept0 = takeBack();
+      const kept0 = takeBack(whoIsHere());
       const back = kept0 && !searchOnArrival && (kept0.by === "door" || refreshed) ? kept0 : null;
       refreshed = false;
       poolCatalog = null;

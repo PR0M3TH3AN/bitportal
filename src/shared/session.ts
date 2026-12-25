@@ -10,7 +10,7 @@
  * `window.nostr`. The signer is NIP-07 shaped. Its results are checked here
  * before use.
  */
-import { forgetBack } from "./cyber-back.js";
+import { accountWho, guestWho, passBack, type Who } from "./cyber-back.js";
 import { BAG_KIND, checkDestination, cleanName, cleanTip, FOLLOWS_KIND, isHex64, MESSAGE_RELAYS_KIND, RATING_KIND, SEAL_KIND, SITE_MARKS, toLocal, verifyEvent, WRAP_KIND, type EventTemplate, type NostrEvent } from "@nswp/core";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
@@ -296,6 +296,8 @@ export function guestOf(state: SignInState | null | undefined): string | null {
  */
 const recordChanged = new Set<() => void>();
 const tellRecordChanged = (): void => {
+  // Where somebody was in Cyberspace, and what they searched for there, is theirs alone.
+  passBack(whoIsHere());
   for (const fn of [...recordChanged]) fn();
 };
 let heardOtherPages = false;
@@ -338,6 +340,14 @@ export function knownGuest(): string | null {
   } catch {
     return null;
   }
+}
+
+/** Who is here by this browser's own notes: their account, their guest account, or "" for nobody yet. */
+export function whoIsHere(): Who {
+  const account = knownSignedIn();
+  if (account) return accountWho(account.pubkey);
+  const guest = knownGuest();
+  return guest ? guestWho(guest) : "";
 }
 
 /**
@@ -1043,8 +1053,6 @@ export async function signOut(): Promise<void> {
     throw error;
   }
   keepRecord({ signedIn: false });
-  // Where they were in Cyberspace, and what they searched for there, was theirs.
-  forgetBack();
 }
 
 /**

@@ -15,7 +15,8 @@
 //
 // Real: the build under its own rules, every tap, the kit's room and its WebRTC between the two. Made up: the relay (nothing
 // reaches the network; the doors are the starter set's), the worlds behind the doors (a blank page at /go/), BitLogin (a
-// blank page), the headset (iwer), and in the cases that say so the note in the tab. Not tried: signing out, a real headset.
+// blank page), the headset (iwer), and in the cases that say so the note in the tab. Not tried: a real sign-in or sign-out (whose it is
+// goes by this browser's note, made up here), a real headset.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,8 +30,10 @@ const DIST = process.env.DIST ?? join(dirname(fileURLToPath(import.meta.url)), "
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const portal = servedFrom(DIST);
+/** "On my own", as src/shared/shared-halls.ts keeps it. */
+const ALONE_KEY = "bitportal:search-alone";
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
-setTimeout(() => { console.error("back-by-the-door: over fifteen minutes, stopped"); process.exit(2); }, 15 * 60_000).unref();
+setTimeout(() => { console.error("back-by-the-door: over twenty-five minutes, stopped"); process.exit(2); }, 25 * 60_000).unref();
 let total = 0;
 const fail = [];
 const check = (name, ok, got) => { total++; if (!ok) fail.push(name); console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 900)}`}`); };
@@ -45,7 +48,7 @@ const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors 
 const stored = [], subs = new Set(), errors = [];
 
 /** Somebody arriving in Cyberspace at a screen of this size, having seen both notices, with counting off. */
-async function visitor(w, h, { touch = true, path = "/walk/cyberspace/", note = null, headset = null } = {}) {
+async function visitor(w, h, { touch = true, path = "/walk/cyberspace/", note = null, headset = null, alone = false } = {}) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
     let m;
@@ -71,8 +74,9 @@ async function visitor(w, h, { touch = true, path = "/walk/cyberspace/", note = 
     return portal(route, u.pathname);
   });
   await ctx.addInitScript((portal) => { try { if (location.origin === portal) for (const [k, v] of [["bitportal:told-prototype", String(Date.now())], ["bitpulse.usage.v1", "off"], ["bitpulse.usage.words", "3"]]) localStorage.setItem(k, v); } catch { /* a locked box */ } }, PORTAL);
+  if (alone) await ctx.addInitScript(([portal, key]) => { try { if (location.origin === portal) localStorage.setItem(key, "1"); } catch { /* a locked box */ } }, [PORTAL, ALONE_KEY]);
   // The note a tab would have, once: as if they had left by that door.
-  if (note) await ctx.addInitScript(([portal, note]) => { try { if (location.origin === portal && !sessionStorage.getItem("trial:noted")) { sessionStorage.setItem("trial:noted", "1"); sessionStorage.setItem("bitportal:cyber-back", JSON.stringify({ ...note, at: Date.now() })); } } catch { /* a locked box */ } }, [PORTAL, note]);
+  if (note) await ctx.addInitScript(([portal, note]) => { try { if (location.origin === portal && !sessionStorage.getItem("trial:noted")) { sessionStorage.setItem("trial:noted", "1"); sessionStorage.setItem("bitportal:cyber-back", JSON.stringify({ who: "", ...note, at: Date.now() })); } } catch { /* a locked box */ } }, [PORTAL, note]);
   // A headset that grants the page a session, its wearer's head turned `headset` degrees to the left.
   if (headset !== null) await ctx.addInitScript(`if (location.pathname.startsWith("/walk/")) {
 ${IWER};
@@ -175,6 +179,70 @@ try {
   }
 
   const noted = (o) => ({ by: "door", arm: "feed", along: first.x - 3.6, x: 0, z: 609, yaw: 0, query: "", topic: "", ...o });
+  // Whose it is. Who is signed in is this browser's own note, made up here: the sign-in address answers nothing in this trial.
+  {
+    const ADA = "a".repeat(64), BO = "b".repeat(64), GUEST = "c".repeat(64);
+    const as = (v, who, guest) => v.ev(([who, guest]) => {
+      if (who) localStorage.setItem("bitportal:signed-in", JSON.stringify({ pubkey: who, until: 0 })); else localStorage.removeItem("bitportal:signed-in");
+      if (guest) localStorage.setItem("bitportal:guest", JSON.stringify({ pubkey: guest })); else localStorage.removeItem("bitportal:guest");
+    }, [who, guest]);
+    for (const [name, before, after, stays] of [["another account in your room after they left by a door", [ADA, null], [BO, null], false], ["signed out from outside after they left by a door", [ADA, null], [null, null], false], ["a guest who signs in", [null, GUEST], [ADA, null], true]]) {
+      const v = await visitor(375, 812);
+      await as(v, ...before);
+      await v.go("/walk/cyberspace/#q=forge");
+      const d = await until(async () => (await v.doors()).filter((x) => x.arm === "search").sort((a, b) => b.z - a.z)[0], 20000);
+      await v.ev(([z, a]) => { window.__bitportalTest.teleport(0, z); window.__bitportalTest.face(a); }, [d.z, d.x > 0 ? -90 : 90]);
+      await wait(1200);
+      await through(v, d);
+      await v.page.goto(`${PORTAL}/walk/`, { timeout: 60000 });
+      await until(() => v.ev(() => window.__bitportalTest?.state?.ready === true), 90000);
+      await as(v, ...after);
+      await v.go("/walk/cyberspace/");
+      const got = { at: await v.at(), query: await v.ev(() => window.__bitportalTest.cyberspace().query), back: await v.back() };
+      if (stays) check(`${name}: keeps their door and what they searched for`, got.query === "forge" && got.back?.to === "door", got);
+      else check(`${name}: nothing of it is left, and they arrive at the start`, got.query === "" && apart(got.at, START) < 0.3, got);
+      await v.ctx.close();
+    }
+  }
+
+  // Searching on their own when they left: on their own when they come back, and nothing of the search is said to the room.
+  {
+    const a = await visitor(375, 812), b = await visitor(375, 812, { note: noted({ id: "37300:nobody:nowhere", along: 5.5, query: "forge" }), alone: true });
+    const members = (v) => v.ev(() => window.__bitportalTest.state.room?.members?.length ?? 0);
+    const met = await until(async () => (await members(a)) >= 1 && (await members(b)) >= 1, 60000);
+    await wait(6000);
+    const [mine, heard] = [await b.ev(() => { const c = window.__bitportalTest.cyberspace(); return { query: c.query, said: c.saidHall, in: c.saidIn }; }), await a.ev(() => window.__bitportalTest.cyberspace().heard)];
+    check("on their own when they left: on their own on the way back, and the other hears of no search", !!met && mine.query === "forge" && mine.said === null && mine.in === null && heard.length === 0, { met: !!met, mine, heard });
+    await a.ctx.close();
+    await b.ctx.close();
+  }
+  // And so that this can tell: the same without it is heard.
+  {
+    const a = await visitor(375, 812), b = await visitor(375, 812, { note: noted({ id: "37300:nobody:nowhere", along: 5.5, query: "forge" }) });
+    const heard = await until(async () => { const h = await a.ev(() => window.__bitportalTest.cyberspace().heard); return h.length ? h : null; }, 60000);
+    check("not on their own: the other hears of the search, as of any", !!heard && /forge/.test(heard.join()), heard);
+    await a.ctx.close();
+    await b.ctx.close();
+  }
+
+  // How much longer the stars stand: seven times by an ordinary door and seven to the start, turn about.
+  {
+    const v = await visitor(375, 812), open = { door: [], start: [] }, walked = [];
+    const middle = (l) => [...l].sort((a, b) => a - b)[Math.floor(l.length / 2)];
+    for (let i = 0; i < 14; i++) {
+      const way = i % 2 ? "start" : "door";
+      if (way === "door") await through(v, (await v.doors()).find((d) => d.title === first.title) ?? first);
+      else { await v.page.goto(`${PORTAL}/go/`); }
+      await v.page.goto(`${PORTAL}/walk/cyberspace/?n=${i}`, { timeout: 60000 });
+      open[way].push(await v.ev(async () => { for (;;) { const t = window.__bitportalTest; if (t?.state?.ready && t.cyberspace?.().inside && t.crossing() === "none") return Math.round(performance.now()); await new Promise((r) => setTimeout(r, 10)); } }));
+      if (way === "door") walked.push((await v.back())?.ms ?? null);
+      await v.ready();
+    }
+    console.log(`MEASURED the stars gone after, by a door ${JSON.stringify(open.door)} middle ${middle(open.door)} ms; to the start ${JSON.stringify(open.start)} middle ${middle(open.start)} ms; waited for the door ${JSON.stringify(walked)} middle ${middle(walked)} ms`);
+    check("an ordinary door: the stars wait under 0.4 s for it in the middle of seven", walked.every((ms) => ms !== null) && middle(walked) < 400, walked);
+    await v.ctx.close();
+  }
+
   for (const [name, along, want] of [["the door is gone: the same place in the hall", 5.5, 3.6 + 5.5 - 2.2], ["the hall is shorter now: its last doors", 900, last.x - 2.2]]) {
     const v = await visitor(375, 812, { note: noted({ id: "37300:nobody:nowhere", along }) });
     const at = await v.at();

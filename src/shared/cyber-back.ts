@@ -1,7 +1,10 @@
 /**
  * Coming back to Cyberspace: by the door they left through, or, loaded again, where they stood (docs/plans/cyberspace.md,
  * "Coming back"). Kept for this tab only, and gone with it: which hall, how far along, which door, and what they had
- * searched for. Used up on arriving. Never sent anywhere, and forgotten when they sign out or press Enter on the front page.
+ * searched for. Used up on arriving. Never sent anywhere, and forgotten at Enter on the front page.
+ *
+ * It is one person's: whose is kept with it, and it is given to nobody else (`staysTheirs`), however the change came about:
+ * here, on another page, at BitLogin itself, or by a sign-in that ran out.
  */
 import type { Arm } from "./cyberspace-place.js";
 
@@ -25,6 +28,17 @@ export interface Back {
   yaw: number;
   query: string;
   topic: string;
+}
+
+/** Who is here: an account, a guest account, or nobody yet (""), as session.ts `whoIsHere` says it. */
+export type Who = string;
+export const accountWho = (pubkey: string): Who => pubkey;
+export const guestWho = (pubkey: string): Who => `guest:${pubkey}`;
+
+/** Whether `now` is still the person `before` was: the same, or a guest or nobody yet who has signed in or become a guest. */
+export function staysTheirs(before: Who, now: Who): boolean {
+  if (before === now || before === "") return true;
+  return before.startsWith("guest:") && now !== "" && !now.startsWith("guest:");
 }
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -51,22 +65,42 @@ export function parseBack(raw: string | null, now = Date.now()): Back | null {
   }
 }
 
-export function keepBack(back: Back, store: Store | null = here(), now = Date.now()): void {
+export function keepBack(back: Back, who: Who, store: Store | null = here(), now = Date.now()): void {
   try {
-    store?.setItem(KEY, JSON.stringify({ ...back, at: now }));
+    store?.setItem(KEY, JSON.stringify({ ...back, who, at: now }));
   } catch {
     /* not kept: they arrive at the start */
   }
 }
 
-/** Read once: the next arrival is an arrival like any other. */
-export function takeBack(store: Store | null = here(), now = Date.now()): Back | null {
+const whose = (raw: string | null): Who | null => {
+  const who = (JSON.parse(raw ?? "null") as { who?: unknown } | null)?.who;
+  return typeof who === "string" ? who : null;
+};
+
+/** Read once, by the person it is of: the next arrival is an arrival like any other. */
+export function takeBack(who: Who, store: Store | null = here(), now = Date.now()): Back | null {
   try {
-    const back = parseBack(store?.getItem(KEY) ?? null, now);
+    const raw = store?.getItem(KEY) ?? null;
     store?.removeItem(KEY);
-    return back;
+    const back = parseBack(raw, now);
+    const of = back && whose(raw);
+    return back && typeof of === "string" && staysTheirs(of, who) ? back : null;
   } catch {
     return null;
+  }
+}
+
+/** Somebody signed in, out, or as another: theirs stays theirs, and anybody else's is forgotten. */
+export function passBack(who: Who, store: Store | null = here()): void {
+  try {
+    const raw = store?.getItem(KEY) ?? null;
+    if (!raw) return;
+    const of = whose(raw);
+    if (of === null || !staysTheirs(of, who)) store?.removeItem(KEY);
+    else if (of !== who) store?.setItem(KEY, JSON.stringify({ ...(JSON.parse(raw) as object), who }));
+  } catch {
+    forgetBack(store);
   }
 }
 

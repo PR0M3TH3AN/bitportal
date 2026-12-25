@@ -65,8 +65,9 @@ straight ahead. The first touch or key makes the view theirs. A walk to a tapped
 **Coming back** from a world, by the bar, Home and the Cyberspace door, or the browser's Back, they stand by the door they
 left through, turned down its hall, with that door whole at one side and the next ones ahead (`src/shared/cyber-back.ts`).
 The door is gone: the same place in the hall; the hall is shorter: its last doors; nothing there: the start. What they had
-searched for is searched again. All of it is a note in this tab, used once, gone when the tab closes, when they sign out,
-and at Enter on the front page. Loaded again, the page puts them where they stood. The stars wait a second for it at most.
+searched for is searched again. All of it is a note in this tab, used once, gone when the tab closes and at
+Enter on the front page. It is one person's: a guest who signs in keeps it, and anybody else gets nothing of it, however
+the change of account came about. Loaded again, the page puts them where they stood. The stars wait a second for it at most.
 
 **In a headset** the arrival doesn't count on their head facing ahead: under the stars, once, its turn is taken off.
 
