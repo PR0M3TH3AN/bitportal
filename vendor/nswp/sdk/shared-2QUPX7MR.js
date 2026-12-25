@@ -1735,6 +1735,7 @@ export {
   DEFAULT_THEME,
   UI_PRESETS,
   cleanTheme,
+  loadVisitorTheme,
   resolveTheme,
   rgb,
   LOOK_CONTRAST,

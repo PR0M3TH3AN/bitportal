@@ -14,11 +14,11 @@ import {
   mountHud,
   mountMenu,
   portHere
-} from "./shared-JN7XBUCO.js";
+} from "./shared-HP6TBP6C.js";
 import {
   markSvg,
   signInHere
-} from "./shared-FOKDMTFO.js";
+} from "./shared-MQEQCD42.js";
 import "./shared-36B4AUSG.js";
 import {
   CHAT_KEY,
@@ -55,7 +55,7 @@ import {
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-HKEPURJB.js";
+} from "./shared-2QUPX7MR.js";
 import "./shared-E5U67CEG.js";
 import {
   askWell,

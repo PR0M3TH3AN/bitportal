@@ -23,8 +23,14 @@ export declare const ARRIVE_CARD: {
     readonly px: readonly [1024, 256];
 };
 export interface ArriveImmersiveOptions {
-    /** Match the opaque, still crossing cover until the target renderer takes this same XR session. */
+    /** "wormhole": the crossing's own stars, moving on where the page before left them (hyperspace.ts), until the target renderer takes this same XR session. */
     style?: "chamber" | "wormhole";
+    /**
+     * Whether things may move here, asked each frame: a page's own answer, where it knows the visitor's setting (their
+     * client's menu, say). Left out, it is what they brought with them, or chose on this site. A device that asks for
+     * less motion always wins. For "wormhole".
+     */
+    motion?: () => boolean;
     /** The world's name on the card ("Arriving at …"). The page's title, or its host, if not given. */
     title?: string;
     /** The card's colour, as `#rrggbb`: the world's own accent. The kit's own, if not given. */
@@ -74,3 +80,5 @@ export declare function takeArrival(): Promise<XRSession | null> | null;
 export declare function sayInputSources(session: XRSession, heard?: Iterable<XRInputSource>): void;
 /** When each step of arriving came, for a trial or a meter. */
 export declare function arrivalTimes(): ArrivalTimes;
+/** That way, once, for the crossing's own stars to run on in it (wormhole.ts). */
+export declare function heldFront(): [number, number] | null;
