@@ -2,7 +2,7 @@
 // first stands above, a line says where the other took over, and going back goes on in the same place.
 import type { AgentLine, Agents } from "./agents.js";
 import type { AgentSession } from "./agents-format.js";
-import { tookOver, type Kind } from "./agents-switch-words.js";
+import { copyMore, tookOver, type Kind } from "./agents-switch-words.js";
 
 type Source = Pick<Agents, "lines" | "session" | "earlier" | "showEarlier">;
 /** A line keeps its own marked copy, so that what is remembered by line (read or drawn before) is found again. */
@@ -41,7 +41,8 @@ export function wholeChat(agents: Source, host: string, id: string): AgentLine[]
   const change = (to: string, kind: Kind, at: number, key: string) => {
     const back = seen.has(to) || (to === id && !!a.length && !!b.length && b[0]!.at < a[0]!.at);
     // Only of the last change does the computer say which folder it was.
-    out.push({ key: `${host}/${id}-turn-${key}`, who: "note", turnover: true, at, text: tookOver(kind, to === id ? s.cameFrom!.copy : undefined, back) });
+    const copy = to === id && !back ? s.cameFrom!.copy : undefined;
+    out.push({ key: `${host}/${id}-turn-${key}`, who: "note", turnover: true, at, text: tookOver(kind, copy, back), ...(copy ? { opens: copyMore(kind) } : {}) });
   };
   while (i < a.length || j < b.length) {
     const mine = i >= a.length || (j < b.length && b[j]!.at < a[i]!.at);

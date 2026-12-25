@@ -3,17 +3,19 @@
 // asking again with it starts nothing (nswp-agents D415). The page, the menu and the headset only show what stands here.
 import type { Agents } from "./agents.js";
 import { isSessionId, plainWords } from "./agents-format.js";
-import { beforeWords, endedWords, otherOf, readLeaves, stepWords, whyWords, type Kind, type Leaves } from "./agents-switch-words.js";
+import { beforeWords, endedWords, moreWords, otherOf, readLeaves, staysSo, stepWords, whyMore, whyWords, type Kind, type Leaves } from "./agents-switch-words.js";
 
 export const MOVES_KEY = "bitportal:agents-moves";
-const KEPT_MS = 30 * 86_400_000, MOST = 20, LEAVES_MS = 15_000, STALE_MS = 5_000, SILENT_MS = 20_000, LOOK_MS = 10_000, SLOW_MS = 60_000;
+const KEPT_MS = 30 * 86_400_000, MOST = 20, LEAVES_MS = 15_000, STALE_MS = 5_000, SILENT_MS = 20_000, LOOK_MS = 10_000, SLOW_MS = 60_000, SAY_SILENT_MS = 60_000;
 
-/** One press. Kept on this device until it is known how it went: ids alone, never a word of theirs. */
-interface Move { id: string; owner: string; host: string; from: string; kind: Kind; at: number; to?: string; back?: true }
-interface Live extends Move { step: "sent" | "preparing" | "looking" | "first"; text: string; looks: number; timer?: ReturnType<typeof setTimeout> }
+/** One press. Kept on this device until it is known how it went: ids alone, never a word of theirs. `freed`: its first
+ *  turn failed and nothing was changed, and whoever keeps the words is still to put them back in the box. */
+interface Move { id: string; owner: string; host: string; from: string; kind: Kind; at: number; to?: string; back?: true; freed?: true }
+/** `quiet`: since when the computer has said nothing to it. */
+interface Live extends Move { quiet: number; step: "sent" | "preparing" | "looking" | "first"; text: string; looks: number; timer?: ReturnType<typeof setTimeout> }
 /** What became of a press. "failed": it never began. "freed": the first turn failed, and the old chat has it again.
  *  "changed": it failed, and the new one keeps it. "ended": all is well, and nothing is waited for any more. */
-export interface Outcome { state: "on" | "failed" | "freed" | "changed" | "ended"; host: string; from: string; kind: Kind; to?: string; words: string; text: string }
+export interface Outcome { id: string; state: "on" | "failed" | "freed" | "changed" | "ended"; host: string; from: string; kind: Kind; to?: string; words: string; text: string }
 
 export interface SwitchOptions {
   agents: Pick<Agents, "ask" | "computers" | "session" | "takeover">;
@@ -32,7 +34,7 @@ export function switcher(o: SwitchOptions) {
   /** Where they chose the other AI, and what the computer said to it: undefined while it is asked, null for no answer. */
   const chosen = new Map<string, { at: number; seen: string; leaves?: Leaves | null; asking: boolean }>();
   /** Why the last press didn't begin, until they choose or press again. */
-  const refused = new Map<string, string>();
+  const refused = new Map<string, { words: string; more?: string[]; freed?: true }>();
   const live = new Map<string, Live>();
   let account: string | null = null, known = "";
 
@@ -46,7 +48,7 @@ export function switcher(o: SwitchOptions) {
   const keep = (m: Move | null, id: string) => {
     try {
       const rest = kept().filter((x) => x.id !== id);
-      store().setItem(MOVES_KEY, JSON.stringify([...rest, ...(m ? [{ id: m.id, owner: m.owner, host: m.host, from: m.from, kind: m.kind, at: m.at, ...(m.to ? { to: m.to } : {}), ...(m.back ? { back: true } : {}) }] : [])].slice(-MOST)));
+      store().setItem(MOVES_KEY, JSON.stringify([...rest, ...(m ? [{ id: m.id, owner: m.owner, host: m.host, from: m.from, kind: m.kind, at: m.at, ...(m.to ? { to: m.to } : {}), ...(m.back ? { back: true } : {}), ...(m.freed ? { freed: true } : {}) }] : [])].slice(-MOST)));
     } catch { /* a private window: known until the page goes */ }
   };
   const computer = (host: string) => o.agents.computers().find((c) => c.host.pubkey === host && c.host.owner === o.owner());
@@ -73,14 +75,16 @@ export function switcher(o: SwitchOptions) {
   function settle(m: Live, state: Outcome["state"], words = "") {
     clearTimeout(m.timer);
     if (!live.delete(m.id)) return;
-    keep(null, m.id);
-    o.done({ state, host: m.host, from: m.from, kind: m.kind, ...(m.to ? { to: m.to } : {}), words, text: m.text });
+    // The page that pressed may be closed. It finds this when it's opened again, and brings the words back (`left`).
+    keep(state === "freed" && !m.text ? { ...m, freed: true } : null, m.id);
+    o.done({ id: m.id, state, host: m.host, from: m.from, kind: m.kind, ...(m.to ? { to: m.to } : {}), words, text: m.text });
     o.changed();
   }
   /** One of the computer's answers to this press, whenever it comes and however often. */
   function heard(m: Live, c: Record<string, unknown>) {
     if (!live.has(m.id) || m.owner !== o.owner()) return;
-    const delivery = plainWords(c.delivery, 20), why = plainWords(c.why, 300), says = plainWords(c.says, 300), branch = plainWords(c.branch, 120);
+    m.quiet = now();
+    const delivery = plainWords(c.delivery, 20), why = plainWords(c.why, 300), says = plainWords(c.says, 300), branch = plainWords(c.branch, 120), file = plainWords(c.file, 200);
     if (c.ok === true && delivery === "preparing") { if (m.step !== "first") m.step = "preparing"; wait(m, SLOW_MS); return o.changed(); }
     if (c.ok === true) {
       const fresh = !m.to && isSessionId(c.session);
@@ -89,7 +93,7 @@ export function switcher(o: SwitchOptions) {
         m.to = c.session as string, m.step = "first";
         keep(m, m.id);
         chosen.delete(keyOf(m.host, m.from));
-        o.done({ state: "on", host: m.host, from: m.from, kind: m.kind, to: m.to, words: "", text: m.text });
+        o.done({ id: m.id, state: "on", host: m.host, from: m.from, kind: m.kind, to: m.to, words: "", text: m.text });
       }
       // How a turn in an app ends isn't heard here. And after a reload, one that isn't working any more is over.
       const s = m.to ? o.agents.session(m.host, m.to) : null;
@@ -102,18 +106,18 @@ export function switcher(o: SwitchOptions) {
     if (c.free === true || ["no-allowance", "signed-out", "ended-early"].includes(why) && c.changed !== true) {
       const words = endedWords({ why, says, free: true }, m.kind);
       chosen.delete(keyOf(m.host, m.from));
-      refused.set(keyOf(m.host, m.from), words);
+      refused.set(keyOf(m.host, m.from), { words, freed: true });
       return settle(m, "freed", words);
     }
     if (m.to && (c.changed === true || delivery === "failed")) {
       const words = endedWords({ why, says, free: false, ...(m.back ? { back: true } : {}) }, m.kind);
-      refused.set(keyOf(m.host, m.to), words);
+      refused.set(keyOf(m.host, m.to), { words });
       return settle(m, "changed", words);
     }
     if (m.to) return settle(m, "ended");
     // Nothing began. What was asked about without the words, and is refused for having none, never arrived.
-    const words = whyWords({ why: /needs text/.test(why) ? "not-arrived" : why, branch }, m.kind);
-    refused.set(keyOf(m.host, m.from), words);
+    const words = whyWords({ why: /needs text/.test(why) ? "not-arrived" : why, file }, m.kind);
+    refused.set(keyOf(m.host, m.from), { words, more: whyMore({ why, branch }, m.kind) });
     const c0 = chosen.get(keyOf(m.host, m.from));
     if (c0) c0.at = 0, c0.seen = "";
     settle(m, "failed", words);
@@ -153,23 +157,42 @@ export function switcher(o: SwitchOptions) {
     /** What to read above the box, in this order; none for nothing. */
     words(host: string, id: string): string[] {
       const key = keyOf(host, id), m = [...live.values()].find((x) => x.host === host && x.from === id), c = chosen.get(key), to = m?.kind ?? offered(host, id);
-      if (m) return [stepWords[m.step === "first" ? "sent" : m.step](m.kind)];
-      if (!c || !to) return refused.has(key) ? [refused.get(key)!] : [];
+      if (m) return [m.step === "looking" ? now() - m.quiet > SAY_SILENT_MS ? stepWords.silent : stepWords.looking(m.kind) : stepWords.sent(m.kind)];
+      if (!c || !to) return refused.has(key) ? [refused.get(key)!.words] : [];
       if (!c.asking && c.leaves !== null && (c.seen !== seenOf(host, id)) && now() - c.at > STALE_MS) void check(host, id);
-      const no = refused.get(key);
+      const no = refused.get(key)?.words;
       const say = c.leaves === undefined ? [stepWords.checking(to)] : c.leaves === null ? [stepWords.noCheck(to)] : c.leaves.ok ? beforeWords(c.leaves, to) : [whyWords(c.leaves, to)];
       return no && no !== say[0] ? [no, ...(c.leaves?.ok ? [] : say)] : say;
     },
+    /** What stands behind "More" beside them. */
+    more(host: string, id: string): string[] {
+      const key = keyOf(host, id), l = chosen.get(key)?.leaves, to = offered(host, id);
+      return moving(host, id) ? [] : l && to ? moreWords(l, to) : refused.get(key)?.more ?? [];
+    },
+    /** Why the other one can't go on here, where only they can change that: "" for anything that passes by itself. */
+    stays: (host: string, id: string): { why: string; file: string } | null => {
+      const l = chosen.get(keyOf(host, id))?.leaves;
+      return l && !l.ok && staysSo(l.why) ? { why: l.why, file: l.file } : null;
+    },
+    /** The last press gave the chat back, and nothing was changed. */
+    gaveBack: (host: string, id: string): boolean => !chosen.has(keyOf(host, id)) && !!refused.get(keyOf(host, id))?.freed,
+    /** What is known of a press whose words are kept: still open, failed with nothing changed, or over. */
+    left(press: string): { state: "open" | "freed" | "over"; kind: Kind } {
+      const m = kept().find((x) => x.id === press) ?? live.get(press);
+      return { state: !m ? "over" : m.freed ? "freed" : "open", kind: m?.kind ?? "codex" };
+    },
+    /** Its words are back in the box. */
+    putBack: (press: string): void => keep(null, press),
     /** Why the last press didn't hold, still to be read: with a way back beside it, where the other one kept the chat. */
     trouble: (host: string, id: string): boolean => refused.has(keyOf(host, id)) && !chosen.has(keyOf(host, id)),
     /** They have read it and go on. */
     read(host: string, id: string) { refused.delete(keyOf(host, id)); },
-    /** Their press on Send. False where it can't go now. */
-    go(host: string, id: string, text: string): boolean {
+    /** Their press on Send: its id, or "" where it can't go now. */
+    go(host: string, id: string, text: string): string {
       const kind = offered(host, id), owner = o.owner(), key = keyOf(host, id);
-      if (!owner || !kind || moving(host, id) || !chosen.get(key)?.leaves?.ok || !text.trim()) return false;
+      if (!owner || !kind || moving(host, id) || !chosen.get(key)?.leaves?.ok || !text.trim()) return "";
       refused.delete(key);
-      const m: Live = { id: uuid(), owner, host, from: id, kind, at: now(), step: "sent", text, looks: 0 };
+      const m: Live = { id: uuid(), owner, host, from: id, kind, at: now(), step: "sent", text, looks: 0, quiet: now() };
       live.set(m.id, m);
       keep(m, m.id);
       wait(m, SILENT_MS);
@@ -177,9 +200,9 @@ export function switcher(o: SwitchOptions) {
       // As far as the chat itself was allowed to go: the computer never gives more than that, nor more than its owner set.
       void o.agents.takeover!(host, { id: m.id, session: id, kind, text, autonomy: "auto" }, (c) => heard(m, c)).then((r) => {
         // It never left this device, or no relay took it.
-        if (!r.ok && live.has(m.id) && m.step === "sent") { refused.set(key, r.said || whyWords({ why: "not-arrived" }, kind)); settle(m, "failed", r.said); }
+        if (!r.ok && live.has(m.id) && m.step === "sent") { refused.set(key, { words: r.said || whyWords({ why: "not-arrived" }, kind) }); settle(m, "failed", r.said); }
       }, () => {});
-      return true;
+      return m.id;
     },
     /** Presses of an earlier page whose end isn't known yet: asked about, never pressed again. Also after a sign-in. */
     resume() {
@@ -190,9 +213,9 @@ export function switcher(o: SwitchOptions) {
       if (owner !== account) { for (const m of live.values()) clearTimeout(m.timer); live.clear(), chosen.clear(), refused.clear(), account = owner; }
       if (!owner) return;
       for (const k of kept()) {
-        if (k.owner !== owner || live.has(k.id) || !computer(k.host)?.switches) continue;
+        if (k.owner !== owner || k.freed || live.has(k.id) || !computer(k.host)?.switches) continue;
         // Two pages at once, or a press a moment ago here: each of them only asks.
-        const m: Live = { ...k, step: k.to ? "first" : "looking", text: "", looks: 0 };
+        const m: Live = { ...k, step: k.to ? "first" : "looking", text: "", looks: 0, quiet: now() };
         live.set(m.id, m);
         void look(m);
       }

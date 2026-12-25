@@ -79,10 +79,13 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   await page.keyboard.press("Escape");
   await choose(page, /^Codex/);
   check("choosing starts nothing", (await asked(page)).length === 0, await asked(page));
-  check("before Send: the copy, why, and that the chat goes to OpenAI too", /The Claude app still has this chat open, so Codex goes on in a copy of the folder\./.test(await said(page)) && /What was said in this chat goes to OpenAI too\./.test(await said(page)), await said(page));
+  check("before Send two sentences: the copy, and what goes to OpenAI", /^Codex goes on from here, in a copy of your folder, unsaved work included\. This chat, and the files Codex opens, go to OpenAI\./.test(await said(page)) && !/The Claude app still/.test(await said(page)), await said(page));
   check("the words typed stay", await page.locator("#draft").inputValue() === WORDS);
   await shot(page, "3-before-send");
   await fits(page, "before Send");
+  await page.locator("#goes-more summary").click();
+  check("the rest is behind More", /The Claude app still has this chat open, so it’s a copy\./.test(await said(page)) && /Files like \.env and installed programs aren’t in the copy\./.test(await said(page)), await said(page));
+  await shot(page, "3b-more");
   await page.locator("#goes-undo").click();
   check("Undo: Claude answers again, and nothing is said", /^Claude/.test(await page.locator("#who-answers").innerText()) && !(await said(page)), await said(page));
 
@@ -93,7 +96,8 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   check("one Send is one press at the computer, with the words", (await asked(page)).filter((c) => c.text === WORDS).length === 1, await asked(page));
   await shot(page, "4-sent");
   await tell(page, "say", { ok: true, delivery: "preparing" });
-  check("getting ready has its own words, and says the page may be closed", /Claude is writing down where things stand\. That can take two minutes\. You can close this page meanwhile\./.test(await said(page)), await said(page));
+  await page.waitForTimeout(700);
+  check("under way: what it is doing, and that the page may be closed, as the words are kept", /^Codex is taking over\. This can take two minutes\. You can close this page\./.test(await said(page)), await said(page));
   check("Send can't be pressed again meanwhile", await page.locator("#send").isDisabled());
   await shot(page, "5-preparing");
   await tell(page, "goes");
@@ -107,12 +111,12 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   await shot(page, "6-took-over");
   await tell(page, "leaves", { ok: true, folder: "copy", back: true, changed: 1 });
   await choose(page, /^Claude/);
-  check("the way back says that Claude is told what Codex did", /Claude goes on in its own chat, and is told what Codex did\./.test(await said(page)), await said(page));
+  check("the way back says that Claude is told what Codex did", /^Claude goes on, and is told what Codex did\. Its work comes along\. This chat, and the files Claude opens, go to Anthropic\./.test(await said(page)), await said(page));
   await shot(page, "7-back-before-send");
   await end(page);
 
   // 3. Both have changed; something is in the way; a merge half done.
-  for (const [n, name, leaves, words] of [[8, "both", { ok: false, why: "both", branch: "agents/a2222222" }, /branch agents\/a2222222/], [9, "in-the-way", { ok: false, why: "in-the-way" }, /./]]) {
+  for (const [n, name, leaves, words] of [[8, "both", { ok: false, why: "both", branch: "agents/a2222222" }, /Nothing is lost\..*Go on with Codex/], [9, "in-the-way", { ok: false, why: "in-the-way", file: ".env" }, /already has: \.env\. Neither was touched\..*Ask Codex to rename it/]]) {
     // It is on the way back that two folders can have gone apart.
     page = await begin();
     await go(page);
@@ -127,6 +131,10 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
     check(`${name}: says why before Send, and Send stays shut`, words.test(await said(page)) && await page.locator("#send").isDisabled() && !(await said(page)).includes("in-the-way"), await said(page));
     await shot(page, `${n}-${name}`);
     await fits(page, name);
+    if (name === "in-the-way") {
+      await page.locator("#goes-other").click();
+      check("the press puts the words in the box beside theirs, and sends nothing", /^Now the gate, please\.\s+Please rename the file \.env\./.test(await page.locator("#draft").inputValue()) && await page.evaluate(() => window.who.sent.length) === 0 && /^Codex/.test(await page.locator("#who-answers").innerText()), await page.locator("#draft").inputValue());
+    }
     await end(page);
   }
 
@@ -140,7 +148,7 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
     await tell(page, "back");
     await tell(page, "say", { ok: false, kind: "codex", delivery: "failed", why, says, free: true });
     await page.waitForTimeout(400);
-    check(`${why}: says so, and that Claude's chat is as it was`, /Claude’s chat is as it was\./.test(await said(page)) && !(await said(page)).includes(why) && (await said(page)).includes(says), await said(page));
+    check(`${why}: says so, that nothing was changed, and where their message is`, /Nothing was changed\..*Your message is still in the box\./.test(await said(page)) && !(await said(page)).includes(why) && (await said(page)).includes(says), await said(page));
     check(`${why}: their words are back in the box, and Claude answers`, await page.locator("#draft").inputValue() === WORDS && /^Claude/.test(await page.locator("#who-answers").innerText()), [await page.locator("#draft").inputValue(), await page.locator("#who-answers").innerText()]);
     check(`${why}: they are back in Claude's chat`, /The first two rises are drawn/.test(await chat(page)) && !/Codex took over/.test(await chat(page)), await chat(page));
     await shot(page, `${n}-${why}`);
@@ -153,7 +161,7 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   await page.waitForTimeout(300);
   await tell(page, "say", { ok: false, kind: "codex", delivery: "failed", why: "no-allowance", changed: true });
   await page.waitForTimeout(300);
-  check("it stopped after changing something: it stays with Codex, and Go back is right there", /It had changed something already/.test(await said(page)) && /Go back to Claude/.test(await said(page)), await said(page));
+  check("it stopped after changing something: it stays with Codex, and Go back is right there", /What it did so far is kept\./.test(await said(page)) && /Go back to Claude/.test(await said(page)), await said(page));
   await shot(page, "13-changed");
   await end(page);
 
@@ -161,14 +169,39 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   page = await begin();
   await go(page);
   await page.waitForTimeout(21_000);
-  check("no answer: it says that it may have started, and Send stays shut", /Codex may have started\. Looking…/.test(await said(page)) && await page.locator("#send").isDisabled(), await said(page));
+  check("no answer: it says that it checks, and Send stays shut", /Checking whether Codex has started…/.test(await said(page)) && await page.locator("#send").isDisabled(), await said(page));
   const l = await asked(page);
   check("and it asks with the same id, without the words", l.length >= 2 && l.every((c) => c.id === l[0].id) && l.slice(1).every((c) => c.text === undefined), l);
   await shot(page, "14-looking");
   await page.reload();
   await page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: "Garden wall" }).first().click();
   await page.waitForTimeout(500);
-  check("opened again, it still looks after the same press", /Looking…/.test(await said(page)) && (await asked(page)).every((c) => c.id === l[0].id && c.text === undefined), [await said(page), await asked(page)]);
+  check("opened again, it still looks after the same press", /Checking whether/.test(await said(page)) && (await asked(page)).every((c) => c.id === l[0].id && c.text === undefined), [await said(page), await asked(page)]);
+  check("opened again, the box is empty while it isn't known", !(await page.locator("#draft").inputValue()), await page.locator("#draft").inputValue());
+  // Closed once more, and it fails with nothing changed: the words are there on the page opened after that.
+  await page.reload();
+  await page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: "Garden wall" }).first().click();
+  await page.waitForTimeout(500);
+  await tell(page, "say", { ok: false, kind: "codex", delivery: "failed", why: "no-allowance", free: true });
+  await page.waitForTimeout(700);
+  await page.reload();
+  await page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: "Garden wall" }).first().click();
+  await page.waitForTimeout(500);
+  check("pressed, closed, failed, opened again: the words are there", await page.locator("#draft").inputValue() === WORDS, await page.locator("#draft").inputValue());
+  await shot(page, "15-words-back");
+  await end(page);
+
+  // 6. Claude's allowance is used up: right there is who could go on. Nothing starts by it.
+  page = await begin();
+  await tell(page, "out", 0);
+  check("out of allowance, no time known: none is said", /^Claude has no allowance left\. Let Codex go on$/.test(await said(page)), await said(page));
+  await tell(page, "out", Math.floor(Date.now() / 1000) + 7200);
+  check("with a time, it is said", /^Claude has no allowance left until .*\d.*\. Let Codex go on$/.test(await said(page)), await said(page));
+  await shot(page, "16-out");
+  await fits(page, "out of allowance");
+  await page.locator("#goes-undo").click();
+  await page.waitForTimeout(200);
+  check("Let Codex go on opens the same choice, and starts nothing", /^Codex goes on from here/.test(await said(page)) && !(await asked(page)).length, [await said(page), await asked(page)]);
   await end(page);
   await context.close();
 }

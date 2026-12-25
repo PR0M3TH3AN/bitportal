@@ -12,7 +12,7 @@ import { commandPicker, commands, runCommand, slash } from "../shared/agent-comm
 import { agentDraft } from "../shared/agent-draft.js";
 import { fileCards, fileReceipt, filesLabel, formatSize, previewFiles } from "./file-cards.js";
 import { howMany, pickedFiles, roomFor, type Picked } from "./picked.js";
-import { allowance, readUsage, type Usage } from "../shared/agent-usage.js";
+import { allowance, backAt, readUsage, type Usage } from "../shared/agent-usage.js";
 import { copyMessage } from "./copy.js";
 import { computerMic } from "./dictate.js";
 import { inBitBrowser } from "../shared/shell-way.js";
@@ -37,12 +37,13 @@ import { keepPlace, type Row } from "./place.js";
 import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
-import { ago, messageHeading } from "../shared/agent-time.js";
+import { ago, messageHeading, untilTime } from "../shared/agent-time.js";
 import { carryRefs } from "../shared/agent-library.js";
 import { switcher } from "../shared/agents-switch.js";
 import { before as cameOf, goesOnAt, olderIn, wholeChat } from "../shared/agents-one-chat.js";
-import { switchLabels as ANSWERS, stepWords } from "../shared/agents-switch-words.js";
+import { endedWords, outWords, renameText, stepWords, stillInBox, switchLabels as ANSWERS } from "../shared/agents-switch-words.js";
 import { whoAnswers } from "./who-answers.js";
+import { heldWords } from "./held-words.js";
 import { cantReply, steerUnavailable, activeSteer, deliveryLabel, typedBy } from "../shared/agent-delivery.js";
 import type { Sent } from "./endings.js";
 import { stepsLabel, type AgentLine, type Agents, type SendResult } from "../shared/agents.js";
@@ -180,14 +181,15 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   const nextModel = () => selected ? models.of(selected.key) : "";
   const pickModel = (name: string) => { if (selected) models.pick(selected.key, name); };
   // Another AI goes on with this chat (agents-switch.ts): only where its computer can do that.
-  const typed = new Map<string, string>();
+  /** Whether what they wrote is kept on this device, so that the page may be closed. */
+  let safe = false;
   /** The old chat is theirs again, but its computer's list doesn't say so yet. */
   const freed = new Set<string>();
   const changing = switcher({ agents, owner: () => owner, changed: () => draw(), done(o) {
     const from = o.host + "/" + o.from, to = o.to ? o.host + "/" + o.to : "";
     if (!owner) return;
+    const words = held.of(from, o.id);
     if (o.state === "on") {
-      const words = typed.get(from);
       if (words !== undefined && drafts.get(from) === words) {
         drafts.delete(from);
         if (selected?.key === from && draft.value === words) { draft.value = ""; updateInk(); }
@@ -196,17 +198,25 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (to) carryRefs(owner, from, to);
     } else if (o.state === "freed") {
       // Their words are back in the box: the other one never did anything with them.
-      const words = typed.get(from) ?? agents.lines(o.host, o.to ?? "").find(l => l.who === "user" || l.who === "you")?.text ?? "";
-      if (words && !drafts.has(from)) drafts.set(from, words);
+      const theirs = words ?? agents.lines(o.host, o.to ?? "").find(l => l.who === "user" || l.who === "you")?.text ?? "";
+      if (theirs && !drafts.has(from)) drafts.set(from, theirs);
+      changing.putBack(o.id);
       freed.add(from);
       if (to) carryRefs(owner, to, from);
       const old = agents.session(o.host, o.from);
       if (old && selected?.key === to) choose(o.host, old);
       else if (selected?.key === from && !draft.value) { draft.value = drafts.get(from) ?? ""; updateInk(); }
     }
-    if (o.state !== "on") typed.delete(from);
+    if (o.state !== "on") held.over(from, o.id);
     wordsMoved();
     void agents.list(o.host);
+  } });
+  const held = heldWords({ drafts, presses: changing, empty: key => !drafts.has(key) && !(selected?.key === key && draft.value), back(key, words, kind) {
+    const why = endedWords({ why: "", free: true }, kind) + " " + stillInBox;
+    if (selected?.key !== key) return void unsent.set(key, why);
+    draft.value = words;
+    hint = why;
+    updateInk();
   } });
   const answers = whoAnswers(root, panel);
   let filter = "all";
@@ -894,7 +904,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       return result;
     });
     const fresh = s.kind === "codex" ? remaining.get(host) : undefined;
-    const usage = allowance(fresh && fresh.at >= (info.usage?.at ?? 0) ? fresh : info.usage);
+    const spent = fresh && fresh.at >= (info.usage?.at ?? 0) ? fresh : info.usage, usage = allowance(spent);
     refresh.hidden = s.kind !== "codex" || !agents.computers().some(v => v.host.pubkey === host && v.codexUsage);
     refresh.disabled = refreshing.has(host) || offline;
     refresh.textContent = refreshing.has(host) ? "Checking…" : failedUsage.has(host) ? "Refresh failed · Retry" : "Refresh usage";
@@ -954,9 +964,22 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const offers = changing.offered(host, id), back = changing.trouble(host, id) && s.cameFrom ? offers : "";
     if (offers) model.hidden = continueIn.hidden = true;
     else continueIn.hidden = false;
-    const said = [...changing.words(host, id), ...(other && picked.has(key) ? [stepWords.files(other)] : [])];
+    const saying = changing.words(host, id), files = picked.list(key), stays = other ? changing.stays(host, id) : null;
+    // Claude stopped for lack of allowance: right there is who could go on.
+    const out = offers && !other && !moving && !saying.length && usage.limited && (s.state === "idle" || s.state === "stopped") ? outWords(s.kind, untilTime(backAt(spent))) : "";
+    const said = [...saying, ...(moving && safe && !embedded ? [stepWords.close] : []), ...(changing.gaveBack(host, id) && draft.value ? [stillInBox] : []),
+      ...(other && picked.has(key) ? [stepWords.files(other, files.length === 1 && files[0]!.item.type.startsWith("image/"))] : []), ...(out ? [out] : [])];
     answers.draw({ key, now: s.kind, other: offers, chosen: other, moving, model: models.of(key) || info.model || "", models: can ? choices : [], picked: models.of(key),
-      words: said, disabled: pending.has(key) || moving || note.busy(), undo: other && !moving ? ANSWERS.stay(s.kind) : back ? ANSWERS.back(back) : "",
+      words: said, disabled: pending.has(key) || moving || note.busy(), more: changing.more(host, id),
+      also: stays?.why === "in-the-way" && stays.file ? { label: ANSWERS.rename(s.kind), act: () => {
+        if (selected?.key !== key) return;
+        changing.choose(host, id, false);
+        // Never over what they have written: beside it.
+        draft.value = [draft.value.trim(), renameText(stays.file)].filter(Boolean).join("\n\n");
+        draft.dispatchEvent(new Event("input"));
+        draft.focus();
+      } } : undefined,
+      undo: other && !moving ? (stays ? ANSWERS.goOn(s.kind) : ANSWERS.stay(s.kind)) : back ? ANSWERS.back(back) : out && offers ? ANSWERS.let(offers) : "",
       choose(kind, name) {
         if (selected?.key !== key || !owner) return;
         if (kind === s.kind) { pickModel(name); turn = ""; }
@@ -1030,7 +1053,14 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         const words = document.createElement("b");
         words.textContent = line.text;
         row.className = "note turnover";
-        row.append(messageHeading(words, line.at));
+        const heading = messageHeading(words, line.at);
+        if (line.opens) {
+          const open = document.createElement("details"), first = document.createElement("summary"), rest = document.createElement("p");
+          first.append(heading);
+          rest.textContent = line.opens;
+          open.append(first, rest);
+          row.append(open);
+        } else row.append(heading);
         return row;
       }
       // Which of the two said it, where another AI went on with the chat.
@@ -1465,9 +1495,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const { host, id, key } = selected, words = draft.value, text = view ? words + "\n\n" + view.text : words;
       if (!goes(target, host, key) || text.length > AGENTS_MOST_TEXT) { draw(); return; }
       stopAudio();
-      typed.set(key, words);
       drafts.set(key, words);
-      if (!changing.go(host, id, text)) typed.delete(key);
+      safe = false;
+      const press = changing.go(host, id, text);
+      if (press) held.keep(key, press, words), wordsMoved();
       return draw();
     }
     if (!target?.can.includes("send") || target.remote !== selected.remote || changing.busy(selected.host, target.id)) { draw(); return; }
@@ -1813,7 +1844,6 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       drafts.clear();
       models.clear();
       originals.clear();
-      typed.clear();
       freed.clear();
       picked.clear();
       unsent.clear();
@@ -1843,6 +1873,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (!visible && !panel.hidden) { library.reset(); clear(); groups.replaceChildren(); previousList = ""; expand(false); }
     panel.hidden = !visible;
     changing.resume();
+    if (owner) held.look();
     if (!visible) comment.draw(null, null);
     draw();
   };
@@ -1859,6 +1890,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       (!selected || agents.session(selected.host, selected.id)?.state !== "working" && !agents.lines(selected.host, selected.id).some(l => l.sent === "waiting") &&
         (!record.clientHeight || record.scrollHeight - record.scrollTop - record.clientHeight < 80)),
     busy, losing,
+    safe(on: boolean): void {
+      if (on === safe) return;
+      safe = on;
+      if (selected && changing.busy(selected.host, selected.id)) draw();
+    },
     /** What would be lost if the page were closed now and can't be kept on the device, in one word; "" for nothing. */
     holds: (): string => note.busy() || !!voice && voice.state !== "idle" ? "voice" : picked.size ? "file" :
       busy() ? "sending" : !el("exchange").hidden && losing() ? "answer" : models.size ? "model" : "",

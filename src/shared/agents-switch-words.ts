@@ -19,6 +19,8 @@ export interface Leaves {
   installs: boolean;
   why: string;
   branch: string;
+  /** The file that stands in the way, by its name inside the folder; "" where the computer didn't say. */
+  file: string;
   /** Who goes on with it already, where that is why not. */
   session: string;
 }
@@ -33,42 +35,56 @@ export function readLeaves(c: Record<string, unknown>): Leaves {
     installs: c.installs === true,
     why: plainWords(c.why, 300),
     branch: plainWords(c.branch, 120),
+    file: plainWords(c.file, 200),
     session: plainWords(c.session, 40),
   };
 }
 
-/** What stands above the box once they chose the other AI, before Send and never after. `to` answers next. */
+/** What stands above the box once they chose the other AI, before Send and never after. `to` answers next. The second
+ *  one, on where their words go, is always in sight. */
 export function beforeWords(l: Leaves, to: Kind): string[] {
   const next = nameOf(to), now = nameOf(otherOf(to));
-  if (l.back)
-    return [
-      `${next} goes on in its own chat, and is told what ${now} did.`,
-      l.folder === "copy" ? `When you go back to ${next}, the new work comes along.` : `It is the same folder.`,
-      `What was said with ${now} goes to ${companyOf(to)} too.`,
-    ];
-  const copy = `${next} goes on in a copy of the folder. Everything is in it, also what isn’t saved yet.`;
   return [
-    `${next} answers next. It gets a short summary, your last messages and this whole chat to read, so its first answer takes longer.`,
-    l.folder === "same" ? "It works in the same folder."
-      : (l.because === "claude-app" ? `The Claude app still has this chat open, so ${copy}` : copy) + (l.installs ? " It may have to install things first." : ""),
-    `What was said in this chat goes to ${companyOf(to)} too.`,
+    l.back ? `${next} goes on, and is told what ${now} did.${l.folder === "copy" ? " Its work comes along." : ""}`
+      : `${next} goes on from here, ${l.folder === "same" ? "in the same folder." : "in a copy of your folder, unsaved work included."}`,
+    `This chat, and the files ${next} opens, go to ${companyOf(to)}.`,
   ];
 }
+/** The rest, behind "More". */
+export function moreWords(l: Leaves, to: Kind): string[] {
+  if (!l.ok) return whyMore(l, to);
+  if (l.back) return [];
+  const next = nameOf(to);
+  return [
+    `Its first answer takes longer: it reads this chat first.`,
+    ...(l.folder === "same" ? [] : [
+      ...(l.because === "claude-app" ? ["The Claude app still has this chat open, so it’s a copy."] : []),
+      COPY + (l.installs ? ` ${next} may have to install things first.` : ""),
+    ]),
+  ];
+}
+const COPY = "Files like .env and installed programs aren’t in the copy.";
 
-/** While it is under way. `from` had the chat until now. */
+/** While it is under way. */
 export const stepWords = {
   checking: (to: Kind) => `Checking how ${nameOf(to)} can go on here…`,
   noCheck: (to: Kind) => `Your computer didn’t answer, so ${nameOf(to)} can’t go on yet. Choose it again to try once more.`,
-  sent: (to: Kind) => `${nameOf(to)} is taking over…`,
-  preparing: (to: Kind) => `${nameOf(otherOf(to))} is writing down where things stand. That can take two minutes. You can close this page meanwhile.`,
-  looking: (to: Kind) => `${nameOf(to)} may have started. Looking…`,
-  files: (to: Kind) => `Files can’t go along with the first message. Send them once ${nameOf(to)} has started.`,
+  sent: (to: Kind) => `${nameOf(to)} is taking over. This can take two minutes.`,
+  /** Only once their message is kept on this device. */
+  close: "You can close this page.",
+  looking: (to: Kind) => `Checking whether ${nameOf(to)} has started…`,
+  silent: "Your computer isn’t answering. Nothing starts twice.",
+  files: (to: Kind, picture: boolean) => `Send the ${picture ? "picture" : "files"} after ${nameOf(to)} has started.`,
 };
+/** Where the one that answers now stopped for lack of allowance. `until`: a time of day, "" where it isn't known. */
+export const outWords = (now: Kind, until: string): string => `${nameOf(now)} has no allowance left${until ? ` until ${until}` : ""}.`;
 
-/** The line in the chat where it changed. */
+/** The line in the chat where it changed. Its time stands beside it, as with every line. */
 export const tookOver = (to: Kind, copy: boolean | undefined, back: boolean): string =>
   back ? `${nameOf(to)} is back · it was told what ${nameOf(otherOf(to))} did` :
-    `${nameOf(to)} took over${copy === undefined ? "" : copy ? " · in a copy of the folder" : " · same folder"}`;
+    `${nameOf(to)} took over${copy ? " · in a copy" : ""}`;
+/** What that line opens to, where it was a copy. */
+export const copyMore = (to: Kind): string => `${nameOf(to)} works in a copy of your folder. ${COPY}`;
 
 /** In a headset a line is short: the same words, over as many as they need. */
 export function shortLines(words: readonly string[], most = 110): string[] {
@@ -84,6 +100,10 @@ export function shortLines(words: readonly string[], most = 110): string[] {
   return out;
 }
 
+/** What "Ask Codex to rename it" puts in the box. They read it and press Send themselves. */
+export const renameText = (file: string): string =>
+  `Please rename the file ${file}. My original folder already has a file of that name, which git leaves alone. Change what refers to it too.`;
+
 /** Buttons and the sheet. */
 export const switchLabels = {
   title: "Who answers next?",
@@ -94,34 +114,37 @@ export const switchLabels = {
   close: "Close",
   stay: (now: Kind) => `Stay with ${nameOf(now)}`,
   back: (to: Kind) => `Go back to ${nameOf(to)}`,
+  /** Where the other one can't take over: they lose nothing by going on as it is. */
+  goOn: (now: Kind) => `Go on with ${nameOf(now)}`,
+  let: (to: Kind) => `Let ${nameOf(to)} go on`,
+  rename: (now: Kind) => `Ask ${nameOf(now)} to rename it`,
+  more: "More",
+  less: "Less",
   answers: (now: Kind) => `${nameOf(now)} answers · Change`,
   next: (to: Kind) => `${nameOf(to)} answers next · Undo`,
 };
 
-/**
- * Why it can't go on, or didn't. `began`: its first turn had started. The computer's own words stay where the reason
- * isn't one of these.
- */
-export function whyWords(c: { why: string; branch?: string; back?: boolean }, to: Kind): string {
-  const next = nameOf(to), now = nameOf(otherOf(to)), branch = c.branch ? ` ${now}’s work is on the branch ${c.branch}.` : "";
+/** Why it can't go on, or didn't. The computer's own words stay where the reason isn't one of these. */
+export function whyWords(c: { why: string; file?: string }, to: Kind): string {
+  const next = nameOf(to), now = nameOf(otherOf(to));
   const known: Record<string, string> = {
     moved: `${next} already goes on with this chat.`,
     off: "Changing the AI is turned off on this computer.",
-    "no-git": `This folder isn’t kept with git, so no copy can be made of it, and ${next} can’t work in it while ${now}’s chat is open.`,
+    "no-git": `${next} can’t go on here while ${now}’s chat is open on your computer. Close it there first.`,
     "no-commit": "Nothing is saved in this folder’s git yet, so no copy can be made of it. Save a first commit there.",
     "no-folder": "The folder isn’t there any more.",
     "not-allowed": "This computer doesn’t let a chat start in this folder.",
-    midway: "A merge is half done in this folder. Finish it first.",
+    midway: `${now} stopped in the middle of joining two versions. That has to be finished on your computer first.`,
     "inner-repository": "Another git project inside this folder has unsaved work. Save it there first.",
     "too-large": "The unsaved files are too large for a copy.",
     builds: `This chat builds in a world, and only ${now} can do that.`,
     unreadable: "This folder can’t be read right now.",
     changing: "Files are changing right now. Try again in a moment.",
-    both: `Both have changed: ${next}’s folder, and the copy that ${now} worked in. Nothing was moved.${branch} You can go on with ${now} here.`,
-    "in-the-way": `A new file of ${now}’s has the name of one that git leaves alone in ${next}’s folder, such as .env. Nothing was moved.${branch} You can go on with ${now} here.`,
+    both: `Files were changed in both places, so ${next} can’t simply take over. Nothing is lost.`,
+    "in-the-way": `${now} made a file that ${next}’s folder already has${c.file ? `: ${c.file}` : ""}. Neither was touched.`,
     working: `${now} is still working. Try again when it is done.`,
     "old-working": `${next} is still working in its own chat. Try again when it is done.`,
-    "old-open": `${next}’s chat is open on your computer. Close it there first.`,
+    "old-open": `${next}’s chat is open on your computer. Close it there first. Not at your computer? Go on with ${now} here.`,
     others: "Another chat is working in that folder. Try again when it is done.",
     unknown: `Your computer can’t tell right now whether ${next}’s chat is open. Try again in a moment.`,
     "it didn't begin": `${next} didn’t start. Nothing was changed.`,
@@ -130,12 +153,23 @@ export function whyWords(c: { why: string; branch?: string; back?: boolean }, to
   return known[c.why] ?? (c.why ? `${next} can’t go on here: ${c.why}` : `${next} can’t go on here.`);
 }
 
+/** What stands behind "More" for such a reason. */
+export function whyMore(c: { why: string; branch?: string }, to: Kind): string[] {
+  const now = nameOf(otherOf(to));
+  if (c.why === "no-git") return ["This folder isn’t kept with git, so no copy can be made of it."];
+  return (c.why === "both" || c.why === "in-the-way") && c.branch ? [`${now}’s work is in its copy of the folder, on the branch ${c.branch}.`] : [];
+}
+/** Whether it's up to them to go on as it is: nothing they could wait for. */
+export const staysSo = (why: string): boolean => why === "both" || why === "in-the-way" || why === "old-open";
+
 /** The first turn ended badly. `free`: nothing was changed, and the old chat goes on as if nothing had been. */
 export function endedWords(c: { why: string; says?: string; free: boolean; back?: boolean }, to: Kind): string {
-  const next = nameOf(to), now = nameOf(otherOf(to));
+  const next = nameOf(to);
   const cause = c.why === "no-allowance" ? "no allowance left" : c.why === "signed-out" ? "it isn’t signed in on this computer" : "";
-  const first = c.back ? `${next} is back, but its first turn ended early. Send again to go on.` : c.free
-    ? (cause ? `${next} couldn’t start: ${cause}.` : `${next} stopped before it did anything.`) + ` ${now}’s chat is as it was.`
-    : (cause ? `${next} stopped: ${cause}.` : `${next}’s first turn ended early.`) + ` It had changed something already, so this chat stays with ${next}. You can go back to ${now}.`;
+  const first = c.back ? `${next} is back, but its first turn ended early. Send again to go on.`
+    : c.free ? (c.why === "no-allowance" ? `${next} has no allowance left.` : cause ? `${next} couldn’t start: ${cause}.` : `${next} stopped before it did anything.`) + " Nothing was changed."
+    : (cause ? `${next} stopped: ${cause}.` : `${next}’s first turn ended early.`) + " What it did so far is kept.";
   return c.says ? `${first} ${next} says: “${c.says}”` : first;
 }
+/** Beside it, where their words really are in the box again. */
+export const stillInBox = "Your message is still in the box.";

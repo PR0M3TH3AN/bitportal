@@ -637,7 +637,7 @@ body.agents-page #chat footer { max-height:87dvh }
 
 /* Who answers next: the button at the box, what to know before Send, and the sheet to choose from (who-answers.ts). */
 #threads #who-answers { display:inline-flex; align-items:center; gap:8px; min-width:0; max-width:100%; min-height:42px; padding:5px 11px; margin-left:auto; font-size:15px; color:var(--quiet); border:1px solid #394e5d; border-radius:8px }
-#threads #who-answers[hidden], #threads #goes-next[hidden], #threads #goes-undo[hidden] { display:none }
+#threads #who-answers[hidden], #threads #goes-next[hidden], #threads #goes-undo[hidden], #threads #goes-other[hidden], #threads #goes-more[hidden] { display:none }
 #threads #who-answers span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 #threads #who-answers i { font-style:normal }
 #threads #who-answers:hover { color:var(--lit) }
@@ -645,7 +645,11 @@ body.agents-page #chat footer { max-height:87dvh }
 #threads #goes-next { margin:2px 0 6px; padding:9px 12px; border-left:3px solid var(--lit); background:var(--bitportal-raised); border-radius:0 9px 9px 0; font-size:15px; line-height:1.42 }
 #threads #goes-next p { margin:0 0 4px }
 #threads #goes-next.busy { border-left-style:dashed }
-#threads #goes-undo { min-height:42px; padding:5px 0; font-size:15px; color:var(--lit) }
+#threads #goes-undo, #threads #goes-other { min-height:42px; padding:5px 0; margin-right:22px; font-size:15px; color:var(--lit) }
+#threads #goes-more summary { padding:6px 0; color:var(--quiet); cursor:pointer }
+#lines .turnover details { max-width:52ch; text-align:center }
+#lines .turnover summary { padding:6px 0; cursor:pointer }
+#lines .turnover details p { margin:4px 0 0; color:var(--quiet); font-size:15px }
 #threads .who-sheet[open] { box-sizing:border-box; display:flex; flex-direction:column; gap:10px; width:min(480px,122vw); max-height:120dvh; padding:18px 20px; overflow:auto; overscroll-behavior:contain; color:var(--bitportal-ink); background:var(--bitportal-surface); border:1px solid #354855; border-radius:18px }
 #threads .who-sheet::backdrop { background:rgba(0,6,10,.76) }
 #threads .who-sheet h2 { margin:0; font-size:22px }
@@ -665,7 +669,8 @@ body.agents-page #chat footer { max-height:87dvh }
   #threads #who-answers { margin-left:0 }
 }
 @media (pointer:coarse),(max-width:620px) {
-  #threads #who-answers, #threads #goes-undo, #threads .who-close { min-height:57px; font-size:17px }
+  #threads #who-answers, #threads #goes-undo, #threads #goes-other, #threads .who-close { min-height:57px; font-size:17px }
+  #threads #goes-more summary, #lines .turnover summary { min-height:44px; box-sizing:border-box; padding:11px 0 }
   #threads .who-row { min-height:66px }
   #threads #goes-next { font-size:17px }
 }

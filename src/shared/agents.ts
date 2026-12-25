@@ -173,6 +173,8 @@ export interface AgentLine {
   by?: "claude" | "codex";
   /** Here the other one took over. */
   turnover?: true;
+  /** What it opens to, where there is more to know. */
+  opens?: string;
 }
 
 /** A computer, as Agents shows it. */

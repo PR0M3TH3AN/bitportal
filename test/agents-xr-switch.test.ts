@@ -42,8 +42,12 @@ it("one row changes who answers, says what to know in short lines, and is taken 
   await press("Claude answers · Change");
   expect(labels()).toContain("Codex answers next · Undo");
   const said = labels().filter((l) => l.length > 40);
-  expect(said.join(" ")).toContain("Codex goes on in a copy of the folder");
-  expect(said.join(" ")).toContain("What was said in this chat goes to OpenAI too.");
+  expect(said.join(" ")).toContain("Codex goes on from here, in a copy of your folder, unsaved work included.");
+  expect(said.join(" ")).toContain("This chat, and the files Codex opens, go to OpenAI.");
+  expect(labels().join(" ")).not.toContain("The Claude app still has this chat open");
+  await press("More");
+  expect(labels().join(" ")).toContain("The Claude app still has this chat open, so it’s a copy.");
+  await press("Less");
   expect(said.every((l) => l.length <= 110)).toBe(true);
   await press("Codex answers next · Undo");
   expect(labels()).toContain("Claude answers · Change");
@@ -62,7 +66,7 @@ it("Send lets Codex go on once, keeps the words until it is sure, and goes along
   expect(t.send).not.toHaveBeenCalled();
   expect(t.labels()).toContain("Sending…");
   await t.say({ ok: true, delivery: "preparing" });
-  expect(t.labels().join(" ")).toContain("Claude is writing down where things stand. That can take two minutes.");
+  expect(t.labels().join(" ")).toContain("Codex is taking over. This can take two minutes.");
   t.list([{ id: NEW, kind: "codex", where: "runner", can: ["send"], title: "Garden wall", folder: "/c", state: "working", updated: 200, cameFrom: { kind: "claude", session: OLD, copy: true } },
     { ...t.sessions()[0], goesOn: { kind: "codex", session: NEW } }]);
   t.lines[NEW] = [{ key: "c", who: "user", text: "Draw the third rise.", at: 200 }];
@@ -70,7 +74,7 @@ it("Send lets Codex go on once, keeps the words until it is sure, and goes along
   expect(t.labels()).not.toContain("Edit draft");
   expect(t.labels()).toContain("Codex answers · Change");
   expect(t.controls.letters.view().with).toBe("Garden wall");
-  expect(t.controls.letters.view().lines.map((l) => l.text)).toEqual(["How high?", "1.20 m.", "Codex took over · in a copy of the folder", "Draw the third rise."]);
+  expect(t.controls.letters.view().lines.map((l) => l.text)).toEqual(["How high?", "1.20 m.", "Codex took over · in a copy", "Draw the third rise."]);
 });
 
 it("a first turn that never began gives the words back, with or without the start having been heard", async () => {
@@ -84,7 +88,8 @@ it("a first turn that never began gives the words back, with or without the star
     await t.say({ ok: false, kind: "codex", delivery: "failed", why: "no-allowance", free: true });
     expect(t.labels()).toContain("Edit draft");
     expect(t.labels()).toContain("Claude answers · Change");
-    expect(t.labels().join(" ")).toContain("Codex couldn’t start: no allowance left.");
+    expect(t.labels().join(" ")).toContain("Codex has no allowance left. Nothing was changed.");
+    expect(t.labels().join(" ")).toContain("Your message is still in the box.");
   }
 });
 
@@ -92,10 +97,25 @@ it("where it can't, Send starts nothing and says why", async () => {
   const t = fixture({ ok: false, why: "both", branch: "agents/12ab34cd" });
   await t.press("Garden wall");
   await t.press("Claude answers · Change");
+  expect(t.labels().join(" ")).toContain("Nothing is lost.");
+  await t.press("More");
   expect(t.labels().join(" ")).toContain("agents/12ab34cd");
+  expect(t.labels()).toContain("Go on with Claude");
   await t.press("Draft message");
   await t.press("Send draft");
   expect(t.takeover).not.toHaveBeenCalled();
   expect(t.send).not.toHaveBeenCalled();
   expect(t.labels()).toContain("Edit draft");
+});
+
+it("a file in the way is named, and one press asks for it to be renamed", async () => {
+  const t = fixture({ ok: false, why: "in-the-way", file: ".env", branch: "agents/12ab34cd" });
+  await t.press("Garden wall");
+  await t.press("Claude answers · Change");
+  expect(t.labels().join(" ")).toContain("Claude made a file that Codex’s folder already has: .env. Neither was touched.");
+  await t.press("Ask Claude to rename it");
+  expect(t.labels()).toContain("Edit draft");
+  expect(t.labels()).toContain("Claude answers · Change");
+  expect(t.takeover).not.toHaveBeenCalled();
+  expect(t.send).not.toHaveBeenCalled();
 });

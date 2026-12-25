@@ -1,7 +1,7 @@
 import { xrHistory } from "./agents-xr-history.js";
 import { xrDrafts } from "./agents-xr-drafts.js";
 import { xrVoice } from "./agents-xr-voice.js";
-import { allowance, readUsage, type Usage } from "./agent-usage.js";
+import { allowance, backAt, readUsage, type Usage } from "./agent-usage.js";
 import { machineLine } from "./agent-compute.js";
 import { exportActions } from "../agents/downloads.js";
 import { commands, runCommand, slash } from "./agent-commands.js";
@@ -17,9 +17,9 @@ import { commands, runCommand, slash } from "./agent-commands.js";
 import { xrLaunch } from "./agents-xr-launch.js";
 import { carefulRowId } from "./agents-press.js";
 import { worldQuestions } from "./agent-questions.js";
-import { ago, messageClock } from "./agent-time.js";
+import { ago, messageClock, untilTime } from "./agent-time.js";
 import { switcher } from "./agents-switch.js";
-import { nameOf as aiName, shortLines, stepWords, switchLabels as ANSWERS } from "./agents-switch-words.js";
+import { nameOf as aiName, outWords, renameText, shortLines, stepWords, stillInBox, switchLabels as ANSWERS } from "./agents-switch-words.js";
 import { before as cameOf, goesOnAt, olderIn, wholeChat } from "./agents-one-chat.js";
 import { cantReply, activeSteer, deliveryLabel, typedBy } from "./agent-delivery.js";
 import { fileReceipt, filesLabel } from "./agents-file-receipt.js";
@@ -193,6 +193,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   let pairing = false;
   let pin: { host: string; session: string; room: string; label: string; text: string } | null = null;
   let open: Selection | null = null;
+  /** The chat whose "More" on who answers next is open. */
+  let moreOpen: Selection | null = null;
   let hud: Hud | undefined;
   const quiet = (): boolean => o.quiet?.() ?? false;
   o.follow?.watch((host, session) => open?.host === host && open.session === session && !document.hidden &&
@@ -726,9 +728,24 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const s = a.session(target.host,target.session), other = changing.offered(target.host,target.session), chosen = changing.chosen(target.host,target.session);
         const moving = changing.busy(target.host,target.session), back = !!s?.cameFrom && changing.trouble(target.host,target.session);
         if (s && !review && !offer) {
-          for (const [i,label] of shortLines(changing.words(target.host,target.session)).entries())
+          const more = changing.more(target.host,target.session), usage = a.detail?.(target.host,target.session)?.usage;
+          const said = [...changing.words(target.host,target.session),
+            ...(changing.gaveBack(target.host,target.session) && drafts.has(target.host+"/"+target.session) ? [stillInBox] : [])];
+          // It stopped for lack of allowance: right there is who could go on.
+          const out = !!other && !chosen && !moving && !said.length && (s.state==="idle" || s.state==="stopped") && allowance(usage).limited;
+          if (out) said.push(outWords(s.kind,untilTime(backAt(usage))));
+          for (const [i,label] of shortLines([...said,...(moreOpen===target ? more : [])]).entries())
             tools({id:id+"-answers-word-"+i,kind:"line",label,act:()=>{}});
-          if (other && !moving) tools({id:id+"-answers",icon:"turn",label:chosen ? ANSWERS.next(chosen) : back ? ANSWERS.back(other) : ANSWERS.answers(s.kind),
+          const stays = chosen ? changing.stays(target.host,target.session) : null;
+          if (stays?.why==="in-the-way" && stays.file && computer && !drafts.has(target.host+"/"+target.session))
+            tools({id:id+"-answers-rename",icon:"chat",label:ANSWERS.rename(s.kind),act:()=>{
+              if (!live() || open!==target) return;
+              drafts.back(target.host,target.session,computer.host.addedAt,renameText(stays.file));
+              changing.choose(target.host,target.session,false);
+            }});
+          if (more.length) tools({id:id+"-answers-more",icon:"list",label:moreOpen===target ? ANSWERS.less : ANSWERS.more,
+            act:()=>{ if (live() && open===target) { moreOpen=moreOpen===target ? null : target; refresh(); } }});
+          if (other && !moving) tools({id:id+"-answers",icon:"turn",label:chosen ? stays ? ANSWERS.goOn(s.kind) : ANSWERS.next(chosen) : back ? ANSWERS.back(other) : out ? ANSWERS.let(other) : ANSWERS.answers(s.kind),
             act:()=>{ if (live() && open===target) changing.choose(target.host,target.session,!chosen); }});
         }
         if (computer && o.ask && !review && !offer)

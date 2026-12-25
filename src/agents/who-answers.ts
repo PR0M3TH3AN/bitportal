@@ -16,7 +16,11 @@ export interface Answering {
   models: readonly string[];
   picked: string;
   words: readonly string[];
-  /** The one press that takes it back, in words; "" for none. */
+  /** What stands behind "More" beside them. */
+  more: readonly string[];
+  /** Another press there, for where the two of them are in each other's way. */
+  also?: { label: string; act(): void } | undefined;
+  /** The one press that takes it back, or that lets the other one go on; "" for none. */
   undo: string;
   disabled: boolean;
   choose(kind: Kind, model: string): void;
@@ -39,7 +43,9 @@ export function whoAnswers(root: Document | ShadowRoot, panel: HTMLElement) {
   let at: Answering | undefined, drawn = "", said = "";
   const open = root.getElementById("who-answers") as HTMLButtonElement, note = root.getElementById("goes-next")!;
   const words = note.firstElementChild!, undo = root.getElementById("goes-undo")!;
+  const more = root.getElementById("goes-more") as HTMLDetailsElement, also = root.getElementById("goes-other")!;
   open.onclick = () => { if (at && !open.disabled) { fill(); sheet.showModal(); title.focus(); } };
+  also.onclick = () => at?.also?.act();
   undo.onclick = () => { if (at) at.choose(at.chosen ? at.now : at.other || at.now, ""); };
 
   const sheet = el("dialog", "", "who-sheet");
@@ -91,6 +97,12 @@ export function whoAnswers(root: Document | ShadowRoot, panel: HTMLElement) {
       // Said once by a screen reader, and not again with every change of the thread.
       if (said !== text || !same) words.replaceChildren(...a.words.map((w) => el("p", w)));
       said = text;
+      const inside = more.lastElementChild!;
+      // Of another thread, or with other words in it: shut again.
+      if (inside.textContent !== a.more.join("") || !same) more.open = false, inside.replaceChildren(...a.more.map((w) => el("p", w)));
+      more.hidden = !a.more.length;
+      also.hidden = !a.also;
+      if (a.also && also.textContent !== a.also.label) also.textContent = a.also.label;
       undo.hidden = !a.undo;
       if (undo.textContent !== a.undo) undo.textContent = a.undo;
     },

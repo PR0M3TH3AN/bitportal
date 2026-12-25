@@ -3596,7 +3596,7 @@ async function whoPage(size) {
   const before = turns();
   await draft.fill(WHO_WORDS);
   await choose(/^Codex/);
-  check(n("the computer's own answer stands above the box before Send"), !!(await until(async () => /goes to OpenAI too/.test(await said()), 20000)) && turns() === before, [await said(), turns() - before]);
+  check(n("the computer's own answer stands above the box before Send"), !!(await until(async () => /go to OpenAI\./.test(await said()), 20000)) && turns() === before, [await said(), turns() - before]);
   await shot("before-send");
   await press(page.locator("#send"));
   check(n("Codex goes on in the same conversation"), !!(await until(async () => /^Codex/.test(await who()) && /four level rises.*Codex took over.*Move the bench/.test(await chat()), 45000)), [await who(), await said(), await chat()]);
@@ -3621,7 +3621,7 @@ async function whoPage(size) {
   await choose(/^Codex/);
   await until(() => page.locator("#send").isEnabled(), 20000);
   await press(page.locator("#send"));
-  check(n("no allowance left: said so, and Claude has the chat as it was"), !!(await until(async () => /no allowance left/.test(await said()) && /Claude’s chat is as it was/.test(await said()), 45000)) && /^Claude/.test(await who()), [await who(), await said()]);
+  check(n("no allowance left: said so, and Claude has the chat as it was"), !!(await until(async () => /no allowance left/.test(await said()) && /Nothing was changed/.test(await said()), 45000)) && /^Claude/.test(await who()), [await who(), await said()]);
   check(n("and the words are back in the box"), !!(await until(async () => await draft.inputValue() === WHO_WORDS, 5000)), await draft.inputValue());
   await shot("no-allowance");
   fs.rmSync(none);

@@ -1,6 +1,8 @@
 // The real chat (src/agents/threads.ts) with a made-up computer that can let the other AI go on. What that computer says,
 // and when, is the trial's to choose. Nothing is asked of a relay, a signer or a computer.
-import { threads } from "../../../src/agents/threads.js";
+import { threads, WORDS_MOVED } from "../../../src/agents/threads.js";
+import { keepDrafts, sameWords } from "../../../src/agents/drafts.js";
+import type { Vault } from "../../../src/shared/sync.js";
 import type { AgentLine, Agents } from "../../../src/shared/agents.js";
 import type { AgentSession } from "../../../src/shared/agents-format.js";
 
@@ -19,11 +21,12 @@ const lines: Record<string, AgentLine[]> = {
 const computer = { host: { pubkey: HOST, owner: ME, name: "Workshop", relays: [], addedAt: 0 }, switches: true, get state() { return { host: "Workshop", sessions }; },
   heardAt: Date.now(), trouble: "", silent: false, seenAt: now(), outdated: false, version: "", kinds: ["claude", "codex"] };
 type Content = Record<string, unknown>;
+let usage: unknown;
 let leaves: Content | null = { ok: true, folder: "copy", because: "claude-app", changed: 3, installs: true }, heard: (c: Content) => void = () => {};
 const asked: Content[] = [], sent: string[] = [];
 const known: Record<string, unknown> = {
   computers: () => [computer], session: (h: string, id: string) => h === HOST ? sessions.find((s) => s.id === id) ?? null : null,
-  lines: (_: string, id: string) => lines[id] ?? [], detail: () => ({}), earlier: () => false, copies: () => [],
+  lines: (_: string, id: string) => lines[id] ?? [], detail: () => ({ usage }), earlier: () => false, copies: () => [],
   historyStatus: () => ({ text: "", loading: false, retry: false }),
   ask: async (_h: string, verb: string) => verb !== "leaves" ? { answered: true, ok: true, why: "", content: {} } :
     leaves ? { answered: true, ok: true, why: "", content: leaves } : { answered: false, ok: false, why: "", content: {} },
@@ -32,12 +35,20 @@ const known: Record<string, unknown> = {
 };
 const agents = new Proxy(known, { get: (o, k) => k in o ? o[k as string] : async () => undefined }) as unknown as Agents;
 const render = threads(agents, () => draw());
-const draw = () => render(ME, true);
+// Their words are kept as on the real page. The vault is made up: it only turns the text round.
+const turned = (t: string) => [...t].reverse().join("");
+const vault = { pubkey: ME, sign: async (t: object) => ({ ...t, id: "c".repeat(64), pubkey: ME, sig: "" }), seal: async (t: string) => turned(t), open: async (n: { content: string }) => turned(n.content) } as unknown as Vault;
+const words = sameWords({ render, drafts: keepDrafts({ vault: async () => vault, mayKeep: () => true }), signedOut: () => false, came: () => draw(), openToo: () => false });
+document.addEventListener(WORDS_MOVED, () => void words.save());
+document.addEventListener("input", () => words.wrote());
+const draw = () => words.draw(ME, true);
 draw();
 
 (window as unknown as { who: unknown }).who = {
   asked, sent, draw,
   leaves(c: Content | null) { leaves = c; },
+  /** Claude's allowance is used up, until then (seconds; 0: nobody said when). */
+  out(until: number) { usage = { at: now(), windows: [], exhausted: true, ...(until ? { reset: until } : {}) }; draw(); },
   say(c: Content) { heard({ id: asked.at(-1)?.id, ...c }); draw(); },
   /** The computer lists the new chat, with what was said in it, or the old one back again. */
   goes(back = false) {
