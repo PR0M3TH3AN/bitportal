@@ -2,7 +2,8 @@
 // screen, the place's code, starting it, building the room, its programs, and Cyberspace. Beside it the figure the daily
 // totals count for the same visit (`arrive-time`, src/shared/tell-outcome.ts), which starts with the place's own page.
 //
-// Cyberspace and the room, each by its own address, a first visit and a second. RELAYS=silent opens the relays and never
+// Cyberspace by a link to it (which loads the place's code, then opens the page that keeps the screen, then the place in
+// it) and by the press on the front page, and the room by its link; a first visit and a second. RELAYS=silent opens the relays and never
 // lets them answer: a wait for a relay shows as a difference. It prints times and checks only that the visitor gets there.
 //
 // Real: the build under its built rules, a phone's size and touch, the page. Made up: the line (a wait for each file and
@@ -92,6 +93,7 @@ try {
 
   const visits = async (place, line, { shots = false } = {}) => {
     const { wait, mbps } = LINES[line];
+    const [cyber, pressed] = [place.startsWith("Cyberspace"), place.endsWith("front page")];
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...PHONE });
     await ctx.addInitScript(watch);
     await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { if (SILENT) return; let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); }));
@@ -118,14 +120,24 @@ try {
       const page = await ctx.newPage();
       if (SLOW > 1) await (await ctx.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: SLOW });
       asked = [];
-      const opened = Date.now();
-      await page.goto(`${PORTAL}${place === "Cyberspace" ? "/walk/cyberspace/" : "/walk/"}`, { timeout: 60000, waitUntil: "commit" });
+      let opened;
+      if (pressed) {
+        await page.goto(`${PORTAL}/`, { timeout: 60000, waitUntil: "load" });
+        await page.waitForTimeout(1500);
+        const box = await page.locator("#walk-in").boundingBox();
+        asked = [];
+        opened = Date.now();
+        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      } else {
+        opened = Date.now();
+        await page.goto(`${PORTAL}${cyber ? "/walk/cyberspace/" : "/walk/"}`, { timeout: 60000, waitUntil: "commit" });
+      }
       const room = () => page.frames().find((f) => { try { return f !== page.mainFrame() && new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
       let t = null;
       for (let n = 0; Date.now() - opened < 60000; n++) {
         t = await Promise.resolve().then(() => room()?.evaluate(() => ({ ...globalThis.__phoneTimes, start: performance.timeOrigin }))).catch(() => null);
         if (t?.walks) break;
-        if (shots) await page.screenshot({ path: join(process.env.SHOTS, `phone-time-${place === "Cyberspace" ? "cyberspace" : "room"}-${line.replace(" ", "-")}-${String(n).padStart(2, "0")}-${s(Date.now() - opened)}s.png`) }).catch(() => {});
+        if (shots) await page.screenshot({ path: join(process.env.SHOTS, `phone-time-${place.replace(/\W+/g, "-").toLowerCase()}-${line.replace(" ", "-")}-${String(n).padStart(2, "0")}-${s(Date.now() - opened)}s.png`) }).catch(() => {});
         await page.waitForTimeout(shots ? 700 : 250);
       }
       const name = `${place}, ${line}, ${visit} visit`;
@@ -133,9 +145,11 @@ try {
       if (shots) { await page.close(); continue; }
       await page.waitForTimeout(500);
       const counted = await page.evaluate(() => globalThis.__counted ?? null).catch(() => null);
+      const keeper = await page.evaluate(() => (location.pathname.startsWith("/shell") ? performance.timeOrigin : null)).catch(() => null);
+      if (keeper === null) { failed++; console.log(`FAIL ${name}: not inside the page that keeps the screen (${page.url()})`); await page.close(); continue; }
       const code = Math.max(t.start, ...asked.filter((a) => a.path.endsWith(".js") && a.at <= t.canvas).map((a) => a.at));
       const end = t.place ?? t.ready;
-      const marks = [["page above", opened, t.start], ["place's code comes", t.start, code], ["code starts, letters", code, t.canvas], ["room built", t.canvas, t.program ?? t.ready], ["room's programs, to ready", t.program ?? t.ready, t.ready], ...(place === "Cyberspace" ? [["Cyberspace built and shown", t.ready, end]] : []), ["then until they walk", end, t.walks]];
+      const marks = [["before the page that keeps the screen", opened, keeper], ["that page, to the place's own", keeper, t.start], ["place's code comes", t.start, code], ["code starts, letters", code, t.canvas], ["room built", t.canvas, t.program ?? t.ready], ["room's programs, to ready", t.program ?? t.ready, t.ready], ...(cyber ? [["Cyberspace built and shown", t.ready, end]] : []), ["then until they walk", end, t.walks]];
       const busy = (from, to) => t.busy.reduce((k, [at, ms]) => k + Math.max(0, Math.min(to, at + ms) - Math.max(from, at)), 0);
       const kb = Math.round(asked.filter((a) => a.at <= t.walks).reduce((k, a) => k + a.bytes, 0) / 1024);
       const row = { walks: t.walks - opened, counted: counted?.ms ?? null, stages: marks.map(([words, a, b]) => [words, b - a, busy(a, b)]) };
@@ -147,8 +161,8 @@ try {
     }
     await ctx.close();
   };
-  for (let n = 0; n < ROUNDS; n++) for (const line of Object.keys(LINES)) for (const place of ["Cyberspace", "the room"]) await visits(place, line);
-  if (process.env.SHOTS) await visits("Cyberspace", "4G", { shots: true });
+  for (let n = 0; n < ROUNDS; n++) for (const line of Object.keys(LINES)) for (const place of ["Cyberspace by a link", "Cyberspace from the front page", "the room by a link"]) await visits(place, line);
+  if (process.env.SHOTS) for (const place of ["Cyberspace by a link", "Cyberspace from the front page"]) await visits(place, "4G", { shots: true });
 } finally {
   await browser.close();
 }
