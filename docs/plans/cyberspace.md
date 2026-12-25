@@ -60,7 +60,16 @@ profile or told to a world. The last few searches are kept on the device only so
 **Arriving**, a flat screen is turned to the right just far enough that the first two doors of the Feed are whole in the
 picture (`src/walk/arrival-turn.ts`, `turnToShow`): 18 degrees on a phone held upright, which still has the search box
 in it, and nothing at a desk. Before, an upright phone saw no door. Come with a search, and in a headset, they face
-straight ahead. The first touch or key makes the view theirs. A walk to a tapped door ends facing it.
+straight ahead. The first touch or key makes the view theirs. A walk to a tapped door ends 2.7 m before it, facing it, so that the whole door and its name are in an upright phone's picture; a touch while the view turns ends the turn.
+
+**Coming back** from a world, by the bar, Home and the Cyberspace door, or the browser's Back, they stand by the door they
+left through, turned down its hall, with that door whole at one side and the next ones ahead (`src/shared/cyber-back.ts`).
+The door is gone: the same place in the hall; the hall is shorter: its last doors; nothing there: the start. What they had
+searched for is searched again. All of it is a note in this tab, used once, gone when the tab closes and at
+Enter on the front page. It is one person's: a guest who signs in keeps it, and anybody else gets nothing of it, however
+the change of account came about. Loaded again, the page puts them where they stood. The stars wait a second for it at most.
+
+**In a headset** the arrival doesn't count on their head facing ahead: under the stars, once, its turn is taken off.
 
 **The panel**, at the middle of the crossing, facing the way in and with a second face towards the search arm: a low
 lectern, its two faces leaning back from one top edge at 1.15 m, below a seated headset's eye, so the found doors are

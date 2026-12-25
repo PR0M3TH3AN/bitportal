@@ -32,6 +32,7 @@ import { STRANGER_CHECKS_PAGE, STRANGER_CHECKS_VISIT } from "../shared/verify.js
 // Where each arm's hall begins, and which arm a point is in: one with the place a visitor is said to be (cyberspace-place.ts).
 import { armAt, HALL_FROM, type Arm as PlaceArm } from "../shared/cyberspace-place.js";
 import { cyberCity } from "./cyber-city.js";
+import { BEFORE_DOOR, besideDoor, type Back } from "../shared/cyber-back.js";
 
 /** Where Cyberspace is, far from the room, so the two are never seen together. */
 export const ORIGIN = new THREE.Vector3(0, 0, 600);
@@ -73,12 +74,14 @@ const LIME = "#7dff9a";
 const DIM = "#5a7a98";
 const INK = "#e8f6ff";
 
+/** How far into a hall its first row of doors stands (the kit's door-hall.ts). */
+const FIRST_ROW = 3;
 /**
  * The first two doors on the Feed's far wall, the ones that face the arrival: where the kit's hall stands them (its
  * first row 3 m in, a row every `DOOR_SPACING`, each side 2.2 m out), and half a door's width with its frame. The doors
  * come a moment after the arrival does, so they can't be measured then; trials/facing-the-doors.mjs holds this to them.
  */
-export const FIRST_DOORS: readonly (readonly [number, number])[] = [0, 1].flatMap((row) => [-0.95, 0.95].map((edge) => [ORIGIN.x + HALL_FROM + 3 + row * DOOR_SPACING + edge, ORIGIN.z - 2.2] as const));
+export const FIRST_DOORS: readonly (readonly [number, number])[] = [0, 1].flatMap((row) => [-0.95, 0.95].map((edge) => [ORIGIN.x + HALL_FROM + FIRST_ROW + row * DOOR_SPACING + edge, ORIGIN.z - 2.2] as const));
 
 /** The three arms, and the menu section that lists each one's standing doors. */
 type Arm = PlaceArm;
@@ -93,6 +96,8 @@ const ARMS: Record<Arm, { section: string; color: string; at: [number, number]; 
 export interface CyberspaceDeps {
   /** What to search for as it stands, from the link they came by (src/shared/search-arrival.ts): put in the box, as typed. */
   searching?: string;
+  /** And the hashtag it was narrowed to, coming back. */
+  searchingTopic?: string;
   scene: THREE.Scene;
   camera: THREE.Camera;
   controls: Controls;
@@ -203,6 +208,16 @@ export interface Cyberspace {
   approach(key: string, mix: number): void;
   /** Their saved places changed: Saved Doors is laid out again. */
   savedChanged(): void;
+  /** Where the door of this world stands, or, with none, where they are themselves: which hall, and how far down it. */
+  whereIs(eye: THREE.Vector3, id?: string): { arm: Arm | null; along: number; id?: string };
+  /**
+   * One step towards standing where `back` says, asked again and again under the stars: the hall is walked to that depth
+   * for them, so its pages come. Null while there is nowhere to stand yet. `sure` once it is the door itself, or their own
+   * place, and `rest` where the door is gone and the hall reaches as far as it stood.
+   */
+  standBy(back: Back, half: number): { x: number; z: number; yaw: number; sure: boolean; rest: boolean } | null;
+  /** What they searched for goes, as with Clear: they signed out. */
+  clearSearch(): void;
   /** For trials: what the panel says and what each arm holds. */
   readonly state: {
     /** What the panel's line says now. */
@@ -930,6 +945,15 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
         await Promise.race([wait(), new Promise<void>((r) => setTimeout(r, LATE_WAIT_MS))]);
         return own.length + theirs.length > ownWas + theirsWas ? { doors: got.doors, next: `${ownWas}:${theirsWas}` } : got;
       },
+      /** Which door of the hall this world is, from 0, as far as is known now; -1 where it isn't among them. */
+      at: (id: string): number => {
+        const mine = own.filter((d) => !(arm === "feed" && feedGone.has(d.entry.id)));
+        const i = mine.findIndex((d) => d.entry.id === id);
+        if (i >= 0) return i;
+        const shown = theirs.filter((d) => !(arm === "feed" && feedGone.has(d.entry.id)) && (d.entry.id === id || deps.vouchedNow(d.entry) === true));
+        const s = shown.findIndex((d) => d.entry.id === id && deps.vouchedNow(d.entry) !== false);
+        return s < 0 ? -1 : mine.length + s;
+      },
       /** More to stand after what is there: the visitor's own after their own, strangers' after strangers'. */
       add: (more: { door: HallDoor; entry: Entry; stranger: boolean }[]) => {
         for (const d of more) (d.stranger ? theirs : own).push(d);
@@ -1626,6 +1650,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     state.query = deps.searching;
     input.value = state.query;
   }
+  if (deps.searchingTopic) state.topic = deps.searchingTopic;
   draw();
   drawFeed();
   drawSearches();
@@ -1776,6 +1801,55 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       return near;
     },
     savedChanged: standSaved,
+    whereIs: (eye, id) => {
+      let best: { arm: Arm; along: number; id: string } | null = null;
+      let far = Infinity;
+      for (const { gate, arm } of id ? gatesNow() : []) {
+        if (entryOf(arm, gate)?.id !== id) continue;
+        const at = gate.group.getWorldPosition(new THREE.Vector3());
+        const d = Math.hypot(at.x - eye.x, at.z - eye.z);
+        if (d >= far) continue;
+        far = d;
+        best = { arm, along: Math.max(0, -halls[arm]!.hall.group.worldToLocal(at).z), id: id! };
+      }
+      if (best) return best;
+      const arm = intoArm(eyeHere.copy(eye).sub(ORIGIN));
+      return { arm, along: arm && halls[arm] ? Math.max(0, -halls[arm]!.hall.group.worldToLocal(eyeHere.copy(eye)).z) : 0 };
+    },
+    standBy: (back, half) => {
+      const made = back.arm ? halls[back.arm] : null;
+      const asWas = () => (!back.id && canStand(back.x, back.z) ? { x: back.x, z: back.z, yaw: back.yaw, sure: true, rest: true } : null);
+      if (!back.arm) return asWas();
+      if (!made) return null;
+      const { hall } = made;
+      // They were in this hall: its strangers' doors may be asked for, as when they walked in.
+      if (!entered[back.arm].yes) {
+        entered[back.arm].yes = true;
+        entered[back.arm].open();
+      }
+      const index = back.id ? made.fed.at(back.id) : -1;
+      const want = index >= 0 ? FIRST_ROW + Math.floor(index / 2) * DOOR_SPACING : back.along;
+      hall.group.updateWorldMatrix(true, false);
+      // A whole second at a time: nobody sees it, and its doors stand at once instead of drawing in.
+      hall.update(1, hall.group.localToWorld(new THREE.Vector3(0, 1.6, -want)));
+      const same = asWas();
+      if (same) return same;
+      const info = hall.info();
+      if (!info.doors) return null;
+      const place = (x: number, along: number, turn: number, sure: boolean, rest: boolean) => {
+        const at = hall.group.localToWorld(new THREE.Vector3(x, 0, -along));
+        return canStand(at.x, at.z) ? { x: at.x, z: at.z, yaw: hall.group.rotation.y - turn * DEG, sure, rest } : null;
+      };
+      const gate = index >= 0 ? hall.gates().find((g) => g.group.visible && entryOf(back.arm!, g)?.id === back.id) : undefined;
+      if (gate) {
+        const at = hall.group.worldToLocal(gate.group.getWorldPosition(new THREE.Vector3()));
+        const by = besideDoor(at.x, -at.z, half);
+        return place(by.x, by.along, by.turn, true, true);
+      }
+      const last = FIRST_ROW + (Math.ceil(info.doors / 2) - 1) * DOOR_SPACING;
+      return place(0, Math.max(0.3, Math.min(want, last) - BEFORE_DOOR), 0, false, index < 0 && (last >= want || info.state === "done"));
+    },
+    clearSearch: () => panelActs.clear.act(),
     state,
     doorsAt: () =>
       gatesNow().map(({ gate, arm }) => {
