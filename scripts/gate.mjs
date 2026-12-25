@@ -9,8 +9,9 @@ const steps = [
   ["vendor:check", "what is vendored is what was recorded"],
   ["previews:check", "every mirrored preview still matches its hash"],
   ["typecheck", "types"],
-  ["test", "tests"],
+  // Before the tests: they end with a look at the built page (trials/menu-comes-up.mjs).
   ["build", "every page"],
+  ["test", "tests"],
   ["shell-menu:on", "the built site has the client's menu on"],
 ];
 const began = Date.now();

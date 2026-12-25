@@ -20,7 +20,8 @@ import { captureView } from "./agent-view.js";
 import { cameFromHeadset } from "../shared/came-from-headset.js";
 import { menuDoor } from "../shared/menu-door.js";
 import { ASK_AT_EACH_DOOR, latestAddressable, verifyEvent, type Offer } from "@nswp/core";
-import { prototypeNotice } from "../shared/notice.js";
+import { noticeDue, prototypeNotice } from "../shared/notice.js";
+import { switchFor, wordsFromShell } from "../shared/usage-words.js";
 import { audienceOf, itemAllowed, shortNpub, encodeNpub, fromLocal, toLocal, buildAirlockUrl, buildWayUrl, checkDestination, CURATION_SET_KIND, encodeNaddr, parseAirlockFragment, WORLD_KIND, type NostrEvent, type Tally, ENTRY_PLACES_ROOMS, entryPlaces, doorLit, floorFar, pressOf, type PressDoes, type PressHit, type PressWay } from "@nswp/core";
 import { guestName, SECURE, SECURE_ELSEWHERE, SECURE_FIRST } from "../shared/guest.js";
 import { ownPanelOffered, showOwnPanel } from "../shared/own-panel.js";
@@ -517,7 +518,9 @@ async function start(): Promise<void> {
   // Someone arriving is told once that this is an early prototype (shared/notice.ts). Someone coming home from a
   // world, or back from a headset session, is in the middle of a visit: nothing is put in front of them.
   const cameHome = location.hash.replace(/^#/, "").split("&").some((part) => part === "back" || part === "xr=1");
-  prototypeNotice({ midVisit: cameHome, large: detectTier(navigator.userAgent, undefined) === "standalone" });
+  // With what may be counted, in short, where they still have to be told: then no line comes after it (shell/counting.ts).
+  const counted = !cameHome && noticeDue() ? wordsFromShell() : null;
+  prototypeNotice({ midVisit: cameHome, usage: counted, ...(counted ? { box: switchFor(counted.bind) } : {}), large: detectTier(navigator.userAgent, undefined) === "standalone" });
   const emulate = params.get("xr") === "emulate";
   const state: Record<string, unknown> = { ready: false, xr: "idle", emulate, leaving: null, hovered: null };
   const hooks: TestHooks = { state, doors: () => [], aim: () => {}, visit: () => {}, toggle: () => {}, putBack: () => {}, step: () => {}, where: () => [0, 0], roomInfo: () => [], teleport: () => {} };
