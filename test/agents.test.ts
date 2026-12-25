@@ -956,7 +956,7 @@ describe("a whole exchange with a computer, sealed for real", () => {
     expect(computerWords(agents.computers()[0]!, Date.now())).toBe("laptop: online, 2 sessions");
     agents.stop();
   }, 15000);
-  it("signs a relay's sign-in by the sign-in address's own way for it where it has one, never a raw 22242 through sign", async () => {
+  it("signs a relay's sign-in by the sign-in address's own way for it where it has one, and then never asks sign", async () => {
     const s = standIns({ authFirst: true });
     const asked: string[][] = [];
     const vault: AgentsVault = {

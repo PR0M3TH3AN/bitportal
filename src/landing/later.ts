@@ -4,15 +4,35 @@
  * the sign-in client, which the first picture of the page doesn't.
  */
 import { usageNotice } from "../shared/notice.js";
-import { countUsage, usageWords } from "../shared/usage.js";
+import { bindUsage, countUsage, usageWords } from "../shared/usage.js";
+import { switchFor } from "../shared/usage-words.js";
+import { startCounting } from "../shell/counting.js";
+import { linePlace } from "./line-place.js";
 import { attachJumpList } from "../shared/jump.js";
 import { loadSettings } from "../shared/settings.js";
 import { knownSignedIn } from "../shared/session.js";
 import { label, profileOf } from "../shared/profiles.js";
 
 export function later(jump: HTMLButtonElement, account: HTMLElement, o: { large: boolean; pressed: boolean }): void {
-  // Someone told about the prototype before is told once what is counted; not as they press for their doors.
-  if (!o.pressed) usageNotice(usageWords("landing"), { large: o.large });
+  // Someone told about the prototype before is told once what is counted: in the line the worlds have, not a sheet over the
+  // page. A browser driven by a script isn't, as everywhere.
+  if (!navigator.webdriver && usageWords("landing")) {
+    const box = switchFor(bindUsage), place = linePlace();
+    if (place) startCounting({
+      words: () => usageWords("landing"),
+      clear: () => !document.querySelector("dialog[open]"),
+      topTaken: () => 0,
+      place: (line) => place.put(line),
+      more: () => void usageNotice(usageWords("landing"), { large: o.large, box, manage: "You can switch this off here, or later in the lobby's Settings." }),
+      off: () => {
+        box.checked = false;
+        box.dispatchEvent(new Event("change"));
+      },
+      offSays: "Usage totals are off. You can turn them on in the lobby's Settings.",
+      back: () => {},
+    });
+    if (place) addEventListener("scroll", () => place.tidy(), { passive: true });
+  }
   // Wait until the arrival sheet closes. Pause whenever a dialog covers the page.
   const start = (): void => { countUsage("landing", () => !document.querySelector("dialog[open]")); };
   const notice = document.querySelector("dialog.notice[open]");
