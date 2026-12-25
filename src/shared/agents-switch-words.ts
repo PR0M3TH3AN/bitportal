@@ -173,3 +173,8 @@ export function endedWords(c: { why: string; says?: string; free: boolean; back?
 }
 /** Beside it, where their words really are in the box again. */
 export const stillInBox = "Your message is still in the box.";
+/** Where it had no room beside what they have written since. */
+export const waitsForBox = "Your earlier message is kept. Together they’re too long, so it comes back when the box is empty.";
+/** Words that come back stand above what was written since. Where that still begins with them, they are there already. */
+export const backAbove = (words: string, now: string): string =>
+  !now.trim() ? words : now === words || now.startsWith(words) ? now : words + "\n\n" + now;

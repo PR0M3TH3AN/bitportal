@@ -32,7 +32,7 @@ function fixture(leaves: Record<string, unknown> = { ok: true, folder: "copy", b
     expect(controls.run(action!.id)).toBe(true);
     await settle();
   };
-  return { controls, labels, press, settle, takeover, send, tab, say: async (c: Record<string, unknown>) => { heard(c); await settle(); tab.refresh(); await settle(); },
+  return { controls, labels, press, settle, takeover, send, ask, tab, say: async (c: Record<string, unknown>) => { heard(c); await settle(); tab.refresh(); await settle(); },
     list: (l: Record<string, unknown>[]) => { sessions = l; }, sessions: () => sessions, lines };
 }
 
@@ -90,6 +90,34 @@ it("a first turn that never began gives the words back, with or without the star
     expect(t.labels()).toContain("Claude answers · Change");
     expect(t.labels().join(" ")).toContain("Codex has no allowance left. Nothing was changed.");
     expect(t.labels().join(" ")).toContain("Your message is still in the box.");
+  }
+});
+
+it("what they began to write to Codex meanwhile stays, below the words that came back, while the list still says it's taken", async () => {
+  for (const long of [false, true]) {
+    const t = fixture(), next = long ? "x".repeat(7990) : "And the shed.";
+    await t.press("Garden wall");
+    await t.press("Claude answers · Change");
+    await t.press("Draft message");
+    await t.press("Send draft");
+    t.list([{ id: NEW, kind: "codex", where: "runner", can: ["send"], title: "Garden wall", folder: "/c", state: "idle", updated: 200, cameFrom: { kind: "claude", session: OLD, copy: true } },
+      { ...t.sessions()[0], can: [], goesOn: { kind: "codex", session: NEW } }]);
+    await t.say({ ok: true, session: NEW, kind: "codex", delivery: "started" });
+    t.ask.mockResolvedValueOnce(next);
+    await t.press("Draft message");
+    await t.say({ ok: false, kind: "codex", delivery: "failed", why: "no-allowance", free: true });
+    t.list([{ id: OLD, kind: "claude", where: "app", can: ["send"], title: "Garden wall", folder: "/g", state: "idle", updated: 300 }]);
+    t.tab.refresh();
+    await t.settle();
+    expect(t.labels().join(" ")).toContain(long ? "Your earlier message is kept." : "Your message is still in the box.");
+    t.ask.mockResolvedValueOnce(null);
+    await t.press("Edit draft");
+    expect(t.ask.mock.lastCall![1]).toBe(long ? next : "Draw the third rise.\n\nAnd the shed.");
+    if (!long) continue;
+    await t.press("Discard draft");
+    t.ask.mockResolvedValueOnce(null);
+    await t.press("Edit draft");
+    expect(t.ask.mock.lastCall![1]).toBe("Draw the third rise.");
   }
 });
 

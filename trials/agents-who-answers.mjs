@@ -165,6 +165,20 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   await shot(page, "13-changed");
   await end(page);
 
+  // They had begun the next message to Codex by then: both are in Claude's box, the first above.
+  page = await begin();
+  await go(page);
+  await tell(page, "goes");
+  await tell(page, "say", { ok: true, session: "a2222222-2222-4222-8222-222222222222", kind: "codex", folder: "copy", delivery: "started" });
+  await page.waitForTimeout(300);
+  await page.locator("#draft").fill("And the gate after that.");
+  await tell(page, "back");
+  await tell(page, "say", { ok: false, kind: "codex", delivery: "failed", why: "no-allowance", free: true });
+  await page.waitForTimeout(400);
+  check("begun the next message meanwhile: the first is back above it, and it says so", await page.locator("#draft").inputValue() === WORDS + "\n\nAnd the gate after that." && /Your message is still in the box\./.test(await said(page)), [await page.locator("#draft").inputValue(), await said(page)]);
+  await shot(page, "17-both");
+  await end(page);
+
   // 5. No answer: it looks, and there is never a second Send. Closed and opened again meanwhile, the same.
   page = await begin();
   await go(page);
@@ -177,7 +191,7 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   await page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: "Garden wall" }).first().click();
   await page.waitForTimeout(500);
   check("opened again, it still looks after the same press", /Checking whether/.test(await said(page)) && (await asked(page)).every((c) => c.id === l[0].id && c.text === undefined), [await said(page), await asked(page)]);
-  check("opened again, the box is empty while it isn't known", !(await page.locator("#draft").inputValue()), await page.locator("#draft").inputValue());
+  check("opened again, the words stand where they were, and Send stays shut while it isn't known", await page.locator("#draft").inputValue() === WORDS && await page.locator("#send").isDisabled(), await page.locator("#draft").inputValue());
   // Closed once more, and it fails with nothing changed: the words are there on the page opened after that.
   await page.reload();
   await page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: "Garden wall" }).first().click();

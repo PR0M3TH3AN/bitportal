@@ -1,7 +1,7 @@
 // Another AI goes on with a chat: what they read before Send, one press that never starts two, and what comes back.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MOVES_KEY, switcher, type Outcome } from "../src/shared/agents-switch.js";
-import { beforeWords, endedWords, moreWords, readLeaves, shortLines, whyMore, whyWords } from "../src/shared/agents-switch-words.js";
+import { backAbove, beforeWords, endedWords, moreWords, readLeaves, shortLines, whyMore, whyWords } from "../src/shared/agents-switch-words.js";
 import { goesOnAt, olderIn, wholeChat } from "../src/shared/agents-one-chat.js";
 import { readSession, type AgentSession } from "../src/shared/agents-format.js";
 import type { AgentLine } from "../src/shared/agents.js";
@@ -256,7 +256,7 @@ it("pressed, closed, failed, opened again: the words are back in the box, and no
     const drafts = new Map<string, string>(), kept = keepDrafts({ storage, alone: (work) => work(), mayKeep: () => true, vault: async () => vault }), back: string[] = [];
     const presses = switcher({ agents: { ...agents, takeover: async (_: string, _c: unknown, h: typeof heard) => { heard = h; return { ok: true, said: "" }; } } as unknown as Parameters<typeof switcher>[0]["agents"],
       owner: () => ME, changed() {}, storage, uuid: () => PRESS, done() {} });
-    const held = heldWords({ drafts, presses, empty: (key) => !drafts.has(key), back: (key) => void back.push(key) });
+    const held = heldWords({ drafts, presses, most: 60, show() {}, told: (key, _kind, fits) => void back.push(key + (fits ? "" : " waits")) });
     return { drafts, kept, presses, held, back, save: () => kept.save(ME, { drafts: [...drafts], sending: [] }),
       open: async () => { for (const [key, words] of (await kept.load(ME))?.drafts ?? []) drafts.set(key, words); presses.resume(); held.look(); } };
   };
@@ -286,8 +286,62 @@ it("pressed, closed, failed, opened again: the words are back in the box, and no
   expect(fourth.drafts.size).toBe(0);
 });
 
+/** One press that failed with nothing changed, as `left` tells it until its words are back. */
+function given(to?: string) {
+  const drafts = new Map<string, string>(), shown: string[] = [], told: string[] = [];
+  let state: "freed" | "over" = "freed", busy = "";
+  const held = heldWords({ drafts, most: 60, busy: (key) => key === busy, show: (key, words) => void shown.push(key + ": " + words), told: (key, _kind, fits) => void told.push(key + (fits ? "" : " waits")),
+    presses: { left: () => ({ state, kind: "codex", ...(to ? { to } : {}) }), putBack: () => { state = "over"; } } });
+  return { drafts, shown, told, held, busy: (key: string) => { busy = key; }, open: () => state === "freed" };
+}
+
+it("found on a page opened later: the message stands above what they have begun since, and neither is lost", () => {
+  const p = given();
+  p.drafts.set("h/1#p", "Paint them green"), p.drafts.set("h/1", "And the shed");
+  p.held.look();
+  expect([[...p.drafts], p.shown, p.told, p.open()]).toEqual([[["h/1", "Paint them green\n\nAnd the shed"]], ["h/1: Paint them green\n\nAnd the shed"], ["h/1"], false]);
+  p.held.look();
+  expect([p.drafts.size, p.told.length]).toEqual([1, 1]);
+});
+
+it("heard on the page that pressed: the same, with what they began in the chat it went to", () => {
+  const p = given("h/2");
+  p.drafts.set("h/1#p", "Paint them green"), p.drafts.set("h/2", "And the shed");
+  expect(p.held.bring("h/1", "p", "Paint them green", "h/2")).toBe(true);
+  expect([[...p.drafts], p.open()]).toEqual([[["h/1", "Paint them green\n\nAnd the shed"]], false]);
+});
+
+it("too long together, nothing is cut: the message waits, says so once, and comes back when the box is empty", () => {
+  for (const later of [true, false]) {
+    const p = given(), long = "x".repeat(50);
+    p.drafts.set("h/1#p", "Paint them green"), p.drafts.set("h/1", long);
+    if (later) p.held.look();
+    else expect(p.held.bring("h/1", "p", "Paint them green")).toBe(false);
+    p.held.look();
+    expect([p.drafts.get("h/1"), p.drafts.get("h/1#p"), p.held.waiting("h/1"), p.held.waiting("h/2"), p.told]).toEqual([long, "Paint them green", true, false, later ? ["h/1 waits"] : []]);
+    p.drafts.delete("h/1");
+    p.held.look();
+    expect([[...p.drafts], p.held.waiting("h/1"), p.told.at(-1)]).toEqual([[["h/1", "Paint them green"]], false, "h/1"]);
+  }
+});
+
+it("nothing is put into a box whose words are being sent or spoken: it follows right after", () => {
+  const p = given("h/2");
+  p.drafts.set("h/2", "And the shed");
+  p.busy("h/2");
+  expect(p.held.bring("h/1", "p", "Paint them green", "h/2")).toBe(false);
+  expect([p.drafts.get("h/2"), p.drafts.get("h/1#p"), p.open()]).toEqual(["And the shed", "Paint them green", true]);
+  p.busy("");
+  p.held.look();
+  expect([...p.drafts]).toEqual([["h/1", "Paint them green\n\nAnd the shed"]]);
+});
+
+it("words that stand there already aren't doubled", () => {
+  expect([backAbove("Green", ""), backAbove("Green", "Green"), backAbove("Green", "Green, and the shed"), backAbove("Green", "The shed")]).toEqual(["Green", "Green", "Green, and the shed", "Green\n\nThe shed"]);
+});
+
 it("a first turn that went well takes the kept words away", async () => {
   const drafts = new Map([["h/1#p", "Sent"], ["h/2", "Still writing"]]), back = vi.fn();
-  heldWords({ drafts, presses: { left: () => ({ state: "over", kind: "codex" }), putBack() {} }, empty: () => true, back }).look();
+  heldWords({ drafts, presses: { left: () => ({ state: "over", kind: "codex" }), putBack() {} }, most: 60, show: back, told: back }).look();
   expect([[...drafts], back.mock.calls.length]).toEqual([[["h/2", "Still writing"]], 0]);
 });

@@ -41,7 +41,7 @@ import { ago, messageHeading, untilTime } from "../shared/agent-time.js";
 import { carryRefs } from "../shared/agent-library.js";
 import { switcher } from "../shared/agents-switch.js";
 import { before as cameOf, goesOnAt, olderIn, wholeChat } from "../shared/agents-one-chat.js";
-import { endedWords, outWords, renameText, stepWords, stillInBox, switchLabels as ANSWERS } from "../shared/agents-switch-words.js";
+import { endedWords, outWords, renameText, stepWords, stillInBox, waitsForBox, switchLabels as ANSWERS } from "../shared/agents-switch-words.js";
 import { whoAnswers } from "./who-answers.js";
 import { heldWords } from "./held-words.js";
 import { cantReply, steerUnavailable, activeSteer, deliveryLabel, typedBy } from "../shared/agent-delivery.js";
@@ -196,28 +196,28 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       }
       freed.delete(from);
       if (to) carryRefs(owner, from, to);
-    } else if (o.state === "freed") {
-      // Their words are back in the box: the other one never did anything with them.
-      const theirs = words ?? agents.lines(o.host, o.to ?? "").find(l => l.who === "user" || l.who === "you")?.text ?? "";
-      if (theirs && !drafts.has(from)) drafts.set(from, theirs);
-      changing.putBack(o.id);
-      freed.add(from);
-      if (to) carryRefs(owner, to, from);
-      const old = agents.session(o.host, o.from);
-      if (old && selected?.key === to) choose(o.host, old);
-      else if (selected?.key === from && !draft.value) { draft.value = drafts.get(from) ?? ""; updateInk(); }
-    }
-    if (o.state !== "on") held.over(from, o.id);
+    } else if (o.state === "freed" || o.state === "failed") {
+      // Their words are back in the box, above what they have begun since: the other one never did anything with them.
+      const theirs = words ?? (o.to ? agents.lines(o.host, o.to).find(l => l.who === "user" || l.who === "you")?.text : "") ?? "";
+      if (theirs) held.bring(from, o.id, theirs, to);
+      if (o.state === "freed") {
+        freed.add(from);
+        if (to) carryRefs(owner, to, from);
+        const old = agents.session(o.host, o.from);
+        if (old && selected?.key === to) choose(o.host, old);
+      }
+    } else held.over(from, o.id);
     wordsMoved();
     void agents.list(o.host);
   } });
-  const held = heldWords({ drafts, presses: changing, empty: key => !drafts.has(key) && !(selected?.key === key && draft.value), back(key, words, kind) {
-    const why = endedWords({ why: "", free: true }, kind) + " " + stillInBox;
-    if (selected?.key !== key) return void unsent.set(key, why);
-    draft.value = words;
-    hint = why;
-    updateInk();
-  } });
+  const held = heldWords({ drafts, presses: changing, most: AGENTS_MOST_TEXT,
+    busy: key => pending.has(key) || (selected?.key === key && (note.busy() || (!!voice && voice.state !== "idle"))),
+    show(key, words) { if (selected?.key === key && draft.value !== words) { draft.value = words; updateInk(); } },
+    told(key, kind, fits) {
+      const why = endedWords({ why: "", free: true }, kind) + " " + (fits ? stillInBox : waitsForBox);
+      if (selected?.key === key) hint = why;
+      else unsent.set(key, why);
+    } });
   const answers = whoAnswers(root, panel);
   let filter = "all";
   let selected: { host: string; id: string; key: string; remote?: string } | null = null;
@@ -967,7 +967,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const saying = changing.words(host, id), files = picked.list(key), stays = other ? changing.stays(host, id) : null;
     // Claude stopped for lack of allowance: right there is who could go on.
     const out = offers && !other && !moving && !saying.length && usage.limited && (s.state === "idle" || s.state === "stopped") ? outWords(s.kind, untilTime(backAt(spent))) : "";
-    const said = [...saying, ...(moving && safe && !embedded ? [stepWords.close] : []), ...(changing.gaveBack(host, id) && draft.value ? [stillInBox] : []),
+    const said = [...saying, ...(moving && safe && !embedded ? [stepWords.close] : []), ...(changing.gaveBack(host, id) ? held.waiting(key) ? [waitsForBox] : draft.value ? [stillInBox] : [] : []),
       ...(other && picked.has(key) ? [stepWords.files(other, files.length === 1 && files[0]!.item.type.startsWith("image/"))] : []), ...(out ? [out] : [])];
     answers.draw({ key, now: s.kind, other: offers, chosen: other, moving, model: models.of(key) || info.model || "", models: can ? choices : [], picked: models.of(key),
       words: said, disabled: pending.has(key) || moving || note.busy(), more: changing.more(host, id),

@@ -75,8 +75,8 @@ export function switcher(o: SwitchOptions) {
   function settle(m: Live, state: Outcome["state"], words = "") {
     clearTimeout(m.timer);
     if (!live.delete(m.id)) return;
-    // The page that pressed may be closed. It finds this when it's opened again, and brings the words back (`left`).
-    keep(state === "freed" && !m.text ? { ...m, freed: true } : null, m.id);
+    // Noted until the words are back in the box (`putBack`): the page that pressed may be closed, or the box full.
+    keep(state === "freed" || state === "failed" ? { ...m, freed: true } : null, m.id);
     o.done({ id: m.id, state, host: m.host, from: m.from, kind: m.kind, ...(m.to ? { to: m.to } : {}), words, text: m.text });
     o.changed();
   }
@@ -177,9 +177,9 @@ export function switcher(o: SwitchOptions) {
     /** The last press gave the chat back, and nothing was changed. */
     gaveBack: (host: string, id: string): boolean => !chosen.has(keyOf(host, id)) && !!refused.get(keyOf(host, id))?.freed,
     /** What is known of a press whose words are kept: still open, failed with nothing changed, or over. */
-    left(press: string): { state: "open" | "freed" | "over"; kind: Kind } {
+    left(press: string): { state: "open" | "freed" | "over"; kind: Kind; to?: string } {
       const m = kept().find((x) => x.id === press) ?? live.get(press);
-      return { state: !m ? "over" : m.freed ? "freed" : "open", kind: m?.kind ?? "codex" };
+      return { state: !m ? "over" : m.freed ? "freed" : "open", kind: m?.kind ?? "codex", ...(m?.to ? { to: keyOf(m.host, m.to) } : {}) };
     },
     /** Its words are back in the box. */
     putBack: (press: string): void => keep(null, press),

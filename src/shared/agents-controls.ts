@@ -19,7 +19,7 @@ import { carefulRowId } from "./agents-press.js";
 import { worldQuestions } from "./agent-questions.js";
 import { ago, messageClock, untilTime } from "./agent-time.js";
 import { switcher } from "./agents-switch.js";
-import { nameOf as aiName, outWords, renameText, shortLines, stepWords, stillInBox, switchLabels as ANSWERS } from "./agents-switch-words.js";
+import { nameOf as aiName, outWords, renameText, shortLines, stepWords, stillInBox, waitsForBox, switchLabels as ANSWERS } from "./agents-switch-words.js";
 import { before as cameOf, goesOnAt, olderIn, wholeChat } from "./agents-one-chat.js";
 import { cantReply, activeSteer, deliveryLabel, typedBy } from "./agent-delivery.js";
 import { fileReceipt, filesLabel } from "./agents-file-receipt.js";
@@ -215,11 +215,13 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       settled?.({ ok: true, said: `${aiName(r.kind)} goes on with this chat.` });
     } else if (settled) settled({ ok: r.state !== "failed" && r.state !== "freed", said: r.words });
     else if (r.words) controls.say(r.words);
+    // Pressed here, so the words are here too, and no other page has to bring them back.
+    if (r.text && (r.state === "freed" || r.state === "failed")) changing.putBack(r.id);
     if (r.state === "freed") {
       freed.add(from);
       if (to) carryRefs(me, to, from);
       const c = a.computers().find(v => v.host.pubkey === r.host);
-      if (c) drafts.back(r.host, r.from, c.host.addedAt, r.text);
+      if (c) drafts.back(r.host, r.from, c.host.addedAt, r.text, r.to);
       if (r.to && open?.host === r.host && open.session === r.to && a.session(r.host, r.from)) stayOn(() => openSession(r.host, r.from));
     }
     void a.list(r.host);
@@ -730,7 +732,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         if (s && !review && !offer) {
           const more = changing.more(target.host,target.session), usage = a.detail?.(target.host,target.session)?.usage;
           const said = [...changing.words(target.host,target.session),
-            ...(changing.gaveBack(target.host,target.session) && drafts.has(target.host+"/"+target.session) ? [stillInBox] : [])];
+            ...(!changing.gaveBack(target.host,target.session) ? [] : drafts.waiting(target.host+"/"+target.session) ? [waitsForBox] : drafts.has(target.host+"/"+target.session) ? [stillInBox] : [])];
           // It stopped for lack of allowance: right there is who could go on.
           const out = !!other && !chosen && !moving && !said.length && (s.state==="idle" || s.state==="stopped") && allowance(usage).limited;
           if (out) said.push(outWords(s.kind,untilTime(backAt(usage))));
