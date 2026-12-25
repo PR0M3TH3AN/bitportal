@@ -11,10 +11,10 @@ import { commentSessions, destinations } from "../agents/comment-sessions.js";
 import type { Agents } from "../shared/agents.js";
 import { agentsMe } from "../shared/agents-home.js";
 import { getSeen } from "../shared/agent-library.js";
-import { noneWords } from "../shared/comment-choice-words.js";
+import { CHOOSE, noneWords } from "../shared/comment-choice-words.js";
 import { commentsHere } from "../shared/comments-here.js";
 import { goesAsGuest } from "../shared/look.js";
-import { asks, needsAllow } from "../shared/session.js";
+import { asks, knownSignedIn, needsAllow, onSignedInChange } from "../shared/session.js";
 
 export interface ChooseOptions {
   agents: Agents;
@@ -24,6 +24,8 @@ export interface ChooseOptions {
   look?: Element;
   /** A headset's own browser, outside VR: everything larger. */
   large?: boolean;
+  /** What their press on "Sign in" does, or null where they can't be asked from here. It puts this window away itself. */
+  signIn?(): (() => void) | null;
   /** It has closed, by them, by `close()` or after sending. */
   closed(sent: boolean): void;
 }
@@ -35,30 +37,20 @@ export interface Chooser {
 
 /**
  * The layout is BitAgents' own (public/agents.css): all of it scrolls as one, the sessions right under the comment, Close in
- * sight. Here only what is the window's over a world: its sizes, for a page that isn't drawn smaller, and the low screens.
+ * sight. Here only what is the window's over a world: its sizes, for a page that isn't drawn smaller.
  */
 const SIZES = `
   :host { all: initial; }
   #threads { display: contents; zoom: 1; }
   #threads .comment-sessions .comment-actions button { min-height: 44px; }
-  /* What goes on under Close fades out, so that a name cut there isn't taken for a whole one. */
-  #threads .comment-sessions .comment-actions::before { content: ""; position: absolute; inset: auto 0 100%; height: 22px; pointer-events: none; background: linear-gradient(transparent, var(--bitportal-surface)); }
   @media (max-width: 340px) { #threads .comment-sessions b { font-size: 14px; } }
-  /* A phone held sideways: Close beside the title, and all the height for the comment and the sessions. */
-  @media (max-height: 479px) {
-    #threads .comment-sessions[open] { padding-top: 0; padding-bottom: 12px; scroll-padding: 60px 0 12px; }
-    #threads .comment-sessions h2, #threads .comment-sessions .comment-actions { position: sticky; inset: 0 auto auto; z-index: 1; min-height: 56px; background: var(--bitportal-surface); }
-    #threads .comment-sessions h2 { order: -2; flex: 1 1 200px; padding: 0; align-content: center; }
-    #threads .comment-sessions .comment-actions { order: -1; flex: 0 0 auto; padding: 6px 0; }
-    #threads .comment-sessions .comment-actions::before { display: none; }
-  }
   #threads.large { zoom: 1.35; }
   #threads.large .comment-sessions[open] { width: min(620px, 69vw); max-height: 67dvh; }
 `;
 
 /** Opens it for the comment `id`, or null where that one isn't waiting here, or was made somewhere else. */
 export function chooseSession(id: string, o: ChooseOptions): Chooser | null {
-  const here = commentsHere(), { agents } = o, me = agentsMe(goesAsGuest());
+  const here = commentsHere(), { agents } = o, me = (): string | null => agentsMe(goesAsGuest());
   here.desk.who();
   // One that went already is said to have gone, with nothing of it shown.
   const one = here.desk.find(id);
@@ -86,16 +78,23 @@ export function chooseSession(id: string, o: ChooseOptions): Chooser | null {
     queueMicrotask(() => { choose.dispose(); host.remove(); o.closed(sent); });
   };
   const allowed = (): boolean => asks().includes("messages") && !needsAllow();
-  const choose = commentSessions(here, () => (me && allowed() ? destinations(agents, getSeen(me)) : []), ({ host: at, session }) => chatTarget(agents, at, session), {
-    none: () => noneWords({ signedIn: !!me, allowed: allowed(), computers: agents.computers().map((v) => ({ answered: !!v.state, silent: !!v.silent || !!v.trouble })) }),
+  const choose = commentSessions(here, () => { const who = me(); return who && allowed() ? destinations(agents, getSeen(who)) : []; }, ({ host: at, session }) => chatTarget(agents, at, session), {
+    none: () => noneWords({ signedIn: !!me(), asGuest: goesAsGuest() && !!knownSignedIn(), allowed: allowed(), computers: agents.computers().map((v) => ({ answered: !!v.state, silent: !!v.silent || !!v.trouble })) }),
+    step: () => {
+      // Someone signed in who goes as a guest has nothing to sign in to.
+      const press = me() || knownSignedIn() ? null : o.signIn?.();
+      return press ? { label: CHOOSE.signIn, press } : null;
+    },
     left,
   });
   const deaf = agents.onChange(() => choose.draw());
+  // Signed in or out while it stands there, in a window of the sign-in address's own or in another tab.
+  const unsigned = onSignedInChange(() => { here.desk.who(); here.look(); choose.draw(); });
   // The browser says "close" only with its next frame, and on a busy machine that is most of a second later. The place has
   // the keys back by then, and a comment sent from it meanwhile must find no window that is gone already.
   const shut = new MutationObserver(() => { if (!choose.element.open) left(); });
   shut.observe(choose.element, { attributes: true, attributeFilter: ["open"] });
-  const quiet = (): void => { deaf(); shut.disconnect(); };
+  const quiet = (): void => { deaf(); unsigned(); shut.disconnect(); };
   inside.append(choose.element);
   document.body.append(host);
   const theme = o.look && getComputedStyle(o.look);
@@ -107,8 +106,6 @@ export function chooseSession(id: string, o: ChooseOptions): Chooser | null {
   void Promise.all(css.map((link) => new Promise((ready) => { link.onload = link.onerror = ready; }))).then(() => {
     if (over) return;
     choose.open(id);
-    // How many points they drew is nothing to choose by. That only some of them go is.
-    for (const line of choose.element.querySelectorAll(".comment-facts > small")) if (/^\d+ points$/.test(line.textContent ?? "")) line.remove();
     if (!choose.element.open) over = true, quiet(), choose.dispose(), host.remove(), o.closed(here.desk.sent(id));
   });
   return {
@@ -118,4 +115,13 @@ export function chooseSession(id: string, o: ChooseOptions): Chooser | null {
     },
     sending: choose.sending,
   };
+}
+
+/** The sign-in address has said yes: who it is follows a moment later. Until this page knows, or `ms` at most. */
+export function signedInSoon(ms = 4000): Promise<void> {
+  return new Promise((done) => {
+    const end = (): void => { clearTimeout(late); quiet(); done(); };
+    const late = setTimeout(end, ms), quiet = onSignedInChange(() => { if (knownSignedIn()) end(); });
+    if (knownSignedIn()) end();
+  });
 }
