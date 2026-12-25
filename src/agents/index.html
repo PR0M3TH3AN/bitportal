@@ -20,6 +20,11 @@
 <main id="setup" class="agents-page-menu" hidden>
   <section aria-labelledby="heading">
     <h1><span class="glyph" aria-hidden="true"></span><span id="heading">BitAgents</span></h1>
+    <figure id="example" role="img" aria-label="An example: three chats, one of them needs you" hidden>
+      <div><b>Garden gate</b><span class="asks">Claude · needs you</span><small>Which way should the gate open?</small></div>
+      <div><b>Ivy planting plan</b><span class="busy">Codex · working</span><small>Drawing the south wall now</small></div>
+      <div><b>Letters to the museum</b><span>Claude · idle</span><small>All four are ready for you to read</small></div>
+    </figure>
     <p id="intro"></p>
     <p id="visit-only" hidden>BitLogin granted access for this visit. Keep this tab open. Next time, choose Remember on a trusted device if available. A locked account or blocked storage can limit access to one visit.</p>
     <div id="actions"></div>
@@ -86,12 +91,12 @@
         <small id="voice-help" role="status"></small>
         <textarea rows="2" aria-describedby="voice-help" id="draft" aria-label="Message" placeholder="Message"></textarea>
         <div class="compose-settings">
-        <section id="delivery" role="group" aria-label="Delivery mode" hidden>
+        <section id="delivery" role="group" aria-label="When it goes in" hidden>
           <button type="button" id="queue" aria-pressed="true" aria-describedby="delivery-help">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h17M3 11h9M3 17h6"/><circle cx="17" cy="16" r="5"/><path d="M17 13v3l2 1"/></svg>Queue
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h17M3 11h9M3 17h6"/><circle cx="17" cy="16" r="5"/><path d="M17 13v3l2 1"/></svg>After this step
           </button>
           <button type="button" id="steer" aria-pressed="false" aria-describedby="delivery-help">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-3a8 8 0 0 1 8-8h7M14 3l6 6-6 6"/></svg>Steer
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-3a8 8 0 0 1 8-8h7M14 3l6 6-6 6"/></svg>Right now
           </button>
           <small id="delivery-help" aria-live="polite"></small>
         </section>

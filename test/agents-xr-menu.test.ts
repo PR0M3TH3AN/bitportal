@@ -100,14 +100,14 @@ it("keeps the selected conversation, model and unsent text while browsing, then 
 it("keeps the draft on a stale turn, supports Queue and won't submit twice",async()=>{
   const {press,ask,find,state,tab,send,host}=fixture();
   await press("Thread 0");
-  await press("Steer");
+  await press("Right now");
   ask.mockResolvedValueOnce("Please check");
   await press("Draft message");
   state.steerTurn="turn2";
   tab.refresh();
-  await press("Steer with draft");
+  await press("Send right now");
   expect(send).not.toHaveBeenCalled();
-  await press("Queue");
+  await press("After this step");
   send.mockReturnValueOnce(new Promise(()=>{}));
   await press("Send draft");
   expect(find("Send draft")).toBeUndefined();

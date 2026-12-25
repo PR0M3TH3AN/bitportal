@@ -1141,8 +1141,10 @@ A computer shows here once it runs BitAgents (nswp-agents, `sessions-channel/hos
   BitAgents program, or "I have the nswp-agents repo" for the clone command); a computer that doesn't answer in 10 s
   ("no answer… it last answered 2 h ago"); computers added as another key (which key to sign in as); a host older than
   `status` ("its host is out of date"); a relay that can't be reached or won't let you in (its own words).
-- **Your computers.** Add one by pasting the npub its host prints when it starts, then the relays it listens on, in
-  the box at the bottom of the tab. They are kept on this device, for whoever is signed in. Nothing is added by a message alone:
+- **Before you sign in,** the page shows three made-up chats, what BitAgents is for, and that it needs a small program
+  on your computer, which isn't out yet. The link that program opens says only "Sign in", as whoever has it knows the rest.
+- **Your computers.** Under **Other ways**, add one by pasting the npub its host prints when it starts, then the relays
+  it listens on. They are kept on this device, for whoever is signed in. Nothing is added by a message alone:
   a computer that writes to say it is yours is shown as a question, Add or Ignore.
 - **Its sessions,** grouped under it: those waiting on you first, then those working, then the rest. Each says which
   it is (Claude Code or Codex) and what it is doing. All, Waiting on you and Working pick which are shown. A session
@@ -1161,9 +1163,10 @@ A computer shows here once it runs BitAgents (nswp-agents, `sessions-channel/hos
   A computer with nswp-agents D403 also sends you, once for each such file, a message sealed to you alone with what
   opens it, the conversation's name and each picture's file name, so that your files on BitRelay can show the picture and
   where it's from. That message ends when the picture does.
-- **What you send.** Your words go to that session as you typed them, shown "Sent from here · waiting for its
-  record" with how it went (waiting, started, finished, or why not). Once the session's record has them, they are
-  shown once, in their place, "Sent from here", and the notes of how it went give way to the record. Wake starts an
+- **What you send.** Your words go to that session as you typed them, with one of
+  three words for where they are: **Sent** once a relay has them, **On your computer** once your computer says so, and
+  **Read** only once the conversation there has them. In doubt it says "Not sure it arrived. Look before you send it
+  again." On the page a press on the word says exactly what is known. Read, they are shown once, in their place. Wake starts an
   idle session's turn with the hosts' fixed prompt, which has none of your words.
 - **In step.** A session's state comes with its record and with each change its computer sends (it pushes changes
   while you look), so a question answered in the app stops counting on the tab at once.
@@ -1179,7 +1182,8 @@ A computer shows here once it runs BitAgents (nswp-agents, `sessions-channel/hos
   The Airlock reads `who=agents` itself until its core does (`withAgents`, src/shared/who.ts).
 - **When it asks you.** A session waiting on your answer (a Claude Code question, or a plan to approve) is listed first
   and counted on the tab ("BitAgents · 1 needs you"). Opened, its question is in the conversation and each choice is a
-  row; answering from here comes later, so for now a choice says to answer on the computer.
+  row; answering from here comes later, so for now a choice says to answer on the computer. In the page's list such a
+  row says "needs you" and "Answer it at the computer.", and nothing else about replying.
 - **Sealed.** Everything you send is sealed by your sign-in address to that computer alone, and only you can open what
   it sends back. The relays see that a message reached it, never what it says, and BitPortal holds no key. The first
   time, your sign-in address asks whether BitPortal may send private messages (the same permission as Messages).

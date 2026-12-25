@@ -271,7 +271,9 @@ headset storage and use only a throwaway account and an isolated relay.
 - A session that can't be answered from here says so on its row, with one reason: "Can't reply here: it isn't
   taking messages yet" (it hasn't opened its inbox). It never asks for something to be done at a computer they may not be at.
 - A Claude desktop session takes a reply through its inbox (nswp-agents D351), with or without a Remote Control link.
-  After a send: "Delivered. It will read this when its current step ends."
+  After a send: "On your computer. It will read this when its current step ends."
+- One that asks something only its computer can take the answer to (Claude's questions and plans) says "needs you" and
+  "Answer it at the computer.", and not also that it can't be written to.
 - Start with every project and custom group collapsed. Let search reveal matches temporarily.
 - Star individual conversations. Create and name groups, change membership and pin threads or whole groups above Recent.
 - Show recent activity across computers. Use a green unread dot for an unseen agent reply, including in closed groups.
@@ -431,11 +433,10 @@ and access from sandboxed agents through an approved runner. Keep automated play
 ### Queued messages after closing Agents
 
 Opening a conversation on the website, phone or in a world asks the paired
-computer for queued inputs along with recent history. “Queued on your computer”
-means an input was present in Codex's desktop queue. “Queue accepted · awaiting
-confirmation” means the provider acknowledged queuing it but has no readable
-queue. Neither label confirms that a turn started. A queued file stays marked
-queued until it reaches the conversation.
+computer for queued inputs along with recent history. Both an input in
+Codex's desktop queue and one the provider acknowledged without a readable
+queue say “On your computer”; a press on it says which. Neither confirms that
+a turn started. A queued file says the same until it reaches the conversation.
 
 The browser never keeps a plaintext outbox. Closing it cannot replay a command.
 Newer runners read the existing Codex queue, or keep encrypted receipts for
@@ -455,16 +456,17 @@ Before a Queue or Steer request goes to the relay, this browser keeps its opaque
 
 On reopening a conversation, an earlier request is marked uncertain until a verified result references its exact ID from the same paired computer. A recovered result is display only. It never authorizes a command, answers a question, labels a transcript line by matching its text, or sends a message again. Closing the browser before it received the result can leave the request uncertain if the relay no longer returns that result. Check the runner's queue and transcript before manually retrying. Other devices rely on the runner's shared queue and transcript.
 
-### Queue or Steer for each message
+### After this step, or right now
 
-Queue is the default for each follow-up. Steer directs a running Codex turn.
-On the website and in BitBrowser the composer shows both buttons and explains
-when Steer is unavailable. A steer uses the active model and accepts text.
+"After this step" (the `queue` command) is the default for each follow-up. "Right now" (`steer`) goes into a running
+Codex turn. On the website and in BitBrowser the composer shows the two only where both are possible; once shown they
+stay while somebody writes. "Right now" uses the active model and accepts text.
 For a supported turn the in-world Agents tab has the same two actions and can
 include the pinned view. Selecting the mode does not submit the draft.
 
-The app identifies queued inputs, accepted queue receipts, confirmed steers
-and messages delivered from the queue. An unconfirmed steer is never silently
+The app keeps queued inputs, accepted queue receipts, confirmed steers and
+messages delivered from the queue apart, and says one of three words for all of
+them (src/shared/agent-delivery.ts, `deliveryStep`). An unconfirmed steer is never silently
 queued. A change of turn requires a fresh selection. Reopening uses the
 computer's evidence, so an older transcript without delivery information has
 no route label. A Claude Remote Control follow-up can queue, and a normal
@@ -596,8 +598,8 @@ changes.
 
 A Claude desktop session reads its messages from an inbox (nswp-agents D351), so they never enter its record as typed
 words. The page used to wait for them there, and kept the message last, under its own reply, as "awaiting
-confirmation". Now, once the computer has it, the message stands by the time it was sent and says "Delivered to its
-inbox". When a reply of the session's comes after it, it says nothing more. "Delivered" doesn't mean read: a host
+confirmation". Now, once the computer has it, the message stands by the time it was sent and says "On your
+computer". When a reply of the session's comes after it, it says nothing more. That doesn't mean read: a host
 before nswp-agents D361 can't tell, so the page doesn't claim it. Codex messages keep their queue words.
 
 Still open, seen on the live page the same day: "Checking BitLogin…" stands alone on the page for several seconds

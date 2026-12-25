@@ -21,7 +21,7 @@ export function providerCapabilities(c: Context, now: number) {
   const model = {
     choices: models,
     reason: !writable ? "Model selection needs a writable thread." :
-      c.steering ? "Choose Queue to change models." :
+      c.steering ? "Choose After this step to change models." :
       models.length ? "Choose with /model followed by a name." :
       "No model choices for this thread. Choose a model in New thread.",
   };
@@ -30,11 +30,11 @@ export function providerCapabilities(c: Context, now: number) {
   const turn = writable && !c.attachment && !c.model ? activeSteer(s, d.steerTurn) : "";
   const steer = {
     turn,
-    reason: turn ? "Steer available" :
-      s.kind === "claude" ? "Claude does not offer Steer here." :
-      !writable ? "Steer needs a writable thread." :
-      c.attachment ? "Attachments use Queue." :
-      c.model ? "Model changes use Queue." :
+    reason: turn ? "It can take a message right now." :
+      s.kind === "claude" ? "What you send goes in after this step." :
+      !writable ? "Nothing can be sent from here now." :
+      c.attachment ? "Files go in after this step." :
+      c.model ? "Another model starts after this step." :
       steerUnavailable(s),
   };
 

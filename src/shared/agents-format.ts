@@ -432,21 +432,25 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
 
 /** How a state reads to a person. */
 export function stateWords(s: SessionState): string {
-  return s === "asks" ? "asks you" : s === "unknown" ? "can't tell" : s;
+  return s === "asks" ? "needs you" : s === "unknown" ? "can't tell" : s;
 }
 
 /** A session's kind as a person says it. */
 export const kindWords = (k: AgentSession["kind"]): string => (k === "claude" ? "Claude Code" : "Codex");
 
+/** It reached the session, whose turn then failed or was stopped: not the same as never having gone in. */
+export const turnBroke = (r: HostResult): boolean => !r.ok && r.how !== "inbox" && (r.delivery === "failed" || r.delivery === "stopped");
+
 /** How a delivery step reads, for the visitor's own words to a session. */
 export function deliveryWords(r: HostResult, state?: SessionState): string {
-  if (r.ok && r.delivery === "steered") return "Codex accepted the message in its active turn.";
-  if (!r.ok && r.delivery === "unknown") return "Delivery uncertain. Check the conversation before retrying.";
+  if (r.ok && r.delivery === "steered") return "On your computer. Codex took it into the step it is on.";
+  if (!r.ok && r.delivery === "unknown") return "Not sure it arrived. Look before you send it again.";
+  if (turnBroke(r)) return `Its turn ${r.delivery === "failed" ? "failed" : "was stopped"}${r.why ? `: ${r.why}` : "."}`;
   if (!r.ok) return r.why ? `Not sent: ${r.why}` : "Not sent.";
   if (r.how === "inbox" && r.delivery === "queued")
-    return `Delivered. ${state === "idle" ? "It was idle, so it should read this now." : "It will read this when its current step ends."}${r.why ? " " + r.why : ""}`;
+    return `On your computer. ${state === "idle" ? "It was idle, so it should read this now." : "It will read this when its current step ends."}${r.why ? " " + r.why : ""}`;
   const step =
-    r.delivery === "queued" ? "Waiting in its queue" : r.delivery === "started" ? "It has started on it" : r.delivery === "completed" ? "It has finished its turn" : r.delivery === "failed" ? "Its turn failed" : r.delivery === "stopped" ? "Its turn was stopped" : r.delivery === "unknown" ? "It may have been queued: the computer can't tell" : "Taken";
+    r.delivery === "queued" ? "On your computer. It goes in after this step" : r.delivery === "started" ? "It has started on it" : r.delivery === "completed" ? "It has finished its turn" : r.delivery === "failed" ? "Its turn failed" : r.delivery === "stopped" ? "Its turn was stopped" : r.delivery === "unknown" ? "Not sure it arrived. Look before you send it again" : "Taken";
   return r.why ? `${step}. ${r.why}` : `${step}.`;
 }
 

@@ -3,6 +3,7 @@ import type { Selection } from "./agents-pane.js";
 import type { Agents, HostView } from "./agents.js";
 import { AGENTS_MOST_TEXT } from "./agents-format.js";
 import { slash } from "./agent-commands.js";
+import { LOOK, STEP } from "./agent-delivery.js";
 
 interface Draft {
   host: string;
@@ -65,17 +66,17 @@ export function xrDrafts(a: Agents, refresh: () => void, say: (message:string) =
     actions.push({id:id+"-discard",icon:"close",label:"Discard draft",act:()=>{
       if (live() && !draft.sending) { drafts.delete(key); refresh(); }
     }}, {id:id+"-send",icon:"chat",tone:"primary",
-      label:slash(draft.text) ? "Run command" : steer ? "Steer with draft" : "Send draft",
+      label:slash(draft.text) ? "Run command" : steer ? "Send right now" : "Send draft",
       act:async()=>{
         if (!live() || draft.sending || steer!==target.steer || model!==target.model) return;
         draft.sending=true;
         refresh();
         try {
           const result = await target.conversation.send(draft.text);
-          if (live()) say(result.said || (result.ok ? "Sent" : "Check delivery before retrying."));
+          if (live()) say(result.said || (result.ok ? "Sent" : `${STEP.unsure}. ${LOOK}`));
           if (result.ok && drafts.get(key)===draft) drafts.delete(key);
         } catch {
-          if (live()) say("Delivery unconfirmed. Check the conversation before retrying.");
+          if (live()) say(`${STEP.unsure}. ${LOOK}`);
         } finally {
           draft.sending=false;
           refresh();

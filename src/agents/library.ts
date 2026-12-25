@@ -1,5 +1,5 @@
 import { threadPreview } from "./markdown.js";
-import { cantReply, closedToReplies } from "../shared/agent-delivery.js";
+import { ANSWER_THERE, askedThere, cantReply, closedToReplies } from "../shared/agent-delivery.js";
 import { getLibrary, getSeen, organize, saveLibrary, toggleRef, unread, type Entry, type Folder, type Library } from "../shared/agent-library.js";
 import { kindWords, stateWords } from "../shared/agents-format.js";
 import { rowTime, spokenTime } from "../shared/agent-time.js";
@@ -191,10 +191,12 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
         line2.append(when);
       }
       item.append(meta);
-      if (!x.offline && closedToReplies(s)) {
+      const there = askedThere(s);
+      if (!x.offline && (there || closedToReplies(s))) {
         const closed = document.createElement("small");
         closed.className = "closed";
-        closed.textContent = closed.title = "Can’t reply here: " + cantReply(s);
+        // One thing, not two: a row that calls them says where to answer, and not also that they can't write.
+        closed.textContent = closed.title = there ? ANSWER_THERE : "Can’t reply here: " + cantReply(s);
         item.append(closed);
       }
       const more = menu(title(x), () => edit(x));

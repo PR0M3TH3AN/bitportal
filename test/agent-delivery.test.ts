@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { activeSteer, cantReply, closedToReplies, deliveryLabel, typedBy } from "../src/shared/agent-delivery.js";
+import { activeSteer, askedThere, cantReply, closedToReplies, deliveryLabel, deliveryStep, typedBy } from "../src/shared/agent-delivery.js";
 import { readSession, readMessages } from "../src/shared/agents-format.js";
 const session="a4444444-4444-4444-8444-444444444444";
 
@@ -21,9 +21,33 @@ it("distinguishes confirmed routes from pending intent and ignores actor and com
   expect(m.turns.map(t=>t.via)).toEqual(["steered","queued",undefined,undefined,undefined]);
   expect(m.pending?.[0]?.steered).toBe(false);
   const line={who:"you" as const,key:"x",text:"hello",at:1,sent:"waiting" as const,steering:true};
-  expect(deliveryLabel(line)).toContain("awaiting");
-  expect(deliveryLabel({...line,via:"steered"})).toBe("Steered");
-  expect(deliveryLabel({...line,who:"user",via:"queued"})).toBe("Delivered from queue");
+  expect(deliveryLabel(line)).toBe("You · Sending…");
+  expect(deliveryLabel({...line,via:"steered"})).toBe("You · On your computer");
+});
+
+it("says one of three words for where a message is, Read only once the conversation has it, and one word for doubt",()=>{
+  const mine={who:"you" as const,key:"x",text:"hello",at:1,sent:"waiting" as const};
+  const word=(o:object)=>deliveryLabel({...mine,...o});
+  expect(word({out:"sent"})).toBe("You · Sent");
+  for (const o of [{via:"queued"},{delivery:"started"},{delivery:"completed"},{sent:"queued"},{sent:"accepted"},{sent:"steered"},{sent:"delivered"}])
+    expect(word({out:"sent",...o})).toBe("You · On your computer");
+  expect(word({who:"user",sent:"here"})).toBe("You · Read");
+  expect(word({who:"user",sent:"here",via:"steered"})).toBe("You · Read");
+  // This device's doubt ends with the computer's word. A turn that broke off had begun: never "Not sent".
+  expect(word({out:"unsure",delivery:"unknown"})).toBe("You · Not sure it arrived");
+  expect(word({out:"unsure",delivery:"started"})).toBe("You · On your computer");
+  expect(word({out:"sent",delivery:"failed"})).toBe("You · On your computer");
+  expect(word({out:"not",delivery:"unknown"})).toBe("You · Not sent");
+  // In the queue there, and not sent from here: it may be another agent's.
+  expect(word({who:"user",sent:"queued"})).toBe("On your computer");
+  expect(word({who:"user",sent:"queued",mine:"y"})).toBe("You · On your computer");
+  // Answered, or only ever from the record: nothing to say.
+  for (const o of [{sent:"delivered",replied:true},{who:"user",sent:undefined,via:"queued"},{who:"agent",sent:undefined}]) expect(deliveryStep({...mine,...o} as never)).toBeNull();
+});
+
+it("a question of Claude's is answered at the computer, one of Codex's here",()=>{
+  const asks={kind:"claude" as const,state:"asks" as const};
+  expect([askedThere(asks),askedThere({...asks,kind:"codex"}),askedThere({...asks,state:"working"})]).toEqual([true,false,false]);
 });
 
 it("says in a few words why a session can't be answered from here, and only lasting reasons in the list", () => {

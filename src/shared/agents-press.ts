@@ -21,7 +21,7 @@ export const carefulButton = (el: Element): boolean => !el.matches(beside);
 /** Rows of the menu's own tab, by what follows the tab's id (agents-controls.ts, agents-xr-launch.ts). */
 const BESIDE_ROW = new RegExp("^(?:" + [
   "s-.*", "threads", "computers", "refresh", "reload", "return-thread", "again", "machine-.*", "show-.*", "provider-.*", "category-.*",
-  "status", "search", "clear", "more", "top", "commands", "models", "history(?:-.*)?", "earlier-.*", "hardware", "new", "continue-in", "legacy",
+  "status", "search", "clear", "more", "top", "commands", "models", "history(?:-.*)?", "earlier-.*", "hardware", "new", "continue-in", "legacy", "ways",
   "launch-(?:computer|project|model)(?:-.*)?", "launch-(?:back|previous|next|filter|refresh|sync|edit|prompt|review|open)",
 ].join("|") + ")$");
 export const carefulRowId = (row: string): boolean => !BESIDE_ROW.test(row);
