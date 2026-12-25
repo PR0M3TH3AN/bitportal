@@ -291,6 +291,11 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       return false;
     }
   };
+  // Out of sight and of reach while that note is up: the menu stands above the frame, and on a small phone its bar lay on
+  // the note's only press. Looked at rather than told, so that it comes back however the note went, with its page too.
+  const underNote = (): void => { if (place.inert !== noteOpen()) place.inert = noteOpen(); };
+  setInterval(underNote, 200);
+  underNote();
   // The room as the place in the frame last reported it, and as this menu drew it: what it showed is what this page
   // saw, kept while the place's description is up and through the moment the frame leaves it.
   let roomSeen: SeenRoom | null = null;

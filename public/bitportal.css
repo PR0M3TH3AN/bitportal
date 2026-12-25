@@ -394,6 +394,8 @@ body.shell { overflow: hidden; background: var(--bitportal-paper); min-height: 1
 /* The visitor's menu (src/shell/menu.ts): a place of its own above the frame, and under the panel. The kit's menu
    puts itself above everything in the place it is given; this keeps that inside, so the panel is always on top. */
 .shell-menu { position: relative; z-index: 1; }
+/* While the room's first note is up: the menu keeps its place and its size, and is neither seen nor pressed. */
+.shell-menu[inert] { opacity: 0; }
 /* The sign-in address's panel, over the world (src/shell/panel.ts): where the world's menu is, and above it. */
 .shell-scrim { position: fixed; inset: 0; z-index: 2; background: rgba(4, 6, 12, .4); }
 .shell-panel { position: fixed; z-index: 3; left: var(--panel-left, 10px); bottom: var(--panel-bottom, 10px); width: var(--panel-width, 320px); height: var(--panel-height, 320px);

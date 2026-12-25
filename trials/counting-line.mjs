@@ -354,18 +354,29 @@ try {
     await v.ctx.close();
   });
   // Somebody new, straight into the room: one sheet tells them of the prototype and, in short, of counting, and no line comes after it.
-  for (const [name, screen] of [["desk", DESK], ["phone", PHONE], ["smallest phone", SMALL]]) await alone(`new in the room, ${name}`, async () => {
+  for (const [name, screen] of [["desk", DESK], ["phone", PHONE], ["smallest phone", SMALL], ["phone on its side", LYING]]) await alone(`new in the room, ${name}`, async () => {
     const v = await visit(screen, { fresh: true });
     await v.go();
     const inRoom = v.page.frameLocator("#view").locator("dialog.notice[open]");
     const text = await inRoom.waitFor({ timeout: 60000 }).then(() => inRoom.innerText(), () => "");
-    check(`new in the room, ${name}: one sheet with both, and the switch on`, text.includes("early prototype") && text.includes(WORDS) && text.includes("Share usage totals") && await inRoom.locator("input[type=checkbox]").isChecked(), text);
+    check(`new in the room, ${name}: one sheet with both, and the switch on`, text.includes("early prototype") && (text.includes(WORDS) || (name === "smallest phone" && text.includes("BitPulse counts views"))) && text.includes("Share usage totals") && await inRoom.locator("input[type=checkbox]").isChecked(), text);
     const fits = await inRoom.evaluate((d) => { const w = d.ownerDocument.defaultView, inside = (e) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.top >= 0 && b.bottom <= w.innerHeight && b.left >= 0 && b.right <= w.innerWidth; }; return { title: inside(d.querySelector("h2")), press: inside(d.querySelector(".notice-foot button")), box: inside(d.querySelector("input")) }; });
     check(`new in the room, ${name}: its title, the switch and its press are in sight`, fits.title && fits.press && fits.box, fits);
+    // The menu is this page's, above the frame: with it there, nothing of it may lie on the sheet, to the eye or to a press.
+    await v.menu.locator(":scope > *").first().waitFor({ state: "attached", timeout: 90000 }).catch(() => {});
+    await wait(3000);
+    const boxes = await inRoom.evaluate((d) => [["title", "h2"], ["switch", ".notice-choice"], ["press", ".notice-foot button"]].map(([what, q]) => { const b = d.querySelector(q).getBoundingClientRect(); return [what, b.left, b.top, b.right, b.bottom]; }));
+    const over = await v.page.evaluate((boxes) => {
+      const bad = [], menu = document.querySelector(".shell-menu");
+      for (const [what, l, t, r, b] of boxes) for (const x of [0.03, 0.5, 0.97]) for (const y of [0.05, 0.5, 0.95]) { const hit = document.elementFromPoint(l + (r - l) * x, t + (b - t) * y); if (hit?.id !== "view") bad.push([what, x, y, hit?.className || hit?.nodeName]); }
+      return { bad, menu: !!menu?.firstElementChild, seen: menu ? getComputedStyle(menu).opacity : null };
+    }, boxes);
+    check(`new in the room, ${name}: nothing lies over its title, the switch or its press, with the menu there`, over.menu && over.seen === "0" && !over.bad.length, over);
     if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-new-room-${name.replace(/ /g, "-")}.png`) });
     check(`new in the room, ${name}: nothing sent before the press, no line behind it`, v.sent.length === 0 && (await v.words()) === null && !(await v.line.isVisible()), v.sent);
     if (name === "phone") await v.press(inRoom.locator("input[type=checkbox]"));
     await v.press(inRoom.locator(".notice-foot button"));
+    check(`new in the room, ${name}: the sheet gone, the menu is back`, await until(() => v.page.evaluate(() => { const m = document.querySelector(".shell-menu"); return !m.inert && getComputedStyle(m).opacity === "1"; }), 2000));
     check(`new in the room, ${name}: the menu came`, await v.settled(), await v.state());
     await wait(4000);
     const off = await v.page.evaluate(() => localStorage.getItem("bitpulse.usage.v1") === "off");
