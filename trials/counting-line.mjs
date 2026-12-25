@@ -121,8 +121,11 @@ try {
     check(`${name}: BitPulse's short words, with three presses a thumb high, all in sight`, look.text.startsWith(WORDS) && look.in && look.wide && look.over.map((b) => b.label).join() === "More,Turn it off,OK" && look.over.every((b) => b.top && b.high >= 44), look);
     check(`${name}: less than half the view, and the keys stay with the place`, look.share < 0.45 && !look.keys, look);
     check(`${name}: it stands on nothing of the menu's, none of its messages, and clear of the thumbs`, look.on.length === 0 && look.below >= 190, look);
-    const aloud = await v.page.evaluate(() => window.__aloud);
-    check(`${name}: a screen reader is told the words once, as the line stands there`, aloud.length === 1 && aloud[0].text === look.text && aloud[0].inSight, aloud);
+    // Seconds after the menu's own greeting, which is read out first: the line may stand there silent until then.
+    await until(() => v.page.evaluate(() => window.__aloud.length > 0), 10000);
+    await wait(700);
+    const { aloud, said } = await v.page.evaluate(() => ({ aloud: window.__aloud, said: window.__said }));
+    check(`${name}: a screen reader is told the words once, as the line stands there, after the menu's greeting`, aloud.length === 1 && aloud[0].text === look.text && aloud[0].inSight && said.filter((t) => t < aloud[0].at).every((t) => aloud[0].at - t >= 2400), { aloud, said });
     check(`${name}: nothing sent, nothing remembered`, v.sent.length === 0 && (await v.words()) === null, v.sent);
     if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `counting-line-${name.replace(/ /g, "-")}.png`) });
     if (name === "desk") {
