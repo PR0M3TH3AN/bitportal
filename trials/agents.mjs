@@ -19,6 +19,8 @@
 //   --off-only alone: a computer that is off, and one whose only kept relay is gone.
 //   --refresh-only alone: Refresh in the room under words not sent yet, by somebody signed in
 //     (with AGENTS_CHECKOUT also with a model chosen, which that runner offers).
+//   With AGENTS_CHECKOUT set, --who-answers alone: another AI goes on with a chat and back, on the page (desk and phone)
+//     and in the headset, through the real helper with its stand-ins for Claude Code and Codex.
 //   With AGENTS_CHECKOUT set, --app-picture alone: a phone photo to a thread the Claude app holds.
 import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -35,7 +37,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 // the matching development runner. The pinned compatibility run stays the default.
 const runner = process.env.AGENTS_CHECKOUT;
 const interactionTrial = process.argv.includes("--interactions");
-const projectTrial = interactionTrial || (!!runner && process.argv.includes("--panel-resume"));
+const whoTrial = process.argv.includes("--who-answers");
+if (whoTrial && !fs.existsSync(path.join(runner ?? "", "sessions-channel", "switches.mjs"))) throw Error("--who-answers needs AGENTS_CHECKOUT with nswp-agents D417.");
+const projectTrial = interactionTrial || whoTrial || (!!runner && process.argv.includes("--panel-resume"));
 if (interactionTrial && !runner) throw Error("Use the matching local runner to test pending requests.");
 const HOSTS = path.join(HERE, "stand-ins", "agents");
 await import(path.join(HOSTS, "nostr-tools.mjs"));
@@ -85,7 +89,7 @@ const titles = { saved: "Saved: the menu text", app: "App: lighting pass", ask: 
 const home = mk("laptop");
 const bin = mk("laptop", "bin");
 for (const b of ["codex", "claude", "xdg-open", "notify-send"])
-  fs.writeFileSync(path.join(bin, b), `#!/bin/sh\nexec "${process.execPath}" --import "${path.join(HOSTS, "seal.mjs")}" "${interactionTrial ? path.join(runner,"sessions-channel","stand-in-agent.mjs") : path.join(HOSTS, "stand-in-agent.mjs")}" ${b} "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, b), `#!/bin/sh\nexec "${process.execPath}" --import "${path.join(HOSTS, "seal.mjs")}" "${interactionTrial || whoTrial ? path.join(runner,"sessions-channel","stand-in-agent.mjs") : path.join(HOSTS, "stand-in-agent.mjs")}" ${b} "$@"\n`, { mode: 0o755 });
 const conf = mk("laptop", ".config", "nswp-sessions");
 const hostKey = loadKey(path.join(conf, "host.key"));
 const HOST = hostKey.me;
@@ -99,7 +103,15 @@ if (projectTrial) {
   git("-c","user.name=Trial","-c","user.email=trial@example.invalid","commit","--allow-empty","-qm","Initial");
   if (interactionTrial) fs.writeFileSync(path.join(STANDIN,"start.interaction"),"");
   fs.writeFileSync(config,JSON.stringify({...JSON.parse(fs.readFileSync(config,"utf8")),
-    startIn:[path.dirname(project)],git:"/usr/bin/git",worktrees:path.join(home,"worktrees")}));
+    startIn:[path.dirname(project)],git:"/usr/bin/git",worktrees:path.join(home,"worktrees"),...(whoTrial ? {switches:true,mostAutonomy:"edits"} : {})}));
+}
+/** Chats that another AI goes on with (--who-answers), each in the project's folder: one to go there and back, one whose first turn fails. */
+const whoChats = Object.fromEntries(["desk", "phone", "headset"].flatMap((at, i) => [["wall", 5 + i], ["gate", 8 + i]].map(([what, n]) => [`${what}-${at}`, { id: `b${n.toString(16)}111111-1111-4111-8111-111111111111`, title: `Garden ${what}, ${at}` }])));
+if (whoTrial) for (const { id, title } of Object.values(whoChats)) {
+  const cwd = path.join(home, "GitHub", "Cathedral"), said = (type, ago, message) => line({ type, cwd, entrypoint: "cli", sessionId: id, timestamp: iso(Date.now() - ago), message });
+  fs.writeFileSync(path.join(mk("laptop", ".claude", "projects", "-garden"), `${id}.jsonl`), line({ type: "custom-title", customTitle: title, sessionId: id }) +
+    said("user", 500e3, { role: "user", content: "How high should the wall be at the gate?" }) + said("assistant", 480e3, { role: "assistant", model: "large", content: [{ type: "text", text: "**1.20 m.** The slope drops 40 cm over the run, so the wall takes it in four level rises." }] }) +
+    said("user", 300e3, { role: "user", content: "Good. Oak for the gate, and no ivy on the first rise." }) + said("assistant", 280e3, { role: "assistant", model: "large", content: [{ type: "text", text: "Noted: oak, and the ivy starts at the second rise. The first two rises are drawn." }] }));
 }
 const codexHome = mk("laptop", ".codex");
 mk("laptop", ".codex", "thread-writer-locks");
@@ -2638,7 +2650,7 @@ async function headset(shelf) {
   }
   // Fresh headset, no seeded host. Its only pairing source is the laptop's encrypted note. The kit's first-time note on
   // how they move counts as answered: it opens the menu by itself, and puts it away 15 seconds later, under these presses.
-  const ctx = await contextWith({ ...SIGNED_IN, "nswp:comfort": JSON.stringify({ move: "smooth", turn: "smooth" }), "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true", ...TOLD, "bitportal:told-prototype": String(Date.now()) }, { width: 1100, height: 700 }, shelf);
+  const ctx = await contextWith({ ...SIGNED_IN, "nswp:comfort": JSON.stringify({ move: "smooth", turn: "smooth" }), "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true", ...TOLD, ...(whoTrial ? { "bitportal:agent-hosts": JSON.stringify([{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }]) } : {}), "bitportal:told-prototype": String(Date.now()) }, { width: 1100, height: 700 }, shelf);
   const { sent: totals, of } = await counted(ctx);
   const page = await ctx.newPage();
   const errors = [];
@@ -2887,6 +2899,35 @@ async function headset(shelf) {
   else check("headset: the panel comes up after one of its style sheets was refused once",!!integrated && styles.asked["/agents-menu.css"]===2,styles.asked);
   await styles.stop();
   if (process.argv.includes("--require-workspace") && !integrated) throw Error("Missing immersive Agents workspace");
+  if (integrated && whoTrial) {
+    // Only who answers next, in the headset: the same button and words, pointed at and pressed.
+    const chat=whoChats["wall-headset"], keyboard=()=>ev(()=>window.__bitportalTest.panels.keyboard.info());
+    const button=(kind,ms=15000)=>until(async()=>{ for (const more of [""," · large"," · small"," · gpt-stand-in"," · standard"]) { const l=kind+more+". Who answers next?"; if (await whereIs(l)) return l; } return null; },ms);
+    const shown=async()=>{ for (const {title} of Object.values(whoChats)) if (await whereIs(title)) return title; return titles.saved; };
+    const starts=()=>calls().filter(c=>c.step==="thread/start").length, had=starts();
+    check("who answers, headset: the chat opens",await scrollTo(chat.title,await shown()) && await pressOnMenu(chat.title) && !!await until(()=>whereIs("Message"),15000));
+    const answers=await button("Claude");
+    check("who answers, headset: the button is on the sheet beside Send",!!answers && !!await whereIs("Send"),answers);
+    await shootMenu("who-button");
+    const typing=await pressOnMenu("Message") && (await keyboard()).open;
+    check("who answers, headset: the keys come up for the message",typing);
+    if (typing) for (const name of ["a","done"]) await pointAndPress(await ev(name=>window.__bitportalTest.panels.keyboard.pointOf("kb:"+name)?.toArray(),name));
+    check("who answers, headset: the button opens the sheet",!!answers && await pressOnMenu(answers) && !!await until(()=>whereIs("On another computer or project…"),8000));
+    await shootMenu("who-sheet");
+    const chose=await pressOnMenu("Codex"), next=chose && await button("Codex");
+    check("who answers, headset: Codex is chosen, and nothing starts",!!next && starts()===had,{chose,next,started:starts()-had});
+    await wait(3000);
+    await shootMenu("who-before-send");
+    check("who answers, headset: the message box and Send are still in sight under the words",!!await whereIs("Message") && !!await whereIs("Send"));
+    check("who answers, headset: Send lets Codex go on, once",await pressOnMenu("Send") && !!await until(()=>starts()===had+1,45000),starts()-had);
+    await wait(5000);
+    await shootMenu("who-codex");
+    check("who answers, headset: Codex answers now, in the same thread",!!await button("Codex") && !!await whereIs("Message") && starts()===had+1,starts()-had);
+    check("who answers, headset: no page errors",errors.length===0,errors);
+    await everyDot();
+    await ctx.close();
+    return;
+  }
   if (integrated) {
     const turns=()=>calls().filter(c=>c.step==="turn").length;
     const before=turns();
@@ -3528,6 +3569,66 @@ async function panelResume() {
   } finally { await profile.close(); }
 }
 
+const whoCalls = (id) => calls().filter((c) => JSON.stringify(c).includes(id));
+const WHO_WORDS = "Move the bench one metre east, then draw the third rise.";
+/** Another AI goes on with a chat and back, on the page, and a first turn that never begins, through the real helper. */
+async function whoPage(size) {
+  const phone = size === "phone", n = (t) => `who answers, ${size}: ${t}`;
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true",
+    "bitportal:agent-hosts": JSON.stringify([{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }]) }, phone ? { width: 390, height: 844 } : { width: 1104, height: 608 }, undefined, phone);
+  const page = await ctx.newPage(), wrong = [];
+  page.on("pageerror", (e) => wrong.push(String(e).slice(0, 200)));
+  const shot = async (name) => { await wait(300); if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `who-real-${name}-${size}.png`) }); };
+  const said = () => page.locator("#goes-next:visible").innerText({ timeout: 1000 }).then((t) => t.replace(/\s+/g, " ")).catch(() => ""), who = () => page.locator("#who-answers").innerText({ timeout: 1000 }).catch(() => "");
+  const chat = () => page.locator("#lines").innerText({ timeout: 1000 }).then((t) => t.replace(/\s+/g, " ")).catch(() => ""), draft = page.locator("#draft");
+  const choose = async (name) => { await press(page.locator("#who-answers")); await press(page.locator("dialog.who-sheet .who-row").filter({ hasText: name })); };
+  const turns = () => calls().filter((c) => c.step === "turn" || c.step === "thread/start").length;
+  const openChat = async (title) => {
+    if (phone && await page.locator("#who-answers").isVisible().catch(() => false)) { await page.goto(PORTAL + "/agents/"); }
+    const row = page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: title }).first();
+    await until(() => row.isVisible(), 30000);
+    for (let i = 0; i < 4 && !(await page.locator("#title").innerText().catch(() => "")).includes(title); i++) { await press(row); await wait(800); }
+    return until(async () => /^Claude/.test(await who()) && /four level rises/.test(await chat()), 20000);
+  };
+  await page.goto(PORTAL + "/agents/", { timeout: 60000 });
+  const wall = whoChats["wall-" + size], gate = whoChats["gate-" + size];
+  check(n("the chat opens, and the button says that Claude answers"), !!(await openChat(wall.title)), [await who(), (await chat()).slice(0, 300)]);
+  const before = turns();
+  await draft.fill(WHO_WORDS);
+  await choose(/^Codex/);
+  check(n("the computer's own answer stands above the box before Send"), !!(await until(async () => /goes to OpenAI too/.test(await said()), 20000)) && turns() === before, [await said(), turns() - before]);
+  await shot("before-send");
+  await press(page.locator("#send"));
+  check(n("Codex goes on in the same conversation"), !!(await until(async () => /^Codex/.test(await who()) && /four level rises.*Codex took over.*Move the bench/.test(await chat()), 45000)), [await who(), await said(), await chat()]);
+  const starts = calls().filter((c) => c.step === "thread/start").length;
+  check(n("its answer comes, and the box is empty"), !!(await until(async () => /Codex took over.*Move the bench.*Done\./.test(await chat()), 20000)) && !(await draft.inputValue()), [await draft.inputValue(), await chat()]);
+  const told = calls().findLast((c) => c.step === "turn" && c.how === "app-server");
+  check(n("Codex was given the words and a brief, once"), told?.prompt.includes(WHO_WORDS) && /the gate opens inwards/.test(told.prompt) && !/proof-never-goes-along/.test(told.prompt), told?.prompt.slice(0, 900));
+  await shot("codex");
+  await until(async () => (await page.locator("#who-answers").isEnabled()), 15000);
+  await draft.fill("Now the gate, please.");
+  await choose(/^Claude/);
+  check(n("back: Claude is told what Codex did, said before Send"), !!(await until(async () => /told what Codex did/.test(await said()), 20000)), await said());
+  await press(page.locator("#send"));
+  check(n("Claude is back, in its own chat, with the words"), !!(await until(async () => /^Claude/.test(await who()) && /Claude is back/.test(await chat()), 45000)) && !!whoCalls(wall.id).findLast((c) => c.step === "turn" && c.prompt.includes("Now the gate, please.")), [await who(), await said(), await chat(), whoCalls(wall.id).map((c) => c.step)]);
+  check(n("nothing was started twice"), calls().filter((c) => c.step === "thread/start").length === starts, starts);
+  await shot("claude-back");
+  // No allowance left on the other side.
+  const none = path.join(STANDIN, "start.noallowance");
+  fs.writeFileSync(none, "");
+  check(n("the second chat opens"), !!(await openChat(gate.title)), await who());
+  await draft.fill(WHO_WORDS);
+  await choose(/^Codex/);
+  await until(() => page.locator("#send").isEnabled(), 20000);
+  await press(page.locator("#send"));
+  check(n("no allowance left: said so, and Claude has the chat as it was"), !!(await until(async () => /no allowance left/.test(await said()) && /Claude’s chat is as it was/.test(await said()), 45000)) && /^Claude/.test(await who()), [await who(), await said()]);
+  check(n("and the words are back in the box"), !!(await until(async () => await draft.inputValue() === WHO_WORDS, 5000)), await draft.inputValue());
+  await shot("no-allowance");
+  fs.rmSync(none);
+  check(n("no page errors"), wrong.length === 0, wrong);
+  await ctx.close();
+}
+
 /** One part of the trial: what breaks it is one red of its own, its pages are closed, and the parts after it run all the same. */
 const part = async (run, ...given) => {
   try {
@@ -3550,6 +3651,12 @@ try {
     await ctx.close();
     await offPage();
     await lostPage();
+  } else if (whoTrial) {
+    console.log("Focused trial of who answers next only.");
+    await ctx.close();
+    await part(whoPage, "desk");
+    await part(whoPage, "phone");
+    await part(headset, {});
   } else if (pictureTrial) {
     console.log("Focused picture trial only.");
     await ctx.close();
@@ -3598,7 +3705,7 @@ try {
     if (process.argv.includes("--desk-only")) console.log("All but the headset. Run --headset-only for the rest.");
     else await headset(settingsShelf);
   }
-  if (runner && !interactionTrial && !pictureTrial && !process.argv.includes("--headset-only") && !process.argv.includes("--menu-only") && !process.argv.includes("--refresh-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();
+  if (runner && !interactionTrial && !whoTrial && !pictureTrial && !process.argv.includes("--headset-only") && !process.argv.includes("--menu-only") && !process.argv.includes("--refresh-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();
   // A host older than nswp-agents A1 takes no `status`, which Agents asks once a page to tell an old host from a new
   // one (that is how the tab says to update it): refusing that is the old host doing as it should.
   const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l));
