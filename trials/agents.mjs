@@ -957,13 +957,13 @@ async function noWindowPage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
   const seed = { ...SIGNED_IN, "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" };
   const kept = (page, key) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "null"), key);
-  for (const [path, name] of [["/agents/", "on its own page"], ["/walk/", "in the room"]]) {
+  for (const [place, name] of [["/agents/", "on its own page"], ["/walk/", "in the room"]]) {
     const ctx = await contextWith(seed, { width: 1104, height: 608 }), page = await ctx.newPage();
     let windows = 0;
     ctx.on("page", () => windows++);
-    await page.goto(PORTAL + path);
+    await page.goto(PORTAL + place);
     check(`no window: ${name}, messages may go with no press`, await until(async () => (await kept(page, "bitportal:asks"))?.includes("messages"), 30000), await kept(page, "trial:signer"));
-    if (path === "/agents/") {
+    if (place === "/agents/") {
       const hud = page.locator("#threads"), words = "Sent with the sign-in alone.";
       const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.saved }).first();
       check("no window: their threads are there", await row.waitFor({ timeout: 20000 }).then(() => true, () => false));
