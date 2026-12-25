@@ -50,7 +50,7 @@ import { MOUSE_REFUSED, mouseHold } from "./mouse-hold.js";
 import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { createPlaceChange } from "./place-change.js";
 import { askAgain } from "../shared/ask-again.js";
-import { arrivalTurn, doorEdges, nearestViewFirst, phoneLanding } from "./arrival-turn.js";
+import { arrivalTurn, doorEdges, nearestViewFirst, phoneLanding, turnToShow, turnTowards } from "./arrival-turn.js";
 import { createDoorWalk } from "./door-walk.js";
 import { createCornerWalk, reachOf, type Spot } from "./round-corners.js";
 import { keepTipLine } from "./tip-line.js";
@@ -1983,6 +1983,7 @@ async function start(): Promise<void> {
       const led = floorLed();
       if (!led) return;
       state.steps = ((state.steps as number | undefined) ?? 0) + 1;
+      faceAtEnd = led.whole ? farDoorAt : null;
       return stroll.press(led.to, led.whole, fingerAt());
     }
     const to = floorSpot();
@@ -2070,6 +2071,13 @@ async function start(): Promise<void> {
    * doorway next to it, and through that door, so a stray press far off would leave by another door.
    */
   let farDoorStop: THREE.Vector3 | null = null;
+  /** That door itself, over the floor. */
+  let farDoorAt: Spot = [0, 0];
+  /**
+   * The door a tap is walking them to: faced when they get there, so that the next tap is where they are looking. Null
+   * once they turn the view themselves, press somewhere else, or are in a headset, where nobody's view is turned.
+   */
+  let faceAtEnd: Spot | null = null;
   const facingNow = new THREE.Vector3();
   /**
    * What the ray meets now, in the kit's terms (`PressHit`, @nswp/core's press rule), with what each part is here: the
@@ -2158,6 +2166,7 @@ async function start(): Promise<void> {
       // A hall's door too far off is walked towards, to a step in front of it on its facing side, well within reach:
       // never to the floor behind it, as far as the corridor goes, which is the doorway beside it, and through that.
       if (!doorLit(far) && found.reach) {
+        farDoorAt = [doorSpot.x, doorSpot.z];
         facingNow.set(0, 0, 1).applyQuaternion(found.reach.getWorldQuaternion(new THREE.Quaternion()));
         farDoorStop = doorSpot.clone().addScaledVector(facingNow, 1.6);
       }
@@ -2321,6 +2330,7 @@ async function start(): Promise<void> {
     if (dragging && !renderer.xr.isPresenting) {
       dragLook.drag(e.clientX - lastX, e.clientY - lastY);
       moved += Math.abs(e.clientX - lastX) + Math.abs(e.clientY - lastY);
+      if (moved > 6) faceAtEnd = null;
       lastX = e.clientX;
       lastY = e.clientY;
     }
@@ -2480,6 +2490,8 @@ async function start(): Promise<void> {
     const places = entryPlaces({ position: [arrivedAt.x, 0, arrivedAt.z], yaw: arrivedAt.yaw }, ENTRY_PLACES_ROOMS);
     return phoneLanded ? nearestViewFirst(places, doorEdges(doorway.position, doorway.rotation.y), halfAcross()) : places;
   };
+  /** Cyberspace's own places round its arrival, for whoever comes while somebody stands there: never the room's, 600 m off. */
+  const cyberPlaces = (at: Cyberspace) => entryPlaces({ position: [at.spawn.x, 0, at.spawn.z], yaw: 0 }, ENTRY_PLACES_ROOMS);
   hooks.entryPlaces = () => arrivalPlaces().map((p) => ({ at: [p.position[0], p.position[2]], ok: Math.hypot(p.position[0], p.position[2]) <= RADIUS }));
   /** Cyberspace's own room on this site (the kit's rooms, 8 a lobby): the room named `cyberspace`. */
   const CYBER_ROOM = "cyberspace";
@@ -2496,7 +2508,7 @@ async function start(): Promise<void> {
       return false;
     }
   };
-  const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => (arrivedAt ? { places: arrivalPlaces(), canStand: (x: number, z: number) => Math.hypot(x, z) <= RADIUS, moving: stillMoving } : null), items: carriedItems, itemsRule: () => "allowed", itemLists: operatorItemLists, itemScripts: { url: "/item-box/" }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: INK, look: () => (myLook ? inlineLook(myLook) : undefined), identity: () => roomIdentity, onChange: () => refreshRoom() });
+  const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => (cyber ? { places: cyberPlaces(cyber), canStand: (x: number, z: number) => !!cyber?.canStand(x, z), moving: stillMoving } : arrivedAt ? { places: arrivalPlaces(), canStand: (x: number, z: number) => Math.hypot(x, z) <= RADIUS, moving: stillMoving } : null), items: carriedItems, itemsRule: () => "allowed", itemLists: operatorItemLists, itemScripts: { url: "/item-box/" }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: INK, look: () => (myLook ? inlineLook(myLook) : undefined), identity: () => roomIdentity, onChange: () => refreshRoom() });
   // Nobody is put in the room before they can see it: the kit's join on arrival, below, waits for the first picture.
   const firstPicture = joinOnceSeen(presence);
   state.firstPicture = firstPicture.info;
@@ -3531,6 +3543,35 @@ async function start(): Promise<void> {
     };
   };
   // Its file, asked for anew when it didn't come: pressed again, the door asks the site and not the browser's memory.
+  /** The turn they arrived in Cyberspace with, while the view is still as it was given them: where they stood, and which way. */
+  let cyberTurn: { x: number; z: number } | null = null;
+  /** That way, kept past their first touch: a press on Enter VR is one too. */
+  let cyberYaw: number | null = null;
+  /** Turned just far enough that the Feed's first two doors are whole in the picture (arrival-turn.ts), before it is seen. */
+  const turnToDoors = (at: Cyberspace): void => {
+    camera.getWorldPosition(headNow);
+    const turn = turnToShow([headNow.x, headNow.z], at.firstDoors, halfAcross());
+    rig.rotation.y = at.spawn.facing - THREE.MathUtils.degToRad(turn);
+    hooks.teleport(headNow.x, headNow.z);
+    cyberTurn = { x: headNow.x, z: headNow.z };
+    cyberYaw = rig.rotation.y;
+    state.cyberTurn = Math.round(turn * 10) / 10;
+  };
+  // From their first touch, key or press the view is theirs.
+  for (const own of ["pointerdown", "keydown"]) addEventListener(own, () => (cyberTurn = null), { capture: true });
+  // In a headset they face the crossing, as they always did: both the search box and the first doors fit its view.
+  renderer.xr.addEventListener("sessionstart", () => {
+    if (cyber && rig.rotation.y === cyberYaw) rig.rotation.y = cyber.spawn.facing;
+    cyberTurn = cyberYaw = null;
+    faceAtEnd = null;
+  });
+  /** Stepped aside for somebody who stands there already (the kit's presence): turned again for where they are now. */
+  const keepCyberTurn = (): void => {
+    if (!cyberTurn || places.pending || renderer.xr.isPresenting) return;
+    if (!cyber || rig.rotation.y !== cyberYaw) return void (cyberTurn = null);
+    camera.getWorldPosition(headNow);
+    if (Math.hypot(headNow.x - cyberTurn.x, headNow.z - cyberTurn.z) > 0.3) turnToDoors(cyber);
+  };
   const cyberspaceFile = askAgain(() => import("./cyberspace.js"), import.meta.url);
   const enterCyber = async (side?: number) => {
     if (cyber || travelHeld()) return;
@@ -3560,6 +3601,7 @@ async function start(): Promise<void> {
       scene.fog = new THREE.Fog(0x03050a, 30, 150);
       scene.background = new THREE.Color(0x03050a);
       let wordsFor: { session: unknown; words: RoomWords } | null = null;
+      const searched = !!searchOnArrival;
       cyber = createCyberspace({
         scene,
         camera,
@@ -3655,6 +3697,9 @@ async function start(): Promise<void> {
       if (!target.canStand(target.spawn.x, target.spawn.z)) throw new Error("No safe Cyberspace spawn");
       rig.rotation.y = target.spawn.facing;
       hooks.teleport(target.spawn.x, target.spawn.z);
+      cyberTurn = cyberYaw = null;
+      // Come with something searched for, the search hall ahead is what they want to see.
+      if (!searched && !renderer.xr.isPresenting) turnToDoors(target);
       trip.ready(() => {
         if (location.pathname !== "/walk/cyberspace/") history.replaceState(history.state, "", `/walk/cyberspace/${location.search}`);
         controls.setTitle("Cyberspace");
@@ -3989,6 +4034,7 @@ async function start(): Promise<void> {
     presence.setHidden(travelHeld());
     presence.update(dt);
     keepPhoneTurn();
+    keepCyberTurn();
     let pointed: Clickable | null = null;
     let hover: Spot | null = null;
     let going: readonly (readonly [number, number])[] | null = null;
@@ -4031,6 +4077,17 @@ async function start(): Promise<void> {
         // They face the way they walk, so a press ahead is a press where they are looking. Not while they are
         // turning the view themselves.
         if (stroll.going && !dragging) rig.rotation.y = stroll.face(rig.rotation.y, dt);
+        if (keyed || keys.has("ArrowLeft") || keys.has("ArrowRight")) faceAtEnd = null;
+        else if (faceAtEnd && !stroll.going && !dragging) {
+          camera.getWorldPosition(headNow);
+          // The way was blocked, or they were put somewhere else: that door isn't what is before them.
+          if (Math.hypot(faceAtEnd[0] - headNow.x, faceAtEnd[1] - headNow.z) > kitThree.DOOR_REACH) faceAtEnd = null;
+          else {
+            const turned = turnTowards(rig.rotation.y, [headNow.x, headNow.z], faceAtEnd, dt, kitThree.FACE_RATE, controls.theme.motion);
+            rig.rotation.y = turned.yaw;
+            if (turned.done) faceAtEnd = null;
+          }
+        }
       }
       raycaster.setFromCamera(ndc, camera);
       pointed = under() ?? tappedTile;

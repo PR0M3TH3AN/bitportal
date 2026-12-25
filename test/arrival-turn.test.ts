@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { arrivalTurn, DOOR_CLEAR, DOOR_HALF, doorEdges, hidesDoor, nearestViewFirst, phoneLanding, TURN_MOST } from "../src/walk/arrival-turn.js";
+import { arrivalTurn, DOOR_CLEAR, DOOR_HALF, doorEdges, hidesDoor, nearestViewFirst, phoneLanding, TURN_MOST, turnToShow, turnTowards } from "../src/walk/arrival-turn.js";
 import { wallPlace } from "../src/shared/wall.js";
+import { FIRST_DOORS } from "../src/walk/cyberspace.js";
 
 /** The Cyberspace door where the room stands it: the first of the frames, a step left of straight ahead. */
 const place = wallPlace(0);
@@ -70,5 +71,56 @@ describe("the turn an upright phone arrives with", () => {
   it("is none where the door is already at the picture's edge, or where it stands isn't known", () => {
     expect(arrivalTurn([6, 0], DOOR, HALF)).toBe(0);
     expect(arrivalTurn([0, 0], [[Number.NaN, 0]], HALF)).toBe(0);
+  });
+});
+
+describe("the turn on arriving in Cyberspace", () => {
+  // As the page sees them: src/walk/main.ts `fit` opens the view up to 90 degrees on a tall screen.
+  const half = (w: number, h: number): number => {
+    const rad = Math.PI / 180;
+    const fov = Math.min(90, Math.max(62, (2 * Math.atan(Math.tan(26 * rad) / (w / h))) / rad));
+    return Math.atan(Math.tan((fov / 2) * rad) * (w / h)) / rad;
+  };
+  const eye = [0, 609] as const;
+  const at = (x: number, z: number): number => (Math.atan2(x - eye[0], eye[1] - z) * 180) / Math.PI;
+
+  it("shows the first two doors whole on every flat screen, and the search box with them", () => {
+    for (const [w, h] of [[375, 812], [390, 844], [414, 896], [360, 640], [320, 568], [768, 1024], [812, 375], [1280, 800]] as const) {
+      const sees = half(w, h);
+      const turn = turnToShow(eye, FIRST_DOORS, sees);
+      for (const [x, z] of FIRST_DOORS) expect(at(x, z), `${w}x${h}`).toBeLessThanOrEqual(turn + sees - DOOR_CLEAR + 1e-9);
+      for (const [x, z] of FIRST_DOORS) expect(at(x, z), `${w}x${h}`).toBeGreaterThan(turn - sees);
+      // The box is 1.8 m wide, in the middle of the crossing.
+      expect(at(-0.9, 600), `${w}x${h}: the search box`).toBeGreaterThan(turn - sees);
+    }
+  });
+
+  it("is no turn at all where the picture takes the doors in already, and none a phone saw before", () => {
+    expect(turnToShow(eye, FIRST_DOORS, half(1280, 800))).toBe(0);
+    expect(turnToShow(eye, FIRST_DOORS, half(812, 375))).toBe(0);
+    expect(Math.min(...FIRST_DOORS.map(([x, z]) => at(x, z)))).toBeGreaterThan(half(375, 812));
+    expect(turnToShow(eye, FIRST_DOORS, half(375, 812))).toBeCloseTo(18.1, 0);
+  });
+});
+
+describe("facing the door at the end of a walk", () => {
+  it("comes round the short way, never faster than the rate, and stops there", () => {
+    let yaw = 3;
+    let was = yaw;
+    let frames = 0;
+    for (let done = false; !done && frames < 300; frames++) {
+      ({ yaw, done } = turnTowards(yaw, [0, 0], [1, 1], 1 / 60, 2.8, true));
+      if (!done) expect(Math.abs(yaw - was)).toBeLessThanOrEqual(2.8 / 60 + 1e-9);
+      was = yaw;
+    }
+    expect(frames).toBeLessThan(120);
+    // Facing (sin, cos) of the yaw backwards, as a camera does.
+    expect([-Math.sin(yaw), -Math.cos(yaw)].map((n) => Math.round(n * 100) / 100)).toEqual([0.71, 0.71]);
+  });
+
+  it("is there at once where motion is reduced", () => {
+    const turned = turnTowards(0, [0, 0], [-1, 0], 1 / 60, 2.8, false);
+    expect(turned.done).toBe(true);
+    expect(turned.yaw).toBeCloseTo(Math.PI / 2);
   });
 });

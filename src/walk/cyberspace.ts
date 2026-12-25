@@ -18,7 +18,7 @@
  */
 import * as THREE from "three";
 import { litAs } from "./lit-area.js";
-import { createDoorHall, followHall, HALL_WALL_X, HALL_WALLS_PAST_END, portalPictureShown, type DoorHall, type FollowedHall, type HallDevice, type HallDoor, type HallPage } from "nswp-sdk/three";
+import { createDoorHall, DOOR_SPACING, followHall, HALL_WALL_X, HALL_WALLS_PAST_END, portalPictureShown, type DoorHall, type FollowedHall, type HallDevice, type HallDoor, type HallPage } from "nswp-sdk/three";
 import type { Controls } from "nswp-sdk/ui";
 import { createGlowWalls, type PortalGate } from "nswp-sdk/home";
 import { DOOR_LOOK, DOOR_SHARPEN, drawnSmall, keepDoorLook, windowsOf } from "./door-look.js";
@@ -72,6 +72,13 @@ const MAGENTA = "#ff3df2";
 const LIME = "#7dff9a";
 const DIM = "#5a7a98";
 const INK = "#e8f6ff";
+
+/**
+ * The first two doors on the Feed's far wall, the ones that face the arrival: where the kit's hall stands them (its
+ * first row 3 m in, a row every `DOOR_SPACING`, each side 2.2 m out), and half a door's width with its frame. The doors
+ * come a moment after the arrival does, so they can't be measured then; trials/facing-the-doors.mjs holds this to them.
+ */
+export const FIRST_DOORS: readonly (readonly [number, number])[] = [0, 1].flatMap((row) => [-0.95, 0.95].map((edge) => [ORIGIN.x + HALL_FROM + 3 + row * DOOR_SPACING + edge, ORIGIN.z - 2.2] as const));
 
 /** The three arms, and the menu section that lists each one's standing doors. */
 type Arm = PlaceArm;
@@ -181,6 +188,8 @@ export interface Cyberspace {
   readonly lectern: THREE.Object3D;
   /** Where to stand on arriving, and which way to face (radians about y). */
   readonly spawn: { x: number; z: number; facing: number };
+  /** The edges of the first two doors of the Feed that face the arrival, on the floor, wherever the doors themselves are yet. */
+  readonly firstDoors: readonly (readonly [number, number])[];
   /** Where a visitor may stand: the crossing, the way in, and each hall's corridor as far as it goes for now. */
   canStand(x: number, z: number): boolean;
   /** The crossing's four inner corners: where a walk from one arm to another turns (round-corners.ts). */
@@ -1690,6 +1699,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     group,
     lectern: panel,
     spawn: { x: ORIGIN.x + SPAWN.x, z: ORIGIN.z + SPAWN.z, facing: 0 },
+    firstDoors: FIRST_DOORS,
     canStand,
     corners: TURNS,
     inside: (x, z) => {
