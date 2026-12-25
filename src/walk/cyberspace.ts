@@ -37,6 +37,8 @@ import { cyberCity } from "./cyber-city.js";
 export const ORIGIN = new THREE.Vector3(0, 0, 600);
 /** Half the crossing's width: where each hall begins. */
 const HALF = 2.6;
+/** How far out from its middle, both ways, a walk turns a corner of the crossing. */
+const TURN_AT = 1.8;
 /**
  * Where the way in ends behind the arrival, closed by its wall: a couple of steps behind them. Nothing stands there
  * (the owner, 2026-12-16: "We can remove that door behind the spawn area in cyber space"); your room is its own
@@ -181,6 +183,8 @@ export interface Cyberspace {
   readonly spawn: { x: number; z: number; facing: number };
   /** Where a visitor may stand: the crossing, the way in, and each hall's corridor as far as it goes for now. */
   canStand(x: number, z: number): boolean;
+  /** The crossing's four inner corners: where a walk from one arm to another turns (round-corners.ts). */
+  corners: readonly (readonly [number, number])[];
   /** A place to walk to, brought inside. */
   inside(x: number, z: number): [number, number];
   /** Every frame, with how long since the last and where the eyes are. */
@@ -1627,6 +1631,9 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     [-HALF - 1, HALF + 1, -HALF - 1, HALF + 1],
     [-HALF, HALF, -HALF, WAY_IN_END],
   ];
+  // Inside every corridor's own floor (the narrowest are the halls', 2.05 m to each side) by a hand's breadth, so that
+  // from any arm to any other the way by them is floor.
+  const TURNS = [-1, 1].flatMap((sx) => [-1, 1].map((sz) => [ORIGIN.x + sx * TURN_AT, ORIGIN.z + sz * TURN_AT] as const));
   const inRects = (x: number, z: number) => {
     const lx = x - ORIGIN.x;
     const lz = z - ORIGIN.z;
@@ -1684,6 +1691,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     lectern: panel,
     spawn: { x: ORIGIN.x + SPAWN.x, z: ORIGIN.z + SPAWN.z, facing: 0 },
     canStand,
+    corners: TURNS,
     inside: (x, z) => {
       if (canStand(x, z)) return [x, z];
       // Along the line from the middle of the crossing to where they pressed, as far as they may stand.
