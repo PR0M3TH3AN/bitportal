@@ -106,6 +106,14 @@ const REACH = 3.05;
 /** How far before a door a tap on it leads (`BEFORE_TAPPED`, src/walk/arrival-turn.ts); 1.6 on builds before it. */
 const STEP = Number(process.env.STEP ?? 2.7);
 
+/** Where the tapped door stands on the screen once the view has turned to it, from side to side: it is to be the one before them, not its neighbour (807's pictures, 2026-12-25). */
+const before = async (what, d) => {
+  let was = null, now = null;
+  await until(async () => { now = await ev(([x, z]) => window.__bitportalTest.screenAt(x, 1.2, z), [d.x, d.z]); const same = !!now && !!was && now[0] === was[0]; was = now; return same; }, 6000);
+  console.log(`     ${what}: ${d.title} stands at ${now ? `${now[0]} of ${W}` : "a place behind them"}`);
+  check(`${what}: the tapped door is the one in the middle`, !!now && Math.abs(now[0] - W / 2) < W * 0.1, { now, door: d.title });
+};
+
 try {
   await arrive();
   const arrival = await at(), mid = [0, 600];
@@ -137,6 +145,7 @@ try {
       await still();
       const end = await ended(`${place}, tapped ${meant.title}`);
       check(`from ${place}, one tap on ${meant.title}: there`, apart(end, [meant.x, meant.z]) <= REACH, { end, door: [meant.x, meant.z], led });
+      await before(`from ${place}, one tap on ${meant.title}`, meant);
       if (tapped <= 3 || Math.min(apart(end, [meant.x, meant.z]), 99) > REACH) await shot(`door-${tapped}`);
     }
   }
@@ -188,6 +197,7 @@ try {
     await still();
     const end = await ended(`impatient, ${how}, tapped ${meant?.title}`);
     check(`impatient, ${how}: they are at the door they tapped`, !!meant && apart(end, [meant.x, meant.z]) <= REACH, { end, led, meant });
+    if (meant) await before(`impatient, ${how}`, meant);
   }
   await stand(...arrival, first.x, first.z);
   let chased = 0;
