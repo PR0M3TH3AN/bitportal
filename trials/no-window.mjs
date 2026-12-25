@@ -2,7 +2,7 @@
 // the users profile logged into bitportal and no extra stepps"), in the portal's own room: somebody signed in at BitLogin,
 // who never allowed BitPortal any of the three on this device, presses each one's row, at a desk and in a made-up Quest 3.
 // No window of BitLogin's opens, nobody is sent out of VR, the thing is done, and "Asking…" isn't the last word said.
-// And where BitLogin holds them for less: at a desk its window opens at the press; in the headset it is said, and it doesn't.
+// And where BitLogin holds them for less: at a desk its window opens at the press; in the headset a button says that it steps out, and what they wanted is done after it.
 //
 // What is real: this checkout's build of the room and its shell, the kit in it, a real Chrome; the presses are the mouse
 // at a place, and in the headset the right hand's trigger pointed at the row (the helpers are trials/headset-sign-in-press.mjs's).
@@ -293,18 +293,23 @@ async function pressed(thing, inVr, less) {
   const asks = async () => (await kept("bitportal:asks")) ?? [];
   const notes = async () => (await kept("trial:signer")) ?? [];
   if (less && inVr) {
-    check(`${name}: it says to step out, and nothing is let`, await until(async () => (await said()).slice(before).some((t) => /Step out of the headset/.test(t)), 15000) && !(await asks()).includes(thing.what), [await said(), await asks()]);
-  } else {
+    const STEP = /^Step out and allow$/;
+    check(`${name}: a button says it steps out, and nothing is let and nobody has left VR yet`, !!(await labelled(STEP)) && !(await asks()).includes(thing.what) && (await presenting()), [await said(), await asks()]);
+    check(`${name}: nobody is told to press again`, !(await said()).some((t) => /press (this|it)? ?again/i.test(t)), await said());
+    check(`${name}: that button, pressed`, await press(STEP), await said());
+  }
+  {
     check(`${name}: it may be done now`, await until(async () => (await asks()).includes(thing.what), 15000), [await asks(), await notes(), await said()]);
     if (thing.what === "bag") check(`${name}: and the bag is changed`, await until(() => sent.some((e) => e.kind === core.BAG_KIND && e.pubkey === ME && !e.tags.some((t) => t[0] === "a")), 15000), [sent.map((e) => e.kind), await said()]);
     else check(`${name}: and its row is gone`, await until(() => ev(([id, src]) => !window.__bitportalTest.controls.view().sections.find((s) => s.label === id)?.items.some((i) => new RegExp(src).test(i.label)), [thing.tab, thing.row.source]), 15000), await said());
   }
   const opened = (await notes()).filter((n) => n.startsWith("window"));
-  if (less && !inVr) check(`${name}: BitLogin's window is asked for once`, opened.length === 1 && panels + windows <= 1, { notes: await notes(), panels, windows });
+  if (less) check(`${name}: BitLogin's window is asked for once`, opened.length === 1 && panels + windows <= 1, { notes: await notes(), panels, windows });
   else check(`${name}: no window of BitLogin's`, opened.length === 0 && windows === 0 && panels === 0, { opened, windows, panels });
   const after = (await said()).slice(before);
   check(`${name}: "Asking" is said, and isn't the last word`, after.some((t) => t.startsWith("Asking ")) && !after.at(-1).startsWith("Asking "), after);
-  if (inVr) check(`${name}: still in VR`, await presenting());
+  if (inVr) check(less ? `${name}: out of VR by their own press` : `${name}: still in VR`, (await presenting()) !== less);
+  if (less) check(`${name}: the button has gone`, !(await ev(() => window.__bitportalTest.controls.view().sections.some((s) => s.items.some((i) => i.id === "step-out-allow")))));
   check(`${name}: no page errors`, errors.length === 0, errors);
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `no-window-${inVr ? "headset" : "desk"}-${thing.what}${less ? "-less" : ""}.png`) }).catch(() => {});
   await ctx.close();

@@ -99,6 +99,7 @@ import { markExactRows } from "../shared/exact-press.js";
 import { createMenuAsk } from "./menu-ask.js";
 import { light } from "./lit-area.js";
 import { OWN_PAGE_WINDOWS, ownPageAt, windowsInVr, type OwnPage } from "./own-page.js";
+import { createStepOut } from "./step-out.js";
 import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
 import { accessOf, askAccess, denyRead, denyUnread, itemsRefused, keepAccess, listRelays, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
@@ -2615,6 +2616,17 @@ async function start(): Promise<void> {
         why,
       );
     });
+  /** One yes more, asked for in the headset: the bag, following and private messages (src/shared/one-more-yes.ts). */
+  const headset = {
+    windows: windowsInVr,
+    offer: createStepOut({
+      controls,
+      me: () => (goesAsGuest() ? null : signedInKey),
+      presenting: () => renderer.xr.isPresenting,
+      show: (tab) => controls.signal(`show:${tab}`),
+      aside: (run) => asideFor("allow", () => ({ shown: true, done: run() })),
+    }),
+  };
   /** The panel, once it has gone: for a page of their own (account, files, purchases) shown out of VR. */
   const panelGone = (): Promise<void> =>
     new Promise((done) => {
@@ -2859,7 +2871,7 @@ async function start(): Promise<void> {
   if (waiting) setTimeout(() => controls.say(`You blocked ${waiting === 1 ? "1 person" : `${waiting} people`} in a world`, "To block them everywhere you go, say so in Settings on the lobby page, or at your next door."), 3000);
   // Following someone from their card in this room (NSWP-14): their own follow list, changed by their own signer.
   // What ratings are counted from follows at once.
-  const follows = homeFollows({ me: () => (goesAsGuest() ? null : signedInKey), relays: settings.relays, signerFor: quietSigner, say: (text) => controls.say(...oneLine(text)), presenting: () => renderer.xr.isPresenting });
+  const follows = homeFollows({ me: () => (goesAsGuest() ? null : signedInKey), relays: settings.relays, signerFor: quietSigner, say: (text) => controls.say(...oneLine(text)), presenting: () => renderer.xr.isPresenting, headset });
   follows.people.onChange(() => {
     const now = follows.people.follows();
     if (!now || !signedInKey) return;
@@ -2874,6 +2886,7 @@ async function start(): Promise<void> {
     known: (pubkey) => !!follows.people.follows()?.includes(pubkey),
     say: (text) => controls.say(...oneLine(text)),
     presenting: () => renderer.xr.isPresenting,
+    headset,
   });
   // Agents (agents-home.ts): the sessions on their computers, in this room's menu, so in a headset too: the kit's
   // console draws the tab, and a session's conversation is its letters view.
@@ -2911,7 +2924,7 @@ async function start(): Promise<void> {
   // Their bag (NSWP-17): looked through and changed here, at home, and the one thing they hold is taken from it.
   // Whose bag: who is signed in, or, where nobody is, this browser's guest account (BitLogin's), whose bag is its own.
   const bagKey = (): string | null => (signedInKey ? (goesAsGuest() ? null : signedInKey) : guestKey);
-  const carried = homeBag({ me: bagKey, guest: () => !signedInKey && !!guestKey, relays: settings.relays, signerFor: quietSigner, guestSignerFor: quietGuestSigner, say: (text) => controls.say(...oneLine(text)), presenting: () => renderer.xr.isPresenting });
+  const carried = homeBag({ me: bagKey, guest: () => !signedInKey && !!guestKey, relays: settings.relays, signerFor: quietSigner, guestSignerFor: quietGuestSigner, say: (text) => controls.say(...oneLine(text)), presenting: () => renderer.xr.isPresenting, headset });
   // Until it is known who they are, the Bag says it is looking, and not that no bag is kept: a guest's key is on
   // its way from BitLogin, and the kit's words for a visit with no key are for a visit that has none.
   const bagControls = Object.create(controls, {
