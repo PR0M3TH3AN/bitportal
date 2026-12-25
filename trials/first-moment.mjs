@@ -123,20 +123,26 @@ const HOW = "Drag to look. Tap the floor to walk. Tap a door to walk to it, and 
 
 /** By a link on a slow line, looked at again and again from the first word to the place. */
 const byLink = async (name, path, words, how) => {
-  const v = await visit(name, path, { line: SLOW_4G, how });
+  // Its pictures are frames the browser drew by itself: a screenshot taken as one page gives way to the next may show it small.
+  let run = null, began = 0;
+  const v = await visit(name, path, { line: SLOW_4G, how, before: process.env.SHOTS ? async (ctx, page) => { began = Date.now(); run = await film(ctx, page); } : null });
   const looks = [];
-  const pictures = [];
-  let n = 0, next = 0;
   for (const end = Date.now() + 90000; Date.now() < end; ) {
     const got = await v.look();
     const at = Date.now() - v.t0;
     looks.push({ at, ...got });
     if (got.ready && !got.seen) break;
-    if (at > next) { next = at + 1000; pictures.push(v.shot(String(n++).padStart(2, "0"))); }
     await sleep(70);
   }
-  await Promise.all(pictures);
   await sleep(500);
+  if (run) {
+    const frames = await run.stop();
+    // The first, and then what stood there at each second.
+    for (let n = 0; n * 1000 < Date.now() - began; n++) {
+      const f = frames.filter((x) => x.at <= Math.max(n * 1000, 600)).at(-1);
+      if (f) writeFileSync(join(process.env.SHOTS, `first-moment-${name}-${String(n).padStart(2, "0")}.png`), Buffer.from(f.png, "base64"));
+    }
+  }
   await v.shot("there");
   const last = looks.at(-1);
   const first = v.told.find((t) => t.drew !== undefined);
