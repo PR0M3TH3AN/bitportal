@@ -73,7 +73,7 @@ describe("a search asked for by the link they came by", () => {
     const main = await read("src/walk/main.ts");
     expect(main).toContain("const arrivedSearching = searchFromHash(location.hash);");
     expect(main).toContain("let searchOnArrival = startsInCyberspace ? arrivedSearching.text : null;");
-    expect(main).toContain("searching: searchOnArrival ?? \"\",");
+    expect(main).toContain("searching: searchOnArrival ?? back?.query ?? \"\",");
     // Used once: going into Cyberspace again later starts with nothing searched.
     expect(main).toContain("      });\n      searchOnArrival = null;");
     // Nowhere put into the page's markup.

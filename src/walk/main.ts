@@ -50,6 +50,7 @@ import { MOUSE_REFUSED, mouseHold } from "./mouse-hold.js";
 import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { createPlaceChange } from "./place-change.js";
 import { askAgain } from "../shared/ask-again.js";
+import { forgetBack, keepBack, staysTheirs, takeBack, type Back } from "../shared/cyber-back.js";
 import { arrivalTurn, doorEdges, nearestViewFirst, phoneLanding, turnToShow, turnTowards } from "./arrival-turn.js";
 import { createDoorWalk } from "./door-walk.js";
 import { createCornerWalk, reachOf, type Spot } from "./round-corners.js";
@@ -78,7 +79,7 @@ import { agentsMe, homeAgents } from "../shared/agents-home.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
-import { keptSignIn, stillOpenWords, tipOpen, askSignInAfresh, signInFree, signInSilent, whyUnsigned, knownSignedIn, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
+import { keptSignIn, stillOpenWords, tipOpen, askSignInAfresh, signInFree, signInSilent, whyUnsigned, knownSignedIn, onSignedInChange, whoIsHere, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
 import { askPastSilence, createPassAgain, passWaitWords, seenByName } from "./pass-again.js";
@@ -268,6 +269,8 @@ interface TestHooks {
   itemUse?: () => void;
   itemSecond?: () => void;
   teleport(x: number, z: number): void;
+  /** Which way they look over the ground, their own head's turn in a headset too: degrees, to the left positive. */
+  looks?: () => number;
   /** Cyberspace, while the visitor is in it: what its panel says and what its arm shows. */
   cyberspace?: () => unknown;
   /** Cyberspace's halls made again with their full pictures near or never (the owner's pictures of both). */
@@ -1719,6 +1722,8 @@ async function start(): Promise<void> {
     state.left = how;
     everyDoor?.close();
     rememberLeft({ id: entry.id, from: "walk" });
+    if (cyber) keepWhere(entry.id);
+    else forgetBack();
     try {
       localStorage.setItem(USED_A_DOOR, "1"); // they know how a door works now
     } catch {
@@ -2491,7 +2496,10 @@ async function start(): Promise<void> {
     return phoneLanded ? nearestViewFirst(places, doorEdges(doorway.position, doorway.rotation.y), halfAcross()) : places;
   };
   /** Cyberspace's own places round its arrival, for whoever comes while somebody stands there: never the room's, 600 m off. */
-  const cyberPlaces = (at: Cyberspace) => entryPlaces({ position: [at.spawn.x, 0, at.spawn.z], yaw: 0 }, ENTRY_PLACES_ROOMS);
+  const cyberPlaces = (at: Cyberspace) => {
+    const { x, z, yaw } = cyberAt ?? { ...at.spawn, yaw: 0 };
+    return entryPlaces({ position: [x, 0, z], yaw: THREE.MathUtils.radToDeg(yaw) }, ENTRY_PLACES_ROOMS);
+  };
   hooks.entryPlaces = () => arrivalPlaces().map((p) => ({ at: [p.position[0], p.position[2]], ok: Math.hypot(p.position[0], p.position[2]) <= RADIUS }));
   /** Cyberspace's own room on this site (the kit's rooms, 8 a lobby): the room named `cyberspace`. */
   const CYBER_ROOM = "cyberspace";
@@ -3097,6 +3105,8 @@ async function start(): Promise<void> {
   // A refresh is not an arrival. Whoever was here is put back where they stood (further down), and if the refresh
   // ended a headset session, the way back into one is offered first, as it is to someone coming home.
   const stay = createStay();
+  // This page is two places 600 m apart, and a refresh reads by its address: each place's is kept under its own.
+  const stayInTheOther = createStay({ name: startsInCyberspace ? "/walk/" : MAIN_PLACE_PATH, refreshed: false });
   const stood = cameBack ? null : stay.before;
   const backToHeadset = fromHeadset || !!stood?.headset;
   let offered = backToHeadset;
@@ -3221,6 +3231,10 @@ async function start(): Promise<void> {
     rig.position.x += x - headNow.x;
     rig.position.z += z - headNow.z;
     walkDoors.reset();
+  };
+  hooks.looks = () => {
+    const d = camera.getWorldDirection(new THREE.Vector3());
+    return Math.round(THREE.MathUtils.radToDeg(Math.atan2(-d.x, -d.z)) * 10) / 10;
   };
   hooks.face = (degrees) => (rig.rotation.y = THREE.MathUtils.degToRad(degrees));
 
@@ -3547,6 +3561,77 @@ async function start(): Promise<void> {
   let cyberTurn: { x: number; z: number } | null = null;
   /** That way, kept past their first touch: a press on Enter VR is one too. */
   let cyberYaw: number | null = null;
+  /** Where they came back to, if they did: whoever stands there already, the next free place is beside it. */
+  let cyberAt: { x: number; z: number; yaw: number } | null = null;
+  const looking = new THREE.Vector3();
+  /** Where they are in Cyberspace, kept for this tab: by the door of `id` as they go through it, else for a page loaded again. */
+  const keepWhere = (id?: string): void => {
+    if (!cyber) return;
+    camera.getWorldPosition(headNow);
+    // In a headset, which way they look is their head's, not the rig's.
+    camera.getWorldDirection(looking);
+    const yaw = renderer.xr.isPresenting && Math.hypot(looking.x, looking.z) >= 0.3 ? Math.atan2(-looking.x, -looking.z) : rig.rotation.y;
+    keepBack({ by: id ? "door" : "here", ...cyber.whereIs(headNow, id), x: headNow.x, z: headNow.z, yaw, query: cyber.state.query, topic: cyber.state.topic }, whoIsHere());
+  };
+  // Somebody else is here now, however that came: what was searched for goes from the panel too.
+  let whoWas = whoIsHere();
+  onSignedInChange(() => {
+    const who = whoIsHere();
+    if (!staysTheirs(whoWas, who)) cyber?.clearSearch();
+    whoWas = who;
+  });
+  const keepHere = (): void => {
+    if (!places.pending && !leaving) keepWhere();
+  };
+  addEventListener("pagehide", keepHere);
+  setInterval(keepHere, 1000);
+  /** How long the stars wait for the door they left by, and for one that isn't among its hall's any more. */
+  const BACK_WITHIN_MS = 1000;
+  const GONE_AFTER_MS = 400;
+  /** Stood back where `back` says, under the stars. False where there is nowhere of the kind: they arrive as anyone does. */
+  const standBack = async (at: Cyberspace, back: Back, current: () => boolean): Promise<boolean> => {
+    const since = performance.now();
+    for (;;) {
+      const place = at.standBy(back, renderer.xr.isPresenting ? 45 : halfAcross());
+      const took = performance.now() - since;
+      if (place) {
+        cyberAt = { x: place.x, z: place.z, yaw: place.yaw };
+        rig.rotation.y = place.yaw;
+        hooks.teleport(place.x, place.z);
+      }
+      if (place?.sure || (place?.rest && took > GONE_AFTER_MS) || took > BACK_WITHIN_MS) {
+        state.cameBack = { to: !place ? "start" : !place.sure ? "place" : back.id ? "door" : "as before", ms: Math.round(took) };
+        if (!place) cyberAt = null;
+        return !!place;
+      }
+      await pause(25);
+      if (!current()) return false;
+    }
+  };
+  /**
+   * In a headset, turned so that whichever way their own head is, they look `yaw`: under the stars, once, before anything
+   * is seen. Somebody who came out of a door looking aside arrived looking at a wall.
+   */
+  const aimHead = (yaw: number): void => {
+    camera.getWorldDirection(looking);
+    // Straight up or down has no way round to take off.
+    if (Math.hypot(looking.x, looking.z) < 0.3) return;
+    camera.getWorldPosition(headNow);
+    const { x, z } = headNow;
+    const own = Math.atan2(-looking.x, -looking.z) - rig.rotation.y;
+    rig.rotation.y = yaw - own;
+    hooks.teleport(x, z);
+    state.headAimed = { times: ((state.headAimed as { times: number } | undefined)?.times ?? 0) + 1, under: crossing.frameMode() };
+  };
+  /** A session has just begun in Cyberspace: the way to look, once their head is read, if the stars are still up. */
+  let aimSoon: { yaw: number; frames: number } | null = null;
+  const aimUnderStars = (): void => {
+    if (!aimSoon) return;
+    if (!cyber || !renderer.xr.isPresenting || crossing.frameMode() !== "cover") return void (aimSoon = null);
+    if (++aimSoon.frames < 3) return;
+    aimHead(aimSoon.yaw);
+    aimSoon = null;
+  };
   /** Turned just far enough that the Feed's first two doors are whole in the picture (arrival-turn.ts), before it is seen. */
   const turnToDoors = (at: Cyberspace): void => {
     camera.getWorldPosition(headNow);
@@ -3564,6 +3649,7 @@ async function start(): Promise<void> {
     if (cyber && rig.rotation.y === cyberYaw) rig.rotation.y = cyber.spawn.facing;
     cyberTurn = cyberYaw = null;
     faceAtEnd = null;
+    aimSoon = cyber ? { yaw: rig.rotation.y, frames: 0 } : null;
   });
   /** Stepped aside for somebody who stands there already (the kit's presence): turned again for where they are now. */
   const keepCyberTurn = (): void => {
@@ -3573,6 +3659,8 @@ async function start(): Promise<void> {
     if (Math.hypot(headNow.x - cyberTurn.x, headNow.z - cyberTurn.z) > 0.3) turnToDoors(cyber);
   };
   const cyberspaceFile = askAgain(() => import("./cyberspace.js"), import.meta.url);
+  /** This page came up because it was loaded again: for the first way into Cyberspace only. */
+  let refreshed = startsInCyberspace && kitThree.wasRefreshed();
   const enterCyber = async (side?: number) => {
     if (cyber || travelHeld()) return;
     const restore = sourcePose();
@@ -3595,6 +3683,10 @@ async function start(): Promise<void> {
       const [{ createCyberspace }, kept] = await Promise.all([cyberspaceFile(), loadPool()]);
       if (!trip.current()) return;
       cyberPool = kept.events;
+      // By the door they left through; or, this page loaded again, where they stood. Come to search for something, neither.
+      const kept0 = takeBack(whoIsHere());
+      const back = kept0 && !searchOnArrival && (kept0.by === "door" || refreshed) ? kept0 : null;
+      refreshed = false;
       poolCatalog = null;
       for (const o of roomThings()) if (o) o.visible = false;
       roomLook = { fog: scene.fog, background: scene.background };
@@ -3607,7 +3699,8 @@ async function start(): Promise<void> {
         camera,
         controls,
         // Searched for on arriving, once: going in again later starts with nothing searched, as ever.
-        searching: searchOnArrival ?? "",
+        searching: searchOnArrival ?? back?.query ?? "",
+        searchingTopic: back?.topic ?? "",
         hallDoor: (entry, why, stranger) => hallDoorOf(entry, why, stranger),
         addGate: (gate, entry, ask) => {
           const to = hostParts(entry.world.url);
@@ -3699,7 +3792,11 @@ async function start(): Promise<void> {
       hooks.teleport(target.spawn.x, target.spawn.z);
       cyberTurn = cyberYaw = null;
       // Come with something searched for, the search hall ahead is what they want to see.
-      if (!searched && !renderer.xr.isPresenting) turnToDoors(target);
+      cyberAt = null;
+      const stoodBack = back ? await standBack(target, back, trip.current) : false;
+      if (!trip.current()) return;
+      if (!stoodBack && !searched && !renderer.xr.isPresenting) turnToDoors(target);
+      if (renderer.xr.isPresenting) aimHead(rig.rotation.y);
       trip.ready(() => {
         if (location.pathname !== "/walk/cyberspace/") history.replaceState(history.state, "", `/walk/cyberspace/${location.search}`);
         controls.setTitle("Cyberspace");
@@ -3756,9 +3853,14 @@ async function start(): Promise<void> {
       if (!standable(out.x, out.z)) throw new Error("No safe Room spawn");
       rig.rotation.y = Math.atan2(out.x, out.z);
       hooks.teleport(out.x, out.z);
+      // Joining the room from here on, it is round this spot that they are stepped aside.
+      arrivedAt = { x: out.x, z: out.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y) };
+      phoneLanded = false;
       trip.ready(() => {
         if (location.pathname !== "/walk/") history.replaceState(history.state, "", `/walk/${location.search}`);
         releaseCyber(was);
+        // Gone out by its own door: the next time in is from the start.
+        forgetBack();
         roomLook = null;
         controls.setTitle("Your room");
         document.title = "Your room · BitPortal";
@@ -3889,7 +3991,8 @@ async function start(): Promise<void> {
     state.facing = "door";
   } else state.facing = "shortcuts";
 
-  if (stood) {
+  // Loaded again in Cyberspace, they are put back there once it stands (`standBack`); and never outside the room here.
+  if (stood && !startsInCyberspace && Math.hypot(stood.x, stood.z) <= RADIUS + 0.5) {
     rig.position.x = stood.x;
     rig.position.z = stood.z;
     rig.rotation.y = THREE.MathUtils.degToRad(stood.yaw);
@@ -3905,7 +4008,7 @@ async function start(): Promise<void> {
   }
   // Where they arrived, for the places they may be stepped to if they join inside someone.
   arrivedAt = { x: rig.position.x, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y) };
-  const keepPlace = () => stay.keep({ x: rig.position.x, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y), headset: renderer.xr.isPresenting });
+  const keepPlace = () => void (!places.pending && (!!cyber === startsInCyberspace ? stay : stayInTheOther).keep({ x: rig.position.x, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y), headset: renderer.xr.isPresenting }));
   addEventListener("pagehide", keepPlace);
   setInterval(keepPlace, 1000);
 
@@ -4035,6 +4138,7 @@ async function start(): Promise<void> {
     presence.update(dt);
     keepPhoneTurn();
     keepCyberTurn();
+    aimUnderStars();
     let pointed: Clickable | null = null;
     let hover: Spot | null = null;
     let going: readonly (readonly [number, number])[] | null = null;
