@@ -220,7 +220,7 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     expect(build).toContain('{ source: "/walk(/.*)?", headers: guards(cspRoom) },');
     // Cyberspace's own address is a file of its own under /walk/ (the room's page, its own title and words), under the
     // room's rules: no rewrite, and no rule of its own.
-    expect(build).toContain('writeFileSync(join(out, "walk/cyberspace/index.html"), cyberspacePage(readFileSync(join(root, "src/walk/index.html"), "utf8")));');
+    expect(build).toContain('writeFileSync(join(out, "walk/cyberspace/index.html"), withOpening(cyberspacePage(walkPage), "Opening Cyberspace…"));');
     expect(build).not.toContain("rewrites:");
     expect(build).toContain('{ source: "/go(/.*)?", headers: guards(cspFramed) },');
     // Every path under /shell/ is under those rules. Where a build has the visitor's menu on, one path under it is

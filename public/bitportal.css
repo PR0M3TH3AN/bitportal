@@ -363,15 +363,89 @@ fieldset.identity input { width: 20px; height: 20px; accent-color: var(--bitport
 body.shell { overflow: hidden; background: var(--bitportal-paper); min-height: 100vh; margin: 0; }
 .shell-view { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: var(--bitportal-paper); }
 /* Over the frame while what is in it hasn't proven where it is, and where it isn't a world BitPortal shows (src/shell/main.ts). */
-.shell-cover { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 1rem; background: var(--bitportal-paper); text-align: center; }
 .shell-cover[hidden] { display: none; }
-.shell-cover p { margin: 0; }
-.shell-cover-address { font: 0.85rem/1.3 var(--mono, monospace); opacity: 0.75; overflow-wrap: anywhere; }
+.shell-cover { z-index: 2; }
+/* Something else to say than what is opening (src/shell/main.ts): its words and Back, in the middle. */
+.shell-cover.only-words { justify-content: center; gap: 1rem; }
+.shell-cover.only-words > :not(.opening-name, .opening-do), .shell-cover.only-words .opening-again { display: none; }
+.shell-cover.only-words .opening-name { font-weight: 420; font-size: 1.06rem; white-space: normal; }
+/* Opening (scripts/opening.mjs): what stands on a page from its first moment until the place it opens is drawn. The page's
+   own and this file's alone: no code is needed for any of it, and it moves while the page's code is being read, since only
+   size and light change. `--since` (src/opening/opening.ts) is how long they have waited already, so the arches and the
+   seconds run on from the page before. Each line has its room from the start: nothing moves when one comes. */
+.opening { position: fixed; inset: 0; z-index: 1; box-sizing: border-box; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 1rem 1.5rem; background: var(--bitportal-paper); color: var(--bitportal-ink); text-align: center; text-wrap: balance; font-size: 1rem; line-height: 1.45; }
+.opening[hidden] { display: none; }
+.opening::before, .opening::after { content: ""; flex: 1 0 0; }
+.opening::after { order: 9; }
+.opening.gone { opacity: 0; pointer-events: none; transition: opacity 0.3s ease-out; }
+.opening p { margin: 0; }
+.opening-brand { order: 1; font-weight: 700; font-size: 0.95rem; }
+.opening-door { order: 2; position: relative; flex: none; width: 5.5rem; height: 7.7rem; margin: 1.6rem 0 1.8rem; }
+.opening-door i { position: absolute; inset: 0; border: 2.5px solid var(--bitportal-accent); border-bottom: 0; border-radius: 2.75rem 2.75rem 0 0; transform-origin: 50% 78%; animation: opening-through 3.6s linear infinite; animation-delay: var(--since, 0ms); }
+.opening-door i:nth-child(2) { animation-delay: calc(var(--since, 0ms) - 1.2s); }
+.opening-door i:nth-child(3) { animation-delay: calc(var(--since, 0ms) - 2.4s); }
+@keyframes opening-through { 0% { transform: scale(0.28); opacity: 0; } 18% { opacity: 1; } 70% { opacity: 0.8; } 100% { transform: scale(1.25); opacity: 0; } }
+.opening-name { order: 3; flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.3rem; font-weight: 650; }
+.opening-at, .opening-lead { order: 4; flex: none; min-height: 2.9rem; max-width: 24rem; margin-top: 0.3rem !important; }
+.opening-at { font-family: var(--mono); font-size: 0.95rem; overflow-wrap: anywhere; }
+.opening.theirs .opening-lead, .opening:not(.theirs) .opening-at { display: none; }
+.opening-how { order: 5; flex: none; min-height: 4.4rem; max-width: 24rem; margin-top: 0.8rem !important; }
+.opening-how span { display: none; }
+.opening-how .for-desk { display: inline; }
+@media (pointer: coarse) { .opening-how .for-desk { display: none; } .opening-how .for-phone { display: inline; } }
+.opening.casual .for-desk { display: none; }
+@media (pointer: fine) { .opening.casual .for-casual { display: inline; } }
+.opening.in-headset .opening-how span { display: none; }
+.opening.in-headset .opening-how .for-headset { display: inline; }
+.opening.theirs .opening-how { visibility: hidden; }
+.opening-notes { order: 6; flex: none; display: grid; min-height: 2.9rem; max-width: 24rem; margin-top: 0.6rem; }
+.opening-notes p { grid-area: 1 / 1; }
+.opening-do { order: 7; flex: none; display: flex; gap: 0.8rem; min-height: 46px; margin-top: 0.6rem !important; }
+/* When each comes, counted from when they set out: how one moves after 3 s, "still loading" after 10, a slow line after 25. */
+.opening:not(.theirs) .opening-how { animation: opening-comes 0.3s both; animation-delay: calc(var(--since, 0ms) + 3s); }
+.opening-still { animation: opening-comes 0.3s both, opening-goes 0.01s forwards; animation-delay: calc(var(--since, 0ms) + 10s), calc(var(--since, 0ms) + 25s); }
+.opening-slow, .opening-again { animation: opening-comes 0.3s both; animation-delay: calc(var(--since, 0ms) + 25s); }
+@keyframes opening-comes { from { opacity: 0; visibility: hidden; } to { opacity: 1; visibility: visible; } }
+@keyframes opening-goes { to { opacity: 0; visibility: hidden; } }
+/* This page goes to the place by itself in a moment (src/shell/main.ts): said at once. */
+.opening.last .opening-still { animation: none; }
+.opening.last .opening-slow { display: none; }
+/* A file of it really didn't come: said at once, and the way to ask again is the main thing here. */
+.opening-failed { display: none; }
+.opening.failed .opening-failed { display: block; }
+.opening.failed :is(.opening-still, .opening-slow) { display: none; }
+.opening.failed .opening-how { animation: none; visibility: hidden; }
+.opening.failed .opening-again { animation: none; --edge-c: var(--bitportal-accent); --fill-c: var(--bitportal-accent); color: var(--bitportal-accent-ink); font-weight: 700; }
+.opening.failed .opening-door i { animation-play-state: paused; }
+/* With less motion nothing grows: three still arches, softly brighter and dimmer, or ten seconds look like a page that has stopped. */
+@media (prefers-reduced-motion: reduce) {
+  .opening:not(.theirs, .failed) .opening-how { animation: opening-comes 0.01s both calc(var(--since, 0ms) + 3s) !important; }
+  .opening:not(.last) .opening-still { animation: opening-comes 0.01s both calc(var(--since, 0ms) + 10s), opening-goes 0.01s forwards calc(var(--since, 0ms) + 25s) !important; }
+  .opening:not(.failed) :is(.opening-slow, .opening-again) { animation: opening-comes 0.01s both calc(var(--since, 0ms) + 25s) !important; }
+  .opening-door i { animation: opening-breathes 4s ease-in-out infinite var(--since, 0ms) !important; }
+  .opening-door i:nth-child(2) { transform: scale(0.68); }
+  .opening-door i:nth-child(3) { transform: scale(0.38); }
+}
+@keyframes opening-breathes { 0%, 100% { opacity: 0.95; } 50% { opacity: 0.45; } }
+/* A phone on its side, a low window. */
+@media (max-height: 540px) {
+  .opening-door { width: 2.8rem; height: 3.9rem; margin: 0.8rem 0 0.9rem; }
+  .opening-door i { border-radius: 1.4rem 1.4rem 0 0; }
+  .opening-at, .opening-lead, .opening-how { max-width: none; min-height: 1.5rem; }
+  .opening-how { margin-top: 0.3rem !important; }
+  .opening-notes { max-width: none; min-height: 1.5rem; margin-top: 0.3rem; }
+}
+/* No scripts at all: nothing is on its way, and the page says so in its own words. */
+@media (scripting: none) { .opening { display: none; } }
 /* While the place they are leaving is still in sight: a line over it, near the top, clear of the bar, the thumb controls
    and what the place says at the bottom. It fades in, so a quick crossing shows next to nothing of it. */
-.shell-cover.line { inset: 5rem auto auto 50%; transform: translateX(-50%); display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; width: max-content; max-width: min(92vw, 36rem); padding: 0.5rem 0.6rem 0.5rem 1rem; border: 1px solid var(--bitportal-line); border-radius: 0.6rem; background: var(--bitportal-surface); text-align: left; animation: shell-line-in 0.4s ease-out; }
+.shell-cover.line { overflow: visible; font-size: inherit; inset: 5rem auto auto 50%; transform: translateX(-50%); display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; width: max-content; max-width: min(92vw, 36rem); padding: 0.5rem 0.6rem 0.5rem 1rem; border: 1px solid var(--bitportal-line); border-radius: 0.6rem; background: var(--bitportal-surface); text-align: left; animation: shell-line-in 0.4s ease-out; }
 .shell-cover.line[hidden] { display: none; }
-.shell-cover.line .button { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.shell-cover.line::before, .shell-cover.line::after, .shell-cover.line > :not(.opening-name, .opening-at, .opening-do), .shell-cover.line .opening-again { display: none; }
+.shell-cover.line .opening-name { font-size: inherit; font-weight: inherit; }
+.shell-cover.line .opening-at { min-height: 0; margin-top: 0 !important; font-size: 0.85rem; }
+.shell-cover.line .opening-at:empty { display: none; }
+.shell-cover.line .opening-do { margin-top: 0 !important; grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 @keyframes shell-line-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .shell-cover.line { animation: none; } }
 /* What is counted, told once over the place (src/shell/counting.ts): where the line above stands, and never with it. */

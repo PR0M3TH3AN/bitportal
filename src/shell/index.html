@@ -9,6 +9,8 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/mark/mark-tile-180.png">
+<!-- Ahead of the page's code, which would fill a slow line first: what the page says while it opens (src/opening/opening.ts). -->
+<link rel="preload" as="script" href="/opening.js" fetchpriority="high">
 <link rel="stylesheet" href="/bitportal.css">
 </head>
 <body class="shell">
@@ -19,6 +21,7 @@
      other, and the frame goes from place to place. Which places those can be is this page's own rules' to say
      (scripts/build.mjs): itself and the worlds named there, and nowhere else. -->
 <iframe id="view" class="shell-view" title="Where you are" allow="xr-spatial-tracking *; microphone *; autoplay *; gamepad *; clipboard-write *; fullscreen 'none'"></iframe>
+<!-- opening -->
 <noscript><p class="shell-lede"><a href="/walk/?plain=1">Walk in</a></p></noscript>
 <script type="module" src="/shell/main.js"></script>
 </body>

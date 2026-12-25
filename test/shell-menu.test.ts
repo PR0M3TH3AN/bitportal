@@ -58,7 +58,10 @@ describe("the shell's menu is the kit's, from this site's own copy, and nothing 
     const build = await read("scripts/build.mjs");
     // One build, the menu's file an entry of it only where the switch is on: what it shares with the shell's first
     // file is then one file, loaded once.
-    expect(build.split("await build({").length - 1).toBe(1);
+    expect(build.split("const built = await build({").length - 1).toBe(1);
+    // The one other is the first moment's small file, which shares nothing with any (scripts/opening.mjs).
+    expect(build.split("await build({").length - 1).toBe(2);
+    expect(build).toContain("await build({ entryPoints: { opening: ");
     const entries = build.slice(build.indexOf("entryPoints: {"), build.indexOf("splitting: true"));
     expect(entries).toContain('...(shellMenu ? { "shell/menu": join(root, "src/shell/menu.ts") } : {}),');
     // Everything the menu's file loads as it starts is followed, and no part of the renderer may be in any of it.
