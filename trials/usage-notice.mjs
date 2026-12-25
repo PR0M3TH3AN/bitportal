@@ -2,7 +2,7 @@
 // page and in the lobby:
 //   - a new visitor: one sheet, the prototype's, with BitPulse's own words in it; its press remembers both;
 //   - someone told about the prototype last week: in the lobby a small sheet with the words, on the front page the worlds'
-//     line at its lower edge, once, and never again;
+//     line in a place of its own, on no word and no press, once, and never again;
 //   - told on another page of bitblocks.network: nothing here; told the words before these: the small sheet, once more;
 //   - relays of their own: told as anybody is;
 //   - usage off, here or on another page of bitblocks.network, or Global Privacy Control: the older sentence or no sheet, and nothing remembered;
@@ -30,7 +30,7 @@ if (!existsSync(join(DIST, "index.html"))) throw new Error("Build first: npm run
 const portal = servedFrom(DIST);
 const SHOTS = process.env.SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-setTimeout(() => { console.log("FAIL not over in five minutes"); process.exit(1); }, 300000).unref();
+setTimeout(() => { console.log("FAIL not over in eight minutes"); process.exit(1); }, 480000).unref();
 let count = 0;
 const fail = [];
 const check = (name, ok, got) => { count++; if (!ok) fail.push(name); console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 600)}`}`); };
@@ -169,49 +169,82 @@ for (const [width, height] of [[375, 667], [320, 568], [667, 375]]) cases.push(a
   check(`a phone of ${width} by ${height}: its press puts it away`, (await v.page.locator("dialog.notice[open]").count()) === 0, null);
   await v.ctx.close();
 });
-// Told about the prototype last week, on the front page: the line at its lower edge, off its title and its way in.
-for (const [name, phone] of [["desk", false], ["phone", true], ["smallest phone", { width: 320, height: 568 }], ["phone on its side", { width: 844, height: 390 }]]) cases.push(async () => {
-  const v = await visitor({ kept: told(), phone });
+// Told about the prototype last week, on the front page: the line has its own place in the page. It stands on no word and no
+// press, everything can be pressed while it stands, and nothing in sight moves as it comes or goes. `arrives`: in sight
+// without scrolling. `text`: the browser's text size (16 is the ordinary one). `mayMiss`: no screen shows the words whole.
+const FRONT = [
+  ["desk", false, { arrives: true, once: true }], ["headset panel", { width: 1104, height: 608 }, { arrives: true }],
+  ["phone", true, { arrives: true, then: "More" }], ["430 wide", { width: 430, height: 932 }, { arrives: true }],
+  ["375 wide", { width: 375, height: 667 }], ["360 wide", { width: 360, height: 740 }], ["320 wide", { width: 320, height: 568 }, { then: "Turn it off" }],
+  ["568 lying", { width: 568, height: 320 }], ["740 lying", { width: 740, height: 360 }], ["844 lying", { width: 844, height: 390 }], ["932 lying", { width: 932, height: 430 }],
+  ["430 wide, larger text", { width: 430, height: 932 }, { text: 24 }], ["375 wide, larger text", { width: 375, height: 667 }, { text: 24 }],
+  ["320 wide, text at twice its size", { width: 320, height: 568 }, { text: 32, mayMiss: true }], ["740 lying, larger text", { width: 740, height: 360 }, { text: 24, mayMiss: true }],
+];
+for (const [name, phone, { arrives = false, once = false, then = "", text = 16, mayMiss = false } = {}] of FRONT) cases.push(async () => {
+  const n = (t) => `front page's line, ${name}: ${t}`, v = await visitor({ kept: told(), phone }), file = name.replace(/[ ,]+/g, "-");
+  if (text !== 16) await (await v.ctx.newCDPSession(v.page)).send("Page.setFontSizes", { fontSizes: { standard: text } });
   await v.go("/");
-  // On a phone the way in stands where the line would: it waits until they scroll, and goes as they come back up.
-  const upright = name === "phone" || name === "smallest phone", scroll = (by) => v.page.mouse.wheel(0, by);
-  if (upright) {
-    await v.page.waitForTimeout(7000);
-    const way = await v.page.evaluate(() => { const b = document.querySelector("#walk-in").getBoundingClientRect(), top = document.elementFromPoint(b.left + b.width / 2, Math.min(b.top + b.height / 2, innerHeight - 4)); return { top: b.top, bottom: b.bottom, high: innerHeight, free: !!top?.closest("#walk-in") }; });
-    check(`front page's line, ${name}: not over Enter Cyberspace, which can be pressed`, !(await v.line.isVisible()) && way.free, way);
-    await v.shot(`line-${name.replace(/ /g, "-")}-top`);
-    await v.page.mouse.move(100, 200);
-    await scroll(420);
+  await v.page.waitForTimeout(400);
+  if (text !== 16) check(n("the browser's text is larger"), (await v.page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize))) === text, null);
+  // What moves in sight from here on, by the browser's own account. The line itself comes; it doesn't move.
+  await v.page.evaluate(() => { window.__moved = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__moved.push([e.value, ...e.sources.map((s) => s.node?.className || s.node?.nodeName)]); }).observe({ type: "layout-shift" }); });
+  await v.page.waitForTimeout(6500);
+  await v.shot(`line-${file}-arriving`);
+  const way = await v.page.evaluate(() => { const b = document.querySelector("#walk-in").getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, Math.min(b.top + b.height / 2, innerHeight - 4)); return { top: b.top, bottom: b.bottom, high: innerHeight, under: hit?.closest(".shell-counting") ? "the line" : "" }; });
+  check(n("Enter Cyberspace isn't under it on arriving"), !way.under, way);
+  const inSight = () => v.page.evaluate(() => { const l = document.querySelector(".shell-counting:not([hidden])")?.getBoundingClientRect(); return !!l && l.height > 0 && l.top >= 0 && l.bottom <= innerHeight; });
+  const there = await v.line.isVisible();
+  if (arrives) check(n("in sight on arriving"), await inSight(), null);
+  if (mayMiss && !there) check(n("no screen shows it whole: it isn't there, and leaves no gap"), (await v.page.locator(".counting-place").count()) === 0, null);
+  else {
+    // Down the page to it, as they would.
+    const { width, height } = v.page.viewportSize();
+    await v.page.mouse.move(width / 2, height / 2);
+    for (let i = 0; i < 30 && !(await inSight()); i++) { await v.page.mouse.wheel(0, 60); await v.page.waitForTimeout(120); }
+    check(n("it can be read whole"), await inSight(), null);
+    await v.shot(`line-${file}`);
+    const at = await v.page.evaluate(async () => {
+      const line = document.querySelector(".shell-counting"), l = line.getBoundingClientRect(), was = [scrollX, scrollY];
+      const over = [...document.querySelectorAll("h1, h2, h3, p, dt, dd, a, button")].filter((e) => !line.contains(e) && !e.classList.contains("hero-actions") && !e.classList.contains("shell-aloud") && e.checkVisibility()).filter((e) => { const r = document.createRange(); r.selectNodeContents(e); return [...r.getClientRects()].some((b) => b.width && b.height && b.right > l.left && b.left < l.right && b.bottom > l.top && b.top < l.bottom); }).map((e) => e.textContent.slice(0, 40));
+      const bad = [];
+      let tried = 0;
+      for (const e of document.querySelectorAll("a, button")) {
+        if (!e.checkVisibility()) continue;
+        e.scrollIntoView({ block: "center", behavior: "instant" });
+        const b = e.getClientRects()[0], points = [[b.left + b.width / 2, b.top + b.height / 2], [b.left + 2, b.top + 2], [b.right - 2, b.top + 2], [b.left + 2, b.bottom - 2], [b.right - 2, b.bottom - 2]];
+        points.forEach(([x, y], i) => {
+          tried++;
+          const hit = document.elementFromPoint(x, y);
+          // A button's cut corner isn't its own; whatever is hit there, it is never the line. Its middle is the button.
+          if ((!line.contains(e) && line.contains(hit)) || (i === 0 && !e.contains(hit))) bad.push([e.textContent.slice(0, 30), i, hit?.className || hit?.nodeName]);
+        });
+      }
+      scrollTo({ left: was[0], top: was[1], behavior: "instant" });
+      return { over, bad, tried, sheet: !!document.querySelector("dialog[open]"), wide: document.documentElement.scrollWidth - innerWidth };
+    });
+    check(n("it stands on no word"), !at.over.length && !at.sheet && at.wide <= 0, at);
+    check(n("middle and corners of everything to press are free while it stands"), at.tried > 40 && !at.bad.length, at);
+    check(n("nothing remembered while it stands"), (await v.remembered()).words === null, await v.remembered());
+    if (then === "More") {
+      await v.press(v.line.getByRole("button", { name: "More" }));
+      const s = await v.sheet();
+      check(n("More: the whole words with the switch"), !!s && s.text.includes(NEW) && s.text.includes("Share usage totals"), s);
+    } else if (then) {
+      await v.press(v.line.getByRole("button", { name: then }));
+      check(n("Turn it off: off, and it says where to turn it on"), (await v.page.evaluate(() => localStorage.getItem("bitpulse.usage.v1"))) === "off" && (await v.line.innerText()).includes("lobby's Settings"), await v.line.innerText());
+    } else {
+      const gone = await v.line.waitFor({ state: "hidden", timeout: 25000 }).then(() => true, () => false);
+      check(n("after its twelve seconds in sight it goes, told"), gone && (await v.remembered()).words === "3", await v.remembered());
+      await v.shot(`line-${file}-gone`);
+    }
+    if (once) {
+      await v.go("/");
+      await v.page.waitForTimeout(6000);
+      check(n("once only"), !(await v.line.isVisible()) && (await v.sheet(500)) === null, null);
+    }
   }
-  const came = await v.line.waitFor({ timeout: 15000 }).then(() => true, () => false);
-  await v.page.waitForTimeout(600);
-  await v.shot(`line-${name.replace(/ /g, "-")}`);
-  if (upright) {
-    await scroll(-2000);
-    await v.page.waitForTimeout(900);
-    check(`front page's line, ${name}: back at the top it goes`, !(await v.line.isVisible()), null);
-    await scroll(420);
-    await v.line.waitFor({ timeout: 15000 }).catch(() => {});
-    await v.page.waitForTimeout(600);
-  }
-  const at = came && await v.page.evaluate(() => { const box = (q) => document.querySelector(q).getBoundingClientRect(), l = box(".shell-counting"); const off = (q) => { const b = box(q); return b.bottom <= l.top || b.top >= l.bottom; }; return { title: off("#intro"), enter: off("#walk-in"), top: l.top, bottom: l.bottom, high: innerHeight, share: l.height / innerHeight, sheet: !!document.querySelector("dialog[open]") }; });
-  check(`front page's line, ${name}: in sight, off the title and Enter Cyberspace, and no sheet`, came && at.title && at.enter && at.bottom <= at.high && at.share < 0.45 && !at.sheet, at);
-  if (name === "phone") {
-    await v.press(v.line.getByRole("button", { name: "More" }));
-    const s = await v.sheet();
-    check("front page's line, More: the whole words with the switch", !!s && s.text.includes(NEW) && s.text.includes("Share usage totals"), s);
-  } else if (name === "smallest phone") {
-    await v.press(v.line.getByRole("button", { name: "Turn it off" }));
-    check("front page's line, Turn it off: off, and it says where to turn it on", (await v.page.evaluate(() => localStorage.getItem("bitpulse.usage.v1"))) === "off" && (await v.line.innerText()).includes("lobby's Settings"), await v.line.innerText());
-  } else {
-    check(`front page's line, ${name}: nothing remembered while it stands`, (await v.remembered()).words === null, await v.remembered());
-    const gone = await v.line.waitFor({ state: "hidden", timeout: 20000 }).then(() => true, () => false);
-    check(`front page's line, ${name}: after its twelve seconds it goes, told`, gone && (await v.remembered()).words === "3", await v.remembered());
-    await v.go("/");
-    await v.page.waitForTimeout(6000);
-    check(`front page's line, ${name}: once only`, !(await v.line.isVisible()) && (await v.sheet(500)) === null, null);
-  }
-  check(`front page's line, ${name}: no page errors`, v.errors.length === 0, v.errors);
+  if (!once) check(n("nothing in sight moved as it came or went"), !(await v.page.evaluate(() => window.__moved)).length, await v.page.evaluate(() => window.__moved));
+  check(n("no page errors"), v.errors.length === 0, v.errors);
   await v.ctx.close();
 });
 cases.push(async () => {
