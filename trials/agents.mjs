@@ -84,8 +84,9 @@ const ids = { saved: "a1111111-1111-4111-8111-111111111111", app: "a2222222-2222
 const titles = { saved: "Saved: the menu text", app: "App: lighting pass", ask: "Terminal: door art", cx: "Codex: door art for the Cathedral entrance and the surrounding stained glass windows" };
 const home = mk("laptop");
 const bin = mk("laptop", "bin");
+// The programs come with the helper that is tried: how it hands them the words may change with it (nswp-agents D414).
 for (const b of ["codex", "claude", "xdg-open", "notify-send"])
-  fs.writeFileSync(path.join(bin, b), `#!/bin/sh\nexec "${process.execPath}" --import "${path.join(HOSTS, "seal.mjs")}" "${interactionTrial ? path.join(runner,"sessions-channel","stand-in-agent.mjs") : path.join(HOSTS, "stand-in-agent.mjs")}" ${b} "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, b), `#!/bin/sh\nexec "${process.execPath}" --import "${path.join(HOSTS, "seal.mjs")}" "${runner ? path.join(runner,"sessions-channel","stand-in-agent.mjs") : path.join(HOSTS, "stand-in-agent.mjs")}" ${b} "$@"\n`, { mode: 0o755 });
 const conf = mk("laptop", ".config", "nswp-sessions");
 const hostKey = loadKey(path.join(conf, "host.key"));
 const HOST = hostKey.me;
@@ -970,7 +971,9 @@ async function noWindowPage() {
       await hud.locator("#draft").fill(words);
       await until(() => hud.locator("#send").isEnabled(), 10000);
       await press(hud.locator("#send"));
-      check("no window: and a message reaches its session", await until(() => calls().some((c) => c.step === "turn" && c.prompt === words), 20000));
+      check("no window: and a message reaches its session", await until(() => calls().some((c) => c.step === "turn" && c.prompt === words), 20000),
+        [await hud.locator("#draft").inputValue(), await page.locator("#status").textContent().catch(() => null), calls().slice(-2)]);
+      if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "no-window-sent.png") });
     }
     check(`no window: ${name}, BitLogin's window never opened`, !windows && !(await kept(page, "trial:signer")).some((l) => l.startsWith("allowed")), [windows, await kept(page, "trial:signer")]);
     await ctx.close();
