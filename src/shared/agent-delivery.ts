@@ -38,6 +38,8 @@ export const closedToReplies = (s: AgentSession) =>
  */
 export const typedBy = (s: Pick<AgentSession, "kind" | "where"> | null | undefined): "You" | "Sent in" =>
   s?.kind === "claude" && s.where === "app" ? "You" : "Sent in";
+/** The same for one line, by the session it stands in: where two AIs share a chat, each has a record of its own. */
+export const typedIn = (line: AgentLine, s: Parameters<typeof typedBy>[0]): "You" | "Sent in" => line.typed ? "You" : typedBy(s);
 
 export function deliveryLabel(line: AgentLine) {
   if (line.sent==="steered" || line.via==="steered") return "Steered";

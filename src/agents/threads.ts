@@ -44,7 +44,7 @@ import { before as cameOf, givenBack, goesOnAt, olderIn, wholeChat } from "../sh
 import { besidesSent, endedWords, outWords, renameText, stepWords, stillInBox, waitsForBox, switchLabels as ANSWERS } from "../shared/agents-switch-words.js";
 import { whoAnswers } from "./who-answers.js";
 import { heldWords } from "./held-words.js";
-import { cantReply, steerUnavailable, activeSteer, deliveryLabel, typedBy } from "../shared/agent-delivery.js";
+import { cantReply, steerUnavailable, activeSteer, deliveryLabel, typedIn } from "../shared/agent-delivery.js";
 import type { Sent } from "./endings.js";
 import { stepsLabel, type AgentLine, type Agents, type SendResult } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
@@ -1068,8 +1068,12 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         row.className = "note turnover";
         const heading = messageHeading(words, line.at);
         if (line.opens) {
-          const open = document.createElement("details"), first = document.createElement("summary"), rest = document.createElement("p");
-          first.append(heading);
+          const open = document.createElement("details"), first = document.createElement("summary"), rest = document.createElement("p"), arrow = document.createElement("i");
+          arrow.setAttribute("aria-hidden", "true");
+          const turn = () => { arrow.textContent = open.open ? "▾" : "▸"; };
+          open.ontoggle = turn;
+          turn();
+          first.append(arrow, heading);
           rest.textContent = line.opens;
           open.append(first, rest);
           row.append(open);
@@ -1086,7 +1090,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const route = deliveryLabel(line);
       if (route) row.dataset.route = line.via==="steered" || line.sent==="steered" || line.steering ? "steered" : "queued";
       author.textContent = route || (line.who === "agent" ? name : line.who === "note" ? "Computer" :
-        line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" || line.sent === "delivered" ? "You" : line.command ? "Command" : typedBy(s));
+        line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" || line.sent === "delivered" ? "You" : line.command ? "Command" : typedIn(line, agents.session(host, from)));
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
       if (line.starter) author.textContent = "Turn";
       const {text: said, seal} = splitFile(line.text);

@@ -2,7 +2,7 @@
 // getting ready, and every way it can end. The real chat, its real styles and markup, in a real browser, with a made-up
 // computer (trials/stand-ins/agents-who-answers). It needs no build.
 //
-//   SHOTS=<folder> npm run trial -- trials/agents-who-answers.mjs
+//   SHOTS=<folder> npm run trial -- trials/agents-who-answers.mjs [--desk | --phone]
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -29,7 +29,7 @@ const browser = await chromium.launch({ channel: "chrome", args: SEALED() });
 let wrong = 0, total = 0;
 
 const WORDS = "Move the bench one metre east, then draw the third rise.";
-for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 } }], ["phone", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }]]) {
+for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 } }], ["phone", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }]].filter(([size]) => process.argv.includes("--" + size) || !process.argv.some((a) => a === "--desk" || a === "--phone"))) {
   const context = await browser.newContext(options);
   const check = (what, ok, got) => { total++; if (!ok) wrong++; console.log(`${ok ? "ok  " : "FAIL"} ${size}: ${what}${ok ? "" : " " + JSON.stringify(got ?? null).slice(0, 700)}`); };
   /** A fresh page with the thread open. */
@@ -57,6 +57,19 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
     });
     check(what + ": all of it is in sight, the conversation too", got.wide <= got.w && [got.draft, got.who, got.send].every((b) => b[0] >= 0 && b[2] <= got.w && b[3] <= got.h) && got.record[3] - got.record[1] >= 120, got);
   };
+  /** What is said has the whole width; below it one row, "More" on the left and the presses on the right; what More opens comes last. */
+  const laid = async (page, what) => {
+    const got = await page.evaluate(() => {
+      const of = (n) => { const r = n?.getBoundingClientRect(); return r && r.width && r.height ? { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) } : null; };
+      const note = document.getElementById("goes-next"), style = getComputedStyle(note), all = of(note);
+      return { left: all.l + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft), right: all.r - parseFloat(style.paddingRight), words: of(note.firstElementChild),
+        more: of(document.getElementById("goes-more")), rest: of(document.getElementById("goes-rest")), presses: ["goes-other", "goes-undo"].map((id) => of(document.getElementById(id))).filter(Boolean) };
+    });
+    const near = (a, b) => Math.abs(a - b) <= 2, full = (r) => near(r.l, got.left) && near(r.r, got.right), row = [...(got.more ? [got.more] : []), ...got.presses];
+    check(what + ": the words have the whole width, More and the presses one row below", !!got.words && full(got.words) && row.every((r) => r.t >= got.words.b - 1) && (!got.more || near(got.more.l, got.left)) &&
+      (!got.presses.length || near(Math.max(...got.presses.map((r) => r.r)), got.right)) && (!got.rest || full(got.rest) && row.every((r) => got.rest.t >= r.b - 1)), got);
+  };
+  const chooser = (page) => page.evaluate(() => Math.round(document.getElementById("who-answers").getBoundingClientRect().right));
   const choose = async (page, name) => {
     await page.locator("#who-answers").click();
     await page.locator("dialog.who-sheet .who-row").filter({ hasText: name }).first().click();
@@ -69,6 +82,7 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   let page = await begin();
   check("the button says who answers", /^Claude/.test(await page.locator("#who-answers").innerText()), await page.locator("#who-answers").innerText().catch(() => ""));
   await shot(page, "1-button");
+  const stood = await chooser(page);
   await fits(page, "the button");
   await page.locator("#draft").fill(WORDS);
   await page.locator("#who-answers").click();
@@ -82,10 +96,15 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   check("before Send two sentences: the copy, and what goes to OpenAI", /^Codex goes on from here, in a copy of your folder, unsaved work included\. This chat, and the files Codex opens, go to OpenAI\./.test(await said(page)) && !/The Claude app still/.test(await said(page)), await said(page));
   check("the words typed stay", await page.locator("#draft").inputValue() === WORDS);
   await shot(page, "3-before-send");
+  check("the button stays where it was, on the right", Math.abs(await chooser(page) - stood) <= 2, [stood, await chooser(page)]);
+  await laid(page, "before Send");
   await fits(page, "before Send");
-  await page.locator("#goes-more summary").click();
+  await page.locator("#goes-more").click();
   check("the rest is behind More", /The Claude app still has this chat open, so it’s a copy\./.test(await said(page)) && /Files like \.env and installed programs aren’t in the copy\./.test(await said(page)), await said(page));
   await shot(page, "3b-more");
+  await laid(page, "More, opened");
+  await page.locator("#goes-more").click();
+  check("More shuts again", !/The Claude app still/.test(await said(page)), await said(page));
   await page.locator("#goes-undo").click();
   check("Undo: Claude answers again, and nothing is said", /^Claude/.test(await page.locator("#who-answers").innerText()) && !(await said(page)), await said(page));
 
@@ -109,6 +128,10 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   check("the box is empty, and Codex answers", !(await page.locator("#draft").inputValue()) && /^Codex/.test(await page.locator("#who-answers").innerText()), [await page.locator("#draft").inputValue(), await page.locator("#who-answers").innerText()]);
   check("one row in the list", await page.locator("#groups button[data-thread]").filter({ hasText: "Garden wall" }).count() <= 1, await page.locator("#groups").innerText().catch(() => ""));
   await shot(page, "6-took-over");
+  const names = await page.locator("#lines article.user .message-heading b").allInnerTexts();
+  check("their messages are still called theirs, the older ones and the one they pressed", names.length >= 2 && names.every((t) => t === "You"), names);
+  const arrow = await page.evaluate(() => { const s = document.querySelector("#lines .turnover summary"), a = s?.querySelector("i")?.getBoundingClientRect(), w = s?.querySelector("b")?.getBoundingClientRect(); return a && w ? { a: [a.right, a.top, a.bottom], w: [w.left, w.top, w.bottom] } : null; });
+  check("the arrow stands beside its words", !!arrow && arrow.a[0] <= arrow.w[0] && arrow.w[0] - arrow.a[0] < 24 && arrow.a[1] < arrow.w[2] && arrow.w[1] < arrow.a[2], arrow);
   await tell(page, "leaves", { ok: true, folder: "copy", back: true, changed: 1 });
   await choose(page, /^Claude/);
   check("the way back says that Claude is told what Codex did", /^Claude goes on, and is told what Codex did\. Its work comes along\. This chat, and the files Claude opens, go to Anthropic\./.test(await said(page)), await said(page));
@@ -130,6 +153,7 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
     await choose(page, /^Claude/);
     check(`${name}: says why before Send, and Send stays shut`, words.test(await said(page)) && await page.locator("#send").isDisabled() && !(await said(page)).includes("in-the-way"), await said(page));
     await shot(page, `${n}-${name}`);
+    await laid(page, name);
     await fits(page, name);
     if (name === "in-the-way") {
       await page.locator("#goes-other").click();

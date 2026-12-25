@@ -21,7 +21,7 @@ import { ago, messageClock, untilTime } from "./agent-time.js";
 import { switcher } from "./agents-switch.js";
 import { nameOf as aiName, outWords, renameText, shortLines, stepWords, stillInBox, waitsForBox, switchLabels as ANSWERS } from "./agents-switch-words.js";
 import { before as cameOf, givenBack, goesOnAt, olderIn, wholeChat } from "./agents-one-chat.js";
-import { cantReply, activeSteer, deliveryLabel, typedBy } from "./agent-delivery.js";
+import { cantReply, activeSteer, deliveryLabel, typedIn } from "./agent-delivery.js";
 import { fileReceipt, filesLabel } from "./agents-file-receipt.js";
 import { commentInShort } from "./comment-message.js";
 import { workspace, type Staying } from "./agents-workspace.js";
@@ -299,7 +299,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       const who = deliveryLabel(l) || (
         l.sent === "waiting" ? "Sent from here · waiting for its record" :
         l.sent === "here" || l.sent === "delivered" ? "Sent from here" : l.command ? "Command" :
-        agent ? nameOf() : l.turnover ? "This chat" : l.starter ? "Turn" : l.who === "note" ? "Its computer" : typedBy(a.session(host,session)));
+        agent ? nameOf() : l.turnover ? "This chat" : l.starter ? "Turn" : l.who === "note" ? "Its computer" : typedIn(l, a.session(host,l.session ?? session)));
       // The headset draws the relative age itself. Keep the inline clock
       // compact and leave the full thread title in the panel header.
       const clock = !flat && !l.undated && messageClock(l.at);

@@ -171,6 +171,8 @@ export interface AgentLine {
   /** Where two AIs share one chat (agents-one-chat.ts): whose session it is from, and which AI answered there. */
   session?: string;
   by?: "claude" | "codex";
+  /** The words with which they let the other one go on: theirs, whatever else that record can't say. */
+  typed?: true;
   /** Here the other one took over. */
   turnover?: true;
   /** What it opens to, where there is more to know. */

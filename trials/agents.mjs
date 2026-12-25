@@ -66,9 +66,10 @@ const check = (name, ok, got) => {
   if (!ok) fail.push(name);
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 900)}`}`);
 };
-// A part has eight minutes. The whole has grown past that, its headset half alone taking about four; and so has who
-// answers next, which goes there and back on a computer, a phone and a headset.
-const MINUTES = !whoTrial && process.argv.some((a) => a.startsWith("--")) ? 8 : 14;
+// A part has eight minutes. The whole has grown past that, its headset half alone taking about four. Who answers next
+// goes there and back on a computer, a phone and a headset: five minutes for one of them.
+const whoAt = ["desk", "phone", "headset"].filter((at) => process.argv.includes("--" + at));
+const MINUTES = whoTrial ? (whoAt.length === 1 ? 5 : 14) : process.argv.some((a) => a.startsWith("--")) ? 8 : 14;
 setTimeout(() => {
   console.error(`agents: over ${MINUTES} minutes, stopped`);
   process.exit(2);
@@ -3662,11 +3663,13 @@ try {
   } else if (whoTrial) {
     console.log("Focused trial of who answers next only.");
     await ctx.close();
-    await part(whoPage, "desk");
-    await part(whoPage, "phone");
+    // All three, or the one that is named: --desk, --phone, --headset.
+    const runs = (at) => !whoAt.length || whoAt.includes(at);
+    if (runs("desk")) await part(whoPage, "desk");
+    if (runs("phone")) await part(whoPage, "phone");
     // The newest by now, so that it stands on top of the list in the headset.
     fs.utimesSync(path.join(mk("laptop", ".claude", "projects", "-garden"), `${whoChats["wall-headset"].id}.jsonl`), new Date(), new Date());
-    await part(headset, {});
+    if (runs("headset")) await part(headset, {});
   } else if (pictureTrial) {
     console.log("Focused picture trial only.");
     await ctx.close();

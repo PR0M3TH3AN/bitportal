@@ -175,6 +175,8 @@ export function endedWords(c: { why: string; says?: string; free: boolean; back?
 export const stillInBox = "Your message is still in the box.";
 /** Where it had no room beside what they have written since. */
 export const waitsForBox = "Your earlier message is kept. Together they’re too long, so it comes back when the box is empty.";
+/** What opens there and shuts again, with its arrow beside the word. */
+export const moreLabel = (open: boolean): string => (open ? "▾ More" : "▸ More");
 /** What is still theirs to send in a box whose words have gone: nothing, or what they wrote below them since. */
 export const besidesSent = (box: string, sent: string): string => !sent ? box : box === sent ? "" : box.startsWith(sent + "\n") ? box.slice(sent.length).trimStart() : box;
 /** Words that come back stand above what was written since. Where that still begins with them, they are there already. */

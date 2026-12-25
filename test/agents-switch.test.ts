@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MOVES_KEY, switcher, type Outcome } from "../src/shared/agents-switch.js";
 import { backAbove, beforeWords, besidesSent, endedWords, moreWords, readLeaves, shortLines, whyMore, whyWords } from "../src/shared/agents-switch-words.js";
 import { givenBack, goesOnAt, olderIn, wholeChat } from "../src/shared/agents-one-chat.js";
+import { typedIn } from "../src/shared/agent-delivery.js";
 import { readSession, type AgentSession } from "../src/shared/agents-format.js";
 import type { AgentLine } from "../src/shared/agents.js";
 import { finalizeEvent, getConversationKey, getPublicKey, nip44Decrypt, nip44Encrypt } from "@nswp/core";
@@ -370,4 +371,13 @@ it("the line that says who is back never stands at an earlier time than what is 
   const s = { [OLD]: { id: OLD, kind: "claude", updated: 100, cameFrom: { kind: "codex", session: NEW, copy: false } }, [NEW]: { id: NEW, kind: "codex", updated: 500 } } as unknown as Record<string, AgentSession>;
   const lines = wholeChat({ lines: (_, id) => all[id] ?? [], session: (_, id) => s[id] ?? null, earlier: () => false, showEarlier: async () => {} }, HOST, OLD);
   expect(lines.at(-1)).toMatchObject({ turnover: true, at: 500 });
+});
+
+it("their messages stay theirs when the other one goes on: the older ones by their own record, and the one they pressed", () => {
+  const said = (key: string, who: string, at: number) => ({ key, who, text: key, at }) as AgentLine;
+  const all: Record<string, AgentLine[]> = { [OLD]: [said("a", "user", 10), said("b", "agent", 20)], [NEW]: [said("c", "user", 100), said("d", "agent", 110), said("e", "user", 120)] };
+  const rows = { [OLD]: { id: OLD, kind: "claude", where: "app", updated: 20 }, [NEW]: { id: NEW, kind: "codex", where: "runner", updated: 120, cameFrom: { kind: "claude", session: OLD, copy: true } } } as unknown as Record<string, AgentSession>;
+  const lines = wholeChat({ lines: (_, id) => all[id] ?? [], session: (_, id) => rows[id] ?? null, earlier: () => false, showEarlier: async () => {} }, HOST, NEW);
+  // The last one stands only in Codex's record, which can't say who began a turn: as in every Codex chat.
+  expect(lines.filter((l) => l.who === "user").map((l) => [l.text, typedIn(l, rows[l.session!])])).toEqual([["a", "You"], ["c", "You"], ["e", "Sent in"]]);
 });

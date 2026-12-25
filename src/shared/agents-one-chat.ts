@@ -7,10 +7,10 @@ import { copyMore, tookOver, type Kind } from "./agents-switch-words.js";
 type Source = Pick<Agents, "lines" | "session" | "earlier" | "showEarlier">;
 /** A line keeps its own marked copy, so that what is remembered by line (read or drawn before) is found again. */
 const marked = new WeakMap<AgentLine, AgentLine>();
-function mark(line: AgentLine, session: string, by: Kind): AgentLine {
+function mark(line: AgentLine, session: string, by: Kind, typed: boolean): AgentLine {
   const had = marked.get(line);
-  if (had?.session === session && had.by === by) return had;
-  const one = { ...line, session, by };
+  if (had?.session === session && had.by === by && !!had.typed === typed) return had;
+  const one: AgentLine = { ...line, session, by, ...(typed ? { typed } : {}) };
   marked.set(line, one);
   return one;
 }
@@ -49,13 +49,14 @@ export function wholeChat(agents: Source, host: string, id: string): AgentLine[]
     const { line, at } = mine ? b[j++]! : a[i++]!;
     if (at < floor && at > 0) continue;
     const from = mine ? id : was, kind = mine ? s.kind : s.cameFrom.kind;
+    let typed = false;
     // The computer's own notes don't make a turn of the talk.
     if (from !== last && line.who !== "note") {
-      if (last) change(from, kind, at, line.key);
+      if (last) change(from, kind, at, line.key), typed = line.who === "user";
       last = from;
       seen.add(from);
     }
-    out.push(mark(line, from, kind));
+    out.push(mark(line, from, kind, typed));
     latest = at;
   }
   // It has only just begun: nothing of its own is there yet.
