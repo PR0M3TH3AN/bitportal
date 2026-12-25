@@ -111,7 +111,7 @@ it("asks nothing where nobody is signed in, and takes silence for no answer, not
   await vi.advanceTimersByTimeAsync(9000);
   expect(await look).toBe(false);
   bitlogin.answers = true;
-  expect(await session.messagesHeld()).toBe(true);
+  expect(await session.messagesHeld({ pressed: true })).toBe(true);
 });
 
 it("a page whose own frame is older than another page's yes takes it up, with all that was allowed", async () => {
@@ -121,4 +121,33 @@ it("a page whose own frame is older than another page's yes takes it up, with al
   expect(await session.messagesHeld()).toBe(true);
   expect(made.at(-1)).toMatchObject({ messages: true, bag: true });
   expect(session.asks()).toEqual(["messages", "bag"]);
+});
+
+it("looks again where another page's yes came meanwhile", async () => {
+  const session = await start();
+  const look = session.messagesHeld();
+  localStorage.setItem("bitportal:asks", JSON.stringify(["messages"]));
+  const second = session.messagesHeld();
+  expect([await look, await second, session.messagesReady()]).toEqual([true, true, true]);
+});
+
+it("a page that didn't look itself can still seal after another page's yes", async () => {
+  const session = await start();
+  localStorage.setItem("bitportal:asks", JSON.stringify(["messages"]));
+  expect(await (await session.quietVault(ME))!.sealTo(ME, "hello")).toBe("sealed");
+});
+
+it("a page whose BitLogin is silent waits for it once, not at every message", async () => {
+  vi.useFakeTimers();
+  const session = await start();
+  localStorage.setItem("bitportal:asks", JSON.stringify(["messages"]));
+  bitlogin.answers = false;
+  const first = session.quietVault(ME);
+  await vi.advanceTimersByTimeAsync(9000);
+  expect(await first).not.toBeNull();
+  const before = made.length;
+  let done = false;
+  void session.quietVault(ME).then(() => (done = true));
+  await vi.advanceTimersByTimeAsync(50);
+  expect([done, made.length]).toEqual([true, before]);
 });

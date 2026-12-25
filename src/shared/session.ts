@@ -898,6 +898,8 @@ export const messagesReady = (): boolean => !!made && !!askedOf.get(made)?.inclu
 let messagesLook: Promise<boolean> | undefined;
 /** Who BitLogin said it doesn't hold messages for, on this page: not looked for again until a press. */
 let messagesNo = "";
+/** Until when silence isn't waited for again: each message would wait for it. */
+let messagesSilent = 0;
 
 /**
  * Whether BitLogin lets this page send and read private messages for them, found out without a window: a BitBlocks site
@@ -911,7 +913,7 @@ let messagesNo = "";
 export function messagesHeld(o: { pressed?: boolean } = {}): Promise<boolean> {
   if (messagesReady()) return Promise.resolve(true);
   const me = knownSignedIn()?.pubkey;
-  if (!me || !made || !factory || !signInFree() || (messagesNo === me && !o.pressed)) return Promise.resolve(false);
+  if (!me || !made || !factory || !signInFree() || ((messagesNo === me || Date.now() < messagesSilent) && !o.pressed)) return Promise.resolve(false);
   return (messagesLook ??= lookForMessages(made, me).finally(() => (messagesLook = undefined)));
 }
 async function lookForMessages(own: SignInClient, me: string): Promise<boolean> {
@@ -919,10 +921,16 @@ async function lookForMessages(own: SignInClient, me: string): Promise<boolean> 
   const more = ASKS.filter((a) => a === "messages" || asks().includes(a));
   const c = factory!(more);
   const state = await answered(c);
-  const asBefore = made === own && signInFree() && knownSignedIn()?.pubkey === me && asks().join() === whole;
+  const asBefore = made === own && signInFree() && knownSignedIn()?.pubkey === me;
+  // Another page was allowed something meanwhile: this frame may lack it, so one is asked that has it all.
+  if (asBefore && asks().join() !== whole) {
+    c.destroy();
+    return lookForMessages(own, me);
+  }
   if (!asBefore || !state || !grantMatches(state, me)) {
     c.destroy();
     if (asBefore && state) messagesNo = me;
+    if (!state) messagesSilent = Date.now() + 60_000;
     return false;
   }
   messagesNo = "";
@@ -1142,7 +1150,9 @@ export async function quietSigner(expected: string): Promise<{ signer: Signer; c
 export async function quietVault(
   expected: string,
 ): Promise<{ pubkey: string; sign(t: EventTemplate): Promise<NostrEvent>; relayAuth?(relay: string, challenge: string): Promise<NostrEvent>; seal(text: string): Promise<string>; sealTo(peer: string, text: string): Promise<string>; open(note: NostrEvent): Promise<string>; close(): void } | null> {
-  const c = await signInClient();
+  let c = await signInClient();
+  // Another page's yes to private messages: this page's own frame was made before it, and would be refused each of them.
+  if (c && asks().includes("messages") && !askedOf.get(c)?.includes("messages") && knownSignedIn()?.pubkey === expected && await messagesHeld()) c = made;
   // A background vault lookup must not write the signer's cached account back
   // over a sign-out or switch in another tab while the panel is hidden.
   const state = c ? await answered(c) : null;
