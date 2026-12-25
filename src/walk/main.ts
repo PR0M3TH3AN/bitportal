@@ -2646,15 +2646,27 @@ async function start(): Promise<void> {
   const oneButton = createOneButton({ controls, me: () => (goesAsGuest() ? null : signedInKey), show: (tab) => controls.signal(`show:${tab}`) });
   /** Whether a press for BitLogin's screen takes them out of VR: then its button says so. */
   const leavesVr = (): boolean => renderer.xr.isPresenting && !windowsInVr();
+  /** How often they have closed the menu or gone to another of its tabs. */
+  let menuMoves = 0;
+  controls.onSignal((name) => void ((name === "menuClose" || name === "menuTab") && menuMoves++));
   /** One yes more: the bag, following and private messages (src/shared/one-more-yes.ts). */
   const headset = {
     windows: windowsInVr,
-    offer: (tab: string, act: () => Promise<boolean>, held = false): void =>
+    place: () => {
+      const at = menuMoves;
+      return () => menuMoves === at;
+    },
+    offer: (tab: string, act: () => Promise<boolean>, held = false, show = true): void =>
       oneButton(tab, {
         label: () => (leavesVr() ? "Step out and allow" : held ? "Open BitLogin" : "Allow"),
         short: held ? "Open" : "Allow",
-        act: () => asideFor("allow", () => ({ shown: true, done: act() })),
-      }),
+        act: () =>
+          new Promise<boolean>((done, no) => {
+            // Another way out of VR already on its way takes the press, and this never begins: the button can be pressed again.
+            const late = setTimeout(() => done(false), 6000);
+            asideFor("allow", () => (clearTimeout(late), { shown: true, done: act() })).then(done, no);
+          }),
+      }, show),
   };
   /** The panel, once it has gone: for a page of their own (account, files, purchases) shown out of VR. */
   const panelGone = (): Promise<void> =>

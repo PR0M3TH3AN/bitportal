@@ -27,15 +27,21 @@ export interface OneButton {
   act(): Promise<boolean>;
 }
 
-export function createOneButton(o: OneButtonOptions): (tab: string, button: OneButton) => void {
+export function createOneButton(o: OneButtonOptions): (tab: string, button: OneButton, show?: boolean) => void {
   let offer = 0;
-  return (tab, button) => {
+  let clock: ReturnType<typeof setTimeout> | undefined;
+  return (tab, button, show = true) => {
     const mine = ++offer, who = o.me(), until = Date.now() + WISH_MS;
     let busy = false;
     const stands = (): boolean => o.me() === who && Date.now() < until;
     const over = (): void => {
-      if (mine === offer) o.controls.remove(ONE_BUTTON);
+      if (mine !== offer) return;
+      clearTimeout(clock);
+      o.controls.remove(ONE_BUTTON);
     };
+    // Its time over it goes without a word, unless they are answering just then.
+    clearTimeout(clock);
+    clock = setTimeout(() => void (busy || over()), WISH_MS);
     o.controls.remove(ONE_BUTTON);
     o.controls.add({
       id: "one-button",
@@ -49,9 +55,12 @@ export function createOneButton(o: OneButtonOptions): (tab: string, button: OneB
         if (busy) return;
         if (!stands()) return over();
         busy = true;
-        void button.act().then((done) => (done ? over() : undefined), over).finally(() => (busy = false));
+        void button.act().then((done) => (done ? over() : undefined), over).finally(() => {
+          busy = false;
+          if (!stands()) over();
+        });
       },
     });
-    o.show(tab);
+    if (show) o.show(tab);
   };
 }

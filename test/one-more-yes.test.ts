@@ -15,16 +15,16 @@ type Row = { id: string; section?: string; label: unknown; act(): void };
 const settle = () => new Promise((done) => setTimeout(done, 0));
 const place = (vr: boolean, windows: boolean) => {
   const rows = new Map<string, Row>(), said: string[] = [], shown: string[] = [];
-  const at = { me: "ada" as string | null, vr, left: 0, done: 0 };
+  const at = { me: "ada" as string | null, vr, left: 0, done: 0, moves: 0 };
   const one = createOneButton({
     controls: { add: (...more) => more.forEach((r) => rows.set(r.id, r as unknown as Row)), remove: (id) => void rows.delete(id) },
     me: () => at.me,
     show: (tab) => shown.push(tab),
   });
-  const offer = (tab: string, act: () => Promise<boolean>, held = false) =>
-    one(tab, { label: held ? "Open BitLogin" : "Step out and allow", short: "Allow", act: () => (at.vr && at.left++, (at.vr = false), act()) });
-  const o = { me: () => at.me, presenting: () => at.vr, headset: { windows: () => windows, offer }, say: (t: string) => void said.push(t) };
-  const press = async () => { said.push(oneMoreYes(o, "people", "following", "Following needs", () => void at.done++)); await settle(); };
+  const offer = (tab: string, act: () => Promise<boolean>, held = false, show = true) =>
+    one(tab, { label: held ? "Open BitLogin" : "Step out and allow", short: "Allow", act: () => (at.vr && at.left++, (at.vr = false), act()) }, show);
+  const o = { me: () => at.me, presenting: () => at.vr, headset: { windows: () => windows, offer, place: () => { const m = at.moves; return () => at.moves === m; } }, say: (t: string) => void said.push(t) };
+  const press = async () => { said.push(oneMoreYes(o, "people", "following", { needs: "Following needs", done: "You can see who you follow now.", tab: "Following" }, () => void at.done++)); await settle(); };
   return { rows, said, shown, at, press };
 };
 beforeEach(() => Object.assign(bitlogin, { held: true, answer: "allowed", asked: 0 }));
@@ -34,7 +34,7 @@ it("does it at once where BitLogin holds the yes: nobody leaves VR and nothing i
   await p.press();
   expect(p.at).toMatchObject({ vr: true, left: 0, done: 1 });
   expect(bitlogin.asked).toBe(0);
-  expect(p.said.at(-1)).toBe("Ready.");
+  expect(p.said.at(-1)).toBe("You can see who you follow now.");
 });
 
 it("leaves VR only by the button that says so, and then does what they wanted", async () => {
@@ -66,7 +66,7 @@ it("says nothing after a no, at a screen and out of a headset, and the button go
   Object.assign(bitlogin, { held: false, answer: "declined" });
   const desk = place(false, false);
   await desk.press();
-  expect(desk.said).toEqual(["Asking bitlogin.network. If it needs your yes, its window opens."]);
+  expect(desk.said).toEqual(["Asking bitlogin.network…"]);
   const vr = place(true, false);
   await vr.press();
   const before = vr.said.length;
@@ -108,4 +108,20 @@ it("does nothing five minutes later", async () => {
   await settle();
   vi.restoreAllMocks();
   expect([p.at.left, p.at.done, p.rows.size]).toEqual([0, 0, 0]);
+});
+
+it("goes by itself after five minutes, and pulls nobody back who has gone on meanwhile", async () => {
+  bitlogin.held = false;
+  vi.useFakeTimers();
+  const p = place(true, false);
+  const pressed = p.press();
+  p.at.moves++;
+  await vi.advanceTimersByTimeAsync(1);
+  await pressed;
+  expect(p.shown).toEqual([]);
+  expect(p.said.at(-1)).toBe("Following needs your yes at bitlogin.network, once. It is in the menu, under Following.");
+  expect(p.rows.size).toBe(1);
+  await vi.advanceTimersByTimeAsync(WISH_MS);
+  vi.useRealTimers();
+  expect(p.rows.size).toBe(0);
 });

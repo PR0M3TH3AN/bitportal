@@ -52,6 +52,6 @@ export function homeFollows(o: HomeFollowsOptions): RoomFollows {
     people,
     pubkey: o.me,
     allowed,
-    ask: (then) => oneMoreYes(o, "people", "following", "Following needs", then),
+    ask: (then) => oneMoreYes(o, "people", "following", { needs: "Following needs", done: "You can see who you follow now.", tab: "Following" }, then),
   };
 }

@@ -19,8 +19,11 @@ export interface InHeadset {
   /**
    * Put one button on `tab` and bring that tab up (walk/one-button.ts). `act` runs where BitLogin's screen can be seen,
    * out of VR where it must be, and says whether it is over (else the button stays). `held`: the browser held the window back.
+   * `show`: false leaves the menu as it is.
    */
-  offer(tab: string, act: () => Promise<boolean>, held?: boolean): void;
+  offer(tab: string, act: () => Promise<boolean>, held?: boolean, show?: boolean): void;
+  /** Taken at a press: whether they are still where they pressed, asked later. Somebody who went on isn't pulled back. */
+  place(): () => boolean;
 }
 
 export interface OneMoreYes {
@@ -31,25 +34,28 @@ export interface OneMoreYes {
   say(text: string): void;
 }
 
-/** Ask for `what`; `then` is what they wanted. `needs`: what needs the yes, as its sentence begins ("Following needs"). Returns what to say meanwhile. */
-export function oneMoreYes(o: OneMoreYes, what: "bag" | "people" | "messages", tab: string, needs: string, then: () => void): string {
+/**
+ * Ask for `what`; `then` is what they wanted. `words.needs`: what needs the yes, as its sentence begins ("Following needs").
+ * `words.done`: what they have now, where `then` doesn't say so itself. Returns what to say meanwhile.
+ */
+export function oneMoreYes(o: OneMoreYes, what: "bag" | "people" | "messages", tab: string, words: { needs: string; done?: string; tab: string }, then: () => void): string {
   const open = stillOpenWords();
   if (open) return open;
   const where = signInHost(), who = o.me(), until = Date.now() + 5 * 60_000;
-  /** "Asking…" is never the last word: what follows may only redraw the tab. */
   const go = (): void => {
     // What somebody wanted is never done for another account, nor long after.
     if (o.me() !== who || Date.now() > until) return;
-    o.say("Ready.");
+    if (words.done) o.say(words.done);
     then();
   };
+  const still = o.headset?.place() ?? (() => true);
   const inWindow = async (): Promise<boolean> => {
     if (o.me() !== who) return true;
     const answer = await askFor(what);
     if (answer === "allowed") go();
     else if (answer === "blocked") {
       o.say("Your browser held BitLogin's window back.");
-      o.headset?.offer(tab, inWindow, true);
+      o.headset?.offer(tab, inWindow, true, still());
     }
     else if (answer === "open") o.say(stillOpenWords());
     return answer === "allowed" || answer === "declined";
@@ -58,11 +64,12 @@ export function oneMoreYes(o: OneMoreYes, what: "bag" | "people" | "messages", t
     void held(what, { pressed: true }).then((yes) => {
       if (yes) return go();
       if (o.me() !== who) return;
-      o.say(`${needs} your yes at ${where}, once.`);
-      o.headset?.offer(tab, inWindow);
+      const here = still();
+      o.say(`${words.needs} your yes at ${where}, once.${here ? "" : ` It is in the menu, under ${words.tab}.`}`);
+      o.headset?.offer(tab, inWindow, false, here);
     });
     return `Asking ${where}…`;
   }
   void inWindow();
-  return `Asking ${where}. If it needs your yes, its window opens.`;
+  return `Asking ${where}…`;
 }
