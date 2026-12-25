@@ -6,15 +6,30 @@
    a small square notch or mark, is a bit. The grid is the space between. The
    worlds supply every other colour, through their doors. */
 
+/* Each in two files. The first holds every Latin letter with its accents, the marks and the signs, and is all that nearly
+   every page needs. The whole one is asked for only where a Greek or rarer Latin letter stands (scripts/cut-letters.py,
+   scripts/letters.json), and its letters wait for it a moment rather than change under the reader's eyes. */
+@font-face {
+  font-family: "Ubuntu Sans V";
+  src: url("/fonts/UbuntuSans-derivative-BitPortalLatin.woff2") format("woff2");
+  font-weight: 100 800; font-stretch: 75% 125%; font-display: swap;
+}
 @font-face {
   font-family: "Ubuntu Sans V";
   src: url("/fonts/UbuntuSans-var.woff2") format("woff2");
-  font-weight: 100 800; font-stretch: 75% 125%; font-display: swap;
+  font-weight: 100 800; font-stretch: 75% 125%; font-display: block;
+  unicode-range: U+0180-0217, U+021C-024F, U+0384-0386, U+0388-038A, U+038C, U+038E-03A1, U+03A3-03CE;
+}
+@font-face {
+  font-family: "Ubuntu Sans Mono V";
+  src: url("/fonts/UbuntuSansMono-derivative-BitPortalLatin.woff2") format("woff2");
+  font-weight: 100 800; font-display: swap;
 }
 @font-face {
   font-family: "Ubuntu Sans Mono V";
   src: url("/fonts/UbuntuSansMono-var.woff2") format("woff2");
-  font-weight: 100 800; font-display: swap;
+  font-weight: 100 800; font-display: block;
+  unicode-range: U+0180-0217, U+021C-024F, U+0384-0386, U+0388-038A, U+038C, U+038E-03A1, U+03A3-03CE;
 }
 
 :root {

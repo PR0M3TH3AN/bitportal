@@ -1,14 +1,19 @@
 // Builds BitPortal into dist/ as plain static files.
 import { build } from "esbuild";
 import { particleField } from "./particle-field.mjs";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { gzipSync } from "node:zlib";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHUNK_LICENCES, keepForGood, keptForGoodFaults } from "./kept-for-good.mjs";
 import { loadedAtStart, nameCode } from "./named-code.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const out = join(root, "dist");
+// `node scripts/build.mjs --weigh` builds nothing that stays: it says how much code each page asks for as it starts, in
+// packed kilobytes (test/first-download.test.ts holds the room's to a limit).
+const weigh = process.argv.includes("--weigh");
+const out = weigh ? mkdtempSync(join(tmpdir(), "bitportal-weigh-")) : join(root, "dist");
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 
 // One version number everywhere (BitBlocks convention D6).
@@ -117,6 +122,18 @@ const built = await build({
     "nswp-sdk/debug-log": join(root, "vendor/nswp/sdk/debug-log.js"),
   },
 });
+
+if (weigh) {
+  const outputs = built.metafile.outputs;
+  const said = Object.fromEntries(["walk/main.js", "shell/main.js"].map((entry) => {
+    const start = Object.keys(outputs).find((f) => resolve(f) === join(out, entry));
+    const files = [start, ...loadedAtStart(outputs, start)];
+    return [entry, Math.round(files.reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0) / 1024)];
+  }));
+  rmSync(out, { recursive: true, force: true });
+  console.log(JSON.stringify(said));
+  process.exit(0);
+}
 
 // The menu's file is built with the rest, so what it shares with the shell's first file (the kit's core, above all)
 // is loaded once. Built by itself it carried its own copy of the core: 184 KB of 356, measured. It was built by
