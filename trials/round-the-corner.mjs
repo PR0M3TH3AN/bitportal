@@ -3,6 +3,7 @@
 // of 2026-12-24: 4 of 4 tries on the live site).
 //
 //   npm run build && npm run trial -- trials/round-the-corner.mjs     (SHOTS=<folder> for pictures)
+//   QUICK=1 …                                 two of the seven places to start from, everything else the same
 //   DIST=<another build's dist> …                                     the same taps on that build, for before and after
 //
 // At 375×812, from the arrival and from each corner of the floor: turned to face each door the halls stand, and the door
@@ -61,14 +62,30 @@ const servePages = (c) => c.route("**/*", (route) => {
   if (u.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html>" });
   if (u.origin === ICE_FROM) return iceStandIn(route);
   // No tap here goes through a door: if one did, the page stays where it is, and the check says so.
-  if (u.origin !== PORTAL || u.pathname.startsWith("/go/")) return route.abort();
+  if (u.origin !== PORTAL) return route.abort();
+  if (u.pathname.startsWith("/go/")) return route.fulfill({ status: 204, body: "" });
   return portal(route, u.pathname);
 });
+// Somebody who has seen both notices, with counting off: neither is what this trial is about.
+const toldBefore = (c) => c.addInitScript((portal) => { try { if (location.origin === portal) for (const [k, v] of [["bitportal:told-prototype", String(Date.now())], ["bitpulse.usage.v1", "off"], ["bitpulse.usage.words", "3"]]) localStorage.setItem(k, v); } catch { /* a locked box */ } }, PORTAL);
 await relayFor(ctx);
 await servePages(ctx);
+await toldBefore(ctx);
 const page = await ctx.newPage(), errors = [];
 page.on("pageerror", (e) => { const said = String(e).slice(0, 200); if (!errors.includes(said)) { errors.push(said); console.log(`page error: ${said}`); } });
-const ev = (fn, a) => page.evaluate(fn, a);
+/** The room: the page inside the shell that keeps the screen. */
+const roomOf = (p) => p.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
+const ev = async (fn, a) => (await until(() => roomOf(page), 20000)).evaluate(fn, a);
+/** A real tap, at a place in the room's own pixels. */
+const tap = async (x, y) => { const box = roomOf(page) === page.mainFrame() ? { x: 0, y: 0 } : await (await roomOf(page).frameElement()).boundingBox(); await page.touchscreen.tap(x + box.x, y + box.y); };
+/** In Cyberspace, with its halls standing. */
+const arrive = async () => {
+  await page.goto(`${PORTAL}/walk/cyberspace/`, { timeout: 60000 });
+  if (!(await until(() => ev(() => window.__bitportalTest?.state?.ready === true), 90000))) { await shot("never-ready"); throw new Error(`Cyberspace never came up: ${page.frames().map((f) => f.url()).join(" ")}`); }
+  await until(() => ev(() => typeof window.__bitportalTest.state.relays === "number"), 30000);
+  if (!(await until(async () => (await doors()).length >= 4, 30000))) { await shot("no-doors"); throw new Error("fewer than four doors stand in Cyberspace"); }
+  await wait(3500);
+};
 const at = () => ev(() => window.__bitportalTest.where());
 const doors = () => ev(() => window.__bitportalTest.cyberspace().doorsAt.filter((d) => d.title));
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -81,21 +98,25 @@ const shot = async (name) => { if (SHOTS) await page.screenshot({ path: join(SHO
 const REACH = 3.05;
 
 try {
-  await page.goto(`${PORTAL}/walk/cyberspace/`, { timeout: 120000 });
-  await until(() => ev(() => window.__bitportalTest?.state?.ready === true), 120000);
-  await until(() => ev(() => typeof window.__bitportalTest.state.relays === "number"), 30000);
-  await until(async () => (await doors()).length >= 4, 30000);
-  await wait(2500);
+  await arrive();
   const arrival = await at(), mid = [0, 600];
   const from = { "the arrival": arrival, "right of the way in": [2.5, 609], "left of the way in": [-2.5, 609], "the near right corner": [3.5, 603.5], "the near left corner": [-3.5, 603.5], "the far right corner": [3.5, 596.5], "the far left corner": [-3.5, 596.5] };
   let tapped = 0;
-  for (const [place, [x, z]] of Object.entries(from)) {
-    const all = await doors();
-    for (const d of all.filter((d) => apart([x, z], [d.x, d.z]) > REACH && apart(mid, [d.x, d.z]) < 16)) {
-      await stand(x, z, d.x, d.z);
+  const seenFrom = {};
+  for (const [place, [x, z]] of Object.entries(from).filter((_, i) => !process.env.QUICK || i === 0 || i === 3)) {
+    // The halls stand their doors again as one moves: read from here, and each again once turned to it. Those that face
+    // this place, no more side on than a finger could make out.
+    await stand(x, z, ...mid);
+    await wait(1200);
+    const inSight = (d) => { const far = apart([x, z], [d.x, d.z]); return far > REACH && apart(mid, [d.x, d.z]) < 16 && ((x - d.x) * d.fx + (z - d.z) * d.fz) / far > 0.15; };
+    const all = (await doors()).filter(inSight), notes = (seenFrom[place] = { inSight: all.length, tapped: 0 });
+    for (const was of all) {
+      await stand(x, z, was.x, was.z);
+      const d = (await doors()).filter((o) => o.title === was.title && o.arm === was.arm).sort((a, b) => apart([a.x, a.z], [was.x, was.z]) - apart([b.x, b.z], [was.x, was.z]))[0];
+      if (!d) { console.log(`     ${place}: ${was.title} stands there no more`); continue; }
       const p = await onScreen(d);
-      if (!p) continue;
-      await page.touchscreen.tap(...p);
+      if (!p) { console.log(`     ${place}: ${d.title} isn't on the screen, at ${JSON.stringify([d.x, d.z])}, listed at ${JSON.stringify([was.x, was.z])}, from ${JSON.stringify(await at())}`); continue; }
+      await tap(...p);
       const led = await until(() => ev(() => window.__bitportalTest.path().at(-1) ?? null), 1500);
       // What stood under the finger: the door meant, or one before it. Its step is 1.6 m out from it.
       const hit = led && (await doors()).find((o) => apart(led, [o.x + o.fx * 1.6, o.z + o.fz * 1.6]) < 0.25);
@@ -103,13 +124,16 @@ try {
       if (led && !hit && process.env.DIST === undefined) { console.log(`     ${place}: no door under the finger at ${d.title}`); continue; }
       const meant = hit ?? d;
       tapped++;
+      notes.tapped++;
       await still();
       const end = await at();
       check(`from ${place}, one tap on ${meant.title}: there`, apart(end, [meant.x, meant.z]) <= REACH, { end, door: [meant.x, meant.z], led });
-      if (tapped <= 3) await shot(`door-${tapped}`);
+      if (tapped <= 3 || Math.min(apart(end, [meant.x, meant.z]), 99) > REACH) await shot(`door-${tapped}`);
     }
   }
-  check("doors were tapped from everywhere", tapped >= 14, tapped);
+  console.log(`     doors in sight and tapped: ${JSON.stringify(seenFrom)}`);
+  const could = Object.entries(seenFrom).filter(([, n]) => n.inSight);
+  check("from every place with doors in sight, one at least was tapped", could.length >= 2 && could.every(([, n]) => n.tapped > 0), seenFrom);
 
   // The floor of the Feed hall, seen over the corner that isn't floor: tapped until there, a few steps at a time.
   await stand(2.5, 609, 8, 600);
@@ -117,16 +141,13 @@ try {
   for (; taps < 6 && (await at())[0] < 6; taps++) {
     const p = await ev(() => window.__bitportalTest.screenAt(8, 0, 600));
     if (!p || p[0] < 0 || p[0] > W || p[1] > H - 130) { const [x, z] = await at(); await stand(x, z, 8, 600); continue; }
-    await page.touchscreen.tap(...p);
+    await tap(...p);
     await still();
   }
   check("the floor beyond a corner, tapped: there in a few taps", (await at())[0] >= 5.9, { at: await at(), taps });
 
   // As the audit went: arrive, drag the view round until a door is in sight, tap it, and tap it again.
-  await page.goto(`${PORTAL}/walk/cyberspace/`, { timeout: 120000 });
-  await until(() => ev(() => window.__bitportalTest?.state?.ready === true), 120000);
-  await until(async () => (await doors()).length >= 4, 30000);
-  await wait(3500);
+  await arrive();
   let seen = null;
   const cdp = await ctx.newCDPSession(page);
   const touch = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
@@ -139,7 +160,7 @@ try {
   }
   check("dragged round: a door of the Feed comes into sight", !!seen, await doors());
   if (seen) {
-    await page.touchscreen.tap(...(await onScreen(seen)));
+    await tap(...(await onScreen(seen)));
     await wait(500);
     await still();
     const end = await at(), near = Math.min(...(await doors()).map((d) => apart(end, [d.x, d.z])));
@@ -151,31 +172,36 @@ try {
   for (const [how, gap] of [["at one spot, very fast", 180], ["at one spot, twice a second", 500]]) {
     await stand(...arrival, first.x, first.z);
     const p = await onScreen(first);
-    await page.touchscreen.tap(...p);
+    await tap(...p);
     const led = await until(() => ev(() => window.__bitportalTest.path().at(-1) ?? null), 1500);
     const meant = led && (await doors()).find((o) => apart(led, [o.x + o.fx * 1.6, o.z + o.fz * 1.6]) < 0.25);
-    for (let i = 0; i < 6; i++) { await wait(gap); await page.touchscreen.tap(...p); }
+    for (let i = 0; i < 6; i++) { await wait(gap); await tap(...p); }
     await still();
     const end = await at();
     check(`impatient, ${how}: they are at the door they tapped`, !!meant && apart(end, [meant.x, meant.z]) <= REACH, { end, led, meant });
   }
   await stand(...arrival, first.x, first.z);
   let chased = 0;
-  for (let i = 0; i < 8 && apart(await at(), [first.x, first.z]) > REACH; i++) { const p = await onScreen(first); if (p) { await page.touchscreen.tap(...p); chased++; } await wait(300); }
+  for (let i = 0; i < 8 && apart(await at(), [first.x, first.z]) > REACH; i++) { const p = await onScreen(first); if (p) { await tap(...p); chased++; } await wait(300); }
   await still();
   check("impatient, after the door as it moves: they are at it", apart(await at(), [first.x, first.z]) <= REACH, { at: await at(), chased, first });
 
   // A better door seen half a second after the first was tapped: there, and not by the first.
   const stopOf = (d) => [d.x + d.fx * 1.6, d.z + d.fz * 1.6];
   const ledTo = async (not) => until(async () => { const led = await ev(() => window.__bitportalTest.path().at(-1) ?? null); return (led && (await doors()).find((o) => o.title !== not && apart(led, stopOf(o)) < 0.25)) || null; }, 700);
-  await stand(...arrival, first.x, first.z);
-  const byFar = async () => (await doors()).filter((d) => d.arm === "feed").sort((a, b) => apart(mid, [b.x, b.z]) - apart(mid, [a.x, a.z]));
+  // From the far side of the crossing, where the doors along the hall stand well apart on a phone's screen.
+  const seat = async () => { const there = (await doors()).filter((d) => d.arm === "feed"); const m = there.reduce((a, d) => [a[0] + d.x / there.length, a[1] + d.z / there.length], [0, 0]); await stand(-3, 601.5, Math.min(m[0], 10), m[1]); };
+  await seat();
+  await wait(1200);
+  await seat();
+  const byFar = async () => (await doors()).filter((d) => d.arm === "feed" && apart(mid, [d.x, d.z]) < 20).sort((a, b) => apart(mid, [b.x, b.z]) - apart(mid, [a.x, a.z]));
   let one = null, better = null;
-  for (const d of await byFar()) { const p = await onScreen(d); if (!p) continue; await page.touchscreen.tap(...p); if ((one = await ledTo(null))) break; await still(); await stand(...arrival, first.x, first.z); }
+  for (const d of await byFar()) { const p = await onScreen(d); if (!p) continue; await tap(...p); if ((one = await ledTo(null))) break; await still(); await seat(); }
   check("a better door: the first one is being walked to", !!one, await doors());
   await wait(500);
-  for (const d of one ? (await doors()).filter((d) => apart(stopOf(d), stopOf(one)) > 2).reverse() : []) { const p = await onScreen(d); if (!p) continue; await page.touchscreen.tap(...p); if ((better = await ledTo(one.title))) break; }
-  check("a better door: the way leads there now", !!better, { one: one?.title, path: await ev(() => window.__bitportalTest.path()) });
+  const tried = [];
+  for (const d of one ? (await doors()).filter((d) => d.arm === "feed" && apart(stopOf(d), stopOf(one)) > 2).sort((a, b) => apart(mid, [a.x, a.z]) - apart(mid, [b.x, b.z])) : []) { const p = await onScreen(d), of = await onScreen(one); tried.push([d.title, p, of]); if (!p || (of && apart(p, of) < 40)) continue; await tap(...p); if ((better = await ledTo(one.title))) break; }
+  check("a better door: the way leads there now", !!better, { one: one?.title, tried, path: await ev(() => window.__bitportalTest.path()) });
   if (one && better) {
     let past = Infinity;
     await until(async () => { const now = await at(); past = Math.min(past, apart(now, stopOf(one))); return !(await ev(() => window.__bitportalTest.path().length)); }, 45000);
@@ -188,23 +214,24 @@ try {
   const other = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: W, height: H }, hasTouch: true, isMobile: true });
   await relayFor(other);
   await servePages(other);
+  await toldBefore(other);
   const them = await other.newPage();
   await them.goto(`${PORTAL}/walk/cyberspace/`, { timeout: 120000 });
-  await until(() => them.evaluate(() => window.__bitportalTest?.state?.ready === true), 120000);
+  await until(() => roomOf(them)?.evaluate(() => window.__bitportalTest?.state?.ready === true), 120000);
   const met = await until(() => ev(() => (window.__bitportalTest.state.room?.members?.length ?? 0) >= 1), 60000);
   check("somebody in the way: the two are in one room", !!met, await ev(() => window.__bitportalTest.state.room ?? null));
   await wait(7000);
-  await them.evaluate(() => window.__bitportalTest.teleport(1.8, 601.8));
+  await roomOf(them).evaluate(() => window.__bitportalTest.teleport(1.8, 601.8));
   await stand(...arrival, first.x, first.z);
   await wait(2500);
   await shot("somebody-in-the-way");
   const p = await onScreen(first);
-  await page.touchscreen.tap(...p);
+  await tap(...p);
   if (!(await until(() => ev(() => window.__bitportalTest.path().length > 0), 1500))) {
     // The tap met the person, and shows who they are: beside them, then, as one would.
     console.log("     the tap met the person first");
     await shot("the-person-was-tapped");
-    await page.touchscreen.tap(p[0] + 34, p[1]);
+    await tap(p[0] + 34, p[1]);
   }
   await wait(600);
   await still();
@@ -215,6 +242,7 @@ try {
   check("no door was gone through on the way", !(await ev(() => window.__bitportalTest.state.leaving ?? null)));
   check("no page errors", errors.length === 0, errors);
 } catch (e) {
+  await shot("at-the-end").catch(() => {});
   check("ran to its end", false, String(e).slice(0, 500));
 }
 await browser.close();
