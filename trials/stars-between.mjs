@@ -2,9 +2,13 @@
 // on a phone: Cyberspace from the menu, and a world the room's door sends to.
 //   - they are up at once and moving, the frame takes no press, and they open on a place that can be seen;
 //   - a place that never comes: its name and Back are in front of them, and Back goes back;
+//   - somebody who goes on again while they open, or presses Back: the frame has its keys and presses again each time;
 //   - less motion: they stand still; a browser that can't draw in a worker, or not at all: the place comes up all the same.
 // And measured, the same way with and without them (DIST=<another build's dist>, BEFORE=1: nothing is checked but that the
 // places come up): the longest time the middle of the screen is dark, from the pictures Chrome itself sends as they change.
+// And on a phone whose processor is made four times slower, turn about with and without the drawing: how long Cyberspace's
+// own start stands still. Chrome slows the pages' threads for that, not the graphics chip or the worker.
+// Every page and the worker come with the live site's own content rules (served.mjs).
 // Made up: the other world, the relays, BitLogin. Nothing reaches the network.
 //
 //   npm run build && GPU=vulkan npm run trial -- trials/stars-between.mjs     (SHOTS=<folder>; ROUNDS=5)
@@ -22,7 +26,7 @@ const DIST = process.env.DIST ? resolve(process.env.DIST) : join(dirname(fileURL
 if (!existsSync(join(DIST, "shell", "index.html"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-setTimeout(() => { console.log("stars-between: over fifteen minutes, stopped"); process.exit(2); }, 900_000).unref();
+setTimeout(() => { console.log("stars-between: over thirty minutes, stopped"); process.exit(2); }, 1_800_000).unref();
 const fail = [];
 let total = 0;
 const check = (name, ok, got) => {
@@ -51,23 +55,30 @@ const lit = (data) => judge.evaluate(async (data) => {
 /** Lit by less than this is dark: the words of the cover alone are. */
 const DARK = 0.06;
 
-async function visit(device, { motion = "no-preference", init, hold = false } = {}) {
+async function visit(device, { motion = "no-preference", init, hold = false, undrawn = false } = {}) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, reducedMotion: motion, ...DEVICES[device] });
   await ctx.addInitScript(() => { if (window === window.top) { localStorage.setItem("bitportal:told-prototype", String(Date.now() - 60_000)); localStorage.setItem("bitportal:fps", "0"); } });
+  await ctx.addInitScript(() => {
+    window.__long = [];
+    try { new PerformanceObserver((l) => window.__long.push(...l.getEntries().map((e) => ({ at: e.startTime, ms: e.duration })))).observe({ type: "longtask", buffered: true }); } catch { /* not told */ }
+    // One of our own places, sent on in the very moment the trial picks.
+    if (window !== window.top) addEventListener("trial:go", (e) => parent.postMessage({ nswp: "send", to: e.detail, real: e.detail, title: "Made up" }, location.origin));
+  });
   if (init) await ctx.addInitScript(init);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { try { const m = JSON.parse(String(raw)); if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); } catch { /* not a request */ } }));
   await ctx.route("**/*", async (route) => {
     const u = new URL(route.request().url());
     if (u.protocol === "data:" || u.protocol === "blob:") return route.continue();
+    if (undrawn && u.origin === PORTAL && u.pathname === "/shell/stars.js") return route.abort();
     if (u.origin === PORTAL) return portal(route, u.pathname);
-    if (u.origin === WORLD && u.pathname === "/") { if (hold) return; await wait(600); return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: PAGE }).catch(() => {}); }
+    if (u.origin === WORLD && u.pathname === "/") { if (hold && route.request().frame() !== page.mainFrame()) return; await wait(600); return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: PAGE }).catch(() => {}); }
     if (u.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html>" });
     if (u.origin === ICE_FROM) return iceStandIn(route);
     return route.abort();
   });
   const page = await ctx.newPage(), errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 300)));
-  page.on("console", (m) => { if (m.type() === "error" && /Content Security|stars/i.test(m.text())) errors.push(m.text().slice(0, 300)); });
+  page.on("console", (m) => { if (m.type() === "error" && !/^Failed to load resource|WebSocket connection/.test(m.text())) errors.push(m.text().slice(0, 300)); });
   await page.goto(`${PORTAL}/shell/`, { timeout: 60_000 });
   const frame = (path, origin = PORTAL) => page.frames().find((f) => { try { const u = new URL(f.url()); return f !== page.mainFrame() && u.origin === origin && u.pathname.startsWith(path); } catch { return false; } });
   const drawn = (path) => until(() => frame(path)?.evaluate(() => typeof window.__bitportalTest?.state?.firstPicture?.picture === "number"), 60_000);
@@ -88,6 +99,8 @@ async function visit(device, { motion = "no-preference", init, hold = false } = 
     toCyberspace: () => press(page.locator(".shell-menu").getByRole("button", { name: /^Cyberspace/ }).first()),
     // The word the room's own doors send this page.
     toWorld: () => frame("/walk/").evaluate((to) => parent.postMessage({ nswp: "send", to, real: to, title: "Made up" }, location.origin), `${WORLD}/`),
+    // The place has the keys, and a press on it reaches it.
+    free: async () => !!(await until(() => page.evaluate(() => { const f = document.getElementById("view"); return !f.inert && document.activeElement === f && document.elementFromPoint(innerWidth / 2, innerHeight * 0.4) === f; }), 3000)),
     gone: () => until(() => page.evaluate(() => { const l = document.querySelector(".shell-stars"); return !l || (l.hidden && !document.getElementById("view").inert); }), 20_000),
     shot: (name) => (SHOTS ? page.screenshot({ path: join(SHOTS, `stars-between-${device}-${name}.png`) }) : null),
   };
@@ -121,6 +134,23 @@ async function dark(device, what) {
   } finally { await v.ctx.close(); }
 }
 
+/** Cyberspace's own start on a slow phone: its longest standstill, all of them together, and how long until it is there. */
+async function start(undrawn) {
+  const v = await visit("phone", { undrawn });
+  try {
+    const cdp = await v.ctx.newCDPSession(v.page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    const from = Date.now();
+    await go.cyberspace(v);
+    if (!(await there.cyberspace(v)) || !(await v.gone())) return { lost: "Cyberspace never came up", log: await v.log() };
+    const up = Date.now() - from;
+    await wait(1000);
+    const { long, picture } = await v.frame("/walk/cyberspace").evaluate(() => ({ long: window.__long, picture: window.__bitportalTest.state.firstPicture.picture }));
+    const before = long.filter((x) => x.at < picture).map((x) => x.ms);
+    return { up, picture, longest: Math.max(0, ...before), all: before.reduce((a, b) => a + b, 0), drawn: (await v.log()).some((x) => x.now.drawn) };
+  } finally { await v.ctx.close(); }
+}
+
 const cases = async (device) => {
   for (const what of ["cyberspace", "world"]) {
     const name = `${device}, to ${what === "world" ? "another world" : "Cyberspace"}`, v = await visit(device);
@@ -131,6 +161,7 @@ const cases = async (device) => {
       const up = await until(async () => (await v.log()).find((x) => x.now.up), 5000);
       check(`${name}: they are up at once, and the frame takes no press`, !!up && up.now.inert && up.t - t < 400, { up, after: up && up.t - t });
       check(`${name}: drawn within a second`, !!(await until(async () => (await v.log()).find((x) => x.now.drawn), 1000)), await v.log());
+      check(`${name}: by the worker, which the site's own rules let run`, v.page.workers().some((w) => w.url().endsWith("/shell/stars.js")));
       await v.shot(`${what}-1-up`);
       const seen = !!(await there[what](v)), away = await until(async () => (await v.log()).find((x) => x.now.away), 10_000);
       await v.shot(`${what}-2-opens`);
@@ -158,6 +189,30 @@ const cases = async (device) => {
       await v.shot("waiting");
       await v.press(back);
       check(`${name}: Back goes back to the room, and they open on it`, !!(await v.drawn("/walk/")) && !!(await v.gone()) && (await cover.isHidden()), await v.log());
+      check(`${name}: and the keys and presses are the room's`, await v.free(), await v.log());
+      check(`${name}: no page errors`, !v.errors.length, v.errors);
+    } finally { await v.ctx.close(); }
+  }
+  {
+    const name = `${device}, given up on`, v = await visit(device, { hold: true });
+    try {
+      await v.toWorld();
+      check(`${name}: a world that never comes gets the whole tab, stars or not`, !!(await until(() => v.page.url().startsWith(WORLD), 25_000)), v.page.url());
+    } finally { await v.ctx.close(); }
+  }
+  {
+    const name = `${device}, on again while they open`, v = await visit(device);
+    try {
+      await v.page.evaluate((to) => {
+        const layer = document.querySelector(".shell-stars");
+        const seen = new MutationObserver(() => { if (!layer.classList.contains("away")) return; seen.disconnect(); document.getElementById("view").contentWindow.dispatchEvent(new CustomEvent("trial:go", { detail: to })); });
+        seen.observe(layer, { attributes: true });
+      }, `${WORLD}/`);
+      await v.toCyberspace();
+      const twice = await until(async () => { const l = await v.log(), first = l.findIndex((x) => x.now.away); return first >= 0 && l.slice(first).some((x) => x.now.up && !x.now.away && x.now.inert); }, 40_000);
+      check(`${name}: they are over the frame again`, !!twice, await v.log());
+      check(`${name}: the second place comes up, and nothing of them is left`, !!(await there.world(v)) && !!(await v.gone()), await v.log());
+      check(`${name}: the keys and presses are that place's`, await v.free(), await v.log());
       check(`${name}: no page errors`, !v.errors.length, v.errors);
     } finally { await v.ctx.close(); }
   }
@@ -195,6 +250,15 @@ try {
       check(`${device}, to ${what}, measured: every visit came up, on a place that is lit`, well.length === ROUNDS && well.every((g) => g.before > DARK && g.after > DARK), got);
       console.log(`MEASURED ${BEFORE ? "before" : "with the stars"}, ${device}, to ${what}: longest dark ${middle(well.map((g) => g.longest))} ms (${well.map((g) => Math.round(g.longest)).join(", ")}); dark in all ${middle(well.map((g) => g.all))} ms; from the press until it is there ${middle(well.map((g) => g.up))} ms (${well.map((g) => g.up).join(", ")}); lit ${well.map((g) => `${g.before?.toFixed(2)}/${g.after?.toFixed(2)}`).join(", ")}; pictures ${well.map((g) => g.pictures).join(", ")}`);
     }
+  }
+  const starts = { with: [], without: [] };
+  // Turn about, so that a machine growing busier falls on both alike.
+  for (let i = 0; i < ROUNDS; i++) for (const how of BEFORE ? ["without"] : ["with", "without"]) starts[how].push(await start(how === "without").catch((e) => ({ lost: String(e).slice(0, 300) })));
+  for (const [how, got] of Object.entries(starts)) {
+    if (!got.length) continue;
+    const well = got.filter((g) => !g.lost), of = (key) => `${middle(well.map((g) => g[key]))} ms (${well.map((g) => Math.round(g[key])).join(", ")})`;
+    check(`slow phone, ${how} the drawing: every visit came up, drawn or not as meant`, well.length === ROUNDS && well.every((g) => g.drawn === (how === "with")), got);
+    console.log(`MEASURED ${BEFORE ? "before" : `${how} the stars drawn`}, slow phone, to cyberspace: its longest standstill ${of("longest")}; all of them ${of("all")}; its first picture ${of("picture")}; from the press until it is there ${of("up")}`);
   }
 } finally { await browser.close(); }
 console.log(fail.length ? `\n${fail.length} of ${total} failed:\n  ${fail.join("\n  ")}` : `\nall ${total} checks passed`);
