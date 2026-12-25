@@ -15,6 +15,7 @@
 //
 //   npm run build && npm run trial -- trials/agents.mjs
 //   In two halves: --desk-only is all but the headset, --headset-only is the rest. The whole takes more than eight minutes.
+//   --headset-only --without-workspace: the headset's own BitAgents file never arrives, so the kit's plain chat stands in.
 //   --off-only alone: a computer that is off, and one whose only kept relay is gone.
 //   --refresh-only alone: Refresh in the room under words not sent yet, by somebody signed in
 //     (with AGENTS_CHECKOUT also with a model chosen, which that runner offers).
@@ -2635,14 +2636,18 @@ async function headset(shelf) {
     fs.appendFileSync(SAVED,line({type:"assistant",timestamp:iso(Date.now()),message:{role:"assistant",model:"small",
       content:[{type:"text",text:"[Design review PDF]("+design+")"}]}}));
   }
-  // Fresh headset, no seeded host. Its only pairing source is the laptop's encrypted note.
-  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true", ...TOLD }, { width: 1100, height: 700 }, shelf);
+  // Fresh headset, no seeded host. Its only pairing source is the laptop's encrypted note. The kit's first-time note on
+  // how they move counts as answered: it opens the menu by itself, and puts it away 15 seconds later, under these presses.
+  const ctx = await contextWith({ ...SIGNED_IN, "nswp:comfort": JSON.stringify({ move: "smooth", turn: "smooth" }), "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true", ...TOLD, "bitportal:told-prototype": String(Date.now()) }, { width: 1100, height: 700 }, shelf);
   const { sent: totals, of } = await counted(ctx);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const wait = (ms) => page.waitForTimeout(ms);
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(150); } };
+  const plain = process.argv.includes("--without-workspace");
+  let kept = 0;
+  if (plain) await page.route((u) => u.origin === PORTAL && /\/agentsPanel-[^/]*\.js$/.test(u.pathname), (route) => (kept++, route.abort("connectionfailed")));
   // The room opened at its own address comes up inside the shell: its frame is the room's.
   const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } }) ?? page.mainFrame();
   const ev = (fn, a) => room().evaluate(fn, a);
@@ -2702,6 +2707,8 @@ async function headset(shelf) {
   // What a hand points at shows it (src/shared/hand-pointer.ts): the line and dot, on every button of the tab this
   // half presses. The misses are said together at its end; a room without the pointer is not asked.
   const pointed = { read: 0, missed: [] };
+  /** The last presses: what was meant, what the pointer stood on, and how the menu stood after. For a check that fails. */
+  const pressed = [];
   const everyDot = async () => {
     if (await ev(() => typeof window.__bitportalTest.pointing === "function"))
       check("headset: every button pressed had the pointer's dot on it", pointed.read > 0 && pointed.missed.length === 0, pointed);
@@ -2712,6 +2719,7 @@ async function headset(shelf) {
     await frames(2);
     // The wrist and the tab strip can settle on different frames. Aim at the
     // drawn target again if it moved before squeezing the trigger.
+    const on = () => ev(() => window.__bitportalTest.pointing?.()?.on ?? null);
     if (label) {
       const now = await whereIs(label);
       if (!now) throw Error("Lost controller target "+label);
@@ -2724,15 +2732,20 @@ async function headset(shelf) {
       if (p) {
         pointed.read++;
         const off = Math.hypot(...at.map((v,i)=>v-p.dot[i]));
-        if (!p.shown || p.hand !== 1 || off > 0.03 || !p.on?.startsWith("sheet:")) pointed.missed.push({label,on:p.on,hand:p.hand,shown:p.shown,off:Math.round(off*1000)/1000});
+        if (!p.shown || p.hand !== 1 || off > 0.03 || !p.on?.startsWith(label.startsWith("chat:") ? "chat:" : "sheet:")) pointed.missed.push({label,on:p.on,hand:p.hand,shown:p.shown,off:Math.round(off*1000)/1000});
       }
     }
+    const meant = await on();
     await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 1));
     await wait(150);
     await frames(2);
+    const held = await on();
     await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 0));
     await frames(2);
     await wait(400);
+    const { open, section } = await menu();
+    pressed.push({ label: label ?? "the arch", on: meant, held, open, section });
+    if (pressed.length > 6) pressed.shift();
   };
   const archAt = () => ev(() => {
     let top = window.__bitportalTest.console.group;
@@ -2754,34 +2767,52 @@ async function headset(shelf) {
   };
   const whereIs = (label) => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label);
   /**
-   * What the headset shows: once as the head is, once turned to the middle of what is named (a key, or a place on the
-   * menu), and then back. The flat menu stands over the page's view of it and is left out.
+   * What the headset shows with the keyboard up: once as the head is, once turned to the middle of the keys, and then
+   * back. The right hand is out of the way meanwhile, and the flat menu, which stands over the page's view of it.
    */
-  const shootView = async (name, at) => {
+  const shootKeys = async (name) => {
     if (!process.env.SHOTS) return;
-    const shoot = (as) => page.screenshot({ style: ".shell-menu { visibility: hidden !important; }", path: path.join(process.env.SHOTS, as + ".png") });
+    // By the element's own style: a sheet of styles put in for the picture is refused by this site's own rules, silently.
+    const flat = async (away) => {
+      for (const f of new Set([page.mainFrame(), room()])) await f.evaluate((away) => {
+        for (const h of document.querySelectorAll("nswp-hud")) away ? h.style.setProperty("display", "none", "important") : h.style.removeProperty("display");
+      }, away);
+    };
+    const shoot = async (as) => {
+      await flat(true);
+      await wait(500);
+      const seen = [];
+      for (const f of new Set([page.mainFrame(), room()])) seen.push(...await f.evaluate(() => [[0.5, 0.5], [0.5, 0.35], [0.5, 0.9], [0.05, 0.05], [0.5, 0.04], [0.95, 0.05]].map(([x, y]) => document.elementFromPoint(innerWidth * x, innerHeight * y)?.tagName ?? "nothing")));
+      check(`headset: nothing flat stands over the picture ${as}`, seen.every((t) => t === "IFRAME" || t === "CANVAS"), seen);
+      await page.screenshot({ path: path.join(process.env.SHOTS, as + ".png") });
+      await flat(false);
+    };
+    const hand = await ev(() => { const { right } = window.__bitportalTest.device.controllers, was = right.position.y; right.position.y = was - 1.5; return was; });
     await frames(3);
     await shoot(name);
-    const was = await ev((at) => {
-      const h = window.__bitportalTest;
+    const was = await ev(() => {
+      const h = window.__bitportalTest, { keyboard } = h.panels;
       let top = h.console.group;
       while (top.parent) top = top.parent;
       let cam = null;
       top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; });
-      const places = at.map((l) => (l.startsWith("kb:") ? h.panels.keyboard.pointOf(l)?.toArray() : h.console.sheet?.whereIs(l))).filter(Boolean);
-      if (!cam || !places.length) return null;
-      const rig = cam.parent, mid = [0, 1, 2].map((i) => places.reduce((n, p) => n + p[i], 0) / places.length);
+      const keys = keyboard.info().keys.map((k) => keyboard.pointOf("kb:" + k)?.toArray()).filter(Boolean);
+      if (!cam || !keys.length) return null;
+      const rig = cam.parent, mid = [0, 1, 2].map((i) => { const all = keys.map((p) => p[i]); return (Math.min(...all) + Math.max(...all)) / 2; });
       rig.updateMatrixWorld(true);
       const eyes = rig.worldToLocal(cam.getWorldPosition(cam.position.clone())), to = rig.worldToLocal(cam.position.clone().set(...mid)).sub(eyes);
       const yaw = Math.atan2(-to.x, -to.z) / 2, pitch = Math.atan2(to.y, Math.hypot(to.x, to.z)) / 2;
       const { x, y, z, w } = h.device.quaternion;
       h.device.quaternion.set(Math.cos(yaw) * Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch), -Math.sin(yaw) * Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
       return [x, y, z, w];
-    }, at);
-    if (!was) return;
-    await frames(3);
-    await shoot(name + "-looked-at");
-    await ev((was) => { window.__bitportalTest.device.quaternion.set(...was); }, was);
+    });
+    check(`headset: the keys are there to be looked at for ${name}`, !!was);
+    if (was) {
+      await frames(3);
+      await shoot(name + "-looked-at");
+      await ev((was) => { window.__bitportalTest.device.quaternion.set(...was); }, was);
+    }
+    await ev((y) => { window.__bitportalTest.device.controllers.right.position.y = y; }, hand);
     await frames(3);
   };
   /** Pointing at one thread of the list, the thumbstick moves the list until another shows. */
@@ -2830,7 +2861,7 @@ async function headset(shelf) {
   // One of the panel's style sheets refused once: it comes up ten seconds later, by itself.
   const styles = await refuseOnce(page, ["/agents-menu.css"], "/walk/");
   const tab = await pressOnMenu(agentsTab);
-  check("headset: the Agents tab, pointed at and pressed", tab && !!(await until(async () => ((await menu()).section === "agents" ? true : null), 8000)), await menu());
+  check("headset: the Agents tab, pointed at and pressed", tab && !!(await until(async () => ((await menu()).section === "agents" ? true : null), 8000)), { pressed, ...await menu() });
   if ((await menu()).section!=="agents") throw Error("Agents never opened");
   // On purpose: right after that refusal.
   await shootMenu("refused-once");
@@ -2851,8 +2882,9 @@ async function headset(shelf) {
       await stop();
     }
   }
-  const integrated=await until(()=>whereIs("Hardware and jobs"),18000);
-  check("headset: the panel comes up after one of its style sheets was refused once",!!integrated && styles.asked["/agents-menu.css"]===2,styles.asked);
+  const integrated=!plain && await until(()=>whereIs("Hardware and jobs"),18000);
+  if (plain) check("headset: without its own file the kit's plain chat stands in",!!await until(()=>whereIs("Codex"),18000) && kept>0 && !await whereIs("Hardware and jobs"),{kept,...await menu()});
+  else check("headset: the panel comes up after one of its style sheets was refused once",!!integrated && styles.asked["/agents-menu.css"]===2,styles.asked);
   await styles.stop();
   if (process.argv.includes("--require-workspace") && !integrated) throw Error("Missing immersive Agents workspace");
   if (integrated) {
@@ -2889,6 +2921,7 @@ async function headset(shelf) {
     if ((await keyboard()).open) await key("cancel");
     check("headset: cancelling search returns to the conversation",!!await whereIs("Wake") && await pressOnMenu("All"));
     check("headset: draft keyboard opens",await pressOnMenu("Message") && (await keyboard()).open);
+    await shootKeys("vr-chat-keys");
     if ((await keyboard()).open) {await key("a");await key("done");}
     await shootMenu("draft");
     check("headset: Done retains an editable draft without a turn",await pressOnMenu("Message") &&
@@ -2978,7 +3011,7 @@ async function headset(shelf) {
     const k = await keyboard();
     return k.open && k.title.includes(titles.saved);
   }, 6000), await keyboard());
-  await shootView("vr-chat-keys", ["kb:cancel", "chat:write"]);
+  await shootKeys("vr-plain-chat-keys");
   const cancel = await ev(() => window.__bitportalTest.panels.keyboard.pointOf("kb:cancel")?.toArray());
   if (cancel) await pointAndPress(cancel);
   check("headset: Cancel restores the same private conversation and sends nothing", !!cancel &&
