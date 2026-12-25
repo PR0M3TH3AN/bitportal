@@ -951,6 +951,40 @@ async function wordsPage() {
       "bitportal:agent-hosts": JSON.stringify([{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }]) } });
 }
 
+/** Signed in and nothing more: no press and no window of BitLogin's before a message goes (session.ts, `messagesHeld`). */
+async function noWindowPage() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const seed = { ...SIGNED_IN, "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" };
+  const kept = (page, key) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "null"), key);
+  for (const [path, name] of [["/agents/", "on its own page"], ["/walk/", "in the room"]]) {
+    const ctx = await contextWith(seed, { width: 1104, height: 608 }), page = await ctx.newPage();
+    let windows = 0;
+    ctx.on("page", () => windows++);
+    await page.goto(PORTAL + path);
+    check(`no window: ${name}, messages may go with no press`, await until(async () => (await kept(page, "bitportal:asks"))?.includes("messages"), 30000), await kept(page, "trial:signer"));
+    if (path === "/agents/") {
+      const hud = page.locator("#threads"), words = "Sent with the sign-in alone.";
+      const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.saved }).first();
+      check("no window: their threads are there", await row.waitFor({ timeout: 20000 }).then(() => true, () => false));
+      await press(row);
+      await hud.locator("#draft").fill(words);
+      await until(() => hud.locator("#send").isEnabled(), 10000);
+      await press(hud.locator("#send"));
+      check("no window: and a message reaches its session", await until(() => calls().some((c) => c.step === "turn" && c.prompt === words), 20000));
+    }
+    check(`no window: ${name}, BitLogin's window never opened`, !windows && !(await kept(page, "trial:signer")).some((l) => l.startsWith("allowed")), [windows, await kept(page, "trial:signer")]);
+    await ctx.close();
+  }
+  // An older yes for less: nobody looks signed out, and one press asks for the rest.
+  const usual = [1, 27300, 27302, 27303, 30004, 30078, 37300, 37305];
+  const ctx = await contextWith({ ...seed, "trial:grant": JSON.stringify(usual) }, { width: 1104, height: 608 }), page = await ctx.newPage();
+  await page.goto(PORTAL + "/agents/");
+  await until(async () => ((await kept(page, "trial:signer")) ?? []).length > 1, 20000);
+  await wait(1500);
+  check("no window: held for less, they stay signed in and nothing is taken for a yes", !!(await kept(page, "bitportal:signed-in"))?.pubkey && !(await kept(page, "bitportal:asks"))?.includes("messages"), [await kept(page, "bitportal:asks"), await kept(page, "trial:signer")]);
+  await ctx.close();
+}
+
 /** The list is drawn anew at any change on any computer: a thread pressed just then opens all the same (src/agents/press-hold.ts). */
 async function pressedPage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
@@ -3569,6 +3603,8 @@ try {
     console.log("Focused trial of comments from worlds only.");
     await ctx.close();
     await part(commentsPage);
+  } else if (process.argv.includes("--no-window")) {
+    await noWindowPage();
   } else if (process.argv.includes("--refresh-only")) {
     console.log("Focused trial of Refresh under unsent words only.");
     await ctx.close();

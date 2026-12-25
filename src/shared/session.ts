@@ -412,6 +412,8 @@ async function askWindow(c: SignInClient, mode: "ask" | "switch"): Promise<boole
 let client: Promise<SignInClient | null> | null = null;
 /** The client once it is made, for a press: a window may only be opened while the press is still being handled. */
 let made: SignInClient | null = null;
+/** What each client was made to ask for, beyond the usual. Another page may have been allowed more since. */
+const askedOf = new WeakMap<SignInClient, readonly Ask[]>();
 /** Make a client that asks for the usual and this much more. Set once the first is made. */
 let factory: ((more: readonly Ask[]) => SignInClient) | null = null;
 /**
@@ -517,7 +519,11 @@ function signInClient(): Promise<SignInClient | null> {
       const url = "/vendor/bitlogin/bitlogin-client.js";
       const mod = (await import(/* @vite-ignore */ url)) as BitLoginModule;
       const make = clientMaker(mod, at, location.origin);
-      const asking = (reserved: boolean, more: readonly Ask[] = asks()) => make(reserved, more);
+      const asking = (reserved: boolean, more: readonly Ask[] = asks()) => {
+        const c = make(reserved, more);
+        askedOf.set(c, more);
+        return c;
+      };
       // Everything is asked for, and the sign-in address says whether it will show a visitor that. Where it won't
       // (an address it signs no pass or grant for), the same is asked again without those, so signing in still
       // works there and only what needs them is missing. One too old to say, or silent, is asked as before: for
@@ -801,10 +807,10 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
   // The sign-in address may hold their yes already: a BitBlocks site has its set without a question (BitLogin
   // docs/no-allow.md NA9), and a yes of another day is kept there. Then there is nothing to open a window for, and a
   // window the browser blocked would have been taken for a no, at every press (the owner, 2026-12-22).
-  if (what === "agent-files") {
+  if (what === "agent-files" || what === "messages") {
     const state = await answered(c);
     if (c !== made) return "declined";
-    ok = !fileRefused && !!state && isHex64(state.pubkey) && grantMatches(state, state.pubkey);
+    ok = !(what === "agent-files" && fileRefused) && !!state && isHex64(state.pubkey) && grantMatches(state, state.pubkey);
   }
   // From here: loading its frame may take longer than a blocked window does.
   const began = Date.now();
@@ -884,6 +890,48 @@ async function lookForFiles(own: SignInClient, me: string): Promise<boolean> {
     if (fileFrame === c && !grantMatches(s, me)) dropGrant();
   });
   fileGrant = { client: c, owner: me, ...(state.until === undefined ? {} : { until: state.until }) };
+  return true;
+}
+
+/** Whether this page's own frame may already send and read private messages for them. */
+export const messagesReady = (): boolean => !!made && !!askedOf.get(made)?.includes("messages") && !!made.state().signedIn && !needsAllow();
+let messagesLook: Promise<boolean> | undefined;
+/** Who BitLogin said it doesn't hold messages for, on this page: not looked for again until a press. */
+let messagesNo = "";
+
+/**
+ * Whether BitLogin lets this page send and read private messages for them, found out without a window: a BitBlocks site
+ * has its set for whoever is signed in at BitLogin (its docs/no-allow.md NA9). The owner, 2026-12-25: agents must work
+ * "with just the users profile logged into bitportal and no extra stepps". So this is asked first, and a window only
+ * after a no, from a press. Ask it by itself only for someone who uses Agents: their private messages are read then.
+ *
+ * A second frame is asked, and takes the place of the page's own at a yes. The old one stays a minute for what it is
+ * just signing. At a no nothing changes, and nobody looks signed out.
+ */
+export function messagesHeld(o: { pressed?: boolean } = {}): Promise<boolean> {
+  if (messagesReady()) return Promise.resolve(true);
+  const me = knownSignedIn()?.pubkey;
+  if (!me || !made || !factory || !signInFree() || (messagesNo === me && !o.pressed)) return Promise.resolve(false);
+  return (messagesLook ??= lookForMessages(made, me).finally(() => (messagesLook = undefined)));
+}
+async function lookForMessages(own: SignInClient, me: string): Promise<boolean> {
+  const whole = asks().join();
+  const more = ASKS.filter((a) => a === "messages" || asks().includes(a));
+  const c = factory!(more);
+  const state = await answered(c);
+  const asBefore = made === own && signInFree() && knownSignedIn()?.pubkey === me && asks().join() === whole;
+  if (!asBefore || !state || !grantMatches(state, me)) {
+    c.destroy();
+    if (asBefore && state) messagesNo = me;
+    return false;
+  }
+  messagesNo = "";
+  keepAsks(more);
+  made = c;
+  client = Promise.resolve(c);
+  attach(c);
+  setTimeout(() => own.destroy(), 60_000);
+  for (const fn of hub) fn(state);
   return true;
 }
 
