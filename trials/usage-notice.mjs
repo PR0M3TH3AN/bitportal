@@ -30,7 +30,7 @@ if (!existsSync(join(DIST, "index.html"))) throw new Error("Build first: npm run
 const portal = servedFrom(DIST);
 const SHOTS = process.env.SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-setTimeout(() => { console.log("FAIL not over in eight minutes"); process.exit(1); }, 480000).unref();
+setTimeout(() => { console.log("FAIL not over in ten minutes"); process.exit(1); }, 600000).unref();
 let count = 0;
 const fail = [];
 const check = (name, ok, got) => { count++; if (!ok) fail.push(name); console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 600)}`}`); };
@@ -244,6 +244,35 @@ for (const [name, phone, { arrives = false, once = false, then = "", text = 16, 
     }
   }
   if (!once) check(n("nothing in sight moved as it came or went"), !(await v.page.evaluate(() => window.__moved)).length, await v.page.evaluate(() => window.__moved));
+  check(n("no page errors"), v.errors.length === 0, v.errors);
+  await v.ctx.close();
+});
+// What they press in the line goes with them to the lobby, in the same visit: off is off there, and nothing is sent, not even
+// as they leave a page. And the other press, so that "nothing" means something: there the same way sends.
+for (const [how, phone] of [["desk", false], ["phone", true]]) for (const button of ["Turn it off", "OK"]) cases.push(async () => {
+  const off = button === "Turn it off", n = (t) => `front page, "${button}", then the lobby, ${how}: ${t}`, v = await visitor({ kept: told(), phone });
+  await v.go("/");
+  await v.line.waitFor({ state: "visible", timeout: 12000 });
+  await v.page.waitForTimeout(800);
+  check(n("nothing had been sent before the press"), v.sent.length === 0, v.sent);
+  await v.press(v.line.getByRole("button", { name: button, exact: true }));
+  await v.page.waitForTimeout(1500);
+  const link = v.page.locator('a[href="/doors/"]').first();
+  await link.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+  await v.press(link);
+  await v.page.waitForURL("**/doors/", { timeout: 30000 });
+  check(n("no sheet there"), (await v.sheet(4500)) === null, null);
+  await v.press(v.page.locator("#open-settings"));
+  const box = v.page.locator("#set-usage");
+  await box.waitFor({ state: "attached", timeout: 10000 });
+  await box.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  check(n(`the switch in Settings is ${off ? "off" : "on"}`), (await box.isChecked()) === !off, await v.page.locator("#set-usage-note").innerText().catch(() => null));
+  await v.shot(`then-lobby-${off ? "off" : "on"}-${how}`);
+  await v.page.waitForTimeout(3000);
+  await v.go("/");
+  await v.page.waitForTimeout(3000);
+  check(n(off ? "nothing was sent, there or as they left" : "counts were sent"), off ? v.sent.length === 0 : v.sent.length > 0, v.sent);
+  if (off) check(n("and the line doesn't come again"), !(await v.line.isVisible()), null);
   check(n("no page errors"), v.errors.length === 0, v.errors);
   await v.ctx.close();
 });
