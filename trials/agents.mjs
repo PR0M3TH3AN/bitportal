@@ -3604,6 +3604,8 @@ try {
     await ctx.close();
     await part(commentsPage);
   } else if (process.argv.includes("--no-window")) {
+    console.log("Focused trial of messages with the sign-in alone only.");
+    await ctx.close();
     await noWindowPage();
   } else if (process.argv.includes("--refresh-only")) {
     console.log("Focused trial of Refresh under unsent words only.");
