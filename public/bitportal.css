@@ -368,7 +368,7 @@ body.shell { overflow: hidden; background: var(--bitportal-paper); min-height: 1
 /* Something else to say than what is opening (src/shell/main.ts): its words and Back, in the middle. */
 .shell-cover.only-words { justify-content: center; gap: 1rem; }
 .shell-cover.only-words > :not(.opening-name, .opening-do), .shell-cover.only-words .opening-again { display: none; }
-.shell-cover.only-words .opening-name { font-weight: 420; font-size: 1.06rem; white-space: normal; }
+.shell-cover.only-words .opening-name { font-weight: 420; font-size: 1.06rem; -webkit-line-clamp: none; line-clamp: none; }
 /* Opening (scripts/opening.mjs): what stands on a page from its first moment until the place it opens is drawn. The page's
    own and this file's alone: no code is needed for any of it, and it moves while the page's code is being read, since only
    size and light change. `--since` (src/opening/opening.ts) is how long they have waited already, so the arches and the
@@ -385,7 +385,7 @@ body.shell { overflow: hidden; background: var(--bitportal-paper); min-height: 1
 .opening-door i:nth-child(2) { animation-delay: calc(var(--since, 0ms) - 1.2s); }
 .opening-door i:nth-child(3) { animation-delay: calc(var(--since, 0ms) - 2.4s); }
 @keyframes opening-through { 0% { transform: scale(0.28); opacity: 0; } 18% { opacity: 1; } 70% { opacity: 0.8; } 100% { transform: scale(1.25); opacity: 0; } }
-.opening-name { order: 3; flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.3rem; font-weight: 650; }
+.opening-name { order: 3; flex: none; max-width: min(100%, 26rem); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 1.3rem; font-weight: 650; }
 .opening-at, .opening-lead { order: 4; flex: none; min-height: 2.9rem; max-width: 24rem; margin-top: 0.3rem !important; }
 .opening-at { font-family: var(--mono); font-size: 0.95rem; overflow-wrap: anywhere; }
 .opening.theirs .opening-lead, .opening:not(.theirs) .opening-at { display: none; }
