@@ -40,7 +40,7 @@ import { DebugLog } from "nswp-sdk/debug-log";
 import { bitportal } from "../shared/debug/bitportal.js";
 import { followSwitch, LOG_SWITCH } from "../shared/debug/switch.js";
 import { madeHere } from "../shared/debug/device.js";
-import { failedWords, keepSince, openingOf, openingWords, type Opening, type OpeningWindow } from "../opening/words.js";
+import { failedWords, keepSince, openingOf, openingWords, type Failed, type Opening, type OpeningWindow } from "../opening/words.js";
 import { SIGN_IN_PRESS_MS, signInPressedAt } from "../shared/sign-in-press.js";
 import { commentWindow } from "./comment-window.js";
 
@@ -423,17 +423,17 @@ const uncover = (): void => {
   cover.hidden = true;
   if (had) view.focus();
 };
-/** A file of the place in the frame didn't come: said here, and nothing more is waited for (src/opening/opening.ts). */
-const openingFailed = (): void => {
+/** A file of the place in the frame didn't come, or it met a fault as it was built: said here, and nothing more is waited for (src/opening/opening.ts). */
+const openingFailed = (how: Failed): void => {
   if (!awaited) return;
   clearTimeout(awaited.timer);
   clearTimeout(awaited.slow);
   awaited.failed = true;
   const opening = openingOf(awaited.at, location.href, awaited.name);
   covered(openingWords(opening), backFrom(awaited.at) !== null, { opening });
-  cover.querySelector(".opening-failed")!.textContent = failedWords(opening);
+  cover.querySelector(".opening-failed")!.textContent = failedWords(opening, how);
   cover.classList.add("failed");
-  coverAloud.textContent = failedWords(opening);
+  // Its own page, under this one, has said it to a screen reader.
 };
 /** "Try again": the same place, asked for again. What had come of it is still kept by the browser. */
 cover.addEventListener("opening-again", (e) => {
@@ -748,8 +748,8 @@ addEventListener("message", (e: MessageEvent) => {
   } else if (said.nswp === "comment" && e.source === view.contentWindow && lastHere?.origin === e.origin) {
     // A comment laid ready for an agent of theirs. It waits for their press, here or in BitAgents: it never goes by itself.
     void keepComment(e.data, e.origin);
-  } else if (said.nswp === "opening" && e.origin === location.origin && (said as { failed?: unknown }).failed === true) {
-    openingFailed();
+  } else if (said.nswp === "opening" && e.origin === location.origin && (said as { failed?: unknown }).failed) {
+    openingFailed((said as { failed?: unknown }).failed === "fault" ? "fault" : "load");
   } else if (said.nswp === "screen" && typeof said.fill === "boolean") {
     // Asked at the visitor's own press in the frame, which a browser counts for this page too.
     void (said.fill ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => tell());

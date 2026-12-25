@@ -116,7 +116,7 @@ import { VERSION } from "../shared/version.js";
 import { createWorkerFeed } from "bitfeed";
 import { composeShelves, shelfCandidates } from "../shared/rank.js";
 import { handOver } from "../shared/moved.js";
-import { openingDone } from "../opening/done.js";
+import { openingDone, openingFault } from "../opening/done.js";
 import { askViewer, mutedWorld, type Viewer } from "../shared/viewer.js";
 import { wordsOf, type RoomWords } from "../shared/room-words.js";
 import { searchesAlone, setSearchesAlone } from "../shared/shared-halls.js";
@@ -4322,4 +4322,8 @@ async function start(): Promise<void> {
   void readListsUntilRead();
 }
 
-void start();
+void start().catch((e) => {
+  openingFault();
+  // Still a fault nobody caught, for the console and the visitor's own log.
+  throw e;
+});

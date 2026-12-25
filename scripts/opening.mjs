@@ -5,8 +5,8 @@
 // Each line has its place from the start: nothing moves when one comes. When each comes is the style's (3, 10 and 25 s).
 const MOVE = {
   phone: "Drag to look. Tap the floor to walk. Tap a door to walk to it, and again to go in.",
-  desk: "The mouse looks round. W, A, S and D walk. Walk into a door to go in.",
-  casual: "Drag to look round. Click where you want to stand. Click a door to walk to it, and again to go in.",
+  desk: "The mouse looks around. W, A, S and D walk. Walk into a door to go in.",
+  casual: "Drag to look around. Click where you want to stand. Click a door to walk to it, and again to go in.",
   headset: "Point at the floor and select to step there. Walk into a door to go in.",
 };
 export const LEAD = "3D worlds you walk into, right in your browser. No app, no account.";

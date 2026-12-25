@@ -33,6 +33,7 @@ describe("what is said while a place opens", () => {
     expect(failedWords({ name: "Cyberspace" })).toBe("Cyberspace didn't load. Check your connection.");
     expect(failedWords({ name: "your room" })).toBe("Your room didn't load. Check your connection.");
     expect(failedWords({ name: "" })).toBe("This didn't load. Check your connection.");
+    expect(failedWords({ name: "Cyberspace" }, "fault")).toBe("Cyberspace didn't open. Try again.");
   });
 });
 
@@ -75,6 +76,8 @@ describe("the page's own part of it", () => {
   it("sets no text as page code, and goes wherever the walk's page is ready or has failed", async () => {
     expect(await node("src/opening/opening.ts")).not.toMatch(/innerHTML|insertAdjacent|document\.write/);
     const walk = await node("src/walk/main.ts");
+    // A fault while the place is built is said, and stays a fault for the log.
+    expect(walk).toMatch(/void start\(\)\.catch\(\(e\) => \{\n  openingFault\(\);[^}]*throw e;/);
     expect(walk.match(/openingDone\(\);/g)!.length).toBeGreaterThanOrEqual(5);
   });
 });

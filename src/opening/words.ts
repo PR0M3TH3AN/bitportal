@@ -37,8 +37,10 @@ export function openingOf(at: string, base: string, title = ""): Opening {
 }
 
 export const openingWords = (o: Pick<Opening, "name">): string => (o.name ? `Opening ${o.name}…` : "Opening…");
-/** A file of it really didn't arrive. */
-export const failedWords = (o: Pick<Opening, "name">): string => `${o.name ? o.name[0]!.toUpperCase() + o.name.slice(1) : "This"} didn't load. Check your connection.`;
+const itsName = (o: Pick<Opening, "name">): string => (o.name ? o.name[0]!.toUpperCase() + o.name.slice(1) : "This");
+/** What went wrong: a file of it really didn't arrive, or its code met a fault of its own while it was being built. */
+export type Failed = "load" | "fault";
+export const failedWords = (o: Pick<Opening, "name">, how: Failed = "load"): string => `${itsName(o)} ${how === "load" ? "didn't load. Check your connection." : "didn't open. Try again."}`;
 
 // ---------------------------------------------------------------- the seconds, from page to page
 

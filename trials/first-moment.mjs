@@ -3,6 +3,7 @@
 //   - Cyberspace, the room and an invited room by a link: the words are drawn within a second, one or other of the pages
 //     shows the sign at every look until the place is drawn, at one spot; then nothing of it is left;
 //   - a file held back: each line comes at its time (3, 10 and 25 s), and nothing moves as it does;
+//   - a fault as the page's code starts, and one while the place is built: said as that, not as the connection's;
 //   - a file that doesn't come, on the place's own page, and in the frame: said at once, and "Try again" opens it;
 //   - a world by a link, with a long address: all of it, and not how one moves there; Back is there;
 //   - less motion: nothing grows, and the lines still come; a screen reader is told once.
@@ -59,10 +60,12 @@ const sign = () => {
   return { up: true, ready, line: box.classList.contains("line"), lines, back, arch: Math.round(box.querySelector(".opening-door").getBoundingClientRect().top), moves: getComputedStyle(box.querySelector(".opening-door i")).animationName };
 };
 
-async function visit(name, path, { line = null, hold = () => false, how = {}, world = null } = {}) {
+async function visit(name, path, { line = null, hold = () => false, how = {}, world = null, breaks = false } = {}) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...PHONE, ...how });
   await ctx.addInitScript(() => { try { localStorage.setItem("bitpulse.usage.v1", "off"); localStorage.setItem("bitpulse.usage.words", "3"); localStorage.setItem("bitportal:told-prototype", String(Date.now())); } catch { /* a page with no storage */ } });
   if (world) await ctx.addInitScript((o) => { try { sessionStorage.setItem("bitportal:shell-shown", JSON.stringify([o])); } catch { /* as above */ } }, world);
+  // The place's own building meets a fault, once: something it asks of the browser throws.
+  if (breaks) await ctx.addInitScript(() => { try { if (window === window.top || sessionStorage.getItem("trial:broke")) return; sessionStorage.setItem("trial:broke", "1"); document.fonts.load = () => { throw new Error("a fault of the trial's own"); }; } catch { /* a page with no storage */ } });
   await ctx.addInitScript(watch);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); }));
   const v = { ctx, told: [], hold };
@@ -80,6 +83,7 @@ async function visit(name, path, { line = null, hold = () => false, how = {}, wo
     const what = v.hold(url.pathname, inFrame);
     if (what === "never") return;
     if (what === "gone") return route.abort("failed");
+    if (what === "throws") return route.fulfill({ status: 200, contentType: "text/javascript", body: 'throw new Error("a fault of the trial\'s own");' });
     if (line && !had.has(url.pathname)) {
       had.add(url.pathname);
       const now = Date.now();
@@ -109,6 +113,7 @@ const over = async (name, v) => {
   check(`${name}: no page errors`, v.errors.length === 0, v.errors);
   await v.ctx.close();
 };
+const FAULT = "Cyberspace didn't open. Try again.";
 const HOW = "Drag to look. Tap the floor to walk. Tap a door to walk to it, and again to go in.";
 
 /** By a link on a slow line, looked at again and again from the first word to the place. */
@@ -174,6 +179,8 @@ const cases = {
   },
   "own-page-fails": (name) => fails(name, (p, inFrame) => p === "/walk/main.js" && !inFrame && "gone"),
   "frame-fails": (name) => fails(name, (p, inFrame) => p === "/walk/main.js" && inFrame && "gone"),
+  "code-throws": (name) => fails(name, (p, inFrame) => p === "/walk/main.js" && !inFrame && "throws", { words: FAULT }),
+  "place-throws": (name) => fails(name, () => false, { words: FAULT, breaks: true }),
   world: async (name) => {
     const host = "a-world-with-a-very-long-name-of-its-own.somebody-elses-site.example";
     const v = await visit(name, `/shell/#to=${encodeURIComponent(`https://${host}/`)}`, { world: `https://${host}` });
@@ -186,11 +193,13 @@ const cases = {
     await over(name, v);
   },
 };
-async function fails(name, hold) {
-  const v = await visit(name, "/walk/cyberspace/", { hold });
+async function fails(name, hold, { words = "Cyberspace didn't load. Check your connection.", breaks = false } = {}) {
+  const v = await visit(name, "/walk/cyberspace/", { hold, breaks });
   const got = await v.until(async () => { const s = (await v.look()).seen; return s?.lines.failed ? s : null; }, 20000);
-  check(`${name}: said, with "Try again"`, got?.lines.failed[0] === "Cyberspace didn't load. Check your connection." && !!got.lines.again && !got.lines.how, got);
+  check(`${name}: said, with "Try again"`, got?.lines.failed[0] === words && !!got.lines.again && !got.lines.how, got);
   await sleep(600);
+  const aloud = (await Promise.all(v.page.frames().map((f) => f.evaluate(() => document.getElementById("opening-aloud")?.textContent ?? "").catch(() => "")))).filter((t) => t === words);
+  check(`${name}: a screen reader is told, once`, aloud.length === 1, aloud);
   await v.shot("said");
   await sleep(2500);
   check(`${name}: and it stays said`, !!(await v.look()).seen?.lines.failed, await v.look());
@@ -199,6 +208,11 @@ async function fails(name, hold) {
   const up = await v.until(async () => { const l = await v.look(); return l.ready && !l.seen; }, 90000);
   check(`${name}: "Try again", pressed, opens it`, up === true, await v.look());
   await v.shot("there");
+  if (words === FAULT) {
+    // It is still a fault for the log: said once, and it is the only one.
+    check(`${name}: the fault itself still reaches the log`, v.errors.length === 1 && v.errors[0].includes("the trial's own"), v.errors);
+    v.errors.length = 0;
+  }
   await over(name, v);
 }
 

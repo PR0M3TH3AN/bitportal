@@ -5,7 +5,7 @@
  *
  * Without it the page still shows its sign and its lines: they are the page's own and its style's.
  */
-import { failedWords, openingOf, openingWords, pageBegan, takeSince, type Opening, type OpeningWindow, type Since } from "./words.js";
+import { failedWords, openingOf, openingWords, pageBegan, takeSince, type Failed, type Opening, type OpeningWindow, type Since } from "./words.js";
 
 const box = document.getElementById("opening");
 if (box) begin(box);
@@ -26,7 +26,7 @@ function begin(box: HTMLElement): void {
 
   const opening = keeper ? asked() : openingOf(location.href, location.href);
   const put = (part: string, words: string): void => {
-    const at = box.querySelector(part);
+    const at = part.startsWith("#") ? document.querySelector(part) : box.querySelector(part);
     if (at && at.textContent !== words) at.textContent = words;
   };
   put(".opening-name", openingWords(opening));
@@ -39,16 +39,27 @@ function begin(box: HTMLElement): void {
   if (!since.said && opening.name) {
     since.said = true;
     const aloud = document.getElementById("opening-aloud");
-    if (aloud) setTimeout(() => (aloud.textContent = openingWords(opening).replace("…", "")), 100);
+    if (aloud) setTimeout(() => { if (!box.classList.contains("failed")) aloud.textContent = openingWords(opening).replace("…", ""); }, 100);
   }
 
-  // Only the page's own code: a file asked for ahead of time that fails is asked for again by it.
-  addEventListener("error", (e) => {
-    if (!(e.target instanceof HTMLScriptElement) || e.target.type !== "module" || !box.isConnected) return;
-    put(".opening-failed", failedWords(opening));
+  const failed = (how: Failed): void => {
+    if (!box.isConnected || box.classList.contains("gone") || box.classList.contains("failed")) return;
+    put(".opening-failed", failedWords(opening, how));
+    put("#opening-aloud", failedWords(opening, how));
     box.classList.add("failed");
-    above?.postMessage({ nswp: "opening", failed: true }, location.origin);
+    above?.postMessage({ nswp: "opening", failed: how }, location.origin);
+  };
+  const isCode = (at: EventTarget | null): boolean => at instanceof HTMLScriptElement && at.type === "module";
+  // The page's own code has run once its tag says so: a fault before that is one it met as it started.
+  let ran = false;
+  addEventListener("load", (e) => { if (isCode(e.target)) ran = true; }, true);
+  addEventListener("error", (e) => {
+    // Only the page's own code: a file asked for ahead of time that fails is asked for again by it.
+    if (isCode(e.target)) failed("load");
+    else if (!ran && e instanceof ErrorEvent && e.filename.startsWith(location.origin)) failed("fault");
   }, true);
+  // And what the place says itself, met while it was being built (src/opening/done.ts).
+  box.addEventListener("opening-fault", () => failed("fault"));
   box.querySelector(".opening-again")?.addEventListener("click", (e) => {
     e.preventDefault();
     // The page that keeps the screen has a place to ask for again, once its code is there.
