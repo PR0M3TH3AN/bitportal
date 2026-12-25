@@ -447,6 +447,12 @@ refuses to be framed. A headset's session ends before a door is gone through
 here, so all this is on the browser's flat page; BitBrowser has no such page and
 shows its own. `trials/slow-world.mjs` tries each.
 
+Over the frame meanwhile stand the kit's stars, moving (`src/shell/over-frame.ts`, drawn in a worker by
+`src/shell/stars.ts`), whenever this page itself sends the frame on: its menu, Back, or the Airlock. They open where the next
+place says it is here, or for our own rooms once they are drawn. They stand still for less motion, stay off in a headset, and
+stand in for nothing: the name, the address and Back are in front of them. The way from a world's own door to the Airlock
+doesn't have them yet (`trials/stars-between.mjs`, which also measures how long the screen is dark).
+
 In BitBrowser there is no page that keeps the screen. BitBrowser puts
 `window.nswp` in every page and does the shell's two jobs itself: it carries
 the headset through every door that moves the whole tab, and draws the sign-in
