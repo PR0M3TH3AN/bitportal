@@ -18,9 +18,11 @@ vi.mock("../src/shared/comments-here.js", () => ({
 }));
 vi.mock("../src/agents/comment-body.js", () => ({ commentBody: (w: { message: string; facts?: string[] }) => [Object.assign(new El("p"), { textContent: w.message }), facts(w.facts ?? [])], cardWords: () => null, exact: () => new El("details") }));
 vi.mock("../src/agents/comment-card.js", () => ({ chatTarget: (_: unknown, host: string, session: string) => ({ key: `${host[0]}/${session}` }) }));
-vi.mock("../src/shared/agents-home.js", () => ({ agentsMe: () => me }));
-vi.mock("../src/shared/session.js", () => ({ asks: () => ["messages"], needsAllow: () => false }));
-vi.mock("../src/shared/look.js", () => ({ goesAsGuest: () => false }));
+vi.mock("../src/shared/agents-home.js", () => ({ agentsMe: (asGuest: boolean) => (asGuest ? null : me) }));
+vi.mock("../src/shared/session.js", () => ({ asks: () => ["messages"], needsAllow: () => false, knownSignedIn: () => (me ? { pubkey: me } : null), onSignedInChange: (fn: () => void) => (signs.add(fn), () => signs.delete(fn)) }));
+const signs = new Set<() => void>();
+let asGuest = false;
+vi.mock("../src/shared/look.js", () => ({ goesAsGuest: () => asGuest }));
 vi.mock("../src/shared/agent-library.js", () => ({ getSeen: () => ({}) }));
 
 class El extends EventTarget {
@@ -41,11 +43,6 @@ class El extends EventTarget {
     for (const w of watchers) if (w.on === this) queueMicrotask(() => { if (watchers.has(w)) w.fn(); });
     // As a browser does: with its next frame, and not before.
     setTimeout(() => this.dispatchEvent(new Event("close")), frameMs);
-  }
-  /** The one question the window asks this way. */
-  querySelectorAll(what: string): El[] {
-    if (what !== ".comment-facts > small") throw new Error(`not known here: ${what}`);
-    return this.all().filter((e) => e.tag === "small" && e.parent?.className === "comment-facts");
   }
   all(): El[] { return this.children.flatMap((c) => [c, ...c.all()]); }
 }
@@ -71,6 +68,8 @@ async function open(id: string, more = {}) {
 }
 beforeEach(() => {
   vi.useFakeTimers();
+  asGuest = false;
+  signs.clear();
   body = new El("body"); told = new Set(); heard = new Set(); closed = []; sent = []; along = []; focused = null; went = new Set(); busy = false; me = ME;
   waiting = [comment("one"), comment("two")];
   sessions = [session("1", "Lamps"), session("2", "Doors")];
@@ -103,16 +102,6 @@ it("shows that one comment over the sessions, and one press after a moment sends
   // The other one that waits isn't brought up: it stays for BitAgents.
   await vi.advanceTimersByTimeAsync(2000);
   expect([closed, body.children.length, told.size, heard.size]).toEqual([[true], 0, 0, 0]);
-});
-it("how many points were drawn isn't said, that only some of them go is", async () => {
-  waiting = [comment("one", { facts: ["28 points", "Spot: 1, 2, 3 mm"] }), comment("two", { facts: ["12 of 28 points"] })];
-  const first = await open("one");
-  expect(says()).toContain("Spot: 1, 2, 3 mm");
-  expect(says()).not.toContain("28 points");
-  first!.close();
-  await vi.advanceTimersByTimeAsync(0);
-  await open("two");
-  expect(says()).toContain("12 of 28 points");
 });
 it("a press in the first moment, which may have been meant for the world, makes the moment start anew", async () => {
   await open("one");
@@ -192,6 +181,38 @@ it("a guest reads that signing in is what is missing", async () => {
   me = null;
   await open("one");
   expect(says()).toEqual([CHOOSE.title, "Words of one", CHOOSE.guest, `${CHOOSE.waits} ${CHOOSE.fleeting}`]);
+});
+it("nobody signed in: Sign in stands beside Close where they can be asked, and goes once they are in", async () => {
+  me = null;
+  let pressed = 0, can = false;
+  await open("one", { signIn: () => (can ? () => void pressed++ : null) });
+  const labels = () => body.all().find((e) => e.className === "comment-actions")!.children.filter((e) => seen(e)).map((e) => e.textContent);
+  expect(labels()).toEqual([CHOOSE.close]);
+  can = true;
+  changed();
+  await vi.advanceTimersByTimeAsync(700);
+  expect(labels()).toEqual([CHOOSE.signIn, CHOOSE.close]);
+  body.all().find((e) => e.className === "comment-step")!.onclick!();
+  expect([pressed, along]).toEqual([1, ["one"]]);
+  // Signed in from another page of this site meanwhile: their sessions are there, and nothing to sign in to.
+  me = ME;
+  changed();
+  expect([labels(), rows().length]).toEqual([[CHOOSE.close], 2]);
+});
+it("signed in and going as a guest: that is the reason, and there is nothing to sign in to", async () => {
+  asGuest = true;
+  await open("one", { signIn: () => () => {} });
+  expect(says()).toContain(CHOOSE.asGuest);
+  expect(body.all().find((e) => e.className === "comment-step")!.hidden).toBe(true);
+});
+it("after a yes, it waits until this page knows who they are, and four seconds at most", async () => {
+  const { signedInSoon } = await import("../src/shell/choose-session.js");
+  const ends = async (): Promise<number> => { let at = -1; const from = Date.now(); void signedInSoon().then(() => (at = Date.now() - from)); await vi.advanceTimersByTimeAsync(5000); return at; };
+  expect(await ends()).toBe(0);
+  me = null;
+  expect(await ends()).toBe(4000);
+  setTimeout(() => { me = ME; for (const fn of [...signs]) fn(); }, 700);
+  expect([await ends(), signs.size]).toEqual([700, 0]);
 });
 it("a way further stands first beside Close, once, and only where there is one", async () => {
   me = null;
