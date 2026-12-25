@@ -14,6 +14,10 @@ export const CHOOSE = {
   away: "Can’t be sent to just now",
   none: "No session takes a message just now. Is your computer on?",
   guest: "Sign in to send it.",
+  /** On the button for it. */
+  signIn: "Sign in",
+  /** Signed in, and going about as a guest by their own choice. */
+  asGuest: "You’re going as a guest. Go by your name to send it.",
   allow: "Open BitAgents once and press Allow. Then it can go from here.",
   noComputer: "No computer added yet. Add one in BitAgents.",
   asking: "Asking your computers…",
@@ -26,7 +30,8 @@ export const wentTo = (said: string, session: string): string =>
   said === "Sent" ? `Sent to ${session}` : said === "Waiting its turn" ? `Waiting its turn in ${session}` : said || CHOOSE.gone;
 
 /** Why there is no session to choose, the nearest reason first. */
-export function noneWords(o: { signedIn: boolean; allowed: boolean; computers: readonly { answered: boolean; silent: boolean }[] }): string {
+export function noneWords(o: { signedIn: boolean; asGuest?: boolean; allowed: boolean; computers: readonly { answered: boolean; silent: boolean }[] }): string {
+  if (o.asGuest) return CHOOSE.asGuest;
   if (!o.signedIn) return CHOOSE.guest;
   if (!o.allowed) return CHOOSE.allow;
   if (!o.computers.length) return CHOOSE.noComputer;

@@ -231,6 +231,34 @@ it("keeps a guest's in the page alone, and lets all go at sign-out and for someb
   expect(d.kept.size).toBe(0);
 });
 
+it("keeps a guest's own once they signed in for it, sealed for them, and no other of a guest's", async () => {
+  const d = device();
+  d.at.me = null;
+  const a = await opened(d);
+  await a.lay(comment());
+  await a.lay(comment({ id: id(2) }));
+  a.along(comment().id);
+  // Pressed, and not signed in: nothing has changed.
+  a.who();
+  expect([a.fleeting(comment().id), d.kept.size]).toEqual([true, 0]);
+  d.at.me = me.pubkey;
+  a.look();
+  await settle();
+  expect([a.fleeting(comment().id), a.fleeting(id(2)), a.waiting().length]).toEqual([false, true, 2]);
+  expect(d.kept.get(KEY)).not.toMatch(/bank|Bellwater|world\.example/);
+  expect((await opened(d)).waiting().map((w) => w.id)).toEqual([comment().id]);
+  // On a visit it can't be, and says so.
+  const v = device();
+  Object.assign(v.at, { me: null, visit: true });
+  const b = await opened(v);
+  await b.lay(comment());
+  b.along(comment().id);
+  v.at.me = me.pubkey;
+  b.look();
+  await settle();
+  expect([b.fleeting(comment().id), b.waiting().length, v.kept.size]).toEqual([true, 1, 0]);
+});
+
 it("puts nothing of a visit on the device, and says so", async () => {
   const d = device();
   d.at.visit = true;

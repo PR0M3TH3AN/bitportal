@@ -4,13 +4,13 @@ import type { Agents } from "../src/shared/agents.js";
 import { CHOOSE, noneWords, wentTo } from "../src/shared/comment-choice-words.js";
 
 const SITE = "https://world.example", ME = "b".repeat(64), PC = "a".repeat(64);
-let me: string | null = ME, waiting: { id: string; site: string; proved: boolean; message: string }[] = [], went = new Set<string>(), busy = false, heard = new Set<() => void>(), sent: [string, string][] = [];
+let me: string | null = ME, waiting: { id: string; site: string; proved: boolean; message: string }[] = [], went = new Set<string>(), busy = false, heard = new Set<() => void>(), sent: [string, string][] = [], along: string[] = [];
 const changed = (): void => { for (const fn of [...heard]) fn(); };
 vi.mock("../src/shared/comments-here.js", () => ({
   commentsHere: () => ({
     look() {}, desk: {
       who() {}, notice: () => "Sent", sending: () => busy, going: () => (busy ? { said: "Sending…", busy } : undefined), waiting: () => [],
-      find: (id: string) => waiting.find((w) => w.id === id) ?? null, sent: (id: string) => went.has(id), fleeting: () => !me,
+      find: (id: string) => waiting.find((w) => w.id === id) ?? null, sent: (id: string) => went.has(id), fleeting: () => !me, along: (id: string) => void along.push(id),
       onChange: (fn: () => void) => (heard.add(fn), () => heard.delete(fn)),
       send: async (id: string, message: string, to: { key: string }) => { sent.push([message, to.key]); busy = true; changed(); busy = false; waiting = waiting.filter((w) => w.id !== id); went.add(id); changed(); },
     },
@@ -71,7 +71,7 @@ async function open(id: string, more = {}) {
 }
 beforeEach(() => {
   vi.useFakeTimers();
-  body = new El("body"); told = new Set(); heard = new Set(); closed = []; sent = []; focused = null; went = new Set(); busy = false; me = ME;
+  body = new El("body"); told = new Set(); heard = new Set(); closed = []; sent = []; along = []; focused = null; went = new Set(); busy = false; me = ME;
   waiting = [comment("one"), comment("two")];
   sessions = [session("1", "Lamps"), session("2", "Doors")];
   vi.stubGlobal("document", { body, createElement: (tag: string) => new El(tag) });
@@ -193,9 +193,39 @@ it("a guest reads that signing in is what is missing", async () => {
   await open("one");
   expect(says()).toEqual([CHOOSE.title, "Words of one", CHOOSE.guest, `${CHOOSE.waits} ${CHOOSE.fleeting}`]);
 });
+it("a way further stands first beside Close, once, and only where there is one", async () => {
+  me = null;
+  let pressed = 0, way = false;
+  const { commentsHere } = await import("../src/shared/comments-here.js"), { commentSessions } = await import("../src/agents/comment-sessions.js");
+  const window = commentSessions(commentsHere(), () => [], () => { throw new Error("nothing goes"); }, { none: () => CHOOSE.guest, left() {}, step: () => (way ? { label: CHOOSE.signIn, press: () => void pressed++ } : null) });
+  body.append(window.element as unknown as El);
+  window.open("one");
+  const foot = (): El[] => body.all().find((e) => e.className === "comment-actions")!.children.filter((e) => seen(e)), labels = () => foot().map((e) => e.textContent);
+  expect(labels()).toEqual([CHOOSE.close]);
+  await vi.advanceTimersByTimeAsync(650);
+  way = true;
+  window.draw();
+  // It came in where Close stood: not at once.
+  expect(labels()).toEqual([CHOOSE.signIn, CHOOSE.close]);
+  expect(foot()[0]!.disabled).toBe(true);
+  foot()[0]!.onclick!();
+  expect([pressed, along]).toEqual([0, []]);
+  await vi.advanceTimersByTimeAsync(650);
+  expect(foot()[0]!.disabled).toBe(false);
+  foot()[0]!.onclick!();
+  expect([pressed, along]).toEqual([1, ["one"]]);
+  busy = true;
+  window.draw();
+  expect(labels()).toEqual([CHOOSE.close]);
+  busy = way = false;
+  window.draw();
+  expect(labels()).toEqual([CHOOSE.close]);
+  window.dispose();
+});
 it("the words of an empty list name the nearest reason", () => {
   const pc = { answered: true, silent: false };
   expect(noneWords({ signedIn: false, allowed: false, computers: [] })).toBe(CHOOSE.guest);
+  expect(noneWords({ signedIn: false, asGuest: true, allowed: true, computers: [pc] })).toBe(CHOOSE.asGuest);
   expect(noneWords({ signedIn: true, allowed: false, computers: [pc] })).toBe(CHOOSE.allow);
   expect(noneWords({ signedIn: true, allowed: true, computers: [] })).toBe(CHOOSE.noComputer);
   expect(noneWords({ signedIn: true, allowed: true, computers: [{ answered: false, silent: false }, pc] })).toBe(CHOOSE.asking);

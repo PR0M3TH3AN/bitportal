@@ -61,6 +61,8 @@ it("fits any comment in one message: points go, never words, the ends of a line 
   expect(drawn.message).toContain(`${drawn.shown} of 768 points fit in this message`);
   expect(drawn.shown).toBeGreaterThan(100);
   expect(cardWords({ ...drawn, proved: false })!.ink).toBe(`${drawn.shown} of 768 points`);
+  // All of them go: nothing to say.
+  expect(cardWords({ ...drawn, shown: 768, proved: false })!.ink).toBe("");
 });
 
 it("takes hostile words and names as text: nothing hidden, nothing turned round, no line of its own", async () => {
