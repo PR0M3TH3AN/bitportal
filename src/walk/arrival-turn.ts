@@ -87,3 +87,11 @@ export function turnTowards(yaw: number, from: readonly [number, number], spot: 
   const most = rate * Math.min(Math.max(dt, 0), 0.1);
   return { yaw: yaw + Math.max(-most, Math.min(most, left * Math.min(1, Math.max(dt, 0) * 7))), done: false };
 }
+
+/**
+ * How far before a door in Cyberspace a tap on it from afar walks to, on a flat screen: where the door and the whole of
+ * its name fit an upright phone's picture (its sign hangs 2.8 m up and is 2.2 m wide). At the 1.6 m it was, the name was
+ * cut off on both sides. Less than the kit's DOOR_REACH by more than a step, so the next tap opens it, and a tap from
+ * just out of reach still leads somewhere. A headset's step lands nearer, as before.
+ */
+export const BEFORE_TAPPED = 2.7;

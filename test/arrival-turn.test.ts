@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrivalTurn, DOOR_CLEAR, DOOR_HALF, doorEdges, hidesDoor, nearestViewFirst, phoneLanding, TURN_MOST, turnToShow, turnTowards } from "../src/walk/arrival-turn.js";
+import { arrivalTurn, BEFORE_TAPPED, DOOR_CLEAR, DOOR_HALF, doorEdges, hidesDoor, nearestViewFirst, phoneLanding, TURN_MOST, turnToShow, turnTowards } from "../src/walk/arrival-turn.js";
 import { wallPlace } from "../src/shared/wall.js";
 import { FIRST_DOORS } from "../src/walk/cyberspace.js";
 
@@ -122,5 +122,20 @@ describe("facing the door at the end of a walk", () => {
     const turned = turnTowards(0, [0, 0], [-1, 0], 1 / 60, 2.8, false);
     expect(turned.done).toBe(true);
     expect(turned.yaw).toBeCloseTo(Math.PI / 2);
+  });
+});
+
+describe("where a tap on a door from afar leads", () => {
+  // The kit's DOOR_REACH and its sign over a doorway (gate-size.ts, `createPortalGate`): 2.2 m wide, four lines at most.
+  const REACH = 3.05, SIGN_HALF = 1.1, SIGN_TOP = 3.2;
+  it("shows an upright phone the whole door and its whole sign", () => {
+    for (const [w, h] of [[375, 812], [390, 844], [360, 800], [412, 915], [360, 640], [320, 568]] as const) {
+      // An upright phone's picture is 90 degrees tall (`fit`, main.ts), eye level in the middle of what the bar leaves free.
+      expect((BEFORE_TAPPED * w) / h, `${w}x${h}`).toBeGreaterThan(SIGN_HALF);
+      expect((BEFORE_TAPPED * (h - 120)) / h, `${w}x${h}`).toBeGreaterThan(SIGN_TOP - 1.6);
+    }
+  });
+  it("is within reach, and never nothing: a press under 0.3 m off is no walk", () => {
+    expect(BEFORE_TAPPED).toBeLessThan(REACH - 0.3);
   });
 });

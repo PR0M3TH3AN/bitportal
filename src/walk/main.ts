@@ -50,7 +50,7 @@ import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInA
 import { createPlaceChange } from "./place-change.js";
 import { askAgain } from "../shared/ask-again.js";
 import { forgetBack, keepBack, staysTheirs, takeBack, type Back } from "../shared/cyber-back.js";
-import { arrivalTurn, doorEdges, nearestViewFirst, phoneLanding, turnToShow, turnTowards } from "./arrival-turn.js";
+import { arrivalTurn, BEFORE_TAPPED, doorEdges, nearestViewFirst, phoneLanding, turnToShow, turnTowards } from "./arrival-turn.js";
 import { createDoorWalk } from "./door-walk.js";
 import { createCornerWalk, reachOf, type Spot } from "./round-corners.js";
 import { keepTipLine } from "./tip-line.js";
@@ -2170,7 +2170,7 @@ async function start(): Promise<void> {
       if (!doorLit(far) && found.reach) {
         farDoorAt = [doorSpot.x, doorSpot.z];
         facingNow.set(0, 0, 1).applyQuaternion(found.reach.getWorldQuaternion(new THREE.Quaternion()));
-        farDoorStop = doorSpot.clone().addScaledVector(facingNow, 1.6);
+        farDoorStop = doorSpot.clone().addScaledVector(facingNow, renderer.xr.isPresenting ? 1.6 : BEFORE_TAPPED);
       }
       return { hit: { door: { door: clickables.indexOf(found), far }, floor: true }, thing: null, door: found };
     }
@@ -2290,6 +2290,9 @@ async function start(): Promise<void> {
     raycaster.setFromCamera(ndc, camera);
     panelDrag = !renderer.xr.isPresenting && !!panels?.pointer("down", raycaster);
     dragging = !panelDrag;
+    // A touch while the view turns to the door they walked to ends the turn. On the way there it doesn't: tapping on is
+    // still wanting that door.
+    if (!stroll.going) faceAtEnd = null;
     lastX = e.clientX;
     lastY = e.clientY;
     moved = 0;

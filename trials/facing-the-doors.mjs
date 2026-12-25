@@ -9,6 +9,8 @@
 //   they will stand before they do: held to it here).
 // - A phone: one tap on the first door as they arrived, and they are at it, looking at it. The same with reduced motion. And
 //   somebody who drags the view on the way keeps the view they made.
+// - The Cathedral, The Workshop and The Tour, each tapped from along the hall: at the end the whole door and its whole sign
+//   are in the picture. And a touch while the view still turns to the door ends the turn.
 // - Come with something searched for (#q=): straight ahead, at the search hall.
 // - Two phones, the second arriving while the first stands at the start: both in Cyberspace, a step apart.
 //
@@ -144,6 +146,44 @@ try {
     await wait(1500);
     const now = await v.screenAt(d.x + 4, 1.2, d.z);
     check("dragged on the way: the view they made stays as it is at the door", walking && JSON.stringify(then) === JSON.stringify(now), { walking, then, now });
+    await v.ctx.close();
+  }
+
+  // What they tapped is what they see at the end, name and all: the sign is 2.2 m wide, its middle 2.82 m up (the kit's gate).
+  const signOf = async (v, d) => { const p = []; for (const side of [-1.1, 1.1]) for (const up of [2.5, 3.15]) p.push(await v.screenAt(d.x + side, up, d.z)); return p; };
+  const from = async (v, d) => { await v.stand(d.x - 4.5, 600, (Math.atan2(-4.5, 600 - d.z) * 180) / Math.PI); await v.tap(...(await v.screenAt(d.x, 1.2, d.z))); return until(() => v.ev(() => window.__bitportalTest.path().at(-1) ?? null), 2000); };
+  for (const [w, h] of [[375, 812], [360, 640], [812, 375]]) {
+    const v = await visitor(w, h);
+    for (const title of w === 375 ? ["The Cathedral", "The Workshop", "The Tour"] : ["The Workshop"]) {
+      const d = (await v.doors()).filter((d) => d.arm === "feed" && d.title === title).sort((a, b) => a.x - b.x)[0];
+      const led = d && (await from(v, d));
+      await v.still();
+      await wait(1500);
+      const end = await v.at(), sign = d && (await signOf(v, d)), e = d && (await across(v, d)), name = `${w}x${h}, ${title}`;
+      console.log(`     ${name}: ended ${d ? apart(end, [d.x, d.z]).toFixed(2) : "?"} m off, the door at ${JSON.stringify(e)}, its sign's corners at ${JSON.stringify(sign)}`);
+      check(`${name}: tapped, and within reach of it`, !!led && apart(end, [d.x, d.z]) <= REACH, { led, end, d });
+      check(`${name}: the whole door is in the picture`, whole(v, e), e);
+      // On a phone on its side the picture is too low for a door and its sign from anywhere within reach: only said.
+      if (h > w) check(`${name}: and its whole sign`, !!sign?.every((p) => p && p[0] >= 0 && p[0] <= w && p[1] >= 0), sign);
+      await v.shot(`whole-${w}x${h}-${title.replace(/\W+/g, "-").toLowerCase()}`);
+    }
+    if (w === 375) {
+      const d = (await v.doors()).filter((d) => d.arm === "feed" && d.title === "The Workshop")[0];
+      const cdp = await v.ctx.newCDPSession(v.page), b = await v.box();
+      let caught = null;
+      for (let i = 0; i < 4 && !caught; i++) {
+        await from(v, d);
+        await v.ev(() => new Promise((done) => { const look = () => (window.__bitportalTest.path().length ? requestAnimationFrame(look) : done(true)); look(); }));
+        // At the sky, where a tap does nothing else.
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 187 + b.x, y: 120 + b.y }] });
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        const then = await v.screenAt(d.x, 1.2, d.z);
+        if (!then || Math.abs(then[0] - w / 2) > w * 0.15) caught = { then };
+      }
+      await wait(1500);
+      const now = await v.screenAt(d.x, 1.2, d.z);
+      check("touched while the view turns to the door: the turn ends there", !!caught && JSON.stringify(caught.then) === JSON.stringify(now), { caught, now });
+    }
     await v.ctx.close();
   }
 
