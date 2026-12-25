@@ -578,12 +578,14 @@
       "path": "public/fonts",
       "license": "Ubuntu Font Licence 1.0",
       "source": {
-        "commit": "007c81cb5cf726437c2cffc0a1659ad391c9d62b",
+        "commit": "9c7976afe18ecb844200a91c1bbe8f3e9aed4495",
         "remote": "https://github.com/PR0M3TH3AN/bitblocks.git"
       },
       "files": {
         "LICENCE.txt": "a28b85ed2391b85735c2c8c90381fa18db6d5c76c2a80cac23fbfda4136b9a2b",
+        "UbuntuSans-derivative-BitPortalLatin.woff2": "0090b29302d92f03e0347e4fe854c5fa12e4da3574aa6f66d1d1f43a12d5c183",
         "UbuntuSans-var.woff2": "0b1572d174ccd3a747b89d0369f4e06f14aa31c2c3d8947d5973d33b6a321fd7",
+        "UbuntuSansMono-derivative-BitPortalLatin.woff2": "560152a7782d1844e002ed11919230dfe2dd8e6f96d23efa23f9de650f1b8c48",
         "UbuntuSansMono-var.woff2": "d60288ab6d8c2a89d67cb62cdfb6b30d7fddbea2707bf5cfc6b2c45d967435cb"
       }
     },

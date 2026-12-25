@@ -66,6 +66,7 @@ import { keepMenu, portAbove } from "nswp-sdk/menu-above";
 import { mountMenu, portHere } from "nswp-sdk/menu";
 import bundleJson from "../starter/starter-set.json";
 import { buildCatalog, type Catalog, type Entry, type StarterBundle } from "../shared/catalog.js";
+import { lettersHere } from "../shared/letters.js";
 import { createDoorList, type DoorList, type DoorRow } from "./door-list.js";
 import { detectTier, deviceFit, type Device } from "../shared/device.js";
 import { archMaskTexture, canvasTexture, DOOR_H, DOOR_W, doorFrame, flatViewTexture, viewTexture } from "../shared/door3d.js";
@@ -354,13 +355,14 @@ function plateTexture(entry: Entry, device: Device, rating: string = ""): THREE.
     text: m.tone === "ok" ? `✓ ${m.text}` : m.text,
     color: m.tone === "ok" ? "#6fdc9b" : m.tone === "warn" ? "#ffcf70" : "#8b91a0",
   }));
-  return canvasTexture(W, H, (g) => {
+  const NAME = '700 76px "Ubuntu Sans V", system-ui, sans-serif';
+  const draw = (g: CanvasRenderingContext2D): void => {
     g.textBaseline = "top";
     // The plate hangs in front of a lit skyline: a dark edge round every letter keeps it readable.
     g.shadowColor = "rgba(2, 4, 7, 0.95)";
     g.shadowBlur = 16;
     g.fillStyle = INK;
-    g.font = '700 76px "Ubuntu Sans V", system-ui, sans-serif';
+    g.font = NAME;
     let y = 8;
     for (const line of wrap(g, entry.world.title, W - 20, 2)) {
       g.fillText(line, 10, y);
@@ -392,7 +394,16 @@ function plateTexture(entry: Entry, device: Device, rating: string = ""): THREE.
       g.fillText(m.text, x + 20, y + 10);
       x += tw + 56;
     }
+  };
+  // A name with letters that are still to come (src/shared/letters.ts): the plate is drawn once they are here, whole, so
+  // nothing on it changes or moves.
+  const plate: THREE.CanvasTexture = canvasTexture(W, H, (g) => {
+    if (lettersHere(NAME, entry.world.title, () => {
+      draw(g);
+      plate.needsUpdate = true;
+    })) draw(g);
   });
+  return plate;
 }
 
 /** A small button on the wall: a word on a dark pill. */

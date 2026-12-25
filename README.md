@@ -2034,7 +2034,7 @@ file hashes in `vendor/integrity.json` (BitBlocks convention D7):
 | `nswp-sdk/three` (avatars, voice, rooms, the headset console), `nswp-sdk/home` (the room's furniture), `nswp-sdk/ui` (the HUD) and `nswp-sdk/terminal` (the terminal panel, fetched only when one is opened) | the NSWP repo | `vendor/nswp/` |
 | The Docent (`docent.glb`, and the faces its eye shows), everyone's body where they wear no model of their own (kit 0.116.0), served at `/docent/kit/` where the kit looks for it, as the kit's sounds are at `/sounds/kit/` and its hands at `/hands/kit/`. Without it everyone in the room is a plain stand-in | the NSWP repo (`packages/sdk/assets/docent`) | `vendor/nswp/docent/` |
 | BitLogin's build (BitPortal loads its client, `bitlogin-client.js`) | the bitlogin repo's `release/` folder | `public/vendor/bitlogin/` |
-| Ubuntu Sans fonts | the bitblocks repo | `public/fonts/` |
+| Ubuntu Sans fonts, whole, and each cut to the Latin letters nearly every page needs (`scripts/cut-letters.py`, which needs Python with fontTools and brotli). The whole files are asked for only where a Greek or rarer Latin letter stands | the bitblocks repo | `public/fonts/` |
 
 ```bash
 npm run vendor:check   # vendored files still match integrity.json

@@ -217,6 +217,8 @@ if (take("fonts", "bitblocks-fonts")) {
     join(out, "LICENCE.txt"),
     `Ubuntu Sans and Ubuntu Sans Mono, in WOFF2 form.\nCopyright Canonical Ltd. https://design.ubuntu.com/font\nLicensed under the Ubuntu Font Licence 1.0, which follows.\n\n${readFileSync(join(root, "scripts", "licences", "ubuntu-font-licence-1.0.txt"), "utf8")}`,
   );
+  // And each cut to what nearly every page needs, beside the whole one (that script says how, and under which name).
+  execFileSync("python3", [join(root, "scripts", "cut-letters.py")], { stdio: "inherit" });
   packages["bitblocks-fonts"] = { path: "public/fonts", license: "Ubuntu Font Licence 1.0", source: src, files: hashDir(out) };
 }
 
