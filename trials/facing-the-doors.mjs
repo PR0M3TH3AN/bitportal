@@ -125,7 +125,7 @@ try {
     console.log(`     ${name}: ended at ${JSON.stringify(end)}, ${apart(end, [d.x, d.z]).toFixed(1)} m from ${d.title}, which is at ${JSON.stringify(mid)}`);
     check(`${name}: one tap from the arrival, and they are at the door`, apart(end, [d.x, d.z]) <= REACH, end);
     check(`${name}: and it is in the middle of the picture`, !!mid && Math.abs(mid[0] - v.w / 2) < v.w * 0.06, mid);
-    await v.shot(still ? "at-the-door-reduced-motion" : "at-the-door");
+    await v.shot(`${still ? "at-the-door-reduced-motion" : "at-the-door"}-tapped-${d.title.replace(/\W+/g, "-").toLowerCase()}`);
     await v.ctx.close();
   }
 

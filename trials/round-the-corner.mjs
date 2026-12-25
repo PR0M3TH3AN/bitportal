@@ -146,7 +146,7 @@ try {
       const end = await ended(`${place}, tapped ${meant.title}`);
       check(`from ${place}, one tap on ${meant.title}: there`, apart(end, [meant.x, meant.z]) <= REACH, { end, door: [meant.x, meant.z], led });
       await before(`from ${place}, one tap on ${meant.title}`, meant);
-      if (tapped <= 3 || Math.min(apart(end, [meant.x, meant.z]), 99) > REACH) await shot(`door-${tapped}`);
+      if (tapped <= 3 || Math.min(apart(end, [meant.x, meant.z]), 99) > REACH) await shot(`door-${tapped}-tapped-${meant.title.replace(/\W+/g, "-").toLowerCase()}`);
     }
   }
   console.log(`     doors in sight and tapped: ${JSON.stringify(seenFrom)}`);
