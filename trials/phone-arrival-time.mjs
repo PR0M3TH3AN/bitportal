@@ -13,6 +13,11 @@
 //
 //   npm run build && SLOW=4 GPU=vulkan ROUNDS=3 npm run trial -- trials/phone-arrival-time.mjs
 //   SHOTS=<folder> also keeps what the screen shows each second, in one more visit whose times aren't used.
+//
+// Two trials of a mend, made by this trial's own serving, with the build as it is:
+//   EARLY=1    a small script first in the room's and Cyberspace's page sends a link into the page that keeps the screen before
+//              the place's code is asked for (the choices of `shellWanted`, but for ?plain=0 and the move's switch).
+//   LETTERS=free  the letters' files cost the line nothing: the most that not waiting for them could give.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,6 +37,13 @@ const LINES = { "4G": { wait: 100, mbps: 9 }, "slow 4G": { wait: 150, mbps: 1.6 
 const SLOW = Number(process.env.SLOW ?? 4);
 const ROUNDS = Number(process.env.ROUNDS ?? 1);
 const SILENT = process.env.RELAYS === "silent";
+const EARLY = process.env.EARLY === "1";
+const FREE_LETTERS = process.env.LETTERS === "free";
+const DECIDES = `(() => { try {
+  if (window.top !== window || typeof (window.nswp || {}).navigate === "function") return;
+  if (new URLSearchParams(location.search).get("plain") === "1" || sessionStorage.getItem("bitportal:plain") === "1") return;
+  location.replace("/shell/#to=" + encodeURIComponent(location.pathname + location.search + location.hash));
+} catch {} })();`;
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
 setTimeout(() => { console.log("FAIL not over in twenty minutes"); process.exit(1); }, 1_200_000).unref();
 
@@ -49,6 +61,8 @@ const watch = () => {
   if (window.top === window) addEventListener("message", (e) => {
     if (e.data?.nswp === "outcome" && e.data.name === "arrive") globalThis.__counted = e.data;
   }, true);
+  // When the page itself first shows anything (its words or a picture; the 3D canvas is told apart, as "drawn").
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.name === "first-contentful-paint") globalThis.__firstSeen = performance.timeOrigin + e.startTime; }).observe({ type: "paint", buffered: true }); } catch { /* not told */ }
   if (!location.pathname.startsWith("/walk/")) return;
   const seen = (globalThis.__phoneTimes = { busy: [] });
   const once = (name) => { seen[name] ??= now(); };
@@ -88,7 +102,7 @@ try {
   const card = await about.evaluate(() => { const gl = document.createElement("canvas").getContext("webgl2"); const x = gl?.getExtension("WEBGL_debug_renderer_info"); return gl ? String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : "none"; });
   await about.close();
   const software = /swiftshader|llvmpipe|softpipe|software|^none$/i.test(card);
-  console.log(`the page's work slowed ${SLOW} times; relays ${SILENT ? "silent" : "answer at once, with nothing"}; drawn by: ${card}${software ? " (SOFTWARE)" : ""}`);
+  console.log(`${EARLY ? "EARLY: a link goes on before the place's code; " : ""}${FREE_LETTERS ? "LETTERS free; " : ""}the page's work slowed ${SLOW} times; relays ${SILENT ? "silent" : "answer at once, with nothing"}; drawn by: ${card}${software ? " (SOFTWARE)" : ""}`);
   if (process.env.GPU && software) throw new Error("GPU was asked for, but the page draws in software: nothing measured");
 
   const visits = async (place, line, { shots = false } = {}) => {
@@ -100,7 +114,15 @@ try {
     await ctx.addInitScript(() => { try { for (const [k, v] of [["bitportal:told-prototype", String(Date.now())], ["bitpulse.usage.v1", "off"], ["bitpulse.usage.words", "3"]]) localStorage.setItem(k, v); } catch { /* a frame that keeps nothing */ } });
     await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { if (SILENT) return; let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); }));
     const kept = new Set();
-    let free = 0;
+    const given = new Set();
+    ctx.on("requestfailed", (request) => given.add(request));
+    let line1 = Promise.resolve();
+    /** The build's file, or with EARLY the page with the small script in its head, right after the kit's early listener. */
+    const answer = (route, path) => {
+      if (EARLY && path === "/early-shell.js") return route.fulfill({ status: 200, contentType: "text/javascript", headers: { "cache-control": "no-cache" }, body: DECIDES });
+      if (!EARLY || !["/walk/", "/walk/cyberspace/"].includes(path)) return portal(route, path);
+      return portal({ fulfill: (o) => { const page = String(o.body), first = '<script src="/early.js"></script>'; if (page.split(first).length !== 2) throw new Error("the page's head isn't as this trial knows it"); return route.fulfill({ ...o, body: page.replace(first, `${first}\n<script src="/early-shell.js"></script>`) }); } }, path);
+    };
     let asked = [];
     await ctx.route("**/*", async (route) => {
       const url = new URL(route.request().url());
@@ -108,15 +130,30 @@ try {
       if (url.origin === ICE_FROM) return iceStandIn(route);
       if (url.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
       if (url.origin !== PORTAL) return route.abort();
-      if (kept.has(url.pathname) && keptForGood(url.pathname)) return portal(route, url.pathname).catch(() => {});
-      const bytes = kept.has(url.pathname) ? 0 : sizeOf(url.pathname);
-      kept.add(url.pathname);
+      if (EARLY && url.pathname === "/early-shell.js" && !sizes.has(url.pathname)) sizes.set(url.pathname, gzipSync(DECIDES).length);
+      if (kept.has(url.pathname) && keptForGood(url.pathname)) return answer(route, url.pathname).catch(() => {});
+      const bytes = kept.has(url.pathname) || (FREE_LETTERS && url.pathname.startsWith("/fonts/")) ? 0 : sizeOf(url.pathname);
       const from = Date.now() + wait;
-      if (bytes) free = Math.max(free, from) + (bytes * 8) / (mbps * 1000);
-      const at = bytes ? free : from;
-      asked.push({ path: url.pathname, bytes, at });
-      await new Promise((done) => setTimeout(done, at - Date.now()));
-      return portal(route, url.pathname).catch(() => {});
+      const entry = { path: url.pathname, bytes, at: Infinity };
+      asked.push(entry);
+      const until = (at) => new Promise((done) => setTimeout(done, Math.max(0, at - Date.now())));
+      if (!bytes) await until(from);
+      else {
+        // One line, a file after the other as they were asked for. One given up before its turn (the page has gone on) takes
+        // none of it and isn't kept.
+        const turn = line1.then(async () => {
+          await until(from);
+          if (given.has(route.request())) return false;
+          await new Promise((done) => setTimeout(done, (bytes * 8) / (mbps * 1000)));
+          return true;
+        });
+        line1 = turn.catch(() => {});
+        if (!(await turn)) { entry.bytes = 0; entry.gone = true; return; }
+        if (!given.has(route.request())) kept.add(url.pathname);
+        else entry.gone = true;
+      }
+      entry.at = Date.now();
+      return answer(route, url.pathname).catch(() => {});
     });
     for (const visit of shots ? ["first"] : ["first", "second"]) {
       const page = await ctx.newPage();
@@ -147,18 +184,25 @@ try {
       if (shots) { await page.close(); continue; }
       await page.waitForTimeout(500);
       const counted = await page.evaluate(() => globalThis.__counted ?? null).catch(() => null);
-      const keeper = await page.evaluate(() => (location.pathname.startsWith("/shell") ? performance.timeOrigin : null)).catch(() => null);
+      const [keeper, firstSeen] = await page.evaluate(() => [location.pathname.startsWith("/shell") ? performance.timeOrigin : null, globalThis.__firstSeen ?? null]).catch(() => [null, null]);
       if (keeper === null) { failed++; console.log(`FAIL ${name}: not inside the page that keeps the screen (${page.url()})`); await page.close(); continue; }
       const code = Math.max(t.start, ...asked.filter((a) => a.path.endsWith(".js") && a.at <= t.canvas).map((a) => a.at));
       const end = t.place ?? t.ready;
       const marks = [["before the page that keeps the screen", opened, keeper], ["that page, to the place's own", keeper, t.start], ["place's code comes", t.start, code], ["code starts, letters", code, t.canvas], ["room built", t.canvas, t.program ?? t.ready], ["room's programs, to ready", t.program ?? t.ready, t.ready], ...(cyber ? [["Cyberspace built and shown", t.ready, end]] : []), ["then until they walk", end, t.walks]];
       const busy = (from, to) => t.busy.reduce((k, [at, ms]) => k + Math.max(0, Math.min(to, at + ms) - Math.max(from, at)), 0);
       const kb = Math.round(asked.filter((a) => a.at <= t.walks).reduce((k, a) => k + a.bytes, 0) / 1024);
-      const row = { walks: t.walks - opened, counted: counted?.ms ?? null, stages: marks.map(([words, a, b]) => [words, b - a, busy(a, b)]) };
+      const row = { walks: t.walks - opened, counted: counted?.ms ?? null, firstSeen: firstSeen ? firstSeen - opened : null, stages: marks.map(([words, a, b]) => [words, b - a, busy(a, b)]) };
       if (!all.has(name)) all.set(name, []);
       all.get(name).push(row);
-      console.log(`ok   ${name}: walks at ${s(row.walks)} s; counted as ${row.counted === null ? "NOT HEARD" : s(row.counted)}; ${kb} KB; first drawn at ${t.drawn ? s(t.drawn - opened) : "?"}; doors sorted in ${t.sortTo ? s(t.sortTo - t.sortFrom) : "?"}`);
+      console.log(`ok   ${name}: walks at ${s(row.walks)} s; counted as ${row.counted === null ? "NOT HEARD" : s(row.counted)}; ${kb} KB; first drawn at ${t.drawn ? s(t.drawn - opened) : "?"}; the page that keeps the screen first shows something at ${firstSeen ? s(firstSeen - opened) : "?"}; doors sorted in ${t.sortTo ? s(t.sortTo - t.sortFrom) : "?"}`);
       console.log(`       ${row.stages.map(([words, ms, work]) => `${words} ${s(ms)} (busy ${s(work)})`).join(" | ")}`);
+      if (visit === "first") {
+        const mine = asked.filter((a) => a.at <= t.walks && a.bytes);
+        const kind = (a) => (a.path.startsWith("/fonts/") ? "letters" : a.path.endsWith(".js") ? "code" : /\.(png|jpe?g|webp|svg|ktx2|glb)$/.test(a.path) ? "pictures" : /\.(mp3|ogg|wav|m4a|webm)$/.test(a.path) ? "sounds" : "the rest");
+        const sums = {};
+        for (const a of mine) sums[kind(a)] = (sums[kind(a)] ?? 0) + a.bytes / 1024;
+        console.log(`       KB: ${Object.entries(sums).map(([k, n]) => `${k} ${Math.round(n)}`).join(", ")}; largest: ${[...mine].sort((a, b) => b.bytes - a.bytes).slice(0, 8).map((a) => `${a.path} ${Math.round(a.bytes / 1024)}`).join(", ")}; asked for and given up: ${asked.filter((a) => a.gone).length}`);
+      }
       await page.close();
     }
     await ctx.close();
@@ -170,7 +214,7 @@ try {
 }
 for (const [name, rows] of all) {
   const counted = rows.map((r) => r.counted).filter((x) => x !== null);
-  console.log(`MEASURED ${name}, middle of ${rows.length}: walks ${s(middle(rows.map((r) => r.walks)))}, counted ${counted.length ? s(middle(counted)) : "?"} | ${rows[0].stages.map(([words], i) => `${words} ${s(middle(rows.map((r) => r.stages[i][1])))} (busy ${s(middle(rows.map((r) => r.stages[i][2])))})`).join(" | ")}`);
+  console.log(`MEASURED ${name}, middle of ${rows.length}: walks ${s(middle(rows.map((r) => r.walks)))}, counted ${counted.length ? s(middle(counted)) : "?"}, first seen ${s(middle(rows.map((r) => r.firstSeen ?? 0)))} | ${rows[0].stages.map(([words], i) => `${words} ${s(middle(rows.map((r) => r.stages[i][1])))} (busy ${s(middle(rows.map((r) => r.stages[i][2])))})`).join(" | ")}`);
 }
 console.log(failed ? `${failed} never got there` : "every visit got there");
 process.exit(failed ? 1 : 0);
