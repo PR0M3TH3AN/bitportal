@@ -1971,6 +1971,8 @@ async function start(): Promise<void> {
     const [x, z] = whole ? [pressed.x, pressed.z] : reachOf(fromX, fromZ, pressed.x, pressed.z, TAP_REACH * 3);
     return { to: aimIn(x, z), whole };
   };
+  /** Where the pointer is, in the page's own pixels. */
+  const fingerAt = (): Spot => [((ndc.x + 1) / 2) * innerWidth, ((1 - ndc.y) / 2) * innerHeight];
   const stepToFloor = () => {
     if (travelHeld()) return;
     // On a flat screen it is always a walk, on a phone as at a desk, with motion on or off: the walk the keys make.
@@ -1978,7 +1980,7 @@ async function start(): Promise<void> {
       const led = floorLed();
       if (!led) return;
       state.steps = ((state.steps as number | undefined) ?? 0) + 1;
-      return stroll.press(led.to, led.whole);
+      return stroll.press(led.to, led.whole, fingerAt());
     }
     const to = floorSpot();
     if (!to) return;
@@ -2171,6 +2173,8 @@ async function start(): Promise<void> {
    * True when it did something.
    */
   const press = (way: PressWay, o: { heldMs?: number; hand?: number; pointerType?: string } = {}): PressDoes => {
+    // An impatient tap, on the way to a door: that door still, whatever has come under the finger since.
+    if ((way === "touch" || way === "click") && !itemDoes() && stroll.sameWish(fingerAt())) return { does: "floor" };
     const { hit, thing, door } = scan(way);
     if (itemDoes()) hit.item = way === "trigger" ? { hand: o.hand !== undefined && o.hand === presence.holdingHand } : { heldMs: o.heldMs ?? 0 };
     let does = pressOf(way, hit);

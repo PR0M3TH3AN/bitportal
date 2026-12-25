@@ -69,6 +69,28 @@ describe("a tapped walk goes round a corner", () => {
     expect(w.here).toEqual([0, 9]);
   });
 
+  it("tapped again and again at the same spot of the screen, on the way to a door, still goes to that door", () => {
+    const w = walker(ARRIVAL);
+    const spot: Spot = [180, 400];
+    w.walk.press([10, 0], true, spot);
+    const taps = [250, 700, 900, 990].map((ms, i) => {
+      w.later(ms);
+      for (let s = 0; s < 0.3; s += 1 / 30) w.walk.update(1 / 30);
+      return w.walk.sameWish([spot[0] + i * 3, spot[1]]);
+    });
+    expect(taps).toEqual([true, true, true, true]);
+    expect(w.walk.path.at(-1)).toEqual([10, 0]);
+    w.run();
+    expect(w.here[0]).toBeCloseTo(10, 1);
+    // There: the next tap is a wish of its own, and goes through the door.
+    expect(w.walk.sameWish(spot)).toBe(false);
+  });
+
+  it("takes a tap elsewhere on the screen, after a pause, or on the way to a spot on the floor, for a wish of its own", () => {
+    const tapped = (whole: boolean, ms: number, at: Spot) => { const w = walker(ARRIVAL); w.walk.press([10, 0], whole, [180, 400]); w.later(ms); return w.walk.sameWish(at); };
+    expect([tapped(true, 500, [180, 400]), tapped(true, 500, [230, 400]), tapped(true, 1200, [180, 400]), tapped(false, 500, [180, 400])]).toEqual([true, false, false, false]);
+  });
+
   it("without a way round, goes straight there as far as it can, and can be sent on from where it stopped", () => {
     let blocked = 0;
     const w = walker(ARRIVAL, () => blocked++);

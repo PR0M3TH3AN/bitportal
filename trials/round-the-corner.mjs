@@ -12,6 +12,9 @@
 // Real: the build under its own rules, every tap and drag, a real Chrome. Made up: the relays (they answer with nothing, so
 // the doors are the starter set's), BitLogin (a blank page). Stand-ins: where they stand and which way they face before each
 // tap (the room's test aid). Not tried: a real phone.
+//
+// And as people do it: tapping on and on without waiting, at one spot of the screen and after the door as it moves; and with
+// somebody standing right at the corner they have to turn, on a second phone, joined through the kit's own room.
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,11 +35,27 @@ const check = (name, ok, got) => { total++; if (!ok) fail.push(name); console.lo
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (ask, ms) => { for (const end = Date.now() + ms; ; await wait(150)) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; } };
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--allow-loopback-in-peer-connection"] });
 const W = 375, H = 812;
 const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: W, height: H }, hasTouch: true, isMobile: true });
-await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { try { const m = JSON.parse(String(raw)); if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); } catch { /* not a request */ } }));
-await ctx.route("**/*", (route) => {
+// One relay for both phones: what one sends, the other's questions are told, as a relay does.
+const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.ids || f.ids.includes(e.id)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
+const stored = [], subs = new Set();
+const relayFor = (c) => c.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
+  let m;
+  try { m = JSON.parse(String(raw)); } catch { return; }
+  if (m[0] === "EVENT") {
+    if (!(m[1].kind >= 20000 && m[1].kind < 30000)) stored.push(m[1]);
+    ws.send(JSON.stringify(["OK", m[1].id, true, ""]));
+    for (const s of subs) if (s.ws !== ws && s.filters.some((f) => matches(f, m[1]))) try { s.ws.send(JSON.stringify(["EVENT", s.id, m[1]])); } catch { /* gone */ }
+  } else if (m[0] === "REQ") {
+    const filters = m.slice(2);
+    for (const e of stored) if (filters.some((f) => matches(f, e))) ws.send(JSON.stringify(["EVENT", m[1], e]));
+    ws.send(JSON.stringify(["EOSE", m[1]]));
+    subs.add({ ws, id: m[1], filters });
+  } else if (m[0] === "CLOSE") for (const s of subs) if (s.ws === ws && s.id === m[1]) subs.delete(s);
+}));
+const servePages = (c) => c.route("**/*", (route) => {
   const u = new URL(route.request().url());
   if (u.protocol === "data:" || u.protocol === "blob:") return route.continue();
   if (u.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html>" });
@@ -45,6 +64,8 @@ await ctx.route("**/*", (route) => {
   if (u.origin !== PORTAL || u.pathname.startsWith("/go/")) return route.abort();
   return portal(route, u.pathname);
 });
+await relayFor(ctx);
+await servePages(ctx);
 const page = await ctx.newPage(), errors = [];
 page.on("pageerror", (e) => { const said = String(e).slice(0, 200); if (!errors.includes(said)) { errors.push(said); console.log(`page error: ${said}`); } });
 const ev = (fn, a) => page.evaluate(fn, a);
@@ -125,6 +146,53 @@ try {
     check("and one tap on it takes them to a door", near <= REACH, { end, near, seen });
     await shot("as-the-audit-went");
   }
+  // Impatient: on and on, without waiting for anything.
+  const first = (await doors()).filter((d) => d.arm === "feed").sort((a, b) => apart(mid, [a.x, a.z]) - apart(mid, [b.x, b.z]))[1];
+  for (const [how, gap] of [["at one spot, very fast", 180], ["at one spot, twice a second", 500]]) {
+    await stand(...arrival, first.x, first.z);
+    const p = await onScreen(first);
+    await page.touchscreen.tap(...p);
+    const led = await until(() => ev(() => window.__bitportalTest.path().at(-1) ?? null), 1500);
+    const meant = led && (await doors()).find((o) => apart(led, [o.x + o.fx * 1.6, o.z + o.fz * 1.6]) < 0.25);
+    for (let i = 0; i < 6; i++) { await wait(gap); await page.touchscreen.tap(...p); }
+    await still();
+    const end = await at();
+    check(`impatient, ${how}: they are at the door they tapped`, !!meant && apart(end, [meant.x, meant.z]) <= REACH, { end, led, meant });
+  }
+  await stand(...arrival, first.x, first.z);
+  let chased = 0;
+  for (let i = 0; i < 8 && apart(await at(), [first.x, first.z]) > REACH; i++) { const p = await onScreen(first); if (p) { await page.touchscreen.tap(...p); chased++; } await wait(300); }
+  await still();
+  check("impatient, after the door as it moves: they are at it", apart(await at(), [first.x, first.z]) <= REACH, { at: await at(), chased, first });
+
+  // Somebody right where they have to turn.
+  const other = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: W, height: H }, hasTouch: true, isMobile: true });
+  await relayFor(other);
+  await servePages(other);
+  const them = await other.newPage();
+  await them.goto(`${PORTAL}/walk/cyberspace/`, { timeout: 120000 });
+  await until(() => them.evaluate(() => window.__bitportalTest?.state?.ready === true), 120000);
+  const met = await until(() => ev(() => (window.__bitportalTest.state.room?.members?.length ?? 0) >= 1), 60000);
+  check("somebody in the way: the two are in one room", !!met, await ev(() => window.__bitportalTest.state.room ?? null));
+  await wait(7000);
+  await them.evaluate(() => window.__bitportalTest.teleport(1.8, 601.8));
+  await stand(...arrival, first.x, first.z);
+  await wait(2500);
+  await shot("somebody-in-the-way");
+  const p = await onScreen(first);
+  await page.touchscreen.tap(...p);
+  if (!(await until(() => ev(() => window.__bitportalTest.path().length > 0), 1500))) {
+    // The tap met the person, and shows who they are: beside them, then, as one would.
+    console.log("     the tap met the person first");
+    await shot("the-person-was-tapped");
+    await page.touchscreen.tap(p[0] + 34, p[1]);
+  }
+  await wait(600);
+  await still();
+  const past = await at(), nearest = Math.min(...(await doors()).map((d) => apart(past, [d.x, d.z])));
+  check("somebody in the way: past them, and at a door", nearest <= REACH && past[0] > 3.6, { past, nearest });
+  await other.close();
+
   check("no door was gone through on the way", !(await ev(() => window.__bitportalTest.state.leaving ?? null)));
   check("no page errors", errors.length === 0, errors);
 } catch (e) {

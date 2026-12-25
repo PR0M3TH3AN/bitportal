@@ -16,6 +16,9 @@ type MayStand = (x: number, z: number) => boolean;
 const apart = (a: Spot, b: Spot): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
 /** How close together a straight line is looked at, in metres: well under the step of a slow frame. */
 const LOOK_EVERY = 0.1;
+/** A tap this soon after the last (ms), no further from it than a finger is wide (px), on the way to a door: the same wish. */
+export const SAME_WISH_MS = 1000;
+const FINGER_PX = 28;
 
 /** Whether one may stand all along the straight line from `a` to `b`. Not asked of `a` itself: they are there. */
 export function clearLine(a: Spot, b: Spot, may: MayStand): boolean {
@@ -59,8 +62,17 @@ export function noFurther(from: Spot, way: readonly Spot[], most: number): Spot[
 export interface CornerWalk extends Pick<Stroll, "stop" | "update" | "face" | "going"> {
   /** The way to where a press at `to` leads, from their feet or from the end of the way they are walking. */
   led(to: Spot, whole?: boolean): Spot[];
-  /** Walk it. While already walking it is added to the way; pressed twice quickly, it is a run from where they are. */
-  press(to: Spot, whole?: boolean): void;
+  /**
+   * Walk it. While already walking it is added to the way; pressed twice quickly, it is a run from where they are.
+   * `finger`: where on the screen, in pixels, for `sameWish`.
+   */
+  press(to: Spot, whole?: boolean, finger?: Spot): void;
+  /**
+   * Whether a tap at `finger` is the last one again, on the way to a door: soon after it (`SAME_WISH_MS`), at the same
+   * spot of the screen. The view turns as they walk, so an impatient tap meets the floor beside the door, or another
+   * door: it is to do nothing else then. A quick one makes it a run.
+   */
+  sameWish(finger: Spot): boolean;
   /** Every spot still to be walked to, in order. */
   readonly path: readonly Spot[];
 }
@@ -73,6 +85,8 @@ export function createCornerWalk(o: Omit<Parameters<typeof createStroll>[0], "no
   let rest: Spot[] = [];
   let running = false;
   let asked = -Infinity;
+  let toDoor = false;
+  let under: Spot | null = null;
   // The kit takes two walks begun within a moment for a double tap. Here a stretch often begins right after another, so
   // the double tap is told here, and to the kit each stretch comes long after the last.
   let kits = 0;
@@ -89,21 +103,39 @@ export function createCornerWalk(o: Omit<Parameters<typeof createStroll>[0], "no
   };
   return {
     led: (to, whole = false) => wayFrom(path().at(-1) ?? o.where(), to, whole),
-    press(to, whole = false) {
+    press(to, whole = false, finger) {
       const t = now();
       const again = t - asked <= DOUBLE_TAP;
       asked = t;
+      under = finger ?? null;
       if (!Number.isFinite(to[0]) || !Number.isFinite(to[1])) return;
       const walking = path();
       if (again || !walking.length) {
         const way = wayFrom(o.where(), to, whole);
         running = again || (walking.length > 0 && running);
+        toDoor = whole;
         stroll.stop();
         rest = way;
         return next();
       }
       const way = wayFrom(walking.at(-1)!, to, whole);
-      if (walking.length + way.length <= PATH_MOST && apart(walking.at(-1)!, way.at(-1)!) > 0.3) rest.push(...way);
+      if (walking.length + way.length <= PATH_MOST && apart(walking.at(-1)!, way.at(-1)!) > 0.3) {
+        rest.push(...way);
+        toDoor = whole;
+      }
+    },
+    sameWish(finger) {
+      const t = now();
+      const since = t - asked;
+      if (!toDoor || !under || apart(finger, under) > FINGER_PX || since > SAME_WISH_MS || !path().length) return false;
+      asked = t;
+      if (since <= DOUBLE_TAP && !running) {
+        rest = path();
+        running = true;
+        stroll.stop();
+        next();
+      }
+      return true;
     },
     stop() {
       rest = [];
