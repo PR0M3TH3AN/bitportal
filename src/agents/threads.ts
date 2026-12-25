@@ -1854,7 +1854,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     !el("exchange").hidden && el("exchange").querySelector("button")!.textContent === "Cancel return" ? "an answer still to be sent back to another thread" : "";
   return Object.assign(render, {
     /** Nothing typed, chosen, spoken or on its way, no answer being written, and the newest message in view: the page can load again and nobody notices. */
-    quiet: () => !panel.hidden && !busy() && !losing() && !draft.value && !drafts.size && !unsent.size && !models.size && !search.value && el("exchange").hidden &&
+    quiet: () => !panel.hidden && !busy() && !losing() && !changing.any() && !draft.value && !drafts.size && !unsent.size && !models.size && !search.value && el("exchange").hidden &&
       !root.querySelector("dialog[open]") && !!getSelection()?.isCollapsed &&
       (!selected || agents.session(selected.host, selected.id)?.state !== "working" && !agents.lines(selected.host, selected.id).some(l => l.sent === "waiting") &&
         (!record.clientHeight || record.scrollHeight - record.scrollTop - record.clientHeight < 80)),

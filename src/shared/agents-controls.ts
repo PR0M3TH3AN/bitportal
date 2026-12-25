@@ -206,12 +206,12 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   const changing = switcher({ agents: a, owner: () => o.pubkey(), changed: () => refresh(), done(r) {
     const me = o.pubkey(), from = r.host + "/" + r.from, to = r.to ? r.host + "/" + r.to : "", settled = goingOn.get(from);
     goingOn.delete(from);
-    if (!me) return;
+    if (!me) return settled?.({ ok: false, said: "" });
     if (r.state === "on") {
       freed.delete(from);
       if (to) carryRefs(me, from, to);
       settled?.({ ok: true, said: `${aiName(r.kind)} goes on with this chat.` });
-    } else if (r.state === "failed") settled ? settled({ ok: false, said: r.words }) : controls.say(r.words);
+    } else if (settled) settled({ ok: r.state !== "failed" && r.state !== "freed", said: r.words });
     else if (r.words) controls.say(r.words);
     if (r.state === "freed") {
       freed.add(from);

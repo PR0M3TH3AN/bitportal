@@ -180,7 +180,7 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean; gone?: Set<string>; hostOn?: Set<string>; says?: () => Record<string, unknown> | null; move?: { to?: string[]; shut: Set<string> } } = {}) {
+function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; takes?: (content: Record<string, unknown>, answer: (c: unknown) => Promise<void>) => Promise<void>; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean; gone?: Set<string>; hostOn?: Set<string>; says?: () => Record<string, unknown> | null; move?: { to?: string[]; shut: Set<string> } } = {}) {
   const urls = new Set<string>();
   const stored: core.NostrEvent[] = [];
   const lists: string[] = [];
@@ -223,6 +223,7 @@ function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolea
       if (o.manualLists) return;
     }
     if (verb === "list") await reply(rumor.pubkey, "state", { host: "laptop", at: now(), sessions: [{ id: SESSION, kind: "claude", where: "saved", title: "Saved: the menu text", folder: "/home/x", state: "stopped", updated: now() - 60, can: ["send", "wake"], ...(o.desktop ? { where: "app", state: "idle", remote: "https://claude.ai/code/session_01ExistingDesktopThread" } : {}) }, { id: "b2222222-2222-4222-8222-222222222222", kind: "codex", where: "desktop", title: "Asks", folder: "/home/x", state: "asks", updated: now(), can: ["send"] }] }, rumor.id);
+    if (verb === "takeover") await o.takes?.(content, (c) => reply(rumor.pubkey, "result", c, rumor.id));
     if (verb === "answer") await reply(rumor.pubkey,"result",{ok:true},rumor.id);
     if (verb === "open" && o.questionTTL !== undefined) {
       await reply(rumor.pubkey, "messages", {session:content.session,state:"asks",at:now(),turns:[],
@@ -378,6 +379,32 @@ describe("a whole exchange with a computer, sealed for real", () => {
       expect((await pending).ok).toBe(false);
       expect(s.heard.some(c=>c.verb==="answer")).toBe(false);
     } finally { unblock(); a.stop(); }
+  });
+  it("lets the other AI go on by one sealed command, hears of it for minutes, and lists the two chats as one", async () => {
+    const NEXT = "c3333333-3333-4333-8333-333333333333", PRESS = "d4444444-4444-4444-8444-444444444444";
+    const s = standIns({ manualLists: true, says: () => ({ protocol: 6, switches: 1 }), takes: async (c, answer) => {
+      await answer({ ok: true, id: c.id, delivery: "preparing" });
+      await answer({ ok: true, id: c.id, session: NEXT, kind: "codex", folder: "same", delivery: "started" });
+      await answer({ ok: true, how: "app-server", delivery: "completed" });
+    } });
+    const a = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
+    a.start();
+    try {
+      a.looking();
+      expect(await until(() => !!a.computers()[0]?.switches && s.lists.length > 0)).toBe(true);
+      const heard: Record<string, unknown>[] = [];
+      expect((await a.takeover!(HOST, { id: PRESS, session: SESSION, kind: "codex", text: "Go on." }, (c) => void heard.push(c))).ok).toBe(true);
+      expect(await until(() => heard.length === 3)).toBe(true);
+      expect(heard.map((c) => c.delivery)).toEqual(["preparing", "started", "completed"]);
+      expect(s.heard.filter((c) => c.verb === "takeover")).toEqual([{ verb: "takeover", content: { id: PRESS, session: SESSION, kind: "codex", text: "Go on." } }]);
+      expect(JSON.stringify(s.stored)).not.toContain("Go on.");
+      const at = Math.floor(Date.now() / 1000), row = { where: "runner", state: "idle", title: "Walls", can: ["send"] };
+      await s.reply(OWNER, "state", { host: "computer", at: at + 1, sessions: [{ ...row, id: SESSION, kind: "claude", updated: at - 5, goesOn: { kind: "codex", session: NEXT } },
+        { ...row, id: NEXT, kind: "codex", updated: at, cameFrom: { kind: "claude", session: SESSION, copy: false } }] }, s.lists.at(-1), at + 1);
+      expect(await until(() => a.session(HOST, NEXT) !== null)).toBe(true);
+      expect(a.computers()[0]!.state!.sessions.map((x) => x.id)).toEqual([NEXT]);
+      expect(a.session(HOST, SESSION)?.goesOn?.session).toBe(NEXT);
+    } finally { a.stop(); }
   });
   it("only mirrors current directory entries until expiration, excluding retained history and refused rows", async () => {
     const s = standIns({manualLists:true});

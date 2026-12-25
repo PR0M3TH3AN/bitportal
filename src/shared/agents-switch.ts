@@ -146,6 +146,8 @@ export function switcher(o: SwitchOptions) {
     chosen: (host: string, id: string): Kind | "" => (chosen.has(keyOf(host, id)) ? offered(host, id) : ""),
     /** Whether a press is under way whose end isn't known: no second one until then. */
     busy: (host: string, id: string): boolean => !!moving(host, id),
+    /** Something chosen, or a press whose words could still come back: no time to load the page again by itself. */
+    any: (): boolean => chosen.size > 0 || [...live.values()].some((m) => !!m.text),
     /** Whether Send may let it go on now. */
     ready: (host: string, id: string): boolean => !moving(host, id) && !!offered(host, id) && !!chosen.get(keyOf(host, id))?.leaves?.ok,
     /** What to read above the box, in this order; none for nothing. */

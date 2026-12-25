@@ -81,6 +81,7 @@ it("one press is one start: a second is refused, and every later question has th
   const d = desk(), s = await pressed(d);
   expect(s.go(HOST, OLD, "again")).toBe(false);
   expect(s.words(HOST, OLD)).toEqual(["Codex is taking over…"]);
+  expect(s.any()).toBe(true);
   d.say({ ok: true, id: PRESS, kind: "codex", delivery: "preparing" });
   expect(s.words(HOST, OLD)[0]).toContain("Claude is writing down where things stand. That can take two minutes. You can close this page meanwhile.");
   await vi.advanceTimersByTimeAsync(200_000);
@@ -91,6 +92,7 @@ it("one press is one start: a second is refused, and every later question has th
   expect(d.out).toMatchObject([{ state: "on", from: OLD, to: NEW }]);
   d.say({ ok: true, how: "app-server", delivery: "completed" });
   expect(d.out.map((o) => o.state)).toEqual(["on", "ended"]);
+  expect(s.any()).toBe(false);
   expect(JSON.parse(d.entries.get(MOVES_KEY)!)).toEqual([]);
 });
 
