@@ -43,6 +43,8 @@ export function deliveryLabel(line: AgentLine) {
   if (line.sent==="queued") return "Queued on your computer";
   if (line.sent==="delivered") return line.replied ? "" : "Delivered to its inbox";
   if (line.sent==="accepted") return "Queue accepted · awaiting confirmation";
+  // The session has begun on it: nothing is waited for any more, whether its record shows the message or not.
+  if (line.sent==="waiting" && line.begun) return "";
   if (line.via==="queued") return line.who==="user" ? "Delivered from queue" : "Queued";
   if (line.steering && line.delivery==="failed") return "Steer failed";
   if (line.steering && line.delivery==="unknown") return "Steer unconfirmed";

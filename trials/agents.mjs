@@ -973,6 +973,10 @@ async function noWindowPage() {
       await press(hud.locator("#send"));
       check("no window: and a message reaches its session", await until(() => calls().some((c) => c.step === "turn" && c.prompt === words), 20000),
         [await hud.locator("#draft").inputValue(), await page.locator("#status").textContent().catch(() => null), calls().slice(-2)]);
+      // The stand-in never writes the message into its record: "It has started on it" has to be enough.
+      const sent = hud.locator("#lines article").filter({ hasText: words }).first();
+      check("no window: once its computer says that it started, nothing is waited for", await until(async () => /It has started on it/.test(await hud.locator("#lines").innerText()) &&
+        (await sent.locator("b").first().textContent()) === "You", 15000), await sent.innerText().catch(() => null));
       if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "no-window-sent.png") });
     }
     check(`no window: ${name}, BitLogin's window never opened`, !windows && !(await kept(page, "trial:signer")).some((l) => l.startsWith("allowed")), [windows, await kept(page, "trial:signer")]);
@@ -3359,7 +3363,8 @@ async function shellConversation() {
   check("the whole draft reaches the composer before sending", await box.inputValue() === WORDS);
   check("Send is pressed in the conversation", await press(hud.getByRole("button", { name: "Send", exact: true })));
   check("the words reach that session, as typed: a turn of Claude Code's, resumed with them", await until(() => calls().some((c) => c.kind === "claude" && c.id === ids.saved && c.step === "turn" && c.prompt === WORDS), 30000), calls().slice(-4));
-  check("they are shown as the visitor's, waiting for its record", await until(async () => (await menuText()).includes(`Sent from here · waiting for its record ${WORDS}`), 5000), (await menuText()).slice(-900));
+  // Its computer may say that the session began before this looks: then nothing is waited for any more.
+  check("they are shown as the visitor's", await until(async () => /Sent from here( · waiting for its record)? Run the gate, please\./.test(await menuText()), 5000), (await menuText()).slice(-900));
   check("and how it went, as the host says: started, then finished", await until(async () => /started on it/.test(await menuText()) && /finished its turn/.test(await menuText()), 30000), (await menuText()).slice(-900));
   // Claude Code writes them in its transcript, and its reply (the stand-in turn doesn't: written here, as it would).
   fs.appendFileSync(SAVED, line({ type: "user", cwd: proj, timestamp: iso(Date.now()), message: { role: "user", content: WORDS } }) + line({ type: "assistant", timestamp: iso(Date.now() + 500), message: { role: "assistant", content: [{ type: "text", text: "The gate passed." }] } }));

@@ -19,7 +19,7 @@ import { interruptedSends, type DeliveryStore } from "./agents-interrupted.js";
 import { fileReceipt } from "./agents-file-receipt.js";
 import { joinPages, olderThan, trimPages, type Page } from "./agents-record.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
-import { peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
+import { peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, BEGUN, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
 import { openingPace } from "./opening-pace.js";
 import { cleanHostName, cleanHostRelays, type AgentHost } from "./agent-hosts.js";
 import { ago } from "./agent-time.js";
@@ -154,6 +154,8 @@ export interface AgentLine {
   sent?: "waiting" | "here" | "queued" | "accepted" | "steered" | "delivered";
   /** On the record's line, or its queue's: the key of this page's own line for the same message (`SendResult.line`). */
   mine?: string;
+  /** Its computer said that the session began on it. So it arrived, though the record doesn't show it yet, or never will. */
+  begun?: boolean;
   /** A "delivered" message with a reply of the session's after it. */
   replied?: boolean;
   /** Only the runner's receipt or a provider-labelled transcript can confirm a route. */
@@ -1468,6 +1470,7 @@ export function createAgents(o: AgentsOptions): Agents {
       const rest = local.filter((l) => !done.has(l.key) && !(l.of && done.has(l.of))).map((l) => (l.who === "you" ? { ...l, sent: "waiting" as const } : l));
       for (const line of rest) if (line.who==="you") {
         line.via=confirmed.get(line.key);
+        if (rest.some(n=>n.of===line.key && BEGUN.has(n.delivery ?? ""))) line.begun=true;
         if (!line.via) line.delivery=rest.filter(n=>n.who==="note" && n.of===line.key && n.delivery).at(-1)?.delivery;
       }
       const waitingSends = new Set(rest.filter((l) => l.who === "you").map((l) => l.key));

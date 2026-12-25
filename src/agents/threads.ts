@@ -966,7 +966,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const route = deliveryLabel(line);
       if (route) row.dataset.route = line.via==="steered" || line.sent==="steered" || line.steering ? "steered" : "queued";
       author.textContent = route || (line.who === "agent" ? provider(s) : line.who === "note" ? "Computer" :
-        line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" || line.sent === "delivered" ? "You" : line.command ? "Command" : typedBy(s));
+        line.sent === "waiting" && !line.begun ? "You · awaiting confirmation" : line.sent ? "You" : line.command ? "Command" : typedBy(s));
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
       if (line.starter) author.textContent = "Turn";
       const {text: said, seal} = splitFile(line.text);

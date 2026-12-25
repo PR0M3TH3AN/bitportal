@@ -438,10 +438,16 @@ export function stateWords(s: SessionState): string {
 /** A session's kind as a person says it. */
 export const kindWords = (k: AgentSession["kind"]): string => (k === "claude" ? "Claude Code" : "Codex");
 
+/** What a computer says of a message only once the session has begun on it. */
+export const BEGUN: ReadonlySet<string> = new Set(["started", "completed", "stopped"]);
+/** It reached the session, whose turn then failed or was stopped: not the same as never having gone in. */
+export const turnBroke = (r: HostResult): boolean => !r.ok && r.how !== "inbox" && (r.delivery === "failed" || r.delivery === "stopped");
+
 /** How a delivery step reads, for the visitor's own words to a session. */
 export function deliveryWords(r: HostResult, state?: SessionState): string {
   if (r.ok && r.delivery === "steered") return "Codex accepted the message in its active turn.";
   if (!r.ok && r.delivery === "unknown") return "Delivery uncertain. Check the conversation before retrying.";
+  if (turnBroke(r)) return `Its turn ${r.delivery === "failed" ? "failed" : "was stopped"}${r.why ? `: ${r.why}` : "."}`;
   if (!r.ok) return r.why ? `Not sent: ${r.why}` : "Not sent.";
   if (r.how === "inbox" && r.delivery === "queued")
     return `Delivered. ${state === "idle" ? "It was idle, so it should read this now." : "It will read this when its current step ends."}${r.why ? " " + r.why : ""}`;
