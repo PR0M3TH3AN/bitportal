@@ -91,7 +91,8 @@ const doors = () => ev(() => window.__bitportalTest.cyberspace().doorsAt.filter(
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 /** Until the walk is over: no way left, and standing still. */
 const still = async (ms = 45000) => { let was = null; return until(async () => { const now = await at(), left = await ev(() => window.__bitportalTest.path().length); const ok = !left && was && apart(now, was) < 0.01; was = now; return ok; }, ms); };
-const stand = async (x, z, toX, toZ) => { await ev(([x, z, a]) => { window.__bitportalTest.teleport(x, z); window.__bitportalTest.face(a); }, [x, z, (Math.atan2(-(toX - x), -(toZ - z)) * 180) / Math.PI]); await wait(700); };
+/** Put somewhere, turned to a spot. First any walk is over: it goes on through being put elsewhere. */
+const stand = async (x, z, toX, toZ) => { await still(); await ev(([x, z, a]) => { window.__bitportalTest.teleport(x, z); window.__bitportalTest.face(a); }, [x, z, (Math.atan2(-(toX - x), -(toZ - z)) * 180) / Math.PI]); await wait(700); };
 const onScreen = async (d) => { const p = await ev(([t, x, z]) => window.__bitportalTest.gateOnScreen?.(t, [x, z]) ?? null, [d.title, d.x, d.z]); return p && p[0] > 8 && p[0] < W - 8 && p[1] > 90 && p[1] < H - 130 ? p : null; };
 const shot = async (name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `round-the-corner-${name}.png`) }); };
 /** Head to door over the floor, as near as a press goes through it: the kit's DOOR_REACH. */
