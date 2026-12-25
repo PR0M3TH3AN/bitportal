@@ -95,6 +95,12 @@ const still = async (ms = 45000) => { let was = null; return until(async () => {
 const stand = async (x, z, toX, toZ) => { await still(); await ev(([x, z, a]) => { window.__bitportalTest.teleport(x, z); window.__bitportalTest.face(a); }, [x, z, (Math.atan2(-(toX - x), -(toZ - z)) * 180) / Math.PI]); await wait(700); };
 const onScreen = async (d) => { const p = await ev(([t, x, z]) => window.__bitportalTest.gateOnScreen?.(t, [x, z]) ?? null, [d.title, d.x, d.z]); return p && p[0] > 8 && p[0] < W - 8 && p[1] > 90 && p[1] < H - 130 ? p : null; };
 const shot = async (name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `round-the-corner-${name}.png`) }); };
+/** Where they ended up, and at which door: said for each start and case, so that a red explains itself. */
+const ended = async (what) => {
+  const now = await at(), all = (await doors()).map((d) => ({ title: d.title, arm: d.arm, m: apart(now, [d.x, d.z]) })).sort((a, b) => a.m - b.m), d = all[0];
+  console.log(`     ${what}: ended at ${JSON.stringify(now)}, ${!d ? "with no door standing" : `${d.m <= REACH ? "at" : "NOT at a door; the nearest is"} ${d.title} (${d.arm}), ${d.m.toFixed(1)} m off`}`);
+  return now;
+};
 /** Head to door over the floor, as near as a press goes through it: the kit's DOOR_REACH. */
 const REACH = 3.05;
 
@@ -122,12 +128,12 @@ try {
       // What stood under the finger: the door meant, or one before it. Its step is 1.6 m out from it.
       const hit = led && (await doors()).find((o) => apart(led, [o.x + o.fx * 1.6, o.z + o.fz * 1.6]) < 0.25);
       // Between doors, or on a wall: a press on the floor, tried further down.
-      if (led && !hit && process.env.DIST === undefined) { console.log(`     ${place}: no door under the finger at ${d.title}`); continue; }
+      if (led && !hit && process.env.DIST === undefined) { console.log(`     ${place}: no door under the finger at ${d.title}, the way led to ${JSON.stringify(led)}`); await still(); await ended(place); continue; }
       const meant = hit ?? d;
       tapped++;
       notes.tapped++;
       await still();
-      const end = await at();
+      const end = await ended(`${place}, tapped ${meant.title}`);
       check(`from ${place}, one tap on ${meant.title}: there`, apart(end, [meant.x, meant.z]) <= REACH, { end, door: [meant.x, meant.z], led });
       if (tapped <= 3 || Math.min(apart(end, [meant.x, meant.z]), 99) > REACH) await shot(`door-${tapped}`);
     }
@@ -164,7 +170,7 @@ try {
     await tap(...(await onScreen(seen)));
     await wait(500);
     await still();
-    const end = await at(), near = Math.min(...(await doors()).map((d) => apart(end, [d.x, d.z])));
+    const end = await ended("as the audit went"), near = Math.min(...(await doors()).map((d) => apart(end, [d.x, d.z])));
     check("and one tap on it takes them to a door", near <= REACH, { end, near, seen });
     await shot("as-the-audit-went");
   }
@@ -178,13 +184,14 @@ try {
     const meant = led && (await doors()).find((o) => apart(led, [o.x + o.fx * 1.6, o.z + o.fz * 1.6]) < 0.25);
     for (let i = 0; i < 6; i++) { await wait(gap); await tap(...p); }
     await still();
-    const end = await at();
+    const end = await ended(`impatient, ${how}, tapped ${meant?.title}`);
     check(`impatient, ${how}: they are at the door they tapped`, !!meant && apart(end, [meant.x, meant.z]) <= REACH, { end, led, meant });
   }
   await stand(...arrival, first.x, first.z);
   let chased = 0;
   for (let i = 0; i < 8 && apart(await at(), [first.x, first.z]) > REACH; i++) { const p = await onScreen(first); if (p) { await tap(...p); chased++; } await wait(300); }
   await still();
+  await ended(`impatient, after ${first.title} as it moves`);
   check("impatient, after the door as it moves: they are at it", apart(await at(), [first.x, first.z]) <= REACH, { at: await at(), chased, first });
 
   // A better door seen half a second after the first was tapped: there, and not by the first.
@@ -203,10 +210,11 @@ try {
   const tried = [];
   for (const d of one ? (await doors()).filter((d) => d.arm === "feed" && apart(stopOf(d), stopOf(one)) > 2).sort((a, b) => apart(mid, [a.x, a.z]) - apart(mid, [b.x, b.z])) : []) { const p = await onScreen(d), of = await onScreen(one); tried.push([d.title, p, of]); if (!p || (of && apart(p, of) < 40)) continue; await tap(...p); if ((better = await ledTo(one.title))) break; }
   check("a better door: the way leads there now", !!better, { one: one?.title, tried, path: await ev(() => window.__bitportalTest.path()) });
+  if (!better) { await still(); await ended(`a better door, first tapped ${one?.title}, no second one found`); }
   if (one && better) {
     let past = Infinity;
     await until(async () => { const now = await at(); past = Math.min(past, apart(now, stopOf(one))); return !(await ev(() => window.__bitportalTest.path().length)); }, 45000);
-    const end = await at(), between = apart(stopOf(one), stopOf(better));
+    const end = await ended(`a better door, tapped ${one.title}, then ${better.title}`), between = apart(stopOf(one), stopOf(better));
     check("a better door: they are at it, and didn't go by the first", apart(end, [better.x, better.z]) <= REACH && past > 1, { end, one: one.title, better: better.title, past, between });
     console.log(`     first ${one.title}, then ${better.title}; never nearer the first than ${past.toFixed(1)} m (${between.toFixed(1)} m between them)`);
   }
@@ -236,7 +244,7 @@ try {
   }
   await wait(600);
   await still();
-  const past = await at(), nearest = Math.min(...(await doors()).map((d) => apart(past, [d.x, d.z])));
+  const past = await ended("somebody in the way"), nearest = Math.min(...(await doors()).map((d) => apart(past, [d.x, d.z])));
   check("somebody in the way: past them, and at a door", nearest <= REACH && past[0] > 3.6, { past, nearest });
   await other.close();
 
