@@ -46,11 +46,12 @@ import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createEnvironment, createHome, createPortalGate, type Alloy, type DoorOffers, type Environment, type PortalGate } from "nswp-sdk/home";
 import { MOUSE_REFUSED, mouseHold } from "./mouse-hold.js";
-import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
+import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { createPlaceChange } from "./place-change.js";
 import { askAgain } from "../shared/ask-again.js";
 import { arrivalTurn, doorEdges, nearestViewFirst, phoneLanding } from "./arrival-turn.js";
 import { createDoorWalk } from "./door-walk.js";
+import { createCornerWalk, reachOf, type Spot } from "./round-corners.js";
 import { keepTipLine } from "./tip-line.js";
 import * as kitThree from "nswp-sdk/three";
 import { forgetLook, goesAsGuest, inlineLook, keptOf, loadLook, lookOf, newSeed, storeLook, type KeptLook } from "../shared/look.js";
@@ -1931,8 +1932,9 @@ async function start(): Promise<void> {
   // pace): nobody covers ground faster than a run, whatever they hold or wear.
   const pace = createStepPace();
   state.pace = () => ({ ready: pace.ready, wait: pace.wait });
-  // On a flat screen a tap is a walk at the keys' pace (the kit's stroll), not a jump.
-  const stroll = createStroll({
+  // On a flat screen a tap is a walk at the keys' pace (the kit's stroll), not a jump, and round a corner in its way.
+  const stroll = createCornerWalk({
+    corners: () => cyber?.corners ?? [],
     where: () => {
       camera.getWorldPosition(headNow);
       return [headNow.x, headNow.z];
@@ -1955,15 +1957,19 @@ async function start(): Promise<void> {
   /**
    * Where a press on the floor leads on a flat screen: from their feet when they are standing, and from the end
    * of the path when they are walking one, so a path is pressed out as it is walked (the kit's stroll). Never
-   * further than one press reaches, and never outside the room.
+   * further than one press reaches, and never outside the room. A door pressed from afar is walked to all the way:
+   * round a corner, one press's reach could end where it is out of sight.
    */
-  const floorLed = (): [number, number] | null => {
+  const floorLed = (): { to: Spot; whole: boolean } | null => {
+    const whole = !!farDoorStop;
     if (farDoorStop) pressed.copy(farDoorStop);
     else if (!raycaster.ray.intersectPlane(floorPlane, pressed)) return null;
     camera.getWorldPosition(headNow);
     if (Math.hypot(pressed.x - headNow.x, pressed.z - headNow.z) < 0.3) return null;
-    const [x, z] = stroll.reach(pressed.x, pressed.z);
-    return aimIn(x, z);
+    // The floor pressed near the horizon is hundreds of metres off: only the way there counts.
+    const [fromX, fromZ] = stroll.path.at(-1) ?? [headNow.x, headNow.z];
+    const [x, z] = whole ? [pressed.x, pressed.z] : reachOf(fromX, fromZ, pressed.x, pressed.z, TAP_REACH * 3);
+    return { to: aimIn(x, z), whole };
   };
   const stepToFloor = () => {
     if (travelHeld()) return;
@@ -1972,7 +1978,7 @@ async function start(): Promise<void> {
       const led = floorLed();
       if (!led) return;
       state.steps = ((state.steps as number | undefined) ?? 0) + 1;
-      return stroll.tap(led[0], led[1]);
+      return stroll.press(led.to, led.whole);
     }
     const to = floorSpot();
     if (!to) return;
@@ -3977,7 +3983,7 @@ async function start(): Promise<void> {
     presence.update(dt);
     keepPhoneTurn();
     let pointed: Clickable | null = null;
-    let hover: [number, number] | null = null;
+    let hover: Spot | null = null;
     let going: readonly (readonly [number, number])[] | null = null;
     if (renderer.xr.isPresenting) {
       dragLook.update(dt, { walking: false, active: false });
@@ -4024,7 +4030,8 @@ async function start(): Promise<void> {
       // The casual way, with a pointer that hovers: a ring on the floor where a press would take them. With a finger
       // there is nothing to hover with, so only where they are going is marked.
       if (!fps!.enabled && !dragging && !pointed && Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1 && currentForm() !== "touch") {
-        hover = floorLed();
+        const led = floorLed();
+        hover = led ? (stroll.led(led.to, led.whole).at(-1) ?? null) : null;
       }
       going = fps!.enabled ? null : stroll.path;
     }

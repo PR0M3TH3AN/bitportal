@@ -137,6 +137,8 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 - [x] "Sign In using Phone" is on You again for a guest in a headset. The room hid its own row to make way for the kit's, which kit 0.169.0 took out (`trials/headset-phone-windows.mjs`, a guest).
 - [x] Three daily totals from the page that keeps the screen: the first place of a visit, how long it took, and the menu. Only behind the usage switch, and only once the words were shown (`trials/daily-counts.mjs`).
 - [x] A file that isn't in the build is no longer kept for a year as "not found": the rules for chunks, fonts and previews name the files that are there (`keepForGood`, scripts/kept-for-good.mjs).
+- [x] In Cyberspace a tap walks round a corner that isn't floor, and a tap on a far door goes all the way to it (`src/walk/round-corners.ts`, `trials/round-the-corner.mjs`). It stopped there for good before, and with it many people's first visit on a phone.
+- [ ] On an upright phone, arrive in Cyberspace turned towards the nearest doors; come back from a world standing by the door one left; and end a walk to a door facing it.
 - [x] And three more: how a door's crossing ended, and arriving in the room or Cyberspace, with how long it took. The pages in the frame tell the top page in listed words (`src/shared/tell-outcome.ts`).
 - [x] A browser that asks sites not to count: the switch is off, says so, and can be turned on by the visitor's own press (`trials/usage-notice.mjs`, `trials/daily-counts.mjs`).
 - [x] How long a visitor waits at a door, from the press until they set off, in steps and by device: only a door gone straight through, and not in BitBrowser yet (`src/shared/door-press.ts`, `trials/door-time.mjs`).
