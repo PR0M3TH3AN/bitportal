@@ -26,6 +26,12 @@ export function untilTime(at: number, now = Date.now() / 1000): string {
   return (at - now < 6 * 86_400 ? weekday : day).format(date) + ", " + time;
 }
 
+/** The same after "can go on": "at 18:30", or "from Sunday, 18:30" where that isn't today. */
+export function fromTime(at: number, now = Date.now() / 1000): string {
+  const time = untilTime(at, now);
+  return time && (time === messageClock(at) ? "at " : "from ") + time;
+}
+
 /** How long since `at` (seconds), in a word or two for a row: "now", "4 min", "2 h", "3 d". "" for no time. */
 export function since(at: number, now = Date.now() / 1000) {
   if (!messageClock(at)) return "";

@@ -163,7 +163,7 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   }
 
   // 4. The first turn never began: the words are back in the box. Or it had changed something: it stays.
-  for (const [n, why, says, more] of [[10, "no-allowance", "You've hit your usage limit. Try again at 6:00 PM."], [11, "signed-out", ""], [12, "ended-early", ""], [13, "no-allowance", "Your workspace is out of credits. Add credits to continue.", { credits: true }]]) {
+  for (const [n, why, says, more] of [[10, "no-allowance", "You've hit your usage limit. Try again at 6:00 PM."], [11, "signed-out", ""], [12, "ended-early", ""], [13, "no-allowance", "Your workspace is out of credits. Add credits to continue.", { credits: true }], [18, "no-allowance", "Your workspace is out of credits. Add credits to continue.", { until: Math.floor(Date.now() / 1000) + 7200 }]]) {
     page = await begin();
     await go(page);
     await tell(page, "goes");
@@ -172,10 +172,10 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
     await tell(page, "back");
     await tell(page, "say", { ok: false, kind: "codex", delivery: "failed", why, says, free: true, ...more });
     await page.waitForTimeout(400);
-    check(`${n} ${why}: says so, that Claude's chat is as it was, and where their message is`, /Your chat with Claude is as it was\..*Your message is still in the box\./.test(await said(page)) && !(await said(page)).includes(why) && (more ? /^Codex is out of credits\./.test(await said(page)) && !/Add credits/.test(await said(page)) : (await said(page)).includes(says)), await said(page));
+    check(`${n} ${why}: says so, that Claude's chat is as it was, and where their message is`, /Your chat with Claude is as it was\..*Your message is still in the box\./.test(await said(page)) && !(await said(page)).includes(why) && (more ? (more.until ? /^Codex can go on (at|from \S+,) .*\d.*\. Your chat/ : /^Codex is out of credits\./).test(await said(page)) && !/Add credits/.test(await said(page)) : (await said(page)).includes(says)), await said(page));
     check(`${why}: their words are back in the box, and Claude answers`, await page.locator("#draft").inputValue() === WORDS && /^Claude/.test(await page.locator("#who-answers").innerText()), [await page.locator("#draft").inputValue(), await page.locator("#who-answers").innerText()]);
     check(`${why}: they are back in Claude's chat`, /The first two rises are drawn/.test(await chat(page)) && !/Codex took over/.test(await chat(page)), await chat(page));
-    await shot(page, `${n}-${more ? "out-of-credits" : why}`);
+    await shot(page, `${n}-${more?.until ? "opens-again" : more ? "out-of-credits" : why}`);
     await end(page);
   }
   page = await begin();

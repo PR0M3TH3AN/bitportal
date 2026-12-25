@@ -163,11 +163,11 @@ export function whyMore(c: { why: string; branch?: string }, to: Kind): string[]
 export const staysSo = (why: string): boolean => why === "both" || why === "in-the-way" || why === "old-open";
 
 /** The first turn ended badly. `free`: nothing was changed, and the old chat goes on as if nothing had been.
- *  `until`: a time of day, where an allowance comes back by itself. `credits`: where only those are used up. */
+ *  `until`: "at 18:30" or "from Sunday, 18:30", where an allowance comes back by itself. `credits`: where only those are used up. */
 export function endedWords(c: { why: string; says?: string; free: boolean; back?: boolean; until?: string; credits?: boolean }, to: Kind): string {
   const next = nameOf(to), out = c.why === "no-allowance", known = out && (!!c.until || !!c.credits);
   const first = c.back ? `${next} is back, but its first turn ended early. Send again to go on.`
-    : (out ? c.credits && !c.until ? `${next} is out of credits.` : outWords(to, c.until ?? "")
+    : (out ? c.until ? `${next} can go on ${c.until}.` : c.credits ? `${next} is out of credits.` : outWords(to, "")
       : c.why === "signed-out" ? `${next} is signed out on your computer. Sign it in there to go on.`
       : c.free ? `${next} stopped before it did anything.` : `${next}’s first turn ended early.`)
       + (c.free ? ` Your chat with ${nameOf(otherOf(to))} is as it was.` : " What it did so far is kept.");

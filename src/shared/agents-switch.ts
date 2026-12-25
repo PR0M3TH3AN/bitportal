@@ -3,7 +3,7 @@
 // asking again with it starts nothing (nswp-agents D415). The page, the menu and the headset only show what stands here.
 import type { Agents } from "./agents.js";
 import { isSessionId, plainWords } from "./agents-format.js";
-import { untilTime } from "./agent-time.js";
+import { fromTime } from "./agent-time.js";
 import { beforeWords, endedWords, moreWords, otherOf, readLeaves, staysSo, stepWords, whyMore, whyWords, type Kind, type Leaves } from "./agents-switch-words.js";
 
 export const MOVES_KEY = "bitportal:agents-moves";
@@ -86,7 +86,7 @@ export function switcher(o: SwitchOptions) {
     if (!live.has(m.id) || m.owner !== o.owner()) return;
     m.quiet = now();
     // When its allowance comes back, where the computer knows it: never an hour that is over or makes no sense.
-    const hour = Number.isSafeInteger(c.until) && Number(c.until) > now() / 1000 && Number(c.until) < now() / 1000 + 366 * 86400 ? untilTime(Number(c.until), now() / 1000) : "";
+    const hour = Number.isSafeInteger(c.until) && Number(c.until) > now() / 1000 && Number(c.until) < now() / 1000 + 366 * 86400 ? fromTime(Number(c.until), now() / 1000) : "";
     const spent = { ...(hour ? { until: hour } : {}), ...(c.credits === true ? { credits: true } : {}) };
     const delivery = plainWords(c.delivery, 20), why = plainWords(c.why, 300), says = plainWords(c.says, 300), branch = plainWords(c.branch, 120), file = plainWords(c.file, 200);
     if (c.ok === true && delivery === "preparing") { if (m.step !== "first") m.step = "preparing"; wait(m, SLOW_MS); return o.changed(); }

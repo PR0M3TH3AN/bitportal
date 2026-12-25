@@ -167,9 +167,12 @@ it("out of credits: said at once, with the words back; where it opens again by i
     return s.words(HOST, OLD).join(" ");
   };
   expect(await said({ credits: true })).toBe("Codex is out of credits. Your chat with Claude is as it was.");
-  const soon = await said({ until: Math.floor(Date.now() / 1000) + 7200 });
-  expect(soon).toMatch(/^Codex has no allowance left until .*\d.*\. Your chat with Claude is as it was\.$/);
-  expect(soon).not.toContain("credits");
+  // Where the record names both, the hour counts: nobody buys what comes back by itself.
+  for (const more of [{}, { credits: true }]) {
+    const soon = await said({ until: Math.floor(Date.now() / 1000) + 7200, ...more });
+    expect(soon).toMatch(/^Codex can go on (at|from \S+,) .*\d.*\. Your chat with Claude is as it was\.$/);
+    expect(soon).not.toContain("credits");
+  }
   // An older helper, or an hour that makes no sense: Codex's own words, and no hour.
   for (const more of [{}, { until: 5 }, { until: "soon" }, { until: Math.floor(Date.now() / 1000) + 400 * 86400 }])
     expect(await said(more)).toBe(`Codex has no allowance left. Your chat with Claude is as it was. Codex says: “${says}”`);
