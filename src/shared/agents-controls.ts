@@ -20,7 +20,7 @@ import { worldQuestions } from "./agent-questions.js";
 import { ago, messageClock, untilTime } from "./agent-time.js";
 import { switcher } from "./agents-switch.js";
 import { nameOf as aiName, outWords, renameText, shortLines, stepWords, stillInBox, waitsForBox, switchLabels as ANSWERS } from "./agents-switch-words.js";
-import { before as cameOf, goesOnAt, olderIn, wholeChat } from "./agents-one-chat.js";
+import { before as cameOf, givenBack, goesOnAt, olderIn, wholeChat } from "./agents-one-chat.js";
 import { cantReply, activeSteer, deliveryLabel, typedBy } from "./agent-delivery.js";
 import { fileReceipt, filesLabel } from "./agents-file-receipt.js";
 import { commentInShort } from "./comment-message.js";
@@ -193,6 +193,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   let pairing = false;
   let pin: { host: string; session: string; room: string; label: string; text: string } | null = null;
   let open: Selection | null = null;
+  /** The chat that the open one came from, as last listed: "" for none. */
+  let cameBy = "";
   /** The chat whose "More" on who answers next is open. */
   let moreOpen: Selection | null = null;
   let hud: Hud | undefined;
@@ -516,7 +518,10 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     else drafts.retain(computers);
     if (!computers.some(v => v.host.pubkey === machine)) machine = "";
     const views = computers.filter(v => !machine || machine === v.host.pubkey);
-    if (open && (!o.allowed() || !a.session(open.host,open.session) || !views.some(v => v.host.pubkey === open?.host))) {
+    // Its first turn failed and the list says so before the answer does: they stay in the conversation.
+    const lost = open && !a.session(open.host, open.session) ? open : null, back = lost && o.allowed() ? givenBack(a, lost.host, cameBy) : "";
+    if (lost && back) queueMicrotask(() => { if (open === lost) stayOn(() => openSession(lost.host, back)); });
+    else if (open && (!o.allowed() || !a.session(open.host,open.session) || !views.some(v => v.host.pubkey === open?.host))) {
       open = null;
       pin = null;
       releaseLetters();
@@ -524,6 +529,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       speech.stop();
     }
     changing.resume();
+    if (open && a.session(open.host, open.session)) cameBy = cameOf(a, open.host, open.session);
     goAlong();
     const review = questions(open,me);
     const launchRows = launch?.rows(id+"-launch-");

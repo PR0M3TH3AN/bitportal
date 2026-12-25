@@ -3,7 +3,7 @@
 import { threads, WORDS_MOVED } from "../../../src/agents/threads.js";
 import { keepDrafts, sameWords } from "../../../src/agents/drafts.js";
 import type { Vault } from "../../../src/shared/sync.js";
-import type { AgentLine, Agents } from "../../../src/shared/agents.js";
+import { oneRowEach, type AgentLine, type Agents } from "../../../src/shared/agents.js";
 import type { AgentSession } from "../../../src/shared/agents-format.js";
 
 const HOST = "a".repeat(64), ME = "b".repeat(64);
@@ -18,9 +18,12 @@ const lines: Record<string, AgentLine[]> = {
     line("c", "user", "Good. Oak for the gate, and no ivy on the first rise.", start + 300), line("d", "agent", "Noted: oak, and the ivy starts at the second rise. The first two rises are drawn. The third needs the bench moved one metre east.", start + 340)],
   [BESIDE]: [line("z", "user", "Which hinges?", start - 900)],
 };
-const computer = { host: { pubkey: HOST, owner: ME, name: "Workshop", relays: [], addedAt: 0 }, switches: true, get state() { return { host: "Workshop", sessions }; },
+const computer = { host: { pubkey: HOST, owner: ME, name: "Workshop", relays: [], addedAt: 0 }, switches: true, get state() { return oneRowEach(listed()); },
   heardAt: Date.now(), trouble: "", silent: false, seenAt: now(), outdated: false, version: "", kinds: ["claude", "codex"] };
 type Content = Record<string, unknown>;
+/** As the real page has it (agents.ts): one object for one list. */
+let last: Parameters<typeof oneRowEach>[0] | undefined;
+function listed() { return last?.sessions === sessions ? last : last = { host: "Workshop", sessions } as unknown as NonNullable<typeof last>; }
 let usage: unknown;
 let leaves: Content | null = { ok: true, folder: "copy", because: "claude-app", changed: 3, installs: true }, heard: (c: Content) => void = () => {};
 const asked: Content[] = [], sent: string[] = [];

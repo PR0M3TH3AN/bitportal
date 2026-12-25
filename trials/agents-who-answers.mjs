@@ -165,6 +165,22 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   await shot(page, "13-changed");
   await end(page);
 
+  // The list tells of Codex before the answer does, and of Claude again before it is said why: the words are never lost,
+  // never there twice, and the conversation stays open.
+  page = await begin();
+  await go(page);
+  await tell(page, "goes");
+  await page.waitForTimeout(300);
+  check("the list was first: the words don't stand in Codex's box", /^Codex/.test(await page.locator("#who-answers").innerText()) && !(await page.locator("#draft").inputValue()), [await page.locator("#who-answers").innerText(), await page.locator("#draft").inputValue()]);
+  await tell(page, "say", { ok: true, session: "a2222222-2222-4222-8222-222222222222", kind: "codex", folder: "copy", delivery: "started" });
+  await tell(page, "back");
+  await page.waitForTimeout(300);
+  check("the list says first that it failed: Claude's chat is open, not the bare list", /The first two rises are drawn/.test(await chat(page)) && /^Claude/.test(await page.locator("#who-answers").innerText()), await chat(page));
+  await tell(page, "say", { ok: false, kind: "codex", delivery: "failed", why: "no-allowance", free: true });
+  await page.waitForTimeout(400);
+  check("and then the words are back, once", await page.locator("#draft").inputValue() === WORDS, await page.locator("#draft").inputValue());
+  await end(page);
+
   // They had begun the next message to Codex by then: both are in Claude's box, the first above.
   page = await begin();
   await go(page);

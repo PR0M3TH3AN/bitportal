@@ -93,6 +93,26 @@ it("a first turn that never began gives the words back, with or without the star
   }
 });
 
+it("the list says that it failed before the answer does: they stay in the conversation, and the words come back", async () => {
+  const t = fixture();
+  await t.press("Garden wall");
+  await t.press("Claude answers · Change");
+  await t.press("Draft message");
+  await t.press("Send draft");
+  t.list([{ id: NEW, kind: "codex", where: "runner", can: ["send"], title: "Garden wall", folder: "/c", state: "working", updated: 200, cameFrom: { kind: "claude", session: OLD, copy: true } },
+    { ...t.sessions()[0], can: [], goesOn: { kind: "codex", session: NEW } }]);
+  await t.say({ ok: true, session: NEW, kind: "codex", delivery: "started" });
+  expect(t.labels()).toContain("Codex answers · Change");
+  t.list([{ id: OLD, kind: "claude", where: "app", can: ["send"], title: "Garden wall", folder: "/g", state: "idle", updated: 300 }]);
+  t.tab.refresh();
+  await t.settle();
+  expect(t.controls.letters.view().with).toBe("Garden wall");
+  expect(t.labels()).toContain("Claude answers · Change");
+  await t.say({ ok: false, kind: "codex", delivery: "failed", why: "no-allowance", free: true });
+  expect(t.labels()).toContain("Edit draft");
+  expect(t.labels().join(" ")).toContain("Your message is still in the box.");
+});
+
 it("what they began to write to Codex meanwhile stays, below the words that came back, while the list still says it's taken", async () => {
   for (const long of [false, true]) {
     const t = fixture(), next = long ? "x".repeat(7990) : "And the shed.";

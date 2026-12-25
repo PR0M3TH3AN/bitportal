@@ -326,7 +326,7 @@ export type AskVerb = "pair" | "unpair" | "status" | "resources" | "jobs" | "can
 
 /** A chat that another AI goes on with has one row: the one that goes on. */
 const rowsOf = new WeakMap<HostState, HostState>();
-function oneRowEach(st: HostState): HostState {
+export function oneRowEach(st: HostState): HostState {
   if (!st.sessions.some((s) => s.goesOn?.session)) return st;
   let one = rowsOf.get(st);
   if (!one) {

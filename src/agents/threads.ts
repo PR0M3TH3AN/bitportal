@@ -40,8 +40,8 @@ import { AGENTS_MOST_TEXT, stateWords, whyNoFiles, type AgentSession } from "../
 import { ago, messageHeading, untilTime } from "../shared/agent-time.js";
 import { carryRefs } from "../shared/agent-library.js";
 import { switcher } from "../shared/agents-switch.js";
-import { before as cameOf, goesOnAt, olderIn, wholeChat } from "../shared/agents-one-chat.js";
-import { endedWords, outWords, renameText, stepWords, stillInBox, waitsForBox, switchLabels as ANSWERS } from "../shared/agents-switch-words.js";
+import { before as cameOf, givenBack, goesOnAt, olderIn, wholeChat } from "../shared/agents-one-chat.js";
+import { besidesSent, endedWords, outWords, renameText, stepWords, stillInBox, waitsForBox, switchLabels as ANSWERS } from "../shared/agents-switch-words.js";
 import { whoAnswers } from "./who-answers.js";
 import { heldWords } from "./held-words.js";
 import { cantReply, steerUnavailable, activeSteer, deliveryLabel, typedBy } from "../shared/agent-delivery.js";
@@ -190,9 +190,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (!owner) return;
     const words = held.of(from, o.id);
     if (o.state === "on") {
-      if (words !== undefined && drafts.get(from) === words) {
-        drafts.delete(from);
-        if (selected?.key === from && draft.value === words) { draft.value = ""; updateInk(); }
+      const stands = drafts.get(from);
+      if (words !== undefined && stands !== undefined) {
+        const rest = besidesSent(stands, words);
+        if (rest) drafts.set(from, rest); else drafts.delete(from);
+        if (selected?.key === from && draft.value === stands) { draft.value = rest; updateInk(); }
       }
       freed.delete(from);
       if (to) carryRefs(owner, from, to);
@@ -220,7 +222,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     } });
   const answers = whoAnswers(root, panel);
   let filter = "all";
-  let selected: { host: string; id: string; key: string; remote?: string } | null = null;
+  let selected: { host: string; id: string; key: string; remote?: string; before?: string } | null = null;
   const refreshChat = button("refresh-chat");
   const pin=document.createElement("button"), wake=document.createElement("button");
   let view:ReturnType<NonNullable<typeof xr>["capture"]> | undefined;
@@ -818,7 +820,12 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (freed.has(key)) { if (!s?.goesOn) freed.delete(key); return; }
     if (!to || pending.has(key)) return;
     const next = host + "/" + to;
-    if (draft.value && !drafts.has(next)) { drafts.set(next, draft.value); drafts.delete(key); }
+    // The list may know of it before the press is answered: words that have gone don't come along, to be sent twice.
+    const press = changing.press(host, id), sent = press ? held.of(key, press) ?? "" : "", rest = besidesSent(draft.value, sent);
+    if (rest && !drafts.has(next)) {
+      drafts.set(next, rest);
+      if (sent && rest !== draft.value) drafts.set(key, sent); else drafts.delete(key);
+    }
     choose(host, agents.session(host, to)!);
   }
   /** Whether the words in the box can go now, to whoever answers next. */
@@ -842,13 +849,19 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         launchStatus.textContent="Thread started. Refresh the list to find it.";
       }
     }
-    if (selected && !agents.session(selected.host, selected.id)) { clear(); expand(false); }
+    if (selected && !agents.session(selected.host, selected.id)) {
+      // Its first turn failed and the list says so before the answer does: they stay in the conversation.
+      const { host, before } = selected, back = givenBack(agents, host, before ?? "");
+      if (back) return choose(host, agents.session(host, back)!);
+      clear(); expand(false);
+    }
     follow();
     list();
     comment.draw(owner, selected);
     if (!selected) return;
     const { host, id, key } = selected;
     const s = agents.session(host, id)!;
+    selected.before = cameOf(agents, host, id);
     const can = s.can.includes("send") && selected.remote === s.remote;
     const other = changing.chosen(host, id), moving = changing.busy(host, id);
     if (other) turn = "";

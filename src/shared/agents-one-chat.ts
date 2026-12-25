@@ -37,7 +37,7 @@ export function wholeChat(agents: Source, host: string, id: string): AgentLine[]
   const floor = Math.max(agents.earlier(host, id) ? firstAt(own) : 0, agents.earlier(host, was) ? firstAt(old) : 0);
   const a = timed(old), b = timed(own);
   const out: AgentLine[] = [], seen = new Set<string>();
-  let last = "", i = 0, j = 0;
+  let last = "", latest = 0, i = 0, j = 0;
   const change = (to: string, kind: Kind, at: number, key: string) => {
     const back = seen.has(to) || (to === id && !!a.length && !!b.length && b[0]!.at < a[0]!.at);
     // Only of the last change does the computer say which folder it was.
@@ -56,9 +56,10 @@ export function wholeChat(agents: Source, host: string, id: string): AgentLine[]
       seen.add(from);
     }
     out.push(mark(line, from, kind));
+    latest = at;
   }
   // It has only just begun: nothing of its own is there yet.
-  if (last !== id) change(id, s.kind, s.updated, "now");
+  if (last !== id) change(id, s.kind, Math.max(s.updated, latest), "now");
   return out;
 }
 
@@ -66,6 +67,12 @@ export function wholeChat(agents: Source, host: string, id: string): AgentLine[]
 export function olderIn(agents: Source, host: string, id: string): string {
   const was = before(agents, host, id), more = [id, ...(was ? [was] : [])].filter((x) => agents.earlier(host, x));
   return more.length < 2 ? more[0] ?? "" : firstAt(agents.lines(host, id)) >= firstAt(agents.lines(host, was)) ? id : was;
+}
+
+/** The chat in front isn't listed any more: the one it came from, where that is theirs again; else "". */
+export function givenBack(agents: Pick<Agents, "session">, host: string, from: string): string {
+  const s = from ? agents.session(host, from) : null;
+  return s && !goesOnAt(agents, host, s) ? from : "";
 }
 
 /** Whether their words are to go to that session now: another AI goes on with it, and it is listed. */

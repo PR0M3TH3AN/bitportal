@@ -642,10 +642,12 @@ body.agents-page #chat footer { max-height:87dvh }
 #threads #who-answers i { font-style:normal }
 #threads #who-answers:hover { color:var(--lit) }
 #threads #who-answers.other { color:var(--lit); border-color:var(--lit) }
-#threads #goes-next { margin:2px 0 6px; padding:9px 12px; border-left:3px solid var(--lit); background:var(--bitportal-raised); border-radius:0 9px 9px 0; font-size:15px; line-height:1.42 }
+#threads #goes-next { display:flex; flex-wrap:wrap; justify-content:flex-start; align-items:flex-start; column-gap:22px; margin:2px 0 6px; padding:9px 12px; border-left:3px solid var(--lit); background:var(--bitportal-raised); border-radius:0 9px 9px 0; font-size:15px; line-height:1.42 }
 #threads #goes-next p { margin:0 0 4px }
 #threads #goes-next.busy { border-left-style:dashed }
-#threads #goes-undo, #threads #goes-other { min-height:42px; padding:5px 0; margin-right:22px; font-size:15px; color:var(--lit) }
+/* What is said has the whole width, and so has "More" once it is open: the presses stand below. */
+#threads #goes-next > [role=status], #threads #goes-more[open] { flex:1 1 100%; min-width:0 }
+#threads #goes-undo, #threads #goes-other { min-height:42px; padding:5px 0; font-size:15px; color:var(--lit) }
 #threads #goes-more summary { padding:6px 0; color:var(--quiet); cursor:pointer }
 #lines .turnover details { max-width:52ch; text-align:center }
 #lines .turnover summary { padding:6px 0; cursor:pointer }

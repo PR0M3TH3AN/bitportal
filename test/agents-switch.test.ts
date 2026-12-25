@@ -1,8 +1,8 @@
 // Another AI goes on with a chat: what they read before Send, one press that never starts two, and what comes back.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MOVES_KEY, switcher, type Outcome } from "../src/shared/agents-switch.js";
-import { backAbove, beforeWords, endedWords, moreWords, readLeaves, shortLines, whyMore, whyWords } from "../src/shared/agents-switch-words.js";
-import { goesOnAt, olderIn, wholeChat } from "../src/shared/agents-one-chat.js";
+import { backAbove, beforeWords, besidesSent, endedWords, moreWords, readLeaves, shortLines, whyMore, whyWords } from "../src/shared/agents-switch-words.js";
+import { givenBack, goesOnAt, olderIn, wholeChat } from "../src/shared/agents-one-chat.js";
 import { readSession, type AgentSession } from "../src/shared/agents-format.js";
 import type { AgentLine } from "../src/shared/agents.js";
 import { finalizeEvent, getConversationKey, getPublicKey, nip44Decrypt, nip44Encrypt } from "@nswp/core";
@@ -344,4 +344,30 @@ it("a first turn that went well takes the kept words away", async () => {
   const drafts = new Map([["h/1#p", "Sent"], ["h/2", "Still writing"]]), back = vi.fn();
   heldWords({ drafts, presses: { left: () => ({ state: "over", kind: "codex" }), putBack() {} }, most: 60, show: back, told: back }).look();
   expect([[...drafts], back.mock.calls.length]).toEqual([[["h/2", "Still writing"]], 0]);
+});
+
+it("words that have gone don't stay in the box, and what was written below them since does", () => {
+  expect([besidesSent("Green", "Green"), besidesSent("Green\n\nAnd the shed", "Green"), besidesSent("Greener", "Green"), besidesSent("The shed", "Green"), besidesSent("The shed", "")])
+    .toEqual(["", "And the shed", "Greener", "The shed", "The shed"]);
+});
+
+it("knows the press under way until the other one has the chat", async () => {
+  const d = desk(), s = await pressed(d);
+  expect(s.press(HOST, OLD)).toBe(PRESS);
+  d.say({ ok: true, session: NEW, kind: "codex", delivery: "started" });
+  expect(s.press(HOST, OLD)).toBe("");
+});
+
+it("a chat that isn't listed any more leads back to the one it came from, only once that is theirs again", () => {
+  const old = { id: OLD } as AgentSession, on = { ...old, goesOn: { kind: "codex", session: NEW } } as AgentSession;
+  const at = (...l: AgentSession[]) => ({ session: (_: string, id: string) => l.find((x) => x.id === id) ?? null });
+  expect([givenBack(at(old), HOST, OLD), givenBack(at(on), HOST, OLD), givenBack(at(on, { id: NEW } as AgentSession), HOST, OLD), givenBack(at(), HOST, OLD), givenBack(at(old), HOST, "")]).toEqual([OLD, OLD, "", "", ""]);
+});
+
+it("the line that says who is back never stands at an earlier time than what is above it", () => {
+  const said = (key: string, at: number) => ({ key, who: "agent", text: key, at }) as AgentLine;
+  const all: Record<string, AgentLine[]> = { [OLD]: [said("a", 10)], [NEW]: [said("b", 500)] };
+  const s = { [OLD]: { id: OLD, kind: "claude", updated: 100, cameFrom: { kind: "codex", session: NEW, copy: false } }, [NEW]: { id: NEW, kind: "codex", updated: 500 } } as unknown as Record<string, AgentSession>;
+  const lines = wholeChat({ lines: (_, id) => all[id] ?? [], session: (_, id) => s[id] ?? null, earlier: () => false, showEarlier: async () => {} }, HOST, OLD);
+  expect(lines.at(-1)).toMatchObject({ turnover: true, at: 500 });
 });

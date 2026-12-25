@@ -66,8 +66,9 @@ const check = (name, ok, got) => {
   if (!ok) fail.push(name);
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 900)}`}`);
 };
-// A part has eight minutes. The whole has grown past that, its headset half alone taking about four.
-const MINUTES = process.argv.some((a) => a.startsWith("--")) ? 8 : 14;
+// A part has eight minutes. The whole has grown past that, its headset half alone taking about four; and so has who
+// answers next, which goes there and back on a computer, a phone and a headset.
+const MINUTES = !whoTrial && process.argv.some((a) => a.startsWith("--")) ? 8 : 14;
 setTimeout(() => {
   console.error(`agents: over ${MINUTES} minutes, stopped`);
   process.exit(2);
@@ -3585,10 +3586,15 @@ async function whoPage(size) {
   const turns = () => calls().filter((c) => c.step === "turn" || c.step === "thread/start").length;
   const openChat = async (title) => {
     if (phone && await page.locator("#who-answers").isVisible().catch(() => false)) { await page.goto(PORTAL + "/agents/"); }
-    const row = page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: title }).first();
-    await until(() => row.isVisible(), 30000);
-    for (let i = 0; i < 4 && !(await page.locator("#title").innerText().catch(() => "")).includes(title); i++) { await press(row); await wait(800); }
-    return until(async () => /^Claude/.test(await who()) && /four level rises/.test(await chat()), 20000);
+    const row = page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: title }).first(), search = page.locator("#search"), open = async () => (await page.locator("#title").innerText({ timeout: 1000 }).catch(() => "")).includes(title);
+    // Looked for by its name, as only the five latest stand above the folders.
+    await until(() => search.isVisible(), 30000);
+    await search.fill(title);
+    await until(() => row.isVisible(), 20000);
+    for (let i = 0; i < 4 && !(await open()); i++) { await press(row); await wait(800); }
+    const there = await until(async () => await open() && /^Claude/.test(await who()) && /four level rises/.test(await chat()), 20000);
+    if (!phone) await search.fill("");
+    return there;
   };
   await page.goto(PORTAL + "/agents/", { timeout: 60000 });
   const wall = whoChats["wall-" + size], gate = whoChats["gate-" + size];
@@ -3605,6 +3611,8 @@ async function whoPage(size) {
   const told = calls().findLast((c) => c.step === "turn" && c.how === "app-server");
   check(n("Codex was given the words and a brief, once"), told?.prompt.includes(WHO_WORDS) && /the gate opens inwards/.test(told.prompt) && !/proof-never-goes-along/.test(told.prompt), told?.prompt.slice(0, 900));
   await shot("codex");
+  const name = await page.locator("#title").innerText({ timeout: 1000 }).catch(() => "");
+  check(n("one conversation keeps one name"), name === wall.title, name);
   await until(async () => (await page.locator("#who-answers").isEnabled()), 15000);
   await draft.fill("Now the gate, please.");
   await choose(/^Claude/);
@@ -3656,6 +3664,8 @@ try {
     await ctx.close();
     await part(whoPage, "desk");
     await part(whoPage, "phone");
+    // The newest by now, so that it stands on top of the list in the headset.
+    fs.utimesSync(path.join(mk("laptop", ".claude", "projects", "-garden"), `${whoChats["wall-headset"].id}.jsonl`), new Date(), new Date());
     await part(headset, {});
   } else if (pictureTrial) {
     console.log("Focused picture trial only.");
