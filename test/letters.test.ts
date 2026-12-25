@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { lettersHere } from "../src/shared/letters.js";
+import { lettersHere, ONLY_IN_THE_WHOLE } from "../src/shared/letters.js";
 
 type Fs = { readFileSync(p: URL, e?: string): string & { length: number }; readdirSync(p: URL, o: { recursive: boolean }): string[]; statSync(p: URL): { size: number } };
 const fs = async (): Promise<Fs> => (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as Fs;
@@ -23,6 +23,9 @@ describe("the site's letters, cut to what nearly every page needs", () => {
       expect(css).toContain(`url("/fonts/${file}")`);
       const face = css.slice(css.indexOf(`url("/fonts/${cut.whole}")`));
       expect(/unicode-range: ([^;]+);/.exec(face.slice(0, face.indexOf("}")))?.[1]?.split(", ")).toEqual(cut.onlyInTheWhole);
+      // And the signs drawn by hand go by the same letters.
+      const only = inside(cut.onlyInTheWhole);
+      for (let n = 0x20; n < 0x3000; n++) expect(ONLY_IN_THE_WHOLE.test(String.fromCharCode(n)), n.toString(16)).toBe(only(String.fromCharCode(n)));
       // As the fonts' licence asks of a changed file (2 c).
       expect(file).toContain("derivative");
     }
@@ -67,6 +70,26 @@ describe("letters on a sign drawn by hand", () => {
     f.come[0]!();
     await vi.waitFor(() => expect(again).toHaveBeenCalledTimes(1));
     expect(lettersHere("700 76px X", "Ελλάδα", again, f)).toBe(true);
+  });
+  it("are asked for in the whole file even where the small one was waited for first", async () => {
+    let small = false;
+    let whole = false;
+    const come: (() => void)[] = [];
+    const f = { check: (_: string, text = " ") => ([...text].every((c) => (ONLY_IN_THE_WHOLE.test(c) ? whole : small))), load: vi.fn(() => new Promise<FontFace[]>((ok) => come.push(() => ok([])))) };
+    const moss = vi.fn();
+    const hellas = vi.fn();
+    expect(lettersHere("700 76px X", "Moss", moss, f)).toBe(false);
+    small = true;
+    come[0]!();
+    await vi.waitFor(() => expect(moss).toHaveBeenCalledTimes(1));
+    expect(lettersHere("700 76px X", "Moss", moss, f)).toBe(true);
+    expect(lettersHere("700 76px X", "Ελλάδα", hellas, f)).toBe(false);
+    expect(f.load).toHaveBeenLastCalledWith("700 76px X", "Ελλάδα");
+    expect(hellas).not.toHaveBeenCalled();
+    whole = true;
+    come[1]!();
+    await vi.waitFor(() => expect(hellas).toHaveBeenCalledTimes(1));
+    expect(lettersHere("700 76px X", "Ελλάδα", hellas, f)).toBe(true);
   });
   it("don't leave the sign empty where they can't be had, or not in good time", async () => {
     const gone = fonts(() => false);

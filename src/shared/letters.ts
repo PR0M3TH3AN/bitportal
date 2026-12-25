@@ -7,7 +7,14 @@
 type Fonts = Pick<FontFaceSet, "check" | "load">;
 /** As long as a browser holds a page's own text back for its letters (`font-display: block`). */
 const WAIT_MS = 3000;
-/** Each way of writing whose letters were waited for, whether or not they came: never waited for twice. */
+/** A letter that is only in the whole files, as the style says it to the browser (scripts/letters.json; test/letters.test.ts). */
+export const ONLY_IN_THE_WHOLE = /[\u0180-\u0217\u021c-\u024f\u0384-\u0386\u0388-\u038a\u038c\u038e-\u03a1\u03a3-\u03ce]/u;
+/** The files a text needs, of the two each way of writing has. */
+const filesFor = (font: string, text: string): string[] => {
+  const letters = [...text];
+  return [letters.some((c) => !ONLY_IN_THE_WHOLE.test(c)) ? `small ${font}` : "", letters.some((c) => ONLY_IN_THE_WHOLE.test(c)) ? `whole ${font}` : ""].filter(Boolean);
+};
+/** Each file that was waited for, whether or not it came: never waited for twice. One having come says nothing of the other. */
 const waited = new WeakMap<object, Set<string>>();
 
 /**
@@ -20,14 +27,15 @@ export function lettersHere(font: string, text: string, again: () => void, fonts
   if (!fonts) return true;
   let done = waited.get(fonts);
   if (!done) waited.set(fonts, (done = new Set()));
-  if (done.has(font)) return true;
+  const files = filesFor(font, text);
+  if (files.every((f) => done.has(f))) return true;
   try {
     if (fonts.check(font, text)) return true;
     let told = false;
     const now = (): void => {
       if (told) return;
       told = true;
-      done.add(font);
+      for (const f of files) done.add(f);
       again();
     };
     void fonts.load(font, text).then(now, now);
