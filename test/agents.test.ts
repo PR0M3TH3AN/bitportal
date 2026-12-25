@@ -134,6 +134,8 @@ describe("the messages, as nswp-agents writes them (its own message(), at e1cf7d
     expect(deliveryWords({ ok: true, how: "inbox", delivery: "queued", why: "" }, "idle")).toMatch(/^Delivered\. It was idle/);
     expect(deliveryWords({ ok: true, how: "resume", delivery: "completed", why: "" })).toBe("It has finished its turn.");
     expect(deliveryWords({ ok: false, how: "", delivery: "", why: "held by the Claude app" })).toBe("Not sent: held by the Claude app");
+    expect(deliveryWords({ ok: false, how: "inbox", delivery: "failed", why: "The session's inbox could not be written." })).toMatch(/^Not sent/);
+    expect(deliveryWords({ ok: false, how: "app-server", delivery: "stopped", why: "" })).toBe("Its turn was stopped.");
   });
 });
 
@@ -1436,6 +1438,38 @@ describe("a session's record, in step with its app (D337)", () => {
     expect(agents.session(HOST, SESSION)?.state).toBe("idle");
     expect(agents.asking()).toBe(1);
     agents.stop();
+  });
+
+  it("waits for nothing more once the computer says that the session began, though its record never shows the message", async () => {
+    const { s, agents } = await ready({ deferSend: true });
+    try {
+      const mine = () => agents.lines(HOST, SESSION).find((l) => l.who === "you")!;
+      const said = async (r: object, words: string) => {
+        await s.reply(OWNER, "result", r, s.sends[0]);
+        await until(() => agents.lines(HOST, SESSION).some((l) => l.text === words));
+      };
+      await agents.send(HOST, SESSION, "Go on.");
+      expect([mine().sent, mine().begun]).toEqual(["waiting", undefined]);
+      // Only in a queue: it hasn't begun.
+      await said({ ok: true, how: "queue", delivery: "queued" }, "Waiting in its queue.");
+      expect([mine().begun, deliveryLabel(mine())]).toEqual([undefined, "Queued"]);
+      await said({ ok: true, how: "queue", delivery: "started" }, "It has started on it.");
+      expect([mine().sent, mine().begun, deliveryLabel(mine())]).toEqual(["waiting", true, ""]);
+      // It broke off after that: it did arrive, and nothing says that it wasn't sent.
+      await said({ ok: false, how: "resume", delivery: "failed", why: "the turn ended with 1" }, "Its turn failed: the turn ended with 1");
+      expect(mine().begun).toBe(true);
+      expect(agents.lines(HOST, SESSION).some((l) => /not sent/i.test(l.text))).toBe(false);
+    } finally { agents.stop(); }
+  });
+
+  it("a message the computer refused hasn't begun", async () => {
+    const { s, agents } = await ready({ deferSend: true });
+    try {
+      await agents.send(HOST, SESSION, "Go on.");
+      await s.reply(OWNER, "result", { ok: false, why: "it is taking a turn" }, s.sends[0]);
+      await until(() => agents.lines(HOST, SESSION).some((l) => l.text === "Not sent: it is taking a turn"));
+      expect(agents.lines(HOST, SESSION).find((l) => l.who === "you")!.begun).toBeUndefined();
+    } finally { agents.stop(); }
   });
 
   it("marks the visitor's words once its record has them, by count and by what a cut kept, and drops their notes", async () => {
