@@ -76,7 +76,7 @@ export function homeBag(o: HomeBagOptions): HomeBag {
   return {
     bag,
     allowed,
-    ask: (then) => oneMoreYes(o, "bag", "bag", { needs: "Changing your bag needs", tab: "Bag" }, then),
+    ask: (then) => oneMoreYes(o, "bag", "bag", { needs: "Changing your bag needs", late: "You can change your bag now.", tab: "Bag" }, then),
   };
 }
 

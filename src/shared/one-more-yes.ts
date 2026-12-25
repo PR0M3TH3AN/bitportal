@@ -36,17 +36,22 @@ export interface OneMoreYes {
 
 /**
  * Ask for `what`; `then` is what they wanted. `words.needs`: what needs the yes, as its sentence begins ("Following needs").
- * `words.done`: what they have now, where `then` doesn't say so itself. Returns what to say meanwhile.
+ * `words.done`: what they have now, where `then` doesn't say so itself; `words.late`: the same
+ * where it does, said only after a yes that came too late for the wish. `late`: done then in place of `then`, and only
+ * ever something that shows, never something that changes. Returns what to say meanwhile.
  */
-export function oneMoreYes(o: OneMoreYes, what: "bag" | "people" | "messages", tab: string, words: { needs: string; done?: string; tab: string }, then: () => void): string {
+export function oneMoreYes(o: OneMoreYes, what: "bag" | "people" | "messages", tab: string, words: { needs: string; done?: string; late?: string; tab: string }, then: () => void, late?: () => void): string {
   const open = stillOpenWords();
   if (open) return open;
   const where = signInHost(), who = o.me(), until = Date.now() + 5 * 60_000;
   const go = (): void => {
-    // What somebody wanted is never done for another account, nor long after.
-    if (o.me() !== who || Date.now() > until) return;
-    if (words.done) o.say(words.done);
-    then();
+    // What somebody wanted is never done for another account, nor long after: a late yes is still said, and `late` shows
+    // what it opened.
+    if (o.me() !== who) return;
+    const inTime = Date.now() <= until;
+    const say = words.done ?? (inTime ? "" : words.late);
+    if (say) o.say(say);
+    (inTime ? then : late)?.();
   };
   const still = o.headset?.place() ?? (() => true);
   const inWindow = async (): Promise<boolean> => {

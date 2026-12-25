@@ -15,7 +15,7 @@ type Row = { id: string; section?: string; label: unknown; act(): void };
 const settle = () => new Promise((done) => setTimeout(done, 0));
 const place = (vr: boolean, windows: boolean) => {
   const rows = new Map<string, Row>(), said: string[] = [], shown: string[] = [];
-  const at = { me: "ada" as string | null, vr, left: 0, done: 0, moves: 0 };
+  const at = { me: "ada" as string | null, vr, left: 0, done: 0, late: 0, moves: 0 };
   const one = createOneButton({
     controls: { add: (...more) => more.forEach((r) => rows.set(r.id, r as unknown as Row)), remove: (id) => void rows.delete(id) },
     me: () => at.me,
@@ -24,7 +24,7 @@ const place = (vr: boolean, windows: boolean) => {
   const offer = (tab: string, act: () => Promise<boolean>, held = false, show = true) =>
     one(tab, { label: held ? "Open BitLogin" : "Step out and allow", short: "Allow", act: () => (at.vr && at.left++, (at.vr = false), act()) }, show);
   const o = { me: () => at.me, presenting: () => at.vr, headset: { windows: () => windows, offer, place: () => { const m = at.moves; return () => at.moves === m; } }, say: (t: string) => void said.push(t) };
-  const press = async () => { said.push(oneMoreYes(o, "people", "following", { needs: "Following needs", done: "You can see who you follow now.", tab: "Following" }, () => void at.done++)); await settle(); };
+  const press = async () => { said.push(oneMoreYes(o, "people", "following", { needs: "Following needs", done: "You can see who you follow now.", tab: "Following" }, () => void at.done++, () => void at.late++)); await settle(); };
   return { rows, said, shown, at, press };
 };
 beforeEach(() => Object.assign(bitlogin, { held: true, answer: "allowed", asked: 0 }));
@@ -123,5 +123,19 @@ it("goes by itself after five minutes, and pulls nobody back who has gone on mea
   expect(p.rows.size).toBe(1);
   await vi.advanceTimersByTimeAsync(WISH_MS);
   vi.useRealTimers();
+  expect(p.rows.size).toBe(0);
+});
+
+it("says a yes that came after five minutes, and shows what it opened, without doing what they wanted then", async () => {
+  bitlogin.held = false;
+  const p = place(true, false);
+  await p.press();
+  const now = Date.now();
+  p.rows.get("one-button")!.act();
+  vi.spyOn(Date, "now").mockReturnValue(now + WISH_MS + 1);
+  await settle();
+  vi.restoreAllMocks();
+  expect(p.at).toMatchObject({ done: 0, late: 1 });
+  expect(p.said.at(-1)).toBe("You can see who you follow now.");
   expect(p.rows.size).toBe(0);
 });

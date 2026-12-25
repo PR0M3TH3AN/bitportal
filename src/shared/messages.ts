@@ -100,6 +100,6 @@ export function homeMessages(o: HomeMessagesOptions): MessagingHand {
     messages,
     pubkey: o.me,
     allowed,
-    ask: (then) => oneMoreYes(o, "messages", "messages", { needs: "Private messages need", done: "Your messages are open.", tab: "Messages" }, then),
+    ask: (then) => oneMoreYes(o, "messages", "messages", { needs: "Private messages need", done: "Your messages are open.", tab: "Messages" }, then, () => void messages.load()),
   };
 }
