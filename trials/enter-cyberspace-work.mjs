@@ -7,6 +7,8 @@
 // trial and not over the network, so the browser may not keep compiled code between visits as it can for a real visitor: the
 // compiling of a second visit may be smaller than it says here.
 //
+// PHONE=1: a phone's size and touch.
+//
 //   BITPORTAL_MINIFY=0 npm run build && SLOW=6 GPU=vulkan npm run trial -- trials/enter-cyberspace-work.mjs
 //
 // Without BITPORTAL_MINIFY=0 the functions have no names worth reading. KEEP=<a folder> keeps the browser's own recordings.
@@ -70,6 +72,7 @@ try {
   const fresh = async () => {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(process.env.PHONE ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 800 } }) });
     await ctx.addInitScript(marks);
+    await ctx.addInitScript(() => { try { for (const [k, v] of [["bitportal:told-prototype", String(Date.now())], ["bitpulse.usage.v1", "off"], ["bitpulse.usage.words", "3"]]) localStorage.setItem(k, v); } catch { /* a frame that keeps nothing */ } });
     await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); }));
     await ctx.route("**/*", (route) => {
       const url = new URL(route.request().url());

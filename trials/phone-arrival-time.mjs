@@ -97,7 +97,7 @@ try {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...PHONE });
     await ctx.addInitScript(watch);
     // The notices of a first visit are put away beforehand: they'd lie over the front page's button.
-    await ctx.addInitScript(() => { try { for (const [k, v] of [["bitportal:told-prototype", "1"], ["bitpulse.usage.v1", "off"], ["bitpulse.usage.words", "3"]]) localStorage.setItem(k, v); } catch { /* a frame that keeps nothing */ } });
+    await ctx.addInitScript(() => { try { for (const [k, v] of [["bitportal:told-prototype", String(Date.now())], ["bitpulse.usage.v1", "off"], ["bitpulse.usage.words", "3"]]) localStorage.setItem(k, v); } catch { /* a frame that keeps nothing */ } });
     await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { if (SILENT) return; let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); }));
     const kept = new Set();
     let free = 0;
