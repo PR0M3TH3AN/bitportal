@@ -231,6 +231,24 @@ try {
     await b.ctx.close();
   }
 
+  // Your room and Cyberspace are one page, 600 m apart. Where they stood in one is never where they stand in the other.
+  {
+    const v = await visitor(375, 812);
+    await wait(2500);
+    const kept = () => v.ev(() => ["/walk/", "/walk/cyberspace/"].map((p) => JSON.parse(sessionStorage.getItem(`nswp:stood:${p}`) ?? "null")?.z ?? null));
+    check("a place in Cyberspace is kept as Cyberspace's, not as your room's", (await kept())[0] === null && Math.abs((await kept())[1] - 609) < 1, await kept());
+    const room = () => until(() => v.ev(() => window.__bitportalTest?.state?.ready === true && window.__bitportalTest.state.place !== "cyberspace" && location.pathname === "/walk/"), 90000);
+    // As a tab may have it from before: loaded again in your room.
+    await v.ctx.addInitScript(() => { try { if (location.pathname === "/walk/" && !sessionStorage.getItem("trial:far")) { sessionStorage.setItem("trial:far", "1"); sessionStorage.setItem("nswp:stood:/walk/", JSON.stringify({ x: 0, z: 609, yaw: 0, headset: false, at: Math.floor(Date.now() / 1000) })); } } catch { /* a locked box */ } });
+    await v.page.goto(`${PORTAL}/walk/`, { timeout: 60000 });
+    await room();
+    await v.ev(() => sessionStorage.removeItem("trial:far"));
+    await v.page.reload();
+    await room();
+    check("your room, loaded again with a place from Cyberspace kept as its own: they stand in the room", Math.hypot(...(await v.at())) < 12, await v.at());
+    await v.ctx.close();
+  }
+
   // The head turned 100 degrees to the left and to the right: at the start they look at the crossing, back by a door down the hall.
   for (const [name, turned, note, want, most] of [["to the start", 100, null, 0, 6], ["to the start, turned the other way", -100, null, 0, 6], ["back in the Feed", 100, noted({ id: "gone", along: 8 }), -90, 6]]) {
     const v = await visitor(1280, 800, { touch: false, headset: turned, note });

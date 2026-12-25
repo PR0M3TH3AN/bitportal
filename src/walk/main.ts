@@ -3109,6 +3109,8 @@ async function start(): Promise<void> {
   // A refresh is not an arrival. Whoever was here is put back where they stood (further down), and if the refresh
   // ended a headset session, the way back into one is offered first, as it is to someone coming home.
   const stay = createStay();
+  // This page is two places 600 m apart, and a refresh reads by its address: each place's is kept under its own.
+  const stayInTheOther = createStay({ name: startsInCyberspace ? "/walk/" : MAIN_PLACE_PATH, refreshed: false });
   const stood = cameBack ? null : stay.before;
   const backToHeadset = fromHeadset || !!stood?.headset;
   let offered = backToHeadset;
@@ -3848,6 +3850,9 @@ async function start(): Promise<void> {
       if (!standable(out.x, out.z)) throw new Error("No safe Room spawn");
       rig.rotation.y = Math.atan2(out.x, out.z);
       hooks.teleport(out.x, out.z);
+      // Joining the room from here on, it is round this spot that they are stepped aside.
+      arrivedAt = { x: out.x, z: out.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y) };
+      phoneLanded = false;
       trip.ready(() => {
         if (location.pathname !== "/walk/") history.replaceState(history.state, "", `/walk/${location.search}`);
         releaseCyber(was);
@@ -3983,7 +3988,8 @@ async function start(): Promise<void> {
     state.facing = "door";
   } else state.facing = "shortcuts";
 
-  if (stood) {
+  // Loaded again in Cyberspace, they are put back there once it stands (`standBack`); and never outside the room here.
+  if (stood && !startsInCyberspace && Math.hypot(stood.x, stood.z) <= RADIUS + 0.5) {
     rig.position.x = stood.x;
     rig.position.z = stood.z;
     rig.rotation.y = THREE.MathUtils.degToRad(stood.yaw);
@@ -3999,7 +4005,7 @@ async function start(): Promise<void> {
   }
   // Where they arrived, for the places they may be stepped to if they join inside someone.
   arrivedAt = { x: rig.position.x, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y) };
-  const keepPlace = () => stay.keep({ x: rig.position.x, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y), headset: renderer.xr.isPresenting });
+  const keepPlace = () => void (!places.pending && (!!cyber === startsInCyberspace ? stay : stayInTheOther).keep({ x: rig.position.x, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y), headset: renderer.xr.isPresenting }));
   addEventListener("pagehide", keepPlace);
   setInterval(keepPlace, 1000);
 
