@@ -199,7 +199,8 @@ Choose **Discard** to keep the result off the network. **Send to BitPulse** send
   button. Changing a world there keeps what the form doesn't show, in the
   announcement (pictures, price, who may enter, where it may be found) and in
   the site's file. If relays don't answer and nothing was found, it says what
-  could be lost, and a second press publishes.
+  could be lost, and a second press publishes. A world typed again by hand,
+  without the check, first shows what was left out, as it was announced before.
 - **Plain mode** (`/?plain=1`, or Settings) is the same lobby with no BitFeed:
   one list in date order. It exists so the protocol never depends on BitBlocks.
 

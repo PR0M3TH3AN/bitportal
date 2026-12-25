@@ -142,6 +142,21 @@ export function worldToForm(w: World): WorldForm {
   };
 }
 
+/**
+ * A form typed by hand for a world that is out already: what its maker didn't answer is what the world says today, never
+ * an empty answer in its place. `answered`: the fields they changed themselves, emptied ones too. The address and the ID
+ * are always the form's own.
+ */
+export function filledFrom(f: WorldForm, was: World, answered: ReadonlySet<string>): { form: WorldForm; filled: boolean } {
+  const out = worldToForm(was);
+  const form = { ...f };
+  const take = <K extends keyof WorldForm>(k: K) => {
+    if (k !== "url" && k !== "id" && !answered.has(k)) form[k] = out[k];
+  };
+  for (const k of Object.keys(out) as (keyof WorldForm)[]) take(k);
+  return { form, filled: JSON.stringify(form) !== JSON.stringify(f) };
+}
+
 type Plain = Record<string, unknown>;
 const plain = (v: unknown): Plain => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Plain) : {});
 

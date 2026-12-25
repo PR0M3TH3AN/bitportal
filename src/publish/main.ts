@@ -22,7 +22,7 @@ import {
 } from "@nswp/core";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { publishBacked as publishEvent, queryBacked as queryRelays, surelyNone } from "nswp-sdk/ui";
-import { changedEvent, manifestFor, manifestLocation, slugify, validateForm, worldToForm, writeRelays, type WorldForm } from "../shared/publishing.js";
+import { changedEvent, filledFrom, manifestFor, manifestLocation, slugify, validateForm, worldToForm, writeRelays, type WorldForm } from "../shared/publishing.js";
 import { checkedSigner, signIn, signInHost, watchSignIn, type Session } from "../shared/session.js";
 import { label } from "../shared/profiles.js";
 import { attachJumpList } from "../shared/jump.js";
@@ -67,6 +67,9 @@ let idTouched = false;
 let listRead = false;
 /** The world they were told of that BitPortal couldn't look up. Publishing it again is their word that it is new. */
 let toldOf = "";
+/** The world whose announcement the form shows, by its ID, and what its maker has changed in the form since. */
+let shownOf = "";
+const answered = new Set<string>();
 
 type Child = Node | string | null | false | undefined;
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
@@ -107,6 +110,7 @@ function fillForm(f: WorldForm): void {
   for (const box of form.querySelectorAll<HTMLInputElement>('input[name="modes"]')) box.checked = f.modes.includes(box.value);
   $<HTMLInputElement>("f-rooms").checked = f.rooms;
   idTouched = true;
+  shownOf = f.id;
 }
 
 /** Sign in, from a press: set once this page can (not in a test run). */
@@ -160,6 +164,7 @@ async function onSession(next: Session | null): Promise<void> {
   targets = { relays: settings.relays, fromOwnList: false };
   listRead = false;
   toldOf = "";
+  shownOf = "";
   refresh();
   if (!next || dryRun) return;
   // Where this person publishes: their own relay list, if they have one.
@@ -248,6 +253,7 @@ checkButton.addEventListener("click", async () => {
       const parsed = latest ? parseWorldEvent(latest) : null;
       if (parsed?.ok) {
         fillForm(worldToForm(parsed.value));
+        answered.clear();
         checkResult.append(line("", "You've announced this address before. The form now shows that announcement; publishing replaces it."));
       }
     }
@@ -262,6 +268,7 @@ $<HTMLInputElement>("f-id").addEventListener("input", () => (idTouched = true));
 $<HTMLInputElement>("f-title").addEventListener("input", (e) => {
   if (!idTouched) $<HTMLInputElement>("f-id").value = slugify((e.target as HTMLInputElement).value);
 });
+for (const kind of ["input", "change"]) form.addEventListener(kind, (e) => answered.add((e.target as HTMLInputElement).name));
 form.addEventListener("input", refresh);
 form.addEventListener("change", refresh);
 
@@ -302,6 +309,17 @@ form.addEventListener("submit", async (e) => {
       if (!was && !(listRead && surelyNone(asked.relays, Date.now(), targets.relays)) && toldOf !== f.id) {
         toldOf = f.id;
         publishResult.append(line("warn", "Nothing is published yet. Some relays didn't answer, so BitPortal can't tell whether you have announced this world before. If you have, try again later: publishing now could lose its pictures, its price or who may enter. If it's new, press the button again."));
+        return;
+      }
+    }
+    // Typed by hand, for a world that is out: what they left out is shown to them first, not published as empty.
+    const out = was && shownOf !== f.id ? parseWorldEvent(was) : null;
+    if (out?.ok) {
+      const { form: whole, filled } = filledFrom(f, out.value, answered);
+      fillForm(whole);
+      refresh();
+      if (filled) {
+        publishResult.append(line("warn", "Nothing is published yet. You've announced this world before, so what you left out is filled in above as it was. Look it over, then press the button again."));
         return;
       }
     }

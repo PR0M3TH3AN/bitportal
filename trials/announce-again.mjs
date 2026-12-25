@@ -30,7 +30,7 @@ const SITE = "https://museum.example";
 const LISTING = `30078:${ME}:ticket`;
 /** What the form doesn't show, as the announcement has it. */
 const REST = [["image", `${SITE}/a.png`], ["a", LISTING, "", "access"], ["by-invitation"], ["discovery", "doors"], ["items", "none"], ["published_at", "1700000000"], ["a-later-word", "x"]];
-const OUT = core.finalizeEvent({ kind: core.WORLD_KIND, created_at: now - 86400, content: "Short", tags: [["d", "museum"], ["title", "Old name"], ["summary", "Short"], ["r", `${SITE}/`], ["mode", "inline-3d"], ["capability", "webxr"], ["audience", "general"], ["status", "live"], ["alt", "Spatial world listing: Old name"], ...REST] }, key);
+const OUT = core.finalizeEvent({ kind: core.WORLD_KIND, created_at: now - 86400, content: "Short", tags: [["d", "museum"], ["title", "Old name"], ["summary", "Short"], ["r", `${SITE}/`], ["mode", "inline-3d"], ["capability", "webxr"], ["audience", "general"], ["status", "beta"], ["t", "gallery"], ["alt", "Spatial world listing: Old name"], ...REST] }, key);
 const FILE = { schema: core.SCHEMAS.manifest, listing: "allow", publishers: { [ME]: { worlds: ["museum"] } }, worlds: { museum: { entry: { url: `${SITE}/`, modes: ["inline-3d"] }, capabilities: ["webxr"], named_only: true, access: [LISTING], a_later_word: 1 } }, relays: ["wss://kept.example"], another: [1, 2] };
 
 const fail = [];
@@ -120,10 +120,15 @@ try {
     check("checked first: with everything the form doesn't show", kept(sent()[0]), sent()[0]?.tags);
     check("checked first: later than the one it replaces, and the page says what was kept", sent()[0]?.created_at > OUT.created_at && /was kept as it was/.test(said ?? ""), said);
   });
-  await visit("typed by hand", {}, async ({ text, publish, byHand, sent }) => {
+  await visit("typed by hand", {}, async ({ page, text, publish, byHand, sent }) => {
     await byHand("museum");
     check("typed by hand: the page says to check first, before the site's file is replaced", /press .Check this site. first/.test(await text("#manifest-intro")), await text("#manifest-intro"));
+    const first = await publish();
+    check("typed by hand: nothing goes out at first, and what was left out is filled in", sent().length === 0 && /what you left out is filled in/.test(first ?? "") && (await page.locator("#f-summary").inputValue()) === "Short" && (await page.locator("#f-topics").inputValue()) === "gallery" && (await page.locator("#f-status").inputValue()) === "beta" && (await page.locator("#f-title").inputValue()) === "New name", { first, n: sent().length });
+    await page.locator("#f-topics").fill("");
     const said = await publish();
+    const tag = (k) => sent()[0]?.tags.find((t) => t[0] === k)?.[1];
+    check("typed by hand: pressed again, the description goes over, and hashtags emptied by hand stay empty", tag("summary") === "Short" && tag("status") === "beta" && tag("t") === undefined, sent()[0]?.tags);
     check("typed by hand: kept all the same", sent().length === 1 && title(sent()[0]) === "New name" && kept(sent()[0]), { said, tags: sent()[0]?.tags });
   });
   await visit("silent relays", { out: false, silent: true }, async ({ publish, byHand, sent }) => {

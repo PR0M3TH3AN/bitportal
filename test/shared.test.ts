@@ -7,7 +7,7 @@ import { doorArt } from "../src/shared/door.js";
 import { placeKind, plateMarks } from "../src/shared/plate.js";
 import { decidePreview, hallPicture, pickPreview, sniffImage } from "../src/shared/preview.js";
 import { buildWorldEvent, finalizeEvent, getPublicKey, parseManifest, parseWorldEvent, verifyEvent, verifyOrigin, type NostrEvent } from "@nswp/core";
-import { changedEvent, formToEvent, manifestFor, manifestLocation, slugify, validateForm, worldToForm, writeRelays, type WorldForm } from "../src/shared/publishing.js";
+import { changedEvent, filledFrom, formToEvent, manifestFor, manifestLocation, slugify, validateForm, worldToForm, writeRelays, type WorldForm } from "../src/shared/publishing.js";
 import { rankShelves } from "../src/shared/rank.js";
 import { DEFAULT_ROOM, roomFromInput } from "../src/shared/room.js";
 import { addSaved, parseLeft, parseSaved, refreshSaved, removeSaved, restoreSaved, savedEntries, SAVED_LIMIT, wallSlot } from "../src/shared/saved.js";
@@ -238,6 +238,20 @@ describe("publishing a world", () => {
     expect(changedEvent(form, 20, formToEvent(form, 10))).toEqual({ event: formToEvent(form, 20), kept: false });
     // "Adults only" taken back takes its own warning with it.
     expect(changedEvent(form, 20, formToEvent({ ...form, audience: "adult" }, 10)).event.tags.some((t) => t[0] === "content-warning")).toBe(false);
+  });
+
+  it("fills in what a maker left out of a world that is out, and never what they answered", () => {
+    const out = parseWorldEvent(finalizeEvent(formToEvent(form, 10), key));
+    if (!out.ok) throw new Error("not a world");
+    const typed: WorldForm = { ...form, url: "https://museum.example/new", title: "New name", summary: "", modes: ["inline-3d"], locomotion: "", intensity: "", seated: "", perf: "", topics: "", audience: "kids", category: "", status: "live", rooms: false };
+    expect(filledFrom(typed, out.value, new Set(["url", "id", "title", "audience"]))).toEqual({ filled: true, form: { ...form, url: typed.url, title: "New name", topics: "art, museum", audience: "kids" } });
+    // Emptied or unticked by them stays so.
+    const { form: own } = filledFrom(typed, out.value, new Set(["title", "summary", "rooms", "status", "audience"]));
+    expect([own.summary, own.rooms, own.status, own.topics]).toEqual(["", false, "live", "art, museum"]);
+    // Another address, never taken back unasked; and nothing to say where nothing was left out.
+    expect(filledFrom(typed, out.value, new Set()).form.url).toBe(typed.url);
+    const same = worldToForm(out.value);
+    expect(filledFrom(same, out.value, new Set())).toEqual({ form: same, filled: false });
   });
 
   it("writes a manifest that makes the announcement verify", async () => {
