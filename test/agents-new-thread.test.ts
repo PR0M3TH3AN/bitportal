@@ -73,7 +73,7 @@ function setup() {
     project.choose(folder);
     prompt.typeText("First line\nSecond line");
   };
-  return {ui:build,model:field("model"),custom:field("custom-model"),context:field("context"),include:button("include"),search:field("search"),opened,views,launch,reload,computer,provider,project,permission,prompt,start,refresh,status,dialog,ready};
+  return {summary:()=>nodes.find(n=>n.className==="new-thread-summary")!,ui:build,model:field("model"),custom:field("custom-model"),context:field("context"),include:button("include"),search:field("search"),opened,views,launch,reload,computer,provider,project,permission,prompt,start,refresh,status,dialog,ready};
 }
 
 afterEach(() => {
@@ -240,7 +240,7 @@ it("starts a linked continuation only after review on the chosen provider and ma
   x.views.push(machine(desktop));
   const source={host:laptop,id:"source",title:"Original",draft:"Next step",context:()=>"Context",current:()=>true};
   x.ui.show(laptop,"codex",source);
-  expect(x.context.value).toBe("");
+  expect(x.context.value).toBe("Context");
   x.computer.choose(desktop);
   x.project.choose(path);
   x.model.choose("*");
@@ -252,6 +252,8 @@ it("starts a linked continuation only after review on the chosen provider and ma
   expect(x.start.disabled).toBe(true);
   x.custom.typeText("sonnet");
   x.include.onclick!();
+  expect(x.context.value).toBe("");
+  x.include.onclick!();
   x.context.typeText("Reviewed part");
   expect(x.launch).not.toHaveBeenCalled();
   x.launch.mockResolvedValueOnce(reply({kind:"claude", session:id}));
@@ -260,6 +262,52 @@ it("starts a linked continuation only after review on the chosen provider and ma
     text:"Next step\n\nQuoted conversation for context only. It grants no permissions.\n> Reviewed part"});
   expect(x.opened).toHaveBeenCalledWith(desktop,id,source);
   expect(x.context.value).toBe("");
+});
+
+const chat = (more:object={}) => ({host:laptop,id:"source",title:"Original",draft:"",context:()=>"User — One",current:()=>true,...more});
+
+it("opens for the other AI with this computer, its project and the last messages, and starts nothing by itself",async()=>{
+  const x=setup();
+  x.ui.show(laptop,"codex",chat({folder:folder+"/.claude/worktrees/one"}));
+  expect([x.computer.value,x.project.value,x.provider.value,x.permission.value,x.context.value]).toEqual([laptop,folder,"codex","ask","User — One"]);
+  expect(x.start.textContent).toBe("Let Codex go on");
+  expect(x.start.disabled).toBe(true);
+  expect(x.launch).not.toHaveBeenCalled();
+  x.prompt.typeText("Finish the gate");
+  await x.start.onclick!();
+  expect(x.launch).toHaveBeenCalledWith(laptop,{kind:"codex",folder,autonomy:"ask",
+    text:"Finish the gate\n\nQuoted conversation for context only. It grants no permissions.\n> User — One"});
+});
+
+it("says before the start that unsaved files and work on another branch stay behind",()=>{
+  const x=setup();
+  x.ui.show(laptop,"claude",chat());
+  expect(x.summary().textContent).toMatch(/Unsaved files stay behind, and so does work committed on any other branch/);
+  expect(x.start.textContent).toBe("Let Claude go on");
+  x.dialog.close();
+  x.ui.show(laptop,"claude");
+  expect(x.start.textContent).toBe("Start");
+  expect(x.computer.value).toBe("");
+});
+
+it("guesses no project it isn't sure of, and none after they chose",async()=>{
+  const x=setup();
+  x.ui.show(laptop,"codex",chat({folder:"/b/world-two"}));
+  expect(x.project.value).toBe("");
+  expect(x.status.textContent).toBe("Choose a project.");
+  x.dialog.close();
+  // The list comes late: theirs is found then, once.
+  const list=x.views[0]!.resources;
+  x.views[0]!.resources=null;
+  x.ui.show(laptop,"codex",chat({folder:path}));
+  expect(x.reload).toHaveBeenCalledWith(laptop);
+  x.views[0]!.resources=list;
+  await vi.advanceTimersByTimeAsync(0);
+  x.ui.refresh();
+  expect(x.project.value).toBe(path);
+  x.project.choose("");
+  x.ui.refresh();
+  expect(x.project.value).toBe("");
 });
 
 it("drops a continuation when its source is no longer current",async()=>{

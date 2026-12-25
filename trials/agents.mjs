@@ -1702,13 +1702,16 @@ async function agentsPage() {
       await page.evaluate(()=>getComputedStyle(document.body).zoom==="0.75") &&
       await fullyVisible(next) && (await next.boundingBox()).height>=42);
     await next.click();
-    await dialog.locator("#new-thread-computer").selectOption(HOST);
+    check("phone: it opens for the other AI on the same computer, and says what stays behind",
+      /^Let (Codex|Claude) go on…$/.test(await next.innerText()) && await dialog.locator("#new-thread-computer").inputValue()===HOST &&
+      /Unsaved files stay behind, and so does work committed on any other branch/.test(await dialog.locator(".new-thread-summary").innerText()));
+    await dialog.locator("#new-thread-provider").selectOption("codex");
     await dialog.locator("#new-thread-project").selectOption({label:"Cathedral"});
     await dialog.locator("#new-thread-model").selectOption("*");
     await dialog.locator("#new-thread-custom-model").fill("gpt-stand-in");
     await prompt.fill("Compare two shapes");
-    check("no history is copied by default",await dialog.locator("#new-thread-context").isHidden() &&
-      await dialog.locator("#new-thread-context").inputValue()==="");
+    check("the last messages stand there to be read, and one press leaves them out",await dialog.locator("#new-thread-context").isVisible() &&
+      /^(User|Agent) — /.test(await dialog.locator("#new-thread-context").inputValue()));
     const continuation = dialog.locator(".new-thread-start");
     await page.mouse.move(0,0);
     const fill = () => continuation.evaluate(b=>getComputedStyle(b).backgroundColor);

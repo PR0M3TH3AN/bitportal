@@ -1,5 +1,5 @@
 import { firstMessage, modelName, type Continuation } from "./continuation.js";
-import { projects, providers, permissions, recentModels, unavailable,
+import { letGoOn, nameOf, projectOf, projects, providers, permissions, recentModels, STAYS, unavailable,
   type Choice, type Permission, type Provider } from "../shared/agents-launch-options.js";
 import type { Agents, HostAnswer } from "../shared/agents.js";
 import { AGENTS_MOST_TEXT, isSessionId } from "../shared/agents-format.js";
@@ -84,6 +84,8 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   dialog.replaceChildren(head, summary, fields, include, review, field("prompt", "First message", prompt), actions);
   let source: Continuation | undefined;
   let contextOpen = false;
+  /** Its project is looked for until it is found or they choose for themselves. */
+  let looking = false;
   const modelId = () => model.value === "*" ? custom.value.trim() : model.value;
 
   let owner = "", preferred = "", host = "", folder = "", note = "";
@@ -100,9 +102,10 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     clearTimeout(timeout);
     owner = preferred = host = folder = note = "";
     source = undefined;
-    contextOpen = false;
+    contextOpen = looking = false;
     custom.value = model.value = context.value = summary.textContent = "";
     title.textContent = "New thread";
+    prompt.placeholder = "What would you like to work on?";
     pairedAt = 0;
     busy = null;
     retry = false;
@@ -141,6 +144,10 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     review.hidden = !source || !contextOpen;
     context.disabled = !!busy || review.hidden;
     const available = projects(v);
+    if (looking && !busy && !folder && available.length) {
+      looking = false;
+      folder = projectOf(source?.folder, available);
+    }
     filter.hidden = available.length <= 12;
     if (filter.hidden) search.value = "";
     search.disabled = !!busy;
@@ -175,7 +182,11 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     reload.disabled = !!busy || !v;
     start.disabled = !!busy || !!issue || !!missing;
     close.textContent = busy === "starting" ? "Close" : "Cancel";
-    start.textContent = busy === "starting" ? "Starting…" : retry ? "Retry start" : source ? "Start continuation" : "Start";
+    start.textContent = busy === "starting" ? "Starting…" : retry ? "Retry start" : source ? letGoOn(provider.value) : "Start";
+    if (source) {
+      title.textContent = letGoOn(provider.value);
+      prompt.placeholder = "What should " + nameOf(provider.value) + " do next?";
+    }
     const message = busy === "starting" ? "Starting on " + computer.selectedOptions[0]!.textContent + "… Closing won’t cancel it." :
       busy === "loading" ? "Refreshing projects…" : note || issue || missing || (modelId() ? "The provider checks the model at launch. Rates may differ." : "Starts in a new worktree from the latest local commit.");
     if (status.textContent !== message) status.textContent = message;
@@ -187,11 +198,13 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     refresh();
   }
   search.oninput = () => {
+    looking = false;
     folder = "";
     changed();
   };
   computer.onchange = () => {
     if (busy) return;
+    looking = false;
     host = computer.value;
     model.value = custom.value = "";
     search.value = "";
@@ -215,7 +228,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     choices(permission, permissions(provider.value), "ask");
     changed();
   };
-  project.onchange = () => { folder = project.value; changed(); };
+  project.onchange = () => { looking = false; folder = project.value; changed(); };
   permission.onchange = prompt.oninput = changed;
   close.onclick = reset;
   dialog.addEventListener("close", () => { if (!dialog.open) reset(); });
@@ -231,7 +244,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     refresh();
   }
 
-  reload.onclick = async () => {
+  const askAgain = async () => {
     if (busy || !dialog.open || !selected() || !agents.refreshCompute) return;
     busy = "loading";
     const token = ++generation;
@@ -245,6 +258,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
       finish(token, before === selected()?.resourcesAt ? failed : "");
     } catch { finish(token, failed); }
   };
+  reload.onclick = askAgain;
 
   start.onclick = async () => {
     if (!dialog.open || busy) return;
@@ -284,15 +298,30 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
       preferred = preferredHost;
       source = from;
       if (from) {
-        title.textContent = "Continue in…";
-        summary.textContent = "From “" + from.title + "”. Starts a new thread. Only the text below goes with it. Files, permissions and unsent changes stay here.";
+        summary.textContent = "A new thread from “" + from.title + "”. The words below go with it, and nothing else. " + STAYS;
         prompt.value = from.draft;
+        const own = agents.computers().find(v => v.host.pubkey === from.host);
+        if (own) {
+          owner = own.host.owner;
+          host = from.host;
+          pairedAt = own.host.addedAt;
+          looking = true;
+        }
+        context.value = from.context();
+        contextOpen = !!context.value;
       }
       choices(provider, providers, preferredKind === "claude" ? "claude" : "codex");
       choices(permission, permissions(provider.value), "ask");
       dialog.showModal();
       refresh();
-      if (dialog.open && !computer.disabled) computer.focus();
+      if (!dialog.open) return;
+      if (source && host) {
+        prompt.focus();
+        // Their press opened this for one computer: its list of projects is asked for again if it is too old to use.
+        const v = selected();
+        if (v && !v.trouble && !v.silent && !v.outdated && !v.noCompute &&
+            (!v.resources || !v.resourcesAt || Date.now() - v.resourcesAt > RESOURCES_FRESH_MS)) void askAgain();
+      } else if (!computer.disabled) computer.focus();
     },
     refresh,
     reset,

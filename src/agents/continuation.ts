@@ -3,7 +3,10 @@ import { fileReceipt } from "../shared/agents-file-receipt.js";
 
 // Use only visible conversation text. No provider history, queue, capabilities,
 // file handles, tool output, private attachment receipts or unsent drafts.
-export function recentText(lines: AgentLine[]) {
+export const recentText = (lines: AgentLine[]) => recentRows(lines).join("\n\n");
+
+/** The same, message by message: the headset says how many go along instead of drawing them all. */
+export function recentRows(lines: AgentLine[]) {
   const result: string[] = [];
   let remaining = 4500;
   for (let i = lines.length - 1; i >= 0 && result.length < 10; i--) {
@@ -17,11 +20,13 @@ export function recentText(lines: AgentLine[]) {
     result.unshift(row);
     remaining -= row.length + 2;
   }
-  return result.join("\n\n");
+  return result;
 }
 
 export type Continuation = {
   host:string; id:string; title:string; draft:string;
+  /** Where it works, to find its project again. */
+  folder?:string;
   context:()=>string; current:()=>boolean;
 };
 

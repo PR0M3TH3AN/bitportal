@@ -13,6 +13,23 @@ export const permissions = (kind: string): Choice[] => [
   ["edits", kind === "claude" ? "Allow file edits" : "Ask when Codex requests approval"],
 ];
 
+/** Who takes over when this one lets go, and what the button for it says. */
+export const otherOf = (kind: string): Provider => kind === "claude" ? "codex" : "claude";
+export const nameOf = (kind: string) => kind === "claude" ? "Claude" : "Codex";
+export const letGoOn = (kind: string) => `Let ${nameOf(kind)} go on`;
+/**
+ * The whole of what the new thread doesn't have, said before it starts. The copy is made from the project's own folder
+ * (nswp-agents makeWorktree), so a chat that worked in a folder or on a branch of its own leaves its commits behind too.
+ */
+export const STAYS = "It starts in a fresh copy of the project, from the last commit in the project’s folder. Unsaved files stay behind, and so does work committed on any other branch.";
+
+/** The project a thread's folder belongs to: that very folder, or the nearest one around it. "" where none is offered. */
+export function projectOf(folder: string | undefined, choices: Choice[]) {
+  if (!folder) return "";
+  return choices.map(([path]) => path).filter(path => folder === path || folder.startsWith(path.replace(/\/$/, "") + "/"))
+    .sort((a, b) => b.length - a.length)[0] ?? "";
+}
+
 export function projects(view?: HostView): Choice[] {
   const byPath = new Map<string, string>();
   for (const { name, folder } of view?.resources?.projects ?? view?.resources?.repos ?? []) {

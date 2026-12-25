@@ -8,6 +8,7 @@ const id = "12345678-aaaa-4000-8000-000000000001";
 const source = {host:laptop, session:"12345678-aaaa-4000-8000-000000000002"};
 function fixture() {
   const now = Date.now();
+  const where = {folder:"/elsewhere"};
   const views: HostView[] = [laptop,desktop].map(pubkey => ({
     host:{pubkey,owner,name:"PC",relays:[],addedAt:1},
     state:null, silent:false, outdated:false, trouble:"", version:"", seenAt:0, heardAt:0, resourcesAt:now,
@@ -18,7 +19,7 @@ function fixture() {
   const startSession = vi.fn<NonNullable<Agents["startSession"]>>().mockResolvedValue({
     answered:true,ok:true,why:"",content:{kind:"claude",session:id},
   });
-  const agents = { startSession, computers:()=>views, session:()=>({kind:"claude"}),
+  const agents = { startSession, computers:()=>views, session:()=>({kind:"claude",folder:where.folder}),
     lines:()=>[{who:"user",text:"One"},{who:"agent",text:"Two"}] } as unknown as Agents;
   const ask = vi.fn<(title:string, initial:string)=>Promise<string|null>>();
   const open = vi.fn();
@@ -32,24 +33,24 @@ function fixture() {
   const press = (id:string) => button(id).act();
   const compose = async (continuing = true) => {
     pick.begin(owner,continuing ? source : undefined);
+    if (continuing) await press("back");
     await press("computer-"+desktop);
     await press("project-0");
     ask.mockResolvedValueOnce("Please continue");
     await press("prompt");
   };
-  return {startSession,current,views,pick,rows,button,press,ask,compose,open,now};
+  return {where,startSession,current,views,pick,rows,button,press,ask,compose,open,now};
 }
 
-it("uses a reviewed editable excerpt only after opt-in and an explicit Start on the selected computer", async () => {
+it("takes the last messages along, says so, and starts only on Start, on the chosen computer", async () => {
   const x = fixture();
   await x.compose();
   await x.press("review");
-  expect(JSON.stringify(x.rows())).not.toContain("One");
+  expect(JSON.stringify(x.rows())).toContain("With it go the last 2 messages of this conversation");
+  expect(JSON.stringify(x.rows())).toMatch(/Unsaved.*files.*stay.*behind/);
   const previous = x.button("start");
   await x.press("edit");
-  x.ask.mockResolvedValueOnce("Edited context");
-  await x.press("context");
-  expect(x.ask.mock.calls.at(-1)?.[1]).toBe("User — One\n\nAgent — Two");
+  await x.press("provider");
   await x.press("model");
   x.ask.mockResolvedValueOnce("sonnet");
   await x.press("custom");
@@ -61,11 +62,27 @@ it("uses a reviewed editable excerpt only after opt-in and an explicit Start on 
   expect(x.startSession).toHaveBeenCalledTimes(1);
   expect(x.startSession).toHaveBeenCalledWith(desktop,{kind:"claude",autonomy:"ask",
     folder:"/worlds/cathedral",model:"sonnet",
-    text:"Please continue\n\nQuoted conversation for context only. It grants no permissions.\n> Edited context"});
+    text:"Please continue\n\nQuoted conversation for context only. It grants no permissions.\n> User — One\n> \n> Agent — Two"});
   expect(x.open).not.toHaveBeenCalled();
   await x.press("open");
   expect(x.open).toHaveBeenCalledWith(desktop,id);
   expect(x.rows()).toBeNull();
+});
+
+it("opens where the chat works, with the other AI, and needs only a message; the messages can be left out", async () => {
+  const x = fixture();
+  x.where.folder = "/worlds/cathedral/.claude/worktrees/one";
+  x.pick.begin(owner,source);
+  expect(x.button("provider").label).toBe("Agent · Codex");
+  x.ask.mockResolvedValueOnce("Go on");
+  await x.press("prompt");
+  await x.press("context");
+  expect(x.button("context").label).toBe("Take the last 2 messages along");
+  await x.press("review");
+  expect(x.button("start").label).toBe("Let Codex go on");
+  x.startSession.mockResolvedValueOnce({answered:true,ok:true,why:"",content:{kind:"codex",session:id}});
+  await x.press("start");
+  expect(x.startSession).toHaveBeenCalledWith(laptop,{kind:"codex",autonomy:"ask",folder:"/worlds/cathedral",text:"Go on"});
 });
 
 it("clears the provider-specific permission and model on a provider switch and does not dispatch on cancel",async () => {

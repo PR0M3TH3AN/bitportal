@@ -77,7 +77,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 - [x] Reuse a live BitLogin file approval for subsequent attachments in the same visit. Keep the scope out of sign-in defaults and device preferences. Each upload still needs a fresh signature.
 - [x] Display verified agent PNG, JPEG, GIF and WebP exports inline on request. A gallery can supply a companion PNG. Keep active HTML download-only. Run `trials/agents.mjs --chat-only --image-preview` with the paired runner.
 - [x] Reuse the chat controls in the in-world flat Agents tab while keeping its world menu style.
-- [x] Add a native immersive picker for New thread, Continue in…, project search and model choice.
+- [x] Add a native immersive picker for New thread, Let Codex go on…, project search and model choice.
 - [x] Provide a wrist-menu recording review, separate computer dictation, usage refresh, copy and hardware information on supported sessions.
 - [x] Offer recent or exact model IDs for a new thread, and an editable, opt-in text continuation across computers, projects and providers.
 - [x] Match interrupted Queue and Steer requests on this browser to verified receipts by exact request ID.
