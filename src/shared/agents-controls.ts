@@ -29,6 +29,7 @@ import { reader } from "../agents/read-aloud.js";
 import { BITRELAY, checkInboxes } from "./agents-inbox.js";
 import { shortNpub } from "@nswp/core";
 import { signInHere, type Controls, type Hud, type UiAction } from "nswp-sdk/ui";
+import { letGoOn, otherOf } from "./agents-launch-options.js";
 import { AGENTS_MOST_TEXT, kindWords, stateWords, type AgentSession } from "./agents-format.js";
 import type { Agents, HostView } from "./agents.js";
 import type { Follow } from "../agents/endings.js";
@@ -866,7 +867,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
               catch { if (current()) controls.say("Clipboard unavailable here."); }
             }});
         }
-        if (launch) add({id:id+"-continue-in", icon:"chat", label:"Continue in…", act:()=>launch.begin(me,target)});
+        if (launch) add({id:id+"-continue-in", icon:"chat", label:letGoOn(otherOf(a.session(target.host,target.session)?.kind ?? ""))+"…", act:()=>launch.begin(me,target)});
       }
       tools({id:id+"-star",icon:"list",label:prefs.stars.includes(ref) ? "Remove star" : "Star thread",
         act: () => store(() => toggleRef(prefs.stars,ref)) },

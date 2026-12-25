@@ -36,6 +36,7 @@ import { sidebar } from "./library.js";
 import { keepPlace, type Row } from "./place.js";
 import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
+import { letGoOn, otherOf } from "../shared/agents-launch-options.js";
 import { AGENTS_MOST_TEXT, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
 import { ago, messageHeading } from "../shared/agent-time.js";
 import { cantReply, steerUnavailable, activeSteer, deliveryLabel, typedBy } from "../shared/agent-delivery.js";
@@ -255,7 +256,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const pairing=agents.computers().find(c=>c.host.pubkey===host && c.host.owner===account)?.host.addedAt;
     if (!s || pairing===undefined) return;
     stopAudio();
-    create.show(host,s.kind,{host,id,title:label(s),draft:draft.value,
+    create.show(host,otherOf(s.kind),{host,id,title:label(s),draft:draft.value,folder:s.folder,
       current:()=>owner===account && selected===from && !!agents.session(host,id) &&
         agents.computers().some(c=>c.host.owner===account && c.host.pubkey===host && c.host.addedAt===pairing),
       context:()=>recentText(agents.lines(host,id))});
@@ -886,6 +887,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const back = originals.get(key);
     original.hidden = !back || !agents.session(back.host,back.id);
     continueIn.disabled = pending.has(key) || note.busy();
+    const goOn = letGoOn(otherOf(s.kind)) + "…";
+    if (continueIn.textContent !== goOn) continueIn.textContent = goOn;
     const choices = info.models ?? [];
     const next = JSON.stringify(choices);
     if (options !== next) {

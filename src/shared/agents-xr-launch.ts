@@ -1,8 +1,8 @@
 import type { UiAction } from "nswp-sdk/ui";
 import type { Agents, HostView } from "./agents.js";
 import { isSessionId, kindWords } from "./agents-format.js";
-import { firstMessage, modelName, recentText } from "../agents/continuation.js";
-import { permissions, projects, recentModels, unavailable, type Permission, type Provider } from "./agents-launch-options.js";
+import { firstMessage, modelName, recentRows } from "../agents/continuation.js";
+import { letGoOn, otherOf, permissions, projectOf, projects, recentModels, STAYS, unavailable, type Permission, type Provider } from "./agents-launch-options.js";
 
 type Source = { host: string; session: string };
 type Stage = "computer" | "project" | "compose" | "model" | "review" | "starting" | "started";
@@ -21,7 +21,9 @@ interface Draft {
   custom: boolean;
   autonomy: Permission;
   prompt: string;
-  context: string;
+  /** The last messages of the chat it goes on from, word for word, and whether they go along. */
+  recent: string[];
+  along: boolean;
   note: string;
   session?: string;
 }
@@ -60,8 +62,12 @@ export function xrLaunch(o: Options) {
     const sourcePair = from && host(owner, from.host)?.host.addedAt;
     if (draft || !a.startSession || current?.owner !== owner ||
         (from && (current.selected !== from || !source || sourcePair === undefined))) return;
-    draft = { owner, from, sourcePair, stage:"computer", host:"", folder:"", filter:"", page:0,
-      kind:source?.kind ?? "codex", autonomy:"ask", model:"", custom:false, prompt:"", context:"", note:"" };
+    // From a chat: the other AI, on the same computer, in the same project where it is offered, the last messages along.
+    const folder = from ? projectOf(source?.folder, projects(host(owner,from.host))) : "";
+    const recent = from ? recentRows(a.lines(from.host,from.session)) : [];
+    draft = { owner, from, sourcePair, stage:!from ? "computer" : folder ? "compose" : "project", host:from?.host ?? "", pairedAt:sourcePair,
+      folder, filter:"", page:0, kind:source ? otherOf(source.kind) : "codex", autonomy:"ask", model:"", custom:false,
+      prompt:"", recent, along:recent.length > 0, note:"" };
     o.refresh();
   };
   function rows(prefix: string): UiAction[] | null {
@@ -90,7 +96,7 @@ export function xrLaunch(o: Options) {
     }
     if (d.note) line(d.note);
     if (stage === "computer") {
-      line(d.from ? "Continue in a new thread · Choose a computer" : "New thread · Choose a computer");
+      line(d.from ? letGoOn(d.kind) + " · Choose a computer" : "New thread · Choose a computer");
       for (const v of a.computers().filter(v => v.host.owner === d.owner)) {
         const {pubkey, addedAt} = v.host;
         button("computer-"+pubkey, machine(v), () => {
@@ -157,6 +163,8 @@ export function xrLaunch(o: Options) {
       }
       return actions;
     }
+    const text = firstMessage(d.prompt,d.along ? d.recent.join("\n\n") : "");
+    const goes = d.recent.length === 1 ? "the last message" : `the last ${d.recent.length} messages`;
     const known = recentModels(a,v,d.kind);
     if (stage === "model") {
       const choose = (id: string, custom = false) => {
@@ -183,10 +191,11 @@ export function xrLaunch(o: Options) {
     line([machine(v), d.folder, kindWords(d.kind), d.model || "Provider default", options[selected]?.[1]].join("\n"));
     if (stage === "review") {
       button("edit","Edit details",() => show("compose"));
-      line("New worktree. Provider rates may differ. Only this message goes to the new thread.");
-      line(firstMessage(d.prompt,d.context));
+      line(d.from ? STAYS : "It starts in a fresh copy of the project, from its last commit.");
+      line("Your message:\n" + d.prompt);
+      if (d.from) line(d.along ? `With it go ${goes} of this conversation, and nothing else.` : "Nothing of this conversation goes with it.");
       if (problem) line(problem);
-      else button("start",d.from ? "Start continuation" : "Start thread",async () => {
+      else button("start",d.from ? letGoOn(d.kind) : "Start thread",async () => {
         const current = host(d.owner,d.host);
         if (!current || unavailable(current,o.now()) || !projects(current).some(([path])=>path===d.folder) ||
             (d.model && !d.custom && !recentModels(a,current,d.kind).has(d.model)) || !a.startSession)
@@ -196,7 +205,7 @@ export function xrLaunch(o: Options) {
         try {
           if (!valid(d)) return;
           const result = await a.startSession(d.host,{ kind:d.kind,folder:d.folder,autonomy:d.autonomy,
-            text:firstMessage(d.prompt,d.context), ...(d.model ? {model:d.model} : {}) });
+            text, ...(d.model ? {model:d.model} : {}) });
           if (!valid(d)) return;
           if (result.answered && !result.ok) return show("compose",result.why || "The computer declined to start.");
           const { session, kind } = result.content;
@@ -222,23 +231,17 @@ export function xrLaunch(o: Options) {
       d.autonomy = options[(selected+1)%options.length]![0] as Permission;
       show("compose");
     });
-    const edit = async (field:"prompt"|"context", title:string, initial:string) => {
-      const text = await o.ask(title,initial);
+    if (d.from) {
+      line(STAYS);
+      if (d.recent.length) button("context",d.along ? `With ${goes} · Leave them out` : `Take ${goes} along`,() => { d.along = !d.along; show("compose"); });
+    }
+    button("prompt",d.prompt ? "Edit first message" : "Write first message",async () => {
+      const text = await o.ask("First message",d.prompt);
       if (!active() || text === null) return;
       if (text.length > 300) return show("compose","Use up to 300 characters.");
-      d[field] = text;
+      d.prompt = text;
       show("compose");
-    };
-    if (d.from) {
-      const from = d.from;
-      line("Only reviewed text carries over. Files and permissions stay in the original thread.");
-      button("context",d.context ? "Edit context" : "Review last 300 characters",() => {
-        const text = d.context || recentText(a.lines(from.host,from.session)).slice(-300).replace(/^[\uDC00-\uDFFF]/,"");
-        return edit("context","Context to copy · up to 300 characters",text);
-      });
-      if (d.context) button("remove","Remove context",() => { d.context = ""; show("compose"); });
-    }
-    button("prompt",d.prompt ? "Edit first message" : "Write first message",() => edit("prompt","First message",d.prompt));
+    });
     if (problem) line(problem);
     else button("review","Review thread",() => show("review"),true);
     if (issue) refresh();
