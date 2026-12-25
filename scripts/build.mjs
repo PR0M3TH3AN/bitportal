@@ -191,7 +191,7 @@ writeFileSync(join(out, "walk/index.html"), withOpening(walkPage, "Opening your 
 // of its own: what a fetch without a browser reads of it (the stranger's walk, NSWP docs/plans/strangers-walk-1.md,
 // stop 2). A file of its own, so no rewrite is needed for it.
 mkdirSync(join(out, "walk", "cyberspace"), { recursive: true });
-writeFileSync(join(out, "walk/cyberspace/index.html"), withOpening(cyberspacePage(walkPage), "Opening Cyberspace…"));
+writeFileSync(join(out, "walk/cyberspace/index.html"), withOpening(cyberspacePage(walkPage), "Opening Cyberspace…", true));
 for (const page of ["account", "publish", "look", "library"]) {
   mkdirSync(join(out, page), { recursive: true });
   cpSync(join(root, `src/${page}/index.html`), join(out, page, "index.html"));

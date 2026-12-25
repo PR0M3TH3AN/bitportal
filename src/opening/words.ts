@@ -29,7 +29,7 @@ export function openingOf(at: string, base: string, title = ""): Opening {
   if (to.origin !== new URL(base).origin) {
     const name = oneLine(title);
     // Its address is never the name: a long one would be cut there, and its end is the part that says whose it is.
-    return { name: name && name !== to.host ? name : "a world", address: to.host, own: false };
+    return { name: name && name !== oneLine(to.host) ? name : "a world", address: to.host, own: false };
   }
   if (/^\/walk\/cyberspace\/?$/.test(to.pathname)) return { name: "Cyberspace", address: "", own: true };
   if (/^\/walk\/?$/.test(to.pathname)) return { name: roomInLink(to.hash) ? "the room" : "your room", address: "", own: true };

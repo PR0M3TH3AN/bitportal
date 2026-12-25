@@ -50,6 +50,8 @@ const sign = () => {
   const box = document.getElementById("opening");
   const ready = window.__bitportalTest?.state?.ready === true;
   if (!box || box.hidden || box.classList.contains("gone")) return { up: false, ready };
+  // Its style isn't here yet, so the browser draws nothing of the page.
+  if (getComputedStyle(box).position !== "fixed") return { up: false, ready, undrawn: true };
   const seen = (e) => e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   const lines = {};
   for (const part of ["name", "at", "lead", "how", "still", "slow", "failed", "again"]) {
@@ -57,7 +59,7 @@ const sign = () => {
     if (e && seen(e) && e.textContent.trim()) lines[part] = [part === "how" ? [...e.children].filter(seen).map((c) => c.textContent).join(" ") : e.textContent.trim(), Math.round(e.getBoundingClientRect().top)];
   }
   const back = [...box.querySelectorAll("button")].some(seen);
-  return { up: true, ready, line: box.classList.contains("line"), lines, back, arch: Math.round(box.querySelector(".opening-door").getBoundingClientRect().top), moves: getComputedStyle(box.querySelector(".opening-door i")).animationName };
+  return { up: true, ready, wide: innerWidth, scale: visualViewport.scale, line: box.classList.contains("line"), lines, back, arch: Math.round(box.querySelector(".opening-door").getBoundingClientRect().top), moves: getComputedStyle(box.querySelector(".opening-door i")).animationName };
 };
 
 async function visit(name, path, { line = null, hold = () => false, how = {}, world = null, breaks = false } = {}) {
@@ -65,7 +67,7 @@ async function visit(name, path, { line = null, hold = () => false, how = {}, wo
   await ctx.addInitScript(() => { try { localStorage.setItem("bitpulse.usage.v1", "off"); localStorage.setItem("bitpulse.usage.words", "3"); localStorage.setItem("bitportal:told-prototype", String(Date.now())); } catch { /* a page with no storage */ } });
   if (world) await ctx.addInitScript((o) => { try { sessionStorage.setItem("bitportal:shell-shown", JSON.stringify([o])); } catch { /* as above */ } }, world);
   // The place's own building meets a fault, once: something it asks of the browser throws.
-  if (breaks) await ctx.addInitScript(() => { try { if (window === window.top || sessionStorage.getItem("trial:broke")) return; sessionStorage.setItem("trial:broke", "1"); document.fonts.load = () => { throw new Error("a fault of the trial's own"); }; } catch { /* a page with no storage */ } });
+  if (breaks) await ctx.addInitScript(() => { try { if (window === window.top || !location.pathname.startsWith("/walk/") || sessionStorage.getItem("trial:broke")) return; sessionStorage.setItem("trial:broke", "1"); document.fonts.load = () => { throw new Error("a fault of the trial's own"); }; } catch { /* a page with no storage */ } });
   await ctx.addInitScript(watch);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); }));
   const v = { ctx, told: [], hold };
@@ -138,13 +140,15 @@ const byLink = async (name, path, words, how) => {
   const from = looks.findIndex((l) => l.seen);
   // Between two pages the browser keeps the last one's picture up, so a look that finds no page yet is no gap. A page
   // that is there, with neither the sign nor the place, is.
-  const gaps = looks.slice(from, -1).filter((l) => !l.seen && l.top && !l.ready);
-  const names = [...new Set(looks.filter((l) => l.seen).map((l) => l.seen.lines.name?.[0]))];
+  const gaps = looks.slice(from, -1).filter((l) => !l.seen && l.top && !l.top.undrawn && !l.ready);
+  const names = [...new Set(looks.filter((l) => l.seen).map((l) => l.seen.lines.name?.[0]).filter(Boolean))];
   const spots = [...new Set(looks.filter((l) => l.seen).map((l) => l.seen.arch))];
   console.log(`     MEASURED ${name}: first words drawn at ${first?.drew} ms, the place at ${last.at} ms; pages that drew: ${JSON.stringify(v.told.filter((t) => t.drew !== undefined))}`);
   check(`${name}: the words are drawn within a second`, first?.drew < 1000, first);
   check(`${name}: at every look the sign is there until the place is`, last.ready && !last.seen && gaps.length === 0, { last, gaps: gaps.slice(0, 5) });
   check(`${name}: every page says "${words}"`, names.length === 1 && names[0] === words, names);
+  const small = looks.filter((l) => l.top?.up && (l.top.scale !== 1 || l.top.wide !== 390));
+  check(`${name}: at the phone's own width at every look`, small.length === 0, small.slice(0, 3));
   check(`${name}: the sign stands at one spot through all of them`, spots.length === 1, spots);
   const heard = v.told.filter((t) => t.heard);
   check(`${name}: a screen reader is told once`, heard.length === 1 && `${heard[0].heard}…` === words, heard);
@@ -189,6 +193,8 @@ const cases = {
     const later = (await v.look()).seen;
     await v.shot("4s");
     check(`${name}: said as a world, with its whole address, and Back`, later?.lines.name[0] === "Opening a world…" && later.lines.at?.[0] === host && got !== null, later);
+    const middle = await v.page.locator(".shell-cover button").evaluate((b) => { const r = b.getBoundingClientRect(); return (r.left + r.right) / 2; });
+    check(`${name}: Back stands in the middle`, Math.abs(middle - 195) < 1, middle);
     check(`${name}: not how one moves, nor what BitPortal's worlds are`, !!later && !later.lines.how && !later.lines.lead, later);
     await over(name, v);
   },

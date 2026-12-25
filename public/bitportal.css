@@ -400,7 +400,11 @@ body.shell { overflow: hidden; background: var(--bitportal-paper); min-height: 1
 .opening.theirs .opening-how { visibility: hidden; }
 .opening-notes { order: 6; flex: none; display: grid; min-height: 2.9rem; max-width: 24rem; margin-top: 0.6rem; }
 .opening-notes p { grid-area: 1 / 1; }
-.opening-do { order: 7; flex: none; display: flex; gap: 0.8rem; min-height: 46px; margin-top: 0.6rem !important; }
+.opening-do { order: 7; position: relative; flex: none; display: flex; min-height: 46px; margin-top: 0.6rem !important; }
+/* With Back there, "Try again" comes under it: Back stands in the middle from the start, and nothing moves. */
+.opening-do button:not([hidden]) + .opening-again { position: absolute; top: calc(100% + 0.7rem); left: 50%; translate: -50%; white-space: nowrap; }
+/* Which place it is, where only the page's own script can tell: held back until it has said so, and not for long. */
+.opening-name.unsure { animation: opening-comes 0.01s 0.8s both; }
 /* When each comes, counted from when they set out: how one moves after 3 s, "still loading" after 10, a slow line after 25. */
 .opening:not(.theirs) .opening-how { animation: opening-comes 0.3s both; animation-delay: calc(var(--since, 0ms) + 3s); }
 .opening-still { animation: opening-comes 0.3s both, opening-goes 0.01s forwards; animation-delay: calc(var(--since, 0ms) + 10s), calc(var(--since, 0ms) + 25s); }
@@ -422,6 +426,7 @@ body.shell { overflow: hidden; background: var(--bitportal-paper); min-height: 1
   .opening:not(.theirs, .failed) .opening-how { animation: opening-comes 0.01s both calc(var(--since, 0ms) + 3s) !important; }
   .opening:not(.last) .opening-still { animation: opening-comes 0.01s both calc(var(--since, 0ms) + 10s), opening-goes 0.01s forwards calc(var(--since, 0ms) + 25s) !important; }
   .opening:not(.failed) :is(.opening-slow, .opening-again) { animation: opening-comes 0.01s both calc(var(--since, 0ms) + 25s) !important; }
+  .opening-name.unsure { animation: opening-comes 0.01s 0.8s both !important; }
   .opening-door i { animation: opening-breathes 4s ease-in-out infinite var(--since, 0ms) !important; }
   .opening-door i:nth-child(2) { transform: scale(0.68); }
   .opening-door i:nth-child(3) { transform: scale(0.38); }
@@ -433,6 +438,7 @@ body.shell { overflow: hidden; background: var(--bitportal-paper); min-height: 1
   .opening-door i { border-radius: 1.4rem 1.4rem 0 0; }
   .opening-at, .opening-lead, .opening-how { max-width: none; min-height: 1.5rem; }
   .opening-how { margin-top: 0.3rem !important; }
+  .opening-do button:not([hidden]) + .opening-again { top: 0; left: calc(100% + 0.7rem); translate: none; }
   .opening-notes { max-width: none; min-height: 1.5rem; margin-top: 0.3rem; }
 }
 /* No scripts at all: nothing is on its way, and the page says so in its own words. */

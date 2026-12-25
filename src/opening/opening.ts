@@ -30,6 +30,7 @@ function begin(box: HTMLElement): void {
     if (at && at.textContent !== words) at.textContent = words;
   };
   put(".opening-name", openingWords(opening));
+  box.querySelector(".opening-name")?.classList.remove("unsure");
   put(".opening-at", opening.address);
   box.classList.toggle("theirs", !opening.own);
   if (/OculusBrowser|PicoBrowser/i.test(navigator.userAgent)) box.classList.add("in-headset");

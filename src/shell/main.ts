@@ -339,7 +339,7 @@ coverBack.textContent = "Back";
 const coverAddress = cover.querySelector<HTMLElement>(".opening-at")!;
 coverAddress.classList.add("shell-cover-address");
 coverBack.hidden = true;
-cover.querySelector(".opening-do")!.append(coverBack);
+cover.querySelector(".opening-do")!.prepend(coverBack);
 const coverStill = cover.querySelector<HTMLElement>(".opening-still")!;
 const STILL_LOADING = coverStill.textContent ?? "";
 /** The last place that proved where it was, to go back to. */

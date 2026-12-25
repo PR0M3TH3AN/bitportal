@@ -11,9 +11,10 @@ const MOVE = {
 };
 export const LEAD = "3D worlds you walk into, right in your browser. No app, no account.";
 
-export function openingHtml(words) {
+/** `sure`: whether those words are right wherever this page is asked from. If not, the page's own script says which place it is. */
+export function openingHtml(words, sure) {
   return `<div id="opening" class="opening">
-<p class="opening-name">${words}</p>
+<p class="opening-name${sure ? "" : " unsure"}">${words}</p>
 <p class="opening-at"></p>
 <p class="opening-brand">BitPortal</p>
 <div class="opening-door" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -32,7 +33,7 @@ export function openingHtml(words) {
 
 const HOLE = "<!-- opening -->";
 /** A page with its opening put in, or the build stops. */
-export function withOpening(page, words) {
+export function withOpening(page, words, sure = false) {
   if (page.split(HOLE).length !== 2) throw new Error(`build: a page needs ${HOLE} once`);
-  return page.replace(HOLE, () => openingHtml(words));
+  return page.replace(HOLE, () => openingHtml(words, sure));
 }

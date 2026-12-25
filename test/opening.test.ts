@@ -24,6 +24,8 @@ describe("what is said while a place opens", () => {
     expect(openingOf("https://forge.bitblocks.network/x", HERE)).toEqual({ name: "a world", address: "forge.bitblocks.network", own: false });
     const long = `${"bitportal-".repeat(6)}.example`;
     expect(openingOf(`https://${long}/`, HERE).address).toBe(long);
+    // Its address handed on as its name is still no name, however long.
+    expect(openingOf(`https://${long}/`, HERE, long)).toEqual({ name: "a world", address: long, own: false });
     const named = openingOf("https://moss.example/", HERE, ` Moss\n\u202eHollow ${"x".repeat(90)}`);
     expect(named.name).toHaveLength(60);
     expect(named.name.startsWith("Moss Hollow x")).toBe(true);
