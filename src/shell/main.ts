@@ -579,7 +579,9 @@ const keepComment = async (said: unknown, origin: string): Promise<void> => {
   const post = (word: object): void => view.contentWindow?.postMessage(word, origin);
   if (answer.t !== "comment-kept") return post(answer);
   // `choose`: they are being asked here which session gets it. Nothing of who they are, or what they choose.
-  await choose(answer.id, () => lastHere === at, (now) => post(now ? { ...answer, choose: true } : answer));
+  // Still there is still in that place: one that says `here` twice, or is loaded again, hasn't been left.
+  const same = (): boolean => !!lastHere && !!at && lastHere.origin === at.origin && (lastHere.data as { at?: unknown }).at === (at.data as { at?: unknown }).at;
+  await choose(answer.id, same, (now) => post(now ? { ...answer, choose: true } : answer));
 };
 
 addEventListener("message", (e: MessageEvent) => {

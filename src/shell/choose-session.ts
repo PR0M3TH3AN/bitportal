@@ -76,18 +76,26 @@ export function chooseSession(id: string, o: ChooseOptions): Chooser | null {
   root.append(...css, inside);
 
   let over = false;
+  const left = (): void => {
+    if (over) return;
+    over = true;
+    quiet();
+    // Closed while it is on its way is no "no" of theirs: they sent it.
+    const sent = here.desk.sent(id) || !!here.desk.going(id)?.busy;
+    // Once the event is through: the window is still being closed.
+    queueMicrotask(() => { choose.dispose(); host.remove(); o.closed(sent); });
+  };
   const allowed = (): boolean => asks().includes("messages") && !needsAllow();
   const choose = commentSessions(here, () => (me && allowed() ? destinations(agents, getSeen(me)) : []), ({ host: at, session }) => chatTarget(agents, at, session), {
     none: () => noneWords({ signedIn: !!me, allowed: allowed(), computers: agents.computers().map((v) => ({ answered: !!v.state, silent: !!v.silent || !!v.trouble })) }),
-    left(sent) {
-      if (over) return;
-      over = true;
-      quiet();
-      // Once the event is through: the window is still being closed.
-      queueMicrotask(() => { choose.dispose(); host.remove(); o.closed(sent); });
-    },
+    left,
   });
-  const quiet = agents.onChange(() => choose.draw());
+  const deaf = agents.onChange(() => choose.draw());
+  // The browser says "close" only with its next frame, and on a busy machine that is most of a second later. The place has
+  // the keys back by then, and a comment sent from it meanwhile must find no window that is gone already.
+  const shut = new MutationObserver(() => { if (!choose.element.open) left(); });
+  shut.observe(choose.element, { attributes: true, attributeFilter: ["open"] });
+  const quiet = (): void => { deaf(); shut.disconnect(); };
   inside.append(choose.element);
   document.body.append(host);
   const theme = o.look && getComputedStyle(o.look);

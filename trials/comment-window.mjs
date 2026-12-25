@@ -64,9 +64,32 @@ export async function commentWindow({ over, room, made, check, press, until, wai
   check(n("one press on a session sends it there, once, as shown"), !!went && went.id === ids.cx && turns().length === count + 1, turns().slice(count).map((c) => [c.id, c.prompt?.slice(0, 80)]));
   check(n("it closes, and the place has the keys"), await until(async () => !(await shown()) && await keysInPlace(), 20000), await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
 
+  // Two in a row: the next one the moment the window has gone, before the browser's next frame has said so. The first is
+  // still on its way, as they shut the window over it.
+  const opens = async (id, text, what) => {
+    const said = await sendByPress(made(id, { ...place, text }));
+    check(n(what), await until(async () => (await choice().innerText().catch(() => "")).includes(text), 10000) && said?.t === "comment-kept" && said.choose === true, said);
+  };
+  await opens("a7", "The first of two.", "a second one opens it again, right after the first has gone");
+  await until(() => pick(titles.cx).isEnabled(), 5000);
+  await wait(300);
+  const before = turns().length;
+  await pick(titles.cx).click();
+  await page.keyboard.press("Escape");
+  const under = turns().length === before;
+  await until(async () => !(await shown()), 5000);
+  await opens("a8", "The second of two.", "sent while the one before is still on its way, it opens too");
+  check(n("the one before was still on its way"), under, turns().length - before);
+  check(n("the one before arrives all the same, once"), await until(() => turns().length === before + 1, 30000), turns().length - before);
+  check(n("and then the second can be sent"), await until(() => pick(titles.cx).isEnabled(), 10000));
+  await wait(300);
+  await press(pick(titles.cx));
+  check(n("it goes too, once"), await until(() => turns().length === before + 2, 30000), turns().length - before);
+  await until(async () => !(await shown()), 10000);
+  count = turns().length - 1;
+
   // Escape is the window's: the menu doesn't come up, or go, with it.
-  await sendByPress(made("e2", { ...place, text: "Another one, kept for later." }));
-  check(n("a second one opens it again"), await until(() => shown(), 10000));
+  await opens("e2", "Another one, kept for later.", "a third one opens it as well");
   await wait(900);
   await page.keyboard.press("Enter");
   await page.keyboard.press("Space");
