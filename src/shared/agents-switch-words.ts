@@ -162,14 +162,17 @@ export function whyMore(c: { why: string; branch?: string }, to: Kind): string[]
 /** Whether it's up to them to go on as it is: nothing they could wait for. */
 export const staysSo = (why: string): boolean => why === "both" || why === "in-the-way" || why === "old-open";
 
-/** The first turn ended badly. `free`: nothing was changed, and the old chat goes on as if nothing had been. */
-export function endedWords(c: { why: string; says?: string; free: boolean; back?: boolean }, to: Kind): string {
-  const next = nameOf(to);
-  const cause = c.why === "no-allowance" ? "no allowance left" : c.why === "signed-out" ? "it isn’t signed in on this computer" : "";
+/** The first turn ended badly. `free`: nothing was changed, and the old chat goes on as if nothing had been.
+ *  `until`: a time of day, where an allowance comes back by itself. `credits`: where only those are used up. */
+export function endedWords(c: { why: string; says?: string; free: boolean; back?: boolean; until?: string; credits?: boolean }, to: Kind): string {
+  const next = nameOf(to), out = c.why === "no-allowance", known = out && (!!c.until || !!c.credits);
   const first = c.back ? `${next} is back, but its first turn ended early. Send again to go on.`
-    : c.free ? (c.why === "no-allowance" ? `${next} has no allowance left.` : cause ? `${next} couldn’t start: ${cause}.` : `${next} stopped before it did anything.`) + " Nothing was changed."
-    : (cause ? `${next} stopped: ${cause}.` : `${next}’s first turn ended early.`) + " What it did so far is kept.";
-  return c.says ? `${first} ${next} says: “${c.says}”` : first;
+    : (out ? c.credits && !c.until ? `${next} is out of credits.` : outWords(to, c.until ?? "")
+      : c.why === "signed-out" ? `${next} is signed out on your computer. Sign it in there to go on.`
+      : c.free ? `${next} stopped before it did anything.` : `${next}’s first turn ended early.`)
+      + (c.free ? ` Your chat with ${nameOf(otherOf(to))} is as it was.` : " What it did so far is kept.");
+  // Codex says "Add credits" also where its allowance comes back by itself: beside the hour that would mislead.
+  return c.says && !known ? `${first} ${next} says: “${c.says}”` : first;
 }
 /** Beside it, where their words really are in the box again. */
 export const stillInBox = "Your message is still in the box.";

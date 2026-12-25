@@ -3667,7 +3667,7 @@ async function whoPage(size) {
   await choose(/^Codex/);
   await until(() => page.locator("#send").isEnabled(), 20000);
   await press(page.locator("#send"));
-  check(n("no allowance left: said so, and Claude has the chat as it was"), !!(await until(async () => /no allowance left/.test(await said()) && /Nothing was changed/.test(await said()), 45000)) && /^Claude/.test(await who()), [await who(), await said()]);
+  check(n("no allowance left: said so, and Claude has the chat as it was"), !!(await until(async () => /no allowance left/.test(await said()) && /Your chat with Claude is as it was/.test(await said()), 45000)) && /^Claude/.test(await who()), [await who(), await said()]);
   check(n("and the words are back in the box"), !!(await until(async () => await draft.inputValue() === WHO_WORDS, 5000)), await draft.inputValue());
   await shot("no-allowance");
   fs.rmSync(none);

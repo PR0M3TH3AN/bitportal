@@ -149,10 +149,30 @@ it("the first turn failed and nothing was changed: the old chat has it back, als
     if (!missed) d.say({ ok: true, id: PRESS, session: NEW, kind: "codex", delivery: "started" });
     d.say(missed ? { ok: false, id: PRESS, why: "no-allowance", says: "Try again at 6 pm." } : { ok: false, id: PRESS, kind: "codex", delivery: "failed", why: "no-allowance", says: "Try again at 6 pm.", free: true });
     expect(d.out.at(-1)).toMatchObject({ state: "freed", from: OLD, text: "Paint them green" });
-    expect(s.words(HOST, OLD)).toEqual(["Codex has no allowance left. Nothing was changed. Codex says: “Try again at 6 pm.”"]);
+    expect(s.words(HOST, OLD)).toEqual(["Codex has no allowance left. Your chat with Claude is as it was. Codex says: “Try again at 6 pm.”"]);
     s.read(HOST, OLD);
     expect(s.words(HOST, OLD)).toEqual([]);
   }
+});
+
+// As a real Codex ended on 25 December 2026, with its words made shorter and the numbers made up.
+it("out of credits: said at once, with the words back; where it opens again by itself, the hour instead of \"add credits\"", async () => {
+  const says = "Your workspace is out of credits. Add credits to continue.", end = { ok: false, id: PRESS, kind: "codex", delivery: "failed", why: "no-allowance", says, free: true };
+  const said = async (more: Record<string, unknown>) => {
+    const d = desk(), s = await pressed(d);
+    d.say({ ok: true, id: PRESS, session: NEW, kind: "codex", delivery: "started" });
+    d.say({ ...end, ...more });
+    expect(d.out.at(-1)).toMatchObject({ state: "freed", from: OLD, text: "Paint them green" });
+    expect(s.busy(HOST, OLD)).toBe(false);
+    return s.words(HOST, OLD).join(" ");
+  };
+  expect(await said({ credits: true })).toBe("Codex is out of credits. Your chat with Claude is as it was.");
+  const soon = await said({ until: Math.floor(Date.now() / 1000) + 7200 });
+  expect(soon).toMatch(/^Codex has no allowance left until .*\d.*\. Your chat with Claude is as it was\.$/);
+  expect(soon).not.toContain("credits");
+  // An older helper, or an hour that makes no sense: Codex's own words, and no hour.
+  for (const more of [{}, { until: 5 }, { until: "soon" }, { until: Math.floor(Date.now() / 1000) + 400 * 86400 }])
+    expect(await said(more)).toBe(`Codex has no allowance left. Your chat with Claude is as it was. Codex says: “${says}”`);
 });
 
 it("it failed after changing something: it stays, and the way back is beside the words", async () => {
@@ -163,7 +183,7 @@ it("it failed after changing something: it stays, and the way back is beside the
   expect(d.out.at(-1)).toMatchObject({ state: "changed", to: NEW });
   expect(s.trouble(HOST, NEW)).toBe(true);
   expect(s.offered(HOST, NEW)).toBe("claude");
-  expect(s.words(HOST, NEW)[0]).toBe("Codex stopped: it isn’t signed in on this computer. What it did so far is kept.");
+  expect(s.words(HOST, NEW)[0]).toBe("Codex is signed out on your computer. Sign it in there to go on. What it did so far is kept.");
 });
 
 it("the way back that ended early never claims that something was changed", async () => {
@@ -184,8 +204,8 @@ it("every reason the computer can give has words of its own, without a code in t
   expect(whyMore({ why: "both", branch: "agents/12ab34cd" }, "claude")).toEqual(["Codex’s work is in its copy of the folder, on the branch agents/12ab34cd."]);
   expect(whyWords({ why: "in-the-way", file: ".env" }, "claude")).toBe("Codex made a file that Claude’s folder already has: .env. Neither was touched.");
   expect(whyWords({ why: "in-the-way" }, "claude")).toBe("Codex made a file that Claude’s folder already has. Neither was touched.");
-  // "Nothing was changed" only where that is certain.
-  expect(endedWords({ why: "no-allowance", free: false }, "codex")).not.toContain("Nothing was changed");
+  // "As it was" only where that is certain.
+  expect(endedWords({ why: "no-allowance", free: false }, "codex")).toBe("Codex has no allowance left. What it did so far is kept.");
 });
 
 it("short lines keep every word", () => {

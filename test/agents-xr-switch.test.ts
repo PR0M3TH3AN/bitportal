@@ -88,7 +88,7 @@ it("a first turn that never began gives the words back, with or without the star
     await t.say({ ok: false, kind: "codex", delivery: "failed", why: "no-allowance", free: true });
     expect(t.labels()).toContain("Edit draft");
     expect(t.labels()).toContain("Claude answers · Change");
-    expect(t.labels().join(" ")).toContain("Codex has no allowance left. Nothing was changed.");
+    expect(t.labels().join(" ")).toContain("Codex has no allowance left. Your chat with Claude is as it was.");
     expect(t.labels().join(" ")).toContain("Your message is still in the box.");
   }
 });
