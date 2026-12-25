@@ -3688,6 +3688,7 @@ async function start(): Promise<void> {
       scene.fog = new THREE.Fog(0x03050a, 30, 150);
       scene.background = new THREE.Color(0x03050a);
       let wordsFor: { session: unknown; words: RoomWords } | null = null;
+      const searched = !!searchOnArrival;
       cyber = createCyberspace({
         scene,
         camera,
@@ -3774,7 +3775,6 @@ async function start(): Promise<void> {
           },
         },
       });
-      const searched = !!searchOnArrival;
       searchOnArrival = null;
       // Cyberspace is built after the room's warm-up (`warmPrograms`, below the loop's start), so every program it draws
       // (the floor grid and its lines, the boards) was made inside a drawn frame: 20–69 ms for the lines' alone at a
