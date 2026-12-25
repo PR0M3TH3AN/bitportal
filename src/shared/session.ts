@@ -10,6 +10,7 @@
  * `window.nostr`. The signer is NIP-07 shaped. Its results are checked here
  * before use.
  */
+import { forgetBack } from "./cyber-back.js";
 import { BAG_KIND, checkDestination, cleanName, cleanTip, FOLLOWS_KIND, isHex64, MESSAGE_RELAYS_KIND, RATING_KIND, SEAL_KIND, SITE_MARKS, toLocal, verifyEvent, WRAP_KIND, type EventTemplate, type NostrEvent } from "@nswp/core";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
@@ -1042,6 +1043,8 @@ export async function signOut(): Promise<void> {
     throw error;
   }
   keepRecord({ signedIn: false });
+  // Where they were in Cyberspace, and what they searched for there, was theirs.
+  forgetBack();
 }
 
 /**
