@@ -17,11 +17,12 @@ export function later(jump: HTMLButtonElement, account: HTMLElement, o: { large:
   // page. A browser driven by a script isn't, as everywhere.
   if (!navigator.webdriver && usageWords("landing")) {
     const box = switchFor(bindUsage);
-    startCounting({
+    const look = startCounting({
       words: () => usageWords("landing"),
       clear: () => !document.querySelector("dialog[open]"),
       topTaken: () => 0,
       foot: true,
+      spares: () => [...document.querySelectorAll("#intro, #walk-in")],
       more: () => void usageNotice(usageWords("landing"), { large: o.large, box, manage: "You can switch this off here, or later in the lobby's Settings." }),
       off: () => {
         box.checked = false;
@@ -30,6 +31,8 @@ export function later(jump: HTMLButtonElement, account: HTMLElement, o: { large:
       offSays: "Usage totals are off. You can turn them on in the lobby's Settings.",
       back: () => {},
     });
+    // As they scroll, and not up to half a second later: it would stand on the way in for that long.
+    if (look) addEventListener("scroll", look, { passive: true });
   }
   // Wait until the arrival sheet closes. Pause whenever a dialog covers the page.
   const start = (): void => { countUsage("landing", () => !document.querySelector("dialog[open]")); };

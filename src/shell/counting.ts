@@ -6,7 +6,8 @@
  * Told is: the line could be read for twelve seconds (faded in whole), or they put it away. Whoever leaves sooner is told the next time.
  * It comes three seconds after the place is in sight. The menu's own messages on arriving stand low in the view for ten
  * seconds; it waits for them, and goes while one is up, only where they would stand in its way. It stands below whatever the
- * menu has at the top; on the front page at the lower edge. Where there is no room for it (a small phone with large text, one lying on its
+ * menu has at the top; on the front page at the lower edge, and only while it covers neither the title nor the way in (on a
+ * phone, once they scroll). Where there is no room for it (a small phone with large text, one lying on its
  * side) it isn't shown, and the menu's sheet tells them. "Turn it off" works at once. A file of its own, fetched only for whoever still has to be told.
  */
 import type { UsageWords } from "../shared/usage-words.js";
@@ -90,6 +91,8 @@ export interface CountingOptions {
   messages?(): readonly Element[];
   /** At the lower edge, on a page that is read from its top: the front page. */
   foot?: boolean;
+  /** What it never stands on, wherever the page is scrolled to: it waits until it is clear of them. */
+  spares?(): readonly Element[];
   /** All the words, with the switch. */
   more(): void;
   /** Counting off, for good. */
@@ -173,7 +176,7 @@ export function startCounting(o: CountingOptions): (() => void) | undefined {
     const at = line.getBoundingClientRect();
     line.style.visibility = "";
     line.hidden = was;
-    return at.height <= innerHeight * MOST && (!!o.foot || at.bottom <= innerHeight - BELOW) && !messages().some((m) => touch(m.getBoundingClientRect(), at));
+    return at.height <= innerHeight * MOST && (!!o.foot || at.bottom <= innerHeight - BELOW) && ![...messages(), ...(o.spares?.() ?? [])].some((m) => touch(m.getBoundingClientRect(), at));
   };
   const clock = countingClock();
   // Whether it could be read at the last look: faded in whole. Until then its time doesn't count, however slowly the page draws.

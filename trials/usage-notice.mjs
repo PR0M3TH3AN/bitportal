@@ -146,8 +146,8 @@ for (const [width, height] of [[375, 667], [320, 568], [667, 375]]) cases.push(a
     const d = document.querySelector("dialog.notice[open]");
     if (!d) return null;
     const box = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom)]; };
-    const foot = d.querySelector(".notice-foot button");
-    return { title: box(d.querySelector("h2")), button: box(foot), last: box([...d.querySelectorAll("p")].at(-1)), high: innerHeight, scrolls: d.scrollHeight > d.clientHeight, focused: document.activeElement === foot };
+    const foot = d.querySelector(".notice-foot button"), words = [...d.querySelectorAll("p, summary")].filter((e) => e.checkVisibility());
+    return { title: box(d.querySelector("h2")), button: box(foot), last: box(words.at(-1)), high: innerHeight, scrolls: d.scrollHeight > d.clientHeight, focused: document.activeElement === foot };
   });
   const at = await seen();
   check(`a phone of ${width} by ${height}: the sheet opens with its title and its button both in sight`, !!at && at.title[0] >= 0 && at.title[1] <= at.high && at.button[0] >= at.title[1] && at.button[1] <= at.high && at.focused, at);
@@ -156,6 +156,15 @@ for (const [width, height] of [[375, 667], [320, 568], [667, 375]]) cases.push(a
   const end = await seen();
   check(`a phone of ${width} by ${height}: scrolled down, the last words stand clear above the button`, !!end && end.last[1] <= end.button[0] && end.button[1] <= end.high, end);
   await v.shot(`small-${width}x${height}-end`);
+  // Where the short words stand, the whole text is one press away, and its end can be reached too.
+  const more = v.page.locator("dialog.notice[open] details.more > summary");
+  if (await more.count()) {
+    await v.press(more);
+    await v.page.evaluate(() => document.querySelector("dialog.notice[open]")?.scrollTo(0, 1e6));
+    const whole = await seen();
+    check(`a phone of ${width} by ${height}: opened, the whole text's last words stand clear above the button`, (await v.page.locator("dialog.notice[open] details.more[open]").count()) === 1 && !!whole && whole.last[1] <= whole.button[0] && whole.button[1] <= whole.high, whole);
+    await v.shot(`small-${width}x${height}-whole`);
+  }
   await v.press();
   check(`a phone of ${width} by ${height}: its press puts it away`, (await v.page.locator("dialog.notice[open]").count()) === 0, null);
   await v.ctx.close();
@@ -164,9 +173,27 @@ for (const [width, height] of [[375, 667], [320, 568], [667, 375]]) cases.push(a
 for (const [name, phone] of [["desk", false], ["phone", true], ["smallest phone", { width: 320, height: 568 }], ["phone on its side", { width: 844, height: 390 }]]) cases.push(async () => {
   const v = await visitor({ kept: told(), phone });
   await v.go("/");
+  // On a phone the way in stands where the line would: it waits until they scroll, and goes as they come back up.
+  const upright = name === "phone" || name === "smallest phone", scroll = (by) => v.page.mouse.wheel(0, by);
+  if (upright) {
+    await v.page.waitForTimeout(7000);
+    const way = await v.page.evaluate(() => { const b = document.querySelector("#walk-in").getBoundingClientRect(), top = document.elementFromPoint(b.left + b.width / 2, Math.min(b.top + b.height / 2, innerHeight - 4)); return { top: b.top, bottom: b.bottom, high: innerHeight, free: !!top?.closest("#walk-in") }; });
+    check(`front page's line, ${name}: not over Enter Cyberspace, which can be pressed`, !(await v.line.isVisible()) && way.free, way);
+    await v.shot(`line-${name.replace(/ /g, "-")}-top`);
+    await v.page.mouse.move(100, 200);
+    await scroll(420);
+  }
   const came = await v.line.waitFor({ timeout: 15000 }).then(() => true, () => false);
   await v.page.waitForTimeout(600);
   await v.shot(`line-${name.replace(/ /g, "-")}`);
+  if (upright) {
+    await scroll(-2000);
+    await v.page.waitForTimeout(900);
+    check(`front page's line, ${name}: back at the top it goes`, !(await v.line.isVisible()), null);
+    await scroll(420);
+    await v.line.waitFor({ timeout: 15000 }).catch(() => {});
+    await v.page.waitForTimeout(600);
+  }
   const at = came && await v.page.evaluate(() => { const box = (q) => document.querySelector(q).getBoundingClientRect(), l = box(".shell-counting"); const off = (q) => { const b = box(q); return b.bottom <= l.top || b.top >= l.bottom; }; return { title: off("#intro"), enter: off("#walk-in"), top: l.top, bottom: l.bottom, high: innerHeight, share: l.height / innerHeight, sheet: !!document.querySelector("dialog[open]") }; });
   check(`front page's line, ${name}: in sight, off the title and Enter Cyberspace, and no sheet`, came && at.title && at.enter && at.bottom <= at.high && at.share < 0.45 && !at.sheet, at);
   if (name === "phone") {
