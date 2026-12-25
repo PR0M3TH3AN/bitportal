@@ -69,6 +69,41 @@ describe("a tapped walk goes round a corner", () => {
     expect(w.here).toEqual([0, 9]);
   });
 
+  it("goes to the door tapped last, from where they are and at the pace they had, and not by the first", () => {
+    for (const [first, better] of [[[12, 0.6], [-6, -0.6]], [[20, 0.6], [6, -0.6]], [[0.6, -12], [12, 0.6]]] as [Spot, Spot][]) for (const quick of [150, 500, 3000]) {
+      const w = walker(ARRIVAL);
+      w.walk.press(first, true, [180, 400]);
+      for (let s = 0; s < quick / 1000; s += 1 / 30) w.walk.update(1 / 30);
+      w.later(quick);
+      const from: Spot = [w.here[0], w.here[1]];
+      w.walk.press(better, true, [90, 420]);
+      expect(w.walk.path).toEqual(wayRound(from, better, corners, may));
+      let nearest = Infinity;
+      let s = 0;
+      for (; w.walk.going && s < 60; s += 1 / 30) { w.walk.update(1 / 30); nearest = Math.min(nearest, Math.hypot(w.here[0] - first[0], w.here[1] - first[1])); }
+      expect(Math.hypot(w.here[0] - better[0], w.here[1] - better[1])).toBeLessThan(0.05);
+      expect(nearest).toBeGreaterThan(5);
+      // A walk still, however soon the second door was tapped: the same time as walking there from there.
+      const plain = walker(from);
+      plain.walk.press(better, true);
+      expect(Math.abs(plain.run() - s)).toBeLessThan(0.2);
+    }
+  });
+
+  it("keeps running to the better door, and changes nothing for the door they are walking to already", () => {
+    const run = walker(ARRIVAL);
+    run.walk.press([12, 0], true); run.later(100); run.walk.press([12, 0], true); run.later(800); run.walk.press([-12, 0], true);
+    const ran = run.run();
+    const walk = walker(ARRIVAL);
+    walk.walk.press([-12, 0], true);
+    for (let i = 0; i < 30; i++) walk.walk.update(1 / 30);
+    walk.later(1000);
+    const way = walk.walk.path;
+    walk.walk.press([-12, 0], true, [40, 40]);
+    expect(walk.walk.path).toEqual(way);
+    expect((walk.run() + 1) / ran).toBeCloseTo(1.75, 1);
+  });
+
   it("tapped again and again at the same spot of the screen, on the way to a door, still goes to that door", () => {
     const w = walker(ARRIVAL);
     const spot: Spot = [180, 400];

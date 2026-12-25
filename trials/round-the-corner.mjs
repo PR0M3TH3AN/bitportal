@@ -165,6 +165,25 @@ try {
   await still();
   check("impatient, after the door as it moves: they are at it", apart(await at(), [first.x, first.z]) <= REACH, { at: await at(), chased, first });
 
+  // A better door seen half a second after the first was tapped: there, and not by the first.
+  const stopOf = (d) => [d.x + d.fx * 1.6, d.z + d.fz * 1.6];
+  const ledTo = async (not) => until(async () => { const led = await ev(() => window.__bitportalTest.path().at(-1) ?? null); return (led && (await doors()).find((o) => o.title !== not && apart(led, stopOf(o)) < 0.25)) || null; }, 700);
+  await stand(...arrival, first.x, first.z);
+  const byFar = async () => (await doors()).filter((d) => d.arm === "feed").sort((a, b) => apart(mid, [b.x, b.z]) - apart(mid, [a.x, a.z]));
+  let one = null, better = null;
+  for (const d of await byFar()) { const p = await onScreen(d); if (!p) continue; await page.touchscreen.tap(...p); if ((one = await ledTo(null))) break; await still(); await stand(...arrival, first.x, first.z); }
+  check("a better door: the first one is being walked to", !!one, await doors());
+  await wait(500);
+  for (const d of one ? (await doors()).filter((d) => apart(stopOf(d), stopOf(one)) > 2).reverse() : []) { const p = await onScreen(d); if (!p) continue; await page.touchscreen.tap(...p); if ((better = await ledTo(one.title))) break; }
+  check("a better door: the way leads there now", !!better, { one: one?.title, path: await ev(() => window.__bitportalTest.path()) });
+  if (one && better) {
+    let past = Infinity;
+    await until(async () => { const now = await at(); past = Math.min(past, apart(now, stopOf(one))); return !(await ev(() => window.__bitportalTest.path().length)); }, 45000);
+    const end = await at(), between = apart(stopOf(one), stopOf(better));
+    check("a better door: they are at it, and didn't go by the first", apart(end, [better.x, better.z]) <= REACH && past > 1, { end, one: one.title, better: better.title, past, between });
+    console.log(`     first ${one.title}, then ${better.title}; never nearer the first than ${past.toFixed(1)} m (${between.toFixed(1)} m between them)`);
+  }
+
   // Somebody right where they have to turn.
   const other = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: W, height: H }, hasTouch: true, isMobile: true });
   await relayFor(other);

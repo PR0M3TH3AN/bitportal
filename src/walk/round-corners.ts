@@ -60,10 +60,12 @@ export function noFurther(from: Spot, way: readonly Spot[], most: number): Spot[
 }
 
 export interface CornerWalk extends Pick<Stroll, "stop" | "update" | "face" | "going"> {
-  /** The way to where a press at `to` leads, from their feet or from the end of the way they are walking. */
+  /** The way to where a press at `to` leads: to a door (`whole`) from their feet, else from the end of the way they are walking. */
   led(to: Spot, whole?: boolean): Spot[];
   /**
-   * Walk it. While already walking it is added to the way; pressed twice quickly, it is a run from where they are.
+   * Walk it. A spot on the floor is added to the way they are walking; pressed twice quickly, it is a run from where
+   * they are. A door (`whole`) takes the way's place, at the pace they had: somebody who sees a better door goes to
+   * that one, and not by the first. The door they are walking to already changes nothing, but twice quickly is a run.
    * `finger`: where on the screen, in pixels, for `sameWish`.
    */
   press(to: Spot, whole?: boolean, finger?: Spot): void;
@@ -102,7 +104,7 @@ export function createCornerWalk(o: Omit<Parameters<typeof createStroll>[0], "no
     return whole ? way : noFurther(from, way, TAP_REACH);
   };
   return {
-    led: (to, whole = false) => wayFrom(path().at(-1) ?? o.where(), to, whole),
+    led: (to, whole = false) => wayFrom((whole ? null : path().at(-1)) ?? o.where(), to, whole),
     press(to, whole = false, finger) {
       const t = now();
       const again = t - asked <= DOUBLE_TAP;
@@ -110,18 +112,22 @@ export function createCornerWalk(o: Omit<Parameters<typeof createStroll>[0], "no
       under = finger ?? null;
       if (!Number.isFinite(to[0]) || !Number.isFinite(to[1])) return;
       const walking = path();
-      if (again || !walking.length) {
+      const sameDoor = whole && toDoor && walking.length > 0 && apart(walking.at(-1)!, to) <= 0.3;
+      if (sameDoor && (!again || running)) return;
+      if (again || whole || !walking.length) {
         const way = wayFrom(o.where(), to, whole);
-        running = again || (walking.length > 0 && running);
+        // Another door tapped soon after the first is a change of mind, not a double tap.
+        const twice = again && (sameDoor || !whole || !toDoor || !walking.length);
+        running = twice || (walking.length > 0 && running);
         toDoor = whole;
         stroll.stop();
         rest = way;
         return next();
       }
-      const way = wayFrom(walking.at(-1)!, to, whole);
+      const way = wayFrom(walking.at(-1)!, to, false);
       if (walking.length + way.length <= PATH_MOST && apart(walking.at(-1)!, way.at(-1)!) > 0.3) {
         rest.push(...way);
-        toDoor = whole;
+        toDoor = false;
       }
     },
     sameWish(finger) {
