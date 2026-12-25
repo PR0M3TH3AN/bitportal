@@ -54,13 +54,15 @@ export function homeFollows(o: HomeFollowsOptions): RoomFollows {
       const open = stillOpenWords();
       if (open) return open;
       const where = signInHost();
+      // "Asking…" is never the last word: what follows may only redraw the tab.
+      const go = (): void => (o.say("Ready."), then());
       if (o.presenting()) {
         // No window is opened from in here, and mostly none is needed.
-        void held("people", { pressed: true }).then((yes) => (yes ? then() : o.say(`Following is one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`)));
+        void held("people", { pressed: true }).then((yes) => (yes ? go() : o.say(`Following is one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`)));
         return `Asking ${where}…`;
       }
       void askFor("people").then((answer) => {
-        if (answer === "allowed") then();
+        if (answer === "allowed") go();
         else o.say(answer === "blocked" ? `The window of ${where} is ready now. Press again to open it.` : "Who you follow is as it was.");
       });
       return `Asking ${where}. If it needs your yes, its window opens.`;
