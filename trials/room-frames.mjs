@@ -133,6 +133,9 @@ try {
   const shortcut = (await d.ev(() => window.__bitportalTest.doors?.() ?? [])).find((x) => x.title === first);
   seen["the Room, after saving"] = { after, shortcut };
   check("Home leads back to the Room, where the saved door stands in the next frame, and one blank fewer", !!after && after.saved[0] === first && after.blank === 4 && shortcut?.wall === "shortcuts", { after, shortcut });
+  // With a door saved here they may still have others elsewhere: the first blank frame goes on saying where.
+  const stillSaid = await d.until(async () => ((await d.ev(() => window.__bitportalTest.state.firstBlank)) === "sign-in" ? true : null), 10000);
+  check("not signed in, the next blank frame still says where doors saved on another device are", !!stillSaid, await d.ev(() => window.__bitportalTest.state.firstBlank ?? null));
   await d.page.screenshot({ path: join(SHOTS, "room-desk-saved.png") });
   check("no page errors at a desk", d.errors.length === 0, d.errors);
   await d.ctx.close();

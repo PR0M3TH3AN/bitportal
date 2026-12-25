@@ -51,6 +51,9 @@ This is the "for now". The personal space as a whole is his to rethink later.
    - **The other five are blank frames**, each saying "Save a door and it goes here". The visitor's saved doors fill
      them in their wall order: a saved door *is* a shortcut, kept where saved doors are kept today (their device and,
      signed in, their profile), so nothing new is stored and nothing they saved is lost.
+     Since 2026-12-25, for whoever isn't signed in, the first blank frame says "Saved doors on another device? Sign in
+     to see them here." and has the sign-in: somebody who saved doors on a computer and opens the room on a headset
+     otherwise finds frames that read as if theirs were lost. With one blank frame left, it is the saving one.
    - **Filling a frame:** Save, wherever a door is (a Cyberspace hall door's tag, the Doors tab, a world's card). The
      door takes the first blank frame, as it takes the first free slot today.
    - **Emptying a frame:** the door's own "Remove" tag in the room, as today. "Removed …, put it back" stays for a

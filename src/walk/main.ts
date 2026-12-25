@@ -50,6 +50,7 @@ import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInA
 import { createPlaceChange } from "./place-change.js";
 import { askAgain } from "../shared/ask-again.js";
 import { arrivalTurn, doorEdges, nearestViewFirst, phoneLanding } from "./arrival-turn.js";
+import { type Blank, blankFrames, DOORS_ELSEWHERE, SAVE_ONE } from "./blank-frames.js";
 import { createDoorWalk } from "./door-walk.js";
 import { keepTipLine } from "./tip-line.js";
 import * as kitThree from "nswp-sdk/three";
@@ -699,6 +700,8 @@ async function start(): Promise<void> {
   let guestKey: string | null = null;
   /** Whether it is known yet who this visitor is here: someone signed in, this browser's guest, or nobody. */
   let whoKnown = false;
+  /** The wall's first blank frame says what is true for whoever is here now (`blankFrames`): set once the walls are built. */
+  let whoOnWall: () => void = () => {};
   /** Known by the kit's world signer, and not yet by BitPortal's own client: BitPortal's Allow is one press away. */
   let knownByWorldOnly = false;
   facts.named = () => !!signedInKey && !goesAsGuest();
@@ -907,6 +910,7 @@ async function start(): Promise<void> {
     chosen = `${who ? "a" : "g"}:${key}`;
     if (same) {
       refreshFollowing();
+      whoOnWall();
       return;
     }
     const first = !whoKnown;
@@ -917,6 +921,7 @@ async function start(): Promise<void> {
     roomIdentity = undefined;
     whoKnown = true;
     refreshFollowing();
+    whoOnWall();
     // Settings kept with their profile: fetched behind the room, which has already started from this browser's own.
     if (first) startSync();
     controls.setTarget("");
@@ -1222,7 +1227,7 @@ async function start(): Promise<void> {
   // ?wall=2 shows two doors a wall: a test aid for what happens when a wall is full.
   const perWall = Math.max(1, Math.min(WALL_DOORS, Number(params.get("wall")) || WALL_DOORS));
   const archMask = archMaskTexture();
-  const pillMaps = { save: pillTexture("Save"), remove: pillTexture("Remove"), back: pillTexture("Put it back"), list: pillTexture("See the list"), there: pillTexture("Go there") };
+  const pillMaps = { save: pillTexture("Save"), remove: pillTexture("Remove"), back: pillTexture("Put it back"), list: pillTexture("See the list"), there: pillTexture("Go there"), signIn: pillTexture("Sign in") };
   const shared = new Set<THREE.Texture>([archMask, ...Object.values(pillMaps)]);
   const doorGeo = new THREE.PlaneGeometry(DOOR_W, DOOR_H);
   const plateH = PLATE_W * (420 / 1024);
@@ -1372,7 +1377,7 @@ async function start(): Promise<void> {
   };
 
   /** A place on the visitor's wall with no door yet. It says what will go there. */
-  const makeEmpty = (slot: number, text: string, button?: { map: THREE.Texture; say: string; act: () => void }) => {
+  const makeEmpty = (slot: number, text: string, button?: { map: THREE.Texture; say: string; act: () => void }): THREE.Group => {
     const group = new THREE.Group();
     place(group, slot);
     const { frame, metal } = doorFrame(new THREE.Color(ACCENT).multiplyScalar(0.3), { still: true });
@@ -1387,6 +1392,31 @@ async function start(): Promise<void> {
       clickables.push({ mesh: b, say: button.say, act: button.act });
     }
     walls.shortcuts.add(group);
+    return group;
+  };
+
+  /** The first blank frame, by its place, with how many there are: the one that may ask somebody not signed in to. */
+  let firstBlank: { slot: number; count: number; says: Blank; group: THREE.Group } | null = null;
+  /** Not signed in, and known to be so: an account that hasn't answered yet is not "signed out". */
+  const signedOut = (): boolean => whoKnown && !signedInKey && !knownSignedIn();
+  const makeFirstBlank = (slot: number, count: number) => {
+    const says = blankFrames(count, signedOut())[0]!;
+    const group = says === "sign-in" ? makeEmpty(slot, DOORS_ELSEWHERE, { map: pillMaps.signIn, say: "Sign in, and the doors you saved come here.", act: () => void signInHere() }) : makeEmpty(slot, SAVE_ONE);
+    group.name = `first-blank-${says}`;
+    if (says === "sign-in") group.children.at(-1)!.name = "first-blank-press";
+    firstBlank = { slot, count, says, group };
+    state.firstBlank = says;
+  };
+  // Who they are is known a moment after the wall stands, and changes when they sign in or out. Only that one frame is
+  // made again for it, never the wall: the doors beside it, and their pictures, stay.
+  whoOnWall = () => {
+    if (!firstBlank || blankFrames(firstBlank.count, signedOut())[0] === firstBlank.says) return;
+    const { slot, count, group } = firstBlank;
+    const its = new Set<THREE.Object3D>(group.children);
+    clickables = clickables.filter((c) => !c.mesh || !its.has(c.mesh));
+    emptyWall(group);
+    group.removeFromParent();
+    makeFirstBlank(slot, count);
   };
 
   /** A sign past the last door of a full wall, leading to everything as a list. */
@@ -1444,7 +1474,10 @@ async function start(): Promise<void> {
       makeEmpty(frame++, `Removed\n${removed.title}`, { map: pillMaps.back, say: `Put ${removed.title} back in its frame.`, act: () => void putBack() });
     }
     const blank = FRAMES - frame;
-    while (frame < FRAMES) makeEmpty(frame++, "Save a door\nand it goes here");
+    firstBlank = null;
+    state.firstBlank = null;
+    if (blank > 0) makeFirstBlank(frame++, blank);
+    while (frame < FRAMES) makeEmpty(frame++, SAVE_ONE);
     // For trials: what fills each frame now.
     state.frames = { count: FRAMES, cyberspace: 1, home: ownHome ? ownHome.title || ownHome.url : null, saved: shown.map((e) => e.world.title), removed: lastRemoved?.title ?? null, blank, beyond };
     if (beyond > 0) makeMore(FRAMES, beyond);
