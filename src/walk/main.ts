@@ -50,7 +50,6 @@ import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInA
 import { createPlaceChange } from "./place-change.js";
 import { askAgain } from "../shared/ask-again.js";
 import { arrivalTurn, doorEdges, nearestViewFirst, phoneLanding } from "./arrival-turn.js";
-import { type Blank, blankFrames, DOORS_ELSEWHERE, SAVE_ONE } from "./blank-frames.js";
 import { createDoorWalk } from "./door-walk.js";
 import { keepTipLine } from "./tip-line.js";
 import * as kitThree from "nswp-sdk/three";
@@ -90,6 +89,7 @@ import { decidePreview, hallPicture, loadPreview, pickPreview } from "../shared/
 import { loadRoom } from "../shared/room.js";
 import { addSaved, isSaved, loadSaved, readLeft, refreshSaved, rememberLeft, takeOff, restoreSaved, savedEntries, storeSaved, WALL_DOORS, type SavedPlace, leftOffWords } from "../shared/saved.js";
 import { morePlace, ROOM_RADIUS, wallPlace } from "../shared/wall.js";
+import { type Blank, blankFrames, DOORS_ELSEWHERE, SAVE_ONE } from "./blank-frames.js";
 import { followedAuthors, loadFollowed, refreshFollowed, storeFollowed } from "../shared/lists.js";
 import { loadSettings, saveSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
