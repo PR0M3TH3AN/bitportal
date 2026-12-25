@@ -68,6 +68,13 @@ export function chooseSession(id: string, o: ChooseOptions): Chooser | null {
   root.append(...css, inside);
 
   let over = false;
+  const left = (sent: boolean): void => {
+    if (over) return;
+    over = true;
+    quiet();
+    // Once the event is through: the window is still being closed.
+    queueMicrotask(() => { choose.dispose(); host.remove(); o.closed(sent); });
+  };
   const allowed = (): boolean => asks().includes("messages") && !needsAllow();
   const choose = commentSessions(here, () => { const who = me(); return who && allowed() ? destinations(agents, getSeen(who)) : []; }, ({ host: at, session }) => chatTarget(agents, at, session), {
     none: () => noneWords({ signedIn: !!me(), asGuest: goesAsGuest() && !!knownSignedIn(), allowed: allowed(), computers: agents.computers().map((v) => ({ answered: !!v.state, silent: !!v.silent || !!v.trouble })) }),
@@ -76,18 +83,16 @@ export function chooseSession(id: string, o: ChooseOptions): Chooser | null {
       const press = me() || knownSignedIn() ? null : o.signIn?.();
       return press ? { label: CHOOSE.signIn, press } : null;
     },
-    left(sent) {
-      if (over) return;
-      over = true;
-      quiet();
-      // Once the event is through: the window is still being closed.
-      queueMicrotask(() => { choose.dispose(); host.remove(); o.closed(sent); });
-    },
+    left,
   });
   const deaf = agents.onChange(() => choose.draw());
   // Signed in or out while it stands there, in a window of the sign-in address's own or in another tab.
   const unsigned = onSignedInChange(() => { here.desk.who(); here.look(); choose.draw(); });
-  const quiet = (): void => { deaf(); unsigned(); };
+  // The browser says "close" only with its next frame, and on a busy machine that is most of a second later. The place has
+  // the keys back by then, and a comment sent from it meanwhile must find no window that is gone already.
+  const shut = new MutationObserver(() => { if (!choose.element.open) left(here.desk.sent(id)); });
+  shut.observe(choose.element, { attributes: true, attributeFilter: ["open"] });
+  const quiet = (): void => { deaf(); unsigned(); shut.disconnect(); };
   inside.append(choose.element);
   document.body.append(host);
   const theme = o.look && getComputedStyle(o.look);

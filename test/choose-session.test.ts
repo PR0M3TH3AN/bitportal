@@ -37,9 +37,17 @@ class El extends EventTarget {
   replaceChildren(...all: El[]): void { this.children = []; this.append(...all); }
   remove(): void { this.parent!.children = this.parent!.children.filter((c) => c !== this); }
   showModal(): void { this.open = true; }
-  close(): void { if (this.open) { this.open = false; this.dispatchEvent(new Event("close")); } }
+  close(): void {
+    if (!this.open) return;
+    this.open = false;
+    for (const w of watchers) if (w.on === this) queueMicrotask(() => { if (watchers.has(w)) w.fn(); });
+    // As a browser does: with its next frame, and not before.
+    setTimeout(() => this.dispatchEvent(new Event("close")), frameMs);
+  }
   all(): El[] { return this.children.flatMap((c) => [c, ...c.all()]); }
 }
+const watchers = new Set<{ fn: () => void; on: El | null }>();
+let frameMs = 0;
 const facts = (lines: string[]): El => {
   const all = Object.assign(new El("div"), { className: "comment-facts" });
   all.append(...lines.map((textContent) => Object.assign(new El("small"), { textContent })));
@@ -66,6 +74,14 @@ beforeEach(() => {
   waiting = [comment("one"), comment("two")];
   sessions = [session("1", "Lamps"), session("2", "Doors")];
   vi.stubGlobal("document", { body, createElement: (tag: string) => new El(tag) });
+  watchers.clear();
+  frameMs = 0;
+  vi.stubGlobal("MutationObserver", class {
+    readonly mine: { fn: () => void; on: El | null };
+    constructor(fn: () => void) { this.mine = { fn, on: null }; }
+    observe(on: El): void { this.mine.on = on; watchers.add(this.mine); }
+    disconnect(): void { watchers.delete(this.mine); }
+  });
   vi.stubGlobal("CSSStyleSheet", class { replaceSync(): void {} });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -105,6 +121,21 @@ it("closed without choosing, nothing is sent and it waits on", async () => {
   c!.close();
   await vi.advanceTimersByTimeAsync(0);
   expect([closed, sent, waiting.length, body.children.length]).toEqual([[false], [], 2, 0]);
+});
+it("closed, it is gone at once, however late the browser says so, and only once", async () => {
+  frameMs = 700;
+  await open("one");
+  body.all().find((e) => e.tag === "dialog")!.close();
+  await vi.advanceTimersByTimeAsync(0);
+  expect([closed, body.children.length, told.size, watchers.size]).toEqual([[false], 0, 0, 0]);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(closed).toEqual([false]);
+  // One that was sent is still said to have been.
+  await open("two");
+  await vi.advanceTimersByTimeAsync(650);
+  rows()[0]!.onclick!();
+  await vi.advanceTimersByTimeAsync(1600);
+  expect([closed, body.children.length]).toEqual([[false, true], 0]);
 });
 it("closed before its looks were in, it never opens", async () => {
   const { chooseSession } = await import("../src/shell/choose-session.js");

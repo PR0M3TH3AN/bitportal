@@ -109,8 +109,8 @@ export async function commentWindow({ over, room, made, check, press, until, wai
   check(n("it closes, and the place has the keys"), await until(async () => !(await shown()) && await keysInPlace(), 20000), await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
 
   // Escape is the window's: the menu doesn't come up, or go, with it.
-  await sendByPress(made("e2", { ...place, text: "Another one, kept for later." }));
-  check(n("a second one opens it again"), await until(() => shown(), 10000));
+  const second = await sendByPress(made("e2", { ...place, text: "Another one, kept for later." }));
+  check(n("a second one opens it again, right after the first has gone"), await until(() => shown(), 10000), second);
   await wait(900);
   await page.keyboard.press("Enter");
   await page.keyboard.press("Space");
