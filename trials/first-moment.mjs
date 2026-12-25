@@ -2,6 +2,7 @@
 // in between, on a phone and a slow line. Sealed: this checkout's build under its own rules, nobody signed in.
 //   - Cyberspace, the room and an invited room by a link: the words are drawn within a second, one or other of the pages
 //     shows the sign at every look until the place is drawn, at one spot; then nothing of it is left;
+//   - by a link, filmed: no frame the browser draws has the sign small, across the change of page either;
 //   - a file held back: each line comes at its time (3, 10 and 25 s), and nothing moves as it does;
 //   - a fault as the page's code starts, and one while the place is built: said as that, not as the connection's;
 //   - a file that doesn't come, on the place's own page, and in the frame: said at once, and "Try again" opens it;
@@ -9,12 +10,13 @@
 //   - less motion: nothing grows, and the lines still come; a screen reader is told once.
 // Real: the pages, their rules, a phone's size, real taps. Made up: the line (a wait for each file and one shared speed).
 // Run: npm run build && SHOTS=<folder> npm run trial -- trials/first-moment.mjs
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { servedFrom, ICE_FROM, iceStandIn, SIGN_IN_ORIGIN } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
+import { film, litBox } from "./film.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -62,7 +64,7 @@ const sign = () => {
   return { up: true, ready, wide: innerWidth, scale: visualViewport.scale, line: box.classList.contains("line"), lines, back, arch: Math.round(box.querySelector(".opening-door").getBoundingClientRect().top), moves: getComputedStyle(box.querySelector(".opening-door i")).animationName };
 };
 
-async function visit(name, path, { line = null, hold = () => false, how = {}, world = null, breaks = false } = {}) {
+async function visit(name, path, { line = null, hold = () => false, how = {}, world = null, breaks = false, before = null } = {}) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...PHONE, ...how });
   await ctx.addInitScript(() => { try { localStorage.setItem("bitpulse.usage.v1", "off"); localStorage.setItem("bitpulse.usage.words", "3"); localStorage.setItem("bitportal:told-prototype", String(Date.now())); } catch { /* a page with no storage */ } });
   if (world) await ctx.addInitScript((o) => { try { sessionStorage.setItem("bitportal:shell-shown", JSON.stringify([o])); } catch { /* as above */ } }, world);
@@ -107,6 +109,7 @@ async function visit(name, path, { line = null, hold = () => false, how = {}, wo
   };
   v.until = async (ask, ms = 30000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await sleep(60); } };
   v.shot = (what) => (process.env.SHOTS ? v.page.screenshot({ path: join(process.env.SHOTS, `first-moment-${name}-${what}.png`) }).catch(() => {}) : null);
+  await before?.(ctx, v.page);
   v.t0 = Date.now();
   await v.page.goto(`${PORTAL}${path}`, { waitUntil: "commit", timeout: 60000 });
   return v;
@@ -159,6 +162,40 @@ const cases = {
   cyberspace: (name) => byLink(name, "/walk/cyberspace/", "Opening Cyberspace…"),
   room: (name) => byLink(name, "/walk/", "Opening your room…"),
   invited: (name) => byLink(name, "/walk/#room=Buy_sats_here", "Opening the room…"),
+  // Every frame drawn across the change of page, with no screenshot taken beside it: is it ever drawn small? Then the same
+  // with screenshots beside it, only measured: one that is small where the film never is comes from the taking of it.
+  film: async (name) => {
+    for (let round = 1; round <= Number(process.env.FILMS ?? 5); round++) for (const [what, path] of [["cyberspace", "/walk/cyberspace/"], ["room", "/walk/"]]) {
+      let run;
+      const v = await visit(`${name}-${what}-${round}`, path, { line: SLOW_4G, before: async (ctx, page) => { run = await film(ctx, page); } });
+      await v.until(async () => new URL(v.page.url()).pathname === "/shell/" && (await v.look()).top?.up);
+      await sleep(1500);
+      const frames = await run.stop();
+      const boxes = await litBox(v.ctx, frames);
+      // The words are over 200 wide at their own size, and under 120 at a computer's width. What comes before them isn't dark: the empty page.
+      const from = boxes.findIndex((b) => b && b.h < 600);
+      const drawn = frames.map((f, i) => ({ at: f.at, scale: f.scale, ...boxes[i], png: f.png })).slice(from).filter((f) => f.w);
+      const small = drawn.filter((f) => f.scale !== 1 || f.w < 200);
+      console.log(`     MEASURED ${name} ${what} ${round}: ${drawn.length} frames with the sign from ${drawn[0]?.at} to ${drawn.at(-1)?.at} ms, ${small.length} small${small.length ? ` from ${small[0].at} to ${small.at(-1).at} ms` : ""}`);
+      if (process.env.SHOTS && small.length) writeFileSync(join(process.env.SHOTS, `first-moment-film-${what}-${round}-small.png`), Buffer.from(small[0].png, "base64"));
+      check(`${name}: ${what}, round ${round}: no frame is drawn small`, from >= 0 && drawn.length > 5 && small.length === 0, small.slice(0, 3).map(({ png, ...f }) => f));
+      await over(`${name}: ${what}, round ${round}`, v);
+    }
+    for (let round = 1; round <= 3; round++) {
+      let run;
+      const taken = [], waiting = [];
+      const v = await visit(`${name}-beside-${round}`, "/walk/cyberspace/", { line: SLOW_4G, before: async (ctx, page) => { run = await film(ctx, page); } });
+      const beside = setInterval(() => { const at = Date.now() - v.t0; waiting.push(v.page.screenshot().then((png) => taken.push({ at, png: png.toString("base64") }), () => {})); }, 200);
+      await v.until(async () => new URL(v.page.url()).pathname === "/shell/" && (await v.look()).top?.up);
+      await sleep(1500);
+      clearInterval(beside);
+      await Promise.all(waiting);
+      const count = async (list) => { const boxes = await litBox(v.ctx, list); return list.map((f, i) => ({ at: f.at, scale: f.scale, ...boxes[i] })).filter((f) => f.w && f.h < 600 && (f.w < 200 || (f.scale ?? 1) !== 1)); };
+      const frames = await run.stop();
+      console.log(`     MEASURED ${name} with screenshots ${round}: small in the film ${JSON.stringify((await count(frames)).slice(0, 4))} of ${frames.length}, small in the screenshots ${JSON.stringify((await count(taken)).slice(0, 4))} of ${taken.length}`);
+      await v.ctx.close();
+    }
+  },
   "from-front": (name) => byLink(name, "/shell/#to=%2Fwalk%2Fcyberspace%2F&fill=1", "Opening Cyberspace…"),
   "less-motion": async (name) => {
     await byLink(name, "/walk/cyberspace/", "Opening Cyberspace…", { reducedMotion: "reduce" });
