@@ -113,9 +113,17 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
 
   // 3. Both have changed; something is in the way; a merge half done.
   for (const [n, name, leaves, words] of [[8, "both", { ok: false, why: "both", branch: "agents/a2222222" }, /branch agents\/a2222222/], [9, "in-the-way", { ok: false, why: "in-the-way" }, /./]]) {
-    page = await begin(leaves);
-    await page.locator("#draft").fill(WORDS);
-    await choose(page, /^Codex/);
+    // It is on the way back that two folders can have gone apart.
+    page = await begin();
+    await go(page);
+    await tell(page, "goes");
+    await tell(page, "say", { ok: true, session: "a2222222-2222-4222-8222-222222222222", kind: "codex", folder: "copy", delivery: "started" });
+    await tell(page, "say", { ok: true, how: "app-server", delivery: "completed" });
+    await tell(page, "answers", "The third rise is drawn.");
+    await page.waitForTimeout(400);
+    await tell(page, "leaves", leaves);
+    await page.locator("#draft").fill("Now the gate, please.");
+    await choose(page, /^Claude/);
     check(`${name}: says why before Send, and Send stays shut`, words.test(await said(page)) && await page.locator("#send").isDisabled() && !(await said(page)).includes("in-the-way"), await said(page));
     await shot(page, `${n}-${name}`);
     await fits(page, name);
