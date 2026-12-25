@@ -123,8 +123,8 @@ function openSheet(title: string, words: readonly string[], counting: readonly s
     sheet.close();
     finish();
   });
-  const all = counting.map(para), brief = short ? { said: para(short), whole: wholeText(...counting) } : null;
-  sheet.append(head, ...words.map(para), ...(brief ? [brief.said, brief.whole] : all));
+  const own = words.map(para), all = counting.map(para), brief = short ? { said: para(short), whole: wholeText(...counting) } : null;
+  sheet.append(head, ...own, ...(brief ? [brief.said, brief.whole] : all));
   // Always in sight at the sheet's lower edge, the words scrolling above it where a small phone can't show them all. The
   // choice stands there too: scrolled out of sight, nobody pressing Go on would know there was one.
   const foot = document.createElement("div");
@@ -139,12 +139,18 @@ function openSheet(title: string, words: readonly string[], counting: readonly s
   // From its title down: focus alone would scroll a long sheet to its end, its first words out of sight.
   go.focus({ preventScroll: true });
   sheet.scrollTop = 0;
-  // Short words are enough only where the press for the rest is in sight with them, above the foot. On a small screen
-  // with large text it wouldn't be, and nobody would know there is more: there the whole text stands, and scrolls.
-  if (brief && brief.whole.getBoundingClientRect().bottom > foot.getBoundingClientRect().top) {
-    brief.said.replaceWith(...all);
-    brief.whole.remove();
-    sheet.classList.remove("brief");
+  // Short words are enough only where the press for the rest is in sight with them, above the foot. Where the sheet's own
+  // words leave no room for that (a phone on its side), those on counting come first, right under the title: nobody
+  // presses Go on with them out of sight. Where even that isn't enough (a small screen with large text) nobody would know
+  // there is more: there the whole text stands in their place, and scrolls.
+  const fits = (whole: HTMLElement) => whole.getBoundingClientRect().bottom <= foot.getBoundingClientRect().top;
+  if (brief && !fits(brief.whole)) {
+    brief.whole.after(...own);
+    if (!fits(brief.whole)) {
+      brief.said.replaceWith(...all);
+      brief.whole.remove();
+      sheet.classList.remove("brief");
+    }
   }
 }
 

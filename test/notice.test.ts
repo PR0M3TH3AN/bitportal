@@ -65,10 +65,20 @@ class El {
   parent: El | null = null;
   remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); }
   replaceWith(...els: El[]) { const all = this.parent!.children; all.splice(all.indexOf(this), 1, ...els); for (const el of els) el.parent = this.parent; }
+  after(...els: El[]) {
+    for (const el of els) el.remove();
+    const all = this.parent!.children;
+    all.splice(all.indexOf(this) + 1, 0, ...els);
+    for (const el of els) el.parent = this.parent;
+  }
   classList = { remove: (name: string) => { this.className = this.className.split(" ").filter((c) => c !== name).join(" "); } };
-  /** A screen as high as `room` above the sheet's foot; the press for the whole text ends at 300. */
+  /** A screen as high as `room` above the sheet's foot; the press for the whole text ends at 300, and 40 lower for each paragraph more over it. */
   static room = 400;
-  getBoundingClientRect() { return this.tag === "details" ? { top: 252, bottom: 300 } : { top: El.room, bottom: El.room + 150 }; }
+  getBoundingClientRect() {
+    if (this.tag !== "details") return { top: El.room, bottom: El.room + 150 };
+    const all = this.parent!.children, lower = 40 * (all.slice(0, all.indexOf(this)).filter((c) => (c as El).tag === "p").length - 1);
+    return { top: 252 + lower, bottom: 300 + lower };
+  }
   focus() {}
   scrollIntoView() { this.into++; }
   /** What stands in it, a line each, as somebody reads it down. */
@@ -150,6 +160,22 @@ describe("the prototype's sheet in the room, inside our own page", () => {
     ((sheet.children.at(-1) as El).children.at(-1) as El).heard.get("click")!();
     expect(shown).toHaveBeenCalledTimes(1);
     expect(toldLately()).toBe(true);
+  });
+
+  it("puts the words on counting first where the prototype's leave no room for them, and never out of sight", () => {
+    const was = El.room, own = NOTICE.words.map((w) => `p: ${w}`), foot = ["Share usage totals across bitblocks.network", "button: Go on"];
+    try {
+      El.room = 350;
+      const low = arrive({ text: "All of it.", short: "In short." });
+      expect(low.lines).toEqual([OWN[0], "p: In short.", `summary: ${WHOLE}`, "p: All of it.", `p: ${MANAGE_IN_MENU}`, ...own, ...foot]);
+      expect(low.className).toBe("sheet notice brief");
+      El.room = 250;
+      const lowest = arrive({ text: "All of it.", short: "In short." });
+      expect(lowest.lines).toEqual([OWN[0], "p: All of it.", `p: ${MANAGE_IN_MENU}`, ...own, ...foot]);
+      expect(lowest.className).toBe("sheet notice");
+    } finally {
+      El.room = was;
+    }
   });
 
   it("says nothing of counting where there is nothing to tell, or the room stands by itself", () => {

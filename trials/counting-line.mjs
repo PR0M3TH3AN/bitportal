@@ -369,9 +369,9 @@ try {
     await v.go();
     const inRoom = v.page.frameLocator("#view").locator("dialog.notice[open]");
     const text = await inRoom.waitFor({ timeout: 60000 }).then(() => inRoom.innerText(), () => "");
-    check(`new in the room, ${name}: one sheet with both, and the switch on`, text.includes("early prototype") && (text.includes(WORDS) || (name === "smallest phone" && text.includes("BitPulse counts views"))) && text.includes("Share usage totals") && await inRoom.locator("input[type=checkbox]").isChecked(), text);
-    const fits = await inRoom.evaluate((d) => { const w = d.ownerDocument.defaultView, inside = (e) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.top >= 0 && b.bottom <= w.innerHeight && b.left >= 0 && b.right <= w.innerWidth; }; return { title: inside(d.querySelector("h2")), press: inside(d.querySelector(".notice-foot button")), box: inside(d.querySelector("input")) }; });
-    check(`new in the room, ${name}: its title, the switch and its press are in sight`, fits.title && fits.press && fits.box, fits);
+    check(`new in the room, ${name}: one sheet with both, and the switch on`, text.includes("early prototype") && text.includes(WORDS) && text.includes("Share usage totals") && await inRoom.locator("input[type=checkbox]").isChecked(), text);
+    const fits = await inRoom.evaluate((d) => { const w = d.ownerDocument.defaultView, inside = (e) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.top >= 0 && b.bottom <= w.innerHeight && b.left >= 0 && b.right <= w.innerWidth; }; return { title: inside(d.querySelector("h2")), press: inside(d.querySelector(".notice-foot button")), box: inside(d.querySelector("input")), counting: (() => { const more = d.querySelector(".more"), said = more?.previousElementSibling, foot = d.querySelector(".notice-foot").getBoundingClientRect().top; return !!said && inside(said) && inside(more) && more.getBoundingClientRect().bottom <= foot + 1; })() }; });
+    check(`new in the room, ${name}: its title, the words on counting with the press for all of them, the switch and its press are in sight without scrolling`, fits.title && fits.counting && fits.press && fits.box, fits);
     // The menu is this page's, above the frame: with it there, nothing of it may lie on the sheet, to the eye or to a press.
     await v.menu.locator(":scope > *").first().waitFor({ state: "attached", timeout: 90000 }).catch(() => {});
     await wait(3000);
