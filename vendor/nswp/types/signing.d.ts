@@ -14,6 +14,8 @@
  */
 import type { EventTemplate, NostrEvent } from "./event.js";
 import { type VrConfirm, type VrFile, type VrPart, type VrWallet } from "./vr-way.js";
+import { type CommentSessionRefusal, type CommentSessions, type CommentStanding } from "./comment-to-session.js";
+import { type SpatialComment } from "./spatial-comment.js";
 import { type Message, type SealedMessage } from "./message.js";
 import { type SessionsRumor } from "./sessions.js";
 import { type BagAddRefusal } from "./bag.js";
@@ -455,6 +457,29 @@ export type SignerRequest = {
     t: "sessionsOpen";
     id: string;
     event: NostrEvent;
+}
+/**
+ * A comment made here, straight to one of the visitor's own agent sessions (comment-to-session.ts), where the signer's
+ * state said `agents`: the sessions it can go to; the visitor's yes to it, asked on the sign-in address's own page, from a
+ * press; the comment, to a session by the signer's own name for it; and where some of them stand. The comment's id is the
+ * comment's and not the press's: the same one never arrives twice.
+ */
+ | {
+    t: "agents";
+    id: string;
+} | {
+    t: "agentsAllow";
+    id: string;
+} | {
+    t: "agentsSend";
+    id: string;
+    to: string;
+    comment: SpatialComment;
+    points?: number;
+} | {
+    t: "agentsComments";
+    id: string;
+    ids: string[];
 };
 /**
  * The careful kinds a world may put to its visitor, to be signed at their own press on the sign-in address's page:
@@ -506,6 +531,7 @@ export type SignerReply = {
     vr?: VrPart[];
     allowInVr?: boolean;
     supportsFileBatch?: boolean;
+    agents?: boolean;
 } | {
     t: "signed";
     id: string;
@@ -653,7 +679,7 @@ export type SignerReply = {
     t: "refused";
     id: string;
     words?: string;
-    why?: BagAddRefusal | LookRefusal | ItemRefusal | "not-sessions" | "declined" | "open" | "unclear";
+    why?: BagAddRefusal | LookRefusal | ItemRefusal | CommentSessionRefusal | "not-sessions" | "declined" | "open" | "unclear";
 }
 /**
  * Answers `bagAdd`: the visitor's bag with the item in it, signed, for the world to publish; `had` where it was in
@@ -701,6 +727,26 @@ export type SignerReply = {
     t: "sessionsMessage";
     id: string;
     message: SessionsRumor;
+}
+/** Answers `agents`, `agentsAllow`, `agentsSend` and `agentsComments`. An id nothing is known of is left out. */
+ | ({
+    t: "agents";
+    id: string;
+} & CommentSessions) | {
+    t: "agents-allowed";
+    id: string;
+} | {
+    t: "agents-sent";
+    id: string;
+    comment: CommentStanding;
+} | {
+    t: "agents-comments";
+    id: string;
+    comments: CommentStanding[];
+}
+/** Said by itself: the sessions, or where a comment stands, have changed. It says nothing else: ask again. */
+ | {
+    t: "agents-changed";
 };
 export declare const signerMessage: <T extends SignerRequest | SignerReply>(message: T) => T & {
     nswp: string;

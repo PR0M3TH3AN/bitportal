@@ -7,6 +7,7 @@ import {
   CARD,
   CASUAL_COMFORT,
   CHAMBER_ORDER,
+  COMMENT_CHOICE_SAYS,
   COMMENT_SAID,
   DEFAULT_COMFORT,
   DETAILS,
@@ -93,6 +94,7 @@ import {
   createAchievements,
   createChamber,
   createChimera,
+  createCommentChoice,
   createConsole,
   createCrossing,
   createDetailsPanel,
@@ -228,7 +230,7 @@ import {
   worldLog,
   worldPersonLines,
   worldPlay
-} from "./shared-U6DI6TSY.js";
+} from "./shared-D52MBO7O.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -328,7 +330,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-MQEQCD42.js";
+} from "./shared-YUJFWSIS.js";
 import "./shared-LTFXM65U.js";
 import {
   CROUCH_DROP,
@@ -472,6 +474,7 @@ export {
   CASUAL_COMFORT,
   CHAMBER_ORDER,
   CLICKED_MEANINGS,
+  COMMENT_CHOICE_SAYS,
   COMMENT_SAID,
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -638,6 +641,7 @@ export {
   createCancelled,
   createChamber,
   createChimera,
+  createCommentChoice,
   createConsole,
   createControls,
   createCrossing,

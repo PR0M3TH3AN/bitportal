@@ -1753,9 +1753,11 @@ import { cleanBatchTitle, fileHash, FILE_BATCH, urlNamesHash } from "@nswp/core"
 import { ITEM_REFUSALS, isItemAsked, itemAskOf } from "@nswp/core";
 import { BAG_ADD_REFUSALS, isLookAsked, isLookAskModel, LOOK_ASK_PARTS, LOOK_REFUSALS, lookAskValue } from "@nswp/core";
 import { VR_CONFIRM, VR_TOKEN } from "@nswp/core";
+import { COMMENT_TO_SESSION, commentForSession, isCommentId, isCommentSession } from "@nswp/core";
 import { cleanChallenge, cleanSessionsText, isSessionsAuthAsked, isSessionsSealAsked, readSessionsMessage } from "@nswp/core";
 var BAG_ADD_WAIT_MS = 2e4;
 var NONE = {
+  commentLine: null,
   state: "none",
   pubkey: null,
   name: null,
@@ -1888,6 +1890,8 @@ function createWorldSigner(opts) {
   let confirming = null;
   let allowInVr = false;
   let filesAtOnce = false;
+  let agentsHere = false;
+  const lineHeard = /* @__PURE__ */ new Set();
   const answering = /* @__PURE__ */ new Map();
   const wordsHeard = /* @__PURE__ */ new Set();
   const heard = (words) => {
@@ -2006,7 +2010,7 @@ function createWorldSigner(opts) {
     try {
       const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}`, "nswp-connect", "popup,width=460,height=660");
       if (opened && signIn) beginSignIn(opened);
-      return opened && { still: () => !opened.closed, front: () => opened.focus?.() };
+      return opened && { still: () => !opened.closed, front: () => opened.focus?.(), shut: () => opened.close?.() };
     } catch {
       return null;
     }
@@ -2100,6 +2104,38 @@ function createWorldSigner(opts) {
     if (state !== "unlocked" || !frame || sats === null || o.to !== void 0 && !isHex644(o.to)) return { is: "declined" };
     return putPayment({ t: "tip", id: `t${++n}`, sats, ...o.to ? { to: o.to } : {} });
   };
+  const lineNo = (reply) => reply.t !== "refused" ? null : { refused: reply.why === "slow" || reply.why === "not-allowed" || reply.why === "unread" || reply.why === "no-session" || reply.why === "unreadable" ? reply.why : "unanswered" };
+  const YES_READ_MS = 5e3;
+  const UNANSWERED = { refused: "unanswered" };
+  const commentLine = {
+    // The signer gives computers a moment to answer afresh, and may have relays to reach first.
+    sessions: () => (agentsHere && frame ? askAbout({ t: "agents", id: `ag${++n}` }, (reply) => reply.t === "agents" ? { asOf: reply.asOf, computers: reply.computers } : lineNo(reply), 15e3) : Promise.resolve(null)).then((got) => got ?? UNANSWERED),
+    async allow() {
+      if (!agentsHere || !frame) return false;
+      const id = `aa${++n}`;
+      const answer = putToThem({ t: "agentsAllow", id }, (reply) => reply.t === "agents-allowed", { within: 15e3 });
+      const asked = put.get(id);
+      const yes = await answer ?? false;
+      if (yes && asked?.up && Date.now() - (asked.since ?? 0) < YES_READ_MS) asked.up.shut?.();
+      return yes;
+    },
+    async send(session, comment) {
+      const fits = isCommentSession(session) ? await commentForSession(comment) : null;
+      if (!fits) return { refused: "unreadable" };
+      if (!agentsHere || !frame) return UNANSWERED;
+      const said = await askAbout({ t: "agentsSend", id: `as${++n}`, to: session, ...fits }, (reply) => reply.t === "agents-sent" && reply.comment.id === fits.comment.id ? reply.comment : lineNo(reply), 25e3);
+      return said ?? UNANSWERED;
+    },
+    async standing(ids) {
+      const asked = [...new Set(ids)].filter(isCommentId).slice(0, COMMENT_TO_SESSION.asked);
+      if (!agentsHere || !frame || !asked.length) return null;
+      return askAbout({ t: "agentsComments", id: `ac${++n}`, ids: asked }, (reply) => reply.t === "agents-comments" ? reply.comments.filter((c) => asked.includes(c.id)) : null, 15e3);
+    },
+    onChange(fn) {
+      lineHeard.add(fn);
+      return () => void lineHeard.delete(fn);
+    }
+  };
   const onMessage = (e) => {
     if (!frame || e.source !== frame.contentWindow || e.origin !== origin) return;
     const reply = readSignerReply(e.data);
@@ -2118,6 +2154,10 @@ function createWorldSigner(opts) {
       }
       tell({ t: "state", id: `s${++n}` });
       return changed();
+    }
+    if (reply.t === "agents-changed") {
+      for (const fn of [...lineHeard]) fn();
+      return;
     }
     if (reply.t === "state") {
       answered = true;
@@ -2138,6 +2178,7 @@ function createWorldSigner(opts) {
       vr = reply.unlocked ? [...reply.vr ?? []] : [];
       allowInVr = reply.allowInVr === true;
       filesAtOnce = reply.unlocked && reply.supportsFileBatch === true;
+      agentsHere = reply.unlocked && reply.agents === true;
       if (confirming && !vr.length && !(allowInVr && confirming.what === "allow")) confirming = null;
       const pressed = reply.id ? answering.get(reply.id) : void 0;
       if (pressed !== void 0) {
@@ -2402,6 +2443,9 @@ function createWorldSigner(opts) {
       } catch {
         return null;
       }
+    },
+    get commentLine() {
+      return agentsHere && state === "unlocked" && guest !== true ? commentLine : null;
     },
     get filesAtOnce() {
       return filesAtOnce;

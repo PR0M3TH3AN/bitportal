@@ -59,3 +59,5 @@ export declare const COMMENT_SAID: {
  * throws.
  */
 export declare function sendCommentToAgents(o: CommentToSend): Promise<CommentSent>;
+/** Whether a comment made here goes up to the client this world is shown in, which has the say on who gets it. */
+export declare const commentGoesUp: () => boolean;

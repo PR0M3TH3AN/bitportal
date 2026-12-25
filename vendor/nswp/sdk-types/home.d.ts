@@ -55,7 +55,22 @@ export interface PortalGate {
     readonly main: boolean;
     /** 1 while a visitor is aiming at the portal, 0 otherwise. The glow follows it. */
     aimed: number;
+    /** What the place is called: the first line of its sign. */
+    readonly name: string;
     setLabel(label: string): void;
+    /**
+     * Its name alone, large, in its sign's place while the visitor is far off (far-names.ts), or null for its sign as
+     * ever. `words`: its lines. `letter`: their size, in metres. `down`: how far down it hangs, from the sign's first line
+     * (0) to the sign's foot (1). `name` and `sign`: how much of each shows, 0 to 1. The door to the main place keeps its
+     * sign.
+     */
+    setFarName(far: {
+        words: string;
+        letter: number;
+        down: number;
+        name: number;
+        sign: number;
+    } | null): void;
     /** Say what kind of place it leads to, on the sign: one of the core's `CATEGORIES`. Anything else says nothing. */
     setCategory(category: string | null | undefined): void;
     /**

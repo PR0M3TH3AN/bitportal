@@ -20,8 +20,8 @@ import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-HP6TBP6C.js";
-import "./shared-MQEQCD42.js";
+} from "./shared-6Q6KN6V3.js";
+import "./shared-YUJFWSIS.js";
 import {
   VISITOR_SWITCHES,
   addDeskControls,

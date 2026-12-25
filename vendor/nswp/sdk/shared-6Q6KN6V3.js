@@ -12,7 +12,7 @@ import {
   skinCss,
   skinnable,
   wholeTabsBand
-} from "./shared-MQEQCD42.js";
+} from "./shared-YUJFWSIS.js";
 import {
   barWheel,
   overWorld

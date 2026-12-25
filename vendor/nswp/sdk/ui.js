@@ -14,11 +14,11 @@ import {
   mountHud,
   mountMenu,
   portHere
-} from "./shared-HP6TBP6C.js";
+} from "./shared-6Q6KN6V3.js";
 import {
   markSvg,
   signInHere
-} from "./shared-MQEQCD42.js";
+} from "./shared-YUJFWSIS.js";
 import "./shared-36B4AUSG.js";
 import {
   CHAT_KEY,

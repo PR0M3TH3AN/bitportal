@@ -4,6 +4,7 @@ import { type FileBatchReason } from "@nswp/core";
 import { type ItemFile, type ItemRefusal, type MadeDescription, type MadeFiles } from "@nswp/core";
 import { type LookAskModel, type LookAskParts, type LookRefusal } from "@nswp/core";
 import { type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
+import { type CommentSessionRefusal, type CommentSessions, type CommentStanding, type SpatialComment } from "@nswp/core";
 import { type SessionsRumor } from "@nswp/core";
 /** "none": the visitor has no client here that offers one. "locked": there is one, and it hasn't been unlocked for this world. */
 export type SignerState = "none" | "locked" | "unlocked";
@@ -19,7 +20,33 @@ export interface FilesSaved {
     /** The signer's reason, or "not-these-bytes" where what it named wasn't a file that was given. */
     reason: FileBatchReason | "not-these-bytes" | null;
 }
+/** Why nothing came of it: the signer's own reasons, `slow` (too many just now), or `unanswered`: nothing was heard, and nothing is known. */
+export interface CommentSessionNo {
+    refused: CommentSessionRefusal | "slow" | "unanswered";
+}
+/** A comment made here, straight to one of the visitor's own agent sessions (NSWP-19). The signer seals and sends it itself. */
+export interface CommentSessionsLine {
+    /** The sessions it can go to, as last known; `onChange` tells when there is newer. */
+    sessions(): Promise<CommentSessions | CommentSessionNo>;
+    /**
+     * Ask the visitor to let this world do it: once, on their sign-in address's own page, so from a press (in a headset,
+     * `outOfVr`). True once they said yes, or had already. Where no page can be shown, `sessions` says whether they have
+     * allowed it meanwhile, on their phone say: it is refused with `not-allowed` until then.
+     */
+    allow(): Promise<boolean>;
+    /**
+     * Send one, at the visitor's press, and hear where it stands. The id is the comment's and not the press's: pressed again,
+     * give the same comment, and it never arrives twice. Thinned here where it is too large.
+     */
+    send(session: string, comment: SpatialComment): Promise<CommentStanding | CommentSessionNo>;
+    /** Where these stand. One left out isn't known here: never "not sent". Null where nothing could be asked. */
+    standing(ids: readonly string[]): Promise<CommentStanding[] | null>;
+    /** The sessions, or where a comment stands, may have changed: ask again. */
+    onChange(fn: () => void): () => void;
+}
 export interface WorldSigner {
+    /** Sending a comment straight to a session of the visitor's; null where their signer doesn't offer it to this world, or to a guest. */
+    readonly commentLine: CommentSessionsLine | null;
     readonly state: SignerState;
     /** Whose key it holds, once unlocked. */
     readonly pubkey: string | null;
