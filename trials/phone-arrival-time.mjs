@@ -139,12 +139,16 @@ try {
       const until = (at) => new Promise((done) => setTimeout(done, Math.max(0, at - Date.now())));
       if (!bytes) await until(from);
       else {
-        // One line, a file after the other as they were asked for. One given up before its turn (the page has gone on) takes
-        // none of it and isn't kept.
+        // One line, a file after the other as they were asked for. One given up (the page has gone on) takes no
+        // more of it and isn't kept.
         const turn = line1.then(async () => {
           await until(from);
           if (given.has(route.request())) return false;
-          await new Promise((done) => setTimeout(done, (bytes * 8) / (mbps * 1000)));
+          // Given up on the way: the line is free for the next from there on.
+          for (const end = Date.now() + (bytes * 8) / (mbps * 1000); Date.now() < end; ) {
+            await until(Math.min(end, Date.now() + 40));
+            if (given.has(route.request())) return false;
+          }
           return true;
         });
         line1 = turn.catch(() => {});
