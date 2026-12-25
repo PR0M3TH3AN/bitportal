@@ -59,19 +59,31 @@ export function createBitLoginClient({ permissions }) {
   const state = short() ? { signedIn: false, needsMore: true, canAsk: true } : { signedIn: true, pubkey: ME, canAsk: true };
   const fns = new Set();
   note("asked for " + asked.join(","));
+  const gave = () => {
+    note("window for " + asked.join(","));
+    localStorage.setItem("trial:given", JSON.stringify(asked));
+    Object.assign(state, { signedIn: true, pubkey: ME, needsMore: false });
+    for (const fn of fns) fn(state);
+  };
+  // Asked in BitLogin's panel over the room, the yes is given there: BitLogin's frames tell one another, and here the
+  // trial tells this one ("/trial/given").
+  let over = false;
+  const hears = setInterval(async () => {
+    if (over || !short()) return clearInterval(hears);
+    if (await fetch("/trial/given").then((a) => a.text()).catch(() => "") !== "yes" || over || !short()) return;
+    clearInterval(hears);
+    gave();
+  }, 200);
   return {
     ready: async () => state,
     state: () => state,
     onChange: (fn) => (fns.add(fn), () => fns.delete(fn)),
     signIn: async () => {
-      note("window for " + asked.join(","));
-      localStorage.setItem("trial:given", JSON.stringify(asked));
-      Object.assign(state, { signedIn: true, pubkey: ME, needsMore: false });
-      for (const fn of fns) fn(state);
+      gave();
       return true;
     },
     signOut: async () => {},
-    destroy: () => fns.clear(),
+    destroy: () => { over = true; fns.clear(); },
     signEvent: async (t) => {
       if (!permissions.sign.includes(t.kind)) { note("refused " + t.kind); throw new Error("not allowed"); }
       note("signed " + t.kind);
@@ -82,6 +94,13 @@ export function createBitLoginClient({ permissions }) {
   };
 }
 `;
+/** BitLogin's panel, stood in as far as the page that keeps the screen hears it: up, a yes, and gone. */
+const PANEL = `<!doctype html><meta charset="utf-8"><title>stand-in BitLogin panel</title><script>
+const tell = (m) => parent.postMessage({ bitlogin: "bitlogin-panel", v: 1, ...m }, ${JSON.stringify(PORTAL)});
+tell({ t: "ready" });
+tell({ t: "size", size: "menu", height: 320 });
+setTimeout(() => tell({ t: "close", allowed: true }), 1200);
+</script>`;
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 
 /** The room with one of the three things' rows pressed. `inVr`: in the made-up headset. `less`: BitLogin holds them for less. */
@@ -99,6 +118,7 @@ async function pressed(thing, inVr, less) {
     if (less) localStorage.setItem("trial:less", "true");
   } catch { /* a page with no storage */ } }, [ME, less]);
   const sent = [];
+  let panels = 0;
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
     let m;
     try { m = JSON.parse(String(raw)); } catch { return; }
@@ -112,6 +132,11 @@ async function pressed(thing, inVr, less) {
     if (u.protocol === "data:" || u.protocol === "blob:") return route.continue();
     if (u.origin === PORTAL && u.pathname === "/vendor/bitlogin/bitlogin-client.js") return route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: STAND_IN });
     if (u.origin === PORTAL && u.pathname === "/trial/nswp-core.js") return route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: readFileSync(CORE) });
+    if (u.origin === PORTAL && u.pathname === "/trial/given") return route.fulfill({ status: 200, contentType: "text/plain", body: panels ? "yes" : "no" });
+    if (u.origin === SIGN_IN_ORIGIN && u.pathname.startsWith("/connect/panel")) {
+      panels++;
+      return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: PANEL });
+    }
     if (u.origin === PORTAL) return portal(route, u.pathname);
     if (u.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if (u.origin === ICE_FROM) return iceStandIn(route);
@@ -275,8 +300,8 @@ async function pressed(thing, inVr, less) {
     else check(`${name}: and its row is gone`, await until(() => ev(([id, src]) => !window.__bitportalTest.controls.view().sections.find((s) => s.label === id)?.items.some((i) => new RegExp(src).test(i.label)), [thing.tab, thing.row.source]), 15000), await said());
   }
   const opened = (await notes()).filter((n) => n.startsWith("window"));
-  if (less && !inVr) check(`${name}: BitLogin's window is asked for once`, opened.length === 1, await notes());
-  else check(`${name}: no window of BitLogin's`, opened.length === 0 && windows === 0, { opened, windows });
+  if (less && !inVr) check(`${name}: BitLogin's window is asked for once`, opened.length === 1 && panels + windows <= 1, { notes: await notes(), panels, windows });
+  else check(`${name}: no window of BitLogin's`, opened.length === 0 && windows === 0 && panels === 0, { opened, windows, panels });
   const after = (await said()).slice(before);
   check(`${name}: "Asking" is said, and isn't the last word`, after.some((t) => t.startsWith("Asking ")) && !after.at(-1).startsWith("Asking "), after);
   if (inVr) check(`${name}: still in VR`, await presenting());
