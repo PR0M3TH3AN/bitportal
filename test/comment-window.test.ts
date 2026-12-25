@@ -139,15 +139,6 @@ it("gone to another place meanwhile, it only waits: by the place's word, or by w
   await answered(true);
   expect([here.length, w.up, changes.at(-1)]).toEqual([2, false, false]);
 });
-it("the place loaded again is still that place: it comes back there", async () => {
-  const w = made();
-  void w.comes(SITE, true)("one", () => still, () => {}, () => true);
-  await vi.advanceTimersByTimeAsync(0);
-  await pressSignIn();
-  still = false;
-  await answered(true);
-  expect([here.length, w.up]).toEqual([2, true]);
-});
 it("it waits while this page is out of sight, and gives way to what else is in front of them", async () => {
   const w = made();
   await say(w, "one"); await pressSignIn();

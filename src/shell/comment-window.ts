@@ -40,7 +40,7 @@ export function commentWindow(o: CommentWindowOptions) {
 
   type File = Awaited<ReturnType<CommentWindowOptions["load"]>>;
   /** Their press on "Sign in". Called in the press itself: the panel comes up at nothing less. */
-  async function behindSignIn(ask: () => Promise<boolean>, id: string, site: string, file: File, stays: () => boolean): Promise<void> {
+  async function behindSignIn(ask: () => Promise<boolean>, id: string, site: string, file: File, same: () => boolean): Promise<void> {
     const mine = (held = {});
     close();
     const yes = await ask().catch(() => false);
@@ -48,13 +48,13 @@ export function commentWindow(o: CommentWindowOptions) {
     // The window that was up is quite gone first, however soon the answer came.
     await new Promise((r) => setTimeout(r));
     // The sign-in may have taken them to a window of its own, over this one.
-    while (held === mine && stays() && document.hidden) await new Promise((r) => setTimeout(r, 500));
+    while (held === mine && same() && document.hidden) await new Promise((r) => setTimeout(r, 500));
     if (held !== mine) return;
     held = null;
-    if (!stays() || !open(id, site, file, stays)) o.changed(false);
+    if (!same() || !open(id, site, file, same)) o.changed(false);
   }
   /** Whether it was opened, if only for a moment. */
-  function open(id: string, site: string, file: File, stays: () => boolean): boolean {
+  function open(id: string, site: string, file: File, same: () => boolean): boolean {
     const with_ = may(site) ? o.ready() : null;
     if (!with_) return false;
     const here: NonNullable<typeof up> = (up = { chooser: null, ours: false });
@@ -70,7 +70,7 @@ export function commentWindow(o: CommentWindowOptions) {
     try {
       here.chooser = file.chooseSession(id, { ...with_, site, closed: over, signIn: () => {
         const ask = o.signIn?.();
-        return ask ? () => void behindSignIn(ask, id, site, file, stays) : null;
+        return ask ? () => void behindSignIn(ask, id, site, file, same) : null;
       } });
     } catch {
       /* it waits in BitAgents */
@@ -107,18 +107,18 @@ export function commentWindow(o: CommentWindowOptions) {
     },
     /**
      * A comment has come. Called as the word arrives, while the browser still knows of the press. Returns what to do
-     * once it is kept: `answer(choose)` tells the world, and the window opens if they are still there (`same`), and again after a
-     * sign-in if they are still in that place (`stays`: loaded again, it is still that place).
+     * once it is kept: `answer(choose)` tells the world, and the window opens if they are still in that place (`same`), and
+     * again after a sign-in if they are.
      */
-    comes(site: string, pressed: boolean): (id: string, same: () => boolean, answer: (choose: boolean) => void, stays?: () => boolean) => Promise<void> {
+    comes(site: string, pressed: boolean): (id: string, same: () => boolean, answer: (choose: boolean) => void) => Promise<void> {
       const file = pressed && may(site) ? o.load().catch(() => null) : null;
-      return async (id, same, answer, stays = same) => {
+      return async (id, same, answer) => {
         const soon = file && (await Promise.race([file, new Promise<null>((late) => setTimeout(() => late(null), FILE_MS))]));
         if (!same()) return;
         answer(!!soon && may(site));
         // A slow file: the world has said that it waits in BitAgents, which is true, and the window comes all the same.
         const it = soon ?? (file && (await file));
-        if (it && same()) open(id, site, it, stays);
+        if (it && same()) open(id, site, it, same);
       };
     },
   };

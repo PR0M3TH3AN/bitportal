@@ -46,13 +46,13 @@ class El extends EventTarget {
   }
   all(): El[] { return this.children.flatMap((c) => [c, ...c.all()]); }
 }
-const watchers = new Set<{ fn: () => void; on: El | null }>();
-let frameMs = 0;
 const facts = (lines: string[]): El => {
   const all = Object.assign(new El("div"), { className: "comment-facts" });
   all.append(...lines.map((textContent) => Object.assign(new El("small"), { textContent })));
   return all;
 };
+const watchers = new Set<{ fn: () => void; on: El | null }>();
+let frameMs = 0;
 let focused: El | null = null, body: El, sessions: object[] = [], told: Set<() => void>, closed: boolean[] = [];
 const agents = { computers: () => [{ host: { pubkey: PC, name: "laptop" }, state: { host: "laptop", sessions } }], onChange: (fn: () => void) => (told.add(fn), () => told.delete(fn)), looking() {} } as unknown as Agents;
 const session = (id: string, title: string, can = ["send"]) => ({ id, title, kind: "claude", state: "idle", updated: Number(id), can });
@@ -136,6 +136,13 @@ it("closed, it is gone at once, however late the browser says so, and only once"
   rows()[0]!.onclick!();
   await vi.advanceTimersByTimeAsync(1600);
   expect([closed, body.children.length]).toEqual([[false, true], 0]);
+});
+it("closed while the comment is on its way counts as sent, not as put away", async () => {
+  await open("one");
+  busy = true;
+  body.all().find((e) => e.tag === "dialog")!.close();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(closed).toEqual([true]);
 });
 it("closed before its looks were in, it never opens", async () => {
   const { chooseSession } = await import("../src/shell/choose-session.js");

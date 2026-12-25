@@ -68,10 +68,12 @@ export function chooseSession(id: string, o: ChooseOptions): Chooser | null {
   root.append(...css, inside);
 
   let over = false;
-  const left = (sent: boolean): void => {
+  const left = (): void => {
     if (over) return;
     over = true;
     quiet();
+    // Closed while it is on its way is no "no" of theirs: they sent it.
+    const sent = here.desk.sent(id) || !!here.desk.going(id)?.busy;
     // Once the event is through: the window is still being closed.
     queueMicrotask(() => { choose.dispose(); host.remove(); o.closed(sent); });
   };
@@ -90,7 +92,7 @@ export function chooseSession(id: string, o: ChooseOptions): Chooser | null {
   const unsigned = onSignedInChange(() => { here.desk.who(); here.look(); choose.draw(); });
   // The browser says "close" only with its next frame, and on a busy machine that is most of a second later. The place has
   // the keys back by then, and a comment sent from it meanwhile must find no window that is gone already.
-  const shut = new MutationObserver(() => { if (!choose.element.open) left(here.desk.sent(id)); });
+  const shut = new MutationObserver(() => { if (!choose.element.open) left(); });
   shut.observe(choose.element, { attributes: true, attributeFilter: ["open"] });
   const quiet = (): void => { deaf(); unsigned(); shut.disconnect(); };
   inside.append(choose.element);
