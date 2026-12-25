@@ -151,7 +151,7 @@ try {
     return out;
   }).catch((e) => String(e));
   seen["3. the panel"] = { hadRow: !!hadRow, panel, ...(sheet ? { sheet } : {}) };
-  check("3. the panel: the room's own \"Sign in, at …\" brings the sign-in address's panel up over it", !!panel && panel.from === "https://login.bitportal.network", seen["3. the panel"]);
+  check("3. the panel: the room's own \"Sign in, at …\" brings the sign-in address's panel up over it", !!panel && panel.from === SIGN_IN_ORIGIN, seen["3. the panel"]);
   await ada.page.keyboard.press("Escape");
 
   // 4. The frame: through the Airlock to one of our worlds at its new name.
