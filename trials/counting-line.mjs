@@ -84,7 +84,8 @@ async function visit(screen, { kept = {}, privacy = false, large = false, to = "
     setInterval(() => { for (const m of document.querySelector(".shell-menu > *")?.shadowRoot?.querySelectorAll(".says > *") ?? []) if (!seen.has(m)) { seen.add(m); window.__said.push(performance.now()); } }, 50);
   });
   const page = await ctx.newPage();
-  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  // Said as it comes, once: a page that can't start at all fails every check after it, and only this says why.
+  page.on("pageerror", (e) => { const said = String(e).slice(0, 200); if (!errors.includes(said)) console.log(`page error: ${said}`); errors.push(said); });
   const line = page.locator(".shell-counting"), menu = page.locator(".shell-menu"), sheet = page.locator("dialog.notice[open]");
   const press = async (locator) => { const b = await locator.first().boundingBox({ timeout: 8000 }); const at = [b.x + b.width / 2, b.y + b.height / 2]; await (screen.isMobile ? page.touchscreen.tap(...at) : page.mouse.click(...at)); };
   const v = {
@@ -113,6 +114,15 @@ async function visit(screen, { kept = {}, privacy = false, large = false, to = "
 }
 const alone = (name, run) => run().catch((e) => check(`${name}: ran to its end`, false, String(e).slice(0, 400)));
 try {
+  // Without its menu the page has no line either: said at once, and nothing else is waited for (2026-12-24, twenty-five minutes).
+  {
+    const v = await visit(DESK);
+    await v.go();
+    const up = await v.menu.getByRole("button", { name: /^Menu/ }).first().waitFor({ timeout: 90000 }).then(() => true, () => false);
+    check("the page above the places starts, with its menu", up && v.errors.length === 0, v.errors);
+    await v.ctx.close();
+    if (!up) { await browser.close(); process.exit(1); }
+  }
   for (const [name, screen] of [["desk", DESK], ["phone", PHONE], ["smallest phone", SMALL]]) await alone(name, async () => {
     const v = await visit(screen);
     await v.go();
