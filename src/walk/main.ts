@@ -16,6 +16,7 @@
  * hand pinches and gaze-and-pinch alike (spec §21.2).
  */
 import * as THREE from "three";
+import { chatBesideTab } from "./chat-beside-tab.js";
 import { captureView } from "./agent-view.js";
 import { cameFromHeadset } from "../shared/came-from-headset.js";
 import { menuDoor } from "../shared/menu-door.js";
@@ -1904,6 +1905,11 @@ async function start(): Promise<void> {
   };
   // Cyberspace's lectern is read close by: a line said then hangs over its top edge, never over its words.
   const xrConsole = createConsole(controls, { renderer, rig, ask: menuAsk.ask, reading: () => [cyber?.lectern], ...{localPanel} });
+  controls.onSignal(chatBesideTab({
+    filled: () => renderer.xr.isPresenting && xrConsole.open && !!localPanel(xrConsole.section),
+    seen: () => xrConsole.sheet.state.chat,
+    signal: (name) => controls.signal(name),
+  }));
   keptInSight.push(xrConsole.group);
   scene.add(xrConsole.group);
   hooks.console = xrConsole;

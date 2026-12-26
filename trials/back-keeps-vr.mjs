@@ -6,6 +6,7 @@
 //     pressed again, they go straight through. The session is never ended, and no `/go/` page is opened;
 //   - the same with the left hand's trigger on the card, and a door back that names a spot in the world;
 //   - in a headset's own browser, which carries no session: what a door does there, the session held until the page moves;
+//   - a link in the room's chat, pressed in the headset: the same way, always with its card (at a desk: chat-link.mjs);
 //   - at a desk and on a phone: the Airlock as a page, asked for the same door, as before.
 // What is made up: the headset (iwer), BitLogin's signer (nobody signed in), the relays (nothing to say) and the world
 // (one of the starter set's, its own manifest vouching for it, a stand-in page). Where the world puts them back is the
@@ -315,7 +316,7 @@ window.__xr.installRuntime({ forceInstall: true });
     check(`${o.name}: no page errors`, errors.length === 0, errors);
     await ctx.close();
   };
-  return { page, until, wait, ev, card, stands, shot, pressCard, pressBack, portalFrame, arrived, done, ends, moves, goAsked, worldAsked, worldBefore, went, from, menu };
+  return { page, until, wait, ev, card, stands, shot, pressCard, pressBack, pressOnMenu, menuUp, portalFrame, arrived, done, ends, moves, goAsked, worldAsked, worldBefore, went, from, menu };
 }
 
 try {
@@ -355,6 +356,32 @@ try {
     const m = v.moves.at(-1);
     check(`${name}: on to the world, the session held and never ended, no /go/ page`, m?.presenting === true && m?.ends === 0 && v.goAsked.length === 0, { m, go: v.goAsked });
     check(`${name}: to the spot the door named, from a headset`, to?.immersive === true && to?.entry === "garden", to);
+    await v.done();
+  }
+  // ---- A link someone wrote in the room's chat, pressed in the headset (src/walk/main.ts, `followLink`): the same way.
+  // Someone else chose that door, so its card stands though this visitor goes straight through doors that check out.
+  {
+    const name = "a link in the chat";
+    const v = await visit({ name, headset: true, bitbrowser: true, noted: true });
+    // Joining gives the menu its chat, empty: nobody's line comes sooner.
+    const chat = () => v.ev(() => { const c = window.__bitportalTest.controls.chat.view(); return { ready: c.ready, lines: c.lines.map((l) => l.text), panel: window.__bitportalTest.console.sheet?.state?.chat ?? null, tab: window.__bitportalTest.console.section }; });
+    check(`${name}: the room is joined`, !!(await v.until(async () => (await chat()).ready, 60000)), await chat().catch(() => null));
+    const up = await v.menuUp();
+    // They came by a world's BitAgents row, so that tab is up. It fills the menu: no chat could stand beside it.
+    check(`${name}: the menu is up, on its BitAgents tab`, up && (await chat()).tab === "agents", await chat().catch(() => null));
+    const opened = await v.pressOnMenu("bar:Chat");
+    check(`${name}: "Chat", pressed on the menu's bar, shows the chat`, opened && !!(await v.until(async () => (await chat()).panel === "room", 5000)), { opened, ...(await chat().catch(() => null)) });
+    await v.ev((text) => window.__bitportalTest.controls.chat.add({ who: "Alex", text }), `Come and see ${WORLD_URL} with me`);
+    const drawn = await v.until(() => v.ev(() => window.__bitportalTest.console.sheet?.whereIs("chat:link:0") ?? null), 8000);
+    await v.shot("chat-link");
+    check(`${name}: it is drawn as a link, and pressed`, !!drawn && (await v.pressOnMenu("chat:link:0")), await chat().catch(() => null));
+    const c = await v.until(async () => { const c = await v.card(); return c?.title && c.asking ? c : null; }, 30000);
+    await v.shot("chat-link-card");
+    check(`${name}: the card stands in VR, naming its whole address, no /go/ page, the session not ended`, c?.address === new URL(WORLD_URL).href && v.goAsked.length === 0 && v.ends.length === 0 && (await v.stands()).xr === "presenting", { c, go: v.goAsked, ends: v.ends.length });
+    check(`${name}: Go, pressed`, !!c && (await v.pressCard("button:go", "right")), c?.buttons);
+    const to = arrivalSaid(await v.arrived());
+    const m = v.moves.at(-1);
+    check(`${name}: on to the world, the session held and never ended`, m?.presenting === true && m?.ends === 0 && to?.immersive === true && v.goAsked.length === 0, { m, to, go: v.goAsked });
     await v.done();
   }
   // ---- A headset's own browser: nothing carries a session, so the room holds it until the page moves, as at a door.
