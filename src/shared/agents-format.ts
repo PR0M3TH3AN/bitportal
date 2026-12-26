@@ -15,16 +15,17 @@ import { getEventHash, isHex64, type UnsignedEvent } from "@nswp/core";
 
 export const AGENTS_KIND = 24140;
 /** What the panel asks of a host. `open` is a session's live words (phase 3 on the hosts' list, brought forward). */
-export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download" | "pictures" | "answer" | "takeback";
+export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download" | "pictures" | "answer" | "leaves" | "takeover" | "takeback";
 /**
  * `pair` {code}: the one-time code a host with no owner showed, taken from any key while it lasts; the key that sends
  * a good one becomes its owner. `unpair` {}: the owner lets it go. `status` {}: its version, name and relays
  * (nswp-agents A1, agreed 2026-12-17). `start` {kind, folder, text, autonomy}: a new session on that computer (nswp-agents
  * D338). `resources` {}, `jobs` {}, `run` {job}, `cancel` {run}: what it has, and the visitor's named jobs (nswp-agents
  * D346, protocol 4; agent-compute.ts reads the answers). `backlog` {op, ...}: the shared backlog, to the computer that
- * keeps it (nswp-agents D347, protocol 5; agent-backlog.ts reads the answers).
+ * keeps it (nswp-agents D347, protocol 5; agent-backlog.ts reads the answers). `leaves` {}, `takeover` {id, kind, text}:
+ * the other AI goes on with a chat (nswp-agents D415 to D417; agents-switch.ts).
  */
-export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download", "pictures", "answer", "takeback"];
+export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download", "pictures", "answer", "leaves", "takeover", "takeback"];
 /** What a host says back. */
 export type ReplyVerb = "state" | "result" | "messages";
 const REPLY_VERBS: readonly ReplyVerb[] = ["state", "result", "messages"];
@@ -60,6 +61,10 @@ export interface AgentSession {
   remote?: string;
   /** An app session whose computer says files reach it too (nswp-agents D370). Others go by the computer alone. */
   files?: boolean;
+  /** Another AI goes on with it, there: nothing more is written here (nswp-agents D415). */
+  goesOn?: { kind: "claude" | "codex"; session?: string };
+  /** It goes on with that chat, in a copy of its folder or in the same one. */
+  cameFrom?: { kind: "claude" | "codex"; session: string; copy: boolean };
 }
 
 /** A host's list: its computer's name, when, its sessions, and what it couldn't read. */
@@ -299,12 +304,19 @@ export function readReply(rumor: unknown, me: string, signer: string): Reply | n
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0);
 
 /** A session as a host said it, kept only where it reads as one. */
+/** The other half of a chat that changed its AI, as `goesOn` and `cameFrom` say it. */
+function otherHalf(v: unknown): { kind: "claude" | "codex"; session?: string; copy: boolean } | null {
+  const x = v as Record<string, unknown> | null | undefined;
+  if (!x || typeof x !== "object" || (x.kind !== "claude" && x.kind !== "codex")) return null;
+  return { kind: x.kind, copy: x.copy === true, ...(isSessionId(x.session) ? { session: x.session } : {}) };
+}
 export function readSession(v: unknown): AgentSession | null {
   const s = v as Record<string, unknown> | null;
   if (!s || typeof s !== "object" || !isSessionId(s.id) || (s.kind !== "claude" && s.kind !== "codex")) return null;
   const state = STATES.includes(s.state as SessionState) ? (s.state as SessionState) : "unknown";
   const can = Array.isArray(s.can) ? [...new Set(s.can.filter((c): c is string => c === "send" || c === "wake"))] : [];
   const app = s.kind === "claude" && s.where === "app";
+  const on = otherHalf(s.goesOn), from = otherHalf(s.cameFrom);
   const remote = app && state !== "unknown" && state !== "stopped" && typeof s.remote === "string" &&
     /^https:\/\/claude\.ai\/code\/session_[0-9A-Za-z]{10,64}$/.test(s.remote) ? s.remote : undefined;
   return {
@@ -325,6 +337,8 @@ export function readSession(v: unknown): AgentSession | null {
       ? can.filter((v) => v === "send" && (remote || s.remote === undefined)) : can,
     ...(remote ? { remote } : {}),
     ...(remote && s.files === true && can.includes("send") ? { files: true } : {}),
+    ...(on ? { goesOn: { kind: on.kind, ...(on.session ? { session: on.session } : {}) } } : {}),
+    ...(from?.session ? { cameFrom: { kind: from.kind, session: from.session, copy: from.copy } } : {}),
   };
 }
 

@@ -1,3 +1,4 @@
+import { olderIn } from "./agents-one-chat.js";
 import { plainReply } from "../agents/markdown.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { Selection } from "./agents-pane.js";
@@ -26,8 +27,8 @@ export function xrHistory(a: Agents, refresh: () => void) {
     ];
     const before=messages[index-1], after=messages[index+1];
     if (before) result.push({id:id+"-prev",icon:"list",label:"Previous message",act:()=>read(before.key)});
-    else if (a.earlier(target.host,target.session)) result.push({id:id+"-older",icon:"list",label:"Show earlier",
-      act:()=>void a.showEarlier(target.host,target.session)});
+    else if (olderIn(a,target.host,target.session)) result.push({id:id+"-older",icon:"list",label:"Show earlier",
+      act:()=>void a.showEarlier(target.host,olderIn(a,target.host,target.session) || target.session)});
     if (after) result.push({id:id+"-next",icon:"list",label:"Next message",act:()=>read(after.key)});
     if (page>0) result.push({id:id+"-up",icon:"list",label:"Previous page",act:()=>read(line.key,page-1)});
     if (page+1<pages) result.push({id:id+"-down",icon:"list",label:"Next page",act:()=>read(line.key,page+1)});

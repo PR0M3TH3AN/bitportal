@@ -261,6 +261,8 @@ export interface Shown {
   again(): Again | undefined;
   openAgain(was: Again, open: boolean): boolean;
   takeWords(news: News[]): void;
+  /** Whether all they wrote is on this device now, so that the page could be closed. */
+  safe?(on: boolean): void;
 }
 /**
  * One person's unsent words, the same in every place on this device that shows their threads: the page, the menu over a
@@ -290,7 +292,9 @@ export function sameWords(o: {
   };
   const save = async (): Promise<void> => {
     const a = mine();
-    if (a) await o.drafts.save(a.owner, as(a));
+    if (!a) return;
+    const all = await o.drafts.save(a.owner, as(a));
+    o.render.safe?.(all);
   };
   const hidden = () => { if (document.hidden) void save(); else look(); };
   const stored = (e: StorageEvent) => { if (e.key === DRAFTS_KEY) look(); };

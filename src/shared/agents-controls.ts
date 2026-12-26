@@ -1,7 +1,7 @@
 import { xrHistory } from "./agents-xr-history.js";
 import { xrDrafts } from "./agents-xr-drafts.js";
 import { xrVoice } from "./agents-xr-voice.js";
-import { allowance, readUsage, type Usage } from "./agent-usage.js";
+import { allowance, backAt, readUsage, type Usage } from "./agent-usage.js";
 import { machineLine } from "./agent-compute.js";
 import { exportActions } from "../agents/downloads.js";
 import { commands, runCommand, slash } from "./agent-commands.js";
@@ -17,14 +17,17 @@ import { commands, runCommand, slash } from "./agent-commands.js";
 import { xrLaunch } from "./agents-xr-launch.js";
 import { carefulRowId } from "./agents-press.js";
 import { worldQuestions } from "./agent-questions.js";
-import { ago, messageClock } from "./agent-time.js";
-import { cantReply, activeSteer, deliveryLabel, takenBack, typedBy, waitsFor } from "./agent-delivery.js";
+import { ago, messageClock, untilTime } from "./agent-time.js";
+import { switcher } from "./agents-switch.js";
+import { nameOf as aiName, outWords, renameText, shortLines, stepWords, stillInBox, waitsForBox, switchLabels as ANSWERS } from "./agents-switch-words.js";
+import { before as cameOf, givenBack, goesOnAt, olderIn, wholeChat } from "./agents-one-chat.js";
+import { cantReply, activeSteer, deliveryLabel, takenBack, typedIn, waitsFor } from "./agent-delivery.js";
 import { fileReceipt, filesLabel } from "./agents-file-receipt.js";
 import { commentInShort } from "./comment-message.js";
 import { workspace, type Staying } from "./agents-workspace.js";
 import { agentsPane, type Conversation, type Filter, type Selection } from "./agents-pane.js";
 import { plainReply, threadPreview } from "../agents/markdown.js";
-import { getLibrary, getSeen, markSeen, organize, saveLibrary, toggleRef, unread } from "./agent-library.js";
+import { carryRefs, getLibrary, getSeen, markSeen, organize, saveLibrary, toggleRef, unread } from "./agent-library.js";
 import { reader } from "../agents/read-aloud.js";
 import { BITRELAY, checkInboxes } from "./agents-inbox.js";
 import { shortNpub } from "@nswp/core";
@@ -190,10 +193,50 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   let pairing = false;
   let pin: { host: string; session: string; room: string; label: string; text: string } | null = null;
   let open: Selection | null = null;
+  /** The chat that the open one came from, as last listed: "" for none. */
+  let cameBy = "";
+  /** The chat whose "More" on who answers next is open. */
+  let moreOpen: Selection | null = null;
   let hud: Hud | undefined;
   const quiet = (): boolean => o.quiet?.() ?? false;
   o.follow?.watch((host, session) => open?.host === host && open.session === session && !document.hidden &&
     (o.presenting() ? !!o.xrAgentsVisible?.() : !!hud && ((hud.open && hud.tab === "agents") || hud.chatOpen)));
+
+  // Another AI goes on with a chat (agents-switch.ts). Sending waits until it is known how the press went, so that the
+  // words stay where they were typed for as long as they could come back.
+  const goingOn = new Map<string, (r: { ok: boolean; said: string }) => void>();
+  /** Old chats that are theirs again, before their computer's list says so. */
+  const freed = new Set<string>();
+  const changing = switcher({ agents: a, owner: () => o.pubkey(), changed: () => refresh(), done(r) {
+    const me = o.pubkey(), from = r.host + "/" + r.from, to = r.to ? r.host + "/" + r.to : "", settled = goingOn.get(from);
+    goingOn.delete(from);
+    if (!me) return settled?.({ ok: false, said: "" });
+    if (r.state === "on") {
+      freed.delete(from);
+      if (to) carryRefs(me, from, to);
+      settled?.({ ok: true, said: `${aiName(r.kind)} goes on with this chat.` });
+    } else if (settled) settled({ ok: r.state !== "failed" && r.state !== "freed", said: r.words });
+    else if (r.words) controls.say(r.words);
+    // Pressed here, so the words are here too, and no other page has to bring them back.
+    if (r.text && (r.state === "freed" || r.state === "failed")) changing.putBack(r.id);
+    if (r.state === "freed") {
+      freed.add(from);
+      if (to) carryRefs(me, to, from);
+      const c = a.computers().find(v => v.host.pubkey === r.host);
+      if (c) drafts.back(r.host, r.from, c.host.addedAt, r.text, r.to);
+      if (r.to && open?.host === r.host && open.session === r.to && a.session(r.host, r.from)) stayOn(() => openSession(r.host, r.from));
+    }
+    void a.list(r.host);
+  } });
+  /** Opens a thread without taking them away from the page they are on. */
+  const stayOn = (work: () => void) => { const was = page; work(); if (page !== was) { page = was; refresh(); } };
+  /** The other AI goes on with the open chat, from here or another device: that is where they read and write on. */
+  const goAlong = () => {
+    if (!open) return;
+    const { host, session } = open, s = a.session(host, session), key = host + "/" + session, to = goesOnAt(a, host, s);
+    if (freed.has(key)) { if (!s?.goesOn) freed.delete(key); return; }
+    if (to) queueMicrotask(() => { if (open?.host === host && open.session === session) stayOn(() => openSession(host, to)); });
+  };
 
   const questions = worldQuestions({
     agents:a, now, ask:o.ask, pubkey:o.pubkey, presenting:o.presenting,
@@ -240,7 +283,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const source = (line: { who:string; text:string }) => (line.who !== "agent" && commentInShort(line.text) || attachmentSummary(line))
       .replace(/^\{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the BitAgents panel]")
       .replace(/^\{"bitagentsRequest":.*$/gm, "[A request for a job or a session · approve it in the BitAgents panel]");
-    const messages = (flat: boolean) => a.lines(host,session).map(l => {
+    const messages = (flat: boolean) => wholeChat(a,host,session).map(l => {
       const agent = l.who === "agent";
       const format = l.who !== "note" && !l.command;
       const raw = source(l);
@@ -258,11 +301,11 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       const who = deliveryLabel(l) || (
         l.sent === "waiting" ? "Sent from here · waiting for its record" :
         l.sent === "here" || l.sent === "delivered" ? "Sent from here" : l.command ? "Command" :
-        agent ? nameOf() : l.starter ? "Turn" : l.who === "note" ? "Its computer" : typedBy(a.session(host,session)));
+        agent ? nameOf() : l.turnover ? "This chat" : l.starter ? "Turn" : l.who === "note" ? "Its computer" : typedIn(l, a.session(host,l.session ?? session)));
       // The headset draws the relative age itself. Keep the inline clock
       // compact and leave the full thread title in the panel header.
       const clock = !flat && !l.undated && messageClock(l.at);
-      const speaker = agent ? (a.session(host,session)?.kind === "codex" ? "Codex" : "Claude") : who;
+      const speaker = agent ? aiName(l.by ?? a.session(host,session)?.kind ?? "claude") : who;
       const label = clock ? clock + " · " + speaker : who;
       return { key:l.key, mine:false, who:label, text, at:l.at, undated:l.undated, agent, format, outgoing:l.who === "user" || l.who === "you" };
     });
@@ -274,8 +317,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       const usage = latestUsage && latestUsage.at >= (detail.usage?.at ?? 0) ? latestUsage : detail.usage;
       return commands({session:s,detail:{...detail,usage},model:target.model,steering:target.steer,
         refreshUsage:computer()?.codexUsage && !computer()?.trouble && !checkingUsage ? refreshUsage : undefined,
-        writable:s.can.includes("send"), earlier:a.earlier(host,session),
-        previous:()=>void a.showEarlier(host,session), refresh:()=>void a.open(host,session),
+        writable:s.can.includes("send"), earlier:!!olderIn(a,host,session),
+        previous:()=>void a.showEarlier(host,olderIn(a,host,session) || session), refresh:()=>void a.open(host,session),
         delivery:value=>{ target.steer=value || undefined; }, select:value=>{ target.model=value || undefined; }});
     }
     function execute(query:string) {
@@ -328,6 +371,16 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
             !current?.can.includes("send") || current.remote !== remote)
           return { ok:false, said:"Check this thread on your computer and reopen it before sending." };
         const target = open;
+        const other = changing.chosen(host,session), key = host+"/"+session;
+        if (changing.busy(host,session)) return { ok:false, said:changing.words(host,session)[0] ?? "" };
+        if (other) {
+          if (pin) return { ok:false, said:"Remove the pinned view first." };
+          return new Promise(done => {
+            goingOn.set(key,done);
+            if (!changing.go(host,session,text)) { goingOn.delete(key); done({ ok:false, said:changing.words(host,session)[0] ?? stepWords.checking(other) }); }
+          });
+        }
+        changing.read(host,session);
         const ref = pin?.host === host && pin.session===session ? pin : null;
         const body = ref ? text + "\n\n" + ref.text : text;
         if (body.length > AGENTS_MOST_TEXT) return { ok:false, said:"Shorten the message to include your view." };
@@ -360,6 +413,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       limit: AGENTS_MOST_TEXT,
       title: (name) => `${name}, on ${computer()?.state?.host || computer()?.host.name || "your computer"}`,
       lead: () => {
+        const goes = o.presenting() ? changing.words(host,session) : [];
+        if (goes.length) return goes.join(" ");
         const s = a.session(host, session);
         const c = computer();
         const model = open?.conversation===conversation ? open.model : undefined;
@@ -394,6 +449,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       controls.signal("open:letters");
     }
     void a.open(host, session);
+    const old = cameOf(a,host,session);
+    if (old) a.glance?.(host,old);
     a.looking();
     refresh();
   };
@@ -463,13 +520,19 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     else drafts.retain(computers);
     if (!computers.some(v => v.host.pubkey === machine)) machine = "";
     const views = computers.filter(v => !machine || machine === v.host.pubkey);
-    if (open && (!o.allowed() || !a.session(open.host,open.session) || !views.some(v => v.host.pubkey === open?.host))) {
+    // Its first turn failed and the list says so before the answer does: they stay in the conversation.
+    const lost = open && !a.session(open.host, open.session) ? open : null, back = lost && o.allowed() ? givenBack(a, lost.host, cameBy) : "";
+    if (lost && back) queueMicrotask(() => { if (open === lost) stayOn(() => openSession(lost.host, back)); });
+    else if (open && (!o.allowed() || !a.session(open.host,open.session) || !views.some(v => v.host.pubkey === open?.host))) {
       open = null;
       pin = null;
       releaseLetters();
       a.close();
       speech.stop();
     }
+    changing.resume();
+    if (open && a.session(open.host, open.session)) cameBy = cameOf(a, open.host, open.session);
+    goAlong();
     const review = questions(open,me);
     const launchRows = launch?.rows(id+"-launch-");
     const voiceRows = voice?.rows(id+"-voice-");
@@ -670,10 +733,10 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       const target = open;
       const currentTurn = () => activeSteer(a.session(target.host,target.session),a.detail?.(target.host,target.session)?.steerTurn);
       const paired = computers.find(v=>v.host.pubkey===target.host)?.host.addedAt;
-      for (const [i,line] of (a.takeBack ? a.lines(target.host,target.session) : []).filter(l=>l.back).slice(-3).entries()) {
+      for (const [i,line] of (a.takeBack ? wholeChat(a,target.host,target.session) : []).filter(l=>l.back).slice(-3).entries()) {
         const words = fileReceipt(line.text)?.text ?? line.text;
         tools({id:id+"-take-back-"+i,icon:"close",label:"Take back · "+words.replace(/\s+/g," ").slice(0,60),act:async()=>{
-          const got = await a.takeBack!(target.host,target.session,line);
+          const got = await a.takeBack!(target.host,line.session ?? target.session,line);
           const kept = got.ok && !!paired && o.presenting() && drafts.give(target,paired,words);
           if (live()) controls.say(takenBack(got,kept ? "Its words are in your draft." : "They were: " + words.slice(0,200)));
           refresh();
@@ -681,6 +744,30 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       }
       if (o.presenting()) {
         const computer = computers.find(v=>v.host.pubkey===target.host);
+        // Who answers next, and what to know of it, right above the row that sends.
+        const s = a.session(target.host,target.session), other = changing.offered(target.host,target.session), chosen = changing.chosen(target.host,target.session);
+        const moving = changing.busy(target.host,target.session), back = !!s?.cameFrom && changing.trouble(target.host,target.session);
+        if (s && !review && !offer) {
+          const more = changing.more(target.host,target.session), usage = a.detail?.(target.host,target.session)?.usage;
+          const said = [...changing.words(target.host,target.session),
+            ...(!changing.gaveBack(target.host,target.session) ? [] : drafts.waiting(target.host+"/"+target.session) ? [waitsForBox] : drafts.has(target.host+"/"+target.session) ? [stillInBox] : [])];
+          // It stopped for lack of allowance: right there is who could go on.
+          const out = !!other && !chosen && !moving && !said.length && (s.state==="idle" || s.state==="stopped") && allowance(usage).limited;
+          if (out) said.push(outWords(s.kind,untilTime(backAt(usage))));
+          for (const [i,label] of shortLines([...said,...(moreOpen===target ? more : [])]).entries())
+            tools({id:id+"-answers-word-"+i,kind:"line",label,act:()=>{}});
+          const stays = chosen ? changing.stays(target.host,target.session) : null;
+          if (stays?.why==="in-the-way" && stays.file && computer && !drafts.has(target.host+"/"+target.session))
+            tools({id:id+"-answers-rename",icon:"chat",label:ANSWERS.rename(s.kind),act:()=>{
+              if (!live() || open!==target) return;
+              drafts.back(target.host,target.session,computer.host.addedAt,renameText(stays.file));
+              changing.choose(target.host,target.session,false);
+            }});
+          if (more.length) tools({id:id+"-answers-more",icon:"list",label:moreOpen===target ? ANSWERS.less : ANSWERS.more,
+            act:()=>{ if (live() && open===target) { moreOpen=moreOpen===target ? null : target; refresh(); } }});
+          if (other && !moving) tools({id:id+"-answers",icon:"turn",label:chosen ? stays ? ANSWERS.goOn(s.kind) : ANSWERS.next(chosen) : back ? ANSWERS.back(other) : out ? ANSWERS.let(other) : ANSWERS.answers(s.kind),
+            act:()=>{ if (live() && open===target) changing.choose(target.host,target.session,!chosen); }});
+        }
         if (computer && o.ask && !review && !offer)
           tools(...drafts.rows(id,target,computer.host.addedAt,
             ()=>live() && open===target && page==="thread" && (o.xrAgentsVisible?.() ?? true),o.ask));
@@ -845,7 +932,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           );
         if (waits?.kind === "plan") add({ id: `${id}-ask-${key}-${s.id}-plan`, icon: "help", label: "Approve its plan", short: "Approve", act: elsewhere });
         // More of its record, before what is shown (the host's `older`): a page at a time, as he scrolls back in the app.
-        if (isOpen && a.earlier(v.host.pubkey, s.id)) tools({ id: `${id}-earlier-${s.id.slice(0, 8)}`, icon: "list", label: "Show earlier", short: "Earlier", act: () => void a.showEarlier(v.host.pubkey, s.id) });
+        if (isOpen && olderIn(a, v.host.pubkey, s.id)) tools({ id: `${id}-earlier-${s.id.slice(0, 8)}`, icon: "list", label: "Show earlier", short: "Earlier", act: () => void a.showEarlier(v.host.pubkey, olderIn(a, v.host.pubkey, s.id) || s.id) });
         if (isOpen && s.can.includes("wake")) tools({ id: `${id}-wake-${s.id.slice(0, 8)}`, icon: "turn", label: split ? "Wake" : `Wake ${s.title || "it"}: it reads its messages`, short: "Wake", act: async () => controls.say((await a.wake(v.host.pubkey, s.id)).said || "Sent.") });
     }
     if (toolsVisible && open) {

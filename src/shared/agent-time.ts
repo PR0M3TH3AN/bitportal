@@ -18,6 +18,14 @@ export function messageTime(at: number, today = new Date()) {
   return { label: prefix ? prefix + " · " + time : time, time, iso:date.toISOString(), full:full.format(date) };
 }
 
+const weekday = new Intl.DateTimeFormat(undefined, { weekday:"long" });
+/** When something is due: the time of day, with the day where that isn't today. "" for no time. */
+export function untilTime(at: number, now = Date.now() / 1000): string {
+  const time = messageClock(at), date = new Date(at * 1000), today = new Date(now * 1000);
+  if (!time || date.toDateString() === today.toDateString()) return time;
+  return (at - now < 6 * 86_400 ? weekday : day).format(date) + ", " + time;
+}
+
 /** The day of `at` (seconds), as the person writes dates: "Dec 3". "" for no time. */
 export function dayOf(at: number): string {
   return messageClock(at) && day.format(at * 1000);

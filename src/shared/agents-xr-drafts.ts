@@ -3,6 +3,7 @@ import type { Selection } from "./agents-pane.js";
 import type { Agents, HostView } from "./agents.js";
 import { AGENTS_MOST_TEXT } from "./agents-format.js";
 import { slash } from "./agent-commands.js";
+import { backAbove } from "./agents-switch-words.js";
 
 interface Draft {
   host: string;
@@ -11,12 +12,16 @@ interface Draft {
   remote?: string;
   text: string;
   sending: boolean;
+  /** Came back from an AI that never began: its chat is theirs again a moment before the computer's list says so. */
+  back?: true;
 }
 
 // Private, per-visit drafts. Never put these in the synced library or in a host request
 // until the author presses Send. Keep the kit's Write shortcut for immediate replies.
 export function xrDrafts(a: Agents, refresh: () => void, say: (message:string) => void) {
   const drafts = new Map<string,Draft>();
+  /** Words that came back and had no room beside what is written there: in once that is sent or discarded. */
+  const waits = new Map<string,Draft>();
   /** Words that come back to them: into this thread's draft, under what is there. False where there is no room for them. */
   function give(target: Selection, paired: number, words: string): boolean {
     const {host,session,remote} = target, key = host+"/"+session, was = drafts.get(key);
@@ -26,9 +31,11 @@ export function xrDrafts(a: Agents, refresh: () => void, say: (message:string) =
     return true;
   }
   function retain(views: HostView[]) {
+    for (const [key,d] of waits) if (!drafts.has(key)) waits.delete(key), drafts.set(key,d);
     for (const [key,d] of drafts) {
       const computer = views.find(v => v.host.pubkey === d.host);
       const session = a.session(d.host,d.session);
+      if (computer?.host.addedAt === d.paired && d.back && session?.goesOn) continue;
       if (!computer || computer.host.addedAt !== d.paired || !session?.can.includes("send") ||
           session.remote !== d.remote) drafts.delete(key);
     }
@@ -96,5 +103,20 @@ export function xrDrafts(a: Agents, refresh: () => void, say: (message:string) =
     }});
     return actions;
   }
-  return {rows,retain,give,clear:()=>drafts.clear(),has:(key:string)=>drafts.has(key)};
+  /** Words that came back, because whoever they went to never began: above what they have written since, here or in the
+   *  chat it went to (`to`). Too long together, they wait. Never left out for want of room among the drafts. */
+  function back(host:string, session:string, paired:number, text:string, to?:string) {
+    const key = host+"/"+session, gone = to ? drafts.get(host+"/"+to) : undefined;
+    const made = (words:string): Draft => ({host,session,remote:a.session(host,session)?.remote,paired,text:words,sending:false,back:true});
+    const here = drafts.get(key), more = gone && !gone.sending ? gone.text : "";
+    const own = here && more ? backAbove(here.text,more) : here?.text || more;
+    const all = text.trim() ? backAbove(text,own) : own;
+    if (here?.sending && all!==here.text) { waits.set(key,made(text)); return; }
+    const now = all.length<=AGENTS_MOST_TEXT ? all : own;
+    if (now!==all) waits.set(key,made(text));
+    if (now.length>AGENTS_MOST_TEXT) return;
+    if (more) drafts.delete(host+"/"+to);
+    if (now && now!==here?.text) drafts.set(key,made(now));
+  }
+  return {rows,retain,back,give,clear:()=>{ drafts.clear(); waits.clear(); },has:(key:string)=>drafts.has(key),waiting:(key:string)=>waits.has(key)};
 }
