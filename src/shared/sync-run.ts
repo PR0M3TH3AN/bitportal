@@ -11,6 +11,7 @@ import { DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicKey, latest
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { publishBacked as publishEvent, queryBacked as queryRelays } from "nswp-sdk/ui";
 import bundleJson from "../starter/starter-set.json";
+import { ARCHIVE_D, syncArchive } from "./agent-library.js";
 import { COMPUTERS_D, keepComputers, recordShelf } from "./computers-record.js";
 import { noneThere } from "./none-there.js";
 import { relaySignIn, type RelaySigner } from "./relay-sign-in.js";
@@ -31,11 +32,11 @@ const store = (): Storage | null => {
  * The note's home: the visitor's own relays, the ones BitPortal already reads. One of these that asks who they are
  * before it takes the note is told by `signer`; a backup that asks isn't.
  */
-export const relayShelf = (signer?: RelaySigner): Shelf => ({
+export const relayShelf = (signer?: RelaySigner, address=SETTINGS_D): Shelf => ({
   async fetch(pubkey) {
     const { relays } = loadSettings();
-    const res = await queryRelays(relays, { kinds: [SETTINGS_KIND], authors: [pubkey], "#d": [SETTINGS_D], limit: 4 }, 4000);
-    const mine = res.events.filter((e) => e.kind === SETTINGS_KIND && e.pubkey === pubkey && verifyEvent(e) && e.tags.some((t) => t[0] === "d" && t[1] === SETTINGS_D));
+    const res = await queryRelays(relays, { kinds: [SETTINGS_KIND], authors: [pubkey], "#d": [address], limit: 4 }, 4000);
+    const mine = res.events.filter((e) => e.kind === SETTINGS_KIND && e.pubkey === pubkey && verifyEvent(e) && e.tags.some((t) => t[0] === "d" && t[1] === address));
     const none = noneThere(relays, res.relays, store(), Date.now());
     const note = latestAddressable(mine)[0];
     // Not found is not the same as there being no note, and must not look like it (none-there.ts).
@@ -156,6 +157,9 @@ export function runSync(afterPending = false): Promise<SyncOutcome> {
     try {
       const current = () => testing() || knownSignedIn()?.pubkey === vault.pubkey;
       const out = await syncOnce({ store: store(), vault, current, shelf: shelf(vault), find: (id) => bundled.get(id) ?? null });
+      if (!current()) return { ...nothing, why: "account_changed" };
+      const archiveShelf=testing() ? testShelf(ARCHIVE_D) : relayShelf(signsIn(vault),ARCHIVE_D);
+      if (await syncArchive(store(),vault,archiveShelf,current).catch(()=>false)) out.took.push("agent-archive");
       if (!current()) return { ...nothing, why: "account_changed" };
       if (out.wanted && out.missing?.length) await fetchWanted(out.wanted, out.missing);
       else if (!out.wanted) {

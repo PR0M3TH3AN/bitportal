@@ -268,6 +268,7 @@ export interface Agents {
   /** Ask each computer (or one) what it has and its named jobs again, now (nswp-agents D346). */
   refreshCompute?(host?: string): Promise<void>;
   /** What that computer says of one of its projects before a thread is started there; null where it doesn't say. */
+  findChat?(host:string,id:string,kind:AgentSession["kind"]):Promise<"found"|"missing"|"uncertain">;
   beforeStart?(host: string, folder: string, kind: "claude" | "codex"): Promise<BeforeStart | null>;
   /**
    * Run one of the visitor's named jobs on that computer. The answer is its first word: the run started, or why not.
@@ -409,6 +410,7 @@ export function createAgents(o: AgentsOptions): Agents {
   const now = o.now ?? (() => Date.now());
   const sec = () => Math.floor(now() / 1000);
   const interrupted = interruptedSends(sec, o.receiptStore);
+  const recovered = new Map<string,{paired:number; chat:AgentSession}>();
   const startedSessions = new Map<string,{ host:string; paired:number; kind:string; session:string }>();
   const socketOf = o.socket ?? ((url: string) => new WebSocket(url) as unknown as AgentsSocket);
   const fns = new Set<() => void>();
@@ -624,6 +626,14 @@ export function createAgents(o: AgentsOptions): Agents {
         if (startedSessions.size > 64) startedSessions.delete(startedSessions.keys().next().value!);
       }
     }
+    // A one-byte history request checks an ID without selecting, following or importing its transcript.
+    if (ours && reply.answers && sent.get(reply.answers)?.line==="request-lookup") {
+      if (reply.verb==="messages" && reply.content.session===sent.get(reply.answers)?.session)
+        answered(reply.answers,{found:readMessages(reply.content)?.state ?? "unknown"});
+      else if (reply.verb==="result" && reply.content.ok===false)
+        answered(reply.answers,{missing:readResult(reply.content).why.startsWith("no such session on ")});
+      return;
+    }
     if (reply.verb === "result" && reply.answers && sent.get(reply.answers)?.host === reply.from && answered(reply.answers ?? undefined, reply.content)) return;
     if (!ours) {
       if (reply.verb !== "state") return;
@@ -731,6 +741,8 @@ export function createAgents(o: AgentsOptions): Agents {
       const m = readMessages(reply.content);
       if (!m) return;
       const k = keyOf(host, m.session);
+      const found=recovered.get(k);
+      if (found && m.state && m.before===undefined) found.chat.state=m.state;
       // The session's own record: what was sent in (the visitor's words among it), its replies and their steps, in
       // its host's order, which is the record's (never sorted here: the two clocks may differ).
       const at = m.at || reply.at;
@@ -1616,7 +1628,36 @@ export function createAgents(o: AgentsOptions): Agents {
           !st || sec() >= menu.until || Math.abs(sec() - st.at) > WATCH_S) return null;
       return st.state.sessions.find(s => s.id === session && !s.unavailable) ?? null;
     },
-    session: (host, session) => states.get(host)?.state.sessions.find((s) => s.id === session) ?? null,
+    session: (host, session) => {
+      const listed=states.get(host)?.state.sessions.find(s=>s.id===session);
+      if (listed) return listed;
+      const found=recovered.get(keyOf(host,session));
+      return found && found.paired===hostBy(host)?.addedAt ? found.chat : null;
+    },
+    async findChat(host,id,kind) {
+      const h=hostBy(host), epoch=generation;
+      if (!h || !isSessionId(id)) return "uncertain";
+      let ticket="", timer:ReturnType<typeof setTimeout>|undefined;
+      let finish!:(answer:Record<string,unknown>)=>void;
+      const result=new Promise<Record<string,unknown>>(resolve=>{finish=resolve;});
+      try {
+        const sent=await command(h,"open",{session:id,before:1},id,"request-lookup",rid=>{
+          ticket=rid;
+          awaited.set(rid,finish);
+        });
+        if (!sent.ok) return "uncertain";
+        timer=setTimeout(()=>finish({}),10000);
+        const answer=await result;
+        if (epoch!==generation || h.owner!==o.me() || hostBy(host)?.addedAt!==h.addedAt) return "uncertain";
+        const key=keyOf(host,id);
+        if (answer.missing) {recovered.delete(key);return "missing";}
+        if (!answer.found) return "uncertain";
+        // The request supplies the provider. A history response grants no right to send.
+        recovered.set(key,{paired:h.addedAt,chat:{id,kind,where:"saved",title:"Earlier chat",
+          folder:"",updated:0,can:[],state:answer.found as AgentSession["state"]}});
+        return "found";
+      } finally { clearTimeout(timer); awaited.delete(ticket); }
+    },
     asking: () => [...states.entries()].filter(([h]) => hostKeys().has(h) && !isSilent(h)).reduce((n, [, s]) => n + s.state.sessions.filter((x) => x.state === "asks").length, 0),
     offers: () => [...offered.values()].filter((x) => !hostKeys().has(x.pubkey) && !ignored.has(x.pubkey)),
     ask,
@@ -1876,7 +1917,7 @@ export function createAgents(o: AgentsOptions): Agents {
         running = false;
         sync();
         copies.clear();
-        states.clear();
+        states.clear(); recovered.clear();
         history.clear();
         lineMap.clear();
         record.clear();
@@ -1940,7 +1981,7 @@ export function createAgents(o: AgentsOptions): Agents {
       if (ticker) clearInterval(ticker);
       ticker = null;
       copies.clear();
-      states.clear();
+      states.clear(); recovered.clear();
       history.clear();
       lineMap.clear();
       record.clear();

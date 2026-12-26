@@ -454,6 +454,17 @@ describe("a whole exchange with a computer, sealed for real", () => {
     } finally { agents.stop(); }
   });
 
+  it("finds a single earlier chat without following it or granting a send route",async()=>{
+    const s=standIns({manualLists:true,paged:true});
+    const agents=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
+    agents.start();
+    try {
+      expect(await agents.findChat!(HOST,SESSION,"codex")).toBe("found");
+      expect(agents.session(HOST,SESSION)?.can).toEqual([]);
+      expect(agents.lines(HOST,SESSION)).toEqual([]);
+      expect(s.heard.filter(x=>x.verb==="open").map(x=>x.content)).toEqual([{session:SESSION,before:1}]);
+    } finally {agents.stop();}
+  });
   it("a start from main still accepts its sealed answer after 50 seconds",async()=>{
     vi.useFakeTimers();
     const s=standIns({manualLists:true});
