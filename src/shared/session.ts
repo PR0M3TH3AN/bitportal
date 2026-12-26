@@ -239,9 +239,11 @@ interface SignInClient {
    * Ask for a tip to be sent to a person, by their key (BitLogin `docs/paying.md`). BitPortal names no invoice and
    * no address: BitLogin's own page finds where that person is paid, shows who it is for, and pays from the
    * visitor's own wallet at their press. Resolves with something if it went, or null. `show` as for `propose`.
+   * `why` is told before a null: "declined" where they said no and nothing was paid (the only sure one), "open" where
+   * an earlier question still stands there and this one wasn't put, "unclear" for all else.
    * Left out by a client too old to have it.
    */
-  tip?(tip: { to?: string; sats: number }, o?: { show?: () => boolean | Promise<boolean> }): Promise<{ preimage?: string } | null>;
+  tip?(tip: { to?: string; sats: number }, o?: { show?: () => boolean | Promise<boolean>; why?: (reason: "declined" | "open" | "unclear") => void }): Promise<{ preimage?: string } | null>;
   /**
    * A room pass for this site, made and signed by BitLogin for `session`, for an account or a guest: a guest's says
    * so (`["nswp:guest", "1"]`). Throws where refused. Left out by a client too old to have it.
@@ -1063,9 +1065,9 @@ export type TipAnswer = { is: "paid"; preimage: string | null; proven: boolean }
  * Ask the visitor's sign-in address to send a tip to a person in the room, by their key. Call it from the
  * visitor's press, on a page that is already watching (`watchSignIn`). BitLogin's own page says who it is for and
  * how much, and pays from the visitor's own wallet only at their press there: its panel inside the page that
- * keeps the screen, its window otherwise. Once it was asked, anything but a yes is "unanswered": BitLogin's client gives
- * one answer for a no, for no answer in time and for all else, so the room says that it isn't known, and to look in
- * their wallet before sending again (the kit's `tipEnded`).
+ * keeps the screen, its window otherwise. Where they said no, BitLogin says so, and the tip "didn't go". Any other end
+ * but a yes is "unanswered": the room says that it isn't known, and to look in their wallet before sending again (the
+ * kit's `tipEnded`).
  *
  * BitPortal names a key and an amount and nothing else: no invoice, no address, no wallet. It takes no share,
  * and it gates nothing on the answer, which is only something to tell the visitor. Only ever to a person: the
@@ -1075,11 +1077,15 @@ export async function tipPerson(o: { to?: string; sats: number }): Promise<TipAn
   const c = made;
   const sats = cleanTip(o.sats);
   // Nothing was asked of anyone: that much is sure.
-  if (!c?.tip || !sats || !isHex64(o.to)) return { is: "declined" };
+  if (!c?.tip || !sats || !isHex64(o.to)) return { is: "refused", words: "Nothing was sent: the tip couldn't be asked for." };
   if (theirs.length) return { is: "refused", words: stillOpenWords() };
+  let ended = "";
   try {
-    const paid = await whileTheirs("tip", c.tip({ to: o.to, sats }, { show: showAsking }));
-    return paid ? { is: "paid", preimage: paid.preimage ?? null, proven: false } : { is: "unanswered" };
+    const paid = await whileTheirs("tip", c.tip({ to: o.to, sats }, { show: showAsking, why: (reason) => void (ended = reason) }));
+    if (paid) return { is: "paid", preimage: paid.preimage ?? null, proven: false };
+    if (ended === "declined") return { is: "declined" };
+    if (ended === "open") return { is: "refused", words: `Something is still open at ${signInHost()}. Finish it there first, then press this again.` };
+    return { is: "unanswered" };
   } catch {
     return { is: "unanswered" };
   }
