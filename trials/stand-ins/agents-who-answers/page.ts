@@ -26,7 +26,7 @@ let last: Parameters<typeof oneRowEach>[0] | undefined;
 function listed() { return last?.sessions === sessions ? last : last = { host: "Workshop", sessions } as unknown as NonNullable<typeof last>; }
 let usage: unknown;
 let leaves: Content | null = { ok: true, folder: "copy", because: "claude-app", changed: 3, installs: true }, heard: (c: Content) => void = () => {};
-const asked: Content[] = [], sent: string[] = [];
+const asked: Content[] = [], sent: string[] = [], taken: unknown[] = [];
 const known: Record<string, unknown> = {
   computers: () => [computer], session: (h: string, id: string) => h === HOST ? sessions.find((s) => s.id === id) ?? null : null,
   lines: (_: string, id: string) => lines[id] ?? [], detail: () => ({ usage }), earlier: () => false, copies: () => [],
@@ -34,6 +34,13 @@ const known: Record<string, unknown> = {
   ask: async (_h: string, verb: string) => verb !== "leaves" ? { answered: true, ok: true, why: "", content: {} } :
     leaves ? { answered: true, ok: true, why: "", content: leaves } : { answered: false, ok: false, why: "", content: {} },
   takeover: async (_h: string, c: Content, on: typeof heard) => { asked.push(c); heard = on; return { ok: true, said: "" }; },
+  takeBack: async (_h: string, id: string, l: AgentLine) => {
+    taken.push([id, l.back]);
+    // As the computer has it: it takes a message back only for the chat where that waits.
+    const ok = !!l.back && !!lines[id]?.some((x) => x.back === l.back);
+    if (ok) { lines[id] = lines[id]!.filter((x) => x.back !== l.back); draw(); }
+    return { answered: true, ok, why: "", content: {} };
+  },
   send: async (_h: string, _id: string, text: string) => { sent.push(text); return { ok: true, said: "" }; },
 };
 const agents = new Proxy(known, { get: (o, k) => k in o ? o[k as string] : async () => undefined }) as unknown as Agents;
@@ -48,7 +55,7 @@ const draw = () => words.draw(ME, true);
 draw();
 
 (window as unknown as { who: unknown }).who = {
-  asked, sent, draw,
+  asked, sent, taken, draw,
   leaves(c: Content | null) { leaves = c; },
   /** Claude's allowance is used up, until then (seconds; 0: nobody said when). */
   out(until: number) { usage = { at: now(), windows: [], exhausted: true, ...(until ? { reset: until } : {}) }; draw(); },
@@ -61,6 +68,16 @@ draw();
     delete (next as { goesOn?: unknown }).goesOn;
     sessions = [next, { ...old, goesOn: { kind, session: to } } as AgentSession, ...sessions.filter((s) => s.id !== from && s.id !== to)];
     lines[to] = [...(lines[to] ?? []), line("n" + at, "user", text, at)];
+    draw();
+  },
+  /** Codex had gone on and Claude has it again, and a message to Codex still waits for ChatGPT. */
+  waits(text: string) {
+    const at = now();
+    sessions = [{ ...row(OLD, "claude", "Garden wall", at), cameFrom: { kind: "codex", session: NEW, copy: false } } as AgentSession,
+      { ...row(NEW, "codex", "Garden wall", at - 60), goesOn: { kind: "claude", session: OLD } } as AgentSession, ...sessions.filter((s) => s.id === BESIDE)];
+    lines[NEW] = [line("n1", "user", "Draw the third rise.", start + 900), line("n2", "agent", "The third rise is drawn.", start + 940),
+      { ...line("n3", "user", text, start + 1000), sent: "queued", back: "item-1", waitsFor: "chatgpt" }];
+    lines[OLD] = [...lines[OLD]!, line("e", "user", "Claude, now the hinges.", at)];
     draw();
   },
   answers(text: string) { const id = sessions[0]!.id; lines[id] = [...lines[id]!, line("r" + text.length, "agent", text, now() + 1)]; draw(); },

@@ -257,6 +257,25 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   await page.waitForTimeout(200);
   check("Let Codex go on opens the same choice, and starts nothing", /^Codex goes on from here/.test(await said(page)) && !(await asked(page)).length, [await said(page), await asked(page)]);
   await end(page);
+
+  // 7. A message waits in Codex's part while Claude has the chat again: Take back goes to Codex's part, not to the newest.
+  page = await begin();
+  const later = "Paint the gate white.";
+  await tell(page, "waits", later);
+  const waiting = page.locator("#lines article").filter({ hasText: later }), foot = waiting.locator(".waits-for");
+  await waiting.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+  check("a message to Codex still waits, and says for what, above what was said to Claude since", /This goes on when you open this chat in ChatGPT on Workshop\./.test(await foot.innerText({ timeout: 1000 }).catch(() => "")) &&
+    /^Claude/.test(await page.locator("#who-answers").innerText()) && ((t) => t.includes(later) && t.indexOf(later) < t.indexOf("Claude, now the hinges."))(await chat(page)), await chat(page));
+  await waiting.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
+  await shot(page, "18-waits-in-codex");
+  await foot.locator(".take-back").click({ timeout: 5000 });
+  await page.waitForTimeout(300);
+  const taken = await page.evaluate(() => window.who.taken);
+  check("Take back asks Codex's part of the chat, once", JSON.stringify(taken) === JSON.stringify([["a2222222-2222-4222-8222-222222222222", "item-1"]]), taken);
+  check("it is gone from the chat, and its words are in the box", !(await waiting.count()) && await page.locator("#draft").inputValue() === later, [await chat(page), await page.locator("#draft").inputValue()]);
+  check("and it says so", /Taken back\. Its words are in the field\./.test(await page.locator("#status").innerText()), await page.locator("#status").innerText());
+  await shot(page, "19-taken-back");
+  await end(page);
   await context.close();
 }
 await browser.close();
