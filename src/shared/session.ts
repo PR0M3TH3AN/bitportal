@@ -807,11 +807,9 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
   // The sign-in address may hold their yes already: a BitBlocks site has its set without a question (BitLogin
   // docs/no-allow.md NA9), and a yes of another day is kept there. Then there is nothing to open a window for, and a
   // window the browser blocked would have been taken for a no, at every press (the owner, 2026-12-22).
-  if (what === "agent-files" || what === "messages") {
-    const state = await answered(c);
-    if (c !== made) return "declined";
-    ok = !(what === "agent-files" && fileRefused) && !!state && isHex64(state.pubkey) && grantMatches(state, state.pubkey);
-  }
+  const known = await answered(c);
+  if (c !== made) return "declined";
+  ok = !(what === "agent-files" && fileRefused) && !!known && isHex64(known.pubkey) && grantMatches(known, known.pubkey);
   // From here: loading its frame may take longer than a blocked window does.
   const began = Date.now();
   if (!ok) {
@@ -893,47 +891,58 @@ async function lookForFiles(own: SignInClient, me: string): Promise<boolean> {
   return true;
 }
 
-/** Whether this page's own frame may already send and read private messages for them. */
-export const messagesReady = (): boolean => !!made && !!askedOf.get(made)?.includes("messages") && !!made.state().signedIn && !needsAllow();
-let messagesLook: Promise<boolean> | undefined;
-/** Who BitLogin said it doesn't hold messages for, on this page: not looked for again until a press. */
-let messagesNo = "";
+/** Whether this page's own frame may already do this for them. */
+const holds = (what: Ask): boolean => !!made && !!askedOf.get(made)?.includes(what) && !!made.state().signedIn && !needsAllow();
+export const messagesReady = (): boolean => holds("messages");
+/** The looks under way, one after another: each puts a frame in the place of the page's own. */
+const looks = new Map<Ask, Promise<boolean>>();
+let lastLook: Promise<unknown> = Promise.resolve();
+/** Who BitLogin said it doesn't hold a thing for, on this page: not looked for again until a press. */
+const heldNot = new Map<Ask, string>();
 /** Until when silence isn't waited for again: each message would wait for it. */
-let messagesSilent = 0;
+let heldSilent = 0;
 
 /**
- * Whether BitLogin lets this page send and read private messages for them, found out without a window: a BitBlocks site
- * has its set for whoever is signed in at BitLogin (its docs/no-allow.md NA9). The owner, 2026-12-25: agents must work
- * "with just the users profile logged into bitportal and no extra stepps". So this is asked first, and a window only
- * after a no, from a press. Ask it by itself only for someone who uses Agents: their private messages are read then.
+ * Whether BitLogin lets this page do a thing for them, found out without a window: a BitBlocks site has its set for
+ * whoever is signed in at BitLogin (its docs/no-allow.md NA9). The owner, 2026-12-25: agents must work "with just the
+ * users profile logged into bitportal and no extra stepps". So this is asked first, and a window only after a no, from
+ * a press. Asked with no press only for what another page of this site was allowed already, and for messages by
+ * someone who uses Agents: their private messages are read then.
  *
  * A second frame is asked, and takes the place of the page's own at a yes. The old one stays a minute for what it is
  * just signing. At a no nothing changes, and nobody looks signed out.
  */
-export function messagesHeld(o: { pressed?: boolean } = {}): Promise<boolean> {
-  if (messagesReady()) return Promise.resolve(true);
+export function held(what: Exclude<Ask, "agent-files">, o: { pressed?: boolean } = {}): Promise<boolean> {
+  if (holds(what)) return Promise.resolve(true);
   const me = knownSignedIn()?.pubkey;
-  if (!me || !made || !factory || !signInFree() || ((messagesNo === me || Date.now() < messagesSilent) && !o.pressed)) return Promise.resolve(false);
-  return (messagesLook ??= lookForMessages(made, me).finally(() => (messagesLook = undefined)));
+  const may = (): boolean => !!me && !!made && !!factory && signInFree() && knownSignedIn()?.pubkey === me;
+  if (!may() || ((heldNot.get(what) === me || Date.now() < heldSilent) && !o.pressed)) return Promise.resolve(false);
+  const under = looks.get(what);
+  if (under) return under;
+  const look = lastLook.then(() => holds(what) || (may() && lookFor(what, made!, me!))).finally(() => looks.delete(what));
+  looks.set(what, look);
+  lastLook = look.catch(() => false);
+  return look;
 }
-async function lookForMessages(own: SignInClient, me: string): Promise<boolean> {
+export const messagesHeld = (o: { pressed?: boolean } = {}): Promise<boolean> => held("messages", o);
+async function lookFor(what: Ask, own: SignInClient, me: string): Promise<boolean> {
   const whole = asks().join();
-  const more = ASKS.filter((a) => a === "messages" || asks().includes(a));
+  const more = ASKS.filter((a) => a === what || asks().includes(a));
   const c = factory!(more);
   const state = await answered(c);
   const asBefore = made === own && signInFree() && knownSignedIn()?.pubkey === me;
   // Another page was allowed something meanwhile: this frame may lack it, so one is asked that has it all.
   if (asBefore && asks().join() !== whole) {
     c.destroy();
-    return lookForMessages(own, me);
+    return lookFor(what, own, me);
   }
   if (!asBefore || !state || !grantMatches(state, me)) {
     c.destroy();
-    if (asBefore && state) messagesNo = me;
-    if (!state) messagesSilent = Date.now() + 60_000;
+    if (asBefore && state) heldNot.set(what, me);
+    if (!state) heldSilent = Date.now() + 60_000;
     return false;
   }
-  messagesNo = "";
+  heldNot.delete(what);
   keepAsks(more);
   made = c;
   client = Promise.resolve(c);
@@ -942,6 +951,14 @@ async function lookForMessages(own: SignInClient, me: string): Promise<boolean> 
   for (const fn of hub) fn(state);
   return true;
 }
+/**
+ * The page's client, for a thing another page of this site was allowed: this page's own frame was made before that yes,
+ * and would be refused it.
+ */
+const clientFor = async (what: Exclude<Ask, "agent-files">, expected: string): Promise<SignInClient | null> => {
+  const c = await signInClient();
+  return c && asks().includes(what) && !askedOf.get(c)?.includes(what) && knownSignedIn()?.pubkey === expected && (await held(what)) ? made : c;
+};
 
 /**
  * Open BitLogin's window at its account chooser, where the visitor picks who to be here, or signs in as someone
@@ -1133,9 +1150,10 @@ export async function quietGuestPass(expected: string): Promise<((session: strin
  * A signer for someone already signed in, with nothing shown. It can't sign anyone in, which is the point: a page
  * in the middle of a crossing must never ask for a sign-in (NSWP spec §6.3, §12.3), so when the signer doesn't
  * hold BitPortal's permission for `expected` this returns null and the caller carries on without a signature.
+ * `needs`: what it is for, where that is asked for apart (`askFor`).
  */
-export async function quietSigner(expected: string): Promise<{ signer: Signer; close(): void } | null> {
-  const c = await signInClient();
+export async function quietSigner(expected: string, needs?: Exclude<Ask, "agent-files">): Promise<{ signer: Signer; close(): void } | null> {
+  const c = needs ? await clientFor(needs, expected) : await signInClient();
   const state = c ? await settled(c) : null;
   if (!c || !state?.signedIn || state.pubkey !== expected) return null;
   // The frame is the page's, and is not put away after one signature.
@@ -1150,9 +1168,7 @@ export async function quietSigner(expected: string): Promise<{ signer: Signer; c
 export async function quietVault(
   expected: string,
 ): Promise<{ pubkey: string; sign(t: EventTemplate): Promise<NostrEvent>; relayAuth?(relay: string, challenge: string): Promise<NostrEvent>; seal(text: string): Promise<string>; sealTo(peer: string, text: string): Promise<string>; open(note: NostrEvent): Promise<string>; close(): void } | null> {
-  let c = await signInClient();
-  // Another page's yes to private messages: this page's own frame was made before it, and would be refused each of them.
-  if (c && asks().includes("messages") && !askedOf.get(c)?.includes("messages") && knownSignedIn()?.pubkey === expected && await messagesHeld()) c = made;
+  const c = await clientFor("messages", expected);
   // A background vault lookup must not write the signer's cached account back
   // over a sign-out or switch in another tab while the panel is hidden.
   const state = c ? await answered(c) : null;
