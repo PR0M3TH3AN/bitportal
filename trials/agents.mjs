@@ -1887,6 +1887,8 @@ async function agentsPage() {
       // The remote is gone: it begins from main as it last came, and says so in the thread. With Claude, who asks nothing first.
       git(cathedral,"remote","set-url","origin",path.join(home,"nowhere"));
       await page.setViewportSize({width:1280,height:720});
+      // On the phone the thread stood alone, and the list stays shut as the window widens.
+      if (!await until(()=>hud.locator("#new-thread").isVisible(),2000)) await hud.locator("#toggle").click();
       await hud.locator("#new-thread").click();
       await dialog.locator("#new-thread-computer").selectOption(HOST);
       await dialog.locator("#new-thread-provider").selectOption("claude");
