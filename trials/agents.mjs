@@ -3884,7 +3884,7 @@ try {
   const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l));
   // Once in each part where Codex goes on, the made-up one asks for a command without its turn or folder, which can only
   // be declined. Since D429 the helper writes that down. One such line a part is right; a second, or another reason, is not.
-  for (let n = whoTrial ? whoAt.length : 0; n > 0; n--) {
+  for (let n = whoTrial ? whoAt.length || 3 : 0; n > 0; n--) {
     const at = refusedLines.findIndex((l) => /"refused":"unseen","why":"unknown"/.test(l));
     if (at >= 0) refusedLines.splice(at, 1);
   }
