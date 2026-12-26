@@ -7,7 +7,7 @@ const owner = "c".repeat(64), laptop = "a".repeat(64), desktop = "b".repeat(64);
 const id = "12345678-aaaa-4000-8000-000000000001";
 const source = {host:laptop, session:"12345678-aaaa-4000-8000-000000000002"};
 function fixture() {
-  const now = Date.now();
+  let now = Date.now();
   const views: HostView[] = [laptop,desktop].map(pubkey => ({
     host:{pubkey,owner,name:"PC",relays:[],addedAt:1},
     state:null, silent:false, outdated:false, trouble:"", version:"", seenAt:0, heardAt:0, resourcesAt:now,
@@ -39,7 +39,7 @@ function fixture() {
     await press("prompt");
     await press("change"); // every choice in sight
   };
-  return {beforeStart,startSession,current,views,pick,rows,button,press,ask,compose,open,now};
+  return {beforeStart,startSession,current,views,pick,rows,button,press,ask,compose,open,now,wait(ms:number) { now += ms; }};
 }
 
 it("uses a reviewed editable excerpt only after opt-in and an explicit Start on the selected computer", async () => {
@@ -193,7 +193,7 @@ it("sums up by the project's name, and says what the chat won't see right under 
   const rows = x.rows()!, lines = rows.filter((r) => r.kind === "line").map((r) => r.label);
   expect(lines[0]).toMatch(/^Cathedral on .+\nCodex · Codex's own choice/);
   expect(lines.join("").replace(/\n/g,"")).not.toContain("/cathedral");
-  expect(lines[1]).toBe("1 changed file here isn't committed. It doesn't come along, whichever you choose.");
+  expect(lines[1]).toBe("1 changed file on PC · bbbbbbbb isn't committed. It doesn't come along, whichever you choose.");
   expect(rows.findIndex((r) => r.label === lines[1])).toBeLessThan(rows.findIndex((r) => r.id === "trial-from"));
 });
 it("breaks only a word longer than a line, after a part of its path", async () => {
@@ -218,11 +218,13 @@ it("opens with the project used last, its computer and agent, and one line above
   x.pick.begin(owner);
   await vi.waitFor(() => expect(x.lines()[0]).toBe("desktop · Claude Code · newest version · asks before acting"));
   expect(x.button("project").label).toBe("Project · Cathedral");
-  expect([x.lines()[1],x.lines().at(-1),x.has("start"),x.has("permissions")]).toEqual(["1 changed file here isn't committed. It doesn't come along.","Write a first message.",false,false]);
+  expect([x.lines()[1],x.lines().at(-1),x.has("start"),x.has("permissions")]).toEqual(["1 changed file on desktop isn't committed. It doesn't come along.","Write a first message.",false,false]);
   x.ask.mockResolvedValueOnce("Make the bank less steep");
   await x.press("prompt");
   // The whole text stands there before it can be sent.
   expect(x.lines()[0]).toBe("Make the bank less steep");
+  expect(x.button("start").label).toBe("Start in Cathedral");
+  x.wait(500); // the computer's answer has only just changed the line
   await x.press("start");
   expect(x.startSession).toHaveBeenCalledWith(desktop,{kind:"claude",folder:"/worlds/cathedral",autonomy:"ask",text:"Make the bank less steep",from:"main"});
 });
@@ -253,11 +255,46 @@ it("fills in nothing once something was pressed, and once by itself when the lis
     expect([x.has("project"),x.has("project-0")]).toEqual([!press,press]);
   }
 });
-it("a computer that isn't answering: its sentence takes the line's place, with the press it names", () => {
+it("a computer that isn't answering: its sentence stands where Start would, with the press it names, and the line stays whole", () => {
   const x = known();
   x.views[1]!.silent = true;
   x.views.shift();
   x.pick.begin(owner);
   expect(x.lines()).toContain("desktop hasn't answered. It may be asleep or off. Wake it, then press Refresh projects.");
-  expect(x.lines().some((l) => l.includes("asks before"))).toBe(false);
+  expect(x.lines()[0]).toBe("desktop · Claude Code · this folder's last commit · asks before acting");
+  expect(x.has("start")).toBe(false);
+});
+it("Cancel and a start that fails keep the words, a start that goes well takes them; one press starts one", async () => {
+  const x = known(), write = async (text:string) => { x.ask.mockResolvedValueOnce(text); await x.press("prompt"); };
+  x.pick.begin(owner);
+  await write("Half a thought");
+  await x.press("cancel");
+  x.pick.begin(owner);
+  expect(x.lines()[0]).toBe("Half a thought");
+  x.startSession.mockResolvedValueOnce({answered:true,ok:false,why:"The folder is locked.",content:{}});
+  await x.press("start");
+  expect(x.lines().slice(0,2)).toEqual(["The folder is locked.","Half a thought"]);
+  x.startSession.mockClear();
+  const start = x.button("start");
+  await Promise.all([start.act(),start.act()]);
+  expect(x.startSession).toHaveBeenCalledOnce();
+  await x.press("cancel");
+  x.pick.begin(owner);
+  expect(x.lines()).toContain("Write a first message.");
+});
+it("another computer that steps in says why, and Start waits half a second after the line changed by itself", async () => {
+  const x = known(), away = x.views[0]!;
+  x.beforeStart.mockResolvedValue(null);
+  away.state = {host:"laptop",sessions:[{id,kind:"codex",folder:"/worlds/cathedral",updated:99}]} as unknown as HostView["state"];
+  away.silent = true;
+  x.pick.begin(owner);
+  x.ask.mockResolvedValueOnce("Hello");
+  await x.press("prompt");
+  expect(x.lines()[1]).toBe("desktop, because laptop isn't answering · Codex · this folder's last commit · asks before untrusted commands");
+  away.silent = false;
+  await x.press("start");
+  expect(x.startSession).not.toHaveBeenCalled();
+  x.wait(500);
+  await x.press("start");
+  expect(x.startSession).toHaveBeenCalledOnce();
 });

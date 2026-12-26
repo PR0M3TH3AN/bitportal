@@ -2,7 +2,7 @@ import { firstMessage, modelName, type Continuation } from "./continuation.js";
 import { COPIES_SHOWN, copiesLast, matching, nameOf, NO_PROJECT, notAnswering, onlyOne, projects, PROJECTS_FIRST, SEARCH_FROM, usedAt, providers, permissions, recentModels, unavailable,
   type Choice, type Permission, type Provider } from "../shared/agents-launch-options.js";
 import { beginnings, beginsFrom, efforts, lastFetched, leftBehind, startedFrom, type BeforeStart } from "../shared/agents-before-start.js";
-import { beforehand, chosenBefore, everywhere, keepChosen, lastAgent, OWN_COPY, ownChoice, startLine, type Place, type Used } from "../shared/agents-short-start.js";
+import { awake, beforehand, chosenBefore, everywhere, keepChosen, lastAgent, lastAnywhere, noChatYet, STEADY_MS, OWN_COPY, ownChoice, startLine, type Place, type Used } from "../shared/agents-short-start.js";
 import type { Agents, HostAnswer } from "../shared/agents.js";
 import { AGENTS_MOST_TEXT, isSessionId } from "../shared/agents-format.js";
 import { RESOURCES_FRESH_MS } from "../shared/agent-compute.js";
@@ -50,6 +50,10 @@ function choices(input: HTMLSelectElement, rows: Choice[], selected: string) {
 
 /** The row of the project list that opens the search: never a folder's name, which begins at the root. */
 const FIND = "?";
+/** Where the words of a new thread are kept until it has started; those of "Continue in…" by the chat they come from. */
+export const NEW_WORDS = "new/";
+interface Words { get(key: string): string | undefined; set(key: string, text: string): void }
+const inThisPage = (): Words => { const all = new Map<string, string>(); return { get: (key) => all.get(key), set: (key, text) => void all.set(key, text) }; };
 
 /**
  * New thread, and "Continue in…": the project, the first message, one line that says the rest, and Start. "Change" opens
@@ -57,7 +61,7 @@ const FIND = "?";
  *
  * No launch on mount, Return, or a changing computer list. Only a press of Start can submit.
  */
-export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (host: string, id: string, source?: Continuation, note?: string) => void) {
+export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (host: string, id: string, source?: Continuation, note?: string) => void, written: Words = inThisPage()) {
   const head = element("div", "", "head");
   const title = element("h2", "New thread");
   title.id = "new-thread-title";
@@ -107,12 +111,12 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   const start = button("Start", "start");
   const place = element("div", "", "place");
   place.append(filter, destination, more, about);
-  /** All that Start will do, or what is missing; and beside it the one press for that. */
+  /** All that Start will do, always whole. What is missing stands beside Start. */
   const line = element("div", "", "line"), what = element("p", "", "what"), change = button("Change", "change");
   what.setAttribute("aria-live", "polite");
-  line.append(what, reload, change);
+  line.append(what, change);
   const actions = element("div", "", "actions");
-  actions.append(status, start);
+  actions.append(status, reload, start);
   const words = field("prompt", "", prompt); // named by its placeholder, a question of its own
   /** What is continued goes with its text alone: that stands first there, in sight before anything can be sent. */
   const arrange = (continuing: boolean) => dialog.replaceChildren(head, summary,
@@ -130,13 +134,18 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   let only = "";
   /** They have begun to type or choose: from then on nothing is filled in for them. */
   let touched = false, settled = false;
-  /** The chat they are in, and the one computer they are looking at. */
-  let chat: { host: string; id: string } | undefined, looking = "";
+  /** The one computer they are looking at, and the one that isn't answering, where another steps in for it. */
+  let looking = "", instead = "";
+  /** What Start would do as it last stood there, "" after a choice of their own; and when that changed by itself. */
+  let stood = "", movedAt = 0;
+  /** Words on their way in a start that isn't answered yet: they don't stand in a form opened meanwhile. */
+  const going = new Map<string, string>();
+  const wordsKey = () => NEW_WORDS + (source ? source.host + "/" + source.id : "");
   /** The agent, or the model, is one they chose here themselves. */
   let agentPicked = false, modelPicked = false;
   /** What they last chose for this project on this device, until it stands in its fields. */
   let kept = { model: "", effort: "" };
-  let findIt = false, reloadIn: HTMLElement = line;
+  let findIt = false, reloadIn: HTMLElement = actions;
   /** The projects used last on each computer, as they were when its list first came or was refreshed; and its working copies. */
   let used: Used = { at: new Map(), copies: new Map() };
   /** Whether all working copies are to show. */
@@ -178,15 +187,23 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     }
     folder = where;
     picked = undefined;
+    instead = "";
     recall();
   }
   function settle(views: ReturnType<Agents["computers"]>) {
     if (settled || touched || busy) return;
-    const folderOf = chat && agents.session?.(chat.host, chat.id);
-    const found = beforehand(views, { ...(folderOf ? { chat: { host: chat!.host, folder: folderOf.folder, kind: folderOf.kind } } : {}), ...(looking ? { only: looking } : {}) });
-    if (!found) return;
+    const chat = source && agents.session?.(source.host, source.id);
+    const found = beforehand(views, { ...(chat ? { chat: { host: source!.host, folder: chat.folder, kind: chat.kind } } : {}), ...(looking ? { only: looking } : {}) });
+    if (!found) {
+      // Nothing to go by for the project: the agent of their last chat, and where there never was one, every choice in sight.
+      if (!agentPicked) put(host, folder, lastAnywhere(views));
+      if (!agentPicked && noChatYet(views)) open = true;
+      return;
+    }
     settled = true;
     put(found.host, found.folder, agentPicked ? undefined : found.kind);
+    instead = found.instead ?? "";
+    if (!agentPicked && !found.kind && noChatYet(views)) open = true;
   }
 
   function reset() {
@@ -196,8 +213,8 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     owner = preferred = host = folder = note = "";
     source = undefined;
     forget();
-    chat = undefined;
-    only = looking = "";
+    only = looking = instead = stood = "";
+    movedAt = 0;
     kept = { model: "", effort: "" };
     typed = allCopies = contextOpen = open = touched = settled = agentPicked = modelPicked = findIt = false;
     custom.value = model.value = context.value = summary.textContent = "";
@@ -303,7 +320,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     begins.textContent = from.value === "main" ? lastFetched(before, now / 1000) : beginsFrom(before, now / 1000);
     begins.hidden = !begins.textContent;
     about.hidden = !open || path.hidden && begins.hidden;
-    left.textContent = leftBehind(before, both.length > 0, !open);
+    left.textContent = leftBehind(before, both.length > 0, v ? nameOf(v, views) : "", !open);
     left.hidden = !left.textContent;
     const levels = provider.value === "codex" ? efforts(before, modelId()) : [], own = kept.effort || effort.value, level = levels.some(([e]) => e === own) ? own : "";
     if (levels.length) kept.effort = "";
@@ -326,32 +343,46 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     project.disabled = !!busy || !repos.length;
     permission.disabled = provider.disabled = !!busy;
     prompt.disabled = !owner || busy === "starting";
-    // The choices open in the line's place; "Refresh projects" belongs to the project then, and before that only to what is missing.
+    // The choices open under the line; "Refresh projects" belongs to the project then, and before that only to what is missing.
     fields.hidden = !open;
     change.textContent = open ? "Done" : "Change";
     change.setAttribute("aria-expanded", String(open));
     change.disabled = !!busy;
-    const beside = open ? place : line;
-    if (reloadIn !== beside) (reloadIn = beside, open ? more : change).before(reload); // right after the list, or before "Change"
+    const beside = open ? place : actions;
+    if (reloadIn !== beside) (reloadIn = beside, open ? more : start).before(reload); // right after the list, or before Start
     reload.hidden = !agents.refreshCompute || !views.length || (!open && !issue && busy !== "loading");
     reload.disabled = !!busy;
-    const said = issue && !open ? issue : startLine({ machine: v ? nameOf(v, views) : "", kind: provider.value as Provider, model: modelId(), effort: effort.value, before, main: from.value === "main", folder, may: permission.value as Permission, now: now / 1000 });
+    const away = views.find((w) => w.host.pubkey === instead && !awake(w));
+    const said = startLine({ machine: v ? nameOf(v, views) : "", ...(away ? { instead: nameOf(away, views) } : {}), kind: provider.value as Provider, model: modelId(), effort: effort.value, before, main: from.value === "main", folder, may: permission.value as Permission, now: now / 1000 });
     if (what.textContent !== said) what.textContent = said;
     start.disabled = !!busy || !!issue || !!missing;
     close.textContent = busy === "starting" ? "Close" : "Cancel";
-    start.textContent = busy === "starting" ? "Starting…" : retry ? "Retry start" : source ? "Start continuation" : "Start";
+    const named = available.find(chosen)?.name, where = named ? " in " + named : "";
+    start.textContent = busy === "starting" ? "Starting…" : (retry ? "Retry" : "Start") + where;
+    const stands = [host, folder, said, left.textContent].join("\n");
+    if (stood && stood !== stands) movedAt = now;
+    stood = stands;
     const message = busy === "starting" ? "Starting on " + (v ? nameOf(v, views) : "your computer") + "… Closing won’t cancel it." :
-      busy === "loading" ? "Refreshing projects…" : note || (issue ? open ? issue : "" : missing || (modelId() ? "The provider checks the model at launch. Rates may differ." : OWN_COPY));
+      busy === "loading" ? "Refreshing projects…" : note || (issue || missing || (modelId() ? "The provider checks the model at launch. Rates may differ." : OWN_COPY));
     if (status.textContent !== message) status.textContent = message;
   }
 
   /** A project they chose, or that their search left. Its last agent comes with it, unless every choice is in sight or they chose one. */
   function take(key: string, where: string) {
-    put(key, where, open || agentPicked ? undefined : lastAgent(agents.computers().find((w) => w.host.pubkey === key), where));
+    const views = agents.computers();
+    put(key, where, open || agentPicked ? undefined : lastAgent(views.find((w) => w.host.pubkey === key), where) ?? lastAnywhere(views));
   }
+  function wrote() {
+    touched = true;
+    written.set(wordsKey(), source && prompt.value === source.draft ? "" : prompt.value);
+    note = "";
+    retry = false;
+    refresh();
+  }
+  /** A choice of their own: the line follows it, and Start counts at once. */
   function changed() {
     touched = true;
-    note = "";
+    note = stood = "";
     retry = false;
     refresh();
   }
@@ -364,6 +395,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   computer.onchange = () => {
     if (busy) return;
     host = only = computer.value;
+    instead = "";
     forget();
     model.value = custom.value = "";
     kept = { model: "", effort: "" };
@@ -384,7 +416,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     refresh();
     if (contextOpen) context.focus();
   };
-  context.oninput = changed;
+  context.oninput = wrote;
   custom.oninput = () => { modelPicked = true; changed(); };
   model.onchange = () => { custom.value = ""; kept.effort = ""; modelPicked = true; changed(); };
   provider.onchange = () => {
@@ -417,11 +449,13 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     open = !open;
     touched = true;
     if (!open && folder) only = "";
+    stood = "";
     refresh();
   };
   from.onchange = () => { picked = from.value; changed(); };
   effort.onchange = () => { kept.effort = ""; modelPicked = true; changed(); };
-  permission.onchange = prompt.oninput = changed;
+  permission.onchange = changed;
+  prompt.oninput = wrote;
   close.onclick = reset;
   dialog.addEventListener("close", () => { if (!dialog.open) reset(); });
 
@@ -456,13 +490,15 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     if (!dialog.open || busy) return;
     touched = true; // Nothing is filled in under the press.
     refresh(); // Recheck live pairing, availability and exact folder immediately before dispatch.
-    if (!dialog.open || start.disabled || !agents.startSession) return;
+    // What it would do has only just changed by itself, maybe under this very press: they are to see it first.
+    if (!dialog.open || start.disabled || !agents.startSession || Date.now() - movedAt < STEADY_MS) return;
     const target = host;
     const kind = provider.value as Provider;
     const autonomy = permission.value as Permission;
     const request = { kind, folder, autonomy, text: firstMessage(prompt.value,context.value),
       ...(modelId() ? {model:modelId()} : {}), ...(!effortField.hidden && effort.value ? {effort:effort.value} : {}), ...(!fromField.hidden && from.value === "main" ? {from:"main" as const} : {}) };
-    const token = ++generation;
+    const token = ++generation, key = wordsKey(), sent = prompt.value;
+    going.set(key, sent);
     busy = "starting";
     refresh();
     if (generation !== token) return;
@@ -471,7 +507,10 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     let result: HostAnswer;
     try {
       result = await agents.startSession(target, request);
-    } catch { return finish(token, uncertain, true); }
+    } catch { going.delete(key); return finish(token, uncertain, true); }
+    going.delete(key);
+    const began = result.answered && result.ok && isSessionId(result.content.session);
+    if (began && written.get(key) === sent) written.set(key, ""); // also where the form was closed meanwhile
     if (generation !== token || !dialog.open) return;
     if (!selected()) return reset();
     if (!result.answered) return finish(token, result.why ? result.why + " Check your threads before retrying." : uncertain, true);
@@ -487,21 +526,21 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   };
 
   return {
-    /** `preferredKind`: the agent they asked for, "" where they didn't. `at.chat`: the chat they are in; `at.only`: the one computer whose chats they are looking at. */
-    show(preferredHost: string, preferredKind: string, from?: Continuation, at: { chat?: { host: string; id: string }; only?: string } = {}) {
+    /** `preferredKind`: the agent they asked for, "" where they didn't. `at.only`: the one computer whose chats they are looking at. */
+    show(preferredHost: string, preferredKind: string, from?: Continuation, at: { only?: string } = {}) {
       if (dialog.open) return refresh();
       reset();
       preferred = preferredHost;
       source = from;
-      chat = from ? { host: from.host, id: from.id } : at.chat;
       looking = from ? "" : at.only ?? "";
       agentPicked = !!preferredKind;
       if (from) {
         title.textContent = "Continue in…";
         summary.textContent = "From “" + from.title + "”. Starts a new thread. Only the text below goes with it. Files, permissions and unsent changes stay here.";
-        prompt.value = from.draft;
         arrange(true);
       }
+      const words = written.get(wordsKey());
+      prompt.value = (words && words !== going.get(wordsKey()) ? words : "") || (from?.draft ?? "");
       choices(provider, providers, preferredKind === "claude" ? "claude" : "codex");
       choices(permission, permissions(provider.value), "ask");
       dialog.showModal();

@@ -57,7 +57,8 @@ export function agentsPanel(o:Options) {
     #threads #new-thread-dialog:has(> .new-thread-fields[hidden]) #new-thread-prompt {height:200px}
     #threads #new-thread-dialog .new-thread-actions {flex-wrap:nowrap;gap:20px;bottom:-17px;margin-bottom:-16px;padding-bottom:22px} /* whatever the mirror window's width */
     #threads #new-thread-dialog .new-thread-status {flex:1 1 0;order:1}
-    #threads #new-thread-dialog .new-thread-start {order:2}
+    #threads #new-thread-dialog .new-thread-actions > .new-thread-refresh {flex:none;order:1}
+    #threads #new-thread-dialog .new-thread-start {flex:0 1 auto;order:2;max-width:45%}
     dialog::backdrop {background:transparent}
     #threads #xr-options button {display:block;width:100%;text-align:left}
     #xr-settings {height:100%;overflow:auto;padding:20px 150px}

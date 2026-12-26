@@ -44,16 +44,26 @@ export function lastAgent(view: HostView | undefined, folder: string): Provider 
   return last?.kind;
 }
 
-const awake = (v: HostView): boolean => !v.silent && !v.trouble;
+/** Who answered in their last chat, whichever project and computer it was in. */
+export function lastAnywhere(views: readonly HostView[]): Provider | undefined {
+  let last: { kind: Provider; updated: number } | undefined;
+  for (const v of views) for (const s of v.state?.sessions ?? []) if ((s.kind === "claude" || s.kind === "codex") && (!last || s.updated > last.updated)) last = s;
+  return last?.kind;
+}
+export const awake = (v: HostView): boolean => !v.silent && !v.trouble;
+/** They have no chat at all, and every computer that is awake has said so: which agent it is to be is theirs to say. */
+export const noChatYet = (views: readonly HostView[]): boolean => views.some(awake) && views.every((v) => !awake(v) || !!v.state) && !lastAnywhere(views);
+/** Start doesn't count for so long after what it would do has changed by itself. */
+export const STEADY_MS = 500;
 /** Its list is still to come. One that says nothing counts as silent after a while. */
 const stillToCome = (v: HostView): boolean => awake(v) && !v.outdated && !v.noCompute && !v.resources;
 /**
- * The project, computer and agent that stand there beforehand: those of the chat they are in, else the project used last,
+ * The project, computer and agent that stand there beforehand: those of the chat they came from, else the project used last,
  * on whichever computer. Where that computer isn't answering, another that is awake and has a project of that name; for
  * the one used last, else the last on one that is awake. Null while a list that could change it is still to come, and
- * where there is nothing to go by. `only`: the one computer they are looking at.
+ * where there is nothing to go by. `only`: the one computer they are looking at. `instead`: the computer it would have been, had it answered.
  */
-export function beforehand(views: readonly HostView[], o: { chat?: { host: string; folder: string; kind: string }; only?: string } = {}): { host: string; folder: string; kind?: Provider } | null {
+export function beforehand(views: readonly HostView[], o: { chat?: { host: string; folder: string; kind: string }; only?: string } = {}): { host: string; folder: string; kind?: Provider; instead?: string } | null {
   const here = views.filter((v) => !o.only || v.host.pubkey === o.only);
   const last = here.flatMap((v) => (usedAt(v) ?? []).map((p) => ({ ...p, v }))).sort((a, b) => b.at - a.at);
   /** The same project on another computer that is awake: where it was used last, else the only one that has it. */
@@ -61,20 +71,21 @@ export function beforehand(views: readonly HostView[], o: { chat?: { host: strin
     const all = here.filter((v) => v !== not && awake(v)).flatMap((v) => projects(v).filter((p) => !p.of && p.name === name).map((p) => ({ folder: p.folder, v })));
     return all.length < 2 ? all[0] : last.find((p) => all.some((a) => a.v === p.v && a.folder === p.folder));
   };
-  const put = (v: HostView, folder: string, kind = lastAgent(v, folder)) => ({ host: v.host.pubkey, folder, ...(kind ? { kind } : {}) });
+  const put = (v: HostView, folder: string, kind = lastAgent(v, folder) ?? lastAnywhere(views), not?: HostView) => ({ host: v.host.pubkey, folder, ...(kind ? { kind } : {}), ...(not ? { instead: not.host.pubkey } : {}) });
   const from = o.chat && here.find((v) => v.host.pubkey === o.chat!.host);
   if (from) {
     if (stillToCome(from)) return null;
     const kind = o.chat!.kind === "claude" ? "claude" : "codex", project = projectOf(from, o.chat!.folder);
     if (project) {
       const other = awake(from) ? undefined : elsewhere(project.name, from);
-      return other ? put(other.v, other.folder, kind) : put(from, project.folder, kind);
+      return other ? put(other.v, other.folder, kind, from) : put(from, project.folder, kind);
     }
   }
   if (here.some(stillToCome) || !last.length) return null;
   const first = last[0]!, name = projectOf(first.v, first.folder)?.name;
-  const other = awake(first.v) ? undefined : (name && elsewhere(name, first.v)) || last.find((p) => awake(p.v));
-  return other ? put(other.v, other.folder) : put(first.v, first.folder);
+  const same = awake(first.v) || !name ? undefined : elsewhere(name, first.v), other = same ?? (awake(first.v) ? undefined : last.find((p) => awake(p.v)));
+  // The same project elsewhere keeps the agent of its last chat.
+  return other ? put(other.v, other.folder, same && lastAgent(first.v, first.folder), first.v) : put(first.v, first.folder);
 }
 
 const count = (n: number, one: string) => n.toLocaleString() + " " + one + (n === 1 ? "" : "s");
@@ -94,10 +105,11 @@ const MAY: Record<Provider, Record<Permission, string>> = {
 /**
  * "laptop · Codex · newest version · asks before untrusted commands". It names all that Start will do and leaves out nothing
  * that differs from the ordinary. `main`: it begins from the newest main, fetched at Start.
+ * `instead`: the computer this one steps in for.
  */
-export function startLine(o: { machine: string; kind: Provider; model?: string; effort?: string; before?: BeforeStart | null; main?: boolean; folder?: string; may: Permission; now?: number }): string {
+export function startLine(o: { machine: string; instead?: string; kind: Provider; model?: string; effort?: string; before?: BeforeStart | null; main?: boolean; folder?: string; may: Permission; now?: number }): string {
   const effort = o.effort ? effortWords(o.effort).toLowerCase() : "";
-  return [o.machine, [providers.find(([k]) => k === o.kind)![1], o.model, effort && (o.model ? effort : effort + " effort")].filter(Boolean).join(", "),
+  return [o.machine + (o.instead ? ", because " + o.instead + " isn't answering" : ""), [providers.find(([k]) => k === o.kind)![1], o.model, effort && (o.model ? effort : effort + " effort")].filter(Boolean).join(", "),
     o.folder && version(o.before, !!o.main, o.now ?? Date.now() / 1000), MAY[o.kind][o.may]].filter(Boolean).join(" · ");
 }
 /** Said where all is ready. */

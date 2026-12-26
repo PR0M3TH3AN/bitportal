@@ -536,6 +536,8 @@ body.agents-page #threads .attachment li:has(audio,video) button { margin-top:0;
 .new-thread-status {flex-basis:100%;font-size:15px;color:var(--quiet);overflow-wrap:anywhere;margin:0}
 #threads :is(.new-thread-refresh,.new-thread-more-copies,.new-thread-change) {color:var(--lit);padding-inline:0}
 #threads :is(.new-thread-refresh,.new-thread-more-copies) {justify-self:start}
+/* "Start in Cathedral": a long name wraps, whole. */
+#threads .new-thread-start {margin-left:auto;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 /* With the choices folded away the message has the room. */
 #threads #new-thread-dialog:has(> .new-thread-fields[hidden]) #new-thread-prompt {height:clamp(110px,24dvh,200px)}
 @media (max-width:620px){

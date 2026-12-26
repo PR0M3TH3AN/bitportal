@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { beforehand, everywhere, lastAgent, projectOf, startLine } from "../src/shared/agents-short-start.js";
+import { beforehand, everywhere, lastAgent, noChatYet, projectOf, startLine } from "../src/shared/agents-short-start.js";
 import type { BeforeStart } from "../src/shared/agents-before-start.js";
 import type { HostView } from "../src/shared/agents.js";
 
@@ -21,10 +21,10 @@ it("the chat they are in goes before the project used last, with its own compute
 });
 it("a computer that isn't answering gives way to one that is awake and has the project; else its project stays in sight", () => {
   const off = { silent: true }, there = { chat: { host: laptop, folder: "/l/Cathedral", kind: "codex" } };
-  expect(beforehand([view(laptop, "laptop", [A], [chat("/l/Cathedral", 9)], off), view(desktop, "desktop", [C, D])], there)).toEqual({ host: desktop, folder: "/d/Cathedral", kind: "codex" });
+  expect(beforehand([view(laptop, "laptop", [A], [chat("/l/Cathedral", 9)], off), view(desktop, "desktop", [C, D])], there)).toEqual({ host: desktop, folder: "/d/Cathedral", kind: "codex", instead: laptop });
   expect(beforehand([view(laptop, "laptop", [A], [], off), view(desktop, "desktop", [D], [chat("/d/Tower", 1)])], there)).toEqual({ host: laptop, folder: "/l/Cathedral", kind: "codex" });
   // Used last there: the same project where it is awake, else what was used last on one that is.
-  expect(beforehand([view(laptop, "laptop", [A], [chat("/l/Cathedral", 9)], off), view(desktop, "desktop", [C, D], [chat("/d/Tower", 1)])])?.folder).toBe("/d/Cathedral");
+  expect(beforehand([view(laptop, "laptop", [A], [chat("/l/Cathedral", 9)], off), view(desktop, "desktop", [C, D], [chat("/d/Tower", 1)])])).toEqual({ host: desktop, folder: "/d/Cathedral", kind: "codex", instead: laptop });
   expect(beforehand([view(laptop, "laptop", [B], [chat("/l/Doors", 9)], off), view(desktop, "desktop", [D], [chat("/d/Tower", 1)])])?.folder).toBe("/d/Tower");
   expect(beforehand([view(laptop, "laptop", [B], [chat("/l/Doors", 9)], off)])?.folder).toBe("/l/Doors");
 });
@@ -60,4 +60,9 @@ it("the line names the computer, the agent, the version and the permissions, and
   expect(startLine({ machine: "", kind: "claude", may: "plan" })).toBe("Claude Code · plans only");
   expect(startLine({ machine: "PC", kind: "codex", effort: "xhigh", may: "edits" })).toBe("PC · Codex, extra high effort · asks when Codex requests approval");
   expect(startLine({ machine: "PC", kind: "codex", model: "gpt-6.3-astra", effort: "high", may: "ask" })).toContain("Codex, gpt-6.3-astra, high · asks");
+});
+it("knows that they have no chat at all only once every computer that is awake has said so", () => {
+  const none = view(laptop, "laptop", [A]), late = view(desktop, "desktop", [C], [], { state: null });
+  expect([noChatYet([none]), noChatYet([none, late]), noChatYet([none, { ...late, silent: true }]), noChatYet([{ ...none, silent: true }]), noChatYet([])]).toEqual([true, false, true, false, false]);
+  expect(noChatYet([none, view(desktop, "desktop", [C], [chat("/elsewhere", 1)])])).toBe(false);
 });

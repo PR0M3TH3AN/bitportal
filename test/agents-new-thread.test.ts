@@ -65,7 +65,8 @@ function setup() {
   const reload = vi.fn<NonNullable<Agents["refreshCompute"]>>().mockResolvedValue();
   const opened = vi.fn();
   const before = vi.fn<NonNullable<Agents["beforeStart"]>>().mockResolvedValue(null);
-  const build = newThread({computers:()=>views,startSession:launch,refreshCompute:reload,beforeStart:before} as unknown as Agents,
+  const build = newThread({computers:()=>views,startSession:launch,refreshCompute:reload,beforeStart:before,
+    session:(host:string,key:string)=>views.find(v=>v.host.pubkey===host)?.state?.sessions.find(s=>s.id===key)} as unknown as Agents,
     dialog as unknown as HTMLDialogElement, opened);
   const field = (part:string) => nodes.find(n=>n.id==="new-thread-"+part)!;
   const button = (part:string) => nodes.find(n=>n.className==="new-thread-"+part)!;
@@ -109,6 +110,7 @@ it("requires an explicit computer and full folder, preserves the draft on refres
   expect(x.prompt.value).toBe("First\nSecond");
   expect(x.launch).not.toHaveBeenCalled();
   expect(x.reload).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(500); // the line has just changed: two computers of one name now
   await x.start.onclick!();
   expect(x.launch).toHaveBeenCalledWith(laptop,{kind:"codex",folder,autonomy:"ask",text:"First\nSecond"});
   expect(x.opened).toHaveBeenCalledWith(laptop,id);
@@ -142,6 +144,7 @@ it("never reroutes, including a same-name project or provider change",async()=>{
   x.provider.choose("claude");
   x.permission.choose("plan");
   x.launch.mockResolvedValueOnce(reply({kind:"claude",session:id}));
+  vi.advanceTimersByTime(500);
   await x.start.onclick!();
   expect(x.launch).toHaveBeenCalledWith(desktop,{kind:"claude",folder:path,autonomy:"plan",text:"First line\nSecond line"});
   expect(x.opened).toHaveBeenCalledWith(desktop,id);
@@ -169,8 +172,8 @@ it("blocks stale, busy and missing offers and refreshes only the paired target o
   x.views.length=0;
   x.ui.refresh();
   x.ui.show("","claude");
-  expect([x.what.textContent,x.refresh.hidden]).toEqual(["Pair a computer to start a thread.",true]);
-  expect(x.prompt.value).toBe("");
+  expect([x.status.textContent,x.refresh.hidden]).toEqual(["Pair a computer to start a thread.",true]);
+  expect(x.prompt.value).toBe("First line\nSecond line"); // never lost
   expect(x.launch).not.toHaveBeenCalled();
 });
 
@@ -293,9 +296,9 @@ it("a computer that isn't answering says so in the list, stands after one that i
   x.computer.choose(laptop);
   expect(x.status.textContent).toBe("desktop hasn't answered. It may be asleep or off. Wake it, then press Refresh projects.");
   expect(x.start.disabled).toBe(true);
-  // Folded, the same words stand in the line's place, with the press they name.
+  // Folded, the same words stand in the same place, with the press they name; the line stays whole.
   x.change.onclick!();
-  expect([x.what.textContent,x.status.textContent,x.refresh.hidden]).toEqual(["desktop hasn't answered. It may be asleep or off. Wake it, then press Refresh projects.","",false]);
+  expect([x.what.textContent,x.status.textContent,x.refresh.hidden]).toEqual(["desktop · Codex · asks before untrusted commands","desktop hasn't answered. It may be asleep or off. Wake it, then press Refresh projects.",false]);
 });
 
 it("offers a search from ten folders on; with fewer, all stand in the list, working copies last", () => {
@@ -439,7 +442,7 @@ it("says what a thread would begin from, and with how much effort; a chosen effo
   await vi.advanceTimersByTimeAsync(0);
   expect(x.before.mock.calls).toEqual([[laptop, folder, "codex"]]);
   expect(x.begins.textContent).toBe("Starts from beta, last changed 3 days ago, 679 commits behind main.");
-  expect([x.left.textContent, x.left.hidden]).toEqual(["6 changed files here aren't committed. They don't come along, whichever you choose.", false]);
+  expect([x.left.textContent, x.left.hidden]).toEqual(["6 changed files on My PC aren't committed. They don't come along, whichever you choose.", false]);
   expect([x.effort.options.map(o => o.textContent), x.model.options[0]!.textContent]).toEqual([["High, from your Codex settings", "Low", "High", "Extra high"], "Codex's own choice"]);
   x.effort.choose("xhigh");
   // Another model that doesn't take it: back to what is set.
@@ -448,6 +451,7 @@ it("says what a thread would begin from, and with how much effort; a chosen effo
   expect([x.effort.value, x.effort.options.length]).toEqual(["", 2]);
   x.model.choose("");
   x.effort.choose("low");
+  vi.advanceTimersByTime(500);
   await x.start.onclick!();
   expect(x.launch).toHaveBeenCalledWith(laptop, {kind:"codex",folder,autonomy:"ask",text:"First line\nSecond line",effort:"low"});
 });
@@ -489,9 +493,9 @@ it("says of each beginning how it stands to the other, and no number where that 
   expect(said(on("main",0,0,0))).toEqual(["Newest version (main)","This folder's last commit (main)"]);
 });
 it("says of a file not committed that neither beginning brings it, or that this chat won't see it where there is no choice", () => {
-  expect(leftBehind(on("main",1,0,1_700_000_000,1), true)).toBe("1 changed file here isn't committed. It doesn't come along, whichever you choose.");
-  expect(leftBehind(on("main",0,0,1_700_000_000,1), false)).toBe("1 changed file in this folder isn't committed. This chat won't see it.");
-  expect(leftBehind(on("main",1,0), true)).toBe("");
+  expect(leftBehind(on("main",1,0,1_700_000_000,1), true, "laptop")).toBe("1 changed file on laptop isn't committed. It doesn't come along, whichever you choose.");
+  expect(leftBehind(on("main",0,0,1_700_000_000,1), false, "laptop")).toBe("1 changed file in this folder isn't committed. This chat won't see it.");
+  expect(leftBehind(on("main",1,0), true, "laptop")).toBe("");
 });
 it("says why the newest main stands there where the folder isn't known to be behind", async () => {
   const x = setup();
@@ -516,7 +520,7 @@ it("starts from the newest main, says what it leaves behind, and says it where m
   await vi.advanceTimersByTimeAsync(0);
   expect(x.from.options.map(o => o.textContent)).toEqual(["Newest version (main) · 88 commits newer than this folder","This folder's last commit (main) · 88 commits older"]);
   expect([x.from.value, x.begins.textContent, x.status.textContent]).toEqual(["main", "", "The agent works in a copy of its own. Your folder stays as it is."]);
-  expect(x.left.textContent).toBe("104 changed files here aren't committed. They don't come along, whichever you choose.");
+  expect(x.left.textContent).toBe("104 changed files on My PC aren't committed. They don't come along, whichever you choose.");
   // Their own choice stays with the project, whichever agent works on it.
   x.from.choose("");
   x.provider.choose("claude");
@@ -524,6 +528,7 @@ it("starts from the newest main, says what it leaves behind, and says it where m
   expect([x.from.value, x.begins.textContent]).toEqual(["", "Starts from main, last changed 40 days ago, 88 commits behind main."]);
   x.from.choose("main");
   x.launch.mockResolvedValue({answered:true,ok:true,why:"",content:{session:id,kind:"claude",begins:{name:"main",at:1_690_000_000,newest:false,fetched:1_699_000_000}}});
+  vi.advanceTimersByTime(500);
   await x.start.onclick!();
   expect(x.launch).toHaveBeenCalledWith(laptop, {kind:"claude",folder,autonomy:"ask",text:"First line\nSecond line",from:"main"});
   expect(x.opened.mock.calls[0]!.slice(2)).toEqual([undefined, expect.stringMatching(/^Started from the version fetched on .*3.* at .+\. A newer one couldn't be fetched\.$/)]);
@@ -540,6 +545,7 @@ it("a late answer about another project says nothing here; Claude has no effort 
   waiting[2]!(said);
   await vi.advanceTimersByTimeAsync(0);
   expect(x.begins.textContent).toMatch(/^Starts from beta/);
+  vi.advanceTimersByTime(500);
   await x.start.onclick!();
   expect(x.launch).toHaveBeenCalledWith(laptop, {kind:"claude",folder:path,autonomy:"ask",text:"First line\nSecond line"});
 });
@@ -565,7 +571,7 @@ it("a chat in a working copy counts for its project, and the copy never stands u
 
 /** Two computers awake, each with its projects and chats, as they are when the form opens. */
 function both() {
-  const x=setup(), chat=(where:string,updated:number,kind="codex")=>({...at(where,updated),kind});
+  const x=setup(), chat=(where:string,updated:number,kind="codex")=>({...at(where,updated),id:where,kind});
   x.views.push(machine(desktop));
   x.views[0]!.host.name="laptop"; x.views[1]!.host.name="desktop";
   x.views[0]!.resources!.projects=[{name:"Cathedral",folder:"/l/Cathedral"},{name:"Doors",folder:"/l/Doors"}];
@@ -607,7 +613,7 @@ it("nothing is filled in once they have begun: a list that comes later moves not
   const late=()=>{ const x=both(), list=x.views[1]!.resources; x.views[1]!.resources=null; x.ui.show("",""); return {x,come(){ x.views[1]!.resources=list; x.ui.refresh(); }}; };
   // Untouched: it waits for the list that could change it, fills in once, and stays.
   const a=late();
-  expect(stands(a.x)).toEqual(["Choose a project","Codex · asks before untrusted commands",true]);
+  expect(stands(a.x)).toEqual(["Choose a project","Claude Code · asks before acting",true]);
   a.come();
   expect(a.x.project.selectedOptions[0]!.textContent).toBe("Tower");
   a.x.views[0]!.state!.sessions.push({...at("/l/Doors",500),kind:"codex"} as never);
@@ -641,9 +647,9 @@ it("a file that stays behind has its line under the one line, and an older state
   x.before.mockResolvedValue(on("main",2,0,1_700_000_000,1));
   x.ui.show("","");
   await vi.advanceTimersByTimeAsync(0);
-  expect([x.what.textContent,x.left.textContent,x.left.hidden]).toEqual(["desktop · Claude Code · newest version · asks before acting","1 changed file here isn't committed. It doesn't come along.",false]);
+  expect([x.what.textContent,x.left.textContent,x.left.hidden]).toEqual(["desktop · Claude Code · newest version · asks before acting","1 changed file on desktop isn't committed. It doesn't come along.",false]);
   x.change.onclick!();
-  expect(x.left.textContent).toBe("1 changed file here isn't committed. It doesn't come along, whichever you choose.");
+  expect(x.left.textContent).toBe("1 changed file on desktop isn't committed. It doesn't come along, whichever you choose.");
   x.from.choose("");
   x.change.onclick!();
   expect(x.what.textContent).toBe("desktop · Claude Code · 2 commits older · asks before acting");
@@ -660,6 +666,7 @@ it("a model they chose stands in the line, and there again the next time on this
   x.effort.choose("low");
   x.change.onclick!();
   expect(x.what.textContent).toBe("laptop · Codex, small, low · branch beta, 679 commits older, 3 commits of its own · asks before untrusted commands");
+  vi.advanceTimersByTime(500);
   await x.start.onclick!();
   expect([...store.values()].join()).not.toContain("Doors");
   open();
@@ -673,7 +680,94 @@ it("a model they chose stands in the line, and there again the next time on this
   x.change.onclick!();
   x.model.choose("");
   x.effort.choose("");
+  vi.advanceTimersByTime(500);
   await x.start.onclick!();
   expect(x.launch.mock.calls.at(-1)![1]).not.toHaveProperty("model");
   expect(store.get("bitportal:agents-start-choices")).toBe("[]");
+});
+
+it("from the list the project used last stands there, from a chat its own project, on the computer and with the agent of that chat", () => {
+  const x=both();
+  x.ui.show("","");
+  expect(stands(x)[0]).toBe("Tower");
+  x.ui.reset();
+  x.ui.show(laptop,"codex",{host:laptop,id:"/l/Cathedral",title:"Original",draft:"Draft",context:()=>"",current:()=>true});
+  expect([...stands(x),x.start.textContent]).toEqual(["Cathedral · laptop","laptop · Codex · this folder's last commit · asks before untrusted commands",false,"Start in Cathedral"]);
+});
+it("Cancel keeps the words for the next opening, and a start takes them; those of a chat they continue stay with that chat", async () => {
+  const x=both(), from={host:laptop,id:"/l/Cathedral",title:"Original",draft:"Draft",context:()=>"",current:()=>true};
+  x.ui.show("","");
+  x.prompt.typeText("Half a thought");
+  x.dialog.close();
+  expect(x.prompt.value).toBe("");
+  x.ui.show(laptop,"codex",from);
+  expect(x.prompt.value).toBe("Draft");
+  x.prompt.typeText("Draft, longer");
+  x.dialog.close();
+  x.ui.show(laptop,"codex",from);
+  expect(x.prompt.value).toBe("Draft, longer");
+  x.dialog.close();
+  // Words of before are no choice of now: the project still settles.
+  x.ui.show("","");
+  expect([x.prompt.value,x.project.selectedOptions[0]!.textContent,x.start.disabled]).toEqual(["Half a thought","Tower",false]);
+  x.launch.mockResolvedValueOnce(reply({kind:"claude",session:id}));
+  await x.start.onclick!();
+  x.ui.show("","");
+  expect(x.prompt.value).toBe("");
+});
+it("a chat that doesn't start leaves the words in the box; a double press starts one", async () => {
+  const x=both();
+  x.ui.show("","");
+  x.prompt.typeText("Hello");
+  x.launch.mockResolvedValueOnce({answered:true,ok:false,why:"The folder is locked.",content:{}});
+  await x.start.onclick!();
+  expect([x.prompt.value,x.status.textContent,x.start.textContent,x.dialog.open]).toEqual(["Hello","The folder is locked.","Retry in Tower",true]);
+  x.launch.mockClear();
+  let answer!:(a:HostAnswer)=>void;
+  x.launch.mockImplementationOnce(()=>new Promise(r=>{ answer=r; }));
+  const first=x.start.onclick!(), second=x.start.onclick!();
+  expect(x.launch).toHaveBeenCalledOnce();
+  // Closed while it is on its way: the words on their way don't stand there to be sent twice.
+  x.dialog.close();
+  x.ui.show("","");
+  expect(x.prompt.value).toBe("");
+  x.dialog.close();
+  answer({answered:false,ok:false,why:"",content:{}});
+  await first; await second;
+  // They didn't arrive: there they are again.
+  x.ui.show("","");
+  expect(x.prompt.value).toBe("Hello");
+  expect(x.launch).toHaveBeenCalledOnce();
+});
+it("another computer that steps in says why, and Start doesn't count right after the line changed by itself", async () => {
+  const x=both();
+  x.views[0]!.state!.sessions.push({...at("/l/Cathedral",500),kind:"codex"} as never);
+  x.views[0]!.silent=true;
+  x.ui.show("","");
+  x.prompt.typeText("Hello");
+  expect(x.what.textContent).toBe("desktop, because laptop isn't answering · Codex · this folder's last commit · asks before untrusted commands");
+  x.views[0]!.silent=false; // awake again: the reason is gone, the computer stays
+  await x.start.onclick!();
+  expect([x.launch.mock.calls.length,x.what.textContent]).toEqual([0,"desktop · Codex · this folder's last commit · asks before untrusted commands"]);
+  vi.advanceTimersByTime(499);
+  await x.start.onclick!();
+  expect(x.launch).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  await x.start.onclick!();
+  expect(x.launch).toHaveBeenCalledOnce();
+  expect(x.launch.mock.calls[0]![0]).toBe(desktop);
+});
+it("a project without a chat gets the agent of their last chat anywhere; with no chat at all every choice stands open", () => {
+  const x=both(), fields=x.nodes.find(n=>n.className==="new-thread-fields")!;
+  x.ui.show("","");
+  x.project.choose(desktop+" /d/Cathedral");
+  expect(x.what.textContent).toMatch(/^desktop · Claude Code · /);
+  x.ui.reset();
+  for (const v of x.views) v.state!.sessions.length=0;
+  x.ui.show("","");
+  expect([fields.hidden,x.change.textContent,x.status.textContent,x.start.textContent]).toEqual([false,"Done","Choose a project.","Start"]);
+  // They fold it away: it stays so.
+  x.change.onclick!();
+  x.ui.refresh();
+  expect(fields.hidden).toBe(true);
 });

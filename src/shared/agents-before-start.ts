@@ -43,10 +43,10 @@ export function beginsFrom(before: BeforeStart | null | undefined, now = Date.no
 }
 
 /** What the person has there that no new thread sees. `choice`: there are two beginnings, and neither brings it along. `brief`: under the one line, where no choice is in sight. */
-export function leftBehind(before: BeforeStart | null | undefined, choice: boolean, brief = false): string {
-  const n = before?.from?.left;
-  if (n && brief) return n === 1 ? "1 changed file here isn't committed. It doesn't come along." : n.toLocaleString() + " changed files here aren't committed. They don't come along.";
-  if (n && choice) return n === 1 ? "1 changed file here isn't committed. It doesn't come along, whichever you choose." : n.toLocaleString() + " changed files here aren't committed. They don't come along, whichever you choose.";
+export function leftBehind(before: BeforeStart | null | undefined, choice: boolean, machine: string, brief = false): string {
+  const n = before?.from?.left, on = " on " + machine;
+  if (n && brief) return n === 1 ? "1 changed file" + on + " isn't committed. It doesn't come along." : n.toLocaleString() + " changed files" + on + " aren't committed. They don't come along.";
+  if (n && choice) return n === 1 ? "1 changed file" + on + " isn't committed. It doesn't come along, whichever you choose." : n.toLocaleString() + " changed files" + on + " aren't committed. They don't come along, whichever you choose.";
   return !n ? "" : n === 1 ? "1 changed file in this folder isn't committed. This chat won't see it." : n.toLocaleString() + " changed files in this folder aren't committed. This chat won't see them.";
 }
 

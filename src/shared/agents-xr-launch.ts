@@ -3,7 +3,7 @@ import type { Agents, HostView } from "./agents.js";
 import { beginnings, beginsFrom, efforts, lastFetched, leftBehind, startedFrom, type BeforeStart } from "./agents-before-start.js";
 import { isSessionId, kindWords } from "./agents-format.js";
 import { firstMessage, modelName, recentText } from "../agents/continuation.js";
-import { beforehand, chosenBefore, everywhere, keepChosen, lastAgent, OWN_COPY, ownChoice, startLine, type Used } from "./agents-short-start.js";
+import { awake, beforehand, chosenBefore, everywhere, keepChosen, lastAgent, lastAnywhere, noChatYet, STEADY_MS, OWN_COPY, ownChoice, startLine, type Used } from "./agents-short-start.js";
 import { copiesLast, matching, nameOf, NO_PROJECT, notAnswering, permissions, projects, PROJECTS_FIRST, recentModels, SEARCH_FROM, usedAt, unavailable, type Permission, type Provider } from "./agents-launch-options.js";
 
 type Source = { host: string; session: string };
@@ -15,6 +15,8 @@ interface Draft {
   sourcePair?: number;
   host: string;
   pairedAt?: number;
+  /** The computer that isn't answering, where this one steps in for it. */
+  instead?: string;
   folder: string;
   filter: string;
   /** The projects used last, as they were when the list was opened: rows never move under the pointer. */
@@ -40,6 +42,9 @@ interface Draft {
   custom: boolean;
   autonomy: Permission;
   prompt: string;
+  /** What Start would do as it was last drawn, none after a press of theirs; and when that changed by itself. */
+  stood?: string;
+  movedAt?: number;
   context: string;
   note: string;
   session?: string;
@@ -64,6 +69,9 @@ export function xrLaunch(o: Options) {
   const a = o.agents;
   let draft: Draft | undefined;
   let revision = 0;
+  /** Their first message where they cancelled or it didn't start: for the next time, in this visit, like the drafts of a thread here. By the chat it continues, "" for none. */
+  let words = { owner:"", by:new Map<string,string>() };
+  const about = (from?: Source) => from ? from.host + "/" + from.session : "";
   const machine = (v: HostView) => nameOf(v, a.computers());
   const host = (owner: string, key: string) => a.computers().find(v => v.host.owner === owner && v.host.pubkey === key);
   const valid = (d: Draft) => {
@@ -91,17 +99,23 @@ export function xrLaunch(o: Options) {
     d.pairedAt = host(d.owner,key)?.host.addedAt;
     d.folder = folder;
     d.kind = kind;
+    d.instead = undefined;
     recall(d);
   };
   /** What stands there beforehand, once, and only while they have pressed nothing (agents-short-start.ts). */
   function settle(d: Draft) {
     if (d.touched || d.host || d.stage !== "computer") return;
-    const from = d.from ?? o.current()?.selected, chat = from && a.session(from.host,from.session);
-    const found = beforehand(a.computers().filter(v => v.host.owner === d.owner),
-      chat ? {chat:{host:from.host,folder:chat.folder ?? "",kind:chat.kind}} : {});
-    if (!found) return;
+    const from = d.from, chat = from && a.session(from.host,from.session), mine = a.computers().filter(v => v.host.owner === d.owner);
+    const found = beforehand(mine,
+      chat && from ? {chat:{host:from.host,folder:chat.folder ?? "",kind:chat.kind}} : {});
+    if (!found) {
+      if (!d.agentPicked) d.kind = lastAnywhere(mine) ?? d.kind;
+      return;
+    }
     revision++;
     put(d,found.host,found.folder,d.agentPicked ? d.kind : found.kind ?? d.kind);
+    d.instead = found.instead;
+    if (!d.agentPicked && !found.kind && noChatYet(mine)) d.open = true;
     d.stage = "compose";
   }
   const begin = (owner: string, from?: Source) => {
@@ -110,8 +124,9 @@ export function xrLaunch(o: Options) {
     const sourcePair = from && host(owner, from.host)?.host.addedAt;
     if (draft || !a.startSession || current?.owner !== owner ||
         (from && (current.selected !== from || !source || sourcePair === undefined))) return;
+    if (words.owner !== owner) words = { owner, by:new Map() };
     draft = { owner, from, sourcePair, stage:"computer", host:"", folder:"", filter:"", page:0,
-      kind:source?.kind ?? "codex", autonomy:"ask", model:"", effort:"", custom:false, prompt:"", context:"", note:"", used:noted(),
+      kind:source?.kind ?? "codex", autonomy:"ask", model:"", effort:"", custom:false, prompt:words.by.get(about(from)) ?? "", context:"", note:"", used:noted(),
       ...(source ? {agentPicked:true as const} : {}) };
     settle(draft);
     o.refresh();
@@ -127,12 +142,13 @@ export function xrLaunch(o: Options) {
     const active = () => valid(d) && d.stage === stage && revision === before;
     const line = (label: string) => actions.push({id:prefix+"line-"+actions.length, kind:"line", label:readable(label), act(){}});
     const button = (id: string, label: string, press: () => void | Promise<void>, primary = false) => {
-      actions.push({id:prefix+id, label, tone:primary ? "primary" : "normal", act:() => { if (active()) { d.touched = true; return press(); } }});
+      actions.push({id:prefix+id, label, tone:primary ? "primary" : "normal", act:() => { if (active()) { d.touched = true; if (id !== "start") d.stood = undefined; return press(); } }});
     };
     const show = (next: Stage, note = "") => {
       revision++;
       d.stage = next;
       d.note = note;
+      d.stood = undefined;
       o.refresh();
     };
     const close = () => { reset(); o.refresh(); };
@@ -151,6 +167,7 @@ export function xrLaunch(o: Options) {
           d.host = pubkey;
           d.pairedAt = addedAt;
           d.folder = d.model = d.effort = d.filter = "";
+          d.instead = undefined;
           d.begin = undefined;
           d.page = 0;
           d.used = noted();
@@ -189,7 +206,7 @@ export function xrLaunch(o: Options) {
     const refresh = () => {
       if (a.refreshCompute) button("refresh","Refresh projects", async () => {
         d.used = noted();
-        try { await a.refreshCompute!(d.host); }
+        try { await a.refreshCompute!(d.only || d.stage !== "project" ? d.host : undefined); }
         catch { if (active()) show(stage,"Couldn’t refresh projects."); }
       });
     };
@@ -213,7 +230,9 @@ export function xrLaunch(o: Options) {
         const offset = d.page*pageSize;
         line(choices.length ? "Project · page " + (d.page+1) + " of " + (last+1) : NO_PROJECT + ".");
         choices.slice(offset,offset+pageSize).forEach(({host:key,folder,label}, i) => button("project-"+(offset+i), label, () => {
-          put(d,key,folder,d.agentPicked || d.only ? d.kind : lastAgent(host(d.owner,key),folder) ?? d.kind);
+          put(d,key,folder,d.agentPicked || d.only ? d.kind : lastAgent(host(d.owner,key),folder) ?? lastAnywhere(mine) ?? d.kind);
+          d.filter = "";
+          if (!d.agentPicked && noChatYet(mine)) d.open = true;
           show("compose");
         }));
         if (d.page) button("previous","Previous projects",() => { d.page--; show("project"); });
@@ -240,11 +259,11 @@ export function xrLaunch(o: Options) {
       button("back","Back to first message",() => show("compose"));
       return actions;
     }
-    const about = [d.host, d.pairedAt, d.kind, d.folder].join("/");
-    if (a.beforeStart && d.asked !== about) {
-      d.asked = about;
+    const asking = [d.host, d.pairedAt, d.kind, d.folder].join("/");
+    if (a.beforeStart && d.asked !== asking) {
+      d.asked = asking;
       d.before = null;
-      void a.beforeStart(d.host, d.folder, d.kind).then((said) => { if (draft === d && d.asked === about) { d.before = said; if (d.stage !== "starting") o.refresh(); } }, () => {});
+      void a.beforeStart(d.host, d.folder, d.kind).then((said) => { if (draft === d && d.asked === asking) { d.before = said; if (d.stage !== "starting") o.refresh(); } }, () => {});
     }
     const levels = d.kind === "codex" ? efforts(d.before, d.model) : [];
     if ((d.before || d.kind !== "codex") && !levels.some(([e]) => e === d.effort)) d.effort = "";
@@ -256,20 +275,25 @@ export function xrLaunch(o: Options) {
       d.model && !(d.custom ? modelName(d.model) : known.has(d.model)) ? "Choose an available model." :
       selected < 0 ? "Choose permissions." : !d.prompt.trim() ? "Write a first message." : "");
     // The project by its name, with the folder only where two have that name.
-    const label = projects(v).find((p) => p.folder === d.folder)?.label ?? d.folder, words = firstMessage(d.prompt,d.context);
+    const project = projects(v).find((p) => p.folder === d.folder), label = project?.label ?? d.folder, whole = firstMessage(d.prompt,d.context);
     const short = stage === "compose" && !d.open;
-    const target = () => host(d.owner,d.host), start = () => button("start",d.from ? "Start continuation" : "Start thread",async () => {
+    const target = () => host(d.owner,d.host), start = () => button("start","Start" + (project ? " in " + project.name : ""),async () => {
+      if (d.movedAt !== undefined && o.now() - d.movedAt < STEADY_MS) return; // they are to see first what has changed
       const current = target();
       if (!current || unavailable(current,o.now()) || !projects(current).some(({folder})=>folder===d.folder) ||
           (d.model && !d.custom && !recentModels(a,current,d.kind).has(d.model)) || !a.startSession)
         return show("compose","Check the computer, project and model again.");
       show("starting");
-      const uncertain = "Start unconfirmed. Check your threads before retrying.";
+      const uncertain = "Start unconfirmed. Check your threads before retrying.", key = about(d.from);
+      // On their way: a form opened meanwhile doesn't hold them. Back where they don't arrive, unless newer ones are there.
+      words.by.delete(key);
+      const back = () => { if (words.owner === d.owner && !words.by.has(key)) words.by.set(key,d.prompt); };
       try {
         if (!valid(d)) return;
         const effort = level && d.effort ? d.effort : "";
         const result = await a.startSession(d.host,{ kind:d.kind,folder:d.folder,autonomy:d.autonomy,
-          text:words, ...(d.model ? {model:d.model} : {}), ...(effort ? {effort} : {}), ...(main ? {from:"main" as const} : {}) });
+          text:whole, ...(d.model ? {model:d.model} : {}), ...(effort ? {effort} : {}), ...(main ? {from:"main" as const} : {}) });
+        if (!result.answered || !result.ok || !isSessionId(result.content.session)) back();
         if (!valid(d)) return;
         if (result.answered && !result.ok) return show("compose",result.why || "The computer declined to start.");
         const { session, kind } = result.content;
@@ -278,13 +302,14 @@ export function xrLaunch(o: Options) {
         keepChosen({owner:d.owner,host:d.host,folder:d.folder,kind:d.kind},d.model,effort || d.effort);
         d.session = session;
         show("started",startedFrom(result.content));
-      } catch { if (valid(d)) show("compose",uncertain); }
+      } catch { back(); if (valid(d)) show("compose",uncertain); }
     },true);
     const edit = async (field:"prompt"|"context", title:string, initial:string) => {
       const text = await o.ask(title,initial);
       if (!active() || text === null) return;
       if (text.length > 300) return show("compose","Use up to 300 characters.");
       d[field] = text;
+      if (field === "prompt") text.trim() ? words.by.set(about(d.from),text) : words.by.delete(about(d.from));
       show("compose");
     };
     /** Their own words, and what may go along from the chat they come from. */
@@ -300,24 +325,30 @@ export function xrLaunch(o: Options) {
       }
       button("prompt",d.prompt ? "Edit first message" : "Write first message",() => edit("prompt","First message",d.prompt));
     };
+    const away = mine.find(w => w.host.pubkey === d.instead && !awake(w));
+    const said = startLine({machine:machine(v),...(away ? {instead:machine(away)} : {}),kind:d.kind,model:d.model,effort:level ? d.effort : "",before:d.before,main,folder:d.folder,may:d.autonomy,now:o.now()/1000});
+    const brief = leftBehind(d.before,!!begin,machine(v),true);
+    const stands = [label,said,brief].join("\n");
+    if (d.stood !== undefined && d.stood !== stands) d.movedAt = o.now();
+    d.stood = stands;
     if (short) {
       // The whole of what is sent, where to and with which permissions: all of it in lines that wrap, above Start.
       button("project","Project · "+label,() => { d.only = undefined; d.page = 0; show("project"); });
       writing();
-      if (d.prompt.trim()) line(words);
-      if (issue) line(issue);
-      else line(startLine({machine:machine(v),kind:d.kind,model:d.model,effort:level ? d.effort : "",before:d.before,main,folder:d.folder,may:d.autonomy,now:o.now()/1000}));
-      const left = leftBehind(d.before,!!begin,true);
-      if (left) line(left);
-      if (issue) refresh();
+      if (label.length > 24) line(label); // a long button is clipped here
+      if (d.prompt.trim()) line(whole);
+      line(said);
+      if (brief) line(brief);
       button("change","Change",() => { d.open = true; show("compose"); });
-      if (problem && !issue) line(problem);
-      else if (!problem) line(OWN_COPY), start();
+      // Where Start stands, or why it can't.
+      if (problem) line(problem);
+      else line(OWN_COPY), start();
+      if (issue) refresh();
       return actions;
     }
     line([label + (label.includes(" · ") ? " · " : " on ") + machine(v), [kindWords(d.kind), d.model || ownChoice(d.kind), ...(level ? ["Effort: " + level] : [])].join(" · "), options[selected]?.[1]].join("\n"));
     // Right under the summary, above "Start from": the one thing to know before Start.
-    const left = leftBehind(d.before, !!begin && stage === "compose");
+    const left = leftBehind(d.before, !!begin && stage === "compose", machine(v));
     if (left) line(left);
     if (main) {
       line("Starts from the " + begin![1].replace("Newest", "newest") + ". Fetched when you start.");
@@ -330,7 +361,7 @@ export function xrLaunch(o: Options) {
     if (stage === "review") {
       button("edit","Edit details",() => show("compose"));
       line(OWN_COPY + " Rates may differ. Only this message goes to the new thread.");
-      line(words);
+      line(whole);
       if (problem) line(problem);
       else start();
       return actions;
