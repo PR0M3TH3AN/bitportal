@@ -726,6 +726,7 @@ async function queueRestart() {
           await foot.locator(".take-back").isVisible(),20000),await page.locator("#lines").innerText());
         const stands = await foot.evaluate(f=>{const [words,back,all]=[f.querySelector("span"),f.querySelector("button"),f].map(e=>e.getBoundingClientRect());return [back.left-words.right,back.left-all.left].map(Math.round);});
         check("waits: at "+width+" Take back stands clear of the sentence, or on a line of its own",stands[0]>=8 || stands[1]===0,stands);
+        check("waits: at "+width+" it is said once, at the message, and not again above the box",!/gets this when/.test(await page.locator("#status").innerText()),await page.locator("#status").innerText());
         if (process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,"waits-for-"+width+".png")});
         await foot.locator(".take-back").click();
         check("waits: taken back, its words are in the field and it leaves the thread",await until(async()=>await own.count()===0 && await page.locator("#draft").inputValue()===words,20000),
@@ -3156,13 +3157,13 @@ async function headset(shelf) {
     await wait(3000);
     const failed=gateOpen && await pressOnMenu("Send") && !!await until(()=>starts()===had+2,45000) && !!await button("Claude",45000);
     await wait(6000);
-    await shootMenu("who-not-started");
+    if (failed) await shootMenu("who-not-started");
     check("who answers, headset: Codex couldn't start, and Claude answers again in the same thread",failed && !!await whereIs("Message") && starts()===had+2,{gateOpen,failed,started:starts()-had});
     fs.rmSync(none);
     // Claude has run out: who could go on stands right there, and starts nothing.
     const out=await seek(spent) && await pressOnMenu(spent) && !!await until(()=>whereIs("Let Codex go on"),20000);
     await wait(1000);
-    await shootMenu("who-run-out");
+    if (out) await shootMenu("who-run-out");
     check("who answers, headset: run out, and Let Codex go on is on the sheet",out && !!await whereIs("Send"));
     // Send keeps the words while Claude has surely run out.
     const turns=()=>calls().filter(c=>c.id===whoChats["gate-desk"].id && c.step==="turn").length, went=turns();
@@ -3176,10 +3177,10 @@ async function headset(shelf) {
     try {
     const ready=await chatgpt.ready(), cx=ready && await seek(titles.cx) && await pressOnMenu(titles.cx) && await write() && await pressOnMenu("Send") && !!await until(()=>whereIs("Take back"),30000);
     await wait(1000);
-    await shootMenu("who-waiting");
+    if (cx) await shootMenu("who-waiting");
     check("who answers, headset: a message to Codex waits, with Take back beside it",cx);
     check("who answers, headset: Take back takes it out of the chat again",cx && await pressOnMenu("Take back") && !!await until(async()=>!await whereIs("Take back"),20000));
-    await shootMenu("who-taken-back");
+    if (cx) await shootMenu("who-taken-back");
     } finally { chatgpt.stop(); }
     check("who answers, headset: no page errors",errors.length===0,errors);
     await everyDot();

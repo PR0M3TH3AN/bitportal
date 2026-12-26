@@ -105,8 +105,13 @@ it("both have run out: each is said, Claude's with its time, and the words are s
   await t.press("Draft message");
   await t.press("Send draft");
   await t.say({ ok: false, kind: "codex", delivery: "failed", why: "no-allowance", free: true });
-  expect(t.labels().join(" ")).toMatch(/Codex has no allowance left either\. Claude has no allowance left until .*\d.*\. Your message is still in the box\./);
+  expect(t.labels().join(" ")).toMatch(/Claude has no allowance left until .*\d.*\. Codex has no allowance left either\. Your message is still in the box\./);
   expect(t.labels()).toContain("Claude answers · Change");
+  // Sending now would find nobody either: the same order, and where the message is stands there once.
+  await t.press("Send draft");
+  const held = t.labels().join(" ");
+  expect(held).toMatch(/Claude can’t answer until .*\d.*\. Your message is still in the box\. Codex has no allowance left either\./);
+  expect(held.match(/Your message is still in the box/g)).toHaveLength(1);
 });
 
 it("the list says that it failed before the answer does: they stay in the conversation, and the words come back", async () => {

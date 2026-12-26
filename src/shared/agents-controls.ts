@@ -775,8 +775,10 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           const out = spent && !both, line = spent ? [outWords(s.kind,untilTime(backAt(usage)))] : [];
           // Their press on Send was held: that line says it all, and "Send anyway" stands beside Send.
           const wait = drafts.has(target.host+"/"+target.session) && !moving ? target.holding?.() ?? "" : "";
-          const said = [...saying, ...(wait ? [] : line),
-            ...(!both ? [] : drafts.waiting(target.host+"/"+target.session) ? [waitsForBox] : !wait && drafts.has(target.host+"/"+target.session) ? [stillInBox] : []), ...(wait ? [wait] : [])];
+          // Both have run out: first the one that answers now, then the other one "either".
+          const first = both ? wait ? [wait] : line : [];
+          const said = [...first, ...saying, ...(both || wait ? [] : line),
+            ...(!both ? [] : drafts.waiting(target.host+"/"+target.session) ? [waitsForBox] : !wait && drafts.has(target.host+"/"+target.session) ? [stillInBox] : []), ...(wait && !both ? [wait] : [])];
           for (const [i,label] of shortLines([...said,...(moreOpen===target ? more : [])]).entries())
             tools({id:id+"-answers-word-"+i,kind:"line",label,act:()=>{}});
           const stays = chosen ? changing.stays(target.host,target.session) : null;

@@ -960,7 +960,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         if (lines[i].sent === "steered" || lines[i].via==="steered") status.textContent = "Steered · accepted in the active turn.";
         else if (lines[i].sent === "here") status.textContent = "Delivered · confirmed in the conversation.";
         else if (lines[i].sent === "delivered") status.textContent = lines[i].replied ? "Delivered." : "Delivered to its inbox.";
-        else if (lines[i].sent === "queued") status.textContent = waitsFor(lines[i], computer?.state?.host || computer?.host.name || "") || "Queued on your computer.";
+        else if (lines[i].sent === "queued") status.textContent = lines[i].waitsFor ? "" : "Queued on your computer."; // What it waits for stands at the message.
         else if (lines[i].sent === "accepted" && s.kind === "claude" && s.where === "app") status.textContent = note?.text || "Delivered to its inbox.";
         else if (lines[i].sent === "accepted") status.textContent = "Queue accepted · waiting for the conversation.";
         else if (note) status.textContent = note.text;
@@ -991,8 +991,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const out = offers && !other && !moving && (!saying.length || both) && usage.limited && (s.state === "idle" || s.state === "stopped") ? outWords(s.kind, untilTime(backAt(spent))) : "";
     // Their press on Send was held: that line says it all, and "Send anyway" stands beside it.
     const wait = !other && !moving && (draft.value.trim() || picked.some(key)) ? holds.words(key, s, spent) : "";
-    const said = [...saying, ...(out && both && !wait ? [out] : []), ...(moving && safe && changing.taken(host, id) && !embedded ? [stepWords.close] : []), ...(both ? held.waiting(key) ? [waitsForBox] : draft.value && !wait ? [stillInBox] : [] : []),
-      ...(other && picked.has(key) ? [stepWords.files(other, files.length === 1 && files[0]!.item.type.startsWith("image/"))] : []), ...(wait ? [wait] : out && !both ? [out] : [])];
+    // Both have run out: first the one that answers now, then the other one "either".
+    const first = both ? wait || out : "";
+    const said = [...(first ? [first] : []), ...saying, ...(moving && safe && changing.taken(host, id) && !embedded ? [stepWords.close] : []), ...(both ? held.waiting(key) ? [waitsForBox] : draft.value && !wait ? [stillInBox] : [] : []),
+      ...(other && picked.has(key) ? [stepWords.files(other, files.length === 1 && files[0]!.item.type.startsWith("image/"))] : []), ...(first ? [] : wait ? [wait] : out ? [out] : [])];
     answers.draw({ key, now: s.kind, other: offers, chosen: other, moving, model: models.of(key) || info.model || "", models: can ? choices : [], picked: models.of(key),
       words: said, disabled: pending.has(key) || moving || note.busy(), more: changing.more(host, id),
       also: stays?.why === "in-the-way" && stays.file ? { label: ANSWERS.rename(s.kind), act: () => {

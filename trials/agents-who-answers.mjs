@@ -277,7 +277,7 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   await go(page);
   await tell(page, "say", { ok: false, kind: "codex", delivery: "failed", why: "no-allowance", free: true });
   await page.waitForTimeout(400);
-  check("both have run out: each is said, and where the message is", /^Codex has no allowance left either\. Claude has no allowance left until .*\d.*\. Your message is still in the box\.$/.test(await said(page)), await said(page));
+  check("both have run out: each is said, and where the message is", /^Claude has no allowance left until .*\d.*\. Codex has no allowance left either\. Your message is still in the box\.$/.test(await said(page)), await said(page));
   await shot(page, "20-both-out");
   await laid(page, "both have run out");
   await fits(page, "both have run out");
