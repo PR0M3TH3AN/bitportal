@@ -1,6 +1,7 @@
 import {recentText} from "../src/agents/continuation.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { newThread } from "../src/agents/new-thread.js";
+import { projects, usedLast } from "../src/shared/agents-launch-options.js";
 import { RESOURCES_FRESH_MS, readResources } from "../src/shared/agent-compute.js";
 import type { Agents, HostAnswer, HostView } from "../src/shared/agents.js";
 
@@ -18,11 +19,12 @@ class Control {
   onchange?: () => void;
   oninput?: () => void;
   onclose?: () => void;
-  get options() { return this.children; }
-  get selectedOptions() { return this.children.filter(c => c.value === this.value); }
+  label = "";
+  get options(): Control[] { return this.children.flatMap(c => c.children.length ? c.children : [c]); }
+  get selectedOptions() { return this.options.filter(c => c.value === this.value); }
   setAttribute() {}
   append(...nodes: Control[]) { this.children.push(...nodes); }
-  replaceChildren(...nodes: Control[]) { this.children = nodes; this.value = nodes[0]?.value ?? ""; }
+  replaceChildren(...nodes: Control[]) { this.children = nodes; this.value = this.options[0]?.value ?? ""; }
   addEventListener(name: string, cb: () => void) { if (name === "close") this.onclose = cb; }
   showModal() { this.open = true; }
   close() { this.open = false; this.onclose?.(); }
@@ -280,4 +282,57 @@ it("excludes pending chat, tool notes and private attachment data",()=>{
   expect(recentText([line,{...line,who:"agent",text:"Answer"},{...line,who:"note",text:"tool"},
     {...line,sent:"queued",text:"pending"},{...line,text:"Private attachment abc"},{...line,text:"bearer 123"}]))
     .toBe("User — Question\n\nAgent — Answer");
+});
+
+it("names each computer plainly, with a piece of its key only where two have the same name", () => {
+  const x = setup(), names = () => x.computer.children.map(c => c.textContent);
+  x.views.push(machine(desktop));
+  x.ui.show(laptop, "codex");
+  expect(names()).toEqual(["Choose a computer", "My PC · aaaaaaaa", "My PC · bbbbbbbb"]);
+  x.views[1]!.host.name = "desktop";
+  x.ui.refresh();
+  expect(names()).toEqual(["Choose a computer", "My PC", "desktop"]);
+});
+
+/** The list as it is drawn: each heading, then its rows. */
+const drawn = (project: Control) => project.children.map(c => c.children.length ? [c.label, ...c.children.map(o => o.textContent)] : c.textContent);
+const at = (folder: string, updated: number) => ({id, kind:"claude", where:"saved", title:"", folder, state:"idle", updated, can:[]});
+
+it("the projects used last stand first and stay where they are; a working copy shows only where it is searched for", async () => {
+  const x = setup(), v = x.views[0]!;
+  v.resources!.projects = [{name:"alpha",folder:"/g/alpha"}, {name:"alpha-try",folder:"/g/alpha-try",of:"alpha"},
+    {name:"shop",folder:"/g/shop",used:50}, {name:"zebra",folder:"/g/zebra"}, {name:"zebra-two",folder:"/g/zebra-two"}];
+  v.state = {host:"laptop", sessions:[at("/g/zebra/src",90)]} as unknown as HostView["state"];
+  x.ui.show(laptop, "codex");
+  x.computer.choose(laptop);
+  const plain = ["Choose a project", ["Used last","zebra","shop"], ["All others","alpha","zebra-two"]];
+  expect(drawn(x.project)).toEqual(plain);
+  // A chat goes on elsewhere while the list is open: no row moves.
+  v.state!.sessions.push(at("/g/alpha",99) as never);
+  x.ui.refresh();
+  expect(drawn(x.project)).toEqual(plain);
+  x.search.typeText("ALPHA");
+  expect(drawn(x.project)).toEqual(["Choose a project", ["Projects","alpha"], ["Working copies","alpha-try · copy of alpha"]]);
+  x.project.choose("/g/alpha-try");
+  x.prompt.typeText("Hello");
+  await x.start.onclick!();
+  expect(x.launch).toHaveBeenCalledWith(laptop, {kind:"codex",folder:"/g/alpha-try",autonomy:"ask",text:"Hello"});
+});
+
+it("reads when a project was used and what it is a copy of, and leaves out what isn't one", () => {
+  const got = readResources({ok:true,resources:{at:1,projects:[{name:"a",folder:"/a",used:5},{name:"b",folder:"/b",of:"a",used:9},{name:"c",folder:"/c",used:-1,of:7}]}})!;
+  expect(got.projects).toEqual([{name:"a",folder:"/a",used:5},{name:"b",folder:"/b",of:"a"},{name:"c",folder:"/c"}]);
+});
+it("a chat in a working copy counts for its project, and the copy never stands under Used last", () => {
+  const {views} = setup(), v = views[0]!;
+  v.resources!.projects = [{name:"alpha",folder:"/g/alpha"}, {name:"alpha-try",folder:"/g/alpha-try",of:"alpha",used:5}, {name:"zebra",folder:"/g/zebra",used:50}];
+  v.state = {host:"laptop", sessions:[at("/g/alpha-try/src",90)]} as unknown as HostView["state"];
+  expect(usedLast(v)).toEqual(["/g/alpha","/g/zebra"]);
+  expect(projects(v, usedLast(v)!).map(p => [p.label,p.group])).toEqual([["alpha","first"],["zebra","first"],["alpha-try · copy of alpha","copy"]]);
+  // Many busy copies of one project take one place, not all six.
+  for (let i = 0; i < 9; i++) v.resources!.projects.push({name:"c"+i,folder:"/g/c"+i,of:"alpha"}), v.state!.sessions.push(at("/g/c"+i,100+i) as never);
+  expect(usedLast(v)).toEqual(["/g/alpha","/g/zebra"]);
+  // Two projects of that name: whose copy it is can't be told.
+  v.resources!.projects.push({name:"alpha",folder:"/g/old/alpha"});
+  expect(usedLast(v)).toEqual(["/g/zebra"]);
 });

@@ -19,7 +19,7 @@ import { interruptedSends, type DeliveryStore } from "./agents-interrupted.js";
 import { fileReceipt } from "./agents-file-receipt.js";
 import { joinPages, olderThan, trimPages, type Page } from "./agents-record.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
-import { peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
+import { peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, AGENTS_TITLE_CHARS, plainWords, isSessionId, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
 import { openingPace } from "./opening-pace.js";
 import { cleanHostName, cleanHostRelays, type AgentHost } from "./agent-hosts.js";
 import { ago } from "./agent-time.js";
@@ -436,6 +436,12 @@ export function createAgents(o: AgentsOptions): Agents {
   };
   /** The newest messages heard for each session, by its host's time, so an older answer doesn't replace a newer. */
   const details = new Map<string, ThreadDetail>();
+  /** A thread that was started here, by the first words it was given: its name until its computer says one. */
+  const begunWith = new Map<string, string>();
+  const callIt = (host: string) => {
+    const st = states.get(host), nameless = (s: AgentSession) => !s.title && begunWith.has(keyOf(host, s.id));
+    if (st?.state.sessions.some(nameless)) states.set(host, { ...st, state: { ...st.state, sessions: st.state.sessions.map((s) => (nameless(s) ? { ...s, title: begunWith.get(keyOf(host, s.id))! } : s)) } });
+  };
   const submitted = new Map<string, number>();
   const liveRequest = (host:string, session:string) => {
     const key = keyOf(host,session);
@@ -641,6 +647,7 @@ export function createAgents(o: AgentsOptions): Agents {
             }
           }
           states.set(host, { state: mergeHistory(host, current), heardAt: when, at: reply.at });
+          callIt(host);
         }
       }
     } else if (reply.verb === "result") {
@@ -1404,7 +1411,8 @@ export function createAgents(o: AgentsOptions): Agents {
         const asked = firstAsked.get(host.pubkey) ?? 0;
         const status = statusOf.get(host.pubkey);
         return {
-          host,
+          // By the name it gives itself: an entry made without one says "A computer", and two of those look alike.
+          host: st?.state.host ? { ...host, name: st.state.host } : host,
           state: st?.state ?? null,
           heardAt: st?.heardAt ?? 0,
           trouble,
@@ -1752,6 +1760,12 @@ export function createAgents(o: AgentsOptions): Agents {
       if (!h) return { answered: false, ok: false, why: "That computer isn't one of yours here any more.", content: {} };
       const r = await ask(h, "start", { ...content, autonomy: content.autonomy ?? "ask" }, 30_000,
         () => hostBy(host)?.addedAt === h.addedAt && hostBy(host)?.owner === h.owner);
+      const words = plainWords(content.text, AGENTS_TITLE_CHARS);
+      if (r.ok && isSessionId(r.content.session) && words && hostBy(host)?.owner === h.owner) {
+        begunWith.set(keyOf(host, r.content.session), words);
+        // Its computer may have listed it before it answered.
+        callIt(host), changed();
+      }
       void list(host);
       return r;
     },
@@ -1789,6 +1803,7 @@ export function createAgents(o: AgentsOptions): Agents {
         record.clear();
         messagesAt.clear();
         details.clear();
+        begunWith.clear();
         following = null;
         offered.clear();
         ignored.clear();
@@ -1851,6 +1866,7 @@ export function createAgents(o: AgentsOptions): Agents {
       record.clear();
       messagesAt.clear();
       details.clear();
+      begunWith.clear();
       following = null;
       offered.clear();
       changed();

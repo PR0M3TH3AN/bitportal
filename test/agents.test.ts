@@ -180,7 +180,7 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean; gone?: Set<string>; hostOn?: Set<string>; says?: () => Record<string, unknown> | null; move?: { to?: string[]; shut: Set<string> } } = {}) {
+function standIns(o: { starts?: string; deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean; gone?: Set<string>; hostOn?: Set<string>; says?: () => Record<string, unknown> | null; move?: { to?: string[]; shut: Set<string> } } = {}) {
   const urls = new Set<string>();
   const stored: core.NostrEvent[] = [];
   const lists: string[] = [];
@@ -225,6 +225,11 @@ function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolea
     if (verb === "list") await reply(rumor.pubkey, "state", { host: "laptop", at: now(), sessions: [{ id: SESSION, kind: "claude", where: "saved", title: "Saved: the menu text", folder: "/home/x", state: "stopped", updated: now() - 60, can: ["send", "wake"], ...(o.desktop ? { where: "app", state: "idle", remote: "https://claude.ai/code/session_01ExistingDesktopThread" } : {}) }, { id: "b2222222-2222-4222-8222-222222222222", kind: "codex", where: "desktop", title: "Asks", folder: "/home/x", state: "asks", updated: now(), can: ["send"] }] }, rumor.id);
     if (verb === "answer") await reply(rumor.pubkey,"result",{ok:true},rumor.id);
     if (verb === "takeback") await reply(rumor.pubkey,"result",content.item==="late" ? {ok:false,why:"gone on"} : {ok:true},rumor.id);
+    // As Codex does it: the thread is in the list, without a name, before the answer comes.
+    if (verb === "start" && o.starts) {
+      await reply(rumor.pubkey, "state", { host: "laptop", at: now(), sessions: [{ id: o.starts, kind: content.kind, where: "runner", title: "", state: "working", updated: now(), can: [] }] });
+      await reply(rumor.pubkey, "result", { ok: true, session: o.starts, kind: content.kind }, rumor.id);
+    }
     if (verb === "open" && o.questionTTL !== undefined) {
       await reply(rumor.pubkey, "messages", {session:content.session,state:"asks",at:now(),turns:[],
         interaction:{id:"e".repeat(32),kind:"permission",title:"Command",expires:now()+o.questionTTL,
@@ -416,6 +421,24 @@ describe("a whole exchange with a computer, sealed for real", () => {
     } finally { agents.stop(); }
   });
 
+  it("a thread that was started here goes by its first words, until its computer names it", async () => {
+    const NEW = "12345678-aaaa-4000-8000-0000000000aa", s = standIns({ manualLists: true, starts: NEW }), at = Math.floor(Date.now() / 1000);
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
+    const named = (title: string) => until(() => agents.session(HOST, NEW)?.title === title);
+    const list = (n: number, title: string) => s.reply(OWNER, "state", { host: "laptop", at: at + n, sessions: [{ id: NEW, kind: "codex", where: "saved", title, state: "idle", updated: at + n, can: [] }] }, undefined, at + n);
+    agents.start();
+    try {
+      const r = await agents.startSession!(HOST, { kind: "codex", folder: "/w", text: "  Paint the\n door.  " });
+      expect(r.ok).toBe(true);
+      expect(await named("Paint the door.")).toBe(true);
+      await list(2, "");
+      expect(await until(() => agents.session(HOST, NEW)?.state === "idle")).toBe(true);
+      expect(agents.session(HOST, NEW)?.title).toBe("Paint the door.");
+      await list(3, "Door, painted");
+      expect(await named("Door, painted")).toBe(true);
+    } finally { agents.stop(); }
+  });
+
   it("a late startup announcement can only narrow the current directory, never add or renew menu rows", async () => {
     const s = standIns({manualLists:true});
     const at = Math.floor(Date.now()/1000);
@@ -428,6 +451,8 @@ describe("a whole exchange with a computer, sealed for real", () => {
       const host = "reply-" + n;
       await s.reply(OWNER,"state",{host,at:at+n,sessions,started:!request},request,at+n,at+(request ? 20 : 120));
       expect(await until(()=>agents.computers()[0]?.state?.host === host)).toBe(true);
+      // The name it gives itself is the one every screen gets, whatever its entry was made with.
+      expect(agents.computers()[0]!.host).toEqual({ ...hosts()[0], name: host });
     };
     agents.start();
     try {
