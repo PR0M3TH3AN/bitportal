@@ -1789,7 +1789,7 @@ async function agentsPage() {
     await dialog.locator("#new-thread-project").selectOption({label:"Cathedral"});
     if (canNewest) {
       const from=dialog.locator("#new-thread-from"), offered=()=>from.locator("option").allTextContents();
-      check("a folder that is only behind: the newest main stands there beforehand",await until(async()=>/^Newest main · 1 commit newer$/.test((await offered())[0] ?? "")) && await from.inputValue()==="main",await offered());
+      check("a folder that is only behind: the newest main stands there beforehand",await until(async()=>/^Newest version \(main\) · 1 commit newer than this folder$/.test((await offered())[0] ?? "")) && await from.inputValue()==="main",await offered());
       check("the changed file is named under the choice",/^\d+ changed files? in this folder (isn't|aren't) committed\. This chat won't see (it|them)\.$/.test(await dialog.locator(".new-thread-left").innerText()),await dialog.locator(".new-thread-left").innerText());
       await from.selectOption("");
     }
@@ -1877,6 +1877,9 @@ async function agentsPage() {
     const idleColor = await fill();
     await continuation.hover();
     check("phone: pointing at Start preserves the primary button fill",idleColor === await fill() && idleColor !== "rgba(0, 0, 0, 0)");
+    await page.setViewportSize({width:360,height:800});
+    check("phone: what is sent stands in sight before anything can be pressed, without scrolling",await fullyVisible(prompt) && await dialog.evaluate(d=>d.scrollTop===0) &&
+      (await dialog.locator(".new-thread-summary").boundingBox()).y<(await prompt.boundingBox()).y,await prompt.boundingBox());
     await shot("continue-phone");
     check("phone: continuation can be reviewed before starting",await fullyVisible(dialog.locator(".new-thread-start")) &&
       await dialog.locator(".new-thread-start").isEnabled());
@@ -3091,7 +3094,7 @@ async function headset(shelf) {
       check("headset: new thread picker cancels without sending",pick && await pressOnMenu("Cancel") && turns()===before);
     }
     if (newThreadTrial && mainWentOn().canNewest) {
-      const newest="Newest main · 1 commit newer", list=async(field,row)=>await pressOnMenu(field) && !!await until(()=>whereIs(row),3000);
+      const newest="Newest version (main) · 1 commit newer than this folder", list=async(field,row)=>await pressOnMenu(field) && !!await until(()=>whereIs(row),3000);
       const listed=await pressOnMenu("New thread") && await list("Choose a computer","laptop") && await pressOnMenu("laptop") && !!await until(()=>list("Choose a project","Cathedral"),25000);
       const offered=listed && await pressOnMenu("Cathedral") && !!await until(()=>whereIs(newest),15000);
       check("headset: New thread offers the newest main",offered,await menu());
@@ -3181,12 +3184,12 @@ async function headset(shelf) {
     if (newThreadTrial && mainWentOn().canNewest) {
       const picked=await pressOnMenu("New thread") && await pressOnMenu("laptop");
       const project=picked && (await until(()=>whereIs("Cathedral"),6000) || await pressOnMenu("Refresh projects") && await until(()=>whereIs("Cathedral"),25000)) && await pressOnMenu("Cathedral");
-      check("headset, plain chat: New thread offers the newest main",project && !!await until(()=>whereIs("Start from · Newest main"),15000),await menu());
+      check("headset, plain chat: New thread offers the newest main",project && !!await until(()=>whereIs("Start from · Newest version"),15000),await menu());
       await shootMenu("new-from");
       check("headset, plain chat: the summary names the project, not its folder, and the file not committed stands there",
         (lines=>lines[0]?.startsWith("Cathedral on laptop\n") && !lines.join("").replaceAll("\n","").includes("/Cathedral") &&
-          lines[1]?.replaceAll("\n"," ")==="1 changed file in this folder isn't committed. This chat won't see it.")((await menu()).lines),await menu());
-      check("headset, plain chat: a press begins from the folder as it is, and cancelling sends nothing",await pressOnMenu("Start from · Newest main") && !!await until(()=>whereIs("Start from · As it is in the folder"),5000) &&
+          lines[1]?.replaceAll("\n"," ")==="1 changed file here isn't committed. It doesn't come along, whichever you choose.")((await menu()).lines),await menu());
+      check("headset, plain chat: a press begins from the folder as it is, and cancelling sends nothing",await pressOnMenu("Start from · Newest version") && !!await until(()=>whereIs("Start from · This folder's last commit"),5000) &&
         await pressOnMenu("Cancel") && beforePicker===calls().filter(c=>c.step==="turn").length,await menu());
     }
   }

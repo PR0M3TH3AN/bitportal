@@ -49,13 +49,13 @@ export function agentsPanel(o:Options) {
     #threads dialog[open] {position:fixed;left:-20000px;top:0;margin:0;max-height:650px!important;
       width:700px!important;max-width:1040px;overflow:auto}
     /* New thread as wide as the panel, its choices three or four in a row: the first message stands in sight above Start,
-       also with a finger's larger rows. What scrolls doesn't show beneath Start. */
+       also with a finger's larger rows. */
     #threads #new-thread-dialog[open] {width:1000px!important;max-height:680px!important;padding:16px 20px}
     #threads #new-thread-dialog .new-thread-fields {display:flex;flex-wrap:wrap}
     #threads #new-thread-dialog .new-thread-fields > label {flex:1 1 200px}
     #threads #new-thread-dialog .new-thread-fields > :is(.new-thread-about,.new-thread-more-copies,.new-thread-from,.new-thread-left) {flex:1 0 100%}
     #threads #new-thread-dialog #new-thread-prompt {height:88px}
-    #threads #new-thread-dialog .new-thread-actions {flex-wrap:nowrap;gap:20px;bottom:-17px;margin-bottom:-16px;padding-bottom:22px}
+    #threads #new-thread-dialog .new-thread-actions {flex-wrap:nowrap;gap:20px;bottom:-17px;margin-bottom:-16px;padding-bottom:22px} /* whatever the mirror window's width */
     #threads #new-thread-dialog .new-thread-status {flex:1 1 0;order:1}
     #threads #new-thread-dialog .new-thread-start {order:2}
     dialog::backdrop {background:transparent}

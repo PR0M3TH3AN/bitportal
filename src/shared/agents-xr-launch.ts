@@ -210,10 +210,13 @@ export function xrLaunch(o: Options) {
     const label = repos.find((p) => p.folder === d.folder)?.label ?? d.folder;
     line([label + (label.includes(" · ") ? " · " : " on ") + machine(v), [kindWords(d.kind), d.model || "Provider default", ...(level ? ["Effort: " + level] : [])].join(" · "), options[selected]?.[1]].join("\n"));
     // Right under the summary, above "Start from": the one thing to know before Start.
-    if (leftBehind(d.before)) line(leftBehind(d.before));
-    if (main) line("Starts in a new worktree from the " + begin![1].replace("Newest", "newest") + ". Fetched when you start." + (lastFetched(d.before, o.now() / 1000) && " " + lastFetched(d.before, o.now() / 1000)));
-    else if (beginsFrom(d.before, o.now() / 1000)) line(beginsFrom(d.before, o.now() / 1000));
-    if (stage === "compose" && begin) button("from","Start from · "+begin[1].split(" · ")[0],() => { // the line above says the rest: a long button is clipped here
+    const left = leftBehind(d.before, !!begin && stage === "compose");
+    if (left) line(left);
+    if (main) {
+      line("Starts in a new worktree from the " + begin![1].replace("Newest", "newest") + ". Fetched when you start.");
+      if (lastFetched(d.before, o.now() / 1000)) line(lastFetched(d.before, o.now() / 1000));
+    } else if (beginsFrom(d.before, o.now() / 1000)) line(beginsFrom(d.before, o.now() / 1000));
+    if (stage === "compose" && begin) button("from","Start from · "+begin[1].split(" (")[0],() => { // the line above says the rest: a long button is clipped here
       d.begin = both.find((b) => b !== begin)![0];
       show("compose");
     });

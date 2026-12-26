@@ -98,7 +98,11 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   const start = button("Start", "start");
   const actions = element("div", "", "actions");
   actions.append(status, reload, start);
-  dialog.replaceChildren(head, summary, fields, include, review, field("prompt", "First message", prompt), actions);
+  const words = field("prompt", "First message", prompt);
+  /** What is continued goes with its text alone: that stands first there, in sight before anything can be sent. */
+  const arrange = (continuing: boolean) => dialog.replaceChildren(head, summary,
+    ...(continuing ? [words, include, review, fields] : [fields, include, review, words]), actions);
+  arrange(false);
   let source: Continuation | undefined;
   let contextOpen = false;
   const modelId = () => model.value === "*" ? custom.value.trim() : model.value;
@@ -150,6 +154,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     effort.replaceChildren();
     from.replaceChildren();
     begins.textContent = left.textContent = "";
+    arrange(false);
     if (dialog.open) dialog.close();
   }
 
@@ -219,7 +224,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     begins.textContent = from.value === "main" ? lastFetched(before, now / 1000) : beginsFrom(before, now / 1000);
     begins.hidden = !begins.textContent;
     about.hidden = path.hidden && begins.hidden;
-    left.textContent = leftBehind(before);
+    left.textContent = leftBehind(before, both.length > 0);
     left.hidden = !left.textContent;
     const levels = provider.value === "codex" ? efforts(before, modelId()) : [], level = levels.some(([e]) => e === effort.value) ? effort.value : "";
     effortField.hidden = !levels.length;
@@ -247,7 +252,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     close.textContent = busy === "starting" ? "Close" : "Cancel";
     start.textContent = busy === "starting" ? "Starting…" : retry ? "Retry start" : source ? "Start continuation" : "Start";
     const message = busy === "starting" ? "Starting on " + computer.selectedOptions[0]!.textContent + "… Closing won’t cancel it." :
-      busy === "loading" ? "Refreshing projects…" : note || issue || missing || (modelId() ? "The provider checks the model at launch. Rates may differ." : from.value === "main" ? "Starts in a new worktree from the newest " + before!.from!.main!.name + ", fetched when you press Start." : begins.textContent ? "Starts in a new worktree." : "Starts in a new worktree from the latest local commit.");
+      busy === "loading" ? "Refreshing projects…" : note || issue || missing || (modelId() ? "The provider checks the model at launch. Rates may differ." : from.value === "main" ? "Starts in a new worktree from the newest version, fetched when you press Start." : begins.textContent ? "Starts in a new worktree." : "Starts in a new worktree from the latest local commit.");
     if (status.textContent !== message) status.textContent = message;
   }
 
@@ -366,6 +371,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
         title.textContent = "Continue in…";
         summary.textContent = "From “" + from.title + "”. Starts a new thread. Only the text below goes with it. Files, permissions and unsent changes stay here.";
         prompt.value = from.draft;
+        arrange(true);
       }
       choices(provider, providers, preferredKind === "claude" ? "claude" : "codex");
       choices(permission, permissions(provider.value), "ask");
