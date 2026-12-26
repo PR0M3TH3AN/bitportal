@@ -15,7 +15,7 @@ import { getEventHash, isHex64, type UnsignedEvent } from "@nswp/core";
 
 export const AGENTS_KIND = 24140;
 /** What the panel asks of a host. `open` is a session's live words (phase 3 on the hosts' list, brought forward). */
-export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download" | "pictures" | "answer";
+export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download" | "pictures" | "answer" | "takeback";
 /**
  * `pair` {code}: the one-time code a host with no owner showed, taken from any key while it lasts; the key that sends
  * a good one becomes its owner. `unpair` {}: the owner lets it go. `status` {}: its version, name and relays
@@ -24,7 +24,7 @@ export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | 
  * D346, protocol 4; agent-compute.ts reads the answers). `backlog` {op, ...}: the shared backlog, to the computer that
  * keeps it (nswp-agents D347, protocol 5; agent-backlog.ts reads the answers).
  */
-export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download", "pictures", "answer"];
+export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download", "pictures", "answer", "takeback"];
 /** What a host says back. */
 export type ReplyVerb = "state" | "result" | "messages";
 const REPLY_VERBS: readonly ReplyVerb[] = ["state", "result", "messages"];
@@ -185,9 +185,15 @@ export interface ThreadDetail {
   suggestion?: string;
 }
 export interface HostMessages extends ThreadDetail {
-  pending?: {id:string; at:number; words:string; receipt:boolean; steered:boolean; cut:number}[];
+  pending?: {id:string; at:number; words:string; receipt:boolean; steered:boolean; cut:number;
+    /** Codex on that computer still has it, and gives it back (nswp-agents D429). */ back?:true;
+    /** It goes on only once the chat is opened in ChatGPT there. */ waits?:"chatgpt"}[];
   snapshotMs?: number;
   queueIncomplete?: boolean;
+  /** What Codex asked for and its computer refused without anybody having seen it, the last few (nswp-agents D429). */
+  refused?: { at: number; why: "more" | "unshown" | "unasked" | "unknown" }[];
+  /** Since when nothing has come from a chat ChatGPT holds, in the middle of a step, in seconds. */
+  quiet?: number;
   session: string;
   /** When the host read it, in seconds. */
   at: number;
@@ -388,7 +394,8 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     const words = plainText(p.words,AGENTS_MOST_TEXT);
     if (!words) continue;
     ids.add(p.id);
-    pending.push({id:p.id, at:Math.floor(p.at/1000), words, receipt:p.receipt===true, steered:p.receipt===true && p.steered===true, cut:count(p.cut,1e9)});
+    pending.push({id:p.id, at:Math.floor(p.at/1000), words, receipt:p.receipt===true, steered:p.receipt===true && p.steered===true, cut:count(p.cut,1e9),
+      ...(p.receipt!==true && p.back===true ? {back:true} : {}), ...(p.receipt!==true && p.waits==="chatgpt" ? {waits:"chatgpt"} : {})});
   }
   const turns: AgentTurn[] = [];
   for (const v of c.turns.slice(-40)) {
@@ -420,10 +427,14 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     plainText(c.suggestion, 1000) === c.suggestion.replace(/^[ \t\n]+|[ \t\n]+$/g, "") && c.suggestion.trim() ? c.suggestion : "";
   const interaction = !c.before && !c.why ? readInteraction(c.interaction) : undefined;
   const usage = readUsage(c.usage);
+  // A reason this page doesn't know yet is still a refusal.
+  const refused: NonNullable<HostMessages["refused"]> = c.before || !Array.isArray(c.refused) ? [] : c.refused.slice(-5).flatMap((r: Record<string, unknown> | null) =>
+    count(r?.at, 1e11) ? [{ at: count(r!.at, 1e11), why: r!.why === "more" || r!.why === "unshown" || r!.why === "unasked" ? r!.why : "unknown" }] : []);
   const steerTurn = state === "working" && typeof c.steerTurn === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(c.steerTurn) ? c.steerTurn : "";
   return { ...(interaction ? {interaction} : {}), ...(usage ? {usage} : {}), ...(steerTurn ? {steerTurn} : {}), ...(valid(c.model) ? { model: c.model } : {}), ...(models.length ? { models } : {}), ...(suggestion ? { suggestion } : {}),
     ...(pending.length ? {pending} : {}),
     ...(c.queueIncomplete === true ? {queueIncomplete:true} : {}),
+    ...(refused.length ? { refused } : {}), ...((state === "working" || state === "unknown") && count(c.quiet, 1e11) ? { quiet: count(c.quiet, 1e11) } : {}),
     ...(c.showsPictures === 1 ? { showsPictures: true } : {}),
     ...(c.fileDays === 7 ? { fileDays: 7 } : {}),
     ...(typeof c.snapshotMs === "number" && Number.isSafeInteger(c.snapshotMs) && Math.abs(c.snapshotMs/1000-Number(c.at))<60 ? { snapshotMs:c.snapshotMs } : {}),
