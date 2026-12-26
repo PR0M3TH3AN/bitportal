@@ -20,8 +20,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 #### Remaining work
 
 - [ ] On a Quest, open a thread where Claude sent pictures: the chat stays put while pictures above load, and the thumbstick moves the chat on again once an enlarged picture is at its end.
-- [ ] Repeat the controller walk in Cyberspace and check readability and frame time on Quest 3S.
-- [ ] Integrate and release the immersive workspace with a matching kit, then verify the deployed menu separately from the website and browser panel.
+- [ ] On a physical Quest 3S, check BitAgents readability, controller targeting and frame time in Room and Cyberspace.
 
 - [ ] On a physical headset check focus, BitLogin approval and return, project selection, keyboard, microphone, upload, save and reopening the full panel while in a world.
 - [ ] Verify file picking, job execution and backlog controls with the immersive menu on the device. Check controller navigation and permission prompts on a physical headset.
@@ -67,6 +66,9 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 - [ ] On hold: verify chat links, claim recovery and activity with the owner's registered computers, approved MCP clients and a physical Quest. Requires compatible Portal and runner releases.
 
 #### Completed work
+
+- [x] Verify the immersive workspace with simulated controllers in both Room and Cyberspace. Each paired trial passed 32 checks on Portal d917127b.
+- [x] Release the immersive menu with a matching kit and verify both public world entry points and the linked panel module. See [release checkpoints](plans/agents-workspace.md#release-checkpoints).
 
 - [x] Keep the wrist tab open during updates, retain drafts per thread and page long replies. Tested with simulated controllers on the VR branches (Portal b3e74ad, kit 99163776). These checks cover the previous layout.
 - [x] Replace the immersive button grid with the website thread list on the left and the active conversation and composer on the right. The browser fixture verified independent scrolling, a fixed composer, modal isolation and sign-out.
