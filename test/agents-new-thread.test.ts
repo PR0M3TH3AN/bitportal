@@ -1,7 +1,7 @@
 import {recentText} from "../src/agents/continuation.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { newThread } from "../src/agents/new-thread.js";
-import { beginnings, readBeforeStart, type BeforeStart } from "../src/shared/agents-before-start.js";
+import { beginnings, lastFetched, readBeforeStart, type BeforeStart } from "../src/shared/agents-before-start.js";
 import { projects, usedLast } from "../src/shared/agents-launch-options.js";
 import { RESOURCES_FRESH_MS, readResources } from "../src/shared/agent-compute.js";
 import type { Agents, HostAnswer, HostView } from "../src/shared/agents.js";
@@ -77,7 +77,7 @@ function setup() {
     project.choose(folder);
     prompt.typeText("First line\nSecond line");
   };
-  return {before,from:field("from"),left:nodes.find(n=>n.className==="new-thread-left")!,effort:field("effort"),begins:nodes.find(n=>n.className==="new-thread-begins")!,ui:build,model:field("model"),custom:field("custom-model"),context:field("context"),include:button("include"),search:field("search"),opened,views,launch,reload,computer,provider,project,permission,prompt,start,refresh,status,dialog,ready};
+  return {nodes,before,from:field("from"),left:nodes.find(n=>n.className==="new-thread-left")!,effort:field("effort"),begins:nodes.find(n=>n.className==="new-thread-begins")!,ui:build,model:field("model"),custom:field("custom-model"),context:field("context"),include:button("include"),search:field("search"),opened,views,launch,reload,computer,provider,project,permission,prompt,start,refresh,status,dialog,ready};
 }
 
 afterEach(() => {
@@ -221,6 +221,42 @@ it("keeps the draft after timeout, malformed acknowledgments and refusal, retryi
 });
 
 
+it("a search that leaves one project chooses it, and starts nothing; one that leaves none says so", async()=>{
+  const x=setup();
+  x.views[0]!.resources!.projects=[{name:"Cathedral",folder:"/g/Cathedral"},{name:"Cathedral-try",folder:"/g/Cathedral-try",of:"Cathedral"},
+    {name:"Doors",folder:"/g/Doors"},{name:"Doors-two",folder:"/g/Doors-two"},...Array.from({length:4},(_,i)=>({name:"Other "+i,folder:"/g/other-"+i}))];
+  x.ui.show(laptop,"codex");
+  x.computer.choose(laptop);
+  x.prompt.typeText("Review");
+  const picked=(words:string)=>{ x.search.typeText(words); return x.project.value; };
+  // Its own copy stands beside it, and can still be taken.
+  expect([picked("cathedral"),x.start.disabled]).toEqual(["/g/Cathedral",false]);
+  expect(x.project.options.map(o=>o.value)).toEqual(["","/g/Cathedral","/g/Cathedral-try"]);
+  expect([picked("cathedral-try"),picked("doors"),picked("doors-two"),picked("")]).toEqual(["/g/Cathedral-try","","/g/Doors-two",""]);
+  // Taken back by hand, it stays so.
+  picked("cathedral");
+  x.project.choose("");
+  expect(x.project.value).toBe("");
+  expect(picked("tower")).toBe("");
+  expect([x.project.options[0]!.textContent,x.status.textContent,x.start.disabled]).toEqual(["No project by that name","No project by that name.",true]);
+  expect(x.launch).not.toHaveBeenCalled();
+});
+
+it("offers a search from eight folders on; with fewer, all stand in the list, working copies last", () => {
+  const x=setup(), field=()=>x.nodes.find(n=>n.className==="new-thread-search")!;
+  const few=[{name:"Cathedral-try",folder:"/g/Cathedral-try",of:"Cathedral"},{name:"Cathedral",folder:"/g/Cathedral"},{name:"Doors",folder:"/g/Doors"}];
+  x.views[0]!.resources!.projects=few;
+  x.ui.show(laptop,"codex");
+  x.computer.choose(laptop);
+  expect([field().hidden,x.project.options.map(o=>o.textContent)]).toEqual([true,["Choose a project","Cathedral","Doors","Cathedral-try · copy of Cathedral"]]);
+  x.views[0]!.resources!.projects=[...few,...Array.from({length:4},(_,i)=>({name:"Other "+i,folder:"/g/other-"+i}))];
+  x.ui.refresh();
+  expect(field().hidden).toBe(true);
+  x.views[0]!.resources!.projects!.push({name:"Tower",folder:"/g/Tower"});
+  x.ui.refresh();
+  expect([field().hidden,x.project.options.some(o=>/copy of/.test(o.textContent))]).toEqual([false,false]);
+});
+
 it("filters a large inventory without starting the first match or retaining a hidden folder", async()=>{
   const x=setup();
   x.views[0]!.resources!.projects=Array.from({length:141},(_,i)=>({name:"Project "+i,folder:"/work/project-"+i}));
@@ -229,14 +265,14 @@ it("filters a large inventory without starting the first match or retaining a hi
   x.prompt.typeText("Review");
   x.search.typeText("Project 140");
   expect(x.project.options).toHaveLength(2);
-  expect(x.start.disabled).toBe(true);
-  x.project.choose("/work/project-140");
+  expect(x.project.value).toBe("/work/project-140");
+  expect(x.launch).not.toHaveBeenCalled();
   expect(x.start.disabled).toBe(false);
   x.search.typeText("No matches");
   await x.start.onclick!();
   expect(x.launch).not.toHaveBeenCalled();
   expect(x.project.value).toBe("");
-  expect(x.status.textContent).toContain("No matching projects");
+  expect(x.status.textContent).toContain("No project by that name");
 });
 
 it("starts a linked continuation only after review on the chosen provider and machine", async()=>{
@@ -303,11 +339,12 @@ const at = (folder: string, updated: number) => ({id, kind:"claude", where:"save
 it("the projects used last stand first and stay where they are; a working copy shows only where it is searched for", async () => {
   const x = setup(), v = x.views[0]!;
   v.resources!.projects = [{name:"alpha",folder:"/g/alpha"}, {name:"alpha-try",folder:"/g/alpha-try",of:"alpha"},
-    {name:"shop",folder:"/g/shop",used:50}, {name:"zebra",folder:"/g/zebra"}, {name:"zebra-two",folder:"/g/zebra-two"}];
+    {name:"shop",folder:"/g/shop",used:50}, {name:"zebra",folder:"/g/zebra"}, {name:"zebra-two",folder:"/g/zebra-two"},
+    {name:"zz1",folder:"/g/zz1"}, {name:"zz2",folder:"/g/zz2"}, {name:"zz3",folder:"/g/zz3"}];
   v.state = {host:"laptop", sessions:[at("/g/zebra/src",90)]} as unknown as HostView["state"];
   x.ui.show(laptop, "codex");
   x.computer.choose(laptop);
-  const plain = ["Choose a project", ["Used last","zebra","shop"], ["All others","alpha","zebra-two"]];
+  const plain = ["Choose a project", ["Used last","zebra","shop"], ["All others","alpha","zebra-two","zz1","zz2","zz3"]];
   expect(drawn(x.project)).toEqual(plain);
   // A chat goes on elsewhere while the list is open: no row moves.
   v.state!.sessions.push(at("/g/alpha",99) as never);
@@ -350,18 +387,34 @@ it("says what a thread would begin from, and with how much effort; a chosen effo
   expect(x.launch).toHaveBeenCalledWith(laptop, {kind:"codex",folder,autonomy:"ask",text:"First line\nSecond line",effort:"low"});
 });
 const on = (branch: string, behind: number, own: number | null, fetched = 1_700_000_000, left = 0): BeforeStart => ({ from:{at:1_700_000_000 - 40 * 86400,branch,left,main:{name:"main",behind,own,fetched}} });
-it("the newest main stands there beforehand only where the folder is on main and just behind", () => {
+it("the newest main stands there beforehand only where the folder is on main with nothing of its own, and is behind or was fetched long ago", () => {
   const first = (b: BeforeStart) => beginnings(b, 1_700_000_000).map(([v]) => v);
   expect(first(on("main",88,0))).toEqual(["main",""]);
   // On another branch, with a commit of its own, or on a fixed commit: put there on purpose.
   for (const b of [on("beta",679,3), on("beta",5,0), on("main",88,1), on("",88,0), on("main",0,2)]) expect(first(b)).toEqual(["","main"]);
-  // The same, as fetched a moment ago: nothing to choose. Fetched long ago or never: it can't be told.
+  // The same, as fetched a moment ago: nothing to choose. Fetched more than a day ago or never: there may be newer work.
   expect(first(on("main",0,0))).toEqual([]);
-  expect(first(on("main",0,0,1_700_000_000 - 9 * 86400))).toEqual(["","main"]);
-  expect(first(on("main",0,0,0))).toEqual(["","main"]);
+  expect(first(on("main",0,0,1_700_000_000 - 86399))).toEqual([]);
+  for (const days of [1, 9]) expect(first(on("main",0,0,1_700_000_000 - days * 86400))).toEqual(["main",""]);
+  for (const b of [on("beta",0,0,1_690_000_000), on("",0,0,1_690_000_000), on("main",0,2,1_690_000_000)]) expect(first(b)).toEqual(["","main"]);
+  expect(first(on("main",0,0,0))).toEqual(["main",""]);
   // A computer that can't yet: no choice.
   expect(first(on("main",88,null))).toEqual([]);
   expect(first({from:{at:5,branch:"main",left:0}})).toEqual([]);
+});
+it("says why the newest main stands there where the folder isn't known to be behind", async () => {
+  const x = setup();
+  vi.setSystemTime(1_700_000_000_000);
+  x.views[0]!.resourcesAt = Date.now();
+  x.before.mockResolvedValue(on("main",0,0,1_700_000_000 - 3 * 86400));
+  x.ready();
+  await vi.advanceTimersByTimeAsync(0);
+  expect([x.from.options.map(o => o.textContent), x.from.value]).toEqual([["Newest main","As it is in the folder · main, 40 days ago"],"main"]);
+  expect([x.begins.textContent, x.begins.hidden]).toEqual(["Last fetched 3 days ago. There may be newer work.", false]);
+  x.from.choose("");
+  expect(x.begins.textContent).toBe("Starts from main, last changed 40 days ago.");
+  expect(lastFetched(on("main",88,0,0), 1_700_000_000)).toBe("There may be newer work.");
+  expect(lastFetched(on("main",88,0), 1_700_000_000)).toBe("");
 });
 it("starts from the newest main, says what it leaves behind, and says it where main couldn't be fetched", async () => {
   const x = setup();

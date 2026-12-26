@@ -1,9 +1,9 @@
 import type { UiAction } from "nswp-sdk/ui";
 import type { Agents, HostView } from "./agents.js";
-import { beginnings, beginsFrom, efforts, leftBehind, startedFrom, type BeforeStart } from "./agents-before-start.js";
+import { beginnings, beginsFrom, efforts, lastFetched, leftBehind, startedFrom, type BeforeStart } from "./agents-before-start.js";
 import { isSessionId, kindWords } from "./agents-format.js";
 import { firstMessage, modelName, recentText } from "../agents/continuation.js";
-import { matching, permissions, projects, recentModels, usedLast, unavailable, type Permission, type Provider } from "./agents-launch-options.js";
+import { matching, NO_PROJECT, permissions, projects, recentModels, SEARCH_FROM, usedLast, unavailable, type Permission, type Provider } from "./agents-launch-options.js";
 
 type Source = { host: string; session: string };
 type Stage = "computer" | "project" | "compose" | "model" | "review" | "starting" | "started";
@@ -148,7 +148,7 @@ export function xrLaunch(o: Options) {
       if (issue) line(issue);
       refresh();
       if (!issue) {
-        button("filter",d.filter ? "Clear search · " + d.filter : "Search projects", async () => {
+        if (d.filter || repos.length >= SEARCH_FROM) button("filter",d.filter ? "Clear search · " + d.filter : "Search projects", async () => {
           const query = d.filter ? "" : await o.ask("Search projects","");
           if (active() && query !== null) {
             d.filter = query.trim().toLowerCase();
@@ -160,7 +160,7 @@ export function xrLaunch(o: Options) {
         const last = Math.max(0, Math.ceil(choices.length/pageSize)-1);
         d.page = Math.min(d.page,last);
         const offset = d.page*pageSize;
-        line(choices.length ? "Project · page " + (d.page+1) + " of " + (last+1) : "No matching projects.");
+        line(choices.length ? "Project · page " + (d.page+1) + " of " + (last+1) : NO_PROJECT + ".");
         choices.slice(offset,offset+pageSize).forEach(({folder,label}, i) => button("project-"+(offset+i), label, () => {
           if (d.folder !== folder) d.begin = undefined;
           d.folder = folder;
@@ -205,7 +205,7 @@ export function xrLaunch(o: Options) {
       d.model && !(d.custom ? modelName(d.model) : known.has(d.model)) ? "Choose an available model." :
       selected < 0 ? "Choose permissions." : !d.prompt.trim() ? "Write a first message." : "");
     line([machine(v), d.folder, kindWords(d.kind), d.model || "Provider default", ...(level ? ["Effort: " + level] : []), options[selected]?.[1]].join("\n"));
-    if (main) line("Starts in a new worktree from the " + begin![1].replace("Newest", "newest") + ". Fetched when you start.");
+    if (main) line("Starts in a new worktree from the " + begin![1].replace("Newest", "newest") + ". Fetched when you start." + (lastFetched(d.before, o.now() / 1000) && " " + lastFetched(d.before, o.now() / 1000)));
     else if (beginsFrom(d.before, o.now() / 1000)) line(beginsFrom(d.before, o.now() / 1000));
     if (stage === "compose" && begin) button("from","Start from · "+begin[1].split(" · ")[0],() => { // the line above says the rest: a long button is clipped here
       d.begin = both.find((b) => b !== begin)![0];

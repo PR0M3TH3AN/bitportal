@@ -1698,13 +1698,7 @@ async function agentsPage() {
     check("new thread: the computer goes by its name",JSON.stringify(await dialog.locator("#new-thread-computer option").allTextContents())===JSON.stringify(["Choose a computer","laptop"]),await dialog.locator("#new-thread-computer").innerText());
     // A helper from before nswp-agents D426 doesn't say which folder is a working copy.
     const marks=/projectsIn/.test(fs.readFileSync(path.join(runner,"sessions-channel","resources.mjs"),"utf8")), listed=()=>dialog.locator("#new-thread-project option").allTextContents();
-    check("projects reported by the selected computer",await until(async()=>JSON.stringify(await listed())===JSON.stringify(["Choose a project","Cathedral",...(marks ? [] : ["Cathedral-try"]),"Doors"])),await listed());
-    if (marks) {
-      await dialog.locator("#new-thread-search").fill("cathedral");
-      check("a working copy shows where it is searched for",JSON.stringify(await listed())===JSON.stringify(["Choose a project","Cathedral","Cathedral-try · copy of Cathedral"]),await listed());
-      await shot("new-thread-search");
-      await dialog.locator("#new-thread-search").fill("");
-    }
+    check("projects reported by the selected computer",await until(async()=>JSON.stringify(await listed())===JSON.stringify(["Choose a project","Cathedral",...(marks ? ["Doors","Cathedral-try · copy of Cathedral"] : ["Cathedral-try","Doors"])])),await listed());
     // From nswp-agents D428 on: a remote whose main has gone on by two commits, and a file here that isn't committed.
     const canNewest=fs.existsSync(path.join(runner,"sessions-channel","before-start.mjs")) && /newestMain/.test(fs.readFileSync(path.join(runner,"sessions-channel","before-start.mjs"),"utf8"));
     const cathedral=path.join(home,"GitHub","Cathedral"), far=path.join(home,"far-cathedral");
@@ -1717,6 +1711,24 @@ async function agentsPage() {
       git(cathedral,"fetch","-q","origin");
       git(far,"commit","-q","--allow-empty","-m","A wider arch");
       fs.writeFileSync(path.join(cathedral,"not-committed.txt"),"x");
+    }
+    const search=dialog.locator("#new-thread-search"), chosen=dialog.locator("#new-thread-project");
+    check("with three folders there is no search field",await search.isHidden());
+    await shot("new-thread-few");
+    if (marks) {
+      const more=["Bridge","Garden","Harbor","Library","Tower"];
+      for (const name of more) execFileSync("/usr/bin/git",["init","-q",mk("laptop","GitHub",name)],{env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}});
+      await dialog.locator(".new-thread-refresh").click();
+      check("from eight on there is one, and the working copy only shows in it",await until(async()=>await search.isVisible() &&
+        JSON.stringify((await listed()).slice(1).sort())===JSON.stringify(["Cathedral","Doors",...more].sort()),25000),await listed());
+      await search.fill("cathedral");
+      check("the one project it leaves is chosen, its working copy beside it",JSON.stringify(await listed())===JSON.stringify(["Choose a project","Cathedral","Cathedral-try · copy of Cathedral"]) &&
+        /\/Cathedral$/.test(await chosen.inputValue()) && !calls().some(c=>c.step==="turn"),[await listed(),await chosen.inputValue()]);
+      await shot("new-thread-search");
+      await search.fill("lighthouse");
+      check("where none is left, it says so",JSON.stringify(await listed())===JSON.stringify(["No project by that name"]) && await dialog.locator(".new-thread-start").isDisabled(),await listed());
+      await shot("new-thread-none");
+      await search.fill("");
     }
     await dialog.locator("#new-thread-project").selectOption({label:"Cathedral"});
     if (canNewest) {
@@ -1745,12 +1757,20 @@ async function agentsPage() {
         b.contains(b.getRootNode().elementFromPoint(r.left+r.width/2,r.bottom-4));
     });
     check("phone: Start is visible without scrolling",await fullyVisible(dialog.locator(".new-thread-start")));
+    // Every name the open thread goes by on the way, from the press on.
+    await page.evaluate(()=>{
+      const seen=window.trialNames=[], note=()=>{const t=document.querySelector("#title")?.textContent.trim(); if(t && t!==seen.at(-1)) seen.push(t);};
+      new MutationObserver(note).observe(document.body,{subtree:true,childList:true,characterData:true});
+    });
     await dialog.locator(".new-thread-start").click();
     const question=page.locator(".agent-interaction");
     check("the selected machine starts one isolated thread and opens its questions",
       await until(()=>question.isVisible(),24000), [await text(),calls().map(c=>c.step),hostLog.slice(-260)]);
     if (fs.existsSync(path.join(runner,"sessions-channel","before-start.mjs"))) check("the chosen effort went along",calls().some(c=>c.step==="turn" && c.effort==="low"),calls().filter(c=>c.step==="turn"));
-    check("the new thread goes by its first words",/^Review the west entrance\./.test(await hud.locator("#title").innerText()),await hud.locator("#title").innerText());
+    // Its first words until its computer names it. The real Codex names it by them too; the stand-in writes a name of its own.
+    const names=await page.evaluate(()=>window.trialNames);
+    check("the new thread is never called untitled, and ends with the name its computer gives it",!names.some(t=>/untitled/i.test(t)) &&
+      await until(async()=>await hud.locator("#title").innerText()==="Started from VR",9000),names);
     const created=calls().find(c=>c.step==="thread/start");
     if (canNewest) check("it begins from the newest main, fetched at Start, and the folder stays where it was",git(created.params.cwd,"rev-parse","HEAD")===git(far,"rev-parse","HEAD") && git(cathedral,"rev-parse","HEAD")===behind,git(created.params.cwd,"log","--oneline","-3"));
     check("Codex runs in the chosen project’s isolated checkout",!!created &&

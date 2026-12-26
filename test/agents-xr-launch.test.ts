@@ -122,7 +122,11 @@ it("begins the projects with those used last, and shows a working copy only in a
   x.views[1]!.resources!.projects = [{name:"alpha",folder:"/g/alpha"},{name:"alpha-try",folder:"/g/alpha-try",of:"alpha"},{name:"zebra",folder:"/g/zebra",used:9}];
   x.pick.begin(owner);
   await x.press("computer-"+desktop);
-  expect(names()).toEqual(["zebra","alpha"]);
+  // Few: no search, and all of them stand there, the working copy last.
+  expect([names(),x.rows()!.some(r=>r.id.endsWith("filter"))]).toEqual([["zebra","alpha","alpha-try · copy of alpha"],false]);
+  x.views[1]!.resources!.projects!.push(...Array.from({length:5},(_,i)=>({name:"other "+i,folder:"/g/other-"+i})));
+  expect(names().slice(0,2)).toEqual(["zebra","alpha"]);
+  expect(names().some(n=>/copy of/.test(String(n)))).toBe(false);
   x.ask.mockResolvedValueOnce("try");
   await x.press("filter");
   expect(names()).toEqual(["alpha-try · copy of alpha"]);
@@ -141,6 +145,13 @@ it("says what it begins from, and takes another effort by a press", async () => 
   await x.press("start");
   expect(x.startSession.mock.calls[0]![1]).toMatchObject({kind:"codex",effort:"low"});
   expect(x.beforeStart).toHaveBeenCalledTimes(1);
+});
+it("says beside the newest main when it was last fetched, where that is long ago", async () => {
+  const x = fixture(), at = Math.floor(x.now/1000);
+  x.beforeStart.mockResolvedValue({from:{at:at-9*86400,branch:"main",left:0,main:{name:"main",behind:0,own:0,fetched:at-3*86400}}});
+  await x.compose(false);
+  await vi.waitFor(() => expect(x.button("from").label).toBe("Start from · Newest main"));
+  expect(JSON.stringify(x.rows()).replace(/\\n/g," ").replace(/ /g,"")).toContain("Fetchedwhenyoustart.Lastfetched3daysago.Theremaybenewerwork.");
 });
 it("begins from the newest main where the folder is only behind, and takes the folder as it is by a press", async () => {
   const x = fixture(), text = () => JSON.stringify(x.rows()).replace(/\\n/g," ");

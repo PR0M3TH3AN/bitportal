@@ -1,7 +1,7 @@
 import { firstMessage, modelName, type Continuation } from "./continuation.js";
-import { matching, projects, usedLast, providers, permissions, recentModels, unavailable,
+import { matching, NO_PROJECT, onlyOne, projects, SEARCH_FROM, usedLast, providers, permissions, recentModels, unavailable,
   type Choice, type Permission, type Provider } from "../shared/agents-launch-options.js";
-import { beginnings, beginsFrom, efforts, leftBehind, startedFrom, type BeforeStart } from "../shared/agents-before-start.js";
+import { beginnings, beginsFrom, efforts, lastFetched, leftBehind, startedFrom, type BeforeStart } from "../shared/agents-before-start.js";
 import type { Agents, HostAnswer } from "../shared/agents.js";
 import { AGENTS_MOST_TEXT, isSessionId } from "../shared/agents-format.js";
 import { RESOURCES_FRESH_MS } from "../shared/agent-compute.js";
@@ -101,6 +101,8 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   let pairedAt = 0, generation = 0, retry = false;
   /** The projects used last there, as they were when the computer was chosen or its list refreshed. */
   let first: string[] | null = null;
+  /** They have typed in the search since a project was last chosen. */
+  let typed = false;
   /** What the computer said of the project chosen: asked once for each, and only the newest answer counts. */
   let asked = "", before: BeforeStart | null = null, answeredAt = 0;
   /** What they chose to begin from in that folder; until then what stands there beforehand. */
@@ -125,7 +127,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     owner = preferred = host = folder = note = "";
     source = undefined;
     first = null;
-    contextOpen = false;
+    typed = contextOpen = false;
     custom.value = model.value = context.value = summary.textContent = "";
     title.textContent = "New thread";
     pairedAt = 0;
@@ -173,7 +175,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     context.disabled = !!busy || review.hidden;
     first ??= usedLast(v);
     const available = projects(v, first ?? []), main = matching(available, "");
-    filter.hidden = available.length <= 12 && main.length === available.length;
+    filter.hidden = available.length < SEARCH_FROM;
     if (filter.hidden) search.value = "";
     search.disabled = !!busy;
     const term = search.value.trim();
@@ -186,7 +188,10 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
       folder = "";
       note = "That folder is no longer available. Choose a project again.";
     }
-    if (!busy && (v?.resources || !folder)) choices(project, [["", "Choose a project"], ...repos.map((p): Choice => mixed ? [p.folder, p.label, heads[p.group]] : [p.folder, p.label])], folder);
+    // What they typed leaves one: it is chosen, in sight and theirs to change. Only from their typing, never by itself.
+    const one = typed && term && !folder && !busy ? onlyOne(repos) : undefined;
+    if (one) typed = false, folder = one.folder;
+    if (!busy && (v?.resources || !folder)) choices(project, [["", term && !repos.length ? NO_PROJECT : "Choose a project"], ...repos.map((p): Choice => mixed ? [p.folder, p.label, heads[p.group]] : [p.folder, p.label])], folder);
     path.textContent = folder;
     path.hidden = !folder;
     const now = Date.now();
@@ -196,7 +201,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     fromField.hidden = !both.length;
     from.disabled = !!busy || fromField.hidden;
     choices(from, both.length ? both : [["", ""]], both.length ? picked ?? both[0]![0] : "");
-    begins.textContent = from.value === "main" ? "" : beginsFrom(before, now / 1000);
+    begins.textContent = from.value === "main" ? lastFetched(before, now / 1000) : beginsFrom(before, now / 1000);
     begins.hidden = !begins.textContent;
     left.textContent = leftBehind(before);
     left.hidden = !left.textContent;
@@ -209,7 +214,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     const issue = !views.length ? "Pair a computer to start a thread." :
       !agents.startSession ? "This client can’t start threads. Update BitAgents." :
       !v ? "Choose the computer that will run this thread." :
-      unavailable(v, now) || (!repos.length && term ? "No matching projects. Try another name." : !repos.length ? "This computer has no projects available. Check its allowed folders." : "");
+      unavailable(v, now) || (!repos.length && term ? NO_PROJECT + "." : !repos.length ? "This computer has no projects available. Check its allowed folders." : "");
     const valid = providers.some(([k]) => provider.value === k) && permissions(provider.value).some(([p]) => permission.value === p);
     const missing = !folder ? "Choose a project." : !valid ? "Choose an agent and permissions." :
       (model.value === "*" && !modelName(modelId())) ? "Enter a valid model ID from this provider." :
@@ -237,6 +242,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   }
   search.oninput = () => {
     folder = "";
+    typed = true;
     changed();
   };
   computer.onchange = () => {
@@ -245,6 +251,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     first = null;
     model.value = custom.value = "";
     search.value = "";
+    typed = false;
     pairedAt = agents.computers().find(v => v.host.owner === owner && v.host.pubkey === host)?.host.addedAt ?? 0;
     folder = "";
     picked = undefined;
@@ -266,7 +273,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     choices(permission, permissions(provider.value), "ask");
     changed();
   };
-  project.onchange = () => { folder = project.value; picked = undefined; changed(); };
+  project.onchange = () => { typed = false; folder = project.value; picked = undefined; changed(); };
   from.onchange = () => { picked = from.value; changed(); };
   permission.onchange = effort.onchange = prompt.oninput = changed;
   close.onclick = reset;
