@@ -1799,6 +1799,12 @@ async function agentsPage() {
     await prompt.press("Enter");
     check("Return adds a line without starting", (await prompt.inputValue()).endsWith("\n") && !calls().some(c=>c.step==="turn"));
     await shot("new-thread");
+    const low=await dialog.evaluate(d=>{
+      const at=s=>d.querySelector(s).getBoundingClientRect(), words=at("#new-thread-prompt"), status=at(".new-thread-actions"), model=at("#new-thread-model"), effort=at("#new-thread-effort");
+      return {window:[innerWidth,innerHeight],scrolled:d.scrollTop,more:d.scrollHeight-d.clientHeight,words:[words.top,words.bottom],actions:status.top,dialog:[d.getBoundingClientRect().top,d.getBoundingClientRect().bottom],model:[model.top,model.right],effort:[effort.top,effort.left]};
+    });
+    check("on a low screen the first message stands whole above Start, without scrolling",low.window[1]===720 && low.scrolled===0 && low.words[1]<=low.actions+1 && low.dialog[0]>=0 && low.dialog[1]<=720,low);
+    if (fs.existsSync(path.join(runner,"sessions-channel","before-start.mjs"))) check("Codex's effort stands beside the model",Math.abs(low.model[0]-low.effort[0])<2 && low.effort[1]>low.model[1],low);
     await page.setViewportSize({width:360,height:800});
     await shot("new-thread-phone");
     const fullyVisible = el => el.evaluate(b=>{

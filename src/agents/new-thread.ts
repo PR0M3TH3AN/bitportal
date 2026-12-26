@@ -77,12 +77,17 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   const destination = field("project", "Project", project);
   const path = element("small", "", "path");
   const begins = element("small", "", "begins");
-  destination.append(path, begins);
+  // Beside the search the project has half the width: what is said of it stands under both.
+  const about = element("div", "", "about");
+  about.append(path, begins);
+  path.id = "new-thread-path";
+  begins.id = "new-thread-begins";
+  project.setAttribute("aria-describedby", path.id + " " + begins.id);
   const more = button("", "more-copies");
   const fromField = field("from", "Start from", from), left = element("p", "", "left");
   const effortField = field("effort", "Effort", effort);
   fields.append(field("computer", "Computer", computer), field("provider", "Agent", provider),
-    filter, destination, more, fromField, left, field("model", "Model", model), customField, effortField, field("permission", "Permissions", permission));
+    filter, destination, about, more, fromField, left, field("model", "Model", model), effortField, customField, field("permission", "Permissions", permission));
   const prompt = element("textarea");
   prompt.rows = 5;
   prompt.maxLength = AGENTS_MOST_TEXT;
@@ -213,6 +218,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     choices(from, both.length ? both : [["", ""]], both.length ? picked ?? both[0]![0] : "");
     begins.textContent = from.value === "main" ? lastFetched(before, now / 1000) : beginsFrom(before, now / 1000);
     begins.hidden = !begins.textContent;
+    about.hidden = path.hidden && begins.hidden;
     left.textContent = leftBehind(before);
     left.hidden = !left.textContent;
     const levels = provider.value === "codex" ? efforts(before, modelId()) : [], level = levels.some(([e]) => e === effort.value) ? effort.value : "";
