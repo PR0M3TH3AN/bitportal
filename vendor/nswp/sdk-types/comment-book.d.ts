@@ -4,11 +4,13 @@
  * stranger's when it is taken out. One is written down as soon as it has a mark, so a closed tab loses nothing.
  */
 import { type SpatialComment } from "@nswp/core";
+import type { CommentWent } from "./comment-choice.js";
 /** The most that wait in one world, and the most characters they take together. */
 export declare const COMMENT_BOOK: {
     readonly most: 20;
     readonly chars: 600000;
     readonly key: "nswp:comments:v1:";
+    readonly went: "nswp:comments-went:v1:";
     readonly tried: "nswp:comments:try";
     readonly room: 4000;
 };
@@ -21,6 +23,10 @@ export interface CommentBook {
     /** Keep this one: in the place of `was` where that is here, else first. Still held for this visit where the browser won't keep it. */
     put(comment: SpatialComment, was?: string): CommentKept;
     remove(id: string): void;
+    /** To whom this one was sent, where it was and hasn't been seen to arrive: its pin stays until then. */
+    went(id: string): CommentWent | null;
+    /** Written down as sent to `to`, or, with null, as not sent after all. */
+    setWent(id: string, to: CommentWent | null): void;
     /** Whether a comment would be kept now, tried with one's length of letters and taken out again: known before anything is said. */
     room(): CommentKept;
 }

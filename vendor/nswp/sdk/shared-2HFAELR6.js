@@ -221,6 +221,9 @@ function hearClientMenu(fn) {
 function sayToClient(word) {
   if (framed()) say({ ...word, nswp: "menu" });
 }
+function sayLeaving(going) {
+  if (framed()) say({ nswp: "leaving", going });
+}
 function askClientForScreen(fill) {
   if (framed()) say({ nswp: "screen", fill });
 }
@@ -672,6 +675,7 @@ export {
   sinceHere,
   hearClientMenu,
   sayToClient,
+  sayLeaving,
   clientSignsInAt,
   clientPanelOpen,
   onClientSignIn,

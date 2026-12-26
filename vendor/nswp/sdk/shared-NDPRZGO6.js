@@ -6,10 +6,10 @@ import {
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-2QUPX7MR.js";
+} from "./shared-CXYWIK54.js";
 import {
   clientBelieved
-} from "./shared-GVVLHEJN.js";
+} from "./shared-4O3XN2CF.js";
 import {
   arrivedSettings,
   clientMouse,
@@ -19,7 +19,7 @@ import {
   onClientSignIn,
   reportSettings,
   startingForm
-} from "./shared-F5BJG3C5.js";
+} from "./shared-2HFAELR6.js";
 
 // packages/sdk/src/desk.ts
 import { FOV_RANGE, LOOK_RANGE } from "@nswp/core";
@@ -162,6 +162,17 @@ function onClientFreesMouse(fn) {
   };
 }
 
+// packages/sdk/src/replies-up.ts
+var talksWithReplies = /* @__PURE__ */ new Map();
+function tellReplies(talk, byClick) {
+  if (byClick) talksWithReplies.set(talk, byClick);
+  else talksWithReplies.delete(talk);
+}
+var repliesUp = () => {
+  for (const byClick of talksWithReplies.values()) if (byClick()) return true;
+  return false;
+};
+
 // packages/sdk/src/crouch.ts
 var CROUCH_DROP = 0.45;
 var CROUCH_PACE = 0.5;
@@ -284,6 +295,159 @@ function createStepPace(o = {}) {
     }
   };
 }
+var EDGE_CLEAR = 1.5;
+var EDGE_GAP = 0.15;
+var EDGE_TURNS = [10, 20, 30, 40, 50, 60, 70, 80, 88].map((d) => d * Math.PI / 180);
+var LOOK_MS = 4;
+var STEP_LOOK_MS = 2;
+var STEP_KEPT = 0.5;
+var EDGE_REST = 0.15;
+function lookUntil(look, end) {
+  do {
+    const got = look.next();
+    if (got.done) return { value: got.value };
+  } while (performance.now() < end);
+  return null;
+}
+function* edgeClear(x, z, turn, far, may, step = 0) {
+  const sx = Math.sin(turn);
+  const sz = Math.cos(turn);
+  if (step > 0 && step < far) {
+    if (!may(x + sx * step, z + sz * step)) return false;
+    yield;
+  }
+  for (let d = EDGE_GAP; d < far; d += EDGE_GAP) {
+    if (!may(x + sx * d, z + sz * d)) return false;
+    yield;
+  }
+  return may(x + sx * far, z + sz * far);
+}
+function* edgeTurn(x, z, straight, far, step, was, may) {
+  const first = was !== null && Math.sin(was - straight) < 0 ? -1 : 1;
+  for (const clear of [EDGE_CLEAR, 0.5]) for (const turn of EDGE_TURNS) {
+    const gain = far * Math.cos(turn);
+    if (gain < 0.02) break;
+    for (const side of [first, -first]) {
+      const ahead = Math.min(clear, Math.max(gain, 0.5));
+      yield;
+      if (!(yield* edgeClear(x, z, straight + side * turn, ahead, may, Math.min(step, gain)))) continue;
+      let free = turn;
+      let shut = Math.max(0, turn - EDGE_TURNS[0]);
+      for (let i = 0; i < 4; i++) {
+        const mid = (free + shut) / 2;
+        yield;
+        if (yield* edgeClear(x, z, straight + side * mid, ahead, may, Math.min(step, gain))) free = mid;
+        else shut = mid;
+      }
+      return straight + side * free;
+    }
+  }
+  if (was !== null && Math.cos(was - straight) > 0.03 && (yield* edgeClear(x, z, was, step, may))) return was;
+  return null;
+}
+function* slideLook(x, z, straight, far, step, was, may) {
+  if (was !== null && (yield* edgeClear(x, z, straight, Math.min(EDGE_CLEAR, far), may, step))) return straight;
+  yield;
+  return yield* edgeTurn(x, z, straight, far, step, was, may);
+}
+var STEP_LOOKS = 22;
+function* stepWay(at, toX, toZ, may) {
+  let left = hypot(toX - at[0], toZ - at[1]);
+  let was = null;
+  let kept = 0;
+  if (!Number.isFinite(left)) return;
+  while (left > 1e-3) {
+    const [x, z] = at;
+    const far = hypot(toX - x, toZ - z);
+    if (far < 0.02) return;
+    const straight = Math.atan2(toX - x, toZ - z);
+    let step = Math.min(0.1, left, far);
+    let turn = straight;
+    const by = was === null || kept <= 0 ? 0 : Math.min(step, far * Math.cos(was - straight));
+    if (by >= 5e-3 && may(x + Math.sin(was) * by, z + Math.cos(was) * by)) {
+      turn = was;
+      step = by;
+      kept -= by;
+    } else if (was !== null || !may(x + Math.sin(straight) * step, z + Math.cos(straight) * step)) {
+      const slid = yield* slideLook(x, z, straight, far, step, was, may);
+      if (slid === null) return;
+      turn = slid;
+      was = turn === straight ? null : turn;
+      kept = STEP_KEPT;
+      step = Math.min(step, far * Math.cos(turn - straight));
+      if (step < 5e-3 || !may(x + Math.sin(turn) * step, z + Math.cos(turn) * step)) return;
+    }
+    at[0] = x + Math.sin(turn) * step;
+    at[1] = z + Math.cos(turn) * step;
+    left -= step;
+  }
+}
+function stepAlong(fromX, fromZ, toX, toZ, may) {
+  const at = [fromX, fromZ];
+  const way = stepWay(at, toX, toZ, may);
+  let looks = 0;
+  let done = false;
+  return () => {
+    done ||= lookUntil(way, performance.now() + STEP_LOOK_MS) !== null || ++looks >= STEP_LOOKS;
+    return done ? [at[0], at[1]] : null;
+  };
+}
+var ROUND_MOST = 8;
+var ROUND_ASKS = 6e3;
+function* roundLook(x, z, toX, toZ, may) {
+  let asks = 0;
+  const ask = (ax, az) => ++asks <= ROUND_ASKS && may(ax, az);
+  const from = hypot(toX - x, toZ - z);
+  if (!Number.isFinite(from)) return null;
+  const most = Math.min(ROUND_MOST, from * 2 + 3);
+  const step = 0.25;
+  let best = null;
+  for (const side of [1, -1]) {
+    let ax = x;
+    let az = z;
+    let turn = Math.atan2(toX - x, toZ - z);
+    const way = [[x, z]];
+    while (way.length * step <= most && (!best || way.length < best.length)) {
+      let next = null;
+      for (let i = way.length === 1 ? 0 : -6; i <= 10; i++) {
+        const t = turn + side * i * (Math.PI / 12);
+        yield;
+        if (yield* edgeClear(ax, az, t, step, ask)) {
+          next = t;
+          break;
+        }
+      }
+      if (next === null) break;
+      turn = next;
+      ax += Math.sin(turn) * step;
+      az += Math.cos(turn) * step;
+      way.push([ax, az]);
+      const far = hypot(toX - ax, toZ - az);
+      const on = Math.atan2(toX - ax, toZ - az);
+      if (far < from - 0.1 && ((yield* edgeClear(ax, az, on, Math.min(EDGE_CLEAR, far), ask)) || (yield* edgeTurn(ax, az, on, far, 0.1, null, ask)) !== null)) {
+        best = way;
+        break;
+      }
+    }
+  }
+  if (!best) return null;
+  const out = [];
+  for (let i = 0; i < best.length - 1; ) {
+    let j = best.length - 1;
+    const [ax, az] = best[i];
+    for (; j > i + 1; j--) {
+      const [bx, bz] = best[j];
+      yield;
+      if (yield* edgeClear(ax, az, Math.atan2(bx - ax, bz - az), hypot(bx - ax, bz - az), ask)) break;
+    }
+    out.push(best[j]);
+    i = j;
+  }
+  return asks > ROUND_ASKS ? null : out;
+}
+var NEARER_WITHIN = 0.5;
+var NEARER_BY = 0.05;
+var ROUND_LOOKS = 3;
 function createStroll(o) {
   const speed = o.speed ?? WALK_SPEED;
   const reach = o.reach ?? TAP_REACH;
@@ -292,6 +456,24 @@ function createStroll(o) {
   let running = false;
   let asked = -Infinity;
   let heading = null;
+  let edge = null;
+  let round = 0;
+  let looks = 0;
+  let nearest = Infinity;
+  let since = 0;
+  let along = null;
+  let rest = 0;
+  let about = null;
+  const afresh = () => {
+    edge = along = null;
+    nearest = Infinity;
+    since = rest = 0;
+  };
+  const anew = () => {
+    round = looks = 0;
+    about = null;
+    afresh();
+  };
   const aim = (fx, fz, tx, tz) => {
     const dx = tx - fx;
     const dz = tz - fz;
@@ -301,6 +483,7 @@ function createStroll(o) {
     path = [];
     running = false;
     heading = null;
+    anew();
   };
   return {
     to(x, z, run) {
@@ -310,6 +493,7 @@ function createStroll(o) {
       const wasRunning = path.length > 0 && running;
       if (!Number.isFinite(x) || !Number.isFinite(z)) return halt();
       path = [[x, z]];
+      anew();
       running = run === true || again || wasRunning;
       aim(...o.where(), x, z);
     },
@@ -322,6 +506,7 @@ function createStroll(o) {
       if (again || path.length === 0) {
         const wasRunning = path.length > 0 && running;
         path = [reachOf(hx, hz, x, z, reach)];
+        anew();
         running = again || wasRunning;
         aim(hx, hz, path[0][0], path[0][1]);
         return;
@@ -348,21 +533,76 @@ function createStroll(o) {
       const step = Math.min(far, speed * (crouched ? CROUCH_PACE : running ? RUN : 1) * Math.min(Math.max(dt, 0), 0.1));
       const arrived = () => {
         path.shift();
-        if (path.length === 0) halt();
+        if (path.length === 0) return halt();
+        if (round > 0) {
+          round--;
+          afresh();
+        } else anew();
       };
       if (far < 0.02 || step <= 0) {
         if (far < 0.02) arrived();
         return;
       }
-      const sx = dx / far * step;
-      const sz = dz / far * step;
-      if (!o.canStand(x + sx, z + sz)) {
+      const until = performance.now() + LOOK_MS;
+      const lookAbout = () => {
+        const got = lookUntil(about, until);
+        if (!got) return;
+        about = null;
+        if (got.value) {
+          path.unshift(...got.value);
+          round = got.value.length;
+          return;
+        }
         halt();
         o.onBlocked?.();
-        return;
+      };
+      if (about) return lookAbout();
+      const straight = Math.atan2(dx, dz);
+      const go = (turn, by) => {
+        if (!(by > 0) || !o.canStand(x + Math.sin(turn) * by, z + Math.cos(turn) * by)) return false;
+        o.move(Math.sin(turn) * by, Math.cos(turn) * by);
+        return true;
+      };
+      const goStraight = () => {
+        if (!go(straight, step)) return false;
+        edge = null;
+        if (far - step < 0.02) arrived();
+        return true;
+      };
+      const goAlong = () => edge !== null && go(edge, Math.min(step, far * Math.cos(edge - straight)));
+      if (edge === null && goStraight()) return;
+      if (far < nearest - NEARER_BY) {
+        nearest = far;
+        since = 0;
+      } else if (!along) since += Math.min(dt, 0.1);
+      if (since < NEARER_WITHIN) {
+        rest -= dt;
+        const by = edge === null ? 0 : Math.min(step, far * Math.cos(edge - straight));
+        const free = by > 0 && o.canStand(x + Math.sin(edge) * by, z + Math.cos(edge) * by);
+        if (along && !free && hypot(along.x - x, along.z - z) > 0.05) along = null;
+        if (!along && (!free || rest <= 0)) along = { x, z, look: slideLook(x, z, straight, far, step, edge, o.canStand), long: false };
+        if (along) {
+          const got = lookUntil(along.look, until);
+          if (!got) along.long = true;
+          else {
+            rest = along.long ? EDGE_REST : 0;
+            const here = hypot(along.x - x, along.z - z) <= 0.05;
+            along = null;
+            if (got.value === straight && goStraight()) return;
+            if (got.value !== null) edge = got.value === straight ? edge : got.value;
+            else if (here) edge = null;
+          }
+        }
+        if (goAlong() || along) return;
       }
-      o.move(sx, sz);
-      if (far - step < 0.02) arrived();
+      path.splice(0, round);
+      round = 0;
+      afresh();
+      const [goalX, goalZ] = path[0];
+      about = looks++ < ROUND_LOOKS ? roundLook(x, z, goalX, goalZ, o.canStand) : null;
+      if (about) return lookAbout();
+      halt();
+      o.onBlocked?.();
     },
     face(yaw, dt) {
       if (heading === null || !(dt > 0)) return yaw;
@@ -552,7 +792,7 @@ function createFps(o) {
   };
   const free = (e) => !looking() && !o.hud?.open && !panelUp() && e.target === o.dom && e.buttons === 0;
   const onMove = (e) => {
-    if (!active() || panelUp() || !(looking() || free(e))) return;
+    if (!active() || panelUp() || !(looking() || free(e) && !repliesUp())) return;
     const next = lookAfter(o.rig.rotation.y, pitch, e.movementX, e.movementY, LOOK_SPEED * lookScale() * aimScale());
     o.rig.rotation.y = next.yaw;
     pitch = next.pitch;
@@ -560,12 +800,12 @@ function createFps(o) {
   };
   const onDown = (e) => {
     if (!active() || e.button !== 0 || panelUp()) return;
-    if (looking()) return o.onUse();
+    if (looking()) return repliesUp() ? void 0 : o.onUse();
     if (!gameMenu() && !o.hud?.open) {
       mouseClick = !clicked;
       clicked = true;
       try {
-        o.onUse();
+        if (!repliesUp()) o.onUse();
       } finally {
         mouseClick = false;
       }
@@ -739,7 +979,7 @@ function createFps(o) {
         }
         return false;
       }
-      const aiming = !o.hud?.open;
+      const aiming = !o.hud?.open && (looking() || !repliesUp());
       if (aiming !== shown) {
         shown = aiming;
         dot.style.display = aiming ? "block" : "none";
@@ -1026,6 +1266,8 @@ export {
   showsModels,
   onModelsChange,
   mayAskHowTheyMove,
+  tellReplies,
+  repliesUp,
   CROUCH_DROP,
   CROUCH_PACE,
   CROUCH_EASE_S,
@@ -1047,6 +1289,7 @@ export {
   reachOf,
   dotsBetween,
   createStepPace,
+  stepAlong,
   createStroll,
   LOOK_SPEED,
   PITCH_LIMIT,

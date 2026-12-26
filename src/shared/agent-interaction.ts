@@ -32,6 +32,7 @@ export function interactionPanel() {
     footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:10px;flex-wrap:wrap}
     footer button:last-child {background:#3df2a0;color:#021a10;font-weight:600}
     small{margin-right:auto;color:#a6b7c2}
+    fieldset small {display:block;margin:0 0 10px}
     .permission p {font: .94em/1.45 "Ubuntu Sans Mono V",monospace}
   `);
   root.adoptedStyleSheets=[style];
@@ -89,6 +90,14 @@ export function interactionPanel() {
       label.textContent=q.text;
       group.setAttribute("aria-labelledby",label.id);
       group.append(label);
+      if (request.kind==="permission") {
+        // Always so: a rule Codex suggests beside a command is never sent back (nswp-agents D429).
+        const reach=document.createElement("small");
+        reach.id="reach-"+i;
+        reach.textContent="This allows this one command, nothing later.";
+        group.setAttribute("aria-describedby",reach.id);
+        group.append(reach);
+      }
       const input=document.createElement("textarea");
       const select=(value:string|number)=>{
         answers[i]=value;

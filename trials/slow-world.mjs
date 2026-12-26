@@ -59,7 +59,10 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const DESK = { viewport: { width: 1100, height: 700 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
+/** At the head of the menu; over the view a world with no name is "a world", with its whole address under it. */
 const OPENING = "Opening forge.bitblocks.network…";
+const COVER = "Opening a world…";
+const ITS_ADDRESS = "forge.bitblocks.network";
 /** A tab in the room (or at `start`), with `world` stood in by `answer` (its page) and `script` (its scripts). */
 const visit = async (name, world, { answer, script = never, how = DESK, start = "/walk/", also = null }) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, reducedMotion: "reduce", ...how });
@@ -117,7 +120,7 @@ const visit = async (name, world, { answer, script = never, how = DESK, start = 
     if (!c || c.hidden) return null;
     const b = c.querySelector("button");
     const r = c.getBoundingClientRect();
-    return { words: c.querySelector("p").textContent, address: c.querySelector(".shell-cover-address").textContent, line: c.classList.contains("line"), back: !b.hidden, keys: document.activeElement === b, top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+    return { words: c.querySelector(c.classList.contains("last") && !c.classList.contains("line") ? ".opening-still" : "p").textContent, address: c.querySelector(".shell-cover-address").textContent, line: c.classList.contains("line"), back: !b.hidden, keys: document.activeElement === b, top: r.top, bottom: r.bottom, left: r.left, right: r.right };
   });
   /** The name at the head of the menu, as the shell draws it now. */
   const head = () => page.evaluate(() => { const h = window.__bitportalShell ? document.querySelector(".shell-menu nswp-hud, .shell-menu > *") : null; return (h?.shadowRoot ?? h)?.textContent ?? ""; });
@@ -142,7 +145,7 @@ const cases = {
   "scripts-slow": async (name) => {
     const v = await visit(name, NAMED, { answer: (r) => r.fulfill(html('<script src="/never.js"></script>')) });
     const got = await v.until(async () => { const c = await v.cover(); return c && !c.line ? c : null; }, 6000);
-    check(`${name}: the world is named over the whole view, once, with Back, which has the keys`, got?.words === OPENING && got.address === "" && got.back && got.keys, got);
+    check(`${name}: the world is named over the whole view, once, with Back, which has the keys`, got?.words === COVER && got.address === ITS_ADDRESS && got.back && got.keys, got);
     await v.until(() => v.page.evaluate(() => window.__saidAt !== undefined), 5000);
     const at = await v.page.evaluate(() => {
       const from = (t) => (t === undefined ? null : Math.round(t - window.__leftAt));
@@ -170,7 +173,7 @@ const cases = {
     await v.until(() => answered > 0, 3000);
     await sleep(1200);
     const after = await v.cover();
-    check(`${name}: the world answering after Back isn't heard: the view says the room is opening`, answered > 0 && after?.words === "Opening Your room…", { answered: answered > 0, after });
+    check(`${name}: the world answering after Back isn't heard: the view says the room is opening`, answered > 0 && after?.words === "Opening your room…", { answered: answered > 0, after });
     v.slowRoom = 0;
     await backInRoom(name, v);
     return v;
@@ -257,7 +260,7 @@ const serverSlow = async (name, how) => {
   const v = await visit(name, NAMED, { answer: never, how });
   const got = await v.until(v.cover, 6000);
   const height = how.viewport.height;
-  check(`${name}: a line names the world, with Back, and doesn't take the keys`, got?.words === OPENING && got.line === true && got.back && !got.keys, got);
+  check(`${name}: a line names the world, with Back, and doesn't take the keys`, got?.words === COVER && got.address === ITS_ADDRESS && got.line === true && got.back && !got.keys, got);
   check(`${name}: it is near the top, on the screen, clear of the controls at the bottom`, !!got && got.top > 40 && got.bottom < height / 3 && got.left >= 0 && got.right <= how.viewport.width, got);
   const head = await v.head();
   check(`${name}: the head of the menu says what is opening, and not where they were`, head.trim().startsWith(OPENING), head.slice(0, 160));

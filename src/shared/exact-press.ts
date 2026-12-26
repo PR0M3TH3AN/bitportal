@@ -26,7 +26,7 @@ export const BESIDE: readonly string[] = [
   "juke-back", "juke-bar", "juke-forward", "juke-next", "juke-play", "juke-previous", "juke-repeat", "juke-shuffle",
   "wavlake-after", "wavlake-all", "wavlake-back", "wavlake-next", "wavlake-playing", "wavlake-search", "wavlake-release-*",
   // Looking again, showing more, reading.
-  "bag-again", "bag-look", "bag-more", "following-again", "following-more", "messages-look", "messages-requests", "sessions-again", "scores-look-*", "scores-others-*",
+  "bag-again", "bag-check-again", "bag-look", "bag-more", "following-again", "following-more", "messages-look", "messages-requests", "sessions-again", "scores-look-*", "scores-others-*",
   "files-back", "files-refresh", "wallet-back", "wallet-refresh", "wallet-copy-invoice", "log-copy", "log-read", "refresh-later",
   "room-chat", "panel-hide", "panel-library", "panel-note",
   // The kit's comments on a place: its pen, and those that wait here. Nothing is sent by either.

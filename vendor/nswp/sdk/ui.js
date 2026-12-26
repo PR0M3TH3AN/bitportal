@@ -14,11 +14,13 @@ import {
   mountHud,
   mountMenu,
   portHere
-} from "./shared-HP6TBP6C.js";
+} from "./shared-FBKUZZN7.js";
 import {
   markSvg,
+  signInFirst,
   signInHere
-} from "./shared-MQEQCD42.js";
+} from "./shared-Y26DXKNK.js";
+import "./shared-DY5ZMKJO.js";
 import "./shared-36B4AUSG.js";
 import {
   CHAT_KEY,
@@ -55,8 +57,8 @@ import {
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-2QUPX7MR.js";
-import "./shared-E5U67CEG.js";
+} from "./shared-CXYWIK54.js";
+import "./shared-2EWRS6DF.js";
 import {
   askWell,
   foundRelays,
@@ -68,8 +70,9 @@ import {
   relaysWell,
   sendWell,
   surelyNone
-} from "./shared-GVVLHEJN.js";
-import "./shared-F5BJG3C5.js";
+} from "./shared-4O3XN2CF.js";
+import "./shared-QJXX5VPY.js";
+import "./shared-2HFAELR6.js";
 import "./shared-QLSLERQ3.js";
 export {
   CHAT_KEY,
@@ -128,6 +131,7 @@ export {
   setShowsPictures,
   showsChat,
   showsPictures,
+  signInFirst,
   signInHere,
   surelyNone,
   vouchedWords

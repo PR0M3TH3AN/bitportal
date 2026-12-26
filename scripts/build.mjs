@@ -1,6 +1,7 @@
 // Builds BitPortal into dist/ as plain static files.
 import { build } from "esbuild";
 import { particleField } from "./particle-field.mjs";
+import { withOpening } from "./opening.mjs";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -184,16 +185,22 @@ writeFileSync(join(out, "go/index.html"), readFileSync(join(root, "src/go/index.
 const { ITEM_BOX_HTML, ITEM_BOX_CSP } = await import(join(root, "vendor/nswp/nswp-core.js"));
 mkdirSync(join(out, "item-box"), { recursive: true });
 writeFileSync(join(out, "item-box/index.html"), ITEM_BOX_HTML);
-cpSync(join(root, "src/walk/index.html"), join(out, "walk/index.html"));
+const walkPage = readFileSync(join(root, "src/walk/index.html"), "utf8");
+writeFileSync(join(out, "walk/index.html"), withOpening(walkPage, "Opening your room…"));
 // Cyberspace's own address is the room's page, which opens straight into it there, with a title and a few plain lines
 // of its own: what a fetch without a browser reads of it (the stranger's walk, NSWP docs/plans/strangers-walk-1.md,
 // stop 2). A file of its own, so no rewrite is needed for it.
 mkdirSync(join(out, "walk", "cyberspace"), { recursive: true });
-writeFileSync(join(out, "walk/cyberspace/index.html"), cyberspacePage(readFileSync(join(root, "src/walk/index.html"), "utf8")));
-for (const page of ["account", "publish", "look", "shell", "library"]) {
+writeFileSync(join(out, "walk/cyberspace/index.html"), withOpening(cyberspacePage(walkPage), "Opening Cyberspace…", true));
+for (const page of ["account", "publish", "look", "library"]) {
   mkdirSync(join(out, page), { recursive: true });
   cpSync(join(root, `src/${page}/index.html`), join(out, page, "index.html"));
 }
+mkdirSync(join(out, "shell"), { recursive: true });
+writeFileSync(join(out, "shell/index.html"), withOpening(readFileSync(join(root, "src/shell/index.html"), "utf8"), "Opening…"));
+// What those pages show while a place opens, told which place it is (src/opening/opening.ts): one small plain file at the
+// root, no module, so it runs as the page is read and waits for none of the page's code. Asked for each time, as the pages are.
+await build({ entryPoints: { opening: join(root, "src/opening/opening.ts") }, bundle: true, format: "iife", target: "es2022", minify: process.env.BITPORTAL_MINIFY !== "0", outdir: out, logLevel: "warning" });
 
 if (shellMenu) {
   mkdirSync(join(out, "shell/pictures"), { recursive: true });

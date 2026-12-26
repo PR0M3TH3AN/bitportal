@@ -1,11 +1,46 @@
 import {
   mayFetchUnasked
-} from "./shared-GVVLHEJN.js";
+} from "./shared-4O3XN2CF.js";
 import {
   arrivedSettings,
   reportSettings,
   sayWorldLook
-} from "./shared-F5BJG3C5.js";
+} from "./shared-2HFAELR6.js";
+
+// packages/sdk/src/view-covers.ts
+var sources = /* @__PURE__ */ new Map();
+function addViewCover(source, kind = "page") {
+  sources.set(source, kind);
+  return () => void sources.delete(source);
+}
+function barsAtFoot() {
+  if (typeof innerHeight !== "number") return 0;
+  return Math.max(0, ...viewCovers(["bar"]).filter((c) => c.y + c.h >= innerHeight - 24 && c.y > innerHeight / 2).map((c) => Math.ceil(innerHeight - c.y)));
+}
+function keepAboveBars(apply) {
+  let last = -1;
+  const look = () => {
+    const foot = barsAtFoot();
+    if (foot !== last) apply(last = foot);
+  };
+  look();
+  const every = typeof setInterval === "function" ? setInterval(look, 250) : null;
+  return () => void (every && clearInterval(every));
+}
+function viewCovers(kinds) {
+  const out = [];
+  for (const [source, kind] of sources) {
+    if (kinds ? !kinds.includes(kind) : kind === "card") continue;
+    let boxes = [];
+    try {
+      boxes = source();
+    } catch {
+      boxes = [];
+    }
+    for (const b of boxes) if ([b.x, b.y, b.width, b.height].every(Number.isFinite) && b.width > 0 && b.height > 0) out.push({ x: b.x, y: b.y, w: b.width, h: b.height });
+  }
+  return out;
+}
 
 // packages/sdk/src/ui/icons.ts
 var ICONS = {
@@ -921,6 +956,9 @@ function cleanKeys(now, k) {
 var read = (t) => typeof t === "function" ? t() : t ?? "";
 var STANDARD = [
   { id: "travel", label: "Travel", icon: "door" },
+  // Their own agents, beside Travel in every world (ui/agents-row.ts): the owner looked for them there (2026-12-25). In a
+  // client's own menu its BitAgents tab, by the same id, stands here too. Empty, and not shown, with no client to ask.
+  { id: "agents", label: "BitAgents", icon: "chat" },
   // Who the visitor is here. It has something in it only for one who came through a client (ui/identity.ts).
   { id: "you", label: "You", icon: "you" },
   // How other people see them. A visitor's own client fills this in, in its own place: a look is changed there and
@@ -1156,7 +1194,9 @@ function createControls(opts) {
   function addSection(s) {
     tellOfTab(s.id);
     const i = sections.findIndex((x) => x.id === s.id);
-    if (i === -1) sections.push({ ...s });
+    const own = i === -1 && s.id.startsWith("lent:") ? sections.findIndex((x) => x.id === s.id.slice(5)) : -1;
+    if (own !== -1) sections.splice(own + 1, 0, { ...s });
+    else if (i === -1) sections.push({ ...s });
     else sections[i] = { ...sections[i], ...s };
   }
   let worldTile = null;
@@ -1625,41 +1665,6 @@ function loadPictureDots(address, width, height) {
   return asked;
 }
 
-// packages/sdk/src/view-covers.ts
-var sources = /* @__PURE__ */ new Map();
-function addViewCover(source, kind = "page") {
-  sources.set(source, kind);
-  return () => void sources.delete(source);
-}
-function barsAtFoot() {
-  if (typeof innerHeight !== "number") return 0;
-  return Math.max(0, ...viewCovers(["bar"]).filter((c) => c.y + c.h >= innerHeight - 24 && c.y > innerHeight / 2).map((c) => Math.ceil(innerHeight - c.y)));
-}
-function keepAboveBars(apply) {
-  let last = -1;
-  const look = () => {
-    const foot = barsAtFoot();
-    if (foot !== last) apply(last = foot);
-  };
-  look();
-  const every = typeof setInterval === "function" ? setInterval(look, 250) : null;
-  return () => void (every && clearInterval(every));
-}
-function viewCovers(kinds) {
-  const out = [];
-  for (const [source, kind] of sources) {
-    if (kinds ? !kinds.includes(kind) : kind === "card") continue;
-    let boxes = [];
-    try {
-      boxes = source();
-    } catch {
-      boxes = [];
-    }
-    for (const b of boxes) if ([b.x, b.y, b.width, b.height].every(Number.isFinite) && b.width > 0 && b.height > 0) out.push({ x: b.x, y: b.y, w: b.width, h: b.height });
-  }
-  return out;
-}
-
 // packages/sdk/src/ui/summon.ts
 import { hypot } from "@nswp/core";
 var SUMMON_KEY = "Backquote";
@@ -1715,6 +1720,9 @@ function headsetBrowser(agent = typeof navigator === "undefined" ? "" : navigato
 }
 
 export {
+  addViewCover,
+  keepAboveBars,
+  viewCovers,
   ICONS,
   CHAT_KEY,
   showsChat,
@@ -1761,9 +1769,6 @@ export {
   onPicturesChange,
   loadPicture,
   loadPictureDots,
-  addViewCover,
-  keepAboveBars,
-  viewCovers,
   headsetBrowser,
   SUMMON_KEY,
   isSummons,
