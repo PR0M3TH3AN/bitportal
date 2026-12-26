@@ -27,7 +27,7 @@ const blank = path.join(dir, "blank.html");
 fs.writeFileSync(blank, "<!doctype html>");
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const { chromium } = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
-setTimeout(() => { console.error("agents-who-answers: over four minutes, stopped"); process.exit(2); }, 240_000).unref();
+setTimeout(() => { console.error("agents-who-answers: over five minutes, stopped"); process.exit(2); }, 300_000).unref();
 const browser = await chromium.launch({ channel: "chrome", args: SEALED() });
 let wrong = 0, total = 0;
 
@@ -276,6 +276,58 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   await shot(page, "20-both-out");
   await laid(page, "both have run out");
   await fits(page, "both have run out");
+  await end(page);
+
+  // Claude has surely run out: the first press on Send keeps the words, and only "Send anyway" sends them.
+  const sentNow = (p) => p.evaluate(() => window.who.sent.length), shows = (p, id) => p.locator(id).isVisible();
+  /** The words alone, without the presses beside them. */
+  const line = (p) => p.locator("#goes-next:visible > div").first().innerText({ timeout: 1000 }).then((t) => t.replace(/\s+/g, " ").trim()).catch(() => "");
+  const holding = /^Claude can’t answer until .*\d.*\. Your message is still in the box\.$/;
+  const soon = (s) => Math.floor(Date.now() / 1000) + s;
+  for (const switches of [true, false]) {
+    page = await begin();
+    const what = switches ? "held" : "held, without another AI";
+    await page.evaluate((on) => window.who.switches(on), switches);
+    await tell(page, "out", soon(7200));
+    await page.locator("#draft").fill(WORDS);
+    check(what + ": before Send there is no Send anyway", !await shows(page, "#goes-other"));
+    await page.locator("#send").click();
+    await page.waitForTimeout(200);
+    check(what + ": nothing goes, the words stay, and it says until when", !await sentNow(page) && await page.locator("#draft").inputValue() === WORDS && holding.test(await line(page)), [await sentNow(page), await line(page)]);
+    check(what + ": the presses beside it", await page.locator("#goes-other").innerText() === "Send anyway" && await shows(page, "#goes-undo") === switches && (!switches || await page.locator("#goes-undo").innerText() === "Let Codex go on"));
+    await shot(page, switches ? "21-held" : "22-held-without-switch");
+    await laid(page, what);
+    await fits(page, what);
+    await page.locator("#send").click();
+    await page.locator("#draft").press("End");
+    await page.locator("#draft").press("Enter");
+    check(what + ": neither Send again nor Enter is the second press", !await sentNow(page) && holding.test(await line(page)), [await sentNow(page), await line(page)]);
+    await page.locator("#goes-other").click();
+    await page.waitForTimeout(300);
+    check(what + ": Send anyway sends it, once, and the box is empty", await sentNow(page) === 1 && !await page.locator("#draft").inputValue(), [await sentNow(page), await page.locator("#draft").inputValue()]);
+    await page.locator("#draft").fill("And the hinges.");
+    await page.locator("#send").click();
+    await page.waitForTimeout(300);
+    check(what + ": the next message goes at the first press", await sentNow(page) === 2, await sentNow(page));
+    await end(page);
+  }
+  // The time passes with the page open; a refusal without a time holds nothing.
+  page = await begin();
+  await tell(page, "out", soon(5));
+  await page.locator("#draft").fill(WORDS);
+  await page.locator("#send").click();
+  await page.waitForTimeout(200);
+  check("the time passes: held until then", !await sentNow(page) && holding.test(await line(page)), await line(page));
+  await page.waitForTimeout(6000);
+  check("the time passes: the line goes by itself, and the words stay", !await line(page) && !await shows(page, "#goes-other") && await page.locator("#draft").inputValue() === WORDS, await line(page));
+  await page.locator("#send").click();
+  await page.waitForTimeout(300);
+  check("the time passes: Send is Send again", await sentNow(page) === 1, await sentNow(page));
+  await tell(page, "out", 0);
+  await page.locator("#draft").fill("And the hinges.");
+  await page.locator("#send").click();
+  await page.waitForTimeout(300);
+  check("nobody said until when: nothing is held", await sentNow(page) === 2, await sentNow(page));
   await end(page);
 
   // 7. A message waits in Codex's part while Claude has the chat again: Take back goes to Codex's part, not to the newest.

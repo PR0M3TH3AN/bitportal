@@ -3157,6 +3157,12 @@ async function headset(shelf) {
     await wait(1000);
     await shootMenu("who-run-out");
     check("who answers, headset: run out, and Let Codex go on is on the sheet",out && !!await whereIs("Send"));
+    // Send keeps the words while Claude has surely run out.
+    const turns=()=>calls().filter(c=>c.id===whoChats["gate-desk"].id && c.step==="turn").length, went=turns();
+    const kept=out && await write() && await pressOnMenu("Send") && !!await until(()=>whereIs("Send anyway"),15000);
+    await wait(1000);
+    await shootMenu("who-held");
+    check("who answers, headset: Send is held, with both ways beside it, and nothing went",kept && !!await whereIs("Let Codex go on") && turns()===went,{kept,went:turns()-went});
     check("who answers, headset: it opens the choice and starts nothing",out && await pressOnMenu("Let Codex go on") && !!await until(()=>whereIs("Stay with Claude"),15000) && starts()===had+2,starts()-had);
     // A message that waits for ChatGPT, and the way back.
     const chatgpt=chatgptBeside();
