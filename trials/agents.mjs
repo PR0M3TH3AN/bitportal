@@ -1719,11 +1719,19 @@ async function agentsPage() {
         b.contains(b.getRootNode().elementFromPoint(r.left+r.width/2,r.bottom-4));
     });
     check("phone: Start is visible without scrolling",await fullyVisible(dialog.locator(".new-thread-start")));
+    // Every name the open thread goes by on the way, from the press on.
+    await page.evaluate(()=>{
+      const seen=window.trialNames=[], note=()=>{const t=document.querySelector("#title")?.textContent.trim(); if(t && t!==seen.at(-1)) seen.push(t);};
+      new MutationObserver(note).observe(document.body,{subtree:true,childList:true,characterData:true});
+    });
     await dialog.locator(".new-thread-start").click();
     const question=page.locator(".agent-interaction");
     check("the selected machine starts one isolated thread and opens its questions",
       await until(()=>question.isVisible(),24000), [await text(),calls().map(c=>c.step),hostLog.slice(-260)]);
-    check("the new thread goes by its first words",/^Review the west entrance\./.test(await hud.locator("#title").innerText()),await hud.locator("#title").innerText());
+    // Its first words until its computer names it. The real Codex names it by them too; the stand-in writes a name of its own.
+    const names=await page.evaluate(()=>window.trialNames);
+    check("the new thread is never called untitled, and ends with the name its computer gives it",!names.some(t=>/untitled/i.test(t)) &&
+      await until(async()=>await hud.locator("#title").innerText()==="Started from VR",9000),names);
     const created=calls().find(c=>c.step==="thread/start");
     check("Codex runs in the chosen project’s isolated checkout",!!created &&
       created.params.cwd.startsWith(path.join(home,"worktrees")+path.sep) &&
