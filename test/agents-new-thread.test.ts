@@ -281,3 +281,13 @@ it("excludes pending chat, tool notes and private attachment data",()=>{
     {...line,sent:"queued",text:"pending"},{...line,text:"Private attachment abc"},{...line,text:"bearer 123"}]))
     .toBe("User — Question\n\nAgent — Answer");
 });
+
+it("names each computer plainly, with a piece of its key only where two have the same name", () => {
+  const x = setup(), names = () => x.computer.children.map(c => c.textContent);
+  x.views.push(machine(desktop));
+  x.ui.show(laptop, "codex");
+  expect(names()).toEqual(["Choose a computer", "My PC · aaaaaaaa", "My PC · bbbbbbbb"]);
+  x.views[1]!.host.name = "desktop";
+  x.ui.refresh();
+  expect(names()).toEqual(["Choose a computer", "My PC", "desktop"]);
+});

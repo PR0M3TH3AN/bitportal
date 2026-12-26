@@ -120,7 +120,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     if (!owner && views.length) owner = views[0]!.host.owner;
     const v = selected();
     if (views.some(w => w.host.owner !== owner) || (owner && !views.length) || (host && !v)) return reset();
-    const names = views.map(w => w.host.name || w.state?.host || "Computer");
+    const names = views.map(w => w.host.name);
     const hosts: Choice[] = views.map((w, i) => [w.host.pubkey,
       names.indexOf(names[i]!) !== names.lastIndexOf(names[i]!) ? names[i] + " · " + w.host.pubkey.slice(-8) : names[i]!]);
     hosts.sort(([a], [b]) => Number(b === preferred) - Number(a === preferred));

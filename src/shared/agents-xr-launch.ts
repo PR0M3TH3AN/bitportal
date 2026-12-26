@@ -38,13 +38,14 @@ interface Options {
 // Menu buttons are clipped by the wrist renderer. Use wrapping, non-interactive
 // lines for the complete target, permission scope and exact text before Start.
 const readable = (s: string) => s.replace(/[^ \n]{12}(?=[^ \n])/gu, "$&\n");
-const machine = (v: HostView) => (v.host.name || v.state?.host || "Computer") + " · " + v.host.pubkey.slice(-8);
 const pageSize = 6;
 
 export function xrLaunch(o: Options) {
   const a = o.agents;
   let draft: Draft | undefined;
   let revision = 0;
+  /** A computer's name, and a piece of its key only where another of theirs has the same one. */
+  const machine = (v: HostView) => v.host.name + (a.computers().some(w => w.host.pubkey !== v.host.pubkey && w.host.owner === v.host.owner && w.host.name === v.host.name) ? " · " + v.host.pubkey.slice(-8) : "");
   const host = (owner: string, key: string) => a.computers().find(v => v.host.owner === owner && v.host.pubkey === key);
   const valid = (d: Draft) => {
     const current = o.current();

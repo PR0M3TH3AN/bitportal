@@ -107,3 +107,11 @@ it.each(["owner", "selection", "source pairing", "target pairing", "stale projec
     expect(x.startSession).not.toHaveBeenCalled();
     expect(x.rows()?.some(x=>x.id==="trial-start")).toBeFalsy();
   });
+
+it("names each computer plainly, with a piece of its key only where two have the same name", () => {
+  const x = fixture(), label = (key:string) => x.button("computer-"+key).label;
+  x.pick.begin(owner);
+  expect([label(laptop), label(desktop)]).toEqual(["PC · aaaaaaaa", "PC · bbbbbbbb"]);
+  x.views[0]!.host.name = "laptop";
+  expect([label(laptop), label(desktop)]).toEqual(["laptop", "PC"]);
+});
