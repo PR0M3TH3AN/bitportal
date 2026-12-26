@@ -34,7 +34,7 @@ import { BITRELAY, checkInboxes } from "./agents-inbox.js";
 import { shortNpub } from "@nswp/core";
 import { signInHere, type Controls, type Hud, type UiAction } from "nswp-sdk/ui";
 import { copySessionId } from "./agent-session-id.js";
-import { AGENTS_MOST_TEXT, kindWords, stateWords, type AgentSession } from "./agents-format.js";
+import { AGENTS_MOST_TEXT, kindWords, resumeWords, stateWords, type AgentSession } from "./agents-format.js";
 import type { Agents, HostView } from "./agents.js";
 import type { Follow } from "../agents/endings.js";
 import { addAgentHost, forgetAgentHost, loadAgentHosts, loadForgotten, readHostLine, storeAgentHosts } from "./agent-hosts.js";
@@ -441,10 +441,13 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const s = a.session(host, session);
         const c = computer();
         const model = open?.conversation===conversation ? open.model : undefined;
-        const currentModel = a.detail?.(host,session)?.model;
+        const detail = a.detail?.(host,session);
+        const currentModel = detail?.model;
+        const limits = s?.kind==="codex" && s.state==="idle" ? resumeWords(detail?.resumeLimits) : "";
         const modelInfo = model ? " · next message " + model : currentModel ? " · " + currentModel : "";
         const where = s ? `${a.historyStatus?.(host,session).text ?? ""} · ${kindWords(s.kind)} on ${c?.state?.host || c?.host.name}${s.folder ? `, in ${s.folder}` : ""}, ${c?.silent ? `offline${c.seenAt ? `, last answered ${ago(c.seenAt, Math.floor(now() / 1000))}` : ""}` : stateWords(s.state)}${modelInfo}.` : "";
-        if (a.detail?.(host,session)?.interaction) return "Review the request in the BitAgents tab. " + where;
+        if (detail?.interaction) return "Review the request in the BitAgents tab. " + where;
+        if (limits && s?.can.includes("send")) return limits+" "+where;
         if (open?.conversation===conversation && open.steer)
           return open.steer===activeSteer(s,a.detail?.(host,session)?.steerTurn) ?
             "Steer the current turn. " + (pin ? "Includes your pinned view. " : "") + where :

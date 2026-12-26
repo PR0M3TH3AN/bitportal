@@ -181,7 +181,15 @@ export function validAnswers(request:AgentInteraction, answers:(string|number)[]
     });
 }
 
+export type ResumeLimits = "normal" | "read" | "folder" | "both" | "unavailable";
+export function resumeWords(limits?:ResumeLimits) {
+  if (limits==="unavailable") return "Codex can’t verify this chat’s permissions. Reopen the chat.";
+  return [limits==="read" || limits==="both" ? "Codex will only read in this chat." : "",
+    limits==="folder" || limits==="both" ? "Extra folder permissions won’t carry over." : ""].filter(Boolean).join(" ");
+}
+
 export interface ThreadDetail {
+  resumeLimits?: ResumeLimits;
   /** Its computer hands over the thread's pictures (nswp-agents D393). */
   showsPictures?: boolean;
   /** It takes a file that stays on the file host for a week (nswp-agents D399). One from before refuses those. */
@@ -456,7 +464,10 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
   const steerTurn = state === "working" && typeof c.steerTurn === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(c.steerTurn) ? c.steerTurn : "";
   const stopTurn = !c.before && (state==="working" || state==="asks") && typeof c.stopTurn==="string" &&
     /^[a-zA-Z0-9_-]{1,128}$/.test(c.stopTurn) ? c.stopTurn : "";
-  return { ...(stopTurn ? {stopTurn} : {}), ...(interaction ? {interaction} : {}), ...(usage ? {usage} : {}), ...(steerTurn ? {steerTurn} : {}), ...(valid(c.model) ? { model: c.model } : {}), ...(models.length ? { models } : {}), ...(suggestion ? { suggestion } : {}),
+  const limits=c.resumeLimits;
+  const resumeLimits=!c.before && state==="idle" &&
+    (limits==="normal" || limits==="read" || limits==="folder" || limits==="both" || limits==="unavailable") ? limits : undefined;
+  return { ...(resumeLimits ? {resumeLimits} : {}), ...(stopTurn ? {stopTurn} : {}), ...(interaction ? {interaction} : {}), ...(usage ? {usage} : {}), ...(steerTurn ? {steerTurn} : {}), ...(valid(c.model) ? { model: c.model } : {}), ...(models.length ? { models } : {}), ...(suggestion ? { suggestion } : {}),
     ...(pending.length ? {pending} : {}),
     ...(c.queueIncomplete === true ? {queueIncomplete:true} : {}),
     ...(refused.length ? { refused } : {}), ...((state === "working" || state === "unknown") && count(c.quiet, 1e11) ? { quiet: count(c.quiet, 1e11) } : {}),

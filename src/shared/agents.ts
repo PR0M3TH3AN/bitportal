@@ -798,7 +798,8 @@ export function createAgents(o: AgentsOptions): Agents {
       const stopTurn=asked?.verb==="open" && asked.session===m.session && following?.key===k ? m.stopTurn : undefined;
       const last=stopping.get(k);
       if (last && stopTurn && last.turn!==stopTurn) stopping.delete(k);
-      details.set(k, { model, models, suggestion, usage, steerTurn, stopTurn, interaction, showsPictures, fileDays });
+      const resumeLimits=asked?.verb==="open" && asked.session===m.session && following?.key===k ? m.resumeLimits : undefined;
+      details.set(k, { model, models, suggestion, usage, steerTurn, stopTurn, interaction, showsPictures, fileDays, resumeLimits });
       const a = asks as AgentAsks | null;
       // What it waits on the visitor for comes last, whatever came after it here: it is what is so now.
       const waiting: AgentLine | null = !a ? null : { key: `${k}-asks-${at}`, who: "note", text: a.kind === "plan" ? `It asks you to approve its plan: ${a.words}` : `It asks you: ${a.questions.map((q) => `${q.question}${q.options.length ? ` (${q.options.join(", ")})` : ""}`).join(" ")}`, at: m.turns.at(-1)?.at ?? 0 };
@@ -1790,6 +1791,10 @@ export function createAgents(o: AgentsOptions): Agents {
       if (steerTurn !== undefined && (!steerTurn || s.kind !== "codex" || s.state !== "working" || model || s.remote ||
           details.get(keyOf(host,session))?.steerTurn !== steerTurn))
         return {ok:false,said:"That turn changed. Nothing queued. Review before sending."};
+      const key=keyOf(host,session);
+      const resumeLimits=s.kind==="codex" && s.where==="saved" ? details.get(key)?.resumeLimits ?? "normal" : undefined;
+      if (resumeLimits==="unavailable" || resumeLimits && following?.key===key && following.waiting && !details.has(key))
+        return {ok:false,said:"Check the chat’s permissions before sending. Your draft stays here."};
       const same = JSON.stringify([h.owner, host, session, words, model ?? "", steerTurn ?? ""]);
       const held = maybe.get(same);
       const last = held ? held.last : lastWords(host, session);
@@ -1809,7 +1814,7 @@ export function createAgents(o: AgentsOptions): Agents {
       if (kept) unpush(host, session, kept.note);
       else push(host, session, { who: "you", text: words, at: sec(), of: line, ...(steerTurn ? {steering:true} : {}), ...(priorAt ? {priorAt,priorCount} : {}), ...(priorQueue?.length ? {priorQueue} : {}) }, line);
       changed();
-      const r = await command(h, steerTurn ? "steer" : "send", { session, text: words, ...(steerTurn ? {turn:steerTurn} : {}), ...(model ? { model } : {}), ...(s.remote ? { remote: s.remote } : {}) }, session, line, undefined, undefined, kept);
+      const r = await command(h, steerTurn ? "steer" : "send", { session, text: words, ...(resumeLimits ? {resumeLimits} : {}), ...(steerTurn ? {turn:steerTurn} : {}), ...(model ? { model } : {}), ...(s.remote ? { remote: s.remote } : {}) }, session, line, undefined, undefined, kept);
       if (h.owner !== o.me()) return { ok: r.ok, said: r.said };
       if (r.ok) maybe.delete(same);
       else {

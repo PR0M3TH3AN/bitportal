@@ -38,7 +38,7 @@ import { keepPlace, type Row } from "./place.js";
 import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { copySessionId } from "../shared/agent-session-id.js";
-import { AGENTS_MOST_TEXT, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
+import { AGENTS_MOST_TEXT, resumeWords, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
 import { ago, messageHeading, untilTime } from "../shared/agent-time.js";
 import { holdBack } from "../shared/agents-hold.js";
 import { carryRefs } from "../shared/agent-library.js";
@@ -894,7 +894,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   }
   /** Whether the words in the box can go now, to whoever answers next. */
   const goes = (s: AgentSession, host: string, key: string) => changing.chosen(host, s.id) ? changing.ready(host, s.id) && !picked.has(key) :
-    s.can.includes("send") && selected?.remote === s.remote && !changing.busy(host, s.id);
+    s.can.includes("send") && selected?.remote === s.remote && !changing.busy(host, s.id) &&
+    !(s.kind==="codex" && s.where==="saved" && (agents.detail?.(host,s.id)?.resumeLimits==="unavailable" ||
+      !agents.detail?.(host,s.id)?.resumeLimits && agents.historyStatus?.(host,s.id)?.loading));
   function draw() {
     if (panel.hidden) return;
     create.refresh();
@@ -1005,10 +1007,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     queue.setAttribute("aria-pressed",String(!turn));
     steerButton.setAttribute("aria-pressed",String(!!turn));
     send.classList.toggle("steering",!!turn);
-    const help = stale ? "Turn changed. Choose again." :
+    const limits=s.kind==="codex" && s.state==="idle" ? resumeWords(info.resumeLimits) : "";
+    const help = limits || (stale ? "Turn changed. Choose again." :
       turn ? "Guide the current turn." : picked.some(key) ? "Files use Queue." :
       nextModel() ? "Model changes use Queue." : s.kind==="claude" ? "Claude can’t steer here." :
-      active ? "Send after this turn." : steerUnavailable(s);
+      active ? "Send after this turn." : steerUnavailable(s));
     if (modeHelp.textContent!==help) modeHelp.textContent=help;
     if (stale) status.textContent = "Steer unavailable. Review the draft and select Queue or the new turn.";
     const lines = wholeChat(agents, host, id);

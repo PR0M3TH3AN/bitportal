@@ -10,7 +10,7 @@ import {addAgentsControls} from "../src/shared/agents-controls.js";
 function fixture(follow?: Follow) {
   const controls = createControls({title:"Cyberspace"});
   const host="b".repeat(64);
-  const state={stopTurn:"",owner:"a".repeat(64),allowed:true,addedAt:1,steerTurn:"turn1",suggestion:"",visible:true};
+  const state={resumeLimits:"",stopTurn:"",owner:"a".repeat(64),allowed:true,addedAt:1,steerTurn:"turn1",suggestion:"",visible:true};
   const sessions=Array.from({length:7},(_,i)=>({
     id:"f1111111-1111-4111-8111-11111111111"+i, kind:i===1 ? "claude" : "codex", where:"runner", can:["send","wake"],
     title:"Thread "+i, folder:"Portal", state:i===0 ? "working" : "idle",updated:100-i,
@@ -25,7 +25,7 @@ function fixture(follow?: Follow) {
     computers:()=>[{host:{pubkey:host,owner:state.owner,name:"Desk",addedAt:state.addedAt},
       state:{sessions,host:"Desk",missing:{}}}],
     session:(_:string,id:string)=>sessions.find(x=>x.id===id),
-    detail:()=>({stopTurn:state.stopTurn,model:"standard",models:["standard","small"],steerTurn:state.steerTurn,suggestion:state.suggestion}),
+    detail:()=>({resumeLimits:state.resumeLimits,stopTurn:state.stopTurn,model:"standard",models:["standard","small"],steerTurn:state.steerTurn,suggestion:state.suggestion}),
     send, open, onChange:vi.fn(),start:vi.fn(),stop:vi.fn(),close:vi.fn(),asking:()=>0,asks:()=>null,
     offers:()=>[],lines:()=>lines,earlier:()=>false,looking:vi.fn(),
   } as unknown as Agents;
@@ -267,6 +267,13 @@ async function box(controls: ReturnType<typeof createControls>) {
     type(words: string) { this.look(); holds = words; },
   };
 }
+
+it("shows the Codex limits before writing a reply on the wrist",async()=>{
+  const {controls,press,state}=fixture();
+  state.resumeLimits="both";
+  await press("Thread 2");
+  expect(controls.letters.view().lead).toContain("Codex will only read in this chat. Extra folder permissions won’t carry over.");
+});
 
 it("keeps what was typed for one session while another is open, and has it again on coming back",async()=>{
   const {controls,press}=fixture();
