@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { believedRoom, leftPlace, roomWordFor, ROOM_RECORD_KEY, ROOM_RECORD_MS } from "../src/shared/room-record.js";
+import { believedRoom, heedAirlock, leftPlace, roomWordFor, ROOM_RECORD_KEY, ROOM_RECORD_MS } from "../src/shared/room-record.js";
 
 // The shell's own record of the room a visitor was in, said to the next world in its first word (src/shell/room-record.ts).
 const store = () => {
@@ -44,6 +44,20 @@ describe("the shell's record of the room, for the next world", () => {
     leftPlace(room(true, true), true, s, T);
     leftPlace(room(true, false), true, s, T + 1000);
     expect(roomWordFor(world, HERE, s, T + 2000)).toBeNull();
+  });
+
+  it("goes where the microphone stays behind at the Airlock, so the next world isn't told it is on", () => {
+    const after = (came: { joined?: boolean }, goes: { mic?: boolean }) => {
+      const s = store();
+      leftPlace(room(true, true), true, s, T);
+      heedAirlock(came, goes, s);
+      return roomWordFor(world, HERE, s, T + 1000);
+    };
+    // Unticked there, or already off as they left.
+    expect(after({ joined: true }, {})).toBeNull();
+    // It goes along, or the door said nothing of a room.
+    expect(after({ joined: true }, { mic: true })).toEqual({ joined: true, mic: true });
+    expect(after({}, {})).toEqual({ joined: true, mic: true });
   });
 
   it("takes nothing that isn't exactly its own record", () => {

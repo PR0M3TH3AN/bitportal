@@ -6,7 +6,7 @@
 //
 // At a desk, in the made-up headset the case uses (ROOM_URL, `?xr=emulate`), a guest of nobody (BitLogin a blank page):
 //   - roomReady: the room says it is ready and its menu is there;
-//   - roomMenu: You is there, its sign-in row reads "Sign in, at login.bitportal.network" (the address compiled in), and
+//   - roomMenu: You is there, its sign-in row reads "Sign in, at" and the address compiled in, and
 //     nothing of the VR way (Wallet, Files, Asks, "Use BitLogin inside VR: on") is shown to nobody;
 //   - expectRoom(…, "signed-out"): the case's own expectations for nobody signed in hold;
 //   - enterVr: into the headset by the room's own Enter VR, presenting;
@@ -78,7 +78,8 @@ try {
   if (ready) {
     check("roomReady: the room says it is ready and its menu is there", true);
     const menu = await checks.roomMenu(page);
-    check('roomMenu: You is there, its sign-in row reads "Sign in, at login.bitportal.network"', menu.tabs.includes("you") && /^Sign in, at login\.bitportal\.network/.test(menu.signIn ?? ""), menu);
+    const signInAt = `Sign in, at ${new URL(SIGN_IN_ORIGIN).host}`;
+    check(`roomMenu: You is there, its sign-in row reads "${signInAt}"`, menu.tabs.includes("you") && (menu.signIn ?? "").startsWith(signInAt), menu);
     check("roomMenu: nothing of the VR way is shown to nobody", !menu.wallet && !menu.files && !menu.asks && !menu.vrOn, menu);
     let out = null;
     try {

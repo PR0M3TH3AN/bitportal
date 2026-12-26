@@ -1,11 +1,62 @@
 import { type BagAddRefusal, type OwnerListChange, type Receipt, type NostrEvent, type Message, type SealedMessage, type SignerMore } from "@nswp/core";
+import type { PayAnswer } from "./pay-answer.js";
+import type { RelayPublished } from "@nswp/core";
+import { type FileBatchReason } from "@nswp/core";
 import { type ItemFile, type ItemRefusal, type MadeDescription, type MadeFiles } from "@nswp/core";
 import { type LookAskModel, type LookAskParts, type LookRefusal } from "@nswp/core";
 import { type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
+import { type CommentBuild, type CommentSessionRefusal, type CommentSessions, type CommentStanding, type SpatialComment } from "@nswp/core";
 import { type SessionsRumor } from "@nswp/core";
 /** "none": the visitor has no client here that offers one. "locked": there is one, and it hasn't been unlocked for this world. */
 export type SignerState = "none" | "locked" | "unlocked";
+/** What `saveFiles` saved: each file in the order given, or null where it wasn't; and, where not all were, why. */
+export interface FilesSaved {
+    files: ({
+        sha256: string;
+        url: string;
+        size: number;
+        already: boolean;
+    } | null)[];
+    partial: boolean;
+    /** The signer's reason, or "not-these-bytes" where what it named wasn't a file that was given. */
+    reason: FileBatchReason | "not-these-bytes" | null;
+}
+/** Why nothing came of it: the signer's own reasons, `slow` (too many just now), or `unanswered`: nothing was heard, and nothing is known. */
+export interface CommentSessionNo {
+    refused: CommentSessionRefusal | "slow" | "unanswered";
+}
+/** A comment made here, straight to one of the visitor's own agent sessions (NSWP-19). The signer seals and sends it itself. */
+export interface CommentSessionsLine {
+    /** The sessions it can go to, as last known; `onChange` tells when there is newer. */
+    sessions(): Promise<CommentSessions | CommentSessionNo>;
+    /**
+     * Ask the visitor to let this world do it: once, on their sign-in address's own page, so from a press (in a headset,
+     * `outOfVr`). True once they said yes, or had already. Where no page can be shown, `sessions` says whether they have
+     * allowed it meanwhile, on their phone say: it is refused with `not-allowed` until then.
+     *
+     * `start`: that it may start a new session for a comment too, where the list says that this is still to be asked (`CommentStart.ask`).
+     */
+    allow(o?: {
+        start?: boolean;
+    }): Promise<boolean>;
+    /**
+     * Send one, at the visitor's press, and hear where it stands. The id is the comment's and not the press's: pressed again,
+     * give the same comment, and it never arrives twice. Thinned here where it is too large.
+     *
+     * `build`: leave to build in this world, along with it. **Only from the person's own press for that**, on this comment and
+     * this session: neither the signer nor the kit can see the press. The answer then always says `build`: true where the
+     * leave went along, false where only the comment did. True may still turn false (`standing`, after `onChange`). A leave
+     * that is wrong, or over, is refused with `build`, and then the comment doesn't go either: make a new one at their next press.
+     */
+    send(session: string, comment: SpatialComment, build?: CommentBuild): Promise<CommentStanding | CommentSessionNo>;
+    /** Where these stand. One left out isn't known here: never "not sent". Null where nothing could be asked. */
+    standing(ids: readonly string[]): Promise<CommentStanding[] | null>;
+    /** The sessions, or where a comment stands, may have changed: ask again. */
+    onChange(fn: () => void): () => void;
+}
 export interface WorldSigner {
+    /** Sending a comment straight to a session of the visitor's; null where their signer doesn't offer it to this world, or to a guest. */
+    readonly commentLine: CommentSessionsLine | null;
     readonly state: SignerState;
     /** Whose key it holds, once unlocked. */
     readonly pubkey: string | null;
@@ -72,7 +123,8 @@ export interface WorldSigner {
     askAllow(): Promise<"drawn" | "refused">;
     /**
      * BitLogin's words where it said no and said why, in the VR way ("Do this on BitLogin's own page.", "Add sats,
-     * then ask again."), as they come. Returns how to stop being told.
+     * then ask again."), as they come; and the kit's own line where a payment is open (`paymentFirst`), in any mode.
+     * Returns how to stop being told.
      */
     onRefusedWords(fn: (words: string) => void): () => void;
     /**
@@ -91,6 +143,8 @@ export interface WorldSigner {
     walletSend(invoice: string): Promise<{
         preimage: string | null;
     } | null>;
+    /** `walletSend`, saying what became of it (`PayAnswer`). */
+    walletSendAnswer(invoice: string): Promise<PayAnswer>;
     walletTake(token: string): Promise<VrWallet | null>;
     /**
      * The VR way's files: the visitor's files as BitLogin lists them, one opened, and one saved into this world's own
@@ -135,8 +189,9 @@ export interface WorldSigner {
     /**
      * True while the visitor is signing in here: from the press that opened the sign-in address's window, its panel or
      * its phone page (`unlock`, `signInFromPhone`, `createFromPhone`, `secureInWindow`), until they are signed in as an
-     * account, the window it opened has been shut a few seconds, or five minutes pass. Meanwhile the page is not to be
-     * reloaded (fresh.ts asks `signingIn()` in signing-in.ts), and this signer's frame is never loaded again by itself.
+     * account, the window it opened has been shut a few seconds, or five minutes pass (one minute where that window read
+     * closed as it opened, so that nobody can tell when it goes). Meanwhile the page is not to be reloaded (fresh.ts asks
+     * `signingIn()` in signing-in.ts), and this signer's frame is never loaded again by itself.
      */
     readonly signingIn: boolean;
     /**
@@ -183,6 +238,14 @@ export interface WorldSigner {
      */
     secureInWindow(): boolean;
     /**
+     * Whether a payment is open: a payment, a tip, a wallet send or a purchase, put to the visitor and not answered yet.
+     * True brings it to the front where it is in a window, and has the kit say "Finish the payment that's open first."
+     * (`onRefusedWords`). Meanwhile nothing else is put to them, and no other page of the sign-in address is opened: each
+     * comes back at once as not asked. False again as soon as it is answered, its page is closed, its time has run out,
+     * or they are signed out. Ask it before a press that would open the sign-in address some other way.
+     */
+    paymentFirst(): boolean;
+    /**
      * Put a note of a careful kind to the visitor themselves: their profile
      * (0), a deletion (5) or their relay list (10002). The signer signs none
      * of these on a world's word: the sign-in address shows the visitor what
@@ -218,6 +281,11 @@ export interface WorldSigner {
         proven: boolean;
     } | null>;
     /**
+     * `pay`, saying what became of it (`PayAnswer`): null from `pay` may be a payment nothing was heard of in time, and a
+     * world that offers to pay again should know the difference.
+     */
+    payAnswer(invoice: string): Promise<PayAnswer>;
+    /**
      * Offer the visitor a file to keep among their own files, kept by their
      * sign-in address on servers they chose. Their sign-in address shows them
      * where it would go (a folder of this world's, unless they choose
@@ -240,6 +308,30 @@ export interface WorldSigner {
         private: boolean;
         url: string | null;
     } | null>;
+    /**
+     * Whether `saveFiles` can be asked: the signer saves many public files at one press. False for one that doesn't
+     * (a guest, a headset's own key, an older sign-in address): then save them one at a time, with `saveFile`.
+     */
+    readonly filesAtOnce: boolean;
+    /**
+     * Offer the visitor many public files to keep at one press (the Forge's publish, 2026-12-21: the owner was asked
+     * once for each of up to ~160 files). Their sign-in address shows `title`, how many files and how much, where they
+     * go, and "then one post" with `post`; at their press it saves every one, telling `progress` after each. With
+     * `post`, the next note this world asks to sign, within 10 minutes, isn't asked about again. Call it from a press.
+     * Public files only, at most `FILE_BATCH` (200 files, 200 MB, 25 MB each). Resolves null where it can't be asked
+     * (`filesAtOnce` false, or a file that isn't sound), or they said no; else each file in the order given, where it
+     * is kept, or null where it wasn't saved (`partial`, with why). An address is passed on only if it names exactly
+     * that file's bytes. Nothing else may be asked of them while it runs: a new question ends this one.
+     */
+    saveFiles(batch: {
+        title: string;
+        files: {
+            name: string;
+            type?: string;
+            bytes: Uint8Array | ArrayBuffer;
+        }[];
+        post?: boolean;
+    }, progress?: (done: number, total: number) => void): Promise<FilesSaved | null>;
     /**
      * Ask the visitor to hand this world one of their files: they browse
      * their own files on their sign-in address's page, choose one, and say
@@ -265,6 +357,11 @@ export interface WorldSigner {
         to?: string;
         sats: number;
     }): Promise<boolean>;
+    /** `tip`, saying what became of it (`PayAnswer`): false from `tip` may be a tip nothing was heard of in time. */
+    tipAnswer(o: {
+        to?: string;
+        sats: number;
+    }): Promise<PayAnswer>;
     /**
      * Ask the visitor to buy a listing (`30078:<seller>:<name>`). Their
      * sign-in address reads the listing, shows what it is, whose, and what
@@ -275,12 +372,16 @@ export interface WorldSigner {
      * listing releases something. Something already held costs nothing.
      * `proof` is what others are shown beside a paid thing held or worn,
      * where the service signed one: never the receipt.
+     *
+     * Null doesn't say nothing was paid: `buyAnswer` tells those apart, and is the one to choose words by.
      */
     buy(listing: string): Promise<(Receipt & {
         event: NostrEvent;
         delivery: string | null;
         proof: string | null;
     }) | null>;
+    /** `buy`, saying what became of it (`BuyAnswer`): what a visitor is told about their money comes from this. */
+    buyAnswer(listing: string): Promise<BuyAnswer>;
     /**
      * Whether the visitor already holds this listing, with no question put
      * to them. Null if they don't, or if this world may not be told: a
@@ -295,12 +396,20 @@ export interface WorldSigner {
         event: NostrEvent;
         proof: string | null;
     }) | null>;
+    /** `have`, telling "they don't" from "no answer came" (`HaveAnswer`): the second says nothing of what they have. */
+    haveAnswer(listing: string): Promise<HaveAnswer>;
     /**
      * Whether `unlock()` shows a panel in the visitor's client rather than a
      * window: this world is in the frame of a client that has one, for this
      * signer's own address (client-frame.ts). Something to choose words by.
      */
     readonly panel: boolean;
+    /**
+     * The sign-in address's own page (BitLogin's `/connect/`), for the kit to open the visitor's own things at, never
+     * for a world to read anything from. Null before the signer has been found, and for the test signer; missing from a
+     * signer of an older shape, handed over.
+     */
+    readonly page?: string | null;
     /**
      * Load the signer again and ask it once more: for one that was named and said nothing. False if there is nothing
      * to ask again (none was named, or it has answered).
@@ -329,6 +438,16 @@ export interface WorldSigner {
         pass: NostrEvent;
         device?: NostrEvent;
     } | null>;
+    /**
+     * The last pass asked for was refused only because this site has asked for much in a short while (`why: "slow"`):
+     * a pass may come later. `seekPass` waits and asks again by itself. False, or missing, for any other no.
+     */
+    readonly passSlow?: boolean;
+    /**
+     * The last pass asked for got no answer from a signer that isn't answering just now: a pass may come later, as for
+     * `passSlow`. False, or missing, for a signer that is there and makes no passes, which says nothing to the asking.
+     */
+    readonly passSilent?: boolean;
     /**
      * Ask for something to be kept for this world, in a slot (protocol/12-saves.md). What comes back is a signed
      * save that only the visitor can read: this page sends it to their relays. Null if it is locked, or it
@@ -407,6 +526,14 @@ export interface WorldSigner {
      * open the announcements first, or ask again). Null as for `sessionsAuth`.
      */
     sessionsOpen(wrap: NostrEvent): Promise<Message | "not-sessions" | null>;
+    /** Whether it sends the visitor's records to BitRelay as them, as its state last said. False for a guest. */
+    readonly canRelayPublish: boolean;
+    /**
+     * Have a record signed here a moment ago sent to BitRelay as the visitor, so that it counts towards their account's
+     * room. Null where it can't be asked, was refused, or said nothing in a minute. `publishWithRoom` (relay-room.ts)
+     * asks this at the right time; call that instead.
+     */
+    relayPublish(event: NostrEvent): Promise<RelayPublished | null>;
     /**
      * Have the visitor's score signed (protocol/15-scores.md): for this world, on one of its boards. Any world its
      * visitor has unlocked may ask; a score is public, so ask only when the visitor has said to post it. What
@@ -459,6 +586,8 @@ export interface WorldSigner {
     dispose(): void;
 }
 export interface WorldSignerOptions {
+    /** First timeout only. In-place keeps the frame alive and leaves a full reload to the visitor. */
+    retry?: "reload" | "in-place";
     /**
      * The Airlock of the client that brought the visitor (`arrival.returnAirlock()`), where it named no signer: the
      * signer is beside it. Never the world's own default Airlock: someone who opened the world's address themselves is
@@ -509,6 +638,50 @@ export type ItemAsked = {
 } | {
     refused: ItemRefusal | null;
     unanswered?: true;
+};
+/**
+/**
+ * What came of asking whether they hold something: "yours", with the receipt, checked here; "none", which their sign-in
+ * address said, or a receipt that isn't one; "unanswered": nobody signed in, no answer in time, or a refusal.
+ */
+export type HaveAnswer = ({
+    is: "yours";
+    event: NostrEvent;
+    proof: string | null;
+} & Receipt) | {
+    is: "none";
+} | {
+    is: "unanswered";
+};
+/**
+ * What became of asking the visitor to buy. Only `declined`, and `refused` with `why: "slow"`, mean nothing was paid; only `unconfirmed` means money went.
+ * - `bought`: with the receipt, checked here;
+ * - `unconfirmed`: money went, and there is no receipt this world can be given yet. Never asked for as if anew;
+ * - `declined`: they said no, before any payment;
+ * - `refused`: the sign-in address said no in words of its own, which are what to show; or it was never asked, since
+ *   another payment is open, and the words say to finish that one first. With `why: "slow"`, this site had asked too
+ *   often and they were never asked: nothing was paid, for certain, and the same ask works again in a while;
+ * - `unanswered`: nothing said for certain (it ran out, went wrong, or was a no that doesn't say which). With `later`,
+ *   its page was closed with nothing said, and that is what is heard after all: look with `have` before asking again.
+ */
+export type BuyAnswer = ({
+    readonly is: "bought";
+} & Receipt & {
+    event: NostrEvent;
+    delivery: string | null;
+    proof: string | null;
+}) | {
+    readonly is: "unconfirmed";
+    readonly order: string | null;
+} | {
+    readonly is: "declined";
+} | {
+    readonly is: "refused";
+    readonly words: string;
+    readonly why?: "slow";
+} | {
+    readonly is: "unanswered";
+    readonly later?: Promise<BuyAnswer>;
 };
 /** A signer for this page, from the visitor's client. With no client, or off a browser, one that is always "none". */
 export declare function createWorldSigner(opts: WorldSignerOptions): WorldSigner;

@@ -27,8 +27,8 @@ export function candidates(views: readonly HostView[]): Candidate[] {
 }
 
 /** The best computer for this, by name and why; or why there is none. */
-export function placeFor(agents: Agents, needs: Needs, job?: string): { pubkey: string; name: string; why: string } | { none: string } {
-  const { choices, not } = rank(candidates(agents.computers()), needs, Date.now(), job);
+export function placeFor(agents: Agents, needs: Needs, job?: string, host?: string): { pubkey: string; name: string; why: string } | { none: string } {
+  const { choices, not } = rank(candidates(agents.computers()).filter(v=>!host || v.pubkey === host), needs, Date.now(), job);
   if (choices[0]) return choices[0];
   return { none: not.length ? not.map((n) => `${n.name}: ${n.why}`).join("; ") : "No computers are paired yet." };
 }
@@ -82,7 +82,7 @@ export function hardware(agents: Agents, root: Document | ShadowRoot = document)
     for (const v of views) {
       const sec = make("section", "", "compute-machine");
       sec.append(make("h3", v.host.name + (v.trouble || v.silent ? " · off" : "")));
-      if (v.noCompute) sec.append(make("p", "Its host is older than hardware and jobs. Update BitAgents (or nswp-agents) on that computer."));
+      if (v.noCompute) sec.append(make("p", "BitAgents on this computer is too old to show hardware and jobs. Update it there."));
       else {
         sec.append(make("p", machineLine(v.host.name, v.resources ?? null).replace(/^[^:]+: /, "")));
         const r = v.resources;

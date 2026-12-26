@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { summarize } from "../src/lobby/performance.js";
+import { SEND_QUESTION, summarize } from "../src/lobby/performance.js";
 describe("local lobby benchmark", () => {
+  it("says who can read it before anything is sent, in the sentence every app has", () => {
+    expect(SEND_QUESTION).toContain("BitPulse's operator and the operator's own AI assistants can read it.");
+    expect(SEND_QUESTION).toMatch(/^Send only these numbers and a random receipt to BitPulse\?/);
+  });
   it("uses median browser cadence and only gaps exceeding 50 ms", () => {
     const gaps = new Float64Array(500).fill(20);
     gaps.set([50, 80, 51]);

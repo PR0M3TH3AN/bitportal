@@ -26,12 +26,13 @@ export interface AddJumpOptions {
     /** In a headset, the page's keys and its control stand down: the controller's button asks instead. */
     presenting(): boolean;
     /**
-     * Something to make it heard: leaving the floor is two footsteps back to back (`jumped`), and coming down is a
-     * landing. Something with no `jumped` plays one step, as before.
+     * Something to make it heard: leaving the floor is two footsteps back to back (`jumped`), and coming down is the
+     * same (`landed`). Something with no `jumped` plays one step, and with no `landed` its `land` cue, as before.
      */
     sounds?: {
         play(cue: "step" | "land"): void;
         jumped?(): void;
+        landed?(): void;
     } | null;
     /** The menu, so that Space works it while it is open and doesn't jump. */
     hud?: {

@@ -363,14 +363,119 @@ fieldset.identity input { width: 20px; height: 20px; accent-color: var(--bitport
 body.shell { overflow: hidden; background: var(--bitportal-paper); min-height: 100vh; margin: 0; }
 .shell-view { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: var(--bitportal-paper); }
 /* Over the frame while what is in it hasn't proven where it is, and where it isn't a world BitPortal shows (src/shell/main.ts). */
-.shell-cover { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 1rem; background: var(--bitportal-paper); text-align: center; }
 .shell-cover[hidden] { display: none; }
+.shell-cover { z-index: 2; }
+/* Something else to say than what is opening (src/shell/main.ts): its words and Back, in the middle. */
+.shell-cover.only-words { justify-content: center; gap: 1rem; }
+.shell-cover.only-words > :not(.opening-name, .opening-do), .shell-cover.only-words .opening-again { display: none; }
+.shell-cover.only-words .opening-name { font-weight: 420; font-size: 1.06rem; -webkit-line-clamp: none; line-clamp: none; }
+/* Opening (scripts/opening.mjs): what stands on a page from its first moment until the place it opens is drawn. The page's
+   own and this file's alone: no code is needed for any of it, and it moves while the page's code is being read, since only
+   size and light change. `--since` (src/opening/opening.ts) is how long they have waited already, so the arches and the
+   seconds run on from the page before. Each line has its room from the start: nothing moves when one comes. */
+.opening { position: fixed; inset: 0; z-index: 1; box-sizing: border-box; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 1rem 1.5rem; background: var(--bitportal-paper); color: var(--bitportal-ink); text-align: center; text-wrap: balance; font-size: 1rem; line-height: 1.45; }
+.opening[hidden] { display: none; }
+.opening::before, .opening::after { content: ""; flex: 1 0 0; }
+.opening::after { order: 9; }
+.opening.gone { opacity: 0; pointer-events: none; transition: opacity 0.3s ease-out; }
+.opening p { margin: 0; }
+.opening-brand { order: 1; font-weight: 700; font-size: 0.95rem; }
+.opening-door { order: 2; position: relative; flex: none; width: 5.5rem; height: 7.7rem; margin: 1.6rem 0 1.8rem; }
+.opening-door i { position: absolute; inset: 0; border: 2.5px solid var(--bitportal-accent); border-bottom: 0; border-radius: 2.75rem 2.75rem 0 0; transform-origin: 50% 78%; animation: opening-through 3.6s linear infinite; animation-delay: var(--since, 0ms); }
+.opening-door i:nth-child(2) { animation-delay: calc(var(--since, 0ms) - 1.2s); }
+.opening-door i:nth-child(3) { animation-delay: calc(var(--since, 0ms) - 2.4s); }
+@keyframes opening-through { 0% { transform: scale(0.28); opacity: 0; } 18% { opacity: 1; } 70% { opacity: 0.8; } 100% { transform: scale(1.25); opacity: 0; } }
+.opening-name { order: 3; flex: none; max-width: min(100%, 26rem); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 1.3rem; font-weight: 650; }
+.opening-at, .opening-lead { order: 4; flex: none; min-height: 2.9rem; max-width: 24rem; margin-top: 0.3rem !important; }
+.opening-at { font-family: var(--mono); font-size: 0.95rem; overflow-wrap: anywhere; }
+.opening.theirs .opening-lead, .opening:not(.theirs) .opening-at { display: none; }
+.opening-how { order: 5; flex: none; min-height: 4.4rem; max-width: 24rem; margin-top: 0.8rem !important; }
+.opening-how span { display: none; }
+.opening-how .for-desk { display: inline; }
+@media (pointer: coarse) { .opening-how .for-desk { display: none; } .opening-how .for-phone { display: inline; } }
+.opening.casual .for-desk { display: none; }
+@media (pointer: fine) { .opening.casual .for-casual { display: inline; } }
+.opening.in-headset .opening-how span { display: none; }
+.opening.in-headset .opening-how .for-headset { display: inline; }
+.opening.theirs .opening-how { visibility: hidden; }
+.opening-notes { order: 6; flex: none; display: grid; min-height: 2.9rem; max-width: 24rem; margin-top: 0.6rem; }
+.opening-notes p { grid-area: 1 / 1; }
+.opening-do { order: 7; position: relative; flex: none; display: flex; min-height: 46px; margin-top: 0.6rem !important; }
+/* With Back there, "Try again" comes under it: Back stands in the middle from the start, and nothing moves. */
+.opening-do button:not([hidden]) + .opening-again { position: absolute; top: calc(100% + 0.7rem); left: 50%; translate: -50%; white-space: nowrap; }
+/* Which place it is, where only the page's own script can tell: held back until it has said so, and not for long. */
+.opening-name.unsure { animation: opening-comes 0.01s 0.8s both; }
+/* When each comes, counted from when they set out: how one moves after 3 s, "still loading" after 10, a slow line after 25. */
+.opening:not(.theirs) .opening-how { animation: opening-comes 0.3s both; animation-delay: calc(var(--since, 0ms) + 3s); }
+.opening-still { animation: opening-comes 0.3s both, opening-goes 0.01s forwards; animation-delay: calc(var(--since, 0ms) + 10s), calc(var(--since, 0ms) + 25s); }
+.opening-slow, .opening-again { animation: opening-comes 0.3s both; animation-delay: calc(var(--since, 0ms) + 25s); }
+@keyframes opening-comes { from { opacity: 0; visibility: hidden; } to { opacity: 1; visibility: visible; } }
+@keyframes opening-goes { to { opacity: 0; visibility: hidden; } }
+/* This page goes to the place by itself in a moment (src/shell/main.ts): said at once. */
+.opening.last .opening-still { animation: none; }
+.opening.last .opening-slow { display: none; }
+/* A file of it really didn't come: said at once, and the way to ask again is the main thing here. */
+.opening-failed { display: none; }
+.opening.failed .opening-failed { display: block; }
+.opening.failed :is(.opening-still, .opening-slow) { display: none; }
+.opening.failed .opening-how { animation: none; visibility: hidden; }
+.opening.failed .opening-again { animation: none; --edge-c: var(--bitportal-accent); --fill-c: var(--bitportal-accent); color: var(--bitportal-accent-ink); font-weight: 700; }
+.opening.failed .opening-door i { animation-play-state: paused; }
+/* With less motion nothing grows: three still arches, softly brighter and dimmer, or ten seconds look like a page that has stopped. */
+@media (prefers-reduced-motion: reduce) {
+  .opening:not(.theirs, .failed) .opening-how { animation: opening-comes 0.01s both calc(var(--since, 0ms) + 3s) !important; }
+  .opening:not(.last) .opening-still { animation: opening-comes 0.01s both calc(var(--since, 0ms) + 10s), opening-goes 0.01s forwards calc(var(--since, 0ms) + 25s) !important; }
+  .opening:not(.failed) :is(.opening-slow, .opening-again) { animation: opening-comes 0.01s both calc(var(--since, 0ms) + 25s) !important; }
+  .opening-name.unsure { animation: opening-comes 0.01s 0.8s both !important; }
+  .opening-door i { animation: opening-breathes 4s ease-in-out infinite var(--since, 0ms) !important; }
+  .opening-door i:nth-child(2) { transform: scale(0.68); }
+  .opening-door i:nth-child(3) { transform: scale(0.38); }
+}
+@keyframes opening-breathes { 0%, 100% { opacity: 0.95; } 50% { opacity: 0.45; } }
+/* A phone on its side, a low window. */
+@media (max-height: 540px) {
+  .opening-door { width: 2.8rem; height: 3.9rem; margin: 0.8rem 0 0.9rem; }
+  .opening-door i { border-radius: 1.4rem 1.4rem 0 0; }
+  .opening-at, .opening-lead, .opening-how { max-width: none; min-height: 1.5rem; }
+  .opening-how { margin-top: 0.3rem !important; }
+  .opening-do button:not([hidden]) + .opening-again { top: 0; left: calc(100% + 0.7rem); translate: none; }
+  .opening-notes { max-width: none; min-height: 1.5rem; margin-top: 0.3rem; }
+}
+/* No scripts at all: nothing is on its way, and the page says so in its own words. */
+@media (scripting: none) { .opening { display: none; } }
+/* While the place they are leaving is still in sight: a line over it, near the top, clear of the bar, the thumb controls
+   and what the place says at the bottom. It fades in, so a quick crossing shows next to nothing of it. */
+.shell-cover.line { overflow: visible; font-size: inherit; inset: 5rem auto auto 50%; transform: translateX(-50%); display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; width: max-content; max-width: min(92vw, 36rem); padding: 0.5rem 0.6rem 0.5rem 1rem; border: 1px solid var(--bitportal-line); border-radius: 0.6rem; background: var(--bitportal-surface); text-align: left; animation: shell-line-in 0.4s ease-out; }
+.shell-cover.line[hidden] { display: none; }
+.shell-cover.line::before, .shell-cover.line::after, .shell-cover.line > :not(.opening-name, .opening-at, .opening-do), .shell-cover.line .opening-again { display: none; }
+.shell-cover.line .opening-name { font-size: inherit; font-weight: inherit; }
+.shell-cover.line .opening-at { min-height: 0; margin-top: 0 !important; font-size: 0.85rem; }
+.shell-cover.line .opening-at:empty { display: none; }
+.shell-cover.line .opening-do { margin-top: 0 !important; grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+@keyframes shell-line-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .shell-cover.line { animation: none; } }
+/* What is counted, told once over the place (src/shell/counting.ts): where the line above stands, and never with it. */
+.shell-counting { position: fixed; top: 5rem; left: 50%; transform: translateX(-50%); z-index: 2; box-sizing: border-box; width: min(92vw, 40rem); padding: 0.75rem 1rem; border: 1px solid var(--bitportal-line); border-radius: 0.6rem; background: var(--bitportal-surface); overflow-wrap: anywhere; animation: shell-line-in 0.4s ease-out; }
+.shell-counting[hidden] { display: none; }
+.shell-aloud { position: fixed; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.shell-counting p { margin: 0; font-size: 0.95rem; line-height: 1.45; }
+.shell-counting div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin-top: 0.6rem; }
+.shell-counting .button { margin: 0; min-height: 44px; padding: 0 0.9rem; font-size: 0.95rem; }
+/* On the front page it is a part of the page (src/landing/line-place.ts): over the picture, clear of every word and press... */
+.shell-counting.on-page { position: absolute; z-index: 3; left: auto; right: var(--edge); transform: none; width: min(26rem, 44vw); }
+@media (max-width: 820px) { .shell-counting.on-page { left: var(--edge); width: auto; } }
+/* ...or in a place of its own under the way in, where the picture is too low for it. */
+.counting-place { margin-top: 1rem; }
+.counting-place .shell-counting { position: static; transform: none; width: 100%; }
+@media (prefers-reduced-motion: reduce) { .shell-counting { animation: none; } }
 /* Someone else's world, the first time: a passing line, never in the way of a press. */
 .shell-line { position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%); z-index: 2; max-width: min(90vw, 34rem); margin: 0; padding: 0.6rem 1rem; border-radius: 0.6rem; background: rgba(10, 14, 20, 0.85); color: #fff; pointer-events: none; text-align: center; }
 .shell-line[hidden] { display: none; }
 /* The visitor's menu (src/shell/menu.ts): a place of its own above the frame, and under the panel. The kit's menu
    puts itself above everything in the place it is given; this keeps that inside, so the panel is always on top. */
 .shell-menu { position: relative; z-index: 1; }
+/* While the room's first note is up: the menu keeps its place and its size, and is neither seen nor pressed. */
+.shell-menu[inert] { opacity: 0; }
 /* The sign-in address's panel, over the world (src/shell/panel.ts): where the world's menu is, and above it. */
 .shell-scrim { position: fixed; inset: 0; z-index: 2; background: rgba(4, 6, 12, .4); }
 .shell-panel { position: fixed; z-index: 3; left: var(--panel-left, 10px); bottom: var(--panel-bottom, 10px); width: var(--panel-width, 320px); height: var(--panel-height, 320px);
@@ -384,7 +489,18 @@ body.shell { overflow: hidden; background: var(--bitportal-paper); min-height: 1
 .shell-panel:not([data-waiting]) .shell-panel-wait { display: none; }
 @media (prefers-reduced-motion: reduce) { .shell-panel { transition: none; } }
 body.walk { overflow: hidden; background: var(--bitportal-paper); }
+/* Where the browser won't start 3D (src/walk/no-graphics.ts): the words in place of the view. */
+.no-graphics { position: fixed; inset: 0; overflow: auto; display: flex; flex-direction: column; justify-content: safe center; gap: 14px; width: min(100%, 34rem); margin: 0 auto; padding: 88px 20px 40px; background: var(--bitportal-paper); box-shadow: 0 0 0 100vmax var(--bitportal-paper); }
+.no-graphics h1 { font-size: 1.7rem; font-weight: 750; line-height: 1.15; }
+.no-graphics .actions { justify-content: flex-start; margin-top: 8px; }
 .walk #stage { position: fixed; inset: 0; }
+/* Your computers with none in it yet (src/computers/): in the middle, over the empty scene, which is still there round it. */
+.none-yet { position: fixed; inset: 0; margin: auto; width: min(26rem, calc(100% - 40px)); height: fit-content; max-height: calc(100% - 130px); overflow: auto; text-align: center; }
+.none-yet[hidden] { display: none; }
+.none-yet h1 { font-size: 1.7rem; font-weight: 750; line-height: 1.15; }
+.none-yet p { margin-top: 12px; }
+.none-yet .why { color: var(--bitportal-muted); font-size: .95rem; }
+.none-yet .actions { justify-content: center; margin-top: 20px; }
 .walk #stage canvas { display: block; touch-action: none; }
 .walk.leaving:not(.wormhole) #stage { opacity: 0.35; transition: opacity 0.3s; }
 
@@ -481,13 +597,20 @@ input[type="url"], #f-id { font-family: var(--mono); font-size: 0.95rem; }
   body { font-size: 16px; }
   .top-row { min-height: 60px; gap: 8px; }
   .wordmark { font-size: 1.08rem; gap: 9px; }
-  .top-actions { flex-wrap: nowrap; gap: 6px; }
-  .top-actions .button { min-height: 38px; padding: 6px 9px; font-size: 0.84rem; --px: 4px; }
+  /* Each button stays on one line. Where they leave no room for the word BitPortal beside its mark, the word goes, whole:
+     it falls to a second line of its own, which isn't shown (the room round the mark is for its glow). The link says it all the same. */
+  .wordmark { box-sizing: content-box; flex: 0 1 auto; min-width: 15px; height: 27px; padding: 18px; margin: -18px; flex-wrap: wrap; row-gap: 44px; align-content: flex-start; overflow: hidden; }
+  .top-actions { flex: 0 0 auto; max-width: calc(100vw - 2 * var(--edge) - 31px); flex-wrap: nowrap; gap: 6px; }
+  .top-actions .button { flex: 0 0 auto; min-height: 38px; padding: 6px 9px; font-size: 0.84rem; white-space: nowrap; --px: 4px; }
+  /* Signed in, it is their name, as long as they like: the one that gives way, with an ellipsis. */
+  .top-actions #account-link { display: block; flex: 0 1 auto; min-width: 3em; line-height: 26px; overflow: hidden; text-overflow: ellipsis; }
   .hero-stage { margin-top: 60px; }
   .doors { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 34px 18px; }
   .actions { justify-content: stretch; }
   .actions .button { flex: 1 1 auto; }
 }
+@media (max-width: 380px) { .top-actions .button { padding-inline: 7px; } }
+@media (max-width: 340px) { .top-actions { gap: 4px; } .top-actions .button { padding-inline: 4px; } }
 
 /* --- Your look: the figure on the left, its parts and colours on the right --- */
 .look-page { max-width: 1080px; }
@@ -570,15 +693,39 @@ input[type="url"], #f-id { font-family: var(--mono); font-size: 0.95rem; }
 .from-vr .passing .button, .from-vr .checking .button { min-height: 60px; font-size: 1.15rem; }
 
 /* ---------- the notice that this is an early prototype (src/shared/notice.ts) ---------- */
-.sheet.notice { margin: auto; width: min(520px, calc(100vw - 24px)); border: 1px solid rgba(var(--bitportal-accent-rgb), 0.5); background: var(--bitportal-paper); color: var(--bitportal-ink); }
+.sheet.notice { margin: auto; width: min(520px, calc(100vw - 24px)); border: 1px solid rgba(var(--bitportal-accent-rgb), 0.5); background: var(--bitportal-paper); color: var(--bitportal-ink); max-height: calc(100dvh - 24px); padding-bottom: 0; }
+/* The press stays at the lower edge; words longer than the screen scroll, and fade, behind it. */
+.sheet.notice .notice-foot { position: sticky; bottom: 0; padding: 22px 0 clamp(20px, 4vw, 34px); background: linear-gradient(transparent, var(--bitportal-paper) 20px); box-shadow: 0 2px var(--bitportal-paper); }
 .sheet.notice p { font-size: 1.05rem; line-height: 1.5; }
-.sheet.notice .button { margin-top: 22px; width: 100%; min-height: 54px; font-size: 1.08rem; }
-/* Read on a headset's flat panel with a controller's ray: everything to press is larger. */
+/* With a browser's text at twice its size on the smallest phone, the title and the choice leave room to read the words
+   between them, and a long address breaks rather than running off the side. Ordinary sizes are untouched. */
+.sheet.notice { overflow-wrap: anywhere; }
+.sheet.notice h2 { font-size: min(1.75rem, 9vw); }
+.sheet.notice .notice-choice { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-bottom: 12px; font-size: min(1.05rem, 8vw); line-height: 1.4; cursor: pointer; }
+.sheet.notice .notice-choice input { flex: none; width: 24px; height: 24px; accent-color: var(--bitportal-accent); }
+.sheet.notice .button { margin-top: 0; width: 100%; min-height: 54px; font-size: 1.08rem; }
+/* The whole text, one press under the shorter words. */
+.sheet.notice .more { margin-top: 10px; border-top: 0; padding-top: 0; }
+.sheet.notice .more > summary { min-height: 48px; font-size: min(1.05rem, 8vw); }
+.sheet.notice .more > p { margin-top: 0; }
+/* Read on a headset's flat panel with a controller's ray: everything to press is larger, and the sheet is wide enough
+   that the words and the switch fit BitBrowser's panel. */
+.sheet.notice.large { width: min(760px, calc(100vw - 24px)); max-width: none; }
 .sheet.notice.large .button { min-height: 76px; font-size: 1.3rem; }
 .sheet.notice.large p { font-size: 1.2rem; }
+.sheet.notice.large .notice-choice, .sheet.notice.large .more > summary { min-height: 60px; font-size: min(1.2rem, 8vw); }
+.sheet.notice.large .notice-choice input { width: 32px; height: 32px; }
+/* A phone held sideways: the switch beside the press, so that the shorter words and the press under them stay in sight. */
+@media (max-height: 480px) and (min-width: 600px) {
+  .sheet.notice.brief { width: min(760px, calc(100vw - 24px)); max-width: none; }
+  .sheet.notice.brief .notice-foot { display: flex; align-items: center; gap: 20px; }
+  .sheet.notice.brief .notice-foot > * { flex: 1; margin-bottom: 0; }
+}
 
 /* ---------- the front page: the way in, and a few words (src/landing/) ---------- */
 body.landing .hero { min-height: min(88vh, 860px); }
+/* "Your doors" didn't come (src/landing/main.ts): under the buttons, over the picture. */
+.doors-failed { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding-block: 10px; text-align: right; background: rgba(4, 7, 11, 0.86); }
 body.landing .hero-actions .button.primary { min-height: 60px; padding-inline: 40px; font-size: 1.15rem; }
 body.landing .readout a { color: var(--bitportal-accent); }
 /* The front page's picture of Cyberspace: the still, and the loop over it once it plays (src/landing/main.ts). */

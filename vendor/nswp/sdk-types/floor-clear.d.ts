@@ -14,6 +14,15 @@ export interface FloorClearOptions {
     /** How far a figure's box reaches past its bones, in metres, for the flesh round them: 0.15 if not said. */
     flesh?: number;
 }
+/** Triangles in a run, for a large still mesh: runs of them in order, each with its box, are tried before them. */
+export declare const RUN = 128;
+interface Runs {
+    /** Each run's box, in the geometry's own space, six numbers a run (min xyz, max xyz). */
+    boxes: Float32Array;
+    triangles: number;
+}
+/** A large still mesh's triangles cut into runs, worked out once for its geometry. */
+export declare const runsFor: (g: THREE.BufferGeometry) => Runs;
 /**
  * Whether a ray reaches a point on the floor with nothing shown standing in the way: for a ring on the floor where a
  * press would take the visitor, looked for while a pointer hovers. Every shown, opaque mesh under `roots` (nothing in a
@@ -31,3 +40,4 @@ export interface FloorClearOptions {
  * floor, such as the environment's skyline (one shape round the whole place, whose box always holds the eye).
  */
 export declare function floorIsClear(raycaster: THREE.Raycaster, floorPoint: THREE.Vector3, roots: readonly THREE.Object3D[], o?: FloorClearOptions): boolean;
+export {};

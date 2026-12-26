@@ -29,20 +29,28 @@ import { type Keyboard } from "./keyboard.js";
 import { type Library } from "./library.js";
 import type { Controls } from "./ui/model.js";
 import { type PanelLook, type PanelPlace, type PanelSource, type V3 } from "./panel-store.js";
+import type { PressBoard, PressBox } from "./press-boxes.js";
 export type { PanelLook, PanelPlace, PanelRecord, PanelSource } from "./panel-store.js";
 export { PANEL_LOOKS } from "./panel-store.js";
 /**
  * What a panel can show. `custom` is a texture of the page's own, for
  * something the kit doesn't draw: it is not kept. It may ask to hear a press
  * on its picture (with where, each from 0 to 1, y downwards), and that it was
- * put away.
+ * put away. `buttons` names what can be pressed on the picture now, in the same
+ * measure: the kit then lights the one pointed at, by a hand or a mouse, and a
+ * hand's pointer finds it as it finds a menu's (menu-aim.ts). It is asked each
+ * time, so a page that draws its picture anew has nothing to tell. A press still
+ * comes to `onPress`, with where. A press just beside a button counts as its own only where that says `careful: false`:
+ * say it of one that only shows or changes something the same press puts back.
  */
+export type PanelButton = PressBox;
 export type PanelContent = PanelSource | {
     kind: "custom";
     title: string;
     texture: THREE.Texture;
     aspect: number;
     onPress?: (x: number, y: number) => void;
+    buttons?: () => readonly PanelButton[];
     onClose?: () => void;
 };
 export interface PanelsOptions {
@@ -118,6 +126,8 @@ export interface Panels {
     pick(raycaster: THREE.Raycaster): string | null;
     aim(hit: string | null): void;
     press(hit: string): void;
+    /** What can be pressed now, and where: the keyboard's and the library's, and what hangs (menu-aim.ts). */
+    boards(): PressBoard[];
     /** On a flat screen: tell it about the pointer, as a ray. "down" returns true if a panel's bar took the drag. */
     pointer(phase: "down" | "move" | "up", raycaster: THREE.Raycaster): boolean;
     update(t: number, dt: number): void;

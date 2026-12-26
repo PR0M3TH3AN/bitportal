@@ -16,7 +16,7 @@ it("keeps equal session IDs, titles and folders distinct across machines", () =>
   const items = organize([a,c,b],data,800000000);
   expect(items.pinned).toEqual([b]);
   expect(items.starred).toEqual([a]);
-  expect(items.recent).toEqual([b,a]);
+  expect(items.recent).toEqual([a]); // the pinned one stands under Pinned, once
   expect(items.folders.length).toBe(3);
   expect(items.pinnedFolders[0]!.entries).toEqual([b,a]);
   toggleRef(data.stars,a.key);
@@ -31,4 +31,13 @@ it("ignores invalid references and marks only newer visible replies", () => {
   expect(unread({...a,s:{...a.s, lastReply:undefined}},{})).toBe(false);
   expect(JSON.parse(mergeSeen(JSON.stringify({ [a.key]: 99 }), JSON.stringify({[a.key]:1,[b.key]:100}))))
     .toEqual({[a.key]:99,[b.key]:100});
+});
+it("lists what waits on the visitor, longest wait first, and not from a computer that is off", () => {
+  const asks = (e: Entry, offline = false): Entry => ({ ...e, offline, s: { ...e.s, state: "asks" } });
+  const old = asks(entry("d", 600000)), late = asks(a), off = asks(entry("e", 750000), true);
+  const got = organize([late, b, old, off], library(), 800000000);
+  expect(got.needs).toEqual([old, late]);
+  expect(got.recent).toEqual([b, off, late, old]);
+  // Still in its project, where he may look for it.
+  expect(got.folders.flatMap(f => f.entries)).toHaveLength(4);
 });

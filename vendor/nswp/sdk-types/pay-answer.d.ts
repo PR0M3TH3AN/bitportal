@@ -1,0 +1,55 @@
+/**
+ * What became of asking the visitor to pay (`signer.payAnswer`, `signer.tipAnswer`, `signer.walletSendAnswer`), and what
+ * they are told of it. Only the sign-in address knows whether money went, so nothing here says more than was heard: a
+ * question that ran out isn't a no, and may have a payment under way (protocol/10-identity.md, "What a world may say of
+ * a payment").
+ */
+/**
+ * - `paid`: by their sign-in address's own word; `proven` is whether `preimage` really is the invoice's proof;
+ * - `declined`: certain that nothing was paid: the sign-in address said that they said no, they pressed No here or let a
+ *   question drawn here go by, or this page never asked. A refusal that doesn't say why is never this;
+ * - `refused`: it ended with no payment told of. Not certain. `words` are the sign-in address's own, to show, where it
+ *   gave any. Or it was never asked, since another payment is open, and the words say to finish that one first;
+ * - `unanswered`: nothing was heard in time, or their sign-in address doesn't know how it ended. It may have been paid: never offer to pay again without saying so.
+ *   With `later`, its page was closed with nothing said: said at once, and `later` is what is heard of it after all.
+ */
+export type PayAnswer = {
+    readonly is: "paid";
+    readonly preimage: string | null;
+    readonly proven: boolean;
+} | {
+    readonly is: "declined";
+} | {
+    readonly is: "refused";
+    readonly words: string | null;
+} | {
+    readonly is: "unanswered";
+    readonly later?: Promise<PayAnswer>;
+};
+/** Said of a payment nothing was heard of in time. */
+export declare const PAY_UNHEARD = "We didn't hear whether this was paid. Check your wallet before you send it again.";
+/** Said once it was looked for after its page was closed, and nothing had come. No receipt doesn't say that nothing was paid. */
+export declare const NO_RECEIPT_YET = "No receipt yet. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.";
+/** Said first where a payment's page was closed: their sign-in address may still say how it ended. */
+export declare const CHECKING_PAID = "Checking whether anything was paid\u2026";
+/** Said where their sign-in address then says that nothing was. Never said without its word. */
+export declare const NOT_PAID = "Not paid.";
+/** How long its word is waited for before a visitor is told that nobody knows. It still counts after that. */
+export declare const CLOSED_WORD_MS = 3000;
+/** An answer that says how a payment ended; null where it leaves that open. */
+export declare const certain: <A extends {
+    readonly is: string;
+    readonly words?: string | null;
+}>(a: A | null) => A | null;
+/** What their sign-in address says within that time of a payment whose page was closed; null where that is nothing certain. */
+export declare const closedWord: <A extends {
+    readonly is: string;
+    readonly words?: string | null;
+}>(later: Promise<A>) => Promise<A | null>;
+/** Said where no word came of a payment whose page was closed. It may have been paid, and it may not. */
+export declare const paymentClosed: (sats: number) => string;
+/**
+ * What a tip's row says once it has ended. A client's own tipper may still answer with only whether it went: its false
+ * doesn't say why, so it is no more certain than a plain refusal.
+ */
+export declare function tipEnded(answer: PayAnswer | boolean, sats: number, name: string): string;

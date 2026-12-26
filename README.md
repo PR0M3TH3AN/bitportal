@@ -20,13 +20,15 @@ lobby or a world would need to agree with it on is in
 
 ## Public usage totals
 
-The official homepage, lobby and approved public world visits count 10 and 30 visible seconds. Use the on-page switch to turn this off across Portal and Forge. Private routes, plain mode and custom relay settings are excluded. The counter sends only an app, a broad category, a milestone and the format version to BitPulse. It includes no account, search terms, saved doors or page address.
+The official homepage, lobby and approved public world visits count 10 and 30 visible seconds. A visitor is told once what BitPulse counts, in its own words, in the arrival notice, a small one of its own, or a line over the front page (in a place of its own, never over a word or a press: `src/landing/line-place.ts`) or the place (`usageWords` in `src/shared/usage.ts`): on the homepage, in the lobby, on the BitAgents page, or, for whoever came straight into the room or one of our worlds, in a short line over the place (`src/shell/counting.ts`: "More", "Turn it off", "OK"; it takes neither the view nor the keys) or the first time they open the menu there, with the switch in it, and never in a headset; the script sends nothing, neither a view nor a daily count, before that notice has been closed, or the line has been closed or in sight for twelve seconds. The notice and the switch are one for every page on bitblocks.network: told on one is told on all, and switched off on one is off on all (two cookies of that address, `__Secure-bpTold` and `__Secure-bpWorldsOff`, that hold a number and nothing about the visitor). Do Not Track and Global Privacy Control turn it off too; the switch then says so, and only the visitor's own press on it turns it on, for this site. Nothing ever asks them to. Private routes and plain mode, ranking turned off among it, are excluded; relays of your own make no difference. The counter sends only an app, a broad category, a milestone and the format version to BitPulse. The daily counts send a name and one or two words from fixed lists: whether a place, the menu or a door worked, about how long it took, and the kind of device (`countOutcome`). One of them is how long you waited at a door, from your press on it until you set off, and only for a door that asked nothing (`tellDoorTime`). None includes an account, search terms, saved doors, relays or a page address.
+
+On the BitAgents page, over a world and in the room, the same totals say how a message to one of your agents ended (sent, confirmed, read, answered, failed or silent), how long the first words of an answer took when somebody waited for them, in steps, whether it was Claude or Codex, and once a day for each open page that BitAgents was used on it, from which of those places and on which kind of device: never the words, their length, the thread, the computer or the account (`src/agents/endings.ts`). The room tells the page above it in those listed words alone (`src/shared/tell-outcome.ts`). The BitAgents page shows what is counted once somebody has their threads there, with the switch beside it; afterwards the switch is under **Computers**.
 
 ## Optional lobby performance check
 
 On the official lobby page at `/doors/`, open Settings and choose **Run check**. Keep the tab visible for ten seconds. The result shows browser callback cadence, the longest gap and how many gaps exceeded 50 milliseconds. This measures the lobby on this device. It cannot establish headset or world frame rates.
 
-Choose **Discard** to keep the result off the network. **Send to BitPulse** sends only those three numbers and a random receipt for this run to the BitPulse diagnostics service over HTTPS. The operator can read that individual report. Cloudflare sees the connection's IP address. Encrypted reports expire within seven days with up to 30 additional days in backups. There is no background reporting or relay publication. The control is unavailable in plain mode, when using custom relay lists, in frames, under browser privacy opt-outs and on other copies of the site.
+Choose **Discard** to keep the result off the network. **Send to BitPulse** sends only those three numbers and a random receipt for this run to the BitPulse diagnostics service over HTTPS. BitPulse's operator and the operator's own AI assistants can read it. Cloudflare sees the connection's IP address. Encrypted reports expire within seven days with up to 30 additional days in backups. There is no background reporting or relay publication. The control is unavailable in plain mode, when using custom relay lists, in frames, under browser privacy opt-outs and on other copies of the site.
 
 ## What it does
 
@@ -146,7 +148,11 @@ Choose **Discard** to keep the result off the network. **Send to BitPulse** send
   the rest blank, "Save a door and it goes here". Save a door anywhere
   (a Cyberspace hall's door, the list of every door) and it takes the next
   frame; Remove, at the door in your room, empties it. Saved doors past the
-  last frame are on the list and in Cyberspace's Saved Doors. The half circle
+  last frame are on the list and in Cyberspace's Saved Doors. An upright phone
+  arrives in front of the Cyberspace door, turned 15 degrees to the right, so
+  the ringed planet is in the picture too; with someone standing there, on the
+  nearest free place with that view, and never with the door cut off
+  (`src/walk/arrival-turn.ts`, `trials/phone-arrival.mjs`). The half circle
   of suggested doors that stood behind you is gone: those worlds are in
   Cyberspace's Feed and on the list of every door
   (`docs/plans/the-room-is-home.md`).
@@ -166,7 +172,9 @@ Choose **Discard** to keep the result off the network. **Send to BitPulse** send
   made see-through (dark parts more than light, so a terminal can be letters
   in the air) and pinned in your view. Refreshing the page puts you back
   where you stood, with your terminals where they hung.
-  Which computers you have added is kept in this browser and sent nowhere.
+  Which computers you have added is kept in this browser and, once you sign
+  in, with your settings on your relays, sealed so that only your key opens
+  it: added once, they are there on each of your devices.
   A terminal can do anything you can do on that computer, so add only a
   computer you started the Bridge on yourself. No world can see or reach
   any of this.
@@ -188,7 +196,11 @@ Choose **Discard** to keep the result off the network. **Send to BitPulse** send
 - **Announce a world** (`/publish/`) checks your site, builds the announcement,
   writes the manifest file your site needs to host to be shown as verified,
   and publishes to your own relays. Nothing is published until you press the
-  button.
+  button. Changing a world there keeps what the form doesn't show, in the
+  announcement (pictures, price, who may enter, where it may be found) and in
+  the site's file. If relays don't answer and nothing was found, it says what
+  could be lost, and a second press publishes. A world typed again by hand,
+  without the check, first shows what was left out, as it was announced before.
 - **Plain mode** (`/?plain=1`, or Settings) is the same lobby with no BitFeed:
   one list in date order. It exists so the protocol never depends on BitBlocks.
 
@@ -258,7 +270,9 @@ the same check runs there (`docs/plans/airlock-in-vr.md`, step 2):
   are its switches: whether to block people you blocked elsewhere, whether to
   stay in the room (and keep the microphone on, only with it), "Skip this
   screen next time" and "Always stop here". Where there is more than one way
-  to go there is "Go as": by name, wearing your look, or plain. It has Back
+  to go there is "Go as": by name, wearing your look, or plain ("no look and
+  no name" where there is a name to leave; "a different figure every visit"
+  for a guest, who has none). It has Back
   and Go, and a three-second countdown to a world you ticked to skip, which
   stops while you change anything.
 - "More about this place" is the card's page (step 3): the address, what the
@@ -312,13 +326,20 @@ asked for while the room is still presenting:
 npm run build && npm run trial -- trials/airlock-vr.mjs
 ```
 
-### Your hands' rays
+### What your hand points at
 
-In a headset each hand points with a white ray. Both rays are one draw an eye, a
-segment for each hand set from the controllers every frame (`src/walk/rays.ts`),
-culled by where the rays are now, so nothing is drawn where neither is in view:
-a Line on each controller was a draw an eye for each hand. A hand that isn't
-tracked has no ray. `test/rays.test.ts` pins it.
+In a headset, the hand you press with shows a short line and a dot on whatever a
+press would act on, and nothing anywhere else: the kit's own pointer, as in its
+worlds (`src/shared/hand-pointer.ts`). It is there on the menu, the keyboard, your
+panels, the Airlock's card, doors within reach, the room's buttons, Cyberspace's
+boards and people. It isn't there on the floor, on a door too far off to open, or
+on the room's things while you move, cross or have the menu open.
+`trials/hand-pointer.mjs` points a made-up headset at each and beside it.
+
+A field of the menu is written in on the menu itself, with its keys under it, and
+a key is typed as the trigger goes down. A keyboard for anything else, such as
+Cyberspace's search box, comes up on a sheet of its own, and the menu goes away
+for it (`trials/keys-on-the-menu.mjs`).
 
 ### Arriving in VR at once
 
@@ -364,6 +385,10 @@ holds the visitor in the headset only a moment for that page to ask.
   into a headset; the Airlock passes it for a headset visitor going on, the
   only one its `arriveFromHeadset` is called for. With no such word (a desk
   visitor's `#back`) nothing is asked.
+
+Nobody is put in the room before they can see it: the join made on arrival waits for the first picture of the place
+(`src/walk/first-picture.ts`), or six seconds where nothing is being drawn. `trials/join-after-picture.mjs` checks it at a
+desk and in a made-up headset, and prints the times.
 
 `trials/arrive-in-vr.mjs` checks it: VR entered and left with real presses in
 the room and in Cyberspace, and the room carried in with a grant asks once,
@@ -413,6 +438,19 @@ that isn't one leaves full screen on that step.
 npm run build && npm run trial -- trials/stranger-framed.mjs
 ```
 
+While a place is opening, the head of the menu says so ("Opening *the world*…",
+its name from the door, its address by our own reading). So does the view, with
+Back: a line near the top after a second and a half while the page they left is
+still in sight, so an ordinary crossing has none, and the whole view after half
+a second once that page has gone, since what is there then is blank. Back goes to the last place that came up, or the room, and nothing the
+slow one says after that is heard. The whole tab goes there after 15 seconds
+(4, for a page that loaded and said nothing), as before, and the last three say
+"*The world* is taking a while. Opening it on its own…". Someone else's site
+that hadn't answered by then is slow, and isn't noted on this device as one that
+refuses to be framed. A headset's session ends before a door is gone through
+here, so all this is on the browser's flat page; BitBrowser has no such page and
+shows its own. `trials/slow-world.mjs` tries each.
+
 In BitBrowser there is no page that keeps the screen. BitBrowser puts
 `window.nswp` in every page and does the shell's two jobs itself: it carries
 the headset through every door that moves the whole tab, and draws the sign-in
@@ -434,7 +472,48 @@ says so.
 npm run build && npm run trial -- trials/panel-no-storage.mjs
 ```
 
+On a first visit the room opens with a note, "This is an early prototype". The
+page that keeps the screen holds its messages until the note is closed, since it
+draws them above the frame (`trials/first-note.mjs`).
+
+In BitBrowser, Go back while the next world is still slow to answer stops the
+load and leaves this page running. The room then comes out of the crossing, with
+the headset session still on, and the same door can be taken again. On `/go/`
+they go back to the world they came from (`src/shared/stopped.ts`;
+`trials/airlock-vr.mjs`).
+
+### The fault log
+
+Help in the menu has one fault log for two pages: the world's own, and under it
+BitPortal's. The rows are the kit's (Read, Copy, Clear and "Keep a fault log",
+kit 0.174.0), and `src/shell/fault-log.ts` hands it our part: what the page that
+keeps the screen saw in the last few minutes (each place it opened, the menu,
+BitLogin's panel), the page before it in this tab, and the steps of the last door
+(`/go/`). It holds only words from a fixed list (`src/shared/debug/bitportal.ts`),
+times, the build, and which browser and device: never which world, an address or
+who. It is kept in this tab, and the last door's for a day at most on this device.
+
+- **At a desk and on a phone** it never leaves this page.
+- **In a headset** the world draws the menu, so a world on one of our own sites is
+  handed our part when the visitor presses Read there. The lines about BitLogin's
+  panel are left out. Anyone else's world gets nothing.
+- **The switch** covers both (`src/shared/debug/switch.ts`). Off, nothing is noted
+  and what was is gone. Off also goes along through a door.
+
+Nothing here sends it anywhere else. `trials/debug-log.mjs` reads it as a visitor
+would.
+It also asks for it as a world in a headset does: one of our own sites is given
+BitPortal's part without the sign-in panel's lines, a stranger's is given nothing.
+
 ### On a home screen
+
+Where a browser won't start 3D, the room and Cyberspace say so in words, with
+the doors as a list and "Try again" (`src/walk/no-graphics.ts`). The front
+page's film is shown once a picture of it has been drawn, and taken away if it
+fails, so the still is what's left. `trials/failures-in-words.mjs` tries both.
+Where the browser takes the picture away later and hasn't brought it back after
+four seconds in view, the same card says so, and goes if it does come back
+(`trials/graphics-lost.mjs`).
 
 BitPortal can be added to a phone's home screen, or installed from a desktop
 browser, as an app (`public/manifest.webmanifest`, named by every page). It
@@ -510,12 +589,16 @@ worth. What was counted is kept on the device for 30 minutes and shown at once o
 Signed in, "Played by people you follow" sits above the grid: worlds that people you follow rated, listed, reacted to
 or zapped, most of them first.
 
-### One model of a world, meant for the kit
+### One model of a world, the kit's
 
-[`src/shared/world-details.ts`](src/shared/world-details.ts) turns one signed announcement into one plain record: where
-it runs, input and comfort in words, rooms, price, keywords, previews, and empty `media` and `logo` for the kit's
-coming tags. It is pure (no DOM, no three, no network), so the in-world details panel can read the same record. It is
-meant to move into the kit.
+A world's details are the kit's own (`worldDetails` in `@nswp/core`, NSWP PR 1900, where this site's first version
+moved), so the Library and the panel a door opens in a world never say different things. [`src/shared/world-details.ts`](src/shared/world-details.ts)
+reads them into the Library's shape: where it runs, input and comfort in words, whether people meet there, price,
+keywords, previews, and the pictures, clips and logo a world announces. The Library's own reading (cover marks, the
+feature chips, the top keywords) stays there.
+
+The menu's glass is never shown empty: since the kit's NSWP PR 1903 its sheet fades in with its rows.
+`trials/menu-glass.mjs` opens the room's menu on You from the front page and reads it every 100 ms for 4 s, three times.
 
 ## Whether a world suits your device
 
@@ -551,6 +634,23 @@ application to BitLogin's signer: it says what it asks for, the window
 lists it, you allow it once, and the signer signs that and nothing else.
 BitPortal holds no key and no session. "Be someone else" opens that window
 at BitLogin's account chooser.
+
+"Sign in" on the front page, the lobby and the Library is one press: the room
+opens and brings BitLogin's panel up by itself. The page that keeps the screen
+shows the panel only at a press, so a world can't put it in front of anyone,
+and a browser forgets a press when the page changes. So the press is noted for
+that tab by this site alone (`src/shared/sign-in-press.ts`), is good once and
+for a minute, and only for this site's own room. A link to `/walk/#you` carries
+no press and opens the menu on You, where "Sign in" is the first row, and so
+does closing the panel without signing in. Where BitLogin opens in a window
+(BitBrowser, or a tab without the page that keeps the screen), a window needs a
+press on the page itself: the room comes with one large "Sign in" in the middle
+of the view (`src/walk/sign-in-card.ts`), and "Not now". A headset session that
+starts while it is up can't show it, so it goes and the headset's own menu comes
+up on You (`trials/sign-in-card-vr.mjs`). "Your account", "Your files",
+"Your wallet" and "Your purchases" are in You once someone is signed in; a guest has "Secure this
+account" there. `trials/front-page-sign-in.mjs` tries it at a
+desk and on a phone.
 
 It is the same page on a phone, a computer and a headset's own screen. The
 room's menu leads to it ("You", then "You are a guest. Sign in"), and it
@@ -646,9 +746,9 @@ never takes a way back from its own address.
 
 Signed in, your profile takes the width of the page.
 
-In a headset, a guest of the world signer sees one "Sign In using Phone" under You, not two. The kit's own row shows
-for that guest, so the room hides its row of the same words on exactly the kit's condition (signer unlocked, guest),
-and keeps it for anyone the kit's row isn't shown to (the UX walk, 2026-12-16).
+In a headset, You has one "Sign In using Phone", the room's own, for a guest and for nobody signed in. The kit adds
+none of its own to this room since 0.169.0. From 17 to 22 December 2026 the room still hid its row from a guest to make
+way for the kit's, so a guest had none; `test/phone-sign-in.test.ts` now fails if the kit's row comes back.
 
 A phone signs a headset in to BitLogin without what BitPortal asks for
 (BitLogin's pair-a-headset P1, and its "Create an account using Phone"), so
@@ -744,7 +844,10 @@ else. It also means a second device starts from nothing.
 So, once you are signed in, one note is kept on your relays,
 sealed with your own key (NIP-44) so that nobody else can open it, relays
 included. It is ordinary Nostr application data (NIP-78, kind 30078), named
-`bitportal/settings`.
+`bitportal/settings`. The computers of BitAgents are also in a note of their own,
+`bitportal/agents-computers`, sealed the same way: the sign-in address needs only
+that list, not everything else. It lies on BitRelay and where you write as well.
+BitPortal writes it and goes by the settings.
 
 - **The browser's copy is still the one that is used.** A page starts from
   it at once, as before. The note is fetched behind it, and whichever of the
@@ -753,21 +856,31 @@ included. It is ordinary Nostr application data (NIP-78, kind 30078), named
 - **What is in it:** your volumes, the size of your text and whether things
   move, how you move at a desk and in a headset, your saved doors (which
   doors and where, not their announcements), the lists you follow, your
-  hashtags, your home, your look, your room, the Airlock's switch, and who
-  you have blocked.
+  hashtags, your home, your look, your room, the Airlock's switch, who
+  you have blocked, and your computers: their names, public keys and relays.
 - **What never is:** where you have been and which sites you have checked,
   so a new device is shown the Airlock once; whether your microphone may
   travel and whether you hear other people's music, which are said on each
-  device; going by name as a habit; your computers and the worlds you are
-  building; and your own music, which is files.
+  device; going by name as a habit; the worlds you are building; and your own music, which is files.
 - **A world never reads it.** It couldn't open it, and a world asking relays
   about its visitors would be a way to follow them. A world is told your
   settings the way it always is: by BitPortal, as you arrive.
 - **What a relay can see:** that your key keeps a BitPortal settings note,
-  and when it last changed. Nothing in it.
-- **Taking it back:** "Take my settings off the relays, and stop" replaces
-  the note with an empty one. A relay may keep the old one for a while; it
-  still can't read it.
+  and when it last changed. Nothing in it. If you have added a computer to
+  BitAgents, the same of its note: BitRelay and the relays you write to can
+  see that this key uses BitAgents, and when the list last changed or was
+  renewed. That note ends 90 days after BitPortal last signed it.
+- **How long it stays:** signing out stops the keeping, and doesn't clear what
+  is there. All of it is sealed to your own key.
+  - Your settings stay until your next change replaces them. They have no end
+    date.
+  - The list of your BitAgents computers ends 90 days after BitPortal last
+    signed it. A computer you forget is taken off it the next time your
+    settings are kept.
+  - Which comments from worlds you sent or removed is a third note,
+    `bitportal/agents-comments`: the comments' ids, what was done with each and
+    when, and none of their words. Each is dropped after nine days, the next
+    time the note is written. The note itself has no end date.
 - A guest's settings stay in the browser. There is no key to seal them with.
 
 It needs BitLogin unlocked in the browser, since BitLogin does the sealing
@@ -775,6 +888,15 @@ and BitPortal never holds your key.
 
 ## Privacy rules it follows
 
+- A comment you make in a world is laid ready for your agents, and goes to one
+  only at your press. At a desk or on a phone, BitPortal asks over the world
+  which session gets it. The world hears that you are being asked, whether you
+  are signed in or not, and never which sessions you have or what you chose.
+  Not signed in, you can sign in from there, and the same comment comes back
+  with your sessions; the world isn't told of that either.
+  Closed twice without sending, the window stays away for that site until
+  BitPortal is loaded again; the comments wait in BitAgents. In a headset it
+  doesn't open, as there the world draws what you see.
 - A door shows a world's **preview** (its own 360° picture) as you come to it,
   for every world that is shown: from a copy BitPortal serves itself where it
   keeps one, and otherwise from where the world's announcement says it is (its
@@ -802,13 +924,18 @@ and BitPortal never holds your key.
   in, one copy of your settings is also kept on your relays, sealed so that
   only your own key can open it (below): the sign-in window lists it before
   you allow anything.
-- Saved doors and the room's layout stay in this browser. The room draws only
+- Your saved doors and the room's layout go with your settings. The room draws only
   built-in furniture from a layout: no pictures and nothing else that would
   contact another site.
-- The computers you add for a terminal are kept in this browser. What you
+- The computers you add for a terminal go with your settings too. What you
   type into a terminal goes straight to your computer, sealed; relays carry
   only the sealed notes the two use to find each other.
-- No analytics, and no server-side code.
+- What you typed to an agent and haven't sent stays on that device, sealed so
+  that only your key opens it, and never goes to a relay. It is gone once you
+  send it, when you sign out or somebody else signs in there, or seven days
+  after you wrote it. Signed in for one visit only, none of it is kept.
+- The daily totals above (Public usage totals) are all that is counted, and
+  they can be switched off. No server-side code.
 
 ## The starter set
 
@@ -970,11 +1097,11 @@ and the visitor's own. BitGate reads it. Signing reports is asked of the sign-in
 report (`askFor("report")`), so nobody else is asked to allow BitPortal again. A site that names no publisher has
 nobody to report, and the page says so. Tried by `trials/report.mjs`.
 
-## Agents on the web and in VR
+## BitAgents on the web and in VR
 
-On a phone or computer, open [Agents](https://agents.bitblocks.network/) and sign in with BitLogin.
+On a phone or computer, open [BitAgents](https://agents.bitblocks.network/) and sign in with BitLogin.
 The shortcut leads to [the dedicated client](https://portal.bitblocks.network/agents/). Add it to
-your home screen to open directly to Agents. BitBrowser uses the same client in its floating panel.
+your home screen to open directly to BitAgents. BitBrowser uses the same client in its floating panel.
 Pick a computer and project, then select a thread. On a phone use the top left button to return
 to the list. Your paired computer needs to stay awake and online. Remote sessions run there.
 Only the in-world tab uses the full BitPortal menu.
@@ -985,7 +1112,7 @@ and removals, then **Review and sign in BitLogin**. Signing replaces the complet
 Computer and agent keys and agent names are public. Task text is encrypted for the roster.
 Wait for confirmation from BitRelay before refreshing. A roster change does not import tasks.
 
-Replies arrive automatically. The Agents page also checks the open chat periodically and catches up
+Replies arrive automatically. The BitAgents page also checks the open chat periodically and catches up
 when you return or reconnect. To check now, **swipe up at the bottom of a chat** or **pull down at
 the top of the session groups**. Each view also has a refresh button. Your draft stays in place.
 
@@ -994,18 +1121,18 @@ next prompt, it appears faded inside the empty field. Press **Space** or **Use s
 edit it. Typing your own prompt takes precedence. A suggestion visible only inside another app
 may be unavailable to the paired computer.
 
-The menu has an **Agents** tab: every Claude Code and Codex session on your own computers, and a conversation with
+The menu has a **BitAgents** tab: every Claude Code and Codex session on your own computers, and a conversation with
 each, in every world. At a desk it is in the menu over whatever world you are in. In a headset it is in your room's
 menu and Cyberspace's; another world's menu doesn't have it yet, so a world's own headset view says nothing of it.
-A computer shows here once it runs BitPortal Agents' host (nswp-agents, `sessions-channel/host.mjs`).
+A computer shows here once it runs BitAgents (nswp-agents, `sessions-channel/host.mjs`).
 
 - **Who it is for.** Whoever BitPortal's own client of the sign-in address says is signed in, the same on every page
-  (the shell's menu, the room, Cyberspace, the Agents page), and the key it seals with. The tab says "Signed in as
+  (the shell's menu, the room, Cyberspace, the BitAgents page), and the key it seals with. The tab says "Signed in as
   npub…", so a computer whose host answers only its owner's key shows which key is asking. A sign-in or sign-out made
   anywhere (this page, another tab, BitLogin's window, a world) shows on the tab at once, with no reload: BitLogin's
   frames tell one another, and the page's note of who is signed in tells every tab that reads it
-  (`onSignedInChange` in `src/shared/session.ts`). The Agents page's own title says it too: "Agents" signed in,
-  "Agents · Sign in" not. `trials/agents-signed-in.mjs` signs in and out in another tab, over a world, and reads both.
+  (`onSignedInChange` in `src/shared/session.ts`). The BitAgents page's own title says it too: "BitAgents" signed in,
+  "BitAgents · Sign in" not. `trials/agents-signed-in.mjs` signs in and out in another tab, over a world, and reads both.
 - **Adding a computer, from the computer.** A host with no owner yet (nswp-agents A1) opens
   `/agents/add/#host=<npub>&code=<one-time code>&relays=<wss list>&name=<name>` in that computer's browser. The page
   reads it and drops it from the address at once (the code isn't kept in history), says "Sign in to add <name>", then
@@ -1014,8 +1141,10 @@ A computer shows here once it runs BitPortal Agents' host (nswp-agents, `session
   may have expired…"). The code lasts 10 minutes. **Unlink** on a computer sends `unpair`, and its host shows a new link.
 - **They follow your account.** Your computers are kept with your settings, sealed to your own key (sync.ts,
   "agent-hosts"), so a computer added at a desk shows on your phone and in BitBrowser.
-- **One fix for each state,** on the Agents page's first screen: not signed in (Sign in); no computers (install the
-  Agents program, or "I have the nswp-agents repo" for the clone command); a computer that doesn't answer in 10 s
+  Two devices' lists are joined computer by computer: of two copies the later one wins, and only **Forget** takes one
+  off, with its date ("agent-hosts-forgotten"). A device that never heard of a computer can't remove it.
+- **One fix for each state,** on the BitAgents page's first screen: not signed in (Sign in); no computers (install the
+  BitAgents program, or "I have the nswp-agents repo" for the clone command); a computer that doesn't answer in 10 s
   ("no answer… it last answered 2 h ago"); computers added as another key (which key to sign in as); a host older than
   `status` ("its host is out of date"); a relay that can't be reached or won't let you in (its own words).
 - **Your computers.** Add one by pasting the npub its host prints when it starts, then the relays it listens on, in
@@ -1028,7 +1157,16 @@ A computer shows here once it runs BitPortal Agents' host (nswp-agents, `session
 - **A conversation, as the app shows it.** Press a session to open it: its newest entries come from its computer
   (what was sent in, its replies, and a line for each step it took), in the order its record has them, and again as
   they change while you look (about 2 s behind). A slash command shows as typed ("Command /model opus"), a reply you
-  stopped says so, and a picture is "[picture]". Show earlier brings the page before, as far back as the session goes.
+  stopped says so. Show earlier brings the page before, as far back as the session goes.
+- **Pictures,** those an agent sends or looked at and those you sent, show by themselves, on every device. Each goes to
+  Blossom sealed, for up to seven days (the oldest go sooner where your room for them is full), under your own key (nswp-agents D399): your computer seals it, this page has your sign-in
+  address sign that one upload, and the computer sends it. Where the address holds your yes for files, nothing is asked;
+  where it doesn't, the picture's place has one button, **Allow**, for all of them. The page finds that out in a frame of
+  its own beside the one you are signed in with (`filesHeld`), so a no for files never costs you the sign-in, and never signs for more than one sealed file of 2 MB at
+  a time. With no page open nothing goes up.
+  A computer with nswp-agents D403 also sends you, once for each such file, a message sealed to you alone with what
+  opens it, the conversation's name and each picture's file name, so that your files on BitRelay can show the picture and
+  where it's from. That message ends when the picture does.
 - **What you send.** Your words go to that session as you typed them, shown "Sent from here · waiting for its
   record" with how it went (waiting, started, finished, or why not). Once the session's record has them, they are
   shown once, in their place, "Sent from here", and the notes of how it went give way to the record. Wake starts an
@@ -1036,30 +1174,30 @@ A computer shows here once it runs BitPortal Agents' host (nswp-agents, `session
 - **In step.** A session's state comes with its record and with each change its computer sends (it pushes changes
   while you look), so a question answered in the app stops counting on the tab at once.
 - **A page of its own, `/agents/`.** The same tab, alone, for the visitor's own client to open over anything:
-  BitBrowser's Agents button opens it as its trusted panel (NSWP docs/backlog/all-my-agents-in-bitportal.md). It
-  fits a window 480 wide and 760 tall, opens on Agents and stays there, and signs in at your sign-in address with its
+  BitBrowser's BitAgents button opens it as its trusted panel (NSWP docs/backlog/all-my-agents-in-bitportal.md). It
+  fits a window 480 wide and 760 tall, opens on BitAgents and stays there, and signs in at your sign-in address with its
   own "Sign in" row on the tab. No page frames it (`frame-ancestors 'none'`), and nothing on it is told to a world.
   Tried by `trials/agents.mjs` ("page:").
-- **From inside any world, in a headset.** A world's menu has "Agents · opens in your room" (the kit's, from its
+- **From inside any world, in a headset.** A world's menu has "BitAgents · opens in your room" ("Agents · …" in a world on an older kit; the kit's, from its
   release after NSWP 1726). It takes you through the Airlock (`who=agents`) to your room, in VR, with its menu up on
-  Agents; "Back to <world>" on the menu's bar takes you through the Airlock to the same door, and the world puts you
+  BitAgents; "Back to <world>" on the menu's bar takes you through the Airlock to the same door, and the world puts you
   back where you stood. Nothing about your agents is on the link, and the world sees only that you left and came back.
   The Airlock reads `who=agents` itself until its core does (`withAgents`, src/shared/who.ts).
 - **When it asks you.** A session waiting on your answer (a Claude Code question, or a plan to approve) is listed first
-  and counted on the tab ("Agents · 1 needs you"). Opened, its question is in the conversation and each choice is a
+  and counted on the tab ("BitAgents · 1 needs you"). Opened, its question is in the conversation and each choice is a
   row; answering from here comes later, so for now a choice says to answer on the computer.
 - **Sealed.** Everything you send is sealed by your sign-in address to that computer alone, and only you can open what
   it sends back. The relays see that a message reached it, never what it says, and BitPortal holds no key. The first
   time, your sign-in address asks whether BitPortal may send private messages (the same permission as Messages).
-- **A relay that wants you signed in** (NIP-42), as the hosts' own relay does: Agents signs in, for that relay and its
+- **A relay that wants you signed in** (NIP-42), as the hosts' own relay does: BitAgents signs in, for that relay and its
   challenge alone, on any relay it uses that asks. Signing in to relays is asked for with private messages, the first
   time either is used, never at sign-in (the owner's word, 2026-12-15). A sign-in address that won't sign it leaves
   the computer saying so, and Ask your computers again tries once more.
-  - Some relays (wss://auth.nostr1.com among them) ask only after turning a request away: Agents signs in when they
+  - Some relays (wss://auth.nostr1.com among them) ask only after turning a request away: BitAgents signs in when they
     ask and sends what was turned away once more, so the first list still arrives.
   - Allowed Messages before relay sign-in was part of it? Your sign-in address asks you to allow BitPortal once
-    more. The Agents tab says why, with an "Allow" row of its own (as You's), and lists your computers once you have.
-- **How often.** Your computers are asked what they have when you open Agents, when you press Ask your computers
+    more. The BitAgents tab says why, with an "Allow" row of its own (as You's), and lists your computers once you have.
+- **How often.** Your computers are asked what they have when you open BitAgents, when you press Ask your computers
   again, and once a minute while you are looking at it: never while it is shut. Each ask is a sealed message that
   public relays see go by.
 
@@ -1070,6 +1208,10 @@ signer, and every press a real one, at a desk over the room and in a made-up hea
 ```bash
 npm run build && npm run trial -- trials/agents.mjs
 ```
+
+It takes more than eight minutes. `--desk-only` and, after it, `--headset-only` cover the same in two halves.
+Two shorter parts run only when asked for: `--app-picture` for pictures and files (several in one message too, with
+a host that takes them), and `--comments` for comments made in worlds.
 
 ## What people thought of a place
 
@@ -1298,6 +1440,10 @@ press away from anywhere, in every mode: "Home: your room" in the menu's places 
 on the bar, in Cyberspace and over any world. It stays at `/walk/`, so old links
 still work, and it keeps its door into Cyberspace.
 
+Behind the arrival, where no hall goes, a city in lines stands on the horizon
+(`src/walk/cyber-city.ts`): one draw, past the fog, with nothing to press.
+`trials/cyberspace-horizon.mjs` takes its pictures and measures what it costs.
+
 Cyberspace keeps its own draws few, for a headset's processor (the kit's budget
 for a world is 50 draws an eye). The places you press on the lectern and the
 Feed board are hit by your aim but never drawn (`visible: false` on their
@@ -1417,11 +1563,10 @@ of them. The Feed's and Saved Doors' halls arrive the same way. With motion
 turned down everything stands in place at once. Every door is water from its
 first frame, with its world's own soft picture under it (`pano-soft`, at most
 256 × 128 and 16 KB, checked against its own hash; BitPortal mirrors the ones
-worlds announce and never makes one). It stays soft: no full picture is fetched
-by a hall door at any distance (the kit's `sharpen: "never"`; the owner chose it
-from films of both, 2026-12-04, "always soft seems to load in better"). A door
-whose world announces no soft picture has its full one fetched near, and it is
-drawn the same as every other (below).
+worlds announce and never makes one). The soft picture is a stand-in: the full
+one is fetched as the visitor nears the door (the kit's `sharpen: "near"`; the
+owner went back to clear doors on 2026-12-16, after "always soft" since
+2026-12-04).
 `trials/cyberspace-arriving.mjs` tries it at a desk,
 on an upright phone, in the made-up headset and with motion turned down, walks
 the whole hall checking what was fetched, and films it:
@@ -1471,6 +1616,14 @@ across, a phone's keyboard put each letter before the last ("grove" came out
 "evorg"; the owner, 2026-12-07). `trials/cyberspace-typing.mjs` types "grove"
 on an upright phone and at a desk, by key presses and as a phone's keyboard
 commits each letter, and reads it back from the field and the box.
+At a desk it presses the box as a visitor in Intense does (the kit's desk default since 0.170.1): a click takes the
+mouse, the dot in the middle is moved onto the box, and a click.
+
+On a phone, from where Cyberspace is arrived at, the lectern is small on the
+screen: its box sits a few pixels above # Tags, and a tap meant for the box
+chose a hashtag. Further than 2.2 m from it (`TAP_NEAR_M`), a tap anywhere on
+the lectern is for typing; walked up to, each button is its own again. The
+same trial taps # Tags from the arrival and checks that it types.
 
 ### Arriving with something to search for
 
@@ -1530,12 +1683,16 @@ scroll. In a headset the ray and trigger on More show the rest in place.
 ## Moving in the room
 
 There are two ways to move, called the same thing at a desk and in a
-headset: casual and intense. Casual is what a visitor gets. At a desk that
-is: click where you want to stand, drag to look round, or walk with W A S D.
-Intense, chosen in the menu under Moving, is for people who play games: the
-mouse looks, W A S D walk, Shift runs, F or a click uses the door or button
-in the middle of the view, and Escape brings up the menu. In a headset,
-casual is stepping and intense is walking and turning smoothly. Each device
+headset: casual and intense, changed in the menu under Moving. A desk with a
+mouse starts intense: the mouse looks, W A S D walk, Shift runs, F or a click
+uses the button or person in the middle of the view, and Escape brings up the
+menu. A door is walked into then, and the room's first line says so. A click opens
+none but Cyberspace's in the room, from within ten feet (with nothing to use
+in hand, a tap or a headset's trigger opens that one from anywhere). Where the
+browser won't let the page hold the mouse, that page goes the casual way
+(`src/walk/mouse-hold.ts`). Casual, at a desk, is: click where you
+want to stand, drag to look round, or walk with W A S D. In a headset, casual is
+stepping and intense is walking and turning smoothly. Each device
 keeps its own choice.
 
 Use the key left of 1 at a desk or hold two fingers still on a touch
@@ -1716,7 +1873,8 @@ the user turned microphone on, it should carry between worlds"). The Airlock's
 no, and that answer is remembered in the browser. It goes only on this site's
 own record that the microphone was on: the page around every world saw the
 room joined and the microphone on as the visitor left (`src/shared/room-record.ts`,
-kept two minutes, for one arrival). A link's "microphone on" alone is anyone's to
+kept two minutes, for one arrival). Where the Airlock leaves the microphone
+behind, the record goes too, so no world is told it is on. A link's "microphone on" alone is anyone's to
 write, so it carries nothing; without the record (the page around worlds
 switched off, or the microphone off) the next world offers the microphone in
 one press. With the record, the page around worlds tells the next world in its

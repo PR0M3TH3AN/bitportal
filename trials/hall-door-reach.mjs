@@ -24,6 +24,8 @@
 // last here (`nswp:holding`, copied from the desk page, where real presses put it there).
 //
 //   npm run build && npm run trial -- trials/hall-door-reach.mjs
+//   ONLY=desk npm run trial -- trials/hall-door-reach.mjs             # the desk alone (or intense, touch, headset)
+//   HALL_DIST=<folder>/dist npm run trial -- trials/hall-door-reach.mjs   # another version's build
 //   HALL_SITE=live npm run trial -- trials/hall-door-reach.mjs        # the live portal's pages, read only
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
@@ -37,7 +39,7 @@ const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 const PORTAL = "https://portal.bitblocks.network";
 const SIGN_IN = SIGN_IN_ORIGIN;
-const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+const DIST = process.env.HALL_DIST ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 // HALL_SITE=live: the live portal's own pages (GET and HEAD only) and the items' own file host, in place of this
 // checkout's build. The relays and BitLogin stay stand-ins, so nothing is sent to a real relay and no account is made.
 const LIVE_SITE = process.env.HALL_SITE === "live";
@@ -171,6 +173,37 @@ async function open(name, { touch = false, xr = false, fps = null, holding = nul
       /* the locked box */
     }
   }, { portal: PORTAL, fps, holding });
+  // What each press of the mouse meets, written down as the browser gives it, before any page's own listener: in the
+  // shell's page and in the room's. A held press was once red for no reason the trial could show (2026-12-26).
+  await ctx.addInitScript((portal) => {
+    if (location.origin !== portal) return;
+    const seen = (window.__pressesSeen = []);
+    const name = (el) => (el instanceof Element ? `${el.localName}${el.id ? `#${el.id}` : ""}${el.classList.length ? `.${[...el.classList].join(".")}` : ""}`.slice(0, 80) : String(el?.constructor?.name ?? el));
+    let last = null;
+    let moved = 0;
+    const note = (e) => {
+      if (e.type === "pointermove") {
+        if (last) { moved += Math.abs(e.clientX - last[0]) + Math.abs(e.clientY - last[1]); last = [e.clientX, e.clientY]; }
+        return;
+      }
+      if (e.type === "pointerdown") { moved = 0; last = [e.clientX, e.clientY]; }
+      const h = window.__bitportalTest;
+      const d = window.__pressedDoor;
+      let room = {};
+      try {
+        // Where the door meant stands now, in the hall and on the screen, and what the room said was pointed at.
+        const at = d && h ? (h.cyberspace().doorsAt ?? []).find((x) => x.arm === d.arm && x.title === d.title) : null;
+        const round = (n) => Math.round(n * 100) / 100;
+        if (h) room = { stood: h.where().map(round), door: at ? [round(at.x), round(at.z)] : null, onScreen: at ? (h.gateOnScreen?.(d.title, [at.x, at.z]) ?? null)?.map(Math.round) ?? null : null, pointed: h.state.pointed ?? null, walking: h.path?.().length ?? null, leaving: h.state.leaving ?? null };
+      } catch (err) {
+        room = { unread: String(err).slice(0, 80) };
+      }
+      seen.push({ is: e.type, t: Math.round(e.timeStamp), heardAfter: Math.round(performance.now() - e.timeStamp), at: e.type === "blur" ? null : [Math.round(e.clientX), Math.round(e.clientY)], on: name(e.type === "blur" ? null : e.composedPath()[0]), moved: Math.round(moved), ...room });
+      if (e.type !== "pointerdown") last = null;
+    };
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) addEventListener(type, note, true);
+    addEventListener("blur", (e) => e.target === window && note(e));
+  }, PORTAL);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -291,9 +324,11 @@ async function mousePress(s, held) {
   }
   // Once the hall has stood its doors again round where they now stand.
   const at = await s.findDoor();
-  if (!at) return false;
+  if (!at) { s.pressSeen = "the door wasn't found on the screen"; return false; }
   await s.page.mouse.move(at[0], at[1], { steps: 4 });
   await s.wait(400);
+  const frames = () => s.page.frames().filter((f) => f.url().startsWith(PORTAL));
+  for (const f of frames()) await f.evaluate((d) => { (window.__pressesSeen ??= []).length = 0; window.__pressedDoor = d; }, { arm: s.door.arm, title: s.door.title }).catch(() => {});
   await s.page.mouse.down();
   // A quick click is let go at once: on a slowed machine a wait here can stretch past 320 ms, and it is a held press.
   if (held) await s.wait(600);
@@ -301,6 +336,10 @@ async function mousePress(s, held) {
   const [rx, rz] = await s.ev(() => window.__bitportalTest.where());
   s.releasedFrom = Math.round(Math.hypot(rx - s.door.x, rz - s.door.z) * 100) / 100;
   await s.page.mouse.up();
+  s.pressSeen = {};
+  for (const f of frames()) s.pressSeen[new URL(f.url()).pathname] = await f.evaluate(() => window.__pressesSeen).catch((e) => String(e).slice(0, 80));
+  // A held one in full, green or red, to lay beside each other.
+  if (held) console.log(`     the held press on "${s.door.title}", aimed at ${at.map(Math.round)}: ${JSON.stringify(s.pressSeen)}`);
   return true;
 }
 
@@ -384,7 +423,7 @@ try {
       await s.standAt(NEAR);
       const pressed2 = await mousePress(s, true);
       const o2 = await s.opened();
-      check(n(`from ${NEAR} m, a press held past 320 ms opens the door`), pressed2 && o2.chosen && o2.airlock > 0, { pressed: pressed2, ...o2 });
+      check(n(`from ${NEAR} m, a press held past 320 ms opens the door`), pressed2 && o2.chosen && o2.airlock > 0, { pressed: pressed2, from: s.pressedFrom, letGoAt: s.releasedFrom, ...o2 });
     } else {
       const pressed = await mousePress(s, false);
       const o = await s.opened();
@@ -393,7 +432,7 @@ try {
       await s.standAt(NEAR);
       const pressed2 = await mousePress(s, true);
       const o2 = await s.opened();
-      check(n(`from ${NEAR} m, a press held past 320 ms opens the door`), pressed2 && o2.chosen && o2.airlock > 0, { pressed: pressed2, ...o2 });
+      check(n(`from ${NEAR} m, a press held past 320 ms opens the door`), pressed2 && o2.chosen && o2.airlock > 0, { pressed: pressed2, from: s.pressedFrom, letGoAt: s.releasedFrom, ...o2 });
     }
     check(n("no page errors"), s.errors.length === 0, s.errors);
     await s.ctx.close();
@@ -522,6 +561,84 @@ try {
     check(n("no page errors"), s.errors.length === 0, s.errors);
     await s.ctx.close();
   }
+  // ---------------------------------------------------------------- the room's own door to Cyberspace, the blaster in hand
+  // With an empty hand one tap or trigger on it goes in from anywhere (trials/room-cyberspace-door.mjs). With something
+  // to use in hand it is a door like any other: from across the room the press fires, or walks nearer, and never opens it.
+  for (const xr of [false, true].filter((x) => ONLY.includes(x ? "headset" : "touch"))) {
+    const s = await open(xr ? "headset, the room" : "touch, the room", { touch: !xr, xr, holding: heldMark });
+    const n = (t) => `the room, ${xr ? "headset" : "touch"}, the dart blaster in hand: ${t}`;
+    await s.page.goto(`${PORTAL}/walk/${xr ? "?xr=emulate" : ""}`, { timeout: 120000 });
+    await s.until(() => s.room()?.evaluate(() => window.__bitportalTest?.state?.ready === true && window.__bitportalTest.crossing() === "none"), 120000);
+    if (xr) {
+      await s.ev(() => window.__bitportalTest.hud?.setOpen?.(true, "view"));
+      await s.until(async () => {
+        for (const f of s.page.frames()) for (const b of [f.getByRole("button", { name: /Enter VR/ }).first(), f.locator("#nswp-enter-vr")]) {
+          const box = (await b.isVisible().catch(() => false)) ? await b.boundingBox() : null;
+          if (box) { await s.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); return true; }
+        }
+        return false;
+      }, 10000);
+      check(n("a session starts"), !!(await s.until(() => s.ev(() => window.__bitportalTest.state.xr === "presenting"), 30000)));
+      await s.ev(() => window.__bitportalTest.hud?.setOpen?.(false));
+    }
+    check(n("it is in hand, and ready to fire"), await s.blasterReady(), await s.ev(() => window.__bitportalTest.state.holding));
+    const heldSide = xr ? await s.until(() => s.ev(() => window.__bitportalTest.heldSide?.() ?? null), 20000) : null;
+    const from = async (m) => {
+      await s.ev((m) => { const h = window.__bitportalTest; const d = h.thing("cyberspace-doorway").world; h.teleport(d[0], d[2] + m); h.face(0); }, m);
+      await s.wait(900);
+    };
+    const inRoom = () => s.ev(() => window.__bitportalTest.crossing() === "none" && location.pathname === "/walk/" && !window.__bitportalTest.cyberspace?.()?.inside);
+    /** Still in the room for four seconds after a press. */
+    const stays = async () => { for (const end = Date.now() + 4000; Date.now() < end; await s.wait(150)) if (!(await inRoom())) return false; return true; };
+    const inside = () => s.until(() => s.ev(() => !!window.__bitportalTest.cyberspace?.()?.inside), 15000);
+    const fired = () => s.ev(() => window.__bitportalTest.state.itemPresses ?? 0);
+    const press = async (side) => {
+      if (!xr) {
+        const at = await s.ev(() => window.__bitportalTest.screenOf("cyberspace-doorway-press"));
+        return s.page.touchscreen.tap(at[0], at[1]);
+      }
+      await s.ev(() => {
+        const h = window.__bitportalTest;
+        let top = h.console.group;
+        while (top.parent) top = top.parent;
+        let cam = null;
+        top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; });
+        const rig = cam.parent;
+        rig.updateMatrixWorld(true);
+        const eyes = cam.getWorldPosition(cam.position.clone());
+        const to = h.thing("cyberspace-doorway-press").world;
+        for (const [hand, dx] of [["left", -0.15], ["right", 0.15]]) {
+          const a = rig.worldToLocal(eyes.clone().set(eyes.x + dx, eyes.y - 0.25, eyes.z));
+          const v = rig.worldToLocal(eyes.clone().set(to[0], to[1], to[2])).sub(a).normalize();
+          const w = 1 - v.z;
+          const len = Math.hypot(v.y, -v.x, w) || 1;
+          const c = h.device.controllers[hand];
+          c.position.x = a.x; c.position.y = a.y; c.position.z = a.z;
+          c.quaternion.x = v.y / len; c.quaternion.y = -v.x / len; c.quaternion.z = 0; c.quaternion.w = w / len;
+        }
+      });
+      await s.wait(400);
+      await s.ev((side) => window.__bitportalTest.device.controllers[side].updateButtonValue("trigger", 1), side);
+      await s.wait(150);
+      await s.ev((side) => window.__bitportalTest.device.controllers[side].updateButtonValue("trigger", 0), side);
+    };
+    const free = heldSide === "left" ? "right" : "left";
+    if (xr) {
+      await from(9.9);
+      const before = await fired();
+      await press(heldSide);
+      check(n("from across the room, the trigger of the hand that holds it fires, and doesn't open Cyberspace's door"), (await stays()) && (await fired()) > before, { heldSide, before, after: await fired() });
+    }
+    await from(9.9);
+    await press(free);
+    check(n(`from across the room, ${xr ? "the other hand's trigger" : "a tap"} on Cyberspace's door doesn't open it`), await stays(), await s.ev(() => window.__bitportalTest.where()));
+    await from(2.4);
+    await press(free);
+    check(n(`from up close, ${xr ? "the other hand's trigger" : "a tap"} opens it`), !!(await inside()), await s.ev(() => window.__bitportalTest.where()));
+    check(n("no page errors"), s.errors.length === 0, s.errors);
+    await s.ctx.close();
+  }
+
   check("nothing was asked of anywhere else", elsewhere.size === 0, [...elsewhere]);
 } finally {
   await browser.close();

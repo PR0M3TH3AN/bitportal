@@ -20,6 +20,10 @@ export interface BacklogItem {
   checks: string[];
   /** "owner", or "agent <name>". */
   requester: string;
+  source?: TaskLink;
+  target?: TaskLink;
+  progress?: string;
+  history?: {at:number; who:string; what:string; target?:TaskLink}[];
   branch: string;
   /** The pull request's address: https only. */
   pr: string;
@@ -56,6 +60,15 @@ export function readItem(v: unknown): BacklogItem | null {
     status: r.status as ItemStatus,
     body: words(r.body, 4000),
     checks: (Array.isArray(r.checks) ? r.checks : []).map((x) => words(x, 300)).filter(Boolean).slice(0, 12),
+    source: taskLink(r.source),
+    target: taskLink(r.target),
+    progress: words(r.progress,200),
+    history: (Array.isArray(r.history) ? r.history : []).slice(-20).flatMap(value=>{
+      const h=obj(value);
+      const what=words(h.what,300);
+      const at=num(h.at);
+      return what && at>0 && at<1e11 ? [{at, who:words(h.who,40),what,target:taskLink(h.target)}] : [];
+    }),
     requester: words(r.requester, 60) || "owner",
     branch: words(r.branch, 120),
     pr: https(r.pr),
@@ -142,8 +155,53 @@ export function startText(it: BacklogItem, hold: string): string {
   const checks = it.checks.length ? `\nDone when:\n${it.checks.map((c) => `- ${c}`).join("\n")}` : "";
   return [
     `Backlog item ${it.id} (${it.area}, priority ${it.priority}): ${it.title}`,
-    it.body ? `\n${it.body}` : "",
-    checks,
-    `\nFirst take it with the backlog tool: claim, id ${it.id}, handover ${hold} (my hand-over to this session). Update it to in progress as you start, and to review with your pull request. Only I mark it done.`,
+    (it.body ? `\n${it.body}` : "").concat(checks).slice(0,7000),
+    `\nFirst take it with the backlog tool: claim, id ${it.id}, handover ${hold} (my hand-over to this session). Check runner_info for contacts and registered computers. Wait for a confirmed claim before working. Use update at milestones and complete with results, tests and any PR when finished. If interrupted or blocked, report that instead. Only I mark it done.`,
   ].join("").slice(0, 7900);
+}
+
+/** Locators are hints inside the sealed item. Resolve only against the current account's computers. */
+export interface TaskLink {
+  repo?: string;
+  project?: string;
+  file?: string;
+  machine?: string;
+  computer?: string;
+  provider?: "codex" | "claude";
+  thread?: string;
+  message?: string;
+}
+
+export function taskLink(value: unknown): TaskLink | undefined {
+  const r = obj(value);
+  const link: TaskLink = {};
+  for (const name of ["repo","project","machine"] as const) {
+    const label = r[name];
+    if (typeof label === "string" && /^[\p{L}\p{N}_][\p{L}\p{N} ._+-]{0,79}$/u.test(label)) link[name] = label;
+  }
+  if (typeof r.file === "string" && r.file.length <= 180 && /^(?:[\w-]+\/)*[\w.-]+\.md$/.test(r.file)) link.file = r.file;
+  if (typeof r.computer === "string" && /^[a-f0-9]{64}$/.test(r.computer)) link.computer = r.computer;
+  if (r.provider === "codex" || r.provider === "claude") {
+    link.provider = r.provider;
+    if (typeof r.thread === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(r.thread)) {
+      link.thread = r.thread;
+      if (typeof r.message === "string" && /^[a-f0-9]{64}$/.test(r.message)) link.message = r.message;
+    }
+  }
+  return Object.keys(link).length ? link : undefined;
+}
+
+export async function locator(value: string): Promise<string> {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(bytes), b=>b.toString(16).padStart(2,"0")).join("");
+}
+
+// Page offsets and transport keys change on refresh. Keep the transcript's time, role and text in the digest only.
+export const messageLocator = (line:{who:string;at:number;text:string;undated?:boolean}) =>
+  locator(JSON.stringify([line.who === "agent" ? "agent" : "user",line.undated ? 0 : line.at,line.text]));
+
+export function linkLabel(link?: TaskLink) {
+  return [link?.repo, link?.project === link?.repo ? "" : link?.project, link?.file, link?.machine,
+    link?.provider === "claude" ? "Claude" : link?.provider === "codex" ? "Codex" : "",
+    link?.thread?.slice(0,8)].filter(Boolean).join(" · ");
 }

@@ -1,13 +1,13 @@
-# BitPortal Agents • Building a world from the headset
+# BitAgents • Building a world from the headset
 
-Track open and completed work in [Agents in VR](../TODO.md#agents-in-vr). The dated notes below record earlier milestones.
+Track open and completed work in [BitAgents in VR](../TODO.md#bitagents-in-vr). The dated notes below record earlier milestones.
 The first real-world test is the Cathedral on Quest. Keep the desktop app open, stand next to the thing
 that needs attention, draw around it, dictate a request, and review the change from that same spot.
 The request and reply must appear exactly once in the same desktop thread and in VR.
 
 ## Release checkpoints
 
-Last reviewed 2026-12-21 through BitPortal #610. Use [the checklist](../TODO.md#agents-in-vr) for remaining work.
+Last reviewed 2026-12-21 through BitPortal #610. Use [the checklist](../TODO.md#bitagents-in-vr) for remaining work.
 
 | Work | Evidence | Still to verify |
 | --- | --- | --- |
@@ -19,6 +19,17 @@ Last reviewed 2026-12-21 through BitPortal #610. Use [the checklist](../TODO.md#
 The signed in-app Backlog requires an enabled runner and the owner's roster. Repository checkboxes
 do not publish events. A local import preview, a draft PR or a simulated claim does not establish
 that the owner's backlog has been populated. Keep completed source items out of new proposals.
+
+### Task links and progress
+
+This is the implementation checklist. Publication and device verification are separate.
+
+- **From** shows the proposer and available project, repository, computer, provider and original thread. Use **Add to backlog** beside a synced message, enter a title and review the reference before submitting. The link uses a message fingerprint, independent of paging. It contains no chat text. Older tasks may only have an area.
+- **Assigned to** shows the current holder and working thread. Start a new thread on a chosen computer or use **Assign to a thread** to hold the task and prepare a draft for review. No existing draft is replaced. Release the task before changing the assignment. Check an uncertain start on the computer before retrying.
+- **Activity** asks a runner for the last 20 task actions and their thread references. History is subject to the relay retention window. A missing computer, unsynced conversation or older message can require syncing or loading earlier history. References never open arbitrary URLs or start a provider.
+- A confirmed agent claim starts work. The agent reports progress and completion via MCP. A completion report or a PR moves the item to review. The owner retains final acceptance with **Mark done**. Refresh the board to see new reports.
+
+Only roster members receive task fields, including links. The relay can still see routing and action tags. The assignment does not transfer transcripts, files or provider access. Run `npm run gate` and `sh scripts/heavy.sh node trials/agents-backlog.mjs`. The browser trial uses a disposable transport. The paired runner tests use throwaway keys and a local relay.
 
 ## Experience and acceptance checks
 
@@ -186,6 +197,22 @@ a different account, stop and correct the sign-in before pairing anything again.
   but Agents uses upload only. An updated local runner is required. A runner can return a file
   with the explicit share-file command documented in sessions-channel/README.md. Text and Forge
   JSON inserted into chat stay in the transcript. Local agent history has its own retention.
+- **Pictures of any size** (21 December 2026). A photo is made smaller on the device before it is encrypted: 2,000
+  pixels on its long side, as a JPEG, without its camera details or where it was taken. One short line says so. A
+  screenshot (PNG) under the limit keeps its picture exactly and only loses notes written beside it. Where a browser
+  can't open HEIC, it says to save a JPEG. A GIF still has to fit as it is.
+- **A picture shows in the message box at once,** while it is made ready. Send pressed in that moment waits for it,
+  then sends words and picture together. BitLogin's window is asked for at the press, before the wait, as a browser
+  opens it only then. If the picture can't be made ready, nothing goes, the words stay and the box says why.
+  - Another thread opened before it went: nothing goes, words and picture stay with their own thread, and it says so
+    there.
+  - Closing the page after Send, before the message has gone: the browser asks first. Without Send, a draft is lost
+    with the page, as before.
+  - One picture a message, as before: a second replaces the first, two at once are refused with a reason, and one
+    pasted after Send was pressed is not taken.
+- **A thread the Claude app holds takes pictures too,** where its computer's list says `files: true` (nswp-agents
+  D370). Where a thread takes none, Attach says why before a file is chosen, and still offers a text file. The
+  headset's Voice note follows the same rule: it was offered for these threads and then refused.
 - Fresh AES-GCM ciphertext including overhead must fit in 2,000,000 bytes. A signed file proof
   must be accepted for temporary storage before any bytes are uploaded. Both directions require
   a verified 24-hour receipt from blossom.bitblocks.network. Neither side uses ordinary permanent
@@ -208,10 +235,21 @@ space allows. Only opening a conversation requests the actual transcript. The in
 read targets 20 conversation entries and looks past large tool runs. The panel can
 follow up to four more byte cursors on a short page. Older material remains available
 through Show earlier. A thread count excludes local pending messages and tool steps.
+Earlier messages stay while the session goes on: its newest page starts later each time, and what it leaves behind is
+kept above it wherever the two surely meet (`src/shared/agents-record.ts`). Where they don't, as after a long sleep, the
+earlier ones go and Show earlier brings them back, so a gap is never hidden.
 The web panel shows progress, an empty state, or Retry. A fresh subscription limits
 old envelopes so yesterday's snapshots do not consume the entire opening allowance.
 The runner skips updates for activity that leaves the visible conversation unchanged.
 No automatic agent turn, new cloud history store or persistent browser transcript.
+
+**What a session does between its words is one quiet line,** "Worked: 3 steps", closed, which opens to list them. The
+steps stand above the reply they led to; they used to follow it, one row each under "Computer". Turns with nothing said
+between them share one line. The runner sends a turn's last four steps at most, so four or more reads "4+ steps". While
+the session works its line says the newest one: "Working: 4+ steps · now Bash: npm test". A subagent's note stays a row
+of its own. No reply is folded.
+Opening a line never moves it: its list grows downwards, and the thread doesn't follow new words while an open list is in
+view, so a second press closes it. The open list says when earlier steps aren't in it.
 
 
 ### Automatic computer recovery · 18 December 2026
@@ -230,6 +268,10 @@ headset storage and use only a throwaway account and an isolated relay.
 
 ## Session organization and reply coverage · December 18, evening
 
+- A session that can't be answered from here says so on its row, with one reason: "Can't reply here: it isn't
+  taking messages yet" (it hasn't opened its inbox). It never asks for something to be done at a computer they may not be at.
+- A Claude desktop session takes a reply through its inbox (nswp-agents D351), with or without a Remote Control link.
+  After a send: "Delivered. It will read this when its current step ends."
 - Start with every project and custom group collapsed. Let search reveal matches temporarily.
 - Star individual conversations. Create and name groups, change membership and pin threads or whole groups above Recent.
 - Show recent activity across computers. Use a green unread dot for an unseen agent reply, including in closed groups.
@@ -239,9 +281,17 @@ headset storage and use only a throwaway account and an isolated relay.
 
 ### Organization behavior and limits
 
-- Use ••• next to a conversation to star, pin, or add it to one or more groups. Use + Group to create an empty one.
+- Use ••• next to a conversation to open, star or pin it, add it to a group, or copy its name. Use + Group to create an empty group.
+- A message has the same kind of menu: copy, copy as plain text, read aloud, ask another agent, add to backlog, reply with a quote. Right click, a held finger, •••, and the menu key or Shift+F10 all open it (`src/agents/menu.ts`). Chosen text, links, fields and pictures keep the browser's own menu. BitBrowser's Agents panel is always sized for a finger and has no Select text. Not in a world yet.
+- Scroll bars are the page's own for a mouse; phones, headsets and forced colours keep the system's.
   The menu on a group pins, renames or deletes that group. Its conversations stay on the original computer.
   Project folders can be pinned too. Search expands matching projects until the query clears.
+- **Waiting on you** comes first when a thread has a question or an approval open, the longest wait at the top. The
+  same threads lead the in-world tab's short list. A thread on a computer that is off isn't listed there: its last
+  word may be out of date.
+- Each row says how long ago its thread last wrote. A working thread with nothing new for 15 minutes says "quiet 20
+  min", as a plain fact: a long build is quiet too.
+- While something waits, New thread is an outline, so the first question is the loudest thing on the page.
 - Recent covers the last seven days of activity in the loaded directory. The sidebar shows five first with Show all
   recent. On a headset use the Agents menu. The active session has Star thread and Pin thread actions.
 - A shortcut references a computer key plus the session UUID. It becomes available when that computer lists the
@@ -274,7 +324,11 @@ devices, the page and extensions with access to it as trusted.
 
 The transport uses a signed seal inside an encrypted [Nostr gift wrap](https://github.com/nostr-protocol/nips/blob/master/59.md).
 The relay can see the recipient key, envelope size, approximate timing, expiration and any classification tags.
-Current Portal commands request expiration after five minutes. The runner's default for session history and
+Current Portal commands request expiration after five minutes. Each also carries the
+[NIP-32](https://github.com/nostr-protocol/nips/blob/master/32.md) label `["L","bitblocks.agents"]` with
+`["l","message"|"status","bitblocks.agents"]`, as the runner's wraps do (nswp-agents D345). A command with the
+visitor's words or answers (send, steer, start, answer, dictate) is `message`; every other command is `status`.
+BitRelay files agent traffic under that label. It never names the session, the words or the sender. The runner's default for session history and
 state is one day. Separate peer messages default to seven days. Runner settings can change those values.
 [Expiration](https://github.com/nostr-protocol/nips/blob/master/40.md) requests relay cleanup. It cannot
 erase screenshots, backups, provider history or copies already made. This review covers the Agents transport,
@@ -386,8 +440,14 @@ queued until it reaches the conversation.
 The browser never keeps a plaintext outbox. Closing it cannot replay a command.
 Newer runners read the existing Codex queue, or keep encrypted receipts for
 new accepted sends without a readable queue for up to a day. There is no
-receipt for an unsent draft or a send the runner never acknowledged. Check on
+receipt from the runner for an unsent draft or a send the runner never acknowledged. Check on
 the computer before retrying an uncertain send. A partial queue is labelled.
+
+### Words not sent, on this device
+
+The Agents page keeps what someone has written and not sent, for each thread, so closing the page or the browser never loses it (`src/agents/drafts.ts`). The words are sealed (AES-GCM) with a key made on this device. That key is sealed to the person in a note of their own that is never sent, so only their sign-in address can open it, while they are signed in. The words go once they are sent or cleared, when they press "Sign out" in BitPortal, when somebody else signs in, and after seven days. BitLogin's client says that nobody is signed in and never why, so any other end of a sign-in (it ran out, it got lost, it was taken back at BitLogin) keeps them sealed for the same seven days, and they come back when the same person signs in again. A page that stays open with nobody signed in holds them itself for a day at most. For somebody signed in for this visit only nothing is added. Files and pictures are not kept.
+
+BitBrowser holds the page behind its closed menu, and asks before it closes it early (`src/agents/holds.ts`): a message `agents-holds/1` with one port, under the same checks as `page-actions/1`. The page answers once through that port: `words`, `file`, `voice`, `sending` or `answer` is what would be lost, and an empty text means nothing would. BitBrowser closes the page only on the empty text; no answer leaves it open. The same word stands on the page's root as `data-holds`. A model chosen for a next message counts too: it lives in the page only.
 
 ### Interrupted sends on this device
 
@@ -468,7 +528,9 @@ The standalone page and BitBrowser panel use 75% scale, with larger touch contro
 
 Use **New thread** or **Continue in…** beside the delivery controls. Choose a paired computer, provider and shared project. Model choices include the provider default, IDs seen in opened sessions on that computer and an exact ID. Recent use does not guarantee access. The provider validates at launch. Existing sessions can change models in place only where the runner offers a list.
 
-Continue creates a separate thread and worktree. Review the first message, including any copied draft. **Add recent messages** optionally includes up to ten messages (4,500 characters) as editable quoted context. Review for private content before sending. No transfer of provider state, approvals, attachments or uncommitted work. Only Start sends the text. Original thread is a return link for this page session.
+Under the project stands what the thread begins from: the branch, when it last changed and how far it is behind main. For Codex the effort can be chosen; the first choice is the one from the person's own settings. Both come from the computer and need nswp-agents D427; an older one shows neither. Where the folder and the newest main differ, one row chooses between them. The newest main stands there beforehand only if the folder is on main with nothing of its own; it is fetched at Start, and the folder itself stays as it is. If it can't be fetched, the thread begins from main as last fetched and says so. The folder's own choice is its last commit, never the folder as it is: changed files that aren't committed come along with neither, and a line under the choice says so (nswp-agents D428). From eight folders on there is a search. If it leaves one project, that project is chosen; if it leaves none, the list says so. Nothing starts without Start.
+
+Continue creates a separate thread and worktree. The text that goes with it stands above the choices, in sight before Start. Review the first message, including any copied draft. **Add recent messages** optionally includes up to ten messages (4,500 characters) as editable quoted context. Review for private content before sending. No transfer of provider state, approvals, attachments or uncommitted work. Only Start sends the text. Original thread is a return link for this page session.
 
 Next architectural candidates from [T3 Code's glossary](https://github.com/pingdotgg/t3code/blob/main/docs/internals/00_glossary.md) are a durable record of dispatch and outcomes keyed by command ID, rebuildable thread views, and provider-specific adapters. Reconcile an uncertain dispatch with the runner before retrying. Keep runner records separate from expiring sealed relay traffic. Link continuations by explicit user choice, scoped to the paired account. For world editing, associate each turn with its worktree diff and spatial annotations, then preview any restore before applying it.
 
@@ -476,4 +538,69 @@ Next architectural candidates from [T3 Code's glossary](https://github.com/pingd
 
 The full BitBrowser panel and the website run the same top-level `/agents/` page. They share the sidebar, dialogs, chat and composer. The panel uses the same controller target sizes as a landscape window of its size and uses the headset keyboard for dictation. The navigation bridge grants no permissions. BitBrowser owns the trusted origin strip and presents BitLogin approval separately. [Quick chat](../conversations.md) remains a limited fallback. The shell, Room and Cyberspace use the same thread markup from the build and the same controller in a shadow root inside the local menu. They reuse the menu's agent connection and signer. No other world is given a frame, chat data or native chooser port. Computers opens the original setup and advanced controls. Back to threads returns to chat. Account changes and unlink clear private content.
 
-The immersive controller menu is rendered by the kit. It shares provider, project, model and permission checks with the page, with a separate native picker. Its private keyboard supports 300 characters per field. New threads require a deliberate review and Start. A continuation transfers only reviewed words, with no automatic file or permission transfer. Desktop-only permissions still require their owning app.
+### In-world VR menu, December 21
+
+In Room and Cyberspace, the new kit can draw the same Agents workspace in the
+floating console. Select a thread on the left. Read the conversation on the
+right and use the composer below it. Point at the list or transcript and use
+the thumbstick to scroll just that area. Hide threads gives the conversation
+the full width. Show threads brings the list back. Computers opens setup.
+
+The panel uses the page's own chat controller and menu colors. Its controls
+stay local to BitPortal. The keyboard edits the current field. Done returns
+to the draft and Send remains a separate press. Pin view adds the current
+head direction and position to the next message only. Switching threads clears
+that pin. Wake still uses the computer's fixed prompt.
+
+New threads require deliberate review and Start. A continuation transfers only
+reviewed words. Files and permissions do not transfer automatically. Desktop
+permissions still require their owning app.
+
+With the new kit vendored in a verification checkout, run
+`npm run trial -- trials/agents.mjs --headset-only --require-workspace` with
+the paired runner. Add `--cyberspace` for the map entrance. Save the actual sheet using `SHOTS`. Older kits keep their
+original controls until the vendor update. A full panel test alone cannot
+verify the menu in a world. Keep release and physical Quest checks open in
+[the checklist](../TODO.md) until confirmed.
+
+### Where the reader is, December 21
+
+New messages are followed only while the reader is at the end. Any scroll up
+stops that. The end, or sending something, starts it again. In
+between, the words at the top of the view stay where they are when a reply
+arrives or grows, a refreshed snapshot brings other keys, older messages come
+in above, a picture loads, or the list takes the conversation's place for a
+while. A finger on the page is never moved under.
+
+`src/agents/place.ts` does this for the page, the panel and the in-world menu.
+A message that says what it said before keeps its row, so chosen text, an open
+preview and a reading aloud outlast somebody else's new line. A message that
+changes itself is drawn anew and loses those.
+
+When an agent says something below, a round arrow over the end of the
+conversation says so. It moves nobody by itself. A press goes to the end. It
+goes once the last message is in view. In the in-world menu it has a row of its
+own between the conversation and the composer.
+
+`npm run trial -- trials/agents-place.mjs` checks each of these at desktop and
+phone size with a made-up thread. `--page <file.html>` only writes the page,
+to open and look at.
+
+### Who started a reply, December 21
+
+A host on nswp-agents D354 or later sends each reply in its own entry, whatever started its turn. A reply to a turn
+the owner didn't type carries `by`: another session's message (with its name), a background task that ended, or the
+app itself. Every surface shows it as a small "Turn" line above the reply: "From BitAgents", "After a background task
+finished" or "Started by the app". On the page it's smaller than other notes. Older hosts send no `by`, and nothing
+changes.
+
+### Where a message to a Claude desktop session stands, December 21
+
+A Claude desktop session reads its messages from an inbox (nswp-agents D351), so they never enter its record as typed
+words. The page used to wait for them there, and kept the message last, under its own reply, as "awaiting
+confirmation". Now, once the computer has it, the message stands by the time it was sent and says "Delivered to its
+inbox". When a reply of the session's comes after it, it says nothing more. "Delivered" doesn't mean read: a host
+before nswp-agents D361 can't tell, so the page doesn't claim it. Codex messages keep their queue words.
+
+Still open, seen on the live page the same day: "Checking BitLogin…" stands alone on the page for several seconds
+while it opens, and two threads of the same name, one Claude and one Codex, differ only in the small line under them.

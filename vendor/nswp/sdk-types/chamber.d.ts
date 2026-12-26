@@ -1,37 +1,7 @@
-/**
- * The chamber: the small round room a visitor leaves from and arrives in.
- *
- * Going from one world to another means leaving one website for another, and
- * a browser shows flat pages in between: the Airlock, then the new world's
- * own page. Nothing a world draws can change that. What it can do is make the
- * two ends of the trip the same place. Walls rise round the visitor as they
- * leave; they arrive standing in the same room, and its doors open onto the
- * new world once that world is ready. Whatever was loading is behind the doors.
- *
- * **It is scenery, and proves nothing.** The world a visitor is in draws it,
- * so a dishonest world could draw it any way it liked. The check on where a
- * door really leads is the Airlock, which is the visitor's own page and which
- * no world can draw. So a world's chamber never asks for anything, never says
- * "verified", and has nothing in it to press (protocol/02-doors.md).
- *
- * **The client's own chamber can hold the Airlock's card.** Where the page is
- * the visitor's own client (BitPortal's room, its `/go/`), the Airlock itself
- * asks in the chamber, in a headset, with no flat moment: `crossing.ask(card)`
- * (crossing-card.ts), `crossing.stop()` while a known world goes straight
- * through. A world's page never calls them: there they would be a world
- * pretending to be an Airlock.
- *
- *   const crossing = createCrossing({ scene, camera, accent });
- *   crossing.arrive({ title, ready: worldLoaded, hold: () => waitingToEnterVr });
- *   await crossing.leave({ title: "The Grove", address: "grove.example" }); portal.go(...);
- *   // each frame: crossing.update(t, dt)
- *   // a client's Airlock in a headset (docs/backlog/crossing-chamber-card.md):
- *   const answer = await crossing.ask({ title, address, lines, switches, choices, pages, buttons, lead, countdown });
- *   // and route its presses as the console's: const hit = crossing.pick(raycaster); crossing.aim(hit); crossing.press(hit)
- */
 import * as THREE from "three";
 import { type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
 import type { DoorSurface } from "./portal-threshold.js";
+import type { PressBoard } from "./press-boxes.js";
 /**
  * While a card or Stop is up (docs/backlog/crossing-keeps-them-in.md; the owner's Quest, 2026-12-09): the head is
  * kept this far inside the wall whatever moves the visitor, and the card swings round to where they look once they
@@ -117,7 +87,8 @@ export declare function createChamber(accent: THREE.ColorRepresentation, opts?: 
 export interface CrossingOptions {
     /** Wormhole callers must draw through renderFrame, including while the world is not ready. */
     style?: "chamber" | "wormhole";
-    /** Moving streaks are opt-in in a headset. Motion preferences always win. */
+    /** False holds the streaks still. Left out, they move for as long as the crossing lasts, in a headset too, unless the
+     *  visitor or their device asks for less motion: that always wins. */
     animated?: boolean;
     /** Restore a safe scene and dismiss, or offer recovery while the cover stays opaque. */
     onFailure?: (error: unknown) => void;
@@ -211,6 +182,8 @@ export interface Crossing {
     read(): CrossingRead | null;
     /** What this ray points at on the card ("card:<what>"), or null. Ask it before anything else: the card is in front. */
     pick(raycaster: THREE.Raycaster): string | null;
+    /** What of the card can be pressed now, and where, while it is up (menu-aim.ts). */
+    boards(): PressBoard[];
     aim(hit: string | null): void;
     /** Press what `pick` said: true where it did something. */
     press(hit: string): boolean;

@@ -1,37 +1,3 @@
-/**
- * The headset meter: one fixed run of a world's VR frames, measured in the page and reported by itself. Off unless the
- * page's address asks for it (`?meter`, or `?meter=180` for 180 seconds), so a visitor never meets it.
- *
- * It counts every frame the page's VR session asks for, whatever draws them (three, Godot, a game's own engine): the
- * time between frames (median, p95, p99, the worst), frames missed at the session's own rate (an interval k display
- * periods long missed k − 1), the page's own script time inside its frame callbacks, long tasks, and the GPU's time
- * where the browser gives a timer query. It starts 5 s after VR begins, counts for the run's length in 30-s parts with a
- * short buzz on the controllers at each part and at the end, and stops early, saying so, if VR ends first.
- *
- * The report, which names no one (the browser, the page's address without its query, the frame rate, the device's cores
- * and memory, the eye buffer's size), goes to the console as one line, `NSWP-METER {...}`, and to
- * `globalThis.__nswpMeter`. With `meterTo=<address on this network>` in the address too, a "Send meter report" button
- * opens that address's `/meter` page with the report after its "#" (a test laptop's drop page, which saves it): a
- * visit, which an https page may make to a computer on the same network where it may not send to one.
- *
- * One line turns it on in any world: `startMeter({ label: "my-world" })` before VR starts. The kit's worlds do already.
- *
- * In a browser that takes it (BitBrowser: `window.nswp.can("meter")`), every visit is metered without being asked, for
- * the browser's own test log: nothing on screen, no buzz, no console report. When the page is hidden or left, the
- * visit's summary (its start-up track and each VR run, the one going on ended there) is handed to `nswp.meter` as one
- * line of JSON, `nswp-meter-visit/1`, at most 60,000 bytes. The page sends nothing anywhere itself.
- *
- * Where the time goes, by the world's own phases (Astra's lessons from the COMBATRIG port, 2026-12-14): a world names
- * each phase as it begins, `meterPhase("briefing")`, any name it likes. The report then has a start-up track (every
- * phase's and the kit's own marks, VR's start, its first frame and its first input, each with its time from the page's
- * start and the long tasks until the next) and each phase's VR frames, the first included: the steady run (5 s on, in
- * 30-s parts) hides early hitches and mixes a briefing with play. Without `?meter`, `meterPhase` does nothing.
- *
- * Its frame times are the page's own frame callbacks: how often the page was asked for a frame and how long it took.
- * What the headset delivered (frames shown, stale or dropped by the compositor) isn't seen from a page; BitBrowser's
- * own trace says that. A rate the session doesn't give is assumed (`hzSource: "assumed"`), and a GPU time not given is
- * `"not given"`, never a guess. Each run has an id of its own, made up on the spot, to match it with the device's trace.
- */
 /** The meter's fixed numbers. */
 export declare const METER: {
     /** Frames from VR's first this long are not counted: the session settling, the first uploads. */
@@ -223,7 +189,7 @@ export declare class MeterCount {
         whole: MeterPart;
     };
 }
-/** The browser, by its own name. */
+/** The browser, by its own name. BitBrowser's first builds said only Wolvic, which it is made from. */
 export declare function browserName(ua: string): string;
 export interface MeterOptions {
     /** The world's name in the report, or how to read it when the run ends. */

@@ -1,5 +1,5 @@
 /**
- * BitPortal Agents' messages (docs/plans/bitportal-agents.md, "The messages"; nswp-agents docs/plans/agents-hosts.md,
+ * BitAgents' messages (docs/plans/bitportal-agents.md, "The messages"; nswp-agents docs/plans/agents-hosts.md,
  * section 2): what an owner's panel and the hosts on their computers say to each other, in one copy for both. Moved
  * here from nswp-agents' `sessions-channel/agents-format.mjs`, word for word in what it makes and what it accepts.
  *
@@ -14,11 +14,35 @@
  *
  * This is between a person's own client and their own computers. A world can't make one: a host takes only what is
  * inside a seal, and a seal (kind 13) and a wrap (1059) are never signed or opened for a world (signing.ts,
- * `NEVER_KINDS`). A kind 24140 event a world had signed outright would be no command, as no seal holds it.
+ * `NEVER_KINDS`). The most a world can do is ask the person's signer to send a comment to a session, where they allowed
+ * it (comment-to-session.ts): the signer writes the command itself, and it is never any other.
+ * A kind 24140 event a world had signed outright would be no command, as no seal holds it.
  */
 import { type NostrEvent, type UnsignedEvent } from "./event.js";
 /** The rumor's kind: an ephemeral number, since nothing of it is kept by a relay as itself. */
 export declare const AGENTS_KIND = 24140;
+/** A single pending request in a host's newest sealed snapshot (NSWP-14). */
+export type AgentsInteraction = {
+    id: string;
+    expires: number;
+    kind: "question" | "permission";
+    title: string;
+    questions: {
+        text: string;
+        options: string[];
+        free: boolean;
+    }[];
+};
+export type AgentsAnswer = {
+    session: string;
+    id: string;
+} & ({
+    answers: (string | number)[];
+    skip?: never;
+} | {
+    skip: true;
+    answers?: never;
+});
 /** From an owner's panel: what a host does. */
 export declare const AGENTS_COMMANDS: readonly ["list", "send", "wake", "start", "stop", "attach", "detach", "answer", "download"];
 /** From a host: what it says back. */

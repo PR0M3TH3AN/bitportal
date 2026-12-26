@@ -4,7 +4,9 @@ import type { Selection } from "./agents-pane.js";
 import { computerMic } from "../agents/dictate.js";
 import { voiceNote } from "../agents/voice-note.js";
 import { upload } from "../agents/attachments.js";
-import { askFor, quietVault } from "./session.js";
+import { whyNoFiles } from "./agents-format.js";
+import { quietVault } from "./session.js";
+import { mayShareFiles } from "./agents-allow.js";
 import { slash } from "./agent-commands.js";
 
 interface Options {
@@ -31,13 +33,13 @@ export function xrVoice(o:Options) {
   let timer:ReturnType<typeof setInterval>|undefined;
   const button=()=>document.createElement("button");
   const dictate=button(), record=button(), discard=button();
-  const view=(t:Selection)=>a.computers().find(v=>v.host.pubkey===t.host && v.host.owner===o.owner() && !v.trouble && !v.silent);
+  const view=(t:Selection)=>a.computers().find(v=>v.host.pubkey===t.host && v.host.owner===o.owner() && !v.trouble);
   function live(){
     if (!target || o.current()!==target || owner!==o.owner() || !o.visible() || document.hidden) return false;
     const v=view(target);
     const s=a.session(target.host,target.session);
     return !!v && v.host.addedAt===pairedAt && !!s?.can.includes("send") && s.remote===target.remote &&
-      (mode==="text" ? !!v.dictation : !!v.temporaryFiles && !target.steer && !target.model);
+      (mode==="text" ? !!v.dictation : !whyNoFiles(s,v) && !target.steer && !target.model);
   }
   const say=(message:string)=>{
     if (!live()) return;
@@ -66,7 +68,8 @@ export function xrVoice(o:Options) {
   window.addEventListener("pagehide",reset);
   function choices(t:Selection,prefix:string): UiAction[] {
     const v=view(t);
-    if (!v || !a.session(t.host,t.session)?.can.includes("send") || !audio.supported) return [];
+    // Not started on a computer that isn't answering. One that stops answering doesn't lose them what they said.
+    if (!v || v.silent || !a.session(t.host,t.session)?.can.includes("send") || !audio.supported) return [];
     const before=o.owner();
     const pick=(type:typeof mode,label:string):UiAction=>({id:prefix+type,icon:"chat",label,act:()=>{
       if (target || o.current()!==t || o.owner()!==before || view(t)?.host.addedAt!==v.host.addedAt) return;
@@ -78,7 +81,7 @@ export function xrVoice(o:Options) {
     }});
     return [
       ...(v.dictation ? [pick("text","Dictate on computer")] : []),
-      ...(v.temporaryFiles && !t.steer && !t.model ? [pick("file","Voice note")] : []),
+      ...(!whyNoFiles(a.session(t.host,t.session),v) && !t.steer && !t.model ? [pick("file","Voice note")] : []),
     ];
   }
   function rows(prefix:string) {
@@ -129,8 +132,9 @@ export function xrVoice(o:Options) {
       let body=words;
       try {
         if (clip) {
-          if (await askFor("agent-files")!=="allowed") {
-            if (current()) { pending=false; o.refresh(); o.say("File sharing needs BitLogin approval. Open the Agents panel to approve."); }
+          const refused=await mayShareFiles("File sharing needs BitLogin approval. Open the BitAgents panel to approve.");
+          if (refused) {
+            if (current()) { pending=false; o.refresh(); o.say(refused); }
             return;
           }
           if (!current()) return;

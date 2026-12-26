@@ -150,6 +150,9 @@ export function keptSettings(store: Reader | null): TravelSettings {
     // "Arrive unseen" (kit 0.132.0, protocol/06-rooms.md "Arriving in the room"): theirs, said both ways, from where the
     // kit's own switch keeps it (`nswp:unseen`). Off, they arrive in a world's open room, seen, their microphone off.
     unseen: store?.getItem("nswp:unseen") === "1",
+    // "Keep a fault log" (kit 0.174.0, protocol/02-doors.md "The fault log"): said only when it is off, as a link can
+    // stop a log and never start one. For a world in a tab of its own, which this site's menu isn't above to tell.
+    ...(store?.getItem("nswp:debug-log") === "0" ? { faultLog: false } : {}),
     // Their switch for everything people carry, set in the Bag tab of any menu: off here is off in the next world.
     items: store?.getItem(ITEMS_KEY) !== "off",
     // "Ask at each door", from this site's settings (settings.ts): so a world's own Airlock does what this one does.
@@ -164,8 +167,8 @@ export function keptSettings(store: Reader | null): TravelSettings {
  */
 export function settingsToCarry(kept: TravelSettings, said: TravelSettings | undefined): TravelSettings {
   // Their door settings by the kit's rule: "Ask at each door" is taken from anyone, and a world's `through` never
-  // turns their own `ask` off (`doorsSetting`).
-  return cleanSettings({ intense: DESK_INTENSE_DEFAULT, ...kept, ...said, ...(kept.sound || said?.sound ? { sound: { ...kept.sound, ...said?.sound } } : {}), ...doorsSetting(kept, said) });
+  // turns their own `ask` off (`doorsSetting`). Their fault log, off here, stays off whatever a world says.
+  return cleanSettings({ intense: DESK_INTENSE_DEFAULT, ...kept, ...said, ...(kept.sound || said?.sound ? { sound: { ...kept.sound, ...said?.sound } } : {}), ...doorsSetting(kept, said), ...(kept.faultLog === false ? { faultLog: false } : {}) });
 }
 
 /** Their door settings as this site keeps them (settings.ts, `doors`, read the same way, `airlock` as it was before). */

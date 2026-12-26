@@ -2,7 +2,9 @@
  * The spots tried, in order: degrees to the left of the way visitors face as they arrive (negative is to the right),
  * and metres away along the floor. All within 45° of the way they face, so it is in view as they arrive, at a desk and
  * in a headset (the orchestrator, 2026-12-15: "the door is meant to be seen on arriving"). To one side first; then
- * further out and nearer the middle, past the world's doors where they stand to either side; straight ahead last.
+ * further out and nearer the middle, past the world's doors where they stand to either side. Then wider than that, where
+ * a visitor turns a little to find it: better than in front of what the world is about. Straight ahead is last: it
+ * covers the middle, so it is stood on only where it is clear and no spot off to a side is (a narrow hall).
  */
 export declare const MAIN_DOOR_SPOTS: readonly (readonly [degrees: number, metres: number])[];
 /**
@@ -44,7 +46,35 @@ export interface MainDoorSpotOptions {
         at: readonly [number, number];
         half: number;
     }[];
+    /**
+     * What the world is about, where it names it (`centrepieceSetting`): the door never stands in front of any part of
+     * it as they arrive, nor in it. Left out, the way straight ahead is all that is kept clear for it.
+     */
+    centrepiece?: Centrepiece | null;
+    /**
+     * The world's own word for where it stands (`mainDoorSetting`): there, and nowhere else is tried. What is wrong with
+     * the place, if anything is, is said on the try (`but`), for the page to warn its maker.
+     */
+    exact?: {
+        at: readonly [number, number];
+        facing?: number;
+    } | null;
 }
+/** What a world is about, on the floor: where its middle is (x, z), and half its width as seen by those arriving, in metres. */
+export interface Centrepiece {
+    at: readonly [number, number];
+    half: number;
+}
+/** A world's `centrepiece` setting, read: `{ "at": [x, z], "half": metres }` (half left out, 1). null for anything else. */
+export declare function centrepieceSetting(said: unknown): Centrepiece | null;
+/**
+ * A world's `mainDoor` setting, read: false is no door; `{ "at": [x, z] }`, with `"facing"` in degrees if it shouldn't
+ * face where visitors arrive, is exactly there; anything else (true, or nothing said) is the kit's own choice, null.
+ */
+export declare function mainDoorSetting(said: unknown): false | {
+    at: [number, number];
+    facing?: number;
+} | null;
 /** Where the door stands (x, z) and the way it faces, degrees (as `yaw`: toward the arrival). */
 export interface MainDoorSpot {
     x: number;
@@ -65,6 +95,8 @@ export interface MainDoorCandidate extends MainDoorSpot {
      * was behind an exhibit's plinth).
      */
     between: [number, number][];
+    /** Straight ahead, across what the world is about: only where it is clear and no other is, never as the least blocked. */
+    middle?: true;
 }
 /** Each spot as tried, and why it was passed over: too near a door, it would hide one, or no floor. null: taken. */
 export interface MainDoorTry {
@@ -72,7 +104,14 @@ export interface MainDoorTry {
     z: number;
     /** Degrees to the left of the way they face, and metres away (`MAIN_DOOR_SPOTS`). */
     spot: readonly [number, number];
-    why: "near a door" | "hides a door" | "hides the welcome" | "no floor" | "in the way" | "not tried" | null;
+    why: MainDoorWhy | "not tried" | null;
+    /**
+     * On the one taken, what is still wrong with it: where the world said exactly where (`exact`), why the kit would have
+     * passed it over; "covers the middle" where the kit found no clear spot to either side.
+     */
+    but?: MainDoorWhy;
+    /** The way it faces, in degrees, where the world said so (`exact`): otherwise toward where visitors arrive. */
+    facing?: number;
     /**
      * Set on the one taken where no spot was clear, so a world always has its main door (the orchestrator, 2026-12-16:
      * a builder's full front room with no door is worse than a door beside a sign): of the spots clear of the world's
@@ -81,15 +120,18 @@ export interface MainDoorTry {
      * those as few (nearest the way they face, as the spots are tried).
      */
     leastBlocked?: {
-        was: "near a door" | "hides a door" | "hides the welcome" | "no floor" | "in the way";
+        was: MainDoorWhy;
         blocked: number;
         of: number;
     };
 }
+/** What can be wrong with a spot. */
+export type MainDoorWhy = "hides the centrepiece" | "near a door" | "hides a door" | "hides the welcome" | "covers the middle" | "no floor" | "in the way";
 /**
  * The spots to try, in order, each clear of the world's doors and hiding none of them, with the floor it needs: the
  * whole door's width, room in front to walk up to it, and the way back to where they arrive. An engine with floors of
- * its own (Godot) tries these with its own rays; `mainDoorSpot` with a world's `canStand`.
+ * its own (Godot) tries these with its own rays; `mainDoorSpot` with a world's `canStand`. `the rest`: those that would
+ * be in the way of something of the world's, for where there are no others; in front of its centrepiece only if all are.
  */
 export declare function mainDoorCandidates(o: Omit<MainDoorSpotOptions, "canStand">, which?: "clear of the doors" | "the rest"): MainDoorCandidate[];
 /**

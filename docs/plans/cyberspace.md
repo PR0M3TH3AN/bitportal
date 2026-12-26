@@ -57,6 +57,11 @@ A search is then a filter and a ranking of that pool in the worker. Strangers' w
 profile or told to a world. The last few searches are kept on the device only so the panel can offer them again, and
 "Clear" empties them.
 
+**Arriving**, a flat screen is turned to the right just far enough that the first two doors of the Feed are whole in the
+picture (`src/walk/arrival-turn.ts`, `turnToShow`): 18 degrees on a phone held upright, which still has the search box
+in it, and nothing at a desk. Before, an upright phone saw no door. Come with a search, and in a headset, they face
+straight ahead. The first touch or key makes the view theirs. A walk to a tapped door ends facing it.
+
 **The panel**, at the middle of the crossing, facing the way in and with a second face towards the search arm: a low
 lectern, its two faces leaning back from one top edge at 1.15 m, below a seated headset's eye, so the found doors are
 seen over it from where a visitor arrives and from the box itself (the owner, 2026-12-03: "centered in the middle of the
@@ -155,6 +160,12 @@ here: home is the room.
 
 **Cost:** medium for the scene's frame (load, leave, the way back, the menu's row). It comes with the first PR, holding
 only the panel and the search arm.
+
+**When it doesn't open.** Past a second, the stars say what the visitor is waiting for ("Opening Cyberspace", or "Opening
+your room" on the way back), in a headset too. Not ready in fifteen seconds, the crossing is undone: they stand where they
+were and are told so, with what to do ("Cyberspace didn't open. Press its door to try again."). What was missing is kept if
+it comes later, and carries nobody off; the next press starts afresh (`src/walk/place-change.ts`,
+`trials/crossing-says-so.mjs`).
 
 ## 5. What the kit gives (the builder's half)
 

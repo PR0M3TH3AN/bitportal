@@ -1,10 +1,14 @@
 import {
-  computerVoice,
+  addProgram,
+  clipListener,
   forApplication,
   keyBytes,
-  pasteBytes,
+  pasteBytes
+} from "./shared-DWJJWMXT.js";
+import {
   wasRefreshed
-} from "./shared-OWXL2DL4.js";
+} from "./shared-DY5ZMKJO.js";
+import "./shared-QJXX5VPY.js";
 import {
   __commonJS,
   __toESM
@@ -5271,7 +5275,7 @@ function openBridgeLink(o) {
 }
 
 // packages/sdk/src/bring-terminals.ts
-import { DEFAULT_RELAYS } from "@nswp/core";
+import { LIVE_RELAYS, liveRelays } from "@nswp/core";
 var EACH = 4;
 var OPEN = "nswp:brought-open";
 function addBroughtTerminals(o) {
@@ -5309,7 +5313,7 @@ function addBroughtTerminals(o) {
         panels: o.panels,
         bridge: brought.bridge,
         held: { grant: brought.grant, sessionKey },
-        relays: brought.relays.length ? brought.relays : DEFAULT_RELAYS,
+        relays: liveRelays(brought.relays, LIVE_RELAYS),
         name: brought.name,
         cols: as?.cols ?? (headset ? 80 : 100),
         ...as?.place && typeof as.place === "object" ? { place: as.place } : {},
@@ -5398,6 +5402,7 @@ var GAP = 12;
 function nearestColumns(cols) {
   return TERMINAL_COLUMNS.reduce((best, c) => Math.abs(c - cols) < Math.abs(best - cols) ? c : best, TERMINAL_COLUMNS[2]);
 }
+var TERMINAL_REACH_MS = 3 * 6e4;
 function openTerminalPanel(o) {
   const accent = `#${new THREE.Color(o.accent ?? 16758364).getHexString()}`;
   const canvas = document.createElement("canvas");
@@ -5529,7 +5534,7 @@ function openTerminalPanel(o) {
     g.fillStyle = focused || said && Date.now() < said.until ? accent : QUIET;
     g.fillText(hint, PAD, H - STRIP / 2 + 1, hintWidth);
     for (const b of placed) {
-      const usable = b.id === "larger" ? cell.cols > TERMINAL_COLUMNS[0] : b.id === "smaller" ? cell.cols < TERMINAL_COLUMNS.at(-1) : b.id === "speak" ? status.at === "open" && !!voice.source : live();
+      const usable = usableNow(b.id);
       const lit = b.id === "speak" && voice.state !== "idle";
       g.globalAlpha = usable ? 1 : 0.35;
       g.fillStyle = lit ? accent : "#1c2836";
@@ -5650,6 +5655,7 @@ function openTerminalPanel(o) {
       return false;
     }
   };
+  const usableNow = (id) => id === "larger" ? cell.cols > TERMINAL_COLUMNS[0] : id === "smaller" ? cell.cols < TERMINAL_COLUMNS.at(-1) : id === "speak" ? status.at === "open" && !!voice.source : live();
   const pressButton = (id) => {
     if (id === "larger") return step(-1);
     if (id === "smaller") return step(1);
@@ -5659,7 +5665,9 @@ function openTerminalPanel(o) {
     if (id === "forward") return scroll(cell.rows - 2);
     void copy();
   };
+  let askedAt = 0;
   const connect = () => {
+    askedAt = Date.now();
     term.reset();
     status = { at: "signing" };
     link = openBridgeLink({
@@ -5678,7 +5686,7 @@ function openTerminalPanel(o) {
         unlisten?.();
         unlisten = null;
         const through = link;
-        if (next.at === "open" && next.speech && through) unlisten = voice.add(computerVoice(where, (pcm, lang) => through.transcribe(pcm, lang)));
+        if (next.at === "open" && next.speech && through) unlisten = voice.add(clipListener({ name: where, stays: "yours", transcribe: (pcm, lang) => through.transcribe(pcm, lang) }));
         if (next.at !== "open") voice.cancel();
         o.onStatus?.(next);
         redraw();
@@ -5702,6 +5710,7 @@ function openTerminalPanel(o) {
         if (status.at === "closed" || status.at === "ended") return connect();
         focus();
       },
+      buttons: () => placed.map((b) => ({ id: b.id, x: b.x / W, y: b.y / H, w: b.w / W, h: b.h / H, careful: b.id === "speak", ...usableNow(b.id) ? {} : { off: true } })),
       onClose() {
         if (closed) return;
         blur();
@@ -5710,6 +5719,7 @@ function openTerminalPanel(o) {
         unheard();
         link?.close();
         removeEventListener("pagehide", onLeave);
+        noProgram();
         term.dispose();
         texture.dispose();
         o.onClosed?.();
@@ -5717,6 +5727,7 @@ function openTerminalPanel(o) {
     },
     { place: { width: 1.3, ...o.place }, keep: false, ...o.look ? { look: o.look } : {}, ...o.pin ? { pin: o.pin } : {} }
   );
+  const noProgram = addProgram(() => status.at === "open" || status.at !== "ended" && status.at !== "closed" && Date.now() - askedAt < TERMINAL_REACH_MS);
   draw();
   connect();
   const onLeave = () => link?.close();

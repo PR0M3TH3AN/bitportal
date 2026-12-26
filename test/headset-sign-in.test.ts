@@ -15,7 +15,7 @@ describe("BitLogin from a headset", () => {
   it("opens the window in the press, by BitLogin's own name for it, and lets the client put its page there", async () => {
     const session = await read("src/shared/session.ts");
     expect(session).toContain('opened = window.open("", "bitlogin-connect", "popup,width=480,height=760");');
-    expect(session).toContain('const asked = mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn();');
+    expect(session).toContain('const asked = whileOpen(mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn());');
   });
   it("signs in and switches by the window, out of VR, and reads the room again", async () => {
     const room = await read("src/walk/main.ts");
@@ -30,6 +30,7 @@ describe("BitLogin from a headset", () => {
     const room = await read("src/walk/main.ts");
     expect(room).toContain('account: () => ownPageHere("account", "wallet"),');
     expect(room).toContain('files: () => ownPageHere("files", "files"),');
+    expect(room).toContain('wallet: () => ownPageHere("wallet", "wallet"),');
     expect(room).toContain('library: () => ownPageHere("library", "wallet"),');
     expect(room).toContain("renderer.xr.isPresenting ? asideFor(why, () => ({ shown: true, done: ask() })) : ask();");
   });

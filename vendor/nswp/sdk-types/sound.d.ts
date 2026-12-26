@@ -109,6 +109,12 @@ export interface Sounds {
      * sound where it named one, silent where it silenced it, and at the visitor's own volume for effects.
      */
     jumped(): void;
+    /**
+     * They landed: the same as a jump's sound, two footsteps back to back, a little louder (the owner, 2026-12-17: "can
+     * we make the landing sound the same as the jumping sound"). The world's own `land` sound where it named one, and
+     * silent where it silenced `land` or its steps.
+     */
+    landed(): void;
     readonly levels: SoundLevels;
     setLevels(patch: Partial<SoundLevels>): void;
     /** The visitor's own music. */
@@ -154,6 +160,8 @@ export interface Sounds {
     readonly room: RoomBus;
     /** The place sounds like this now: `acoustics` as a world.json says it. A nave and a crypt may each say their own. */
     setAcoustics(acoustics: unknown): void;
+    /** The same, in pieces with `turn` awaited between them: for a world built behind the stars of an arrival. */
+    setAcousticsInTurns(acoustics: unknown, turn: () => Promise<void>): Promise<void>;
     /** The sound context everything here is made in: a world's own nodes must be made in it to join. */
     readonly context: BaseAudioContext;
     /**

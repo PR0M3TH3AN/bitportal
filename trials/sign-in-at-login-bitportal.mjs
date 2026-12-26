@@ -148,8 +148,8 @@ try {
 
   await page.goto(`${PORTAL}/`, { timeout: 120000 });
   await press(page.locator("#account-link"));
-  const row = hud.getByRole("button", { name: /^Sign in/ }).first();
-  const rowThere = await until(() => row.isVisible(), 90000);
+  // One press: the panel comes up by itself, and by then the pages below have loaded.
+  await until(async () => (await page.locator(".shell-panel:not([data-kept])").count()) === 1, 90000);
 
   // ---- The rules, as served.
   const frameSrc = (csp) => (/frame-src ([^;]*)/.exec(csp ?? "")?.[1] ?? "").split(/\s+/);
@@ -162,13 +162,12 @@ try {
   const signer = await until(() => page.frames().find((f) => f.url().startsWith(`${AT}/signer/`)), 30000);
   check(`the room's signer frame, the world's signer, loads from ${AT_NAME}${LIVE_PAGES ? ", its real page" : ", under its live headers"}`, !!signer && !!(await signer.title().catch(() => "")), toLogin);
 
-  // ---- The menu's Sign in: login.bitportal.network's panel, framed by the shell under the panel's own frame-ancestors.
-  if (rowThere) await press(row);
+  // ---- The front page's Sign in: login.bitportal.network's panel, framed by the shell under the panel's own frame-ancestors.
   const bring = page.frameLocator(".shell-panel iframe").locator("#bring");
   // BitLogin's real panel has its own words; the stand-in's has its bring button. Either way, up and shown.
   const shown = await until(async () => (await page.locator(".shell-panel:not([data-kept])").count()) === 1 && (LIVE_PAGES ? (await page.frameLocator(".shell-panel iframe").locator("body").innerText().catch(() => "")).trim().length > 0 : await bring.isVisible()), LIVE_PAGES ? 30000 : 15000);
   const panelAt = await page.locator(".shell-panel iframe").getAttribute("src").catch(() => null);
-  check(`the menu's Sign in brings up ${AT_NAME}'s panel`, !!rowThere && !!shown && (panelAt ?? "").startsWith(`${AT}/connect/panel/`), { rowThere, shown, panelAt });
+  check(`the front page's Sign in brings up ${AT_NAME}'s panel`, !!shown && (panelAt ?? "").startsWith(`${AT}/connect/panel/`), { shown, panelAt });
 
   // ---- Bringing a sign-in over (at login.bitportal.network only): BitLogin's own window at bitlogin.network.
   if (BRINGS && !LIVE_PAGES) {

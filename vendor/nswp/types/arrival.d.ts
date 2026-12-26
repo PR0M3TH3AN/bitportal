@@ -24,6 +24,13 @@ export declare function readMainPlace(v: unknown, airlock: string | undefined): 
 export interface Arrival {
     v: string;
     entry?: string;
+    /**
+     * One item the visitor followed a link to see (protocol/02-doors.md, "A door to one thing"): its coordinate. The
+     * world stands it near where they arrive, where it takes that item and they have items on. It names a thing and
+     * nothing more: it buys, signs, equips, holds and bags nothing, and what they read of it is from its own signed note.
+     * For this arrival only: never passed on to the next world.
+     */
+    item?: string;
     /** Return address for outbound portals (spec §6.3). */
     airlock?: string;
     /**

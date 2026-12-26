@@ -88,6 +88,13 @@ export interface ThingForSale {
     /** The note it was read from, by its event id: a sale holds to the one registered, and a changed note isn't it. */
     readonly eventId: string;
 }
+/**
+ * Whether a thing's own note says anything of a sale: a price other than nothing, a platform, a share, a term, or any
+ * of the selling service's own words (`br:`). A thing whose note does is never free, whether or not this kit can read
+ * the sale (`readThingForSale`), sells anything itself, or knows the service: a note may be written by rules newer
+ * than the kit that reads it. It says only that, and never who may have the thing: a receipt does.
+ */
+export declare function saysForSale(event: unknown): boolean;
 export type ThingForSaleRefusal = "not-a-listing" | "other-seller" | "not-signed" | "other-listing" | "not-for-sale" | "unknown-service" | "no-platform" | "shares";
 export type ThingForSaleRead = {
     readonly ok: true;

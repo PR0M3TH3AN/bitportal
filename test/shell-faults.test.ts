@@ -57,7 +57,7 @@ describe("a refresh comes back to where they are, or to the room, never to an ol
   it("a page in the frame that never says where it is (a browser's refusal) forgets the place kept", async () => {
     const shell = await read("src/shell/main.ts");
     const onLoad = shell.slice(shell.indexOf('view.addEventListener("load"'));
-    expect(onLoad.slice(0, 900)).toMatch(/unheard = setTimeout\(\(\) => \{\s*unheard = null;\s*forgetWhere\(\);/);
+    expect(onLoad.slice(0, 1200)).toMatch(/unheard = setTimeout\(\(\) => \{\s*unheard = null;\s*forgetWhere\(\);/);
     expect(shell).toMatch(/sessionStorage\.removeItem\(AT_KEY\)/);
   });
 });

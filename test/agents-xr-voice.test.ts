@@ -3,8 +3,8 @@ import type { Agents } from "../src/shared/agents.js";
 import type { Selection } from "../src/shared/agents-pane.js";
 import { xrVoice } from "../src/shared/agents-xr-voice.js";
 
-const mocks = vi.hoisted(()=>({allow:vi.fn(),vault:vi.fn(),upload:vi.fn()}));
-vi.mock("../src/shared/session.js",()=>({askFor:mocks.allow,quietVault:mocks.vault}));
+const mocks = vi.hoisted(()=>({allow:vi.fn(),vault:vi.fn(),open:vi.fn(),upload:vi.fn()}));
+vi.mock("../src/shared/session.js",()=>({askFor:mocks.allow,quietVault:mocks.vault,stillOpenWords:mocks.open}));
 vi.mock("../src/agents/attachments.js",()=>({upload:mocks.upload}));
 class Recorder {
   static isTypeSupported=()=>true;
@@ -98,4 +98,22 @@ it("refuses a voice handoff after an unlink and re-pair during file approval",as
   expect(mocks.vault).not.toHaveBeenCalled();
   expect(mocks.upload).not.toHaveBeenCalled();
   expect(x.send).not.toHaveBeenCalled();
+});
+it("keeps the clip and says so while a tip is still open at BitLogin",async()=>{
+  const x=fixture();
+  await x.choose("file");
+  await x.press("audio");
+  await x.press("audio");
+  mocks.allow.mockResolvedValue("open");
+  mocks.open.mockReturnValue("Your tip is still open there.");
+  await x.press("send");
+  expect(x.say).toHaveBeenLastCalledWith("Your tip is still open there.");
+  mocks.open.mockReturnValue("");
+  await x.press("send");
+  expect(x.say).toHaveBeenLastCalledWith(expect.stringContaining("needs BitLogin approval"));
+  expect(mocks.upload).not.toHaveBeenCalled();
+  expect(x.send).not.toHaveBeenCalled();
+  mocks.allow.mockResolvedValue("allowed");
+  await x.press("send");
+  expect(x.send).toHaveBeenCalledExactlyOnceWith("sealed attachment");
 });

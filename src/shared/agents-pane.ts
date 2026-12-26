@@ -9,6 +9,9 @@ import { copyMessage } from "../agents/copy.js";
 import { allowance, type Usage } from "./agent-usage.js";
 import type { Controls, Hud, UiAction } from "nswp-sdk/ui";
 import type { AgentSession } from "./agents-format.js";
+import type { Agents } from "./agents.js";
+import type { Follow } from "../agents/endings.js";
+import { cardIn } from "../agents/comment-card.js";
 
 export type Filter = "all" | "codex" | "claude" | "working" | "asks";
 export type Conversation = Parameters<Controls["letters"]["attach"]>[0];
@@ -40,7 +43,7 @@ interface View {
 
 // Only the client's own menu receives this pane. Never mount in the world frame's chat-only HUD.
 // The kit continues to own the tab strip, scrollable actions, messages, footer and key handling.
-export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => void) {
+export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => void, agents: Agents, sent?: Follow["sent"]) {
   const root = menu.element.shadowRoot;
   const sheet = root?.querySelector<HTMLElement>(".sheet");
   const rows = sheet?.querySelector(".rows");
@@ -87,6 +90,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
   const panel = interactionPanel();
   let shownReview: OpenQuestion|undefined;
   pane.append(head,history,panel.element,form);
+  const comment = cardIn(agents,form,history,sent);
   const empty = el("small","","No matching threads");
   tools.append(providers,search,states,empty);
   rows.before(tools);
@@ -185,6 +189,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
   function draw() {
     const active = !!view && visible();
     sheet!.classList.toggle("agent-split",active);
+    comment.draw(active && view ? view.owner : null, active && view?.selected ? {...view.selected, id:view.selected.session} : null);
     if (!active || !view) {
       panel.clear();
       shownReview = undefined;
@@ -377,6 +382,14 @@ const styles = `
 .agent-chat :is(form small,.agent-suggest) {grid-column:1/-1}
 .agent-chat small:empty,.agent-chat .agent-back,.agent-chat [hidden] {display:none}
 .agent-chat button.copy-message {display:block;font-size:.82em;color:rgba(var(--ink),.75);border:none;background:transparent;padding:4px 0;min-height:30px}
+.agent-chat .comment-card:not([hidden]) {flex:none;padding:10px 16px;border-top:1px solid rgba(var(--accent),.48)}
+.agent-chat .comment-card :is(.comment-body,pre) {overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap}
+.agent-chat .comment-card .comment-body {max-height:26dvh;white-space:normal}
+.agent-chat .comment-card p {white-space:pre-wrap;margin:6px 0}
+.agent-chat .comment-card figure {margin:6px 0}
+.agent-chat .comment-card canvas {display:block;max-width:100%;max-height:13dvh}
+.agent-chat .comment-actions:not([hidden]) {display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.agent-chat .comment-card button:disabled {opacity:.45;cursor:default}
 .agent-chat .agent-send {padding:10px 18px;background:rgb(var(--accent));color:rgb(var(--glass));font-weight:bold}
 .agent-chat .agent-send:disabled {opacity:.45;cursor:default}
 @media(max-width:740px){

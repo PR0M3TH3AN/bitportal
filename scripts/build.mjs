@@ -1,10 +1,12 @@
 // Builds BitPortal into dist/ as plain static files.
 import { build } from "esbuild";
 import { particleField } from "./particle-field.mjs";
+import { withOpening } from "./opening.mjs";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CHUNK_LICENCES, CHUNK_SCRIPTS, KEPT_FOR_GOOD, keptForGoodFaults } from "./kept-for-good.mjs";
+import { CHUNK_LICENCES, keepForGood, keptForGoodFaults } from "./kept-for-good.mjs";
+import { loadedAtStart, nameCode } from "./named-code.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "dist");
@@ -113,6 +115,7 @@ const built = await build({
     // Keeping a game open (ask before leaving, the game's keys held in full screen): the shell's half of the keys plan.
     "nswp-sdk/keep-open": join(root, "vendor/nswp/sdk/keep-open.js"),
     "nswp-sdk/music": join(root, "vendor/nswp/sdk/music.js"),
+    "nswp-sdk/debug-log": join(root, "vendor/nswp/sdk/debug-log.js"),
   },
 });
 
@@ -182,16 +185,22 @@ writeFileSync(join(out, "go/index.html"), readFileSync(join(root, "src/go/index.
 const { ITEM_BOX_HTML, ITEM_BOX_CSP } = await import(join(root, "vendor/nswp/nswp-core.js"));
 mkdirSync(join(out, "item-box"), { recursive: true });
 writeFileSync(join(out, "item-box/index.html"), ITEM_BOX_HTML);
-cpSync(join(root, "src/walk/index.html"), join(out, "walk/index.html"));
+const walkPage = readFileSync(join(root, "src/walk/index.html"), "utf8");
+writeFileSync(join(out, "walk/index.html"), withOpening(walkPage, "Opening your room…"));
 // Cyberspace's own address is the room's page, which opens straight into it there, with a title and a few plain lines
 // of its own: what a fetch without a browser reads of it (the stranger's walk, NSWP docs/plans/strangers-walk-1.md,
 // stop 2). A file of its own, so no rewrite is needed for it.
 mkdirSync(join(out, "walk", "cyberspace"), { recursive: true });
-writeFileSync(join(out, "walk/cyberspace/index.html"), cyberspacePage(readFileSync(join(root, "src/walk/index.html"), "utf8")));
-for (const page of ["account", "publish", "look", "shell", "library"]) {
+writeFileSync(join(out, "walk/cyberspace/index.html"), withOpening(cyberspacePage(walkPage), "Opening Cyberspace…", true));
+for (const page of ["account", "publish", "look", "library"]) {
   mkdirSync(join(out, page), { recursive: true });
   cpSync(join(root, `src/${page}/index.html`), join(out, page, "index.html"));
 }
+mkdirSync(join(out, "shell"), { recursive: true });
+writeFileSync(join(out, "shell/index.html"), withOpening(readFileSync(join(root, "src/shell/index.html"), "utf8"), "Opening…"));
+// What those pages show while a place opens, told which place it is (src/opening/opening.ts): one small plain file at the
+// root, no module, so it runs as the page is read and waits for none of the page's code. Asked for each time, as the pages are.
+await build({ entryPoints: { opening: join(root, "src/opening/opening.ts") }, bundle: true, format: "iife", target: "es2022", minify: process.env.BITPORTAL_MINIFY !== "0", outdir: out, logLevel: "warning" });
 
 if (shellMenu) {
   mkdirSync(join(out, "shell/pictures"), { recursive: true });
@@ -202,12 +211,22 @@ if (shellMenu) {
 // No page entry point, second signer, nested frame or scripts in a world.
 const workspace = readFileSync(join(root, "src/agents/index.html"), "utf8")
   .match(/<main id="threads" hidden>[\s\S]*?<\/main>/)?.[0];
-if (!workspace || /<(script|iframe)\b/i.test(workspace)) throw Error("Missing or invalid Agents workspace");
+if (!workspace || /<(script|iframe)\b/i.test(workspace)) throw Error("Missing or invalid BitAgents workspace");
 for (const page of ["walk", "walk/cyberspace", ...(shellMenu ? ["shell"] : [])]) {
   const file = join(out, page, "index.html");
   const html = readFileSync(file, "utf8");
   if (!html.includes("</body>")) throw Error("Missing body in " + page);
   writeFileSync(file, html.replace("</body>", () => '<template id="agent-workspace">' + workspace + '</template></body>'));
+}
+
+// The room and the page that keeps the screen name their code files themselves, so a browser asks for them with the page
+// (scripts/named-code.mjs).
+for (const [page, entry] of [["walk", "walk/main.js"], ["walk/cyberspace", "walk/main.js"], ["shell", "shell/main.js"]]) {
+  const file = join(out, page, "index.html");
+  const at = (f) => relative(out, resolve(f)).split(sep).join("/");
+  const start = Object.keys(built.metafile.outputs).find((f) => at(f) === entry);
+  if (!start) throw new Error(`Not built: ${entry}`);
+  writeFileSync(file, nameCode(readFileSync(file, "utf8"), `/${entry}`, loadedAtStart(built.metafile.outputs, start).map((f) => `/${at(f)}`)));
 }
 
 // Everything is same-origin except what the visitor asks for: relays (wss)
@@ -348,11 +367,12 @@ writeFileSync(
         // The build's own chunks are named by what is in them, so a changed one is a new name: kept for good (the
         // owner's yes, 2026-12-08). Their licence files are not named by their words, and are asked for each time.
         // scripts/kept-for-good.mjs, run below, stops the build if anything kept for good there has no hash in its name.
-        { source: CHUNK_SCRIPTS, headers: [{ key: "Cache-Control", value: KEPT_FOR_GOOD }] },
+        // Each rule names the files that are in this build, so a missing one is never kept (keepForGood).
+        ...keepForGood(out, "chunks", (name) => name.endsWith(".js")),
         { source: CHUNK_LICENCES, headers: [{ key: "Cache-Control", value: "no-cache" }] },
-        { source: "/fonts/(.*)", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+        ...keepForGood(out, "fonts"),
         // Mirrored previews are named by their hash, so a file never changes.
-        { source: "/previews/(.*)", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+        ...keepForGood(out, "previews"),
         // How to make a world, as plain text for an agent (landing-02): read as text by anything that fetches it.
         { source: "/start.md", headers: [{ key: "Content-Type", value: "text/markdown; charset=utf-8" }] },
         // The web app manifest (BitPortal can be added to a home screen, opening full screen): its own type. Its cache is
@@ -421,3 +441,6 @@ const chunkFaults = keptForGoodFaults(out);
 if (chunkFaults.length) throw new Error(`Kept for good, and must not be:\n${chunkFaults.join("\n")}`);
 if (!shellMenu) console.log("\nThe shell's menu is OFF in this build (BITPORTAL_SHELL_MENU=0). It is a trial's comparison build and must not be deployed: `npm run deploy` refuses it.\n");
 console.log(`built dist/ (BitPortal ${pkg.version})`);
+// Everything is written, so it ends here, with the code it has. A relay that never answers the closing of its connection
+// (the block lists, above) would keep it standing, with the machine's lock in hand (2026-12-25). A fault above has thrown.
+process.exit();

@@ -106,13 +106,12 @@ try {
 
   await page.goto(`${PORTAL}/walk/`, { timeout: 120000 });
   check("the room, at a desk", !!(await until(() => ev(() => window.__bitportalTest?.state?.ready === true), 90000)));
-  // Someone else in the room writes a link: the room's chat, attached and given a line, stand-ins for the room's
-  // mesh and for another member (nobody else is here to write it).
-  await ev((text) => {
-    const chat = window.__bitportalTest.controls.chat;
-    chat.attach(() => null, { title: "Room" });
-    chat.add({ who: "Alex", text });
-  }, `Come and see ${address} with me`);
+  // The room is joined by itself, and joining it gives the menu its chat, empty: a line put there sooner is gone with
+  // it, and "Chat" pressed sooner does nothing. Nobody's line can come before that, so the trial waits for it too.
+  const chatNow = () => ev(() => { const c = window.__bitportalTest.controls.chat.view(); return { ready: c.ready, title: c.title, lines: c.lines.map((l) => l.text) }; });
+  check("the room is joined, and its own chat is there", !!(await until(async () => (await chatNow()).ready, 60000)), await chatNow().catch(() => null));
+  // Someone else in the room writes a link, in the room's own chat: a stand-in for a member (nobody else is here).
+  await ev((text) => window.__bitportalTest.controls.chat.add({ who: "Alex", text }), `Come and see ${address} with me`);
   check("the room says links in its chat can be followed", await ev(() => window.__bitportalTest.controls.chat.view().follows === true));
   // The link, where the menu draws it: found in the HUD's own page, and pressed at its middle by the mouse.
   const findLink = () => ev((href) => {
@@ -121,11 +120,12 @@ try {
     walk(document);
     const hit = all.find((e) => (e.tagName === "A" || e.tagName === "BUTTON" || e.getAttribute("role") === "link") && (e.textContent ?? "").includes(href.replace(/\/$/, "")) && e.getClientRects().length > 0);
     if (!hit) return null;
-    const r = hit.getBoundingClientRect();
+    // Its first row: the middle of a link that runs over two rows can be beside its words.
+    const r = hit.getClientRects()[0];
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, tag: hit.tagName };
   }, address);
   // The chat, opened as a visitor opens it: its mark on the bar ("Chat: 1 new"), pressed.
-  const opener = page.getByRole("button", { name: /^Chat/ }).first();
+  const opener = page.getByRole("button", { name: /^Chat: 1 new/ }).first();
   let opened = false;
   if (await until(() => opener.isVisible(), 10000)) {
     const b = await opener.boundingBox();
@@ -142,7 +142,8 @@ try {
     return under === "A" ? got : null;
   };
   const at = await until(() => reachable(), 8000);
-  check("the link someone wrote is drawn in the chat, to press", !!at, at);
+  check("the link someone wrote is drawn in the chat, to press", !!at, { at, drawn: await findLink(), chat: await chatNow().catch(() => null) });
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "chat-link.png") });
   if (at) await page.mouse.click(at.x, at.y);
   // The fragment is the page's own, never sent in a request: read from where the page is.
   const went = await until(() => { const u = page.url(); return u.includes("/go/") && /[#&]ask=1(&|$)/.test(u) ? u : null; }, 20000);

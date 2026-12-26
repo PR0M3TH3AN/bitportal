@@ -11,9 +11,27 @@
  */
 export declare const SAYS_LIFT_MOST = 0.5;
 /**
+ * Whether the lines, as they stand, lie over something of the page's own (a `page` in view-covers.ts: an editor's panel on
+ * a phone). There one shows at a time, the newest, as in the menu's own strip: three over a panel hide what somebody is
+ * working on. Asked of all the lines together, so that hiding the older ones doesn't answer it the other way.
+ */
+export declare function saysOverPage(lines: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+}, covers: readonly {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+}[]): boolean;
+/** And above a card of this page's own (a `card` in view-covers.ts), which no framed world can say: on a small phone it is most of it. */
+export declare const SAYS_LIFT_CARD = 0.8;
+/**
  * How far above the foot of the view the lines' foot stands, in pixels, or null for where they always stand: beside
  * the buttons where the lines fit as they are (`wide`, from the lines' left edge `from`); else just above the highest
- * button; and never higher than `SAYS_LIFT_MOST` of the view.
+ * button; and never higher than `most` of the view.
  */
 export declare function saysLift(buttons: readonly {
     x: number;
@@ -23,4 +41,4 @@ export declare function saysLift(buttons: readonly {
 }[], view: {
     w: number;
     h: number;
-}, from: number): number | null;
+}, from: number, most?: number): number | null;

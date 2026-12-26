@@ -49,7 +49,7 @@ export async function pointRight(ev, at, from = [0.12, -0.2]) {
     }
     rig.updateMatrixWorld(true);
     const eyes = camera.getWorldPosition(camera.position.clone());
-    const a = rig.worldToLocal(eyes.clone().set(eyes.x + from[0], eyes.y + from[1], eyes.z));
+    const a = rig.worldToLocal(eyes.clone().set(eyes.x + from[0], eyes.y + from[1], eyes.z + (from[2] ?? 0)));
     const b = rig.worldToLocal(eyes.clone().set(at[0], at[1], at[2]));
     const d = b.clone().sub(a).normalize();
     const q = { x: d.y, y: -d.x, z: 0 };
@@ -61,11 +61,11 @@ export async function pointRight(ev, at, from = [0.12, -0.2]) {
   }, [at, from]);
 }
 
-/** The right trigger, pulled and let go. */
-export async function trigger(ev, wait) {
-  await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 1));
+/** A trigger, the right one's unless said, pulled and let go. */
+export async function trigger(ev, wait, side = "right") {
+  await ev((side) => window.__bitportalTest.device.controllers[side].updateButtonValue("trigger", 1), side);
   await wait(150);
-  await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 0));
+  await ev((side) => window.__bitportalTest.device.controllers[side].updateButtonValue("trigger", 0), side);
   await wait(300);
 }
 
@@ -84,4 +84,30 @@ export async function openArmMenu(ev, wait, until) {
   await wait(400);
   await trigger(ev, wait);
   return opener;
+}
+
+/** The made-up head, turned to look straight at `at` from `near` metres off: for a picture of the menu as it is read. */
+export async function lookAt(ev, at, near = 0.55) {
+  await ev(([at, near]) => {
+    const h = window.__bitportalTest;
+    // Found as `pointRight` finds them.
+    let { rig, camera } = h.view ?? {};
+    if (!camera || !rig) {
+      let top = h.console.group;
+      while (top.parent) top = top.parent;
+      top.traverse((o) => { if (!camera && o.isPerspectiveCamera && o.parent && o.parent !== top) camera = o; });
+      rig = camera.parent;
+    }
+    rig.updateMatrixWorld(true);
+    const eyes = camera.getWorldPosition(camera.position.clone());
+    const from = rig.worldToLocal(eyes.clone());
+    const d = rig.worldToLocal(eyes.clone().set(at[0], at[1], at[2])).sub(from);
+    const step = Math.max(0, d.length() - near);
+    d.normalize();
+    const head = h.device.position;
+    head.x += d.x * step; head.y += d.y * step; head.z += d.z * step;
+    const [yaw, pitch] = [Math.atan2(-d.x, -d.z) / 2, Math.asin(d.y) / 2];
+    const q = h.device.quaternion;
+    q.x = Math.cos(yaw) * Math.sin(pitch); q.y = Math.sin(yaw) * Math.cos(pitch); q.z = -Math.sin(yaw) * Math.sin(pitch); q.w = Math.cos(yaw) * Math.cos(pitch);
+  }, [at, near]);
 }

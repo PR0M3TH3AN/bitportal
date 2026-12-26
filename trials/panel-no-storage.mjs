@@ -3,7 +3,7 @@
 // window, and says nothing; at the visitor's press the window opens, and only then the panel says
 // { t: "no-storage", opened: true }. The shell's part (src/shell/panel.ts): leave the panel up until then, close it
 // then, keep nothing of it, and open no window of its own. So, in a real Chrome at a desk, a guest, every press real:
-//   - the front page's "Sign in", then the menu's Sign in row: the panel comes up and shows its button;
+//   - the front page's "Sign in", pressed once: the panel comes up and shows its button;
 //   - it stays up, with no window opened, until its button is pressed;
 //   - the press opens BitLogin's window (one, by its own name), and the panel then closes and is not kept;
 //   - the tab is still at the portal, and no page errors.
@@ -103,16 +103,13 @@ try {
     await wait(350);
   };
 
-  // ---- The front page's Sign in, then the menu's Sign in row: the panel, showing its plain screen.
+  // ---- The front page's Sign in, one press: the panel, showing its plain screen.
   await page.goto(`${PORTAL}/`, { timeout: 120000 });
   await press(page.locator("#account-link"));
-  const row = hud.getByRole("button", { name: /^Sign in/ }).first();
-  const rowThere = await until(() => row.isVisible(), 90000);
-  if (rowThere) await press(row);
   const up = page.locator(".shell-panel:not([data-kept])");
   const button = page.frameLocator(".shell-panel iframe").locator("#open-window");
-  const shown = await until(async () => (await up.count()) === 1 && (await button.isVisible()), 15000);
-  check("the menu's Sign in: the panel comes up and shows its one button", !!rowThere && !!shown, { rowThere, shown });
+  const shown = await until(async () => (await up.count()) === 1 && (await button.isVisible()), 90000);
+  check("the front page's Sign in: the panel comes up and shows its one button", !!shown, { shown });
 
   // ---- Before the press it says nothing, and stays up: still there, still showing the button, no window.
   await wait(1500);

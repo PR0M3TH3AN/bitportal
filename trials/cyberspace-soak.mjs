@@ -304,7 +304,7 @@ try {
     // A build without Cyberspace's own address (the live one before it): in by a real press on the room's doorway.
     for (let i = 0; i < 4 && !inside; i++) {
       for (let j = 0; j < 10; j++) {
-        await ev((n) => { const h = window.__bitportalTest; const at = h.thing?.(n)?.world; const [x, z] = h.where(); if (at) h.face?.((Math.atan2(-(at[0] - x), -(at[2] - z)) * 180) / Math.PI); }, "cyberspace-doorway-press");
+        await ev((n) => { const h = window.__bitportalTest; const at = h.thing?.(n)?.world; if (at && n.startsWith("cyberspace-doorway")) h.teleport(at[0] * 0.78, at[2] * 0.78); const [x, z] = h.where(); if (at) h.face?.((Math.atan2(-(at[0] - x), -(at[2] - z)) * 180) / Math.PI); }, "cyberspace-doorway-press");
         await page.waitForTimeout(500);
         const at = await ev((n) => window.__bitportalTest.screenOf?.(n) ?? null, "cyberspace-doorway-press");
         const vw = options.viewport.width, vh = options.viewport.height;

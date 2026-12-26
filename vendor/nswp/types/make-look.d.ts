@@ -1,6 +1,6 @@
 import type { NostrEvent } from "./event.js";
 import { type LookFormat } from "./look-model.js";
-import { type ThumbType } from "./make-item.js";
+import { type ThumbType } from "./item-picture.js";
 /** A look's parts as a world passes them to a signer, in the order the signer writes them: NSWP-05's, the mark never one. */
 export declare const LOOK_ASK_PARTS: readonly ["color", "accent", "light", ...("accessory" | "body" | "build" | "face" | "finish" | "head" | "pattern" | "shoulders")[], "eye", "chest"];
 export type LookAskPart = (typeof LOOK_ASK_PARTS)[number];

@@ -70,6 +70,7 @@ export interface MenuAboveOptions {
     /**
      * Sign the visitor out of this world: lock whatever signs for them here and forget their name. Their client's own
      * row was pressed. It is done without asking, and it can only take away: there is no word for signing in.
+     * Give it wherever `state` says `named`. Without it the client is told so, and offers no "Sign out".
      */
     signOut?: () => void;
     /** Leave for home, carrying what the visitor carries: the client's Home was pressed. */

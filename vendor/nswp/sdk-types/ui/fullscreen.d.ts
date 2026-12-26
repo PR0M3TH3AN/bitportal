@@ -24,7 +24,7 @@ export declare const holdFullscreen: (on: boolean) => void;
  * `arrival.read()` calls it. A client's own page calls it itself, after
  * saying what the visitor arrived with (`arriveWith`).
  */
-export declare function resumeFullscreen(presenting?: () => boolean): void;
+export declare function resumeFullscreen(presenting?: () => boolean, mode?: "resume" | "manual"): void;
 /** Current screen state for world-owned controls. The enclosing client may own the screen. */
 export declare function fullscreenState(): "unavailable" | "windowed" | "fullscreen";
 /** Whether the screen is still waiting for a press to fill it again. */
@@ -64,6 +64,20 @@ export declare function escapeDoes(state: {
 }): "leave-fullscreen" | "close-menu" | "open-menu" | "nothing";
 /** Leave fullscreen from the page's own doing: not taken for the browser's. */
 export declare function leaveFullscreen(): Promise<void>;
+/** Where the button at the top stands: the middle, or as an icon beside the menu's tile, or under it. */
+export type FullPlace = "middle" | "beside" | "under";
+/**
+ * Which of those, so that it never covers the place's name: `from` is where the name ends and `to` where the tiles at
+ * the right begin, `left` and `right` its own edges in the middle with its words, `tile` its width as an icon.
+ */
+export declare function fullPlace(o: {
+    from: number;
+    to: number;
+    left: number;
+    right: number;
+    tile: number;
+    gap: number;
+}): FullPlace;
 /**
  * The small "Full screen" button at the top centre: shown on a desk, where this page may fill the screen and
  * doesn't yet, never in a headset session, and never on a touch screen (a phone that offers fullscreen at all keeps

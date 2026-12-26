@@ -15,7 +15,8 @@
  * made while presenting into the next page, and not one made more than 2 s after an end. Elsewhere nothing carries
  * the session, and the room ends it as before.
  */
-import { DOORS_NOTE, parseAirlockFragment, toLocal, WORLD_KIND, worldDownload, type AirlockRequest, type Issue } from "@nswp/core";
+import { whenStopped } from "../shared/stopped.js";
+import { DOORS_NOTE, parseAirlockFragment, toLocal, WORLD_KIND, worldDownload, type AirlockRequest, type Issue, type NostrEvent } from "@nswp/core";
 import { goFrom, inShell, markShown } from "../shared/shell.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import type { CrossingAnswer, CrossingCard } from "nswp-sdk/three";
@@ -46,7 +47,7 @@ import { checkedFor, fitFor, type Fit } from "../shared/fit.js";
 import { INSTANCE, sendsPass } from "../shared/instance.js";
 import { goesAsGuest, goMode, inlineLook, loadLook, setGoesAsGuest, setGoMode, type GoMode, type KeptLook } from "../shared/look.js";
 import { label } from "../shared/profiles.js";
-import { roomRecordHeld } from "../shared/room-record.js";
+import { heedAirlock, roomRecordHeld } from "../shared/room-record.js";
 import { knownSignedIn } from "../shared/session.js";
 import { doorsOf, loadSettings, noteDoors } from "../shared/settings.js";
 import { micMayTravel, setMicMayTravel } from "../shared/travel.js";
@@ -163,7 +164,8 @@ export function cardChoices(o: { chosen: Chosen; offer: Offer; visitor: Visitor 
   const options = [
     ...(o.offer.name.shown ? [{ id: "name", label: `Yourself, by name: ${v.who!.name ?? label(v.who!.pubkey)}${o.offer.verified ? "" : " (only for verified worlds)"}`, enabled: o.offer.name.can }] : []),
     ...(o.offer.look ? [{ id: "look", label: o.offer.name.shown ? "A guest, wearing your look" : "Wearing your look" }] : []),
-    { id: "plain", label: "Plain: no look and no name" },
+    // A guest has no name to leave behind: plain is said as what it is for them (UX walk item 6).
+    { id: "plain", label: o.offer.name.shown ? "Plain: no look and no name" : "Plain: a different figure every visit" },
   ];
   return options.length > 1 ? [{ id: "as", label: "Go as", options, chosen: o.chosen.how }] : [];
 }
@@ -226,8 +228,8 @@ export function visitorHere(): Visitor {
   };
 }
 
-/** Gone; gone back (`refused` where the door went nowhere: why, as a reason code); or left to `/go/` as a page. */
-export type VrCrossingResult = { went: true } | { back: true; refused?: string } | { flat: string };
+/** Gone (`straightAt`: when they set off, where nothing was asked); gone back (`refused` where the door went nowhere: why, as a reason code); or left to `/go/` as a page. */
+export type VrCrossingResult = { went: true; straightAt?: number } | { back: true; refused?: string } | { flat: string };
 
 /**
  * Cross in the chamber. `airlock` is the address the room would have opened `/go/` at (with what goes along already
@@ -242,6 +244,8 @@ export async function crossInVr(o: {
   assess?: (req: AirlockRequest) => Promise<DoorAssessment | { fatal: Issue }>;
   visitor?: Visitor;
   store?: Storage | null;
+  /** The announcement the door was drawn from: the check begins from it, and asks relays only for a newer one. */
+  known?: NostrEvent;
   /** The world's entry point the door named (`/go/` reads it from its own address), if any. */
   entry?: string;
 }): Promise<VrCrossingResult> {
@@ -253,7 +257,7 @@ export async function crossInVr(o: {
     held = true;
   });
   const started = performance.now();
-  const a = await (o.assess ?? assessDoor)(req);
+  const a = await (o.assess ? o.assess(req) : assessDoor(req, undefined, o.known ? { known: o.known } : {}));
   const checkedMs = performance.now() - started;
   const v = o.visitor ?? visitorHere();
   // A door that goes nowhere from here is said so on the card, with Back: nobody is dropped onto a flat page to read it.
@@ -305,7 +309,7 @@ export async function crossInVr(o: {
     block: false,
   };
   /** Through the door, as chosen. A pass to sign here is `/go/`'s to sign, with its own words while it waits. */
-  const go = async (): Promise<VrCrossingResult> => {
+  const go = async (straight = false): Promise<VrCrossingResult> => {
     if (chosen.how === "name" && offer.name.can) return { flat: "pass" };
     keepCrossing(a, { remember: chosen.remember, askAlways: chosen.askAlways }, o.store);
     if (offer.name.shown) setGoesAsGuest(chosen.how !== "name");
@@ -321,15 +325,17 @@ export async function crossInVr(o: {
     }
     const target = targetOf(a);
     const carry = carryOf(req, a, { stay: !!chosen.stay, mic: !!chosen.stay && chosen.mic, micRecorded: v.micRecorded, pressed: undefined, store: o.store });
+    heedAirlock(req, carry);
     if (v.look || v.who) setGoMode(chosen.how);
     const look = lookFor(chosen.how, v.look ? inlineLook(v.look) : null, v.who?.pubkey ?? null);
+    const straightAt = straight ? { straightAt: Date.now() } : {};
     await o.move(arrivalOf(target, { ...(o.entry ? { entry: o.entry } : {}), airlock: o.self, ...(INSTANCE.signer ? { signer: INSTANCE.signer } : {}), ...(look ? { look } : {}), immersive: true, carry }), target, a);
-    return { went: true };
+    return { went: true, ...straightAt };
   };
 
   // A door someone else chose (`ask=1`): the whole card, whatever their setting.
   const crossing = crossingOf(a, { asking: asking.length, fit: fit.tone, doors: doorsOf(loadSettings()), ask: req.ask === true, held, unmet: going.unmet, store: o.store });
-  if (crossing === "straight" && !held) return go();
+  if (crossing === "straight" && !held) return go(true);
   // The first door that checks out: the card, once, with the kit's note on what straight through means and where to
   // turn it off. Shown, it is not shown again.
   const note = crossing === "note";
@@ -378,23 +384,31 @@ export interface HeldMove {
  * Move to a world while the headset session is still held, never after ending it: BitBrowser carries a move made while
  * it is held into the next page (from inside the shell's frame, it is the top page that moves). Elsewhere nothing
  * carries a session, so it is ended and the world offers VR again.
+ *
+ * `stopped`: BitBrowser's Go back stopped the load before the world answered, so this page is still here, its session
+ * still on, and the crossing is to be undone (shared/stopped.ts).
  */
 export async function moveWhileHeld(
   arrival: string,
   real: string,
-  a: { onList: boolean; verification: { verified?: boolean } | null },
+  a: { onList: boolean; verification: { verified?: boolean } | null; world?: { title?: string } | null },
   session: () => XRSession | null | undefined,
   said?: (m: HeldMove) => void,
+  stopped?: () => void,
 ): Promise<void> {
   const there = await toLocal(arrival);
   if (a.onList || a.verification?.verified) markShown(real);
   said?.({ presenting: !!session(), carried: inBitBrowser(), to: there });
-  if (inBitBrowser()) return void (inShell() ? window.top! : window).location.assign(there);
+  if (inBitBrowser()) {
+    const tab = inShell() ? window.top! : window;
+    if (stopped) whenStopped(stopped, tab, session);
+    return void tab.location.assign(there);
+  }
   try {
     await session()?.end();
   } catch {
     /* already ended */
   }
-  goFrom(there, { real });
+  goFrom(there, { real, title: a.world?.title });
 }
 

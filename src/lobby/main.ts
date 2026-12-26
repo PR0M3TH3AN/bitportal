@@ -5,14 +5,16 @@
  * own site is contacted when the visitor opens its door, never before. The
  * previews on the doors come from BitPortal's own mirror (spec §5.8).
  */
-import { bindUsage, countUsage } from "../shared/usage.js";
+import { switchFor } from "../shared/usage-words.js";
+import { bindUsage, countOutcome, countUsage, usageAbout, usageWords } from "../shared/usage.js";
+import { shelfCounts } from "../shared/shelf-counts.js";
 import { performanceCheck } from "./performance.js";
 import { startSync } from "../shared/sync-run.js";
-import { prototypeNotice } from "../shared/notice.js";
+import { prototypeNotice, usageNotice } from "../shared/notice.js";
 import { ASK_AT_EACH_DOOR, audienceOf, buildAirlockUrl, categoryWords, checkDestination, CURATION_SET_KIND, encodeNaddr, encodeNpub, shortNpub, WORLD_KIND, type Tally } from "@nswp/core";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
-import { loadBlockedEverywhere, loadPendingBlocks, storeBlockedEverywhere, storePendingBlocks, withBlockedEverywhere, withoutBlockedEverywhere, type BlockedEverywhere } from "../shared/blocked.js";
+import { loadBlockedEverywhere, loadPendingBlocks, storeBlockedEverywhere, storePendingBlocks, withBlockedEverywhere, unblockEverywhere, type BlockedEverywhere } from "../shared/blocked.js";
 import bundleJson from "../starter/starter-set.json";
 import { buildCatalog, type Catalog, type Entry, type ListView, type StarterBundle } from "../shared/catalog.js";
 import { detectTier, deviceFit, type Device } from "../shared/device.js";
@@ -23,10 +25,11 @@ import { plateMarks } from "../shared/plate.js";
 import { decidePreview, loadedPreview, loadPreview, type PreviewDecision } from "../shared/preview.js";
 import { attachJumpList } from "../shared/jump.js";
 import { saveRoomText, storedRoomText } from "../shared/room.js";
-import { addSaved, isSaved, loadSaved, readLeft, refreshSaved, rememberLeft, removeSaved, savedEntries, savedUrls, storeSaved, type SavedPlace } from "../shared/saved.js";
+import { addSaved, isSaved, loadSaved, readLeft, refreshSaved, rememberLeft, takeOff, savedEntries, savedUrls, storeSaved, type SavedPlace } from "../shared/saved.js";
 import { countedFor, fetchRatings, followsOf, keptFollows, ratingMark, talliesFor } from "../shared/ratings.js";
 import { askViewer, mutedWorld, type Viewer } from "../shared/viewer.js";
 import { quietSigner, readSignedIn } from "../shared/session.js";
+import { noteSignInPress } from "../shared/sign-in-press.js";
 import { label, pictureOf, profileOf, PROFILES_EVENT, wantProfiles } from "../shared/profiles.js";
 import { changedAllowList, isOperator, loadOperatorLists, publishAllowList, storeOperatorLists } from "../shared/operator.js";
 import { INSTANCE } from "../shared/instance.js";
@@ -312,7 +315,11 @@ function hostParts(url: string): { prefix: string; domain: string } {
   return { prefix: chk.value.hostPrefix, domain: chk.value.registrableDomain ?? chk.value.hostname };
 }
 
-function door(entry: Entry, why: string): HTMLElement {
+/** Which kinds of shelf are seen and picked from: daily totals, behind the same choices as the views (shelf-counts.ts). */
+const shelfTotals = shelfCounts((name, step, kind) => countOutcome("lobby", name, step, kind));
+
+/** A door on the shelf `shelf`, in this place on it, from 1. */
+function door(entry: Entry, why: string, shelf: string, place: number): HTMLElement {
   const art = doorArt(entry.id);
   const fit = deviceFit(entry.world, device);
   const host = hostParts(entry.world.url);
@@ -342,18 +349,23 @@ function door(entry: Entry, why: string): HTMLElement {
       marks.childElementCount > 0 && marks,
     ),
   );
-  button.addEventListener("click", () => openDetail(entry, why));
+  button.addEventListener("click", () => {
+    shelfTotals.picked(shelf, place);
+    openDetail(entry, why);
+  });
   return el("li", { "data-door": entry.id }, button);
 }
 
 function shelfSection(shelf: Shelf, warn = false): HTMLElement {
   const items = shelf.items.map((i) => ({ entry: entryById(i.id), why: i.why })).filter((x): x is { entry: Entry; why: string } => !!x.entry);
+  const doors = items.map((x, i) => door(x.entry, x.why, shelf.id, i + 1));
+  shelfTotals.drawn(shelf.id, doors.length, doors[0]);
   return el(
     "section",
     { class: warn ? "shelf shelf-warn" : "shelf", "aria-labelledby": `shelf-${shelf.id}` },
     el("h2", { id: `shelf-${shelf.id}` }, shelf.title),
     el("p", { class: "shelf-blurb" }, shelf.blurb),
-    el("ul", { class: "doors" }, ...items.map((x) => door(x.entry, x.why))),
+    el("ul", { class: "doors" }, ...doors),
   );
 }
 
@@ -463,12 +475,14 @@ function foundSection(): HTMLElement {
   const hits = pool.filter((e) => matches(e.world, find));
   const heldHits = strangersUnchecked().filter((e) => matches(e.world, find));
   const what = [find.query.trim() ? `"${find.query.trim()}"` : "", find.topic ? `the topic ${find.topic}` : ""].filter(Boolean).join(" and ");
+  const doors = hits.map((e, i) => door(e, "", "found", i + 1));
+  shelfTotals.drawn("found", doors.length, doors[0]);
   const section = el(
     "section",
     { class: "shelf", "aria-labelledby": "shelf-found" },
     el("h2", { id: "shelf-found" }, hits.length ? `${count(hits.length, "world matches", "worlds match")}` : "Nothing here matches"),
     el("p", { class: "shelf-blurb", role: "status" }, hits.length ? `Matching ${what}, among your doors and the lists on show.` : `No world among your doors and the lists on show matches ${what}.`),
-    el("ul", { class: "doors" }, ...hits.map((e) => door(e, ""))),
+    el("ul", { class: "doors" }, ...doors),
   );
   if (checkNote) section.append(el("p", { class: "small", id: "strangers-checked", role: "status" }, checkNote));
   if (heldHits.length > 0) section.append(uncheckedLine(heldHits.length, heldHits, `${count(heldHits.length, "new world", "new worlds")} from people you don't follow also ${heldHits.length === 1 ? "matches" : "match"}, not checked yet.`));
@@ -526,9 +540,11 @@ function tasteButtons(tag: string): HTMLElement {
 function drawShelves(): void {
   const main = $("shelves");
   main.replaceChildren();
+  shelfTotals.clear();
   if (notice) main.append(el("p", { class: "notice", role: "status" }, notice));
   if (isFinding(find)) {
     main.append(foundSection());
+    shelfTotals.watch();
     return;
   }
   const mine = savedEntries(saved, catalog);
@@ -562,6 +578,7 @@ function drawShelves(): void {
   if (worthRanking) for (const s of shelves) main.append(shelfSection(s));
   const theirs = strangersSection();
   if (theirs) main.append(theirs);
+  shelfTotals.watch();
 }
 
 function draw(): void {
@@ -746,7 +763,7 @@ function openDetail(entry: Entry, why: string): void {
   labelKeep();
   keep.addEventListener("click", () => {
     const had = isSaved(saved, entry.id);
-    const next = had ? removeSaved(saved, entry.id) : addSaved(saved, entry, Math.floor(Date.now() / 1000));
+    const next = had ? takeOff(saved, entry.id, Date.now() / 1000) : addSaved(saved, entry, Math.floor(Date.now() / 1000));
     if (next === saved) {
       keepNote.textContent = "Your doors are full. Remove one to save another.";
       return;
@@ -818,8 +835,17 @@ function openSettings(): void {
   const dialog = $<HTMLDialogElement>("settings");
   dialog.setAttribute("aria-label", "Settings");
   const usageBox = el("input", { type: "checkbox", id: "set-usage" });
-  const unbind = bindUsage(usageBox);
+  const usageLine = el("p", { class: "small", id: "set-usage-note", hidden: "" });
+  const unbind = bindUsage(usageBox, usageLine);
   if (unbind) dialog.addEventListener("close", unbind, { once: true });
+  const usageAll = el("p", { class: "small" }, `${usageAbout()} This choice takes effect immediately.`);
+  // Switched on by somebody who was never told: the whole words stand right here. Brought into sight, they have been.
+  usageBox.addEventListener("change", () => {
+    const words = usageBox.checked ? usageWords("lobby") : null;
+    if (!words) return;
+    usageAll.scrollIntoView({ block: "nearest" });
+    words.shown();
+  });
   const rankBox = el("input", { type: "checkbox", id: "set-ranking" });
   rankBox.checked = settings.ranking;
   const airlockBox = el("input", { type: "checkbox", id: "set-airlock" });
@@ -874,7 +900,7 @@ function openSettings(): void {
       const undo = el("button", { class: "button", type: "button" }, waiting ? "Forget" : "Unblock");
       undo.addEventListener("click", () => {
         if (waiting) storePendingBlocks(loadPendingBlocks().filter((x) => x.key !== b.key));
-        else storeBlockedEverywhere(withoutBlockedEverywhere(loadBlockedEverywhere(), b.key));
+        else unblockEverywhere(b.key);
         drawBlocked();
       });
       const keep = el("button", { class: "button primary", type: "button" }, "Block everywhere");
@@ -943,8 +969,9 @@ function openSettings(): void {
     "form",
     { method: "dialog" },
     el("h2", {}, "Settings"),
-    unbind && el("label", { class: "check", for: "set-usage" }, usageBox, " Share usage totals across Portal and Forge"),
-    unbind && el("p", { class: "small" }, "BitPulse counts public visits at 10 and 30 visible seconds. Only daily totals are saved. No account or page address is sent. This choice takes effect immediately."),
+    unbind && el("label", { class: "check", for: "set-usage" }, usageBox, " Share usage totals across bitblocks.network"),
+    unbind && usageLine,
+    unbind && usageAll,
     el("h3", {}, "Lists"),
     el("p", { class: "small" }, "Which lists fill this lobby, and whether to show worlds nobody has listed, are under ", lists, "."),
     el("h3", {}, "Doors"),
@@ -987,6 +1014,7 @@ function openSettings(): void {
     el("h3", {}, "Relays"),
     el("label", { for: "set-relays" }, "Where BitPortal looks for announcements, one address per line"),
     relays,
+    el("p", { class: "small" }, "Lists of blocked worlds are always asked of BitPortal's usual relays too, and a report you send always goes to relay.bitblocks.network as well."),
     el("h3", {}, "Your room"),
     el("label", { for: "set-room" }, "The walk-in room's furniture, as a home layout. Leave empty for BitPortal's own."),
     roomBox,
@@ -1006,7 +1034,8 @@ function openSettings(): void {
     homeNow,
     el("label", { for: "set-home" }, "A world of your own, in a frame in your room"),
     homeAddress,
-    el("p", { class: "small" }, "It has to be shown to be yours: announced with your key, at a site that admits your key, and saying it can be a home. It stands in the second frame of your room, one press away: Home, in every menu, is your room (the owner, 2026-12-03, \"Make the Room the new home\")."),
+    // Home is the room: the owner, 2026-12-03, "Make the Room the new home".
+    el("p", { class: "small" }, "It has to be shown to be yours: announced with your key, at a site that admits your key, and saying it can be a home. It stands in the second frame of your room, one press away: Home, in every menu, is your room."),
     el("p", { class: "small" }, "Two things make a world yours. Its site admits the key you sign in with: in a world from the NSWP template, that is your npub as \"owner\" in world.json. And you announce its address with that key, on ", el("a", { href: "/publish/" }, "Announce a world"), "."),
     homeChecks,
     el("div", { class: "actions" }, homeCheck, homeUse),
@@ -1325,9 +1354,16 @@ async function start(): Promise<void> {
   // At BitPortal's old address after the move's switch: handed over, or sent on, to the new (shared/moved.ts).
   if (handOver()) return;
   // Someone arriving is told once that this is an early prototype (shared/notice.ts).
-  prototypeNotice({ large: device.tier === "standalone" });
+  const large = device.tier === "standalone";
+  // And once what BitPulse counts: in that sheet, or in one of its own for someone told about the prototype before.
+  const words = usageWords("lobby");
+  const box = words ? switchFor(bindUsage) : undefined;
+  if (!prototypeNotice({ large, usage: words, ...(box ? { box } : {}) })) usageNotice(words, { large, short: true, ...(box ? { box } : {}) });
+  let told = () => {};
+  const past = new Promise<void>((done) => (told = done));
   const startTotals = () => {
     countUsage("lobby", () => !document.querySelector("dialog[open]"));
+    told();
   };
   // An opt-out must be reachable for the full notice period.
   const notice = document.querySelector("dialog.notice[open]");
@@ -1346,6 +1382,7 @@ async function start(): Promise<void> {
   $("find").addEventListener("submit", (e) => e.preventDefault());
   $("open-lists-2").addEventListener("click", () => openLists());
   attachJumpList($<HTMLButtonElement>("jump-button"), { relays: () => settings.relays, from: "list" });
+  noteSignInPress($("account-link"));
   // Walking in from the page moves into the room first, then goes there.
   $<HTMLAnchorElement>("walk-in").addEventListener("click", (e) => {
     if (!hero || e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -1408,6 +1445,9 @@ async function start(): Promise<void> {
     openLists(shared);
   }
   await refresh();
+  // The shelves have their doors now, and whoever was told something first has read it.
+  await past;
+  shelfTotals.ready();
 }
 
 void start();

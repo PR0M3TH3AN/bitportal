@@ -1,12 +1,12 @@
 import {
-  leavingOnPurpose,
-  leftOnPurpose
-} from "./shared-BH2M6AY3.js";
+  markReloaded
+} from "./shared-QJXX5VPY.js";
 import {
   canHoldKeys,
-  holdKeys
-} from "./shared-KN6B4H3F.js";
-import "./shared-GREYRXEQ.js";
+  holdKeys,
+  leavingOnPurpose,
+  leftOnPurpose
+} from "./shared-2HFAELR6.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/keep-open.ts
@@ -108,5 +108,6 @@ export {
   GAME_KEYS,
   keepOpen,
   leavingOnPurpose,
+  markReloaded,
   refuseShortcuts
 };

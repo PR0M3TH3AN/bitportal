@@ -220,7 +220,7 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     expect(build).toContain('{ source: "/walk(/.*)?", headers: guards(cspRoom) },');
     // Cyberspace's own address is a file of its own under /walk/ (the room's page, its own title and words), under the
     // room's rules: no rewrite, and no rule of its own.
-    expect(build).toContain('writeFileSync(join(out, "walk/cyberspace/index.html"), cyberspacePage(readFileSync(join(root, "src/walk/index.html"), "utf8")));');
+    expect(build).toContain('writeFileSync(join(out, "walk/cyberspace/index.html"), withOpening(cyberspacePage(walkPage), "Opening Cyberspace…", true));');
     expect(build).not.toContain("rewrites:");
     expect(build).toContain('{ source: "/go(/.*)?", headers: guards(cspFramed) },');
     // Every path under /shell/ is under those rules. Where a build has the visitor's menu on, one path under it is
@@ -271,7 +271,8 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     // The frame is BitLogin's panel page and nothing else, handed passkeys and nothing else, and it is made in one
     // file: a frame of this page directly, beside the world's, which is where BitLogin's panel looks for the signer.
     const panel = readFileSync(new URL("../src/shell/panel.ts", import.meta.url), "utf8");
-    expect(panel).toContain("frame.allow = `publickey-credentials-get ${o.at}; publickey-credentials-create ${o.at}`;");
+    expect(panel).toContain("frame.allow = `publickey-credentials-get ${o.at}; publickey-credentials-create ${o.at}; clipboard-write ${o.at}`;");
+    expect(panel).not.toContain("clipboard-read");
     expect(panel).toContain("frame.src = `${o.at}/connect/panel/`;");
     expect(panel).toContain("document.body.append(scrim, box);");
     // It listens only to that frame, at that address; and tells it who is asking at that address only.

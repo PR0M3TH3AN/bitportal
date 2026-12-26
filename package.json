@@ -9,6 +9,7 @@
     "build": "node scripts/build.mjs",
     "gate": "sh scripts/heavy.sh node scripts/gate.mjs",
     "test": "vitest run",
+    "posttest": "sh scripts/heavy.sh node trials/menu-comes-up.mjs",
     "typecheck": "tsc --noEmit",
     "vendor": "node scripts/vendor.mjs",
     "vendor:check": "node scripts/vendor.mjs --check",

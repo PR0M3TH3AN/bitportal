@@ -99,7 +99,7 @@ export interface ItemStore {
     sound(item: Item, name: string): Promise<Uint8Array | null>;
     /**
      * An item's own small picture (`thumb`), as its bytes: fetched and checked against its hash, within
-     * `ITEM_BUDGET.thumb`. Null if it has none, it failed, or items are off. Shown only until its model is drawn.
+     * `ITEM_BUDGET.thumb` and 1024 pixels a side. Null if it has none, it failed, or items are off. Shown only until its model is drawn.
      */
     thumb(item: Item): Promise<Uint8Array | null>;
     /** An item's script, as its text: fetched and checked against its hash. Null if it has none, or it failed. */

@@ -20,12 +20,12 @@
  */
 import { buildWorldGrant, DEFAULT_RELAYS, encodeNpub, finalizeEvent, getPublicKey, packBrought, shortNpub, verifyWorldGrant, type EventTemplate, type NostrEvent } from "@nswp/core";
 import { goFrom } from "../shared/shell.js";
-import { wasRefreshed, type Panels } from "nswp-sdk/three";
+import { freshAction, wasRefreshed, type Panels } from "nswp-sdk/three";
 import type { Controls } from "nswp-sdk/ui";
 import type { TerminalPanel } from "nswp-sdk/terminal";
-import { addComputer, computersOf, loadComputers, pairingRequest, removeComputer, storeComputers, type Computer, type PairingRequest } from "../shared/computers.js";
+import { addComputer, computersOf, forgetComputer, loadComputers, pairingRequest, storeComputers, type Computer, type PairingRequest } from "../shared/computers.js";
 import { addMyWorld, cleanWorldUrl, loadMyWorlds, myWorldsOf, removeMyWorld, storeMyWorlds, type MyWorld } from "../shared/my-worlds.js";
-import { checkedSigner, holdsReserved, quietSigner, readSignedIn, type Signer } from "../shared/session.js";
+import { checkedSigner, holdsReserved, onSignedInChange, quietSigner, readSignedIn, type Signer } from "../shared/session.js";
 import { SECURE, SECURE_FIRST } from "../shared/guest.js";
 import { oneLine } from "../shared/one-line.js";
 
@@ -49,6 +49,10 @@ export interface ComputersOptions {
    * the page of their own, `/computers/`, has a tab of its own, "Your computers", made here.
    */
   section?: string;
+  /** Where the page says what to do while there is no computer to open a terminal on: `/computers/`, which is empty then. */
+  empty?: HTMLElement;
+  /** Before a newer version is loaded, by a press (`manual`) or by itself: the room asks the page around it (shared/renew.ts). */
+  prepare?(how: { manual: boolean }): Promise<boolean | string>;
 }
 
 export interface Computers {
@@ -73,6 +77,15 @@ export interface Computers {
   bringTo(origin: string, stay?: boolean): Promise<string | null>;
   /** The open terminals, oldest first. */
   terminals(): TerminalPanel[];
+  /** Whether a terminal here has, or is getting, a program at the computer: it ends as this page goes, unless its Bridge keeps it (`--tmux`). */
+  running(): boolean;
+}
+
+/** How long a terminal may be on its way (a signature, a yes at the computer) and count as having a program. */
+export const OPENING_MS = 3 * 60_000;
+/** Whether a terminal has a program to lose: open, or on its way for no longer than `OPENING_MS` (`since`, when that began). */
+export function hasProgram(at: TerminalPanel["status"]["at"], since: number, now = Date.now()): boolean {
+  return at === "open" || (at !== "ended" && at !== "closed" && now - since < OPENING_MS);
 }
 
 /** How many terminals may be open on one computer at once: as many as its Bridge keeps. */
@@ -123,7 +136,12 @@ export function addComputers(o: ComputersOptions): Computers {
   const section = o.section ?? "panels";
   if (section !== "panels") controls.addSection({ id: section, label: "Your computers", icon: "panel", note: () => "A terminal on a computer of your own, in a panel here. It asks at the computer before each one opens." });
   const dialog = document.getElementById("pair") as HTMLDialogElement;
-  const open: { pubkey: string; term: TerminalPanel }[] = [];
+  const open: { pubkey: string; term: TerminalPanel; since: number }[] = [];
+  const running = (): boolean => open.some((t) => hasProgram(t.term.status.at, t.since));
+  // The kit loads a newer version by itself as somebody comes back to the tab and isn't busy. With a terminal open they
+  // are: the Bridge ends its program as the page goes. They are told instead, and press Refresh when it suits them.
+  // Added before the kit adds its own (`addViewControls`), which knows nothing of terminals.
+  if (!o.controls.has("fresh")) o.controls.add(freshAction(o.controls, { busy: () => o.presenting() || running(), ...(o.prepare ? { prepare: o.prepare } : {}) }));
   let test: { pubkey: string; signer: Signer } | null = null;
   let who: string | null = null;
   let shown: string[] = [];
@@ -156,7 +174,7 @@ export function addComputers(o: ComputersOptions): Computers {
     sheet(
       el("h2", { textContent: "A terminal on your own computer" }),
       el("p", { className: "lede", textContent: "Run a small program, the Bridge, on a computer of yours. It answers your key and nobody else's, and you can open a terminal on it from a panel in this room: in a headset, or here." }),
-      el("p", { textContent: "From a copy of the NSWP repository on that computer:" }),
+      el("p", {}, "From a copy of the NSWP repository on that computer (", el("a", { href: `${GUIDE}#running-it`, target: "_blank", rel: "noopener noreferrer", textContent: "how to get and run it" }), "):"),
       el("p", { className: "detail-host", textContent: `npm run bridge -- --owner ${me}` }),
       el("p", { textContent: "It prints a link. Open the link in this browser to add the computer here." }),
       el("p", { className: "why", textContent: "A terminal can do anything you can do on that computer. The Bridge asks there, on its own screen, before each one opens." }),
@@ -318,6 +336,9 @@ export function addComputers(o: ComputersOptions): Computers {
         accent: o.accent,
         presenting: o.presenting,
         onStatus(status) {
+          // Asked for, the first time or pressed again: on its way from now.
+          const mine = status.at === "finding" ? open.find((t) => t.term === term) : undefined;
+          if (mine) mine.since = Date.now();
           if (status.at === "asking") controls.say(`Say yes at ${c.name}. The code is ${status.code}.`);
         },
         onClosed() {
@@ -327,7 +348,7 @@ export function addComputers(o: ComputersOptions): Computers {
           noteOpen();
         },
       });
-      open.push({ pubkey: c.pubkey, term });
+      open.push({ pubkey: c.pubkey, term, since: Date.now() });
       noteOpen();
       return term;
     } catch {
@@ -467,6 +488,7 @@ export function addComputers(o: ComputersOptions): Computers {
     for (const id of shown) controls.remove(id);
     const mine = who ? computersOf(loadComputers(), who) : [];
     const worlds = who && mine.length ? myWorldsOf(loadMyWorlds(), who) : [];
+    drawEmpty(mine.length + open.length);
     const slug = (origin: string) => origin.replace(/[^a-z0-9]+/gi, "-").slice(0, 40);
     shown = [...mine.flatMap((c) => [`terminal-${c.pubkey.slice(0, 12)}`, `forget-${c.pubkey.slice(0, 12)}`]), ...worlds.flatMap((w) => [`bring-${slug(w.origin)}`, `unname-${slug(w.origin)}`]), "world-name"];
     controls.add(
@@ -502,7 +524,7 @@ export function addComputers(o: ComputersOptions): Computers {
           hidden: o.presenting,
           act: () => {
             for (const t of open.filter((x) => x.pubkey === c.pubkey)) t.term.close();
-            storeComputers(removeComputer(loadComputers(), c.pubkey, c.owner));
+            forgetComputer(c.pubkey, c.owner);
             refresh();
             controls.say(`${c.name} is forgotten here. Stop the Bridge on it too.`);
           },
@@ -510,6 +532,34 @@ export function addComputers(o: ComputersOptions): Computers {
       ]),
     );
   };
+  /** In the middle of a page with nothing on it: what this is, and the one press that comes next. Once it is known who they are. */
+  let drawn = false;
+  const drawEmpty = (something: number) => {
+    if (!o.empty) return;
+    drawn = true;
+    o.empty.hidden = something > 0;
+    if (something) return;
+    o.empty.replaceChildren(
+      el("h1", { textContent: "Your computers" }),
+      el("p", { textContent: "Open a terminal on a computer of your own, beside whatever world you are in." }),
+      el("p", { className: "why", textContent: who ? "It needs a small program, the Bridge, running on that computer. It answers you and nobody else." : "A computer answers one account, so sign in first." }),
+      el("div", { className: "actions" }, el("button", { className: "button primary", type: "button", textContent: who ? "Add a computer" : "Sign in to add a computer", onclick: () => (who ? void identify().then(explain) : o.signIn()) })),
+    );
+  };
+  if (o.empty) {
+    // Signed in or out, or a computer added or forgotten, in another tab or in the page this one is framed by.
+    const again = () => void identify().then(refresh);
+    // A busy sign-in address may take several seconds to say who they are: said, but not where it is quick.
+    setTimeout(() => {
+      if (drawn) return;
+      o.empty!.replaceChildren(el("p", { role: "status", textContent: "Looking for your computers…" }));
+      o.empty!.hidden = false;
+    }, 1000);
+    onSignedInChange(again);
+    addEventListener("storage", (e: StorageEvent) => {
+      if (e.key === null || e.key === "bitportal:computers") again();
+    });
+  }
   controls.add({ id: "computer-how", section, icon: "help", label: "Add a computer", short: "Add", hidden: o.presenting, act: () => void identify().then(explain) });
   void identify()
     .then(refresh)
@@ -540,5 +590,6 @@ export function addComputers(o: ComputersOptions): Computers {
     worlds: () => (who ? myWorldsOf(loadMyWorlds(), who) : []),
     bringTo,
     terminals: () => open.map((t) => t.term),
+    running,
   };
 }

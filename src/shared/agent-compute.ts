@@ -20,7 +20,8 @@ export interface Resources {
   disk: { totalGB: number; freeGB: number };
   tools: Record<string, string>;
   repos: { name: string; folder: string }[];
-  projects?: { name: string; folder: string }[];
+  /** Those in its folders. `used`: when a chat last was in it, in seconds. `of`: a working copy, and of which one (nswp-agents D426). */
+  projects?: { name: string; folder: string; used?: number; of?: string }[];
   battery: { percent: number; charging: boolean } | null;
   running: { turns: number; jobs: number };
   most: { turns: number; jobs: number };
@@ -87,11 +88,11 @@ export function readResources(c: Record<string, unknown>): Resources | null {
     disk: { totalGB: num(disk.totalGB), freeGB: num(disk.freeGB) },
     tools,
     ...(Array.isArray(r.projects) ? { projects: r.projects.slice(0, 256).flatMap(x => {
-      const { name, folder } = obj(x);
+      const { name, folder, used, of } = obj(x);
       if (typeof name !== "string" || !name.trim() || name.length > 80 || /[\\/]/.test(name) ||
           typeof folder !== "string" || !folder || folder.length > 4096 || folder.trim() !== folder ||
           /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name + folder)) return [];
-      return [{name, folder}];
+      return [{ name, folder, ...(typeof of === "string" && words(of, 80) ? { of: words(of, 80) } : num(used, 1e11) ? { used: num(used, 1e11) } : {}) }];
     }) } : {}),
     repos: (Array.isArray(r.repos) ? r.repos : []).slice(0, 60).flatMap((x) => {
       const o = obj(x), name = words(o.name, 80), folder = o.folder;

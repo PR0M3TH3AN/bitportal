@@ -1,5 +1,5 @@
 // Agents from inside a world, in a headset (NSWP docs/plans/agents-panel-in-every-worlds-vr.md, way 3; NSWP 1726): a
-// world's "Agents · opens in your room" takes the visitor through the Airlock (`who=agents`) to BitPortal's own room,
+// world's "BitAgents · opens in your room" takes the visitor through the Airlock (`who=agents`) to BitPortal's own room,
 // whose menu comes up on Agents, in VR with no press; "Back to <world>", pressed on the menu's bar with the trigger,
 // takes them through the Airlock to the same door, still asking for a headset session.
 //
@@ -66,9 +66,9 @@ addEventListener("message", (e) => {
 });
 say({ t: "ready" });
 </script>`;
-/** The world, stood in: its one button goes where the kit's "Agents · opens in your room" goes. */
+/** The world, stood in: its one button goes where the kit's "BitAgents · opens in your room" goes. */
 const worldPage = `<!doctype html><meta charset="utf-8"><title>stand-in world</title>
-<button id="agents" style="position:fixed;left:40px;top:40px;width:320px;height:80px">Agents · opens in your room</button>
+<button id="agents" style="position:fixed;left:40px;top:40px;width:320px;height:80px">BitAgents · opens in your room</button>
 <script>document.getElementById("agents").addEventListener("click", () => location.assign(${JSON.stringify(ROW_LINK)}));</script>`;
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
@@ -226,8 +226,11 @@ window.__xr.installRuntime({ forceInstall: true });
   const goBefore = went.length;
   const worldBefore = worldAsked.length;
   if (key) await pressOnMenu(key).catch(() => false);
-  const back = await until(() => went.slice(goBefore).find((u) => u.startsWith(`${PORTAL}/go/#`) && u.includes(`to=${encodeURIComponent(NADDR)}`)) ?? null, 30000);
-  check("pressed: through the Airlock to the same door, still asking for a headset, and not for Agents again", !!back && back.includes("xr=1") && !back.includes("who="), { back, went: went.slice(goBefore) });
+  // Checked in the chamber, in VR (src/walk/main.ts, `goBack`; trials/back-keeps-vr.mjs has the whole of it), so no
+  // Airlock page is opened: the world's own arrival says where they came from.
+  const back = await until(() => went.slice(goBefore).find((u) => u.startsWith(WORLD_ORIGIN) && u.includes("nswp=")) ?? null, 30000);
+  const said = (() => { try { return JSON.parse(Buffer.from(new URLSearchParams(new URL(back).hash.slice(1)).get("nswp"), "base64url").toString("utf8")); } catch { return null; } })();
+  check("pressed: back to the same world with no Airlock page in between, still asking for a headset", said?.immersive === true && !went.slice(goBefore).some((u) => u.startsWith(`${PORTAL}/go/`)), { back, said, went: went.slice(goBefore) });
   check("and on to the world", await until(() => (worldAsked.slice(worldBefore).some((w) => w.url.startsWith(WORLD_URL.split("#")[0])) ? true : null), 30000), worldAsked.slice(worldBefore));
 
   check("no page errors", errors.length === 0, errors);

@@ -42,7 +42,7 @@ describe("BitLogin's question in the shell", () => {
     const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
     const menu = readFileSync(new URL("../src/shell/menu.ts", import.meta.url), "utf8");
     expect(menu).toContain("sameHud(asksFirst(origin === location.origin && title !== null ? asOurOwn(view, title || location.host) : view, asksTrusted(origin, location.origin)), origin === location.origin),");
-    expect(menu).toContain("view: { value: () => shown(below.port.view(), below.origin, below.world ? below.world.title : null) },");
+    expect(menu).toContain("view: { value: () => titled(shown(below.port.view(), below.origin, below.world ? below.world.title : null), openingNow) },");
     expect(menu).toContain("const asking = asksTrusted(below.origin, location.origin) && !!below.world?.sections.some((s) => s.id === ASKS_TAB);");
     expect(menu).toContain("if (!mayRaise()) return;");
   });

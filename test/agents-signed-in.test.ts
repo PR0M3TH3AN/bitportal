@@ -51,7 +51,7 @@ describe("who is signed in, told at once", () => {
 
   it("the Agents page's title says whether they are signed in, and follows it", async () => {
     const page = await read("src/agents/main.ts");
-    expect(page).toContain('document.title = me() ? "Agents" : "Agents · Sign in";');
+    expect(page).toContain('document.title = me() ? "BitAgents" : "BitAgents · Sign in";');
     expect(page).toContain("onSignedInChange(titled);");
   });
 });

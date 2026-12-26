@@ -3,11 +3,6 @@ import { type Item, type ItemFile, type ItemInput } from "./item.js";
 /** What an item made from a model is for: held in a hand, placed in a room, or worn on the head. */
 export declare const MADE_KINDS: readonly ["held", "placed", "worn"];
 export type MadeKind = (typeof MADE_KINDS)[number];
-/** The most an item's own small picture (`thumb`) may weigh, in bytes: a world fetches no more of one. */
-export declare const ITEM_THUMB_MOST = 200000;
-/** The pictures an item's `thumb` may be. */
-export declare const THUMB_TYPES: readonly ["image/png", "image/jpeg", "image/webp"];
-export type ThumbType = (typeof THUMB_TYPES)[number];
 /** A file of a made item: its bytes, their hash, and what it is. */
 export interface MadeFile {
     bytes: Uint8Array;
@@ -75,8 +70,6 @@ export declare function overHatLimits(bytes: number, count: GlbCount): string;
 export declare function heldGuessed(item: Item): string | null;
 /** A name from a title: lower-case letters, digits and hyphens, at most 64. Empty where the title has none. */
 export declare function nameFromTitle(title: string): string;
-/** What a picture's first bytes say it is, of the three a thumb may be; null for anything else. */
-export declare function pictureType(b: Uint8Array): ThumbType | null;
 /**
  * The description with its files at the addresses they are kept at: a maker's own host (`nswp make-item --host`), or
  * where a signer saved them. The hashes are the made files' own; an address is only a hint.

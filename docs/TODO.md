@@ -9,16 +9,25 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 
 - [ ] Verify particle crossings on a physical Quest 3S in BitBrowser. Compare 20 warm and cold trips with legacy travel at the same refresh rate. Record missed frames, memory, temperature and time to usable input. Check both eyes while turning, backing out, refusing and retrying.
 
-### [Agents in VR](plans/agents-workspace.md)
+### [BitAgents in VR](plans/agents-workspace.md)
 
 Update this checklist in the PR that finishes each task. Split remaining work into its own row,
 especially physical device checks. Link the release or test evidence in the [workspace notes](plans/agents-workspace.md#release-checkpoints).
 The signed Backlog in the app is managed separately by the owner. Keep one request per line.
 
+Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-workspace.md`.
+
 #### Remaining work
 
+- [ ] On a Quest, open a thread where Claude sent pictures: the chat stays put while pictures above load, and the thumbstick moves the chat on again once an enlarged picture is at its end.
+- [ ] Repeat the controller walk in Cyberspace and check readability and frame time on Quest 3S.
+- [ ] Integrate and release the immersive workspace with a matching kit, then verify the deployed menu separately from the website and browser panel.
+
 - [ ] On a physical headset check focus, BitLogin approval and return, project selection, keyboard, microphone, upload, save and reopening the full panel while in a world.
-- [ ] Add file picking, job execution and backlog controls to the immersive wrist menu. Check controller navigation and permission prompts on a physical headset.
+- [ ] Verify file picking, job execution and backlog controls with the immersive menu on the device. Check controller navigation and permission prompts on a physical headset.
+- [ ] Comments made in a world (NSWP-19): take the form from the kit once a release carries it. `src/shared/spatial-comment.ts` is a copy that stands in for it.
+- [ ] Comments made in a world: try the card in a browser, on a phone, in BitBrowser’s panel and in a headset, with a real inbox relay. Only its parts are tested so far.
+- [ ] Comments made in a world: two devices that press Send within the same few seconds can both send one. It needs the computers to refuse the second by its id.
 - [ ] Keep approvals recoverable only while a live, authenticated provider request can still be answered.
 - [ ] Preview per-turn changes in isolated worktrees and relate them to a world revision and spatial annotations before any selective restore.
 - [ ] Query a runner for a missing delivery result when relay replay has no receipt. Keep uncertain sends separate from confirmed delivery.
@@ -47,6 +56,7 @@ The signed Backlog in the app is managed separately by the owner. Keep one reque
 - [ ] Test BitRelay inbox activation, privacy, retention and sustained traffic on both sides.
 - [ ] On hold: check Hardware and jobs on both computers. Requires two compatible hosts and a configured job. Check GPU reporting, placement, progress, completion and Stop.
 - [ ] Look at Hardware and jobs and a request card in BitBrowser and on a phone (no DOM test covers the layout).
+- [ ] In BitBrowser's BitAgents panel on a physical Quest, point at a "Worked: … steps" line: does its faint fill show clearly enough? Open it: can the list be read at that size? If not, make all the panel's small text bigger in one change.
 - [ ] On hold: verify a live signed roster, two runners, competing claims, relay failure and single-computer operation. Requires enabled runners, agent mailboxes and an owner-approved roster.
 - [ ] On hold: review historical proposals and private export with the owner. Wait for compatible releases of Portal #598, runner #210 and BitLogin #256. Keep any desktop broker opt-in (runner #209).
 - [ ] Read the backlog straight from the relays (read only, opened by the visitor's signer) when none of their computers is on.
@@ -54,7 +64,14 @@ The signed Backlog in the app is managed separately by the owner. Keep one reque
 - [ ] Check Quick chat on a physical Quest with a disposable paired host. Verify keyboard, scrolling, one deliberate send, disconnect and sign-out.
 - [ ] Verify the queued turn runs to completion with a live provider after the first turn disconnects. The regression check uses a stand-in.
 
+- [ ] On hold: verify chat links, claim recovery and activity with the owner's registered computers, approved MCP clients and a physical Quest. Requires compatible Portal and runner releases.
+
 #### Completed work
+
+- [x] Keep the wrist tab open during updates, retain drafts per thread and page long replies. Tested with simulated controllers on the VR branches (Portal b3e74ad, kit 99163776). These checks cover the previous layout.
+- [x] Replace the immersive button grid with the website thread list on the left and the active conversation and composer on the right. The browser fixture verified independent scrolling, a fixed composer, modal isolation and sign-out.
+- [x] Check the new controller targets and keyboard in Room. The paired trial passed 32 checks on December 21 with Portal d68de95 and kit 16c366ba, including switching drafts, filtering, commands, download and Wake. Portal passed 1,017 tests.
+- [x] Show task origin and assignment separately. Link a message without copying its text, open a working thread, choose an existing conversation or a new one and show agent reports for owner review. See the [task links checks](plans/agents-workspace.md#task-links-and-progress).
 
 - [x] Share the standalone Agents layout with the full BitBrowser panel. Compare sign-in, list, new thread and chat against the website in the panel trial. Keep the world menu separate.
 - [x] Reuse a live BitLogin file approval for subsequent attachments in the same visit. Keep the scope out of sign-in defaults and device preferences. Each upload still needs a fresh signature.
@@ -106,13 +123,50 @@ The signed Backlog in the app is managed separately by the owner. Keep one reque
 - [x] Show local message timestamps and distinguish queued, steered and delivered messages.
 - [x] Restore queued text and attachment receipts after restart without replaying the send. Keep the runner connected when the next queued turn starts.
 - [x] Preserve a failed attachment draft for explicit retry and display upload and delivery state beside the message.
+- [x] Several files in one message, up to ten, where the computer’s BitAgents takes them (nswp-agents D406). One file is sent as before, so an older one still takes it.
+- [ ] A whole folder as one choice. Wait for what BitBrowser’s picker gives a page.
 
 ### Other work
 
+- [x] The bag, following, reports and the Messages tab ask BitLogin without a window first, in a headset too, as BitAgents does since 820 (`held`, src/shared/session.ts).
+- [x] A door's three questions go out together: the world's announcement on relays, its site's manifest and the operators' lists (`assessDoor`, src/shared/airlock-core.ts). They were asked one after another, so a press waited for their sum, 13.5 s at the worst. In a headset the check begins from the announcement the door was drawn from, and one silent relay holds nothing up once another has sent the world. The operators' lists are still asked at every door.
+- [ ] The same check begun as a door is neared, under exactly the rule that already lets its picture load, good for 60 seconds.
+- [x] In a headset, the kit's short line and dot on everything a press acts on, in the room, Cyberspace, the Airlock and the computers' page; the old rays are gone (`src/shared/hand-pointer.ts`, `trials/hand-pointer.mjs`).
+- [x] In Cyberspace a tap walks round a corner that isn't floor, and a tap on a far door goes all the way to it (`src/walk/round-corners.ts`, `trials/round-the-corner.mjs`). It stopped there for good before, and with it many people's first visit on a phone.
+- [x] From a page's first moment until the room or Cyberspace is drawn, say what is opening: one sign through all three pages of an arrival (`scripts/opening.mjs`, `src/opening/`, `trials/first-moment.mjs`). A link's first visit on a slow phone line was black for 9.7 of 10.3 seconds. The Airlock keeps its own look for now.
+- [x] On an upright phone, arrive in Cyberspace with the Feed's first two doors in the picture, and end a walk to a door facing it (`src/walk/arrival-turn.ts`, `trials/facing-the-doors.mjs`).
+- [ ] Come back from a world to Cyberspace by the door one left, in every screen shape and in a headset; and in a headset, count on no particular way their head is turned as they arrive.
+- [x] In a headset, "Chat" and "Post" on the menu's bar open from the BitAgents tab too: the menu goes to its Room tab with the chat beside it (`src/walk/chat-beside-tab.ts`). A link in the chat is pressed at a desk (`trials/chat-link.mjs`) and in a headset (`trials/back-keeps-vr.mjs`). (2026-12-26)
+- [x] A press just beside a menu's button is that button's, and near an open menu the pointer shows the way to it: the room, Cyberspace, the Airlock and the computers' page point by the kit's `createMenuAim`. Every row of the menu, the kit's too, wants an exact press unless it is listed as harmless, by what it is and never by its words (`src/shared/exact-press.ts`, `test/exact-press.test.ts`; `src/shared/hand-pointer.ts`, `trials/hand-pointer.mjs`).
+- [x] In a headset, a field of the menu is written in on the menu, which stays, and a key is typed as the trigger goes down (kit 0.182.0; `src/walk/main.ts`, `src/shared/hand-pointer.ts`, `trials/keys-on-the-menu.mjs`).
+- [ ] `trials/hand-pointer.mjs` also over the picture library's board, the menu on the forearm with tracked hands, and another person.
+- [x] One way to sign out in You, in your own room: "Sign out here and be a guest". The second row, drawn by the page above, did nothing there; the room now also acts on that press if it ever comes (2026-12-22, `src/shell/menu.ts`, `src/walk/you.ts`, `trials/sign-out-row.mjs`).
+- [x] "Back" to the world they came from, pressed in the room in a headset, keeps VR: checked in the chamber like any door, with the first-time card there (`goBack` and `crossHeld` in `src/walk/main.ts`, `trials/back-keeps-vr.mjs`).
+- [ ] The same for two rows that still open a page from a headset: the Home row to a home of one's own, and "Go to … with your terminals" (Your computers).
+- [x] "Sign In using Phone" is on You again for a guest in a headset. The room hid its own row to make way for the kit's, which kit 0.169.0 took out (`trials/headset-phone-windows.mjs`, a guest).
+- [x] Three daily totals from the page that keeps the screen: the first place of a visit, how long it took, and the menu. Only behind the usage switch, and only once the words were shown (`trials/daily-counts.mjs`).
+- [x] A file that isn't in the build is no longer kept for a year as "not found": the rules for chunks, fonts and previews name the files that are there (`keepForGood`, scripts/kept-for-good.mjs).
+- [x] Changing a world on "Announce a world" keeps what the form doesn't show: its pictures, price, who may enter, where it may be found; and the site's file offered there is the site's own with this world added (`changedEvent` and `manifestFor`, src/shared/publishing.ts, `trials/announce-again.mjs`).
+- [x] A world typed again by hand on "Announce a world" no longer loses its description, hashtags or status: what was left out is filled in and shown before anything is published (`filledFrom`, src/shared/publishing.ts, `trials/announce-again.mjs`).
+- [ ] "Announce a world" writes `published_at` once the kit has it: the day a world was first announced, kept at every change.
+- [x] And three more: how a door's crossing ended, and arriving in the room or Cyberspace, with how long it took. The pages in the frame tell the top page in listed words (`src/shared/tell-outcome.ts`).
+- [x] A browser that asks sites not to count: the switch is off, says so, and can be turned on by the visitor's own press (`trials/usage-notice.mjs`, `trials/daily-counts.mjs`).
+- [x] How long a visitor waits at a door, from the press until they set off, in steps and by device: only a door gone straight through, and not in BitBrowser yet (`src/shared/door-press.ts`, `trials/door-time.mjs`).
+- [x] Two for the doors page: which kinds of shelf are seen, with their size as a step, and how far down a shelf a door is picked. Only a fixed word for the kind leaves the page, never a hashtag or a world (`src/shared/shelf-counts.ts`, `trials/daily-counts.mjs`).
+- [x] After a phone sign-in that leaves BitPortal still to be allowed, the room says so back in VR, with the menu up on You where Allow is first. With BitLogin inside VR chosen it had said only "You are … here." (`trials/headset-phone-windows.mjs`, 4 and 4b).
+- [x] A tip or a note in progress is kept open: until it is done, a press that would ask anything else at BitLogin says so in a line. A tip whose answer isn't known says to look in the wallet before sending again, and that line stays where they sign out meanwhile (2026-12-22, `src/walk/tip-line.ts`, `src/shared/session.ts`, `stillOpenWords`, `tipPerson`).
+- [x] A signed-in visitor whose pass comes a moment after the room was joined is named there by itself, and no longer stands as a guest for the whole visit (`trials/pass-again.mjs`, late).
+- [x] Signed in, and named in your own room even where BitLogin is busy or doesn't answer at first: the room says at once that it sees a guest and why, asks again by itself at the kit's times (1, 2, 5, 15 and 40 minutes), and names you where you stand, without a reload. A no, or going about as a guest, is never asked again. BitLogin's frame is made afresh only straight after it didn't answer, and never under a tip, a note or a phone sign-in somebody has open (2026-12-22, `src/walk/pass-again.ts`, `trials/pass-again.mjs`).
 - [x] **The chunk-name error names its pattern.** `HASHED` in `scripts/build.mjs` takes only `[A-Za-z0-9_]` before a
   chunk's hash, so an entry named with a hyphen stops the build. That fails safe, but the message should say the pattern
   it expected (the orchestrator, 2026-12-08, merging 413: "if you touch it again"). Done: `HASHED_WORDS` in
   `scripts/kept-for-good.mjs`.
+- [x] A door's picture whose loading was cut off is asked for again: BitPortal's own copy, after 4 and then 20 seconds. Before, the door kept its placeholder for the whole visit. A picture that came and was refused, or one kept on somebody else's server, is still asked for once (`src/shared/preview.ts`, `test/preview-again.test.ts`).
+- [x] Your computers with none in it yet says what to do in the middle of the page, with the button for it (`trials/computers-first-look.mjs`).
+- [x] Saved doors and settings are kept when a relay is slow: a browser believes that an account has no settings note only when every relay of theirs says so. Before, one answer was enough, a stranger's backup relay's too, and a browser new to the account could then send its own few doors as the newest. A relay silent three times over more than a day is no longer waited for (`src/shared/none-there.ts`, `test/sync-shelf.test.ts`).
+- [x] Saved doors are joined door by door between a person's browsers, each by its own date, like the computers of Agents: a door missing from a list says nothing, and only taking it off removes it. A browser new to an account never dates its settings as new (`src/shared/dated-list.ts`, `src/shared/sync.ts`, `test/sync.test.ts`, `test/sync-shelf.test.ts`).
+- [x] Blocked people are joined one by one as well, and only an unblock lets somebody go; at the same second, the block holds. More saved doors than are kept, from two browsers together: the newest stay, and the Library or the room says once how many were left off.
+- [x] The computers for worlds ("Your computers") are joined one by one too: only Forget takes one off.
 - [ ] **BitPortal's own sounds fetched after ready.** 40 `.ogg` files (1.7 MB) are fetched before any press. The kit's
   own move to idle fetching after ready comes by vendoring (the performance builder's change). Any sound of BitPortal's
   own follows the same rule. Before-and-after numbers from the performance measure, same machine (2026-12-08).
@@ -161,6 +215,8 @@ The signed Backlog in the app is managed separately by the owner. Keep one reque
   with a hard cap. Comes by vendoring; then `trials/feed-stays.mjs`'s late answers can be held longer.
 - [ ] **On hold: "left for Cyberspace", and a way to follow.** docs/plans/cyberspace-company.md step 1. Waits for a word
   the kit's room doesn't say yet.
+- [x] In a headset, a line said while Cyberspace's lectern is read hangs over its top edge, not over its words
+  (`trials/lectern-kept-clear.mjs`).
 - [ ] **On hold: people in Cyberspace drawn by their place.** `src/shared/cyberspace-place.ts` is written and sends
   nothing. Sending it through the room and drawing people by it waits for arriving in the room and the kit's crowd mode
   (docs/plans/cyberspace-company.md steps 2 and 3).
@@ -182,7 +238,7 @@ The signed Backlog in the app is managed separately by the owner. Keep one reque
   BitLogin's test 3 ran from a clone of main. It was not a git repository: two builds of 5a470e9, a README and an
   old `room-checks.mjs`, with no file open.
 
-## Agents follow-up
+## BitAgents follow-up
 - [x] Start with collapsed projects and groups.
 - [x] Star conversations and create personal groups.
 - [x] Pin conversations and groups above Recent.

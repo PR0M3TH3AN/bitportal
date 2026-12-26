@@ -1,7 +1,7 @@
 {
   "id": "/agents/",
-  "name": "Agents",
-  "short_name": "Agents",
+  "name": "BitAgents",
+  "short_name": "BitAgents",
   "description": "Continue Codex and Claude Code conversations on your paired computers.",
   "start_url": "/agents/",
   "scope": "/agents/",

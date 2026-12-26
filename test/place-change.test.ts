@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createPlaceChange } from "../src/walk/place-change.js";
+import { createPlaceChange, GIVES_UP_AFTER, WORDS_AFTER } from "../src/walk/place-change.js";
 
 function fixture() {
   const events: string[] = [];
@@ -47,6 +47,31 @@ describe("Room and Cyberspace share one reversible crossing (P01)", () => {
       vi.advanceTimersByTime(16000);
       expect(a.current()).toBe(false);
       expect(events).toEqual(["cover", "restore", "recover"]);
+    } finally { vi.useRealTimers(); }
+  });
+  it("says what they wait for once it takes a moment, never in an ordinary crossing or after it is over", () => {
+    vi.useFakeTimers();
+    try {
+      const said: string[] = [];
+      const pass = createPlaceChange({ cover: () => {}, waiting: () => said.push("waiting"), probe: (done) => done(), recover: () => said.push("recover") });
+      const quick = pass.begin(() => {})!;
+      vi.advanceTimersByTime(WORDS_AFTER - 100);
+      quick.ready(() => {});
+      vi.advanceTimersByTime(GIVES_UP_AFTER * 2);
+      expect(said).toEqual([]);
+      const failed = pass.begin(() => {})!;
+      failed.fail();
+      vi.advanceTimersByTime(GIVES_UP_AFTER);
+      expect(said).toEqual(["recover"]);
+      const slow = pass.begin(() => {})!;
+      vi.advanceTimersByTime(GIVES_UP_AFTER);
+      expect(said).toEqual(["recover", "waiting", "recover"]);
+      // What was missing comes after all: nobody is carried off by it, and the next try starts afresh.
+      slow.ready(() => said.push("carried off"));
+      const again = pass.begin(() => {})!;
+      again.ready(() => said.push("there"));
+      expect(said).toEqual(["recover", "waiting", "recover", "there"]);
+      expect(pass.pending).toBe(false);
     } finally { vi.useRealTimers(); }
   });
 });

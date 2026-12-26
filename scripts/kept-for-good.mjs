@@ -15,8 +15,29 @@ import { fileURLToPath } from "node:url";
 
 /** The rule's own words, for scripts/build.mjs to write, and for the check below to find again in what was written. */
 export const KEPT_FOR_GOOD = "public, max-age=31536000, immutable";
-export const CHUNK_SCRIPTS = "/chunks/(.*)\\.js";
 export const CHUNK_LICENCES = "/chunks/(.*)\\.txt";
+/** The longest one rule's address is written, so a build with many files has several rules and none that is huge. */
+const SOURCE_MOST = 1000;
+/**
+ * The rules that keep a folder's files for good, by name: exactly the files that are in this build. The host sends a
+ * rule's headers with "not found" too, and a browser keeps that answer as long as it is told to: a visitor who once met
+ * a missing file would stay without it for a year after it was back, reload or not (the kit's builder tried it in Chrome,
+ * 2026-12-23). A file that isn't in the build is under no rule here, and the host's own word for it is to ask each time.
+ */
+export function keepForGood(dir, folder, which = () => true) {
+  const at = join(dir, folder);
+  const names = existsSync(at) ? files(at).map((f) => relative(at, f).split("\\").join("/")).filter(which).sort() : [];
+  const sources = [];
+  let some = [];
+  const write = () => { if (some.length) sources.push(`/${folder}/(${some.join("|")})`); some = []; };
+  for (const name of names) {
+    const plain = name.replace(/[^A-Za-z0-9_/-]/g, "\\$&");
+    if (some.join("|").length + plain.length > SOURCE_MOST) write();
+    some.push(plain);
+  }
+  write();
+  return sources.map((source) => ({ source, headers: [{ key: "Cache-Control", value: KEPT_FOR_GOOD }] }));
+}
 /** A name esbuild gave: `<name>-<8 characters of hash>.js`. */
 const HASHED = /^\/chunks\/[A-Za-z0-9_]+-[A-Z0-9]{8}\.js$/;
 /**

@@ -96,7 +96,7 @@ describe("/walk/ arriving from a headset", () => {
     const main = await read("src/walk/main.ts");
     const at = main.indexOf("  arriveImmersive({ title: ");
     expect(at).toBeGreaterThan(main.indexOf("if (enterShell()) return;"));
-    expect(at).toBeLessThan(main.indexOf("const renderer = new THREE.WebGLRenderer("));
+    expect(at).toBeLessThan(main.indexOf("renderer = new THREE.WebGLRenderer("));
     expect(at).toBeLessThan(main.indexOf("await Promise.all([document.fonts.load("));
   });
 });
@@ -112,4 +112,11 @@ describe("a session this site asks for itself", () => {
     await askThroughKit({ arriveImmersive: () => {}, takeArrival: () => null, sessionInit: () => added }, async (init) => (asked.push(init), own))();
     expect(asked).toEqual([SESSION_INIT, added]);
   });
+});
+
+it("the Airlock's stars in a headset are still for whoever switched motion off, in our menu or in the world they left", async () => {
+  const { readFileSync } = (await import(["node", "fs"].join(":"))) as { readFileSync(path: URL, how: string): string };
+  const vr = readFileSync(new URL("../src/go/vr.ts", import.meta.url), "utf8");
+  expect(vr).toContain("const motion = (): boolean => o.controls.theme.motion && o.req.settings?.motion !== false;");
+  expect(vr).toMatch(/createCrossing\(\{[^}]*\bmotion,/);
 });

@@ -71,3 +71,36 @@ it("ignores the previous account's pending attempt after a switch", async () => 
   await vi.advanceTimersByTimeAsync(60000);
   expect(sync.mock.calls).toEqual([[false],[true]]);
 });
+it("says why the list and the account differ from the second failure on, until a round goes well", async () => {
+  const {state, controller} = setup();
+  state.account = "owner";
+  state.computers = true;
+  state.why = "locked";
+  controller.accountChanged();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(controller.trouble()).toBe("");
+  await vi.advanceTimersByTimeAsync(2500);
+  expect(controller.trouble()).toBe("locked");
+  await vi.advanceTimersByTimeAsync(60000);
+  controller.resume();
+  expect(controller.checking()).toBe(true);
+  expect(controller.trouble()).toBe("locked");
+  state.why = "";
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(controller.trouble()).toBe("");
+});
+it("says at once what no retry can mend, and never another account's trouble", async () => {
+  const {state, controller} = setup();
+  state.account = "a";
+  state.computers = true;
+  state.why = "capacity";
+  controller.accountChanged();
+  await vi.advanceTimersByTimeAsync(10);
+  expect(controller.trouble()).toBe("capacity");
+  state.account = "b";
+  expect(controller.trouble()).toBe("");
+  state.why = "";
+  controller.accountChanged();
+  await vi.advanceTimersByTimeAsync(10);
+  expect(controller.trouble()).toBe("");
+});

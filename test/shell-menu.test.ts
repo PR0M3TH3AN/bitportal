@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asOurOwn } from "../src/shell/own-labels.js";
+import { asOurOwn, inOurOwnWords } from "../src/shell/own-labels.js";
 import { bagOwner } from "../src/shell/bag.js";
 import { shellSettings } from "../src/shell/settings.js";
 
@@ -14,6 +14,18 @@ const read = async (path: string): Promise<string> => {
 };
 
 describe("the shell's menu is the kit's, from this site's own copy, and nothing else", () => {
+  it("tells what is counted only as they open it themselves, never in a headset, and leaves the words to the page", async () => {
+    const menu = await read("src/shell/menu.ts"), main = await read("src/shell/main.ts");
+    expect(menu).toContain("if (up && beforeAsks === undefined && !presenting() && navigator.userActivation?.isActive !== false) o.tellCounts?.(usage);");
+    // The sheet's keys are its own: this page's listener stands before the kit's.
+    const first = menu.indexOf('if (document.querySelector("dialog.notice[open]")) e.stopImmediatePropagation();');
+    expect(first).toBeGreaterThan(0);
+    expect(menu.indexOf("mountMenu(port,")).toBeGreaterThan(first);
+    // Only to whoever still has to be told (usage.ts), and with the very box of the row in View: one switch.
+    expect(main).toContain('const words = usageWords("world");');
+    expect(main).toContain("if (shellMenu?.open) usageNotice(words, {");
+  });
+
   it("takes its code from the kit's menu and controls, and from no other place", async () => {
     const menu = await read("src/shell/menu.ts");
     const from = [...menu.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]);
@@ -25,7 +37,11 @@ describe("the shell's menu is the kit's, from this site's own copy, and nothing 
     // ../shared/one-line.js: one function, a long line of its own said as the kit's one line with More (kit 0.158.0).
     // ../shared/agents-home.js: Agents, the sessions on the visitor's computers, a tab of the kit's controls drawn
     // here over every world (2026-12-15, BitPortal Agents phase 2).
-    expect(from.sort()).toEqual(["../shared/agents-home.js", "../shared/computers.js", "./computers-window.js", "./conversation.js", "../shared/look.js", "../shared/main-place.js", "../shared/menu-keys.js", "../shared/one-line.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./settings.js", "@nswp/core", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"].sort());
+    // ../shared/newer-said.js: one line, once, that a newer version is ready; it loads nothing again (2026-12-23).
+    // ../shared/usage-words.js: the counting switch's name, one constant for every place it stands (2026-12-23).
+    expect(from.sort()).toEqual(["../shared/usage-words.js", "../shared/agents-home.js", "../shared/computers.js", "../shared/debug/switch.js", "./computers-window.js", "./conversation.js", "./fault-log.js", "../shared/shell.js", "../shared/look.js", "../shared/main-place.js", "../shared/menu-keys.js", "../shared/newer-said.js", "../shared/one-line.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./settings.js", "@nswp/core", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"].sort());
+    // ./fault-log.js: this page's own fault log, as the kit's rows take it (kit 0.174.0); it sends nothing itself.
+    // ../shared/shell.js: which sites are this site's own, for the log in a headset.
     // The panel's code stays apart: the menu knows its modes by name, as a type, and asks this page to show it.
     expect(menu).toContain('import type { PanelMode } from "./panel.js";');
   });
@@ -42,7 +58,10 @@ describe("the shell's menu is the kit's, from this site's own copy, and nothing 
     const build = await read("scripts/build.mjs");
     // One build, the menu's file an entry of it only where the switch is on: what it shares with the shell's first
     // file is then one file, loaded once.
-    expect(build.split("await build({").length - 1).toBe(1);
+    expect(build.split("const built = await build({").length - 1).toBe(1);
+    // The one other is the first moment's small file, which shares nothing with any (scripts/opening.mjs).
+    expect(build.split("await build({").length - 1).toBe(2);
+    expect(build).toContain("await build({ entryPoints: { opening: ");
     const entries = build.slice(build.indexOf("entryPoints: {"), build.indexOf("splitting: true"));
     expect(entries).toContain('...(shellMenu ? { "shell/menu": join(root, "src/shell/menu.ts") } : {}),');
     // Everything the menu's file loads as it starts is followed, and no part of the renderer may be in any of it.
@@ -74,7 +93,28 @@ describe("the frame is on its way before the menu is loaded", () => {
     expect(shell).toContain("if (said !== lastHere || said.source !== view.contentWindow || !menuHears.has(fn)) return;\n        fn(said);\n        for (const word of after) fn(word);");
     // Only words from the frame are ever handed on.
     const handler = shell.slice(shell.indexOf('addEventListener("message", (e: MessageEvent) => {'));
-    expect(handler.indexOf("if (e.source !== view.contentWindow) return;")).toBeLessThan(handler.indexOf("for (const fn of [...menuHears]) fn(e);"));
+    const heard = handler.indexOf("for (const fn of [...menuHears]) fn(e);");
+    const guard = handler.indexOf("if (e.source !== view.contentWindow && !lastWord(e)) return;");
+    expect(guard).toBeGreaterThan(-1);
+    expect(guard).toBeLessThan(heard);
+    // The last word of a page that has gone gets past that for the count, and no further.
+    expect(handler.slice(0, heard).endsWith("if (e.source === view.contentWindow) ")).toBe(true);
+  });
+});
+
+describe("the line on counting and the window that asks which session a comment goes to", () => {
+  it("are never up together: the window opening sends the line away at once", async () => {
+    const main = await read("src/shell/main.ts");
+    expect(main).toMatch(/const placeClear = [^]*?if \([^\n]*\bchoosing\.up\b[^\n]*\) return false;/);
+    expect(main).toMatch(/changed: \(open\) => \{[^]*?if \(open\) lookAtLine\?\.\(\);/);
+  });
+});
+
+describe("Back, on the cover over a place that is opening", () => {
+  it("keeps its keys: the menu doesn't hand them to the frame as Enter goes down", async () => {
+    const menu = await read("src/shell/menu.ts");
+    expect(menu).toContain('const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-counting, .shell-computers, .choose-session, dialog[open]");');
+    expect(menu).toContain("!menu.open && !menu.chatOpen && !o.panelOpen() && !onCover();");
   });
 });
 
@@ -254,14 +294,16 @@ describe("the Airlock is under the visitor's menu too", () => {
     // When the place says `here`, not when its page has finished loading: that can be seconds later, with the
     // sheet open in the new place by then.
     // (And, first, what the last place showed of its room is told once, for this page's record of it: room-record.ts.)
-    expect(menu).toContain("    arrived: () => {\n      // A new place: nothing comes back up for the last one. What the last one showed of its room is told, once.\n      o.leftPlace?.(roomSeen);\n      roomSeen = null;\n      asideFor = null;\n      menu.setOpen(false);\n    },");
+    expect(menu).toContain("    arrived: (origin) => {\n      // A new place: nothing comes back up for the last one. What the last one showed of its room is told, once.\n      o.leftPlace?.(roomSeen);\n      roomSeen = null;\n      asideFor = null;\n      menu.setOpen(false);\n");
     expect(menu).not.toMatch(/addEventListener\("load"/);
     const shell = await read("src/shell/main.ts");
     const heard = shell.slice(shell.indexOf("    lastHere = e;\n    unheardWords = [];\n    // Answered from here, always"));
-    expect(heard.indexOf("shellMenu?.arrived();")).toBeGreaterThan(0);
-    expect(heard.indexOf("shellMenu?.arrived();")).toBeLessThan(heard.indexOf("for (const fn of [...menuHears]) fn(e);"));
+    expect(heard.indexOf("shellMenu?.arrived(e.origin);")).toBeGreaterThan(0);
+    expect(heard.indexOf("shellMenu?.arrived(e.origin);")).toBeLessThan(heard.indexOf("for (const fn of [...menuHears]) fn(e);"));
     // And a page that finishes loading late doesn't take the keys from under an open sheet.
-    expect(shell.split("if (!shellMenu?.open) view.focus();").length - 1).toBe(2);
+    // (Nor from Back, where the view is covered while a slow place opens.)
+    expect(shell.split("if (!shellMenu?.open) view.focus();").length - 1).toBe(1);
+    expect(shell.split("if (!shellMenu?.open && document.activeElement !== coverBack) view.focus();").length - 1).toBe(1);
     // And a page of this site's own holds nothing of the visitor's to be left behind.
     expect(menu).toContain("if (left && below.origin !== location.origin) controls.say(");
   });
@@ -357,8 +399,8 @@ describe("the room is under the visitor's menu too, and fills its own tabs throu
     const menu = await read("src/shell/menu.ts");
     expect(menu).toContain('controls.add({ id: "home", section: "travel", icon: "home", label: "Home: your room", short: "Home", hotbar: true, hidden: () => o.atRoom(), act: () => below.leave() });');
     expect(menu).toContain('const filledBelow = (tab: string): boolean => below.origin === location.origin && worldFills(tab);');
-    // Account, files, purchases, and a guest's Secure this account.
-    expect(menu.split('hidden: () => filledBelow("you")').length - 1).toBe(4);
+    // Account, files, wallet, purchases, a guest's Secure this account, and the kit's rows for a world's sign-in (its Sign out).
+    expect(menu.split('hidden: () => filledBelow("you")').length - 1).toBe(6);
     // Where the place in the frame is, is what the browser reported of its own page, and only this site's own counts.
     const shell = await read("src/shell/main.ts");
     expect(shell).toContain('atRoom: () => !!lastHere && lastHere.origin === location.origin && typeof (lastHere.data as { at?: unknown }).at === "string" && (lastHere.data as { at: string }).at.startsWith("/walk/"),');
@@ -391,6 +433,33 @@ describe("over a page of this site's own, what the page fills is labelled as thi
     expect(ours.title).toBe("Your room");
   });
 
+  it("takes off the look the kit gives a world's rows, keys and cards, and leaves another's as it is", () => {
+    const marked = {
+      title: "Your room",
+      sections: [{ id: "travel", label: "Travel", icon: null, note: "", pinned: false, card: { title: "A door", tag: "", world: "Your room" }, items: [{ id: "a", from: "Your room", world: "Your room" }, { id: "b", world: "The Grove" }] }],
+      hotbar: [{ id: "world:cyber", world: "Your room" }, { id: "home" }],
+      pins: [],
+    } as never;
+    const ours = asOurOwn(marked, "Your room") as unknown as { sections: { card: object; items: object[] }[]; hotbar: object[] };
+    expect(ours.hotbar).toEqual([{ id: "world:cyber" }, { id: "home" }]);
+    expect(ours.sections[0]!.card).toEqual({ title: "A door", tag: "" });
+    expect(ours.sections[0]!.items).toEqual([{ id: "a" }, { id: "b", world: "The Grove" }]);
+    const theirs = asOurOwn(marked, "The Grove") as unknown as typeof ours;
+    expect(theirs.hotbar).toEqual([{ id: "world:cyber", world: "Your room" }, { id: "home" }]);
+  });
+
+  it("says the room's messages without its name in front, by the origin the browser gives and never by the name", async () => {
+    expect(inOurOwnWords("Your room: You are in the room", "Your room")).toBe("You are in the room");
+    expect(inOurOwnWords("Moss Hollow: hello", "Your room")).toBe("Moss Hollow: hello");
+    expect(inOurOwnWords("Your room: ", "Your room")).toBe("Your room: ");
+    expect(inOurOwnWords(": x", "")).toBe(": x");
+    // Over somebody else's world none of them is left up, nor said late from behind a note.
+    const menu = await read("src/shell/menu.ts");
+    expect(menu).toContain("if (unnamed && below.origin !== location.origin) return;");
+    expect(menu).toContain("if (origin !== location.origin) {\n        // A press on a line");
+    expect(await read("src/shell/menu.ts")).toContain("const words = below.origin === location.origin && below.world ? inOurOwnWords(text, below.world.title || location.host) : text;");
+  });
+
   it("leaves alone anything said under another name, and everything where there is no name", () => {
     const other = asOurOwn(view, "The Grove") as unknown as { sections: { label: string; said?: unknown; items: { from?: string }[] }[] };
     expect(other.sections.map((s) => s.label)).toEqual(["Travel", "Help", "Doors · Your room"]);
@@ -403,7 +472,7 @@ describe("over a page of this site's own, what the page fills is labelled as thi
     const menu = await read("src/shell/menu.ts");
     expect(menu).toContain("sameHud(asksFirst(origin === location.origin && title !== null ? asOurOwn(view, title || location.host) : view, asksTrusted(origin, location.origin)), origin === location.origin),");
     // Made from what the browser said of the page below, each time it is asked: its origin and the world it announced.
-    expect(menu).toContain("view: { value: () => shown(below.port.view(), below.origin, below.world ? below.world.title : null) },");
+    expect(menu).toContain("view: { value: () => titled(shown(below.port.view(), below.origin, below.world ? below.world.title : null), openingNow) },");
     expect(menu.split("asOurOwn(").length - 1).toBe(1);
   });
 });
@@ -418,7 +487,7 @@ describe("a place is answered from the shell's first file, at once", () => {
     expect(answer).toContain("if (SHELL_MENU && !menuFailed) {");
     // With the microphone's carry beside the settings (kit 0.130.0, protocol/02-doors.md "Staying joined"): this page's
     // own record, taken once for the place, never to someone else's world in this step.
-    expect(answer).toContain('view.contentWindow?.postMessage({ nswp: "menu", has: true, v, settings: shellSettings(), ...(room ? { room } : {}) }, said.origin);');
+    expect(answer).toContain('view.contentWindow?.postMessage({ nswp: "menu", has: true, v, settings: { ...shellSettings(), faultLog: log.on }, ...(room ? { room } : {}) }, said.origin);');
     expect(answer).toContain("const room = roomFor({ origin: said.origin, path: typeof at === \"string\" ? at : \"\" });");
     expect(answer).toContain('view.contentWindow?.postMessage({ nswp: "menu", has: false }, said.origin);');
     expect(shell).not.toMatch(/postMessage\(\{ nswp: "menu"[^)]*\}, "\*"\)/);
@@ -426,7 +495,7 @@ describe("a place is answered from the shell's first file, at once", () => {
     // menu's own end is handed the word.
     const heard = shell.slice(shell.indexOf("    lastHere = e;\n    unheardWords = [];"));
     expect(heard.indexOf("answerPlace();")).toBeGreaterThan(0);
-    expect(heard.indexOf("answerPlace();")).toBeLessThan(heard.indexOf("shellMenu?.arrived();"));
+    expect(heard.indexOf("answerPlace();")).toBeLessThan(heard.indexOf("shellMenu?.arrived(e.origin);"));
     expect(heard.indexOf("answerPlace();")).toBeLessThan(heard.indexOf("for (const fn of [...menuHears]) fn(e);"));
   });
 

@@ -11,8 +11,10 @@
 import { type Arrival, type MainPlace, type Issue, type NostrEvent, type AirlockUrlOptions, type PortalDestination } from "@nswp/core";
 import { type Form } from "./form.js";
 import type { DoorCard } from "./door-card.js";
+import { type StayedWhy } from "./why-stayed.js";
 export { arrivedSettings, arriveWith, currentSettings, reportSettings, type TravelSettings } from "./settings.js";
 export { mayFetchUnasked } from "./unasked.js";
+export { stayedLine, whyStayed, type StayedWhy } from "./why-stayed.js";
 export { BITLOGIN, BITLOGIN_ON_BITPORTAL, signerForPage, underBitPortal } from "./signer-site.js";
 export { addressesFor, fetchByHash, fetchByHashSaying, fileFaultLine, fileHosts, filesAnywhere, forgetFileHosts, hintAsked, keptElsewhere, learnFileHosts, onFileHostsChange, ownHostsOnly, setFilesAnywhere, setOwnHostsOnly, type FetchByHashOptions, type Fetched, type FileCause, type FileFault, type FileHostsOptions } from "./file-hosts.js";
 export type { Arrival, PortalDestination } from "@nswp/core";
@@ -24,7 +26,11 @@ export { guestName } from "@nswp/core";
 export { dropBrought, somethingBrought, takeBrought, watchBrought, type Brought } from "./bring.js";
 export { createLeadHand, LEAD_HAND, type HandPose, type LeadHand } from "./lead-hand.js";
 export { doorCard, DOOR_CARD, type CardPicture, type DoorCard } from "./door-card.js";
+/** Retry policy for the kit's signer, read when the world first asks for it. */
+export declare let signerRetry: "reload" | "in-place";
 export declare function configure(opts: {
+    /** In a real-time scene, re-ask for state without navigating the frame. A press still retries the full load. */
+    signerRetry?: "reload" | "in-place";
     defaultAirlock?: string;
     /**
      * Where the signer is that this world offers someone who opened its address themselves, with no client to
@@ -58,6 +64,16 @@ export declare function configure(opts: {
  * of an arrival").
  */
 export declare function namedHere(address: string | null | undefined): boolean;
+/**
+ * Whether the page above this one is believed, by its origin as the browser gave it with a message: a client this page
+ * names (`namedHere`), or a page on this page's own site, as BitPortal's shell is above BitPortal's own room, which
+ * names nobody. A page of the same site above can reach into this one anyway, so believing it gives nothing away.
+ *
+ * Only a web address is a site. A sandboxed page's origin is the text "null", and so is every other sandboxed page's;
+ * a file's or a data page's may be too: those are never each other's own. Never for an address an arrival gives, which
+ * a link writes: that is `namedHere`.
+ */
+export declare function clientBelieved(origin: string | null | undefined): boolean;
 export declare const arrival: {
     /**
      * Read the arrival context once, then remove it from the URL so it doesn't
@@ -139,10 +155,12 @@ export interface GoOptions {
     xrSession?: XRSession | null;
     /**
      * The door didn't open and the visitor is still here: they pressed Stay here on the fallback, or a browser taking the door
-     * answered no (its `navigate` settled false: they chose to stay, or it refused), or gave no answer and the page has been in front of them
-     * `GO_UNANSWERED_S` seconds since. Let them go on: the door should work again. Never called once the page is going.
+     * answered no, failed, or gave no answer and the page has been in front of them `GO_UNANSWERED_S` seconds since; or, in
+     * any browser, the page this one was sent to was stopped, or hasn't come in as long. Let them go on: the door should
+     * work again. A page still on its way is never called off by it, and may come yet. `why` says what to tell them (`stayedLine(why)`: nothing where the browser
+     * has dealt with it). Never called once the page has gone.
      */
-    stayed?: (why: "refused" | "unanswered") => void;
+    stayed?: (why: StayedWhy) => void;
     /** A legacy browser returned no answer at all. It may still refuse by timeout. Never evidence of departure. */
     unanswered?: () => void;
     /** Override the Airlock choice (tests, dedicated browsers). */
@@ -252,7 +270,8 @@ declare global {
         /**
          * A browser made for this may take a door itself (browser/spec.md, section 4). It is found by asking, never
          * by which browser it is. `navigate` is handed the destination and what the visitor carries, and may answer with
-         * a Promise that settles false when the door won't open (never settling if they go); `can` says whether
+         * a Promise that settles false when the visitor stays and it has dealt with it, rejects when the door failed and
+         * it showed nothing (`can("navigateReason")` says it does both), and never settles if they go; `can` says whether
          * it offers something by name. There is no identity on it, and nothing that pays: a browser holds no key
          * (browser/spec.md, section 2a).
          */

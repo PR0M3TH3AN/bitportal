@@ -74,6 +74,19 @@ describe("the Library's popularity signals", () => {
     expect(s.zaps).toBeCloseTo(RING_WEIGHT.follow + RING_WEIGHT.stranger);
   });
 
+  it("read which world a zap is for, and when, from the sender's request", () => {
+    const wrap = (inner: SignalEvent, w: SignalWorld): SignalEvent => sign(50, 9735, [["a", w.id], ["e", w.eventId], ["description", JSON.stringify(inner)], ["bolt11", "lnbc210n1"]]);
+    const elsewhere = sign(2, 9734, [["e", "f".repeat(64)], ["amount", "21000"]]);
+    const note = sign(2, 1, [["a", BAZAAR.id]], "hello");
+    const signals = count({ zaps: [wrap(elsewhere, BAZAAR), wrap(note, BAZAAR), wrap(sign(3, 9734, [["e", GROVE.eventId]]), ARCADE)] });
+    expect([signals.get(BAZAAR.id)!.zappedBy, signals.get(BAZAAR.id)!.friends]).toEqual([0, []]);
+    expect(signals.get(ARCADE.id)!.zappedBy).toBe(0);
+    expect(signals.get(GROVE.id)!.friends).toEqual([pk(3)]);
+    // Its age is the request's too.
+    const old = sign(2, 9734, [["a", BAZAAR.id]], "", T - HALF_LIFE);
+    expect(count({ zaps: [wrap(old, BAZAAR)] }).get(BAZAAR.id)!.zaps).toBeCloseTo(0.5);
+  });
+
   it("let old signals fade, so a good new world can rise", () => {
     expect(fade(T - HALF_LIFE, T)).toBeCloseTo(0.5);
     const s = count({ lists: [list(2, [GROVE.id], T - 2 * HALF_LIFE)] }).get(GROVE.id)!;

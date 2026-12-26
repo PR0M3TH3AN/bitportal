@@ -11,6 +11,7 @@
  * - Cleared on leaving a place that reported its room otherwise (not joined, or the microphone off): what was seen last
  *   is what goes.
  * - Left as it is on leaving a place that reported no room at all: BitPortal's own Airlock, which every door passes.
+ * - Cleared by the Airlock where the microphone stays behind (`heedAirlock`).
  * - Never said to this site's own Airlock, and taken once by the next place.
  */
 import type { MenuState } from "@nswp/core";
@@ -78,6 +79,15 @@ export function roomRecordHeld(storage: Pick<Storage, "getItem"> | null = safeSe
   } catch {
     return false;
   }
+}
+
+/**
+ * The Airlock's answer is the last word: where they came from a room and their microphone doesn't go with them (unticked
+ * there, or off as they left), the record goes too. It would open the microphone in the next world all the same. A link
+ * can only end it this way, never write it; one that says nothing of a room leaves it as it is.
+ */
+export function heedAirlock(came: { joined?: boolean }, goes: { mic?: boolean }, storage: Pick<Storage, "removeItem"> | null = safeSession()): void {
+  if (came.joined && !goes.mic) forgetRoomRecord(storage);
 }
 
 /** Taken by BitPortal's own room as it arrives on it (by way of the Airlock's note), so it is said once. */

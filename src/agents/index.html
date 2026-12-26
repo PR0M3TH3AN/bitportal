@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<title>Agents · BitPortal</title>
+<title>BitAgents · BitPortal</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/agents.webmanifest">
 <meta name="theme-color" content="#080e15">
-<meta name="apple-mobile-web-app-title" content="Agents">
+<meta name="apple-mobile-web-app-title" content="BitAgents">
 <link rel="apple-touch-icon" href="/mark/mark-tile-192.png">
 <link rel="stylesheet" href="/bitportal.css">
 <link rel="stylesheet" href="/agents.css">
@@ -19,7 +19,7 @@
 <p id="checking" role="status" hidden>Checking BitLogin…</p>
 <main id="setup" class="agents-page-menu" hidden>
   <section aria-labelledby="heading">
-    <h1><span class="glyph" aria-hidden="true"></span><span id="heading">Agents</span></h1>
+    <h1><span class="glyph" aria-hidden="true"></span><span id="heading">BitAgents</span></h1>
     <p id="intro"></p>
     <p id="visit-only" hidden>BitLogin granted access for this visit. Keep this tab open. Next time, choose Remember on a trusted device if available. A locked account or blocked storage can limit access to one visit.</p>
     <div id="actions"></div>
@@ -29,7 +29,7 @@
 <main id="threads" hidden>
   <dialog id="organize" aria-labelledby="organizing"></dialog>
   <aside aria-label="Threads">
-    <header><span class="glyph" aria-hidden="true"></span><strong>Agents</strong><button id="new-group" aria-label="New group" title="New group">+ Group</button></header>
+    <header><span class="glyph" aria-hidden="true"></span><strong>BitAgents</strong><button id="new-group" aria-label="New group" title="New group">+ Group</button></header>
     <button id="new-thread" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5H5a2 2 0 0 0-2 2v12c0 1 .9 2 2 2h12a2 2 0 0 0 2-2v-7M17 3l4 4-10 10-5 1 1-5zM15 5l4 4"/></svg>New thread</button>
     <nav aria-label="Filter by agent">
       <button data-kind="all" aria-pressed="true">All</button>
@@ -45,7 +45,7 @@
     <details id="copies" hidden><summary>Agent messages</summary><small>Signed copies. Check the sender before trusting a message.</small><div></div></details>
     <button id="computers">Computers<small id="visit-badge" hidden> · This visit only</small></button>
     <div class="workspace-tools"><button id="hardware">Hardware and jobs</button>
-      <button id="backlog-open">Backlog</button></div>
+      <button id="backlog-open">Backlog</button><button id="new-version" hidden></button></div>
   </aside>
   <section id="chat" aria-label="Conversation">
     <header>
@@ -69,6 +69,7 @@
       <button id="earlier" hidden>Show earlier</button>
       <div id="lines"></div>
     </div>
+    <button id="new-messages" type="button" aria-label="New message, go to the end" title="New message, go to the end" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
     <footer>
       <div id="exchange" role="status" hidden><span></span> <button type="button">Cancel return</button></div>
       <div id="status" role="status"></div>
@@ -83,6 +84,7 @@
         <div id="outgoing" class="attachment" hidden></div>
         <button id="local-voice" type="button" hidden>Dictate on computer</button>
         <small id="voice-help" role="status"></small>
+        <div id="goes-next" hidden><div role="status"></div><div class="goes-row"><button type="button" id="goes-more" aria-expanded="false" aria-controls="goes-rest" hidden></button><span class="goes-presses"><button type="button" id="goes-other" hidden></button><button type="button" id="goes-undo" hidden></button></span></div><div id="goes-rest" hidden></div></div>
         <textarea rows="2" aria-describedby="voice-help" id="draft" aria-label="Message" placeholder="Message"></textarea>
         <div class="compose-settings">
         <section id="delivery" role="group" aria-label="Delivery mode" hidden>
@@ -97,10 +99,11 @@
         <button type="button" id="continue-in" title="Continue on another computer, project, agent or model">Continue in…</button>
         <button type="button" id="return-source" hidden>Original thread</button>
         <select id="model" aria-label="Model for the next message" hidden></select>
+        <button type="button" id="who-answers" aria-haspopup="dialog" hidden></button>
         </div>
         <div class="compose-actions">
-          <input id="file" type="file" accept=".txt,.md,.json,.svg,.obj,.png,.jpeg,.jpg,.webp,.gif,.mp3,.wav,.webm,.m4a,.ogg,.mp4" hidden>
-          <button type="button" id="attach" aria-label="Attach a file or Forge drawing" title="Pictures, audio or video under 2 MB, text, small SVG or OBJ files, or a Forge drawing">
+          <input id="file" type="file" accept=".txt,.md,.json,.svg,.obj,.png,.jpeg,.jpg,.webp,.heic,.heif,.gif,.mp3,.wav,.webm,.m4a,.ogg,.mp4" hidden>
+          <button type="button" id="attach" aria-label="Attach a file or Forge drawing" title="Pictures of any size, audio or video under 2 MB, text, small SVG or OBJ files, or a Forge drawing">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
           </button>
           <button id="voice-note" type="button" hidden title="Record a voice note" aria-label="Record a voice note" aria-pressed="false">

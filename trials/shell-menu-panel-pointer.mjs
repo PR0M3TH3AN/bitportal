@@ -45,6 +45,7 @@ const ROWS = [
   ["sign in", /^Sign in to /],
   ["your account", /^Your account, at/],
   ["your files", /^Your files, at/],
+  ["your wallet", /^Your wallet, at/],
   ["your purchases", /^Your purchases, at/],
 ];
 

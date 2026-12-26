@@ -48,19 +48,21 @@ export declare const ARM_UP: {
     readonly rayFrom: 0.2;
 };
 /**
- * The arch and the world's tile on the forearm: each 4.5 cm wide, 1 cm apart. At the 45 cm or so a forearm turned up
- * is from the eyes, that is 5.7° across: the floating arch's 15 cm at 75 cm was 11.4°, a pointing target of the same
- * order as the bar's keys.
+ * The arch and the world's tile on the forearm: each 3.1 cm wide, 1 cm apart, as the owner set them by hand
+ * (2026-12-21; 4.5 cm before). At the 45 cm or so a forearm turned up is from the eyes, that is 3.9° across. What a ray
+ * can press is as large as it was, `press` wide about each one's middle and not drawn; where the two areas meet, the
+ * tile whose middle is nearer has it.
  */
 export declare const ARM_TILE: {
-    readonly width: 0.045;
+    readonly width: 0.031;
     readonly gap: 0.01;
+    readonly press: 0.045;
 };
 /**
- * The menu opened on the arm: the same horizontal menu with its bar, at 0.3 of its floating size, so 0.3 m wide, about
- * the forearm's length (the owner's drawing, 2026-12-11), lying flat beside the forearm in its own plane (`armPlace`).
- * At the 40 to 50 cm a forearm turned to the eyes is from them, that is 34° to 40° across: its words about seven
- * tenths the size of the floating menu's. `above` and `towardEyes` are what an engine script before version 30 placed
+ * The menu opened on the arm: the same horizontal menu with its bar, at 0.26 of its floating size, so 0.26 m wide, about
+ * the forearm's length (the owner's drawing, 2026-12-11; set by hand 2026-12-21, 0.3 before), lying flat beside the
+ * forearm in its own plane, within 1.5° (`armPlace`). At the 40 to 50 cm a forearm turned to the eyes is from them,
+ * that is 29° to 36° across: its words about six tenths the size of the floating menu's. `above` and `towardEyes` are what an engine script before version 30 placed
  * it by (12 cm above the forearm, a fifth of the way to the eyes); `hands()` now answers `armPlace` instead.
  *
  * Opened before a hand's pose is tracked (the first frames after a crossing, 2026-12-16: "The menus got very large"),
@@ -69,7 +71,7 @@ export declare const ARM_TILE: {
  * hands haven't come yet; after that, nothing having come, the menu is a floating one (gaze and pinch).
  */
 export declare const ARM_MENU: {
-    readonly scale: 0.3;
+    readonly scale: 0.26;
     readonly above: 0.12;
     readonly towardEyes: 0.2;
     readonly ahead: 0.45;
@@ -93,9 +95,9 @@ export declare const ARM_MENU: {
 export declare const FOREARM: {
     /** The wrist from the grip, in the grip's own space: toward the back of the hand (against `palm`), along y, along z. */
     readonly wrist: {
-        readonly back: 0.038;
-        readonly y: 0.056;
-        readonly z: 0.008;
+        readonly back: 0.021;
+        readonly y: 0.0335;
+        readonly z: 0.0335;
     };
     /** The way up the forearm from the wrist, in the grip's own space: against `palm`, along y, along z. */
     readonly elbow: {
@@ -108,19 +110,37 @@ export declare const FOREARM: {
      * middle, on the face seen.
      */
     readonly tiles: {
-        readonly up: 0.05;
+        readonly up: 0.0805;
         readonly off: 0.035;
     };
     /**
      * The menu, beside the forearm on its edge that is up as the eyes see it (the owner's drawing: up and away from the
      * arm), its bar along that edge and the sheet beyond it, so its words are upright: the middle of its lower edge this
      * far up the forearm from the wrist (`along`), this far from the forearm's middle toward that edge (`edge`, past
-     * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface).
+     * half a forearm's width), and this far off its middle on the face seen (`lift`: with the turns, about as high as the
+     * arch, as the owner set it on 2026-12-22). Then two turns, in degrees, the same on both arms: `around`, the whole menu round the forearm as one piece, about the
+     * line up it through the wrist, from the face seen (0) toward the edge the menu is on (90); and `tip`, about its own
+     * right through the middle of its lower edge, its top edge toward the eyes.
      */
     readonly menu: {
-        readonly along: 0.14;
-        readonly edge: 0.045;
-        readonly lift: 0.02;
+        readonly along: 0.103;
+        readonly edge: 0.031;
+        readonly lift: 0.0265;
+        readonly around: -13;
+        readonly tip: -11.5;
+    };
+    /**
+     * The open menu on the edge toward the hand that presses (the little finger's with the palm up, the thumb's with the
+     * back up; docs/backlog/arch-covered-by-the-menu.md): its bar's keys stood before the arch and the world's tile, which
+     * only the eyes saw free. There it is slid along the forearm toward the hand, until its bar ends this far up it from
+     * the wrist (`end`), and stands this much farther out (`out`), so that the fingers don't cover the bar. Measured with
+     * one to six keys: the least with both buttons free and every key seen. Not where the menu stands up over the arm
+     * rather than beside it (its up more than `over` upward): slid there, it would be behind the hand.
+     */
+    readonly aside: {
+        readonly end: 0.008;
+        readonly out: 0.045;
+        readonly over: 0.55;
     };
     /**
      * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
@@ -142,6 +162,8 @@ export type ArmEdge = "thumb" | "little";
 export interface ArmKept {
     seen: ArmFace;
     edge: ArmEdge;
+    /** While the menu is open: how wide the bar is that it was slid aside for (`FOREARM.aside`), or 0 where it wasn't. */
+    aside?: number | null;
 }
 /** Where the arch and the menu go on a forearm, in the room. Every way is a unit vector. */
 export interface ArmPlace {
@@ -154,6 +176,8 @@ export interface ArmPlace {
     /** Across the forearm, in its plane, toward the edge the menu is beside (`edge`): up, as the eyes see it. */
     out: Vec3;
     edge: ArmEdge;
+    /** As in `ArmKept`: null while no menu is open. */
+    aside: number | null;
     /** Where the arch goes, and where the world's tile goes beside it, toward the elbow. */
     tiles: Vec3;
     world: Vec3;
@@ -183,10 +207,13 @@ export interface ArmPlace {
  * Where the arch and the menu go on the forearm of the hand whose grip this is, seen from `head`. The same in every
  * world: console.ts places by it, and `hands()` answers it to an engine. `was` is what it chose last frame (`seen`
  * and `edge`): the other face is taken only once it is turned `turnOver` past edge-on to the eyes, and the other edge
- * once it is seen that much higher, so nothing flickers between them. Which face and which edge are the only things
- * the eyes choose: the plane and its turn are the forearm's.
+ * once it is seen that much higher, so nothing flickers between them; on the other face the edge is chosen
+ * afresh. Which face and which edge are the only things the eyes choose: the plane and its turn are the forearm's.
+ *
+ * `bar`, while the menu is open, is how wide its bar is on the arm, in metres (0 without one). Whether the menu is slid
+ * aside, and for how wide a bar, is settled as it opens or changes sides, and kept: it never slides under a press.
  */
-export declare function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?: ArmKept): ArmPlace;
+export declare function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?: ArmKept, bar?: number): ArmPlace;
 /** The line said once, the first time a visitor is in a headset: how to find the menu. */
 export declare const FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
 /** Where it is kept that it was said, so it is said once. */

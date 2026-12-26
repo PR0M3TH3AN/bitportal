@@ -57,6 +57,8 @@ try {
     ["desk, motion down", DESK, "/walk/cyberspace/", true],
   ]) {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...options, ...(reduced ? { reducedMotion: "reduce" } : {}) });
+    // The casual way at a desk, where what the pointer is on is what is pressed. A desk starts the other way.
+    await ctx.addInitScript(() => { try { localStorage.setItem("bitportal:fps", "0"); } catch { /* a page with no storage */ } });
     await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); }));
     await ctx.route("**/*", (route) => {
       const url = new URL(route.request().url());

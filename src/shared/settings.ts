@@ -19,6 +19,12 @@ export interface Settings {
 }
 
 const KEY = "bitportal:settings";
+/**
+ * BitPortal's first relays. Until 2026-12 every save wrote down the relays in use, chosen or not, and passing a first
+ * door was a save: nearly every kept list is this one, and nobody picked it.
+ */
+const FIRST_RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.snort.social", "wss://nostr.mom"];
+const same = (a: string[], b: string[]): boolean => a.length === b.length && a.every((r, i) => r === b[i]);
 export const DEFAULTS: Settings = { ranking: true, relays: DEFAULT_RELAYS, showStarter: true, doors: "through" };
 
 export function cleanRelays(input: string[]): string[] {
@@ -48,7 +54,8 @@ export function loadSettings(search = location.search): Settings {
   const relays = Array.isArray(saved.relays) ? cleanRelays(saved.relays) : [];
   const s: Settings = {
     ranking: typeof saved.ranking === "boolean" ? saved.ranking : DEFAULTS.ranking,
-    relays: relays.length ? relays : DEFAULTS.relays,
+    // Relays they chose stay theirs. The first ones, kept without being chosen, follow the defaults as those change.
+    relays: relays.length && !same(relays, FIRST_RELAYS) ? relays : DEFAULTS.relays,
     showStarter: saved.showStarter !== false,
     // Kept before as `airlock` ("ask" or "known"): read as the same choice, and written as `doors` at the next save.
     doors: saved.doors === "ask" || (saved.doors === undefined && saved.airlock === "ask") ? "ask" : "through",
@@ -59,9 +66,11 @@ export function loadSettings(search = location.search): Settings {
   return s;
 }
 
+/** Relays are kept only where they aren't the defaults: a list nobody chose isn't fixed on this device by another choice. */
 export function saveSettings(s: Settings): void {
+  const { relays, ...rest } = s;
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    localStorage.setItem(KEY, JSON.stringify(same(cleanRelays(relays), cleanRelays(DEFAULTS.relays)) ? rest : s));
   } catch {
     /* storage unavailable */
   }

@@ -86,6 +86,16 @@ export function toggleRef(refs: string[], key: string) {
   if (i >= 0) refs.splice(i, 1);
   else refs.push(key);
 }
+/** A chat goes on as another one: what they pinned, starred or grouped goes along. */
+export function carryRefs(owner: string, from: string, to: string): void {
+  const data = getLibrary(owner), was = JSON.stringify(data);
+  const carry = (refs: string[]) => {
+    const i = refs.indexOf(from);
+    if (i >= 0) refs.splice(i, 1, ...(refs.includes(to) ? [] : [to]));
+  };
+  for (const refs of [data.stars, data.pins, ...data.groups.map(g => g.members)]) carry(refs);
+  if (JSON.stringify(data) !== was) saveLibrary(owner, data);
+}
 export function organize(entries: Entry[], data: Library, now = Date.now()) {
   const ordered = [...entries].sort((a,b) => b.s.updated - a.s.updated || a.key.localeCompare(b.key));
   const projects = new Map<string, Folder>();
@@ -99,10 +109,14 @@ export function organize(entries: Entry[], data: Library, now = Date.now()) {
   const folders: Folder[] = data.groups.map(group => ({ id: group.id, name: group.name, group,
     entries: ordered.filter(x => group.members.includes(x.key)) }));
   folders.push(...projects.values());
+  // Waiting on the visitor's answer now, the longest wait first. An offline computer's last word may be out of date.
+  const needs = ordered.filter(x => x.s.state === "asks" && !x.offline).reverse();
   return {
+    needs,
     pinned: ordered.filter(x => data.pins.includes(x.key)),
     pinnedFolders: folders.filter(x => data.pins.includes(x.id)),
-    recent: ordered.filter(x => x.s.updated >= now / 1000 - 7 * 86400),
+    // One they pinned stands above already: once is enough, and Recent has room for another.
+    recent: ordered.filter(x => x.s.updated >= now / 1000 - 7 * 86400 && !data.pins.includes(x.key)),
     starred: ordered.filter(x => data.stars.includes(x.key)),
     folders: folders.filter(x => !data.pins.includes(x.id)),
   };

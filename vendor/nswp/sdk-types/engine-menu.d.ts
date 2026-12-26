@@ -74,8 +74,11 @@ export declare function roomChanged(state: string): void;
  * (`identityHost`), and never as a second sign-in where a signer was named. Each tells the engine (`figure`,
  * `identity`). The page's own sign-in rows are offered whatever brought them.
  */
-/** The Agents row (ui/agents-row.ts), told to the engine, which leaves with `agents()` as it leaves with `sign_in()`. */
-export declare function agentsRow(tell: () => void): UiAction;
+/**
+ * The BitAgents row (ui/agents-row.ts), the same as a page's own. Where the browser shows a window in the headset it opens
+ * there and the engine hears nothing; else the engine is told, and leaves with `agents()` as it leaves with `sign_in()`.
+ */
+export declare const agentsRow: (controls: Controls, tell: () => void) => UiAction;
 export declare function whoRows(tell: (type: "figure" | "identity") => void): UiAction[];
 export declare function menu(options?: string): string;
 /**

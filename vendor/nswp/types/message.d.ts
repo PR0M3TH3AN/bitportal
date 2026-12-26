@@ -60,10 +60,14 @@ export declare function sealTemplate(sealed: string, now: number): EventTemplate
  * Wrap a signed seal for one reader, with a key made for this and thrown away. The wrap's time is moved back by
  * up to two days. Null for anything that isn't a real seal or a real key.
  *
+ * `tags` go on the wrap beside who it is for: only labels and an end date (`wrapTagsAllowed`), or it is null. A relay
+ * reads them, so an ordinary message has none.
+ *
  * `secretKey`, `nonce`, `random` and `auxRand` exist for reproducible test vectors: leave them unset for anything real.
  */
 export declare function wrapSeal(seal: NostrEvent, to: string, o: {
     now: number;
+    tags?: readonly (readonly string[])[];
     secretKey?: Uint8Array;
     nonce?: Uint8Array;
     random?: number;

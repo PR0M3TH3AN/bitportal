@@ -6,6 +6,7 @@ import { type Messaging, type MessagingHand } from "./messaging.js";
 import type { Panels } from "./panels.js";
 import type { Sounds } from "./sound.js";
 import type { Presence } from "./presence.js";
+import { type PayAnswer } from "./pay-answer.js";
 export interface Travelling {
     /** They are in this place's open room. A private room doesn't travel: the next place's open room is other people. */
     joined: boolean;
@@ -121,13 +122,14 @@ export declare function addRoomControls(controls: Controls, presence: Presence, 
     /**
      * What sends a tip when the visitor asks (docs/plans/paying-for-things.md, 7.5): a person, by their key, or
      * with no `to` this place itself. Left out, the page's own signer, which puts it to the visitor at their
-     * sign-in address. A visitor's own client gives its own. Resolves whether it went, and never why not. Null
+     * sign-in address. A visitor's own client gives its own. Resolves what became of it (`PayAnswer`), or only
+     * whether it went: a false then reads as one that wasn't finished, never as money that didn't go. Null
      * where nothing here can send one: then no tip is offered at all.
      */
     tip?: ((o: {
         to?: string;
         sats: number;
-    }) => Promise<boolean>) | null;
+    }) => Promise<boolean | PayAnswer>) | null;
     /**
      * Whether this place takes tips. Left out, it is read from the place's own `/.well-known/nswp.json`, which
      * names an address for them (`tip`) if it does: the same file the visitor's sign-in address reads the address
@@ -146,13 +148,15 @@ export type RoomToJoinAgain = Pick<Presence, "session" | "micOn" | "roomName" | 
 /**
  * Leave the room the visitor is in and join it again, as whoever signs for them now: the same room, open or private,
  * the screens they were watching let go first, and their microphone turned on again if it was on. Says who the room
- * sees now, or that the microphone couldn't come back, or that joining again didn't work. False where they are in no
+ * sees now, or that the microphone couldn't come back, or that joining again didn't work. Who the room sees isn't said
+ * where that would cover what came of the press they signed in for (`quiet`). False where they are in no
  * room, or joining again failed.
  */
 export declare function joinAgain(room: RoomToJoinAgain, steps: {
     stopWatching: () => void;
     microphone: () => Promise<boolean>;
     tell: (words: string) => void;
+    quiet?: () => boolean;
 }): Promise<boolean>;
 /** How a visitor came into this page still among people: from the world before (`there`), or a refresh of this one. */
 export interface Carried {
@@ -175,6 +179,23 @@ export declare function carriedOver(arrived: {
     joined?: boolean;
     mic?: boolean;
 } | null | undefined, kept: string | null): Carried | null;
+/**
+ * Whether their microphone is opened here with no press: on a refresh, as this page kept it; or arriving from another
+ * world, where two say so. Their client's own word that it was on there (`clientRoomWord`), since a link can be
+ * anyone's; and the arrival's `mic`, which is what they let travel at the door, since they may have said no there after
+ * the client made its record.
+ */
+export declare function opensMic(carried: Carried, word: {
+    mic?: boolean;
+} | null): boolean;
+/**
+ * What they are told of (`carriedWords`): their microphone on; or off here and one press away, where the frame wasn't
+ * lent it, and where their client said it was on but the arrival doesn't say it may come. It is never left behind
+ * without a word: they said so at the door, or came by a client that writes only half of it.
+ */
+export declare function carriedSaid(carried: Carried, word: {
+    mic?: boolean;
+} | null, lent: boolean): Carried;
 /** What a visitor is told once they are among people again: where their microphone stands, and the one press. */
 export declare function carriedWords(carried: Carried, heard: boolean): string;
 /**

@@ -15,6 +15,10 @@
  *
  * It is loaded after the frame has been sent on its way, so a place is never slower to come up for it.
  */
+import { followSwitch, SHARE } from "../shared/usage-words.js";
+import { LOG_SWITCH } from "../shared/debug/switch.js";
+import { faultLog } from "./fault-log.js";
+import { SHELL_WORLDS } from "../shared/shell.js";
 import { addDeskControls, addSoundControls, addWavlakeControls, arriveWith, askDeskMoving, changeSettings, chatSwitch, unseenSwitch, createSounds, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, signInRows, watchEscape, type MenuBelow, type Sounds, type TravelSettings } from "nswp-sdk/menu";
 import type { MenuRoomWord } from "@nswp/core";
 import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
@@ -22,6 +26,7 @@ import { isMenuKey } from "../shared/menu-keys.js";
 import { keepOpen, leavingOnPurpose } from "nswp-sdk/keep-open";
 import { createControls } from "nswp-sdk/ui";
 import { goesAsGuest, goMode, inlineLook, loadLook } from "../shared/look.js";
+import { ownPlaceRenewed, sayNewer } from "../shared/newer-said.js";
 import { familyOf, knownGuest, knownSignedIn, onSignedInChange } from "../shared/session.js";
 import { INTENSE_KEY, PINNED_ITEMS_KEY } from "../shared/prefs.js";
 import { loadSettings } from "../shared/settings.js";
@@ -29,15 +34,24 @@ import { conversationSignals } from "./conversation.js";
 import { addShellBag } from "./bag.js";
 import { framedPictures, type FramedPictures } from "./bag-pictures.js";
 import { keepReport, keptReport, shellSettings, storage } from "./settings.js";
-import { asOurOwn } from "./own-labels.js";
+import { asOurOwn, inOurOwnWords } from "./own-labels.js";
 import { computersOf, loadComputers } from "../shared/computers.js";
 import { createComputersWindow } from "./computers-window.js";
-import { agentsMe, homeAgents } from "../shared/agents-home.js";
+import { agentsMe, homeAgents, type HomeAgentsOptions } from "../shared/agents-home.js";
 import type { PanelMode } from "./panel.js";
 import { oneLine } from "../shared/one-line.js";
 
 export interface ShellMenuOptions {
-  bindUsage?(input: HTMLInputElement): (() => void) | undefined;
+  bindUsage?(input: HTMLInputElement, note?: HTMLElement): (() => void) | undefined;
+  /**
+   * They have opened the menu, or switched counting on in it, by a press of their own, at a desk or on a phone: what is counted may be told now, with
+   * its switch, to whoever wasn't yet (main.ts). `box` is the View row's own, bound already.
+   */
+  tellCounts?(box: HTMLInputElement): void;
+  /** Where the daily totals of how messages to their agents end go (agents-home.ts). */
+  agentsCounts?: HomeAgentsOptions["counts"];
+  /** This page's own fault log, for the kit's rows in Help (fault-log.ts). */
+  log: Parameters<typeof faultLog>[0];
   /** The frame every place is shown in. */
   view: HTMLIFrameElement;
   /** Words from the frame, as this page hears them. Whatever the frame said before this was made is said again. */
@@ -50,6 +64,8 @@ export interface ShellMenuOptions {
   openPanel(origin: string, mode: PanelMode): void;
   /** Whether the panel is up. */
   panelOpen(): boolean;
+  /** Your computers have come up over the place in the frame, or gone. */
+  computersChanged?(): void;
   /** Send the frame to the room, whatever is in it. */
   goHome(): void;
   /** Send the frame to the main place, Cyberspace, whatever is in it. */
@@ -86,9 +102,14 @@ export function cameFor(path: string): boolean {
 type SeenRoom = NonNullable<MenuBelow["world"]>["state"]["room"];
 
 export interface ShellMenu {
-  usageNotice(): void;
   /** Whether the sheet is up. */
   readonly open: boolean;
+  /** Whether the chat is up. */
+  readonly chatUp: boolean;
+  /** The menu's messages in sight ("You are in the room"). They go by themselves. */
+  readonly messages: readonly Element[];
+  /** How far down the menu's own parts at the top reach between two sides of the view (the bar is there on some phones), in pixels. */
+  topTaken(left: number, right: number): number;
   /** Whether this page is drawing the menu for the place in the frame. */
   readonly shown: boolean;
   /**
@@ -98,13 +119,17 @@ export interface ShellMenu {
    * loading: that can be many seconds later on a slow line, by when the visitor may have the sheet open in the new
    * place, and it would close under their hand (found by this page's trial on a busy machine, 2026-11-23).
    */
-  arrived(): void;
+  arrived(origin: string): void;
   /**
    * The sign-in address's panel has gone. Where it was asked for from the sheet, the sheet comes back up on the tab
    * it was on, as a world's own menu does (the owner, 2026-11-25: "Yes"). Says whether it did: the keys are then the
    * menu's, and not given to the frame.
    */
   panelClosed(): boolean;
+  /** Whether your computers are on the screen, over the place in the frame. */
+  computersUp(): boolean;
+  /** Whether this page may be loaded again at their press on Refresh, with what is kept over it (the chat's words) kept now. */
+  mayRenew(): boolean;
   /**
    * The place's own row, pressed in the sheet, has asked for the panel (the room's "Sign in, at …", say): the sheet
    * goes, as it does for the menu's own rows, and comes back up on You when the panel goes. Every row that asks for
@@ -113,7 +138,18 @@ export interface ShellMenu {
   aside(): void;
   /** This page is going by a way out of its own: the browser isn't to ask first, though a round is being played. */
   leaving(): void;
+  /** The place being opened, named at the head of the menu in place of the one they left, until it is up; then null. */
+  opening(place: { name: string; address: string } | null): void;
   readonly below: MenuBelow;
+  /** Their agents, as the menu's tab has them, and the menu's element, whose colours are the menu's: for the window over a world (comment-window.ts). */
+  readonly agents: ReturnType<typeof homeAgents>["agents"];
+  readonly look: Element;
+  /** A headset is presenting: the world draws all there is. */
+  headset(): boolean;
+  /** Something is in front of them that a window mustn't stand over: a headset, BitLogin's question, their computers, a notice. */
+  busy(): boolean;
+  /** The sheet goes, and nothing brings it back up. */
+  down(): void;
 }
 
 /** BitLogin's question in the VR way: the kit's `VR_ASKS_TAB`, as a page below describes it. */
@@ -179,6 +215,22 @@ export function sameAsLast<A extends readonly unknown[], R>(make: (...args: A) =
   };
 }
 
+/**
+ * Messages kept back while `busy`, and said in their order once it isn't. This page draws its messages above the frame,
+ * so over a note open inside it they covered the note's words and its button on a narrow screen (2026-12-21).
+ */
+export function saidAfter<A extends unknown[]>(say: (...a: A) => void, busy: () => boolean, every = 200): (...a: A) => void {
+  const waiting: A[] = [];
+  const next = (): void => {
+    if (busy()) return void setTimeout(next, every);
+    for (const a of waiting.splice(0)) say(...a);
+  };
+  return (...a) => {
+    if (!waiting.length && !busy()) return say(...a);
+    if (waiting.push(a) === 1) setTimeout(next, every);
+  };
+}
+
 export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Before any part of the kit starts here: what a world last reported is what each begins from. The kit cleans
   // it as it cleans a link's settings, so nothing kept here can turn on what a link couldn't.
@@ -198,6 +250,9 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     playing: () => sounds?.jukebox.playing ?? false,
     // The same reader the page's first file answered a place with (settings.ts): the two can't differ.
     settings: () => shellSettings(),
+    // This page's own fault log, one with the world's in Help (fault-log.ts). Only a site of ours is handed it in a
+    // headset, or can clear it or turn it off there.
+    log: faultLog(o.log, () => localStorage, (origin) => origin === location.origin || SHELL_WORLDS.includes(origin)),
     // A world's headset report: taken as the visitor's own in this page, and kept.
     onReported: (settings) => {
       changeSettings(settings);
@@ -224,6 +279,18 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       o.goHome();
     },
   });
+  // Not over the first visit's note (shared/notice.ts), which only this site's own pages have: another site's page in
+  // the frame can't be read from here, and holds nothing back. Held where they are drawn, so it is the room's own words
+  // too, which never pass through `controls.say` here.
+  const noteOpen = (): boolean => {
+    // Not even asked of another site's page: the answer is always nothing, and WebKit reports each asking as an error.
+    if (below.origin && below.origin !== location.origin) return false;
+    try {
+      return !!o.view.contentDocument?.querySelector("dialog.notice[open]");
+    } catch {
+      return false;
+    }
+  };
   // The room as the place in the frame last reported it, and as this menu drew it: what it showed is what this page
   // saw, kept while the place's description is up and through the moment the frame leaves it.
   let roomSeen: SeenRoom | null = null;
@@ -259,12 +326,15 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // A page of this site's own that fills You itself (the room: signing in to BitPortal, their account, how they
   // look) has those rows of its own there, and this page adds none beside them.
   const filledBelow = (tab: string): boolean => below.origin === location.origin && worldFills(tab);
-  controls.add(...signInRows(below, { ask: () => ask("ask") }));
+  // The kit's rows for a world's sign-in, for a world: the room says its own, with one way out.
+  controls.add(...signInRows(below, { ask: () => ask("ask") }).map((row) => ({ ...row, hidden: () => filledBelow("you") || !!(typeof row.hidden === "function" ? row.hidden() : row.hidden) })));
   controls.add(
     // A guest's own press, over any world (BitLogin docs/guest-accounts.md G6): the guest's account made to last.
     { id: "secure", section: "you", icon: "key", tone: "primary", label: "Secure this account", short: "Secure", hidden: () => filledBelow("you") || !!knownSignedIn() || !knownGuest(), act: () => ask("secure") },
     { id: "account", section: "you", icon: "key", label: `Your account, at ${o.signInHost}`, short: "Account", hidden: () => filledBelow("you"), act: () => ask("account") },
     { id: "files", section: "you", icon: "list", label: `Your files, at ${o.signInHost}`, short: "Files", hidden: () => filledBelow("you"), act: () => ask("files") },
+    // Until Files and Wallet are tabs of their own (NSWP docs/plans/files-money-and-agents-everywhere.md).
+    { id: "wallet", section: "you", icon: "coin", label: `Your wallet, at ${o.signInHost}`, short: "Wallet", hidden: () => filledBelow("you"), act: () => ask("wallet") },
     { id: "library", section: "you", icon: "save", label: `Your purchases, at ${o.signInHost}`, short: "Purchases", hidden: () => filledBelow("you"), act: () => ask("library") },
   );
 
@@ -277,17 +347,24 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Native View preference, never a pinned action, DOM overlay or a setting sent to a world.
   const usage = document.createElement("input");
   usage.type = "checkbox";
-  if (o.bindUsage?.(usage)) controls.add({
-    id: "portal-usage-totals", section: "view", label: "Share usage totals across Portal and Forge",
-    on: () => usage.checked,
-    act() {
-      if (usage.disabled) return controls.say("Your browser blocks usage sharing.");
-      usage.checked = !usage.checked;
-      usage.dispatchEvent(new Event("change"));
-      controls.add();
-      controls.say(usage.checked ? "Sharing public visit counts" : "Public visit counts off");
-    },
-  });
+  const usageNote = document.createElement("p");
+  const usageBound = !!o.bindUsage?.(usage, usageNote);
+  if (usageBound) {
+    followSwitch(usage, () => controls.add());
+    controls.add({
+      id: "portal-usage-totals", section: "view", label: SHARE, detail: () => usageNote.textContent ?? "",
+      on: () => usage.checked,
+      act() {
+        if (usage.disabled) return controls.say(usageNote.textContent || "This can’t be changed here.");
+        usage.checked = !usage.checked;
+        usage.dispatchEvent(new Event("change"));
+        controls.say(usage.checked ? "Sharing usage totals" : "Usage totals off");
+        // Whoever was never told what is counted is told now: nothing is counted before that. In a headset nobody would
+        // see it: then as they next open the menu out of it.
+        if (usage.checked && !presenting()) o.tellCounts?.(usage);
+      },
+    });
+  }
   controls.add(deskMovingSwitch(controls, { presenting, keep: INTENSE_KEY }));
   controls.add({ ...picturesSwitch(controls), hidden: () => !worldFills("people") }, { ...modelsSwitch(controls), hidden: () => !worldFills("people") }, { ...chatSwitch((text) => controls.say(...oneLine(text))), hidden: () => !worldFills("room") });
   // "Arrive unseen", the client's own row in Room (kit 0.132.0): how they arrive in the next world, so it is shown over
@@ -337,13 +414,19 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   const computersWindow = createComputersWindow();
   controls.addSection({ id: "computers", label: "Your computers", icon: "panel", note: () => "A terminal on a computer of your own, beside whatever world you are in. No world sees it, and it stays open through doors." });
   let computerRows: string[] = [];
+  /** The window up, and the menu out of its way: the window first, so that the place hears of it before the menu goes, and
+   *  the kit's menu, closing, leaves the keys with the window that has them. */
+  const showComputers = (pubkey?: string): void => {
+    computersWindow.show(pubkey);
+    menu.setOpen(false);
+  };
   const listComputers = (): void => {
     for (const id of computerRows) controls.remove(id);
     const who = knownSignedIn()?.pubkey ?? null;
     const mine = who ? computersOf(loadComputers(), who) : [];
     const rows = [
-      ...mine.map((c) => ({ id: `shell-terminal-${c.pubkey.slice(0, 12)}`, section: "computers", icon: "panel" as const, label: `A terminal on ${c.name}`, short: "Terminal", hidden: presenting, act: () => computersWindow.show(c.pubkey) })),
-      { id: "shell-computers-show", section: "computers", icon: "panel" as const, label: computersWindow.kept ? "Show your computers" : mine.length ? "Your computers, beside this world" : "Add a computer", short: "Computers", hidden: () => presenting() || computersWindow.open, act: () => computersWindow.show() },
+      ...mine.map((c) => ({ id: `shell-terminal-${c.pubkey.slice(0, 12)}`, section: "computers", icon: "panel" as const, label: `A terminal on ${c.name}`, short: "Terminal", hidden: presenting, act: () => showComputers(c.pubkey) })),
+      { id: "shell-computers-show", section: "computers", icon: "panel" as const, label: computersWindow.kept ? "Show your computers" : mine.length ? "Your computers, beside this world" : "Add a computer", short: "Computers", hidden: () => presenting() || computersWindow.open, act: () => showComputers() },
       { id: "shell-computers-away", section: "computers", icon: "close" as const, label: "Put your computers away (their terminals stay open)", short: "Put away", hidden: () => presenting() || !computersWindow.open, act: () => computersWindow.hide() },
       { id: "shell-computers-close", section: "computers", icon: "close" as const, label: "Close your computers, and their terminals", short: "Close", hidden: () => presenting() || !computersWindow.kept, act: () => computersWindow.close() },
       { id: "shell-computers-headset", section: "computers", kind: "line" as const, icon: "help" as const, label: "In a headset, your computers are in your room (under Panels), and in BitBrowser.", hidden: () => !presenting(), act: () => {} },
@@ -353,6 +436,12 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   };
   listComputers();
   computersWindow.onChange(listComputers);
+  // The place is told too: the mouse is the visitor's while the window is up.
+  // As it goes, the place has the keys again, unless it was put away from the menu, which hands them back itself.
+  computersWindow.onChange(() => {
+    o.computersChanged?.();
+    if (!computersWindow.open && !menu.open) o.view.focus();
+  });
   // Clear of what the menu covers, as a world's view is: nothing of the window's under the menu's marks.
   computersWindow.clear(controls.cover());
   controls.onCover((c) => computersWindow.clear(c));
@@ -369,28 +458,68 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     me: () => agentsMe(goesAsGuest()),
     relays: () => loadSettings().relays,
     presenting,
-    elsewhere: "In a headset, Agents is in your room and in Cyberspace, in their menu.",
+    elsewhere: "In a headset, BitAgents is in your room and in Cyberspace, in their menu.",
+    comesBack: true,
+    ...(o.agentsCounts ? { counts: o.agentsCounts } : {}),
   });
 
   // Help: how to move and how to bring these controls up. What a world says of itself comes after, under its name.
   controls.addSection({ id: "help", label: "Help", icon: "help", note: helpWords("client") });
+  // The fault log's rows are the kit's (`portBelow`'s `log`): drawn again where another page of this site changes the switch.
+  addEventListener("storage", (e: StorageEvent) => (e.key === LOG_SWITCH || e.key === null) && controls.add());
 
   // In a place of its own, under everything else this page draws: the sign-in address's panel is always above it.
   const place = document.createElement("div");
   place.className = "shell-menu";
   o.view.after(place);
+  // Out of sight and of reach while that note is up: the menu stands above the frame, and on a small phone its bar lay on
+  // the note's only press. Looked at rather than told, so that it comes back however the note went, with its page too.
+  const underNote = (): void => { if (place.inert !== noteOpen()) place.inert = noteOpen(); };
+  setInterval(underNote, 200);
+  underNote();
   // Over a page of this site's own, what the page fills is labelled as this site's own (own-labels.ts). Whether it
   // is, is the origin the browser reported for the page, compared exactly.
   const shown = sameAsLast((view: ReturnType<typeof below.port.view>, origin: string | null | undefined, title: string | null) =>
     sameHud(asksFirst(origin === location.origin && title !== null ? asOurOwn(view, title || location.host) : view, asksTrusted(origin, location.origin)), origin === location.origin),
   );
+  // While a place is opening, the name at the head of the menu is its, and its address: the last place's name stood over
+  // a blank view as if they were still there. The name is the door's; the address is this page's own reading.
+  let openingNow: { name: string; address: string } | null = null;
+  const titled = sameAsLast((view: ReturnType<typeof shown>, place: typeof openingNow) => (place ? { ...view, title: `Opening ${place.name}…`, address: place.address } : view));
   const conversation = conversationSignals((name) => below.port.signal(name), () => menu.open || menu.chatOpen);
+  // The room's own messages as they are drawn, with no name in front. They go as somebody else's world arrives
+  // (`arrived`): over it, "You are in the room" would be BitPortal speaking of that world.
+  const roomLines = new Set<HTMLElement>();
   const port = Object.create(below.port, {
     signal: { value: conversation.signal },
-    view: { value: () => shown(below.port.view(), below.origin, below.world ? below.world.title : null) },
+    view: { value: () => titled(shown(below.port.view(), below.origin, below.world ? below.world.title : null), openingNow) },
+    onSay: {
+      value: (fn: Parameters<typeof below.port.onSay>[0]) => {
+        const say = saidAfter((text: string, more: string | undefined, unnamed: boolean) => {
+          // One of the room's kept behind a note until they were somewhere else: not said there, where it has no name.
+          if (unnamed && below.origin !== location.origin) return;
+          fn(text, more);
+          const line = unnamed && (menu.element.shadowRoot ?? menu.element).querySelector<HTMLElement>(".says > :last-child");
+          if (line) roomLines.add(line);
+        }, noteOpen);
+        // Whose page it is, is asked as it speaks, not once a note has gone: the next place could be up by then.
+        return below.port.onSay((text, more) => {
+          const words = below.origin === location.origin && below.world ? inOurOwnWords(text, below.world.title || location.host) : text;
+          say(words, more, words !== text);
+        });
+      },
+    },
   }) as typeof below.port;
+  // The kit hears keys and presses on the whole page. While a sheet of this page's own is over the menu they are the
+  // sheet's: Escape would put away the menu behind it, and leave the sheet. Said before the kit listens, so heard first.
+  for (const type of ["keydown", "keyup", "pointerdown"]) addEventListener(type, (e) => {
+    if (document.querySelector("dialog.notice[open]")) e.stopImmediatePropagation();
+    // The same for the keys over the window for a comment. A press goes on: the window counts one that came too early.
+    else if (type !== "pointerdown" && document.querySelector(".choose-session")) e.stopImmediatePropagation();
+  }, true);
   const menu = mountMenu(port, { parent: place });
   agentsHere.tab.mount(menu);
+  let threadWasOpen = agentsHere.tab.staying()?.wasOpen === true;
   sheetOpen = () => menu.open;
   setInterval(() => {
     // Losing the last thread on sign-out can dismiss chat without a close button press.
@@ -405,6 +534,11 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   let heldAt: string | null = o.cameFor ? "" : null;
   const show = (): void => {
     menu.setHidden(!below.speaks);
+    // This page was loaded again under an open thread of theirs: it is up again, with the words they hadn't sent.
+    if (below.speaks && threadWasOpen) {
+      threadWasOpen = false;
+      if (!presenting() && !menu.open) menu.setOpen(true, "agents");
+    }
     if (below.speaks && heldAt !== null) {
       const at = `${below.origin}|${below.world?.title ?? ""}`;
       if (heldAt === "") heldAt = at;
@@ -454,6 +588,19 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   };
   below.onChange(watchAsks);
 
+  // What is counted is said on the front page, in the lobby and in BitAgents. Whoever has only ever come in here is told
+  // as they open the menu, a pause they chose. Not as it comes up by itself, for a question or after this page was
+  // loaded again, and never in a headset, where nobody would see it: then at the next opening.
+  const sheet = menu.element.shadowRoot?.querySelector<HTMLElement>(".sheet");
+  if (usageBound && o.tellCounts && sheet) {
+    let up = menu.open;
+    new MutationObserver(() => {
+      if (menu.open === up) return;
+      up = menu.open;
+      if (up && beforeAsks === undefined && !presenting() && navigator.userActivation?.isActive !== false) o.tellCounts?.(usage);
+    }).observe(sheet, { attributes: true, attributeFilter: ["hidden"] });
+  }
+
   // Escape, while this page fills the screen, is held where the browser lets it: Escape then brings the menu, and
   // Escape again leaves fullscreen (the kit's rule, in the kit's menu). Elsewhere it is the browser's, as before.
   watchEscape();
@@ -476,8 +623,11 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
 
   // Who has the keys (the plan, 17.2). While the sheet and the panel are down, the frame has them. The kit hands
   // them back after a press on the bar and as the sheet closes; these are the ways left for this page to come to
-  // have them when it shouldn't.
-  const frameShouldHaveKeys = (): boolean => !menu.open && !menu.chatOpen && !o.panelOpen();
+  // have them when it shouldn't. Not from Back, on the cover over a place that is opening (main.ts): Enter there is
+  // Back's own (as it is a button's on this page's own sheet), and giving the keys away as it went down meant Back was never pressed.
+  // Nor from your computers, over the place: what is typed there is for a terminal.
+  const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-counting, .shell-computers, .choose-session, dialog[open]");
+  const frameShouldHaveKeys = (): boolean => !menu.open && !menu.chatOpen && !o.panelOpen() && !onCover();
   const giveBack = (): void => {
     if (frameShouldHaveKeys() && document.activeElement !== o.view) o.view.focus();
   };
@@ -496,31 +646,60 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     giveBack();
   });
 
+  // This page stays while places come and go in its frame, for days perhaps. Over somebody else's world it says itself that
+  // there is a newer one: that world's kit watches only its own site. Our own places' kit watches this one, and says it there;
+  // but renewed by itself (as they came back to the tab), our place has nothing more to say, and this page is still the old one.
+  sayNewer({ say: (text, more) => controls.say(text, more), quiet: () => below.speaks && (below.origin !== location.origin || ownPlaceRenewed(o.view)) && !presenting() && !menu.open && !menu.chatOpen && !o.panelOpen() && !openingNow });
+
   // For trials, as the room has (`__bitportalTest`): what this page holds, to be read and never pressed through.
   (window as unknown as { __bitportalShell?: unknown }).__bitportalShell = { below, sounds, controls, pictures, kept };
 
   return {
-    usageNotice() {
-      controls.say("Public visits are counted", "Turn off usage totals for Portal and Forge in View. No names or page addresses are shared.");
-    },
     get open() {
       return menu.open;
+    },
+    get chatUp() {
+      return menu.chatOpen;
+    },
+    get messages() {
+      return [...(menu.element.shadowRoot ?? menu.element).querySelectorAll(".says > *")];
+    },
+    topTaken: (left, right) => {
+      let down = 0;
+      for (const part of (menu.element.shadowRoot ?? menu.element).querySelectorAll<HTMLElement>(".id, .menu, .world-tile, .as, .full, .low, .quiet")) {
+        const b = part.getBoundingClientRect();
+        if (b.height > 0 && b.top < innerHeight / 3 && b.right > left && b.left < right && getComputedStyle(part).visibility !== "hidden") down = Math.max(down, b.bottom);
+      }
+      return down;
     },
     get shown() {
       return below.speaks;
     },
-    arrived: () => {
+    arrived: (origin) => {
       // A new place: nothing comes back up for the last one. What the last one showed of its room is told, once.
       o.leftPlace?.(roomSeen);
       roomSeen = null;
       asideFor = null;
       menu.setOpen(false);
+      if (origin !== location.origin) {
+        // A press on a line is the kit's own way of putting it away, its timers with it.
+        for (const line of roomLines) if (line.isConnected) line.click();
+      }
+      for (const line of roomLines) if (!line.isConnected) roomLines.delete(line);
     },
     aside: () => {
       asideFor = menu.open ? "you" : asideFor;
       menu.setOpen(false);
     },
     leaving: () => leavingOnPurpose(),
+    opening: (place) => {
+      if (place?.name === openingNow?.name && place?.address === openingNow?.address) return;
+      openingNow = place;
+      controls.add();
+    },
+    computersUp: () => computersWindow.open,
+    // Nothing of theirs is lost by it: a program in a terminal, words not sent yet, a sign-in under way.
+    mayRenew: () => !presenting() && !o.panelOpen() && !computersWindow.running && agentsHere.tab.staying()?.waits() !== true && agentsHere.tab.staying()?.keep() !== false,
     panelClosed: () => {
       const at = asideFor;
       asideFor = null;
@@ -529,5 +708,13 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       return true;
     },
     below,
+    agents: agentsHere.agents,
+    look: menu.element,
+    headset: presenting,
+    busy: () => presenting() || beforeAsks !== undefined || computersWindow.open || noteOpen() || !!document.querySelector("dialog[open]"),
+    down: () => {
+      asideFor = null;
+      menu.setOpen(false);
+    },
   };
 }

@@ -4,7 +4,7 @@
 //   - The visitor signs in at BitLogin, in another tab of this site, by a real press. BitLogin's frames tell one
 //     another, and BitPortal's own client on the shell's page hears it.
 //   - The tab, still open and never reloaded, now says whose computers they are (Signed in as npub…).
-//   - The Agents page (/agents/, as BitBrowser opens it) is titled "Agents · Sign in" before, and "Agents" after.
+//   - The Agents page (/agents/, as BitBrowser opens it) is titled "BitAgents · Sign in" before, and "BitAgents" after.
 //   - Signed out the same way, the tab says to sign in again, and the page's title says so.
 //
 // What is real: this checkout's build under its built rules (trials/served.mjs), BitLogin's own client as vendored, the
@@ -153,12 +153,12 @@ try {
   await until(() => hud.getByRole("button", { name: /^Menu/ }).isVisible(), 60000);
   for (let n = 0; n < 3 && !(await hud.getByRole("button", { name: "Close", exact: true }).isVisible().catch(() => false)); n++) await press(hud.getByRole("button", { name: /^Menu/ }));
   await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
-  for (let n = 0; n < 30 && !/^Agents/.test(await chosen()); n++) {
+  for (let n = 0; n < 30 && !/^BitAgents/.test(await chosen()); n++) {
     const was = await chosen();
     await page.keyboard.press("ArrowRight");
     for (let i = 0; i < 60 && (await chosen()) === was; i++) await wait(100);
   }
-  check("over the world, the menu is on Agents", /^Agents/.test(await chosen()), await chosen());
+  check("over the world, the menu is on Agents", /^BitAgents/.test(await chosen()), await chosen());
   check("nobody is signed in: Agents says to sign in", await until(async () => /Sign in to see the Claude Code and Codex sessions on your computers\./.test(await menuText()), 20000), (await menuText()).slice(0, 400));
   const loadsBefore = loads;
   // The shell's own client of the sign-in address, up and asked (agents-home.ts asks it as Agents is made): its frame,
@@ -192,14 +192,14 @@ try {
   await agentsPage.bringToFront();
   await agentsPage.setViewportSize({ width: 480, height: 760 });
   await agentsPage.goto(`${PORTAL}/agents/`, { timeout: 60000 });
-  check("the Agents page, signed in: titled Agents", !!(await until(async () => (await agentsPage.title()) === "Agents", 20000)), await agentsPage.title());
+  check("the Agents page, signed in: titled BitAgents", !!(await until(async () => (await agentsPage.title()) === "BitAgents", 20000)), await agentsPage.title());
 
   // ---- Signed out the same way: the tab and the page's title both follow, with nothing reloaded.
   await signedAt("out");
   await page.bringToFront();
   const outNote = await until(async () => { const t = await menuText(); return /Sign in to see the Claude Code and Codex sessions on your computers\./.test(t) ? t : null; }, 20000);
   check("signed out elsewhere, the Agents tab says to sign in again, without a reload", !!outNote && loads === loadsBefore, (await menuText()).slice(0, 400));
-  check("the Agents page, signed out: titled Agents · Sign in", !!(await until(async () => (await agentsPage.title()) === "Agents · Sign in", 20000)), await agentsPage.title());
+  check("the Agents page, signed out: titled BitAgents · Sign in", !!(await until(async () => (await agentsPage.title()) === "BitAgents · Sign in", 20000)), await agentsPage.title());
   check("no page errors", errors.length === 0, errors);
 } finally {
   await browser.close();
