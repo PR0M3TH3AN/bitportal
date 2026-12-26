@@ -140,6 +140,11 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   check("their messages are still called theirs, the older ones and the one they pressed", names.length >= 2 && names.every((t) => t === "You"), names);
   const arrow = await page.evaluate(() => { const s = document.querySelector("#lines .turnover summary"), a = s?.querySelector("i")?.getBoundingClientRect(), w = s?.querySelector("b")?.getBoundingClientRect(); return a && w ? { a: [a.right, a.top, a.bottom], w: [w.left, w.top, w.bottom] } : null; });
   check("the arrow stands beside its words", !!arrow && arrow.a[0] <= arrow.w[0] && arrow.w[0] - arrow.a[0] < 24 && arrow.a[1] < arrow.w[2] && arrow.w[1] < arrow.a[2], arrow);
+  await page.locator("#lines .turnover summary").first().click();
+  const copy = await page.locator("#lines .turnover details p").first().innerText().catch(() => "");
+  check("the copy's line opens to where its work goes", /^Codex works in a copy of your folder\. When Claude goes on, Codex’s work comes into your folder\. If that can’t be done, you’re told\./.test(copy), copy);
+  await shot(page, "6b-copy-line");
+  await page.locator("#lines .turnover summary").first().click();
   await tell(page, "leaves", { ok: true, folder: "copy", back: true, changed: 1 });
   await choose(page, /^Claude/);
   check("the way back says that Claude is told what Codex did", /^Claude goes on, and is told what Codex did\. Its work comes along\. This chat, and the files Claude opens, go to Anthropic\./.test(await said(page)), await said(page));
