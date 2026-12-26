@@ -4,7 +4,7 @@ function d(e) {
   if (!e) return null;
   try {
     const n = JSON.parse(e);
-    return typeof n.pubkey != "string" || typeof n.npub != "string" ? null : {
+    return typeof n.pubkey != "string" || typeof n.npub != "string" || n.wordsUnsaved === !0 ? null : {
       pubkey: n.pubkey,
       npub: n.npub,
       ...typeof n.name == "string" && n.name ? { name: n.name } : {}

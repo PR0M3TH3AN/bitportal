@@ -1,79 +1,145 @@
-import { W as d, aC as w, aD as b } from "./bitlogin-shared-B-t_eccn.js";
-const r = (a, n = 200) => {
-  if (typeof a != "string") return "";
-  const s = (o) => o < 32 || o >= 127 && o <= 159 || o >= 8203 && o <= 8207 || o >= 8232 && o <= 8238 || o >= 8288 && o <= 8297 || o === 65279, e = Array.from(a, (o) => s(o.codePointAt(0) ?? 0) ? " " : o).join("").split(" ").filter(Boolean).join(" ");
-  return [...e].length > n ? `${[...e].slice(0, n).join("")}…` : e;
-}, u = [
-  ["name", "Name"],
-  ["display_name", "Display name"],
-  ["about", "About"],
-  ["picture", "Picture"],
-  ["banner", "Banner"],
-  ["website", "Website"],
-  ["nip05", "Verified name (NIP-05)"],
-  ["lud16", "Lightning address"],
-  ["lud06", "Lightning address (LNURL)"]
-], l = (a) => {
-  try {
-    const n = JSON.parse(a);
-    if (n && typeof n == "object" && !Array.isArray(n)) return n;
-  } catch {
-  }
-  return {};
-}, k = new Map(u), g = (a, n) => a === "name" || a === "display_name" ? d(n) || r(n, 48) : typeof n == "string" ? r(n) : n == null ? "" : r(JSON.stringify(n), 120);
-function j(a, n) {
-  const s = (t) => k.get(t) ?? `"${r(t, 40)}"`, e = [...u.map(([t]) => t), ...[.../* @__PURE__ */ new Set([...Object.keys(n), ...Object.keys(a)])].filter((t) => !k.has(t)).sort()], o = [];
-  let i = 0;
-  for (const t of e) {
-    const c = g(t, n[t]), p = g(t, a[t]);
-    !c && !p || (c === p && JSON.stringify(n[t]) === JSON.stringify(a[t]) ? i += 1 : c ? p ? o.push(`${s(t)}: ${p}. It was: ${c}`) : o.push(`${s(t)}, removed. It was: ${c}`) : o.push(`${s(t)}, added: ${p}`));
-  }
-  return o.length === 0 && o.push("Nothing would change: it says what your profile says now."), i > 0 && o.push(`${i} other ${i === 1 ? "field stays" : "fields stay"} as ${i === 1 ? "it is" : "they are"}.`), {
-    title: "Change your Nostr profile?",
-    warning: "This is what would change, everywhere you use this account. A lightning address is where people send you money: if it is changing, check it.",
-    lines: o
+import { M as h, es as w, aR as v, aP as f, ae as z, aX as x, et as q, eu as S } from "./bitlogin-shared-B1eUgpPU.js";
+const V = !0, B = ["wallet", "files", "buy", "post", "lists"], A = !0, U = !0, R = "It can also find out what you bought elsewhere.", L = ["act on your wallet", "read your files and save to them", "change your profile and relay list", "delete what you've published"], E = "No single payment or purchase can be over your limit.", W = [...L, "find out what you bought elsewhere"], M = {
+  inside: { label: "Use BitLogin inside VR", line: `Convenient. A world you're in could show you anything, and act on your wallet, read your files and save to them, change your profile and relay list, and delete what you've published. ${E}${` ${R}`}` },
+  out: { label: "Step out to BitLogin each time", line: "Safer. Your wallet and files open on BitLogin's own page." }
+}, C = {
+  /** On the Allow screen for an application's set, where its family already has BitLogin inside VR in this browser. */
+  allow: (a) => `You chose BitLogin inside VR for these worlds. If you allow this, ${a} has both at once: everything listed here, done without asking you, and your wallet, your files and the rest of BitLogin inside VR, at its own press.`,
+  /** On the phone, where the one press gives both: the two parts stand above, each by itself (2026-12-23). */
+  phone: (a, n) => `With one press ${a} gets both lists above, and can do everything on them without asking you.${n.length ? ` The same goes for ${n.join(" and ")}, once you allow ${n.length === 1 ? "its own list" : "their own lists"} on this device.` : ""}`,
+  /** On the phone, choosing BitLogin inside VR for a family that has applications BitLogin knows. */
+  pairing: (a) => `${a.join(" and ")} ${a.length === 1 ? "is an application" : "are applications"} in these worlds. Where you have allowed ${a.length === 1 ? "it its" : "one its"} own permissions on this device, or allow them later, ${a.length === 1 ? "it has" : "it then has"} both at once: those, done without asking you, and BitLogin inside VR, at its own press.`
+};
+function N(a) {
+  return a ? [...new Set(Object.keys(w).filter((n) => v(n, a)).map((n) => w[n].name))] : [];
+}
+function O(a, n) {
+  return n ? !!f(n) && z(n) : x(a) !== null;
+}
+const b = "/.well-known/nswp.json";
+function D(a = "") {
+  let n = null, s = /* @__PURE__ */ new Set(), e = /* @__PURE__ */ new Set();
+  const r = h(a), t = (i) => {
+    try {
+      const o = new URL(String(i));
+      return r && o.protocol === "http:" && h(o.origin) && !o.username && !o.password || o.protocol === "https:" && !o.port && !o.username && !o.password ? o.origin : "";
+    } catch {
+      return "";
+    }
+  }, c = (i) => {
+    if (!n || !n.vr || !n.signedIn || !n.site) return !1;
+    const o = t(i);
+    return !!o && o === t(n.site) && String(i) === `${o}${b}`;
+  }, g = (i) => {
+    if (!n || !n.vr || !n.signedIn) return !1;
+    const o = t(i);
+    return c(i) ? !0 : !!o && s.has(o);
+  };
+  return {
+    set(i) {
+      n = i, s = new Set([...i?.mints ?? [], ...i?.servers ?? [], ...i?.services ?? []].map(t).filter(Boolean));
+      const o = new Set([...i?.mints ?? [], ...i?.services ?? []].map(t).filter(Boolean));
+      e = new Set((i?.servers ?? []).map(t).filter((m) => m && !o.has(m)));
+    },
+    allows: g,
+    /**
+     * A world's own description file, read for the frame's own code outside VR way too (docs/bag-add.md: what the
+     * world says it offers). One door, for one address: `site` is the frame's own word for the world it is in, never
+     * a caller's choice of path. A GET with no credentials and nothing of the person in it, never sent on, and not
+     * read past 256 KB. Null for anything that isn't that file, or isn't JSON.
+     */
+    async readWorldFile(i, o) {
+      const m = t(o);
+      if (!m || m !== o) return null;
+      try {
+        const p = await i(`${m}${b}`, { method: "GET", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", redirect: "error" });
+        if (!p.ok) return null;
+        const u = await p.text();
+        return u.length <= 256 * 1024 ? JSON.parse(u) : null;
+      } catch {
+        return null;
+      }
+    },
+    /** A fetch that asks only what `allows`, and BitLogin's own address (its own files, never a third party). */
+    wrap(i) {
+      return ((o, m) => {
+        const p = typeof o == "string" ? o : o instanceof URL ? o.href : o.url;
+        let u = !1;
+        try {
+          u = !!a && new URL(p, a).origin === a;
+        } catch {
+          u = !1;
+        }
+        if (!u && !g(p)) return Promise.reject(new TypeError("That address isn't one of your mints or file servers."));
+        if (u) return i(o, m);
+        const d = (m?.method ?? (typeof o == "object" && "method" in o ? o.method : "GET")).toUpperCase();
+        if (c(p) && !s.has(t(p)))
+          return d !== "GET" || m?.body != null ? Promise.reject(new TypeError("That address isn't one of your mints or file servers.")) : i(p, { method: "GET", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", redirect: "error" });
+        const y = d === "GET" && m?.body == null && e.has(t(p));
+        return i(o, y ? m : { ...m, redirect: "error" });
+      });
+    }
   };
 }
-function q(a, n) {
-  if (a.kind === 0 && typeof n == "string") return j(l(a.content), l(n));
-  if (a.kind === 0) {
-    const s = l(a.content), e = u.filter(([i]) => r(s[i])).map(([i, t]) => `${t}: ${i === "name" || i === "display_name" ? d(s[i]) || r(s[i], 48) : r(s[i])}`), o = Object.keys(s).filter((i) => !u.some(([t]) => t === i));
-    return o.length && e.push(`And ${o.length} other ${o.length === 1 ? "field" : "fields"}: ${r(o.join(", "), 120)}`), e.length === 0 && e.push("An empty profile: no name, no picture, nothing about you."), n === null && e.push("Your profile as it is now couldn't be read, so this is the whole new one, not only what changes."), {
-      title: "Replace your Nostr profile?",
-      warning: "This replaces your whole profile, everywhere you use this account. Anything not listed here is removed from it. A lightning address is where people send you money: check it.",
-      lines: e
+const I = ["XMLHttpRequest", "EventSource", "WebSocket", "WebTransport"];
+function G(a) {
+  for (const n of I) {
+    if (!(n in a)) continue;
+    const s = function() {
+      throw new TypeError(`${n} isn't used by BitLogin's signer.`);
     };
+    try {
+      Object.defineProperty(a, n, { value: s, writable: !1, configurable: !1 });
+    } catch {
+      a[n] = s;
+    }
   }
-  if (a.kind === 5) {
-    const s = a.tags.filter((i) => i[0] === "e" && i[1]).map((i) => `Note ${r(i[1], 64)}`), e = a.tags.filter((i) => i[0] === "a" && i[1]).map((i) => `Item ${r(i[1], 120)}`), o = [...s, ...e].slice(0, 12);
-    return s.length + e.length > 12 && o.push(`And ${s.length + e.length - 12} more.`), o.length === 0 && o.push("It names nothing to delete."), r(a.content) && o.push(`Reason given: ${r(a.content)}`), {
-      title: `Ask relays to delete ${s.length + e.length === 1 ? "this" : `these ${s.length + e.length} things`}?`,
-      warning: "A deletion can't be undone. Relays that honour it remove what is named, anywhere it was posted from, not only what you posted in this world. Some relays, and anyone who already has a copy, keep it.",
-      lines: o
-    };
-  }
-  if (a.kind === 10002) {
-    const s = a.tags.filter((o) => o[0] === "r" && o[1]), e = s.slice(0, 20).map((o) => `${r(o[1], 120)}${o[2] === "read" ? " (read only)" : o[2] === "write" ? " (write only)" : ""}`);
-    return s.length > 20 && e.push(`And ${s.length - 20} more.`), e.length === 0 && e.push("An empty list: no relays at all."), {
-      title: "Replace the list of relays you use?",
-      warning: "This replaces your whole relay list. Other apps look there to find your notes and to reach you, and BitLogin looks there when you take a site back. A list of relays you don't know could hide you, or what you do, from the people who follow you.",
-      lines: e
-    };
-  }
-  if (a.kind === 1) {
-    const s = a.content.replace(/\s+/gu, " ").trim();
-    return {
-      title: "Post this note?",
-      warning: "It's posted as you, in public: anyone who follows you can see it, wherever they read your notes.",
-      lines: [s ? `"${s.length > 280 ? `${s.slice(0, 280)}…` : s}"` : "An empty note."]
-    };
-  }
-  return { title: "Sign this?", warning: "BitLogin can't say what this does.", lines: [`Kind ${a.kind}`] };
+  if (a.navigator && typeof a.navigator.sendBeacon == "function")
+    try {
+      Object.defineProperty(a.navigator, "sendBeacon", { value: () => !1, writable: !1, configurable: !1 });
+    } catch {
+      a.navigator.sendBeacon = () => !1;
+    }
 }
-function $(a, n) {
-  return a.add ? { title: "Follow this account?", warning: "Your follow list is public, and every app you use reads it.", lines: [n(a.add)] } : { title: "Stop following this account?", warning: "Your follow list is public, and every app you use reads it.", lines: [n(a.remove ?? "")] };
+function H(a, n, s = []) {
+  return ((e, r) => {
+    const t = typeof e == "string" ? e : e instanceof URL ? e.href : e.url;
+    let c = null;
+    try {
+      c = new URL(t, n);
+    } catch {
+      c = null;
+    }
+    return !c || c.protocol === "https:" && c.origin !== n && !s.includes(c.origin) ? Promise.reject(new TypeError("BitLogin's worker reaches no other address over https.")) : a(e, r);
+  });
 }
-const y = `ac
+const k = { guardMs: 900, expiryMs: 6e4 };
+function X() {
+  const a = /* @__PURE__ */ new Map();
+  return {
+    issue(n, s = Date.now()) {
+      for (const [r, t] of a) s - t.at > k.expiryMs && a.delete(r);
+      const e = Array.from(crypto.getRandomValues(new Uint8Array(12)), (r) => r.toString(16).padStart(2, "0")).join("");
+      return a.set(e, { what: n, at: s }), e;
+    },
+    /** Take a confirm down unanswered: nothing is done for it. */
+    forget(n) {
+      a.delete(n);
+    },
+    /** Whether this confirm is one this gate put and has not yet been answered. */
+    has(n) {
+      return typeof n == "string" && a.has(n);
+    },
+    answer(n, s, e = Date.now()) {
+      if (typeof n != "string") return null;
+      const r = a.get(n);
+      if (!r) return null;
+      const t = e - r.at < k.guardMs, c = e - r.at > k.expiryMs;
+      return t ? null : (a.delete(n), s === !0 && !c ? r.what : null);
+    }
+  };
+}
+const _ = `ac
 com.ac
 edu.ac
 gov.ac
@@ -7023,7 +7089,7 @@ zara
 zero
 zip
 zone
-zuerich`, f = `co.krd
+zuerich`, T = `co.krd
 edu.krd
 art.pl
 gliwice.pl
@@ -10539,32 +10605,32 @@ enterprisecloud.nu
 zone.id
 nett.to
 zabc.net`;
-let m = null;
-const v = () => {
-  if (m) return m;
-  m = /* @__PURE__ */ new Map();
-  for (const a of y.split(`
-`)) m.set(a, !1);
-  for (const a of f.split(`
-`)) m.set(a, !0);
-  return m;
+let l = null;
+const P = () => {
+  if (l) return l;
+  l = /* @__PURE__ */ new Map();
+  for (const a of _.split(`
+`)) l.set(a, !1);
+  for (const a of T.split(`
+`)) l.set(a, !0);
+  return l;
 };
-function h(a) {
-  const n = v(), s = a.toLowerCase().split(".");
+function j(a) {
+  const n = P(), s = a.toLowerCase().split(".");
   for (let e = 0; e < s.length; e++) {
-    const o = s.slice(e).join(".");
-    if (n.has(`!${o}`)) return { labels: s.length - e - 1, isPrivate: n.get(`!${o}`) };
-    if (n.has(o)) return { labels: s.length - e, isPrivate: n.get(o) };
-    const i = s.slice(e + 1).join(".");
-    if (i && n.has(`*.${i}`)) return { labels: s.length - e, isPrivate: n.get(`*.${i}`) };
+    const r = s.slice(e).join(".");
+    if (n.has(`!${r}`)) return { labels: s.length - e - 1, isPrivate: n.get(`!${r}`) };
+    if (n.has(r)) return { labels: s.length - e, isPrivate: n.get(r) };
+    const t = s.slice(e + 1).join(".");
+    if (t && n.has(`*.${t}`)) return { labels: s.length - e, isPrivate: n.get(`*.${t}`) };
   }
   return { labels: 1, isPrivate: !1 };
 }
-function z(a) {
-  const n = a.toLowerCase().split("."), { labels: s } = h(a);
+function $(a) {
+  const n = a.toLowerCase().split("."), { labels: s } = j(a);
   return n.length > s ? n.slice(n.length - s - 1).join(".") : "";
 }
-function A(a) {
+function Y(a) {
   if (typeof a != "string" || a.length > 300) return "";
   let n;
   try {
@@ -10572,12 +10638,24 @@ function A(a) {
   } catch {
     return "";
   }
-  if (n.protocol !== "https:" || n.port || n.origin !== a || !w(n.hostname) || h(n.hostname).isPrivate) return "";
-  const s = z(n.hostname);
-  return s ? b + s : "";
+  if (n.protocol !== "https:" || n.port || n.origin !== a || !q(n.hostname) || j(n.hostname).isPrivate) return "";
+  const s = $(n.hostname);
+  return s ? S + s : "";
 }
 export {
-  $ as a,
-  q as d,
-  A as f
+  U as V,
+  X as a,
+  A as b,
+  D as c,
+  B as d,
+  M as e,
+  Y as f,
+  E as g,
+  W as h,
+  V as i,
+  C as j,
+  N as k,
+  H as l,
+  G as r,
+  O as v
 };
