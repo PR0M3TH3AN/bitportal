@@ -1,10 +1,10 @@
 import {
   LENT,
   createLentTab
-} from "./shared-LTFXM65U.js";
+} from "./shared-K5M6EA4F.js";
 import {
   visitorsOwnRow
-} from "./shared-YAWJLKEF.js";
+} from "./shared-NDPRZGO6.js";
 import {
   barWheel,
   overWorld
@@ -18,8 +18,8 @@ import {
   loadPicture,
   plainPress,
   viewCovers
-} from "./shared-2QUPX7MR.js";
-import "./shared-GVVLHEJN.js";
+} from "./shared-CXYWIK54.js";
+import "./shared-4O3XN2CF.js";
 import {
   changeSettings,
   currentSettings,
@@ -33,7 +33,7 @@ import {
   sinceHere,
   speakMenu,
   startingForm
-} from "./shared-F5BJG3C5.js";
+} from "./shared-2HFAELR6.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/menu-above.ts
@@ -191,7 +191,7 @@ var CLIENTS = [
   "bl-files"
 ];
 var ASKS_FIRST = "bl-asks";
-var VISITORS_ROWS = ["back", "main", "home", "go-home", "doors", "list", "agents"];
+var VISITORS_ROWS = ["back", "main", "home", "go-home", "doors", "list"];
 var COLOR = /^#[0-9a-f]{6}$/;
 var EVERY_MS = 125;
 var rowOf = (item, onBar) => ({

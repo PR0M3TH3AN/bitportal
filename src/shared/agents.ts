@@ -19,10 +19,12 @@ import { interruptedSends, type DeliveryStore } from "./agents-interrupted.js";
 import { fileReceipt } from "./agents-file-receipt.js";
 import { joinPages, olderThan, trimPages, type Page } from "./agents-record.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
-import { peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
+import { peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, AGENTS_TITLE_CHARS, plainWords, isSessionId, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
 import { openingPace } from "./opening-pace.js";
 import { cleanHostName, cleanHostRelays, type AgentHost } from "./agent-hosts.js";
 import { ago } from "./agent-time.js";
+import { readBeforeStart, type BeforeStart } from "./agents-before-start.js";
+import { quietWords, REFUSED } from "./agent-delivery.js";
 import { readJobs, readResources, readRun, type JobInfo, type Resources, type RunView } from "./agent-compute.js";
 
 /** The NIP-32 namespace every agent wrap carries outside (nswp-agents D345): BitRelay's category for it. */
@@ -156,6 +158,10 @@ export interface AgentLine {
   mine?: string;
   /** A "delivered" message with a reply of the session's after it. */
   replied?: boolean;
+  /** Still in its computer's queue, which gives it back: which one there (`takeBack`). */
+  back?: string;
+  /** What has to happen on its computer before it goes on. */
+  waitsFor?: "chatgpt";
   /** Only the runner's receipt or a provider-labelled transcript can confirm a route. */
   via?: "queued" | "steered";
   steering?: boolean;
@@ -261,6 +267,8 @@ export interface Agents {
   ask(host: AgentHost, verb: AskVerb, content: Record<string, unknown>, ms?: number): Promise<HostAnswer>;
   /** Ask each computer (or one) what it has and its named jobs again, now (nswp-agents D346). */
   refreshCompute?(host?: string): Promise<void>;
+  /** What that computer says of one of its projects before a thread is started there; null where it doesn't say. */
+  beforeStart?(host: string, folder: string, kind: "claude" | "codex"): Promise<BeforeStart | null>;
   /**
    * Run one of the visitor's named jobs on that computer. The answer is its first word: the run started, or why not.
    * `onUpdate` hears what it printed lately and its end. Only on the visitor's press: never on an agent's word alone.
@@ -271,7 +279,7 @@ export interface Agents {
   /** The runs started from this page on a computer, newest first, as they last stood. */
   runs?(host: string): RunView[];
   /** A new session on that computer (nswp-agents D338): only on the visitor's press. */
-  startSession?(host: string, content: { kind: "claude" | "codex"; folder: string; text: string; model?: string; autonomy?: "plan" | "ask" | "edits" | "auto" }): Promise<HostAnswer>;
+  startSession?(host: string, content: { kind: "claude" | "codex"; folder: string; text: string; model?: string; effort?: string; from?: "main"; autonomy?: "plan" | "ask" | "edits" | "auto" }): Promise<HostAnswer>;
   /**
    * The other AI goes on with a chat (nswp-agents D415): from their press, or, without `text`, only asked how the press
    * with that `id` went. `heard` gets every answer, some of them minutes later. `ok` false: nothing left this device.
@@ -293,6 +301,8 @@ export interface Agents {
   browse?(host: string): Promise<void>;
   historyStatus?(host: string, session: string): { text: string; loading: boolean; retry: boolean };
   answer?(host:string, session:string, id:string, answers:(string|number)[]|null): Promise<HostAnswer>;
+  /** Takes a message of theirs out of its computer's queue again, while it has `back`. The computer says whether it could. */
+  takeBack?(host: string, session: string, line: AgentLine): Promise<HostAnswer>;
   detail?(host: string, session: string): ThreadDetail;
   send(host: string, session: string, text: string, model?: string, steerTurn?: string): Promise<SendResult>;
   /** Start an idle session's turn, with the waker's fixed line. */
@@ -324,7 +334,7 @@ function readBacklogPart(v: unknown): { runner: boolean; agents: { name: string;
   return { runner: b.runner === true, agents };
 }
 
-export type AskVerb = "pair" | "unpair" | "status" | "resources" | "jobs" | "cancel" | "start" | "backlog" | "dictate" | "usage" | "download" | "pictures" | "leaves";
+export type AskVerb = "pair" | "unpair" | "status" | "resources" | "jobs" | "cancel" | "start" | "backlog" | "dictate" | "usage" | "download" | "pictures" | "leaves" | "takeback";
 
 /** A chat that another AI goes on with has one row: the one that goes on. */
 const rowsOf = new WeakMap<HostState, HostState>();
@@ -459,6 +469,12 @@ export function createAgents(o: AgentsOptions): Agents {
   };
   /** The newest messages heard for each session, by its host's time, so an older answer doesn't replace a newer. */
   const details = new Map<string, ThreadDetail>();
+  /** A thread that was started here, by the first words it was given: its name until its computer says one. */
+  const begunWith = new Map<string, string>();
+  const callIt = (host: string) => {
+    const st = states.get(host), nameless = (s: AgentSession) => !s.title && begunWith.has(keyOf(host, s.id));
+    if (st?.state.sessions.some(nameless)) states.set(host, { ...st, state: { ...st.state, sessions: st.state.sessions.map((s) => (nameless(s) ? { ...s, title: begunWith.get(keyOf(host, s.id))! } : s)) } });
+  };
   const submitted = new Map<string, number>();
   const liveRequest = (host:string, session:string) => {
     const key = keyOf(host,session);
@@ -664,6 +680,7 @@ export function createAgents(o: AgentsOptions): Agents {
             }
           }
           states.set(host, { state: mergeHistory(host, current), heardAt: when, at: reply.at });
+          callIt(host);
         }
       }
     } else if (reply.verb === "result") {
@@ -738,9 +755,13 @@ export function createAgents(o: AgentsOptions): Agents {
       const pending: AgentLine[] = (m.pending ?? []).map(p => ({
         key: k + "-queue-" + p.id, at:p.at, who:"user", sent:p.steered ? "steered" : p.receipt ? "accepted" : "queued",
         text:p.cut ? p.words + " (" + p.cut + " more characters on the computer)" : p.words,
+        ...(p.back && !p.cut ? {back:p.id} : {}), ...(p.waits ? {waitsFor:p.waits} : {}),
       }));
       if (m.queueIncomplete) pending.push({key:k+"-queue-more", who:"note", at,
         text:"Some queued messages couldn’t be shown. Check your computer before resending."});
+      if (m.quiet) pending.push({key:k+"-quiet", who:"note", at, text:quietWords(m.quiet, states.get(host)?.state.host || hostBy(host)?.name || "")});
+      // Once each, at the time it happened.
+      for (const r of m.refused ?? []) push(host, m.session, { who: "note", text: REFUSED[r.why], at: r.at }, `refused-${r.at}-${r.why}`);
       const { model, models, suggestion, usage, steerTurn, showsPictures, fileDays } = m;
       const interaction = asked?.verb==="open" && asked.session===m.session && following?.key===k &&
         m.interaction && m.interaction.expires>sec() && m.interaction.expires<=sec()+420 ? m.interaction : undefined;
@@ -1423,7 +1444,8 @@ export function createAgents(o: AgentsOptions): Agents {
         const asked = firstAsked.get(host.pubkey) ?? 0;
         const status = statusOf.get(host.pubkey);
         return {
-          host,
+          // By the name it gives itself: an entry made without one says "A computer", and two of those look alike.
+          host: st?.state.host ? { ...host, name: st.state.host } : host,
           state: st ? oneRowEach(st.state) : null,
           heardAt: st?.heardAt ?? 0,
           trouble,
@@ -1635,6 +1657,19 @@ export function createAgents(o: AgentsOptions): Agents {
       const content = answers===null ? {session,id,skip:true} : {session,id,answers:[...answers]};
       return ask(h,"answer",content,15000,current);
     },
+    takeBack: async (host, session, line) => {
+      const h = hostBy(host), k = keyOf(host, session);
+      if (!h || h.owner !== o.me() || !line.back) return { answered:false, ok:false, why:"", content:{} };
+      const got = await ask(h, "takeback", { session, item:line.back }, 20_000, () => h.owner === o.me());
+      if (got.ok) {
+        // Gone from what is shown at once: this page's own line, what was said about it, and the queue's.
+        const local = lineMap.get(k), r = record.get(k);
+        if (local && line.mine) lineMap.set(k, local.filter((l) => l.key !== line.mine && l.of !== line.mine));
+        if (r) record.set(k, { ...r, pending:r.pending.filter((l) => l.back !== line.back) });
+        changed();
+      }
+      return got;
+    },
     send: async (host, session, text, model, steerTurn) => {
       const h = hostBy(host);
       const words = plainText(text, AGENTS_MOST_TEXT + 1);
@@ -1707,6 +1742,10 @@ export function createAgents(o: AgentsOptions): Agents {
     refreshCompute: async (only) => {
       await Promise.all(o.hosts().filter((h) => !only || h.pubkey === only).map((h) => askCompute(h, true)));
     },
+    beforeStart: async (host, folder, kind) => {
+      const h = hostBy(host), r = h && await ask(h, "resources", { folder, kind }, 15_000);
+      return r?.answered && r.ok ? readBeforeStart(r.content, folder) : null;
+    },
     run: async (host, job, onUpdate) => {
       const h = hostBy(host);
       if (!h) return { ok: false, said: "That computer isn't one of yours here any more." };
@@ -1757,8 +1796,14 @@ export function createAgents(o: AgentsOptions): Agents {
     startSession: async (host, content) => {
       const h = hostBy(host);
       if (!h) return { answered: false, ok: false, why: "That computer isn't one of yours here any more.", content: {} };
-      const r = await ask(h, "start", { ...content, autonomy: content.autonomy ?? "ask" }, 30_000,
+      const r = await ask(h, "start", { ...content, autonomy: content.autonomy ?? "ask" }, content.from ? 55_000 : 30_000, // up to 20 s of it to fetch main
         () => hostBy(host)?.addedAt === h.addedAt && hostBy(host)?.owner === h.owner);
+      const words = plainWords(content.text, AGENTS_TITLE_CHARS);
+      if (r.ok && isSessionId(r.content.session) && words && hostBy(host)?.owner === h.owner) {
+        begunWith.set(keyOf(host, r.content.session), words);
+        // Its computer may have listed it before it answered.
+        callIt(host), changed();
+      }
       void list(host);
       return r;
     },
@@ -1819,6 +1864,7 @@ export function createAgents(o: AgentsOptions): Agents {
         record.clear();
         messagesAt.clear();
         details.clear();
+        begunWith.clear();
         following = null;
         offered.clear();
         ignored.clear();
@@ -1881,6 +1927,7 @@ export function createAgents(o: AgentsOptions): Agents {
       record.clear();
       messagesAt.clear();
       details.clear();
+      begunWith.clear();
       following = null;
       offered.clear();
       changed();

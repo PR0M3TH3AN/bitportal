@@ -61,13 +61,11 @@ import {
   hearWith,
   keyMeant,
   kindOfKey,
-  markComingBack,
   placeLiveKeys,
   programsRunning,
   shifted,
-  soundTo16k,
-  wasRefreshed
-} from "./shared-UHVG7QN6.js";
+  soundTo16k
+} from "./shared-DWJJWMXT.js";
 import {
   CLIENT_LOG_LINES,
   LEVEL_WORDS,
@@ -93,7 +91,7 @@ import {
   setKeptElsewhere,
   sizeSwitch,
   stepsHeard
-} from "./shared-QDSVENSP.js";
+} from "./shared-RTFQZ3HP.js";
 import {
   DebugLog
 } from "./shared-G653LGVH.js";
@@ -101,6 +99,7 @@ import {
   FAINT_KEY,
   MARK,
   SHEET_LOOK,
+  SIGN_IN_WISH_MS,
   accountAction,
   addFollowingControls,
   addSavesControls,
@@ -114,6 +113,7 @@ import {
   identityHost,
   identityKey,
   identitySection,
+  justCarriedOut,
   keepGuestAction,
   libraryAction,
   onHereAs,
@@ -128,6 +128,7 @@ import {
   scrollMore,
   signInFirst,
   signInHere,
+  signInStarts,
   signerAction,
   signerKeyNow,
   signerNamed,
@@ -144,12 +145,18 @@ import {
   wholeTabShown,
   wholeTabsBand,
   windowsShownInVr,
+  wishOnceSignedIn,
   worldPeople,
   worldSigner
-} from "./shared-MQEQCD42.js";
+} from "./shared-Y26DXKNK.js";
+import {
+  markComingBack,
+  stayedAfterAll,
+  wasRefreshed
+} from "./shared-DY5ZMKJO.js";
 import {
   tabLent
-} from "./shared-LTFXM65U.js";
+} from "./shared-K5M6EA4F.js";
 import {
   RUN,
   addDeskControls,
@@ -162,12 +169,14 @@ import {
   modelsSwitch,
   onModelsChange,
   picturesSwitch,
+  repliesUp,
   setAimScale,
   showsModels,
   takingMouse,
+  tellReplies,
   unseenSwitch,
   watchFov
-} from "./shared-YAWJLKEF.js";
+} from "./shared-NDPRZGO6.js";
 import {
   DEFAULT_THEME,
   FEED_LIMITS,
@@ -194,21 +203,31 @@ import {
   showsPictures,
   viewCovers,
   wrapWords
-} from "./shared-2QUPX7MR.js";
+} from "./shared-CXYWIK54.js";
 import {
   ITEM_BUDGET,
+  NOT_SOLD_HERE,
   addBagControls,
+  createCancelled,
   createItemStore,
+  createPaidShown,
+  createSelling,
   mayHold,
   mayWear,
   scriptAllowed,
   showsItems
-} from "./shared-X3IF4HKL.js";
+} from "./shared-4HKNXGYE.js";
 import {
+  CHECKING_PAID,
+  NOT_PAID,
   PAYMENT_FIRST,
+  PAY_UNHEARD,
+  closedWord,
+  paymentClosed,
   refusedForNow,
-  refusedWords
-} from "./shared-E5U67CEG.js";
+  refusedWords,
+  tipEnded
+} from "./shared-2EWRS6DF.js";
 import {
   LEAD_HAND,
   VALUE_EVERY_MS,
@@ -240,7 +259,7 @@ import {
   valueJson,
   valueName,
   valueWord
-} from "./shared-GVVLHEJN.js";
+} from "./shared-4O3XN2CF.js";
 import {
   CLIENT_WORD_MS,
   arrivedSettings,
@@ -264,7 +283,7 @@ import {
   sayToClient,
   screenNotHere,
   sent
-} from "./shared-F5BJG3C5.js";
+} from "./shared-2HFAELR6.js";
 
 // packages/sdk/src/home.ts
 import * as THREE59 from "three";
@@ -640,7 +659,14 @@ function skylineShapes() {
   arch.sweep(moulding, frames, mouldingPaint, { loop: true });
   return { towers: [spire, blade, twin, stack], arch };
 }
-function bakePlaced(parts) {
+var whole = (steps) => {
+  for (; ; ) {
+    const s = steps.next();
+    if (s.done) return s.value;
+  }
+};
+var PLACED_A_STEP = 12;
+function* placing(parts) {
   const names = Object.keys(parts[0].geometry.attributes);
   let count = 0;
   for (const { geometry, at: at4 } of parts) count += geometry.attributes.position.count * at4.length;
@@ -654,6 +680,7 @@ function bakePlaced(parts) {
   const v = new THREE.Vector3();
   const turn4 = new THREE.Matrix3();
   let base = 0;
+  let placed = 0;
   for (const { geometry, at: at4 } of parts) {
     const n = geometry.attributes.position.count;
     for (const m of at4) {
@@ -672,6 +699,7 @@ function bakePlaced(parts) {
         } else to.set(from.array, base * size);
       }
       base += n;
+      if (++placed % PLACED_A_STEP === 0) yield;
     }
   }
   out.computeBoundingSphere();
@@ -706,9 +734,10 @@ function withoutUnseen(geometry, radius, low, high) {
   geometry.computeBoundingSphere();
   return n / 3 - keep.length;
 }
-function bakeSkyline(clear, seed) {
+function* skylineSteps(clear, seed) {
   const rand = seeded(20261117 + seed);
   const shapes2 = skylineShapes();
+  yield;
   const each = shapes2.towers.map(() => []);
   const snap = (n) => Math.round(n / 2) * 2;
   const up = new THREE.Vector3(0, 1, 0);
@@ -734,8 +763,7 @@ function bakeSkyline(clear, seed) {
     const size = 110 + rand() * 70;
     archAt.push(new THREE.Matrix4().compose(new THREE.Vector3(Math.sin(angle) * out, 0, Math.cos(angle) * out), new THREE.Quaternion().setFromAxisAngle(up, angle), new THREE.Vector3(size, size, size)));
   }
-  const baked = bakePlaced([...shapes2.towers.map((shape, k) => ({ geometry: shape.geometry(), at: each[k] })), { geometry: shapes2.arch.geometry(), at: archAt }]);
-  return baked;
+  return yield* placing([...shapes2.towers.map((shape, k) => ({ geometry: shape.geometry(), at: each[k] })), { geometry: shapes2.arch.geometry(), at: archAt }]);
 }
 function createEnvironment(accent, opts = {}) {
   const group = new THREE.Group();
@@ -755,12 +783,21 @@ function createEnvironment(accent, opts = {}) {
     for (const o of figures.children) ticking.push(o.material);
     group.add(figures);
   }
+  let horizon = null;
   if (opts.skyline !== false) {
     const alloy = createAlloy(glow, { ground, gloss: 0.6, speed: 0.25, reach: 5 });
     ticking.push(alloy);
-    const baked = bakeSkyline(clear, seed);
-    if (opts.seenFrom) withoutUnseen(baked, opts.seenFrom.radius, opts.seenFrom.low ?? 0, opts.seenFrom.high);
-    const skyline = new THREE.Mesh(baked, alloy);
+    const skyline = new THREE.Mesh(new THREE.BufferGeometry(), alloy);
+    const seenFrom2 = opts.seenFrom;
+    horizon = (function* () {
+      const baked = yield* skylineSteps(clear, seed);
+      if (seenFrom2) {
+        yield;
+        withoutUnseen(baked, seenFrom2.radius, seenFrom2.low ?? 0, seenFrom2.high);
+      }
+      skyline.geometry = baked;
+    })();
+    if (!opts.horizonLater) whole(horizon);
     skyline.name = "skyline";
     skyline.frustumCulled = false;
     skyline.userData.nswpNoHit = true;
@@ -819,6 +856,9 @@ function createEnvironment(accent, opts = {}) {
     group,
     update(t) {
       for (const m of ticking) m.uniforms.uTime.value = t;
+    },
+    async raiseHorizon(turn4) {
+      while (horizon && !horizon.next().done) await turn4();
     }
   };
 }
@@ -1634,6 +1674,17 @@ function strip() {
   };
   return nav;
 }
+function gameButtonsAtFoot(rows, tall) {
+  return rows.flatMap(({ row, buttons }) => {
+    const seen = buttons.filter((b) => b.width > 0 && b.height > 0 && b.x < row.x + row.width && b.x + b.width > row.x && b.y < row.y + row.height && b.y + b.height > row.y);
+    if (!seen.length) return [];
+    const x = Math.max(row.x, Math.min(...seen.map((b) => b.x)));
+    const y = Math.max(row.y, Math.min(...seen.map((b) => b.y)));
+    const width = Math.min(row.x + row.width, Math.max(...seen.map((b) => b.x + b.width))) - x;
+    const height = Math.min(row.y + row.height, Math.max(...seen.map((b) => b.y + b.height))) - y;
+    return y > tall / 2 ? [{ x, y, width, height }] : [];
+  });
+}
 function createGameHud(layout, move) {
   const host = document.createElement("aside");
   host.hidden = true;
@@ -1661,12 +1712,15 @@ function createGameHud(layout, move) {
   for (const event of ["pointerdown", "pointerup", "click", "mousedown", "touchstart", "touchend"])
     host.addEventListener(event, (e) => e.stopPropagation());
   document.body.append(host);
+  const stopCover = move ? () => {
+  } : addViewCover(() => host.hidden ? [] : gameButtonsAtFoot(strips.map((n) => ({ row: n.getBoundingClientRect(), buttons: [...n.children].map((b) => b.getBoundingClientRect()) })), innerHeight), "card");
   let panel, ctx, signature = "";
   function hide() {
     if (!host.hidden) host.hidden = true;
     if (panel) panel.visible = false;
   }
   function destroy() {
+    stopCover();
     host.remove();
     panel?.removeFromParent();
     panel?.material.map?.dispose();
@@ -1872,7 +1926,7 @@ var PRESS_BESIDE = `
   how-intense fov fps jump turn turn-mode vr-performance look-motion look-own look-size look-speed look-wrist move-fade
   move-hand move-mode move-narrow move-style item-swap-hands item-thumbs seat-sit seat-stand your-look-back your-look-done
   your-look-part-hat panel-hide panel-library panel-note sound-all sound-delay sound-echo sound-effects sound-hear sound-hum
-  sound-music sound-nudge sound-piece sound-shared sound-voices sound-words juke-back juke-bar juke-forward juke-next
+  bag-check-again sound-music sound-nudge sound-piece sound-shared sound-voices sound-words juke-back juke-bar juke-forward juke-next
   juke-place juke-play juke-previous juke-repeat juke-shuffle wavlake-after wavlake-all wavlake-back wavlake-next
   wavlake-playing wavlake-release-# wavlake-search wavlake-track-#`;
 var PRESS_EXACT = `
@@ -3210,6 +3264,11 @@ function createMenuDrawing(controls, opts = {}) {
       sheetDrawn = "";
       barDrawn = "";
     },
+    openOn(section) {
+      d.section = section;
+      d.rowsScroll = d.tabsScroll = 0;
+      shownTab = "";
+    },
     sheetAt(x, y) {
       const L = sheetLayout;
       if (!L) return null;
@@ -4333,10 +4392,8 @@ function createSheetMenu(controls, opts) {
       return desk.section;
     },
     set section(id) {
-      desk.section = id;
-      narrow.section = id;
-      desk.rowsScroll = 0;
-      narrow.rowsScroll = 0;
+      desk.openOn(id);
+      narrow.openOn(id);
     },
     paint(next) {
       mount = next;
@@ -4497,9 +4554,10 @@ function createSheetMenu(controls, opts) {
           const most = Math.max(0, L.rowsContent - L.rowsAt.h);
           const was = d.rowsScroll;
           d.rowsScroll = Math.max(0, Math.min(most, d.rowsScroll + y * dt * 600));
-          if (d.rowsScroll !== was) s.paint(mount);
+          if (d.rowsScroll !== was) controls.signal("menuUsed"), s.paint(mount);
         } else if (L && !L.workspace && Math.abs(x) > 0.3 && aimed?.startsWith("sheet:tab")) {
           d.tabsScroll = Math.max(0, d.tabsScroll + x * dt * 600);
+          controls.signal("menuUsed");
           s.paint(mount);
         }
       }
@@ -5685,6 +5743,7 @@ function createConsole(controls, opts) {
       if (hit === "open") return openMenu("kit");
       if (hit === "world") return openMenu("world");
       if (!open || hit === "pane") return;
+      controls.signal("menuUsed");
       if (sm.press(hit) === "close") setOpen(false, mount);
       sinceRead = 1;
     },
@@ -6852,6 +6911,7 @@ var wanted = false;
 var asked = null;
 var taken = false;
 var holding = null;
+var asking = false;
 var times = { called: null, asked: null, given: null, taken: null, why: null };
 var granted = false;
 var ARRIVAL_CHARS = 16 * 1024;
@@ -6880,9 +6940,11 @@ function arriveImmersive(o = {}) {
   const ask = (why) => {
     times.asked = performance.now();
     times.why = why;
+    asking = true;
     asked = xr.requestSession("immersive-vr", sessionInit()).then(
       (session) => {
         times.given = performance.now();
+        asking = false;
         session.addEventListener("end", () => {
           holding?.stop();
           holding = null;
@@ -6892,6 +6954,7 @@ function arriveImmersive(o = {}) {
         return session;
       },
       () => {
+        asking = false;
         if (why === "arrival" && !taken) {
           asked = null;
           times.asked = times.why = null;
@@ -6929,6 +6992,62 @@ function sayInputSources(session, heard = []) {
     event = plain();
   }
   session.dispatchEvent(event);
+}
+var STARS_TURN = { afterMs: 90, waitMs: 100, againMs: 20 };
+var turnAt = -STARS_TURN.afterMs;
+var turnMissed = false;
+var turnWaiting = [];
+var turnPort = null;
+var turnNext = null;
+var turnFrames = 0;
+var turnDrawn = () => {
+  turnMissed = false;
+  turnFrames++;
+  if (!turnWaiting.length) return;
+  const next = () => {
+    if (starsHeld()) turnWaiting.shift()?.();
+    else for (const go of turnWaiting.splice(0)) go();
+  };
+  const tasks = globalThis.scheduler;
+  if (typeof tasks?.postTask === "function") return void tasks.postTask(next, { priority: "user-blocking" });
+  if (!turnPort) {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => turnNext?.();
+    turnPort = channel.port2;
+  }
+  turnNext = next;
+  turnPort.postMessage(0);
+};
+var starsHeld = () => holding !== null || asking;
+function pauseForStars() {
+  if (!starsHeld() || performance.now() - turnAt < STARS_TURN.afterMs) return Promise.resolve();
+  if (!holding) {
+    return new Promise((done) => {
+      turnWaiting.push(() => {
+        turnAt = performance.now();
+        done();
+      });
+      turnDrawn();
+    });
+  }
+  return new Promise((done) => {
+    let gone = false;
+    const before = turnFrames;
+    const go = () => {
+      if (gone) return;
+      gone = true;
+      clearTimeout(late);
+      turnAt = performance.now();
+      done();
+    };
+    const late = setTimeout(() => {
+      turnMissed = turnFrames === before;
+      const at4 = turnWaiting.indexOf(go);
+      if (at4 >= 0) turnWaiting.splice(at4, 1);
+      go();
+    }, turnMissed ? STARS_TURN.againMs : STARS_TURN.waitMs);
+    turnWaiting.push(go);
+  });
 }
 function arrivalTimes() {
   return { ...times };
@@ -7050,18 +7169,21 @@ void main() {
   let last = start;
   let middle2 = null;
   let ahead = [0, -1];
+  let placed = false;
   const frame3 = (_now, f) => {
     if (stopped) return;
-    const layer = session.renderState.baseLayer;
-    if (layer && layer !== mine) return void quiet.stop();
+    const { baseLayer: layer, layers: layers2 } = session.renderState;
+    if (layer !== mine && (layer || placed || layers2?.length)) return void quiet.stop();
     session.requestAnimationFrame(frame3);
     if (!layer) return;
+    placed = true;
     gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
     if (tunnel) gl.clearColor(HYPERSPACE.ground[0] / 255, HYPERSPACE.ground[1] / 255, HYPERSPACE.ground[2] / 255, 1);
     else gl.clearColor(glass[0] * 0.35, glass[1] * 0.35, glass[2] * 0.35, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     const pose = space ? f.getViewerPose(space) : null;
     if (!pose) return;
+    turnDrawn();
     const moving = !tunnel || !prefersReducedMotion() && (motion ? motion() : chose);
     if (tunnel) {
       if (!middle2) {
@@ -7113,6 +7235,8 @@ void main() {
     stop() {
       if (stopped) return;
       stopped = true;
+      if (holding === quiet) holding = null;
+      turnDrawn();
       let tries = 40;
       const release2 = () => {
         if (session.renderState.baseLayer === mine && !ended.has(session) && --tries > 0) return void setTimeout(release2, 250);
@@ -7215,6 +7339,10 @@ function hookScene(scene, key, lists, run2) {
   if (!runs.includes(run2)) runs.push(run2);
 }
 var ended2 = /* @__PURE__ */ new WeakMap();
+var sceneFrames = (scene) => ({
+  before: [...hooked.get(scene) ?? []],
+  after: [...ended2.get(scene) ?? []]
+});
 function onSceneFrameEnd(scene, run2) {
   hookScene(scene, "onAfterRender", ended2, run2);
 }
@@ -7811,9 +7939,18 @@ var WARM = {
 async function warmPrograms(renderer, scene, camera, within = WARM.withinMs) {
   const start = performance.now();
   const before = renderer.info?.programs?.length ?? 0;
-  const counted = (whole2) => ({ programs: Math.max(0, (renderer.info?.programs?.length ?? 0) - before), ms: performance.now() - start, whole: whole2 });
+  const counted = (whole3) => ({ programs: Math.max(0, (renderer.info?.programs?.length ?? 0) - before), ms: performance.now() - start, whole: whole3 });
   if (renderer.xr?.isPresenting) return counted(false);
-  let whole = true;
+  if (starsHeld()) {
+    const before2 = warming.get(scene) ?? Promise.resolve();
+    let last = true;
+    const mine = before2.then(async () => void (last = renderer.xr?.isPresenting ? false : await warmInPieces(renderer, scene, camera, within)));
+    warming.set(scene, mine);
+    await mine;
+    noteWorld("open", { step: "shaders", result: last ? "ok" : "slow", ms: performance.now() - start });
+    return counted(last);
+  }
+  let whole2 = true;
   try {
     if (scene.isScene) {
       scene.updateMatrixWorld();
@@ -7823,7 +7960,7 @@ async function warmPrograms(renderer, scene, camera, within = WARM.withinMs) {
     const made2 = parallel && typeof renderer.compileAsync === "function" ? renderer.compileAsync(scene, camera) : Promise.resolve(renderer.compile(scene, camera));
     let timer2;
     const late = new Promise((done) => timer2 = setTimeout(() => done("late"), Math.max(0, within)));
-    whole = await Promise.race([made2, late]) !== "late";
+    whole2 = await Promise.race([made2, late]) !== "late";
     clearTimeout(timer2);
   } catch {
     noteWorld("open", { step: "shaders", result: "failed", ms: performance.now() - start });
@@ -7838,7 +7975,7 @@ async function warmPrograms(renderer, scene, camera, within = WARM.withinMs) {
     const program = renderer.properties.get(material).currentProgram;
     if (!program) continue;
     if (program.isReady?.() === false) {
-      whole = false;
+      whole2 = false;
       continue;
     }
     try {
@@ -7846,9 +7983,123 @@ async function warmPrograms(renderer, scene, camera, within = WARM.withinMs) {
     } catch {
     }
   }
-  noteWorld("open", { step: "shaders", result: whole ? "ok" : "slow", ms: performance.now() - start });
-  return counted(whole);
+  noteWorld("open", { step: "shaders", result: whole2 ? "ok" : "slow", ms: performance.now() - start });
+  return counted(whole2);
 }
+var warming = /* @__PURE__ */ new WeakMap();
+var warmedHere = /* @__PURE__ */ new WeakSet();
+var PIECE = { programs: 6, things: 24 };
+var piecesMade = 0;
+var piecesMs = 0;
+var warmedInPieces = () => ({ pieces: piecesMade, ms: Math.round(piecesMs) });
+var wayOf = (o) => {
+  const x = o;
+  return [x.isInstancedMesh && (x.instanceColor ? "many, coloured" : "many"), x.isBatchedMesh && "batch", x.isSkinnedMesh && "skin", x.receiveShadow && "shadow", x.geometry?.morphAttributes && Object.keys(x.geometry.morphAttributes).length > 0 && "morph"].filter(Boolean).join(" ");
+};
+async function warmInPieces(renderer, scene, camera, within) {
+  let whole2 = true;
+  const parallel = renderer.extensions?.has?.("KHR_parallel_shader_compile") ?? true;
+  const until = performance.now() + Math.max(0, within);
+  const check = (material) => {
+    const { programs, currentProgram } = renderer.properties.get(material);
+    const all2 = programs?.size ? [...programs.values()] : currentProgram ? [currentProgram] : [];
+    if (all2.some((p) => p.isReady?.() === false)) return false;
+    for (const program of all2) {
+      try {
+        program.getUniforms?.();
+      } catch {
+      }
+    }
+    return true;
+  };
+  try {
+    await pauseForStars();
+    if (scene.isScene && !warmedHere.has(scene)) {
+      warmedHere.add(scene);
+      scene.updateMatrixWorld();
+      labelAtlas.frame(renderer, scene, camera);
+      await pauseForStars();
+      const { before, after } = sceneFrames(scene);
+      for (const run2 of [...before, ...after]) {
+        try {
+          run2(renderer, scene, camera);
+        } catch {
+        }
+      }
+      await pauseForStars();
+    }
+    const things = [];
+    scene.traverse((o) => {
+      if (materialsOf(o).length && !warmedHere.has(o)) things.push(o);
+    });
+    const seen = /* @__PURE__ */ new Map();
+    const most = parallel ? PIECE.programs : 1;
+    for (let i = 0; i < things.length; ) {
+      const some = [];
+      const fresh = /* @__PURE__ */ new Set();
+      for (let made2 = 0; i < things.length && made2 < most && some.length < PIECE.things; i++) {
+        const o = things[i];
+        const way2 = wayOf(o);
+        some.push(o);
+        for (const material of materialsOf(o)) {
+          const ways = seen.get(material) ?? /* @__PURE__ */ new Set();
+          seen.set(material, ways);
+          if (ways.has(way2)) continue;
+          ways.add(way2);
+          fresh.add(material);
+          made2++;
+        }
+      }
+      const piece = { traverse: (fn) => some.forEach(fn), traverseVisible: () => {
+      } };
+      const from = performance.now();
+      renderer.compile(piece, camera, scene);
+      for (const o of some) warmedHere.add(o);
+      if (!parallel) for (const material of fresh) check(material);
+      piecesMade++;
+      piecesMs += performance.now() - from;
+      await pauseForStars();
+    }
+    if (parallel) {
+      for (const material of seen.keys()) {
+        while (!check(material)) {
+          if (performance.now() >= until) {
+            whole2 = false;
+            break;
+          }
+          await new Promise((next) => setTimeout(next, 10));
+        }
+        await pauseForStars();
+      }
+    }
+    const pictures = /* @__PURE__ */ new Set();
+    for (const o of things) for (const material of materialsOf(o)) if (seenFrom(o, scene)) picturesOf(material, pictures);
+    for (const picture of pictures) {
+      if (renderer.xr?.isPresenting || performance.now() >= until) break;
+      renderer.initTexture(picture);
+      await pauseForStars();
+    }
+  } catch {
+    return false;
+  }
+  return whole2;
+}
+var seenFrom = (o, top) => {
+  for (let at4 = o; at4 && at4 !== top; at4 = at4.parent) if (!at4.visible) return false;
+  return true;
+};
+function picturesOf(material, into) {
+  const add = (v) => {
+    const t = v;
+    if (!t?.isTexture || t.isVideoTexture || t.isRenderTargetTexture || !(t.version > 0)) return;
+    const image = t.image;
+    if (image && image.complete !== false) into.add(t);
+  };
+  for (const v of Object.values(material)) if (v && typeof v === "object") add(v);
+  const { uniforms } = material;
+  if (uniforms) for (const u of Object.values(uniforms)) add(u?.value);
+}
+var materialsOf = (o) => !(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.material ? [] : Array.isArray(o.material) ? o.material.filter(Boolean) : [o.material];
 function holdUntilWarm(object, o = {}) {
   if (held.has(object)) return;
   const own2 = Object.getOwnPropertyDescriptor(object, "visible");
@@ -8052,7 +8303,7 @@ function watchFresh(o = {}) {
   let stale = false;
   let told = false;
   let asked2 = -Infinity;
-  let asking = null;
+  let asking2 = null;
   let stopped = false;
   const check = (returning = false) => {
     if (stopped) return Promise.resolve(stale);
@@ -8060,11 +8311,11 @@ function watchFresh(o = {}) {
       if (returning && !o.busy?.()) reload();
       return Promise.resolve(true);
     }
-    if (asking) return asking;
+    if (asking2) return asking2;
     if (now() - asked2 < LEAST_MS && first !== void 0) return Promise.resolve(false);
     asked2 = now();
-    asking = stamp2().catch(() => null).then((mark) => {
-      asking = null;
+    asking2 = stamp2().catch(() => null).then((mark) => {
+      asking2 = null;
       if (stopped) return stale;
       if (first == null) {
         first = mark;
@@ -8079,7 +8330,7 @@ function watchFresh(o = {}) {
       }
       return true;
     });
-    return asking;
+    return asking2;
   };
   const built = () => {
     if (stopped) return;
@@ -8589,16 +8840,25 @@ function addLogControls(controls, me) {
 var NOTHING = "Nothing has been noted yet.";
 
 // packages/sdk/src/ui/agents-row.ts
-var AGENTS_ROW = { label: "BitAgents \xB7 opens in your room", short: "BitAgents", opening: "BitAgents is opening." };
+var AGENTS_ROW = {
+  open: "Open BitAgents",
+  here: "Opens here. You stay in this world.",
+  go: "Go to your agents",
+  room: "They open in your room. Its way back brings you here, where you stand.",
+  short: "BitAgents",
+  opening: "BitAgents is opening."
+};
 var agentsPage = () => identityHost() === null ? null : new URL("/agents/", portal.airlockFor()).href;
 function agentsRowOf(controls, leave) {
   return {
     id: "agents",
-    section: "travel",
+    section: "agents",
     icon: "chat",
-    label: () => windowsShownInVr() ? AGENTS_ROW.short : AGENTS_ROW.label,
+    tone: "primary",
+    label: () => windowsShownInVr() ? AGENTS_ROW.open : AGENTS_ROW.go,
+    detail: () => windowsShownInVr() ? AGENTS_ROW.here : AGENTS_ROW.room,
     short: AGENTS_ROW.short,
-    hidden: () => identityHost() === null || !windowsShownInVr() && tabLent(controls, "agents"),
+    hidden: () => identityHost() === null || tabLent(controls, "agents"),
     act: () => {
       const page = windowsShownInVr() ? agentsPage() : null;
       if (!page) return leave();
@@ -8617,6 +8877,7 @@ function agentsAction(controls, leaving = () => ({})) {
     let to = {};
     const stayed = (why) => {
       going = false;
+      stayedAfterAll(why);
       to.stayed?.(why);
     };
     try {
@@ -8631,11 +8892,11 @@ function agentsAction(controls, leaving = () => ({})) {
 
 // packages/sdk/src/comment-tool.ts
 import * as THREE23 from "three";
-import { COMMENT_LIMITS } from "@nswp/core";
+import { COMMENT_LIMITS, COMMENT_NOT_GONE as COMMENT_NOT_GONE2 } from "@nswp/core";
 
 // packages/sdk/src/comment-book.ts
-import { readSpatialComment } from "@nswp/core";
-var COMMENT_BOOK = { most: 20, chars: 6e5, key: "nswp:comments:v1:", tried: "nswp:comments:try", room: 4e3 };
+import { cleanLine, COMMENT_TO_SESSION, isCommentId, readSpatialComment } from "@nswp/core";
+var COMMENT_BOOK = { most: 20, chars: 6e5, key: "nswp:comments:v1:", went: "nswp:comments-went:v1:", tried: "nswp:comments:try", room: 4e3 };
 var commentRefusal = (e) => /quota/i.test(e?.name ?? "") ? "no-room" : "not-kept";
 function newCommentId() {
   return [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -8675,7 +8936,34 @@ function createCommentBook(place, store) {
       return commentRefusal(e);
     }
   };
+  const wentKey = COMMENT_BOOK.went + place;
+  const takeWent = () => {
+    const out = /* @__PURE__ */ new Map();
+    try {
+      for (const [id, to] of Object.entries(JSON.parse(store?.getItem(wentKey) ?? "{}"))) {
+        const name = cleanLine(to?.name, COMMENT_TO_SESSION.name);
+        if (isCommentId(id) && name && out.size < COMMENT_BOOK.most) out.set(id, { name, ...to?.off === true ? { off: true } : {} });
+      }
+    } catch {
+    }
+    return out;
+  };
+  const went = takeWent();
+  const setWent = (id, to) => {
+    if (!to && !went.has(id)) return;
+    if (to) went.set(id, to);
+    else went.delete(id);
+    const all2 = new Map([...takeWent(), ...went]);
+    if (!to) all2.delete(id);
+    try {
+      if (all2.size) store?.setItem(wentKey, JSON.stringify(Object.fromEntries(all2)));
+      else store?.removeItem(wentKey);
+    } catch {
+    }
+  };
   return {
+    went: (id) => went.get(id) ?? null,
+    setWent,
     get list() {
       return list;
     },
@@ -8694,6 +8982,7 @@ function createCommentBook(place, store) {
     remove(id) {
       fresh();
       unkept.delete(id);
+      setWent(id, null);
       list = list.filter((c) => c.id !== id);
       write();
     },
@@ -9144,6 +9433,19 @@ var sheetRgba = (css2, a) => {
   const n = parseInt(css2.slice(1), 16);
   return `rgba(${n >> 16},${n >> 8 & 255},${n & 255},${a})`;
 };
+function commentButtonRows(buttons) {
+  const rows = [];
+  const rest = buttons.filter((b) => !b.swatch);
+  for (let i = 0; i < rest.length; i++) {
+    const [b, next] = [rest[i], rest[i + 1]];
+    if (b.wide || !next || next.wide) rows.push([b]);
+    else {
+      rows.push([b, next]);
+      i++;
+    }
+  }
+  return { swatches: buttons.filter((b) => b.swatch), rows };
+}
 var SETTLES_MS = 500;
 function createCommentCard(o) {
   const host = document.createElement("div");
@@ -9164,16 +9466,25 @@ p { margin: 0; color: var(--soft); }
 p:empty { display: none; }
 /* A press that slides over the card marks none of its words, only those they write. */
 textarea { -webkit-user-select: text; user-select: text; width: 100%; min-height: 64px; resize: vertical; font: inherit; font-size: max(16px, 1em); color: inherit; background: var(--box); border: 1px solid var(--line); border-radius: ${L.field.boxCorners}px; padding: 8px 10px; }
-div { display: flex; flex-wrap: wrap; gap: ${L.rows.gap}px; }
-button { flex: 1 1 auto; min-height: 44px; padding: 6px 12px; font: inherit; color: inherit; background: var(--fill); border: 1px solid var(--line); border-radius: ${L.row.corners}px; cursor: pointer; touch-action: manipulation;
+/* Two columns of one width: no button moves or grows with what another one says. */
+div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: ${L.rows.gap}px; }
+div div { grid-column: 1 / -1; display: flex; flex-wrap: wrap; }
+button { min-width: 0; min-height: 44px; padding: 6px 12px; font: inherit; color: inherit; background: var(--fill); border: 1px solid var(--line); border-radius: ${L.row.corners}px; cursor: pointer; touch-action: manipulation;
   display: inline-flex; gap: 7px; align-items: center; justify-content: center; -webkit-tap-highlight-color: transparent; }
 button svg { width: 1.4em; height: 1.4em; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 button i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); }
 button.swatch { flex: 0 0 44px; padding: 0; }
 button[aria-pressed="true"] { border-color: var(--on); background: var(--onfill); }
+button.alone { grid-column: 1 / -1; }
+button.wide { justify-content: flex-start; text-align: left; }
+button svg { flex: none; }
+button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+button small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: .85em; font-weight: 500; color: var(--soft); }
 button.main { font-weight: 650; border-color: var(--strong); }
 button:hover:not(:disabled), button:focus-visible, textarea:focus-visible { border-color: var(--ink); outline: 0; box-shadow: 0 0 0 1px var(--ink); }
-button:disabled { opacity: .45; cursor: default; }`;
+button:disabled { opacity: .45; cursor: default; }
+/* A small phone: no more than half of it is the card's. The box still grows by its corner. */
+@media (max-height: 700px) { section { gap: 6px; } textarea { height: 48px; min-height: 48px; } }`;
   try {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(css2);
@@ -9248,27 +9559,35 @@ button:disabled { opacity: .45; cursor: default; }`;
       if (now !== ids && pressing) changed = performance.now();
       ids = now;
       const held2 = root.activeElement?.dataset.id;
-      row.replaceChildren(
-        ...view.buttons.map((b) => {
-          const el = document.createElement("button");
-          el.type = "button";
-          el.dataset.id = b.id;
-          if (b.careful) el.dataset.careful = "";
-          el.disabled = !!b.off;
-          el.className = [b.swatch ? "swatch" : "", b.main ? "main" : ""].join(" ").trim();
-          if (b.on !== void 0) el.setAttribute("aria-pressed", String(b.on));
-          if (b.swatch) {
-            el.setAttribute("aria-label", b.label);
-            const dot = document.createElement("i");
-            dot.style.background = b.swatch;
-            el.append(dot);
-          } else {
-            if (b.icon) el.append(sheetIcon(b.icon));
-            el.append(b.label);
-          }
-          return el;
-        })
-      );
+      const { swatches, rows } = commentButtonRows(view.buttons);
+      const made2 = (b, alone = false) => {
+        const el = document.createElement("button");
+        el.type = "button";
+        el.dataset.id = b.id;
+        if (b.careful) el.dataset.careful = "";
+        el.disabled = !!b.off;
+        el.className = [b.swatch ? "swatch" : "", alone ? "alone" : "", b.wide ? "wide" : "", b.main ? "main" : ""].filter(Boolean).join(" ");
+        if (b.on !== void 0) el.setAttribute("aria-pressed", String(b.on));
+        if (b.swatch) {
+          el.setAttribute("aria-label", b.label);
+          const dot = document.createElement("i");
+          dot.style.background = b.swatch;
+          el.append(dot);
+        } else {
+          if (b.icon) el.append(sheetIcon(b.icon));
+          if (b.detail) {
+            const both = document.createElement("span");
+            const under = document.createElement("small");
+            under.textContent = b.detail;
+            both.append(b.label, under);
+            el.append(both);
+          } else el.append(b.label);
+        }
+        return el;
+      };
+      const inks = document.createElement("div");
+      inks.append(...swatches.map((b) => made2(b)));
+      row.replaceChildren(...swatches.length ? [inks] : [], ...rows.flatMap((r) => r.map((b) => made2(b, r.length === 1))));
       if (held2) row.querySelector(`[data-id="${held2}"]`)?.focus();
     },
     hide() {
@@ -9289,22 +9608,21 @@ function sheetIcon(name) {
   svg.append(path);
   return svg;
 }
-var COMMENT_BOARD = { wide: 480, pad: 16, row: 52, gap: 8, swatch: 52, px: 2, metres: 0.46, ahead: 0.6, below: 0.34, tilt: -35, order: 30 };
+var COMMENT_BOARD = { wide: 480, pad: 16, row: 52, gap: 8, swatch: 52, px: 2, tall: 60, metres: 0.46, ahead: 0.6, below: 0.34, tilt: -35, order: 30, foot: -0.2 };
 function commentButtonBoxes(buttons, top) {
   const B = COMMENT_BOARD;
   const boxes = [];
   const room = B.wide - B.pad * 2;
   let y = top;
-  const swatches = buttons.filter((b) => b.swatch);
+  const { swatches, rows } = commentButtonRows(buttons);
   swatches.forEach((b, i) => boxes.push({ ...b, x: B.pad + i * (B.swatch + B.gap), y, w: B.swatch, h: B.swatch }));
   if (swatches.length) y += B.swatch + B.gap;
-  const rest = buttons.filter((b) => !b.swatch);
-  rest.forEach((b, i) => {
-    const alone = i === rest.length - 1 && i % 2 === 0;
-    const w = alone ? room : (room - B.gap) / 2;
-    boxes.push({ ...b, x: B.pad + i % 2 * (w + B.gap), y, w, h: B.row });
-    if (i % 2 || alone) y += B.row + B.gap;
-  });
+  for (const r of rows) {
+    const w = (room - B.gap * (r.length - 1)) / r.length;
+    const h = r.some((b) => b.detail) ? B.tall : B.row;
+    r.forEach((b, i) => boxes.push({ ...b, x: B.pad + i * (w + B.gap), y, w, h }));
+    y += h + B.gap;
+  }
   return { boxes, bottom: y - B.gap };
 }
 function sheetWrap(g, text, most, lines) {
@@ -9383,6 +9701,7 @@ function createCommentBoard(scene, onPress) {
       material.map = texture;
     } else texture.needsUpdate = true;
     sheet.scale.set(B.metres, B.metres * height / B.wide, 1);
+    sheet.position.y = B.foot + sheet.scale.y / 2;
     g.setTransform(B.px, 0, 0, B.px, 0, 0);
     g.clearRect(0, 0, B.wide, height);
     const round2 = (x, y, w, h, r) => {
@@ -9445,10 +9764,27 @@ function createCommentBoard(scene, onPress) {
         g.fill();
       } else {
         g.fillStyle = t.ink;
-        g.textAlign = "center";
         g.font = font2(17, b.main ? 650 : 500);
-        g.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 16);
-        g.textAlign = "left";
+        if (b.wide) {
+          const most = b.w - 28;
+          const mid = b.y + b.h / 2;
+          g.fillText(sheetWrap(g, b.label, most, 1)[0] ?? "", b.x + 14, b.detail ? mid - 11 : mid, most);
+          if (b.detail) {
+            g.font = font2(15);
+            g.fillStyle = sheetRgba(t.ink, 0.8);
+            g.fillText(sheetWrap(g, b.detail, most, 1)[0] ?? "", b.x + 14, mid + 12, most);
+          }
+        } else {
+          g.textAlign = "center";
+          const mid = b.y + b.h / 2;
+          g.fillText(b.label, b.x + b.w / 2, b.detail ? mid - 11 : mid, b.w - 16);
+          if (b.detail) {
+            g.font = font2(15);
+            g.fillStyle = sheetRgba(t.ink, 0.8);
+            g.fillText(sheetWrap(g, b.detail, b.w - 16, 1)[0] ?? "", b.x + b.w / 2, mid + 12, b.w - 16);
+          }
+          g.textAlign = "left";
+        }
       }
       g.globalAlpha = 1;
     }
@@ -10825,14 +11161,14 @@ function askWorldSigner(controls, opts) {
         for (const [name, was] of [...waitingFor]) {
           if (!signer.more.includes(name)) continue;
           waitingFor.delete(name);
-          if (Date.now() - was.at < 3e5) was.then();
+          if (Date.now() - was.at < 3e5 && (was.who === null || was.who === signer.pubkey)) was.then();
         }
       });
     }
     const where = signer.host ?? "your sign-in address";
     if (signer.offers && !signer.offers.includes(what)) return `${where} doesn't let a world ${to} yet. It can be done at your home.`;
     if (paymentIsOpen(signer)) return refusedWords(PAYMENT_FIRST);
-    waitingFor.set(what, { then, at: Date.now() });
+    waitingFor.set(what, { then, at: Date.now(), who: signer.pubkey ?? null });
     signer.want([...signer.more, what]);
     const here = signer.panel;
     const inVr = opts.presenting();
@@ -10851,6 +11187,271 @@ function askWorldSigner(controls, opts) {
   };
   askers.set(controlsOf(controls), askSigner);
   return askSigner;
+}
+
+// packages/sdk/src/comment-choice.ts
+import { COMMENT_NOT_GONE, SESSION_STATE_WORDS } from "@nswp/core";
+var COMMENT_CHOICE = {
+  /** A computer that hasn't answered for this long is taken to be off, in seconds. */
+  offS: 120,
+  /** A sent comment with no word from its computer for this long is said to have none, in ms. */
+  quietMs: 8e3,
+  /** How often, in ms, and how many times at most, the comment that started a session is asked about with no news of it. */
+  startAskMs: 6e4,
+  startAsks: 12
+};
+var COMMENT_CHOICE_SAYS = {
+  looking: "Looking for your sessions\u2026",
+  none: "None of your sessions takes a comment now.",
+  /** The list holds no computer at all. Most people have none, so only their own press brings it up (`CommentChoice.nobody`). */
+  noComputer: "No computers found. If you've added one, open BitPortal once.",
+  unread: "Your sessions couldn't be read. Try again in a moment.",
+  notAllowed: "BitLogin asks you once if this world may.",
+  asking: "Asking BitLogin\u2026",
+  /** In a headset where no page of BitLogin's can be shown. */
+  onPhone: (site) => `Allow ${site} on your phone, under Sites you allowed. Then press again.`,
+  notYes: "Not allowed yet, so nothing went. Press again to be asked.",
+  off: "Your computer is off. It gets there when it's back on.",
+  quiet: "Sent. Your computer hasn't answered yet.",
+  unsure: "Not confirmed. Look at the chat before you send it again.",
+  unreached: "No relay could be reached. Try again in a moment.",
+  old: "This computer needs a newer BitAgents.",
+  gone: "That session is gone. Choose another.",
+  late: "It came too late, so your agent didn't get it. Send it again.",
+  limited: "That's many comments at once. Try again in a minute.",
+  field: "This comment can't be sent from here.",
+  /** Sent with leave to build here, and that was wrong or over. The world makes a new one at their next press. */
+  build: "It didn't go: the leave to build here has run out. Press again.",
+  unanswered: "No answer yet. Press again: it never arrives twice.",
+  onItsWay: (name) => `On its way to ${name}.`,
+  waiting: (name) => `Waiting its turn in ${name}.`,
+  given: (name) => `Sent to ${name}.`,
+  /** A session that isn't there yet, as a row names it. */
+  newChat: "New chat that can build",
+  /** Of a comment that is to start one (`CommentTarget.starts`), where the words above wouldn't be true. */
+  starting: "Starting a new chat\u2026",
+  started: "Your new chat has it.",
+  notThere: "That computer isn't there now, so no chat was started.",
+  tooLate: "It came too late, so no chat was started.",
+  manyChats: "No chat was started: that's many new ones at once. Try again in a few minutes.",
+  /** The computer has as many at work as it takes. One is sent away only in the world it builds in, so the place is named. */
+  enoughBuild: "Enough agents are building already. Send one away in the world it builds in, or wait until it's done.",
+  /** The leave to build given with the same comment before still stands. */
+  sameBuild: "An agent is still building that comment. Send that agent away first, then send the comment again.",
+  /** Where it isn't known which of them it was. */
+  noneStarted: "No chat was started: there are too many new ones just now.",
+  startUnsure: "It may have started. Look again in a moment."
+};
+var agoWords = (s) => {
+  const [n, unit] = s < 3600 ? [Math.max(1, Math.round(s / 60)), "minute"] : s < 86400 ? [Math.round(s / 3600), "hour"] : [Math.round(s / 86400), "day"];
+  return `last heard ${n} ${unit}${n === 1 ? "" : "s"} ago`;
+};
+function commentTargets(list) {
+  return list.computers.flatMap((c) => {
+    const since = list.asOf - c.heard;
+    const off = !c.heard || since > COMMENT_CHOICE.offS;
+    return c.sessions.map((s) => ({ lastUsed: s.lastUsed, id: s.id, name: s.name, computer: c.name, off, detail: `${c.name} \xB7 ${off ? c.heard ? agoWords(since) : "never heard" : SESSION_STATE_WORDS[s.state].toLowerCase()}`, ...s.builds ? { builds: s.builds } : {}, ...s.buildsIn ? { buildsIn: s.buildsIn } : {} }));
+  }).sort((a, b) => b.lastUsed - a.lastUsed).map(({ lastUsed: _lastUsed, ...t }) => t);
+}
+function commentStarts(list) {
+  return list.computers.flatMap((c) => {
+    const off = !c.heard || list.asOf - c.heard > COMMENT_CHOICE.offS;
+    return (c.starts ?? []).map((s) => ({ id: s.id, name: COMMENT_CHOICE_SAYS.newChat, computer: c.name, off, detail: `Claude \xB7 ${c.name}${off ? ` \xB7 ${c.heard ? agoWords(list.asOf - c.heard) : "never heard"}` : ""}`, starts: true, ...s.ask ? { ask: true } : {} }));
+  });
+}
+function commentStandingSaid(step, to, quiet = false, why) {
+  const W4 = COMMENT_CHOICE_SAYS;
+  if (to.starts) {
+    if (step === "sent" || step === "waiting") return quiet && step === "sent" ? W4.quiet : W4.starting;
+    const own2 = { given: W4.started, unsure: W4.startUnsure, unreached: W4.notThere, late: W4.tooLate, limited: why === "building" ? W4.enoughBuild : why === "seat" ? W4.sameBuild : why === "many" ? W4.manyChats : W4.noneStarted };
+    if (own2[step]) return own2[step];
+  }
+  if (step === "sent") return to.off ? W4.off : quiet ? W4.quiet : W4.onItsWay(to.name);
+  if (step === "waiting") return W4.waiting(to.name);
+  if (step === "given") return W4.given(to.name);
+  return W4[step];
+}
+function createCommentChoice(o) {
+  const W4 = COMMENT_CHOICE_SAYS;
+  let state = "looking";
+  let targets = [];
+  let starts = [];
+  let chosen = null;
+  let startedBy = "";
+  let started = "";
+  let asks = 0;
+  let next;
+  const letGo = () => {
+    clearTimeout(next);
+    startedBy = "";
+  };
+  const askLater = () => {
+    clearTimeout(next);
+    if (startedBy && asks++ < COMMENT_CHOICE.startAsks) next = setTimeout(() => (askLater(), follow()), COMMENT_CHOICE.startAskMs);
+  };
+  const follow = () => {
+    if (startedBy) void choice.standing([startedBy]).catch(() => {
+    });
+  };
+  let shown2 = false;
+  let bare = false;
+  let bareSaid = false;
+  let looking2 = null;
+  const watchers = /* @__PURE__ */ new Set();
+  const tell = (news = false) => {
+    for (const fn of [...watchers]) fn(news);
+  };
+  let heardFrom = null;
+  let whose = null;
+  let stop = () => {
+  };
+  const line = () => {
+    const now = o.line();
+    if (now === heardFrom && o.who() === whose) return now;
+    stop();
+    letGo();
+    whose = o.who();
+    [heardFrom, state, targets, chosen, shown2, looking2, bare, bareSaid] = [now, "looking", [], null, false, null, false, false];
+    [starts, started] = [[], ""];
+    stop = now?.onChange(() => (follow(), tell(true))) ?? (() => {
+    });
+    return now;
+  };
+  const refusedAs = (no) => {
+    if (no === "not-allowed") {
+      state = "ask";
+      return W4.notAllowed;
+    }
+    if (no === "no-session") {
+      [chosen, shown2] = [null, true];
+      return W4.gone;
+    }
+    return no === "unreadable" ? W4.field : no === "slow" ? W4.limited : no === "build" ? W4.build : no === "unread" ? W4.unread : W4.unanswered;
+  };
+  const heardOf = (s) => {
+    if (!startedBy || s.id !== startedBy) return;
+    if (!s.session) return COMMENT_NOT_GONE.includes(s.step) ? letGo() : void 0;
+    letGo();
+    started = s.session;
+    if (chosen) return void (started = "");
+    const one2 = targets.find((t) => t.id === started);
+    if (one2) {
+      [chosen, started] = [one2, ""];
+      tell();
+    } else void choice.look(true);
+  };
+  const choice = {
+    get offered() {
+      return !!line();
+    },
+    get state() {
+      return line() ? state : "looking";
+    },
+    get targets() {
+      return targets;
+    },
+    get starts() {
+      return line() ? starts : [];
+    },
+    get chosen() {
+      return chosen;
+    },
+    get noComputer() {
+      return !!line() && state === "ready" && bare;
+    },
+    get nobody() {
+      if (!line() || state !== "ready" || targets.length) return "";
+      return !bare ? W4.none : bareSaid ? W4.noComputer : "";
+    },
+    choose(id) {
+      const one2 = [...targets, ...starts].find((t) => t.id === id);
+      if (!one2) return;
+      [chosen, shown2] = [one2, true];
+      letGo();
+      started = "";
+      tell();
+    },
+    look(asked2 = false) {
+      const at4 = line();
+      if (!at4) return Promise.resolve(null);
+      if (looking2 && !asked2) return looking2;
+      const mine = at4.sessions().catch(() => ({ refused: "unanswered" })).then((got) => {
+        if (at4 !== line() || looking2 !== mine) return null;
+        if ("refused" in got) {
+          if (got.refused === "not-allowed") [state, targets, starts, chosen, shown2] = ["ask", [], [], null, false];
+          else if (state === "looking") state = "unread";
+          return got.refused === "not-allowed" ? "ask" : "unread";
+        } else {
+          state = "ready";
+          targets = commentTargets(got);
+          starts = commentStarts(got);
+          bare = !got.computers.length;
+          bareSaid = bare && (bareSaid || asked2);
+          const was = chosen;
+          chosen = shown2 && was ? [...targets, ...starts].find((t) => t.id === was.id) ?? null : shown2 ? null : targets[0] ?? null;
+          const fresh = !chosen && started ? targets.find((t) => t.id === started) : void 0;
+          if (fresh) [chosen, started] = [fresh, ""];
+          if (targets.length) shown2 = true;
+          return "ready";
+        }
+      }).finally(() => {
+        if (looking2 !== mine) return;
+        looking2 = null;
+        tell();
+      });
+      return looking2 = mine;
+    },
+    async allow(o2) {
+      const at4 = line();
+      const of = whose;
+      if (!at4 || !await (o2?.start ? at4.allow({ start: true }) : at4.allow()) || at4 !== line() || of !== whose) return false;
+      if (!o2?.start) {
+        state = "looking";
+        tell();
+      }
+      await choice.look(true);
+      return true;
+    },
+    async send(comment, build) {
+      const at4 = line();
+      const to = chosen;
+      if (!at4 || !to) return { went: false, step: null, said: W4.gone };
+      const said = await (build === void 0 ? at4.send(to.id, comment) : at4.send(to.id, comment, build));
+      if ("refused" in said) {
+        const words = to.starts && said.refused === "slow" ? W4.manyChats : to.starts && said.refused === "not-allowed" ? W4.notAllowed : refusedAs(said.refused);
+        if (to.starts && !to.ask && said.refused === "not-allowed") void choice.look(true);
+        tell();
+        return { went: false, step: null, said: words, refused: said.refused };
+      }
+      if (said.step === "gone") [chosen, shown2] = [null, true];
+      const went = !COMMENT_NOT_GONE.includes(said.step);
+      if (to.starts && went && at4 === line()) {
+        if (chosen?.id === to.id) {
+          [chosen, shown2, startedBy, started, asks] = [null, true, said.id, "", 0];
+          askLater();
+        }
+        tell();
+        heardOf(said);
+      }
+      return { went, step: said.step, said: commentStandingSaid(said.step, { name: to.name, ...to.off ? { off: true } : {}, ...to.starts ? { starts: true } : {} }, false, said.why), ...said.session ? { session: said.session } : {}, ...build === void 0 ? {} : { build: said.build === true } };
+    },
+    async standing(ids) {
+      const at4 = line();
+      const got = await at4?.standing(ids) ?? null;
+      if (at4 === line()) for (const s of got ?? []) heardOf(s);
+      return got;
+    },
+    onChange(fn) {
+      watchers.add(fn);
+      return () => void watchers.delete(fn);
+    },
+    dispose() {
+      stop();
+      letGo();
+      watchers.clear();
+    }
+  };
+  return choice;
 }
 
 // packages/sdk/src/spatial-comment.ts
@@ -10891,6 +11492,7 @@ function commentClient() {
   const { origin } = clientMouse();
   return clientBelieved(origin) ? origin : "";
 }
+var commentGoesUp = () => !!commentClient();
 function commentUp(comment, origin) {
   return new Promise((ok) => {
     const done = (answer) => {
@@ -10972,7 +11574,14 @@ var COMMENT_TOOL = {
   leap: 0.3,
   leapOf: 0.2,
   /** How long typed words rest before they are written down, in ms. */
-  settle: 400
+  settle: 400,
+  /** The sessions on one page of the list, and on the board in a headset, which has to stay within reach. */
+  sessions: 6,
+  sessionsVr: 4,
+  /** For this long after the card has become another one, or its Send names another session, a press that sends or throws away is meant for what stood there before, in ms. */
+  still: 500,
+  /** How long one thrown away can be brought back, in ms. */
+  bringBack: 8e3
 };
 var COMMENT_TOOL_WORDS = {
   row: "Comment to an agent",
@@ -10992,9 +11601,33 @@ var COMMENT_TOOL_WORDS = {
   noRoomSave: "Not saved: this browser's store is full. Send it from here.",
   noStoreSave: "Not saved: this browser keeps nothing here. Send it from here.",
   thrown: "Thrown away.",
+  thrownNote: "Pressed by mistake? You can bring it back for a few seconds.",
+  bringBack: "Bring it back",
   allThatFits: `That is all that fits: ${COMMENT_LIMITS.text} characters.`,
   sending: "Laying it ready\u2026",
-  failed: "It couldn't be sent. Try again."
+  failed: "It couldn't be sent. Try again.",
+  onItsWay: (n) => `Comments on their way \xB7 ${n}`,
+  who: "Who gets it?",
+  sendTo: (name) => `Send to: ${name}`,
+  sendingTo: "Sending\u2026",
+  others: "Another agent",
+  toAgent: "Send to an agent",
+  inBitAgents: "You choose which one in BitAgents.",
+  /** Why "Another agent" can't be pressed yet, or what else is behind it. */
+  thereIn: "in BitAgents",
+  afterYes: "after your yes",
+  oneMoment: "one moment\u2026",
+  more: (n) => n === 1 ? "1 other" : `${n} others`,
+  known: (n) => n === 1 ? "1 session" : `${n} sessions`,
+  orLeave: "or leave it in BitAgents",
+  outNote: "and come back in one press",
+  chooseOne: "Choose who gets it",
+  leave: "Leave it in BitAgents",
+  allowOut: "Leave VR to allow it",
+  lookAgain: "Look again",
+  lookFirst: "Press to look for your computers.",
+  sentOne: (text) => text ? `You sent: ${text}` : "The drawing you sent",
+  unpinned: "Its pin is gone. What you sent stays sent."
 };
 var commentMm = (p) => {
   const to = (n) => Math.round(Math.min(COMMENT_LIMITS.mm, Math.max(-COMMENT_LIMITS.mm, n * 1e3))) + 0;
@@ -11006,7 +11639,15 @@ function addCommentTool(controls, o) {
   const canvas = renderer.domElement;
   const W4 = COMMENT_TOOL_WORDS;
   let stage = "off";
+  let page = 0;
+  let turned = -Infinity;
   let hand = null;
+  let bin = null;
+  const emptyBin = () => {
+    if (bin) clearTimeout(bin.timer);
+    bin = null;
+  };
+  const tooSoon = () => performance.now() - turned < COMMENT_TOOL.still;
   let colour = COMMENT_COLOURS[0].hex;
   let air = false;
   let looking2 = false;
@@ -11074,7 +11715,7 @@ function addCommentTool(controls, o) {
   raycaster.camera = camera;
   let reachMade = null;
   const reach = () => reachMade ??= createCommentReach(o.scene(), (x) => x === o.rig || x === camera || x === ink?.mesh || x === board?.group || x === pen);
-  const seenFrom = () => {
+  const seenFrom2 = () => {
     const at4 = new THREE23.Vector3();
     const turn4 = new THREE23.Quaternion();
     camera.matrixWorld.decompose(at4, turn4, new THREE23.Vector3());
@@ -11096,7 +11737,7 @@ function addCommentTool(controls, o) {
       world: { name: [...said.name.trim()].slice(0, COMMENT_LIMITS.name).join("") || new URL(site).host, ...id ? { id } : {}, ...at4 ? { address: at4 } : {}, ...build ? { revision: build } : {} },
       frame: "world-mm-y-up",
       anchorMm: mark.pointsMm[0],
-      view: seenFrom(),
+      view: seenFrom2(),
       marks: [mark],
       color: colour,
       weight: 1,
@@ -11180,8 +11821,12 @@ function addCommentTool(controls, o) {
     return before2 && before2.point.distanceTo(ray.origin) < near2 ? null : found;
   };
   const open = (c) => {
-    if (hand) keep();
-    [hand, stage, note, looking2] = [c, "words", "", false];
+    if (hand && stage !== "sent") keep();
+    emptyBin();
+    const sentOne = !!book().went(c.id);
+    [hand, stage, note, looking2] = [c, sentOne ? "sent" : "words", "", false];
+    if (sentOne) void lookAfter2();
+    else lookWho();
     heard(book().room());
     draw2();
     refresh();
@@ -11234,10 +11879,31 @@ function addCommentTool(controls, o) {
   );
   const putAway = () => {
     wordsMade?.stop();
+    emptyBin();
     [stage, hand, note, looking2, stroke] = ["off", null, "", false, null];
     reachMade = null;
     draw2();
     refresh();
+  };
+  const throwAway = () => {
+    if (settling) clearTimeout(settling);
+    settling = null;
+    if (!hand) return putAway();
+    book().remove(hand.id);
+    wordsMade?.stop();
+    emptyBin();
+    bin = { one: hand, from: stage, timer: setTimeout(putAway, COMMENT_TOOL.bringBack) };
+    [stage, hand, note, looking2, stroke] = ["thrown", null, "", false, null];
+    draw2();
+    refresh();
+  };
+  const bringBack = () => {
+    if (!bin) return putAway();
+    [hand, stage] = [bin.one, bin.from];
+    emptyBin();
+    heard(book().put(hand));
+    if (stage === "words") lookWho();
+    draw2();
   };
   const save = () => {
     settleWords();
@@ -11264,10 +11930,144 @@ function addCommentTool(controls, o) {
     } else controls.say(sent2.said);
   };
   const send = o.send ?? ((comment, later) => sendCommentToAgents({ signer: worldSigner(), comment, ask: (then) => askWorldSigner(controls, { presenting })("messages", "send your comment to your agents", then), later }));
-  const sendIt = async () => {
+  let choiceMade = null;
+  let stopSigner = null;
+  const stands = /* @__PURE__ */ new Map();
+  const quiet = /* @__PURE__ */ new Map();
+  const lineNow = o.toSession === false ? () => null : o.line ?? (() => o.send || commentGoesUp() ? null : worldSigner().commentLine);
+  const choice = () => {
+    if (!choiceMade) {
+      choiceMade = createCommentChoice({ line: lineNow, who: o.who ?? (() => o.line ? "" : worldSigner().pubkey) });
+      let named;
+      choiceMade.onChange((news) => {
+        if (gone) return;
+        const now = choiceMade.chosen?.id;
+        if (now !== named) turned = performance.now();
+        named = now;
+        if (choiceMade.state === "ready") {
+          phoneSaid = false;
+          if (note === onPhone() || note === COMMENT_CHOICE_SAYS.unread || note === COMMENT_CHOICE_SAYS.noComputer && !choiceMade.noComputer) note = "";
+        }
+        if (news) {
+          void lookAfter2();
+          if (stage === "words" || stage === "choose") void choiceMade.look();
+        }
+        refresh();
+      });
+      let offered = choiceMade.offered;
+      stopSigner = (o.onSigner ?? ((fn) => o.line || o.send ? () => {
+      } : worldSigner().onChange(fn)))(() => {
+        const now = choiceMade.offered;
+        if (gone || now === offered) return;
+        offered = now;
+        void lookAfter2();
+        if (stage === "words" || stage === "choose") lookWho();
+        refresh();
+      });
+    }
+    return choiceMade;
+  };
+  const lookWho = () => {
+    if (choice().offered) void choice().look();
+  };
+  const isUp = (id) => stage === "sent" && hand?.id === id;
+  const stood = ({ id, step: step2 }, pressed2 = false) => {
+    const to = book().went(id);
+    if (!to) return;
+    const news = stands.get(id) !== step2;
+    stands.set(id, step2);
+    const line = commentStandingSaid(step2, to);
+    if (step2 === "given") {
+      book().remove(id);
+      if (hand?.id === id) putAway();
+      else draw2();
+    } else if (COMMENT_NOT_GONE2.includes(step2)) {
+      book().setWent(id, null);
+      if (isUp(id)) {
+        [stage, note] = ["words", line];
+        lookWho();
+      }
+    }
+    if (news && (step2 !== "sent" || pressed2)) controls.say(line);
+    refresh();
+  };
+  const lookAfter2 = async () => {
+    const ids = book().list.flatMap((c) => book().went(c.id) ? [c.id] : []);
+    if (!ids.length || !choice().offered) return;
+    for (const one2 of await choice().standing(ids) ?? []) if (!gone) stood(one2);
+  };
+  const noWindow = () => presenting() && !windowsShownInVr();
+  let phoneSaid = false;
+  const onPhone = () => COMMENT_CHOICE_SAYS.onPhone(o.siteName || "this site");
+  const askHere = async () => {
+    sending2 = true;
+    note = COMMENT_CHOICE_SAYS.asking;
+    refresh();
+    const found = await choice().look(true);
+    sending2 = false;
+    if (gone) return;
+    if (found !== "unread") phoneSaid = found === "ask";
+    if (stage === "words") note = found === "ask" ? onPhone() : found === "unread" ? COMMENT_CHOICE_SAYS.unread : bareNow();
+    refresh();
+  };
+  const bareNow = () => choice().noComputer ? choice().nobody : "";
+  const lookNow = async () => {
+    await choice().look(true);
+    if (gone) return;
+    if (stage === "words" && !note) note = bareNow();
+    refresh();
+  };
+  const askThem = () => {
+    let asked2 = Promise.resolve(false);
+    outOfVr(
+      controls,
+      () => {
+        asked2 = choice().allow();
+        void asked2.then((yes) => {
+          if (stage === "words") note = yes ? bareNow() : COMMENT_CHOICE_SAYS.notYes;
+          refresh();
+        });
+        return { shown: true, gone: asked2.then(() => {
+        }) };
+      },
+      "allow"
+    );
+  };
+  const sendStraight = async () => {
+    const c = hand;
+    const to = choice().chosen;
+    if (!c || !to) return;
+    keep();
+    sending2 = true;
+    note = W4.sendingTo;
+    refresh();
+    const sent2 = await choice().send(c).catch(() => ({ went: false, step: null, said: W4.failed }));
+    sending2 = false;
+    if (gone) return;
+    if (!sent2.went || !sent2.step) {
+      if (hand?.id === c.id && stage === "words") note = sent2.said;
+      else controls.say(sent2.said);
+      return refresh();
+    }
+    if (hand?.id === c.id) putAway();
+    book().setWent(c.id, { name: to.name, ...to.off ? { off: true } : {} });
+    stands.delete(c.id);
+    draw2();
+    stood({ id: c.id, step: sent2.step }, true);
+    if (sent2.step !== "sent" || to.off) return;
+    quiet.set(
+      c.id,
+      setTimeout(() => {
+        quiet.delete(c.id);
+        if (!gone && stands.get(c.id) === "sent" && book().went(c.id)) controls.say(COMMENT_CHOICE_SAYS.quiet);
+      }, COMMENT_CHOICE.quietMs)
+    );
+  };
+  const sendIt = async (leave = false) => {
     settleWords();
     if (!hand || sending2 || !commentSays(hand)) return;
     wordsMade?.stop();
+    if (!leave && choice().offered) return choice().state === "ask" ? noWindow() ? askHere() : askThem() : sendStraight();
     keep();
     const { id } = hand;
     sending2 = true;
@@ -11295,8 +12095,60 @@ function addCommentTool(controls, o) {
         ]
       };
     }
+    if (stage === "sent") {
+      const step2 = hand ? stands.get(hand.id) ?? "sent" : "sent";
+      const to = hand && book().went(hand.id);
+      return {
+        title: W4.sentOne(hand?.text ?? ""),
+        note: to ? commentStandingSaid(step2, to, !!hand && !quiet.has(hand.id)) : "",
+        buttons: [
+          ...step2 === "unsure" ? [{ id: "again", label: "Send again", icon: "chat" }] : [],
+          { id: "unpin", label: "Take the pin away", icon: "exit", careful: true },
+          { id: "close", label: "Close", icon: "check", main: true }
+        ]
+      };
+    }
+    if (stage === "thrown")
+      return {
+        title: W4.thrown,
+        note: W4.thrownNote,
+        buttons: [
+          { id: "bring-back", label: W4.bringBack, icon: "rewind", main: true },
+          { id: "close", label: "Close", icon: "check" }
+        ]
+      };
+    if (stage === "choose") {
+      const { targets, chosen, state } = choice();
+      const most = inVr ? COMMENT_TOOL.sessionsVr : COMMENT_TOOL.sessions;
+      const pages2 = Math.max(1, Math.ceil(targets.length / most));
+      const at4 = page % pages2;
+      return {
+        title: W4.who,
+        note: targets.length ? "" : state === "unread" ? COMMENT_CHOICE_SAYS.unread : state === "ready" ? choice().nobody : COMMENT_CHOICE_SAYS.looking,
+        buttons: [
+          ...targets.slice(at4 * most, (at4 + 1) * most).map((t) => ({ id: `to:${t.id}`, label: t.name, detail: t.detail, wide: true, on: t.id === chosen?.id })),
+          ...pages2 > 1 ? [{ id: "next", label: `More (${at4 + 1} of ${pages2})`, icon: "look", wide: true }] : [],
+          { id: "leave", label: W4.leave, icon: "chat", careful: true, off: sending2 },
+          { id: "back", label: "Back", icon: "rewind" }
+        ]
+      };
+    }
     const w = words();
     const says = !!hand && commentSays(hand);
+    const who = choice();
+    const sends = () => {
+      const { chosen, state, targets } = who;
+      const off = !says || sending2;
+      const row = (b) => ({ id: "send", label: W4.toAgent, icon: "chat", wide: true, main: true, careful: true, off, ...b });
+      const beside = (detail, there = false) => ({ id: "choose", label: W4.others, detail, icon: "people", off: !there || sending2 });
+      if (!who.offered) return [row({ detail: W4.inBitAgents }), beside(W4.thereIn)];
+      if (state === "ask") return [row({ detail: COMMENT_CHOICE_SAYS.notAllowed }), phoneSaid && noWindow() ? { id: "allow-out", label: W4.allowOut, detail: W4.outNote, icon: "exit", careful: true, off: sending2 } : beside(W4.afterYes)];
+      if (state === "looking") return [row({ detail: COMMENT_CHOICE_SAYS.looking, off: true }), beside(W4.oneMoment)];
+      if (chosen) return [row({ label: W4.sendTo(chosen.name), detail: chosen.detail }), beside(targets.length > 1 ? W4.more(targets.length - 1) : W4.orLeave, true)];
+      if (targets.length) return [row({ id: "pick", label: W4.chooseOne, detail: W4.known(targets.length), icon: "people", careful: false, off: sending2 }), beside(W4.orLeave, true)];
+      if (who.noComputer) return [row({ id: "look-again", detail: W4.lookFirst, careful: false, off: sending2 }), beside(W4.orLeave, true)];
+      return [row({ id: "look-again", label: W4.lookAgain, detail: state === "unread" ? COMMENT_CHOICE_SAYS.unread : COMMENT_CHOICE_SAYS.none, icon: "turn", careful: false, off: sending2 }), beside(W4.orLeave, true)];
+    };
     return {
       title: W4.comment,
       words: { value: hand?.text ?? "", most: COMMENT_LIMITS.text, empty: W4.ask },
@@ -11304,7 +12156,7 @@ function addCommentTool(controls, o) {
       buttons: [
         ...w.canSpeak ? [{ id: "say", label: w.speaking === "listening" ? "Stop" : w.speaking === "asking" ? "Go ahead" : w.speaking === "kept" ? "Try again" : "Say it", icon: "mic", on: w.speaking === "listening", off: w.speaking === "working" || sending2 }] : [],
         ...inVr ? [{ id: "type", label: "Type it", icon: "note", off: sending2 }] : [],
-        { id: "send", label: "Send to an agent", icon: "chat", main: true, careful: true, off: !says || sending2 },
+        ...sends(),
         { id: "save", label: "Save for later", icon: "save" },
         { id: "more", label: "Draw more", icon: "look", off: sending2 },
         { id: "away", label: "Throw away", icon: "exit", careful: true, off: sending2 }
@@ -11312,8 +12164,48 @@ function addCommentTool(controls, o) {
     };
   };
   const press2 = (id) => {
+    const was = stage;
+    pressed(id);
+    if (stage !== was) turned = performance.now();
+  };
+  const pressed = (id) => {
     if (stage === "off") return;
-    if (id.startsWith("ink:")) {
+    if (tooSoon() && (id === "send" || id === "leave" || id === "away" || stage === "thrown" && id === "close")) return;
+    if (id.startsWith("to:")) {
+      choice().choose(id.slice(3));
+      [stage, note] = ["words", ""];
+    } else if (id === "choose" || id === "pick") {
+      settleWords();
+      wordsMade?.stop();
+      [stage, note, page] = ["choose", "", 0];
+      void lookNow();
+    } else if (id === "next") page++;
+    else if (id === "back") [stage, note] = ["words", ""];
+    else if (id === "look-again") {
+      note = "";
+      void lookNow();
+    } else if (id === "leave") {
+      stage = "words";
+      return void sendIt(true);
+    } else if (id === "allow-out") {
+      if (sending2) return;
+      settleWords();
+      wordsMade?.stop();
+      return askThem();
+    } else if (id === "bring-back") bringBack();
+    else if (id === "close") return putAway();
+    else if (id === "again" && hand) {
+      const next = { ...hand, id: newCommentId() };
+      book().setWent(hand.id, null);
+      heard(book().put(next, hand.id));
+      [hand, stage, note] = [next, "words", ""];
+      lookWho();
+      draw2();
+    } else if (id === "unpin" && hand) {
+      book().remove(hand.id);
+      putAway();
+      return void controls.say(W4.unpinned);
+    } else if (id.startsWith("ink:")) {
       colour = id.slice(4);
       if (hand) change({ color: colour });
     } else if (id === "air") air = !air;
@@ -11330,6 +12222,7 @@ function addCommentTool(controls, o) {
       }
     } else if (id === "done" && hand) {
       [stage, note, looking2] = ["words", "", false];
+      lookWho();
       if (presenting() && !hand.text) return typeWords();
     } else if (id === "more") {
       settleWords();
@@ -11339,15 +12232,7 @@ function addCommentTool(controls, o) {
     else if (id === "type") return typeWords();
     else if (id === "send") return void sendIt();
     else if (id === "save") return save();
-    else if (id === "away") {
-      if (settling) clearTimeout(settling);
-      settling = null;
-      const had = hand;
-      if (had) book().remove(had.id);
-      putAway();
-      if (had) controls.say(W4.thrown);
-      return;
-    }
+    else if (id === "away") return throwAway();
     refresh();
   };
   let card = null;
@@ -11385,6 +12270,7 @@ function addCommentTool(controls, o) {
       if (mine !== null && drawing() && e.target === canvas) return stopped(e);
       swallow = false;
       if (e.target !== canvas || e.button !== 0 || presenting() || menuUp || document.pointerLockElement) return;
+      if (stage === "thrown" && !tooSoon()) putAway();
       if (!drawing() && !book().list.length) return;
       alongPointer(e);
       if (onKitFront(raycaster)) return;
@@ -11423,7 +12309,8 @@ function addCommentTool(controls, o) {
     if (!taking() || presenting()) return;
     if (e.key === "Escape") {
       stopped(e);
-      return hand ? save() : putAway();
+      if (stage === "choose") return press2("back");
+      return hand && stage !== "sent" ? save() : putAway();
     }
     if (stage === "draw" && e.key.toLowerCase() === "z" && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
       stopped(e);
@@ -11613,7 +12500,8 @@ function addCommentTool(controls, o) {
     refresh();
   });
   const start = () => {
-    if (stage === "off") {
+    emptyBin();
+    if (stage === "off" || stage === "thrown") {
       const { list } = book();
       if (list.length >= COMMENT_BOOK.most) {
         open(list[0]);
@@ -11630,7 +12518,11 @@ function addCommentTool(controls, o) {
     id: "comments-waiting",
     section: "travel",
     icon: "pin",
-    label: () => W4.waiting(book().list.length),
+    label: () => {
+      const { list } = book();
+      const left = list.filter((c) => !book().went(c.id)).length;
+      return left || !list.length ? W4.waiting(left) : W4.onItsWay(list.length);
+    },
     short: "Comments",
     hidden: () => book().list.length === 0,
     // Both rows only open something here: nothing is sent before "Send to an agent".
@@ -11647,6 +12539,7 @@ function addCommentTool(controls, o) {
   if (book().list.length) {
     draw2();
     refresh();
+    void lookAfter2();
   }
   return {
     start,
@@ -11655,12 +12548,19 @@ function addCommentTool(controls, o) {
     get state() {
       return { stage, hand, waiting: book().list, note };
     },
+    get sheet() {
+      return stage === "off" ? null : view();
+    },
     dispose() {
       onLeave();
+      emptyBin();
       gone = true;
       stage = "off";
       refresh();
       stopSignals();
+      stopSigner?.();
+      choiceMade?.dispose();
+      for (const t of quiet.values()) clearTimeout(t);
       renderer.xr.removeEventListener("sessionstart", onSession);
       renderer.xr.removeEventListener("sessionend", onSession);
       controls.remove("comment");
@@ -11677,18 +12577,6 @@ function addCommentTool(controls, o) {
 
 // packages/sdk/src/ui/vr-wallet.ts
 import { qrModules } from "@nswp/core";
-
-// packages/sdk/src/pay-answer.ts
-var PAY_UNHEARD = "We didn't hear whether this was paid. Check your wallet before you send it again.";
-function tipEnded(answer, sats, name) {
-  const is = answer === true ? "paid" : answer === false ? "refused" : answer.is;
-  if (is === "paid") return `${sats} sats went to ${name}.`;
-  if (is === "declined") return `The tip to ${name} didn't go.`;
-  if (is === "unanswered") return `We didn't hear whether your tip to ${name} was paid. Check your wallet before you send it again.`;
-  return typeof answer === "object" && answer.is === "refused" && answer.words || `The tip to ${name} wasn't finished.`;
-}
-
-// packages/sdk/src/ui/vr-wallet.ts
 var VR_WALLET_TAB = "bl-wallet";
 var VR_FILES_TAB = "bl-files";
 var VR_RECEIVE = { everyMs: 3e3, forMs: 10 * 6e4 };
@@ -11818,11 +12706,24 @@ function vrWalletActions(controls) {
       hidden: home,
       act: async (typed) => {
         if (!String(typed ?? "").trim()) return controls.say("Paste or type the invoice to pay, then press Pay.");
-        const answer = await signer.walletSendAnswer(String(typed)).catch(() => ({ is: "unanswered" }));
+        let answer = await signer.walletSendAnswer(String(typed)).catch(() => ({ is: "unanswered" }));
+        const later = answer.is === "unanswered" ? answer.later : void 0;
+        if (later) {
+          controls.say(CHECKING_PAID);
+          answer = await closedWord(later) ?? answer;
+          if (answer.is === "declined") return controls.say(NOT_PAID);
+        }
         if (answer.is === "paid") {
           controls.say("Paid.");
           void load();
-        } else if (answer.is === "unanswered" || answer.is === "refused" && !answer.words) controls.say(PAY_UNHEARD);
+        }
+        if (answer.is === "unanswered")
+          void later?.then((after) => {
+            if (after.is !== "paid") return;
+            controls.say("Paid.");
+            void load();
+          });
+        if (answer.is === "unanswered" || answer.is === "refused" && !answer.words) controls.say(PAY_UNHEARD);
       }
     },
     {
@@ -13644,11 +14545,11 @@ function createItems(opts = {}) {
     const key = `${named.model.sha256}:${named.size.join(",")}`;
     let got = made2.get(key);
     if (!got) {
-      const asking = (async () => {
+      const asking2 = (async () => {
         const checked = await store.modelBytes(named);
         if (!checked) {
           queueMicrotask(() => {
-            if (made2.get(key) === asking) made2.delete(key);
+            if (made2.get(key) === asking2) made2.delete(key);
           });
           return null;
         }
@@ -13667,7 +14568,7 @@ function createItems(opts = {}) {
           return null;
         }
       })();
-      got = asking;
+      got = asking2;
       made2.set(key, got);
     }
     return got;
@@ -15240,13 +16141,13 @@ function createLookModels(opts = {}) {
     const key = keyOf(model, budget);
     let got = files.get(key);
     if (!got) {
-      const asking = fetchByHashSaying(model.sha256, model.url, { most: budget.bytes, viewer: viewer(), hosts, ...opts.fetchBytes ? { fetchBytes: opts.fetchBytes } : {} }).then(({ bytes: b, wrong, fault }) => {
+      const asking2 = fetchByHashSaying(model.sha256, model.url, { most: budget.bytes, viewer: viewer(), hosts, ...opts.fetchBytes ? { fetchBytes: opts.fetchBytes } : {} }).then(({ bytes: b, wrong, fault }) => {
         if (!b) {
           if (fault) faults.set(model.sha256, fault);
           if (fault?.cause === "elsewhere") refusals.set(model.sha256, "elsewhere");
           else {
             refusals.set(model.sha256, wrong ? "refused" : fault?.cause === "not-own" ? "not-own" : "missing");
-            if (!wrong) forgetSoon(files, key, asking);
+            if (!wrong) forgetSoon(files, key, asking2);
           }
           return null;
         }
@@ -15259,7 +16160,7 @@ function createLookModels(opts = {}) {
         refusals.delete(model.sha256);
         return { bytes: b, count: read.count };
       });
-      got = asking;
+      got = asking2;
       files.set(key, got);
     }
     return got;
@@ -15537,6 +16438,8 @@ function meterLevel(samples) {
   return Math.sqrt(sum / samples.length);
 }
 function createPresence(d) {
+  const paidThings = d.paid ?? (d.items?.note ? createPaidShown({ note: (thing) => d.items.note(thing), cancelled: createCancelled() }) : void 0);
+  const ownPaid = d.ownPaid ?? ((item) => paidThings?.paid(item) ? { proof: null } : null);
   const rulesNow = () => d.worldRules?.() ?? pageRules();
   const takeRules = () => {
     const now = rulesNow();
@@ -15662,14 +16565,14 @@ function createPresence(d) {
   let myHat = null;
   let wearTurn = Promise.resolve();
   const told = (item) => {
-    const paid = item ? d.ownPaid?.(item) : null;
+    const paid = item ? ownPaid(item) : null;
     if (!paid) return item;
     return paid.proof && d.showsBought?.() !== false ? item : "";
   };
   const sayProofs = () => {
     const proofs = [];
     for (const item of [mine, myHat?.item ?? ""]) {
-      const paid = item ? d.ownPaid?.(item) : null;
+      const paid = item ? ownPaid(item) : null;
       if (paid?.proof && told(item)) proofs.push(paid.proof);
     }
     session?.setProofs(proofs);
@@ -15974,7 +16877,7 @@ function createPresence(d) {
     if (!item || !d.items || itemsRule() === "none" || !showsItems() || !allows(item)) return;
     const described = await d.items.describe(item);
     if (!described || a.heldItem !== item || !canBeHeld(described) || described.use === "granted") return;
-    if (d.paid && !d.paid.shows(a.member, item)) return;
+    if (paidThings && !paidThings.shows(a.member, item)) return;
     if (a.member.guestAccount && (rulesNow().guestItems === false || !described.guests)) return;
     const model = await d.items.model(described, a.tints);
     if (a.heldItem !== item) return;
@@ -16028,7 +16931,7 @@ function createPresence(d) {
     if (!item || !d.items || itemsRule() === "none" || !showsItems() || !allows(item)) return;
     const described = await d.items.describe(item);
     if (!described || a.wornSaid !== said || !canBeWorn2(described) || described.use === "granted") return;
-    if (d.paid && !d.paid.shows(a.member, item)) return;
+    if (paidThings && !paidThings.shows(a.member, item)) return;
     if (a.member.guestAccount && (rulesNow().guestItems === false || !described.guests)) return;
     const got = await d.items.worn(described, cleanTints(described, said.tints));
     if (!got.ok || a.wornSaid !== said || !avatars.has(a.member.pubkey)) return;
@@ -16037,12 +16940,12 @@ function createPresence(d) {
     changed();
   };
   const regatePaid = (a) => {
-    if (!a || !d.paid) return;
-    if (a.heldItem && d.paid.paid(a.heldItem) && d.paid.shows(a.member, a.heldItem) !== !!a.held) void showHeld(a, a.heldItem);
+    if (!a || !paidThings) return;
+    if (a.heldItem && paidThings.paid(a.heldItem) && paidThings.shows(a.member, a.heldItem) !== !!a.held) void showHeld(a, a.heldItem);
     const worn = a.wornSaid;
-    if (worn?.item && d.paid.paid(worn.item) && d.paid.shows(a.member, worn.item) !== !!a.worn) void showWorn(a, worn);
+    if (worn?.item && paidThings.paid(worn.item) && paidThings.shows(a.member, worn.item) !== !!a.worn) void showWorn(a, worn);
   };
-  d.paid?.onChange(() => {
+  paidThings?.onChange(() => {
     for (const a of avatars.values()) regatePaid(a);
   });
   d.items?.onChange?.((coordinate) => {
@@ -17365,7 +18268,7 @@ function createPresence(d) {
           hatDrawn: !!a.worn && isDocent(a.figure) && a.figure.worn === a.worn.model && a.worn.model.visible,
           // How many proofs they showed beside paid things, and whether what they wear may be drawn on them: for tests.
           proofs: a.member.proofs?.length ?? 0,
-          wornShown: a.wornSaid?.item && d.paid ? { paid: d.paid.paid(a.wornSaid.item), shows: d.paid.shows(a.member, a.wornSaid.item) } : null,
+          wornShown: a.wornSaid?.item && paidThings ? { paid: paidThings.paid(a.wornSaid.item), shows: paidThings.shows(a.member, a.wornSaid.item) } : null,
           // The size they said, and the size their Docent is drawn at now (eased toward it): for tests.
           size: a.member.size ?? null,
           drawnSize: isDocent(a.figure) ? a.figure.size : null,
@@ -17650,7 +18553,7 @@ function addMessagingControls(controls, opts) {
   };
   const write = (pubkey) => {
     const me = hand.pubkey();
-    if (!me || guestHere(controls)) return signInFirst(controls, "Sign in to write to people.");
+    if (!me || guestHere(controls)) return signInFirst(controls, "Sign in to write to people.", { more: "messages", then: (asked2) => asked2 && !hand.allowed() ? "This place may not send or read your private messages. Write asks you again." : write(pubkey) });
     if (pubkey === me) return;
     const go = () => void m.load().then(() => open(pubkey));
     if (hand.allowed()) return go();
@@ -17676,7 +18579,7 @@ function addMessagingControls(controls, opts) {
     const state = allowed ? m.state() === "off" ? "looking" : m.state() : "off";
     const all2 = allowed ? m.conversations() : [];
     const known = all2.filter((c) => c.known);
-    const asking = all2.filter((c) => !c.known);
+    const asking2 = all2.filter((c) => !c.known);
     const add = (...actions) => {
       for (const a of actions) shown2.push(a.id);
       controls.add(...actions.map((a) => ({ section: "messages", ...a })));
@@ -17685,7 +18588,7 @@ function addMessagingControls(controls, opts) {
       id: "messages",
       label: "Messages",
       icon: "chat",
-      note: () => !me ? "Sign in to read and send private messages." : guestHere(controls) ? "Secure this account to read and send private messages." : !allowed ? "Private messages are between you and one other person. This place hasn't been let send or read yours: say so below, and your sign-in address asks you once." : state === "looking" ? "Looking for your messages." : state === "unreachable" ? "No relay could be reached to look for your messages." : state === "no-inbox" ? "Nobody can write to you privately yet: you haven't said where messages should reach you. Say so below. It is a short public list of relays, and you can change it in any Nostr app." : known.length === 0 && asking.length === 0 ? "No messages yet. Write to someone from Following, or from their card in People." : "Only you and the other person can read a conversation. A relay is told who each message is for, and nothing more."
+      note: () => !me ? "Sign in to read and send private messages." : guestHere(controls) ? "Secure this account to read and send private messages." : !allowed ? "Private messages are between you and one other person. This place hasn't been let send or read yours: say so below, and your sign-in address asks you once." : state === "looking" ? "Looking for your messages." : state === "unreachable" ? "No relay could be reached to look for your messages." : state === "no-inbox" ? "Nobody can write to you privately yet: you haven't said where messages should reach you. Say so below. It is a short public list of relays, and you can change it in any Nostr app." : known.length === 0 && asking2.length === 0 ? "No messages yet. Write to someone from Following, or from their card in People." : "Only you and the other person can read a conversation. A relay is told who each message is for, and nothing more."
     });
     if (!me) return;
     if (guestHere(controls)) return add(signInHere(controls, "messages"));
@@ -17719,18 +18622,18 @@ function addMessagingControls(controls, opts) {
       act: () => open(c.with)
     });
     add(...known.slice(0, 40).map(row));
-    if (asking.length) {
+    if (asking2.length) {
       add({
         id: "messages-requests",
         icon: "list",
         on: () => requests,
-        label: `From people you don't follow: ${asking.length}`,
+        label: `From people you don't follow: ${asking2.length}`,
         act: () => {
           requests = !requests;
           refresh();
         }
       });
-      if (requests) add(...asking.slice(0, 40).map(row));
+      if (requests) add(...asking2.slice(0, 40).map(row));
     }
     void profiles.fetch(all2.slice(0, 60).map((c) => c.with));
   };
@@ -18225,6 +19128,12 @@ function addRoomControls(controls, presence, opts = {}) {
   const TIP_AMOUNTS = [21, 100, 500];
   const tipper = opts.tip === null ? null : opts.tip ?? ((o) => worldSigner().tipAnswer(o));
   let tipping = null;
+  const unsureTips = /* @__PURE__ */ new Map();
+  const lookAtTip = (to) => {
+    unsureTips.delete(to ?? "world");
+    if (!controls.run("wallet")) tell(`Look in your wallet at ${worldSigner().host ?? "your sign-in address"}: it shows whether the tip went.`);
+    refresh();
+  };
   const sendTip = (to, name, sats) => {
     if (paymentIsOpen(worldSigner())) return;
     const host = notes.host?.() ?? worldSigner().host ?? "your sign-in address";
@@ -18234,7 +19143,26 @@ function addRoomControls(controls, presence, opts = {}) {
     outOfVr(
       controls,
       () => {
-        const going2 = tipper({ sats, ...to ? { to } : {} }).catch(() => ({ is: "unanswered" })).then((answer) => tell(tipEnded(answer, sats, name)));
+        const going2 = tipper({ sats, ...to ? { to } : {} }).catch(() => ({ is: "unanswered" })).then((answer) => {
+          if (typeof answer !== "object" || answer.is !== "unanswered" || !answer.later) return tell(tipEnded(answer, sats, name));
+          const who = to ?? "world";
+          const mine = { sats, checking: true };
+          unsureTips.set(who, mine);
+          tell(CHECKING_PAID);
+          refresh();
+          void closedWord(answer.later).then((word) => {
+            if (word || unsureTips.get(who) !== mine) return;
+            mine.checking = false;
+            tell(paymentClosed(sats));
+            refresh();
+          });
+          void answer.later.then((after) => {
+            if (after.is === "unanswered" || after.is === "refused" && !after.words) return;
+            if (unsureTips.get(who) === mine) unsureTips.delete(who);
+            tell(after.is === "declined" ? NOT_PAID : tipEnded(after, sats, name));
+            refresh();
+          });
+        });
         return { shown: true, gone: going2 };
       },
       "buy"
@@ -18243,6 +19171,18 @@ function addRoomControls(controls, presence, opts = {}) {
   };
   const tipRows = (key, section, to, name, ask) => {
     const rows = [{ id: `${key}-tip` }];
+    const unsure = unsureTips.get(to ?? "world");
+    if (unsure !== void 0) {
+      controls.add({
+        id: `${key}-tip`,
+        section,
+        icon: "key",
+        label: unsure.checking ? CHECKING_PAID : `We don't know yet whether your ${unsure.sats} sats went to ${name}. Look again`,
+        short: unsure.checking ? "Checking\u2026" : "Look again",
+        act: () => unsure.checking ? tell(CHECKING_PAID) : lookAtTip(to)
+      });
+      return rows;
+    }
     controls.add({
       id: `${key}-tip`,
       section,
@@ -18405,6 +19345,7 @@ function addRoomControls(controls, presence, opts = {}) {
   let listed2 = [];
   let extras = [];
   let chosen = null;
+  let backBy = 0;
   let headcount = 0;
   let toldOfMusic = false;
   const blockedNote = () => {
@@ -18451,7 +19392,8 @@ function addRoomControls(controls, presence, opts = {}) {
     for (const id of [...listed2, ...extras]) controls.remove(id);
     extras = [];
     listed2 = here.map((m) => `person-${m.pubkey.slice(0, 12)}`);
-    if (!here.some((m) => m.pubkey === chosen)) chosen = null;
+    if (here.some((m) => m.pubkey === chosen)) backBy = 0;
+    else if (Date.now() >= backBy) chosen = null;
     controls.addSection({
       id: "people",
       label: "People",
@@ -18523,7 +19465,8 @@ function addRoomControls(controls, presence, opts = {}) {
       });
     }
     const me = follows().pubkey();
-    if (who?.identity && me && who.identity !== me) {
+    const mayFollow = !!me || signInStarts(controls);
+    if (who?.identity && mayFollow && who.identity !== me) {
       const them = who.identity;
       const people2 = follows().people;
       if (follows().allowed() && people2.follows() === null) void people2.load().then(() => refresh());
@@ -18537,11 +19480,11 @@ function addRoomControls(controls, presence, opts = {}) {
         act: () => followPress(them, who.name, !people2.isFollowing(them))
       });
     }
-    if (who?.identity && me && who.identity !== me) {
+    if (who?.identity && mayFollow && who.identity !== me) {
       const them = who.identity;
       extras.push("person-write");
       controls.add({ id: "person-write", section: "people", icon: "chat", label: `Write to ${who.name}, privately`, act: () => messaging.write(them) });
-      if (tipper) for (const row of tipRows("person", "people", them, who.name, `Send ${who.name} a tip`)) extras.push(row.id);
+      if (tipper && me) for (const row of tipRows("person", "people", them, who.name, `Send ${who.name} a tip`)) extras.push(row.id);
     }
     if (who) {
       extras.push("person-mute", "person-music", "person-block");
@@ -18736,7 +19679,7 @@ function addRoomControls(controls, presence, opts = {}) {
   };
   const usualRelays = () => opts.noteRelays ?? DEFAULT_RELAYS4;
   const ownRelays = (key) => key ? relaysOf(key, { usual: usualRelays(), mine: true }) : Promise.resolve([]);
-  let wantsFeed = false;
+  let wantsFeed = 0;
   const postNote = async (words) => {
     const signed = await notes.sign({ kind: 1, content: words, tags: [] }).catch(() => null);
     const note = signed && verifyEvent3(signed) && signed.kind === 1 && signed.content === words ? signed : null;
@@ -18789,8 +19732,8 @@ function addRoomControls(controls, presence, opts = {}) {
   notes.onChange?.(() => {
     tendFeed();
     if (notes.ready() && wantsFeed) {
-      wantsFeed = false;
-      openFeed();
+      if (Date.now() - wantsFeed < SIGN_IN_WISH_MS) openFeed();
+      wantsFeed = 0;
     }
     refresh();
   });
@@ -18800,10 +19743,12 @@ function addRoomControls(controls, presence, opts = {}) {
     if (!s || busy || turning) return false;
     if (!asked2 && !!hereAs() === !s.self.guest) return false;
     turning = busy = true;
+    backBy = chosen ? Infinity : 0;
     try {
-      return await joinAgain(presence, { stopWatching: () => [...watching.keys()].forEach((key) => stopWatching(key)), microphone, tell });
+      return await joinAgain(presence, { stopWatching: () => [...watching.keys()].forEach((key) => stopWatching(key)), microphone, tell, quiet: () => justCarriedOut(controls) });
     } finally {
       turning = busy = false;
+      if (backBy) backBy = Date.now() + BACK_WITHIN_MS;
       refresh();
     }
   };
@@ -18814,6 +19759,22 @@ function addRoomControls(controls, presence, opts = {}) {
       refresh();
     });
   }
+  const joinSignedIn = async () => {
+    if (presence.session || busy) return "";
+    busy = true;
+    try {
+      await presence.join(invited);
+      leftHere = false;
+      if (VISITOR_DEFAULTS.notificationSounds) controls.signal("join");
+      last = "You are in the room: others here can see you.";
+    } catch (err) {
+      last = `Couldn't join: ${err instanceof Error ? err.message : String(err)}`;
+    } finally {
+      busy = false;
+      refresh();
+    }
+    return last;
+  };
   controls.add(
     {
       id: "room-chat",
@@ -18855,11 +19816,14 @@ function addRoomControls(controls, presence, opts = {}) {
         if (why) return tell(why);
         if (paymentIsOpen(worldSigner())) return;
         const host = notes.host?.() ?? "your sign-in address";
-        if (presence.presenting) return signInFirst(controls, "Sign in first to send out a post.");
+        if (presence.presenting) return signInFirst(controls, "Sign in first to send out a post.", { then: () => void openFeed() });
         const here = !!notes.panel?.();
-        wantsFeed = !!notes.unlock?.();
+        const wish = !opts.notes && signInStarts(controls);
+        const unlocking = !!notes.unlock?.();
+        wantsFeed = unlocking && !wish ? Date.now() : 0;
+        if (unlocking && wish) wishOnceSignedIn(controls, { then: () => void openFeed() });
         tell(
-          wantsFeed ? here ? `${host} is asking, here. Sign in there if it asks, and say yes. Then your public feed opens.` : `A window from ${host} has opened. Sign in there if it asks, and say yes. Then your public feed opens here.` : `Your browser didn't let a window open. Allow pop-ups for this site and press this again. Nothing is typed in this world: ${host} asks.`
+          unlocking ? here ? `${host} is asking, here. Sign in there if it asks, and say yes. Then your public feed opens.` : `A window from ${host} has opened. Sign in there if it asks, and say yes. Then your public feed opens here.` : `Your browser didn't let a window open. Allow pop-ups for this site and press this again. Nothing is typed in this world: ${host} asks.`
         );
       }
     },
@@ -18897,7 +19861,7 @@ function addRoomControls(controls, presence, opts = {}) {
           const why = `Couldn't join: ${err instanceof Error ? err.message : String(err)}`;
           if (/Sign in, then join\.$/.test(why)) {
             last = why;
-            signInFirst(controls, why);
+            signInFirst(controls, why, { then: joinSignedIn });
           } else tell(why);
         } finally {
           busy = false;
@@ -19066,7 +20030,7 @@ function addRoomControls(controls, presence, opts = {}) {
         const why = `${carried.from === "arrived" ? "Couldn't join" : "Couldn't stay joined"}: ${err instanceof Error ? err.message : String(err)}`;
         if (/Sign in, then join\.$/.test(why)) {
           last = why;
-          signInFirst(controls, why);
+          signInFirst(controls, why, { then: joinSignedIn });
         } else tell(why);
       } finally {
         busy = false;
@@ -19092,6 +20056,7 @@ function addRoomControls(controls, presence, opts = {}) {
     travelling: () => ({ joined: !!presence.session && !presence.roomPrivate, mic: !!presence.session && !presence.roomPrivate && presence.micOn, blocked: presence.newlyBlocked() })
   };
 }
+var BACK_WITHIN_MS = 2e4;
 async function joinAgain(room, steps) {
   if (!room.session) return false;
   const mic = room.micOn;
@@ -19107,7 +20072,7 @@ async function joinAgain(room, steps) {
   }
   const heard = mic ? await steps.microphone().catch(() => false) : true;
   const seen = room.session?.self.guest ? "The room sees a guest now." : `The room sees you as ${room.session?.self.name} now.`;
-  steps.tell(heard ? seen : `${seen} Your microphone is off now: the browser didn't allow it. Mic, beside Leave, turns it on.`);
+  if (!heard || !steps.quiet?.()) steps.tell(heard ? seen : `${seen} Your microphone is off now: the browser didn't allow it. Mic, beside Leave, turns it on.`);
   return true;
 }
 function carriedOver(arrived, kept2) {
@@ -19441,10 +20406,10 @@ function addLookEditor(controls, opts) {
   const wearHat = async (item) => {
     const h = opts.hats?.();
     if (!h) return;
-    const forSale = [...h.list, ...h.offered ?? []].find((x) => x.item === item && x.price);
+    const forSale = [...h.list, ...h.offered ?? []].find((x) => x.item === item && (x.price || x.elsewhere));
     if (forSale) {
       tryingHat = tryingHat === item ? "" : item;
-      controls.say(tryingHat ? `Trying ${forSale.title} on: only you see it. Buy it to wear it, ${forSale.price}.` : `${forSale.title} is off your preview.`);
+      controls.say(tryingHat ? `Trying ${forSale.title} on: only you see it. ${forSale.price ? `Buy it to wear it, ${forSale.price}.` : NOT_SOLD_HERE}` : `${forSale.title} is off your preview.`);
       refresh();
       return;
     }
@@ -19461,7 +20426,7 @@ function addLookEditor(controls, opts) {
     const offered = (h?.offered ?? []).filter((x) => !list.some((y) => y.item === x.item));
     if (!list.length && !offered.length) return [{ id: "your-look-hat-empty", kind: "line", icon: "you", label: "No hat in your bag can be worn here.", act: () => {
     } }];
-    const named = (x) => x.price ? `${x.title} \xB7 ${x.price}` : unseen(h, x) ? `${x.title} \xB7 only you see it` : x.title;
+    const named = (x) => x.elsewhere ? `${x.title} \xB7 not sold here yet` : x.price ? `${x.title} \xB7 ${x.price}` : unseen(h, x) ? `${x.title} \xB7 only you see it` : x.title;
     const isOn = (item) => tryingHat === item || !tryingHat && opts.hats?.()?.wearing === item;
     const trying = [...list, ...offered].find((x) => x.item === tryingHat && x.price);
     return [
@@ -20317,7 +21282,7 @@ function createDoorHall(o) {
   const doors2 = [];
   let cursor = null;
   let done = false;
-  let asking = false;
+  let asking2 = false;
   let failures = 0;
   let retryAt = 0;
   let disposed = false;
@@ -20418,14 +21383,14 @@ function createDoorHall(o) {
     if (s <= 0) end.at = to;
   };
   const ask = () => {
-    if (asking || done || disposed) return;
-    asking = true;
+    if (asking2 || done || disposed) return;
+    asking2 = true;
     const at4 = cursor;
     const mine = run2;
     void Promise.resolve().then(() => o.feed(at4)).then(
       (page) => {
         if (mine !== run2) return;
-        asking = false;
+        asking2 = false;
         answered = true;
         if (disposed) return;
         failures = 0;
@@ -20458,7 +21423,7 @@ function createDoorHall(o) {
       },
       () => {
         if (mine !== run2) return;
-        asking = false;
+        asking2 = false;
         failures++;
         retryAt = now() + Math.min(3e4, 1e3 * 2 ** (failures - 1));
         drawEnd();
@@ -20654,8 +21619,8 @@ function createDoorHall(o) {
     const rowsThere = Math.ceil(doors2.length / 2);
     const from = Math.max(0, Math.min(rowNow - behind, rowsThere - rows));
     const to = from + rows - 1;
-    if (!asking && !done && failures > 0 && now() >= retryAt) ask();
-    else if (!asking && !done && failures === 0 && Math.ceil(doors2.length / 2) - rowNow < LEAD_ROWS + rows) ask();
+    if (!asking2 && !done && failures > 0 && now() >= retryAt) ask();
+    else if (!asking2 && !done && failures === 0 && Math.ceil(doors2.length / 2) - rowNow < LEAD_ROWS + rows) ask();
     let moved = false;
     for (const index of [...standing.keys()]) {
       const row = Math.floor(index / 2);
@@ -20797,7 +21762,7 @@ function createDoorHall(o) {
       glowing.clear();
       cursor = null;
       done = false;
-      asking = false;
+      asking2 = false;
       failures = 0;
       retryAt = 0;
       answered = false;
@@ -20811,14 +21776,14 @@ function createDoorHall(o) {
       pictures: [...pictures.values()].filter((p) => !!p.sha).length,
       softs: [...softOf.values()].filter((p) => !!p.sha).length,
       still: [...standing.keys()].filter((index) => stillWater.has(index)).length,
-      asking,
-      state: done ? "done" : asking ? "asking" : failures > 0 ? "retrying" : "more",
+      asking: asking2,
+      state: done ? "done" : asking2 ? "asking" : failures > 0 ? "retrying" : "more",
       says: beyondWords,
       to: lastRow,
       arriving: arriving.size,
       end: { at: Math.round(end.at * 1e3) / 1e3, to: Math.round(end.to * 1e3) / 1e3 },
       walls: walls ? walls.info() : null,
-      settled: answered && arriving.size === 0 && leaving.length === 0 && end.at === end.to && !asking,
+      settled: answered && arriving.size === 0 && leaving.length === 0 && end.at === end.to && !asking2,
       time: Math.round(t * 1e3) / 1e3
     }),
     dispose() {
@@ -21420,15 +22385,21 @@ function keepComfort(o) {
       }
     );
     let telling = false;
+    let menuUsed = false;
     let goesBy;
-    const answer = (intense, said = true) => {
-      if (!telling) return;
+    const keepAsIs = () => {
+      if (!answered) setComfort(INTENSE_COMFORT, true);
+    };
+    const noteDone = () => {
       telling = false;
       clearTimeout(goesBy);
-      setComfort(intense ? INTENSE_COMFORT : CASUAL_COMFORT, true);
-      if (!intense) controls.say("Casual: point at the floor to step there, and turn a notch at a time. You can change it in Moving.");
-      else if (said) controls.say("Moving smoothly. You can change it in Moving.");
       controls.signal("hide:how-you-move");
+    };
+    const answer = (intense) => {
+      if (!telling) return;
+      setComfort(intense ? INTENSE_COMFORT : CASUAL_COMFORT, true);
+      controls.say(intense ? "Moving smoothly. You can change it in Moving." : "Casual: point at the floor to step there, and turn a notch at a time. You can change it in Moving.");
+      noteDone();
     };
     controls.addSection({ id: "how-you-move", label: "How you move", icon: "motion", note: () => telling ? MOVE_NOTE.says : "" });
     controls.add(
@@ -21437,14 +22408,21 @@ function keepComfort(o) {
     );
     let toldAt = 0;
     const stopTelling = controls.onSignal((name) => {
-      if (name === "menuClose" && telling && o.presenting() && performance.now() - toldAt > 1500) answer(true, false);
+      if (!telling) return;
+      if (name === "menuUsed") menuUsed = true;
+      else if (name === "menuClose" && o.presenting() && performance.now() - toldAt > 1500) keepAsIs(), noteDone();
+      else if (name === "menuClose" && !o.presenting() && answered) noteDone();
     });
     const tell = () => {
       if (answered || telling || !mayAskHowTheyMove()) return;
       telling = true;
+      menuUsed = false;
       toldAt = performance.now();
       controls.signal("show:how-you-move");
-      goesBy = setTimeout(() => answer(true, false), MOVE_NOTE.stays * 1e3);
+      goesBy = setTimeout(() => {
+        keepAsIs();
+        if (!menuUsed) noteDone();
+      }, MOVE_NOTE.stays * 1e3);
     };
     const stopStart = o.onSessionStart?.(tell);
     stops.push(() => {
@@ -21972,8 +22950,8 @@ function createXrInput(opts) {
   const measure2 = (thing) => {
     const none = ownBox(thing.object, thing.box).isEmpty();
     thing.round = none ? 0 : thing.box.getSize(lookAt).length() / 2;
-    const whole = none ? 0 : (thing.box.getCenter(lookAt).length() + thing.round * 1.74) * thing.object.matrixWorld.getMaxScaleOnAxis();
-    thing.past = (whole + Math.max(GRAB_MARK.near, thing.reach) + GRAB_MARK.leave) ** 2;
+    const whole2 = none ? 0 : (thing.box.getCenter(lookAt).length() + thing.round * 1.74) * thing.object.matrixWorld.getMaxScaleOnAxis();
+    thing.past = (whole2 + Math.max(GRAB_MARK.near, thing.reach) + GRAB_MARK.leave) ** 2;
   };
   const few = [];
   const nearestFew = (from) => {
@@ -23331,12 +24309,12 @@ function createPanels(o) {
     boards() {
       const all2 = [...keyboard.boards(), ...library.boards()];
       if (!root.visible) return all2;
-      const whole = (mesh, careful = false) => ({ surface: mesh, width: 1, height: 1, boxes: [{ id: mesh.name, x: 0, y: 0, w: 1, h: 1, ...careful ? { careful } : {} }], menu: false });
+      const whole2 = (mesh, careful = false) => ({ surface: mesh, width: 1, height: 1, boxes: [{ id: mesh.name, x: 0, y: 0, w: 1, h: 1, ...careful ? { careful } : {} }], menu: false });
       for (const p of live.values()) {
-        for (const [part, mesh] of p.buttons) all2.push(whole(mesh, part === "close"));
+        for (const [part, mesh] of p.buttons) all2.push(whole2(mesh, part === "close"));
         const named = namedOn(p);
         if (named.length) all2.push({ surface: p.body, width: 1, height: 1, boxes: named.map(({ careful, ...b }) => ({ ...b, id: `${p.body.name}#${b.id}`, ...careful === false ? {} : { careful: true } })), menu: false });
-        else if (p.video || p.source.kind === "custom" && p.source.onPress) all2.push(whole(p.body));
+        else if (p.video || p.source.kind === "custom" && p.source.onPress) all2.push(whole2(p.body));
       }
       return all2;
     },
@@ -24114,11 +25092,14 @@ function addScoreControls(controls, opts) {
         short: "Post",
         act: async () => {
           if (best === null) return controls.say("Make a score first: it is kept on this device until you post it.");
-          if (!opts.signedIn() || guestHere(controls)) return signInFirst(controls, "Sign in to post a score.");
-          const done = await scores.post(b.id);
-          controls.say(done.said);
-          if (done.ok) look2(b.id, true);
-          refresh();
+          const post = async () => {
+            const done = await scores.post(b.id);
+            if (done.ok) look2(b.id, true);
+            refresh();
+            return done.said;
+          };
+          if (!opts.signedIn() || guestHere(controls)) return signInFirst(controls, "Sign in to post a score.", { then: post });
+          controls.say(await post());
         }
       });
       const got = read.get(b.id);
@@ -24162,12 +25143,12 @@ function addScoreControls(controls, opts) {
 // packages/sdk/src/bag-add.ts
 import { itemCoordinate as itemCoordinate2, offeredCoordinate } from "@nswp/core";
 function worldBagAdd(controls, o) {
-  const asking = askWorldSigner(controls, { presenting: o.presenting });
+  const asking2 = askWorldSigner(controls, { presenting: o.presenting });
   return {
     addOne: (item, bag) => signerNamed() ? worldSigner().bagAdd(item, bag) : Promise.resolve({ refused: null }),
     mayAdd: () => signerNamed() && (o.mayAdd?.() ?? true),
     allowed: () => signerNamed() && (worldSigner().guest === true || worldSigner().more.includes("items")),
-    ask: (then) => asking("items", "put things it offers in your bag", then)
+    ask: (then) => asking2("items", "put things it offers in your bag", then)
   };
 }
 function offerItemFor(controls, o) {
@@ -24323,7 +25304,9 @@ function createItemPreviews(o) {
 function addBagControls2(controls, opts) {
   const model = opts.items.model;
   const previews = opts.previews === void 0 ? model ? createItemPreviews({ model: (item, tints) => model(item, tints) }) : null : opts.previews;
-  return addBagControls(controls, { ...opts, previews });
+  const signedIn = () => signerNamed() && worldSigner().state === "unlocked" ? worldSigner() : null;
+  const selling = opts.selling ?? (opts.items.note ? createSelling({ note: (thing) => opts.items.note(thing), signer: signedIn, me: opts.me }) : void 0);
+  return addBagControls(controls, { ...opts, previews, ...selling ? { selling } : {} });
 }
 
 // packages/sdk/src/item-controls.ts
@@ -24529,6 +25512,7 @@ function addItemControls(controls, o) {
   const desk = meaningBindings("intense");
   const onDown = (e) => {
     if (!document.pointerLockElement || !does()) return;
+    if (e.button === desk.fire?.mouse && repliesUp()) return;
     if (e.button === desk.fire?.mouse && does()?.use) o.play()?.use();
     else if (e.button === desk.sight?.mouse) sight(!sighting);
   };
@@ -24794,11 +25778,14 @@ function addAchievementControls(controls, opts) {
       short: "Show",
       act: async () => {
         if (earned.length === 0) return controls.say("Earn one first: it is kept on this device until you show it.");
-        if (!opts.signedIn() || guestHere(controls)) return signInFirst(controls, "Sign in to show what you have earned.");
-        const done = await a.show();
-        controls.say(done.said);
-        look2(true);
-        refresh();
+        const show = async () => {
+          const done = await a.show();
+          look2(true);
+          refresh();
+          return done.said;
+        };
+        if (!opts.signedIn() || guestHere(controls)) return signInFirst(controls, "Sign in to show what you have earned.", { then: show });
+        controls.say(await show());
       }
     });
     if (holders === void 0) look2();
@@ -27415,6 +28402,7 @@ var DialogueRunner = class {
 // packages/sdk/src/talk.ts
 var WALK_AWAY = 4.5;
 var OPENING_MS = 400;
+var CLICK_AFTER_MS = 600;
 var ENDED_STAYS_S = 3;
 function lineSeconds(text) {
   const n = text.replace(/\s+/g, " ").trim().length;
@@ -27422,7 +28410,7 @@ function lineSeconds(text) {
 }
 var TALK_PANEL = { wide: 0.62, far: 1.05, phoneFar: 0.78, below: 0.14, beside: 0.46, underFace: 0.06 };
 var TALK_HINT = {
-  intense: "\u2191 \u2193 or the wheel, then F to say it",
+  intense: "\u2191 \u2193 or the wheel to choose, then click or F to say it",
   casual: "Click a line, or \u2191 \u2193 and F. Esc leaves",
   touch: "Tap a line",
   headset: "Point at a line and pull the trigger"
@@ -27450,6 +28438,7 @@ var PAD3 = 16;
 var ROW = SHEET_LOOK.row.height;
 var GAP2 = SHEET_LOOK.rows.gap;
 var ORDER = 25;
+var replyPress = null;
 function alpha(css2, a) {
   const c = new THREE52.Color(css2);
   return `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`;
@@ -27506,6 +28495,7 @@ function addTalk(controls, o) {
   let board = null;
   let open = false;
   let openedAt = -Infinity;
+  let repliesAt = -Infinity;
   let endsIn = 0;
   let menuUp = false;
   let lineMeans = null;
@@ -27650,7 +28640,9 @@ ${lines.join("\n")}`;
     if (i >= talkLines(turn4).own) return close();
     said = "";
     turn4 = r.choose(turn4.options[i].index);
+    repliesAt = now();
     marked = 0;
+    if (byMouse()) aimed = null;
     if (!turn4) return close();
     if (turn4.ended) endsIn = ENDED_STAYS_S;
     draw2();
@@ -27690,6 +28682,65 @@ ${lines.join("\n")}`;
     if (Math.abs(e.deltaY) < 4 || t - wheelAt < 120) return;
     wheelAt = t;
     mark(marked + Math.sign(e.deltaY));
+  };
+  const byClick = () => !o.presenting() && controls.moving() === "intense";
+  const byMouse = () => open && !menuUp && byClick();
+  const locked = () => typeof document !== "undefined" && !!document.pointerLockElement;
+  const mouseRay = new THREE52.Raycaster();
+  const spot3 = new THREE52.Vector2();
+  const litAt = new THREE52.Vector3();
+  const overView = (e) => e.target?.tagName === "CANVAS";
+  const under = (e) => {
+    const r = e.target.getBoundingClientRect();
+    spot3.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2);
+    mouseRay.setFromCamera(spot3, o.camera);
+    return pick(mouseRay);
+  };
+  const litInView = () => {
+    const row = rows[marked];
+    if (!row) return false;
+    row.updateWorldMatrix(true, false);
+    o.camera.updateWorldMatrix(true, false);
+    const p = row.getWorldPosition(litAt).project(o.camera);
+    return Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1 && Math.abs(p.z) <= 1;
+  };
+  let taken3 = false;
+  const pressOver = () => {
+    taken3 = false;
+    if (!open) tellReplies(panel, null);
+  };
+  const onPress = (e) => {
+    pressOver();
+    if (!byMouse() || e.pointerType === "touch" || e.button !== 0 || !overView(e)) return;
+    const on2 = locked() ? null : under(e);
+    if (!locked() && !on2) return;
+    taken3 = true;
+    e.stopPropagation();
+    if (replyPress === e) return;
+    replyPress = e;
+    if (on2) return press2(on2);
+    if (now() - repliesAt >= CLICK_AFTER_MS && litInView()) sayLine(marked);
+  };
+  const onRest = (e) => {
+    const theirs = e.type === "mousedown" && e.button === 0 && byMouse() && locked() && overView(e);
+    if (!theirs && !(taken3 && e.button === 0)) return;
+    e.stopPropagation();
+    if (e.type === "click") pressOver();
+  };
+  const onHover = (e) => {
+    if (byMouse() && !locked() && e.pointerType !== "touch" && overView(e)) aim(under(e));
+  };
+  const REST = ["mousedown", "pointerup", "mouseup", "click"];
+  if (typeof addEventListener === "function") {
+    addEventListener("pointerdown", onPress, true);
+    addEventListener("pointermove", onHover, true);
+    for (const by of REST) addEventListener(by, onRest, true);
+  }
+  const stopMouse = () => {
+    if (typeof removeEventListener !== "function") return;
+    removeEventListener("pointerdown", onPress, true);
+    removeEventListener("pointermove", onHover, true);
+    for (const by of REST) removeEventListener(by, onRest, true);
   };
   const stopMenu = controls.onSignal((name) => {
     if (name === "menuOpen") menuUp = true;
@@ -27772,7 +28823,8 @@ ${lines.join("\n")}`;
     const r = runnerOf();
     if (!r || open) return open;
     open = true;
-    openedAt = now();
+    openedAt = repliesAt = now();
+    tellReplies(panel, byClick);
     said = "";
     marked = 0;
     aimed = null;
@@ -27788,6 +28840,7 @@ ${lines.join("\n")}`;
   const close = () => {
     if (!open) return;
     open = false;
+    if (!taken3) tellReplies(panel, null);
     runner?.leave();
     o.face?.speaking(0);
     voice?.hush?.();
@@ -27800,6 +28853,27 @@ ${lines.join("\n")}`;
     view = { ...view, open: false };
     void store?.flush?.()?.catch?.(() => {
     });
+  };
+  const pick = (raycaster) => {
+    if (!open) return null;
+    const met = raycaster.intersectObjects(rows, false)[0];
+    const on2 = met ?? raycaster.intersectObject(sheet, false)[0];
+    if (!on2) return null;
+    noteHit(raycaster, on2);
+    return met ? `line:${rows.indexOf(met.object)}` : "sheet";
+  };
+  const aim = (hit2) => {
+    if (!open || hit2 === aimed) return;
+    const was = lineOf(aimed);
+    const i = lineOf(hit2);
+    aimed = hit2;
+    if (o.presenting()) {
+      if (i !== was) draw2();
+    } else if (i >= 0 && i !== marked) mark(i);
+  };
+  const press2 = (hit2) => {
+    const i = lineOf(hit2);
+    if (open && i >= 0) pressLine(i);
   };
   return {
     get isOpen() {
@@ -27819,28 +28893,14 @@ ${lines.join("\n")}`;
       if (endsIn > 0 && (endsIn -= dt) <= 0) return close();
       if (view.way !== way2()) draw2();
       place();
+      if (byMouse() && locked()) {
+        mouseRay.setFromCamera(spot3.set(0, 0), o.camera);
+        aim(pick(mouseRay));
+      }
     },
-    pick(raycaster) {
-      if (!open) return null;
-      const met = raycaster.intersectObjects(rows, false)[0];
-      const on2 = met ?? raycaster.intersectObject(sheet, false)[0];
-      if (!on2) return null;
-      noteHit(raycaster, on2);
-      return met ? `line:${rows.indexOf(met.object)}` : "sheet";
-    },
-    aim(hit2) {
-      if (!open || hit2 === aimed) return;
-      const was = lineOf(aimed);
-      const i = lineOf(hit2);
-      aimed = hit2;
-      if (o.presenting()) {
-        if (i !== was) draw2();
-      } else if (i >= 0 && i !== marked) mark(i);
-    },
-    press(hit2) {
-      const i = lineOf(hit2);
-      if (open && i >= 0) pressLine(i);
-    },
+    pick,
+    aim,
+    press: press2,
     boards: () => open && board ? [board] : [],
     describe: () => ({ ...view, lines: [...view.lines] }),
     whereIs(line) {
@@ -27854,6 +28914,8 @@ ${lines.join("\n")}`;
     },
     dispose() {
       close();
+      tellReplies(panel, null);
+      stopMouse();
       useMeans.done();
       stopMenu();
       unread();
@@ -30554,6 +31616,9 @@ export {
   arriveImmersive,
   takeArrival,
   sayInputSources,
+  STARS_TURN,
+  starsHeld,
+  pauseForStars,
   arrivalTimes,
   ATLAS_PAGE,
   AtlasLabel,
@@ -30561,6 +31626,7 @@ export {
   setLabelText,
   WARM,
   warmPrograms,
+  warmedInPieces,
   holdUntilWarm,
   heldUntilWarm,
   skipWhileHidden,
@@ -30580,10 +31646,11 @@ export {
   createVoice,
   PASTE_SAID,
   createKeyboard,
+  COMMENT_CHOICE_SAYS,
+  createCommentChoice,
   COMMENT_SAID,
   sendCommentToAgents,
   addCommentTool,
-  PAY_UNHEARD,
   VR_WAY_TABS,
   addVrWayControls,
   createFigure,
@@ -30772,6 +31839,7 @@ export {
   addCameraControls,
   WALK_AWAY,
   OPENING_MS,
+  CLICK_AFTER_MS,
   ENDED_STAYS_S,
   lineSeconds,
   TALK_PANEL,

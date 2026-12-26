@@ -14,7 +14,7 @@ var VISITOR_DEFAULTS = Object.freeze({
   notificationSounds: false
 });
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.183.0";
+var KIT_VERSION = "0.184.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -4566,6 +4566,16 @@ function readListing(event, coordinate2, o = {}) {
   const said2 = only(e.tags, "nswp:for")?.[1] ?? "";
   return { ok: true, listing: { coordinate: wanted, seller: e.pubkey, name: name2, sats, term, for: /^3730[0-9]:[0-9a-f]{64}:[^\s]{1,200}$/.test(said2) ? said2 : "", issuer } };
 }
+function saysForSale(event) {
+  const tags = event?.tags;
+  if (!Array.isArray(tags)) return false;
+  return tags.some((t) => {
+    const name2 = Array.isArray(t) ? t[0] : null;
+    if (typeof name2 !== "string") return false;
+    if (name2 === "price") return !/^0+(\.0+)?$/.test(String(t[1] ?? ""));
+    return name2 === PLATFORM_TAG || name2 === SHARE_TAG || name2 === "nswp:term" || name2.startsWith("br:");
+  });
+}
 function readThingForSale(event, coordinate2, o = {}) {
   const no6 = (why) => ({ ok: false, why });
   const wanted = cleanThingSold(coordinate2);
@@ -4607,8 +4617,8 @@ function readThingForSale(event, coordinate2, o = {}) {
 }
 function termWords(term) {
   if (term === null || !Number.isSafeInteger(term) || term < 1) return "once";
-  for (const [unit2, seconds] of [["day", 86400], ["hour", 3600], ["minute", 60]]) {
-    if (term % seconds === 0) return `for ${term / seconds} ${unit2}${term === seconds ? "" : "s"}`;
+  for (const [unit2, seconds2] of [["day", 86400], ["hour", 3600], ["minute", 60]]) {
+    if (term % seconds2 === 0) return `for ${term / seconds2} ${unit2}${term === seconds2 ? "" : "s"}`;
   }
   return `for ${term} second${term === 1 ? "" : "s"}`;
 }
@@ -5795,6 +5805,60 @@ function previewOnWorldOrigin(world, preview) {
   }
 }
 
+// packages/core/src/world-fields.ts
+var FIELDS = {
+  d: true,
+  title: true,
+  url: true,
+  summary: true,
+  description: true,
+  image: true,
+  previews: true,
+  logo: true,
+  logoModel: true,
+  media: true,
+  modes: true,
+  capabilities: true,
+  comfort: true,
+  inputs: true,
+  perf: true,
+  topics: true,
+  languages: true,
+  contentWarning: true,
+  audience: true,
+  category: true,
+  items: true,
+  items_only: true,
+  items_refused: true,
+  stock: true,
+  status: true,
+  manifest: true,
+  coCreators: true,
+  access: true,
+  byInvitation: true,
+  discovery: true,
+  createdAt: true
+};
+var plain = (name2) => name2.toLowerCase().replace(/[^a-z0-9]/g, "");
+function oneLetterOff(a, b) {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  if (a.length !== b.length) return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+  return a.slice(i + 1) === b.slice(i + 1) || a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
+}
+function worldFieldIssue(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const known = Object.keys(FIELDS);
+  for (const name2 of Object.keys(input)) {
+    if (Object.hasOwn(FIELDS, name2)) continue;
+    const said2 = plain(name2);
+    const meant = known.find((k) => plain(k) === said2) ?? (said2.length > 3 ? known.find((k) => k.length > 3 && oneLetterOff(said2, plain(k))) : void 0);
+    if (meant && !Object.hasOwn(input, meant)) return `"${name2}" isn't a name an announcement is written from, and "${meant}" is. As it stands, what it says would be left out.`;
+  }
+  return null;
+}
+
 // packages/core/src/world-details.ts
 var RUNS_ON = ["desktop", "mobile", "vr"];
 var RUNS_ON_WORDS = { desktop: "Desktop", mobile: "Mobile", vr: "VR" };
@@ -6106,6 +6170,7 @@ function learnRelays(notes, results, now) {
   for (const [url, said2] of Object.entries(results)) {
     const clean3 = cleanRelayUrl(url);
     if (!clean3) continue;
+    if (clean3 === BITRELAY && /^rejected: (auth-required|rate-limited):/.test(said2)) continue;
     const had = next[clean3] && now - next[clean3].at <= RELAY_PICK.staleMs ? next[clean3] : { ok: 0, failed: 0, at: now };
     let { ok, failed } = had;
     if (said2 === "ok" || said2 === "eose") ok++;
@@ -6116,7 +6181,7 @@ function learnRelays(notes, results, now) {
     }
     const closed = { ...had.closed ?? {} };
     if (/^closed: (auth-required|restricted):/.test(said2)) closed.read = now;
-    if (/^rejected: (auth-required|restricted):/.test(said2)) closed.write = now;
+    if ((clean3 !== BITRELAY || /^rejected: restricted: (your |storage-full)/.test(said2)) && /^rejected: (auth-required|restricted):/.test(said2)) closed.write = now;
     next[clean3] = { ok, failed, at: now, ...closed.read !== void 0 || closed.write !== void 0 ? { closed } : {} };
   }
   const kept = Object.entries(next).sort((a, b) => b[1].at - a[1].at).slice(0, RELAY_PICK.kept);
@@ -8992,6 +9057,410 @@ function buildMessageRelays(relays, now) {
   return { kind: MESSAGE_RELAYS_KIND, created_at: Math.floor(now), tags: clean3.map((url) => ["relay", url]), content: "" };
 }
 
+// packages/core/src/spatial-comment.ts
+function readCommentedWorld(raw) {
+  if (!isBag(raw)) return null;
+  const site = siteOf(own(raw, "site"));
+  const called = name(own(raw, "name"));
+  const rest = tokens(raw, ["id", "address"]);
+  return site && called && rest ? { site, name: called, ...rest } : null;
+}
+var COMMENT_LIMITS = {
+  /** The most characters of the words. */
+  text: 500,
+  /** The most characters of a name: the world's, or the thing's. */
+  name: 100,
+  /** The most characters of an id, an address or a revision. */
+  token: 300,
+  marks: 12,
+  /** The most points in one mark. */
+  points: 384,
+  /** No coordinate is further from zero than this, in millimetres. */
+  mm: 1e9,
+  /** The most characters of a comment written out. A full one is under it. */
+  chars: 24e4,
+  /** The most private messages one comment goes in. */
+  parts: 4,
+  /** The most characters of packed data in one of them. */
+  partChars: 1880,
+  /** How many days a relay is asked to keep one. */
+  keptDays: 7
+};
+var COMMENTS_ADDRESS = "41629a7d5301b67fb2c271c242c1ed6f883451c77a5825898b5bab1ea158bb34";
+var COMMENTS_PHRASE = "NSWP spatial comments, version 1: nobody holds the key of this address";
+var COMMENTS_LABEL = "nswp.comment";
+var MODES2 = ["surface", "tip", "plane"];
+var ID = /^[0-9a-f]{24}$/;
+var FRAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+var TOKEN = /^[\x21-\x7e]+$/;
+var LATEST = 1e11;
+var DAY = 24 * 3600;
+var isBag = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var own = (o, key) => Object.hasOwn(o, key) ? o[key] : void 0;
+var seen = (text3, most) => {
+  if (text3.length > most * 8) return null;
+  const bare = text3.replace(/([\p{Extended_Pictographic}\p{Emoji_Modifier}0-9#*]\uFE0F?(?:\u200D(?=\p{Extended_Pictographic}))?)|[\p{Default_Ignorable_Code_Point}\p{Surrogate}]/gu, (_all, keep) => keep ?? "");
+  const clean3 = cleanMessage(bare, most * 8);
+  return [...clean3].length <= most ? clean3 : null;
+};
+var name = (v) => typeof v === "string" && seen(v, COMMENT_LIMITS.name)?.replace(/\n+/g, " ") || null;
+var token = (v) => typeof v === "string" && v.length <= COMMENT_LIMITS.token && TOKEN.test(v) ? v : null;
+var siteOf = (v) => {
+  if (typeof v !== "string" || v.length > 260 || !v.startsWith("https://")) return null;
+  try {
+    return new URL(v).origin === v ? v : null;
+  } catch {
+    return null;
+  }
+};
+var point = (v) => {
+  if (!Array.isArray(v) || v.length !== 3) return null;
+  const p = [v[0], v[1], v[2]];
+  return p.every((n) => Number.isInteger(n) && Math.abs(n) <= COMMENT_LIMITS.mm) ? [p[0] + 0, p[1] + 0, p[2] + 0] : null;
+};
+var numbers = (v, length, most) => {
+  if (!Array.isArray(v) || v.length !== length) return null;
+  const out = [];
+  for (let i = 0; i < length; i++) {
+    const n = v[i];
+    if (typeof n !== "number" || !Number.isFinite(n) || Math.abs(n) > most) return null;
+    out.push(n + 0);
+  }
+  return out;
+};
+var tokens = (from, keys) => {
+  const out = {};
+  for (const key of keys) {
+    const v = own(from, key);
+    if (v === void 0) continue;
+    const t = token(v);
+    if (!t) return null;
+    out[key] = t;
+  }
+  return out;
+};
+var readMark = (v) => {
+  if (!isBag(v)) return null;
+  const mode = own(v, "mode");
+  const points = own(v, "pointsMm");
+  if (!MODES2.includes(mode) || !Array.isArray(points) || points.length < 1 || points.length > COMMENT_LIMITS.points) return null;
+  const pointsMm = [];
+  for (let i = 0; i < points.length; i++) {
+    const p = point(points[i]);
+    if (!p) return null;
+    pointsMm.push(p);
+  }
+  return { mode, pointsMm };
+};
+var readView = (v) => {
+  if (!isBag(v)) return null;
+  const positionMm = point(own(v, "positionMm"));
+  const xyzw = numbers(own(v, "xyzw"), 4, 1.001);
+  const projection = numbers(own(v, "projection"), 16, 1e9);
+  const scale = own(v, "scale");
+  const xr = own(v, "xr");
+  if (!positionMm || !xyzw || !projection || typeof xr !== "boolean") return null;
+  if (typeof scale !== "number" || !(scale >= 1e-6 && scale <= 1e6)) return null;
+  if (Math.abs(Math.sqrt(xyzw.reduce((sum, n) => sum + n * n, 0)) - 1) > 1e-4) return null;
+  return { positionMm, xyzw, projection, scale, xr };
+};
+function readSpatialComment(raw) {
+  try {
+    if (typeof raw === "string") {
+      if (raw.length > COMMENT_LIMITS.chars) return null;
+      raw = JSON.parse(raw);
+    }
+    if (!isBag(raw) || own(raw, "type") !== "spatial-comment" || own(raw, "version") !== 1) return null;
+    const id2 = own(raw, "id");
+    const created = own(raw, "created");
+    const site = siteOf(own(raw, "site"));
+    const frame = own(raw, "frame");
+    const color = own(raw, "color");
+    const weight = own(raw, "weight");
+    const words = own(raw, "text");
+    if (typeof id2 !== "string" || !ID.test(id2) || !site) return null;
+    if (typeof created !== "number" || !Number.isInteger(created) || created <= 0 || created > LATEST) return null;
+    if (typeof frame !== "string" || !FRAME.test(frame)) return null;
+    if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color) || weight !== 1 && weight !== 2) return null;
+    const w = own(raw, "world");
+    if (!isBag(w)) return null;
+    const worldName = name(own(w, "name"));
+    const worldRest = tokens(w, ["id", "address", "revision"]);
+    if (!worldName || !worldRest) return null;
+    const view = readView(own(raw, "view"));
+    const drawn = own(raw, "marks");
+    if (!view || !Array.isArray(drawn) || drawn.length < 1 || drawn.length > COMMENT_LIMITS.marks) return null;
+    const marks = [];
+    for (let i = 0; i < drawn.length; i++) {
+      const mark = readMark(drawn[i]);
+      if (!mark) return null;
+      marks.push(mark);
+    }
+    const anchorMm = point(own(raw, "anchorMm"));
+    if (!anchorMm || !anchorMm.every((n, i) => n === marks[0].pointsMm[0][i])) return null;
+    const text3 = typeof words === "string" ? seen(words, COMMENT_LIMITS.text) : null;
+    if (text3 === null || !text3 && !marks.some((m) => m.pointsMm.length > 1)) return null;
+    const thing = own(raw, "object");
+    let object;
+    if (thing !== void 0) {
+      if (!isBag(thing)) return null;
+      const objectName = name(own(thing, "name"));
+      const objectRest = tokens(thing, ["id"]);
+      if (!objectName || !objectRest) return null;
+      object = { name: objectName, ...objectRest };
+    }
+    return {
+      type: "spatial-comment",
+      version: 1,
+      id: id2,
+      created,
+      site,
+      world: { name: worldName, ...worldRest },
+      frame,
+      anchorMm,
+      view,
+      marks,
+      color: color.toLowerCase(),
+      weight,
+      text: text3,
+      ...object ? { object } : {}
+    };
+  } catch {
+    return null;
+  }
+}
+function writeSpatialComment(c) {
+  const clean3 = readSpatialComment(c);
+  if (!clean3) throw new Error("This comment can't be read.");
+  return JSON.stringify(clean3);
+}
+function offLine(p, a, b) {
+  const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+  const long = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+  const t = long ? Math.min(1, Math.max(0, (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / long)) : 0;
+  const x = ap[0] - t * ab[0];
+  const y = ap[1] - t * ab[1];
+  const z = ap[2] - t * ab[2];
+  return Math.sqrt(x * x + y * y + z * z);
+}
+function needOf(points) {
+  const need = new Array(points.length).fill(0);
+  need[0] = need[points.length - 1] = Infinity;
+  const spans = [[0, points.length - 1, Infinity]];
+  for (let span = spans.pop(); span; span = spans.pop()) {
+    const [from, to, above] = span;
+    let furthest = -1;
+    let off = -1;
+    for (let i = from + 1; i < to; i++) {
+      const d = offLine(points[i], points[from], points[to]);
+      if (d > off) [furthest, off] = [i, d];
+    }
+    if (furthest < 0) continue;
+    const most = Math.min(off, above);
+    need[furthest] = most;
+    spans.push([from, furthest, most], [furthest, to, most]);
+  }
+  return need;
+}
+var pointsIn = (c) => c.marks.reduce((n, m) => n + m.pointsMm.length, 0);
+async function thinTo(c, fits) {
+  const whole3 = await fits(c);
+  if (whole3 !== null) return { comment: c, got: whole3 };
+  const order = c.marks.flatMap((m, mark) => needOf(m.pointsMm).map((need, at) => ({ need, mark, at, end: at === 0 || at === m.pointsMm.length - 1 }))).filter((p) => !p.end).sort((a, b) => b.need - a.need || a.mark - b.mark || a.at - b.at);
+  const thinned = (keep) => {
+    const kept = c.marks.map(() => /* @__PURE__ */ new Set());
+    for (const { mark, at } of order.slice(0, keep)) kept[mark].add(at);
+    return { ...c, marks: c.marks.map((m, i) => ({ mode: m.mode, pointsMm: m.pointsMm.filter((_, at) => at === 0 || at === m.pointsMm.length - 1 || kept[i].has(at)) })) };
+  };
+  let best = null;
+  let low = 0;
+  let high = order.length - 1;
+  while (low <= high) {
+    const keep = low + high >> 1;
+    const comment = thinned(keep);
+    const got = await fits(comment);
+    if (got !== null) {
+      best = { comment, got };
+      low = keep + 1;
+    } else high = keep - 1;
+  }
+  return best;
+}
+async function thinComment(c, chars) {
+  const clean3 = readSpatialComment(c);
+  const fit = clean3 && await thinTo(clean3, (one) => JSON.stringify(one).length <= chars ? true : null);
+  return clean3 && fit ? { comment: fit.comment, shown: pointsIn(fit.comment), of: pointsIn(clean3) } : null;
+}
+var PART = /^Spatial comment v1 ([0-9a-f]{64}) ([1-4])\/([1-4]) ([A-Za-z0-9+/]{1,1880}={0,2})$/;
+async function squeeze(bytes, way, most) {
+  const stream = new Blob([bytes]).stream().pipeThrough(way === "pack" ? new CompressionStream("gzip") : new DecompressionStream("gzip"));
+  const reader = stream.getReader();
+  const pieces = [];
+  let total = 0;
+  for (; ; ) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > most) {
+      await reader.cancel().catch(() => void 0);
+      throw new Error("Too large.");
+    }
+    pieces.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const piece of pieces) {
+    out.set(piece, at);
+    at += piece.length;
+  }
+  return out;
+}
+async function packComment(c) {
+  const bytes = await squeeze(utf8ToBytes(JSON.stringify(c)), "pack", COMMENT_LIMITS.chars * 4);
+  let text3 = "";
+  for (let i = 0; i < bytes.length; i += 8192) text3 += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(text3);
+}
+async function commentParts(c) {
+  const clean3 = readSpatialComment(c);
+  if (!clean3) throw new Error("This comment can't be read.");
+  const fit = await thinTo(clean3, async (one) => {
+    const packed = await packComment(one);
+    return packed.length <= COMMENT_LIMITS.parts * COMMENT_LIMITS.partChars ? packed : null;
+  });
+  if (!fit) throw new Error("This comment is too large to send.");
+  const data = fit.got;
+  const hash = bytesToHex(sha256(utf8ToBytes(data)));
+  const n = Math.ceil(data.length / COMMENT_LIMITS.partChars);
+  return Array.from({ length: n }, (_, i) => `Spatial comment v1 ${hash} ${i + 1}/${n} ${data.slice(i * COMMENT_LIMITS.partChars, (i + 1) * COMMENT_LIMITS.partChars)}`);
+}
+var commentWrapTags = (now) => [
+  ["L", COMMENTS_LABEL],
+  ["expiration", String(Math.ceil((now + COMMENT_LIMITS.keptDays * DAY) / DAY) * DAY)]
+];
+var commentsFilter = (owner, now = Math.floor(Date.now() / 1e3)) => ({
+  kinds: [WRAP_KIND],
+  "#p": [owner],
+  "#L": [COMMENTS_LABEL],
+  since: Math.floor(now) - (COMMENT_LIMITS.keptDays + 2) * DAY
+});
+var isCommentMessage = (m) => m.to.includes(COMMENTS_ADDRESS);
+async function joinCommentParts(messages, o = {}) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const { from, to, text: text3, at } of messages) {
+    if (to.length !== 1 || to[0] !== COMMENTS_ADDRESS || o.from !== void 0 && from !== o.from) continue;
+    const said2 = PART.exec(text3);
+    if (!said2) continue;
+    const [hash, i, n, data] = [said2[1], Number(said2[2]), Number(said2[3]), said2[4]];
+    if (i > n || data.length > COMMENT_LIMITS.partChars || i < n && data.length !== COMMENT_LIMITS.partChars) continue;
+    const key = `${from} ${hash}`;
+    const group = groups.get(key) ?? { hash, n, parts: /* @__PURE__ */ new Map(), at, spoilt: false };
+    if (group.n !== n || group.parts.has(i) && group.parts.get(i) !== data) group.spoilt = true;
+    group.parts.set(i, data);
+    group.at = Math.min(group.at, at);
+    groups.set(key, group);
+  }
+  const out = /* @__PURE__ */ new Map();
+  for (const { hash, n, parts: parts2, spoilt } of [...groups.values()].sort((a, b) => a.at - b.at || (a.hash < b.hash ? -1 : 1))) {
+    if (spoilt || parts2.size !== n) continue;
+    const data = Array.from({ length: n }, (_, i) => parts2.get(i + 1)).join("");
+    if (bytesToHex(sha256(utf8ToBytes(data))) !== hash) continue;
+    try {
+      const bytes = await squeeze(Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0)), "unpack", COMMENT_LIMITS.chars);
+      const comment = readSpatialComment(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+      if (comment && !out.has(comment.id)) out.set(comment.id, comment);
+    } catch {
+    }
+  }
+  return [...out.values()];
+}
+var COMMENT_REFUSALS = ["full", "off"];
+var commentWord = (comment) => ({ nswp: "comment", t: "comment", comment });
+var commentKept = (id2) => ({ nswp: "comment", t: "comment-kept", id: id2 });
+var commentRefused = (id2, why) => ({ nswp: "comment", t: "comment-refused", id: id2, why });
+function readCommentWord(data, origin) {
+  if (!isBag(data) || own(data, "nswp") !== "comment" || own(data, "t") !== "comment") return null;
+  const comment = own(data, "comment");
+  const read = isBag(comment) ? readSpatialComment(comment) : null;
+  return read && read.site === origin ? read : null;
+}
+function readCommentAnswer(data) {
+  if (!isBag(data) || own(data, "nswp") !== "comment") return null;
+  const id2 = own(data, "id");
+  if (typeof id2 !== "string" || !ID.test(id2)) return null;
+  const t = own(data, "t");
+  if (t === "comment-kept") return commentKept(id2);
+  const why = own(data, "why");
+  return t === "comment-refused" && COMMENT_REFUSALS.includes(why) ? commentRefused(id2, why) : null;
+}
+
+// packages/core/src/comment-to-session.ts
+var COMMENT_TO_SESSION = { bytes: 22e3, asked: 20, computers: 12, sessions: 60, starts: 4, name: 40 };
+var SESSION_STATE_WORDS = { working: "Working", waiting: "Needs you", idle: "Idle", stopped: "Stopped", unknown: "Unknown" };
+var COMMENT_STEPS = ["sent", "waiting", "given", "unsure", "unreached", "old", "gone", "late", "limited", "field"];
+var COMMENT_NOT_GONE = ["unreached", "old", "gone", "late", "limited", "field"];
+var COMMENT_BUILD = { chars: 1e3, relays: 3, world: 80, aheadS: 61 * 60 };
+var COMMENT_SESSION_REFUSALS = ["not-allowed", "unread", "no-session", "unreadable", "build"];
+var isBag2 = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+var seconds = (v) => typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+var COMMENT_ID = /^[0-9a-f]{24}$/;
+var SESSION_HANDLE = /^[0-9a-f]{32}$/;
+var isCommentId = (v) => typeof v === "string" && COMMENT_ID.test(v);
+var isCommentSession = (v) => typeof v === "string" && SESSION_HANDLE.test(v);
+function readCommentSessions(raw) {
+  if (!isBag2(raw) || !Array.isArray(raw.computers)) return null;
+  const seen2 = /* @__PURE__ */ new Set();
+  const computers = [];
+  for (const c of raw.computers.slice(0, COMMENT_TO_SESSION.computers)) {
+    if (!isBag2(c)) continue;
+    const sessions = [];
+    for (const s of (Array.isArray(c.sessions) ? c.sessions : []).slice(0, COMMENT_TO_SESSION.sessions)) {
+      if (!isBag2(s) || !isCommentSession(s.id) || seen2.has(s.id)) continue;
+      if (s.kind !== "claude" && s.kind !== "codex" || s.state !== "working" && s.state !== "idle" && s.state !== "waiting") continue;
+      seen2.add(s.id);
+      const buildsIn = readCommentedWorld(s.buildsIn);
+      sessions.push({ id: s.id, name: cleanLine(s.name, COMMENT_TO_SESSION.name) || "Untitled thread", kind: s.kind, state: s.state, lastUsed: seconds(s.lastUsed), ...s.builds === "yes" || s.builds === "no" ? { builds: s.builds } : {}, ...buildsIn ? { buildsIn } : {} });
+    }
+    const starts = [];
+    for (const s of (Array.isArray(c.starts) ? c.starts : []).slice(0, COMMENT_TO_SESSION.starts)) {
+      if (!isBag2(s) || !isCommentSession(s.id) || seen2.has(s.id) || s.kind !== "claude") continue;
+      seen2.add(s.id);
+      starts.push({ id: s.id, kind: s.kind, ...s.ask === true ? { ask: true } : {} });
+    }
+    computers.push({ name: cleanLine(c.name, COMMENT_TO_SESSION.name) || "Computer", heard: seconds(c.heard), sessions: sessions.sort((a, b) => b.lastUsed - a.lastUsed), ...starts.length ? { starts } : {} });
+  }
+  return { asOf: seconds(raw.asOf), computers };
+}
+var onlyThese = (bag, names) => Object.keys(bag).every((k) => names.includes(k));
+function readCommentBuild(raw, now = Math.floor(Date.now() / 1e3)) {
+  if (!isBag2(raw) || !onlyThese(raw, ["v", "page", "relays", "seat", "place", "world", "until", "of"]) || raw.v !== 1) return null;
+  const { page, relays, seat, place, world, until, of } = raw;
+  if (typeof page !== "string" || !/^[0-9a-f]{64}$/.test(page) || typeof seat !== "string" || !/^[0-9a-f]{32}$/.test(seat)) return null;
+  if (!Array.isArray(relays) || !relays.length || relays.length > COMMENT_BUILD.relays || !relays.every((r) => typeof r === "string" && r.startsWith("wss://") && !!cleanRelayUrl(r))) return null;
+  if (!isBag2(place) || !onlyThese(place, ["x", "z"]) || !Number.isFinite(place.x) || !Number.isFinite(place.z)) return null;
+  if (typeof world !== "string" || world.length > COMMENT_BUILD.world || /[\p{Cc}\u2028\u2029]/u.test(world)) return null;
+  if (!Number.isSafeInteger(until) || until <= now || until > now + COMMENT_BUILD.aheadS) return null;
+  if (of !== void 0 && !isCommentId(of)) return null;
+  const build = { v: 1, page, relays: [...relays], seat, place: { x: place.x, z: place.z }, world, until, ...of !== void 0 ? { of } : {} };
+  return JSON.stringify(build).length <= COMMENT_BUILD.chars ? build : null;
+}
+function readCommentStanding(raw) {
+  if (!isBag2(raw) || !isCommentId(raw.id) || typeof raw.step !== "string") return null;
+  const step = COMMENT_STEPS.find((s) => s === raw.step) ?? "unsure";
+  const build = typeof raw.build === "boolean" ? { build: raw.build && !COMMENT_NOT_GONE.includes(step) } : {};
+  return { id: raw.id, step, ...raw.again === true ? { again: true } : {}, ...build, ...isCommentSession(raw.session) ? { session: raw.session } : {}, ...step === "limited" && (raw.why === "building" || raw.why === "many" || raw.why === "seat") ? { why: raw.why } : {} };
+}
+async function commentForSession(raw) {
+  const comment = readSpatialComment(raw);
+  if (!comment) return null;
+  const bytes = (c) => new TextEncoder().encode(writeSpatialComment(c)).length;
+  if (bytes(comment) <= COMMENT_TO_SESSION.bytes) return { comment };
+  const text3 = writeSpatialComment(comment);
+  const thin = await thinComment(comment, COMMENT_TO_SESSION.bytes - (new TextEncoder().encode(text3).length - text3.length));
+  return thin && bytes(thin.comment) <= COMMENT_TO_SESSION.bytes ? { comment: thin.comment, ...thin.shown < thin.of ? { points: thin.of } : {} } : null;
+}
+
 // packages/core/src/sessions.ts
 var RELAY_AUTH_KIND = 22242;
 function cleanChallenge(input) {
@@ -9407,7 +9876,7 @@ function cleanFile(url, sha2562) {
     return null;
   }
 }
-var numbers = (text3, n) => {
+var numbers2 = (text3, n) => {
   if (typeof text3 !== "string") return null;
   const parts2 = text3.trim().split(/\s+/).map(Number);
   return parts2.length === n && parts2.every((x) => Number.isFinite(x) && Math.abs(x) <= 100) ? parts2 : null;
@@ -9421,20 +9890,20 @@ function colliderTag(c) {
   return within2(c.radius) && within2(c.height) ? ["collider", "capsule", said(c.centre), said([c.radius]), said([c.height])] : null;
 }
 function readCollider(t) {
-  const centre = numbers(t[2], 3);
+  const centre = numbers2(t[2], 3);
   if (!centre || !centre.every((x) => Math.abs(x) <= ITEM_LIMITS.metres)) return null;
   if (t[1] === "box") {
-    const size = numbers(t[3], 3);
+    const size = numbers2(t[3], 3);
     return size && size.every(within2) ? { shape: "box", centre, size } : null;
   }
-  const radius = numbers(t[3], 1)?.[0];
+  const radius = numbers2(t[3], 1)?.[0];
   if (radius === void 0 || !within2(radius)) return null;
   if (t[1] === "sphere") return { shape: "sphere", centre, radius };
-  const height = numbers(t[4], 1)?.[0];
+  const height = numbers2(t[4], 1)?.[0];
   return t[1] === "capsule" && height !== void 0 && within2(height) ? { shape: "capsule", centre, radius, height } : null;
 }
 function readAim(t) {
-  const at = numbers(t?.[1], 3);
+  const at = numbers2(t?.[1], 3);
   const zoom = Number(t?.[2]);
   return at && at.every((x) => Math.abs(x) <= ITEM_LIMITS.metres) && zoom > 0 && zoom <= 1 ? { at, zoom } : null;
 }
@@ -9471,9 +9940,9 @@ function gripTag(g) {
   return ["grip", said(g.at), said(g.palm), said(g.fingers), g.close, ...g.closed === void 0 ? [] : [`closed=${said([g.closed])}`], ...g.trigger === void 0 ? [] : [`trigger=${said(g.trigger)}`]];
 }
 function readGrip(t, box) {
-  const at = numbers(t[1], 3);
-  const palm = numbers(t[2], 3);
-  const fingers = numbers(t[3], 3);
+  const at = numbers2(t[1], 3);
+  const palm = numbers2(t[2], 3);
+  const fingers = numbers2(t[3], 3);
   if (!at || !palm || !fingers) return null;
   const grip = { at, palm, fingers, close: ITEM_CLOSES.includes(t[4] ?? "") ? t[4] : "wrap" };
   for (const word of t.slice(5)) {
@@ -9481,11 +9950,11 @@ function readGrip(t, box) {
     const key = eq > 0 ? word.slice(0, eq) : word;
     const value = eq > 0 ? word.slice(eq + 1) : "";
     if (key === "closed") {
-      const n = numbers(value, 1)?.[0];
+      const n = numbers2(value, 1)?.[0];
       if (n === void 0) return null;
       grip.closed = n;
     } else if (key === "trigger") {
-      const p = numbers(value, 3);
+      const p = numbers2(value, 3);
       if (!p) return null;
       grip.trigger = p;
     }
@@ -9496,15 +9965,15 @@ var mainGripFirst = (grips) => grips.length === 2 && grips[0].at[0] < grips[1].a
 var SEND_MOMENTS = ["lands", "drops", "strikes", "tells"];
 function readSend(t) {
   const model = t[3] === "glb" ? cleanFile(t[2], t[4]) : null;
-  const size = numbers(t[5], 3);
+  const size = numbers2(t[5], 3);
   if (typeof t[1] !== "string" || !PLAIN.test(t[1]) || !model || !size || !size.every(within2)) return null;
   const send = { name: t[1], model, size };
   for (const word of t.slice(6)) {
     const [moment, sound] = word.split("=");
     if (SEND_MOMENTS.includes(moment ?? "") && sound && PLAIN.test(sound)) send[moment] = sound;
     if (moment === "trail") {
-      const seconds = Number(sound);
-      if (seconds > 0 && seconds <= ITEM_LIMITS.trail) send.trail = seconds;
+      const seconds2 = Number(sound);
+      if (seconds2 > 0 && seconds2 <= ITEM_LIMITS.trail) send.trail = seconds2;
     }
     const key = FLIGHT_KEYS.find((k) => k === moment);
     if (key && sound !== void 0 && sound !== "" && flightOk(key, Number(sound))) send[key] = Number(sound);
@@ -9777,7 +10246,7 @@ function parseItem(event) {
   const title = cleanLine(tag("title")?.[1], ITEM_LIMITS.title);
   const m = tag("model");
   const model = m && m[2] === "glb" ? cleanFile(m[1], m[3]) : null;
-  const size = numbers(tag("size")?.[1], 3);
+  const size = numbers2(tag("size")?.[1], 3);
   if (typeof d !== "string" || !NAME2.test(d) || !title || !model || !size || !size.every(within2)) return null;
   const th = tag("thumb");
   const sc = tag("script");
@@ -9811,7 +10280,7 @@ function parseItem(event) {
     getTags(event, "grip").slice(0, ITEM_LIMITS.grips).map((t) => readGrip(t, box)).filter((g) => g !== null)
   );
   const carryWord = tag("carry")?.[1];
-  const muzzle = numbers(tag("muzzle")?.[1], 3);
+  const muzzle = numbers2(tag("muzzle")?.[1], 3);
   return {
     maker: event.pubkey,
     id: `${ITEM_KIND}:${event.pubkey}:${d}`,
@@ -10379,8 +10848,8 @@ function scoreWords(board, score) {
   if (board.format !== "time") return String(score).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   const tenths = Math.round(score / 100);
   const minutes = Math.floor(tenths / 600);
-  const seconds = tenths % 600 / 10;
-  return minutes ? `${minutes} min ${seconds.toFixed(1)} s` : `${seconds.toFixed(1)} s`;
+  const seconds2 = tenths % 600 / 10;
+  return minutes ? `${minutes} min ${seconds2.toFixed(1)} s` : `${seconds2.toFixed(1)} s`;
 }
 function buildScore(o) {
   const world = worldCoordinate(o.world);
@@ -10786,7 +11255,9 @@ function cleanMore(input) {
   if (!Array.isArray(input)) return [];
   return SIGNER_MORE.filter((name2) => input.includes(name2));
 }
-var ID = /^[0-9a-z-]{1,40}$/i;
+var RELAY_NOT_SENT = ["offline", "limited", "unclaimed", "not-ours", "full"];
+var RELAY_SAID = 160;
+var ID2 = /^[0-9a-z-]{1,40}$/i;
 var wrapped = (data) => {
   if (!data || typeof data !== "object") return null;
   const d = data;
@@ -10795,7 +11266,7 @@ var wrapped = (data) => {
 var signerMessage = (message) => ({ nswp: SIGNER_PROTOCOL, v: SIGNER_VERSION, ...message });
 function readSignerRequest(data) {
   const d = wrapped(data);
-  if (!d || typeof d.id !== "string" || !ID.test(d.id)) return null;
+  if (!d || typeof d.id !== "string" || !ID2.test(d.id)) return null;
   if (d.t === "state") return { t: "state", id: d.id };
   if (d.t === "lock") return { t: "lock", id: d.id };
   if (d.t === "sign" && d.event && typeof d.event === "object") return { t: "sign", id: d.id, event: d.event };
@@ -10842,6 +11313,14 @@ function readSignerRequest(data) {
   if (d.t === "sessionsAuth" && typeof d.relay === "string" && d.relay.length <= 300 && cleanChallenge(d.challenge)) return { t: "sessionsAuth", id: d.id, relay: d.relay, challenge: d.challenge };
   if (d.t === "sessionsSeal" && isHex64(d.to) && cleanSessionsText(d.text) && (d.replyTo === void 0 || isHex64(d.replyTo))) return { t: "sessionsSeal", id: d.id, to: d.to, text: cleanSessionsText(d.text), ...isHex64(d.replyTo) ? { replyTo: d.replyTo } : {} };
   if (d.t === "sessionsOpen" && hasEventShape(d.event)) return { t: "sessionsOpen", id: d.id, event: d.event };
+  if (d.t === "relayPublish" && hasEventShape(d.event)) return { t: "relayPublish", id: d.id, event: d.event };
+  if (d.t === "agents") return { t: "agents", id: d.id };
+  if (d.t === "agentsAllow") return { t: "agentsAllow", id: d.id, ...d.start === true ? { start: true } : {} };
+  if (d.t === "agentsSend" && isCommentSession(d.to)) {
+    const comment = readSpatialComment(d.comment);
+    return comment && { t: "agentsSend", id: d.id, to: d.to, comment, ...Number.isSafeInteger(d.points) && d.points > 0 ? { points: d.points } : {}, ...d.build !== void 0 ? { build: d.build } : {} };
+  }
+  if (d.t === "agentsComments" && Array.isArray(d.ids) && d.ids.length <= COMMENT_TO_SESSION.asked && d.ids.every(isCommentId)) return { t: "agentsComments", id: d.id, ids: d.ids };
   if (d.t === "follow" && (d.list === null || d.list && typeof d.list === "object") && isHex64(d.add) !== isHex64(d.remove)) {
     return { t: "follow", id: d.id, list: d.list, ...isHex64(d.add) ? { add: d.add } : { remove: d.remove } };
   }
@@ -10855,11 +11334,12 @@ function readSignerReply(data) {
   const d = wrapped(data);
   if (!d) return null;
   if (d.t === "ready") return { t: "ready" };
+  if (d.t === "agents-changed") return { t: "agents-changed" };
   if (d.t === "state" && typeof d.unlocked === "boolean") {
     const pubkey = typeof d.pubkey === "string" && /^[0-9a-f]{64}$/.test(d.pubkey) ? d.pubkey : void 0;
     return {
       t: "state",
-      ...typeof d.id === "string" && ID.test(d.id) ? { id: d.id } : {},
+      ...typeof d.id === "string" && ID2.test(d.id) ? { id: d.id } : {},
       unlocked: d.unlocked && !!pubkey,
       ...pubkey ? { pubkey } : {},
       ...typeof d.name === "string" && cleanLine(d.name, 48) ? { name: cleanLine(d.name, 48) } : {},
@@ -10885,10 +11365,14 @@ function readSignerReply(data) {
       // That this world's Allow may be asked inside VR, at the visitor's press (`allow`), locked or not.
       ...d.allowInVr === true ? { allowInVr: true } : {},
       // That it saves many public files at one press (`file-save-batch`). Left out by one that doesn't: one at a time.
-      ...pubkey && d.unlocked && d.supportsFileBatch === true ? { supportsFileBatch: true } : {}
+      ...pubkey && d.unlocked && d.supportsFileBatch === true ? { supportsFileBatch: true } : {},
+      // That it sends their records to BitRelay as them (`relayPublish`). Left out by one that doesn't, and for a guest.
+      ...pubkey && d.unlocked && d.supportsRelayPublish === true ? { supportsRelayPublish: true } : {},
+      // That a comment made here can go straight to a session of theirs. Left out for a guest and at any other address.
+      ...pubkey && d.unlocked && d.agents === true ? { agents: true } : {}
     };
   }
-  if (typeof d.id !== "string" || !ID.test(d.id)) return null;
+  if (typeof d.id !== "string" || !ID2.test(d.id)) return null;
   if (d.t === "wallet-state") {
     const wallet = readVrWallet(d);
     return wallet ? { t: "wallet-state", id: d.id, ...wallet } : null;
@@ -10899,9 +11383,19 @@ function readSignerReply(data) {
     const asked = readVrConfirm(d);
     return asked ? { t: "confirm", id: d.id, ...asked } : null;
   }
-  if (d.t === "refused") return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" || d.why === "declined" || d.why === "open" || d.why === "unclear" ? { why: d.why } : {} };
+  if (d.t === "refused") return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : COMMENT_SESSION_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" || d.why === "declined" || d.why === "open" || d.why === "unclear" ? { why: d.why } : {} };
   if (d.t === "bagAdded" && hasEventShape(d.event)) return { t: "bagAdded", id: d.id, event: d.event, ...d.had === true ? { had: true } : {} };
   if (d.t === "asking") return { t: "asking", id: d.id };
+  if (d.t === "agents") {
+    const sessions = readCommentSessions(d);
+    return sessions && { t: "agents", id: d.id, ...sessions };
+  }
+  if (d.t === "agents-allowed") return { t: "agents-allowed", id: d.id };
+  if (d.t === "agents-sent") {
+    const comment = readCommentStanding(d.comment);
+    return comment && { t: "agents-sent", id: d.id, comment };
+  }
+  if (d.t === "agents-comments" && Array.isArray(d.comments)) return { t: "agents-comments", id: d.id, comments: d.comments.slice(0, COMMENT_TO_SESSION.asked).map(readCommentStanding).filter((c) => !!c) };
   if (d.t === "wallet" && cleanWalletUri(d.uri)) return { t: "wallet", id: d.id, uri: cleanWalletUri(d.uri) };
   if (d.t === "paid") return { t: "paid", id: d.id, ...isHex64(d.preimage) ? { preimage: d.preimage } : {} };
   if (d.t === "none") return { t: "none", id: d.id };
@@ -10935,6 +11429,12 @@ function readSignerReply(data) {
   if (d.t === "sealed" && d.message && typeof d.message === "object" && Array.isArray(d.seals) && d.seals.length === 2) return { t: "sealed", id: d.id, message: d.message, seals: d.seals };
   if (d.t === "sessionsSealed" && d.message && typeof d.message === "object" && Array.isArray(d.seals) && d.seals.length === 2 && d.seals.every(hasEventShape)) return { t: "sessionsSealed", id: d.id, message: d.message, seals: d.seals };
   if (d.t === "sessionsMessage" && d.message && typeof d.message === "object") return { t: "sessionsMessage", id: d.id, message: d.message };
+  if (d.t === "relayPublished" && typeof d.ok === "boolean") {
+    if (d.ok) return { t: "relayPublished", id: d.id, ok: true };
+    const said2 = cleanLine(d.said, RELAY_SAID);
+    const why = RELAY_NOT_SENT.find((w) => w === d.why);
+    return { t: "relayPublished", id: d.id, ok: false, ...said2 ? { said: said2 } : {}, ...why ? { why } : {} };
+  }
   if (d.t === "message" && cleanRead(d.message)) return { t: "message", id: d.id, message: cleanRead(d.message) };
   if (d.t === "opened" && cleanSlot(d.slot) && fitsInSave(d.data) && typeof d.at === "number" && Number.isFinite(d.at)) return { t: "opened", id: d.id, slot: cleanSlot(d.slot), data: d.data, at: d.at };
   return null;
@@ -10944,7 +11444,7 @@ var handoffMessage = (message) => ({ nswp: HANDOFF_PROTOCOL, v: SIGNER_VERSION, 
 function readHandoffMessage(data) {
   if (!data || typeof data !== "object") return null;
   const d = data;
-  if (d.nswp !== HANDOFF_PROTOCOL || d.v !== SIGNER_VERSION || typeof d.nonce !== "string" || !ID.test(d.nonce)) return null;
+  if (d.nswp !== HANDOFF_PROTOCOL || d.v !== SIGNER_VERSION || typeof d.nonce !== "string" || !ID2.test(d.nonce)) return null;
   const hex = (v) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
   if (d.t === "hello") return { t: "hello", nonce: d.nonce };
   if (d.t === "frame" && cleanOrigin(d.world) && hex(d.recipient)) return { t: "frame", nonce: d.nonce, world: cleanOrigin(d.world), recipient: d.recipient };
@@ -11016,7 +11516,7 @@ var MENU_SHOW_KEEP_MS = 2e3;
 var LEAVE_MS = 1e3;
 var MENU_SAVE_MS = 1e4;
 var MENU_MAKING_MS = 6e4;
-var MENU_VISITOR_TABS = ["you", "figure", "bag", "wallet", "files", "following", "messages", "look"];
+var MENU_VISITOR_TABS = ["you", "agents", "figure", "bag", "wallet", "files", "following", "messages", "look"];
 var MENU_WORLD_TABS = ["travel", "room", "people", "camera", "panels", "view", "scores", "achievements", "guests", "sound", "help", "moving"];
 var MENU_KEYS = ["summon", "escape", "menu", "bar-next", "bar-prev", "bar-choose", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 var MENU_CARD_PICTURE = "card:";
@@ -11073,8 +11573,8 @@ function menuFileName(name2) {
 }
 function menuSaveType(type) {
   if (typeof type !== "string" || type.length > 100) return null;
-  const plain2 = type.split(";")[0].trim().toLowerCase();
-  return MENU_SAVE_TYPES.includes(plain2) ? plain2 : null;
+  const plain3 = type.split(";")[0].trim().toLowerCase();
+  return MENU_SAVE_TYPES.includes(plain3) ? plain3 : null;
 }
 function readRow(raw, mayType, mayFile, o) {
   if (!isObject2(raw)) return null;
@@ -11529,30 +12029,30 @@ function rng(seed) {
   };
 }
 function roomImpulse(sampleRate, reverb) {
+  return [roomImpulseFor(0, sampleRate, reverb), roomImpulseFor(1, sampleRate, reverb)];
+}
+function roomImpulseFor(ear, sampleRate, reverb) {
   const decay = Math.min(REVERB_LIMITS.decay.most, Math.max(REVERB_LIMITS.decay.least, reverb.decay));
   const pre = Math.round(Math.min(REVERB_LIMITS.predelay.most, Math.max(0, reverb.predelay)) * sampleRate);
   const tail = Math.round(Math.min(IMPULSE_MOST_SECONDS, decay * 1.2) * sampleRate);
   const length = pre + tail;
   const fall = 6.907755 / (decay * sampleRate);
-  const ears = [new Float32Array(length), new Float32Array(length)];
-  for (let ear = 0; ear < 2; ear++) {
-    const next = rng(2654435769 ^ ear * 2246822507 ^ Math.round(decay * 1e3));
-    const out = ears[ear];
-    let dull = 0;
-    let energy = 0;
-    const k0 = 1 - Math.exp(-2 * Math.PI * reverb.tone / sampleRate);
-    for (let i = 0; i < tail; i++) {
-      const corner = reverb.tone * (1 - 0.75 * (i / tail));
-      const k = 1 - Math.exp(-2 * Math.PI * corner / sampleRate);
-      dull += k * (next() * 2 - 1 - dull);
-      const v = dull * Math.sqrt(k0 * (2 - k) / (k * (2 - k0))) * Math.exp(-fall * i);
-      out[pre + i] = v;
-      energy += v * v;
-    }
-    const scale = energy > 0 ? 1 / Math.sqrt(energy) : 0;
-    for (let i = pre; i < length; i++) out[i] *= scale;
+  const out = new Float32Array(length);
+  const next = rng(2654435769 ^ ear * 2246822507 ^ Math.round(decay * 1e3));
+  let dull = 0;
+  let energy = 0;
+  const k0 = 1 - Math.exp(-2 * Math.PI * reverb.tone / sampleRate);
+  for (let i = 0; i < tail; i++) {
+    const corner = reverb.tone * (1 - 0.75 * (i / tail));
+    const k = 1 - Math.exp(-2 * Math.PI * corner / sampleRate);
+    dull += k * (next() * 2 - 1 - dull);
+    const v = dull * Math.sqrt(k0 * (2 - k) / (k * (2 - k0))) * Math.exp(-fall * i);
+    out[pre + i] = v;
+    energy += v * v;
   }
-  return ears;
+  const scale = energy > 0 ? 1 / Math.sqrt(energy) : 0;
+  for (let i = pre; i < length; i++) out[i] *= scale;
+  return out;
 }
 function measuredDecay(samples, sampleRate) {
   const n = samples.length;
@@ -12097,349 +12597,18 @@ function isFollowAsked(signed, o) {
   return JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(want.tags);
 }
 
-// packages/core/src/spatial-comment.ts
-var COMMENT_LIMITS = {
-  /** The most characters of the words. */
-  text: 500,
-  /** The most characters of a name: the world's, or the thing's. */
-  name: 100,
-  /** The most characters of an id, an address or a revision. */
-  token: 300,
-  marks: 12,
-  /** The most points in one mark. */
-  points: 384,
-  /** No coordinate is further from zero than this, in millimetres. */
-  mm: 1e9,
-  /** The most characters of a comment written out. A full one is under it. */
-  chars: 24e4,
-  /** The most private messages one comment goes in. */
-  parts: 4,
-  /** The most characters of packed data in one of them. */
-  partChars: 1880,
-  /** How many days a relay is asked to keep one. */
-  keptDays: 7
-};
-var COMMENTS_ADDRESS = "41629a7d5301b67fb2c271c242c1ed6f883451c77a5825898b5bab1ea158bb34";
-var COMMENTS_PHRASE = "NSWP spatial comments, version 1: nobody holds the key of this address";
-var COMMENTS_LABEL = "nswp.comment";
-var MODES2 = ["surface", "tip", "plane"];
-var ID2 = /^[0-9a-f]{24}$/;
-var FRAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
-var TOKEN = /^[\x21-\x7e]+$/;
-var LATEST = 1e11;
-var DAY = 24 * 3600;
-var isBag = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-var own = (o, key) => Object.hasOwn(o, key) ? o[key] : void 0;
-var seen = (text3, most) => {
-  if (text3.length > most * 8) return null;
-  const bare = text3.replace(/([\p{Extended_Pictographic}\p{Emoji_Modifier}0-9#*]\uFE0F?(?:\u200D(?=\p{Extended_Pictographic}))?)|[\p{Default_Ignorable_Code_Point}\p{Surrogate}]/gu, (_all, keep) => keep ?? "");
-  const clean3 = cleanMessage(bare, most * 8);
-  return [...clean3].length <= most ? clean3 : null;
-};
-var name = (v) => typeof v === "string" && seen(v, COMMENT_LIMITS.name)?.replace(/\n+/g, " ") || null;
-var token = (v) => typeof v === "string" && v.length <= COMMENT_LIMITS.token && TOKEN.test(v) ? v : null;
-var siteOf = (v) => {
-  if (typeof v !== "string" || v.length > 260 || !v.startsWith("https://")) return null;
-  try {
-    return new URL(v).origin === v ? v : null;
-  } catch {
-    return null;
-  }
-};
-var point = (v) => {
-  if (!Array.isArray(v) || v.length !== 3) return null;
-  const p = [v[0], v[1], v[2]];
-  return p.every((n) => Number.isInteger(n) && Math.abs(n) <= COMMENT_LIMITS.mm) ? [p[0] + 0, p[1] + 0, p[2] + 0] : null;
-};
-var numbers2 = (v, length, most) => {
-  if (!Array.isArray(v) || v.length !== length) return null;
-  const out = [];
-  for (let i = 0; i < length; i++) {
-    const n = v[i];
-    if (typeof n !== "number" || !Number.isFinite(n) || Math.abs(n) > most) return null;
-    out.push(n + 0);
-  }
-  return out;
-};
-var tokens = (from, keys) => {
-  const out = {};
-  for (const key of keys) {
-    const v = own(from, key);
-    if (v === void 0) continue;
-    const t = token(v);
-    if (!t) return null;
-    out[key] = t;
-  }
-  return out;
-};
-var readMark = (v) => {
-  if (!isBag(v)) return null;
-  const mode = own(v, "mode");
-  const points = own(v, "pointsMm");
-  if (!MODES2.includes(mode) || !Array.isArray(points) || points.length < 1 || points.length > COMMENT_LIMITS.points) return null;
-  const pointsMm = [];
-  for (let i = 0; i < points.length; i++) {
-    const p = point(points[i]);
-    if (!p) return null;
-    pointsMm.push(p);
-  }
-  return { mode, pointsMm };
-};
-var readView = (v) => {
-  if (!isBag(v)) return null;
-  const positionMm = point(own(v, "positionMm"));
-  const xyzw = numbers2(own(v, "xyzw"), 4, 1.001);
-  const projection = numbers2(own(v, "projection"), 16, 1e9);
-  const scale = own(v, "scale");
-  const xr = own(v, "xr");
-  if (!positionMm || !xyzw || !projection || typeof xr !== "boolean") return null;
-  if (typeof scale !== "number" || !(scale >= 1e-6 && scale <= 1e6)) return null;
-  if (Math.abs(Math.sqrt(xyzw.reduce((sum, n) => sum + n * n, 0)) - 1) > 1e-4) return null;
-  return { positionMm, xyzw, projection, scale, xr };
-};
-function readSpatialComment(raw) {
-  try {
-    if (typeof raw === "string") {
-      if (raw.length > COMMENT_LIMITS.chars) return null;
-      raw = JSON.parse(raw);
-    }
-    if (!isBag(raw) || own(raw, "type") !== "spatial-comment" || own(raw, "version") !== 1) return null;
-    const id2 = own(raw, "id");
-    const created = own(raw, "created");
-    const site = siteOf(own(raw, "site"));
-    const frame = own(raw, "frame");
-    const color = own(raw, "color");
-    const weight = own(raw, "weight");
-    const words = own(raw, "text");
-    if (typeof id2 !== "string" || !ID2.test(id2) || !site) return null;
-    if (typeof created !== "number" || !Number.isInteger(created) || created <= 0 || created > LATEST) return null;
-    if (typeof frame !== "string" || !FRAME.test(frame)) return null;
-    if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color) || weight !== 1 && weight !== 2) return null;
-    const w = own(raw, "world");
-    if (!isBag(w)) return null;
-    const worldName = name(own(w, "name"));
-    const worldRest = tokens(w, ["id", "address", "revision"]);
-    if (!worldName || !worldRest) return null;
-    const view = readView(own(raw, "view"));
-    const drawn = own(raw, "marks");
-    if (!view || !Array.isArray(drawn) || drawn.length < 1 || drawn.length > COMMENT_LIMITS.marks) return null;
-    const marks = [];
-    for (let i = 0; i < drawn.length; i++) {
-      const mark = readMark(drawn[i]);
-      if (!mark) return null;
-      marks.push(mark);
-    }
-    const anchorMm = point(own(raw, "anchorMm"));
-    if (!anchorMm || !anchorMm.every((n, i) => n === marks[0].pointsMm[0][i])) return null;
-    const text3 = typeof words === "string" ? seen(words, COMMENT_LIMITS.text) : null;
-    if (text3 === null || !text3 && !marks.some((m) => m.pointsMm.length > 1)) return null;
-    const thing = own(raw, "object");
-    let object;
-    if (thing !== void 0) {
-      if (!isBag(thing)) return null;
-      const objectName = name(own(thing, "name"));
-      const objectRest = tokens(thing, ["id"]);
-      if (!objectName || !objectRest) return null;
-      object = { name: objectName, ...objectRest };
-    }
-    return {
-      type: "spatial-comment",
-      version: 1,
-      id: id2,
-      created,
-      site,
-      world: { name: worldName, ...worldRest },
-      frame,
-      anchorMm,
-      view,
-      marks,
-      color: color.toLowerCase(),
-      weight,
-      text: text3,
-      ...object ? { object } : {}
-    };
-  } catch {
-    return null;
-  }
-}
-function writeSpatialComment(c) {
-  const clean3 = readSpatialComment(c);
-  if (!clean3) throw new Error("This comment can't be read.");
-  return JSON.stringify(clean3);
-}
-function offLine(p, a, b) {
-  const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-  const ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
-  const long = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
-  const t = long ? Math.min(1, Math.max(0, (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / long)) : 0;
-  const x = ap[0] - t * ab[0];
-  const y = ap[1] - t * ab[1];
-  const z = ap[2] - t * ab[2];
-  return Math.sqrt(x * x + y * y + z * z);
-}
-function needOf(points) {
-  const need = new Array(points.length).fill(0);
-  need[0] = need[points.length - 1] = Infinity;
-  const spans = [[0, points.length - 1, Infinity]];
-  for (let span = spans.pop(); span; span = spans.pop()) {
-    const [from, to, above] = span;
-    let furthest = -1;
-    let off = -1;
-    for (let i = from + 1; i < to; i++) {
-      const d = offLine(points[i], points[from], points[to]);
-      if (d > off) [furthest, off] = [i, d];
-    }
-    if (furthest < 0) continue;
-    const most = Math.min(off, above);
-    need[furthest] = most;
-    spans.push([from, furthest, most], [furthest, to, most]);
-  }
-  return need;
-}
-var pointsIn = (c) => c.marks.reduce((n, m) => n + m.pointsMm.length, 0);
-async function thinTo(c, fits) {
-  const whole3 = await fits(c);
-  if (whole3 !== null) return { comment: c, got: whole3 };
-  const order = c.marks.flatMap((m, mark) => needOf(m.pointsMm).map((need, at) => ({ need, mark, at, end: at === 0 || at === m.pointsMm.length - 1 }))).filter((p) => !p.end).sort((a, b) => b.need - a.need || a.mark - b.mark || a.at - b.at);
-  const thinned = (keep) => {
-    const kept = c.marks.map(() => /* @__PURE__ */ new Set());
-    for (const { mark, at } of order.slice(0, keep)) kept[mark].add(at);
-    return { ...c, marks: c.marks.map((m, i) => ({ mode: m.mode, pointsMm: m.pointsMm.filter((_, at) => at === 0 || at === m.pointsMm.length - 1 || kept[i].has(at)) })) };
-  };
-  let best = null;
-  let low = 0;
-  let high = order.length - 1;
-  while (low <= high) {
-    const keep = low + high >> 1;
-    const comment = thinned(keep);
-    const got = await fits(comment);
-    if (got !== null) {
-      best = { comment, got };
-      low = keep + 1;
-    } else high = keep - 1;
-  }
-  return best;
-}
-async function thinComment(c, chars) {
-  const clean3 = readSpatialComment(c);
-  const fit = clean3 && await thinTo(clean3, (one) => JSON.stringify(one).length <= chars ? true : null);
-  return clean3 && fit ? { comment: fit.comment, shown: pointsIn(fit.comment), of: pointsIn(clean3) } : null;
-}
-var PART = /^Spatial comment v1 ([0-9a-f]{64}) ([1-4])\/([1-4]) ([A-Za-z0-9+/]{1,1880}={0,2})$/;
-async function squeeze(bytes, way, most) {
-  const stream = new Blob([bytes]).stream().pipeThrough(way === "pack" ? new CompressionStream("gzip") : new DecompressionStream("gzip"));
-  const reader = stream.getReader();
-  const pieces = [];
-  let total = 0;
-  for (; ; ) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.length;
-    if (total > most) {
-      await reader.cancel().catch(() => void 0);
-      throw new Error("Too large.");
-    }
-    pieces.push(value);
-  }
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const piece of pieces) {
-    out.set(piece, at);
-    at += piece.length;
-  }
-  return out;
-}
-async function packComment(c) {
-  const bytes = await squeeze(utf8ToBytes(JSON.stringify(c)), "pack", COMMENT_LIMITS.chars * 4);
-  let text3 = "";
-  for (let i = 0; i < bytes.length; i += 8192) text3 += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  return btoa(text3);
-}
-async function commentParts(c) {
-  const clean3 = readSpatialComment(c);
-  if (!clean3) throw new Error("This comment can't be read.");
-  const fit = await thinTo(clean3, async (one) => {
-    const packed = await packComment(one);
-    return packed.length <= COMMENT_LIMITS.parts * COMMENT_LIMITS.partChars ? packed : null;
-  });
-  if (!fit) throw new Error("This comment is too large to send.");
-  const data = fit.got;
-  const hash = bytesToHex(sha256(utf8ToBytes(data)));
-  const n = Math.ceil(data.length / COMMENT_LIMITS.partChars);
-  return Array.from({ length: n }, (_, i) => `Spatial comment v1 ${hash} ${i + 1}/${n} ${data.slice(i * COMMENT_LIMITS.partChars, (i + 1) * COMMENT_LIMITS.partChars)}`);
-}
-var commentWrapTags = (now) => [
-  ["L", COMMENTS_LABEL],
-  ["expiration", String(Math.ceil((now + COMMENT_LIMITS.keptDays * DAY) / DAY) * DAY)]
-];
-var commentsFilter = (owner, now = Math.floor(Date.now() / 1e3)) => ({
-  kinds: [WRAP_KIND],
-  "#p": [owner],
-  "#L": [COMMENTS_LABEL],
-  since: Math.floor(now) - (COMMENT_LIMITS.keptDays + 2) * DAY
-});
-var isCommentMessage = (m) => m.to.includes(COMMENTS_ADDRESS);
-async function joinCommentParts(messages, o = {}) {
-  const groups = /* @__PURE__ */ new Map();
-  for (const { from, to, text: text3, at } of messages) {
-    if (to.length !== 1 || to[0] !== COMMENTS_ADDRESS || o.from !== void 0 && from !== o.from) continue;
-    const said2 = PART.exec(text3);
-    if (!said2) continue;
-    const [hash, i, n, data] = [said2[1], Number(said2[2]), Number(said2[3]), said2[4]];
-    if (i > n || data.length > COMMENT_LIMITS.partChars || i < n && data.length !== COMMENT_LIMITS.partChars) continue;
-    const key = `${from} ${hash}`;
-    const group = groups.get(key) ?? { hash, n, parts: /* @__PURE__ */ new Map(), at, spoilt: false };
-    if (group.n !== n || group.parts.has(i) && group.parts.get(i) !== data) group.spoilt = true;
-    group.parts.set(i, data);
-    group.at = Math.min(group.at, at);
-    groups.set(key, group);
-  }
-  const out = /* @__PURE__ */ new Map();
-  for (const { hash, n, parts: parts2, spoilt } of [...groups.values()].sort((a, b) => a.at - b.at || (a.hash < b.hash ? -1 : 1))) {
-    if (spoilt || parts2.size !== n) continue;
-    const data = Array.from({ length: n }, (_, i) => parts2.get(i + 1)).join("");
-    if (bytesToHex(sha256(utf8ToBytes(data))) !== hash) continue;
-    try {
-      const bytes = await squeeze(Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0)), "unpack", COMMENT_LIMITS.chars);
-      const comment = readSpatialComment(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-      if (comment && !out.has(comment.id)) out.set(comment.id, comment);
-    } catch {
-    }
-  }
-  return [...out.values()];
-}
-var COMMENT_REFUSALS = ["full", "off"];
-var commentWord = (comment) => ({ nswp: "comment", t: "comment", comment });
-var commentKept = (id2) => ({ nswp: "comment", t: "comment-kept", id: id2 });
-var commentRefused = (id2, why) => ({ nswp: "comment", t: "comment-refused", id: id2, why });
-function readCommentWord(data, origin) {
-  if (!isBag(data) || own(data, "nswp") !== "comment" || own(data, "t") !== "comment") return null;
-  const comment = own(data, "comment");
-  const read = isBag(comment) ? readSpatialComment(comment) : null;
-  return read && read.site === origin ? read : null;
-}
-function readCommentAnswer(data) {
-  if (!isBag(data) || own(data, "nswp") !== "comment") return null;
-  const id2 = own(data, "id");
-  if (typeof id2 !== "string" || !ID2.test(id2)) return null;
-  const t = own(data, "t");
-  if (t === "comment-kept") return commentKept(id2);
-  const why = own(data, "why");
-  return t === "comment-refused" && COMMENT_REFUSALS.includes(why) ? commentRefused(id2, why) : null;
-}
-
 // packages/core/src/comment-message.ts
 var COMMENT_MESSAGE_CHARS = 8e3;
 var UNSEEN4 = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\u{e0000}-\u{e0fff}]|[\ud800-\udfff]/gu;
-var plain = (v) => v.replace(/\r\n?/g, "\n").replace(/\t/g, " ").replace(UNSEEN4, "").replace(/\n{3,}/g, "\n\n").trim();
-var oneLine2 = (v) => plain(v).replace(/\s+/g, " ");
+var plain2 = (v) => v.replace(/\r\n?/g, "\n").replace(/\t/g, " ").replace(UNSEEN4, "").replace(/\n{3,}/g, "\n\n").trim();
+var oneLine2 = (v) => plain2(v).replace(/\s+/g, " ");
 function takeComment(raw) {
   const c = readSpatialComment(raw);
   if (!c) return null;
   const thing = c.object && oneLine2(c.object.name);
   return readSpatialComment({
     ...c,
-    text: plain(c.text),
+    text: plain2(c.text),
     world: { ...c.world, name: oneLine2(c.world.name) || "Unnamed world" },
     object: thing ? { ...c.object, name: thing } : void 0
   });
@@ -12516,7 +12685,7 @@ function readCommentMessage(message) {
   if (!id2) return null;
   let words = "", comment = null;
   try {
-    words = plain(String(JSON.parse(lines.find((l) => l.startsWith(WORDS2))?.slice(WORDS2.length) ?? '""'))).slice(0, 500);
+    words = plain2(String(JSON.parse(lines.find((l) => l.startsWith(WORDS2))?.slice(WORDS2.length) ?? '""'))).slice(0, 500);
   } catch {
   }
   const tail = lines.find((l) => l.startsWith(TAIL));
@@ -13555,12 +13724,12 @@ function keptForGood(folder, names) {
   const sources = [];
   let some = "";
   for (const name2 of names.filter((n) => KEPT_HASHED.test(n)).sort()) {
-    const plain2 = name2.replace(/\./g, "\\.");
-    if (some && some.length + 1 + plain2.length > KEPT_SOURCE_CHARS) {
+    const plain3 = name2.replace(/\./g, "\\.");
+    if (some && some.length + 1 + plain3.length > KEPT_SOURCE_CHARS) {
       sources.push(`/${folder}/(${some})`);
       some = "";
     }
-    some += (some ? "|" : "") + plain2;
+    some += (some ? "|" : "") + plain3;
   }
   if (some) sources.push(`/${folder}/(${some})`);
   return sources;
@@ -13756,8 +13925,8 @@ function parsePerformance(input) {
   const format = input.format;
   if (format === PERFORMANCE_FORMAT_FIRST) c.warn("format_first_name", "format", `"${PERFORMANCE_FORMAT_FIRST}" is this format's first name: say "${PERFORMANCE_FORMAT}".`);
   else if (format !== PERFORMANCE_FORMAT) c.error("format_unknown", "format", `A performance says "format": "${PERFORMANCE_FORMAT}".`);
-  const seconds = input.seconds;
-  if (!num4(seconds) || seconds <= 0 || seconds > PERFORMANCE_SECONDS_MOST) c.error("seconds_invalid", "seconds", "Its length is a number of seconds, more than 0 and at most four hours.");
+  const seconds2 = input.seconds;
+  if (!num4(seconds2) || seconds2 <= 0 || seconds2 > PERFORMANCE_SECONDS_MOST) c.error("seconds_invalid", "seconds", "Its length is a number of seconds, more than 0 and at most four hours.");
   const w = isPlainObject(input.work) ? input.work : {};
   const credits = Array.isArray(w.credits) ? w.credits.filter(isPlainObject).map((x) => ({ role: str(x.role) ? x.role : "", title: str(x.title) ? x.title : "", license: str(x.license) ? x.license : "" })) : [];
   const work = { id: str(w.id) ? w.id : "", title: str(w.title) ? w.title : "", composer: str(w.composer) ? w.composer : "", credits };
@@ -13836,7 +14005,7 @@ function parsePerformance(input) {
     }
     return { id: str(o.id) ? o.id : "", label: str(o.label) ? o.label : "", kind: kind ?? "singer", sound: str(o.sound) ? o.sound : "", performers, ...dynamics ? { dynamics } : {} };
   });
-  return c.result({ format: PERFORMANCE_FORMAT, work, seconds: num4(seconds) ? seconds : 0, timeline, parts: parts2 });
+  return c.result({ format: PERFORMANCE_FORMAT, work, seconds: num4(seconds2) ? seconds2 : 0, timeline, parts: parts2 });
 }
 function unheardPerformers(perf) {
   const out = [];
@@ -13939,8 +14108,8 @@ function meterAsked(search) {
   const given = q.get("meter") ?? "";
   const n = given === "" || given === "1" ? METER.defaultSeconds : Number(given);
   if (!Number.isFinite(n) || n <= 0) return null;
-  const seconds = Math.round(Math.min(METER.mostSeconds, Math.max(METER.leastSeconds, n)));
-  return { seconds, to: meterAddress(q.get("meterTo")), note: meterNote(q.get("meterNote")) };
+  const seconds2 = Math.round(Math.min(METER.mostSeconds, Math.max(METER.leastSeconds, n)));
+  return { seconds: seconds2, to: meterAddress(q.get("meterTo")), note: meterNote(q.get("meterNote")) };
 }
 function meterNote(given) {
   const kept = String(given ?? "").replace(/[^A-Za-z0-9 .,:_+-]/g, "").replace(/\s+/g, " ").trim().slice(0, METER.nameChars).trim();
@@ -14853,8 +15022,8 @@ function parseMadeParts(input) {
     const file = typeof p.file === "string" && /^parts\/[A-Za-z0-9_.-]{1,64}\.webm$/.test(p.file) ? p.file : "";
     const bytes = typeof p.bytes === "number" && Number.isInteger(p.bytes) && p.bytes > 0 ? p.bytes : 0;
     const sha2562 = typeof p.sha256 === "string" && SHA.test(p.sha256) ? p.sha256 : "";
-    const seconds = typeof p.seconds === "number" && p.seconds > 0 && p.seconds <= 4 * 3600 ? p.seconds : 0;
-    if (!singer || !section || !file || !bytes || !sha2562 || !seconds) return c.error("part_invalid", at, "Each part names its singer, section, file (parts/<name>.webm), bytes, sha256 and seconds.");
+    const seconds2 = typeof p.seconds === "number" && p.seconds > 0 && p.seconds <= 4 * 3600 ? p.seconds : 0;
+    if (!singer || !section || !file || !bytes || !sha2562 || !seconds2) return c.error("part_invalid", at, "Each part names its singer, section, file (parts/<name>.webm), bytes, sha256 and seconds.");
     if (p.kind !== void 0 && p.kind !== "instrument") return c.error("part_invalid", at, `A part's "kind" is "instrument", or left out for a singer.`);
     let pieces;
     if (p.pieces !== void 0) {
@@ -14865,7 +15034,7 @@ function parseMadeParts(input) {
     }
     if (seen2.has(singer)) return c.error("part_twice", at, `${singer} is listed twice.`);
     seen2.add(singer);
-    parts2.push({ singer, section, ...p.kind === "instrument" ? { kind: "instrument" } : {}, file, bytes, sha256: sha2562, seconds, ...pieces ? { pieces } : {} });
+    parts2.push({ singer, section, ...p.kind === "instrument" ? { kind: "instrument" } : {}, file, bytes, sha256: sha2562, seconds: seconds2, ...pieces ? { pieces } : {} });
   });
   return c.result({ format: MADE_PARTS_FORMAT, work, ...MADE_PARTS_CODEC, bitrate: typeof bitrate === "number" ? bitrate : 0, from, kit, parts: parts2 });
 }
@@ -15065,9 +15234,14 @@ export {
   COMMENTS_ADDRESS,
   COMMENTS_LABEL,
   COMMENTS_PHRASE,
+  COMMENT_BUILD,
   COMMENT_LIMITS,
   COMMENT_MESSAGE_CHARS,
+  COMMENT_NOT_GONE,
   COMMENT_REFUSALS,
+  COMMENT_SESSION_REFUSALS,
+  COMMENT_STEPS,
+  COMMENT_TO_SESSION,
   CURATION_SET_KIND,
   Collector,
   DEFAULT_RELAYS,
@@ -15251,7 +15425,9 @@ export {
   RELAY_DISCOVERY_KIND,
   RELAY_KEEP_MS,
   RELAY_LIST_KIND,
+  RELAY_NOT_SENT,
   RELAY_PICK,
+  RELAY_SAID,
   RELAY_SUBS_PER_SOCKET,
   REVERB_LIMITS,
   ROOM_LIMITS,
@@ -15274,6 +15450,7 @@ export {
   SELLING_OPEN,
   SEND_FLIGHT_LIMITS,
   SESSION_LIMITS,
+  SESSION_STATE_WORDS,
   SETTINGS_LINK_LIMIT,
   SHARE_CLIENT,
   SHARE_LIMITS,
@@ -15437,6 +15614,7 @@ export {
   cleanWalletUri,
   cleanWorldOrigin,
   comfortWords,
+  commentForSession,
   commentInShort,
   commentKept,
   commentMessage,
@@ -15515,7 +15693,9 @@ export {
   isAgentsNonce,
   isAgentsReply,
   isBagAdded,
+  isCommentId,
   isCommentMessage,
+  isCommentSession,
   isFollowAsked,
   isForm,
   isHex64,
@@ -15683,8 +15863,12 @@ export {
   readBrought,
   readCancelled,
   readCommentAnswer,
+  readCommentBuild,
   readCommentMessage,
+  readCommentSessions,
+  readCommentStanding,
   readCommentWord,
+  readCommentedWorld,
   readGlb,
   readHandoffMessage,
   readListing,
@@ -15721,11 +15905,13 @@ export {
   resolveList,
   resolveOwnerList,
   roomImpulse,
+  roomImpulseFor,
   roomTopic,
   saleFromTerms,
   saleProblem,
   saleWords,
   saveAddress,
+  saysForSale,
   scopeOfChange,
   scoreForWorld,
   scoreWords,
@@ -15792,6 +15978,7 @@ export {
   worldCoordinate,
   worldDetails,
   worldDownload,
+  worldFieldIssue,
   worldMediaIssue,
   worldMediaTags,
   worldOffers,

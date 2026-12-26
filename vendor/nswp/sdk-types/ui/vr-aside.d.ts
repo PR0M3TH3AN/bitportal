@@ -82,6 +82,6 @@ export declare function outOfVr(controls: Controls, open: () => Opened, why: VrA
 export declare function whenWindowGone(win: Window | null): Promise<void>;
 /**
  * BitLogin's screen opened by the signer or the client, which could be the client's panel or a window: gone when
- * the client says its panel has closed, or, for a window, when this page has the focus back.
+ * the client says its panel has closed, or, for a window, when it is seen closed or this page has the focus back.
  */
 export declare function whenScreenGone(panel: boolean): Promise<void>;

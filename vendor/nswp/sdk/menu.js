@@ -13,15 +13,16 @@ import {
   setDrawnAtOwnSize,
   sizeSwitch,
   soundNoteAbove
-} from "./shared-QDSVENSP.js";
+} from "./shared-RTFQZ3HP.js";
 import "./shared-FS7S2K2X.js";
 import "./shared-G653LGVH.js";
 import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-HP6TBP6C.js";
-import "./shared-MQEQCD42.js";
+} from "./shared-FBKUZZN7.js";
+import "./shared-Y26DXKNK.js";
+import "./shared-DY5ZMKJO.js";
 import {
   VISITOR_SWITCHES,
   addDeskControls,
@@ -33,7 +34,7 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared-YAWJLKEF.js";
+} from "./shared-NDPRZGO6.js";
 import "./shared-36B4AUSG.js";
 import {
   BAR_FIRST,
@@ -45,16 +46,17 @@ import {
   helpWords,
   mixHex,
   standardTab
-} from "./shared-2QUPX7MR.js";
-import "./shared-E5U67CEG.js";
-import "./shared-GVVLHEJN.js";
+} from "./shared-CXYWIK54.js";
+import "./shared-2EWRS6DF.js";
+import "./shared-4O3XN2CF.js";
+import "./shared-QJXX5VPY.js";
 import {
   arriveWith,
   changeSettings,
   currentSettings,
   fullscreenAction,
   watchEscape
-} from "./shared-F5BJG3C5.js";
+} from "./shared-2HFAELR6.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/ui/port-below.ts
@@ -320,6 +322,7 @@ function mergeView(base, world, from) {
     const standard = standardTab(said.id);
     const whose = world.title || from.address;
     const there = sections.find((s) => s.id === said.id);
+    if (there && said.id === "agents") continue;
     const rows = there ? said.rows.filter((row) => !(KEPT_ABOVE.includes(row.id) && there.items.some((i) => i.id === row.id))) : said.rows;
     const items = rows.map((row) => itemOf(row, from.pictures?.get(row.id), standard ? whose : void 0, from.micLent !== false, whose));
     for (const [i, row] of rows.entries()) if (row.bar) onBar.push(items[i]);

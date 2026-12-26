@@ -151,3 +151,33 @@ it("a page whose BitLogin is silent waits for it once, not at every message", as
   await vi.advanceTimersByTimeAsync(50);
   expect([done, made.length]).toEqual([true, before]);
 });
+
+// The bag, who they follow and reports: the same first question (`held`), and at a press only.
+it("opens no window for the bag, for following or for a report where BitLogin holds them", async () => {
+  bitlogin.opens = false;
+  const session = await start();
+  for (const what of ["bag", "people", "report"] as const) expect(await session.askFor(what), what).toBe("allowed");
+  expect(made.some((m) => m.windows)).toBe(false);
+  expect(session.asks()).toEqual(["people", "bag", "report"]);
+});
+it("keeps each yes where two things are looked for at once", async () => {
+  const session = await start();
+  expect(await Promise.all([session.held("bag", { pressed: true }), session.held("messages", { pressed: true })])).toEqual([true, true]);
+  expect(session.asks()).toEqual(["messages", "bag"]);
+  expect(made.at(-1)).toMatchObject({ messages: true, bag: true, destroyed: false });
+});
+it("changes the bag by a frame that may, where another page of this site was allowed it", async () => {
+  const session = await start();
+  localStorage.setItem("bitportal:asks", JSON.stringify(["bag"]));
+  expect(await session.quietSigner(ME)).not.toBeNull();
+  expect(made).toHaveLength(1);
+  expect(await session.quietSigner(ME, "bag")).not.toBeNull();
+  expect(made.at(-1)).toMatchObject({ bag: true });
+  expect(made).toHaveLength(2);
+});
+it("looks for none of them by itself: a page that only signs asks for no more", async () => {
+  const session = await start();
+  await session.quietSigner(ME, "bag");
+  expect(made).toHaveLength(1);
+  expect(session.asks()).toEqual([]);
+});

@@ -104,7 +104,12 @@ if (projectTrial) {
   const git=(...args)=>execFileSync("/usr/bin/git",args,{cwd:project,env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}});
   git("init","-q","-b","main");
   git("-c","user.name=Trial","-c","user.email=trial@example.invalid","commit","--allow-empty","-qm","Initial");
-  if (interactionTrial) fs.writeFileSync(path.join(STANDIN,"start.interaction"),"");
+  if (interactionTrial) {
+    fs.writeFileSync(path.join(STANDIN,"start.interaction"),"");
+    // Beside it another project, and a working copy as agents leave them.
+    execFileSync("/usr/bin/git",["init","-q",mk("laptop","GitHub","Doors")],{env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}});
+    git("worktree","add","-q","-b","try",path.join(home,"GitHub","Cathedral-try"));
+  }
   fs.writeFileSync(config,JSON.stringify({...JSON.parse(fs.readFileSync(config,"utf8")),
     startIn:[path.dirname(project)],git:"/usr/bin/git",worktrees:path.join(home,"worktrees"),...(whoTrial ? {switches:true,mostAutonomy:"edits"} : {})}));
 }
@@ -647,16 +652,16 @@ async function queueRestart() {
         const messages = page.locator("#lines");
         const count = async () => (await messages.innerText()).split(queued).length-1;
         check("queue: fresh profile at "+width+" recovers just the requested thread",await until(async () =>
-          await count()===1 && (await messages.innerText()).includes("Queued on your computer") &&
+          await count()===1 && /Queued on your computer|goes on when you open this chat in ChatGPT on/.test(await messages.innerText()) &&
           !(await messages.innerText()).includes("OTHER-THREAD-INPUT"),15000));
         const card = messages.locator("article").filter({hasText:photo});
         check("queue: original upload time survives restart at "+width,await card.locator("time").evaluate((t,at)=>
           Date.parse(t.dateTime)===at && t.title && t.getAttribute("aria-label")===t.title &&
           t.textContent.includes(new Intl.DateTimeFormat(undefined,{hour:"numeric",minute:"2-digit"}).format(at)),photoTime));
         check("queue: recovered PNG and caption visible once at "+width+" with expiry, no local path",
-          await card.count()===1 && (await card.locator("b").innerText()).includes("Queued on your computer") &&
+          await card.count()===1 && (await card.locator("b").innerText()).includes(/goes on when you open this chat in ChatGPT on/.test(await card.innerText()) ? "Waiting" : "Queued on your computer") &&
           /Image attachment.*image\/png/.test(await card.locator(".file-card").innerText()) &&
-          (await card.innerText()).includes("Expires") && !/Private attachment|my-image|\[private\]/.test(await messages.innerText()));
+          (await card.innerText()).includes("Expires") && !/Private attachment|my-image|\[private\]/.test(await messages.innerText()),await card.innerText());
         if (width === 390) {
           put.run("two",ids.cx,body(queued),2,Date.now());
           check("queue: another identical input arrives before any turn starts",await until(async()=>await count()===2,15000));
@@ -675,6 +680,43 @@ async function queueRestart() {
       } finally { await browser.close(); }
     }
     check("queue: no replay on restart",calls().length===before);
+    // From nswp-agents D429 on, a computer says what a message waits for, and gives it back.
+    if (!process.env.AGENTS_CHECKOUT || !/"keeps"/.test(fs.readFileSync(path.join(process.env.AGENTS_CHECKOUT,"sessions-channel/stand-in-agent.mjs"),"utf8"))) return;
+    for (const what of ["keeps","nolink"]) fs.writeFileSync(path.join(STANDIN,ids.cx+"."+what),"");
+    // ChatGPT runs there and holds another chat, not this one.
+    const locks=path.join(codexHome,"thread-writer-locks"), ready=path.join(STANDIN,"chatgpt-ready");
+    fs.mkdirSync(locks,{recursive:true});
+    const chatgpt=spawn("flock",["-x",path.join(locks,"another.lock"),process.execPath,"-e","require('fs').writeFileSync(process.argv[2],'ready');setInterval(()=>{},1e9)","app-server",ready],
+      {argv0:path.join(bin,"codex"),stdio:"ignore",detached:true});
+    try {
+    check("waits: ChatGPT runs, without this chat",await until(()=>fs.existsSync(ready),5000));
+    for (const [width,height] of [[1104,608],[390,844]]) {
+      const browser = await contextWith(seed,{width,height},undefined,width===390), words = "Not this after all, "+width+".";
+      try {
+        const page = await browser.newPage();
+        await page.goto(PORTAL+"/agents/");
+        await page.locator("button:visible").filter({hasText:titles.cx}).first().click({timeout:20000});
+        await until(() => page.locator("#draft").isVisible());
+        await page.locator("#draft").fill(words);
+        await page.locator("#send").click();
+        const own = page.locator("#lines article").filter({hasText:words}), foot = own.locator(".waits-for");
+        check("waits: at "+width+" it says for what, beside Take back",await until(async()=>/This goes on when you open this chat in ChatGPT on .+\./.test(await foot.innerText().catch(()=>"")) &&
+          await foot.locator(".take-back").isVisible(),20000),await page.locator("#lines").innerText());
+        const stands = await foot.evaluate(f=>{const [words,back,all]=[f.querySelector("span"),f.querySelector("button"),f].map(e=>e.getBoundingClientRect());return [back.left-words.right,back.left-all.left].map(Math.round);});
+        check("waits: at "+width+" Take back stands clear of the sentence, or on a line of its own",stands[0]>=8 || stands[1]===0,stands);
+        if (process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,"waits-for-"+width+".png")});
+        await foot.locator(".take-back").click();
+        check("waits: taken back, its words are in the field and it leaves the thread",await until(async()=>await own.count()===0 && await page.locator("#draft").inputValue()===words,20000),
+          await page.locator("#status").innerText());
+        check("waits: and it says so",/Taken back\. Its words are in the field\./.test(await page.locator("#status").innerText()),await page.locator("#status").innerText());
+        if (process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,"taken-back-"+width+".png")});
+        check("waits: Codex has nothing left of it",db.prepare("select count(*) n from queued_items where payload_json like ?").get("%"+words+"%").n===0);
+      } finally { await browser.close(); }
+    }
+    } finally {
+      if (chatgpt.pid) try { process.kill(-chatgpt.pid,"SIGTERM"); } catch {}
+      for (const what of ["keeps","nolink"]) fs.rmSync(path.join(STANDIN,ids.cx+"."+what),{force:true});
+    }
   } finally { db.close(); }
 }
 
@@ -1704,13 +1746,79 @@ async function agentsPage() {
     const dialog=page.locator("#new-thread-dialog");
     await dialog.locator("#new-thread-computer").selectOption(HOST);
     await dialog.locator("#new-thread-provider").selectOption("codex");
-    check("project reported by selected computer",await until(async()=>await dialog.locator("#new-thread-project option").count()===2),await dialog.innerText());
+    check("new thread: the computer goes by its name",JSON.stringify(await dialog.locator("#new-thread-computer option").allTextContents())===JSON.stringify(["Choose a computer","laptop"]),await dialog.locator("#new-thread-computer").innerText());
+    // A helper from before nswp-agents D426 doesn't say which folder is a working copy.
+    const marks=/projectsIn/.test(fs.readFileSync(path.join(runner,"sessions-channel","resources.mjs"),"utf8")), listed=()=>dialog.locator("#new-thread-project option").allTextContents();
+    check("projects reported by the selected computer",await until(async()=>JSON.stringify(await listed())===JSON.stringify(["Choose a project","Cathedral",...(marks ? ["Doors","Cathedral-try · copy of Cathedral"] : ["Cathedral-try","Doors"])])),await listed());
+    // From nswp-agents D428 on: a remote whose main has gone on by two commits, and a file here that isn't committed.
+    const canNewest=fs.existsSync(path.join(runner,"sessions-channel","before-start.mjs")) && /newestMain/.test(fs.readFileSync(path.join(runner,"sessions-channel","before-start.mjs"),"utf8"));
+    const cathedral=path.join(home,"GitHub","Cathedral"), far=path.join(home,"far-cathedral");
+    const git=(cwd,...a)=>execFileSync("/usr/bin/git",["-c","user.name=trial","-c","user.email=trial@example.invalid",...a],{cwd,encoding:"utf8",env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}}).trim();
+    const behind=canNewest && git(cathedral,"rev-parse","HEAD");
+    if (canNewest) {
+      git(home,"clone","-q",cathedral,far);
+      git(cathedral,"remote","add","origin",far);
+      git(far,"commit","-q","--allow-empty","-m","A higher arch");
+      git(cathedral,"fetch","-q","origin");
+      git(far,"commit","-q","--allow-empty","-m","A wider arch");
+      fs.writeFileSync(path.join(cathedral,"not-committed.txt"),"x");
+    }
+    const search=dialog.locator("#new-thread-search"), chosen=dialog.locator("#new-thread-project");
+    check("with three folders there is no search field",await search.isHidden());
+    await shot("new-thread-few");
+    if (marks) {
+      const more=["Bridge","Garden","Harbor","Library","Tower"];
+      for (const name of more) execFileSync("/usr/bin/git",["init","-q",mk("laptop","GitHub",name)],{env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}});
+      await dialog.locator(".new-thread-refresh").click();
+      check("from eight on there is one, and the working copy only shows in it",await until(async()=>await search.isVisible() &&
+        JSON.stringify((await listed()).slice(1).sort())===JSON.stringify(["Cathedral","Doors",...more].sort()),25000),await listed());
+      await search.fill("cathedral");
+      check("the one project it leaves is chosen, its working copy beside it",JSON.stringify(await listed())===JSON.stringify(["Choose a project","Cathedral","Cathedral-try · copy of Cathedral"]) &&
+        /\/Cathedral$/.test(await chosen.inputValue()) && !calls().some(c=>c.step==="turn"),[await listed(),await chosen.inputValue()]);
+      await shot("new-thread-search");
+      check("few working copies: nothing more to show",await dialog.locator(".new-thread-more-copies").isHidden());
+      await search.fill("lighthouse");
+      check("where none is left, it says so",JSON.stringify(await listed())===JSON.stringify(["No project by that name"]) && await dialog.locator(".new-thread-start").isDisabled(),await listed());
+      await shot("new-thread-none");
+      // Many copies, as agents leave them: ten under the projects, the others by a press.
+      for (let i=1;i<=12;i++) git(cathedral,"worktree","add","-q","-b","copy-"+i,path.join(home,"GitHub","Cathedral-copy-"+i));
+      await search.fill("");
+      await dialog.locator(".new-thread-refresh").click();
+      const rest=dialog.locator(".new-thread-more-copies");
+      check("of many working copies ten show at first, under the project",await until(async()=>{
+        if (await search.isEnabled()) await search.fill("cathedral");
+        return await rest.isVisible() && (await rest.innerText())==="Show 3 more working copies" && (await listed()).length===12 && (await listed())[1]==="Cathedral";
+      },25000),await listed());
+      await shot("new-thread-copies");
+      await rest.click();
+      check("a press shows them all, and the project stays chosen",(await listed()).length===15 && await rest.isHidden() && /\/Cathedral$/.test(await chosen.inputValue()),await listed());
+      await search.fill("");
+    }
     await dialog.locator("#new-thread-project").selectOption({label:"Cathedral"});
+    if (canNewest) {
+      const from=dialog.locator("#new-thread-from"), offered=()=>from.locator("option").allTextContents();
+      check("a folder that is only behind: the newest main stands there beforehand",await until(async()=>/^Newest main · 1 commit newer$/.test((await offered())[0] ?? "")) && await from.inputValue()==="main",await offered());
+      check("the changed file is named under the choice",/^\d+ changed files? in this folder (isn't|aren't) committed\. This chat won't see (it|them)\.$/.test(await dialog.locator(".new-thread-left").innerText()),await dialog.locator(".new-thread-left").innerText());
+      await from.selectOption("");
+    }
+    if (fs.existsSync(path.join(runner,"sessions-channel","before-start.mjs"))) {
+      const begins=()=>dialog.locator(".new-thread-begins").innerText();
+      check("it says what the thread begins from",await until(async()=>/^Starts from main, last changed (just now|\d+ min ago)(, 1 commit behind main)?\.$/.test(await begins())),await begins());
+      check("Codex's own effort is said, and others can be chosen",JSON.stringify(await dialog.locator("#new-thread-effort option").allTextContents())===JSON.stringify(["High, from your Codex settings","Low","High"]),await dialog.innerText());
+      await dialog.locator("#new-thread-effort").selectOption("low");
+      if (canNewest) await dialog.locator("#new-thread-from").selectOption("main");
+    }
     const prompt=dialog.locator("#new-thread-prompt");
     await prompt.fill("Review the west entrance.");
     await prompt.press("Enter");
     check("Return adds a line without starting", (await prompt.inputValue()).endsWith("\n") && !calls().some(c=>c.step==="turn"));
     await shot("new-thread");
+    const low=await dialog.evaluate(d=>{
+      const at=s=>d.querySelector(s).getBoundingClientRect(), words=at("#new-thread-prompt"), status=at(".new-thread-actions"), model=at("#new-thread-model"), effort=at("#new-thread-effort");
+      return {window:[innerWidth,innerHeight],scrolled:d.scrollTop,more:d.scrollHeight-d.clientHeight,words:[words.top,words.bottom],actions:status.top,dialog:[d.getBoundingClientRect().top,d.getBoundingClientRect().bottom],model:[model.top,model.right],effort:[effort.top,effort.left]};
+    });
+    check("on a low screen the first message stands whole above Start, without scrolling",low.window[1]===720 && low.scrolled===0 && low.words[1]<=low.actions+1 && low.dialog[0]>=0 && low.dialog[1]<=720,low);
+    if (fs.existsSync(path.join(runner,"sessions-channel","before-start.mjs"))) check("Codex's effort stands beside the model",Math.abs(low.model[0]-low.effort[0])<2 && low.effort[1]>low.model[1],low);
     await page.setViewportSize({width:360,height:800});
     await shot("new-thread-phone");
     const fullyVisible = el => el.evaluate(b=>{
@@ -1719,11 +1827,22 @@ async function agentsPage() {
         b.contains(b.getRootNode().elementFromPoint(r.left+r.width/2,r.bottom-4));
     });
     check("phone: Start is visible without scrolling",await fullyVisible(dialog.locator(".new-thread-start")));
+    // Every name the open thread goes by on the way, from the press on.
+    await page.evaluate(()=>{
+      const seen=window.trialNames=[], note=()=>{const t=document.querySelector("#title")?.textContent.trim(); if(t && t!==seen.at(-1)) seen.push(t);};
+      new MutationObserver(note).observe(document.body,{subtree:true,childList:true,characterData:true});
+    });
     await dialog.locator(".new-thread-start").click();
     const question=page.locator(".agent-interaction");
     check("the selected machine starts one isolated thread and opens its questions",
       await until(()=>question.isVisible(),24000), [await text(),calls().map(c=>c.step),hostLog.slice(-260)]);
+    if (fs.existsSync(path.join(runner,"sessions-channel","before-start.mjs"))) check("the chosen effort went along",calls().some(c=>c.step==="turn" && c.effort==="low"),calls().filter(c=>c.step==="turn"));
+    // Its first words until its computer names it. The real Codex names it by them too; the stand-in writes a name of its own.
+    const names=await page.evaluate(()=>window.trialNames);
+    check("the new thread is never called untitled, and ends with the name its computer gives it",!names.some(t=>/untitled/i.test(t)) &&
+      await until(async()=>await hud.locator("#title").innerText()==="Started from VR",9000),names);
     const created=calls().find(c=>c.step==="thread/start");
+    if (canNewest) check("it begins from the newest main, fetched at Start, and the folder stays where it was",git(created.params.cwd,"rev-parse","HEAD")===git(far,"rev-parse","HEAD") && git(cathedral,"rev-parse","HEAD")===behind,git(created.params.cwd,"log","--oneline","-3"));
     check("Codex runs in the chosen project’s isolated checkout",!!created &&
       created.params.cwd.startsWith(path.join(home,"worktrees")+path.sep) &&
       fs.realpathSync(execFileSync("/usr/bin/git",["rev-parse","--path-format=absolute","--git-common-dir"],
@@ -1736,7 +1855,7 @@ async function agentsPage() {
     await question.locator("textarea").fill("Two metres");
     await send.click();
     const permission=question.getByRole("button",{name:"Deny",exact:true});
-    check("separate command with scope displayed",await until(()=>permission.isVisible(),18000) && (await text()).includes("npm test"));
+    check("separate command with scope displayed",await until(()=>permission.isVisible(),18000) && /Folder: \/.+ Command: npm test Reason: Check the arch This allows this one command, nothing later\./.test(await text()));
     const userInput=calls().filter(c=>c.step==="user-input");
     check("exactly one provider reply, outside the chat queue",userInput.length===1 && userInput[0].result.answers.arch.answers[0]==="Steel" &&
       userInput[0].result.answers.height.answers[0]==="Two metres" && calls().filter(c=>c.step==="turn").length===1);
@@ -3763,6 +3882,12 @@ try {
   // A host older than nswp-agents A1 takes no `status`, which Agents asks once a page to tell an old host from a new
   // one (that is how the tab says to update it): refusing that is the old host doing as it should.
   const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l));
+  // Once in each part where Codex goes on, the made-up one asks for a command without its turn or folder, which can only
+  // be declined. Since D429 the helper writes that down. One such line a part is right; a second, or another reason, is not.
+  for (let n = whoTrial ? whoAt.length || 3 : 0; n > 0; n--) {
+    const at = refusedLines.findIndex((l) => /"refused":"unseen","why":"unknown"/.test(l));
+    if (at >= 0) refusedLines.splice(at, 1);
+  }
   check("the host refused nothing it was sent", refusedLines.length === 0, refusedLines.slice(0, 6));
 } catch (e) {
   check("ran to the end", false, String(e).slice(0, 400));

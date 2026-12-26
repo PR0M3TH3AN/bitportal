@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { KIT_VERSION } from "@nswp/core";
 import { createControls } from "nswp-sdk/ui";
 import { BESIDE, exactRow, markExactRows } from "../src/shared/exact-press";
 
@@ -41,6 +42,16 @@ const EXACT: Record<string, string[]> = {
 };
 const decided = Object.values(EXACT).flat();
 
+/**
+ * Rows named in one of the two lists before the kit that adds them is vendored here, so that a kit can be tried with this
+ * test before it is released: the row's id, and the first kit version that has it. From that version on the row must be
+ * there. A line whose version is reached does nothing any more: take it out when you next touch this file.
+ */
+const COMING: Record<string, string> = {};
+const number = (version: string): number => version.split(".").reduce((n, part) => n * 1000 + Number(part), 0);
+/** The rows still allowed to be missing from a kit of this version. */
+const stillComing = (kitVersion: string, coming: Record<string, string>): string[] => Object.keys(coming).filter((id) => number(coming[id]!) > number(kitVersion));
+
 describe("a press beside a row of the menu, in a headset", () => {
   it("every row we add, and every one the kit adds, is decided: harmless, or only by a press on itself", () => {
     expect(ours.size).toBeGreaterThan(30);
@@ -55,8 +66,20 @@ describe("a press beside a row of the menu, in a headset", () => {
     expect(new Set(decided).size).toBe(decided.length);
   });
 
-  it("nothing in either list is left behind by a row that is gone", () => {
-    expect([...BESIDE, ...decided].filter((id) => !ours.has(id) && !kit.has(id))).toEqual([]);
+  it("nothing in either list is left behind by a row that is gone, but for the few named as still coming", () => {
+    const coming = stillComing(KIT_VERSION, COMING);
+    expect([...BESIDE, ...decided].filter((id) => !ours.has(id) && !kit.has(id) && !coming.includes(id))).toEqual([]);
+  });
+
+  it("a row may be named before its kit is here, until the version that brings it", () => {
+    const coming = { "row-soon": "0.185.0", "row-later": "0.190.0" };
+    expect(stillComing("0.184.0", coming)).toEqual(["row-soon", "row-later"]);
+    expect(stillComing("0.185.0", coming)).toEqual(["row-later"]);
+    expect(stillComing("1.0.0", coming)).toEqual([]);
+    // Short, each decided like any other row, and each with a version that can be reached.
+    expect(Object.keys(COMING).length).toBeLessThanOrEqual(12);
+    expect(Object.keys(COMING).filter((id) => !BESIDE.includes(id) && !decided.includes(id))).toEqual([]);
+    expect(Object.values(COMING).filter((version) => !/^\d+\.\d+\.\d+$/.test(version))).toEqual([]);
   });
 
   it("a row nobody has named asks for an exact press, whatever its words", () => {

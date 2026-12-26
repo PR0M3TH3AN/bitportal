@@ -14,6 +14,8 @@
  */
 import type { EventTemplate, NostrEvent } from "./event.js";
 import { type VrConfirm, type VrFile, type VrPart, type VrWallet } from "./vr-way.js";
+import { type CommentSessionRefusal, type CommentSessions, type CommentStanding } from "./comment-to-session.js";
+import { type SpatialComment } from "./spatial-comment.js";
 import { type Message, type SealedMessage } from "./message.js";
 import { type SessionsRumor } from "./sessions.js";
 import { type BagAddRefusal } from "./bag.js";
@@ -455,6 +457,43 @@ export type SignerRequest = {
     t: "sessionsOpen";
     id: string;
     event: NostrEvent;
+}
+/**
+ * A record of the visitor's, signed for this page a moment ago, to be sent to BitRelay by the signer, signed in there
+ * as them: only so does it count towards the room their account has. Asked only of a signer whose state says
+ * `supportsRelayPublish`, and with no question put to anyone. Answered by `relayPublished`, or `refused`.
+ */
+ | {
+    t: "relayPublish";
+    id: string;
+    event: NostrEvent;
+}
+/**
+ * A comment made here, straight to one of the visitor's own agent sessions (comment-to-session.ts), where the signer's
+ * state said `agents`: the sessions it can go to; the visitor's yes to it, asked on the sign-in address's own page, from a
+ * press; the comment, to a session by the signer's own name for it; and where some of them stand. The comment's id is the
+ * comment's and not the press's: the same one never arrives twice. `build` is leave to build here, given with it at the
+ * person's own press: read here as it came, and by the signer whole (`readCommentBuild`), which refuses a wrong one.
+ * `start` with `agentsAllow`: that this world may start a session for a comment too (`CommentStart.ask`).
+ */
+ | {
+    t: "agents";
+    id: string;
+} | {
+    t: "agentsAllow";
+    id: string;
+    start?: true;
+} | {
+    t: "agentsSend";
+    id: string;
+    to: string;
+    comment: SpatialComment;
+    points?: number;
+    build?: unknown;
+} | {
+    t: "agentsComments";
+    id: string;
+    ids: string[];
 };
 /**
  * The careful kinds a world may put to its visitor, to be signed at their own press on the sign-in address's page:
@@ -506,6 +545,8 @@ export type SignerReply = {
     vr?: VrPart[];
     allowInVr?: boolean;
     supportsFileBatch?: boolean;
+    agents?: boolean;
+    supportsRelayPublish?: boolean;
 } | {
     t: "signed";
     id: string;
@@ -645,7 +686,8 @@ export type SignerReply = {
  * To a `buy`, a no with no `why` may also mean the question ran out, so it doesn't prove nothing was paid; `declined`
  * does: the person said no, before any payment.
  * To a `sign` or a `pass`, `slow`: this site has asked for more in a minute or an hour than it gets, and the same
- * ask may be answered later.
+ * ask may be answered later. To a question put to the person, as the first answer: they were never asked, so nothing
+ * was paid.
  * To a question put to the person: `open`, it wasn't put to them, since an earlier one of this page's is still open
  * and goes on, answered under its own id; `unclear`, they said yes and how it ended isn't known: never read as a no.
  */
@@ -653,7 +695,7 @@ export type SignerReply = {
     t: "refused";
     id: string;
     words?: string;
-    why?: BagAddRefusal | LookRefusal | ItemRefusal | "not-sessions" | "declined" | "open" | "unclear";
+    why?: BagAddRefusal | LookRefusal | ItemRefusal | CommentSessionRefusal | "not-sessions" | "declined" | "open" | "unclear";
 }
 /**
  * Answers `bagAdd`: the visitor's bag with the item in it, signed, for the world to publish; `had` where it was in
@@ -701,7 +743,46 @@ export type SignerReply = {
     t: "sessionsMessage";
     id: string;
     message: SessionsRumor;
+}
+/** Answers `relayPublish`. */
+ | ({
+    t: "relayPublished";
+    id: string;
+} & RelayPublished)
+/** Answers `agents`, `agentsAllow`, `agentsSend` and `agentsComments`. An id nothing is known of is left out. */
+ | ({
+    t: "agents";
+    id: string;
+} & CommentSessions) | {
+    t: "agents-allowed";
+    id: string;
+} | {
+    t: "agents-sent";
+    id: string;
+    comment: CommentStanding;
+} | {
+    t: "agents-comments";
+    id: string;
+    comments: CommentStanding[];
+}
+/** Said by itself: the sessions, or where a comment stands, have changed. It says nothing else: ask again. */
+ | {
+    t: "agents-changed";
 };
+/**
+ * How a record handed to the signer for BitRelay went. `said`: BitRelay's own words where it didn't take it. `why`: it
+ * wasn't sent. "unclaimed", their account has no larger room there; "not-ours", not a record signed for this page
+ * lately; "limited", no more goes today (or the same record was asked more than three times); "offline", BitRelay couldn't
+ * be reached; "full", their storage there has no room for a record that adds to it, `said` beside it where BitRelay said so.
+ */
+export interface RelayPublished {
+    ok: boolean;
+    said?: string;
+    why?: (typeof RELAY_NOT_SENT)[number];
+}
+export declare const RELAY_NOT_SENT: readonly ["offline", "limited", "unclaimed", "not-ours", "full"];
+/** The most of a relay's words that is passed on. */
+export declare const RELAY_SAID = 160;
 export declare const signerMessage: <T extends SignerRequest | SignerReply>(message: T) => T & {
     nswp: string;
     v: number;

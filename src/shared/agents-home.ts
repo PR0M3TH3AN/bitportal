@@ -142,7 +142,7 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
       const where = signInHost();
       // No window is opened from in here, and mostly none is needed.
       if (o.presenting() && await messagesHeld({ pressed: true })) return took(), "Your computers can be reached now.";
-      if (o.presenting()) return `Sending private messages to your computers is one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`;
+      if (o.presenting()) return `Step out of the headset and press this again. ${where} has to ask you once about sending private messages to your computers, in a window you can't see in here.`;
       // The signer's client, made if nothing on this page has asked who is signed in yet (the shell's): it is what asks.
       await readSignedIn();
       const answer = await askFor("messages");

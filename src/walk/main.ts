@@ -16,6 +16,7 @@
  * hand pinches and gaze-and-pinch alike (spec §21.2).
  */
 import * as THREE from "three";
+import { chatBesideTab } from "./chat-beside-tab.js";
 import { captureView } from "./agent-view.js";
 import { cameFromHeadset } from "../shared/came-from-headset.js";
 import { menuDoor } from "../shared/menu-door.js";
@@ -57,7 +58,7 @@ import { keepTipLine } from "./tip-line.js";
 import * as kitThree from "nswp-sdk/three";
 import { forgetLook, goesAsGuest, inlineLook, keptOf, loadLook, lookOf, newSeed, storeLook, type KeptLook } from "../shared/look.js";
 import { OUR_HATS } from "../shared/hats.js";
-import { readWhoDoor, tabStore } from "../shared/who.js";
+import { forgetWhoDoor, readWhoDoor, tabStore } from "../shared/who.js";
 import { addYou, type You } from "./you.js";
 import { addDoorControls, createControls, type Controls } from "nswp-sdk/ui";
 // The room's end of the visitor's menu, where the page that keeps the screen draws it (NSWP "The client has the
@@ -116,6 +117,7 @@ import { VERSION } from "../shared/version.js";
 import { createWorkerFeed } from "bitfeed";
 import { composeShelves, shelfCandidates } from "../shared/rank.js";
 import { handOver } from "../shared/moved.js";
+import { openingDone, openingFault } from "../opening/done.js";
 import { askViewer, mutedWorld, type Viewer } from "../shared/viewer.js";
 import { wordsOf, type RoomWords } from "../shared/room-words.js";
 import { searchesAlone, setSearchesAlone } from "../shared/shared-halls.js";
@@ -548,6 +550,7 @@ async function start(): Promise<void> {
   } catch (e) {
     console.warn("BitPortal: the browser wouldn't start 3D; the doors are offered as a list", e);
     tellArrival(/^\/walk\/cyberspace\/?$/.test(location.pathname) ? "cyberspace" : "room", false);
+    openingDone();
     return sayNoGraphics(/^\/walk\/cyberspace\/?$/.test(location.pathname) ? MAIN_PLACE_TITLE : "Your room");
   }
   watchGraphics(renderer.domElement, () => (state.place === "cyberspace" ? MAIN_PLACE_TITLE : "your room"));
@@ -1799,6 +1802,35 @@ async function start(): Promise<void> {
       say("That link couldn’t open. Try again.");
     });
   };
+  /**
+   * Through a door whose address is known, from a headset and without leaving it: the check and its card in the chamber,
+   * and on with the session still held (`moveHeld`). A link in the chat, and "Back" to the world they came from.
+   * `entry`: where in the world the door leads. `gone`: just before the page moves on.
+   */
+  const crossHeld = async (airlock: string, id: number, o: { entry?: string; gone?: () => void } = {}): Promise<void> => {
+    const self = await fromLocal(new URL("/go/", location.origin).href);
+    if (id !== departure) return;
+    const done = await crossInVr({ crossing, airlock, self, ...(o.entry ? { entry: o.entry } : {}), move: async (...args) => {
+      if (id !== departure) return;
+      o.gone?.();
+      await moveHeld(...args);
+    } });
+    if (id !== departure) return;
+    state.vrAirlock = "went" in done ? "went" : "back" in done ? "back" : `flat:${done.flat}`;
+    if ("went" in done) return tellCrossing("headset", "went");
+    if ("back" in done) {
+      tellCrossing("headset", done.refused ? refusedEnd(done.refused) : "stayed");
+      return stayed();
+    }
+    // Something the card doesn't draw: `/go/` as a page, as at a door.
+    document.body.classList.add("leaving");
+    try {
+      await renderer.xr.getSession()?.end();
+    } catch {
+      /* already ended */
+    }
+    location.assign(airlock);
+  };
   const dispatchLink = async (raw: string, id: number) => {
     if (travelHeld()) return;
     let url: URL;
@@ -1819,26 +1851,7 @@ async function start(): Promise<void> {
     if (renderer.xr.isPresenting) {
       await crossing.leave({ title: url.host, address: url.href });
       const airlock = buildAirlockUrl(new URL("/go/", location.origin).href, { url: url.href }, { immersive: true, joined: travelling().joined, mic: travelling().mic, ask: true, ...going });
-      const self = await fromLocal(new URL("/go/", location.origin).href);
-      if (id !== departure) return;
-      const done = await crossInVr({ crossing, airlock, self, move: async (...args) => {
-        if (id === departure) await moveHeld(...args);
-      } });
-      if (id !== departure) return;
-      state.vrAirlock = "went" in done ? "went" : "back" in done ? "back" : `flat:${done.flat}`;
-      if ("went" in done) return tellCrossing("headset", "went");
-      if ("back" in done) {
-        tellCrossing("headset", done.refused ? refusedEnd(done.refused) : "stayed");
-        return stayed();
-      }
-      document.body.classList.add("leaving");
-      try {
-        await renderer.xr.getSession()?.end();
-      } catch {
-        /* already ended */
-      }
-      location.assign(airlock);
-      return;
+      return crossHeld(airlock, id);
     }
     await crossing.leave({ title: url.host, address: `${to.prefix}${to.domain}` });
     document.body.classList.add("leaving");
@@ -1892,6 +1905,11 @@ async function start(): Promise<void> {
   };
   // Cyberspace's lectern is read close by: a line said then hangs over its top edge, never over its words.
   const xrConsole = createConsole(controls, { renderer, rig, ask: menuAsk.ask, reading: () => [cyber?.lectern], ...{localPanel} });
+  controls.onSignal(chatBesideTab({
+    filled: () => renderer.xr.isPresenting && xrConsole.open && !!localPanel(xrConsole.section),
+    seen: () => xrConsole.sheet.state.chat,
+    signal: (name) => controls.signal(name),
+  }));
   keptInSight.push(xrConsole.group);
   scene.add(xrConsole.group);
   hooks.console = xrConsole;
@@ -2538,25 +2556,36 @@ async function start(): Promise<void> {
     const req = whoDoor ? parseAirlockFragment(whoDoor.hash) : null;
     if (travelHeld() || !whoDoor || !req) return;
     leaving = true;
+    const id = ++departure;
     state.leaving = "back";
     everyDoor?.close();
     sounds.play("cross");
     const where = whoDoor.host || "the world you came from";
+    const dest = { ...(req.naddr ? { naddr: req.naddr.raw } : {}), ...(req.url ? { url: req.url } : {}), ...(req.entryPoint ? { entryPoint: req.entryPoint } : {}) };
+    // They go back as they are now: what they set here goes with them, and the room they were in there is theirs to rejoin.
+    const airlock = (immersive: boolean, going: ReturnType<typeof departing>): string =>
+      buildAirlockUrl(new URL("/go/", location.origin).href, dest, { immersive, ...(req.joined ? { joined: true, ...(req.mic ? { mic: true } : {}) } : {}), ...(req.blocked ? { blocked: req.blocked } : {}), ...going });
+    // From a headset, the way a door in the room goes: the check and its card in the chamber, and VR is kept (the
+    // orchestrator, 2026-12-25). Going back ends the offer of the way back, as the Airlock's page ends it.
+    if (renderer.xr.isPresenting) {
+      crossing.coverNow();
+      presence.setTransit(true);
+      try {
+        await crossing.leave({ title: where, address: req.url ?? where });
+        if (id !== departure) return;
+        await crossHeld(airlock(true, departing()), id, { ...(req.entryPoint ? { entry: req.entryPoint } : {}), gone: () => forgetWhoDoor(tabStore()) });
+      } catch {
+        if (id !== departure) return;
+        stayed();
+        say("That door couldn’t open. Try again.");
+      }
+      return;
+    }
     // The crossing's room comes up, as it does through any door, and the Airlock is next: it checks the door.
     await crossing.leave({ title: where, address: where });
     document.body.classList.add("leaving");
-    // They left a headset session to come here, or are in one now: the world offers the way back into one.
-    const immersive = renderer.xr.isPresenting || !!req.immersive;
-    // Read before the headset session ends, for the same reason as at a door.
-    const going = departing();
-    try {
-      await renderer.xr.getSession()?.end();
-    } catch {
-      /* already ended */
-    }
-    const dest = { ...(req.naddr ? { naddr: req.naddr.raw } : {}), ...(req.url ? { url: req.url } : {}), ...(req.entryPoint ? { entryPoint: req.entryPoint } : {}) };
-    // They go back as they are now: what they set here goes with them, and the room they were in there is theirs to rejoin.
-    location.assign(buildAirlockUrl(new URL("/go/", location.origin).href, dest, { immersive, ...(req.joined ? { joined: true, ...(req.mic ? { mic: true } : {}) } : {}), ...(req.blocked ? { blocked: req.blocked } : {}), ...going }));
+    // They left a headset session to come here: the world offers the way back into one.
+    location.assign(airlock(!!req.immersive, departing()));
   };
   // Signing in is done here, as in every world: the sign-in address's own window opens at their press, and the
   // room is then read again as whoever they now are, with them put back where they stood. (It used to be a place
@@ -3588,6 +3617,8 @@ async function start(): Promise<void> {
       // Opened at Cyberspace's own address, the head of the menu says Cyberspace from the start: it is the room now.
       controls.setTitle("Your room");
       document.title = "Your room · BitPortal";
+      // Cyberspace didn't come: the room is there instead.
+      openingDone();
       if (startsInCyberspace && location.pathname !== "/walk/") history.replaceState(history.state, "", `/walk/${location.search}`);
     });
     if (!trip) return;
@@ -3707,6 +3738,7 @@ async function start(): Promise<void> {
         state.place = "cyberspace";
         renderer.domElement.style.visibility = "";
         if (startsInCyberspace) tellArrival("cyberspace", true);
+        openingDone();
         hereAgain();
         if (presence.session || !arrivesUnseenHere()) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
         void askFriendLists();
@@ -3988,7 +4020,10 @@ async function start(): Promise<void> {
   if (startsInCyberspace) {
     void enterCyber();
     // It couldn't begin (something else holds the way): the room is what they see, so it is whole.
-    if (!places.pending) standSurroundings();
+    if (!places.pending) {
+      standSurroundings();
+      openingDone();
+    }
   }
   const drawWorld = () => renderer.render(scene, camera);
   const includeHall = (gate: PortalGate, pane?: THREE.Object3D) => walkDoors.include(gate.group, pane);
@@ -4246,7 +4281,10 @@ async function start(): Promise<void> {
     }, 200);
   }
   state.ready = true;
-  if (!startsInCyberspace) tellArrival("room", true);
+  if (!startsInCyberspace) {
+    tellArrival("room", true);
+    openingDone();
+  }
   roomOpened();
   // What people thought of these places, behind the room: nothing waits for it.
   void refreshRatings();
@@ -4311,4 +4349,8 @@ async function start(): Promise<void> {
   void readListsUntilRead();
 }
 
-void start();
+void start().catch((e) => {
+  openingFault();
+  // Still a fault nobody caught, for the console and the visitor's own log.
+  throw e;
+});
