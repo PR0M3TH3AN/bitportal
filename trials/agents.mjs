@@ -3881,9 +3881,13 @@ try {
   if (runner && !interactionTrial && !whoTrial && !pictureTrial && !process.argv.includes("--headset-only") && !process.argv.includes("--menu-only") && !process.argv.includes("--refresh-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();
   // A host older than nswp-agents A1 takes no `status`, which Agents asks once a page to tell an old host from a new
   // one (that is how the tab says to update it): refusing that is the old host doing as it should.
-  // `"refused":"unseen"` (D429) is no answer to the page: the made-up Codex asked its computer for something in a form
-  // the helper doesn't know. That was always declined; since D429 it is written down too.
-  const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l) && !/"refused":"unseen"/.test(l));
+  const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l));
+  // Once in each part where Codex goes on, the made-up one asks for a command without its turn or folder, which can only
+  // be declined. Since D429 the helper writes that down. One such line a part is right; a second, or another reason, is not.
+  for (let n = whoTrial ? whoAt.length : 0; n > 0; n--) {
+    const at = refusedLines.findIndex((l) => /"refused":"unseen","why":"unknown"/.test(l));
+    if (at >= 0) refusedLines.splice(at, 1);
+  }
   check("the host refused nothing it was sent", refusedLines.length === 0, refusedLines.slice(0, 6));
 } catch (e) {
   check("ran to the end", false, String(e).slice(0, 400));
