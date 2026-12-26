@@ -449,9 +449,9 @@ export function stateWords(s: SessionState): string {
 /** A session's kind as a person says it. */
 export const kindWords = (k: AgentSession["kind"]): string => (k === "claude" ? "Claude Code" : "Codex");
 
-/** How a delivery step reads, for the visitor's own words to a session. */
 /** The ways a computer starts a turn of its own with a message. */
 const TURNS: ReadonlySet<string> = new Set(["resume", "exec", "claude -p", "app-server"]);
+/** How a delivery step reads, for the visitor's own words to a session. */
 export function deliveryWords(r: HostResult, state?: SessionState): string {
   if (r.ok && r.delivery === "steered") return "Codex accepted the message in its active turn.";
   if (!r.ok && r.delivery === "unknown") return "Delivery uncertain. Check the conversation before retrying.";
