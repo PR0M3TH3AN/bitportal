@@ -1116,6 +1116,40 @@ async function countOffPage() {
   await ctx.close();
 }
 
+/**
+ * A browser that asks sites not to count: nothing is counted or asked. Switched on by a press of theirs under Computers, what
+ * is counted is said right there, before any of it is sent.
+ */
+async function countAskedNotPage() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 390, height: 844 });
+  await ctx.addInitScript(() => Object.defineProperty(Navigator.prototype, "globalPrivacyControl", { get: () => true }));
+  const { sent } = await counted(ctx);
+  const page = await ctx.newPage(), hud = page.locator("#threads"), told = page.locator("dialog.notice[open]");
+  const kept = () => page.evaluate(() => [localStorage.getItem("bitpulse.usage.v1"), localStorage.getItem("bitpulse.usage.words")]);
+  await page.goto(PORTAL + "/agents/");
+  await hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").first().waitFor({ timeout: 20000 });
+  await wait(2500);
+  check("count, asked not to: nothing is said or sent by itself", await told.count() === 0 && sent.length === 0, [await kept(), sent]);
+  await press(hud.locator("#computers"));
+  const totals = page.locator("#actions button").filter({ hasText: /^Share usage totals/ }), under = totals.locator("small");
+  const before = await under.innerText({ timeout: 5000 }).catch(() => "");
+  check("count, asked not to: the switch is off, and says why under its name", /: off/.test(await totals.innerText()) && before.includes("Your browser asks sites not to count you"), before);
+  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "counted-asked-not.png") });
+  await press(totals);
+  const words = await told.waitFor({ timeout: 5000 }).then(() => told.innerText(), () => "");
+  check("count, asked not to: switched on, what is counted is said at that press, over Computers, before anything is sent", words.includes("Everything it may count") && (await kept())[1] !== "3" && sent.length === 0, [words, await kept(), sent]);
+  check("count, asked not to: the switch in it is on", await told.getByRole("checkbox", { name: /^Share usage totals/ }).isChecked().catch(() => false));
+  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "counted-asked-not-told.png") });
+  await press(told.locator(".notice-foot button"));
+  check("count, asked not to: they are told once, and stay under Computers with it on", await until(async () => (await kept())[1] === "3", 3000) && /: on/.test(await totals.innerText()), await kept());
+  await press(totals);
+  await press(totals);
+  await wait(800);
+  check("count, asked not to: switched off and on again, nobody is told twice", await told.count() === 0 && /: on/.test(await totals.innerText()));
+  await ctx.close();
+}
+
 /** What BitPulse may count is said once, then how a message ended goes to it, in its listed words and nothing else. */
 /**
  * The notice's switch: all of its row on the screen, with nothing over it, before anything is scrolled. It stands over
@@ -3650,7 +3684,7 @@ try {
   } else if (pictureTrial) {
     console.log("Focused picture trial only.");
     await ctx.close();
-    for (const run of [guestPage, rowsPage, pressedPage, picturePage, newerPage, draftsPage, wordsPage, countOffPage, countPage, countSmall, countLarge, countMenu]) await part(run);
+    for (const run of [guestPage, rowsPage, pressedPage, picturePage, newerPage, draftsPage, wordsPage, countOffPage, countAskedNotPage, countPage, countSmall, countLarge, countMenu]) await part(run);
   } else if (process.argv.includes("--panel-resume")) {
     await ctx.close();
     const before = calls().filter(c => c.step === "turn").length;

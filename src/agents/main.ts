@@ -23,7 +23,8 @@ import { onSignedInChange, readSignedIn, signIn, signInHost } from "../shared/se
 import { loadSettings } from "../shared/settings.js";
 import { readAddLink, type AddLink } from "../shared/agent-hosts.js";
 import { startSync } from "../shared/sync-run.js";
-import { followSwitch, SHARE, type UsageWords } from "../shared/usage-words.js";
+import type { UsageWords } from "../shared/usage-words.js";
+import { usageSwitch } from "./usage-switch.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 
 // Presentation only. The same page, pairing, controls and permission checks run in either browser.
@@ -124,7 +125,7 @@ interface Totals { usage: typeof import("../shared/usage.js"); words: UsageWords
 let totals: Promise<Totals | null> | undefined, here: Totals | null = null;
 let toTell: UsageWords | null = null;
 const counting = () => totals ??= Promise.all([import("../shared/usage.js"), import("../shared/debug/device.js")]).then(([usage, { madeHere }]) => {
-  offerSwitch(usage.bindUsage);
+  offerSwitch(usage);
   return here = { usage, words: toTell = usage.usageWords("agents"), device: usage.deviceWord(madeHere().ran.device) };
 }, () => null);
 /** At once where the script is here already: a page that is going has no later. */
@@ -132,24 +133,20 @@ const total = (count: (t: Totals) => void): void => here ? count(here) : void co
 /** The switch for it, the same choice as in BitPortal's Settings: in what is said first, and under Computers afterwards. */
 const share = document.createElement("input");
 share.type = "checkbox";
-const offerSwitch = (bind: typeof import("../shared/usage.js").bindUsage): void => {
-  if (!bind(share)) return;
-  followSwitch(share, () => controls.add());
-  controls.add({
-    id: "agents-usage-totals", section: SECTION, label: () => `${SHARE}: ${share.checked ? "on" : "off"}`, on: () => share.checked, hidden: () => !managing,
-    act: () => {
-      if (share.disabled) return controls.say("Your browser blocks usage sharing.");
-      share.checked = !share.checked;
-      share.dispatchEvent(new Event("change"));
-    },
-  });
+const offerSwitch = (usage: Totals["usage"]): void => usageSwitch({
+  controls, section: SECTION, box: share, bind: usage.bindUsage, hidden: () => !managing,
+  // At this press, over Computers. Where another sheet is open it comes later in this visit, over their threads.
+  pressed: () => { if (toTell = usage.usageWords("agents")) void notice(); },
+});
+/** What is counted is said once, before any of it is sent. */
+const notice = async (may = () => true): Promise<void> => {
+  const { usageNotice } = await import("../shared/notice.js");
+  if (toTell && may() && usageNotice(toTell, { large: headset, short: true, box: share, manage: "You can switch this off here, or later under Computers." })) toTell = null;
 };
-/** What is counted is said once, before any of it is sent, and never over something they are doing. */
+/** By itself it never comes over something they are doing. */
 const tell = async (): Promise<void> => {
   await counting();
-  if (!toTell) return;
-  const { usageNotice } = await import("../shared/notice.js");
-  if (toTell && !words.waiting() && !signing && !pairing && render.quiet() && usageNotice(toTell, { large: headset, short: true, box: share, manage: "You can switch this off here, or later under Computers." })) toTell = null;
+  if (toTell) await notice(() => !words.waiting() && !signing && !pairing && render.quiet());
 };
 const render = threads(home.agents, () => { managing = true; up(); }, document, undefined, home.follow?.sent);
 home.follow?.watch((host, session) => render.watching(host, session));

@@ -31,7 +31,7 @@ class El {
   replaceChildren() { for (const c of [...this.children]) c.remove(); }
   querySelector(tag: string): El | null { return this.children.find((c) => c.tag === tag) ?? null; }
 }
-type Row = { id: string; label: string; kind?: string; tone?: string };
+type Row = { id: string; label: string; kind?: string; tone?: string; detail?: string };
 
 describe("the list while someone types in it", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -63,5 +63,12 @@ describe("the list while someone types in it", () => {
     await to({ id: "z", label: "Z" });
     expect(words()).toEqual(["Z"]);
     expect(page.actions!.children[0]).toBe(z);
+  });
+  it("shows the few words a row has under its name, and nothing where it has none", async () => {
+    const page: Record<string, El> = {};
+    vi.stubGlobal("document", { getElementById: (id: string) => (page[id] ??= new El("div")), createElement: (tag: string) => new El(tag) });
+    const items: Row[] = [{ id: "a", label: "Share: off", detail: "Your browser asks sites not to count you." }, { id: "b", label: "B", detail: "" }];
+    setup({ view: () => ({ sections: [{ id: "agents", note: "", items }] }), onSay() {}, subscribe() {}, run() {} } as unknown as Controls)(true, true);
+    expect(page.actions!.children.map((c) => [c.textContent, ...c.children.map((s) => s.tag + ": " + s.textContent)])).toEqual([["Share: off", "small: Your browser asks sites not to count you."], ["B"]]);
   });
 });
