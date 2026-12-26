@@ -38,7 +38,7 @@ import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
 import { ago, messageHeading } from "../shared/agent-time.js";
-import { cantReply, steerUnavailable, activeSteer, deliveryLabel, typedBy } from "../shared/agent-delivery.js";
+import { cantReply, steerUnavailable, activeSteer, deliveryLabel, takenBack, typedBy, waitsFor } from "../shared/agent-delivery.js";
 import type { Sent } from "./endings.js";
 import { stepsLabel, type AgentLine, type Agents, type SendResult } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
@@ -876,7 +876,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         if (lines[i].sent === "steered" || lines[i].via==="steered") status.textContent = "Steered · accepted in the active turn.";
         else if (lines[i].sent === "here") status.textContent = "Delivered · confirmed in the conversation.";
         else if (lines[i].sent === "delivered") status.textContent = lines[i].replied ? "Delivered." : "Delivered to its inbox.";
-        else if (lines[i].sent === "queued") status.textContent = "Queued on your computer.";
+        else if (lines[i].sent === "queued") status.textContent = waitsFor(lines[i], computer?.state?.host || computer?.host.name || "") || "Queued on your computer.";
         else if (lines[i].sent === "accepted" && s.kind === "claude" && s.where === "app") status.textContent = note?.text || "Delivered to its inbox.";
         else if (lines[i].sent === "accepted") status.textContent = "Queue accepted · waiting for the conversation.";
         else if (note) status.textContent = note.text;
@@ -1099,6 +1099,39 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         }
       }
       if (tools.childElementCount) row.append(tools);
+      const waits = waitsFor(line, computer?.state?.host || computer?.host.name || "");
+      if (waits || (line.back && agents.takeBack)) {
+        const foot = document.createElement("p");
+        foot.className = "waits-for";
+        if (waits) foot.append(waits);
+        if (line.back && agents.takeBack) {
+          const back = document.createElement("button");
+          back.type = "button";
+          back.className = "take-back";
+          back.textContent = "Take back";
+          back.onclick = async () => {
+            back.disabled = true;
+            const got = await agents.takeBack!(host, id, line);
+            if (selected !== selection || panel.hidden) {
+              // They have gone on to another thread: its words wait in this one.
+              if (got.ok) drafts.set(key, [drafts.get(key)?.trimEnd(), display].filter(Boolean).join("\n\n").slice(0, draft.maxLength));
+              return;
+            }
+            back.disabled = false;
+            let where = "Attach its file again if you still want it.";
+            if (got.ok) {
+              receipt = fileId = "";
+              const had = draft.value.trimEnd();
+              draft.value = [had, display].filter(Boolean).join("\n\n").slice(0, draft.maxLength);
+              draft.dispatchEvent(new Event("input"));
+              if (!received && !seal) where = had ? "Its words are under your draft." : "Its words are in the field.";
+            }
+            status.textContent = hint = takenBack(got, where);
+          };
+          foot.append(back);
+        }
+        row.append(foot);
+      }
       return row;
     };
     const wereSteps = stepRows;

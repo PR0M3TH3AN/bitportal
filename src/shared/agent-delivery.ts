@@ -38,9 +38,17 @@ export const closedToReplies = (s: AgentSession) =>
 export const typedBy = (s: Pick<AgentSession, "kind" | "where"> | null | undefined): "You" | "Sent in" =>
   s?.kind === "claude" && s.where === "app" ? "You" : "Sent in";
 
+/** What has to happen before a message goes on, where the person has to do something. "" where it goes on by itself. */
+export const waitsFor = (line: AgentLine, computer: string) =>
+  line.waitsFor === "chatgpt" ? `This goes on when you open this chat in ChatGPT on ${computer || "that computer"}.` : "";
+/** What is said after "Take back", by what its computer answered; `where` its words are now. */
+export const takenBack = (r: { answered: boolean; ok: boolean; content: Record<string, unknown> }, where: string) =>
+  r.ok ? "Taken back. " + where :
+  r.answered && r.content.delivery !== "unknown" ? "Too late to take it back: it has gone on." : "Your computer didn’t say whether it was taken back. Look again in a moment.";
+
 export function deliveryLabel(line: AgentLine) {
   if (line.sent==="steered" || line.via==="steered") return "Steered";
-  if (line.sent==="queued") return "Queued on your computer";
+  if (line.sent==="queued") return line.waitsFor ? "Waiting" : "Queued on your computer";
   if (line.sent==="delivered") return line.replied ? "" : "Delivered to its inbox";
   if (line.sent==="accepted") return "Queue accepted · awaiting confirmation";
   if (line.via==="queued") return line.who==="user" ? "Delivered from queue" : "Queued";

@@ -15,7 +15,7 @@ import { getEventHash, isHex64, type UnsignedEvent } from "@nswp/core";
 
 export const AGENTS_KIND = 24140;
 /** What the panel asks of a host. `open` is a session's live words (phase 3 on the hosts' list, brought forward). */
-export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download" | "pictures" | "answer";
+export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download" | "pictures" | "answer" | "takeback";
 /**
  * `pair` {code}: the one-time code a host with no owner showed, taken from any key while it lasts; the key that sends
  * a good one becomes its owner. `unpair` {}: the owner lets it go. `status` {}: its version, name and relays
@@ -24,7 +24,7 @@ export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | 
  * D346, protocol 4; agent-compute.ts reads the answers). `backlog` {op, ...}: the shared backlog, to the computer that
  * keeps it (nswp-agents D347, protocol 5; agent-backlog.ts reads the answers).
  */
-export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download", "pictures", "answer"];
+export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download", "pictures", "answer", "takeback"];
 /** What a host says back. */
 export type ReplyVerb = "state" | "result" | "messages";
 const REPLY_VERBS: readonly ReplyVerb[] = ["state", "result", "messages"];
@@ -185,7 +185,9 @@ export interface ThreadDetail {
   suggestion?: string;
 }
 export interface HostMessages extends ThreadDetail {
-  pending?: {id:string; at:number; words:string; receipt:boolean; steered:boolean; cut:number}[];
+  pending?: {id:string; at:number; words:string; receipt:boolean; steered:boolean; cut:number;
+    /** Codex on that computer still has it, and gives it back (nswp-agents D429). */ back?:true;
+    /** It goes on only once the chat is opened in ChatGPT there. */ waits?:"chatgpt"}[];
   snapshotMs?: number;
   queueIncomplete?: boolean;
   session: string;
@@ -388,7 +390,8 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     const words = plainText(p.words,AGENTS_MOST_TEXT);
     if (!words) continue;
     ids.add(p.id);
-    pending.push({id:p.id, at:Math.floor(p.at/1000), words, receipt:p.receipt===true, steered:p.receipt===true && p.steered===true, cut:count(p.cut,1e9)});
+    pending.push({id:p.id, at:Math.floor(p.at/1000), words, receipt:p.receipt===true, steered:p.receipt===true && p.steered===true, cut:count(p.cut,1e9),
+      ...(p.receipt!==true && p.back===true ? {back:true} : {}), ...(p.receipt!==true && p.waits==="chatgpt" ? {waits:"chatgpt"} : {})});
   }
   const turns: AgentTurn[] = [];
   for (const v of c.turns.slice(-40)) {
