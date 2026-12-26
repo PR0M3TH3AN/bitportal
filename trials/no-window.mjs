@@ -154,7 +154,8 @@ async function pressed(thing, inVr, less) {
   const kept = (key) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "null"), key);
   await page.goto(`${PORTAL}/walk/${inVr ? "?xr=emulate" : ""}`, { timeout: 90000 });
   await until(() => ev(() => window.__bitportalTest?.state?.ready === true), 90000);
-  await ev(() => { window.__said = []; window.__bitportalTest.controls.onSay((t) => window.__said.push(t)); });
+  // A longer line is said as its first sentence, with the rest behind its More (src/shared/one-line.ts): both are read.
+  await ev(() => { window.__said = []; window.__bitportalTest.controls.onSay((t, more) => window.__said.push(more ? `${t}. ${more}` : t)); });
   const said = () => ev(() => window.__said.slice());
   /** The label a row of this tab has now, by its first words. */
   const labelled = (re) => until(() => ev(([id, src]) => {
