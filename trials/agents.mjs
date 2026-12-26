@@ -3126,10 +3126,17 @@ async function headset(shelf) {
       const l=await button(from);
       return !!l && await pressOnMenu(l) && !!await until(()=>whereIs("On another computer or project…"),8000) && await pressOnMenu(to) && !!await button(to);
     };
-    /** Finds a chat in the list, further down or back up, from whichever row is in sight. */
-    const seek=async(label)=>{
-      for (const way of [1,-1]) for (let i=0; i<4; i++) if (await scrollTo(label,await shown(),way)) return true;
+    /** A row of the list that is in sight, to point at while it scrolls. */
+    const inList=async()=>{ for (const title of [...Object.values(whoChats).map(c=>c.title),...Object.values(titles)]) if (await whereIs(title)) return title; return titles.saved; };
+    /** Finds a chat in the list, further down or back up. Only the five newest stand there until all are asked for. */
+    const far=async(label)=>{
+      for (const way of [1,-1]) for (let i=0; i<8; i++) if (await scrollTo(label,await inList(),way)) return true;
       return false;
+    };
+    let all=false;
+    const seek=async(label)=>{
+      if (!all) all=await far("Show all recent") && await pressOnMenu("Show all recent") && !!await until(()=>whereIs("Show fewer"),8000);
+      return await far(label);
     };
     // Back again: what is said before Send, and Claude once it has the chat.
     await until(()=>calls().findLast(c=>c.step==="turn" && c.how==="app-server"),10000);
