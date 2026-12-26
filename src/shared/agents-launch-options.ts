@@ -19,14 +19,18 @@ export const permissions = (kind: string): Choice[] => [
 export const PROJECTS_FIRST = 6;
 /**
  * The folders on that computer that chats were in last, the newest first. Ask once for a list that is open and keep it: an
- * order that follows every answer would move the rows under a finger. Null while nothing says it.
+ * order that follows every answer would move the rows under a finger. Null while nothing says it. A chat in a working copy
+ * counts for the project it is a copy of, and the copy itself never stands here.
  */
 export function usedLast(view?: HostView): string[] | null {
-  const all = view?.resources?.projects ?? view?.resources?.repos, sessions = view?.state?.sessions;
+  const all: { name: string; folder: string; used?: number; of?: string }[] | undefined = view?.resources?.projects ?? view?.resources?.repos, sessions = view?.state?.sessions;
   if (!all || (!sessions && !view?.resources?.projects?.some((p) => p.used))) return null;
   const within = (folder: string, project: string) => folder === project || (folder.startsWith(project) && /[\\/]/.test(folder[project.length]!));
-  const at = (p: { folder: string; used?: number }) => Math.max(p.used ?? 0, ...(sessions ?? []).filter((s) => within(s.folder, p.folder)).map((s) => s.updated));
-  return all.map((p) => ({ folder: p.folder, at: at(p) })).filter((p) => p.at > 0).sort((a, b) => b.at - a.at).slice(0, PROJECTS_FIRST).map((p) => p.folder);
+  const own = (p: { folder: string; used?: number }) => Math.max(p.used ?? 0, ...(sessions ?? []).filter((s) => within(s.folder, p.folder)).map((s) => s.updated));
+  const repos = all.filter((p) => !p.of);
+  // By its name, as the computer gives it. Two projects of that name: it can't be told whose copy it is, so it counts for neither.
+  const copies = (p: { name: string }) => (repos.filter((r) => r.name === p.name).length === 1 ? all.filter((c) => c.of === p.name) : []);
+  return repos.map((p) => ({ folder: p.folder, at: Math.max(own(p), ...copies(p).map(own)) })).filter((p) => p.at > 0).sort((a, b) => b.at - a.at).slice(0, PROJECTS_FIRST).map((p) => p.folder);
 }
 /** What New thread offers on that computer: `first` as `usedLast` gave it, then its projects by name, then working copies. */
 export function projects(view?: HostView, first: readonly string[] = []): Project[] {

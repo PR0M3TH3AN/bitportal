@@ -1,6 +1,7 @@
 import {recentText} from "../src/agents/continuation.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { newThread } from "../src/agents/new-thread.js";
+import { projects, usedLast } from "../src/shared/agents-launch-options.js";
 import { RESOURCES_FRESH_MS, readResources } from "../src/shared/agent-compute.js";
 import type { Agents, HostAnswer, HostView } from "../src/shared/agents.js";
 
@@ -321,4 +322,17 @@ it("the projects used last stand first and stay where they are; a working copy s
 it("reads when a project was used and what it is a copy of, and leaves out what isn't one", () => {
   const got = readResources({ok:true,resources:{at:1,projects:[{name:"a",folder:"/a",used:5},{name:"b",folder:"/b",of:"a",used:9},{name:"c",folder:"/c",used:-1,of:7}]}})!;
   expect(got.projects).toEqual([{name:"a",folder:"/a",used:5},{name:"b",folder:"/b",of:"a"},{name:"c",folder:"/c"}]);
+});
+it("a chat in a working copy counts for its project, and the copy never stands under Used last", () => {
+  const {views} = setup(), v = views[0]!;
+  v.resources!.projects = [{name:"alpha",folder:"/g/alpha"}, {name:"alpha-try",folder:"/g/alpha-try",of:"alpha",used:5}, {name:"zebra",folder:"/g/zebra",used:50}];
+  v.state = {host:"laptop", sessions:[at("/g/alpha-try/src",90)]} as unknown as HostView["state"];
+  expect(usedLast(v)).toEqual(["/g/alpha","/g/zebra"]);
+  expect(projects(v, usedLast(v)!).map(p => [p.label,p.group])).toEqual([["alpha","first"],["zebra","first"],["alpha-try · copy of alpha","copy"]]);
+  // Many busy copies of one project take one place, not all six.
+  for (let i = 0; i < 9; i++) v.resources!.projects.push({name:"c"+i,folder:"/g/c"+i,of:"alpha"}), v.state!.sessions.push(at("/g/c"+i,100+i) as never);
+  expect(usedLast(v)).toEqual(["/g/alpha","/g/zebra"]);
+  // Two projects of that name: whose copy it is can't be told.
+  v.resources!.projects.push({name:"alpha",folder:"/g/old/alpha"});
+  expect(usedLast(v)).toEqual(["/g/zebra"]);
 });
