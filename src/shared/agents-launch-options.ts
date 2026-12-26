@@ -3,7 +3,9 @@ import { modelName } from "../agents/continuation.js";
 import { RESOURCES_FRESH_MS } from "./agent-compute.js";
 import type { Agents, HostView } from "./agents.js";
 
-export type Choice = [value: string, label: string];
+export type Choice = [value: string, label: string, group?: string];
+/** A folder a thread can start in. `first`: used last. `copy`: a working copy of another one. */
+export interface Project { folder: string; label: string; group: "first" | "rest" | "copy" }
 export type Provider = "codex" | "claude";
 export type Permission = "plan" | "ask" | "edits";
 export const providers: Choice[] = [["codex", "Codex"], ["claude", "Claude Code"]];
@@ -13,14 +15,36 @@ export const permissions = (kind: string): Choice[] => [
   ["edits", kind === "claude" ? "Allow file edits" : "Ask when Codex requests approval"],
 ];
 
-export function projects(view?: HostView): Choice[] {
-  const byPath = new Map<string, string>();
-  for (const { name, folder } of view?.resources?.projects ?? view?.resources?.repos ?? []) {
-    if (folder && folder.trim() === folder && !/[\u0000-\u001f\u007f]/.test(folder)) byPath.set(folder, name);
+/** How many of those used last stand first: a page of the headset's list. */
+export const PROJECTS_FIRST = 6;
+/**
+ * The folders on that computer that chats were in last, the newest first. Ask once for a list that is open and keep it: an
+ * order that follows every answer would move the rows under a finger. Null while nothing says it.
+ */
+export function usedLast(view?: HostView): string[] | null {
+  const all = view?.resources?.projects ?? view?.resources?.repos, sessions = view?.state?.sessions;
+  if (!all || (!sessions && !view?.resources?.projects?.some((p) => p.used))) return null;
+  const within = (folder: string, project: string) => folder === project || (folder.startsWith(project) && /[\\/]/.test(folder[project.length]!));
+  const at = (p: { folder: string; used?: number }) => Math.max(p.used ?? 0, ...(sessions ?? []).filter((s) => within(s.folder, p.folder)).map((s) => s.updated));
+  return all.map((p) => ({ folder: p.folder, at: at(p) })).filter((p) => p.at > 0).sort((a, b) => b.at - a.at).slice(0, PROJECTS_FIRST).map((p) => p.folder);
+}
+/** What New thread offers on that computer: `first` as `usedLast` gave it, then its projects by name, then working copies. */
+export function projects(view?: HostView, first: readonly string[] = []): Project[] {
+  const byPath = new Map<string, { name: string; of?: string }>();
+  for (const { folder, ...p } of (view?.resources?.projects ?? view?.resources?.repos ?? []) as { name: string; folder: string; of?: string }[]) {
+    if (folder && folder.trim() === folder && !/[\u0000-\u001f\u007f]/.test(folder)) byPath.set(folder, p);
   }
-  const rows = [...byPath];
-  return rows.sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]))
-    .map(([folder, name]) => [folder, rows.some(([other, n]) => other !== folder && n === name) ? name + " · " + folder : name]);
+  const names = [...byPath.values()].map((p) => p.name), order = ["first", "rest", "copy"];
+  return [...byPath].map(([folder, { name, of }]): Project => ({ folder,
+    label: (names.indexOf(name) !== names.lastIndexOf(name) ? name + " · " + folder : name) + (of ? " · copy of " + of : ""),
+    group: first.includes(folder) ? "first" : of ? "copy" : "rest" }))
+    .sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || first.indexOf(a.folder) - first.indexOf(b.folder) || a.label.localeCompare(b.label));
+}
+/** Those to show: working copies only where they are searched for, or where there is nothing else. */
+export function matching(all: Project[], search: string): Project[] {
+  const term = search.trim().toLowerCase(), some = all.filter((p) => p.group !== "copy");
+  if (!term) return some.length ? some : all;
+  return all.filter((p) => (p.label + " " + p.folder).toLowerCase().includes(term));
 }
 
 export function unavailable(v: HostView, now: number) {

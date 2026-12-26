@@ -98,7 +98,12 @@ if (projectTrial) {
   const git=(...args)=>execFileSync("/usr/bin/git",args,{cwd:project,env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}});
   git("init","-q","-b","main");
   git("-c","user.name=Trial","-c","user.email=trial@example.invalid","commit","--allow-empty","-qm","Initial");
-  if (interactionTrial) fs.writeFileSync(path.join(STANDIN,"start.interaction"),"");
+  if (interactionTrial) {
+    fs.writeFileSync(path.join(STANDIN,"start.interaction"),"");
+    // Beside it another project, and a working copy as agents leave them.
+    execFileSync("/usr/bin/git",["init","-q",mk("laptop","GitHub","Doors")],{env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}});
+    git("worktree","add","-q","-b","try",path.join(home,"GitHub","Cathedral-try"));
+  }
   fs.writeFileSync(config,JSON.stringify({...JSON.parse(fs.readFileSync(config,"utf8")),
     startIn:[path.dirname(project)],git:"/usr/bin/git",worktrees:path.join(home,"worktrees")}));
 }
@@ -1690,7 +1695,16 @@ async function agentsPage() {
     const dialog=page.locator("#new-thread-dialog");
     await dialog.locator("#new-thread-computer").selectOption(HOST);
     await dialog.locator("#new-thread-provider").selectOption("codex");
-    check("project reported by selected computer",await until(async()=>await dialog.locator("#new-thread-project option").count()===2),await dialog.innerText());
+    check("new thread: the computer goes by its name",JSON.stringify(await dialog.locator("#new-thread-computer option").allTextContents())===JSON.stringify(["Choose a computer","laptop"]),await dialog.locator("#new-thread-computer").innerText());
+    // A helper from before nswp-agents D426 doesn't say which folder is a working copy.
+    const marks=/projectsIn/.test(fs.readFileSync(path.join(runner,"sessions-channel","resources.mjs"),"utf8")), listed=()=>dialog.locator("#new-thread-project option").allTextContents();
+    check("projects reported by the selected computer",await until(async()=>JSON.stringify(await listed())===JSON.stringify(["Choose a project","Cathedral",...(marks ? [] : ["Cathedral-try"]),"Doors"])),await listed());
+    if (marks) {
+      await dialog.locator("#new-thread-search").fill("cathedral");
+      check("a working copy shows where it is searched for",JSON.stringify(await listed())===JSON.stringify(["Choose a project","Cathedral","Cathedral-try · copy of Cathedral"]),await listed());
+      await shot("new-thread-search");
+      await dialog.locator("#new-thread-search").fill("");
+    }
     await dialog.locator("#new-thread-project").selectOption({label:"Cathedral"});
     const prompt=dialog.locator("#new-thread-prompt");
     await prompt.fill("Review the west entrance.");

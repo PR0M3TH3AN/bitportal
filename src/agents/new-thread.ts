@@ -1,5 +1,5 @@
 import { firstMessage, modelName, type Continuation } from "./continuation.js";
-import { projects, providers, permissions, recentModels, unavailable,
+import { matching, projects, usedLast, providers, permissions, recentModels, unavailable,
   type Choice, type Permission, type Provider } from "../shared/agents-launch-options.js";
 import type { Agents, HostAnswer } from "../shared/agents.js";
 import { AGENTS_MOST_TEXT, isSessionId } from "../shared/agents-format.js";
@@ -26,15 +26,22 @@ function field(part: string, title: string, control: HTMLSelectElement | HTMLTex
   return label;
 }
 
+const drawn = new WeakMap<HTMLSelectElement, string>();
 // Leave a native picker alone while routine thread updates arrive.
 function choices(input: HTMLSelectElement, rows: Choice[], selected: string) {
-  if (input.options.length !== rows.length || rows.some(([value, text], i) =>
-    input.options[i]?.value !== value || input.options[i]?.textContent !== text)) {
-    input.replaceChildren(...rows.map(([value, text]) => {
+  const now = JSON.stringify(rows);
+  if (input.options.length !== rows.length || drawn.get(input) !== now) {
+    drawn.set(input, now);
+    const all: HTMLElement[] = [];
+    let under: HTMLOptGroupElement | undefined;
+    for (const [value, text, group] of rows) {
       const el = element("option", text);
       el.value = value;
-      return el;
-    }));
+      if (!group) { all.push(el); continue; }
+      if (under?.label !== group) all.push(under = Object.assign(element("optgroup"), { label: group }));
+      under.append(el);
+    }
+    input.replaceChildren(...all);
   }
   if (input.value !== selected) input.value = selected;
 }
@@ -88,6 +95,8 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
 
   let owner = "", preferred = "", host = "", folder = "", note = "";
   let pairedAt = 0, generation = 0, retry = false;
+  /** The projects used last there, as they were when the computer was chosen or its list refreshed. */
+  let first: string[] | null = null;
   let busy: "loading" | "starting" | null = null;
   let expiry: ReturnType<typeof setTimeout> | undefined;
   let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -100,6 +109,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     clearTimeout(timeout);
     owner = preferred = host = folder = note = "";
     source = undefined;
+    first = null;
     contextOpen = false;
     custom.value = model.value = context.value = summary.textContent = "";
     title.textContent = "New thread";
@@ -140,18 +150,22 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     include.textContent = contextOpen ? "Remove context" : "Add recent messages";
     review.hidden = !source || !contextOpen;
     context.disabled = !!busy || review.hidden;
-    const available = projects(v);
-    filter.hidden = available.length <= 12;
+    first ??= usedLast(v);
+    const available = projects(v, first ?? []), main = matching(available, "");
+    filter.hidden = available.length <= 12 && main.length === available.length;
     if (filter.hidden) search.value = "";
     search.disabled = !!busy;
-    const term = search.value.trim().toLowerCase();
-    const repos = available.filter(([path, title]) => !term || (title + " " + path).toLowerCase().includes(term));
-    search.placeholder = "Search " + available.length + " projects";
-    if (!busy && v?.resources && folder && !repos.some(([id]) => id === folder)) {
+    const term = search.value.trim();
+    const repos = matching(available, term);
+    // Headings only where there are two kinds of rows.
+    const heads = { first: "Used last", rest: first?.length && !term ? "All others" : "Projects", copy: "Working copies" };
+    const mixed = new Set(repos.map((p) => p.group)).size > 1;
+    search.placeholder = "Search " + main.length + " projects";
+    if (!busy && v?.resources && folder && !repos.some((p) => p.folder === folder)) {
       folder = "";
       note = "That folder is no longer available. Choose a project again.";
     }
-    if (!busy && (v?.resources || !folder)) choices(project, [["", "Choose a project"], ...repos], folder);
+    if (!busy && (v?.resources || !folder)) choices(project, [["", "Choose a project"], ...repos.map((p): Choice => mixed ? [p.folder, p.label, heads[p.group]] : [p.folder, p.label])], folder);
     path.textContent = folder;
     path.hidden = !folder;
     const now = Date.now();
@@ -193,6 +207,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   computer.onchange = () => {
     if (busy) return;
     host = computer.value;
+    first = null;
     model.value = custom.value = "";
     search.value = "";
     pairedAt = agents.computers().find(v => v.host.owner === owner && v.host.pubkey === host)?.host.addedAt ?? 0;
@@ -234,6 +249,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   reload.onclick = async () => {
     if (busy || !dialog.open || !selected() || !agents.refreshCompute) return;
     busy = "loading";
+    first = null;
     const token = ++generation;
     const before = selected()?.resourcesAt;
     refresh();
