@@ -434,7 +434,7 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
   return { ...(interaction ? {interaction} : {}), ...(usage ? {usage} : {}), ...(steerTurn ? {steerTurn} : {}), ...(valid(c.model) ? { model: c.model } : {}), ...(models.length ? { models } : {}), ...(suggestion ? { suggestion } : {}),
     ...(pending.length ? {pending} : {}),
     ...(c.queueIncomplete === true ? {queueIncomplete:true} : {}),
-    ...(refused.length ? { refused } : {}), ...(state === "working" && count(c.quiet, 1e11) ? { quiet: count(c.quiet, 1e11) } : {}),
+    ...(refused.length ? { refused } : {}), ...((state === "working" || state === "unknown") && count(c.quiet, 1e11) ? { quiet: count(c.quiet, 1e11) } : {}),
     ...(c.showsPictures === 1 ? { showsPictures: true } : {}),
     ...(c.fileDays === 7 ? { fileDays: 7 } : {}),
     ...(typeof c.snapshotMs === "number" && Number.isSafeInteger(c.snapshotMs) && Math.abs(c.snapshotMs/1000-Number(c.at))<60 ? { snapshotMs:c.snapshotMs } : {}),
