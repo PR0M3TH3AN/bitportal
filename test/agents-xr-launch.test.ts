@@ -180,3 +180,23 @@ it("begins from the newest main where the folder is only behind, and takes the f
   expect(x.startSession.mock.calls[0]![1]).toMatchObject({from:"main"});
   expect(text().replace(/ /g,"")).toContain("couldn'tbefetched");
 });
+it("sums up by the project's name, and says what the chat won't see right under that, above \"Start from\"", async () => {
+  const x = fixture(), folder = "/home/somebody/Documents/GitHub/a-very-long-place-for-work/cathedral";
+  x.views[1]!.resources!.projects = [{name:"Cathedral",folder}];
+  x.beforeStart.mockResolvedValue({from:{at:Math.floor(x.now/1000)-7200,branch:"main",left:1,main:{name:"main",behind:3,own:0,fetched:Math.floor(x.now/1000)}}});
+  await x.compose(false);
+  await vi.waitFor(() => expect(x.button("from").label).toBe("Start from · Newest main"));
+  const rows = x.rows()!, lines = rows.filter((r) => r.kind === "line").map((r) => r.label);
+  expect(lines[0]).toMatch(/^Cathedral on .+\nCodex · Provider default/);
+  expect(lines.join("").replace(/\n/g,"")).not.toContain("/cathedral");
+  expect(lines[1]).toBe("1 changed file in this folder isn't committed. This chat won't see it.");
+  expect(rows.findIndex((r) => r.label === lines[1])).toBeLessThan(rows.findIndex((r) => r.id === "trial-from"));
+});
+it("breaks only a word longer than a line, after a part of its path", async () => {
+  const x = fixture(), long = "/home/somebody/Documents/GitHub/a-very-long-place-for-work/cathedral";
+  x.views[1]!.resources!.projects = [{name:"cathedral",folder:long},{name:"cathedral",folder:"/g/cathedral"}];
+  await x.compose(false);
+  const said = String(x.rows()!.find((r) => r.kind === "line")!.label);
+  expect(said.replace(/\n/g,"")).toContain("athedral");
+  for (const line of said.split("\n")) for (const word of line.split(" ")) expect(word.length).toBeLessThanOrEqual(40);
+});

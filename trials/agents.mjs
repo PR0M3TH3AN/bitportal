@@ -36,8 +36,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 // the matching development runner. The pinned compatibility run stays the default.
 const runner = process.env.AGENTS_CHECKOUT;
 const interactionTrial = process.argv.includes("--interactions");
-const newThreadTrial = !!runner && process.argv.includes("--new-thread");
-const projectTrial = interactionTrial || newThreadTrial || (!!runner && process.argv.includes("--panel-resume"));
+const projectTrial = interactionTrial || (!!runner && process.argv.includes("--panel-resume"));
 if (interactionTrial && !runner) throw Error("Use the matching local runner to test pending requests.");
 const HOSTS = path.join(HERE, "stand-ins", "agents");
 await import(path.join(HOSTS, "nostr-tools.mjs"));
@@ -95,7 +94,8 @@ const HOST = hostKey.me;
 fs.writeFileSync(path.join(RELAY_KEYS, "host-laptop.key.npub"), core.encodeNpub(HOST) + "\n");
 const config = path.join(conf, "host.json");
 fs.writeFileSync(config, JSON.stringify({ name: "laptop", turnModels: { claude: ["small", "large"] }, owners: [core.encodeNpub(OWNER)], relays: [relay.url], claude: path.join(bin, "claude"), codex: path.join(bin, "codex"), ...(process.argv.includes("--app-picture") ? { claudeInbox: true } : {}) }));
-if (projectTrial) {
+const newThreadTrial = !!runner && process.argv.includes("--new-thread");
+if (projectTrial || newThreadTrial) {
   const project=mk("laptop","GitHub","Cathedral");
   const git=(...args)=>execFileSync("/usr/bin/git",args,{cwd:project,env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}});
   git("init","-q","-b","main");
@@ -3096,6 +3096,10 @@ async function headset(shelf) {
       const offered=listed && await pressOnMenu("Cathedral") && !!await until(()=>whereIs(newest),15000);
       check("headset: New thread offers the newest main",offered,await menu());
       await shootMenu("new-from");
+      // Under the bar with Start nothing would be left of the message, or a strip lower than Start.
+      const [cancel,message,start]=[await whereIs("Cancel"),await whereIs("new-thread-prompt"),await whereIs("Start")];
+      const above=cancel && message && start && (message[1]-start[1])/(cancel[1]-start[1]);
+      check("headset: with every choice there, the first message stands in sight above Start",above>.12 && above<.5,{above,cancel,message,start});
       const both=offered && await list(newest,"Cancel");
       await shootMenu("new-from-choices");
       check("headset: both beginnings can be chosen, and closing sends nothing",both && await pressOnMenu("Cancel") && !!await until(()=>whereIs(newest),3000) && await pressOnMenu("Cancel") && turns()===before);
@@ -3179,6 +3183,9 @@ async function headset(shelf) {
       const project=picked && (await until(()=>whereIs("Cathedral"),6000) || await pressOnMenu("Refresh projects") && await until(()=>whereIs("Cathedral"),25000)) && await pressOnMenu("Cathedral");
       check("headset, plain chat: New thread offers the newest main",project && !!await until(()=>whereIs("Start from · Newest main"),15000),await menu());
       await shootMenu("new-from");
+      check("headset, plain chat: the summary names the project, not its folder, and the file not committed stands there",
+        (lines=>lines[0]?.startsWith("Cathedral on laptop\n") && !lines.join("").replaceAll("\n","").includes("/Cathedral") &&
+          lines[1]?.replaceAll("\n"," ")==="1 changed file in this folder isn't committed. This chat won't see it.")((await menu()).lines),await menu());
       check("headset, plain chat: a press begins from the folder as it is, and cancelling sends nothing",await pressOnMenu("Start from · Newest main") && !!await until(()=>whereIs("Start from · As it is in the folder"),5000) &&
         await pressOnMenu("Cancel") && beforePicker===calls().filter(c=>c.step==="turn").length,await menu());
     }
