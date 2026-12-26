@@ -80,7 +80,7 @@ export function homeBag(o: HomeBagOptions): HomeBag {
       const where = signInHost();
       if (o.presenting()) {
         // No window is opened from in here, and mostly none is needed.
-        void held("bag", { pressed: true }).then((yes) => (yes ? then() : o.say(`Changing your bag is one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`)));
+        void held("bag", { pressed: true }).then((yes) => (yes ? then() : o.say(`Step out of the headset and press this again. ${where} has to ask you once about changing your bag, in a window you can't see in here.`)));
         return `Asking ${where}…`;
       }
       void askFor("bag").then((answer) => {
