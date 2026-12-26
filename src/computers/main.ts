@@ -11,8 +11,9 @@
  * headset. At a desk a press on a panel is a ray from the mouse; in a headset, from a hand.
  */
 import * as THREE from "three";
-import { addViewControls, createConsole, createLeadHand, createPanels } from "nswp-sdk/three";
-import { poseOf } from "../shared/hand-pose.js";
+import { addViewControls, createConsole, createPanels } from "nswp-sdk/three";
+import { createHandAim, type PointerSeen } from "../shared/hand-pointer.js";
+import { markExactRows } from "../shared/exact-press.js";
 import { createControls } from "nswp-sdk/ui";
 import { mountMenu, portHere } from "nswp-sdk/menu";
 import { addComputers } from "../walk/computers.js";
@@ -25,8 +26,10 @@ const SECTION = "computers";
 
 interface ComputersTestHooks {
   state: { xr: string; ready: boolean };
-  /** What the hands lit last frame, in a headset, and which hand leads (the kit's lead hand): for a trial. */
+  /** What the hands lit last frame, in a headset, and which hand has it: for a trial. */
   aimed?: { console: string | null; panel: string | null; lead: number | null };
+  /** The line and dot: which hand, whether shown, where the dot is (trials/hand-pointer.mjs). */
+  pointing?: PointerSeen;
   computers?: ReturnType<typeof addComputers>;
   panels?: unknown;
   console?: unknown;
@@ -45,7 +48,7 @@ async function start(): Promise<void> {
     hooks.device = device;
   }
   const settings = loadSettings();
-  const controls = createControls({ title: "Your computers", address: location.host, theme: { accent: `#${ACCENT.toString(16).padStart(6, "0")}` } });
+  const controls = markExactRows(createControls({ title: "Your computers", address: location.host, theme: { accent: `#${ACCENT.toString(16).padStart(6, "0")}` } }));
   mountMenu(portHere(controls));
 
   // ------------------------------------------------------------- the scene
@@ -123,17 +126,6 @@ async function start(): Promise<void> {
   // ------------------------------------------------------------- presses: a mouse at a desk, a hand in a headset
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
-  const pick = (): { on: "console" | "panel"; hit: string } | null => {
-    const c = renderer.xr.isPresenting ? xrConsole.pick(raycaster) : null;
-    if (c) return { on: "console", hit: c };
-    const p = panels.pick(raycaster);
-    return p ? { on: "panel", hit: p } : null;
-  };
-  const press = (h: ReturnType<typeof pick>) => {
-    if (!h) return;
-    if (h.on === "console") xrConsole.press(h.hit);
-    else panels.press(h.hit);
-  };
   const fromMouse = (e: PointerEvent) => {
     const r = renderer.domElement.getBoundingClientRect();
     pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -142,28 +134,25 @@ async function start(): Promise<void> {
   let aimedByMouse: string | null = null;
   renderer.domElement.addEventListener("pointermove", (e) => {
     fromMouse(e);
-    const h = pick();
-    aimedByMouse = h?.on === "panel" ? h.hit : null;
+    aimedByMouse = panels.pick(raycaster);
   });
   renderer.domElement.addEventListener("pointerdown", (e) => {
     fromMouse(e);
-    press(pick());
+    const hit = panels.pick(raycaster);
+    if (hit) panels.press(hit);
   });
-  // With both hands pointing, what is lit is the pressing hand's (the kit's lead hand, kit 0.164.0).
-  const lead = createLeadHand();
   const hands = [0, 1].map((i) => {
     const hand = renderer.xr.getController(i);
-    const ray = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.7 }));
-    ray.scale.z = 4;
-    hand.add(ray);
     rig.add(hand);
-    hand.addEventListener("selectstart", () => lead.pressed(i));
     hand.addEventListener("select", () => {
       raycaster.setFromXRController(hand);
-      press(pick());
+      const on = handAim.pick(raycaster);
+      if (on) handAim.press(on);
     });
     return hand;
   });
+  // What is lit is one thing, the pointing hand's, the menu's or a panel's, with the kit's line and dot on it.
+  const handAim = createHandAim(scene, hands, { console: xrConsole, panels });
 
   const started = performance.now();
   let lastT = 0;
@@ -172,20 +161,15 @@ async function start(): Promise<void> {
     const dt = Math.min(t - lastT, 0.1);
     lastT = t;
     const presenting = renderer.xr.isPresenting;
-    let aimedPanel: string | null = presenting ? null : aimedByMouse;
-    let aimedConsole: string | null = null;
-    // The lead hand first, the other only where the lead points at nothing: one thing lit, the console's or a panel's.
-    if (presenting)
-      for (const i of lead.order(hands.map(poseOf), t)) {
-        raycaster.setFromXRController(hands[i]!);
-        const h = pick();
-        if (h?.on === "console") aimedConsole = h.hit;
-        else if (h?.on === "panel") aimedPanel = h.hit;
-        if (h) break;
-      }
-    xrConsole.aim(aimedConsole);
-    panels.aim(aimedPanel);
-    if (presenting) hooks.aimed = { console: aimedConsole, panel: aimedPanel, lead: lead.lead };
+    if (presenting) {
+      const { hand, on } = handAim.update(dt, camera, { ray: (i) => raycaster.setFromXRController(hands[i]!) });
+      hooks.pointing = handAim.seen();
+      hooks.aimed = { console: on?.of === "menu" ? on.id : null, panel: on?.of === "panel" ? on.id : null, lead: hand };
+    } else {
+      handAim.hide();
+      xrConsole.aim(null);
+      panels.aim(aimedByMouse);
+    }
     xrConsole.update(dt, camera, presenting);
     panels.update(t, dt);
     renderer.render(scene, camera);

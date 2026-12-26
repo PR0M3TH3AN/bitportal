@@ -16,7 +16,7 @@
  * the session, and the room ends it as before.
  */
 import { whenStopped } from "../shared/stopped.js";
-import { DOORS_NOTE, parseAirlockFragment, toLocal, WORLD_KIND, worldDownload, type AirlockRequest, type Issue } from "@nswp/core";
+import { DOORS_NOTE, parseAirlockFragment, toLocal, WORLD_KIND, worldDownload, type AirlockRequest, type Issue, type NostrEvent } from "@nswp/core";
 import { goFrom, inShell, markShown } from "../shared/shell.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import type { CrossingAnswer, CrossingCard } from "nswp-sdk/three";
@@ -228,8 +228,8 @@ export function visitorHere(): Visitor {
   };
 }
 
-/** Gone; gone back (`refused` where the door went nowhere: why, as a reason code); or left to `/go/` as a page. */
-export type VrCrossingResult = { went: true } | { back: true; refused?: string } | { flat: string };
+/** Gone (`straightAt`: when they set off, where nothing was asked); gone back (`refused` where the door went nowhere: why, as a reason code); or left to `/go/` as a page. */
+export type VrCrossingResult = { went: true; straightAt?: number } | { back: true; refused?: string } | { flat: string };
 
 /**
  * Cross in the chamber. `airlock` is the address the room would have opened `/go/` at (with what goes along already
@@ -244,6 +244,8 @@ export async function crossInVr(o: {
   assess?: (req: AirlockRequest) => Promise<DoorAssessment | { fatal: Issue }>;
   visitor?: Visitor;
   store?: Storage | null;
+  /** The announcement the door was drawn from: the check begins from it, and asks relays only for a newer one. */
+  known?: NostrEvent;
   /** The world's entry point the door named (`/go/` reads it from its own address), if any. */
   entry?: string;
 }): Promise<VrCrossingResult> {
@@ -255,7 +257,7 @@ export async function crossInVr(o: {
     held = true;
   });
   const started = performance.now();
-  const a = await (o.assess ?? assessDoor)(req);
+  const a = await (o.assess ? o.assess(req) : assessDoor(req, undefined, o.known ? { known: o.known } : {}));
   const checkedMs = performance.now() - started;
   const v = o.visitor ?? visitorHere();
   // A door that goes nowhere from here is said so on the card, with Back: nobody is dropped onto a flat page to read it.
@@ -307,7 +309,7 @@ export async function crossInVr(o: {
     block: false,
   };
   /** Through the door, as chosen. A pass to sign here is `/go/`'s to sign, with its own words while it waits. */
-  const go = async (): Promise<VrCrossingResult> => {
+  const go = async (straight = false): Promise<VrCrossingResult> => {
     if (chosen.how === "name" && offer.name.can) return { flat: "pass" };
     keepCrossing(a, { remember: chosen.remember, askAlways: chosen.askAlways }, o.store);
     if (offer.name.shown) setGoesAsGuest(chosen.how !== "name");
@@ -326,13 +328,14 @@ export async function crossInVr(o: {
     heedAirlock(req, carry);
     if (v.look || v.who) setGoMode(chosen.how);
     const look = lookFor(chosen.how, v.look ? inlineLook(v.look) : null, v.who?.pubkey ?? null);
+    const straightAt = straight ? { straightAt: Date.now() } : {};
     await o.move(arrivalOf(target, { ...(o.entry ? { entry: o.entry } : {}), airlock: o.self, ...(INSTANCE.signer ? { signer: INSTANCE.signer } : {}), ...(look ? { look } : {}), immersive: true, carry }), target, a);
-    return { went: true };
+    return { went: true, ...straightAt };
   };
 
   // A door someone else chose (`ask=1`): the whole card, whatever their setting.
   const crossing = crossingOf(a, { asking: asking.length, fit: fit.tone, doors: doorsOf(loadSettings()), ask: req.ask === true, held, unmet: going.unmet, store: o.store });
-  if (crossing === "straight" && !held) return go();
+  if (crossing === "straight" && !held) return go(true);
   // The first door that checks out: the card, once, with the kit's note on what straight through means and where to
   // turn it off. Shown, it is not shown again.
   const note = crossing === "note";

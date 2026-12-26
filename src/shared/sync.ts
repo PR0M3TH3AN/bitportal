@@ -610,7 +610,7 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
       const body = noteText(result);
       const fitted = readNote(body);
       for (const name of [section, gone, librarySection.name, seenSection.name])
-        if (result[name]?.value && !fitted[name]) throw Error("Agents settings did not fit");
+        if (result[name]?.value && !fitted[name]) throw Error("BitAgents settings did not fit");
       const signed = await o.vault.sign(noteTemplate(await o.vault.seal(body), now));
       if (o.current && !o.current()) return { ...outcome, why: "account_changed" };
       outcome.sent = await o.shelf.put(signed);
@@ -634,14 +634,4 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
   } else next.hostMarks = Object.fromEntries(hosts(result[section]!.value).map(h => [h.pubkey, markOf(JSON.stringify(h))]));
   storeSync(o.store, next);
   return outcome;
-}
-
-/** Take what is kept with the profile off the relays: the note is replaced with an empty one. */
-export async function emptyNote(o: { vault: Vault; shelf: Shelf; now?: number }): Promise<boolean> {
-  try {
-    const now = o.now ?? Date.now();
-    return await o.shelf.put(await o.vault.sign(noteTemplate(await o.vault.seal(JSON.stringify({ v: 1, sections: {} })), now)));
-  } catch {
-    return false;
-  }
 }

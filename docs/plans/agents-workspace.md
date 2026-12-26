@@ -1,13 +1,13 @@
-# BitPortal Agents • Building a world from the headset
+# BitAgents • Building a world from the headset
 
-Track open and completed work in [Agents in VR](../TODO.md#agents-in-vr). The dated notes below record earlier milestones.
+Track open and completed work in [BitAgents in VR](../TODO.md#bitagents-in-vr). The dated notes below record earlier milestones.
 The first real-world test is the Cathedral on Quest. Keep the desktop app open, stand next to the thing
 that needs attention, draw around it, dictate a request, and review the change from that same spot.
 The request and reply must appear exactly once in the same desktop thread and in VR.
 
 ## Release checkpoints
 
-Last reviewed 2026-12-21 through BitPortal #610. Use [the checklist](../TODO.md#agents-in-vr) for remaining work.
+Last reviewed 2026-12-21 through BitPortal #610. Use [the checklist](../TODO.md#bitagents-in-vr) for remaining work.
 
 | Work | Evidence | Still to verify |
 | --- | --- | --- |
@@ -445,7 +445,7 @@ the computer before retrying an uncertain send. A partial queue is labelled.
 
 ### Words not sent, on this device
 
-The Agents page keeps what someone has written and not sent, for each thread, so closing the page or the browser never loses it (`src/agents/drafts.ts`). The words are sealed (AES-GCM) with a key made on this device. That key is sealed to the person in a note of their own that is never sent, so only their sign-in address can open it, while they are signed in. The words go once they are sent or cleared, when they press "Sign out" in BitPortal, when somebody else signs in, and after seven days. BitLogin's client says that nobody is signed in and never why, so any other end of a sign-in (it ran out, it got lost, it was taken back at BitLogin) keeps them sealed for a day at most, and they come back when the same person signs in again. For somebody signed in for this visit only nothing is added. Files and pictures are not kept.
+The Agents page keeps what someone has written and not sent, for each thread, so closing the page or the browser never loses it (`src/agents/drafts.ts`). The words are sealed (AES-GCM) with a key made on this device. That key is sealed to the person in a note of their own that is never sent, so only their sign-in address can open it, while they are signed in. The words go once they are sent or cleared, when they press "Sign out" in BitPortal, when somebody else signs in, and after seven days. BitLogin's client says that nobody is signed in and never why, so any other end of a sign-in (it ran out, it got lost, it was taken back at BitLogin) keeps them sealed for the same seven days, and they come back when the same person signs in again. A page that stays open with nobody signed in holds them itself for a day at most. For somebody signed in for this visit only nothing is added. Files and pictures are not kept.
 
 BitBrowser holds the page behind its closed menu, and asks before it closes it early (`src/agents/holds.ts`): a message `agents-holds/1` with one port, under the same checks as `page-actions/1`. The page answers once through that port: `words`, `file`, `voice`, `sending` or `answer` is what would be lost, and an empty text means nothing would. BitBrowser closes the page only on the empty text; no answer leaves it open. The same word stands on the page's root as `data-holds`. A model chosen for a next message counts too: it lives in the page only.
 

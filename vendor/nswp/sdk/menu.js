@@ -13,15 +13,15 @@ import {
   setDrawnAtOwnSize,
   sizeSwitch,
   soundNoteAbove
-} from "./shared-A5XCRKAZ.js";
+} from "./shared-QDSVENSP.js";
 import "./shared-FS7S2K2X.js";
 import "./shared-G653LGVH.js";
 import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-5LZFPFLG.js";
-import "./shared-ZHSNZVLZ.js";
+} from "./shared-HP6TBP6C.js";
+import "./shared-MQEQCD42.js";
 import {
   VISITOR_SWITCHES,
   addDeskControls,
@@ -33,7 +33,7 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared-62THCKWM.js";
+} from "./shared-YAWJLKEF.js";
 import "./shared-36B4AUSG.js";
 import {
   BAR_FIRST,
@@ -45,17 +45,16 @@ import {
   helpWords,
   mixHex,
   standardTab
-} from "./shared-C4OJ7RJI.js";
-import "./shared-IDDLA4LG.js";
-import "./shared-UH2BJWI5.js";
-import "./shared-KZVZT63N.js";
+} from "./shared-2QUPX7MR.js";
+import "./shared-E5U67CEG.js";
+import "./shared-GVVLHEJN.js";
 import {
   arriveWith,
   changeSettings,
   currentSettings,
   fullscreenAction,
   watchEscape
-} from "./shared-VC5A5HZJ.js";
+} from "./shared-F5BJG3C5.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/ui/port-below.ts
@@ -155,6 +154,11 @@ function createLending(say, controls) {
   let lastText = "";
   let lastAt = -Infinity;
   let timer = null;
+  const conversations = /* @__PURE__ */ new Map();
+  const lettersId = (section, about) => {
+    if (!conversations.has(about)) conversations.set(about, conversations.size + 1);
+    return `${section}-letters-${conversations.get(about)}`;
+  };
   let couldnt = "";
   const describe = () => {
     if (!lent) return null;
@@ -178,7 +182,7 @@ function createLending(say, controls) {
     const tab = { id: s.id, label: s.label, ...s.icon ? { icon: s.icon } : {}, ...s.note ? { note: s.note } : {}, rows };
     const l = view.letters;
     if (l.ready && lent.letters()) {
-      const id = `${s.id}-letters`;
+      const id = lettersId(s.id, lent.from.letters.about());
       next.set(id, "letters");
       tab.letters = {
         id,
@@ -232,6 +236,11 @@ function createLending(say, controls) {
       sayNow();
     },
     press(id, typed) {
+      if (lent && typed !== void 0 && lent.letters() && id.startsWith(`${lent.section}-letters-`) && id !== lettersId(lent.section, lent.from.letters.about())) {
+        couldnt = "Not sent: another conversation is open now.";
+        changed();
+        return false;
+      }
       const kind = lent ? pressable.get(id) : void 0;
       if (!lent || !kind) return false;
       if (kind === "button") {

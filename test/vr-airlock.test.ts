@@ -141,7 +141,7 @@ describe("a door that checks out goes straight through, with only Stop", () => {
     doorsAre({ doors: "through", doorsNoted: true });
     const a = door();
     const c = card();
-    expect(await run(c, a, approved(a))).toEqual({ went: true });
+    expect(await run(c, a, approved(a))).toEqual({ went: true, straightAt: expect.any(Number) });
     expect(c.said.stops).toBe(1);
     expect(c.asked).toEqual([]);
     expect(moves).toHaveLength(1);
@@ -203,7 +203,7 @@ describe("a door that needs the card", () => {
     expect(c.asked[0]!.lines![0]!.text).toBe(DOORS_NOTE);
     expect(JSON.parse(localStorage.getItem("bitportal:settings")!)).toMatchObject({ doorsNoted: true });
     const again = card();
-    expect(await run(again, first(), memory())).toEqual({ went: true });
+    expect(await run(again, first(), memory())).toEqual({ went: true, straightAt: expect.any(Number) });
     expect(again.asked).toEqual([]);
   });
 

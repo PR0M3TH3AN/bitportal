@@ -198,7 +198,7 @@ export function xrLaunch(o: Options) {
           const result = await a.startSession(d.host,{ kind:d.kind,folder:d.folder,autonomy:d.autonomy,
             text:firstMessage(d.prompt,d.context), ...(d.model ? {model:d.model} : {}) });
           if (!valid(d)) return;
-          if (result.answered && !result.ok) return show("compose",result.why || "The runner declined to start.");
+          if (result.answered && !result.ok) return show("compose",result.why || "The computer declined to start.");
           const { session, kind } = result.content;
           if (!result.answered || !result.ok || !isSessionId(session) || (kind !== undefined && kind !== d.kind))
             return show("compose",uncertain);

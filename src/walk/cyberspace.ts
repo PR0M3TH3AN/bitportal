@@ -17,7 +17,8 @@
  * What is typed, found or walked past is never sent anywhere (src/shared/cyberspace.ts says how the search is done).
  */
 import * as THREE from "three";
-import { createDoorHall, followHall, HALL_WALL_X, HALL_WALLS_PAST_END, portalPictureShown, type DoorHall, type FollowedHall, type HallDevice, type HallDoor, type HallPage } from "nswp-sdk/three";
+import { litAs } from "./lit-area.js";
+import { createDoorHall, DOOR_SPACING, followHall, HALL_WALL_X, HALL_WALLS_PAST_END, portalPictureShown, type DoorHall, type FollowedHall, type HallDevice, type HallDoor, type HallPage } from "nswp-sdk/three";
 import type { Controls } from "nswp-sdk/ui";
 import { createGlowWalls, type PortalGate } from "nswp-sdk/home";
 import { DOOR_LOOK, DOOR_SHARPEN, drawnSmall, keepDoorLook, windowsOf } from "./door-look.js";
@@ -36,6 +37,8 @@ import { cyberCity } from "./cyber-city.js";
 export const ORIGIN = new THREE.Vector3(0, 0, 600);
 /** Half the crossing's width: where each hall begins. */
 const HALF = 2.6;
+/** How far out from its middle, both ways, a walk turns a corner of the crossing. */
+const TURN_AT = 1.8;
 /**
  * Where the way in ends behind the arrival, closed by its wall: a couple of steps behind them. Nothing stands there
  * (the owner, 2026-12-16: "We can remove that door behind the spawn area in cyber space"); your room is its own
@@ -69,6 +72,13 @@ const MAGENTA = "#ff3df2";
 const LIME = "#7dff9a";
 const DIM = "#5a7a98";
 const INK = "#e8f6ff";
+
+/**
+ * The first two doors on the Feed's far wall, the ones that face the arrival: where the kit's hall stands them (its
+ * first row 3 m in, a row every `DOOR_SPACING`, each side 2.2 m out), and half a door's width with its frame. The doors
+ * come a moment after the arrival does, so they can't be measured then; trials/facing-the-doors.mjs holds this to them.
+ */
+export const FIRST_DOORS: readonly (readonly [number, number])[] = [0, 1].flatMap((row) => [-0.95, 0.95].map((edge) => [ORIGIN.x + HALL_FROM + 3 + row * DOOR_SPACING + edge, ORIGIN.z - 2.2] as const));
 
 /** The three arms, and the menu section that lists each one's standing doors. */
 type Arm = PlaceArm;
@@ -178,8 +188,12 @@ export interface Cyberspace {
   readonly lectern: THREE.Object3D;
   /** Where to stand on arriving, and which way to face (radians about y). */
   readonly spawn: { x: number; z: number; facing: number };
+  /** The edges of the first two doors of the Feed that face the arrival, on the floor, wherever the doors themselves are yet. */
+  readonly firstDoors: readonly (readonly [number, number])[];
   /** Where a visitor may stand: the crossing, the way in, and each hall's corridor as far as it goes for now. */
   canStand(x: number, z: number): boolean;
+  /** The crossing's four inner corners: where a walk from one arm to another turns (round-corners.ts). */
+  corners: readonly (readonly [number, number])[];
   /** A place to walk to, brought inside. */
   inside(x: number, z: number): [number, number];
   /** Every frame, with how long since the last and where the eyes are. */
@@ -546,7 +560,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     const out = {} as Record<Part, THREE.Mesh>;
     for (const name of Object.keys(parts) as Part[]) {
       const [x, y, w, h] = parts[name];
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry((w / PW) * PANEL_W, (h / PH) * PANEL_H), hitArea());
+      const mesh = litAs(new THREE.Mesh(new THREE.PlaneGeometry((w / PW) * PANEL_W, (h / PH) * PANEL_H), hitArea()), w, h, name === "search" || name === "topic" || name === "clear" ? h / 2 : 0);
       mesh.position.set(((x + w / 2) / PW - 0.5) * PANEL_W, -PANEL_H / 2 + (0.5 - (y + h / 2) / PH) * PANEL_H, 0.015);
       mesh.name = `cyberspace-${name}${suffix}`;
       lean.add(mesh);
@@ -1203,7 +1217,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   };
   const searchesHits = [0, 1, 2, 3].map((i) => {
     const [bx, by, bw, bh] = rowAt(i);
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry((bw / QW) * QBW, (bh / QH) * QBH), hitArea());
+    const mesh = litAs(new THREE.Mesh(new THREE.PlaneGeometry((bw / QW) * QBW, (bh / QH) * QBH), hitArea()), bw, bh, 24);
     mesh.position.set(((bx + bw / 2) / QW - 0.5) * QBW, QBY + (0.5 - (by + bh / 2) / QH) * QBH, 0.01);
     mesh.name = `cyberspace-searches-${i}`;
     searchesBoard.add(mesh);
@@ -1488,7 +1502,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   };
   const refreshHit = (() => {
     const [bx, by, bw, bh] = REFRESH_AT;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry((bw / FW) * FBW, (bh / FH) * FBH), hitArea());
+    const mesh = litAs(new THREE.Mesh(new THREE.PlaneGeometry((bw / FW) * FBW, (bh / FH) * FBH), hitArea()), bw, bh, 30);
     mesh.position.set(((bx + bw / 2) / FW - 0.5) * FBW, 3.6 + (0.5 - (by + bh / 2) / FH) * FBH, 0.01);
     mesh.name = "cyberspace-feed-refresh";
     feedBoard.add(mesh);
@@ -1496,7 +1510,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   })();
   const sortHits = FEED_SORTS.map((d, i) => {
     const [bx, by, bw, bh] = sortAt(i);
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry((bw / FW) * FBW, (bh / FH) * FBH), hitArea());
+    const mesh = litAs(new THREE.Mesh(new THREE.PlaneGeometry((bw / FW) * FBW, (bh / FH) * FBH), hitArea()), bw, bh, 30);
     mesh.position.set(((bx + bw / 2) / FW - 0.5) * FBW, 3.6 + (0.5 - (by + bh / 2) / FH) * FBH, 0.01);
     mesh.name = `cyberspace-feed-${d.id}`;
     feedBoard.add(mesh);
@@ -1626,6 +1640,9 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     [-HALF - 1, HALF + 1, -HALF - 1, HALF + 1],
     [-HALF, HALF, -HALF, WAY_IN_END],
   ];
+  // Inside every corridor's own floor (the narrowest are the halls', 2.05 m to each side) by a hand's breadth, so that
+  // from any arm to any other the way by them is floor.
+  const TURNS = [-1, 1].flatMap((sx) => [-1, 1].map((sz) => [ORIGIN.x + sx * TURN_AT, ORIGIN.z + sz * TURN_AT] as const));
   const inRects = (x: number, z: number) => {
     const lx = x - ORIGIN.x;
     const lz = z - ORIGIN.z;
@@ -1682,7 +1699,9 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     group,
     lectern: panel,
     spawn: { x: ORIGIN.x + SPAWN.x, z: ORIGIN.z + SPAWN.z, facing: 0 },
+    firstDoors: FIRST_DOORS,
     canStand,
+    corners: TURNS,
     inside: (x, z) => {
       if (canStand(x, z)) return [x, z];
       // Along the line from the middle of the crossing to where they pressed, as far as they may stand.

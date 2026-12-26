@@ -5,6 +5,7 @@
  * own site is contacted when the visitor opens its door, never before. The
  * previews on the doors come from BitPortal's own mirror (spec §5.8).
  */
+import { switchFor } from "../shared/usage-words.js";
 import { bindUsage, countOutcome, countUsage, usageAbout, usageWords } from "../shared/usage.js";
 import { shelfCounts } from "../shared/shelf-counts.js";
 import { performanceCheck } from "./performance.js";
@@ -834,8 +835,17 @@ function openSettings(): void {
   const dialog = $<HTMLDialogElement>("settings");
   dialog.setAttribute("aria-label", "Settings");
   const usageBox = el("input", { type: "checkbox", id: "set-usage" });
-  const unbind = bindUsage(usageBox);
+  const usageLine = el("p", { class: "small", id: "set-usage-note", hidden: "" });
+  const unbind = bindUsage(usageBox, usageLine);
   if (unbind) dialog.addEventListener("close", unbind, { once: true });
+  const usageAll = el("p", { class: "small" }, `${usageAbout()} This choice takes effect immediately.`);
+  // Switched on by somebody who was never told: the whole words stand right here. Brought into sight, they have been.
+  usageBox.addEventListener("change", () => {
+    const words = usageBox.checked ? usageWords("lobby") : null;
+    if (!words) return;
+    usageAll.scrollIntoView({ block: "nearest" });
+    words.shown();
+  });
   const rankBox = el("input", { type: "checkbox", id: "set-ranking" });
   rankBox.checked = settings.ranking;
   const airlockBox = el("input", { type: "checkbox", id: "set-airlock" });
@@ -960,7 +970,8 @@ function openSettings(): void {
     { method: "dialog" },
     el("h2", {}, "Settings"),
     unbind && el("label", { class: "check", for: "set-usage" }, usageBox, " Share usage totals across bitblocks.network"),
-    unbind && el("p", { class: "small" }, `${usageAbout()} This choice takes effect immediately.`),
+    unbind && usageLine,
+    unbind && usageAll,
     el("h3", {}, "Lists"),
     el("p", { class: "small" }, "Which lists fill this lobby, and whether to show worlds nobody has listed, are under ", lists, "."),
     el("h3", {}, "Doors"),
@@ -1346,7 +1357,8 @@ async function start(): Promise<void> {
   const large = device.tier === "standalone";
   // And once what BitPulse counts: in that sheet, or in one of its own for someone told about the prototype before.
   const words = usageWords("lobby");
-  if (!prototypeNotice({ large, usage: words })) usageNotice(words, { large });
+  const box = words ? switchFor(bindUsage) : undefined;
+  if (!prototypeNotice({ large, usage: words, ...(box ? { box } : {}) })) usageNotice(words, { large, short: true, ...(box ? { box } : {}) });
   let told = () => {};
   const past = new Promise<void>((done) => (told = done));
   const startTotals = () => {

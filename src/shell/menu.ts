@@ -15,6 +15,7 @@
  *
  * It is loaded after the frame has been sent on its way, so a place is never slower to come up for it.
  */
+import { followSwitch, SHARE } from "../shared/usage-words.js";
 import { LOG_SWITCH } from "../shared/debug/switch.js";
 import { faultLog } from "./fault-log.js";
 import { SHELL_WORLDS } from "../shared/shell.js";
@@ -36,12 +37,19 @@ import { keepReport, keptReport, shellSettings, storage } from "./settings.js";
 import { asOurOwn, inOurOwnWords } from "./own-labels.js";
 import { computersOf, loadComputers } from "../shared/computers.js";
 import { createComputersWindow } from "./computers-window.js";
-import { agentsMe, homeAgents } from "../shared/agents-home.js";
+import { agentsMe, homeAgents, type HomeAgentsOptions } from "../shared/agents-home.js";
 import type { PanelMode } from "./panel.js";
 import { oneLine } from "../shared/one-line.js";
 
 export interface ShellMenuOptions {
-  bindUsage?(input: HTMLInputElement): (() => void) | undefined;
+  bindUsage?(input: HTMLInputElement, note?: HTMLElement): (() => void) | undefined;
+  /**
+   * They have opened the menu, or switched counting on in it, by a press of their own, at a desk or on a phone: what is counted may be told now, with
+   * its switch, to whoever wasn't yet (main.ts). `box` is the View row's own, bound already.
+   */
+  tellCounts?(box: HTMLInputElement): void;
+  /** Where the daily totals of how messages to their agents end go (agents-home.ts). */
+  agentsCounts?: HomeAgentsOptions["counts"];
   /** This page's own fault log, for the kit's rows in Help (fault-log.ts). */
   log: Parameters<typeof faultLog>[0];
   /** The frame every place is shown in. */
@@ -94,9 +102,14 @@ export function cameFor(path: string): boolean {
 type SeenRoom = NonNullable<MenuBelow["world"]>["state"]["room"];
 
 export interface ShellMenu {
-  usageNotice(): void;
   /** Whether the sheet is up. */
   readonly open: boolean;
+  /** Whether the chat is up. */
+  readonly chatUp: boolean;
+  /** The menu's messages in sight ("You are in the room"). They go by themselves. */
+  readonly messages: readonly Element[];
+  /** How far down the menu's own parts at the top reach between two sides of the view (the bar is there on some phones), in pixels. */
+  topTaken(left: number, right: number): number;
   /** Whether this page is drawing the menu for the place in the frame. */
   readonly shown: boolean;
   /**
@@ -128,6 +141,15 @@ export interface ShellMenu {
   /** The place being opened, named at the head of the menu in place of the one they left, until it is up; then null. */
   opening(place: { name: string; address: string } | null): void;
   readonly below: MenuBelow;
+  /** Their agents, as the menu's tab has them, and the menu's element, whose colours are the menu's: for the window over a world (comment-window.ts). */
+  readonly agents: ReturnType<typeof homeAgents>["agents"];
+  readonly look: Element;
+  /** A headset is presenting: the world draws all there is. */
+  headset(): boolean;
+  /** Something is in front of them that a window mustn't stand over: a headset, BitLogin's question, their computers, a notice. */
+  busy(): boolean;
+  /** The sheet goes, and nothing brings it back up. */
+  down(): void;
 }
 
 /** BitLogin's question in the VR way: the kit's `VR_ASKS_TAB`, as a page below describes it. */
@@ -311,6 +333,8 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     { id: "secure", section: "you", icon: "key", tone: "primary", label: "Secure this account", short: "Secure", hidden: () => filledBelow("you") || !!knownSignedIn() || !knownGuest(), act: () => ask("secure") },
     { id: "account", section: "you", icon: "key", label: `Your account, at ${o.signInHost}`, short: "Account", hidden: () => filledBelow("you"), act: () => ask("account") },
     { id: "files", section: "you", icon: "list", label: `Your files, at ${o.signInHost}`, short: "Files", hidden: () => filledBelow("you"), act: () => ask("files") },
+    // Until Files and Wallet are tabs of their own (NSWP docs/plans/files-money-and-agents-everywhere.md).
+    { id: "wallet", section: "you", icon: "coin", label: `Your wallet, at ${o.signInHost}`, short: "Wallet", hidden: () => filledBelow("you"), act: () => ask("wallet") },
     { id: "library", section: "you", icon: "save", label: `Your purchases, at ${o.signInHost}`, short: "Purchases", hidden: () => filledBelow("you"), act: () => ask("library") },
   );
 
@@ -323,17 +347,24 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Native View preference, never a pinned action, DOM overlay or a setting sent to a world.
   const usage = document.createElement("input");
   usage.type = "checkbox";
-  if (o.bindUsage?.(usage)) controls.add({
-    id: "portal-usage-totals", section: "view", label: "Share usage totals across bitblocks.network",
-    on: () => usage.checked,
-    act() {
-      if (usage.disabled) return controls.say("Your browser blocks usage sharing.");
-      usage.checked = !usage.checked;
-      usage.dispatchEvent(new Event("change"));
-      controls.add();
-      controls.say(usage.checked ? "Sharing public visit counts" : "Public visit counts off");
-    },
-  });
+  const usageNote = document.createElement("p");
+  const usageBound = !!o.bindUsage?.(usage, usageNote);
+  if (usageBound) {
+    followSwitch(usage, () => controls.add());
+    controls.add({
+      id: "portal-usage-totals", section: "view", label: SHARE, detail: () => usageNote.textContent ?? "",
+      on: () => usage.checked,
+      act() {
+        if (usage.disabled) return controls.say(usageNote.textContent || "This can’t be changed here.");
+        usage.checked = !usage.checked;
+        usage.dispatchEvent(new Event("change"));
+        controls.say(usage.checked ? "Sharing usage totals" : "Usage totals off");
+        // Whoever was never told what is counted is told now: nothing is counted before that. In a headset nobody would
+        // see it: then as they next open the menu out of it.
+        if (usage.checked && !presenting()) o.tellCounts?.(usage);
+      },
+    });
+  }
   controls.add(deskMovingSwitch(controls, { presenting, keep: INTENSE_KEY }));
   controls.add({ ...picturesSwitch(controls), hidden: () => !worldFills("people") }, { ...modelsSwitch(controls), hidden: () => !worldFills("people") }, { ...chatSwitch((text) => controls.say(...oneLine(text))), hidden: () => !worldFills("room") });
   // "Arrive unseen", the client's own row in Room (kit 0.132.0): how they arrive in the next world, so it is shown over
@@ -427,8 +458,9 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     me: () => agentsMe(goesAsGuest()),
     relays: () => loadSettings().relays,
     presenting,
-    elsewhere: "In a headset, Agents is in your room and in Cyberspace, in their menu.",
+    elsewhere: "In a headset, BitAgents is in your room and in Cyberspace, in their menu.",
     comesBack: true,
+    ...(o.agentsCounts ? { counts: o.agentsCounts } : {}),
   });
 
   // Help: how to move and how to bring these controls up. What a world says of itself comes after, under its name.
@@ -440,6 +472,11 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   const place = document.createElement("div");
   place.className = "shell-menu";
   o.view.after(place);
+  // Out of sight and of reach while that note is up: the menu stands above the frame, and on a small phone its bar lay on
+  // the note's only press. Looked at rather than told, so that it comes back however the note went, with its page too.
+  const underNote = (): void => { if (place.inert !== noteOpen()) place.inert = noteOpen(); };
+  setInterval(underNote, 200);
+  underNote();
   // Over a page of this site's own, what the page fills is labelled as this site's own (own-labels.ts). Whether it
   // is, is the origin the browser reported for the page, compared exactly.
   const shown = sameAsLast((view: ReturnType<typeof below.port.view>, origin: string | null | undefined, title: string | null) =>
@@ -473,6 +510,13 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       },
     },
   }) as typeof below.port;
+  // The kit hears keys and presses on the whole page. While a sheet of this page's own is over the menu they are the
+  // sheet's: Escape would put away the menu behind it, and leave the sheet. Said before the kit listens, so heard first.
+  for (const type of ["keydown", "keyup", "pointerdown"]) addEventListener(type, (e) => {
+    if (document.querySelector("dialog.notice[open]")) e.stopImmediatePropagation();
+    // The same for the keys over the window for a comment. A press goes on: the window counts one that came too early.
+    else if (type !== "pointerdown" && document.querySelector(".choose-session")) e.stopImmediatePropagation();
+  }, true);
   const menu = mountMenu(port, { parent: place });
   agentsHere.tab.mount(menu);
   let threadWasOpen = agentsHere.tab.staying()?.wasOpen === true;
@@ -544,6 +588,19 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   };
   below.onChange(watchAsks);
 
+  // What is counted is said on the front page, in the lobby and in BitAgents. Whoever has only ever come in here is told
+  // as they open the menu, a pause they chose. Not as it comes up by itself, for a question or after this page was
+  // loaded again, and never in a headset, where nobody would see it: then at the next opening.
+  const sheet = menu.element.shadowRoot?.querySelector<HTMLElement>(".sheet");
+  if (usageBound && o.tellCounts && sheet) {
+    let up = menu.open;
+    new MutationObserver(() => {
+      if (menu.open === up) return;
+      up = menu.open;
+      if (up && beforeAsks === undefined && !presenting() && navigator.userActivation?.isActive !== false) o.tellCounts?.(usage);
+    }).observe(sheet, { attributes: true, attributeFilter: ["hidden"] });
+  }
+
   // Escape, while this page fills the screen, is held where the browser lets it: Escape then brings the menu, and
   // Escape again leaves fullscreen (the kit's rule, in the kit's menu). Elsewhere it is the browser's, as before.
   watchEscape();
@@ -569,7 +626,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // have them when it shouldn't. Not from Back, on the cover over a place that is opening (main.ts): Enter there is
   // Back's own (as it is a button's on this page's own sheet), and giving the keys away as it went down meant Back was never pressed.
   // Nor from your computers, over the place: what is typed there is for a terminal.
-  const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-computers, dialog[open]");
+  const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-counting, .shell-computers, .choose-session, dialog[open]");
   const frameShouldHaveKeys = (): boolean => !menu.open && !menu.chatOpen && !o.panelOpen() && !onCover();
   const giveBack = (): void => {
     if (frameShouldHaveKeys() && document.activeElement !== o.view) o.view.focus();
@@ -598,11 +655,22 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   (window as unknown as { __bitportalShell?: unknown }).__bitportalShell = { below, sounds, controls, pictures, kept };
 
   return {
-    usageNotice() {
-      controls.say("Public visits are counted", "Turn off usage totals across bitblocks.network in View. No names or page addresses are shared.");
-    },
     get open() {
       return menu.open;
+    },
+    get chatUp() {
+      return menu.chatOpen;
+    },
+    get messages() {
+      return [...(menu.element.shadowRoot ?? menu.element).querySelectorAll(".says > *")];
+    },
+    topTaken: (left, right) => {
+      let down = 0;
+      for (const part of (menu.element.shadowRoot ?? menu.element).querySelectorAll<HTMLElement>(".id, .menu, .world-tile, .as, .full, .low, .quiet")) {
+        const b = part.getBoundingClientRect();
+        if (b.height > 0 && b.top < innerHeight / 3 && b.right > left && b.left < right && getComputedStyle(part).visibility !== "hidden") down = Math.max(down, b.bottom);
+      }
+      return down;
     },
     get shown() {
       return below.speaks;
@@ -640,5 +708,13 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       return true;
     },
     below,
+    agents: agentsHere.agents,
+    look: menu.element,
+    headset: presenting,
+    busy: () => presenting() || beforeAsks !== undefined || computersWindow.open || noteOpen() || !!document.querySelector("dialog[open]"),
+    down: () => {
+      asideFor = null;
+      menu.setOpen(false);
+    },
   };
 }

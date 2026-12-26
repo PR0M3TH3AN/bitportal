@@ -8,17 +8,17 @@ import {
   gameRoles,
   gauge,
   pigments,
-  signInHere,
   vouchedWords
-} from "./shared-PINYJA24.js";
+} from "./shared-G6IFWLSL.js";
 import {
   mountHud,
   mountMenu,
   portHere
-} from "./shared-5LZFPFLG.js";
+} from "./shared-HP6TBP6C.js";
 import {
-  markSvg
-} from "./shared-ZHSNZVLZ.js";
+  markSvg,
+  signInHere
+} from "./shared-MQEQCD42.js";
 import "./shared-36B4AUSG.js";
 import {
   CHAT_KEY,
@@ -55,7 +55,8 @@ import {
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-C4OJ7RJI.js";
+} from "./shared-2QUPX7MR.js";
+import "./shared-E5U67CEG.js";
 import {
   askWell,
   foundRelays,
@@ -67,8 +68,8 @@ import {
   relaysWell,
   sendWell,
   surelyNone
-} from "./shared-UH2BJWI5.js";
-import "./shared-VC5A5HZJ.js";
+} from "./shared-GVVLHEJN.js";
+import "./shared-F5BJG3C5.js";
 import "./shared-QLSLERQ3.js";
 export {
   CHAT_KEY,

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
 import type { DoorSurface } from "./portal-threshold.js";
+import type { PressBoard } from "./press-boxes.js";
 /**
  * While a card or Stop is up (docs/backlog/crossing-keeps-them-in.md; the owner's Quest, 2026-12-09): the head is
  * kept this far inside the wall whatever moves the visitor, and the card swings round to where they look once they
@@ -86,7 +87,8 @@ export declare function createChamber(accent: THREE.ColorRepresentation, opts?: 
 export interface CrossingOptions {
     /** Wormhole callers must draw through renderFrame, including while the world is not ready. */
     style?: "chamber" | "wormhole";
-    /** Moving streaks are opt-in in a headset. Motion preferences always win. */
+    /** False holds the streaks still. Left out, they move for as long as the crossing lasts, in a headset too, unless the
+     *  visitor or their device asks for less motion: that always wins. */
     animated?: boolean;
     /** Restore a safe scene and dismiss, or offer recovery while the cover stays opaque. */
     onFailure?: (error: unknown) => void;
@@ -180,6 +182,8 @@ export interface Crossing {
     read(): CrossingRead | null;
     /** What this ray points at on the card ("card:<what>"), or null. Ask it before anything else: the card is in front. */
     pick(raycaster: THREE.Raycaster): string | null;
+    /** What of the card can be pressed now, and where, while it is up (menu-aim.ts). */
+    boards(): PressBoard[];
     aim(hit: string | null): void;
     /** Press what `pick` said: true where it did something. */
     press(hit: string): boolean;

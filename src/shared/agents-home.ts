@@ -9,12 +9,14 @@ import { runSync } from "./sync-run.js";
 import { DEFAULT_RELAYS, MESSAGE_RELAYS_KIND, readMessageRelays } from "@nswp/core";
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { loadSettings } from "./settings.js";
+import { openings } from "./opening-pace.js";
 import { BITRELAY } from "./agents-inbox.js";
 import type { Controls } from "nswp-sdk/ui";
 import { addAgentHost, hostsOf, loadAgentHosts, storeAgentHosts, withLegacyRelays } from "./agent-hosts.js";
 import { addAgentsControls, type AgentsTab, type PairOffer } from "./agents-controls.js";
+import { follow, type Counts, type Follow } from "../agents/endings.js";
 import { createAgents, type Agents } from "./agents.js";
-import { askFor, asks, knownSignedIn, needsAllow, onSignedInChange, quietVault, readSignedIn, signIn, signInHost, stillOpenWords } from "./session.js";
+import { askFor, asks, knownSignedIn, messagesHeld, messagesReady, needsAllow, onSignedInChange, quietVault, readSignedIn, signIn, signInHost, stillOpenWords } from "./session.js";
 
 export interface HomeAgentsOptions {
   controls: Controls;
@@ -43,6 +45,8 @@ export interface HomeAgentsOptions {
   paired?(added: boolean): void;
   /** This page loads itself again under its menu, and has the chat back after: `tab.staying()` (the shell's). */
   comesBack?: boolean;
+  /** Where the daily totals of how messages end go from this page (endings.ts). */
+  counts?: Counts;
 }
 
 /**
@@ -52,7 +56,7 @@ export interface HomeAgentsOptions {
  */
 export const agentsMe = (asGuest: boolean): string | null => (asGuest ? null : (knownSignedIn()?.pubkey ?? null));
 
-export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsTab; allowed(): boolean; again(): void } {
+export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsTab; follow?: Follow; allowed(): boolean; again(): void } {
   // Let, and not held for less than BitPortal now asks (a sign-in address asking them to allow the grown set again).
   const allowed = () => asks().includes("messages") && !needsAllow();
   const agents = createAgents({
@@ -76,6 +80,7 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
       const { events } = await queryRelays([...new Set([BITRELAY, ...loadSettings().relays])], { kinds: [MESSAGE_RELAYS_KIND], authors: [me], limit: 4 }, 5000);
       return readMessageRelays(events, me);
     },
+    paced: openings,
     lookAgain: () => restore.resume(),
     // Nothing is listened for while another page shows Agents: one page opens what comes, not two.
     ready: () => allowed() && !(o.quiet?.() ?? false),
@@ -87,8 +92,13 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     sync: runSync,
     changed: () => tab.refresh(),
   });
+  // A press by nobody signed in is no use of Agents.
+  const { counts } = o;
+  const follows = counts && follow(agents, { ...counts, used: () => { if (o.me()) counts.used(); } });
+  if (follows) addEventListener("pagehide", () => follows.leave());
   const tab = addAgentsControls(o.controls, {
     agents,
+    ...(follows ? { follow: follows } : {}),
     pubkey: o.me,
     allowed,
     checkingComputers: restore.checking,
@@ -130,16 +140,14 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     },
     allow: async () => {
       const where = signInHost();
+      // No window is opened from in here, and mostly none is needed.
+      if (o.presenting() && await messagesHeld({ pressed: true })) return took(), "Your computers can be reached now.";
       if (o.presenting()) return `Sending private messages to your computers is one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`;
       // The signer's client, made if nothing on this page has asked who is signed in yet (the shell's): it is what asks.
       await readSignedIn();
       const answer = await askFor("messages");
       if (answer === "allowed") {
-        agents.start();
-        tab.refresh();
-        // Their computers, asked at once: a relay that turned them away before is tried afresh, now they can sign in.
-        void agents.list();
-        restore.resume();
+        took();
         return "Allowed. Your paired computers will appear here automatically.";
       }
       const open = answer === "open" ? stillOpenWords() : "";
@@ -147,11 +155,27 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
       return answer === "blocked" ? `The window of ${where} is ready now. Press again to open it.` : "Nothing was changed: BitPortal can't send private messages to your computers.";
     },
   });
+  /** They may send private messages to their computers from now on. */
+  function took(): void {
+    agents.start();
+    tab.refresh();
+    // Their computers, asked at once: a relay that turned them away before is tried afresh, now they can sign in.
+    void agents.list();
+    // A round at once, however short ago the last was: what a relay refused for want of a sign-in goes now.
+    void restore.edit();
+  }
+  /** Somebody with a computer of theirs paired needs no press for it, where BitLogin asks for none (session.ts). */
+  const hold = async (): Promise<void> => {
+    const me = o.me();
+    if (!me || o.quiet?.() || messagesReady() || !hostsOf(loadAgentHosts(), me).length) return;
+    if (await messagesHeld()) took();
+  };
   // Their computers changed on another page of this site (the room, the shell): read again.
   addEventListener("storage", (e: StorageEvent) => {
     if (e.key === null || e.key === "bitportal:agent-hosts" || e.key === "bitportal:asks") {
       agents.start();
       tab.refresh();
+      void hold();
     }
   });
   // Who is signed in changed, on this page or another, or in BitLogin's window: read again at once (session.ts).
@@ -159,6 +183,7 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     agents.start();
     tab.refresh();
     restore.accountChanged();
+    void hold();
   });
   // The sign-in address asked now who is signed in, on every page that shows Agents (the shell's, over any world,
   // made none before): its answer is written down and told (above), and so is every later sign-in or sign-out, made
@@ -168,8 +193,9 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     agents.start();
     tab.refresh();
     restore.accountChanged();
+    void hold();
   });
-  const resume = () => restore.resume();
+  const resume = () => { restore.resume(); void hold(); };
   window.addEventListener("online", resume);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) resume(); });
   const again = (): void => {
@@ -182,8 +208,9 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     const took = (e as CustomEvent<{ took?: string[] }>).detail?.took;
     if (Array.isArray(took) && took.includes("agent-hosts")) {
       again();
+      void hold();
       if (allowed() && !document.hidden && o.pairing) void agents.list();
     }
   });
-  return { agents, tab, allowed, again: () => { again(); resume(); } };
+  return { agents, tab, ...(follows ? { follow: follows } : {}), allowed, again: () => { again(); resume(); } };
 }

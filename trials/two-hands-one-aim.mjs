@@ -1,6 +1,6 @@
 // Two hands pointing, one thing lit: the hand that presses is the hand whose target is lit (the kit's lead hand, kit
 // 0.164.0, `createLeadHand`; NSWP docs/backlog/two-hands-one-aim.md). BitPortal's room, the Airlock's chamber and the
-// computers' page all aim with it (src/shared/hand-pose.ts); this is the computers' page, where a press on one of its
+// computers' page all aim with it (src/shared/hand-pointer.ts); this is the computers' page, where a press on one of its
 // menu's tabs changes nothing but the tab.
 //
 // In the made-up headset, the menu open: the left hand at one tab, the right at another, each pressing in turn with
@@ -97,8 +97,9 @@ try {
         ctl.quaternion.x = q.x / len; ctl.quaternion.y = q.y / len; ctl.quaternion.z = q.z / len; ctl.quaternion.w = w / len;
       }
     }, at);
-    // Longer than the lead hand's half second, so the move itself has settled before anything is read or pressed.
-    await wait(900);
+    // Longer than the second in which a movement can't take the lead again (kit 0.179.0), so the move has settled before
+    // anything is read or pressed.
+    await wait(1300);
   };
   const trigger = async (side) => {
     await ev((s) => window.__bitportalTest.device.controllers[s].updateButtonValue("trigger", 1), side);

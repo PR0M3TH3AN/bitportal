@@ -130,6 +130,10 @@ export declare function signerPlace(): {
     under: string | undefined;
     airlock: string | null;
 };
+/** Whose key is unlocked here now, or null. Asked of the signer there is: unlike `worldSigner()`, it makes none. */
+export declare const signerKeyNow: () => string | null;
+/** Told as `worldSigner().onChange` tells, now or once there is a signer. It makes none either. */
+export declare const onSignerKey: (fn: () => void) => (() => void);
 /** This page's one signer, from the visitor's own client (signer.ts), or the one a place handed over. "none" when there is neither. */
 export declare function worldSigner(): WorldSigner;
 /**
@@ -221,9 +225,33 @@ export declare function switchAccountAction(controls: Controls, opts?: {
 /** What a guest account is told as it is signed in (BitLogin's docs/guest-accounts.md, G8). */
 export declare const GUEST_WORDS = "You're a guest, the same in every world, saved on this device only. To keep it, make it your account under You.";
 /**
+ * The visitor's own pages at their sign-in address, each by the end of its address, and what is said as one opens over
+ * the world. `in=menu` asks for the page without its site's head (BitLogin and BitBrowser, 2026-12-23): it carries no
+ * right, and a page that doesn't know it yet shows as it always did.
+ */
+export declare const OWN_PAGE_WINDOWS: {
+    readonly account: {
+        readonly at: "";
+        readonly says: "Your account is opening over this world.";
+    };
+    readonly files: {
+        readonly at: "?in=menu#files";
+        readonly says: "Your files are opening over this world.";
+    };
+    readonly library: {
+        readonly at: "#purchases";
+        readonly says: "Your purchases are opening over this world.";
+    };
+    readonly wallet: {
+        readonly at: "?in=menu#wallet";
+        readonly says: "Your wallet is opening over this world.";
+    };
+};
+/**
  * Their account at the sign-in address, without leaving the world: its own pages (other accounts, the lock, the
- * password, recovery, what it keeps), in the panel the visitor's client draws over the world (client-frame.ts).
- * Only where there is such a panel, for this world's own signer's address: a world never shows any of it itself.
+ * password, recovery, what it keeps), in the panel the visitor's client draws over the world (client-frame.ts),
+ * or in a headset the browser's own window (`ownPageWindow`). Only where there is one, for this world's own signer's
+ * address: a world never shows any of it itself.
  */
 export declare function accountAction(controls: Controls, opts?: {
     presenting?: () => boolean;
@@ -232,7 +260,8 @@ export declare function accountAction(controls: Controls, opts?: {
  * Their own files, without leaving the world: the file browser of their sign-in address (folders, public and
  * private files, the servers they keep them on), in the panel their client draws over the world. The world sees
  * none of it: it is the sign-in address's page, and a world is handed a file only when the visitor picks one for
- * it (`signer.pickFile`). Only where there is such a panel.
+ * it (`signer.pickFile`). In a headset whose browser shows a page's window there (BitBrowser), that window instead,
+ * over the world. Only where there is one of these, or their tab here (ui/vr-wallet.ts).
  */
 export declare function filesAction(controls: Controls, opts?: {
     presenting?: () => boolean;
@@ -240,15 +269,15 @@ export declare function filesAction(controls: Controls, opts?: {
 /**
  * What they have bought, without leaving the world: the receipts their sign-in address keeps for them, in the
  * panel their client draws over the world. The world sees none of it: a world is told only of its own things
- * (`signer.have`). Only where there is such a panel.
+ * (`signer.have`). Only where there is such a panel, or a browser that shows its window over the world in a headset.
  */
 export declare function libraryAction(controls: Controls, opts?: {
     presenting?: () => boolean;
 }): UiAction;
 /**
  * Their wallet, without leaving the world: the sign-in address's own wallet page, in the panel their client draws
- * over the world. Where they chose BitLogin inside VR for it, its tab here (ui/vr-wallet.ts). Only where there is
- * one or the other.
+ * over the world. In a headset whose browser shows a page's window there (BitBrowser), that window. Elsewhere, where they
+ * chose BitLogin inside VR for it, its tab here (ui/vr-wallet.ts). Only where there is one of these.
  */
 export declare function walletAction(controls: Controls, opts?: {
     presenting?: () => boolean;

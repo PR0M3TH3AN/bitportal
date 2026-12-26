@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { type SheetLayout } from "./menu-drawing.js";
 import type { Controls } from "./ui/model.js";
+import type { PressBoard } from "./press-boxes.js";
+import type { AskWords } from "./menu-press.js";
 /** The sheet's width, in metres, floating (the owner's B) and on the wrist. */
 export declare const SHEET_M: {
     readonly floating: 1;
@@ -40,6 +42,8 @@ export interface SheetMenu {
     paint(mount: "wrist" | "floating"): void;
     /** What this ray points at: "sheet:<id>", "bar:<id>", "pane" (the glass, nothing on it), or null. */
     pick(raycaster: THREE.Raycaster): string | null;
+    /** What of it can be pressed now, and where, the front one first (menu-aim.ts). */
+    boards(worn?: "left" | "right"): PressBoard[];
     /** How far along its ray the last `pick` met the menu, in metres. */
     readonly far: number;
     /** How wide the bar is, in metres at the menu's own size: 0 where none is shown. */
@@ -51,6 +55,13 @@ export interface SheetMenu {
     update(dt: number, session: XRSession | null | undefined, mount: "wrist" | "floating", presence: string): void;
     /** Whether a ray rests on it: the sticks are its, and don't walk or turn the visitor. */
     readonly holding: boolean;
+    /** A field of its own is being written in: it stands in front of the eyes, with the keys on its lower part. */
+    readonly writing: boolean;
+    /**
+     * The menu is put away. Within a moment of the first letter that is a page that makes room for a keyboard of the older
+     * kind: the keyboard goes on on a sheet of its own. Later it is the person, and the writing is over.
+     */
+    away(): void;
     /** For tests: the tabs, and the pressable things of the open tab, by their words. */
     describe(): {
         sections: string[];
@@ -81,12 +92,7 @@ export interface SheetMenuOptions {
     motion: () => boolean;
     shown: () => boolean;
     /** Ask for words on the kit's keyboard (keyboard.ts, `ask`), for a typed row and the chat panel. Null: no keyboard. */
-    ask?: (o: {
-        title: string;
-        value?: string;
-        maxLength?: number;
-        multiline?: boolean;
-    }) => Promise<string | null>;
+    ask?: AskWords;
     /** Bring the menu up: the chat panel stands beside it, so asking for the panel brings it up too. */
     open?: () => void;
 }

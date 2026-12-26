@@ -75,6 +75,15 @@ export declare const SHEET_LOOK: {
         readonly line: 0.22;
         readonly fade: 28;
     };
+    /**
+     * What a hand points at in a headset, whatever it is (a tab, a row, a key): a light in the colour of the words, round
+     * it and over it, as the pointer's own dot is. Never in the accent, which says what is open or on.
+     */
+    readonly aimed: {
+        readonly fill: 0.2;
+        readonly edge: 0.95;
+        readonly line: 2;
+    };
     /** A row to press. */
     readonly row: {
         readonly height: 46;
@@ -115,6 +124,35 @@ export declare const SHEET_LOOK: {
         readonly buttonPad: readonly [6, 14];
         readonly to: 0.86;
         readonly toInk: 0.6;
+    };
+    /**
+     * A field while it is written in, in a headset: what it is for and two small buttons over it (`head`), then its box
+     * across the whole row, its words `text` large, `most` lines of them.
+     */
+    readonly writing: {
+        readonly head: 30;
+        readonly gap: 6;
+        readonly says: 0.8;
+        readonly text: 1.4;
+        readonly pad: readonly [9, 12];
+        readonly most: 4;
+        readonly button: {
+            readonly height: 28;
+            readonly padX: 11;
+            readonly corners: 8;
+            readonly text: 0.93;
+        };
+    };
+    /** The keys under it, on the same sheet: eleven across, each a row to press; `letter` for a single letter or sign. */
+    readonly keys: {
+        readonly pad: readonly [10, 10, 12];
+        readonly gap: 5;
+        readonly across: 11;
+        readonly height: 40;
+        readonly corners: 9;
+        readonly letter: 1.5;
+        readonly word: 1;
+        readonly second: 0.86;
     };
     /** A song's bar: its words, the bar, and where it is. */
     readonly slide: {
