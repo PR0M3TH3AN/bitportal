@@ -664,6 +664,13 @@ async function queueRestart() {
     // From nswp-agents D429 on, a computer says what a message waits for, and gives it back.
     if (!process.env.AGENTS_CHECKOUT || !/"keeps"/.test(fs.readFileSync(path.join(process.env.AGENTS_CHECKOUT,"sessions-channel/stand-in-agent.mjs"),"utf8"))) return;
     for (const what of ["keeps","nolink"]) fs.writeFileSync(path.join(STANDIN,ids.cx+"."+what),"");
+    // ChatGPT runs there and holds another chat, not this one.
+    const locks=path.join(codexHome,"thread-writer-locks"), ready=path.join(STANDIN,"chatgpt-ready");
+    fs.mkdirSync(locks,{recursive:true});
+    const chatgpt=spawn("flock",["-x",path.join(locks,"another.lock"),process.execPath,"-e","require('fs').writeFileSync(process.argv[2],'ready');setInterval(()=>{},1e9)","app-server",ready],
+      {argv0:path.join(bin,"codex"),stdio:"ignore",detached:true});
+    try {
+    check("waits: ChatGPT runs, without this chat",await until(()=>fs.existsSync(ready),5000));
     for (const [width,height] of [[1104,608],[390,844]]) {
       const browser = await contextWith(seed,{width,height},undefined,width===390), words = "Not this after all, "+width+".";
       try {
@@ -685,7 +692,10 @@ async function queueRestart() {
         check("waits: Codex has nothing left of it",db.prepare("select count(*) n from queued_items where payload_json like ?").get("%"+words+"%").n===0);
       } finally { await browser.close(); }
     }
-    for (const what of ["keeps","nolink"]) fs.rmSync(path.join(STANDIN,ids.cx+"."+what),{force:true});
+    } finally {
+      if (chatgpt.pid) try { process.kill(-chatgpt.pid,"SIGTERM"); } catch {}
+      for (const what of ["keeps","nolink"]) fs.rmSync(path.join(STANDIN,ids.cx+"."+what),{force:true});
+    }
   } finally { db.close(); }
 }
 
