@@ -1,4 +1,5 @@
-import { c as a } from "./bitlogin-shared-BmMSMdbK.js";
+import "./bitlogin-shared-nnVoJ1vN.js";
+import { c as o } from "./bitlogin-shared-D89jh-En.js";
 export {
-  a as createHeadlessSigner
+  o as createHeadlessSigner
 };

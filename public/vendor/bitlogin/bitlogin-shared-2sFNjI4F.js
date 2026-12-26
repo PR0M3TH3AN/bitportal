@@ -1,4 +1,5 @@
-import { z as u, W as i, w as l } from "./bitlogin-shared-B-t_eccn.js";
+import { v as u } from "./bitlogin-shared-PoPVOL8o.js";
+import { az as i, y as l } from "./bitlogin-shared-BFCcnf05.js";
 const p = 27300, s = {
   /** The longest address a picture, or a banner, may have. */
   pictureChars: 300,
@@ -42,14 +43,14 @@ function m(e, t) {
   const n = r;
   return f({ name: i(n.display_name) || i(n.displayName) || n.name, picture: n.picture, banner: n.banner, about: n.about });
 }
-function g(e, t) {
+function C(e, t) {
   let r = null;
   for (const n of e)
     !u(n) || n.kind !== 0 || n.pubkey !== t || r && n.created_at <= r.at || (r = { at: n.created_at, profile: m(n, t) });
   return r?.profile ?? null;
 }
 const d = /^[0-9a-f]{64}$/u;
-function C(e) {
+function P(e) {
   const t = l(e.site);
   if (!t || typeof e.session != "string" || !d.test(e.session) || e.session === e.identity) return null;
   const r = Math.floor(e.nowSeconds), n = f(e.profile) ?? {}, o = [
@@ -61,8 +62,11 @@ function C(e) {
   return n.name && o.push(["name", n.name]), n.picture && o.push(["picture", n.picture]), n.banner && !e.guest && o.push(["banner", n.banner]), n.about && o.push(["about", n.about]), { kind: p, created_at: r, tags: o, content: "" };
 }
 export {
-  C as b,
+  s as P,
+  h as a,
+  P as b,
   c,
-  g as n,
+  C as n,
+  m as p,
   f as r
 };

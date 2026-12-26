@@ -1,8 +1,14 @@
-import { W as d, aC as w, aD as b } from "./bitlogin-shared-B-t_eccn.js";
-const r = (a, n = 200) => {
-  if (typeof a != "string") return "";
-  const s = (o) => o < 32 || o >= 127 && o <= 159 || o >= 8203 && o <= 8207 || o >= 8232 && o <= 8238 || o >= 8288 && o <= 8297 || o === 65279, e = Array.from(a, (o) => s(o.codePointAt(0) ?? 0) ? " " : o).join("").split(" ").filter(Boolean).join(" ");
-  return [...e].length > n ? `${[...e].slice(0, n).join("")}…` : e;
+import { J as f, az as h, aK as v, aL as z } from "./bitlogin-shared-BFCcnf05.js";
+const x = ["pay", "tip", "buy", "sign", "post"], q = f - 3e4, w = (n) => !!n.shownIn && n.shownIn.closed !== !0, T = 15e3, B = 700, U = (n) => n?.begun ? 4 : 1, C = async (n, a) => {
+  let o, e = 0;
+  do
+    o = await a();
+  while (o === null && ++e < n());
+  return o;
+}, S = "Finish what's open in BitLogin first.", $ = "A payment is still on its way. Try again in a moment.", A = "This may have been paid. Check your wallet before you try again.", I = ["pay", "tip", "buy"], M = (n) => ({ why: "unclear", ...I.includes(n) ? { words: A } : {} }), D = (n) => !!n && x.includes(n.what) && w(n), W = (n, a, o) => !!n && n.shownIn === a && o - n.at <= q, J = (n) => !!n?.begun && w(n), Y = (n) => n === "shown" ? S : n === "paying" ? $ : null, r = (n, a = 200) => {
+  if (typeof n != "string") return "";
+  const o = (s) => s < 32 || s >= 127 && s <= 159 || s >= 8203 && s <= 8207 || s >= 8232 && s <= 8238 || s >= 8288 && s <= 8297 || s === 65279, e = Array.from(n, (s) => o(s.codePointAt(0) ?? 0) ? " " : s).join("").split(" ").filter(Boolean).join(" ");
+  return [...e].length > a ? `${[...e].slice(0, a).join("")}…` : e;
 }, u = [
   ["name", "Name"],
   ["display_name", "Display name"],
@@ -13,67 +19,67 @@ const r = (a, n = 200) => {
   ["nip05", "Verified name (NIP-05)"],
   ["lud16", "Lightning address"],
   ["lud06", "Lightning address (LNURL)"]
-], l = (a) => {
+], l = (n) => {
   try {
-    const n = JSON.parse(a);
-    if (n && typeof n == "object" && !Array.isArray(n)) return n;
+    const a = JSON.parse(n);
+    if (a && typeof a == "object" && !Array.isArray(a)) return a;
   } catch {
   }
   return {};
-}, k = new Map(u), g = (a, n) => a === "name" || a === "display_name" ? d(n) || r(n, 48) : typeof n == "string" ? r(n) : n == null ? "" : r(JSON.stringify(n), 120);
-function j(a, n) {
-  const s = (t) => k.get(t) ?? `"${r(t, 40)}"`, e = [...u.map(([t]) => t), ...[.../* @__PURE__ */ new Set([...Object.keys(n), ...Object.keys(a)])].filter((t) => !k.has(t)).sort()], o = [];
+}, g = new Map(u), d = (n, a) => n === "name" || n === "display_name" ? h(a) || r(a, 48) : typeof a == "string" ? r(a) : a == null ? "" : r(JSON.stringify(a), 120);
+function N(n, a) {
+  const o = (t) => g.get(t) ?? `"${r(t, 40)}"`, e = [...u.map(([t]) => t), ...[.../* @__PURE__ */ new Set([...Object.keys(a), ...Object.keys(n)])].filter((t) => !g.has(t)).sort()], s = [];
   let i = 0;
   for (const t of e) {
-    const c = g(t, n[t]), p = g(t, a[t]);
-    !c && !p || (c === p && JSON.stringify(n[t]) === JSON.stringify(a[t]) ? i += 1 : c ? p ? o.push(`${s(t)}: ${p}. It was: ${c}`) : o.push(`${s(t)}, removed. It was: ${c}`) : o.push(`${s(t)}, added: ${p}`));
+    const c = d(t, a[t]), p = d(t, n[t]);
+    !c && !p || (c === p && JSON.stringify(a[t]) === JSON.stringify(n[t]) ? i += 1 : c ? p ? s.push(`${o(t)}: ${p}. It was: ${c}`) : s.push(`${o(t)}, removed. It was: ${c}`) : s.push(`${o(t)}, added: ${p}`));
   }
-  return o.length === 0 && o.push("Nothing would change: it says what your profile says now."), i > 0 && o.push(`${i} other ${i === 1 ? "field stays" : "fields stay"} as ${i === 1 ? "it is" : "they are"}.`), {
+  return s.length === 0 && s.push("Nothing would change: it says what your profile says now."), i > 0 && s.push(`${i} other ${i === 1 ? "field stays" : "fields stay"} as ${i === 1 ? "it is" : "they are"}.`), {
     title: "Change your Nostr profile?",
     warning: "This is what would change, everywhere you use this account. A lightning address is where people send you money: if it is changing, check it.",
-    lines: o
+    lines: s
   };
 }
-function q(a, n) {
-  if (a.kind === 0 && typeof n == "string") return j(l(a.content), l(n));
-  if (a.kind === 0) {
-    const s = l(a.content), e = u.filter(([i]) => r(s[i])).map(([i, t]) => `${t}: ${i === "name" || i === "display_name" ? d(s[i]) || r(s[i], 48) : r(s[i])}`), o = Object.keys(s).filter((i) => !u.some(([t]) => t === i));
-    return o.length && e.push(`And ${o.length} other ${o.length === 1 ? "field" : "fields"}: ${r(o.join(", "), 120)}`), e.length === 0 && e.push("An empty profile: no name, no picture, nothing about you."), n === null && e.push("Your profile as it is now couldn't be read, so this is the whole new one, not only what changes."), {
+function K(n, a) {
+  if (n.kind === 0 && typeof a == "string") return N(l(n.content), l(a));
+  if (n.kind === 0) {
+    const o = l(n.content), e = u.filter(([i]) => r(o[i])).map(([i, t]) => `${t}: ${i === "name" || i === "display_name" ? h(o[i]) || r(o[i], 48) : r(o[i])}`), s = Object.keys(o).filter((i) => !u.some(([t]) => t === i));
+    return s.length && e.push(`And ${s.length} other ${s.length === 1 ? "field" : "fields"}: ${r(s.join(", "), 120)}`), e.length === 0 && e.push("An empty profile: no name, no picture, nothing about you."), a === null && e.push("Your profile as it is now couldn't be read, so this is the whole new one, not only what changes."), {
       title: "Replace your Nostr profile?",
       warning: "This replaces your whole profile, everywhere you use this account. Anything not listed here is removed from it. A lightning address is where people send you money: check it.",
       lines: e
     };
   }
-  if (a.kind === 5) {
-    const s = a.tags.filter((i) => i[0] === "e" && i[1]).map((i) => `Note ${r(i[1], 64)}`), e = a.tags.filter((i) => i[0] === "a" && i[1]).map((i) => `Item ${r(i[1], 120)}`), o = [...s, ...e].slice(0, 12);
-    return s.length + e.length > 12 && o.push(`And ${s.length + e.length - 12} more.`), o.length === 0 && o.push("It names nothing to delete."), r(a.content) && o.push(`Reason given: ${r(a.content)}`), {
-      title: `Ask relays to delete ${s.length + e.length === 1 ? "this" : `these ${s.length + e.length} things`}?`,
+  if (n.kind === 5) {
+    const o = n.tags.filter((i) => i[0] === "e" && i[1]).map((i) => `Note ${r(i[1], 64)}`), e = n.tags.filter((i) => i[0] === "a" && i[1]).map((i) => `Item ${r(i[1], 120)}`), s = [...o, ...e].slice(0, 12);
+    return o.length + e.length > 12 && s.push(`And ${o.length + e.length - 12} more.`), s.length === 0 && s.push("It names nothing to delete."), r(n.content) && s.push(`Reason given: ${r(n.content)}`), {
+      title: `Ask relays to delete ${o.length + e.length === 1 ? "this" : `these ${o.length + e.length} things`}?`,
       warning: "A deletion can't be undone. Relays that honour it remove what is named, anywhere it was posted from, not only what you posted in this world. Some relays, and anyone who already has a copy, keep it.",
-      lines: o
+      lines: s
     };
   }
-  if (a.kind === 10002) {
-    const s = a.tags.filter((o) => o[0] === "r" && o[1]), e = s.slice(0, 20).map((o) => `${r(o[1], 120)}${o[2] === "read" ? " (read only)" : o[2] === "write" ? " (write only)" : ""}`);
-    return s.length > 20 && e.push(`And ${s.length - 20} more.`), e.length === 0 && e.push("An empty list: no relays at all."), {
+  if (n.kind === 10002) {
+    const o = n.tags.filter((s) => s[0] === "r" && s[1]), e = o.slice(0, 20).map((s) => `${r(s[1], 120)}${s[2] === "read" ? " (read only)" : s[2] === "write" ? " (write only)" : ""}`);
+    return o.length > 20 && e.push(`And ${o.length - 20} more.`), e.length === 0 && e.push("An empty list: no relays at all."), {
       title: "Replace the list of relays you use?",
       warning: "This replaces your whole relay list. Other apps look there to find your notes and to reach you, and BitLogin looks there when you take a site back. A list of relays you don't know could hide you, or what you do, from the people who follow you.",
       lines: e
     };
   }
-  if (a.kind === 1) {
-    const s = a.content.replace(/\s+/gu, " ").trim();
+  if (n.kind === 1) {
+    const o = n.content.replace(/\s+/gu, " ").trim();
     return {
       title: "Post this note?",
       warning: "It's posted as you, in public: anyone who follows you can see it, wherever they read your notes.",
-      lines: [s ? `"${s.length > 280 ? `${s.slice(0, 280)}…` : s}"` : "An empty note."]
+      lines: [o ? `"${o.length > 280 ? `${o.slice(0, 280)}…` : o}"` : "An empty note."]
     };
   }
-  return { title: "Sign this?", warning: "BitLogin can't say what this does.", lines: [`Kind ${a.kind}`] };
+  return { title: "Sign this?", warning: "BitLogin can't say what this does.", lines: [`Kind ${n.kind}`] };
 }
-function $(a, n) {
-  return a.add ? { title: "Follow this account?", warning: "Your follow list is public, and every app you use reads it.", lines: [n(a.add)] } : { title: "Stop following this account?", warning: "Your follow list is public, and every app you use reads it.", lines: [n(a.remove ?? "")] };
+function X(n, a) {
+  return n.add ? { title: "Follow this account?", warning: "Your follow list is public, and every app you use reads it.", lines: [a(n.add)] } : { title: "Stop following this account?", warning: "Your follow list is public, and every app you use reads it.", lines: [a(n.remove ?? "")] };
 }
-const y = `ac
+const R = `ac
 com.ac
 edu.ac
 gov.ac
@@ -7023,7 +7029,7 @@ zara
 zero
 zip
 zone
-zuerich`, f = `co.krd
+zuerich`, _ = `co.krd
 edu.krd
 art.pl
 gliwice.pl
@@ -10540,44 +10546,81 @@ zone.id
 nett.to
 zabc.net`;
 let m = null;
-const v = () => {
+const L = () => {
   if (m) return m;
   m = /* @__PURE__ */ new Map();
-  for (const a of y.split(`
-`)) m.set(a, !1);
-  for (const a of f.split(`
-`)) m.set(a, !0);
+  for (const n of R.split(`
+`)) m.set(n, !1);
+  for (const n of _.split(`
+`)) m.set(n, !0);
   return m;
 };
-function h(a) {
-  const n = v(), s = a.toLowerCase().split(".");
-  for (let e = 0; e < s.length; e++) {
-    const o = s.slice(e).join(".");
-    if (n.has(`!${o}`)) return { labels: s.length - e - 1, isPrivate: n.get(`!${o}`) };
-    if (n.has(o)) return { labels: s.length - e, isPrivate: n.get(o) };
-    const i = s.slice(e + 1).join(".");
-    if (i && n.has(`*.${i}`)) return { labels: s.length - e, isPrivate: n.get(`*.${i}`) };
+function b(n) {
+  const a = L(), o = n.toLowerCase().split(".");
+  for (let e = 0; e < o.length; e++) {
+    const s = o.slice(e).join(".");
+    if (a.has(`!${s}`)) return { labels: o.length - e - 1, isPrivate: a.get(`!${s}`) };
+    if (a.has(s)) return { labels: o.length - e, isPrivate: a.get(s) };
+    const i = o.slice(e + 1).join(".");
+    if (i && a.has(`*.${i}`)) return { labels: o.length - e, isPrivate: a.get(`*.${i}`) };
   }
   return { labels: 1, isPrivate: !1 };
 }
-function z(a) {
-  const n = a.toLowerCase().split("."), { labels: s } = h(a);
-  return n.length > s ? n.slice(n.length - s - 1).join(".") : "";
+function O(n) {
+  const a = n.toLowerCase().split("."), { labels: o } = b(n);
+  return a.length > o ? a.slice(a.length - o - 1).join(".") : "";
 }
-function A(a) {
-  if (typeof a != "string" || a.length > 300) return "";
-  let n;
+function G(n) {
+  if (typeof n != "string" || n.length > 300) return "";
+  let a;
   try {
-    n = new URL(a);
+    a = new URL(n);
   } catch {
     return "";
   }
-  if (n.protocol !== "https:" || n.port || n.origin !== a || !w(n.hostname) || h(n.hostname).isPrivate) return "";
-  const s = z(n.hostname);
-  return s ? b + s : "";
+  if (a.protocol !== "https:" || a.port || a.origin !== n || !v(a.hostname) || b(a.hostname).isPrivate) return "";
+  const o = O(a.hostname);
+  return o ? z + o : "";
+}
+const k = "bitlogin:refused", j = 20, P = 1440 * 60 * 1e3, E = ["unlock", "sign-in", "site", "wait"];
+function y(n, a) {
+  try {
+    const o = JSON.parse(n.getItem(k) ?? "[]");
+    return Array.isArray(o) ? o.filter((e) => !!e && typeof e == "object" && typeof e.site == "string" && typeof e.why == "string" && e.why.length <= 300 && E.includes(e.fix) && typeof e.at == "number" && a - e.at < P && a - e.at >= 0 && (e.until === void 0 || typeof e.until == "number")).slice(0, j) : [];
+  } catch {
+    return [];
+  }
+}
+function H(n = localStorage, a = Date.now()) {
+  return y(n, a);
+}
+function V(n, a = localStorage, o = Date.now()) {
+  try {
+    const e = y(a, o).filter((s) => !(s.site === n.site && s.why === n.why));
+    a.setItem(k, JSON.stringify([{ ...n, at: o }, ...e].slice(0, j)));
+  } catch {
+  }
+}
+function Q(n = localStorage) {
+  try {
+    n.removeItem(k);
+  } catch {
+  }
 }
 export {
-  $ as a,
-  q as d,
-  A as f
+  T as B,
+  B as T,
+  Y as a,
+  C as b,
+  U as c,
+  K as d,
+  X as e,
+  G as f,
+  Q as g,
+  D as h,
+  H as l,
+  W as m,
+  V as n,
+  M as u,
+  J as w
 };

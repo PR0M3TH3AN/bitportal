@@ -1,45 +1,48 @@
-import { p as O, B as V, R as _, i as Q } from "./bitlogin-shared-DmRosy9_.js";
-import { z as j, aE as S, aV as Y, aN as G, ai as c } from "./bitlogin-shared-B-t_eccn.js";
-import { r as Z } from "./bitlogin-shared-PTIqjWaJ.js";
-import { i as J, t as u, u as X, e as ee, a as te, f as ie, d as se, g as ne, h as re, j as oe, p as ae } from "./bitlogin-shared-Bnx5SOGJ.js";
-import { W as le, i as N } from "./bitlogin-shared-BmMSMdbK.js";
-import { c as it } from "./bitlogin-shared-BmMSMdbK.js";
-import { k as L, S as ce, w as E, e as he, l as de, g as ue, b as pe, i as ye, s as ge, T as be } from "./bitlogin-shared-DZWGGAoc.js";
-import { readCachedSession as fe } from "./bitlogin-session.js";
-function we(n, e) {
+import { p as se, B as pe, R as ye, i as A } from "./bitlogin-shared-D2uXMo6V.js";
+import { v as ge, g as be } from "./bitlogin-shared-PoPVOL8o.js";
+import { r as fe } from "./bitlogin-shared-PTIqjWaJ.js";
+import { aF as I, aM as we, j as b } from "./bitlogin-shared-BFCcnf05.js";
+import { t as v, u as me, e as ve, a as ke, f as xe, d as Se, g as $e, h as Pe, i as Re, p as Ne } from "./bitlogin-shared-CDxlSYAg.js";
+import { W as Le, i as z } from "./bitlogin-shared-D89jh-En.js";
+import { c as It } from "./bitlogin-shared-D89jh-En.js";
+import { d as M, e as Ce } from "./bitlogin-shared-nnVoJ1vN.js";
+import { j, S as Qe, w as Y, d as Ee, k as Be, f as Te, b as Ae, g as Ie, s as Me, T as Ue } from "./bitlogin-shared-Dqo13Yj8.js";
+import { i as Ke } from "./bitlogin-shared-D9CV5URU.js";
+import { readCachedSession as Oe } from "./bitlogin-session.js";
+function We(s, e) {
   return {
-    getPublicKey: () => n.getPublicKey(),
-    signEvent: (t) => n.signEvent(t),
+    getPublicKey: () => s.getPublicKey(),
+    signEvent: (t) => s.signEvent(t),
     async getRelays() {
       const t = {};
       for (const i of e()) t[i] = { read: !0, write: !0 };
       return t;
     },
     nip44: {
-      encrypt: (t, i) => n.nip44Encrypt(t, i),
-      decrypt: (t, i) => n.nip44Decrypt(t, i)
+      encrypt: (t, i) => s.nip44Encrypt(t, i),
+      decrypt: (t, i) => s.nip44Decrypt(t, i)
     },
     nip04: {
-      encrypt: (t, i) => n.nip04Encrypt(t, i),
-      decrypt: (t, i) => n.nip04Decrypt(t, i)
+      encrypt: (t, i) => s.nip04Encrypt(t, i),
+      decrypt: (t, i) => s.nip04Decrypt(t, i)
     },
     _bitlogin: !0
   };
 }
-const ve = "BitLogin: no identity is unlocked yet. Add <bitlogin-auth> to the page and let the user sign in, or call it programmatically before invoking window.nostr.";
-function p(n) {
-  return n.catch((e) => {
-    throw e.message.includes("No identity is unlocked") ? new Error(ve) : e;
+const Fe = "BitLogin: no identity is unlocked yet. Add <bitlogin-auth> to the page and let the user sign in, or call it programmatically before invoking window.nostr.";
+function k(s) {
+  return s.catch((e) => {
+    throw e.message.includes("No identity is unlocked") ? new Error(Fe) : e;
   });
 }
-function Xe(n, e) {
+function Bt(s, e) {
   return {
     async getPublicKey() {
-      const { publicKey: t } = await p(n.getPublicKey());
+      const { publicKey: t } = await k(s.getPublicKey());
       return t;
     },
     async signEvent(t) {
-      return p(n.signEvent(t));
+      return k(s.signEvent(t));
     },
     async getRelays() {
       const t = {};
@@ -48,35 +51,35 @@ function Xe(n, e) {
     },
     nip44: {
       async encrypt(t, i) {
-        const { ciphertext: s } = await p(n.nip44Encrypt({ peerPublicKey: t, plaintext: i }));
-        return s;
+        const { ciphertext: n } = await k(s.nip44Encrypt({ peerPublicKey: t, plaintext: i }));
+        return n;
       },
       async decrypt(t, i) {
-        const { plaintext: s } = await p(n.nip44Decrypt({ peerPublicKey: t, payload: i }));
-        return s;
+        const { plaintext: n } = await k(s.nip44Decrypt({ peerPublicKey: t, payload: i }));
+        return n;
       }
     },
     nip04: {
       async encrypt(t, i) {
-        const { ciphertext: s } = await p(n.nip04Encrypt({ peerPublicKey: t, plaintext: i }));
-        return s;
+        const { ciphertext: n } = await k(s.nip04Encrypt({ peerPublicKey: t, plaintext: i }));
+        return n;
       },
       async decrypt(t, i) {
-        const { plaintext: s } = await p(n.nip04Decrypt({ peerPublicKey: t, payload: i }));
-        return s;
+        const { plaintext: n } = await k(s.nip04Decrypt({ peerPublicKey: t, payload: i }));
+        return n;
       }
     },
     _bitlogin: !0
   };
 }
-function me(n) {
-  const e = n.getAttribute("vault-relays"), t = n.getAttribute("discovery-relays");
+function qe(s) {
+  const e = s.getAttribute("vault-relays"), t = s.getAttribute("discovery-relays");
   return {
     vaultRelayUrls: e ? e.split(",").map((i) => i.trim()).filter(Boolean) : void 0,
     discoveryRelayUrls: t ? t.split(",").map((i) => i.trim()).filter(Boolean) : void 0
   };
 }
-const ke = (
+const He = (
   /* css */
   `
 :host {
@@ -92,6 +95,8 @@ const ke = (
   --bl-danger-bg: #fef2f2;
   --bl-warn: #92400e;
   --bl-warn-bg: #fffbeb;
+  --bl-good: #166534;
+  --bl-good-bg: #f0fdf4;
   --bl-radius: 14px;
   /* Caps the widget's own width; a host page that wants it to fill a wider
      container (rather than stay a fixed-width card) overrides this to a
@@ -116,6 +121,8 @@ const ke = (
     --bl-danger-bg: #3a1414;
     --bl-warn: #fcd34d;
     --bl-warn-bg: #3a2a0a;
+    --bl-good: #86efac;
+    --bl-good-bg: #0f2a1a;
   }
 }
 :host([data-theme="dark"]) {
@@ -128,6 +135,8 @@ const ke = (
   --bl-danger-bg: #3a1414;
   --bl-warn: #fcd34d;
   --bl-warn-bg: #3a2a0a;
+  --bl-good: #86efac;
+  --bl-good-bg: #0f2a1a;
 }
 :host([data-theme="light"]) {
   --bl-bg: #ffffff;
@@ -135,6 +144,12 @@ const ke = (
   --bl-muted: #6b7280;
   --bl-border: #e5e7eb;
   --bl-input-bg: #f9fafb;
+  --bl-danger: #b91c1c;
+  --bl-danger-bg: #fef2f2;
+  --bl-warn: #92400e;
+  --bl-warn-bg: #fffbeb;
+  --bl-good: #166534;
+  --bl-good-bg: #f0fdf4;
 }
 * { box-sizing: border-box; }
 .card {
@@ -428,6 +443,203 @@ button:focus-visible { outline: 2px solid var(--bl-accent); outline-offset: 2px;
   font-size: 13px;
   margin: 12px 0;
 }
+.approval-title { text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.wallet-origin { text-align: center; overflow-wrap: anywhere; margin: 0 0 14px; }
+.approval-info summary { display: list-item; min-height: 44px; padding-block: 12px; color: var(--bl-accent); cursor: pointer; }
+.approval-title ~ button, .approval-title ~ form button, .approval-info ~ button { min-height: 48px; border-radius: 28px; }
+.approval-title ~ .notice { font-size: 14px; line-height: 1.45; border-radius: 13px; overflow-wrap: anywhere; }
+.notice.warn { background: var(--bl-warn-bg); color: var(--bl-warn); }
+.notice.error { background: var(--bl-danger-bg); color: var(--bl-danger); }
+.notice.info { background: var(--bl-input-bg); color: var(--bl-fg); border: 1px solid var(--bl-border); }
+.pubkey {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--bl-muted);
+  word-break: break-all;
+}
+.who { display: flex; align-items: center; gap: 12px; margin: 10px 0 12px; }
+.who-pic {
+  flex: none; width: 44px; height: 44px; border-radius: 50%; overflow: hidden;
+  display: grid; place-items: center; font-weight: 700; font-size: 18px;
+  background: var(--bl-input-bg); border: 1px solid var(--bl-border); color: var(--bl-fg);
+}
+.who-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.who-text { min-width: 0; }
+.who-text p { margin: 0; }
+.who-name { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+.account-list { display: grid; gap: 8px; margin: 10px 0 14px; }
+.account-line { display: grid; gap: 2px; }
+.account-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  padding: 8px 10px; border-radius: 10px; border: 1px solid var(--bl-border);
+  background: var(--bl-input-bg); color: var(--bl-fg); font: inherit; margin: 0;
+}
+button.account-row { cursor: pointer; }
+button.account-row:hover { border-color: var(--bl-fg); }
+.account-row.current { background: transparent; }
+.account-row .who-text { display: grid; flex: 1; }
+.account-row .small { flex: none; }
+.divider { border-top: 1px solid var(--bl-border); margin: 18px 0; }
+.small { font-size: 12px; color: var(--bl-muted); }
+/* Your relays (docs/relays.md): the answer carries the only colour; the rows are quiet, and their buttons sit beside them. */
+.relays-answer { display: grid; gap: 2px; margin: 12px 0 14px; padding: 12px 14px; border-radius: 13px; font-size: 14px; line-height: 1.45; background: var(--bl-input-bg); }
+.relays-answer strong { font-size: 17px; line-height: 1.3; }
+.relays-answer.safe { background: var(--bl-good-bg); color: var(--bl-good); }
+.relays-answer.thin, .relays-answer.stale { background: var(--bl-warn-bg); color: var(--bl-warn); }
+.relays-answer.danger, .relays-answer.gone { background: var(--bl-danger-bg); color: var(--bl-danger); }
+.relays-said { margin: 10px 0; font-size: 14px; }
+.relay-group { margin: 18px 0; }
+.relay-group h3 { margin: 0 0 2px; font-size: 14px; }
+.relay-list { list-style: none; margin: 0; padding: 0; }
+.relay-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.relay-row + .relay-row { border-top: 1px solid var(--bl-border); }
+.relay-line { flex: 1 1 160px; min-width: 0; font-size: 14px; line-height: 1.4; }
+.relay-name, .relay-says { display: block; overflow-wrap: anywhere; }
+.relay-name { font-weight: 600; }
+.relay-says { color: var(--bl-muted); font-size: 13px; }
+button.relay-act { flex: none; width: auto; min-height: 44px; margin: 0; padding: 0 14px; border: 1px solid var(--bl-border); border-radius: 22px; background: transparent; color: var(--bl-fg); font: inherit; font-size: 13px; cursor: pointer; }
+button.relay-act:hover { background: var(--bl-input-bg); }
+button.relay-act:disabled { opacity: 0.55; cursor: default; }
+.relay-more { flex: 1 1 160px; min-width: 0; font-size: 14px; line-height: 1.4; }
+.relay-more summary, .relay-fold > summary { cursor: pointer; }
+.relay-more summary { position: relative; display: block; min-height: 44px; padding: 11px 28px 11px 0; list-style: none; }
+.relay-more summary::-webkit-details-marker { display: none; }
+.relay-more summary::after { content: ""; position: absolute; right: 6px; top: 17px; width: 7px; height: 7px; border: solid var(--bl-muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.relay-more[open] summary::after { top: 21px; transform: rotate(225deg); }
+.relay-more p { margin: 2px 0; font-size: 12px; color: var(--bl-muted); overflow-wrap: anywhere; }
+.relay-line { padding: 8px 0; }
+.relay-more .relay-act { margin: 8px 0 12px; }
+.relay-fold { border-top: 1px solid var(--bl-border); font-size: 14px; }
+.relay-fold > summary { min-height: 44px; padding-block: 12px; font-weight: 600; }
+.relay-fold > summary span { color: var(--bl-muted); font-weight: 400; }
+.relay-fold p { margin: 6px 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.relay-fold form { margin: 0; }
+.relay-fold[open] { padding-bottom: 12px; }
+.relay-fold + .small { border-top: 1px solid var(--bl-border); padding-top: 12px; }
+.checkbox-row { min-height: 44px; align-items: center; }
+  .checkbox-row input { margin-top: 0; width: 22px; height: 22px; flex: none; }
+}
+.screen-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px -8px; /* negative left margin optically aligns the chevron with the content edge */
+}
+.screen-head h2 { margin: 0; }
+.icon-back {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  color: var(--bl-muted);
+}
+.icon-back:hover { background: var(--bl-input-bg); color: var(--bl-fg); }
+.icon-back svg { width: 20px; height: 20px; }
+/* Right-aligned helper link under an input (e.g. "Forgot password?"). */
+.field-hint { display: flex; justify-content: flex-end; margin-top: 8px; }
+.field-hint .link-inline {
+  width: auto;
+  margin: 0;
+  padding: 4px 0;
+  border: none;
+  background: none;
+  color: var(--bl-accent);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+/* Collapsed disclosure for every non-primary sign-in path (§LM9.1: the
+   password flow stays the visual headline; alternatives are one tap away).
+   Rows are full-bleed buttons with generous minimum height so the menu works
+   as well under a thumb as a pointer. */
+.options-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  background: none;
+  border: none;
+  color: var(--bl-muted);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 10px 0 8px;
+  margin-top: 8px;
+}
+.options-toggle:hover { color: var(--bl-fg); }
+.options-toggle svg { width: 14px; height: 14px; transition: transform 0.18s ease; }
+.options-toggle.open svg { transform: rotate(180deg); }
+.option-menu {
+  border: 1px solid var(--bl-border);
+  border-radius: 12px;
+  margin-top: 4px;
+  overflow: hidden;
+}
+.option-group-label {
+  padding: 10px 14px 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--bl-muted);
+}
+.option-group-label + .option-row { border-top: none; }
+.notice .link-inline {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.option-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 12px 14px;
+  min-height: 56px;
+  background: none;
+  border: none;
+  border-radius: 0;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--bl-fg);
+}
+.option-row + .option-row { border-top: 1px solid var(--bl-border); }
+.option-row:hover { background: var(--bl-input-bg); }
+.option-row:disabled { opacity: 0.55; cursor: default; }
+.option-icon { flex: none; width: 20px; height: 20px; color: var(--bl-muted); }
+.option-icon svg { display: block; width: 100%; height: 100%; }
+.option-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.option-sub { font-size: 12px; font-weight: 400; color: var(--bl-muted); }
+@media (prefers-reduced-motion: reduce) {
+  .options-toggle svg { transition: none; }
+}
+.row { display: flex; gap: 8px; }
+.row > * { flex: 1; }
+.notice {
+  border-radius: 9px;
+  padding: 10px 12px;
+  font-size: 13px;
+  margin: 12px 0;
+}
+.approval-title { text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.wallet-origin { text-align: center; overflow-wrap: anywhere; margin: 0 0 14px; }
+.approval-info summary { display: list-item; min-height: 44px; padding-block: 12px; color: var(--bl-accent); cursor: pointer; }
+.approval-title ~ button, .approval-title ~ form button, .approval-info ~ button { min-height: 48px; border-radius: 28px; }
+.approval-title ~ .notice { font-size: 14px; line-height: 1.45; border-radius: 13px; overflow-wrap: anywhere; }
 .notice.warn { background: var(--bl-warn-bg); color: var(--bl-warn); }
 .notice.error { background: var(--bl-danger-bg); color: var(--bl-danger); }
 .notice.info { background: var(--bl-input-bg); color: var(--bl-fg); border: 1px solid var(--bl-border); }
@@ -507,16 +719,16 @@ button.account-row:hover { border-color: var(--bl-fg); }
 .phone-number { text-align: center; font-size: 1.1rem; margin: 0 0 10px; }
 .phone-number strong { font-size: 1.6rem; margin-left: 6px; }
 `
-), F = "bc:config", xe = /^nostr\+walletconnect:\/\//iu;
-let v = null;
-function Se(n) {
-  if (!v) {
+), ne = "bc:config", De = /^nostr\+walletconnect:\/\//iu;
+let C = null;
+function ze(s) {
+  if (!C) {
     try {
-      localStorage.removeItem(F);
+      localStorage.removeItem(ne);
     } catch {
     }
-    v = import("./bitlogin-shared-BFH8gojY.js").then((e) => (e.init({
-      appName: n,
+    C = import("./bitlogin-shared-BFH8gojY.js").then((e) => (e.init({
+      appName: s,
       filters: ["nwc"],
       showBalance: !1,
       autoConnect: !1,
@@ -524,30 +736,30 @@ function Se(n) {
       providerConfig: {
         nwc: {
           authorizationUrlOptions: {
-            name: n,
+            name: s,
             requestMethods: ["pay_invoice"]
           }
         }
       }
     }), e)).catch((e) => {
-      throw v = null, e;
+      throw C = null, e;
     });
   }
-  return v;
+  return C;
 }
-function $e(n) {
-  const e = n instanceof Error ? n.message : String(n);
+function je(s) {
+  const e = s instanceof Error ? s.message : String(s);
   return /closed|cancell?ed|dismissed|aborted/iu.test(e);
 }
-async function Ce(n) {
-  const e = await Se(n);
+async function Ye(s) {
+  const e = await ze(s);
   try {
-    const t = await e.requestProvider(), i = e.getConnectorConfig()?.nwcUrl, s = t.client?.nostrWalletConnectUrl, o = typeof i == "string" ? i : typeof s == "string" ? s : "";
-    if (!xe.test(o.trim()))
+    const t = await e.requestProvider(), i = e.getConnectorConfig()?.nwcUrl, n = t.client?.nostrWalletConnectUrl, o = typeof i == "string" ? i : typeof n == "string" ? n : "";
+    if (!De.test(o.trim()))
       throw new Error("The wallet did not return an NWC connection. Try again or paste one manually.");
     return o.trim();
   } catch (t) {
-    if ($e(t)) return null;
+    if (je(t)) return null;
     throw t;
   } finally {
     try {
@@ -555,102 +767,35 @@ async function Ce(n) {
     } catch {
     }
     try {
-      localStorage.removeItem(F);
+      localStorage.removeItem(ne);
     } catch {
     }
   }
 }
-function Re(n) {
+function Ve(s) {
   const e = [];
-  return n.rollbackWarnings.length > 0 && e.push(
-    `${n.rollbackWarnings.length} wallet record${n.rollbackWarnings.length === 1 ? " was" : "s were"} withheld because relays served an older version than this device previously accepted.`
-  ), n.quorumMet || e.push(
+  return s.rollbackWarnings.length > 0 && e.push(
+    `${s.rollbackWarnings.length} wallet record${s.rollbackWarnings.length === 1 ? " was" : "s were"} withheld because relays served an older version than this device previously accepted.`
+  ), s.quorumMet || e.push(
     "Not enough vault relays answered. This connection list may be incomplete."
-  ), n.truncated && e.push(
+  ), s.truncated && e.push(
     "A relay returned the maximum record page. Some wallet connections may be missing."
-  ), n.unreadable.length > 0 && e.push(
-    `${n.unreadable.length} encrypted wallet record${n.unreadable.length === 1 ? " was" : "s were"} unreadable and omitted.`
+  ), s.unreadable.length > 0 && e.push(
+    `${s.unreadable.length} encrypted wallet record${s.unreadable.length === 1 ? " was" : "s were"} unreadable and omitted.`
   ), e;
 }
-const Pe = 2;
-function Qe(n) {
-  const { totalCount: e, reachableCount: t, credentialCurrentCount: i, recoveryCurrentCount: s } = n, o = `Sign-in copy on ${i} of ${e} relays, recovery copy on ${s} of ${e}.`;
-  if (t === 0 && i === 0 && s === 0)
-    return {
-      level: "unknown",
-      headline: "Couldn't reach any relay",
-      detail: "None of the relays answered, so this says nothing about your account. Check your connection and try again.",
-      repairUseful: !1
-    };
-  if (i === 0 && n.relays.some((l) => l.credential === "newer"))
-    return {
-      level: "stale",
-      headline: "This device is out of date",
-      detail: "Relays hold a newer sign-in copy than this device does, which usually means the password was changed somewhere else. Log out and sign in again with your current password.",
-      repairUseful: !1
-    };
-  const a = Math.min(i, s);
-  return a === 0 ? {
-    level: "lost",
-    headline: "Relays have dropped your account",
-    detail: `${o} Until this is fixed, ${i === 0 && s === 0 ? "neither your password nor your recovery phrase" : i === 0 ? "your password" : "your recovery phrase"} can find it from a new device. This device still has it: re-send it now, and keep your private key saved.`,
-    repairUseful: !0
-  } : a < Pe ? {
-    level: "at-risk",
-    headline: "Your account is down to one relay",
-    detail: `${o} Re-send it to the others before that one drops it too.`,
-    repairUseful: !0
-  } : a < e ? {
-    level: "degraded",
-    headline: "Stored, but not everywhere",
-    detail: `${o} Re-send it to fill in the relays that lack a copy.`,
-    repairUseful: !0
-  } : {
-    level: "healthy",
-    headline: "Stored on every relay",
-    detail: `${o} Each copy was checked against the one this device holds.`,
-    repairUseful: !1
-  };
+const V = 140;
+function U(s) {
+  const e = s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/gu, " ").replace(/\s+/gu, " ").trim();
+  return e.length > V ? `${e.slice(0, V - 1)}…` : e;
 }
-function Ne(n) {
-  switch (n) {
-    case "current":
-      return "stored";
-    case "newer":
-      return "newer copy";
-    case "older":
-      return "old copy";
-    case "missing":
-      return "missing";
-    case "unreachable":
-      return "no answer";
-  }
-}
-const B = 140;
-function T(n) {
-  const e = n.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/gu, " ").replace(/\s+/gu, " ").trim();
-  return e.length > B ? `${e.slice(0, B - 1)}…` : e;
-}
-function Le(n, e) {
-  const t = [], i = [
-    ["sign-in", n.credential, e?.credential],
-    ["recovery", n.recovery, e?.recovery]
-  ];
-  for (const [s, o, a] of i)
-    if (!(o === "current" || o === "unreachable"))
-      if (a && !a.ok) {
-        const l = T(a.message);
-        t.push(`Refused the ${s} copy${l ? `: ${l}` : " without giving a reason"}`);
-      } else a?.ok && o === "missing" && t.push(`Said it accepted the ${s} copy, but does not return it`);
-  return t.length === 0 && n.error && (n.credential === "unreachable" || n.recovery === "unreachable") && t.push(`No answer: ${T(n.error)}`), [...new Set(t)];
-}
-function Ee(n) {
+function _e(s) {
   return [
     "BitLogin private key backup",
-    `Saved: ${n.createdAt.toISOString()}`,
+    `Saved: ${s.createdAt.toISOString()}`,
     "",
-    `Public key (npub): ${n.npub}`,
-    `Private key (nsec): ${n.nsec}`,
+    `Public key (npub): ${s.npub}`,
+    `Private key (nsec): ${s.nsec}`,
     "",
     "Anyone with the private key controls this identity. Keep this file offline",
     "or in a password manager, and never send it to anyone.",
@@ -663,43 +808,118 @@ function Ee(n) {
   ].join(`
 `);
 }
-class m extends Error {
+const Ge = "wss://relay.bitblocks.network", $ = (s) => s === Ge, _ = 4, Ze = 2, P = (s) => $(s) ? "BitRelay" : s.replace(/^wss?:\/\//u, ""), K = (s) => s === 1 ? "1 relay keeps" : `${s} relays keep`, O = (s, e = () => !0) => Math.min(...["credential", "recovery"].map((t) => s.relays.filter((i) => e(i) && i[t] === "current").length));
+function Je(s) {
+  if (s.relays.every((c) => c.credential === "unreachable" && c.recovery === "unreachable"))
+    return { level: "unknown", headline: "No relay answered.", detail: "That says nothing about your account. Check your connection, then try again." };
+  if (s.credentialCurrentCount === 0 && s.relays.some((c) => c.credential === "newer"))
+    return { level: "stale", headline: "This device is out of date.", detail: "Your password was probably changed on another device. Log out here, and sign in with the new one." };
+  const e = (c) => (s.added ?? []).includes(c.relayUrl), t = O(s);
+  if (O(s, (c) => !e(c)) === 0) {
+    const c = s.relays.filter((w) => !e(w));
+    if (c.filter((w) => w.credential !== "unreachable" && w.recovery !== "unreachable").length < Math.ceil(c.length / 2)) return { level: "unknown", headline: "Too few relays answered.", detail: "It isn't known yet whether your account is kept. Check your connection, then try again." };
+    const h = "Your account needs sending again.";
+    if (t > 0) return { level: "gone", headline: h, detail: "Only relays of your own have every copy, and a new device doesn't look there. Send it to the others now." };
+    const p = (w) => c.some((L) => L[w] === "current"), m = p("credential") ? "your recovery phrase" : p("recovery") ? "your password" : "your password or your recovery phrase";
+    return { level: "gone", headline: h, detail: `No relay that answered has every copy, so a new device can't find your account with ${m}. This device still has it. Send it now.` };
+  }
+  const i = O(s, (c) => !$(c.relayUrl) && !e(c));
+  if (i >= _) return { level: "safe", headline: "Your account is safe.", detail: `${K(t)} a copy.` };
+  const n = (c) => c.credential === "current" && c.recovery === "current", o = s.relays.some((c) => $(c.relayUrl) && n(c)), a = s.relays.filter((c) => e(c) && n(c)).length, l = [...o ? ["BitRelay"] : [], ...a > 0 ? [`${a} of your own`] : []], u = t > i && l.length > 0 ? `, ${l.join(" and ")} among them` : "", d = l.length > 1 ? "those" : a > 0 ? "your own" : "BitRelay";
+  return i >= Ze ? { level: "thin", headline: "Kept, but thinly.", detail: `${K(t)} a copy${u}. ${_} or more besides ${d} is safe.` } : { level: "danger", headline: "Too few relays keep your account.", detail: `Only ${K(t)} a copy${u}. Send it to more of them now.` };
+}
+const Xe = (s) => new Date(s * 1e3).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+function et(s) {
+  const e = "We suggest you stop using it.";
+  return s.why === "loses" ? `Took it twice, but didn't keep it. ${e}` : s.why === "refuses" ? `Won't take your account. ${e}` : `${s.since ? `Hasn't answered since ${Xe(s.since)}` : `Didn't answer on ${s.days ?? 3} different days`}. ${e}`;
+}
+const re = (s) => !s.ok && !/^(timeout|no reply|held back|WebSocket|Timed out|Not )/u.test(s.message);
+function tt(s, e, t) {
+  if (s.credential === "unreachable" && s.recovery === "unreachable") return "Didn't answer just now.";
+  const i = ["credential", "recovery"].filter((l) => s[l] !== "current");
+  if (i.length === 0) return "Keeps both copies";
+  if (e && [e.credential, e.recovery].some(re)) return "Won't take your account.";
+  if (t > 0) return "Took it, but didn't keep it.";
+  const o = { credential: "sign-in copy", recovery: "recovery copy" };
+  if (i.some((l) => s[l] === "newer" || s[l] === "older")) return "Has a different copy";
+  if (i.length === 2 && i.every((l) => s[l] === "missing")) return "Has no copy";
+  const [a] = i.filter((l) => s[l] === "missing");
+  return a ? `Has no ${o[a]}` : `Didn't answer about your ${o[i[0]]}`;
+}
+function it(s, e, t) {
+  const i = new Map(s);
+  for (const n of e) {
+    const o = t.relays.find((a) => a.relayUrl === n.relayUrl);
+    o && ["credential", "recovery"].some((a) => n[a].ok && o[a] === "missing") && i.set(n.relayUrl, (i.get(n.relayUrl) ?? 0) + 1);
+  }
+  return i;
+}
+function G(s, e, t = /* @__PURE__ */ new Map()) {
+  const i = { keeping: [], missing: [], notWorking: [], later: [] }, n = { current: "there", newer: "a newer one there", older: "an older one there", missing: "not there", unreachable: "no answer" };
+  for (const o of s.relays) {
+    const a = e?.find((p) => p.relayUrl === o.relayUrl), l = o.credential === "current" && o.recovery === "current", u = t.get(o.relayUrl) ?? 0, d = l ? void 0 : s.advice[o.relayUrl] ?? (u >= 2 ? { why: "loses" } : void 0), c = {
+      url: o.relayUrl,
+      name: P(o.relayUrl),
+      says: d ? et(d) : tt(o, a, u),
+      advised: !!d,
+      technical: [
+        o.relayUrl,
+        `Sign-in copy: ${n[o.credential]}. Recovery copy: ${n[o.recovery]}.`,
+        ...o.error ? [U(o.error)] : [],
+        ...a ? [...new Set([a.credential, a.recovery].filter((p) => !p.ok && p.message).map((p) => U(p.message)))] : [],
+        ...d?.why === "refuses" && !a ? [U(d.said) || "It gave no reason."] : []
+      ]
+    }, f = o.credential === "unreachable" && o.recovery === "unreachable", h = $(o.relayUrl) && !f && a !== void 0 && [a.credential, a.recovery].some(re);
+    (l ? i.keeping : h ? i.later : d || f ? i.notWorking : i.missing).push(c);
+  }
+  for (const o of Object.values(i)) o.sort((a, l) => Number($(l.url)) - Number($(a.url)));
+  return i;
+}
+function Z(s) {
+  const e = s.notWorking.filter((i) => i.advised).map((i) => i.url), t = s.missing.map((i) => i.url);
+  return e.length > 0 && t.length > 0 ? { stop: e, send: t, words: `Tidy up: stop using ${e.length}, send to ${t.length}` } : null;
+}
+function st(s, e) {
+  const t = e.relays.filter((i) => s.includes(i.relayUrl) && i.credential === "current" && i.recovery === "current").length;
+  return s.length === 1 ? t === 1 ? `Sent. ${P(s[0])} keeps it now.` : `Sent, but ${P(s[0])} doesn't keep it.` : t === s.length ? `Sent. All ${t} keep it now.` : `Sent your account to ${s.length}. ${t} of them ${t === 1 ? "keeps" : "keep"} it now.`;
+}
+class Q extends Error {
   constructor(e, t) {
     super(`The active signer (${t}) does not support ${e}.`), this.name = "SignerUnsupportedError";
   }
 }
-class Be extends Error {
+class nt extends Error {
   constructor(e, t) {
     super(
       `The signer did not answer ${e} within ${Math.round(t / 1e3)}s. It may be waiting for your approval in another window, or unavailable -- check your signer and try again.`
     ), this.name = "SignerTimeoutError";
   }
 }
-function A(n = window) {
-  const e = n.nostr;
+function J(s = window) {
+  const e = s.nostr;
   return !e || typeof e != "object" || e._bitlogin === !0 || typeof e.getPublicKey != "function" || typeof e.signEvent != "function" ? null : e;
 }
-const Te = 12e4;
-function y(n, e, t) {
-  return new Promise((i, s) => {
-    const o = setTimeout(() => s(new Be(e, t)), t);
-    n.then(
+const rt = 12e4;
+function x(s, e, t) {
+  return new Promise((i, n) => {
+    const o = setTimeout(() => n(new nt(e, t)), t);
+    s.then(
       (a) => {
         clearTimeout(o), i(a);
       },
       (a) => {
-        clearTimeout(o), s(a);
+        clearTimeout(o), n(a);
       }
     );
   });
 }
-class Ae {
+class ot {
   method = "nip07";
   capabilities;
   provider;
   timeoutMs;
   constructor(e, t = {}) {
-    this.provider = e, this.timeoutMs = t.timeoutMs ?? Te, this.capabilities = {
+    this.provider = e, this.timeoutMs = t.timeoutMs ?? rt, this.capabilities = {
       nip44: typeof e.nip44?.encrypt == "function" && typeof e.nip44?.decrypt == "function",
       nip04: typeof e.nip04?.encrypt == "function" && typeof e.nip04?.decrypt == "function",
       getRelays: typeof e.getRelays == "function"
@@ -710,7 +930,7 @@ class Ae {
    *  must surface as an error, not as silently mixed authorship. */
   knownPublicKey = null;
   async getPublicKey() {
-    const e = await y(this.provider.getPublicKey(), "getPublicKey", this.timeoutMs), t = typeof e == "string" ? e.toLowerCase() : "";
+    const e = await x(this.provider.getPublicKey(), "getPublicKey", this.timeoutMs), t = typeof e == "string" ? e.toLowerCase() : "";
     if (!/^[0-9a-f]{64}$/.test(t))
       throw new Error("The extension returned an invalid public key (expected 64 hex characters).");
     return this.knownPublicKey = t, t;
@@ -721,8 +941,8 @@ class Ae {
       content: e.content,
       tags: e.tags ?? [],
       created_at: e.created_at ?? Math.floor(Date.now() / 1e3)
-    }, i = await y(this.provider.signEvent(t), "signEvent", this.timeoutMs);
-    if (!j(i))
+    }, i = await x(this.provider.signEvent(t), "signEvent", this.timeoutMs);
+    if (!ge(i))
       throw new Error("The extension returned an event that does not verify.");
     if (this.knownPublicKey && i.pubkey !== this.knownPublicKey)
       throw new Error("The extension signed with a different identity than this session's.");
@@ -731,23 +951,23 @@ class Ae {
     return i;
   }
   async nip44Encrypt(e, t) {
-    if (!this.capabilities.nip44) throw new m("nip44.encrypt", this.method);
-    return y(this.provider.nip44.encrypt(e, t), "nip44.encrypt", this.timeoutMs);
+    if (!this.capabilities.nip44) throw new Q("nip44.encrypt", this.method);
+    return x(this.provider.nip44.encrypt(e, t), "nip44.encrypt", this.timeoutMs);
   }
   async nip44Decrypt(e, t) {
-    if (!this.capabilities.nip44) throw new m("nip44.decrypt", this.method);
-    return y(this.provider.nip44.decrypt(e, t), "nip44.decrypt", this.timeoutMs);
+    if (!this.capabilities.nip44) throw new Q("nip44.decrypt", this.method);
+    return x(this.provider.nip44.decrypt(e, t), "nip44.decrypt", this.timeoutMs);
   }
   async nip04Encrypt(e, t) {
-    if (!this.capabilities.nip04) throw new m("nip04.encrypt", this.method);
-    return y(this.provider.nip04.encrypt(e, t), "nip04.encrypt", this.timeoutMs);
+    if (!this.capabilities.nip04) throw new Q("nip04.encrypt", this.method);
+    return x(this.provider.nip04.encrypt(e, t), "nip04.encrypt", this.timeoutMs);
   }
   async nip04Decrypt(e, t) {
-    if (!this.capabilities.nip04) throw new m("nip04.decrypt", this.method);
-    return y(this.provider.nip04.decrypt(e, t), "nip04.decrypt", this.timeoutMs);
+    if (!this.capabilities.nip04) throw new Q("nip04.decrypt", this.method);
+    return x(this.provider.nip04.decrypt(e, t), "nip04.decrypt", this.timeoutMs);
   }
 }
-class Ie {
+class at {
   constructor(e, t) {
     this.worker = e, this.userPubkey = t;
   }
@@ -780,101 +1000,133 @@ class Ie {
     return (await this.worker.nip46Nip04Decrypt({ peerPublicKey: e, payload: t })).plaintext;
   }
 }
-let $, q, Me = 0, C, R, Ue = 0;
-function D(n, e) {
-  const t = new URL([".", n].join("/"), import.meta.url);
+let W, oe, lt = 0, F, q, ct = 0;
+function ae(s, e) {
+  const t = new URL([".", s].join("/"), import.meta.url);
   return t.searchParams.set("retry", String(e)), t.href;
 }
-function H() {
-  const n = Me++;
-  return $ ??= (n === 0 ? import("./bitlogin-passphrase.js") : import(
+function le() {
+  const s = lt++;
+  return W ??= (s === 0 ? import("./bitlogin-passphrase.js") : import(
     /* @vite-ignore */
-    D("bitlogin-passphrase.js", n)
+    ae("bitlogin-passphrase.js", s)
+  )).then(
+    (e) => oe = e,
+    (e) => {
+      throw W = void 0, e;
+    }
+  ), W;
+}
+function ce() {
+  const s = ct++;
+  return F ??= (s === 0 ? import("./bitlogin-qr.js") : import(
+    /* @vite-ignore */
+    ae("bitlogin-qr.js", s)
   )).then(
     (e) => q = e,
     (e) => {
-      throw $ = void 0, e;
+      throw F = void 0, e;
     }
-  ), $;
+  ), F;
 }
-function W() {
-  const n = Ue++;
-  return C ??= (n === 0 ? import("./bitlogin-qr.js") : import(
-    /* @vite-ignore */
-    D("bitlogin-qr.js", n)
-  )).then(
-    (e) => R = e,
-    (e) => {
-      throw C = void 0, e;
-    }
-  ), C;
+async function ht() {
+  return (oe ?? await le()).generatePassphrase().secret;
 }
-async function Ke() {
-  return (q ?? await H()).generatePassphrase().secret;
-}
-function I(n, e, t) {
-  return R ? R.renderQrSvg(n, e) : (W().then(t, () => {
+function X(s, e, t) {
+  return q ? q.renderQrSvg(s, e) : (ce().then(t, () => {
   }), null);
 }
-let M = !1;
-function Oe() {
-  if (M) return;
-  M = !0;
-  const n = typeof requestIdleCallback == "function" ? (t) => void requestIdleCallback(t, { timeout: 3e3 }) : (t) => void setTimeout(t, 200);
+let ee = !1;
+function dt() {
+  if (ee) return;
+  ee = !0;
+  const s = typeof requestIdleCallback == "function" ? (t) => void requestIdleCallback(t, { timeout: 3e3 }) : (t) => void setTimeout(t, 200);
   (typeof requestAnimationFrame == "function" ? (t) => requestAnimationFrame(() => setTimeout(t, 0)) : (t) => setTimeout(t, 0))(
-    () => n(() => {
-      H().catch(() => {
-      }), W().catch(() => {
+    () => s(() => {
+      le().catch(() => {
+      }), ce().catch(() => {
       });
     })
   );
 }
-let w = null;
-function Fe(n, e) {
-  w = { owner: n, info: e };
+let N = null;
+function ut(s, e) {
+  N = { owner: s, info: e };
 }
-function f(n) {
-  w?.owner === n && (w = null);
+function R(s) {
+  N?.owner === s && (N = null);
 }
-function U() {
-  return w ? { ...w.info } : null;
+function te() {
+  return N ? { ...N.info } : null;
 }
-const z = {
+const he = {
   /** A file larger than this is not read. An export is a few kilobytes. */
   bytes: 2e6
-}, qe = /nsec1[023456789acdefghjklmnpqrstuvwxyz]{58}(?![023456789acdefghjklmnpqrstuvwxyz])/gu;
-function De(n) {
-  if (typeof n != "string" || n.length === 0) return { kind: "unknown", why: "The file is empty." };
-  if (n.length > z.bytes) return { kind: "unknown", why: "The file is too large to be a BitLogin export." };
-  const e = n.trim();
+}, pt = /nsec1[023456789acdefghjklmnpqrstuvwxyz]{58}(?![023456789acdefghjklmnpqrstuvwxyz])/gu;
+function yt(s) {
+  if (typeof s != "string" || s.length === 0) return { kind: "unknown", why: "The file is empty." };
+  if (s.length > he.bytes) return { kind: "unknown", why: "The file is too large to be a BitLogin export." };
+  const e = s.trim();
   if (e.startsWith("{"))
     try {
-      return { kind: "recovery-export", file: O(JSON.parse(e)) };
+      return { kind: "recovery-export", file: se(JSON.parse(e)) };
     } catch (i) {
       return { kind: "unknown", why: `It looks like a recovery export, but it can't be read: ${i instanceof Error ? i.message : String(i)}` };
     }
-  const t = [...new Set(e.match(qe) ?? [])];
+  const t = [...new Set(e.match(pt) ?? [])];
   return t.length === 1 ? { kind: "key", key: t[0] } : t.length > 1 ? { kind: "unknown", why: 'The file holds more than one private key. Paste the one you mean under "Import a Nostr key".' } : { kind: "unknown", why: `This is not a file BitLogin's "Export identity" made: it holds neither a recovery export nor a private key.` };
 }
-const k = (n) => {
-  const e = ae(typeof navigator > "u" ? "" : navigator.userAgent);
-  return e ? `${n} ${e}` : n;
-}, g = {
+const gt = 50, bt = 2e3;
+function ft(s, e) {
+  let t = !1, i = null, n;
+  const o = () => {
+    t = !1;
+    const h = i;
+    i = null, h?.();
+  }, a = (h) => {
+    clearTimeout(n), n = setTimeout(o, h);
+  }, l = () => {
+    t = !0, a(bt);
+  }, u = () => {
+    t && a(gt);
+  }, d = (h) => h.key === " " && !h.repeat, c = (h) => {
+    d(h) && l();
+  }, f = (h) => {
+    d(h) && u();
+  };
+  return s.addEventListener("pointerdown", l), s.addEventListener("keydown", c), e.addEventListener("keyup", f, !0), e.addEventListener("pointerup", u, !0), e.addEventListener("pointercancel", u, !0), {
+    redraw: (h) => {
+      t ? i = h : h();
+    },
+    stop: () => {
+      clearTimeout(n), t = !1, i = null, s.removeEventListener("pointerdown", l), s.removeEventListener("keydown", c), e.removeEventListener("keyup", f, !0), e.removeEventListener("pointerup", u, !0), e.removeEventListener("pointercancel", u, !0);
+    }
+  };
+}
+function wt(s, e) {
+  const t = s.activeElement, { action: i, pubkey: n } = t?.dataset ?? {};
+  if (e(), !i) return;
+  Array.from(s.querySelectorAll("[data-action]")).find((a) => a.dataset.action === i && a.dataset.pubkey === n)?.focus({ preventScroll: !0 });
+}
+const E = (s) => {
+  const e = Ne(typeof navigator > "u" ? "" : navigator.userAgent);
+  return e ? `${s} ${e}` : s;
+}, S = {
   extension: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M6.5 6.7h.01"/><path d="M9.3 6.7h.01"/></svg>',
   remote: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3"/><path d="M21 14v0.01"/><path d="M14 21h0.01"/><path d="M17.5 17.5L21 21"/></svg>',
   importKey: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H21"/><path d="M18 12v3.2"/><path d="M14.8 12v2.2"/></svg>',
   recover: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5v5h5"/><path d="M4.2 14a8 8 0 1 0 1.9-8.3L2.5 10"/></svg>',
   passkey: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c-3 0-5.5 2.4-5.5 5.4v2.3c0 3.4-.7 5.3-1.6 6.8"/><path d="M12 7.2a2.9 2.9 0 0 0-2.9 2.9v2.1c0 2.6-.5 4.6-1.3 6.3"/><path d="M12 10.5v2.2c0 2.7-.4 4.9-1.1 6.8"/><path d="M15 9.6c.3.7.4 1.5.4 2.4 0 2.9-.3 5.3-.9 7.3"/><path d="M17.5 8.9c.6 3.4.4 7.1-.4 10.2"/></svg>'
-}, He = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>', We = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
-function ze() {
-  const n = window.nswp;
-  if (typeof n?.cancelScan == "function")
+}, mt = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>', vt = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
+function kt() {
+  const s = window.nswp;
+  if (typeof s?.cancelScan == "function")
     try {
-      n.cancelScan.call(n);
+      s.cancelScan.call(s);
     } catch {
     }
 }
-class P extends HTMLElement {
+class H extends HTMLElement {
   root;
   worker;
   vaultRelayUrls = [];
@@ -884,6 +1136,13 @@ class P extends HTMLElement {
   busy = !1;
   /** Log out was pressed, and the worker hasn't answered yet. */
   signingOut = !1;
+  /** Signing out waits for a payment under way in this browser, in any of BitLogin's pages (paymentGate.ts). */
+  finishingPayment = !1;
+  /** Another account was chosen while a payment is going: it is finished first. */
+  switchWaits = !1;
+  /** "Lock now" pressed during a payment: asked whether to wait for it, then waiting. */
+  lockAsks = "";
+  presses = null;
   errorMessage;
   /**
    * The relays that may hold the account didn't all answer (RelaysSlowError, 2026-11-26): the words, the same press
@@ -903,10 +1162,10 @@ class P extends HTMLElement {
    * /pair/ takes codes only from those. The same words as the kit's menu row, so it reads as one feature.
    */
   get phoneHere() {
-    return this.hasAttribute("phone-sign-in") && S(location.origin);
+    return this.hasAttribute("phone-sign-in") && I(location.origin);
   }
   /** In a headset (a headset's browser, or one that says it can run VR), the phone is the first way offered. */
-  phoneFirst = typeof navigator < "u" && J(navigator.userAgent);
+  phoneFirst = typeof navigator < "u" && Ke(navigator.userAgent);
   /** The code this page shows for the phone, its QR's address, and the number the phone asks, once it asks. */
   phoneOffer = null;
   /** The scan press is up (docs/phone-shows-the-code.md Q2), and nothing is under way. */
@@ -1006,6 +1265,8 @@ class P extends HTMLElement {
   takingUpKept = !1;
   revealNeedsProof = !1;
   changePasswordNewCredential = "";
+  /** The login name on the password form. Known only since a sign-in on this page: it isn't kept, so it can be typed. */
+  changePasswordName = "";
   /**
    * The screen whose new password couldn't be made: the wordlist didn't load (offline before the service worker had
    * it, or a fetch that failed). That screen says so and offers to try again; nothing already done is undone.
@@ -1025,19 +1286,19 @@ class P extends HTMLElement {
     const e = this.session;
     let t = !1;
     try {
-      const i = !Y.includes(location.origin);
-      t = window.top === window && S(location.origin) && (!i || window.bitloginBitrelayStandIn === !0);
+      const i = !we.includes(location.origin);
+      t = window.top === window && I(location.origin) && (!i || window.bitloginBitrelayStandIn === !0);
     } catch {
       t = !1;
     }
     if (!e || e.method !== "bitlogin" || !e.accountId || !t) return this.bitrelay = null;
     if (this.bitrelay?.pubkey !== e.publicKey) {
-      this.bitrelay = new V(e.publicKey, {
-        call: (s) => this.worker.bitrelayCall(s),
-        memory: (s) => this.worker.bitrelayMemory(s ? { memory: s } : {}),
+      this.bitrelay = new pe(e.publicKey, {
+        call: (n) => this.worker.bitrelayCall(n),
+        memory: (n) => this.worker.bitrelayMemory(n ? { memory: n } : {}),
         now: () => Date.now(),
         changed: () => {
-          this.screen === "dashboard" && this.render();
+          this.renderBehind("dashboard");
         }
       });
       const i = this.bitrelay;
@@ -1055,11 +1316,18 @@ class P extends HTMLElement {
   recoveredByRebuild = !1;
   // Replica health panel (§24.4): null while a check is running or has failed.
   replicaHealth = null;
+  /** What the page is doing, in words shown beside the spinner; null when nothing. */
   replicaHealthBusy = null;
+  /** The public list of relays, once asked for (docs/relays.md). */
+  publicRelayList = null;
+  relayTyped = "";
   replicaRepairNote = "";
   /** Each relay's reply to the last re-send, so a refusal can be shown in the
    *  relay's own words. Cleared whenever a fresh check starts. */
   replicaRepairReplies = null;
+  /** How often in this visit a relay took a copy and didn't have it afterwards. */
+  relaysNotKept = /* @__PURE__ */ new Map();
+  relaysNotKeptOf = "";
   // Brief animated brass-seal stamp (matching the widget's own brand mark) shown once over
   // the destination screen right after a real security-relevant success -- see flashSuccess().
   pendingSuccessLabel = null;
@@ -1092,7 +1360,7 @@ class P extends HTMLElement {
   constructor() {
     super(), this.root = this.attachShadow({ mode: "open" });
     const e = new CSSStyleSheet();
-    e.replaceSync(ke), this.root.adoptedStyleSheets = [e], this.worker = new le(), this.worker.onSignedOut = () => {
+    e.replaceSync(He), this.root.adoptedStyleSheets = [e], this.worker = new Le(), this.worker.onSignedOut = () => {
       if (!(!this.session || this.altSigner)) {
         if (this.busy) return void (this.clearedPending = !0);
         this.applyCleared();
@@ -1107,23 +1375,23 @@ class P extends HTMLElement {
     };
   }
   connectedCallback() {
-    const e = me(this);
-    if (this.vaultRelayUrls = e.vaultRelayUrls ?? [], this.discoveryRelayUrls = e.discoveryRelayUrls ?? [], this.worker.configure({ vaultRelayUrls: this.vaultRelayUrls, discoveryRelayUrls: this.discoveryRelayUrls, ...N() ? { ownPage: !0 } : {} }).then(() => this.tryRestoreSession()), this.phoneHere && !this.phoneFirst && navigator.xr?.isSessionSupported?.("immersive-vr").then(
+    const e = qe(this);
+    if (this.vaultRelayUrls = e.vaultRelayUrls ?? [], this.discoveryRelayUrls = e.discoveryRelayUrls ?? [], this.worker.configure({ vaultRelayUrls: this.vaultRelayUrls, discoveryRelayUrls: this.discoveryRelayUrls, ...z() ? { ownPage: !0 } : {}, ...this.hasAttribute("data-quiet-copies") ? { quietCopies: !0 } : {} }).then(() => this.tryRestoreSession()), this.phoneHere && !this.phoneFirst && navigator.xr?.isSessionSupported?.("immersive-vr").then(
       (i) => {
-        i && !this.phoneFirst && (this.phoneFirst = !0, (this.screen === "welcome" || this.screen === "login") && this.render());
+        i && !this.phoneFirst && (this.phoneFirst = !0, this.renderBehind("welcome", "login"));
       },
       () => {
       }
-    ), this.root.addEventListener("click", (t) => this.onClick(t)), this.root.addEventListener("submit", (t) => this.onSubmit(t)), this.root.addEventListener("change", (t) => void this.onFileChange(t)), this.root.addEventListener("input", (t) => this.keepGeneratedPassword(t)), this.lockWatch = setInterval(() => void this.noticeLocked(), 3e4), this.render(), this.startAtSignIn && this.askPasskeyHere(), Oe(), this.installedProvider = we(this, () => this.vaultRelayUrls), !window.nostr)
+    ), this.presses?.stop(), this.presses = ft(this.root, window), this.root.addEventListener("click", (t) => this.onClick(t)), this.root.addEventListener("submit", (t) => this.onSubmit(t)), this.root.addEventListener("change", (t) => void this.onFileChange(t)), this.root.addEventListener("input", (t) => this.keepGeneratedPassword(t)), this.lockWatch = setInterval(() => void this.noticeLocked(), 3e4), this.render(), this.startAtSignIn && this.askPasskeyHere(), dt(), this.installedProvider = We(this, () => this.vaultRelayUrls), !window.nostr)
       try {
         window.nostr = this.installedProvider;
       } catch {
       }
   }
   disconnectedCallback() {
-    this.stopPhone(), this.lockWatch !== null && clearInterval(this.lockWatch), this.lockWatch = null, this.stopTakeBackChecks(), this.successDismissTimer !== null && clearTimeout(this.successDismissTimer);
+    this.presses?.stop(), this.presses = null, this.stopPhone(), this.lockWatch !== null && clearInterval(this.lockWatch), this.lockWatch = null, this.stopTakeBackChecks(), this.successDismissTimer !== null && clearTimeout(this.successDismissTimer);
     const e = !!(this.session || this.altSigner);
-    f(this), this.releaseSigner(), e && console.error(
+    R(this), this.releaseSigner(), e && console.error(
       `[BitLogin] <bitlogin-auth> was removed from the DOM while a session was active. Its crypto worker is now torn down, so later signEvent/getPublicKey calls will reject. If this was an incidental re-render, mount the element in a stable container your re-renders don't replace; see the BitLogin README, "Integration gotcha".`
     ), this.worker.terminate(
       "BitLogin's <bitlogin-auth> element was removed from the DOM, tearing down its signer. Re-mount the widget or reload the page to sign in again."
@@ -1180,19 +1448,27 @@ class P extends HTMLElement {
   secureGuest(e) {
     this.pairedGuest = !1, this.guestFamily = e, this.importKey = "", this.errorMessage = "", this.goto("create-name");
   }
+  signingOutWords() {
+    return this.finishingPayment ? "Finishing your payment, then signing you out." : "Signing out…";
+  }
   async logout() {
     if (this.altSigner) {
-      this.altSigner.method === "nip46" && this.worker.nip46Disconnect(), this.altSigner = null, this.session = null, this.passkeySession = !1, this.phraseRebuildsIdentity = !1, f(this), this.releaseSigner(), u(null), this.dispatchEvent(new CustomEvent("bitlogin-logout")), this.goto("welcome");
+      this.altSigner.method === "nip46" && this.worker.nip46Disconnect(), this.altSigner = null, this.session = null, this.passkeySession = !1, this.phraseRebuildsIdentity = !1, R(this), this.releaseSigner(), v(null), this.dispatchEvent(new CustomEvent("bitlogin-logout")), this.goto("welcome");
       return;
     }
     if (!this.signingOut) {
       this.signingOut = !0, this.render();
       try {
-        await this.worker.logout();
+        await M(() => this.worker.logout(), {
+          waiting: () => {
+            this.finishingPayment = !0, this.render();
+          },
+          save: () => this.worker.paySettingsLoad()
+        });
       } catch (e) {
-        return this.signingOut = !1, this.fail(e);
+        return this.signingOut = !1, this.finishingPayment = !1, this.fail(e);
       }
-      this.signingOut = !1, this.session = null, this.passkeySession = !1, this.phraseRebuildsIdentity = !1, f(this), this.releaseSigner(), u(null), this.dispatchEvent(new CustomEvent("bitlogin-logout")), this.goto("welcome"), this.refreshAccounts();
+      this.signingOut = !1, this.finishingPayment = !1, this.session = null, this.passkeySession = !1, this.phraseRebuildsIdentity = !1, R(this), this.releaseSigner(), v(null), this.dispatchEvent(new CustomEvent("bitlogin-logout")), this.goto("welcome"), this.refreshAccounts();
     }
   }
   /** The accounts kept on this device, read again from the worker; the view is drawn again where it shows them. */
@@ -1203,13 +1479,13 @@ class P extends HTMLElement {
     } catch {
       this.accounts = [];
     }
-    JSON.stringify(this.accounts) !== e && (this.screen === "welcome" || this.screen === "accounts" || this.screen === "dashboard") && this.render();
+    JSON.stringify(this.accounts) !== e && this.renderBehind("welcome", "accounts", "dashboard");
   }
   /** The account in hand is no longer the one signed in here: the host is told, and nothing of it is left. */
   endSession(e) {
     this.stopTakeBackChecks();
     const t = !!this.session;
-    this.session = null, this.passkeySession = !1, this.phraseRebuildsIdentity = !1, this.loginName = "", this.sessionWarnings = [], this.lastSignedEventJson = "", f(this), this.releaseSigner(), t && u(null), t && this.dispatchEvent(new CustomEvent("bitlogin-logout", e ? { detail: e } : void 0));
+    this.session = null, this.passkeySession = !1, this.phraseRebuildsIdentity = !1, this.loginName = "", this.sessionWarnings = [], this.lastSignedEventJson = "", R(this), this.releaseSigner(), t && v(null), t && this.dispatchEvent(new CustomEvent("bitlogin-logout", e ? { detail: e } : void 0));
   }
   /**
    * Switch to another account kept on this device (docs/account-switching.md): no password, no relay. A host
@@ -1217,10 +1493,11 @@ class P extends HTMLElement {
    */
   async switchAccount(e) {
     if (!e || this.altSigner || e === this.session?.publicKey) return this.goto(this.session ? "dashboard" : "welcome");
+    if (this.switchWaits) return;
     this.errorMessage = void 0;
     let t;
     try {
-      t = await this.worker.accountsSwitch(e);
+      t = await this.switchAfterPayments(() => this.worker.accountsSwitch(e));
     } catch {
       return this.errorMessage = "That account could not be opened here.", this.render();
     }
@@ -1230,9 +1507,25 @@ class P extends HTMLElement {
       return this.endSession(), this.goto("welcome"), this.errorMessage = "That account is no longer kept on this device. Sign in to it the ordinary way.", this.refreshAccounts();
     this.endSession(), this.takeRestored(t), this.refreshAccounts();
   }
+  /** As a sign-out does (paymentGate.ts): a payment in any of BitLogin's pages is finished first, and that is said. */
+  async switchAfterPayments(e) {
+    try {
+      return await M(e, {
+        waiting: () => {
+          this.switchWaits = !0, this.render();
+        },
+        save: () => this.worker.paySettingsLoad()
+      });
+    } finally {
+      this.switchWaits = !1;
+    }
+  }
+  renderSwitchWaits() {
+    return this.switchWaits ? '<p role="status"><span class="spinner"></span>Finishing your payment, then switching you.</p>' : "";
+  }
   /** Make room to sign in as another account. Everyone kept here stays kept. */
   async addAccount() {
-    await this.worker.accountsAdd(), this.endSession(), this.goto("welcome"), this.refreshAccounts();
+    this.switchWaits || (await this.switchAfterPayments(() => this.worker.accountsAdd()), this.endSession(), this.goto("welcome"), this.refreshAccounts());
   }
   /** A picture, or the first letter of a name where there is none or it can't be fetched. */
   renderAvatar(e, t) {
@@ -1242,14 +1535,14 @@ class P extends HTMLElement {
   /** The accounts kept here, as rows to press. `others` leaves out the one signed in. */
   renderAccountRows(e) {
     return this.accounts.filter((t) => !(e && t.active)).map((t) => {
-      const i = `${t.npub.slice(0, 12)}…${t.npub.slice(-6)}`, s = `
+      const i = `${t.npub.slice(0, 12)}…${t.npub.slice(-6)}`, n = `
           <span class="who-pic" aria-hidden="true">${this.renderAvatar(t.name ?? "", t.picture)}</span>
           <span class="who-text">
             <span class="who-name">${r(t.name || "An account with no name")}</span>
             <span class="pubkey">${r(i)}</span>
           </span>`;
-      return t.active ? `<div class="account-row current" data-account="${r(t.pubkey)}">${s}<span class="small">Signed in</span></div>` : `<div class="account-line">
-               <button class="account-row" type="button" data-action="account-switch" data-pubkey="${r(t.pubkey)}" data-account="${r(t.pubkey)}">${s}</button>
+      return t.active ? `<div class="account-row current" data-account="${r(t.pubkey)}">${n}<span class="small">Signed in</span></div>` : `<div class="account-line">
+               <button class="account-row" type="button" data-action="account-switch" data-pubkey="${r(t.pubkey)}" data-account="${r(t.pubkey)}" ${this.switchWaits ? "disabled" : ""}>${n}</button>
                ${e ? "" : `<button class="link" type="button" data-action="account-remove" data-pubkey="${r(t.pubkey)}">Remove from this device</button>`}
              </div>`;
     }).join("");
@@ -1273,8 +1566,8 @@ class P extends HTMLElement {
     if (this.vaultRequest) throw new Error("A wallet connection request is already in progress.");
     if (this.altSigner) return null;
     const t = e.forSite ?? window.location.origin, i = e.appName?.trim() || window.location.hostname || "This app";
-    return new Promise((s) => {
-      this.vaultRequest = { appName: i, reason: e.reason, origin: t, ...e.forSite ? { site: e.forSite } : {}, stage: "auth", resolve: s }, this.dispatchEvent(new CustomEvent("bitlogin-request-pending")), (async () => {
+    return new Promise((n) => {
+      this.vaultRequest = { appName: i, reason: e.reason, origin: t, ...e.forSite ? { site: e.forSite } : {}, stage: "auth", resolve: n }, this.dispatchEvent(new CustomEvent("bitlogin-request-pending")), (async () => {
         try {
           if (!(await this.worker.getSessionStatus()).unlocked) {
             this.goto("login");
@@ -1377,7 +1670,7 @@ class P extends HTMLElement {
     if (e) {
       this.setBusy(!0);
       try {
-        const t = await Ce(e.appName);
+        const t = await Ye(e.appName);
         if (t === null) {
           this.setBusy(!1);
           return;
@@ -1406,14 +1699,14 @@ class P extends HTMLElement {
       this.setBusy(!1), this.finishVaultRequest(e);
       return;
     }
-    const s = t.trim() || `${i.appName} wallet`;
-    await this.worker.vaultSaveNwc({ uri: e, label: s, ...i.site ? { site: i.site } : {} }), this.setBusy(!1), this.finishVaultRequest(e), this.flashSuccess(this.screen, "Wallet connected");
+    const n = t.trim() || `${i.appName} wallet`;
+    await this.worker.vaultSaveNwc({ uri: e, label: n, ...i.site ? { site: i.site } : {} }), this.setBusy(!1), this.finishVaultRequest(e), this.flashSuccess(this.screen, "Wallet connected");
   }
   async loadVaultManage() {
     this.vaultConnections = null, this.vaultIntegrityWarnings = [], this.goto("vault-manage");
     try {
       const e = await this.worker.vaultList();
-      this.vaultConnections = e.connections, this.vaultIntegrityWarnings = Re(e);
+      this.vaultConnections = e.connections, this.vaultIntegrityWarnings = Ve(e);
     } catch (e) {
       this.errorMessage = e instanceof Error ? e.message : String(e), this.vaultConnections = [];
     }
@@ -1472,13 +1765,13 @@ class P extends HTMLElement {
    * detail shape: which method granted the session and what it can do (§LM3). The
    * pre-existing `publicKey` field is unchanged for hosts written before `method`. */
   dispatchLogin() {
-    this.takingUpKept || (this.provedAt = Date.now()), this.session && u(this.session.publicKey, { name: this.shownName(this.session.publicKey), picture: this.profile?.pubkey === this.session.publicKey ? this.profile.found?.picture : void 0 }), this.startTakeBackChecks(), this.refreshAccounts();
+    this.takingUpKept || (this.provedAt = Date.now()), this.session && v(this.session.publicKey, { name: this.shownName(this.session.publicKey), picture: this.profile?.pubkey === this.session.publicKey ? this.profile.found?.picture : void 0 }), this.startTakeBackChecks(), this.refreshAccounts();
     const e = this.altSigner?.capabilities ?? {
       nip44: !0,
       nip04: !0,
       getRelays: !0
     };
-    this.session && Fe(this, {
+    this.session && ut(this, {
       method: this.session.method,
       publicKey: this.session.publicKey,
       npub: this.session.npub
@@ -1490,7 +1783,8 @@ class P extends HTMLElement {
           capabilities: e
         }
       })
-    );
+    ), this.session && !this.altSigner && this.worker.paySettingsLoad(!0).catch(() => {
+    });
   }
   noteSignerClaim(e) {
     e || (this.sessionWarnings = [
@@ -1532,7 +1826,7 @@ class P extends HTMLElement {
    * pressed), and not for a session another signer holds.
    */
   startTakeBackChecks() {
-    if (this.stopTakeBackChecks(), !this.session || this.altSigner || N()) return;
+    if (this.stopTakeBackChecks(), !this.session || this.altSigner || z()) return;
     this.checkTakenBack(), this.takeBackHourly = setInterval(() => void this.checkTakenBack(), 36e5);
     const e = () => void this.worker.signerWatch(document.visibilityState === "visible", !0).catch(() => {
     });
@@ -1583,7 +1877,7 @@ class P extends HTMLElement {
   async makeCredential(e) {
     let t;
     try {
-      t = await Ke();
+      t = await ht();
     } catch {
       this.credentialUnmade = e, this.render();
       return;
@@ -1592,10 +1886,10 @@ class P extends HTMLElement {
   }
   /** The made password, to read and copy; or, while there is none, why not and a press to try again. */
   renderNewCredential(e, t, i) {
-    const s = this.credentialUnmade === e ? `<div class="notice warn" role="alert" data-credential-unmade>BitLogin couldn't make ${t ? "a different" : "a new"} password: part of BitLogin didn't load. Check your connection, then try again.</div>
+    const n = this.credentialUnmade === e ? `<div class="notice warn" role="alert" data-credential-unmade>BitLogin couldn't make ${t ? "a different" : "a new"} password: part of BitLogin didn't load. Check your connection, then try again.</div>
           <button class="${t ? "secondary" : "primary"}" type="button" data-action="retry-credential">Make a new password</button>` : "";
     return t ? `<div class="credential-box" id="credential-box">${r(t)}</div>
-          <button class="secondary" type="button" data-action="copy-credential">${i}</button>${s}` : s || '<p class="small" aria-live="polite"><span class="spinner"></span>Making a new password…</p>';
+          <button class="secondary" type="button" data-action="copy-credential">${i}</button>${n}` : n || '<p class="small" aria-live="polite"><span class="spinner"></span>Making a new password…</p>';
   }
   setBusy(e) {
     if (this.busy = e, !e && this.clearedPending) return this.applyCleared();
@@ -1654,8 +1948,8 @@ class P extends HTMLElement {
     try {
       const i = window.PasswordCredential;
       if (!i || !navigator.credentials?.store) return;
-      const s = new i({ id: e, password: t, name: e });
-      await navigator.credentials.store(s);
+      const n = new i({ id: e, password: t, name: e });
+      await navigator.credentials.store(n);
     } catch {
     }
   }
@@ -1734,7 +2028,7 @@ class P extends HTMLElement {
         this.handleExtensionConfirm();
         return;
       case "goto-pair":
-        window.location.assign(new URL("/pair/", L(location.origin, document.documentElement.dataset.pairAt)).href);
+        window.location.assign(new URL("/pair/", j(location.origin, document.documentElement.dataset.pairAt)).href);
         return;
       case "goto-phone":
         if (!this.phoneHere) return;
@@ -1753,9 +2047,9 @@ class P extends HTMLElement {
         this.handleBunkerConfirm();
         return;
       case "copy-bunker-uri": {
-        const s = t, o = s.textContent ?? "Copy", a = (l) => {
-          s.textContent = l, setTimeout(() => {
-            s.isConnected && (s.textContent = o);
+        const n = t, o = n.textContent ?? "Copy", a = (l) => {
+          n.textContent = l, setTimeout(() => {
+            n.isConnected && (n.textContent = o);
           }, 2e3);
         };
         if (!this.bunkerConnectUri || !navigator.clipboard?.writeText) {
@@ -1778,7 +2072,7 @@ class P extends HTMLElement {
         this.goto("confirm-phrase");
         return;
       case "goto-change-password":
-        this.changePasswordNewCredential = "", this.goto("change-password"), this.makeCredential("change-password");
+        this.changePasswordNewCredential = "", this.changePasswordName = this.loginName, this.goto("change-password"), this.makeCredential("change-password");
         return;
       case "goto-export":
         this.goto("export");
@@ -1790,16 +2084,16 @@ class P extends HTMLElement {
         (this.screen === "create-credential" || this.screen === "change-password" || this.screen === "recover-new-credentials") && this.makeCredential(this.screen);
         return;
       case "copy-credential": {
-        const s = this.root.querySelector("#credential-box"), o = t, a = o.textContent ?? "Copy", l = (b) => {
-          o.textContent = b, setTimeout(() => {
+        const n = this.root.querySelector("#credential-box"), o = t, a = o.textContent ?? "Copy", l = (u) => {
+          o.textContent = u, setTimeout(() => {
             o.isConnected && (o.textContent = a);
           }, 2e3);
         };
-        if (!s || !navigator.clipboard?.writeText) {
+        if (!n || !navigator.clipboard?.writeText) {
           l("Copy not available — select the text manually");
           return;
         }
-        navigator.clipboard.writeText(s.textContent ?? "").then(
+        navigator.clipboard.writeText(n.textContent ?? "").then(
           () => l("Copied"),
           () => l("Copy failed — select the text manually")
         );
@@ -1813,8 +2107,22 @@ class P extends HTMLElement {
       case "goto-health":
       case "health-recheck":
         return this.loadReplicaHealth();
-      case "health-repair":
-        return this.handleRepairReplicas();
+      case "relays-send":
+        return this.relaysWork("Sending your account…", { send: (t.dataset.relays ?? "").split(" ").filter(Boolean) });
+      case "relays-stop":
+        return this.relaysWork("Saving your choice…", { stop: [t.dataset.relay] });
+      case "relays-use":
+        return this.relaysWork("Saving your choice…", { use: [t.dataset.relay] });
+      case "relays-tidy": {
+        const n = this.replicaHealth && Z(G(this.replicaHealth, this.replicaRepairReplies, this.relaysNotKept));
+        return n ? this.relaysWork("Tidying up…", n) : void 0;
+      }
+      case "relays-public":
+        return this.relaysPublic("Reading your public list…", () => this.worker.publicRelays());
+      case "relays-public-save": {
+        const n = this.publicRelayList?.id ?? "";
+        return this.relaysPublic("Publishing the shorter list…", () => this.worker.publicRelaysSave(n), "Done. Your public list is the shorter one now.");
+      }
       case "sign-test-event":
         return this.handleSignTestEvent();
       case "reveal-nsec":
@@ -1841,6 +2149,10 @@ class P extends HTMLElement {
         }), this.refreshAccounts();
       case "lock-now":
         return this.lockNowPressed();
+      case "lock-now-anyway":
+        return this.lockHere();
+      case "lock-now-wait":
+        return this.lockAfterPayment();
       case "goto-lock-settings":
         this.lockNote = "", this.goto("lock-settings");
         return;
@@ -1855,8 +2167,8 @@ class P extends HTMLElement {
         this.lock = await this.worker.lockDisable(), this.lockNote = "The lock is off.", this.render();
         return;
       case "rollback-retry": {
-        const s = this.pendingRollback?.kind;
-        this.pendingRollback = null, this.goto(s === "change-password" ? "change-password" : "login");
+        const n = this.pendingRollback?.kind;
+        this.pendingRollback = null, this.goto(n === "change-password" ? "change-password" : "login");
         return;
       }
       case "rollback-continue":
@@ -1892,6 +2204,8 @@ class P extends HTMLElement {
           return await this.handleRecoverNewCredentialsSubmit();
         case "change-password":
           return await this.handleChangePasswordSubmit();
+        case "relays-add":
+          return await this.handleRelayAddSubmit();
         case "vault-import":
           return await this.handleVaultImportSubmit();
         case "bunker-connect":
@@ -1899,8 +2213,8 @@ class P extends HTMLElement {
         default:
           return;
       }
-    } catch (s) {
-      this.fail(s);
+    } catch (n) {
+      this.fail(n);
     }
   }
   /**
@@ -1918,10 +2232,10 @@ class P extends HTMLElement {
       return;
     }
     try {
-      const s = await i.text();
-      this.offlineExportFile = O(JSON.parse(s)), this.offlineExportFileNotice = `Loaded recovery export from ${new Date(this.offlineExportFile.created_at * 1e3).toLocaleString()}.`;
-    } catch (s) {
-      this.offlineExportFile = null, this.offlineExportFileNotice = s instanceof _ || s instanceof SyntaxError ? `Couldn't read that file: ${s.message}` : `Couldn't read that file: ${String(s)}`;
+      const n = await i.text();
+      this.offlineExportFile = se(JSON.parse(n)), this.offlineExportFileNotice = `Loaded recovery export from ${new Date(this.offlineExportFile.created_at * 1e3).toLocaleString()}.`;
+    } catch (n) {
+      this.offlineExportFile = null, this.offlineExportFileNotice = n instanceof ye || n instanceof SyntaxError ? `Couldn't read that file: ${n.message}` : `Couldn't read that file: ${String(n)}`;
     }
     this.render();
   }
@@ -1934,11 +2248,11 @@ class P extends HTMLElement {
   async onRestoreFile(e) {
     const t = e.files?.[0];
     if (!t) return;
-    if (this.errorMessage = void 0, t.size > z.bytes)
+    if (this.errorMessage = void 0, t.size > he.bytes)
       return this.errorMessage = "That file is too large to be a BitLogin export.", this.render();
     let i;
     try {
-      i = De(await t.text());
+      i = yt(await t.text());
     } catch {
       i = { kind: "unknown", why: "The file could not be read." };
     }
@@ -1947,10 +2261,10 @@ class P extends HTMLElement {
     if (i.kind === "key") {
       this.setBusy(!0);
       try {
-        const s = await this.worker.previewImportKey({ nsecOrHex: i.key });
-        return this.importKey = i.key, this.importPreviewNpub = s.npub, this.importAck = !1, this.busy = !1, this.goto("import-key");
-      } catch (s) {
-        return this.importKey = "", this.importPreviewNpub = "", this.importAck = !1, this.fail(s);
+        const n = await this.worker.previewImportKey({ nsecOrHex: i.key });
+        return this.importKey = i.key, this.importPreviewNpub = n.npub, this.importAck = !1, this.busy = !1, this.goto("import-key");
+      } catch (n) {
+        return this.importKey = "", this.importPreviewNpub = "", this.importAck = !1, this.fail(n);
       }
     }
     this.errorMessage = i.why, this.render();
@@ -1990,16 +2304,16 @@ class P extends HTMLElement {
   async runPasskeyCeremony(e) {
     try {
       let t;
-      if (X()) {
-        const i = await ee(e === "get" ? "sign-in" : "sign-up");
+      if (me()) {
+        const i = await ve(e === "get" ? "sign-in" : "sign-up");
         if (!i) throw Object.assign(new Error("The passkey window was closed."), { name: "NotAllowedError" });
-        t = G(i.prf);
-      } else t = await te(e);
-      return t ? ie(t) : (this.busy = !1, this.errorMessage = k(P.PRF_UNSUPPORTED_MESSAGE), this.render(), null);
+        t = be(i.prf);
+      } else t = await ke(e);
+      return t ? xe(t) : (this.busy = !1, this.errorMessage = E(H.PRF_UNSUPPORTED_MESSAGE), this.render(), null);
     } catch (t) {
       return this.busy = !1, this.errorMessage = t instanceof Error && t.name === "NotAllowedError" ? (
         // Also what a browser says where no passkey was found: so which stores work, where that isn't plain.
-        k("The passkey prompt was cancelled or timed out.")
+        E("The passkey prompt was cancelled or timed out.")
       ) : t instanceof Error ? t.message : String(t), this.render(), null;
     }
   }
@@ -2018,7 +2332,7 @@ class P extends HTMLElement {
       const t = await this.worker.login({ loginName: e.loginName, password: e.password });
       this.loginName = e.loginName, this.session = {
         publicKey: t.everydayPublicKey,
-        npub: c(t.everydayPublicKey),
+        npub: b(t.everydayPublicKey),
         accountId: t.accountId,
         method: "bitlogin"
       }, this.sessionWarnings = [t.rollbackWarning, t.relayDisagreementWarning].filter((i) => !!i), this.phraseRebuildsIdentity = t.everydayKeyDerived, this.busy = !1, this.passkeySession = !0, this.noteSignerClaim(this.claimSigner()), this.dispatchLogin(), this.flashSuccess("dashboard", "Signed in");
@@ -2062,10 +2376,10 @@ class P extends HTMLElement {
           importKey: this.importKey || void 0
         });
         this.importKey = "", this.importPreviewNpub = "", this.importAck = !1, this.pendingPasskey = null, this.loginName = e.loginName, this.registeredByImport = t.imported, this.phraseRebuildsIdentity = t.everydayKeyDerived, this.recoveryPhrase = t.recoveryPhrase;
-        const i = this.recoveryPhrase.split(" "), s = K(i.length, 3);
-        this.confirmSlots = s.map((o) => ({ index: o, value: "" })), this.session = {
+        const i = this.recoveryPhrase.split(" "), n = ie(i.length, 3);
+        this.confirmSlots = n.map((o) => ({ index: o, value: "" })), this.session = {
           publicKey: t.everydayPublicKey,
-          npub: c(t.everydayPublicKey),
+          npub: b(t.everydayPublicKey),
           accountId: t.accountId,
           method: "bitlogin"
         }, this.sessionWarnings = [], this.worker.publishProfileAndRelayLists({
@@ -2087,7 +2401,7 @@ class P extends HTMLElement {
   }
   async handleCreateNameSubmit() {
     const e = this.field("loginName").trim().toLowerCase();
-    if (!Q(e)) {
+    if (!A(e)) {
       this.errorMessage = "Login name must be 3-32 characters: a-z, 0-9, '.', '_', '-', and not start/end with punctuation.", this.render();
       return;
     }
@@ -2110,8 +2424,8 @@ class P extends HTMLElement {
       ...this.pairedGuest && !this.guestFamily && !this.importKey ? { fromPaired: !0 } : {}
     });
     this.guestFamily = "", this.pairedGuest = !1, this.importKey = "", this.importPreviewNpub = "", this.importAck = !1, this.registeredByImport = t.imported, this.phraseRebuildsIdentity = t.everydayKeyDerived, this.recoveryPhrase = t.recoveryPhrase;
-    const i = this.recoveryPhrase.split(" "), s = K(i.length, 3);
-    this.confirmSlots = s.map((o) => ({ index: o, value: "" })), this.session = { publicKey: t.everydayPublicKey, npub: c(t.everydayPublicKey), accountId: t.accountId, method: "bitlogin" }, this.busy = !1, this.goto("confirm-phrase"), this.worker.publishProfileAndRelayLists({
+    const i = this.recoveryPhrase.split(" "), n = ie(i.length, 3);
+    this.confirmSlots = n.map((o) => ({ index: o, value: "" })), this.session = { publicKey: t.everydayPublicKey, npub: b(t.everydayPublicKey), accountId: t.accountId, method: "bitlogin" }, this.busy = !1, this.goto("confirm-phrase"), this.worker.publishProfileAndRelayLists({
       name: this.loginName,
       generalRelays: this.vaultRelayUrls,
       dmRelays: this.vaultRelayUrls
@@ -2153,22 +2467,22 @@ class P extends HTMLElement {
    * here, never from a message, which a page that opened this one could send.
    */
   get scanHere() {
-    return window.top === window && typeof window.nswp?.scanCode == "function" && S(location.origin);
+    return window.top === window && typeof window.nswp?.scanCode == "function" && I(location.origin);
   }
   /** Scan the phone's code, then answer it: no code shown here, a four-digit number to tap on the phone. */
   async scanPhone() {
     const e = ++this.phoneRun;
     this.phoneScanReady = !1, this.phoneScanning = !0, this.phoneScanSlow = !1, this.phoneSaid = "", this.render(), this.phoneSlowTimer = setTimeout(() => {
       this.phoneSlowTimer = null, !(e !== this.phoneRun || !this.phoneScanning) && (this.phoneScanSlow = !0, this.render());
-    }, ce);
+    }, Qe);
     let t = null, i = !1;
     try {
-      t = await E(window.nswp.scanCode(), he);
-    } catch (s) {
-      t = null, i = s instanceof be;
+      t = await Y(window.nswp.scanCode(), Ee);
+    } catch (n) {
+      t = null, i = n instanceof Ue;
     }
     if (this.phoneSlowTimer !== null && clearTimeout(this.phoneSlowTimer), this.phoneSlowTimer = null, e === this.phoneRun && (this.phoneScanning = !1, this.phoneScanSlow = !1, this.screen === "phone")) {
-      if (typeof t != "string" || !de(t)) {
+      if (typeof t != "string" || !Be(t)) {
         this.phoneScanReady = !0, this.phoneOtherOpen = !0, this.phoneSaid = i ? "The scan didn't answer. Press Scan your phone's code again, or show a code to type on your phone instead." : typeof t != "string" ? "No code was read. Hold your phone's code in view, and press again." : "That isn't a BitLogin code. On your phone, open bitlogin.network/pair: it shows the code to scan.", this.render();
         return;
       }
@@ -2180,14 +2494,14 @@ class P extends HTMLElement {
     const t = ++this.phoneRun;
     this.phoneOffer = null, this.phoneScanReady = !1, this.phoneSaid = "", this.render();
     try {
-      const i = await E(
-        this.worker.handoffBegin().then(({ recipientPublicKey: a }) => this.worker.headsetBegin(location.origin, ue(navigator.userAgent), void 0, !1, void 0, a, e)),
-        pe
+      const i = await Y(
+        this.worker.handoffBegin().then(({ recipientPublicKey: a }) => this.worker.headsetBegin(location.origin, Te(navigator.userAgent), void 0, !1, void 0, a, e)),
+        Ae
       );
       if (t !== this.phoneRun || this.screen !== "phone") return void this.worker.headsetCancel().catch(() => {
       });
-      const s = document.documentElement.dataset.pairAt, o = Math.max(1, Math.round((i.expires - Date.now() / 1e3) / 60));
-      this.phoneOffer = e !== void 0 ? { code: "", url: "", minutes: o, scanned: !0 } : { code: i.code, url: ye(location.origin, i.code, s), minutes: o }, this.render(), this.phoneTimer = setTimeout(() => void this.pollPhone(t), 700);
+      const n = document.documentElement.dataset.pairAt, o = Math.max(1, Math.round((i.expires - Date.now() / 1e3) / 60));
+      this.phoneOffer = e !== void 0 ? { code: "", url: "", minutes: o, scanned: !0 } : { code: i.code, url: Ie(location.origin, i.code, n), minutes: o }, this.render(), this.phoneTimer = setTimeout(() => void this.pollPhone(t), 700);
     } catch {
       if (t !== this.phoneRun) return;
       this.worker.headsetCancel().catch(() => {
@@ -2234,12 +2548,12 @@ class P extends HTMLElement {
     } catch {
       return !1;
     }
-    return t.session === "locked" ? (this.phoneSaid = "This device is locked. Open it with its PIN, then sign in using your phone again.", this.render(), !1) : t.session === "beside" ? (this.refreshAccounts(), this.phoneSaid = "Signed in. Your account is kept on this device beside the one already signed in: switch to it from Accounts on this device.", this.render(), !0) : t.everydayPublicKey ? (this.session = { publicKey: t.everydayPublicKey, npub: c(t.everydayPublicKey), accountId: t.accountId, method: "bitlogin" }, this.phraseRebuildsIdentity = t.everydayKeyDerived ?? !1, this.noteSignerClaim(this.claimSigner()), this.refreshAccounts(), this.takingUpKept = !0, this.dispatchLogin(), this.takingUpKept = !1, this.flashSuccess("dashboard", "Signed in"), !0) : !1;
+    return t.session === "locked" ? (this.phoneSaid = "This device is locked. Open it with its PIN, then sign in using your phone again.", this.render(), !1) : t.session === "beside" ? (this.refreshAccounts(), this.phoneSaid = "Signed in. Your account is kept on this device beside the one already signed in: switch to it from Accounts on this device.", this.render(), !0) : t.everydayPublicKey ? (this.session = { publicKey: t.everydayPublicKey, npub: b(t.everydayPublicKey), accountId: t.accountId, method: "bitlogin" }, this.phraseRebuildsIdentity = t.everydayKeyDerived ?? !1, this.noteSignerClaim(this.claimSigner()), this.refreshAccounts(), this.takingUpKept = !0, this.dispatchLogin(), this.takingUpKept = !1, this.flashSuccess("dashboard", "Signed in"), !0) : !1;
   }
   /** The code is dropped here and in the worker: leaving the screen, a new code, or the element going. */
   stopPhone() {
     this.phoneTimer !== null && clearTimeout(this.phoneTimer), this.phoneTimer = null, this.phoneOffer && this.worker.headsetCancel().catch(() => {
-    }), this.phoneRun++, this.phoneOffer = null, this.phoneScanning && ze(), this.phoneScanning = !1, this.phoneScanSlow = !1, this.phoneSlowTimer !== null && clearTimeout(this.phoneSlowTimer), this.phoneSlowTimer = null;
+    }), this.phoneRun++, this.phoneOffer = null, this.phoneScanning && kt(), this.phoneScanning = !1, this.phoneScanSlow = !1, this.phoneSlowTimer !== null && clearTimeout(this.phoneSlowTimer), this.phoneSlowTimer = null;
   }
   async handleLoginSubmit() {
     const e = this.field("loginName").trim().toLowerCase(), t = this.field("password");
@@ -2253,15 +2567,15 @@ class P extends HTMLElement {
    */
   async handleExtensionSignIn() {
     if (this.busy) return;
-    const e = A();
+    const e = J();
     if (!e) {
       this.errorMessage = "No Nostr signer extension was found in this browser.", this.render();
       return;
     }
     this.setBusy(!0);
     try {
-      const t = new Ae(e), i = await t.getPublicKey();
-      this.pendingExtensionSigner = t, this.extensionPreviewPubkey = i, this.extensionPreviewNpub = c(i), this.busy = !1, this.goto("extension-confirm");
+      const t = new ot(e), i = await t.getPublicKey();
+      this.pendingExtensionSigner = t, this.extensionPreviewPubkey = i, this.extensionPreviewNpub = b(i), this.busy = !1, this.goto("extension-confirm");
     } catch (t) {
       this.pendingExtensionSigner = null, this.fail(t);
     }
@@ -2315,7 +2629,7 @@ class P extends HTMLElement {
     }
   }
   adoptBunkerPreview(e) {
-    this.pendingBunker = { userPubkey: e, npub: c(e) }, this.bunkerConnectUri = "", this.bunkerAuthUrl = "", this.errorMessage = void 0, this.goto("bunker-confirm");
+    this.pendingBunker = { userPubkey: e, npub: b(e) }, this.bunkerConnectUri = "", this.bunkerAuthUrl = "", this.errorMessage = void 0, this.goto("bunker-confirm");
   }
   /** The user confirmed the identity their remote signer reported (§LM5). */
   handleBunkerConfirm() {
@@ -2324,7 +2638,7 @@ class P extends HTMLElement {
       this.goto("welcome");
       return;
     }
-    this.pendingBunker = null, this.altSigner = new Ie(this.worker, e.userPubkey), this.session = { publicKey: e.userPubkey, npub: e.npub, method: "nip46" }, this.sessionWarnings = [], this.vaultRequest && this.finishVaultRequest(null), this.noteSignerClaim(this.claimSigner()), this.dispatchLogin(), this.flashSuccess("dashboard", "Signed in");
+    this.pendingBunker = null, this.altSigner = new at(this.worker, e.userPubkey), this.session = { publicKey: e.userPubkey, npub: e.npub, method: "nip46" }, this.sessionWarnings = [], this.vaultRequest && this.finishVaultRequest(null), this.noteSignerClaim(this.claimSigner()), this.dispatchLogin(), this.flashSuccess("dashboard", "Signed in");
   }
   /**
    * Called once per connectedCallback, right after "configure" -- restores whatever
@@ -2343,7 +2657,7 @@ class P extends HTMLElement {
   /** The session is gone from memory and sealed at rest: say so to the host, and ask to unlock. */
   showLocked() {
     const e = !!this.session;
-    this.session = null, f(this), this.releaseSigner(), e && this.dispatchEvent(new CustomEvent("bitlogin-logout", { detail: { locked: !0 } })), this.lockNote = "", this.goto("unlock");
+    this.lockAsks = "", this.session = null, R(this), this.releaseSigner(), e && this.dispatchEvent(new CustomEvent("bitlogin-logout", { detail: { locked: !0 } })), this.lockNote = "", this.goto("unlock");
   }
   async noticeLocked() {
     if (!(!this.session || this.altSigner || !this.lock?.on))
@@ -2353,8 +2667,21 @@ class P extends HTMLElement {
       } catch {
       }
   }
+  /**
+   * "Lock now" wipes the account's key at once, everywhere. During a payment that stops it half way, to be finished after
+   * the unlock, so it is asked first (the orchestrator, 2026-12-21). Too many wrong PINs ask nothing, and wait for nothing.
+   */
   async lockNowPressed() {
-    this.lock = await this.worker.lockNow(), this.showLocked();
+    if (!await Ce()) return this.lockHere();
+    this.lockAsks = "asked", this.render();
+  }
+  async lockHere() {
+    this.lockAsks = "", this.lock = await this.worker.lockNow().catch(() => this.worker.lockStatus()), this.showLocked();
+  }
+  async lockAfterPayment() {
+    this.lockAsks = "waiting", this.render(), await M(async () => {
+      this.lockAsks === "waiting" && this.session && await this.lockHere();
+    }, { save: () => this.worker.paySettingsLoad() });
   }
   /** What an unlock came back with: in, wrong with tries left, or removed. */
   async afterUnlock(e) {
@@ -2377,9 +2704,9 @@ class P extends HTMLElement {
   async unlockWithDevice() {
     if (!this.lock?.credentialId) return;
     this.errorMessage = void 0;
-    const e = await se(this.lock.credentialId);
+    const e = await Se(this.lock.credentialId);
     if (!e) {
-      this.errorMessage = k("The device didn't unlock it. Use your PIN."), this.render();
+      this.errorMessage = E("The device didn't unlock it. Use your PIN."), this.render();
       return;
     }
     this.setBusy(!0), await this.afterUnlock(await this.worker.lockOpen({ prfOutput: e }));
@@ -2402,22 +2729,25 @@ class P extends HTMLElement {
   }
   async lockAddDevice() {
     this.errorMessage = void 0;
-    const e = await ne();
+    const e = await $e();
     if (!e) {
-      this.errorMessage = k("This device or browser couldn't set that up. The PIN still works."), this.render();
+      this.errorMessage = E("This device or browser couldn't set that up. The PIN still works."), this.render();
       return;
     }
     this.lock = await this.worker.lockSetDevice(e), this.lockNote = "This device's own unlock opens the lock now. The PIN still does too.", this.render();
   }
   renderLockButtons() {
-    return this.lock ? this.lock.on ? `<button class="secondary" type="button" data-action="lock-now">Lock now</button>
+    return this.lock ? this.lock.on && this.lockAsks === "asked" ? `<p role="status">A payment is still going. It will be finished after you unlock.</p>
+         <button class="secondary" type="button" data-action="lock-now-anyway">Lock now</button>
+         <button class="secondary" type="button" data-action="lock-now-wait">Wait</button>` : this.lock.on && this.lockAsks === "waiting" ? `<p role="status">Your payment is being finished first. Then BitLogin locks.</p>
+         <button class="secondary" type="button" data-action="lock-now-anyway">Lock now</button>` : this.lock.on ? `<button class="secondary" type="button" data-action="lock-now">Lock now</button>
          <button class="secondary" type="button" data-action="goto-lock-settings">Lock settings</button>` : '<button class="secondary" type="button" data-action="goto-lock-settings">Set up a lock</button>' : "";
   }
   /** A session taken up from what this browser kept: after a page load, or after an unlock. */
   takeRestored(e) {
     e.everydayPublicKey && (this.session = {
       publicKey: e.everydayPublicKey,
-      npub: c(e.everydayPublicKey),
+      npub: b(e.everydayPublicKey),
       accountId: e.accountId,
       method: "bitlogin"
     }, this.phraseRebuildsIdentity = e.everydayKeyDerived ?? !1, this.noteSignerClaim(this.claimSigner()), this.takingUpKept = !0, this.dispatchLogin(), this.takingUpKept = !1, this.goto("dashboard"));
@@ -2428,10 +2758,10 @@ class P extends HTMLElement {
       if (this.lock = await this.worker.lockStatus().catch(() => null), this.refreshAccounts(), this.session) return;
       if (e.locked) return this.goto("unlock");
       if (!e.restored || !e.everydayPublicKey)
-        return u(null), void this.openAtSignIn();
+        return v(null), void this.openAtSignIn();
       this.session = {
         publicKey: e.everydayPublicKey,
-        npub: c(e.everydayPublicKey),
+        npub: b(e.everydayPublicKey),
         accountId: e.accountId,
         method: "bitlogin"
       }, this.phraseRebuildsIdentity = e.everydayKeyDerived ?? !1, this.noteSignerClaim(this.claimSigner()), this.takingUpKept = !0, this.dispatchLogin(), this.takingUpKept = !1, this.goto("dashboard");
@@ -2452,7 +2782,7 @@ class P extends HTMLElement {
    * drawn. Not by drawing the screen again: that would empty a field being typed in.
    */
   async askPasskeyHere() {
-    this.passkeyHere = await re();
+    this.passkeyHere = await Pe();
     for (const e of this.root.querySelectorAll("[data-passkey-here]")) e.hidden = !this.passkeyHere;
   }
   /**
@@ -2463,15 +2793,15 @@ class P extends HTMLElement {
   async attemptLogin(e, t, i = !1) {
     this.setBusy(!0);
     try {
-      const s = await this.worker.login({ loginName: e, password: t, acknowledgeRollback: i });
-      this.loginName = e, this.session = { publicKey: s.everydayPublicKey, npub: c(s.everydayPublicKey), accountId: s.accountId, method: "bitlogin" }, this.sessionWarnings = [s.rollbackWarning, s.relayDisagreementWarning].filter((o) => !!o), this.phraseRebuildsIdentity = s.everydayKeyDerived, this.busy = !1, this.noteSignerClaim(this.claimSigner()), this.dispatchLogin(), this.flashSuccess("dashboard", "Signed in"), this.offerToSaveCredential(e, t);
-    } catch (s) {
-      if (s instanceof Error && s.name === "RollbackDetectedError") {
-        this.pendingRollback = { kind: "login", loginName: e, password: t }, this.rollbackMessage = s.message, this.busy = !1, this.goto("rollback-confirm");
+      const n = await this.worker.login({ loginName: e, password: t, acknowledgeRollback: i });
+      this.loginName = e, this.session = { publicKey: n.everydayPublicKey, npub: b(n.everydayPublicKey), accountId: n.accountId, method: "bitlogin" }, this.sessionWarnings = [n.rollbackWarning, n.relayDisagreementWarning].filter((o) => !!o), this.phraseRebuildsIdentity = n.everydayKeyDerived, this.busy = !1, this.noteSignerClaim(this.claimSigner()), this.dispatchLogin(), this.flashSuccess("dashboard", "Signed in"), this.offerToSaveCredential(e, t);
+    } catch (n) {
+      if (n instanceof Error && n.name === "RollbackDetectedError") {
+        this.pendingRollback = { kind: "login", loginName: e, password: t }, this.rollbackMessage = n.message, this.busy = !1, this.goto("rollback-confirm");
         return;
       }
-      if (this.slowRelays(s, () => this.attemptLogin(e, t, i))) return;
-      this.fail(s);
+      if (this.slowRelays(n, () => this.attemptLogin(e, t, i))) return;
+      this.fail(n);
     }
   }
   async handleRollbackContinue() {
@@ -2530,11 +2860,11 @@ class P extends HTMLElement {
       generalRelaysCount: e.generalRelays.length,
       dmRelaysCount: e.dmRelays.length,
       chainWarning: e.chainWarning
-    }, this.session = { publicKey: e.everydayPublicKey, npub: c(e.everydayPublicKey), accountId: e.accountId, method: "bitlogin" }, this.phraseRebuildsIdentity = e.everydayKeyDerived, this.newCredentialAfterRecovery = "", this.busy = !1, this.goto("recover-new-credentials"), this.makeCredential("recover-new-credentials");
+    }, this.session = { publicKey: e.everydayPublicKey, npub: b(e.everydayPublicKey), accountId: e.accountId, method: "bitlogin" }, this.phraseRebuildsIdentity = e.everydayKeyDerived, this.newCredentialAfterRecovery = "", this.busy = !1, this.goto("recover-new-credentials"), this.makeCredential("recover-new-credentials");
   }
   async handleRecoverNewCredentialsSubmit() {
     const e = this.field("newLoginName").trim().toLowerCase();
-    if (!Q(e)) {
+    if (!A(e)) {
       this.errorMessage = "Login name must be 3-32 characters: a-z, 0-9, '.', '_', '-', and not start/end with punctuation.", this.render();
       return;
     }
@@ -2543,28 +2873,34 @@ class P extends HTMLElement {
   }
   async handleChangePasswordSubmit() {
     const e = this.field("oldPassword"), t = this.changePasswordNewCredential;
-    t && await this.attemptChangePassword(e, t);
+    if (t) {
+      if (this.changePasswordName = this.field("username").trim().toLowerCase(), !A(this.changePasswordName)) {
+        this.errorMessage = "Type the login name you sign in with.", this.render();
+        return;
+      }
+      await this.attemptChangePassword(e, t);
+    }
   }
   /** Shared by the rotation form and the "continue anyway" rollback-confirmation step; see attemptLogin. */
   async attemptChangePassword(e, t, i = !1) {
     this.setBusy(!0);
     try {
       await this.worker.changePassword({
-        loginName: this.loginName,
+        loginName: this.changePasswordName,
         oldPassword: e,
         newPassword: t,
         acknowledgeRollback: i
-      }), this.busy = !1, this.sessionWarnings = [], this.noteSignerClaim(this.claimSigner()), this.flashSuccess("dashboard", "Password updated"), this.offerToSaveCredential(this.loginName, t);
-    } catch (s) {
-      if (s instanceof Error && s.name === "RollbackDetectedError") {
-        this.pendingRollback = { kind: "change-password", oldPassword: e, newPassword: t }, this.rollbackMessage = s.message, this.busy = !1, this.goto("rollback-confirm");
+      }), this.loginName = this.changePasswordName, this.busy = !1, this.sessionWarnings = [], this.noteSignerClaim(this.claimSigner()), this.flashSuccess("dashboard", "Password updated"), this.offerToSaveCredential(this.loginName, t);
+    } catch (n) {
+      if (n instanceof Error && n.name === "RollbackDetectedError") {
+        this.pendingRollback = { kind: "change-password", oldPassword: e, newPassword: t }, this.rollbackMessage = n.message, this.busy = !1, this.goto("rollback-confirm");
         return;
       }
-      this.fail(s);
+      this.fail(n);
     }
   }
   downloadTextFile(e, t, i) {
-    const s = new Blob([t], { type: i }), o = URL.createObjectURL(s), a = document.createElement("a");
+    const n = new Blob([t], { type: i }), o = URL.createObjectURL(n), a = document.createElement("a");
     a.href = o, a.download = e, a.click(), URL.revokeObjectURL(o);
   }
   async handleDownloadRecoveryExport() {
@@ -2575,37 +2911,73 @@ class P extends HTMLElement {
   handleDownloadKeyBackup() {
     !this.exportedNsec || !this.session || this.downloadTextFile(
       "bitlogin-private-key.txt",
-      Ee({ npub: this.session.npub, nsec: this.exportedNsec, createdAt: /* @__PURE__ */ new Date() }),
+      _e({ npub: this.session.npub, nsec: this.exportedNsec, createdAt: /* @__PURE__ */ new Date() }),
       "text/plain"
     );
   }
   /** Runs the replica health check (§24.4) and shows it. Only ever started by
    *  the user: it opens a connection to every vault relay. */
   async loadReplicaHealth() {
-    this.replicaHealthBusy || (this.replicaHealth = null, this.replicaRepairNote = "", this.replicaRepairReplies = null, this.replicaHealthBusy = "checking", this.goto("health"), await this.refreshReplicaHealth());
+    if (this.replicaHealthBusy) return;
+    this.replicaHealth = null, this.replicaRepairNote = "", this.replicaRepairReplies = null, this.publicRelayList = null, this.relayTyped = "";
+    const e = this.session?.publicKey ?? "";
+    e !== this.relaysNotKeptOf && (this.relaysNotKept = /* @__PURE__ */ new Map()), this.relaysNotKeptOf = e, this.replicaHealthBusy = "Asking each relay for your account…", this.goto("health"), await this.refreshReplicaHealth();
   }
   async refreshReplicaHealth() {
     try {
-      this.replicaHealth = await this.worker.checkReplicaHealth();
+      await this.lookAgain(!1);
     } catch (e) {
       this.replicaHealth = null, this.errorMessage = e instanceof Error ? e.message : String(e);
     }
-    this.replicaHealthBusy = null, this.screen === "health" && this.render();
+    this.replicaHealthBusy = null, this.renderBehind("health");
   }
-  /** Re-sends both signed capsules to every vault relay, then checks again.
-   *  Needs no key: relays keep whichever copy is newest, so this can restore
-   *  a dropped account but never roll one back (§24.4). */
-  async handleRepairReplicas() {
-    if (!this.replicaHealthBusy) {
-      this.replicaHealthBusy = "repairing", this.replicaRepairNote = "", this.errorMessage = void 0, this.render();
-      try {
-        const e = await this.worker.repairReplicas();
-        this.replicaRepairReplies = e.relays, this.replicaRepairNote = `Re-sent to ${e.relaysTried} relays: ${e.credentialAcknowledgedCount} accepted the sign-in copy, ${e.recoveryAcknowledgedCount} accepted the recovery copy.`;
-      } catch (e) {
-        this.replicaHealthBusy = null, this.fail(e);
-        return;
+  /**
+   * One press on the relays page: send first, look again, and only then stop using, so "fewer than four would keep
+   * your account" is measured against what is there now. Sending needs no key: a relay keeps whichever copy is newest,
+   * so it can bring back a dropped account and never roll one back (§24.4).
+   */
+  async relaysWork(e, t) {
+    if (this.replicaHealthBusy) return;
+    this.replicaHealthBusy = e, this.replicaRepairNote = "", this.errorMessage = void 0, this.render();
+    const i = [];
+    try {
+      if (t.send?.length && (this.replicaRepairReplies = (await this.worker.repairReplicas(t.send)).relays, await this.lookAgain(), this.replicaHealth && (this.relaysNotKept = it(this.relaysNotKept, this.replicaRepairReplies, this.replicaHealth), i.push(st(t.send, this.replicaHealth)))), t.stop?.length || t.use?.length) {
+        await this.worker.relaysChange({ ...t.stop ? { stop: t.stop } : {}, ...t.use ? { use: t.use } : {} });
+        const [n, o] = t.stop ?? [];
+        n && i.push(o ? `You stopped using ${t.stop.length} relays.` : `You stopped using ${P(n)}.`), await this.lookAgain();
       }
-      await this.refreshReplicaHealth();
+    } catch (n) {
+      this.errorMessage = n instanceof Error ? n.message : String(n);
+    }
+    this.replicaRepairNote = i.join(" "), this.replicaHealthBusy = null, this.renderBehind("health");
+  }
+  async lookAgain(e = !0) {
+    e && (this.replicaHealthBusy = "Checking again…", this.renderBehind("health")), this.replicaHealth = await this.worker.checkReplicaHealth();
+  }
+  async handleRelayAddSubmit() {
+    if (!this.replicaHealthBusy) {
+      this.relayTyped = this.field("relay-address").trim(), this.replicaHealthBusy = "Trying that relay with a test record…", this.replicaRepairNote = "", this.errorMessage = void 0, this.render();
+      try {
+        await this.worker.relaysAdd(this.relayTyped);
+        const e = this.relayTyped.replace(/^wss:\/\//iu, "").replace(/\/+$/u, "").toLowerCase();
+        this.relayTyped = "", await this.lookAgain();
+        const t = this.replicaHealth?.relays.find((i) => i.relayUrl.replace(/^wss?:\/\//u, "") === e.replace(/^ws:\/\//u, ""));
+        this.replicaRepairNote = t?.credential === "current" && t.recovery === "current" ? "Added. It passed the test, and keeps your copies now." : "Added. It passed the test, but doesn't have your copies yet.";
+      } catch (e) {
+        this.errorMessage = e instanceof Error ? e.message : String(e);
+      }
+      this.replicaHealthBusy = null, this.renderBehind("health");
+    }
+  }
+  async relaysPublic(e, t, i = "") {
+    if (!this.replicaHealthBusy) {
+      this.replicaHealthBusy = e, this.replicaRepairNote = "", this.errorMessage = void 0, this.render();
+      try {
+        this.publicRelayList = await t(), this.replicaRepairNote = i;
+      } catch (n) {
+        this.errorMessage = n instanceof Error ? n.message : String(n);
+      }
+      this.replicaHealthBusy = null, this.renderBehind("health");
     }
   }
   /** What this account's backups can and cannot do, from the capsule's own
@@ -2613,42 +2985,46 @@ class P extends HTMLElement {
   renderBackupAdvice() {
     return this.phraseRebuildsIdentity ? "Relays can drop an account at any time. Your recovery phrase can rebuild your identity even then. It cannot bring back saved wallet connections; the recovery export file keeps those." : "Relays can drop an account at any time, and this account's key is not contained in its recovery phrase (it was imported, or the account predates phrase-derived keys). Keep your recovery phrase <strong>and</strong> your private key: the phrase only works while a relay, or your recovery export file, still holds the account.";
   }
-  renderReplicaHealth() {
-    const e = this.replicaHealthBusy, t = this.replicaHealth, i = this.replicaRepairNote ? `<p class="small">${r(this.replicaRepairNote)}</p>` : "", s = `<div class="notice info">${this.renderBackupAdvice()} <button class="link-inline" type="button" data-action="goto-export">Open Export identity</button></div>`;
-    if (!t)
-      return `
-        ${this.renderScreenHead("Account backup health", "goto-dashboard")}
-        ${e ? `<p class="sub"><span class="spinner"></span>${e === "repairing" ? "Re-sending your account to every relay…" : "Asking each relay for your account…"}</p>` : ""}
-        ${this.renderError()}
-        ${i}
-        ${e ? "" : '<button class="secondary" type="button" data-action="health-recheck">Check again</button>'}
-        ${s}
-      `;
-    const o = Qe(t), a = o.level === "healthy" ? "info" : o.level === "lost" || o.level === "at-risk" ? "error" : "warn", l = (h, d) => `<span class="health-cell ${d === "current" ? "ok" : "bad"}">${h}: ${r(Ne(d))}</span>`, b = t.relays.map(
-      (h) => `
-        <div class="health-row">
-          <span class="health-relay">${r(h.relayUrl.replace(/^wss?:\/\//u, ""))}</span>
-          ${l("Sign-in", h.credential)}
-          ${l("Recovery", h.recovery)}
-          ${Le(
-        h,
-        this.replicaRepairReplies?.find((d) => d.relayUrl === h.relayUrl)
-      ).map((d) => `<span class="health-note">${r(d)}</span>`).join("")}
-        </div>`
-    ).join(""), x = `<button class="${o.repairUseful ? "primary" : "secondary"}" type="button" data-action="health-repair" ${e ? "disabled" : ""}>
-        ${e === "repairing" ? '<span class="spinner"></span>Re-sending…' : "Re-send my account to every relay"}
-      </button>`;
+  /** One relay: a line, and more once it is opened. The button that mends it stays in sight. */
+  renderRelayRow(e, t, i) {
+    const n = `<button class="relay-act" type="button" data-action="relays-${t}" data-relay="${r(e.url)}" ${this.replicaHealthBusy ? "disabled" : ""} aria-label="${t === "stop" ? "Stop using" : "Use"} ${r(e.name)}${t === "use" ? " again" : ""}">${t === "stop" ? "Stop using" : "Use again"}</button>`, o = `<span class="relay-name">${r(e.name)}</span>${e.says ? `<span class="relay-says">${r(e.says)}</span>` : ""}`, a = e.technical.map((l) => `<p>${r(l)}</p>`).join("");
     return `
-      ${this.renderScreenHead("Account backup health", "goto-dashboard")}
-      <p class="sub">Your encrypted account lives on public relays. This asks each one for the exact copies this device holds and verifies what comes back.</p>
-      <div class="notice ${a}"><strong>${r(o.headline)}.</strong> ${r(o.detail)}</div>
-      ${this.renderError()}
-      <div class="health-list">${b}</div>
-      <p class="small">Checked ${r(new Date(t.checkedAt * 1e3).toLocaleTimeString())}.</p>
-      ${i}
-      ${o.level === "stale" || o.level === "unknown" ? "" : x}
-      <button class="secondary" type="button" data-action="health-recheck" ${e ? "disabled" : ""}>Check again</button>
-      ${s}
+      <li class="relay-row">
+        ${a ? `<details class="relay-more"><summary>${o}</summary>${a}${i ? "" : n}</details>` : `<div class="relay-line">${o}</div>`}
+        ${i ? n : ""}
+      </li>`;
+  }
+  /** Your relays (docs/relays.md): the answer, then what can be done about it. */
+  renderReplicaHealth() {
+    const e = this.replicaHealthBusy, t = this.replicaHealth, i = e ? "disabled" : "", n = e ? `<p class="sub" role="status"><span class="spinner"></span>${r(e)}</p>` : "", o = this.replicaRepairNote ? `<p class="relays-said" role="status">${r(this.replicaRepairNote)}</p>` : "", a = `<div class="notice info">${this.renderBackupAdvice()} <button class="link-inline" type="button" data-action="goto-export">Open Export identity</button></div>`, l = `<button class="secondary" type="button" data-action="health-recheck" ${i}>Check again</button>`, u = this.renderScreenHead("Your relays", "goto-dashboard");
+    if (!t) return `${u}${n}${this.renderError()}${o}${e ? "" : l}${a}`;
+    const d = Je(t), c = `<div class="relays-answer ${d.level}"><strong>${r(d.headline)}</strong><span>${r(d.detail)}</span></div>`, f = `${u}${c}${n}${this.renderError()}${o}`;
+    if (d.level === "unknown" || d.level === "stale") return `${f}${l}${a}`;
+    const h = G(t, this.replicaRepairReplies, this.relaysNotKept), p = Z(h), m = h.missing.map((g) => g.url), w = m.length > 0 ? `<button class="${p || d.level === "safe" ? "secondary" : "primary"}" type="button" data-action="relays-send" data-relays="${r(m.join(" "))}" ${i}>${m.length === 1 ? "Send your account to this one" : `Send your account to these ${m.length}`}</button>` : "", L = !p && (d.level === "gone" || d.level === "danger") ? w : "", B = (g, ue) => `<ul class="relay-list">${g.map((D) => this.renderRelayRow(D, "stop", ue(D))).join("")}</ul>`, y = this.publicRelayList, T = (g) => r(g.map(P).join(", ")), de = `<p>Other Nostr apps read this to find your posts. A short list can make them faster.</p>${y ? y.now.length === 0 ? "<p>You have no public list, or no relay answered with it.</p>" : y.short ? `<p><strong>Now (${y.now.length}):</strong> ${T(y.now)}</p><p><strong>Shorter list (${y.short.length}):</strong> ${T(y.short)}</p>${y.yours > 0 ? `<p>${y.yours} you added ${y.yours === 1 ? "stays" : "stay"}.</p>` : ""}<p>Posts that are only on a relay left out can be harder to find.</p><button class="secondary" type="button" data-action="relays-public-save" ${i}>Publish the shorter list</button>` : `<p><strong>Now (${y.now.length}):</strong> ${T(y.now)}</p><p>There is nothing to shorten.</p>` : `<button class="secondary" type="button" data-action="relays-public" ${i}>Show my public list</button>`}`;
+    return `
+      ${f}
+      ${L}
+      ${p ? `<button class="primary" type="button" data-action="relays-tidy" ${i}>${r(p.words)}</button>` : ""}
+      ${h.missing.length > 0 ? `<section class="relay-group"><h3>Missing a copy</h3>${B(h.missing, () => !1)}${L ? "" : w}</section>` : ""}
+      ${h.later.length > 0 ? '<p class="small">BitRelay has no room for a copy today. BitLogin tries again another day.</p>' : ""}
+      ${h.notWorking.length > 0 ? `<section class="relay-group"><h3>Trouble right now</h3>${B(h.notWorking, (g) => g.advised)}</section>` : ""}
+      ${h.keeping.length > 0 ? `<details class="relay-fold"><summary>Keeping your account <span>${h.keeping.length}</span></summary>${B(h.keeping.map((g) => ({ ...g, says: "" })), () => !1)}</details>` : ""}
+      ${t.stopped.length > 0 ? `<details class="relay-fold"><summary>You stopped using <span>${t.stopped.length}</span></summary><ul class="relay-list">${t.stopped.map((g) => this.renderRelayRow({ url: g, name: P(g), says: "Gets no new copies", advised: !1, technical: [] }, "use", !0)).join("")}</ul><p>If you change your password, these still get one note that ends the old one.</p></details>` : ""}
+      <details class="relay-fold"${this.relayTyped ? " open" : ""}>
+        <summary>Add a relay</summary>
+        <form data-form="relays-add" autocomplete="off">
+          <label for="relay-address">Its address</label>
+          <input id="relay-address" name="relay-address" type="text" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="wss://relay.example" value="${r(this.relayTyped)}" ${i}>
+          <button class="secondary" type="submit" ${i}>Test it and add it</button>
+        </form>
+        <p>A new device doesn't look there when you sign in, so it counts as an extra copy.</p>
+        <p>It's tried first with a sealed test record, which has nothing of yours in it.</p>
+      </details>
+      <details class="relay-fold"${y ? " open" : ""}><summary>Your public list of relays</summary>${de}</details>
+      <p class="small">When you stop using a relay, it gets no new copies of your account. A new device still looks there when you sign in, so an old copy can be found.</p>
+      ${l}
+      <p class="small">Checked at ${r(new Date(t.checkedAt * 1e3).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))}.</p>
+      ${a}
     `;
   }
   async handleSignTestEvent() {
@@ -2667,6 +3043,17 @@ class P extends HTMLElement {
     this.revealNeedsProof = !1;
     const { nsec: e } = await this.worker.exportIdentity();
     this.exportedNsec = e, this.render();
+  }
+  /**
+   * A redraw nobody pressed for, on these screens only: it waits for a press in hand, which it would lose
+   * (heldPress.ts), and the button in focus stays in focus. Never for a screen that asks for a yes to something: a
+   * question that has changed is drawn at once, and a press on the old one is lost (heldPress.test.ts keeps the list).
+   */
+  renderBehind(...e) {
+    const t = () => {
+      e.includes(this.screen) && wt(this.root, () => this.render());
+    };
+    this.presses ? this.presses.redraw(t) : t();
   }
   render() {
     const e = this.pendingSuccessLabel ? this.renderSuccessOverlay(this.pendingSuccessLabel) : "";
@@ -2732,7 +3119,7 @@ class P extends HTMLElement {
     try {
       const t = (await this.worker.loadProfile({})).profile ?? null;
       if (this.session?.publicKey !== e) return;
-      this.profile = { pubkey: e, found: t }, (t?.name || t?.picture) && u(e, { name: t.name || this.shownName(e), picture: t.picture }), t && this.screen === "dashboard" && this.render();
+      this.profile = { pubkey: e, found: t }, (t?.name || t?.picture) && v(e, { name: t.name || this.shownName(e), picture: t.picture }), t && this.renderBehind("dashboard");
     } catch {
       this.profileAsked === e && (this.profileAsked = "");
     }
@@ -2752,14 +3139,14 @@ class P extends HTMLElement {
    * stable. Purely decorative nodes (success overlay, spinner) stay unexposed.
    */
   exposeParts() {
-    const e = (i, ...s) => i.setAttribute("part", s.join(" ")), t = this.root.querySelector(".card");
+    const e = (i, ...n) => i.setAttribute("part", n.join(" ")), t = this.root.querySelector(".card");
     t && e(t, "card"), this.root.querySelectorAll("button, a").forEach((i) => {
       i.classList.contains("primary") ? e(i, "button", "button-primary") : i.classList.contains("secondary") ? e(i, "button", "button-secondary") : i.classList.contains("link") || i.classList.contains("link-inline") ? e(i, "link") : e(i, "button");
     }), this.root.querySelectorAll("input").forEach((i) => {
       e(i, i.type === "checkbox" ? "checkbox" : "input");
     }), this.root.querySelectorAll("h2").forEach((i) => e(i, "heading")), this.root.querySelectorAll(".sub, .small, .field-hint").forEach((i) => e(i, "text")), this.root.querySelectorAll(".notice").forEach((i) => {
-      const s = i.classList.contains("warn") ? "notice-warn" : i.classList.contains("error") ? "notice-error" : i.classList.contains("info") ? "notice-info" : null;
-      s ? e(i, "notice", s) : e(i, "notice");
+      const n = i.classList.contains("warn") ? "notice-warn" : i.classList.contains("error") ? "notice-error" : i.classList.contains("info") ? "notice-info" : null;
+      n ? e(i, "notice", n) : e(i, "notice");
     });
   }
   renderSuccessOverlay(e) {
@@ -2800,7 +3187,7 @@ class P extends HTMLElement {
   renderScreenHead(e, t = "goto-welcome") {
     return `
       <div class="screen-head">
-        <button class="icon-back" type="button" data-action="${t}" aria-label="Back">${We}</button>
+        <button class="icon-back" type="button" data-action="${t}" aria-label="Back">${vt}</button>
         <h2>${e}</h2>
       </div>`;
   }
@@ -2819,29 +3206,29 @@ class P extends HTMLElement {
   renderScreen() {
     switch (this.screen) {
       case "welcome": {
-        const e = (o, a, l, b, x = !1) => `
-          <button class="option-row" type="button" data-action="${o}" ${x ? "disabled" : ""}>
+        const e = (o, a, l, u, d = !1) => `
+          <button class="option-row" type="button" data-action="${o}" ${d ? "disabled" : ""}>
             <span class="option-icon">${a}</span>
-            <span class="option-text"><span>${l}</span><span class="option-sub">${b}</span></span>
-          </button>`, t = A() ? e(
+            <span class="option-text"><span>${l}</span><span class="option-sub">${u}</span></span>
+          </button>`, t = J() ? e(
           "extension-signin",
-          g.extension,
+          S.extension,
           this.busy ? "Asking your extension…" : "Nostr extension",
           "Use the signer extension in this browser",
           this.busy
-        ) : "", i = oe() && (!this.startAtSignIn || this.passkeyHere === !0) ? e(
+        ) : "", i = Re() && (!this.startAtSignIn || this.passkeyHere === !0) ? e(
           "goto-passkey",
-          g.passkey,
+          S.passkey,
           "Continue with a passkey",
           "Kept in your phone or browser's password manager"
-        ) : "", s = this.moreOptionsOpen ? `<div class="option-menu">
+        ) : "", n = this.moreOptionsOpen ? `<div class="option-menu">
               <div class="option-group-label">Use an account you already have</div>
               ${i}
               ${t}
-              ${e("goto-bunker", g.remote, "Remote signer", "Scan a code with Amber or another signer app")}
-              ${e("goto-import", g.importKey, "Import a Nostr key", "Stores an encrypted copy of your key on public relays")}
-              ${e("goto-recover", g.recover, "Recover account", "Sign back in with your 12-word recovery phrase")}
-              ${e("goto-restore-file", g.recover, "Restore from an export file", "Use a file saved from Export identity")}
+              ${e("goto-bunker", S.remote, "Remote signer", "Scan a code with Amber or another signer app")}
+              ${e("goto-import", S.importKey, "Import a Nostr key", "Stores an encrypted copy of your key on public relays")}
+              ${e("goto-recover", S.recover, "Recover account", "Sign back in with your 12-word recovery phrase")}
+              ${e("goto-restore-file", S.recover, "Restore from an export file", "Use a file saved from Export identity")}
             </div>` : "";
         return `
           ${this.renderBrandLockup()}
@@ -2857,9 +3244,9 @@ class P extends HTMLElement {
           ${this.phoneHere && !this.phoneFirst ? '<button class="secondary" type="button" data-action="goto-phone">Sign in using phone</button>' : ""}
           <button class="secondary" data-action="goto-create">Create account</button>
           <button class="options-toggle ${this.moreOptionsOpen ? "open" : ""}" type="button" data-action="toggle-more" aria-expanded="${this.moreOptionsOpen}">
-            More sign-in options ${He}
+            More sign-in options ${mt}
           </button>
-          ${s}
+          ${n}
         `;
       }
       case "passkey":
@@ -2889,19 +3276,23 @@ class P extends HTMLElement {
           ${this.renderScreenHead("Sign in with your extension")}
           <p class="sub">Your Nostr signer extension reports this identity:</p>
           <div class="credential-box">${r(this.extensionPreviewNpub)}</div>
-          <p class="small">Check this is the profile you expect — extensions can hold more than one. BitLogin never sees this identity's private key; your extension signs on its behalf. This session lasts until you log out or leave the page, and BitLogin account features (wallet connections, password rotation, recovery) stay with BitLogin accounts.</p>
+          <p>Check the account above. Your extension signs for you until you log out or leave this page.</p>
+          <details class="approval-info">
+            <summary>More info</summary>
+            <p class="small">An extension can hold more than one identity. Your private key stays in your extension. Wallet connections, password changes and recovery require a BitLogin account.</p>
+          </details>
           ${this.renderError()}
           <button class="primary" type="button" data-action="extension-continue">This is me — continue</button>
         `;
       case "phone": {
-        const e = this.phoneOffer, t = this.phoneSaid ? `<p class="sub" role="status">${r(this.phoneSaid)}</p>` : "", i = e?.scanned ? e.number !== void 0 ? `<p class="phone-number">Tap <strong data-phone-number>${ge(e.number)}</strong> on your phone.</p>
-               <p class="small">Then your phone asks whether to sign this device in. Nothing is typed here.</p>` : '<p class="sub"><span class="spinner"></span>Your phone shows a number in a moment.</p>' : this.phoneScanReady ? `<p class="sub">Show this device the code on your phone. On your phone, open <strong>${r(new URL(L(location.origin, document.documentElement.dataset.pairAt)).host)}/pair</strong> : it shows a code.</p>
+        const e = this.phoneOffer, t = this.phoneSaid ? `<p class="sub" role="status">${r(this.phoneSaid)}</p>` : "", i = e?.scanned ? e.number !== void 0 ? `<p class="phone-number">Tap <strong data-phone-number>${Me(e.number)}</strong> on your phone.</p>
+               <p class="small">Then your phone asks whether to sign this device in. Nothing is typed here.</p>` : '<p class="sub"><span class="spinner"></span>Your phone shows a number in a moment.</p>' : this.phoneScanReady ? `<p class="sub">Show this device the code on your phone. On your phone, open <strong>${r(new URL(j(location.origin, document.documentElement.dataset.pairAt)).host)}/pair</strong> : it shows a code.</p>
                <button class="primary" type="button" data-action="phone-scan">Scan your phone's code</button>
                <details class="small other-ways" data-other-ways${this.phoneOtherOpen ? " open" : ""}>
                  <summary>Other ways to sign in</summary>
                  <button class="secondary" type="button" data-action="phone-typed">Show a code to type on your phone instead</button>
                </details>` : e ? `<p class="sub">On your phone, scan this, or open <strong>${r(new URL(e.url).host)}/pair</strong> and type the code.</p>
-             <div class="qr-wrap" aria-hidden="true" data-phone-url="${r(e.url)}">${I(e.url, "A QR code for your phone", () => this.render()) ?? '<span class="spinner"></span>'}</div>
+             <div class="qr-wrap" aria-hidden="true" data-phone-url="${r(e.url)}">${X(e.url, "A QR code for your phone", () => this.render()) ?? '<span class="spinner"></span>'}</div>
              <p class="phone-code" data-phone-code aria-label="The code">${r(e.code)}</p>
              ${e.number !== void 0 ? `<p class="phone-number">Your phone asks: <strong data-phone-number>${e.number}</strong></p>` : ""}
              <p class="small">The code lasts ${e.minutes} minutes and works once. Your phone has to be signed in to BitLogin.</p>` : this.phoneScanning ? (
@@ -2926,7 +3317,7 @@ class P extends HTMLElement {
           } catch {
             e = "";
           }
-        const t = this.bunkerConnectUri ? `<div class="qr-wrap" aria-live="polite">${I(this.bunkerConnectUri, "Nostr Connect QR code", () => this.render()) ?? '<span class="spinner"></span>'}</div>
+        const t = this.bunkerConnectUri ? `<div class="qr-wrap" aria-live="polite">${X(this.bunkerConnectUri, "Nostr Connect QR code", () => this.render()) ?? '<span class="spinner"></span>'}</div>
              <button class="secondary" type="button" data-action="copy-bunker-uri">Copy connection code</button>
              <p class="small">Waiting for your signer to connect…</p>` : this.errorMessage ? '<button class="secondary" type="button" data-action="goto-bunker">Generate a new code</button>' : '<p class="sub"><span class="spinner"></span>Preparing connection code…</p>';
         return `
@@ -2950,7 +3341,11 @@ class P extends HTMLElement {
           ${this.renderScreenHead("Remote signer connected")}
           <p class="sub">Your signer reports this identity:</p>
           <div class="credential-box">${r(this.pendingBunker?.npub ?? "")}</div>
-          <p class="small">Check this is the profile you expect. Your private key stays in your signer — each signature is requested over relays, and your signer can require approval or be disconnected at any time. This session lasts until you log out or leave the page; BitLogin account features (wallet connections, password rotation, recovery) stay with BitLogin accounts.</p>
+          <p>Check the account above. Your remote signer signs for you until you log out or leave this page.</p>
+          <details class="approval-info">
+            <summary>More info</summary>
+            <p class="small">Your signer keeps your private key and receives requests over relays. It can require approval for each signature. You can disconnect at any time. Wallet connections, password changes and recovery require a BitLogin account.</p>
+          </details>
           ${this.renderError()}
           <button class="primary" type="button" data-action="bunker-continue">This is me — continue</button>
         `;
@@ -3176,10 +3571,10 @@ class P extends HTMLElement {
         const e = this.session?.method ?? "bitlogin", i = e !== "bitlogin" ? `<p class="small">${e === "nip07" ? "Signed in through your Nostr extension." : "Signed in through your remote signer — each signature is requested from it over relays."} Wallet connections, password rotation, and identity export are features of BitLogin accounts — create one to get your settings on every device.</p>` : `
           ${this.phoneHere ? '<button class="secondary" type="button" data-action="goto-pair">Sign in another device</button>' : ""}
           <button class="secondary" type="button" data-action="goto-vault-manage">Wallet connections</button>
-          <button class="secondary" type="button" data-action="goto-health">Check account backup health</button>
+          <button class="secondary" type="button" data-action="goto-health">Your relays</button>
           <button class="secondary" type="button" data-action="goto-change-password">Rotate password</button>
           <button class="secondary" type="button" data-action="goto-export">Export identity</button>
-          ${this.bitrelay?.view.t === "offer" ? '<button class="secondary" type="button" data-action="bitrelay-begin" data-bitrelay-row>Claim 10 MB on BitRelay</button>' : ""}`, s = this.passkeySession ? `<p class="small">Signed in with a passkey — it unlocks this account from your device's password manager; your identity lives on the open Nostr network. Your recovery phrase works even if the passkey is lost.</p>` : "", o = e === "bitlogin" && !this.phraseRebuildsIdentity ? `<div class="notice warn" data-key-backup-notice>This account's key is not contained in its recovery phrase. If relays ever drop the account, only your private key can restore it. <button class="link-inline" type="button" data-action="goto-export">Save it from Export identity</button></div>` : "";
+          ${this.bitrelay?.view.t === "offer" ? '<button class="secondary" type="button" data-action="bitrelay-begin" data-bitrelay-row>Claim 10 MB on BitRelay</button>' : ""}`, n = this.passkeySession ? `<p class="small">Signed in with a passkey — it unlocks this account from your device's password manager; your identity lives on the open Nostr network. Your recovery phrase works even if the passkey is lost.</p>` : "", o = e === "bitlogin" && !this.phraseRebuildsIdentity ? `<div class="notice warn" data-key-backup-notice>This account's key is not contained in its recovery phrase. If relays ever drop the account, only your private key can restore it. <button class="link-inline" type="button" data-action="goto-export">Save it from Export identity</button></div>` : "";
         return `
           <h2>Signed in</h2>
           ${this.renderWarnings()}
@@ -3187,14 +3582,14 @@ class P extends HTMLElement {
           ${e === "bitlogin" ? `<button class="link" type="button" data-action="goto-accounts">${this.accounts.length > 1 ? "Switch account" : "Add another account"}</button>` : ""}
           ${o}
           ${this.renderBitrelay(this.bitrelayFor()?.view ?? { t: "hidden" })}
-          ${s}
+          ${n}
           ${this.renderError()}
           <button class="secondary" type="button" data-action="sign-test-event">Sign a test event</button>
           ${this.lastSignedEventJson ? `<div class="credential-box" style="white-space:pre-wrap">${r(this.lastSignedEventJson)}</div>` : ""}
           <div class="divider"></div>
           ${i}
           ${e === "bitlogin" ? this.renderLockButtons() : ""}
-          <button class="secondary" type="button" data-action="logout" ${this.signingOut ? "disabled" : ""}>${this.signingOut ? '<span class="spinner"></span>Signing out…' : "Log out"}</button>
+          <button class="secondary" type="button" data-action="logout" ${this.signingOut ? "disabled" : ""}>${this.signingOut ? `<span class="spinner"></span>${this.signingOutWords()}` : "Log out"}</button>
         `;
       }
       case "accounts":
@@ -3202,8 +3597,9 @@ class P extends HTMLElement {
           ${this.renderScreenHead("Accounts on this device", "goto-dashboard")}
           <p class="sub">Each is a separate account, with its own password and recovery phrase. Switching needs no password: they are kept on this device.</p>
           ${this.renderError()}
+          ${this.renderSwitchWaits()}
           <div class="account-list">${this.renderAccountRows(!1)}</div>
-          <button class="secondary" type="button" data-action="account-add">Add another account</button>
+          <button class="secondary" type="button" data-action="account-add" ${this.switchWaits ? "disabled" : ""}>Add another account</button>
           <p class="small">To remove the account that is signed in, log out of it.</p>
         `;
       case "unlock":
@@ -3221,7 +3617,7 @@ class P extends HTMLElement {
             </button>
           </form>
           <p class="small">The PIN opens only what this browser kept. It is not your password, and it is never sent anywhere.</p>
-          <button class="link" type="button" data-action="logout" ${this.signingOut ? "disabled" : ""}>${this.signingOut ? "Signing out…" : "Forgot it? Sign out of this browser, and sign in again"}</button>
+          <button class="link" type="button" data-action="logout" ${this.signingOut ? "disabled" : ""}>${this.signingOut ? this.signingOutWords() : "Forgot it? Sign out of this browser, and sign in again"}</button>
         `;
       case "lock-settings": {
         const e = this.lock?.on === !0;
@@ -3256,14 +3652,15 @@ class P extends HTMLElement {
         if (!e || !t) return '<div class="notice error">No wallet request is in progress.</div>';
         const i = new Date(t.createdAt * 1e3).toLocaleDateString();
         return `
-          <h2>Share a wallet with ${r(e.appName)}?</h2>
+          <h2 class="approval-title">Share a wallet with ${r(e.appName)}?</h2>
+          <p class="wallet-origin" dir="ltr">${r(e.origin)}</p>
           ${e.reason ? `<p class="sub">Reason given: ${r(e.reason)}</p>` : ""}
           ${this.renderError()}
           <div class="credential-box">
             <strong>${r(t.label)}</strong><br />
             Connected ${r(i)} · wallet ${r((t.walletPubkey ?? "").slice(0, 10))}…
           </div>
-          <div class="notice info">${r(e.appName)} will receive this connection and can spend within the budget your wallet enforces, until you revoke it from Wallet connections.</div>
+          <div class="notice warn"><strong>Spending access</strong><br />The app receives this connection and can spend within your wallet’s budget until you revoke it at the wallet.</div>
           <button class="primary" type="button" data-action="vault-approve" ${this.busy ? "disabled" : ""}>
             ${this.busy ? '<span class="spinner"></span>Sharing…' : "Use this wallet"}
           </button>
@@ -3276,10 +3673,12 @@ class P extends HTMLElement {
         if (!e) return '<div class="notice error">No wallet request is in progress.</div>';
         const t = this.vaultUnsaved ? `<div class="notice warn">${this.vaultUnsavedReason === "no-vault" ? "This account predates the Connection Vault, so the connection will be handed to the app but not saved to your account. Enable the vault from your account manager (recovery phrase required) to make wallets portable." : "Sign in again to save connections to your account — until then the connection will be handed to the app but not saved."}</div>` : "";
         return `
-          <h2>Connect a wallet for ${r(e.appName)}</h2>
+          <h2 class="approval-title">Connect a wallet for ${r(e.appName)}</h2>
+          <p class="wallet-origin" dir="ltr">${r(e.origin)}</p>
           ${e.reason ? `<p class="sub">Reason given: ${r(e.reason)}</p>` : ""}
           ${t}
           ${this.renderError()}
+          <div class="notice warn"><strong>Spending access</strong><br />Set a budget at your wallet. Only the wallet can enforce it.</div>
           <button class="primary" type="button" data-action="vault-bc" ${this.busy ? "disabled" : ""}>
             ${this.busy ? '<span class="spinner"></span>Waiting for your wallet…' : "Connect a wallet"}
           </button>
@@ -3293,15 +3692,14 @@ class P extends HTMLElement {
               ${this.vaultUnsaved ? "Share without saving" : "Save and share"}
             </button>
           </form>
-          <div class="notice info">Set a spending budget on the wallet's own authorization page — the wallet is the only place a budget is actually enforced.</div>
           <button class="link" type="button" data-action="vault-cancel">Cancel</button>
         `;
       }
       case "vault-offer": {
         const e = this.vaultOffer;
         return e ? `
-          <h2>Save this wallet to your BitLogin?</h2>
-          <p class="sub">${r(e.appName)} just connected a wallet on this device. Saved to your BitLogin, the connection follows you — on a new device it's one tap instead of another paste.</p>
+          <h2 class="approval-title">Save this wallet to BitLogin?</h2>
+          <p class="sub">${r(e.appName)} connected a wallet on this device. Saving the connection makes it available on your other devices.</p>
           ${this.renderError()}
           <label for="vaultOfferLabel">Name this connection</label>
           <input type="text" name="vaultOfferLabel" id="vaultOfferLabel" autocomplete="off" maxlength="120" value="${r(e.label)}" />
@@ -3336,7 +3734,7 @@ class P extends HTMLElement {
       }
       case "rollback-confirm":
         return `
-          <h2>This looks like a stale or revoked credential</h2>
+          <h2 class="approval-title">This looks like a stale or revoked credential</h2>
           <div class="notice warn">${r(this.rollbackMessage)}</div>
           <p class="sub">This usually means the password just entered was rotated away in an earlier session on this device, and a relay hasn't caught up with that change. If you rotated your password, use the new one instead. Only continue if you're confident this is relay lag, not a stale credential.</p>
           <button class="primary" type="button" data-action="rollback-retry">Try again</button>
@@ -3352,7 +3750,7 @@ class P extends HTMLElement {
           ${this.renderError()}
           <form data-form="change-password" autocomplete="on">
             <label for="savedLoginName">Login name</label>
-            <input type="text" name="username" id="savedLoginName" autocomplete="username" value="${r(this.loginName)}" readonly />
+            <input type="text" name="username" id="savedLoginName" autocomplete="username" autocapitalize="none" spellcheck="false" value="${r(this.changePasswordName)}" required />
             <label for="oldPassword">Current password</label>
             <input type="password" name="oldPassword" id="oldPassword" autocomplete="current-password" required />
             ${this.renderSavablePassword(this.changePasswordNewCredential)}
@@ -3376,7 +3774,7 @@ class P extends HTMLElement {
           ${this.renderError()}
           <button class="secondary" type="button" data-action="reveal-nsec">Reveal private key (nsec)</button>
           ${this.revealNeedsProof ? `<div class="notice warn" data-reveal-needs-proof>To show your private key here, prove it's you first: sign out, sign in again, and come back to this screen within five minutes. That way someone who finds this open can't read your key.</div>
-                <button class="secondary" type="button" data-action="logout" ${this.signingOut ? "disabled" : ""}>${this.signingOut ? '<span class="spinner"></span>Signing out…' : "Sign out now"}</button>` : ""}
+                <button class="secondary" type="button" data-action="logout" ${this.signingOut ? "disabled" : ""}>${this.signingOut ? `<span class="spinner"></span>${this.signingOutWords()}` : "Sign out now"}</button>` : ""}
           ${this.exportedNsec ? `<div class="notice warn">Never share this. Anyone with it controls your identity.</div><div class="credential-box" id="credential-box">${r(
           this.exportedNsec
         )}</div>
@@ -3389,37 +3787,37 @@ class P extends HTMLElement {
     }
   }
 }
-function K(n, e) {
-  const t = Array.from({ length: n }, (s, o) => o), i = [];
-  for (let s = 0; s < e && t.length > 0; s++)
-    i.push(t.splice(Z(t.length), 1)[0]);
-  return i.sort((s, o) => s - o);
+function ie(s, e) {
+  const t = Array.from({ length: s }, (n, o) => o), i = [];
+  for (let n = 0; n < e && t.length > 0; n++)
+    i.push(t.splice(fe(t.length), 1)[0]);
+  return i.sort((n, o) => n - o);
 }
-function r(n) {
-  return n.replace(/[&<>"']/gu, (e) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[e]);
+function r(s) {
+  return s.replace(/[&<>"']/gu, (e) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[e]);
 }
-customElements.get("bitlogin-auth") || customElements.define("bitlogin-auth", P);
+customElements.get("bitlogin-auth") || customElements.define("bitlogin-auth", H);
 window.bitlogin = {
   version: "0.1.0",
   isActiveSigner() {
     return window.nostr?._bitlogin === !0;
   },
   releaseSigner() {
-    const n = window;
-    return n.nostr?._bitlogin === !0 ? (delete n.nostr, window.dispatchEvent(new CustomEvent("bitlogin-signer-released")), !0) : !1;
+    const s = window;
+    return s.nostr?._bitlogin === !0 ? (delete s.nostr, window.dispatchEvent(new CustomEvent("bitlogin-signer-released")), !0) : !1;
   },
   activeMethod() {
-    return U()?.method ?? null;
+    return te()?.method ?? null;
   },
   activeSession() {
-    return U();
+    return te();
   },
-  readCachedSession: fe
+  readCachedSession: Oe
 };
 export {
-  P as BitLoginAuthElement,
-  le as WorkerClient,
-  it as createHeadlessSigner,
-  Xe as createNip07Provider,
-  fe as readCachedSession
+  H as BitLoginAuthElement,
+  Le as WorkerClient,
+  It as createHeadlessSigner,
+  Bt as createNip07Provider,
+  Oe as readCachedSession
 };

@@ -1,5 +1,5 @@
-import { y, K as g, J as S, O as v, Q as E, V as R } from "./bitlogin-shared-B-t_eccn.js";
-const V = !0, _ = ["wallet", "files", "buy", "post", "lists"], B = !0, W = !0, L = "It can also find out what you bought elsewhere.", I = {
+import { z as y, cO as g, ay as S, av as v, a0 as E, ax as R } from "./bitlogin-shared-BFCcnf05.js";
+const _ = !0, B = ["wallet", "files", "buy", "post", "lists"], V = !0, W = !0, L = "It can also find out what you bought elsewhere.", I = {
   inside: { label: "Use BitLogin inside VR", line: `Convenient. A world you're in could show you anything, and act on your wallet, read your files and save to them, change your profile and relay list, and delete what you've published, within your limits.${` ${L}`}` },
   out: { label: "Step out to BitLogin each time", line: "Safer. Your wallet and files open on BitLogin's own page." }
 }, k = {
@@ -140,11 +140,11 @@ function U() {
 export {
   W as V,
   U as a,
-  B as b,
+  V as b,
   A as c,
-  _ as d,
+  B as d,
   I as e,
-  V as f,
+  _ as f,
   k as g,
   P as h,
   F as k,

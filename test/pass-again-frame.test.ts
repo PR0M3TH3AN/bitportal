@@ -5,7 +5,7 @@ import { getPublicKey } from "@nswp/core";
 import { askPastSilence } from "../src/walk/pass-again.js";
 
 const ME = getPublicKey(new Uint8Array(32).fill(5));
-interface Frame { answers: boolean; destroyed: boolean; asked?: boolean; tips?: number; tip?: (paid: unknown) => void; phone?: (ok: boolean) => void }
+interface Frame { answers: boolean; destroyed: boolean; asked?: boolean; tips?: number; tip?: (paid: unknown, why?: string) => void; phone?: (ok: boolean) => void }
 const frames: Frame[] = [];
 /** What a client made next answers. */
 let nextAnswers = false;
@@ -22,7 +22,7 @@ const makeClient = () => {
     // As BitLogin's own: what is asked is answered to this client, and to no other once it has been put away.
     signIn: () => { f.asked = true; return Promise.resolve(false); },
     propose: () => { f.asked = true; return Promise.resolve(null); },
-    tip: () => new Promise((done) => (f.tips = (f.tips ?? 0) + 1) && (f.tip = (paid) => !f.destroyed && done(paid))),
+    tip: (_: unknown, o?: { why?: (reason: string) => void }) => new Promise((done) => (f.tips = (f.tips ?? 0) + 1) && (f.tip = (paid, why) => { if (f.destroyed) return; if (why) o?.why?.(why); done(paid); })),
     signInFromPhone: () => ({ opened: true, done: new Promise<boolean>((done) => (f.phone = (ok) => !f.destroyed && done(ok))) }),
   };
 };
@@ -148,6 +148,22 @@ describe("a sign-in address asked again", () => {
     const sdk = new URL("../vendor/nswp/sdk/", import.meta.url);
     expect(readdirSync(sdk).some((f) => f.endsWith(".js") && readFileSync(new URL(f, sdk), "utf8").includes("was paid. Check your wallet before you send it again."))).toBe(true);
     // Never asked at all: that is sure.
-    expect(await session.tipPerson({ sats: 21 })).toEqual({ is: "declined" });
+    expect(await session.tipPerson({ sats: 21 })).toEqual({ is: "refused", words: "Nothing was sent: the tip couldn't be asked for." });
+  });
+
+  it("says of a tip that ended without a yes what BitLogin said of it", async () => {
+    const { session } = await start();
+    const ends = async (why: string) => {
+      const tip = session.tipPerson({ to: ME, sats: 21 });
+      frames[0]!.tip!(null, why);
+      return tip;
+    };
+    expect(await ends("declined")).toEqual({ is: "declined" });
+    expect(await ends("open")).toEqual({ is: "refused", words: `Something is still open at ${session.signInHost()}. Finish it there first, then press this again.` });
+    // Pressed, and how it ended isn't known; and a word this page doesn't know is no surer.
+    expect(await ends("unclear")).toEqual({ is: "unanswered" });
+    expect(await ends("later")).toEqual({ is: "unanswered" });
+    // A no of one tip says nothing of the next.
+    expect(await ends("")).toEqual({ is: "unanswered" });
   });
 });
