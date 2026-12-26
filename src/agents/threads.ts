@@ -81,6 +81,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   const delivery = el("delivery");
   const queue = button("queue");
   const steerButton = button("steer");
+  const stopButton=button("stop-turn"), stopBox=el("turn-controls"), alerts=el("chat-alerts");
+  let priorAlerts="";
   const modeHelp = el("delivery-help");
   const budget = el("allowance");
   const refresh = button("refresh-usage");
@@ -675,6 +677,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     place.clear();
     documents.clear();
     status.textContent = "";
+    stopBox.hidden=true;
     remote.removeAttribute("href");
     model.replaceChildren();
     options = "";
@@ -758,6 +761,24 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       machines.hidden = views.length < 2;
     }
     const q = search.value.trim().toLowerCase();
+    const notices=views.flatMap(v=>(v.state?.sessions??[]).filter(s=>s.notice).map(s=>({host:v.host.pubkey,s})));
+    const alertsKey=JSON.stringify(notices.map(({host,s})=>[host,s.id,s.notice?.id,s.title]));
+    if (alertsKey!==priorAlerts) {
+      priorAlerts=alertsKey;
+      alerts.hidden=!notices.length;
+      alerts.replaceChildren(...notices.map(({host,s})=>{
+        const b=document.createElement("button");
+        b.type="button";
+        b.textContent=(s.notice!.kind==="asks" ? "Needs you" : "Finished")+" · "+label(s);
+        b.onclick=()=>{
+          const chat=agents.session(host,s.id);
+          if (!chat || chat.notice?.id!==s.notice?.id) return;
+          choose(host,chat);
+          agents.noticeSeen?.(host,s.id,s.notice!.id);
+        };
+        return b;
+      }));
+    }
     const prefs = library.state(views);
     const signature = JSON.stringify([prefs,views.map(v => [v.host.pubkey, v.state, v.trouble, v.silent]), machineList, machine, filter, q, selected?.key]);
     if (previousList === signature) return library.tick(groups);
@@ -949,6 +970,14 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     const info = agents.detail?.(host, id) ?? {};
     const target=selected;
+    const stopping=agents.stopStatus?.(host,id) ?? "", stoppable=info.stopTurn;
+    stopBox.hidden=!stopping && (!agents.stopTurn || !stoppable || s.kind!=="codex");
+    stopButton.hidden=!!stopping || !stoppable;
+    stopButton.disabled=offline;
+    stopBox.querySelector("span")!.textContent=stopping;
+    stopButton.onclick=()=>{
+      if (stoppable && selected===target && !offline) void agents.stopTurn?.(host,id,stoppable);
+    };
     if (info.interaction && interaction.element.hidden) stopAudio();
     interaction.update(agents.answer ? info.interaction : undefined,async (request,answers)=>{
       if (!agents.answer || selected!==target || panel.hidden) throw Error();
@@ -1496,14 +1525,21 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     return row && messageWords.has(row) ? { menu: messageMenu(row), refocus: focusMessage(row) } : undefined;
   });
   function readVisible() {
-    if (document.hidden || panel.hidden || !selected || !owner || !latestReply || !record.clientHeight) return;
+    if (document.hidden || panel.hidden || !selected || !owner || !record.clientHeight) return;
     const {host,id,key} = selected;
     const history = agents.historyStatus?.(host,id);
     if (history?.loading || history?.retry) return;
     // A suggestion or an on-screen keyboard can move the bottom edge after
     // history renders. Check the reply itself, not the end of the scroll area.
+    const chat=agents.session(host,id);
+    const unobscured=!root.querySelector("dialog[open]");
+    if (unobscured && chat?.notice?.kind==="asks" && !interaction.element.hidden && interaction.element.getClientRects().length)
+      agents.noticeSeen?.(host,id,chat.notice.id);
+    if (!latestReply) return;
     const box = record.getBoundingClientRect(), reply = latestReply.getBoundingClientRect();
     if (Math.min(box.bottom,reply.bottom) - Math.max(box.top,reply.top) < 20) return;
+    if (unobscured && chat?.notice?.kind==="done" && chat.lastReply && Number(latestReply.dataset.reply)>=chat.lastReply)
+      agents.noticeSeen?.(host,id,chat.notice.id);
     if (markSeen(owner,key,Number(latestReply.dataset.reply))) list();
   }
   record.addEventListener("scroll", readVisible);
@@ -1953,6 +1989,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       cards.clear();
       pending.clear();
       library.reset();
+      priorAlerts="";
+      alerts.replaceChildren();
+      alerts.hidden=true;
       search.value = "";
       machine = machineList = "";
       machines.replaceChildren();

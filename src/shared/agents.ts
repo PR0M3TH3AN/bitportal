@@ -268,6 +268,9 @@ export interface Agents {
   /** Ask each computer (or one) what it has and its named jobs again, now (nswp-agents D346). */
   refreshCompute?(host?: string): Promise<void>;
   /** What that computer says of one of its projects before a thread is started there; null where it doesn't say. */
+  stopTurn?(host:string,session:string,turn:string):Promise<string>;
+  stopStatus?(host:string,session:string):string;
+  noticeSeen?(host:string,session:string,event:string):void;
   findChat?(host:string,id:string,kind:AgentSession["kind"]):Promise<"found"|"missing"|"uncertain">;
   beforeStart?(host: string, folder: string, kind: "claude" | "codex"): Promise<BeforeStart | null>;
   /**
@@ -410,6 +413,8 @@ export function createAgents(o: AgentsOptions): Agents {
   const now = o.now ?? (() => Date.now());
   const sec = () => Math.floor(now() / 1000);
   const interrupted = interruptedSends(sec, o.receiptStore);
+  const stopping=new Map<string,{turn:string; text:string}>();
+  const reading=new Set<string>();
   const recovered = new Map<string,{paired:number; chat:AgentSession}>();
   const startedSessions = new Map<string,{ host:string; paired:number; kind:string; session:string }>();
   const socketOf = o.socket ?? ((url: string) => new WebSocket(url) as unknown as AgentsSocket);
@@ -790,7 +795,10 @@ export function createAgents(o: AgentsOptions): Agents {
       const { model, models, suggestion, usage, steerTurn, showsPictures, fileDays } = m;
       const interaction = asked?.verb==="open" && asked.session===m.session && following?.key===k &&
         m.interaction && m.interaction.expires>sec() && m.interaction.expires<=sec()+420 ? m.interaction : undefined;
-      details.set(k, { model, models, suggestion, usage, steerTurn, interaction, showsPictures, fileDays });
+      const stopTurn=asked?.verb==="open" && asked.session===m.session && following?.key===k ? m.stopTurn : undefined;
+      const last=stopping.get(k);
+      if (last && stopTurn && last.turn!==stopTurn) stopping.delete(k);
+      details.set(k, { model, models, suggestion, usage, steerTurn, stopTurn, interaction, showsPictures, fileDays });
       const a = asks as AgentAsks | null;
       // What it waits on the visitor for comes last, whatever came after it here: it is what is so now.
       const waiting: AgentLine | null = !a ? null : { key: `${k}-asks-${at}`, who: "note", text: a.kind === "plan" ? `It asks you to approve its plan: ${a.words}` : `It asks you: ${a.questions.map((q) => `${q.question}${q.options.length ? ` (${q.options.join(", ")})` : ""}`).join(" ")}`, at: m.turns.at(-1)?.at ?? 0 };
@@ -1301,7 +1309,7 @@ export function createAgents(o: AgentsOptions): Agents {
     const l = r?.latest.filter((x) => x.who === "agent").at(-1);
     return r ? `${l?.at ?? ""} ${l?.text ?? ""}` : null;
   };
-  const ask = async (host: AgentHost, verb: AskVerb | "answer", content: Record<string, unknown>, ms = 10_000, current?:()=>boolean, ticket?:(id:string)=>void): Promise<HostAnswer> => {
+  const ask = async (host: AgentHost, verb: AskVerb | "answer" | "stop" | "seen", content: Record<string, unknown>, ms = 10_000, current?:()=>boolean, ticket?:(id:string)=>void): Promise<HostAnswer> => {
     // What a key that isn't theirs yet says is opened only while they look: they are, now.
     lookedAt = now();
     const theirs = hostKeys().has(host.pubkey);
@@ -1634,6 +1642,46 @@ export function createAgents(o: AgentsOptions): Agents {
       const found=recovered.get(keyOf(host,session));
       return found && found.paired===hostBy(host)?.addedAt ? found.chat : null;
     },
+    stopStatus:(host,id)=>stopping.get(keyOf(host,id))?.text ?? "",
+    async stopTurn(host,id,turn) {
+      const h=hostBy(host), k=keyOf(host,id), epoch=generation;
+      const valid=()=>epoch===generation && h?.owner===o.me() && hostBy(host)?.addedAt===h?.addedAt &&
+        following?.key===k && details.get(k)?.stopTurn===turn;
+      if (!h || !turn || !valid()) return "This turn is no longer available to stop.";
+      const old=stopping.get(k);
+      if (old?.turn===turn) return old.text;
+      const state={turn,text:"Stopping…"};
+      stopping.set(k,state);
+      changed();
+      let text="It isn't clear whether it stopped.";
+      try {
+        const result=await ask(h,"stop",{session:id,turn},12000,valid);
+        if (result.answered && result.ok && result.content.session===id && result.content.turn===turn &&
+            result.content.delivery==="stopped") text="Stopped.";
+        else if (result.answered && !result.ok && result.content.delivery!=="unknown" && result.why) text=result.why;
+      } catch { /* A missing reply is not confirmation. */ }
+      if (epoch===generation && stopping.get(k)===state) {
+        state.text=text;
+        changed();
+        void list(host);
+        setTimeout(()=>{if (stopping.get(k)===state) {stopping.delete(k);changed();}},15000);
+      }
+      return text;
+    },
+    noticeSeen(host,id,event) {
+      const h=hostBy(host), key=keyOf(host,id)+"/"+event;
+      const current=()=>hostBy(host)?.addedAt===h?.addedAt &&
+        states.get(host)?.state.sessions.some(s=>s.id===id && s.notice?.id===event)===true;
+      if (!h || !current() || reading.has(key)) return;
+      reading.add(key);
+      void ask(h,"seen",{session:id,event},10000,current).then(r=>{
+        if (!r.ok || !current()) return;
+        const st=states.get(host)!;
+        st.state={...st.state,sessions:st.state.sessions.map(s=>s.id===id ? {...s,notice:undefined} : s)};
+        changed();
+        void list(host);
+      }).catch(()=>{}).finally(()=>reading.delete(key));
+    },
     async findChat(host,id,kind) {
       const h=hostBy(host), epoch=generation;
       if (!h || !isSessionId(id)) return "uncertain";
@@ -1917,7 +1965,7 @@ export function createAgents(o: AgentsOptions): Agents {
         running = false;
         sync();
         copies.clear();
-        states.clear(); recovered.clear();
+        states.clear(); recovered.clear(); stopping.clear(); reading.clear();
         history.clear();
         lineMap.clear();
         record.clear();
@@ -1981,7 +2029,7 @@ export function createAgents(o: AgentsOptions): Agents {
       if (ticker) clearInterval(ticker);
       ticker = null;
       copies.clear();
-      states.clear(); recovered.clear();
+      states.clear(); recovered.clear(); stopping.clear(); reading.clear();
       history.clear();
       lineMap.clear();
       record.clear();

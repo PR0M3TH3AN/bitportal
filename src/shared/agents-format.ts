@@ -16,7 +16,7 @@ import { getEventHash, isHex64, type UnsignedEvent } from "@nswp/core";
 
 export const AGENTS_KIND = 24140;
 /** What the panel asks of a host. `open` is a session's live words (phase 3 on the hosts' list, brought forward). */
-export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download" | "pictures" | "answer" | "leaves" | "takeover" | "takeback";
+export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download" | "pictures" | "answer" | "leaves" | "takeover" | "takeback" | "stop" | "seen";
 /**
  * `pair` {code}: the one-time code a host with no owner showed, taken from any key while it lasts; the key that sends
  * a good one becomes its owner. `unpair` {}: the owner lets it go. `status` {}: its version, name and relays
@@ -26,7 +26,7 @@ export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | 
  * keeps it (nswp-agents D347, protocol 5; agent-backlog.ts reads the answers). `leaves` {}, `takeover` {id, kind, text}:
  * the other AI goes on with a chat (nswp-agents D415 to D417; agents-switch.ts).
  */
-export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download", "pictures", "answer", "leaves", "takeover", "takeback"];
+export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download", "pictures", "answer", "leaves", "takeover", "takeback", "stop", "seen"];
 /** What a host says back. */
 export type ReplyVerb = "state" | "result" | "messages";
 const REPLY_VERBS: readonly ReplyVerb[] = ["state", "result", "messages"];
@@ -44,6 +44,7 @@ const STATES: readonly SessionState[] = ["working", "asks", "idle", "stopped", "
 
 /** One session on a computer, as its host says it. */
 export interface AgentSession {
+  notice?: {id:string; kind:"asks"|"done"};
   id: string;
   kind: "claude" | "codex";
   /** Where it runs: Claude's app, terminal or saved; Codex's desktop, cli or saved; or unknown. */
@@ -187,6 +188,7 @@ export interface ThreadDetail {
   fileDays?: 7;
   interaction?: AgentInteraction;
   steerTurn?: string;
+  stopTurn?: string;
   usage?: Usage;
   model?: string;
   models?: string[];
@@ -320,11 +322,14 @@ export function readSession(v: unknown): AgentSession | null {
   const can = Array.isArray(s.can) ? [...new Set(s.can.filter((c): c is string => c === "send" || c === "wake"))] : [];
   const app = s.kind === "claude" && s.where === "app";
   const on = otherHalf(s.goesOn), from = otherHalf(s.cameFrom);
+  const notice=s.notice as AgentSession["notice"];
   const remote = app && state !== "unknown" && state !== "stopped" && typeof s.remote === "string" &&
     /^https:\/\/claude\.ai\/code\/session_[0-9A-Za-z]{10,64}$/.test(s.remote) ? s.remote : undefined;
   return {
     id: s.id,
     kind: s.kind,
+    ...(s.kind==="codex" && notice && typeof notice.id==="string" && /^[a-f0-9]{32}$/.test(notice.id) &&
+      (notice.kind==="done" || notice.kind==="asks" && state==="asks") ? {notice:{id:notice.id,kind:notice.kind}} : {}),
     where: plainWords(s.where, 20) || "unknown",
     title: plainWords(s.title, AGENTS_TITLE_CHARS),
     ...(plainWords(s.preview, 96) ? { preview: plainWords(s.preview, 96) } : {}),
@@ -449,7 +454,9 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
   const refused: NonNullable<HostMessages["refused"]> = c.before || !Array.isArray(c.refused) ? [] : c.refused.slice(-5).flatMap((r: Record<string, unknown> | null) =>
     count(r?.at, 1e11) ? [{ at: count(r!.at, 1e11), why: r!.why === "more" || r!.why === "unshown" || r!.why === "unasked" ? r!.why : "unknown" }] : []);
   const steerTurn = state === "working" && typeof c.steerTurn === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(c.steerTurn) ? c.steerTurn : "";
-  return { ...(interaction ? {interaction} : {}), ...(usage ? {usage} : {}), ...(steerTurn ? {steerTurn} : {}), ...(valid(c.model) ? { model: c.model } : {}), ...(models.length ? { models } : {}), ...(suggestion ? { suggestion } : {}),
+  const stopTurn = !c.before && (state==="working" || state==="asks") && typeof c.stopTurn==="string" &&
+    /^[a-zA-Z0-9_-]{1,128}$/.test(c.stopTurn) ? c.stopTurn : "";
+  return { ...(stopTurn ? {stopTurn} : {}), ...(interaction ? {interaction} : {}), ...(usage ? {usage} : {}), ...(steerTurn ? {steerTurn} : {}), ...(valid(c.model) ? { model: c.model } : {}), ...(models.length ? { models } : {}), ...(suggestion ? { suggestion } : {}),
     ...(pending.length ? {pending} : {}),
     ...(c.queueIncomplete === true ? {queueIncomplete:true} : {}),
     ...(refused.length ? { refused } : {}), ...((state === "working" || state === "unknown") && count(c.quiet, 1e11) ? { quiet: count(c.quiet, 1e11) } : {}),

@@ -4,12 +4,13 @@ import {readdirSync, readFileSync} from "node:fs";
 import {createControls} from "nswp-sdk/ui";
 import type {Agents} from "../src/shared/agents.js";
 import type {Follow} from "../src/agents/endings.js";
+import {chatNotifications} from "../src/shared/chat-notifications.js";
 import {addAgentsControls} from "../src/shared/agents-controls.js";
 
 function fixture(follow?: Follow) {
   const controls = createControls({title:"Cyberspace"});
   const host="b".repeat(64);
-  const state={owner:"a".repeat(64),allowed:true,addedAt:1,steerTurn:"turn1",suggestion:"",visible:true};
+  const state={stopTurn:"",owner:"a".repeat(64),allowed:true,addedAt:1,steerTurn:"turn1",suggestion:"",visible:true};
   const sessions=Array.from({length:7},(_,i)=>({
     id:"f1111111-1111-4111-8111-11111111111"+i, kind:i===1 ? "claude" : "codex", where:"runner", can:["send","wake"],
     title:"Thread "+i, folder:"Portal", state:i===0 ? "working" : "idle",updated:100-i,
@@ -19,11 +20,12 @@ function fixture(follow?: Follow) {
   const send=vi.fn().mockResolvedValue({ok:true,said:"Sent."});
   const open=vi.fn();
   const lines: {who:string; key:string; text:string; at:number}[]=[];
-  const agents={
+  const stopTurn=vi.fn().mockResolvedValue("Stopped.");
+  const agents={stopTurn,
     computers:()=>[{host:{pubkey:host,owner:state.owner,name:"Desk",addedAt:state.addedAt},
       state:{sessions,host:"Desk",missing:{}}}],
     session:(_:string,id:string)=>sessions.find(x=>x.id===id),
-    detail:()=>({model:"standard",models:["standard","small"],steerTurn:state.steerTurn,suggestion:state.suggestion}),
+    detail:()=>({stopTurn:state.stopTurn,model:"standard",models:["standard","small"],steerTurn:state.steerTurn,suggestion:state.suggestion}),
     send, open, onChange:vi.fn(),start:vi.fn(),stop:vi.fn(),close:vi.fn(),asking:()=>0,asks:()=>null,
     offers:()=>[],lines:()=>lines,earlier:()=>false,looking:vi.fn(),
   } as unknown as Agents;
@@ -38,7 +40,7 @@ function fixture(follow?: Follow) {
     await Promise.resolve();
     await Promise.resolve();
   };
-  return {controls,send,open,ask,tab,find,press,state,host,lines};
+  return {controls,stopTurn,send,open,ask,tab,find,press,state,host,lines};
 }
 
 it("shows the site's recent five and clean previews, combines provider, activity and editable search",async()=>{
@@ -344,4 +346,42 @@ it("archives and restores through the wrist menu without sending or losing a dra
     expect(find("Thread 1")).toBeDefined();
     expect(send).not.toHaveBeenCalled();
   } finally { vi.unstubAllGlobals(); }
+});
+
+it("Stop addresses only the offered Codex turn and sends no message",async()=>{
+  const {state,host,press,find,stopTurn,send,tab}=fixture();
+  await press("Thread 0");
+  expect(find("Stop")).toBeUndefined();
+  state.stopTurn="t1";
+  tab.refresh();
+  await press("Stop");
+  expect(stopTurn).toHaveBeenCalledExactlyOnceWith(host,"f1111111-1111-4111-8111-111111111110","t1");
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("announces only generic words once per event and closes the notice when seen elsewhere",()=>{
+  const account="a".repeat(64), session="b".repeat(64), secret="Private title and words";
+  const events=new Map<string,string>(), notify=vi.fn(), close=vi.fn();
+  const s={id:session,title:secret,notice:{kind:"asks",id:"c".repeat(32)}};
+  const v={host:{owner:account},heardAt:Date.now(),state:{sessions:[s]}};
+  const agents={computers:()=>[v]} as unknown as Agents;
+  try {
+    vi.stubGlobal("localStorage",{getItem:(k:string)=>events.get(k),setItem:(k:string,v:string)=>events.set(k,v)});
+    vi.stubGlobal("Notification",class {
+      static permission="granted";
+      constructor(title:string,options:unknown){notify(title,options);}
+      close=close;
+    });
+    const announce=chatNotifications(agents,()=>account);
+    announce(); announce(); chatNotifications(agents,()=>account)();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls[0]![1].body).toBe("A chat needs you.");
+    expect(JSON.stringify(notify.mock.calls)).not.toContain(secret);
+    expect(JSON.stringify(notify.mock.calls)).not.toContain(session);
+    v.state.sessions=[]; announce();
+    expect(close).toHaveBeenCalledTimes(1);
+    s.notice={kind:"done",id:"d".repeat(32)};
+    v.state.sessions=[s]; announce();
+    expect(notify.mock.calls[1]![1].body).toBe("A turn finished.");
+  } finally {vi.unstubAllGlobals();}
 });
