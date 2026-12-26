@@ -18,6 +18,11 @@ export function messageTime(at: number, today = new Date()) {
   return { label: prefix ? prefix + " · " + time : time, time, iso:date.toISOString(), full:full.format(date) };
 }
 
+/** The day of `at` (seconds), as the person writes dates: "Dec 3". "" for no time. */
+export function dayOf(at: number): string {
+  return messageClock(at) && day.format(at * 1000);
+}
+
 /** How long since `at` (seconds), in a word or two for a row: "now", "4 min", "2 h", "3 d". "" for no time. */
 export function since(at: number, now = Date.now() / 1000) {
   if (!messageClock(at)) return "";

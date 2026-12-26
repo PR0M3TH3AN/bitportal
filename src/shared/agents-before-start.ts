@@ -2,12 +2,13 @@
  * What a computer says of one project before a thread is started there (nswp-agents D427): the commit it begins from, and with
  * how much effort Codex works there. A computer with an older BitAgents says nothing of it, and then nothing is shown.
  */
-import { ago } from "./agent-time.js";
+import { ago, dayOf } from "./agent-time.js";
 import type { Choice } from "./agents-launch-options.js";
 
 export interface BeforeStart {
-  /** `at` in seconds. `left`: files changed there and not committed. `main`: the remote's main line, as that computer last fetched it. */
-  from?: { at: number; branch: string; left: number; main?: { name: string; behind: number; fetched: number } };
+  /** `at` in seconds. `branch`: "" where the folder stands on a fixed commit. `left`: files changed there and not committed. `main`: the remote's
+   *  main line, as that computer last fetched it; `own`: commits that only the folder has, null where the computer can't begin from main yet (D428). */
+  from?: { at: number; branch: string; left: number; main?: { name: string; behind: number; own: number | null; fetched: number } };
   codex?: { model: string; effort: string; models: { id: string; name: string; effort: string; efforts: string[] }[] };
 }
 
@@ -24,7 +25,7 @@ export function readBeforeStart(content: Bag, folder: string): BeforeStart | nul
   const from = bag(b.from), main = bag(from.main), codex = bag(b.codex);
   return {
     ...(count(from.at) ? { from: { at: count(from.at), branch: name(from.branch), left: count(from.left, 1e6),
-      ...(name(main.name) ? { main: { name: name(main.name), behind: count(main.behind, 1e6), fetched: count(main.fetched) } } : {}) } } : {}),
+      ...(name(main.name) ? { main: { name: name(main.name), behind: count(main.behind, 1e6), own: Number.isSafeInteger(main.own) ? count(main.own, 1e6) : null, fetched: count(main.fetched) } } : {}) } } : {}),
     ...(name(codex.model) ? { codex: { model: name(codex.model), effort: effort(codex.effort), models: (Array.isArray(codex.models) ? codex.models : []).slice(0, 24).map(bag).filter((m) => name(m.id))
       .map((m) => ({ id: name(m.id), name: name(m.name) || name(m.id), effort: effort(m.effort), efforts: (Array.isArray(m.efforts) ? m.efforts : []).map(effort).filter(Boolean).slice(0, 12) })) } } : {}),
   };
@@ -32,14 +33,38 @@ export function readBeforeStart(content: Bag, folder: string): BeforeStart | nul
 
 const many = (n: number, one: string, more: string): string => n.toLocaleString() + " " + (n === 1 ? one : more);
 const WEEK_S = 7 * 86400;
-/** What the thread begins with, in a line or two; "" where that isn't known. `now` in seconds. */
+/** What the folder itself stands on, in a line or two; "" where that isn't known. `now` in seconds. */
 export function beginsFrom(before: BeforeStart | null | undefined, now = Date.now() / 1000): string {
   const f = before?.from;
   if (!f) return "";
   const said = [`Starts from ${f.branch || "the last commit there"}, last changed ${ago(f.at, now)}${f.main?.behind ? `, ${many(f.main.behind, "commit", "commits")} behind ${f.main.name}` : ""}.`];
   if (f.main?.fetched && now - f.main.fetched > WEEK_S) said.push(`That computer last fetched ${f.main.name} ${ago(f.main.fetched, now)}.`);
-  if (f.left) said.push(many(f.left, "file that is changed there and not committed doesn't", "files that are changed there and not committed don't") + " come along.");
   return said.join(" ");
+}
+
+/** What the person has there that no new thread sees, whichever they begin from. */
+export function leftBehind(before: BeforeStart | null | undefined): string {
+  const n = before?.from?.left;
+  return !n ? "" : n === 1 ? "1 changed file in this folder isn't committed. This chat won't see it." : n.toLocaleString() + " changed files in this folder aren't committed. This chat won't see them.";
+}
+
+const DAY_S = 86400;
+/**
+ * What a thread can begin from, where the two differ or that can't be told because main was last fetched long ago: "main" for
+ * the newest, "" for the folder as it is. The first is chosen beforehand: the newest only where the folder stands on main and
+ * is behind, with no commit of its own. A folder on another branch, or on a fixed commit, was put there on purpose.
+ */
+export function beginnings(before: BeforeStart | null | undefined, now = Date.now() / 1000): Choice[] {
+  const f = before?.from, m = f?.main;
+  if (!f || !m || m.own === null || (!m.behind && !m.own && now - m.fetched < DAY_S)) return [];
+  const newest: Choice = ["main", `Newest ${m.name}` + (m.behind ? ` · ${many(m.behind, "commit", "commits")} newer` : "")];
+  const asIs: Choice = ["", `As it is in the folder · ${f.branch || "a fixed commit"}, ${ago(f.at, now)}`];
+  return m.behind && !m.own && f.branch === m.name ? [newest, asIs] : [asIs, newest];
+}
+/** Said in the thread where the newest main was wanted and couldn't be fetched; else "". */
+export function startedFrom(content: Bag): string {
+  const b = bag(content.begins), was = dayOf(count(b.fetched) || count(b.at));
+  return b.newest === false && name(b.name) && was ? `Started from ${name(b.name)} as of ${was}. The newest couldn't be fetched.` : "";
 }
 
 const WORDS: Record<string, string> = { xhigh: "Extra high" };

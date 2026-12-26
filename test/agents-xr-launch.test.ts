@@ -130,7 +130,7 @@ it("begins the projects with those used last, and shows a working copy only in a
 
 it("says what it begins from, and takes another effort by a press", async () => {
   const x = fixture(), text = () => JSON.stringify(x.rows()).replace(/\\n/g,"");
-  x.beforeStart.mockResolvedValue({from:{at:Math.floor(x.now/1000)-7200,branch:"beta",left:0,main:{name:"main",behind:3,fetched:0}},
+  x.beforeStart.mockResolvedValue({from:{at:Math.floor(x.now/1000)-7200,branch:"beta",left:0,main:{name:"main",behind:3,own:0,fetched:0}},
     codex:{model:"big",effort:"high",models:[{id:"big",name:"Big",effort:"low",efforts:["low","high"]}]}});
   await x.compose(false);
   await vi.waitFor(() => expect(x.button("effort").label).toBe("Effort · High, from your Codex settings"));
@@ -141,4 +141,22 @@ it("says what it begins from, and takes another effort by a press", async () => 
   await x.press("start");
   expect(x.startSession.mock.calls[0]![1]).toMatchObject({kind:"codex",effort:"low"});
   expect(x.beforeStart).toHaveBeenCalledTimes(1);
+});
+it("begins from the newest main where the folder is only behind, and takes the folder as it is by a press", async () => {
+  const x = fixture(), text = () => JSON.stringify(x.rows()).replace(/\\n/g," ");
+  x.beforeStart.mockResolvedValue({from:{at:Math.floor(x.now/1000)-7200,branch:"main",left:104,main:{name:"main",behind:3,own:0,fetched:Math.floor(x.now/1000)}}});
+  await x.compose(false);
+  await vi.waitFor(() => expect(x.button("from").label).toBe("Start from · Newest main"));
+  expect(text().replace(/ /g,"")).toContain("fromthenewestmain·3commitsnewer.Fetched");
+  await x.press("from");
+  expect(x.button("from").label).toBe("Start from · As it is in the folder");
+  expect(text().replace(/ /g,"")).toContain("3commitsbehindmain.");
+  await x.press("from");
+  expect(text().replace(/ /g,"")).toContain("104changedfiles");
+  await x.press("review");
+  expect(text().replace(/ /g,"")).toContain("104changedfiles");
+  x.startSession.mockResolvedValue({answered:true,ok:true,why:"",content:{session:id,begins:{name:"main",at:1_690_000_000,newest:false}}} as never);
+  await x.press("start");
+  expect(x.startSession.mock.calls[0]![1]).toMatchObject({from:"main"});
+  expect(text().replace(/ /g,"")).toContain("couldn'tbefetched");
 });

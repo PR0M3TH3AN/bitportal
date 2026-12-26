@@ -233,7 +233,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   groups.before(launchStatus);
   let launch: {host:string;id:string;until:number}|undefined;
   const originals = new Map<string,{host:string;id:string}>();
-  const create = newThread(agents,el<HTMLDialogElement>("new-thread-dialog"),(host,id,source)=>{
+  const create = newThread(agents,el<HTMLDialogElement>("new-thread-dialog"),(host,id,source,note)=>{
+    if (note) unsent.set(host+"/"+id,note); // said under the thread when it opens
     if (source) originals.set(host+"/"+id,{host:source.host,id:source.id});
     launch={host,id,until:Date.now()+45_000};
     launchStatus.textContent="Started · waiting for the thread to sync…";

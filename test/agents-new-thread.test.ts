@@ -1,7 +1,7 @@
 import {recentText} from "../src/agents/continuation.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { newThread } from "../src/agents/new-thread.js";
-import { readBeforeStart, type BeforeStart } from "../src/shared/agents-before-start.js";
+import { beginnings, readBeforeStart, type BeforeStart } from "../src/shared/agents-before-start.js";
 import { projects, usedLast } from "../src/shared/agents-launch-options.js";
 import { RESOURCES_FRESH_MS, readResources } from "../src/shared/agent-compute.js";
 import type { Agents, HostAnswer, HostView } from "../src/shared/agents.js";
@@ -77,7 +77,7 @@ function setup() {
     project.choose(folder);
     prompt.typeText("First line\nSecond line");
   };
-  return {before,effort:field("effort"),begins:nodes.find(n=>n.className==="new-thread-begins")!,ui:build,model:field("model"),custom:field("custom-model"),context:field("context"),include:button("include"),search:field("search"),opened,views,launch,reload,computer,provider,project,permission,prompt,start,refresh,status,dialog,ready};
+  return {before,from:field("from"),left:nodes.find(n=>n.className==="new-thread-left")!,effort:field("effort"),begins:nodes.find(n=>n.className==="new-thread-begins")!,ui:build,model:field("model"),custom:field("custom-model"),context:field("context"),include:button("include"),search:field("search"),opened,views,launch,reload,computer,provider,project,permission,prompt,start,refresh,status,dialog,ready};
 }
 
 afterEach(() => {
@@ -326,7 +326,7 @@ it("reads when a project was used and what it is a copy of, and leaves out what 
   expect(got.projects).toEqual([{name:"a",folder:"/a",used:5},{name:"b",folder:"/b",of:"a"},{name:"c",folder:"/c"}]);
 });
 
-const said: BeforeStart = { from:{at:1_700_000_000,branch:"beta",left:6,main:{name:"main",behind:679,fetched:1_700_000_000}},
+const said: BeforeStart = { from:{at:1_700_000_000,branch:"beta",left:6,main:{name:"main",behind:679,own:3,fetched:1_700_000_000}},
   codex:{model:"big",effort:"high",models:[{id:"big",name:"Big",effort:"low",efforts:["low","high","xhigh"]},{id:"small",name:"Small",effort:"low",efforts:["low"]}]} };
 it("says what a thread would begin from, and with how much effort; a chosen effort goes along", async () => {
   const x = setup();
@@ -336,7 +336,8 @@ it("says what a thread would begin from, and with how much effort; a chosen effo
   x.ready();
   await vi.advanceTimersByTimeAsync(0);
   expect(x.before.mock.calls).toEqual([[laptop, folder, "codex"]]);
-  expect(x.begins.textContent).toBe("Starts from beta, last changed 3 days ago, 679 commits behind main. 6 files that are changed there and not committed don't come along.");
+  expect(x.begins.textContent).toBe("Starts from beta, last changed 3 days ago, 679 commits behind main.");
+  expect([x.left.textContent, x.left.hidden]).toEqual(["6 changed files in this folder aren't committed. This chat won't see them.", false]);
   expect(x.effort.options.map(o => o.textContent)).toEqual(["High, from your Codex settings", "Low", "High", "Extra high"]);
   x.effort.choose("xhigh");
   // Another model that doesn't take it: back to what is set.
@@ -347,6 +348,41 @@ it("says what a thread would begin from, and with how much effort; a chosen effo
   x.effort.choose("low");
   await x.start.onclick!();
   expect(x.launch).toHaveBeenCalledWith(laptop, {kind:"codex",folder,autonomy:"ask",text:"First line\nSecond line",effort:"low"});
+});
+const on = (branch: string, behind: number, own: number | null, fetched = 1_700_000_000, left = 0): BeforeStart => ({ from:{at:1_700_000_000 - 40 * 86400,branch,left,main:{name:"main",behind,own,fetched}} });
+it("the newest main stands there beforehand only where the folder is on main and just behind", () => {
+  const first = (b: BeforeStart) => beginnings(b, 1_700_000_000).map(([v]) => v);
+  expect(first(on("main",88,0))).toEqual(["main",""]);
+  // On another branch, with a commit of its own, or on a fixed commit: put there on purpose.
+  for (const b of [on("beta",679,3), on("beta",5,0), on("main",88,1), on("",88,0), on("main",0,2)]) expect(first(b)).toEqual(["","main"]);
+  // The same, as fetched a moment ago: nothing to choose. Fetched long ago or never: it can't be told.
+  expect(first(on("main",0,0))).toEqual([]);
+  expect(first(on("main",0,0,1_700_000_000 - 9 * 86400))).toEqual(["","main"]);
+  expect(first(on("main",0,0,0))).toEqual(["","main"]);
+  // A computer that can't yet: no choice.
+  expect(first(on("main",88,null))).toEqual([]);
+  expect(first({from:{at:5,branch:"main",left:0}})).toEqual([]);
+});
+it("starts from the newest main, says what it leaves behind, and says it where main couldn't be fetched", async () => {
+  const x = setup();
+  vi.setSystemTime(1_700_000_000_000);
+  x.views[0]!.resourcesAt = Date.now();
+  x.before.mockResolvedValue(on("main",88,0,1_700_000_000,104));
+  x.ready();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(x.from.options.map(o => o.textContent)).toEqual(["Newest main · 88 commits newer","As it is in the folder · main, 40 days ago"]);
+  expect([x.from.value, x.begins.textContent, x.status.textContent]).toEqual(["main", "", "Starts in a new worktree from the newest main, fetched when you press Start."]);
+  expect(x.left.textContent).toBe("104 changed files in this folder aren't committed. This chat won't see them.");
+  // Their own choice stays with the project, whichever agent works on it.
+  x.from.choose("");
+  x.provider.choose("claude");
+  await vi.advanceTimersByTimeAsync(0);
+  expect([x.from.value, x.begins.textContent]).toEqual(["", "Starts from main, last changed 40 days ago, 88 commits behind main."]);
+  x.from.choose("main");
+  x.launch.mockResolvedValue({answered:true,ok:true,why:"",content:{session:id,kind:"claude",begins:{name:"main",at:1_690_000_000,newest:false,fetched:1_699_000_000}}});
+  await x.start.onclick!();
+  expect(x.launch).toHaveBeenCalledWith(laptop, {kind:"claude",folder,autonomy:"ask",text:"First line\nSecond line",from:"main"});
+  expect(x.opened.mock.calls[0]!.slice(2)).toEqual([undefined, expect.stringMatching(/^Started from main as of .*3.*\. The newest couldn't be fetched\.$/)]);
 });
 it("a late answer about another project says nothing here; Claude has no effort to choose", async () => {
   const x = setup(), waiting: ((b: BeforeStart | null) => void)[] = [];
@@ -367,7 +403,7 @@ it("reads only an answer about that folder, and nothing it doesn't know", () => 
   expect(readBeforeStart({ok:true,resources:{}}, "/a")).toBeNull();
   expect(readBeforeStart({ok:true,before:{folder:"/b"}}, "/a")).toBeNull();
   expect(readBeforeStart({ok:true,before:{folder:"/a",from:{at:5,branch:"x\u202ey",left:-1,main:{name:"main",behind:"9"}},codex:{model:"m",effort:"<b>",secret:1,models:[{id:"m",efforts:["low","NO"]},7]}}}, "/a"))
-    .toEqual({from:{at:5,branch:"x y",left:0,main:{name:"main",behind:0,fetched:0}},codex:{model:"m",effort:"",models:[{id:"m",name:"m",effort:"",efforts:["low"]}]}});
+    .toEqual({from:{at:5,branch:"x y",left:0,main:{name:"main",behind:0,own:null,fetched:0}},codex:{model:"m",effort:"",models:[{id:"m",name:"m",effort:"",efforts:["low"]}]}});
 });
 it("a chat in a working copy counts for its project, and the copy never stands under Used last", () => {
   const {views} = setup(), v = views[0]!;

@@ -263,7 +263,7 @@ export interface Agents {
   /** The runs started from this page on a computer, newest first, as they last stood. */
   runs?(host: string): RunView[];
   /** A new session on that computer (nswp-agents D338): only on the visitor's press. */
-  startSession?(host: string, content: { kind: "claude" | "codex"; folder: string; text: string; model?: string; effort?: string; autonomy?: "plan" | "ask" | "edits" | "auto" }): Promise<HostAnswer>;
+  startSession?(host: string, content: { kind: "claude" | "codex"; folder: string; text: string; model?: string; effort?: string; from?: "main"; autonomy?: "plan" | "ask" | "edits" | "auto" }): Promise<HostAnswer>;
   /** One backlog command through a computer his roster names a runner (nswp-agents D348); a roster through any that takes part. */
   backlog?(content: Record<string, unknown>): Promise<HostAnswer>;
   /** Ask each computer (or one) for its list, with changes to follow while the visitor looks. */
@@ -1741,7 +1741,7 @@ export function createAgents(o: AgentsOptions): Agents {
     startSession: async (host, content) => {
       const h = hostBy(host);
       if (!h) return { answered: false, ok: false, why: "That computer isn't one of yours here any more.", content: {} };
-      const r = await ask(h, "start", { ...content, autonomy: content.autonomy ?? "ask" }, 30_000,
+      const r = await ask(h, "start", { ...content, autonomy: content.autonomy ?? "ask" }, content.from ? 55_000 : 30_000, // up to 20 s of it to fetch main
         () => hostBy(host)?.addedAt === h.addedAt && hostBy(host)?.owner === h.owner);
       const words = plainWords(content.text, AGENTS_TITLE_CHARS);
       if (r.ok && isSessionId(r.content.session) && words && hostBy(host)?.owner === h.owner) {

@@ -1,7 +1,7 @@
 import { firstMessage, modelName, type Continuation } from "./continuation.js";
 import { matching, projects, usedLast, providers, permissions, recentModels, unavailable,
   type Choice, type Permission, type Provider } from "../shared/agents-launch-options.js";
-import { beginsFrom, efforts, type BeforeStart } from "../shared/agents-before-start.js";
+import { beginnings, beginsFrom, efforts, leftBehind, startedFrom, type BeforeStart } from "../shared/agents-before-start.js";
 import type { Agents, HostAnswer } from "../shared/agents.js";
 import { AGENTS_MOST_TEXT, isSessionId } from "../shared/agents-format.js";
 import { RESOURCES_FRESH_MS } from "../shared/agent-compute.js";
@@ -48,7 +48,7 @@ function choices(input: HTMLSelectElement, rows: Choice[], selected: string) {
 }
 
 /** No launch on mount, Return, or a changing computer list. Only a press of Start can submit. */
-export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (host: string, id: string, source?: Continuation) => void) {
+export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (host: string, id: string, source?: Continuation, note?: string) => void) {
   const head = element("div", "", "head");
   const title = element("h2", "New thread");
   title.id = "new-thread-title";
@@ -57,7 +57,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   head.append(title, close);
   const fields = element("div", "", "fields");
   const computer = element("select"), provider = element("select"), project = element("select"), permission = element("select");
-  const model = element("select"), effort = element("select");
+  const model = element("select"), effort = element("select"), from = element("select");
   const custom = element("input");
   custom.autocomplete = "off";
   custom.spellcheck = false;
@@ -78,9 +78,10 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   const path = element("small", "", "path");
   const begins = element("small", "", "begins");
   destination.append(path, begins);
+  const fromField = field("from", "Start from", from), left = element("p", "", "left");
   const effortField = field("effort", "Effort", effort);
   fields.append(field("computer", "Computer", computer), field("provider", "Agent", provider),
-    filter, destination, field("model", "Model", model), customField, effortField, field("permission", "Permissions", permission));
+    filter, destination, fromField, left, field("model", "Model", model), customField, effortField, field("permission", "Permissions", permission));
   const prompt = element("textarea");
   prompt.rows = 5;
   prompt.maxLength = AGENTS_MOST_TEXT;
@@ -101,13 +102,15 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   /** The projects used last there, as they were when the computer was chosen or its list refreshed. */
   let first: string[] | null = null;
   /** What the computer said of the project chosen: asked once for each, and only the newest answer counts. */
-  let asked = "", before: BeforeStart | null = null;
+  let asked = "", before: BeforeStart | null = null, answeredAt = 0;
+  /** What they chose to begin from in that folder; until then what stands there beforehand. */
+  let picked: string | undefined;
   function look() {
     const wanted = host && folder && agents.beforeStart ? host + "/" + pairedAt + "/" + provider.value + "/" + folder : "";
     if (wanted === asked) return;
     asked = wanted;
     before = null;
-    if (wanted) void agents.beforeStart!(host, folder, provider.value as Provider).then((said) => { if (asked === wanted && dialog.open) { before = said; refresh(); } }, () => {});
+    if (wanted) void agents.beforeStart!(host, folder, provider.value as Provider).then((said) => { if (asked === wanted && dialog.open) { before = said; answeredAt = Date.now() / 1000; refresh(); } }, () => {});
   }
   let busy: "loading" | "starting" | null = null;
   let expiry: ReturnType<typeof setTimeout> | undefined;
@@ -133,8 +136,10 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     project.replaceChildren();
     asked = "";
     before = null;
+    picked = undefined;
     effort.replaceChildren();
-    begins.textContent = "";
+    from.replaceChildren();
+    begins.textContent = left.textContent = "";
     if (dialog.open) dialog.close();
   }
 
@@ -186,8 +191,15 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     path.hidden = !folder;
     const now = Date.now();
     look();
-    begins.textContent = beginsFrom(before, now / 1000);
+    // Its rows say ages as they were when the computer answered: a list that is open isn't drawn anew for a minute gone by.
+    const both = beginnings(before, answeredAt);
+    fromField.hidden = !both.length;
+    from.disabled = !!busy || fromField.hidden;
+    choices(from, both.length ? both : [["", ""]], both.length ? picked ?? both[0]![0] : "");
+    begins.textContent = from.value === "main" ? "" : beginsFrom(before, now / 1000);
     begins.hidden = !begins.textContent;
+    left.textContent = leftBehind(before);
+    left.hidden = !left.textContent;
     const levels = provider.value === "codex" ? efforts(before, modelId()) : [], level = levels.some(([e]) => e === effort.value) ? effort.value : "";
     effortField.hidden = !levels.length;
     effort.disabled = !!busy || effortField.hidden;
@@ -214,7 +226,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     close.textContent = busy === "starting" ? "Close" : "Cancel";
     start.textContent = busy === "starting" ? "Starting…" : retry ? "Retry start" : source ? "Start continuation" : "Start";
     const message = busy === "starting" ? "Starting on " + computer.selectedOptions[0]!.textContent + "… Closing won’t cancel it." :
-      busy === "loading" ? "Refreshing projects…" : note || issue || missing || (modelId() ? "The provider checks the model at launch. Rates may differ." : begins.textContent ? "Starts in a new worktree." : "Starts in a new worktree from the latest local commit.");
+      busy === "loading" ? "Refreshing projects…" : note || issue || missing || (modelId() ? "The provider checks the model at launch. Rates may differ." : from.value === "main" ? "Starts in a new worktree from the newest " + before!.from!.main!.name + ", fetched when you press Start." : begins.textContent ? "Starts in a new worktree." : "Starts in a new worktree from the latest local commit.");
     if (status.textContent !== message) status.textContent = message;
   }
 
@@ -235,6 +247,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     search.value = "";
     pairedAt = agents.computers().find(v => v.host.owner === owner && v.host.pubkey === host)?.host.addedAt ?? 0;
     folder = "";
+    picked = undefined;
     permission.value = "ask";
     changed();
   };
@@ -253,7 +266,8 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     choices(permission, permissions(provider.value), "ask");
     changed();
   };
-  project.onchange = () => { folder = project.value; changed(); };
+  project.onchange = () => { folder = project.value; picked = undefined; changed(); };
+  from.onchange = () => { picked = from.value; changed(); };
   permission.onchange = effort.onchange = prompt.oninput = changed;
   close.onclick = reset;
   dialog.addEventListener("close", () => { if (!dialog.open) reset(); });
@@ -293,13 +307,13 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     const kind = provider.value as Provider;
     const autonomy = permission.value as Permission;
     const request = { kind, folder, autonomy, text: firstMessage(prompt.value,context.value),
-      ...(modelId() ? {model:modelId()} : {}), ...(!effortField.hidden && effort.value ? {effort:effort.value} : {}) };
+      ...(modelId() ? {model:modelId()} : {}), ...(!effortField.hidden && effort.value ? {effort:effort.value} : {}), ...(!fromField.hidden && from.value === "main" ? {from:"main" as const} : {}) };
     const token = ++generation;
     busy = "starting";
     refresh();
     if (generation !== token) return;
     const uncertain = "Start unconfirmed. Check your threads before retrying to avoid a duplicate.";
-    timeout = setTimeout(() => finish(token, uncertain, true), 45_000);
+    timeout = setTimeout(() => finish(token, uncertain, true), request.from ? 70_000 : 45_000);
     let result: HostAnswer;
     try {
       result = await agents.startSession(target, request);
@@ -310,9 +324,10 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     if (!result.ok) return finish(token, result.why || "The computer declined to start this thread.", true);
     const { session, kind: actual } = result.content;
     if (!isSessionId(session) || (actual !== undefined && actual !== kind)) return finish(token, uncertain, true);
-    const previous = source;
+    const previous = source, note = startedFrom(result.content);
     reset();
-    if (previous) opened(target, session, previous);
+    if (note) opened(target, session, previous, note);
+    else if (previous) opened(target, session, previous);
     else opened(target, session);
   };
 

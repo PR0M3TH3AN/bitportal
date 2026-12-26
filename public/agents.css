@@ -501,7 +501,9 @@ body.agents-page #threads .attachment li:has(audio,video) button { margin-top:0;
 .new-thread-head h2 {font-size:23px;margin:0}
 #threads .new-thread-close {color:var(--quiet)}
 .new-thread-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin:10px 0}
-.new-thread-search,.new-thread-project,.new-thread-permission {grid-column:1/-1}
+.new-thread-search,.new-thread-project,.new-thread-from,.new-thread-left,.new-thread-permission {grid-column:1/-1}
+.new-thread-left {margin:0;padding:2px 0 2px 12px;border-left:3px solid var(--lit);color:var(--bitportal-ink);font-size:16px;overflow-wrap:anywhere}
+.new-thread-left[hidden] {display:none}
 #new-thread-dialog label[hidden] {display:none}
 #new-thread-dialog label {display:grid;min-width:0;gap:4px;margin:0;font-size:15px;color:var(--quiet)}
 #threads #new-thread-dialog :is(input,select,textarea) {display:block;width:100%;min-height:46px;min-width:0;font:inherit;font-size:16px;

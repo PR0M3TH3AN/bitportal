@@ -1705,12 +1705,32 @@ async function agentsPage() {
       await shot("new-thread-search");
       await dialog.locator("#new-thread-search").fill("");
     }
+    // From nswp-agents D428 on: a remote whose main has gone on by two commits, and a file here that isn't committed.
+    const canNewest=fs.existsSync(path.join(runner,"sessions-channel","before-start.mjs")) && /newestMain/.test(fs.readFileSync(path.join(runner,"sessions-channel","before-start.mjs"),"utf8"));
+    const cathedral=path.join(home,"GitHub","Cathedral"), far=path.join(home,"far-cathedral");
+    const git=(cwd,...a)=>execFileSync("/usr/bin/git",["-c","user.name=trial","-c","user.email=trial@example.invalid",...a],{cwd,encoding:"utf8",env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}}).trim();
+    const behind=canNewest && git(cathedral,"rev-parse","HEAD");
+    if (canNewest) {
+      git(home,"clone","-q",cathedral,far);
+      git(cathedral,"remote","add","origin",far);
+      git(far,"commit","-q","--allow-empty","-m","A higher arch");
+      git(cathedral,"fetch","-q","origin");
+      git(far,"commit","-q","--allow-empty","-m","A wider arch");
+      fs.writeFileSync(path.join(cathedral,"not-committed.txt"),"x");
+    }
     await dialog.locator("#new-thread-project").selectOption({label:"Cathedral"});
+    if (canNewest) {
+      const from=dialog.locator("#new-thread-from"), offered=()=>from.locator("option").allTextContents();
+      check("a folder that is only behind: the newest main stands there beforehand",await until(async()=>/^Newest main · 1 commit newer$/.test((await offered())[0] ?? "")) && await from.inputValue()==="main",await offered());
+      check("the changed file is named under the choice",/^\d+ changed files? in this folder (isn't|aren't) committed\. This chat won't see (it|them)\.$/.test(await dialog.locator(".new-thread-left").innerText()),await dialog.locator(".new-thread-left").innerText());
+      await from.selectOption("");
+    }
     if (fs.existsSync(path.join(runner,"sessions-channel","before-start.mjs"))) {
       const begins=()=>dialog.locator(".new-thread-begins").innerText();
-      check("it says what the thread begins from",await until(async()=>/^Starts from main, last changed (just now|\d+ min ago)\.$/.test(await begins())),await begins());
+      check("it says what the thread begins from",await until(async()=>/^Starts from main, last changed (just now|\d+ min ago)(, 1 commit behind main)?\.$/.test(await begins())),await begins());
       check("Codex's own effort is said, and others can be chosen",JSON.stringify(await dialog.locator("#new-thread-effort option").allTextContents())===JSON.stringify(["High, from your Codex settings","Low","High"]),await dialog.innerText());
       await dialog.locator("#new-thread-effort").selectOption("low");
+      if (canNewest) await dialog.locator("#new-thread-from").selectOption("main");
     }
     const prompt=dialog.locator("#new-thread-prompt");
     await prompt.fill("Review the west entrance.");
@@ -1732,6 +1752,7 @@ async function agentsPage() {
     if (fs.existsSync(path.join(runner,"sessions-channel","before-start.mjs"))) check("the chosen effort went along",calls().some(c=>c.step==="turn" && c.effort==="low"),calls().filter(c=>c.step==="turn"));
     check("the new thread goes by its first words",/^Review the west entrance\./.test(await hud.locator("#title").innerText()),await hud.locator("#title").innerText());
     const created=calls().find(c=>c.step==="thread/start");
+    if (canNewest) check("it begins from the newest main, fetched at Start, and the folder stays where it was",git(created.params.cwd,"rev-parse","HEAD")===git(far,"rev-parse","HEAD") && git(cathedral,"rev-parse","HEAD")===behind,git(created.params.cwd,"log","--oneline","-3"));
     check("Codex runs in the chosen project’s isolated checkout",!!created &&
       created.params.cwd.startsWith(path.join(home,"worktrees")+path.sep) &&
       fs.realpathSync(execFileSync("/usr/bin/git",["rev-parse","--path-format=absolute","--git-common-dir"],
