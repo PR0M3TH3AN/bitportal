@@ -10,6 +10,22 @@
  * read (the orchestrator's ruling, 2026-12-04, sending back NSWP PR 1077).
  */
 export declare const SAYS_LIFT_MOST = 0.5;
+/**
+ * Whether the lines, as they stand, lie over something of the page's own (a `page` in view-covers.ts: an editor's panel on
+ * a phone). There one shows at a time, the newest, as in the menu's own strip: three over a panel hide what somebody is
+ * working on. Asked of all the lines together, so that hiding the older ones doesn't answer it the other way.
+ */
+export declare function saysOverPage(lines: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+}, covers: readonly {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+}[]): boolean;
 /** And above a card of this page's own (a `card` in view-covers.ts), which no framed world can say: on a small phone it is most of it. */
 export declare const SAYS_LIFT_CARD = 0.8;
 /**

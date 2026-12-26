@@ -45,6 +45,15 @@ export interface SpatialComment {
         id?: string;
     };
 }
+/** The world a comment was made in, told apart from it: its site, and the name, id and address a comment has them by. */
+export interface CommentedWorld {
+    site: string;
+    name: string;
+    id?: string;
+    address?: string;
+}
+/** Such a world as another program gives it, read as in a comment; null for anything else. */
+export declare function readCommentedWorld(raw: unknown): CommentedWorld | null;
 export declare const COMMENT_LIMITS: {
     /** The most characters of the words. */
     readonly text: 500;

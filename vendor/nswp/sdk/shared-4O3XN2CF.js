@@ -10,8 +10,9 @@ import {
   onClientHas,
   reportSettings,
   resumeFullscreen,
+  sayLeaving,
   sendLastWords
-} from "./shared-F5BJG3C5.js";
+} from "./shared-2HFAELR6.js";
 
 // packages/sdk/src/no-answer.ts
 var NO_ANSWER_HOLD = { first: 30, most: 600 };
@@ -4846,6 +4847,7 @@ var leaveFor = (to, stayed, went = () => {
   const still = () => {
     if (over) return;
     stop();
+    sayLeaving(false);
     stayed("unanswered");
   };
   const gone = () => {
@@ -4867,6 +4869,7 @@ var leaveFor = (to, stayed, went = () => {
   addEventListener("pagehide", gone);
   navigation?.addEventListener?.("navigate", hear);
   leavingOnPurpose();
+  sayLeaving(true);
   location.assign(to);
 };
 var leaveNoted = (how, way, opts) => {

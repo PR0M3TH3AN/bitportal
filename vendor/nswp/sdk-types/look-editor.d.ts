@@ -54,13 +54,14 @@ export interface LookHats {
     /**
      * The hats in their bag that can be worn here, by coordinate and name (the Bag's `hats()`). A hat for sale that isn't
      * theirs has its `price` in words: it is tried on the preview, and bought before it is worn (`buy`). A paid hat that
-     * is theirs is `bought`.
+     * is theirs is `bought`. One for sale that this page can't sell is `elsewhere`: tried on the preview, and not worn.
      */
     list: readonly {
         item: string;
         title: string;
         price?: string;
         bought?: boolean;
+        elsewhere?: boolean;
     }[];
     /**
      * Hats offered to everyone that aren't in their bag yet (the Bag's `hatsOffered(ours)`), listed after theirs (marked
@@ -71,6 +72,7 @@ export interface LookHats {
         title: string;
         price?: string;
         bought?: boolean;
+        elsewhere?: boolean;
     }[];
     /** The one they wear now, by coordinate, or "". */
     wearing: string;

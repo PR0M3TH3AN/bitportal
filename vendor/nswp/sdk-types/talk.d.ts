@@ -13,8 +13,10 @@
  * number row is the menu bar's (the owner, in the playground: "we need to not use numbers to select dialogue
  * options. Because those collide with the menu bars items").
  *
- * - **Intense desk:** ↑ and ↓, or the wheel, move the mark; F (or Enter) says it. While it is open those are its own:
- *   they don't walk or use what is ahead. W and S still walk, ← and → still step aside. Escape stays the menu's.
+ * - **Intense desk:** ↑ and ↓, or the wheel, move the mark; a click, F or Enter says it. While it is open those are its
+ *   own: they don't walk, and use, shoot or take nothing behind it. A reply can't be taken back, so a click counts only
+ *   once the replies have stood for `CLICK_AFTER_MS`, with the lit one in view, and one click says one. While the mouse is still free its pointer
+ *   shows, and a press on a reply says that one. W and S still walk, ← and → still step aside. Escape stays the menu's.
  * - **Casual desk:** click a line; ↑ ↓ or the wheel and F too; Escape leaves.
  * - **Phone:** tap a line. The panel hangs nearer, so its lines are larger.
  * - **Headset:** point at a line and pull the trigger, as the kit's menus are pressed. The line pointed at is lit, and
@@ -42,6 +44,8 @@ import type { Controls, ControlsMoving } from "./ui/model.js";
 export declare const WALK_AWAY = 4.5;
 /** How long after it opens a press on it is still the press that opened it, in ms. */
 export declare const OPENING_MS = 400;
+/** How long replies have stood before a click says the lit one, where the mouse is the view, in ms: a click already on its way says none. */
+export declare const CLICK_AFTER_MS = 600;
 /** How long the last line stays up when a conversation ends with nothing more to answer, in seconds. */
 export declare const ENDED_STAYS_S = 3;
 /**
