@@ -1852,6 +1852,8 @@ async function start(): Promise<void> {
     here?: string;
     address(arrival: string): Promise<string>;
   }
+  /** The headset's menu, put away: these doors are pressed on it, and it would stand behind the card, empty. */
+  const menuAway = (): void => xrConsole.setOpen(false);
   /** From a headset, through a door that isn't a frame in the room: their own home world, and a world they are building. */
   const leaveHeld = async (where: { title: string; address: string }, airlock: string, own?: OwnWorld): Promise<void> => {
     if (travelHeld()) return;
@@ -1860,6 +1862,7 @@ async function start(): Promise<void> {
     state.leaving = "own";
     everyDoor?.close();
     sounds.play("cross");
+    menuAway();
     crossing.coverNow();
     presence.setTransit(true);
     try {
@@ -1890,6 +1893,7 @@ async function start(): Promise<void> {
     const going = departing();
     const to = hostParts(url.href);
     if (renderer.xr.isPresenting) {
+      menuAway();
       await crossing.leave({ title: url.host, address: url.href });
       const airlock = buildAirlockUrl(new URL("/go/", location.origin).href, { url: url.href }, { immersive: true, joined: travelling().joined, mic: travelling().mic, ask: true, ...going });
       return crossHeld(airlock, id);
@@ -2611,6 +2615,7 @@ async function start(): Promise<void> {
     // From a headset, the way a door in the room goes: the check and its card in the chamber, and VR is kept (the
     // orchestrator, 2026-12-25). Going back ends the offer of the way back, as the Airlock's page ends it.
     if (renderer.xr.isPresenting) {
+      menuAway();
       crossing.coverNow();
       presence.setTransit(true);
       try {
