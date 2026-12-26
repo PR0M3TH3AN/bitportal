@@ -19,6 +19,7 @@ export function steerUnavailable(s: AgentSession) {
  */
 export function cantReply(s: AgentSession): string {
   if (s.can.includes("send")) return "";
+  if (s.goesOn) return `${s.goesOn.kind === "codex" ? "Codex" : "Claude"} goes on with this chat`;
   if (s.unavailable) return "its transcript is missing on that computer";
   if (s.state === "unknown") return "its computer can’t tell what it is doing";
   if (s.kind === "claude" && s.where === "app")
@@ -37,6 +38,8 @@ export const closedToReplies = (s: AgentSession) =>
  */
 export const typedBy = (s: Pick<AgentSession, "kind" | "where"> | null | undefined): "You" | "Sent in" =>
   s?.kind === "claude" && s.where === "app" ? "You" : "Sent in";
+/** The same for one line, by the session it stands in: where two AIs share a chat, each has a record of its own. */
+export const typedIn = (line: AgentLine, s: Parameters<typeof typedBy>[0]): "You" | "Sent in" => line.typed ? "You" : typedBy(s);
 
 /** What has to happen before a message goes on, where the person has to do something. "" where it goes on by itself. */
 export const waitsFor = (line: AgentLine, computer: string) =>
