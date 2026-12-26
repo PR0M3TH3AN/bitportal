@@ -2,6 +2,7 @@ import {recentText} from "../src/agents/continuation.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { newThread } from "../src/agents/new-thread.js";
 import { readBeforeStart, type BeforeStart } from "../src/shared/agents-before-start.js";
+import { projects, usedLast } from "../src/shared/agents-launch-options.js";
 import { RESOURCES_FRESH_MS, readResources } from "../src/shared/agent-compute.js";
 import type { Agents, HostAnswer, HostView } from "../src/shared/agents.js";
 
@@ -367,4 +368,17 @@ it("reads only an answer about that folder, and nothing it doesn't know", () => 
   expect(readBeforeStart({ok:true,before:{folder:"/b"}}, "/a")).toBeNull();
   expect(readBeforeStart({ok:true,before:{folder:"/a",from:{at:5,branch:"x\u202ey",left:-1,main:{name:"main",behind:"9"}},codex:{model:"m",effort:"<b>",secret:1,models:[{id:"m",efforts:["low","NO"]},7]}}}, "/a"))
     .toEqual({from:{at:5,branch:"x y",left:0,main:{name:"main",behind:0,fetched:0}},codex:{model:"m",effort:"",models:[{id:"m",name:"m",effort:"",efforts:["low"]}]}});
+});
+it("a chat in a working copy counts for its project, and the copy never stands under Used last", () => {
+  const {views} = setup(), v = views[0]!;
+  v.resources!.projects = [{name:"alpha",folder:"/g/alpha"}, {name:"alpha-try",folder:"/g/alpha-try",of:"alpha",used:5}, {name:"zebra",folder:"/g/zebra",used:50}];
+  v.state = {host:"laptop", sessions:[at("/g/alpha-try/src",90)]} as unknown as HostView["state"];
+  expect(usedLast(v)).toEqual(["/g/alpha","/g/zebra"]);
+  expect(projects(v, usedLast(v)!).map(p => [p.label,p.group])).toEqual([["alpha","first"],["zebra","first"],["alpha-try · copy of alpha","copy"]]);
+  // Many busy copies of one project take one place, not all six.
+  for (let i = 0; i < 9; i++) v.resources!.projects.push({name:"c"+i,folder:"/g/c"+i,of:"alpha"}), v.state!.sessions.push(at("/g/c"+i,100+i) as never);
+  expect(usedLast(v)).toEqual(["/g/alpha","/g/zebra"]);
+  // Two projects of that name: whose copy it is can't be told.
+  v.resources!.projects.push({name:"alpha",folder:"/g/old/alpha"});
+  expect(usedLast(v)).toEqual(["/g/zebra"]);
 });
