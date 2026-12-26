@@ -515,8 +515,9 @@ body.agents-page #threads .attachment li:has(audio,video) button { margin-top:0;
   margin:0;padding:10px;border:1px solid #394e5d;background:var(--bitportal-raised);border-radius:9px;color:var(--bitportal-ink)}
 #threads #new-thread-dialog :is(input,select,textarea):focus-visible {outline:2px solid var(--lit)}
 #new-thread-dialog small {overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px}
-.new-thread-actions {flex-wrap:wrap;margin-top:6px;gap:6px;position:sticky;bottom:-1px;
-  padding-block:6px;background:var(--bitportal-surface)}
+/* Down to the dialog's edge: what scrolls doesn't show beneath it. */
+.new-thread-actions {flex-wrap:wrap;margin:6px 0 -16px;gap:6px;position:sticky;bottom:-17px;
+  padding-block:6px 22px;background:var(--bitportal-surface)}
 #threads #new-thread-dialog textarea {height:clamp(76px,13dvh,112px)}
 #threads #chat .agent-interaction {max-height:60dvh;margin-bottom:0}
 #threads #chat footer:has(.agent-interaction:not([hidden])) {max-height:70dvh}
@@ -530,6 +531,7 @@ body.agents-page #threads .attachment li:has(audio,video) button { margin-top:0;
 #threads .new-thread-more-copies[hidden] {display:none}
 @media (max-width:620px){
   #threads #new-thread-dialog {padding:14px}
+  .new-thread-actions {margin-bottom:-14px;bottom:-15px;padding-bottom:20px}
   .new-thread-fields {gap:8px}
   #threads #new-thread-dialog select {padding-inline:5px}
   #threads #delivery svg {display:none}

@@ -1,7 +1,7 @@
 import {recentText} from "../src/agents/continuation.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { newThread } from "../src/agents/new-thread.js";
-import { beginnings, lastFetched, readBeforeStart, type BeforeStart } from "../src/shared/agents-before-start.js";
+import { beginnings, lastFetched, leftBehind, readBeforeStart, type BeforeStart } from "../src/shared/agents-before-start.js";
 import { projects, usedLast } from "../src/shared/agents-launch-options.js";
 import { RESOURCES_FRESH_MS, readResources } from "../src/shared/agent-compute.js";
 import type { Agents, HostAnswer, HostView } from "../src/shared/agents.js";
@@ -420,7 +420,7 @@ it("says what a thread would begin from, and with how much effort; a chosen effo
   await vi.advanceTimersByTimeAsync(0);
   expect(x.before.mock.calls).toEqual([[laptop, folder, "codex"]]);
   expect(x.begins.textContent).toBe("Starts from beta, last changed 3 days ago, 679 commits behind main.");
-  expect([x.left.textContent, x.left.hidden]).toEqual(["6 changed files in this folder aren't committed. This chat won't see them.", false]);
+  expect([x.left.textContent, x.left.hidden]).toEqual(["6 changed files here aren't committed. They don't come along, whichever you choose.", false]);
   expect(x.effort.options.map(o => o.textContent)).toEqual(["High, from your Codex settings", "Low", "High", "Extra high"]);
   x.effort.choose("xhigh");
   // Another model that doesn't take it: back to what is set.
@@ -448,6 +448,32 @@ it("the newest main stands there beforehand only where the folder is on main wit
   expect(first(on("main",88,null))).toEqual([]);
   expect(first({from:{at:5,branch:"main",left:0}})).toEqual([]);
 });
+it("puts the text of a continuation first, and the choices first in a new thread", () => {
+  const x = setup(), order = () => x.dialog.children.map((c) => c.className.replace("new-thread-", ""));
+  const usual = ["head","summary","fields","include","context","prompt","actions"];
+  x.ui.show(laptop, "codex");
+  expect(order()).toEqual(usual);
+  x.ui.reset();
+  x.ui.show(laptop, "codex", {host:laptop,id:"source",title:"Original",draft:"Draft",context:()=>"Context",current:()=>true});
+  expect(order()).toEqual(["head","summary","prompt","include","context","fields","actions"]);
+  expect(x.prompt.value).toBe("Draft");
+  x.ui.reset();
+  x.ui.show(laptop, "codex");
+  expect([order(), x.prompt.value]).toEqual([usual, ""]);
+});
+it("says of each beginning how it stands to the other, and no number where that isn't known", () => {
+  const said = (b: BeforeStart) => beginnings(b, 1_700_000_000).map(([, words]) => words);
+  expect(said(on("main",1,0))).toEqual(["Newest version (main) · 1 commit newer than this folder","This folder's last commit (main) · 1 commit older"]);
+  expect(said(on("garden",0,3))).toEqual(["This folder's last commit (garden) · 3 commits of its own","Newest version (main)"]);
+  expect(said(on("garden",2,3))).toEqual(["This folder's last commit (garden) · 3 commits of its own","Newest version (main) · 2 commits newer than this folder"]);
+  expect(said(on("",4,0))).toEqual(["This folder's last commit (not on a branch) · 4 commits older","Newest version (main) · 4 commits newer than this folder"]);
+  expect(said(on("main",0,0,0))).toEqual(["Newest version (main)","This folder's last commit (main)"]);
+});
+it("says of a file not committed that neither beginning brings it, or that this chat won't see it where there is no choice", () => {
+  expect(leftBehind(on("main",1,0,1_700_000_000,1), true)).toBe("1 changed file here isn't committed. It doesn't come along, whichever you choose.");
+  expect(leftBehind(on("main",0,0,1_700_000_000,1), false)).toBe("1 changed file in this folder isn't committed. This chat won't see it.");
+  expect(leftBehind(on("main",1,0), true)).toBe("");
+});
 it("says why the newest main stands there where the folder isn't known to be behind", async () => {
   const x = setup();
   vi.setSystemTime(1_700_000_000_000);
@@ -455,7 +481,7 @@ it("says why the newest main stands there where the folder isn't known to be beh
   x.before.mockResolvedValue(on("main",0,0,1_700_000_000 - 3 * 86400));
   x.ready();
   await vi.advanceTimersByTimeAsync(0);
-  expect([x.from.options.map(o => o.textContent), x.from.value]).toEqual([["Newest main","As it is in the folder · main, 40 days ago"],"main"]);
+  expect([x.from.options.map(o => o.textContent), x.from.value]).toEqual([["Newest version (main)","This folder's last commit (main)"],"main"]);
   expect([x.begins.textContent, x.begins.hidden]).toEqual(["Last fetched 3 days ago. There may be newer work.", false]);
   x.from.choose("");
   expect(x.begins.textContent).toBe("Starts from main, last changed 40 days ago.");
@@ -469,9 +495,9 @@ it("starts from the newest main, says what it leaves behind, and says it where m
   x.before.mockResolvedValue(on("main",88,0,1_700_000_000,104));
   x.ready();
   await vi.advanceTimersByTimeAsync(0);
-  expect(x.from.options.map(o => o.textContent)).toEqual(["Newest main · 88 commits newer","As it is in the folder · main, 40 days ago"]);
-  expect([x.from.value, x.begins.textContent, x.status.textContent]).toEqual(["main", "", "Starts in a new worktree from the newest main, fetched when you press Start."]);
-  expect(x.left.textContent).toBe("104 changed files in this folder aren't committed. This chat won't see them.");
+  expect(x.from.options.map(o => o.textContent)).toEqual(["Newest version (main) · 88 commits newer than this folder","This folder's last commit (main) · 88 commits older"]);
+  expect([x.from.value, x.begins.textContent, x.status.textContent]).toEqual(["main", "", "Starts in a new worktree from the newest version, fetched when you press Start."]);
+  expect(x.left.textContent).toBe("104 changed files here aren't committed. They don't come along, whichever you choose.");
   // Their own choice stays with the project, whichever agent works on it.
   x.from.choose("");
   x.provider.choose("claude");
