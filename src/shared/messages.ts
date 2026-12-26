@@ -106,7 +106,7 @@ export function homeMessages(o: HomeMessagesOptions): MessagingHand {
       const go = (): void => (o.say("Ready."), then());
       if (o.presenting()) {
         // No window is opened from in here, and mostly none is needed.
-        void held("messages", { pressed: true }).then((yes) => (yes ? go() : o.say(`Private messages are one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`)));
+        void held("messages", { pressed: true }).then((yes) => (yes ? go() : o.say(`Step out of the headset and press this again. ${where} has to ask you once about your private messages, in a window you can't see in here.`)));
         return `Asking ${where}…`;
       }
       void askFor("messages").then((answer) => {
