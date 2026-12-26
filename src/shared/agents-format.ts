@@ -463,13 +463,19 @@ export function stateWords(s: SessionState): string {
 /** A session's kind as a person says it. */
 export const kindWords = (k: AgentSession["kind"]): string => (k === "claude" ? "Claude Code" : "Codex");
 
+/** The ways a computer starts a turn of its own with a message. */
+const TURNS: ReadonlySet<string> = new Set(["resume", "exec", "claude -p", "app-server"]);
 /** How a delivery step reads, for the visitor's own words to a session. */
 export function deliveryWords(r: HostResult, state?: SessionState): string {
   if (r.ok && r.delivery === "steered") return "Codex accepted the message in its active turn.";
   if (!r.ok && r.delivery === "unknown") return "Delivery uncertain. Check the conversation before retrying.";
+  // Its turn had begun, so the message had gone in: only how the turn ended is said. An exit code says nothing to a person.
+  if (!r.ok && r.delivery === "stopped") return "Its turn was stopped.";
+  if (!r.ok && r.delivery === "failed" && TURNS.has(r.how))
+    return `Its turn ended early${r.why && !/^the turn ended\b/.test(r.why) ? `: ${r.why}` : ""}. It may not have answered.`;
   if (!r.ok) return r.why ? `Not sent: ${r.why}` : "Not sent.";
   if (r.how === "inbox" && r.delivery === "queued")
-    return `Delivered. ${state === "idle" ? "It was idle, so it should read this now." : "It will read this when its current step ends."}${r.why ? " " + r.why : ""}`;
+    return (state === "working" || state === "asks" ? "Delivered. It will read this when its current step ends." : "Delivered to its inbox.") + (r.why ? " " + r.why : "");
   const step =
     r.delivery === "queued" ? "Waiting in its queue" : r.delivery === "started" ? "It has started on it" : r.delivery === "completed" ? "It has finished its turn" : r.delivery === "failed" ? "Its turn failed" : r.delivery === "stopped" ? "Its turn was stopped" : r.delivery === "unknown" ? "It may have been queued: the computer can't tell" : "Taken";
   return r.why ? `${step}. ${r.why}` : `${step}.`;
