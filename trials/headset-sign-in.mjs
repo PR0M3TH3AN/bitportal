@@ -76,7 +76,11 @@ addEventListener("keydown", (e) => { if (e.key === "Escape") tell({ t: "close", 
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
+  // Named as the Quest's own browser names itself: BitLogin's window is asked for wide there.
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 }, userAgent: "Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/40.0.0 Chrome/138.0.0.0 VR Safari/537.36" });
+  const sizes = [];
+  await ctx.exposeFunction("__trialOpens", (name, size) => void sizes.push({ name, size }));
+  await ctx.addInitScript(() => { const open = window.open; window.open = function (url, name, size) { void window.__trialOpens(String(name ?? ""), String(size ?? "")); return open.apply(window, arguments); }; });
   const asked = [];
   await ctx.exposeFunction("__asked", (t) => void asked.push(t));
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((m) => { let msg; try { msg = JSON.parse(String(m)); } catch { return; } if (msg[0] === "REQ") ws.send(JSON.stringify(["EOSE", msg[1]])); }));
@@ -187,6 +191,8 @@ try {
     await room().evaluate((id) => window.__bitportalTest.controls.run(id), another);
     await until(() => (popups.length > n ? true : null), 8000);
     check("Be someone else, in the headset, opens BitLogin's window too", popups.length === n + 1 && !(await presenting()), popups.map((p) => p.url()));
+    const asked = sizes.filter((o) => o.name === "bitlogin-connect");
+    check("and every time it is asked for wide, as a headset's browser fits it", asked.length > 0 && asked.every((o) => o.size === "popup,width=1140,height=760"), sizes);
     await popups.at(-1)?.close();
   } else {
     results["Be someone else (shown only to someone signed in): not tried, nobody is"] = "ok";
