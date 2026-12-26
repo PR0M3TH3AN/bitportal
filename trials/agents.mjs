@@ -1723,6 +1723,7 @@ async function agentsPage() {
     const question=page.locator(".agent-interaction");
     check("the selected machine starts one isolated thread and opens its questions",
       await until(()=>question.isVisible(),24000), [await text(),calls().map(c=>c.step),hostLog.slice(-260)]);
+    check("the new thread goes by its first words",/^Review the west entrance\./.test(await hud.locator("#title").innerText()),await hud.locator("#title").innerText());
     const created=calls().find(c=>c.step==="thread/start");
     check("Codex runs in the chosen project’s isolated checkout",!!created &&
       created.params.cwd.startsWith(path.join(home,"worktrees")+path.sep) &&
