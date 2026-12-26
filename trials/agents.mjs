@@ -633,7 +633,7 @@ async function queueRestart() {
         const messages = page.locator("#lines");
         const count = async () => (await messages.innerText()).split(queued).length-1;
         check("queue: fresh profile at "+width+" recovers just the requested thread",await until(async () =>
-          await count()===1 && (await messages.innerText()).includes("Queued on your computer") &&
+          await count()===1 && /Queued on your computer|goes on when you open this chat in ChatGPT on/.test(await messages.innerText()) &&
           !(await messages.innerText()).includes("OTHER-THREAD-INPUT"),15000));
         const card = messages.locator("article").filter({hasText:photo});
         check("queue: original upload time survives restart at "+width,await card.locator("time").evaluate((t,at)=>
@@ -661,6 +661,31 @@ async function queueRestart() {
       } finally { await browser.close(); }
     }
     check("queue: no replay on restart",calls().length===before);
+    // From nswp-agents D429 on, a computer says what a message waits for, and gives it back.
+    if (!process.env.AGENTS_CHECKOUT || !/"keeps"/.test(fs.readFileSync(path.join(process.env.AGENTS_CHECKOUT,"sessions-channel/stand-in-agent.mjs"),"utf8"))) return;
+    for (const what of ["keeps","nolink"]) fs.writeFileSync(path.join(STANDIN,ids.cx+"."+what),"");
+    for (const [width,height] of [[1104,608],[390,844]]) {
+      const browser = await contextWith(seed,{width,height},undefined,width===390), words = "Not this after all, "+width+".";
+      try {
+        const page = await browser.newPage();
+        await page.goto(PORTAL+"/agents/");
+        await page.locator("button:visible").filter({hasText:titles.cx}).first().click({timeout:20000});
+        await until(() => page.locator("#draft").isVisible());
+        await page.locator("#draft").fill(words);
+        await page.locator("#send").click();
+        const own = page.locator("#lines article").filter({hasText:words}), foot = own.locator(".waits-for");
+        check("waits: at "+width+" it says for what, beside Take back",await until(async()=>/This goes on when you open this chat in ChatGPT on .+\./.test(await foot.innerText().catch(()=>"")) &&
+          await foot.locator(".take-back").isVisible(),20000),await page.locator("#lines").innerText());
+        if (process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,"waits-for-"+width+".png")});
+        await foot.locator(".take-back").click();
+        check("waits: taken back, its words are in the field and it leaves the thread",await until(async()=>await own.count()===0 && await page.locator("#draft").inputValue()===words,20000),
+          await page.locator("#status").innerText());
+        check("waits: and it says so",/Taken back\. Its words are in the field\./.test(await page.locator("#status").innerText()),await page.locator("#status").innerText());
+        if (process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,"taken-back-"+width+".png")});
+        check("waits: Codex has nothing left of it",db.prepare("select count(*) n from queued_items where payload_json like ?").get("%"+words+"%").n===0);
+      } finally { await browser.close(); }
+    }
+    for (const what of ["keeps","nolink"]) fs.rmSync(path.join(STANDIN,ids.cx+"."+what),{force:true});
   } finally { db.close(); }
 }
 
