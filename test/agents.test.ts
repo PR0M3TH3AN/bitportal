@@ -258,7 +258,8 @@ function standIns(o: { starts?: string; deferSend?: boolean; eose?: boolean; man
     if (o.says && verb === "status" && o.says()) await reply(rumor.pubkey, "result", { ok: true, ...o.says() }, rumor.id);
     if (o.move && verb === "status") await reply(rumor.pubkey, "result", { ok: true, protocol: 3, ...(o.move.to ? { moveTo: o.move.to } : {}) }, rumor.id);
     if (o.legacy && verb === "status") await reply(rumor.pubkey,"result",{ok:true,protocol:3},rumor.id);
-    if (o.compute && verb === "status") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", version: "0.5.0 (D348)", protocol: 5, backlog: { runner: true, agents: [] } }, rumor.id);
+    if (o.compute && verb === "status") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", version: "0.5.0 (D348)", protocol: 5, backlog: { runner: true, agents: [], relays:["wss://relay.bitblocks.network"] } }, rumor.id);
+    if (o.compute && verb === "backlog" && content.op === "roster") await reply(rumor.pubkey, "result", { ok: true, runner: true }, rumor.id);
     if (o.compute && verb === "backlog" && content.op === "list") await reply(rumor.pubkey, "result", { ok: true, total: 1, leaseMinutes: 30, items: [{ id: "0123456789ab", title: "Hand menu", area: "Forge", priority: 1, status: "ready", checks: ["opens"], body: "", requester: "owner", created: 1, updated: 1, rev: 1 }] }, rumor.id);
     if (o.compute && verb === "jobs") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", jobs: [{ name: "gate", label: "The gate", repo: "bitportal", minutes: 30, needs: {} }], runs: [] }, rumor.id);
     if (o.compute && verb === "run" && content.job === "gate") {
@@ -776,6 +777,19 @@ describe("a whole exchange with a computer, sealed for real", () => {
     const no = await agents.run!(HOST, "deploy");
     expect(no).toMatchObject({ ok: false, said: "no job named deploy on laptop" });
     agents.stop();
+  });
+  it("routes roster approval only to the chosen BitRelay computer", async () => {
+    const s = standIns({ compute: true });
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
+    agents.start();
+    agents.looking();
+    try {
+      expect(await until(() => !!agents.computers()[0]?.backlog?.bitRelayOnly)).toBe(true);
+      expect((await agents.backlog!({op:"roster"}, OWNER)).ok).toBe(false);
+      expect((await agents.backlog!({op:"roster"})).ok).toBe(false);
+      expect((await agents.backlog!({op:"roster"}, HOST)).ok).toBe(true);
+      expect(s.heard.filter(h=>h.verb==="backlog")).toHaveLength(1);
+    } finally { agents.stop(); }
   });
   /** The stand-in relay, going away right after a message is written to it, before it says it took it: `cuts` times.
    *  `takes`: whether it had it all the same. Then it is away for `downMs`. */
