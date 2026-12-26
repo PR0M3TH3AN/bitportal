@@ -47,7 +47,8 @@ interface Options {
 
 // Menu buttons are clipped by the wrist renderer. Use wrapping, non-interactive
 // lines for the complete target, permission scope and exact text before Start.
-const readable = (s: string) => s.replace(/[^ \n]{12}(?=[^ \n])/gu, "$&\n");
+// The kit wraps at spaces only: a longer word is broken here, after a "/" or "-" where it has one.
+const readable = (s: string) => s.replace(/[^ \n]{41,}/gu, (word) => word.replace(/(?=.{41})(?:.{1,39}[/-]|.{40})/gu, "$&\n"));
 const pageSize = 6;
 
 export function xrLaunch(o: Options) {
@@ -205,14 +206,20 @@ export function xrLaunch(o: Options) {
     const problem = issue || (!repos.some(({folder})=>folder===d.folder) ? "Choose an available project." :
       d.model && !(d.custom ? modelName(d.model) : known.has(d.model)) ? "Choose an available model." :
       selected < 0 ? "Choose permissions." : !d.prompt.trim() ? "Write a first message." : "");
-    line([machine(v), d.folder, kindWords(d.kind), d.model || "Provider default", ...(level ? ["Effort: " + level] : []), options[selected]?.[1]].join("\n"));
-    if (main) line("Starts in a new worktree from the " + begin![1].replace("Newest", "newest") + ". Fetched when you start." + (lastFetched(d.before, o.now() / 1000) && " " + lastFetched(d.before, o.now() / 1000)));
-    else if (beginsFrom(d.before, o.now() / 1000)) line(beginsFrom(d.before, o.now() / 1000));
-    if (stage === "compose" && begin) button("from","Start from · "+begin[1].split(" · ")[0],() => { // the line above says the rest: a long button is clipped here
+    // The project by its name, with the folder only where two have that name.
+    const label = repos.find((p) => p.folder === d.folder)?.label ?? d.folder;
+    line([label + (label.includes(" · ") ? " · " : " on ") + machine(v), [kindWords(d.kind), d.model || "Provider default", ...(level ? ["Effort: " + level] : [])].join(" · "), options[selected]?.[1]].join("\n"));
+    // Right under the summary, above "Start from": the one thing to know before Start.
+    const left = leftBehind(d.before, !!begin && stage === "compose");
+    if (left) line(left);
+    if (main) {
+      line("Starts in a new worktree from the " + begin![1].replace("Newest", "newest") + ". Fetched when you start.");
+      if (lastFetched(d.before, o.now() / 1000)) line(lastFetched(d.before, o.now() / 1000));
+    } else if (beginsFrom(d.before, o.now() / 1000)) line(beginsFrom(d.before, o.now() / 1000));
+    if (stage === "compose" && begin) button("from","Start from · "+begin[1].split(" (")[0],() => { // the line above says the rest: a long button is clipped here
       d.begin = both.find((b) => b !== begin)![0];
       show("compose");
     });
-    if (leftBehind(d.before)) line(leftBehind(d.before));
     if (stage === "review") {
       button("edit","Edit details",() => show("compose"));
       line("New worktree. Provider rates may differ. Only this message goes to the new thread.");

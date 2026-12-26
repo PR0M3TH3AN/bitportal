@@ -159,17 +159,18 @@ it("says beside the newest main when it was last fetched, where that is long ago
   const x = fixture(), at = Math.floor(x.now/1000);
   x.beforeStart.mockResolvedValue({from:{at:at-9*86400,branch:"main",left:0,main:{name:"main",behind:0,own:0,fetched:at-3*86400}}});
   await x.compose(false);
-  await vi.waitFor(() => expect(x.button("from").label).toBe("Start from · Newest main"));
-  expect(JSON.stringify(x.rows()).replace(/\\n/g," ").replace(/ /g,"")).toContain("Fetchedwhenyoustart.Lastfetched3daysago.Theremaybenewerwork.");
+  await vi.waitFor(() => expect(x.button("from").label).toBe("Start from · Newest version"));
+  expect(JSON.stringify(x.rows()).replace(/\\n/g," ").replace(/ /g,"")).toContain("Lastfetched3daysago.Theremaybenewerwork.");
 });
 it("begins from the newest main where the folder is only behind, and takes the folder as it is by a press", async () => {
   const x = fixture(), text = () => JSON.stringify(x.rows()).replace(/\\n/g," ");
   x.beforeStart.mockResolvedValue({from:{at:Math.floor(x.now/1000)-7200,branch:"main",left:104,main:{name:"main",behind:3,own:0,fetched:Math.floor(x.now/1000)}}});
   await x.compose(false);
-  await vi.waitFor(() => expect(x.button("from").label).toBe("Start from · Newest main"));
-  expect(text().replace(/ /g,"")).toContain("fromthenewestmain·3commitsnewer.Fetched");
+  await vi.waitFor(() => expect(x.button("from").label).toBe("Start from · Newest version"));
+  expect(text().replace(/ /g,"")).toContain("fromthenewestversion(main)·3commitsnewerthanthisfolder.Fetched");
+  expect(text()).not.toContain("behind main");
   await x.press("from");
-  expect(x.button("from").label).toBe("Start from · As it is in the folder");
+  expect(x.button("from").label).toBe("Start from · This folder's last commit");
   expect(text().replace(/ /g,"")).toContain("3commitsbehindmain.");
   await x.press("from");
   expect(text().replace(/ /g,"")).toContain("104changedfiles");
@@ -179,4 +180,24 @@ it("begins from the newest main where the folder is only behind, and takes the f
   await x.press("start");
   expect(x.startSession.mock.calls[0]![1]).toMatchObject({from:"main"});
   expect(text().replace(/ /g,"")).toContain("couldn'tbefetched");
+});
+it("sums up by the project's name, and says what the chat won't see right under that, above \"Start from\"", async () => {
+  const x = fixture(), folder = "/home/somebody/Documents/GitHub/a-very-long-place-for-work/cathedral";
+  x.views[1]!.resources!.projects = [{name:"Cathedral",folder}];
+  x.beforeStart.mockResolvedValue({from:{at:Math.floor(x.now/1000)-7200,branch:"main",left:1,main:{name:"main",behind:3,own:0,fetched:Math.floor(x.now/1000)}}});
+  await x.compose(false);
+  await vi.waitFor(() => expect(x.button("from").label).toBe("Start from · Newest version"));
+  const rows = x.rows()!, lines = rows.filter((r) => r.kind === "line").map((r) => r.label);
+  expect(lines[0]).toMatch(/^Cathedral on .+\nCodex · Provider default/);
+  expect(lines.join("").replace(/\n/g,"")).not.toContain("/cathedral");
+  expect(lines[1]).toBe("1 changed file here isn't committed. It doesn't come along, whichever you choose.");
+  expect(rows.findIndex((r) => r.label === lines[1])).toBeLessThan(rows.findIndex((r) => r.id === "trial-from"));
+});
+it("breaks only a word longer than a line, after a part of its path", async () => {
+  const x = fixture(), long = "/home/somebody/Documents/GitHub/a-very-long-place-for-work/cathedral";
+  x.views[1]!.resources!.projects = [{name:"cathedral",folder:long},{name:"cathedral",folder:"/g/cathedral"}];
+  await x.compose(false);
+  const said = String(x.rows()!.find((r) => r.kind === "line")!.label);
+  expect(said.replace(/\n/g,"")).toContain("athedral");
+  for (const line of said.split("\n")) for (const word of line.split(" ")) expect(word.length).toBeLessThanOrEqual(40);
 });

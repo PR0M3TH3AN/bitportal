@@ -42,9 +42,10 @@ export function beginsFrom(before: BeforeStart | null | undefined, now = Date.no
   return said.join(" ");
 }
 
-/** What the person has there that no new thread sees, whichever they begin from. */
-export function leftBehind(before: BeforeStart | null | undefined): string {
+/** What the person has there that no new thread sees. `choice`: there are two beginnings, and neither brings it along. */
+export function leftBehind(before: BeforeStart | null | undefined, choice: boolean): string {
   const n = before?.from?.left;
+  if (n && choice) return n === 1 ? "1 changed file here isn't committed. It doesn't come along, whichever you choose." : n.toLocaleString() + " changed files here aren't committed. They don't come along, whichever you choose.";
   return !n ? "" : n === 1 ? "1 changed file in this folder isn't committed. This chat won't see it." : n.toLocaleString() + " changed files in this folder aren't committed. This chat won't see them.";
 }
 
@@ -52,16 +53,17 @@ const DAY_S = 86400;
 const longAgo = (fetched: number, now: number): boolean => now - fetched >= DAY_S;
 /**
  * What a thread can begin from, where the two differ or that can't be told because main was last fetched long ago: "main" for
- * the newest, "" for the folder as it is. The first is chosen beforehand: the newest only where the folder stands on main with
+ * the newest, "" for the folder's own last commit; each says how it stands to the other. The first is chosen beforehand: the newest only where the folder stands on main with
  * no commit of its own, and is behind or was last fetched more than a day ago. A folder on another branch, or on a fixed
  * commit, was put there on purpose.
  */
 export function beginnings(before: BeforeStart | null | undefined, now = Date.now() / 1000): Choice[] {
   const f = before?.from, m = f?.main;
   if (!f || !m || m.own === null || (!m.behind && !m.own && !longAgo(m.fetched, now))) return [];
-  const newest: Choice = ["main", `Newest ${m.name}` + (m.behind ? ` · ${many(m.behind, "commit", "commits")} newer` : "")];
-  const asIs: Choice = ["", `As it is in the folder · ${f.branch || "a fixed commit"}, ${ago(f.at, now)}`];
-  return !m.own && f.branch === m.name ? [newest, asIs] : [asIs, newest];
+  const newest: Choice = ["main", `Newest version (${m.name})` + (m.behind ? ` · ${many(m.behind, "commit", "commits")} newer than this folder` : "")];
+  const own: Choice = ["", `This folder's last commit (${f.branch || "not on a branch"})` +
+    (m.own ? ` · ${many(m.own, "commit", "commits")} of its own` : m.behind ? ` · ${many(m.behind, "commit", "commits")} older` : "")];
+  return !m.own && f.branch === m.name ? [newest, own] : [own, newest];
 }
 /** Under the newest main, where that computer hasn't looked for a day: why it is offered, or why the number may be too small. Else "". */
 export function lastFetched(before: BeforeStart | null | undefined, now = Date.now() / 1000): string {
