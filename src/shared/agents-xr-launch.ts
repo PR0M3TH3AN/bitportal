@@ -2,7 +2,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { Agents, HostView } from "./agents.js";
 import { isSessionId, kindWords } from "./agents-format.js";
 import { firstMessage, modelName, recentText } from "../agents/continuation.js";
-import { permissions, projects, recentModels, unavailable, type Permission, type Provider } from "./agents-launch-options.js";
+import { matching, permissions, projects, recentModels, usedLast, unavailable, type Permission, type Provider } from "./agents-launch-options.js";
 
 type Source = { host: string; session: string };
 type Stage = "computer" | "project" | "compose" | "model" | "review" | "starting" | "started";
@@ -15,6 +15,8 @@ interface Draft {
   pairedAt?: number;
   folder: string;
   filter: string;
+  /** The projects used last there, as they were when the computer was chosen: rows never move under the pointer. */
+  first?: string[] | null;
   page: number;
   kind: Provider;
   model: string;
@@ -38,13 +40,14 @@ interface Options {
 // Menu buttons are clipped by the wrist renderer. Use wrapping, non-interactive
 // lines for the complete target, permission scope and exact text before Start.
 const readable = (s: string) => s.replace(/[^ \n]{12}(?=[^ \n])/gu, "$&\n");
-const machine = (v: HostView) => (v.host.name || v.state?.host || "Computer") + " · " + v.host.pubkey.slice(-8);
 const pageSize = 6;
 
 export function xrLaunch(o: Options) {
   const a = o.agents;
   let draft: Draft | undefined;
   let revision = 0;
+  /** A computer's name, and a piece of its key only where another of theirs has the same one. */
+  const machine = (v: HostView) => v.host.name + (a.computers().some(w => w.host.pubkey !== v.host.pubkey && w.host.owner === v.host.owner && w.host.name === v.host.name) ? " · " + v.host.pubkey.slice(-8) : "");
   const host = (owner: string, key: string) => a.computers().find(v => v.host.owner === owner && v.host.pubkey === key);
   const valid = (d: Draft) => {
     const current = o.current();
@@ -99,6 +102,7 @@ export function xrLaunch(o: Options) {
           d.pairedAt = addedAt;
           d.folder = d.model = d.filter = "";
           d.page = 0;
+          d.first = null;
           d.autonomy = "ask";
           d.custom = false;
           show("project");
@@ -121,10 +125,11 @@ export function xrLaunch(o: Options) {
       }
       return actions;
     }
-    const repos = projects(v);
+    const repos = projects(v, (d.first ??= usedLast(v)) ?? []);
     const issue = unavailable(v, o.now());
     const refresh = () => {
       if (a.refreshCompute) button("refresh","Refresh projects", async () => {
+        d.first = null;
         try { await a.refreshCompute!(d.host); }
         catch { if (active()) show(stage,"Couldn’t refresh projects."); }
       });
@@ -143,13 +148,13 @@ export function xrLaunch(o: Options) {
             show("project");
           }
         });
-        const choices = repos.filter(([path,name]) => (name+" "+path).toLowerCase().includes(d.filter));
+        const choices = matching(repos,d.filter);
         const last = Math.max(0, Math.ceil(choices.length/pageSize)-1);
         d.page = Math.min(d.page,last);
         const offset = d.page*pageSize;
         line(choices.length ? "Project · page " + (d.page+1) + " of " + (last+1) : "No matching projects.");
-        choices.slice(offset,offset+pageSize).forEach(([path,name], i) => button("project-"+(offset+i), name, () => {
-          d.folder = path;
+        choices.slice(offset,offset+pageSize).forEach(({folder,label}, i) => button("project-"+(offset+i), label, () => {
+          d.folder = folder;
           show("compose");
         }));
         if (d.page) button("previous","Previous projects",() => { d.page--; show("project"); });
@@ -177,7 +182,7 @@ export function xrLaunch(o: Options) {
     }
     const options = permissions(d.kind);
     const selected = options.findIndex(([id]) => id === d.autonomy);
-    const problem = issue || (!repos.some(([folder])=>folder===d.folder) ? "Choose an available project." :
+    const problem = issue || (!repos.some(({folder})=>folder===d.folder) ? "Choose an available project." :
       d.model && !(d.custom ? modelName(d.model) : known.has(d.model)) ? "Choose an available model." :
       selected < 0 ? "Choose permissions." : !d.prompt.trim() ? "Write a first message." : "");
     line([machine(v), d.folder, kindWords(d.kind), d.model || "Provider default", options[selected]?.[1]].join("\n"));
@@ -188,7 +193,7 @@ export function xrLaunch(o: Options) {
       if (problem) line(problem);
       else button("start",d.from ? "Start continuation" : "Start thread",async () => {
         const current = host(d.owner,d.host);
-        if (!current || unavailable(current,o.now()) || !projects(current).some(([path])=>path===d.folder) ||
+        if (!current || unavailable(current,o.now()) || !projects(current).some(({folder})=>folder===d.folder) ||
             (d.model && !d.custom && !recentModels(a,current,d.kind).has(d.model)) || !a.startSession)
           return show("compose","Check the computer, project and model again.");
         show("starting");

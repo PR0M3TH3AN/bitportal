@@ -19,7 +19,7 @@
 import { itemCoordinate } from "@nswp/core";
 import { createBag, type Bag } from "nswp-sdk/three";
 import starterJson from "../starter/items.json";
-import { askFor, asks, signInHost, stillOpenWords, type quietGuestSigner, type quietSigner } from "./session.js";
+import { askFor, asks, held, signInHost, stillOpenWords, type quietGuestSigner, type quietSigner } from "./session.js";
 
 /**
  * A few items offered here to begin with (`src/starter/items.json`): put in a bag with one press, like any other
@@ -59,7 +59,7 @@ export function homeBag(o: HomeBagOptions): HomeBag {
       ready: allowed,
       async sign(made) {
         const me = o.me();
-        const quiet = me ? await (o.guest() ? o.guestSignerFor(me) : o.signerFor(me)) : null;
+        const quiet = me ? await (o.guest() ? o.guestSignerFor(me) : o.signerFor(me, "bag")) : null;
         if (!quiet) return null;
         try {
           return await quiet.signer.signEvent(made);
@@ -78,12 +78,16 @@ export function homeBag(o: HomeBagOptions): HomeBag {
       const open = stillOpenWords();
       if (open) return open;
       const where = signInHost();
-      if (o.presenting()) return `Changing your bag is one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`;
+      if (o.presenting()) {
+        // No window is opened from in here, and mostly none is needed.
+        void held("bag", { pressed: true }).then((yes) => (yes ? then() : o.say(`Step out of the headset and press this again. ${where} has to ask you once about changing your bag, in a window you can't see in here.`)));
+        return `Asking ${where}…`;
+      }
       void askFor("bag").then((answer) => {
         if (answer === "allowed") then();
         else o.say(answer === "blocked" ? `The window of ${where} is ready now. Press again to open it.` : "Your bag is as it was.");
       });
-      return `Changing your bag is one more thing ${where} asks you about, once. Its window is opening.`;
+      return `Asking ${where}. If it needs your yes, its window opens.`;
     },
   };
 }

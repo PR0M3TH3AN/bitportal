@@ -107,3 +107,22 @@ it.each(["owner", "selection", "source pairing", "target pairing", "stale projec
     expect(x.startSession).not.toHaveBeenCalled();
     expect(x.rows()?.some(x=>x.id==="trial-start")).toBeFalsy();
   });
+
+it("names each computer plainly, with a piece of its key only where two have the same name", () => {
+  const x = fixture(), label = (key:string) => x.button("computer-"+key).label;
+  x.pick.begin(owner);
+  expect([label(laptop), label(desktop)]).toEqual(["PC · aaaaaaaa", "PC · bbbbbbbb"]);
+  x.views[0]!.host.name = "laptop";
+  expect([label(laptop), label(desktop)]).toEqual(["laptop", "PC"]);
+});
+
+it("begins the projects with those used last, and shows a working copy only in a search", async () => {
+  const x = fixture(), names = () => x.rows()!.filter(r=>/project-\d/.test(r.id)).map(r=>r.label);
+  x.views[1]!.resources!.projects = [{name:"alpha",folder:"/g/alpha"},{name:"alpha-try",folder:"/g/alpha-try",of:"alpha"},{name:"zebra",folder:"/g/zebra",used:9}];
+  x.pick.begin(owner);
+  await x.press("computer-"+desktop);
+  expect(names()).toEqual(["zebra","alpha"]);
+  x.ask.mockResolvedValueOnce("try");
+  await x.press("filter");
+  expect(names()).toEqual(["alpha-try · copy of alpha"]);
+});
