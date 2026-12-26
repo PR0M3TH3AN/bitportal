@@ -1227,7 +1227,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (waits || (line.back && agents.takeBack)) {
         const foot = document.createElement("p");
         foot.className = "waits-for";
-        if (waits) foot.append(waits);
+        if (waits) foot.append(Object.assign(document.createElement("span"), { textContent: waits }));
         if (line.back && agents.takeBack) {
           const back = document.createElement("button");
           back.type = "button";
