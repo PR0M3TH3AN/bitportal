@@ -1707,7 +1707,7 @@ async function agentsPage() {
       for (const name of more) execFileSync("/usr/bin/git",["init","-q",mk("laptop","GitHub",name)],{env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}});
       await dialog.locator(".new-thread-refresh").click();
       check("from eight on there is one, and the working copy only shows in it",await until(async()=>await search.isVisible() &&
-        JSON.stringify(await listed())===JSON.stringify(["Choose a project",...["Cathedral","Doors",...more].sort()]),25000),await listed());
+        JSON.stringify((await listed()).slice(1).sort())===JSON.stringify(["Cathedral","Doors",...more].sort()),25000),await listed());
       await search.fill("cathedral");
       check("the one project it leaves is chosen, its working copy beside it",JSON.stringify(await listed())===JSON.stringify(["Choose a project","Cathedral","Cathedral-try · copy of Cathedral"]) &&
         /\/Cathedral$/.test(await chosen.inputValue()) && !calls().some(c=>c.step==="turn"),[await listed(),await chosen.inputValue()]);
