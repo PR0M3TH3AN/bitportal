@@ -68,9 +68,9 @@ const check = (name, ok, got) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 900)}`}`);
 };
 // A part has eight minutes. The whole has grown past that, its headset half alone taking about four. Who answers next
-// goes there and back on a computer, a phone and a headset: five minutes for one of them, eight for the headset.
+// goes there and back on a computer, a phone and a headset: five minutes for one of them, ten for the headset.
 const whoAt = ["desk", "phone", "headset"].filter((at) => process.argv.includes("--" + at));
-const MINUTES = whoTrial ? (whoAt.length === 1 ? (whoAt[0] === "headset" ? 8 : 5) : 16) : process.argv.some((a) => a.startsWith("--")) ? 8 : 14;
+const MINUTES = whoTrial ? (whoAt.length === 1 ? (whoAt[0] === "headset" ? 10 : 5) : 16) : process.argv.some((a) => a.startsWith("--")) ? 8 : 14;
 setTimeout(() => {
   console.error(`agents: over ${MINUTES} minutes, stopped`);
   process.exit(2);
@@ -3128,11 +3128,24 @@ async function headset(shelf) {
     };
     /** A row of the list that is in sight, to point at while it scrolls. */
     const inList=async()=>{ for (const title of [...Object.values(whoChats).map(c=>c.title),...Object.values(titles)]) if (await whereIs(title)) return title; return titles.saved; };
-    /** Finds a chat in the list, further down or back up. Only the five newest stand there until all are asked for. */
+    /** Finds a row further down or back up. Where the list doesn't move any more, that way has ended. */
     const far=async(label)=>{
-      for (const way of [1,-1]) for (let i=0; i<8; i++) if (await scrollTo(label,await inList(),way)) return true;
-      return false;
+      for (const way of [1,-1]) for (let i=0, still=0; i<90 && still<2; i++) {
+        if (await whereIs(label)) return true;
+        const over=await inList(), at=await whereIs(over);
+        if (!at) break;
+        await placeHands(at);
+        await frames(3);
+        await ev((y)=>window.__bitportalTest.device.controllers.right.updateAxes("thumbstick",0,y),way);
+        await wait(150);
+        await ev(()=>window.__bitportalTest.device.controllers.right.updateAxes("thumbstick",0,0));
+        await frames(3);
+        const now=await whereIs(over);
+        still=now && Math.hypot(...now.map((v,i)=>v-at[i]))<0.002 ? still+1 : 0;
+      }
+      return !!await whereIs(label);
     };
+    // Only the five newest stand there until all are asked for.
     let all=false;
     const seek=async(label)=>{
       if (!all) all=await far("Show all recent") && await pressOnMenu("Show all recent") && !!await until(()=>whereIs("Show fewer"),8000);
