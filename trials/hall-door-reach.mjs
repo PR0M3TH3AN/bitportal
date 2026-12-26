@@ -323,10 +323,30 @@ async function mousePress(s, held) {
     await s.standAt(...s.stood);
   }
   // Once the hall has stood its doors again round where they now stand.
-  const at = await s.findDoor();
-  if (!at) { s.pressSeen = "the door wasn't found on the screen"; return false; }
-  await s.page.mouse.move(at[0], at[1], { steps: 4 });
-  await s.wait(400);
+  // And once nothing of the menu's lies over that spot: a line said on arriving stands low on the left for ten seconds.
+  // Presses go through the line, but not through its "More", and in some runs that came up right over the door just
+  // before the press: red now and then, on every version, and no fault of the door's (2026-12-26).
+  const over = (at) => s.page.evaluate(([x, y]) => {
+    let el = document.elementFromPoint(x, y);
+    while (el?.shadowRoot) { const inner = el.shadowRoot.elementFromPoint(x, y); if (!inner || inner === el) break; el = inner; }
+    return !el || el.matches("iframe, canvas") ? "" : `${el.localName}${el.classList.length ? `.${[...el.classList].join(".")}` : ""}`;
+  }, at);
+  let at = null;
+  let lay = "";
+  for (const end = Date.now() + 25000; ; ) {
+    at = await s.findDoor();
+    if (!at) { s.pressSeen = "the door wasn't found on the screen"; return false; }
+    await s.page.mouse.move(at[0], at[1], { steps: 4 });
+    await s.wait(400);
+    const now = await over(at);
+    if (!now) break;
+    lay = now;
+    if (Date.now() > end) { s.pressSeen = `${lay} stayed over the door`; return false; }
+    // Off it meanwhile: a line somebody points at may stay for them.
+    await s.page.mouse.move(at[0], 200);
+    await s.wait(1000);
+  }
+  if (lay) console.log(`     ${lay} lay over the door; pressed once it had gone`);
   const frames = () => s.page.frames().filter((f) => f.url().startsWith(PORTAL));
   for (const f of frames()) await f.evaluate((d) => { (window.__pressesSeen ??= []).length = 0; window.__pressedDoor = d; }, { arm: s.door.arm, title: s.door.title }).catch(() => {});
   await s.page.mouse.down();
@@ -432,7 +452,7 @@ try {
       await s.standAt(NEAR);
       const pressed2 = await mousePress(s, true);
       const o2 = await s.opened();
-      check(n(`from ${NEAR} m, a press held past 320 ms opens the door`), pressed2 && o2.chosen && o2.airlock > 0, { pressed: pressed2, from: s.pressedFrom, letGoAt: s.releasedFrom, ...o2 });
+      check(n(`from ${NEAR} m, a press held past 320 ms opens the door`), pressed2 && o2.chosen && o2.airlock > 0, { pressed: pressed2, from: s.pressedFrom, letGoAt: s.releasedFrom, ...(pressed2 ? {} : { why: s.pressSeen }), ...o2 });
     }
     check(n("no page errors"), s.errors.length === 0, s.errors);
     await s.ctx.close();
