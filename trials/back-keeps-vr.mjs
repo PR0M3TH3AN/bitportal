@@ -241,9 +241,33 @@ window.__xr.installRuntime({ forceInstall: true });
     await wait(450);
     return true;
   };
+  const archAt = () => ev(() => {
+    let top = window.__bitportalTest.console.group;
+    while (top.parent) top = top.parent;
+    const arch = top.getObjectByName("nswp-arch");
+    let shown = !!arch;
+    for (let o = arch; o && shown; o = o.parent) shown = o.visible;
+    if (!shown) return null;
+    const p = arch.getWorldPosition(arch.position.clone());
+    return [p.x, p.y, p.z];
+  });
+  /**
+   * The menu, up: it is as they arrive, and it is put away once the arm that wears it is turned from them (to point at
+   * the card, say). Then the arch on the wrist brings it back. A menu that is away still says where its rows would be.
+   */
+  const menuUp = async () => {
+    await placeHands(null);
+    for (let tries = 0; tries < 3; tries++) {
+      if (await until(async () => (await menu()).open, tries ? 4000 : 1500)) return true;
+      let was = "";
+      const at = await until(async () => { const got = await archAt(); const here = got ? got.map((v) => v.toFixed(3)).join(",") : ""; const still = !!got && here === was; was = here; return still ? got : null; }, 8000);
+      if (at) await pointAndPress(at);
+    }
+    return !!(await menu()).open;
+  };
   /** "Back", on the menu's bar, pressed with the trigger. */
   const pressBack = async () => {
-    await placeHands(null);
+    if (!(await menuUp())) return false;
     const key = await until(async () => {
       for (const k of [`bar:Back to ${HOST}`, "bar:Back"]) if (await ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, k)) return k;
       return null;
@@ -309,6 +333,8 @@ try {
     check(`${name}: they stay in the room, in VR, the session never ended`, stayed?.xr === "presenting" && v.ends.length === 0 && v.worldAsked.length === v.worldBefore, stayed ?? (await v.stands().catch(() => null)));
     check(`${name}: "Back" is still there, and pressed again`, await v.pressBack(), await v.menu().catch(() => null));
     const to = arrivalSaid(await v.arrived());
+    // Nobody moved: what stands there instead.
+    if (!v.moves.length) { console.log(`     ${name}: still here: ${JSON.stringify({ stands: await v.stands().catch(() => null), card: await v.card().catch(() => null) })}`); await v.shot("second-press"); }
     const m = v.moves.at(-1);
     check(`${name}: straight through this time, the page moved while the session is held, never ended`, m?.presenting === true && m?.carried === true && m?.ends === 0 && v.goAsked.length === 0, { m, go: v.goAsked });
     check(`${name}: the world is told they come from a headset`, to?.immersive === true, to);
@@ -323,6 +349,7 @@ try {
     const v = await visit({ name, headset: true, bitbrowser: true, spot: "garden" });
     await v.pressBack();
     const c = await v.until(async () => { const c = await v.card(); return c?.title && c.asking ? c : null; }, 30000);
+    await v.shot("card-left");
     check(`${name}: Go on the card, pressed with the left trigger`, !!c && (await v.pressCard("button:go", "left")), c);
     const to = arrivalSaid(await v.arrived());
     const m = v.moves.at(-1);
