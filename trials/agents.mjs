@@ -16,6 +16,7 @@
 //   npm run build && npm run trial -- trials/agents.mjs
 //   In two halves: --desk-only is all but the headset, --headset-only is the rest. The whole takes more than eight minutes.
 //   --headset-only --without-workspace: the headset's own BitAgents file never arrives, so the kit's plain chat stands in.
+//   --headset-only --new-thread: with a project whose newest main has gone on, so New thread says there what it begins from.
 //   --off-only alone: a computer that is off, and one whose only kept relay is gone.
 //   --refresh-only alone: Refresh in the room under words not sent yet, by somebody signed in
 //     (with AGENTS_CHECKOUT also with a model chosen, which that runner offers).
@@ -35,7 +36,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 // the matching development runner. The pinned compatibility run stays the default.
 const runner = process.env.AGENTS_CHECKOUT;
 const interactionTrial = process.argv.includes("--interactions");
-const projectTrial = interactionTrial || (!!runner && process.argv.includes("--panel-resume"));
+const newThreadTrial = !!runner && process.argv.includes("--new-thread");
+const projectTrial = interactionTrial || newThreadTrial || (!!runner && process.argv.includes("--panel-resume"));
 if (interactionTrial && !runner) throw Error("Use the matching local runner to test pending requests.");
 const HOSTS = path.join(HERE, "stand-ins", "agents");
 await import(path.join(HOSTS, "nostr-tools.mjs"));
@@ -106,6 +108,22 @@ if (projectTrial) {
   }
   fs.writeFileSync(config,JSON.stringify({...JSON.parse(fs.readFileSync(config,"utf8")),
     startIn:[path.dirname(project)],git:"/usr/bin/git",worktrees:path.join(home,"worktrees")}));
+}
+/** From nswp-agents D428 on: a remote whose main has gone on by two commits, one of them not fetched yet, and a file here that isn't committed. */
+function mainWentOn() {
+  const beside=path.join(runner,"sessions-channel","before-start.mjs"), canNewest=fs.existsSync(beside) && /newestMain/.test(fs.readFileSync(beside,"utf8"));
+  const cathedral=path.join(home,"GitHub","Cathedral"), far=path.join(home,"far-cathedral");
+  const git=(cwd,...a)=>execFileSync("/usr/bin/git",["-c","user.name=trial","-c","user.email=trial@example.invalid",...a],{cwd,encoding:"utf8",env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}}).trim();
+  const behind=canNewest && git(cathedral,"rev-parse","HEAD");
+  if (canNewest) {
+    git(home,"clone","-q",cathedral,far);
+    git(cathedral,"remote","add","origin",far);
+    git(far,"commit","-q","--allow-empty","-m","A higher arch");
+    git(cathedral,"fetch","-q","origin");
+    git(far,"commit","-q","--allow-empty","-m","A wider arch");
+    fs.writeFileSync(path.join(cathedral,"not-committed.txt"),"x");
+  }
+  return {cathedral,far,git,behind,canNewest};
 }
 const codexHome = mk("laptop", ".codex");
 mk("laptop", ".codex", "thread-writer-locks");
@@ -1736,19 +1754,7 @@ async function agentsPage() {
     // A helper from before nswp-agents D426 doesn't say which folder is a working copy.
     const marks=/projectsIn/.test(fs.readFileSync(path.join(runner,"sessions-channel","resources.mjs"),"utf8")), listed=()=>dialog.locator("#new-thread-project option").allTextContents();
     check("projects reported by the selected computer",await until(async()=>JSON.stringify(await listed())===JSON.stringify(["Choose a project","Cathedral",...(marks ? ["Doors","Cathedral-try · copy of Cathedral"] : ["Cathedral-try","Doors"])])),await listed());
-    // From nswp-agents D428 on: a remote whose main has gone on by two commits, and a file here that isn't committed.
-    const canNewest=fs.existsSync(path.join(runner,"sessions-channel","before-start.mjs")) && /newestMain/.test(fs.readFileSync(path.join(runner,"sessions-channel","before-start.mjs"),"utf8"));
-    const cathedral=path.join(home,"GitHub","Cathedral"), far=path.join(home,"far-cathedral");
-    const git=(cwd,...a)=>execFileSync("/usr/bin/git",["-c","user.name=trial","-c","user.email=trial@example.invalid",...a],{cwd,encoding:"utf8",env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}}).trim();
-    const behind=canNewest && git(cathedral,"rev-parse","HEAD");
-    if (canNewest) {
-      git(home,"clone","-q",cathedral,far);
-      git(cathedral,"remote","add","origin",far);
-      git(far,"commit","-q","--allow-empty","-m","A higher arch");
-      git(cathedral,"fetch","-q","origin");
-      git(far,"commit","-q","--allow-empty","-m","A wider arch");
-      fs.writeFileSync(path.join(cathedral,"not-committed.txt"),"x");
-    }
+    const {cathedral,far,git,behind,canNewest}=mainWentOn();
     const search=dialog.locator("#new-thread-search"), chosen=dialog.locator("#new-thread-project");
     check("with three folders there is no search field",await search.isHidden());
     await shot("new-thread-few");
@@ -1877,6 +1883,26 @@ async function agentsPage() {
     await dialog.locator(".new-thread-close").click();
     check("cancel clears context without creating a second thread",await dialog.isHidden() && await prompt.inputValue()==="" &&
       calls().filter(c=>c.step==="thread/start").length===1);
+    if (canNewest) {
+      // The remote is gone: it begins from main as it last came, and says so in the thread. With Claude, who asks nothing first.
+      git(cathedral,"remote","set-url","origin",path.join(home,"nowhere"));
+      await page.setViewportSize({width:1280,height:720});
+      await hud.locator("#new-thread").click();
+      await dialog.locator("#new-thread-computer").selectOption(HOST);
+      await dialog.locator("#new-thread-provider").selectOption("claude");
+      await dialog.locator("#new-thread-project").selectOption({label:"Cathedral"});
+      const from=dialog.locator("#new-thread-from");
+      check("Claude: the newest main is offered too",!!await until(async()=>await from.isVisible() && await from.inputValue()==="main"),await dialog.innerText());
+      await prompt.fill("Look at the west entrance again.");
+      await dialog.locator(".new-thread-start").click();
+      const under=()=>hud.locator("#status").innerText().catch(()=>"");
+      check("main couldn't be fetched: the thread says from which day it begins",!!await until(async()=>/^Started from main as of .+\. The newest couldn['’]t be fetched\.$/.test(await under()),30000),[await under(),await text(),hostLog.slice(-260)]);
+      const begun=calls().find(c=>c.kind==="claude" && c.step==="start");
+      check("and it does begin there, one start",!!begun && calls().filter(c=>c.kind==="claude" && c.step==="start").length===1 && git(begun.cwd,"rev-parse","HEAD")===git(cathedral,"rev-parse","refs/remotes/origin/main"),begun);
+      await shot("new-thread-not-fetched");
+      await page.setViewportSize({width:390,height:844});
+      await shot("new-thread-not-fetched-phone");
+    }
     check("no page errors",!errors.length,errors);
     await ctx.close();
     return;
@@ -3062,6 +3088,16 @@ async function headset(shelf) {
       await shootMenu("new");
       check("headset: new thread picker cancels without sending",pick && await pressOnMenu("Cancel") && turns()===before);
     }
+    if (newThreadTrial && mainWentOn().canNewest) {
+      const newest="Newest main · 1 commit newer", list=async(field,row)=>await pressOnMenu(field) && !!await until(()=>whereIs(row),3000);
+      const listed=await pressOnMenu("New thread") && await list("Choose a computer","laptop") && await pressOnMenu("laptop") && !!await until(()=>list("Choose a project","Cathedral"),25000);
+      const offered=listed && await pressOnMenu("Cathedral") && !!await until(()=>whereIs(newest),15000);
+      check("headset: New thread offers the newest main",offered,await menu());
+      await shootMenu("new-from");
+      const both=offered && await list(newest,"Cancel");
+      await shootMenu("new-from-choices");
+      check("headset: both beginnings can be chosen, and closing sends nothing",both && await pressOnMenu("Cancel") && !!await until(()=>whereIs(newest),3000) && await pressOnMenu("Cancel") && turns()===before);
+    }
     const opened=await pressOnMenu(titles.saved);
     await wait(1400);
     await shootMenu("chat");
@@ -3136,6 +3172,14 @@ async function headset(shelf) {
     check("headset: new thread picker can be cancelled without a turn",await pressOnMenu("New thread") &&
       await until(()=>whereIs("Cancel"),5000) && await pressOnMenu("Cancel") &&
       beforePicker===calls().filter(c=>c.step==="turn").length,await menu());
+    if (newThreadTrial && mainWentOn().canNewest) {
+      const picked=await pressOnMenu("New thread") && await pressOnMenu("laptop");
+      const project=picked && (await until(()=>whereIs("Cathedral"),6000) || await pressOnMenu("Refresh projects") && await until(()=>whereIs("Cathedral"),25000)) && await pressOnMenu("Cathedral");
+      check("headset, plain chat: New thread offers the newest main",project && !!await until(()=>whereIs("Start from · Newest main"),15000),await menu());
+      await shootMenu("new-from");
+      check("headset, plain chat: a press begins from the folder as it is, and cancelling sends nothing",await pressOnMenu("Start from · Newest main") && !!await until(()=>whereIs("Start from · As it is in the folder"),5000) &&
+        await pressOnMenu("Cancel") && beforePicker===calls().filter(c=>c.step==="turn").length,await menu());
+    }
   }
   const SESSION_ROW = titles.saved;
   check("headset: the computer and its sessions, listed for the visitor", !!(await until(() => whereIs(SESSION_ROW), 30000)), await menu());
