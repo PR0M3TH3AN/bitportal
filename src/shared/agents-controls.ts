@@ -18,6 +18,7 @@ import { xrLaunch } from "./agents-xr-launch.js";
 import { carefulRowId } from "./agents-press.js";
 import { worldQuestions } from "./agent-questions.js";
 import { ago, messageClock, untilTime } from "./agent-time.js";
+import { holdBack } from "./agents-hold.js";
 import { switcher } from "./agents-switch.js";
 import { nameOf as aiName, outWords, renameText, shortLines, stepWords, stillInBox, waitsForBox, switchLabels as ANSWERS } from "./agents-switch-words.js";
 import { before as cameOf, givenBack, goesOnAt, olderIn, wholeChat } from "./agents-one-chat.js";
@@ -207,6 +208,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   const goingOn = new Map<string, (r: { ok: boolean; said: string }) => void>();
   /** Old chats that are theirs again, before their computer's list says so. */
   const freed = new Set<string>();
+  const hold = holdBack(() => refresh());
   const changing = switcher({ agents: a, owner: () => o.pubkey(), changed: () => refresh(), done(r) {
     const me = o.pubkey(), from = r.host + "/" + r.from, to = r.to ? r.host + "/" + r.to : "", settled = goingOn.get(from);
     goingOn.delete(from);
@@ -278,6 +280,20 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       } catch { if (live()) controls.say("Couldn’t refresh subscription usage."); }
       finally { checkingUsage=false; if (live()) refresh(); }
     };
+    const usageNow = () => {
+      const usage = a.detail?.(host,session)?.usage;
+      return latestUsage && latestUsage.at >= (usage?.at ?? 0) ? latestUsage : usage;
+    };
+    const about = host+"/"+session;
+    const holding = () => o.presenting() && changing.chosen(host,session) ? "" : hold.words(about,a.session(host,session),usageNow());
+    /** Only where "Send anyway" can stand beside it: the menu's own pane, and the headset's rows. */
+    function holds(words = ""): {said:string;kept:boolean} | null {
+      const paired = computer()?.host.addedAt;
+      if (!(o.presenting() ? o.ask : pane?.visible()) || open?.steer || !hold.press(about,a.session(host,session),usageNow())) return null;
+      const kept = o.presenting() && !!words && !!open && !!paired && !drafts.sending(about) && drafts.give(open,paired,words);
+      refresh();
+      return { said:holding(), kept };
+    }
     // Keep only this session's text and avoid lexing the history on every HUD redraw.
     const cached = new WeakMap<object, { raw: string; text: string }>();
     const source = (line: { who:string; text:string }) => (line.who !== "agent" && commentInShort(line.text) || attachmentSummary(line))
@@ -314,7 +330,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       const s = a.session(host,session);
       if (!s || !target || target.conversation!==conversation || wasMe!==o.pubkey() || !o.allowed() || remote!==s.remote) return;
       const detail = a.detail?.(host,session) ?? {};
-      const usage = latestUsage && latestUsage.at >= (detail.usage?.at ?? 0) ? latestUsage : detail.usage;
+      const usage = usageNow();
       return commands({session:s,detail:{...detail,usage},model:target.model,steering:target.steer,
         refreshUsage:computer()?.codexUsage && !computer()?.trouble && !checkingUsage ? refreshUsage : undefined,
         writable:s.can.includes("send"), earlier:!!olderIn(a,host,session),
@@ -380,6 +396,9 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
             if (!changing.go(host,session,text)) { goingOn.delete(key); done({ ok:false, said:changing.words(host,session)[0] ?? stepWords.checking(other) }); }
           });
         }
+        // Whoever answers has surely run out: the words wait in the draft, wherever they were written.
+        const wait = holds(text);
+        if (wait) return { ok:wait.kept, said:wait.said };
         changing.read(host,session);
         const ref = pin?.host === host && pin.session===session ? pin : null;
         const body = ref ? text + "\n\n" + ref.text : text;
@@ -440,7 +459,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const accountForFiles = o.pubkey();
     const files = exportActions(a,accountForFiles ?? "",host,session,
       ()=>open?.conversation===conversation && accountForFiles===o.pubkey() && o.allowed() && !quiet(),refresh);
-    open = {host,session,remote,conversation,commandMenu,execute,files, paneLines:()=>messages(true)};
+    open = {host,session,remote,conversation,commandMenu,execute,files,holds,holding,anyway:()=>hold.pass(about,usageNow()), paneLines:()=>messages(true)};
     o.follow?.used();
     if (pane?.visible() && !o.presenting()) { releaseLetters(); pane.select(); }
     else {
@@ -496,6 +515,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const me = o.pubkey();
     if (me !== wasMe || !o.allowed() || quiet() || o.again?.()) {
       deleting = "";
+      hold.clear();
       drafts.clear();
       generation++;
       page = "threads";
@@ -753,8 +773,10 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           const both = changing.gaveBack(target.host,target.session), saying = changing.words(target.host,target.session,allowance(usage).limited);
           const spent = !!other && !chosen && !moving && (!saying.length || both) && (s.state==="idle" || s.state==="stopped") && allowance(usage).limited;
           const out = spent && !both, line = spent ? [outWords(s.kind,untilTime(backAt(usage)))] : [];
-          const said = [...saying, ...line,
-            ...(!both ? [] : drafts.waiting(target.host+"/"+target.session) ? [waitsForBox] : drafts.has(target.host+"/"+target.session) ? [stillInBox] : [])];
+          // Their press on Send was held: that line says it all, and "Send anyway" stands beside Send.
+          const wait = drafts.has(target.host+"/"+target.session) && !moving ? target.holding?.() ?? "" : "";
+          const said = [...saying, ...(wait ? [] : line),
+            ...(!both ? [] : drafts.waiting(target.host+"/"+target.session) ? [waitsForBox] : !wait && drafts.has(target.host+"/"+target.session) ? [stillInBox] : []), ...(wait ? [wait] : [])];
           for (const [i,label] of shortLines([...said,...(moreOpen===target ? more : [])]).entries())
             tools({id:id+"-answers-word-"+i,kind:"line",label,act:()=>{}});
           const stays = chosen ? changing.stays(target.host,target.session) : null;

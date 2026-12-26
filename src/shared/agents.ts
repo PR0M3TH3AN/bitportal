@@ -706,7 +706,8 @@ export function createAgents(o: AgentsOptions): Agents {
         else maybe.delete(k);
       }
       if (asked.note) unpush(host, asked.session, asked.note), (asked.note = undefined);
-      if (asked.verb !== "open") push(host, asked.session, { who: "note", text: deliveryWords(r, states.get(host)?.state.sessions.find(x => x.id === asked.session)?.state), at: reply.at, delivery: r.delivery === "unknown" ? "unknown" : !r.ok ? "failed" : r.delivery || "accepted", ...(asked.line ? { of: asked.line } : {}) }, reply.id);
+      const its = states.get(host)?.state.sessions.find(x => x.id === asked.session);
+      if (asked.verb !== "open") push(host, asked.session, { who: "note", text: deliveryWords(r, its?.state, its?.kind), at: reply.at, delivery: r.delivery === "unknown" ? "unknown" : !r.ok ? "failed" : r.delivery || "accepted", ...(asked.line ? { of: asked.line } : {}) }, reply.id);
       else if (!r.ok && asked.line === "page") push(host, asked.session, { who: "note", text: `Earlier entries can't be shown just now${r.why ? `: ${r.why}` : "."}`, at: reply.at }, reply.id);
       else if (!r.ok) {
         // A host that doesn't send a session's record (older than nswp-agents' phase 2): said once, not asked again.

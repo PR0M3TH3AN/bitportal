@@ -8,7 +8,7 @@ const HOST = "b".repeat(64), OWNER = "a".repeat(64);
 const OLD = "f1111111-1111-4111-8111-111111111111", NEW = "f2222222-2222-4222-8222-222222222222";
 
 
-function fixture(leaves: Record<string, unknown> = { ok: true, folder: "copy", because: "claude-app" }) {
+function fixture(leaves: Record<string, unknown> = { ok: true, folder: "copy", because: "claude-app" }, switches = true) {
   const controls = createControls({ title: "Cyberspace" }), detail: Record<string, unknown> = {};
   let sessions: Record<string, unknown>[] = [{ id: OLD, kind: "claude", where: "app", can: ["send"], title: "Garden wall", folder: "/g", state: "idle", updated: 100 }];
   const lines: Record<string, unknown[]> = { [OLD]: [{ key: "a", who: "user", text: "How high?", at: 10 }, { key: "b", who: "agent", text: "1.20 m.", at: 20 }] };
@@ -19,7 +19,7 @@ function fixture(leaves: Record<string, unknown> = { ok: true, folder: "copy", b
   const takeBack = vi.fn().mockResolvedValue({ answered: true, ok: true, why: "", content: {} });
   const agents = {
     takeBack,
-    computers: () => [{ host: { pubkey: HOST, owner: OWNER, name: "Desk", addedAt: 1 }, switches: true, state: { sessions, host: "Desk", missing: {} } }],
+    computers: () => [{ host: { pubkey: HOST, owner: OWNER, name: "Desk", addedAt: 1 }, switches, state: { sessions, host: "Desk", missing: {} } }],
     session: (_: string, id: string) => sessions.find((s) => s.id === id), detail: () => detail, send, takeover, open: vi.fn(), glance: vi.fn(), list: vi.fn(),
     ask: async () => ({ answered: true, ok: true, why: "", content: leaves }), showEarlier: vi.fn(),
     onChange: vi.fn(), start: vi.fn(), stop: vi.fn(), close: vi.fn(), asking: () => 0, asks: () => null, offers: () => [], lines: (_: string, id: string) => lines[id] ?? [], earlier: () => false, looking: vi.fn(),
@@ -193,4 +193,65 @@ it("Take back goes to the part of the chat where the message waits, also after a
   await t.press("Garden wall");
   await t.press("Take back · Paint it white.");
   expect(t.takeBack.mock.calls.map(([host, session, line]) => [host, session, line.back])).toEqual([[HOST, OLD, "item-1"]]);
+});
+
+it("the first press on Send is held while Claude has surely run out, with and without another AI to go on", async () => {
+  for (const switches of [true, false]) {
+    const t = fixture(undefined, switches), at = Math.floor(Date.now() / 1000);
+    t.detail.usage = { at, windows: [], exhausted: true, reset: at + 3600 };
+    await t.press("Garden wall");
+    await t.press("Draft message");
+    expect(t.labels()).not.toContain("Send anyway");
+    await t.press("Send draft");
+    expect(t.send).not.toHaveBeenCalled();
+    expect(t.labels()).toContain("Edit draft");
+    expect(t.labels().join(" ")).toMatch(/Claude can’t answer until .*\d.*\. Your message is still in the box\./);
+    expect(t.labels().join(" ")).not.toContain("no allowance left");
+    expect(t.labels().includes("Let Codex go on")).toBe(switches);
+    // Send is never the second press.
+    await t.press("Send draft");
+    expect(t.send).not.toHaveBeenCalled();
+    await t.press("Send anyway");
+    expect(t.send).toHaveBeenCalledTimes(1);
+    expect(t.send.mock.calls[0]![2]).toBe("Draw the third rise.");
+    expect(t.labels()).not.toContain("Send anyway");
+    // A second message isn't asked about again, until Claude refuses once more.
+    await t.press("Draft message");
+    await t.press("Send draft");
+    expect(t.send).toHaveBeenCalledTimes(2);
+    t.detail.usage = { at: at + 5, windows: [], exhausted: true, reset: at + 3600 };
+    await t.press("Draft message");
+    await t.press("Send draft");
+    expect(t.send).toHaveBeenCalledTimes(2);
+    expect(t.labels()).toContain("Send anyway");
+  }
+});
+
+it("held words written on the kit's own keyboard wait in the draft, and Codex can go on with them", async () => {
+  const t = fixture(), at = Math.floor(Date.now() / 1000);
+  t.detail.usage = { at, windows: [], exhausted: true, reset: at + 3600 };
+  await t.press("Garden wall");
+  t.controls.letters.send("Said out loud.");
+  await t.settle();
+  t.tab.refresh();
+  expect(t.send).not.toHaveBeenCalled();
+  expect(t.labels()).toContain("Edit draft");
+  await t.press("Let Codex go on");
+  expect(t.labels()).not.toContain("Send anyway");
+  await t.press("Send draft");
+  expect(t.takeover.mock.calls[0]![1]).toMatchObject({ kind: "codex", text: "Said out loud." });
+});
+
+it("Codex the same, by a figure alone, and never by one without a time", async () => {
+  const t = fixture(), at = Math.floor(Date.now() / 1000);
+  t.list([{ id: OLD, kind: "codex", where: "runner", can: ["send"], title: "Garden wall", folder: "/g", state: "idle", updated: 100 }]);
+  t.detail.usage = { at, windows: [{ minutes: 300, used: 100, reset: at + 3600 }] };
+  await t.press("Garden wall");
+  await t.press("Draft message");
+  await t.press("Send draft");
+  expect(t.labels().join(" ")).toMatch(/Codex can’t answer until/);
+  expect(t.labels()).toContain("Let Claude go on");
+  t.detail.usage = { at, windows: [], exhausted: true };
+  await t.press("Send draft");
+  expect(t.send).toHaveBeenCalledTimes(1);
 });
