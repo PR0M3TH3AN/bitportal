@@ -131,9 +131,15 @@ describe("the messages, as nswp-agents writes them (its own message(), at e1cf7d
   it("says each delivery step in words", () => {
     expect(deliveryWords({ ok: true, how: "queue", delivery: "queued", why: "" })).toBe("Waiting in its queue.");
     expect(deliveryWords({ ok: true, how: "inbox", delivery: "queued", why: "" }, "working")).toBe("Delivered. It will read this when its current step ends.");
-    expect(deliveryWords({ ok: true, how: "inbox", delivery: "queued", why: "" }, "idle")).toMatch(/^Delivered\. It was idle/);
+    expect(deliveryWords({ ok: true, how: "inbox", delivery: "queued", why: "" }, "idle")).toBe("Delivered to its inbox.");
+    expect(deliveryWords({ ok: true, how: "inbox", delivery: "queued", why: "" })).toBe("Delivered to its inbox.");
     expect(deliveryWords({ ok: true, how: "resume", delivery: "completed", why: "" })).toBe("It has finished its turn.");
     expect(deliveryWords({ ok: false, how: "", delivery: "", why: "held by the Claude app" })).toBe("Not sent: held by the Claude app");
+    // Claude refused for want of allowance, for one: the message had gone in, and nobody answered it.
+    for (const how of ["resume", "exec", "claude -p"]) expect(deliveryWords({ ok: false, how, delivery: "failed", why: "the turn ended with 1" })).toBe("Its turn ended early. It may not have answered.");
+    expect(deliveryWords({ ok: false, how: "app-server", delivery: "failed", why: "the turn ran past 30 minutes" })).toBe("Its turn ended early: the turn ran past 30 minutes. It may not have answered.");
+    expect(deliveryWords({ ok: false, how: "queue", delivery: "stopped", why: "the turn was stopped" })).toBe("Its turn was stopped.");
+    expect(deliveryWords({ ok: false, how: "inbox", delivery: "failed", why: "The session's inbox could not be written. Nothing was sent." })).toBe("Not sent: The session's inbox could not be written. Nothing was sent.");
   });
 });
 
