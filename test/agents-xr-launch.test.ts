@@ -37,6 +37,7 @@ function fixture() {
     await press("project-0");
     ask.mockResolvedValueOnce("Please continue");
     await press("prompt");
+    await press("change"); // every choice in sight
   };
   return {beforeStart,startSession,current,views,pick,rows,button,press,ask,compose,open,now};
 }
@@ -80,7 +81,7 @@ it("clears the provider-specific permission and model on a provider switch and d
   x.ask.mockResolvedValueOnce("gpt-fixture");
   await x.press("custom");
   await x.press("provider");
-  expect(x.button("model").label).toBe("Model · Provider default");
+  expect(x.button("model").label).toBe("Model · Claude's own choice");
   expect(x.button("permissions").label).toBe("Permissions · Ask before acting");
   await x.press("review");
   const old = x.button("start");
@@ -130,10 +131,12 @@ it("begins the projects with those used last, and shows a working copy only in a
   const x = fixture(), names = () => x.rows()!.filter(r=>/project-\d/.test(r.id)).map(r=>r.label);
   x.views[1]!.resources!.projects = [{name:"alpha",folder:"/g/alpha"},{name:"alpha-try",folder:"/g/alpha-try",of:"alpha"},{name:"zebra",folder:"/g/zebra",used:9}];
   x.pick.begin(owner);
+  await x.press("change");
+  await x.press("computer");
   await x.press("computer-"+desktop);
   // Few: no search, and all of them stand there, the working copy last.
   expect([names(),x.rows()!.some(r=>r.id.endsWith("filter"))]).toEqual([["zebra","alpha","alpha-try · copy of alpha"],false]);
-  x.views[1]!.resources!.projects!.push(...Array.from({length:5},(_,i)=>({name:"other "+i,folder:"/g/other-"+i})));
+  x.views[1]!.resources!.projects!.push(...Array.from({length:7},(_,i)=>({name:"other "+i,folder:"/g/other-"+i})));
   expect(names().slice(0,2)).toEqual(["zebra","alpha"]);
   expect(names().some(n=>/copy of/.test(String(n)))).toBe(false);
   x.ask.mockResolvedValueOnce("try");
@@ -167,7 +170,7 @@ it("begins from the newest main where the folder is only behind, and takes the f
   x.beforeStart.mockResolvedValue({from:{at:Math.floor(x.now/1000)-7200,branch:"main",left:104,main:{name:"main",behind:3,own:0,fetched:Math.floor(x.now/1000)}}});
   await x.compose(false);
   await vi.waitFor(() => expect(x.button("from").label).toBe("Start from · Newest version"));
-  expect(text().replace(/ /g,"")).toContain("fromthenewestversion(main)·3commitsnewerthanthisfolder.Fetched");
+  expect(text().replace(/ /g,"")).toContain("Startsfromthenewestversion(main)·3commitsnewerthanthisfolder.Fetched");
   expect(text()).not.toContain("behind main");
   await x.press("from");
   expect(x.button("from").label).toBe("Start from · This folder's last commit");
@@ -179,7 +182,7 @@ it("begins from the newest main where the folder is only behind, and takes the f
   x.startSession.mockResolvedValue({answered:true,ok:true,why:"",content:{session:id,begins:{name:"main",at:1_690_000_000,newest:false}}} as never);
   await x.press("start");
   expect(x.startSession.mock.calls[0]![1]).toMatchObject({from:"main"});
-  expect(text().replace(/ /g,"")).toContain("couldn'tbefetched");
+  expect(text().replace(/ /g,"")).toContain("Aneweronecouldn'tbefetched");
 });
 it("sums up by the project's name, and says what the chat won't see right under that, above \"Start from\"", async () => {
   const x = fixture(), folder = "/home/somebody/Documents/GitHub/a-very-long-place-for-work/cathedral";
@@ -188,7 +191,7 @@ it("sums up by the project's name, and says what the chat won't see right under 
   await x.compose(false);
   await vi.waitFor(() => expect(x.button("from").label).toBe("Start from · Newest version"));
   const rows = x.rows()!, lines = rows.filter((r) => r.kind === "line").map((r) => r.label);
-  expect(lines[0]).toMatch(/^Cathedral on .+\nCodex · Provider default/);
+  expect(lines[0]).toMatch(/^Cathedral on .+\nCodex · Codex's own choice/);
   expect(lines.join("").replace(/\n/g,"")).not.toContain("/cathedral");
   expect(lines[1]).toBe("1 changed file here isn't committed. It doesn't come along, whichever you choose.");
   expect(rows.findIndex((r) => r.label === lines[1])).toBeLessThan(rows.findIndex((r) => r.id === "trial-from"));
@@ -200,4 +203,61 @@ it("breaks only a word longer than a line, after a part of its path", async () =
   const said = String(x.rows()!.find((r) => r.kind === "line")!.label);
   expect(said.replace(/\n/g,"")).toContain("athedral");
   for (const line of said.split("\n")) for (const word of line.split(" ")) expect(word.length).toBeLessThanOrEqual(40);
+});
+
+/** One computer whose Cathedral was used last, by Claude. */
+function known() {
+  const x = fixture(), v = x.views[1]!, lines = () => x.rows()!.filter((r) => r.kind === "line").map((r) => String(r.label).replace(/\n/g, " "));
+  x.views[0]!.host.name = "laptop"; v.host.name = "desktop";
+  v.state = {host:"desktop",sessions:[{id,kind:"claude",folder:"/worlds/cathedral",updated:9}]} as unknown as HostView["state"];
+  x.beforeStart.mockResolvedValue({from:{at:1,branch:"main",left:1,main:{name:"main",behind:3,own:0,fetched:Math.floor(x.now/1000)}}});
+  return {...x, lines, has:(id:string) => x.rows()!.some((r) => r.id === "trial-"+id)};
+}
+it("opens with the project used last, its computer and agent, and one line above Start: write, then Start", async () => {
+  const x = known();
+  x.pick.begin(owner);
+  await vi.waitFor(() => expect(x.lines()[0]).toBe("desktop · Claude Code · newest version · asks before acting"));
+  expect(x.button("project").label).toBe("Project · Cathedral");
+  expect([x.lines()[1],x.lines().at(-1),x.has("start"),x.has("permissions")]).toEqual(["1 changed file here isn't committed. It doesn't come along.","Write a first message.",false,false]);
+  x.ask.mockResolvedValueOnce("Make the bank less steep");
+  await x.press("prompt");
+  // The whole text stands there before it can be sent.
+  expect(x.lines()[0]).toBe("Make the bank less steep");
+  await x.press("start");
+  expect(x.startSession).toHaveBeenCalledWith(desktop,{kind:"claude",folder:"/worlds/cathedral",autonomy:"ask",text:"Make the bank less steep",from:"main"});
+});
+it("\"Change\" opens every choice, and folded again the line says what was chosen; the words stay", async () => {
+  const x = known();
+  x.pick.begin(owner);
+  x.ask.mockResolvedValueOnce("Hello");
+  await x.press("prompt");
+  await x.press("change");
+  await x.press("permissions");
+  await x.press("change");
+  expect(x.lines()).toContain("desktop · Claude Code · newest version · plans only");
+  // Another project, from the list of all computers: its computer comes with it, and the careful permissions.
+  await x.press("project");
+  const other = x.rows()!.find((r) => r.label === "Cathedral · laptop")!;
+  await other.act();
+  expect(x.lines()[0]).toBe("Hello");
+  expect(x.lines()[1]).toMatch(/^laptop · Claude Code · .* · asks before acting$|^laptop · Codex · .* · asks before untrusted commands$/);
+});
+it("fills in nothing once something was pressed, and once by itself when the list comes", async () => {
+  for (const press of [false, true]) {
+    const x = known(), list = x.views[1]!.resources;
+    x.views[1]!.resources = null;
+    x.pick.begin(owner);
+    expect(x.has("computer-"+desktop)).toBe(true);
+    if (press) await x.press("computer-"+laptop);
+    x.views[1]!.resources = list;
+    expect([x.has("project"),x.has("project-0")]).toEqual([!press,press]);
+  }
+});
+it("a computer that isn't answering: its sentence takes the line's place, with the press it names", () => {
+  const x = known();
+  x.views[1]!.silent = true;
+  x.views.shift();
+  x.pick.begin(owner);
+  expect(x.lines()).toContain("desktop hasn't answered. It may be asleep or off. Wake it, then press Refresh projects.");
+  expect(x.lines().some((l) => l.includes("asks before"))).toBe(false);
 });

@@ -25,6 +25,7 @@ class Control {
   get selectedOptions() { return this.options.filter(c => c.value === this.value); }
   setAttribute() {}
   append(...nodes: Control[]) { this.children.push(...nodes); }
+  before() {}
   replaceChildren(...nodes: Control[]) { this.children = nodes; this.value = this.options[0]?.value ?? ""; }
   addEventListener(name: string, cb: () => void) { if (name === "close") this.onclose = cb; }
   showModal() { this.open = true; }
@@ -71,13 +72,15 @@ function setup() {
   const computer=field("computer"), provider=field("provider"), project=field("project");
   const prompt=field("prompt"), permission=field("permission");
   const start=button("start"), refresh=button("refresh"), status=button("status");
+  const change=button("change"), what=button("what"), find=()=>project.choose("?");
   const ready = () => {
     build.show(laptop,"codex");
+    change.onclick!();
     computer.choose(laptop);
     project.choose(folder);
     prompt.typeText("First line\nSecond line");
   };
-  return {nodes,before,from:field("from"),left:nodes.find(n=>n.className==="new-thread-left")!,effort:field("effort"),begins:nodes.find(n=>n.className==="new-thread-begins")!,ui:build,model:field("model"),custom:field("custom-model"),context:field("context"),include:button("include"),search:field("search"),opened,views,launch,reload,computer,provider,project,permission,prompt,start,refresh,status,dialog,ready};
+  return {nodes,change,what,find,before,from:field("from"),left:nodes.find(n=>n.className==="new-thread-left")!,effort:field("effort"),begins:nodes.find(n=>n.className==="new-thread-begins")!,ui:build,model:field("model"),custom:field("custom-model"),context:field("context"),include:button("include"),search:field("search"),opened,views,launch,reload,computer,provider,project,permission,prompt,start,refresh,status,dialog,ready};
 }
 
 afterEach(() => {
@@ -166,7 +169,7 @@ it("blocks stale, busy and missing offers and refreshes only the paired target o
   x.views.length=0;
   x.ui.refresh();
   x.ui.show("","claude");
-  expect(x.status.textContent).toMatch(/Pair a computer/);
+  expect([x.what.textContent,x.refresh.hidden]).toEqual(["Pair a computer to start a thread.",true]);
   expect(x.prompt.value).toBe("");
   expect(x.launch).not.toHaveBeenCalled();
 });
@@ -224,10 +227,11 @@ it("keeps the draft after timeout, malformed acknowledgments and refusal, retryi
 it("a search that leaves one project chooses it, and starts nothing; one that leaves none says so", async()=>{
   const x=setup();
   x.views[0]!.resources!.projects=[{name:"Cathedral",folder:"/g/Cathedral"},{name:"Cathedral-try",folder:"/g/Cathedral-try",of:"Cathedral"},
-    {name:"Doors",folder:"/g/Doors"},{name:"Doors-two",folder:"/g/Doors-two"},...Array.from({length:4},(_,i)=>({name:"Other "+i,folder:"/g/other-"+i}))];
+    {name:"Doors",folder:"/g/Doors"},{name:"Doors-two",folder:"/g/Doors-two"},...Array.from({length:6},(_,i)=>({name:"Other "+i,folder:"/g/other-"+i}))];
   x.ui.show(laptop,"codex");
   x.computer.choose(laptop);
   x.prompt.typeText("Review");
+  x.find();
   const picked=(words:string)=>{ x.search.typeText(words); return x.project.value; };
   // Its own copy stands beside it, and can still be taken.
   expect([picked("cathedral"),x.start.disabled]).toEqual(["/g/Cathedral",false]);
@@ -246,9 +250,10 @@ it("a search that leaves one project chooses it, and starts nothing; one that le
 
 it("two projects named exactly as typed: neither is chosen, and each says where it is", () => {
   const x=setup();
-  x.views[0]!.resources!.projects=[{name:"world",folder:"/a/world"},{name:"world",folder:"/b/world"},...Array.from({length:7},(_,i)=>({name:"Other "+i,folder:"/g/other-"+i}))];
+  x.views[0]!.resources!.projects=[{name:"world",folder:"/a/world"},{name:"world",folder:"/b/world"},...Array.from({length:9},(_,i)=>({name:"Other "+i,folder:"/g/other-"+i}))];
   x.ui.show(laptop,"codex");
   x.computer.choose(laptop);
+  x.find();
   x.search.typeText("world");
   expect([x.project.value,x.project.options.map(o=>o.textContent)]).toEqual(["",["Choose a project","world · /a/world","world · /b/world"]]);
 });
@@ -261,6 +266,7 @@ it("a copy is found by its own name, stands below the projects, and only ten sho
   x.ui.show(laptop,"codex");
   x.computer.choose(laptop);
   expect(more().hidden).toBe(true);
+  x.find();
   x.search.typeText("portal");
   const rows=()=>x.project.options.map(o=>o.textContent.split(" · ")[0]);
   expect(x.project.value).toBe("/g/portal");
@@ -282,25 +288,36 @@ it("a computer that isn't answering says so in the list, stands after one that i
   x.views.push(machine(desktop));
   x.views[1]!.host.name="laptop";
   x.ui.show(laptop,"codex");
+  x.change.onclick!();
   expect([x.computer.value,x.computer.options.map(o=>o.textContent)]).toEqual(["",["Choose a computer","laptop","desktop · not answering"]]);
   x.computer.choose(laptop);
   expect(x.status.textContent).toBe("desktop hasn't answered. It may be asleep or off. Wake it, then press Refresh projects.");
   expect(x.start.disabled).toBe(true);
+  // Folded, the same words stand in the line's place, with the press they name.
+  x.change.onclick!();
+  expect([x.what.textContent,x.status.textContent,x.refresh.hidden]).toEqual(["desktop hasn't answered. It may be asleep or off. Wake it, then press Refresh projects.","",false]);
 });
 
-it("offers a search from eight folders on; with fewer, all stand in the list, working copies last", () => {
-  const x=setup(), field=()=>x.nodes.find(n=>n.className==="new-thread-search")!;
+it("offers a search from ten folders on; with fewer, all stand in the list, working copies last", () => {
+  const x=setup(), field=()=>x.nodes.find(n=>n.className==="new-thread-search")!, offered=()=>x.project.options.find(o=>o.value==="?")?.textContent;
   const few=[{name:"Cathedral-try",folder:"/g/Cathedral-try",of:"Cathedral"},{name:"Cathedral",folder:"/g/Cathedral"},{name:"Doors",folder:"/g/Doors"}];
   x.views[0]!.resources!.projects=few;
   x.ui.show(laptop,"codex");
   x.computer.choose(laptop);
   expect([field().hidden,x.project.options.map(o=>o.textContent)]).toEqual([true,["Choose a project","Cathedral","Doors","Cathedral-try · copy of Cathedral"]]);
-  x.views[0]!.resources!.projects=[...few,...Array.from({length:4},(_,i)=>({name:"Other "+i,folder:"/g/other-"+i}))];
+  x.views[0]!.resources!.projects=[...few,...Array.from({length:6},(_,i)=>({name:"Other "+i,folder:"/g/other-"+i}))];
   x.ui.refresh();
-  expect(field().hidden).toBe(true);
+  expect(offered()).toBeUndefined();
   x.views[0]!.resources!.projects!.push({name:"Tower",folder:"/g/Tower"});
   x.ui.refresh();
-  expect([field().hidden,x.project.options.some(o=>/copy of/.test(o.textContent))]).toEqual([false,false]);
+  // One field: the search opens from the list itself, and closes once something is chosen.
+  expect([field().hidden,offered(),x.project.options.some(o=>/copy of/.test(o.textContent))]).toEqual([true,"Search 9 projects…",false]);
+  x.find();
+  expect([field().hidden,offered(),x.project.value]).toEqual([false,undefined,""]);
+  x.search.typeText("cathedral-");
+  expect(x.project.value).toBe("/g/Cathedral-try");
+  x.project.choose("/g/Cathedral-try");
+  expect([field().hidden,x.project.value,x.project.options.some(o=>o.textContent==="Cathedral-try · copy of Cathedral")]).toEqual([true,"/g/Cathedral-try",true]);
 });
 
 it("filters a large inventory without starting the first match or retaining a hidden folder", async()=>{
@@ -309,6 +326,7 @@ it("filters a large inventory without starting the first match or retaining a hi
   x.ui.show(laptop,"codex");
   x.computer.choose(laptop);
   x.prompt.typeText("Review");
+  x.find();
   x.search.typeText("Project 140");
   expect(x.project.options).toHaveLength(2);
   expect(x.project.value).toBe("/work/project-140");
@@ -386,16 +404,17 @@ it("the projects used last stand first and stay where they are; a working copy s
   const x = setup(), v = x.views[0]!;
   v.resources!.projects = [{name:"alpha",folder:"/g/alpha"}, {name:"alpha-try",folder:"/g/alpha-try",of:"alpha"},
     {name:"shop",folder:"/g/shop",used:50}, {name:"zebra",folder:"/g/zebra"}, {name:"zebra-two",folder:"/g/zebra-two"},
-    {name:"zz1",folder:"/g/zz1"}, {name:"zz2",folder:"/g/zz2"}, {name:"zz3",folder:"/g/zz3"}];
+    ...[1,2,3,4,5].map(i => ({name:"zz"+i,folder:"/g/zz"+i}))];
   v.state = {host:"laptop", sessions:[at("/g/zebra/src",90)]} as unknown as HostView["state"];
   x.ui.show(laptop, "codex");
   x.computer.choose(laptop);
-  const plain = ["Choose a project", ["Used last","zebra","shop"], ["All others","alpha","zebra-two","zz1","zz2","zz3"]];
+  const plain = ["Choose a project", "Search 9 projects…", ["Used last","zebra","shop"], ["All others","alpha","zebra-two","zz1","zz2","zz3","zz4","zz5"]];
   expect(drawn(x.project)).toEqual(plain);
   // A chat goes on elsewhere while the list is open: no row moves.
   v.state!.sessions.push(at("/g/alpha",99) as never);
   x.ui.refresh();
   expect(drawn(x.project)).toEqual(plain);
+  x.find();
   x.search.typeText("ALPHA");
   expect(drawn(x.project)).toEqual(["Choose a project", ["Projects","alpha"], ["Working copies","alpha-try · copy of alpha"]]);
   x.project.choose("/g/alpha-try");
@@ -421,7 +440,7 @@ it("says what a thread would begin from, and with how much effort; a chosen effo
   expect(x.before.mock.calls).toEqual([[laptop, folder, "codex"]]);
   expect(x.begins.textContent).toBe("Starts from beta, last changed 3 days ago, 679 commits behind main.");
   expect([x.left.textContent, x.left.hidden]).toEqual(["6 changed files here aren't committed. They don't come along, whichever you choose.", false]);
-  expect(x.effort.options.map(o => o.textContent)).toEqual(["High, from your Codex settings", "Low", "High", "Extra high"]);
+  expect([x.effort.options.map(o => o.textContent), x.model.options[0]!.textContent]).toEqual([["High, from your Codex settings", "Low", "High", "Extra high"], "Codex's own choice"]);
   x.effort.choose("xhigh");
   // Another model that doesn't take it: back to what is set.
   x.model.choose("*");
@@ -448,14 +467,14 @@ it("the newest main stands there beforehand only where the folder is on main wit
   expect(first(on("main",88,null))).toEqual([]);
   expect(first({from:{at:5,branch:"main",left:0}})).toEqual([]);
 });
-it("puts the text of a continuation first, and the choices first in a new thread", () => {
+it("puts the text of a continuation first, and the project first in a new thread", () => {
   const x = setup(), order = () => x.dialog.children.map((c) => c.className.replace("new-thread-", ""));
-  const usual = ["head","summary","fields","include","context","prompt","actions"];
+  const usual = ["head","summary","place","include","context","prompt","line","left","fields","actions"];
   x.ui.show(laptop, "codex");
   expect(order()).toEqual(usual);
   x.ui.reset();
   x.ui.show(laptop, "codex", {host:laptop,id:"source",title:"Original",draft:"Draft",context:()=>"Context",current:()=>true});
-  expect(order()).toEqual(["head","summary","prompt","include","context","fields","actions"]);
+  expect(order()).toEqual(["head","summary","prompt","include","context","place","line","left","fields","actions"]);
   expect(x.prompt.value).toBe("Draft");
   x.ui.reset();
   x.ui.show(laptop, "codex");
@@ -496,7 +515,7 @@ it("starts from the newest main, says what it leaves behind, and says it where m
   x.ready();
   await vi.advanceTimersByTimeAsync(0);
   expect(x.from.options.map(o => o.textContent)).toEqual(["Newest version (main) · 88 commits newer than this folder","This folder's last commit (main) · 88 commits older"]);
-  expect([x.from.value, x.begins.textContent, x.status.textContent]).toEqual(["main", "", "Starts in a new worktree from the newest version, fetched when you press Start."]);
+  expect([x.from.value, x.begins.textContent, x.status.textContent]).toEqual(["main", "", "The agent works in a copy of its own. Your folder stays as it is."]);
   expect(x.left.textContent).toBe("104 changed files here aren't committed. They don't come along, whichever you choose.");
   // Their own choice stays with the project, whichever agent works on it.
   x.from.choose("");
@@ -507,7 +526,7 @@ it("starts from the newest main, says what it leaves behind, and says it where m
   x.launch.mockResolvedValue({answered:true,ok:true,why:"",content:{session:id,kind:"claude",begins:{name:"main",at:1_690_000_000,newest:false,fetched:1_699_000_000}}});
   await x.start.onclick!();
   expect(x.launch).toHaveBeenCalledWith(laptop, {kind:"claude",folder,autonomy:"ask",text:"First line\nSecond line",from:"main"});
-  expect(x.opened.mock.calls[0]!.slice(2)).toEqual([undefined, expect.stringMatching(/^Started from main as of .*3.*\. The newest couldn't be fetched\.$/)]);
+  expect(x.opened.mock.calls[0]!.slice(2)).toEqual([undefined, expect.stringMatching(/^Started from the version fetched on .*3.* at .+\. A newer one couldn't be fetched\.$/)]);
 });
 it("a late answer about another project says nothing here; Claude has no effort to choose", async () => {
   const x = setup(), waiting: ((b: BeforeStart | null) => void)[] = [];
@@ -542,4 +561,119 @@ it("a chat in a working copy counts for its project, and the copy never stands u
   // Two projects of that name: whose copy it is can't be told.
   v.resources!.projects.push({name:"alpha",folder:"/g/old/alpha"});
   expect(usedLast(v)).toEqual(["/g/zebra"]);
+});
+
+/** Two computers awake, each with its projects and chats, as they are when the form opens. */
+function both() {
+  const x=setup(), chat=(where:string,updated:number,kind="codex")=>({...at(where,updated),kind});
+  x.views.push(machine(desktop));
+  x.views[0]!.host.name="laptop"; x.views[1]!.host.name="desktop";
+  x.views[0]!.resources!.projects=[{name:"Cathedral",folder:"/l/Cathedral"},{name:"Doors",folder:"/l/Doors"}];
+  x.views[1]!.resources!.projects=[{name:"Cathedral",folder:"/d/Cathedral"},{name:"Tower",folder:"/d/Tower"}];
+  x.views[0]!.state={host:"laptop",sessions:[chat("/l/Doors",50),chat("/l/Cathedral",40)]} as unknown as HostView["state"];
+  x.views[1]!.state={host:"desktop",sessions:[chat("/d/Tower",90,"claude")]} as unknown as HostView["state"];
+  return x;
+}
+const stands=(x:ReturnType<typeof setup>)=>[x.project.selectedOptions[0]?.textContent,x.what.textContent,x.start.disabled];
+it("the short form: the project used last on whichever computer, the message, one line and Start", async () => {
+  const x=both(), fields=x.nodes.find(n=>n.className==="new-thread-fields")!;
+  x.ui.show("","");
+  expect(stands(x)).toEqual(["Tower","desktop · Claude Code · this folder's last commit · asks before acting",true]);
+  expect([fields.hidden,x.change.textContent,x.refresh.hidden,x.status.textContent]).toEqual([true,"Change",true,"Write a first message."]);
+  // All their computers' projects, with a computer's name only where a name is on two.
+  expect(drawn(x.project)).toEqual(["Choose a project",["Used last","Tower","Doors","Cathedral · laptop"],["All others","Cathedral · desktop"]]);
+  x.prompt.typeText("Hello");
+  expect([x.start.disabled,x.status.textContent]).toEqual([false,"The agent works in a copy of its own. Your folder stays as it is."]);
+  x.launch.mockResolvedValueOnce(reply({kind:"claude",session:id}));
+  await x.start.onclick!();
+  expect(x.launch).toHaveBeenCalledWith(desktop,{kind:"claude",folder:"/d/Tower",autonomy:"ask",text:"Hello"});
+});
+it("another project brings its computer, its last agent and the careful permissions; the words stay", () => {
+  const x=both();
+  x.ui.show("","");
+  x.prompt.typeText("Hello");
+  x.change.onclick!();
+  x.permission.choose("edits");
+  x.change.onclick!();
+  expect(stands(x)[1]).toBe("desktop · Claude Code · this folder's last commit · may edit files without asking");
+  x.project.choose(laptop+" /l/Doors");
+  expect([...stands(x),x.permission.value,x.prompt.value]).toEqual(["Doors","laptop · Codex · this folder's last commit · asks before untrusted commands",false,"ask","Hello"]);
+  // An agent they chose stays with them.
+  x.provider.choose("claude");
+  x.project.choose(laptop+" /l/Cathedral");
+  expect(x.what.textContent).toMatch(/^laptop · Claude Code · /);
+});
+it("nothing is filled in once they have begun: a list that comes later moves nothing", () => {
+  const late=()=>{ const x=both(), list=x.views[1]!.resources; x.views[1]!.resources=null; x.ui.show("",""); return {x,come(){ x.views[1]!.resources=list; x.ui.refresh(); }}; };
+  // Untouched: it waits for the list that could change it, fills in once, and stays.
+  const a=late();
+  expect(stands(a.x)).toEqual(["Choose a project","Codex · asks before untrusted commands",true]);
+  a.come();
+  expect(a.x.project.selectedOptions[0]!.textContent).toBe("Tower");
+  a.x.views[0]!.state!.sessions.push({...at("/l/Doors",500),kind:"codex"} as never);
+  a.x.ui.refresh();
+  expect(a.x.project.selectedOptions[0]!.textContent).toBe("Tower");
+  a.x.ui.reset();
+  // They write: it is theirs to choose.
+  const b=late();
+  b.x.prompt.typeText("Hello");
+  b.come();
+  expect([stands(b.x)[0],b.x.start.disabled]).toEqual(["Choose a project",true]);
+  b.x.ui.reset();
+  // They chose another meanwhile.
+  const c=late();
+  c.x.project.choose(laptop+" /l/Doors");
+  c.come();
+  expect(c.x.project.selectedOptions[0]!.textContent).toBe("Doors");
+});
+it("Start itself fills in nothing: a list that comes with the press sends nothing", async () => {
+  const x=both(), list=x.views[1]!.resources;
+  x.views[1]!.resources=null;
+  x.ui.show("","",{host:laptop,id:"source",title:"Original",draft:"Draft",context:()=>"",current:()=>true});
+  x.views[1]!.resources=list;
+  await x.start.onclick!();
+  expect(x.launch).not.toHaveBeenCalled();
+});
+it("a file that stays behind has its line under the one line, and an older state is named", async () => {
+  const x=both();
+  vi.setSystemTime(1_700_000_000_000);
+  for (const v of x.views) v.resourcesAt=Date.now();
+  x.before.mockResolvedValue(on("main",2,0,1_700_000_000,1));
+  x.ui.show("","");
+  await vi.advanceTimersByTimeAsync(0);
+  expect([x.what.textContent,x.left.textContent,x.left.hidden]).toEqual(["desktop · Claude Code · newest version · asks before acting","1 changed file here isn't committed. It doesn't come along.",false]);
+  x.change.onclick!();
+  expect(x.left.textContent).toBe("1 changed file here isn't committed. It doesn't come along, whichever you choose.");
+  x.from.choose("");
+  x.change.onclick!();
+  expect(x.what.textContent).toBe("desktop · Claude Code · 2 commits older · asks before acting");
+});
+it("a model they chose stands in the line, and there again the next time on this device", async () => {
+  const store=new Map<string,string>();
+  vi.stubGlobal("localStorage",{getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>store.set(k,v)});
+  const x=both(), open=()=>{ x.ui.show("",""); x.project.choose(laptop+" /l/Doors"); x.prompt.typeText("Hello"); };
+  x.before.mockResolvedValue(said);
+  open();
+  await vi.advanceTimersByTimeAsync(0);
+  x.change.onclick!();
+  x.model.choose("*"); x.custom.typeText("small");
+  x.effort.choose("low");
+  x.change.onclick!();
+  expect(x.what.textContent).toBe("laptop · Codex, small, low · branch beta, 679 commits older, 3 commits of its own · asks before untrusted commands");
+  await x.start.onclick!();
+  expect([...store.values()].join()).not.toContain("Doors");
+  open();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(x.what.textContent).toContain("laptop · Codex, small, low · ");
+  // Only there, and only for that agent.
+  x.project.choose(laptop+" /l/Cathedral");
+  expect(x.what.textContent).toContain("laptop · Codex · ");
+  x.project.choose(laptop+" /l/Doors");
+  await vi.advanceTimersByTimeAsync(0);
+  x.change.onclick!();
+  x.model.choose("");
+  x.effort.choose("");
+  await x.start.onclick!();
+  expect(x.launch.mock.calls.at(-1)![1]).not.toHaveProperty("model");
+  expect(store.get("bitportal:agents-start-choices")).toBe("[]");
 });

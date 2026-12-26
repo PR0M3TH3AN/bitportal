@@ -5,7 +5,7 @@ import type { Agents, HostView } from "./agents.js";
 
 export type Choice = [value: string, label: string, group?: string];
 /** A folder a thread can start in. `first`: used last. `copy`: a working copy of another one. */
-export interface Project { folder: string; name: string; label: string; group: "first" | "rest" | "copy" }
+export interface Project { folder: string; name: string; label: string; group: "first" | "rest" | "copy"; of?: string }
 export type Provider = "codex" | "claude";
 export type Permission = "plan" | "ask" | "edits";
 export const providers: Choice[] = [["codex", "Codex"], ["claude", "Claude Code"]];
@@ -17,20 +17,26 @@ export const permissions = (kind: string): Choice[] => [
 
 /** How many of those used last stand first: a page of the headset's list. */
 export const PROJECTS_FIRST = 6;
-const within = (folder: string, project: string): boolean => folder === project || (folder.startsWith(project) && /[\\/]/.test(folder[project.length]!));
+export const within = (folder: string, project: string): boolean => folder === project || (folder.startsWith(project) && /[\\/]/.test(folder[project.length]!));
+/** A computer's name, and a piece of its key only where another of theirs has the same one. */
+export const nameOf = (v: HostView, all: readonly HostView[]): string =>
+  v.host.name + (all.some((w) => w.host.pubkey !== v.host.pubkey && w.host.owner === v.host.owner && w.host.name === v.host.name) ? " · " + v.host.pubkey.slice(-8) : "");
+
 /**
  * The folders on that computer that chats were in last, the newest first. Ask once for a list that is open and keep it: an
  * order that follows every answer would move the rows under a finger. Null while nothing says it. A chat in a working copy
  * counts for the project it is a copy of, and the copy itself never stands here.
  */
-export function usedLast(view?: HostView): string[] | null {
+export const usedLast = (view?: HostView): string[] | null => usedAt(view)?.slice(0, PROJECTS_FIRST).map((p) => p.folder) ?? null;
+/** All of them, each with when that was, in seconds. */
+export function usedAt(view?: HostView): { folder: string; at: number }[] | null {
   const all: { name: string; folder: string; used?: number; of?: string }[] | undefined = view?.resources?.projects ?? view?.resources?.repos, sessions = view?.state?.sessions;
   if (!all || (!sessions && !view?.resources?.projects?.some((p) => p.used))) return null;
   const own = (p: { folder: string; used?: number }) => Math.max(p.used ?? 0, ...(sessions ?? []).filter((s) => within(s.folder, p.folder)).map((s) => s.updated));
   const repos = all.filter((p) => !p.of);
   // By its name, as the computer gives it. Two projects of that name: it can't be told whose copy it is, so it counts for neither.
   const copies = (p: { name: string }) => (repos.filter((r) => r.name === p.name).length === 1 ? all.filter((c) => c.of === p.name) : []);
-  return repos.map((p) => ({ folder: p.folder, at: Math.max(own(p), ...copies(p).map(own)) })).filter((p) => p.at > 0).sort((a, b) => b.at - a.at).slice(0, PROJECTS_FIRST).map((p) => p.folder);
+  return repos.map((p) => ({ folder: p.folder, at: Math.max(own(p), ...copies(p).map(own)) })).filter((p) => p.at > 0).sort((a, b) => b.at - a.at);
 }
 /** The working copies there that chats were in, the newest first; asked and kept like `usedLast`. */
 export function copiesLast(view?: HostView): string[] | null {
@@ -47,16 +53,16 @@ export function projects(view?: HostView, first: readonly string[] = [], copies:
   }
   const names = [...byPath.values()].map((p) => p.name), order = ["first", "rest", "copy"];
   const lastIn = (folder: string) => { const i = copies.indexOf(folder); return i < 0 ? copies.length : i; };
-  return [...byPath].map(([folder, { name, of }]): Project => ({ folder, name,
+  return [...byPath].map(([folder, { name, of }]): Project => ({ folder, name, ...(of ? { of } : {}),
     label: (names.indexOf(name) !== names.lastIndexOf(name) ? name + " · " + folder : name) + (of ? " · copy of " + of : ""),
     group: first.includes(folder) ? "first" : of ? "copy" : "rest" }))
     .sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || first.indexOf(a.folder) - first.indexOf(b.folder) || lastIn(a.folder) - lastIn(b.folder) || a.label.localeCompare(b.label));
 }
 /** From how many folders on a search is offered. With fewer, all of them stand in the list, working copies last. */
-export const SEARCH_FROM = 8;
+export const SEARCH_FROM = 10;
 export const NO_PROJECT = "No project by that name";
 /** Those to show: where there is a search, working copies only where their own name is searched for, or where there is nothing else. */
-export function matching(all: Project[], search: string): Project[] {
+export function matching<P extends Project>(all: P[], search: string): P[] {
   const term = search.trim().toLowerCase(), some = all.filter((p) => p.group !== "copy");
   if (!term) return some.length && all.length >= SEARCH_FROM ? some : all;
   return all.filter((p) => (p.group === "copy" ? p.name : p.label + " " + p.folder).toLowerCase().includes(term));
@@ -64,11 +70,11 @@ export function matching(all: Project[], search: string): Project[] {
 /** Working copies shown at first; the others by a press. */
 export const COPIES_SHOWN = 10;
 /** The one that is named exactly as they typed; else the one project a search leaves, with nothing beside it but its own working copies; or the one copy it leaves. */
-export function onlyOne(found: Project[], search = ""): Project | undefined {
+export function onlyOne<P extends Project>(found: P[], search = ""): P | undefined {
   const exact = found.filter((p) => p.name.toLowerCase() === search.trim().toLowerCase()), named = exact.filter((p) => p.group !== "copy");
   if (exact.length) return named.length === 1 ? named[0] : exact.length === 1 ? exact[0] : undefined;
   const own = found.filter((p) => p.group !== "copy"), one = own.length ? own[0]! : found[0];
-  return own.length > 1 || !one || found.some((p) => p !== one && !(own.length && p.label.endsWith(" · copy of " + one.label))) ? undefined : one;
+  return own.length > 1 || !one || found.some((p) => p !== one && !(own.length && p.of === one.name)) ? undefined : one;
 }
 
 /** Said beside a computer's name in a list, before it is chosen. */

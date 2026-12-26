@@ -291,8 +291,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   });
   button("new-thread").onclick=button("start-here").onclick=()=>{
     stopAudio();
-    create.show(machine || selected?.host || "",filter==="all" && selected ?
-      agents.session(selected.host,selected.id)?.kind ?? "" : filter);
+    create.show(machine || selected?.host || "",filter==="all" ? "" : filter,undefined,
+      {...(selected ? {chat:{host:selected.host,id:selected.id}} : {}),...(machine ? {only:machine} : {})});
   };
   const continueIn = button("continue-in");
   const original = button("return-source");

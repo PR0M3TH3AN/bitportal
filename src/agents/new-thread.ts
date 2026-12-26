@@ -1,7 +1,8 @@
 import { firstMessage, modelName, type Continuation } from "./continuation.js";
-import { COPIES_SHOWN, copiesLast, matching, NO_PROJECT, notAnswering, onlyOne, projects, SEARCH_FROM, usedLast, providers, permissions, recentModels, unavailable,
+import { COPIES_SHOWN, copiesLast, matching, nameOf, NO_PROJECT, notAnswering, onlyOne, projects, PROJECTS_FIRST, SEARCH_FROM, usedAt, providers, permissions, recentModels, unavailable,
   type Choice, type Permission, type Provider } from "../shared/agents-launch-options.js";
 import { beginnings, beginsFrom, efforts, lastFetched, leftBehind, startedFrom, type BeforeStart } from "../shared/agents-before-start.js";
+import { beforehand, chosenBefore, everywhere, keepChosen, lastAgent, OWN_COPY, ownChoice, startLine, type Place, type Used } from "../shared/agents-short-start.js";
 import type { Agents, HostAnswer } from "../shared/agents.js";
 import { AGENTS_MOST_TEXT, isSessionId } from "../shared/agents-format.js";
 import { RESOURCES_FRESH_MS } from "../shared/agent-compute.js";
@@ -47,7 +48,15 @@ function choices(input: HTMLSelectElement, rows: Choice[], selected: string) {
   if (input.value !== selected) input.value = selected;
 }
 
-/** No launch on mount, Return, or a changing computer list. Only a press of Start can submit. */
+/** The row of the project list that opens the search: never a folder's name, which begins at the root. */
+const FIND = "?";
+
+/**
+ * New thread, and "Continue in…": the project, the first message, one line that says the rest, and Start. "Change" opens
+ * every choice in the line's place. What stands there beforehand is filled in once, and only while they have touched nothing.
+ *
+ * No launch on mount, Return, or a changing computer list. Only a press of Start can submit.
+ */
 export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (host: string, id: string, source?: Continuation, note?: string) => void) {
   const head = element("div", "", "head");
   const title = element("h2", "New thread");
@@ -74,10 +83,10 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   search.autocomplete = "off";
   search.placeholder = "Search by name or folder";
   const filter = field("search", "Find a project", search);
+  filter.hidden = true;
   const destination = field("project", "Project", project);
   const path = element("small", "", "path");
   const begins = element("small", "", "begins");
-  // Beside the search the project has half the width: what is said of it stands under both.
   const about = element("div", "", "about");
   about.append(path, begins);
   path.id = "new-thread-path";
@@ -87,7 +96,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   const fromField = field("from", "Start from", from), left = element("p", "", "left");
   const effortField = field("effort", "Effort", effort);
   fields.append(field("computer", "Computer", computer), field("provider", "Agent", provider),
-    filter, destination, about, more, fromField, left, field("model", "Model", model), effortField, customField, field("permission", "Permissions", permission));
+    fromField, field("model", "Model", model), effortField, customField, field("permission", "Permissions", permission));
   const prompt = element("textarea");
   prompt.rows = 5;
   prompt.maxLength = AGENTS_MOST_TEXT;
@@ -96,12 +105,18 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   status.setAttribute("role", "status");
   const reload = button("Refresh projects", "refresh");
   const start = button("Start", "start");
+  const place = element("div", "", "place");
+  place.append(filter, destination, more, about);
+  /** All that Start will do, or what is missing; and beside it the one press for that. */
+  const line = element("div", "", "line"), what = element("p", "", "what"), change = button("Change", "change");
+  what.setAttribute("aria-live", "polite");
+  line.append(what, reload, change);
   const actions = element("div", "", "actions");
-  actions.append(status, reload, start);
-  const words = field("prompt", "First message", prompt);
+  actions.append(status, start);
+  const words = field("prompt", "", prompt); // named by its placeholder, a question of its own
   /** What is continued goes with its text alone: that stands first there, in sight before anything can be sent. */
   const arrange = (continuing: boolean) => dialog.replaceChildren(head, summary,
-    ...(continuing ? [words, include, review, fields] : [fields, include, review, words]), actions);
+    ...(continuing ? [words, include, review, place] : [place, include, review, words]), line, left, fields, actions);
   arrange(false);
   let source: Continuation | undefined;
   let contextOpen = false;
@@ -109,10 +124,23 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
 
   let owner = "", preferred = "", host = "", folder = "", note = "";
   let pairedAt = 0, generation = 0, retry = false;
-  /** The projects used last there, as they were when the computer was chosen or its list refreshed. */
-  let first: string[] | null = null;
-  /** The working copies used last there, kept the same way; and whether all of them are to show. */
-  let copies: string[] | null = null, allCopies = false;
+  /** All choices are in sight. */
+  let open = false;
+  /** The computer whose projects alone are listed, once they chose one; else those of all of them. */
+  let only = "";
+  /** They have begun to type or choose: from then on nothing is filled in for them. */
+  let touched = false, settled = false;
+  /** The chat they are in, and the one computer they are looking at. */
+  let chat: { host: string; id: string } | undefined, looking = "";
+  /** The agent, or the model, is one they chose here themselves. */
+  let agentPicked = false, modelPicked = false;
+  /** What they last chose for this project on this device, until it stands in its fields. */
+  let kept = { model: "", effort: "" };
+  let findIt = false, reloadIn: HTMLElement = line;
+  /** The projects used last on each computer, as they were when its list first came or was refreshed; and its working copies. */
+  let used: Used = { at: new Map(), copies: new Map() };
+  /** Whether all working copies are to show. */
+  let allCopies = false;
   /** They have typed in the search since a project was last chosen. */
   let typed = false;
   /** What the computer said of the project chosen: asked once for each, and only the newest answer counts. */
@@ -131,6 +159,35 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   let timeout: ReturnType<typeof setTimeout> | undefined;
   const selected = () => agents.computers().find(v => v.host.owner === owner &&
     v.host.pubkey === host && v.host.addedAt === pairedAt);
+  const pairing = (key: string) => agents.computers().find(v => v.host.owner === owner && v.host.pubkey === key)?.host.addedAt ?? 0;
+  const forget = () => { used = { at: new Map(), copies: new Map() }; };
+  /** A model belongs to a program and a computer; without one of their own choosing there it is the one from last time. */
+  function recall() {
+    if (modelPicked) return;
+    model.value = custom.value = effort.value = "";
+    kept = host && folder ? chosenBefore({ owner, host, folder, kind: provider.value }) : { model: "", effort: "" };
+  }
+  /** Another project: on another computer, or with another agent, it begins with the careful permissions again. */
+  function put(key: string, where: string, kind = provider.value as Provider) {
+    if (key !== host || kind !== provider.value) {
+      host = key;
+      pairedAt = pairing(key);
+      modelPicked = false;
+      choices(provider, providers, kind);
+      choices(permission, permissions(kind), "ask");
+    }
+    folder = where;
+    picked = undefined;
+    recall();
+  }
+  function settle(views: ReturnType<Agents["computers"]>) {
+    if (settled || touched || busy) return;
+    const folderOf = chat && agents.session?.(chat.host, chat.id);
+    const found = beforehand(views, { ...(folderOf ? { chat: { host: chat!.host, folder: folderOf.folder, kind: folderOf.kind } } : {}), ...(looking ? { only: looking } : {}) });
+    if (!found) return;
+    settled = true;
+    put(found.host, found.folder, agentPicked ? undefined : found.kind);
+  }
 
   function reset() {
     generation++;
@@ -138,14 +195,17 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     clearTimeout(timeout);
     owner = preferred = host = folder = note = "";
     source = undefined;
-    first = copies = null;
-    typed = allCopies = contextOpen = false;
+    forget();
+    chat = undefined;
+    only = looking = "";
+    kept = { model: "", effort: "" };
+    typed = allCopies = contextOpen = open = touched = settled = agentPicked = modelPicked = findIt = false;
     custom.value = model.value = context.value = summary.textContent = "";
     title.textContent = "New thread";
     pairedAt = 0;
     busy = null;
     retry = false;
-    status.textContent = path.textContent = prompt.value = search.value = "";
+    status.textContent = what.textContent = path.textContent = prompt.value = search.value = "";
     computer.replaceChildren();
     project.replaceChildren();
     asked = "";
@@ -164,22 +224,26 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     if (source && !source.current()) return reset();
     const views = agents.computers();
     if (!owner && views.length) owner = views[0]!.host.owner;
+    if (!views.some(w => w.host.owner !== owner)) settle(views);
     const v = selected();
     if (views.some(w => w.host.owner !== owner) || (owner && !views.length) || (host && !v)) return reset();
-    const names = views.map(w => w.host.name);
-    const hosts: Choice[] = views.map((w, i) => [w.host.pubkey,
-      (names.indexOf(names[i]!) !== names.lastIndexOf(names[i]!) ? names[i] + " · " + w.host.pubkey.slice(-8) : names[i]!) + notAnswering(w)]);
+    const hosts: Choice[] = views.map((w) => [w.host.pubkey, nameOf(w, views) + notAnswering(w)]);
     // One that isn't answering never stands first, where another is awake.
     const asleep = (key: string) => views.some(w => w.host.pubkey === key && w.silent);
     hosts.sort(([a], [b]) => Number(asleep(a)) - Number(asleep(b)) || Number(b === preferred) - Number(a === preferred));
     choices(computer, [["", "Choose a computer"], ...hosts], host);
     const known = recentModels(agents, v, provider.value);
+    // Not among those used lately: it stands under "Other model ID", as they once typed it or as it was then.
+    const last = kept.model;
+    kept.model = "";
+    if (last && !known.has(last)) custom.value = last;
+    const wanted = !last ? model.value : known.has(last) ? last : "*";
     const seen: Choice[] = [...known].sort().map(name=>[name,name + " · recent"]);
     // A recent model can disappear during sync. Keep the choice visible and
     // block Start until the user explicitly picks a replacement.
-    if (model.value && model.value !== "*" && !known.has(model.value))
-      seen.push([model.value, model.value + " · unavailable"]);
-    choices(model,[["","Provider default"],...seen,["*","Other model ID…"]],model.value);
+    if (wanted && wanted !== "*" && !known.has(wanted))
+      seen.push([wanted, wanted + " · unavailable"]);
+    choices(model,[["",ownChoice(provider.value)],...seen,["*","Other model ID…"]],wanted);
     model.disabled = !!busy || !v;
     customField.hidden = model.value !== "*";
     custom.disabled = !!busy || customField.hidden;
@@ -188,30 +252,45 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     include.textContent = contextOpen ? "Remove context" : "Add recent messages";
     review.hidden = !source || !contextOpen;
     context.disabled = !!busy || review.hidden;
-    first ??= usedLast(v);
-    copies ??= copiesLast(v);
-    const available = projects(v, first ?? [], copies ?? []), main = matching(available, "");
-    filter.hidden = available.length < SEARCH_FROM;
-    if (filter.hidden) search.value = "";
+    for (const w of views) {
+      const key = w.host.pubkey, at = used.at.has(key) ? null : usedAt(w), under = used.copies.has(key) ? null : copiesLast(w);
+      if (at) used.at.set(key, at);
+      if (under) used.copies.set(key, under);
+    }
+    const firstOf = (key: string) => (used.at.get(key) ?? []).slice(0, PROJECTS_FIRST).map((p) => p.folder);
+    const available: Place[] = only ? projects(v, firstOf(only), used.copies.get(only) ?? []).map((p) => ({ ...p, host: only })) : everywhere(views, used);
+    const main = matching(available, "");
+    if (findIt && available.length < SEARCH_FROM) findIt = false;
+    filter.hidden = !findIt;
+    if (!findIt) search.value = "";
     search.disabled = !!busy;
     const term = search.value.trim();
-    const repos = matching(available, term);
+    const repos = [...matching(available, term)];
     // Headings only where there are two kinds of rows.
-    const heads = { first: "Used last", rest: first?.length && !term ? "All others" : "Projects", copy: "Working copies" };
+    const chosen = (p: Place) => p.host === host && p.folder === folder, valueOf = (p: Place) => only ? p.folder : p.host + " " + p.folder;
+    const heads = { first: "Used last", rest: available.some((p) => p.group === "first") && !term ? "All others" : "Projects", copy: "Working copies" };
+    // A copy they chose stays in the list once the search is gone.
+    if (!term) for (const p of available) if (chosen(p) && !repos.includes(p)) repos.push(p);
     const mixed = new Set(repos.map((p) => p.group)).size > 1;
     search.placeholder = "Search " + main.length + " projects";
-    if (!busy && v?.resources && folder && !repos.some((p) => p.folder === folder)) {
+    if (!busy && v?.resources && folder && !available.some(chosen)) {
       folder = "";
       note = "That folder is no longer available. Choose a project again.";
     }
     // What they typed leaves one: it is chosen, in sight and theirs to change. Only from their typing, never by itself.
     const one = typed && term && !folder && !busy ? onlyOne(repos, term) : undefined;
-    if (one) typed = false, folder = one.folder;
-    const under = repos.filter((p) => p.group === "copy"), hiding = new Set(allCopies ? [] : under.slice(COPIES_SHOWN).filter((p) => p.folder !== folder));
+    if (one) {
+      typed = false;
+      take(one.host, one.folder);
+      return refresh();
+    }
+    const under = repos.filter((p) => p.group === "copy"), hiding = new Set(allCopies ? [] : under.slice(COPIES_SHOWN).filter((p) => !chosen(p)));
     more.hidden = !hiding.size;
     more.disabled = !!busy;
     more.textContent = "Show " + hiding.size + " more working " + (hiding.size === 1 ? "copy" : "copies");
-    if (!busy && (v?.resources || !folder)) choices(project, [["", term && !repos.length ? NO_PROJECT : "Choose a project"], ...repos.filter((p) => !hiding.has(p)).map((p): Choice => mixed ? [p.folder, p.label, heads[p.group]] : [p.folder, p.label])], folder);
+    if (!busy && (v?.resources || !folder)) choices(project, [["", term && !repos.length ? NO_PROJECT : "Choose a project"],
+      ...(available.length >= SEARCH_FROM && !findIt ? [[FIND, "Search " + main.length + " projects…"] as Choice] : []),
+      ...repos.filter((p) => !hiding.has(p)).map((p): Choice => mixed ? [valueOf(p), p.label, heads[p.group]] : [valueOf(p), p.label])], folder && (only ? folder : host + " " + folder));
     path.textContent = folder;
     path.hidden = !folder;
     const now = Date.now();
@@ -223,10 +302,11 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     choices(from, both.length ? both : [["", ""]], both.length ? picked ?? both[0]![0] : "");
     begins.textContent = from.value === "main" ? lastFetched(before, now / 1000) : beginsFrom(before, now / 1000);
     begins.hidden = !begins.textContent;
-    about.hidden = path.hidden && begins.hidden;
-    left.textContent = leftBehind(before, both.length > 0);
+    about.hidden = !open || path.hidden && begins.hidden;
+    left.textContent = leftBehind(before, both.length > 0, !open);
     left.hidden = !left.textContent;
-    const levels = provider.value === "codex" ? efforts(before, modelId()) : [], level = levels.some(([e]) => e === effort.value) ? effort.value : "";
+    const levels = provider.value === "codex" ? efforts(before, modelId()) : [], own = kept.effort || effort.value, level = levels.some(([e]) => e === own) ? own : "";
+    if (levels.length) kept.effort = "";
     effortField.hidden = !levels.length;
     effort.disabled = !!busy || effortField.hidden;
     choices(effort, levels.length ? levels : [["", ""]], level);
@@ -234,29 +314,43 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     if (until >= 0 && until <= RESOURCES_FRESH_MS) expiry = setTimeout(refresh, until + 1);
     const issue = !views.length ? "Pair a computer to start a thread." :
       !agents.startSession ? "This client can’t start threads. Update BitAgents." :
-      !v ? "Choose the computer that will run this thread." :
-      unavailable(v, now) || (!repos.length && term ? NO_PROJECT + "." : !repos.length ? "This computer has no projects available. Check its allowed folders." : "");
+      v ? unavailable(v, now) || (!available.length ? "This computer has no projects available. Check its allowed folders." : "") :
+      available.length ? "" : unavailable(views.find((w) => !w.silent && !w.trouble) ?? views[0]!, now) || "None of your computers has a project to start in. Check their allowed folders.";
     const valid = providers.some(([k]) => provider.value === k) && permissions(provider.value).some(([p]) => permission.value === p);
-    const missing = !folder ? "Choose a project." : !valid ? "Choose an agent and permissions." :
+    const missing = !repos.length && term ? NO_PROJECT + "." : !folder ? "Choose a project." : !valid ? "Choose an agent and permissions." :
       (model.value === "*" && !modelName(modelId())) ? "Enter a valid model ID from this provider." :
       (model.value && model.value !== "*" && !known.has(model.value)) ? "Select an available model." :
       !prompt.value.trim() ? "Write a first message." :
       firstMessage(prompt.value,context.value).length > AGENTS_MOST_TEXT ? "Shorten the first message or context." : "";
     computer.disabled = !!busy || !views.length;
-    project.disabled = !!busy || !v || !repos.length;
+    project.disabled = !!busy || !repos.length;
     permission.disabled = provider.disabled = !!busy;
     prompt.disabled = !owner || busy === "starting";
-    reload.hidden = !agents.refreshCompute || !v;
-    reload.disabled = !!busy || !v;
+    // The choices open in the line's place; "Refresh projects" belongs to the project then, and before that only to what is missing.
+    fields.hidden = !open;
+    change.textContent = open ? "Done" : "Change";
+    change.setAttribute("aria-expanded", String(open));
+    change.disabled = !!busy;
+    const beside = open ? place : line;
+    if (reloadIn !== beside) (reloadIn = beside, open ? more : change).before(reload); // right after the list, or before "Change"
+    reload.hidden = !agents.refreshCompute || !views.length || (!open && !issue && busy !== "loading");
+    reload.disabled = !!busy;
+    const said = issue && !open ? issue : startLine({ machine: v ? nameOf(v, views) : "", kind: provider.value as Provider, model: modelId(), effort: effort.value, before, main: from.value === "main", folder, may: permission.value as Permission, now: now / 1000 });
+    if (what.textContent !== said) what.textContent = said;
     start.disabled = !!busy || !!issue || !!missing;
     close.textContent = busy === "starting" ? "Close" : "Cancel";
     start.textContent = busy === "starting" ? "Starting…" : retry ? "Retry start" : source ? "Start continuation" : "Start";
-    const message = busy === "starting" ? "Starting on " + computer.selectedOptions[0]!.textContent + "… Closing won’t cancel it." :
-      busy === "loading" ? "Refreshing projects…" : note || issue || missing || (modelId() ? "The provider checks the model at launch. Rates may differ." : from.value === "main" ? "Starts in a new worktree from the newest version, fetched when you press Start." : begins.textContent ? "Starts in a new worktree." : "Starts in a new worktree from the latest local commit.");
+    const message = busy === "starting" ? "Starting on " + (v ? nameOf(v, views) : "your computer") + "… Closing won’t cancel it." :
+      busy === "loading" ? "Refreshing projects…" : note || (issue ? open ? issue : "" : missing || (modelId() ? "The provider checks the model at launch. Rates may differ." : OWN_COPY));
     if (status.textContent !== message) status.textContent = message;
   }
 
+  /** A project they chose, or that their search left. Its last agent comes with it, unless every choice is in sight or they chose one. */
+  function take(key: string, where: string) {
+    put(key, where, open || agentPicked ? undefined : lastAgent(agents.computers().find((w) => w.host.pubkey === key), where));
+  }
   function changed() {
+    touched = true;
     note = "";
     retry = false;
     refresh();
@@ -269,12 +363,14 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   };
   computer.onchange = () => {
     if (busy) return;
-    host = computer.value;
-    first = copies = null;
+    host = only = computer.value;
+    forget();
     model.value = custom.value = "";
+    kept = { model: "", effort: "" };
+    modelPicked = false;
     search.value = "";
-    typed = allCopies = false;
-    pairedAt = agents.computers().find(v => v.host.owner === owner && v.host.pubkey === host)?.host.addedAt ?? 0;
+    typed = allCopies = findIt = false;
+    pairedAt = pairing(host);
     folder = "";
     picked = undefined;
     permission.value = "ask";
@@ -288,23 +384,50 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     refresh();
     if (contextOpen) context.focus();
   };
-  context.oninput = custom.oninput = changed;
-  model.onchange = () => { custom.value = ""; changed(); };
+  context.oninput = changed;
+  custom.oninput = () => { modelPicked = true; changed(); };
+  model.onchange = () => { custom.value = ""; kept.effort = ""; modelPicked = true; changed(); };
   provider.onchange = () => {
-    model.value = custom.value = "";
+    agentPicked = true;
+    modelPicked = false;
+    recall();
     choices(permission, permissions(provider.value), "ask");
     changed();
   };
   more.onclick = () => { allCopies = true; refresh(); project.focus(); };
-  project.onchange = () => { typed = false; folder = project.value; picked = undefined; changed(); };
+  project.onchange = () => {
+    const to = project.value;
+    if (to === FIND) {
+      findIt = touched = true;
+      drawn.delete(project);
+      refresh();
+      return search.focus();
+    }
+    typed = false;
+    if (!to) folder = "", picked = undefined;
+    else if (only) take(only, to);
+    else take(to.slice(0, to.indexOf(" ")), to.slice(to.indexOf(" ") + 1));
+    if (to) findIt = false;
+    changed();
+  };
+  // A list that is being looked at isn't filled in under the finger.
+  for (const list of [project, computer]) list.addEventListener("pointerdown", () => { touched = true; });
+  change.onclick = () => {
+    if (busy) return;
+    open = !open;
+    touched = true;
+    if (!open && folder) only = "";
+    refresh();
+  };
   from.onchange = () => { picked = from.value; changed(); };
-  permission.onchange = effort.onchange = prompt.oninput = changed;
+  effort.onchange = () => { kept.effort = ""; modelPicked = true; changed(); };
+  permission.onchange = prompt.oninput = changed;
   close.onclick = reset;
   dialog.addEventListener("close", () => { if (!dialog.open) reset(); });
 
   function finish(token: number, message: string, again = false) {
     if (generation !== token || !dialog.open) return;
-    if (!selected()) return reset();
+    if (host && !selected()) return reset();
     clearTimeout(timeout);
     generation++;
     busy = null;
@@ -314,23 +437,24 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   }
 
   reload.onclick = async () => {
-    if (busy || !dialog.open || !selected() || !agents.refreshCompute) return;
+    if (busy || !dialog.open || (host && !selected()) || !agents.refreshCompute) return;
     busy = "loading";
-    first = copies = null;
+    forget();
     const token = ++generation;
-    const before = selected()?.resourcesAt;
+    const heard = () => Math.max(0, ...agents.computers().filter((w) => !host || w.host.pubkey === host).map((w) => w.resourcesAt ?? 0)), before = heard();
     refresh();
     if (generation !== token) return;
     const failed = "No fresh project list received. Check that BitAgents is running there, then refresh again.";
     timeout = setTimeout(() => finish(token, failed), 20_000);
     try {
-      await agents.refreshCompute(host);
-      finish(token, before === selected()?.resourcesAt ? failed : "");
+      await agents.refreshCompute(host || undefined);
+      finish(token, before === heard() ? failed : "");
     } catch { finish(token, failed); }
   };
 
   start.onclick = async () => {
     if (!dialog.open || busy) return;
+    touched = true; // Nothing is filled in under the press.
     refresh(); // Recheck live pairing, availability and exact folder immediately before dispatch.
     if (!dialog.open || start.disabled || !agents.startSession) return;
     const target = host;
@@ -354,6 +478,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     if (!result.ok) return finish(token, result.why || "The computer declined to start this thread.", true);
     const { session, kind: actual } = result.content;
     if (!isSessionId(session) || (actual !== undefined && actual !== kind)) return finish(token, uncertain, true);
+    keepChosen({ owner, host: target, folder: request.folder, kind }, request.model ?? "", request.effort ?? kept.effort);
     const previous = source, note = startedFrom(result.content);
     reset();
     if (note) opened(target, session, previous, note);
@@ -362,11 +487,15 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   };
 
   return {
-    show(preferredHost: string, preferredKind: string, from?: Continuation) {
+    /** `preferredKind`: the agent they asked for, "" where they didn't. `at.chat`: the chat they are in; `at.only`: the one computer whose chats they are looking at. */
+    show(preferredHost: string, preferredKind: string, from?: Continuation, at: { chat?: { host: string; id: string }; only?: string } = {}) {
       if (dialog.open) return refresh();
       reset();
       preferred = preferredHost;
       source = from;
+      chat = from ? { host: from.host, id: from.id } : at.chat;
+      looking = from ? "" : at.only ?? "";
+      agentPicked = !!preferredKind;
       if (from) {
         title.textContent = "Continue in…";
         summary.textContent = "From “" + from.title + "”. Starts a new thread. Only the text below goes with it. Files, permissions and unsent changes stay here.";
@@ -377,7 +506,10 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
       choices(permission, permissions(provider.value), "ask");
       dialog.showModal();
       refresh();
-      if (dialog.open && !computer.disabled) computer.focus();
+      if (!dialog.open) return;
+      // Where there is a keyboard on the table, they write at once. On a phone or in a headset a keyboard would come up unasked.
+      if (folder && !from && typeof matchMedia === "function" && matchMedia("(hover:hover) and (pointer:fine)").matches && dialog.getRootNode() === document) prompt.focus();
+      else if (!project.disabled) project.focus();
     },
     refresh,
     reset,
