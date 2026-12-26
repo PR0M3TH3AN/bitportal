@@ -198,7 +198,7 @@ it("offers headset usage and copy for the current session without making a provi
   const {addAgentsControls}=await import("../src/shared/agents-controls.js");
   const controls=createControls({title:"Room"});
   const account="a".repeat(64), host="b".repeat(64);
-  const session={id:"target",kind:"codex",can:["send"],title:"Review",folder:"room",state:"idle",updated:1};
+  const session={id:"11111111-2222-4333-8444-555555555555",kind:"codex",can:["send"],title:"Review",folder:"room",state:"idle",updated:1};
   const computer={pubkey:host,owner:account,name:"PC",addedAt:10};
   const send=vi.fn(), ask=vi.fn().mockResolvedValue({ok:true,content:{usage:{at:1,windows:[]}}});
   const copy=vi.fn().mockResolvedValue(undefined);
@@ -211,8 +211,16 @@ it("offers headset usage and copy for the current session without making a provi
   vi.stubGlobal("navigator",{clipboard:{writeText:copy}});
   try {
     addAgentsControls(controls,{agents,pubkey:()=>account,allowed:()=>true,allow:()=>"",now:()=>1000,presenting:()=>true});
-    expect(controls.run("agents-s-"+host+"-target")).toBe(true);
+    expect(controls.run("agents-s-"+host+"-"+session.id)).toBe(true);
     await Promise.resolve();
+    session.can = [];
+    session.state = "unknown";
+    expect(controls.run("agents-copy-session-id")).toBe(true);
+    await Promise.resolve();
+    expect(copy).toHaveBeenCalledExactlyOnceWith(session.id);
+    session.can = ["send"];
+    session.state = "idle";
+    copy.mockClear();
     expect(controls.run("agents-copy-reply")).toBe(true);
     expect(controls.run("agents-usage-refresh")).toBe(true);
     await Promise.resolve();

@@ -28,11 +28,12 @@ import { commentInShort } from "./comment-message.js";
 import { workspace, type Staying } from "./agents-workspace.js";
 import { agentsPane, type Conversation, type Filter, type Selection } from "./agents-pane.js";
 import { plainReply, threadPreview } from "../agents/markdown.js";
-import { carryRefs, getLibrary, getSeen, markSeen, organize, saveLibrary, toggleRef, unread } from "./agent-library.js";
+import { archiveAction, setArchived, reopenActive, carryRefs, getLibrary, getSeen, markSeen, organize, saveLibrary, toggleRef, unread } from "./agent-library.js";
 import { reader } from "../agents/read-aloud.js";
 import { BITRELAY, checkInboxes } from "./agents-inbox.js";
 import { shortNpub } from "@nswp/core";
 import { signInHere, type Controls, type Hud, type UiAction } from "nswp-sdk/ui";
+import { copySessionId } from "./agent-session-id.js";
 import { AGENTS_MOST_TEXT, kindWords, stateWords, type AgentSession } from "./agents-format.js";
 import type { Agents, HostView } from "./agents.js";
 import type { Follow } from "../agents/endings.js";
@@ -855,7 +856,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       for (const [kind,label] of [["all","All"],["asks","Waiting on you"],["working","Working"]] as const)
         add({ id:id+"-show-"+kind,icon:"list",label:label+" ("+counts[kind]+")",on:()=>show===kind,act:()=>filter(kind,"") });
     }
-    const prefs = getLibrary(me);
+    const prefs = reopenActive(me,views);
     const seen = getSeen(me);
     const available = views.flatMap(v => (v.state?.sessions ?? [])
       .map(s => ({ key: v.host.pubkey + "/" + s.id, host:v.host.pubkey, s, machine:v.state?.host || v.host.name, offline:!!v.trouble || v.silent })));
@@ -889,10 +890,12 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     };
     if (settings && (!split || !all.length)) computersInfo();
     const group = folders.find(x => x.id === folder);
-    if (!group && folder !== "stars" && folder !== "recent") folder = "";
+    const inArchive = folder === "archived" && sections.archived.length > 0;
+    if (!group && !inArchive && folder !== "stars" && folder !== "recent") folder = "";
     const browsing = (!xr || activity==="all") && !match && show !== "asks" && show !== "working";
     if (!threads || !browsing || deleting!==group?.group?.id) deleting="";
-    const chosen = !browsing ? entries : group?.entries ?? (folder === "stars" ? sections.starred : sections.recent);
+    const chosen = !browsing ? entries : inArchive ? sections.archived :
+      group?.entries ?? (folder === "stars" ? sections.starred : sections.recent);
     const pinned = browsing && !folder ? sections.pinned : [];
     // A thread waiting on them is never below the fold of the short list.
     const first = browsing && !folder ? sections.needs.filter(x => chosen.includes(x) && !pinned.includes(x)) : [];
@@ -904,7 +907,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     if (threads && browsing && views.length) {
       if (pinned.length) add({id:id+"-top",kind:"line",icon:"pin",label:"Pinned",act:()=>{}});
       for (const f of sections.pinnedFolders) category("Pinned · " + f.name, f.id, f.entries.length, folders.indexOf(f));
-      if (folder || !pinned.length) category(group?.name || (folder === "stars" ? "Starred" : "Recent"), folder || "recent", chosen.length, -1);
+      if (folder || !pinned.length) category(group?.name || (inArchive ? "Archived" : folder === "stars" ? "Starred" : "Recent"), folder || "recent", chosen.length, -1);
       if (group) add({id:id+"-pin-group",icon:"pin",label:prefs.pins.includes(folder) ? "Unpin group" : "Pin group",
         act: () => store(() => toggleRef(prefs.pins,group.id)) });
     }
@@ -917,12 +920,13 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const key = host;
         if (threads && pinned.length && entry === list[pinned.length]) category("Recent", "recent", chosen.length, -1);
         const isOpen = open?.host === host && open.session === s.id;
-        const suffix = (unread(entry,seen) ? " · ● New" : "") + (prefs.stars.includes(entry.key) ? " · ★" : "") +
+        const archived = sections.archived.includes(entry) ? "Archived" : "";
+        const suffix = (archived ? " · Archived" : "") + (unread(entry,seen) ? " · ● New" : "") + (prefs.stars.includes(entry.key) ? " · ★" : "") +
           (views.length > 1 ? " · " + entry.machine : "");
         const title = s.title || "A session with no name";
         const info = sessionWords(s, false).slice(title.length + 2);
         if (xr && threads) {
-          const meta = [drafts.has(entry.key) ? "Draft" : "", prefs.stars.includes(entry.key) ? "★" : "", unread(entry,seen) ? "● New" : "",
+          const meta = [archived, drafts.has(entry.key) ? "Draft" : "", prefs.stars.includes(entry.key) ? "★" : "", unread(entry,seen) ? "● New" : "",
             s.kind==="codex" ? "Codex" : "Claude", entry.offline ? "Offline" : stateWords(s.state),
             views.length > 1 ? entry.machine : ""].filter(Boolean).join(" · ");
           const preview = previewOf(s);
@@ -979,6 +983,9 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           const v=a.computers().find(v=>v.host.pubkey===target.host && v.host.addedAt===computer.host.addedAt);
           if (v?.resources) controls.say(machineLine(v.host.name,v.resources),v.resources.running.jobs+" jobs running");
         }});
+        add({id:id+"-copy-session-id", icon:"list", label:"Copy session ID",
+          act:()=>copySessionId(target.session, () => current() && a.session(target.host,target.session)?.id === target.session,
+            (copied, value) => controls.say(copied ? "Copied" : "Session ID · clipboard unavailable", value))});
         for (const agent of [true,false]) {
           const latest=()=>target.paneLines().reverse().find(l=>(agent ? l.agent : l.outgoing) && !!l.text);
           const line=latest();
@@ -992,6 +999,16 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         }
         if (launch) add({id:id+"-continue-in", icon:"chat", label:"Continue in…", act:()=>launch.begin(me,target)});
       }
+      const entry = available.find(x => x.key === ref);
+      const archive = entry && archiveAction(prefs, entry);
+      if (entry && archive) tools({id:id+"-archive",icon:"list",label:archive,
+        act: () => {
+          if (open !== target) return;
+          const s=a.session(entry.host,entry.s.id);
+          const v=a.computers().find(v=>v.host.pubkey===entry.host && v.host.owner===me);
+          if (!v || !s || s.updated!==entry.s.updated || s.lastReply!==entry.s.lastReply) return refresh();
+          store(() => setArchived(prefs,{key:entry.key,s,offline:!!v.trouble||v.silent},archive));
+        }});
       tools({id:id+"-star",icon:"list",label:prefs.stars.includes(ref) ? "Remove star" : "Star thread",
         act: () => store(() => toggleRef(prefs.stars,ref)) },
         {id:id+"-pin-thread",icon:"pin",label:prefs.pins.includes(ref) ? "Unpin thread" : "Pin thread",
@@ -1030,6 +1047,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         add({id:id+"-create",icon:"list",label:"New group",act:()=>editGroup()});
       }
       if (folder) category("Back to recent",folder,sections.recent.length,-2);
+      if (sections.archived.length && !inArchive) category("Archived","archived",sections.archived.length,-4);
       if (sections.starred.length && folder !== "stars") category("★ Starred","stars",sections.starred.length,-3);
       for (const f of sections.folders) {
         const n = f.entries.filter(x => unread(x,seen)).length;

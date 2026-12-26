@@ -318,3 +318,30 @@ it("empties the open box when the account changes under it, or signs out",async(
     if (next) { await press("Thread 0"); expect(quick.look()).toBe(""); }
   }
 });
+
+it("archives and restores through the wrist menu without sending or losing a draft",async()=>{
+  const store=new Map<string,string>();
+  vi.stubGlobal("localStorage",{getItem:(key:string)=>store.get(key),setItem:(key:string,value:string)=>store.set(key,value)});
+  try {
+    const {press,find,ask,send}=fixture();
+    await press("Thread 0");
+    expect(find("Archive")).toBeUndefined();
+    await press("Threads");
+    await press("Thread 1");
+    ask.mockResolvedValueOnce("Save this for later");
+    await press("Draft message");
+    await press("Archive");
+    expect(find("Bring back")).toBeDefined();
+    await press("Threads");
+    expect(find("Thread 1")).toBeUndefined();
+    await press("Archived (1)");
+    expect(find("Thread 1")?.detail).toContain("Draft");
+    await press("Thread 1");
+    expect(find("Edit draft")?.detail).toBe("Save this for later");
+    await press("Bring back");
+    await press("Threads");
+    expect(find("Archived (1)")).toBeUndefined();
+    expect(find("Thread 1")).toBeDefined();
+    expect(send).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});

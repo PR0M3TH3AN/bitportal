@@ -279,7 +279,9 @@ export interface Agents {
   /** The runs started from this page on a computer, newest first, as they last stood. */
   runs?(host: string): RunView[];
   /** A new session on that computer (nswp-agents D338): only on the visitor's press. */
-  startSession?(host: string, content: { kind: "claude" | "codex"; folder: string; text: string; model?: string; effort?: string; from?: "main"; autonomy?: "plan" | "ask" | "edits" | "auto" }): Promise<HostAnswer>;
+  startSession?(host: string, content: { kind: "claude" | "codex"; folder: string; text: string; model?: string; effort?: string; from?: "main"; autonomy?: "plan" | "ask" | "edits" | "auto"; name?: string }, ticket?:(id:string)=>void): Promise<HostAnswer>;
+  /** An authenticated start result can arrive after a timeout or a reload. Never launches a command. */
+  startedSession?(host:string, ticket:string, kind:string):string | undefined;
   /**
    * The other AI goes on with a chat (nswp-agents D415): from their press, or, without `text`, only asked how the press
    * with that `id` went. `heard` gets every answer, some of them minutes later. `ok` false: nothing left this device.
@@ -407,6 +409,7 @@ export function createAgents(o: AgentsOptions): Agents {
   const now = o.now ?? (() => Date.now());
   const sec = () => Math.floor(now() / 1000);
   const interrupted = interruptedSends(sec, o.receiptStore);
+  const startedSessions = new Map<string,{ host:string; paired:number; kind:string; session:string }>();
   const socketOf = o.socket ?? ((url: string) => new WebSocket(url) as unknown as AgentsSocket);
   const fns = new Set<() => void>();
   const changed = () => {
@@ -612,6 +615,15 @@ export function createAgents(o: AgentsOptions): Agents {
     if (reply.answers && sent.has(reply.answers) && sent.get(reply.answers)?.host !== reply.from) return;
     if (reply.answers && sent.has(reply.answers)) noteCame(wrap.id, url, reply.from);
     const when = ours ? heardFrom(reply.from, reply.at, reply.answers ?? undefined) : 0;
+    if (ours && reply.verb === "result" && reply.answers && reply.content.ok === true &&
+        reply.content.delivery === "started" && isSessionId(reply.content.session) &&
+        (reply.content.kind === "claude" || reply.content.kind === "codex")) {
+      const h = hostBy(reply.from);
+      if (h && h.owner === me) {
+        startedSessions.set(reply.answers,{host:h.pubkey, paired:h.addedAt, kind:reply.content.kind, session:reply.content.session});
+        if (startedSessions.size > 64) startedSessions.delete(startedSessions.keys().next().value!);
+      }
+    }
     if (reply.verb === "result" && reply.answers && sent.get(reply.answers)?.host === reply.from && answered(reply.answers ?? undefined, reply.content)) return;
     if (!ours) {
       if (reply.verb !== "state") return;
@@ -1277,7 +1289,7 @@ export function createAgents(o: AgentsOptions): Agents {
     const l = r?.latest.filter((x) => x.who === "agent").at(-1);
     return r ? `${l?.at ?? ""} ${l?.text ?? ""}` : null;
   };
-  const ask = async (host: AgentHost, verb: AskVerb | "answer", content: Record<string, unknown>, ms = 10_000, current?:()=>boolean): Promise<HostAnswer> => {
+  const ask = async (host: AgentHost, verb: AskVerb | "answer", content: Record<string, unknown>, ms = 10_000, current?:()=>boolean, ticket?:(id:string)=>void): Promise<HostAnswer> => {
     // What a key that isn't theirs yet says is opened only while they look: they are, now.
     lookedAt = now();
     const theirs = hostKeys().has(host.pubkey);
@@ -1287,6 +1299,7 @@ export function createAgents(o: AgentsOptions): Agents {
     const answer = new Promise<Record<string, unknown> | null>((done) => (got = done));
     try {
       const r = await command(host, verb, content, null, undefined, (rid) => {
+        ticket?.(rid);
         id = rid;
         awaited.set(rid, (c) => got!(c));
       }, current);
@@ -1794,11 +1807,15 @@ export function createAgents(o: AgentsOptions): Agents {
       if (content.op === "roster" && r.ok) statusOf.delete(h.pubkey), askStatus(h);
       return r;
     },
-    startSession: async (host, content) => {
+    startedSession(host,ticket,kind) {
+      const hit=startedSessions.get(ticket), h=hostBy(host);
+      if (h && h.owner===o.me() && hit?.host===host && hit.paired===h.addedAt && hit.kind===kind) return hit.session;
+    },
+    startSession: async (host, content, ticket) => {
       const h = hostBy(host);
       if (!h) return { answered: false, ok: false, why: "That computer isn't one of yours here any more.", content: {} };
       const r = await ask(h, "start", { ...content, autonomy: content.autonomy ?? "ask" }, content.from ? 55_000 : 30_000, // up to 20 s of it to fetch main
-        () => hostBy(host)?.addedAt === h.addedAt && hostBy(host)?.owner === h.owner);
+        () => hostBy(host)?.addedAt === h.addedAt && hostBy(host)?.owner === h.owner, ticket);
       const words = plainWords(content.text, AGENTS_TITLE_CHARS);
       if (r.ok && isSessionId(r.content.session) && words && hostBy(host)?.owner === h.owner) {
         begunWith.set(keyOf(host, r.content.session), words);
@@ -1866,6 +1883,7 @@ export function createAgents(o: AgentsOptions): Agents {
         messagesAt.clear();
         details.clear();
         begunWith.clear();
+        startedSessions.clear();
         following = null;
         offered.clear();
         ignored.clear();

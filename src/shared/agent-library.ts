@@ -1,8 +1,13 @@
 import { isSessionId, plainWords, type AgentSession } from "./agents-format.js";
+import type { HostView } from "./agents.js";
 import type { Section } from "./sync.js";
 
 export interface Group { id: string; name: string; members: string[] }
-export interface Library { stars: string[]; pins: string[]; groups: Group[] }
+export interface Library {
+  stars: string[]; pins: string[]; groups: Group[];
+  /** Only the archived revision. The runner reports updates in seconds and replies in milliseconds. */
+  archived?: Record<string, [number, number]>;
+}
 export type Seen = Record<string, number>;
 export interface Entry { host: string; key: string; machine: string; s: AgentSession; offline: boolean }
 export interface Folder { id: string; name: string; entries: Entry[]; group?: Group; path?: string }
@@ -21,7 +26,9 @@ export function library(v?: unknown): Library {
   }
   const pins = refs(data?.pins, k => thread(k) || groups.some(g => g.id === k) ||
     (k.startsWith("project/") && host.test(k.slice(8)) && k.length <= 373));
-  return { stars: refs(data?.stars), pins, groups };
+  const archived = Object.fromEntries(Object.entries(data?.archived ?? {}).filter(([key, times]) =>
+    thread(key) && Array.isArray(times) && times.length === 2 && times.every(t => Number.isSafeInteger(t) && t >= 0)));
+  return { stars: refs(data?.stars), pins, groups, ...(Object.keys(archived).length ? { archived } : {}) };
 }
 
 function markers(v: unknown): Seen {
@@ -86,6 +93,49 @@ export function toggleRef(refs: string[], key: string) {
   if (i >= 0) refs.splice(i, 1);
   else refs.push(key);
 }
+type ArchiveEntry = Pick<Entry, "key" | "s" | "offline">;
+export type ArchiveAction = "Archive" | "Bring back";
+
+/** Only a deliberate press can archive. Neither task completion nor an idle chat proves a Git push. */
+export function archiveAction(data: Library, { key, s, offline }: ArchiveEntry): ArchiveAction | undefined {
+  if (s.state === "asks" || s.state === "working" || !Number.isSafeInteger(s.updated) || s.updated<=0) return;
+  const at = data.archived?.[key];
+  // Startup announcements omit the reply timestamp until the full list arrives.
+  if (at && at[0] === s.updated && (!s.lastReply || at[1] === s.lastReply)) return "Bring back";
+  if (!offline && !s.unavailable && (s.state === "idle" || s.state === "stopped")) return "Archive";
+}
+export function setArchived(data: Library, entry: ArchiveEntry, action: ArchiveAction) {
+  if (!thread(entry.key) || !entry.key.endsWith("/" + entry.s.id) || archiveAction(data, entry) !== action) return false;
+  if (action === "Bring back") delete data.archived![entry.key];
+  else (data.archived ??= {})[entry.key] = [entry.s.updated, entry.s.lastReply ?? 0];
+  return true;
+}
+/** New work cancels the old choice permanently, even if a turn starts and stops in the same second. */
+export function reopenActive(owner: string, views: readonly HostView[]) {
+  const data=getLibrary(owner);
+  if (!data.archived) return data;
+  let changed=false;
+  for (const v of views) {
+    if (v.host.owner!==owner || v.trouble || v.silent) continue;
+    for (const s of v.state?.sessions ?? []) {
+      const key=v.host.pubkey+"/"+s.id, at=data.archived[key];
+      if (!at || s.updated<at[0]) continue;
+      if (s.state==="working" || s.state==="asks" || s.updated>at[0] || (s.lastReply??0)>at[1]) {
+        delete data.archived[key];
+        changed=true;
+      }
+    }
+  }
+  if (changed) {
+    if (!Object.keys(data.archived).length) delete data.archived;
+    saveLibrary(owner,data);
+  }
+  return data;
+}
+export function saveArchive(owner: string, entry: ArchiveEntry, action: ArchiveAction) {
+  const data = getLibrary(owner);
+  return setArchived(data, entry, action) && saveLibrary(owner, data);
+}
 /** A chat goes on as another one: what they pinned, starred or grouped goes along. */
 export function carryRefs(owner: string, from: string, to: string): void {
   const data = getLibrary(owner), was = JSON.stringify(data);
@@ -94,10 +144,13 @@ export function carryRefs(owner: string, from: string, to: string): void {
     if (i >= 0) refs.splice(i, 1, ...(refs.includes(to) ? [] : [to]));
   };
   for (const refs of [data.stars, data.pins, ...data.groups.map(g => g.members)]) carry(refs);
+  if (data.archived) delete data.archived[to];
   if (JSON.stringify(data) !== was) saveLibrary(owner, data);
 }
 export function organize(entries: Entry[], data: Library, now = Date.now()) {
-  const ordered = [...entries].sort((a,b) => b.s.updated - a.s.updated || a.key.localeCompare(b.key));
+  const sorted = [...entries].sort((a,b) => b.s.updated - a.s.updated || a.key.localeCompare(b.key));
+  const archived: Entry[] = [], ordered: Entry[] = [];
+  for (const x of sorted) (archiveAction(data, x) === "Bring back" ? archived : ordered).push(x);
   const projects = new Map<string, Folder>();
   for (const item of ordered) {
     const path = item.s.folder;
@@ -112,7 +165,7 @@ export function organize(entries: Entry[], data: Library, now = Date.now()) {
   // Waiting on the visitor's answer now, the longest wait first. An offline computer's last word may be out of date.
   const needs = ordered.filter(x => x.s.state === "asks" && !x.offline).reverse();
   return {
-    needs,
+    needs, archived,
     pinned: ordered.filter(x => data.pins.includes(x.key)),
     pinnedFolders: folders.filter(x => data.pins.includes(x.id)),
     // One they pinned stands above already: once is enough, and Recent has room for another.

@@ -372,7 +372,8 @@ async function contextWith(seed, viewport, shelf, mobile = false) {
           else (shelf.others ??= new Map()).set(named(m[1]), m[1]);
         }
         if (shelf && m[0] === "REQ") for (const e of [shelf.event, ...(shelf.others?.values() ?? [])])
-          if (e && m[2]?.["#d"]?.includes(named(e))) ws.send(JSON.stringify(["EVENT", m[1], e]));
+          if (e && (m[2]?.["#d"]?.includes(named(e)) || e.tags.some(t=>t[0]==="t" && m[2]?.["#t"]?.includes(t[1]))))
+            ws.send(JSON.stringify(["EVENT", m[1], e]));
         if (m[0] === "EVENT") return ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
         if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]]));
       });
@@ -615,6 +616,34 @@ async function phoneRestore(shelf) {
 
     check("new phone: automatically retry the initial empty list and reach the same runner", await until(async () =>
       await mobile.locator("[data-thread]").count() >= 4, 20000), (await mobile.locator("body").innerText()).slice(0, 320));
+    const requestText = "Which hinge should we use for the door?";
+    const starts = async () => (await Promise.all([page,mobile].map(client=>client.evaluate(()=>
+      JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter(line=>line==="command start").length)))).reduce((a,b)=>a+b,0);
+    const startsBefore = await starts();
+    await mobile.locator("#requests-open").click();
+    await mobile.locator("#requests form textarea").fill(requestText);
+    await mobile.locator("#requests").getByRole("button",{name:"Send",exact:true}).click();
+    const requestNotes = () => [...(shelf.others ?? [])].filter(([d])=>d.startsWith("bitportal/requests/"));
+    check("phone keeps one sealed request awaiting a project", await until(()=>requestNotes().length===1,6000) &&
+      !JSON.stringify(requestNotes()).includes(requestText));
+    await page.locator("#requests-open").click();
+    check("desktop sees the same request without starting a second session", await until(async ()=>
+      (await page.locator("#requests article strong").allTextContents()).includes(requestText),8000) &&
+      await starts()===startsBefore);
+    const imported=["Fit a brass knocker.","Repaint the trim."];
+    await mobile.locator("#requests details summary").click();
+    await mobile.locator("#requests details textarea").fill(imported.join("\n\n"));
+    await mobile.locator("#requests").getByRole("button",{name:"Add to Next"}).click();
+    check("the private list waits in Next on the phone",await until(()=>requestNotes().length===3,8000) &&
+      !JSON.stringify(requestNotes()).includes(imported[0]) && !await mobile.locator("#requests details").isVisible());
+    await page.locator("#requests").getByRole("button",{name:"Refresh"}).click();
+    check("the other device sees the same two unstarted requests in order",await until(async()=>{
+      const text=await page.locator("#requests article strong").allTextContents();
+      return text.length===3 && text.indexOf(imported[0])>=0 && text.indexOf(imported[1])>text.indexOf(imported[0]);
+    },8000) && !await page.locator("#requests details").isVisible() &&
+      await page.locator("#requests").getByRole("button",{name:"Start",exact:true}).count()===2 &&
+      await starts()===startsBefore);
+    for (const client of [page,mobile]) await client.locator("#requests").getByRole("button",{name:"Close"}).click();
     // An already-open BitBrowser panel receives an account change without reloading.
     const panel = await contextWith({ "trial:out":"true", "trial:late":"true", "trial:auth":"true",
       "bitportal:asks": JSON.stringify(["messages"]) }, { width:1024, height:576 }, shelf);
@@ -867,7 +896,7 @@ async function threadMenus(page, hud) {
   const chat = await hud.locator("#title").innerText();
   // The list shows only the Claude threads here.
   const other = hud.locator("#groups .entry:visible").filter({ hasText: titles.app }).first();
-  check("menu: a right click on a thread shows its actions and opens nothing", await open(other) && (shown = await names()) && ["Open", "Pin", "Star", "Copy name"].every((n) => shown.includes(n)) && await hud.locator("#title").innerText() === chat, await names());
+  check("menu: a right click on a thread shows its actions and opens nothing", await open(other) && (shown = await names()) && ["Open", "Pin", "Star", "Copy name", "Copy session ID"].every((n) => shown.includes(n)) && await hud.locator("#title").innerText() === chat, await names());
   await page.keyboard.press("Escape");
   check("menu: Escape closes it and gives the keyboard back to that thread", !(await menu.isVisible()) && await other.locator("button").first().evaluate((b) => b.matches(":focus")));
   await page.keyboard.press("Shift+F10");
@@ -876,6 +905,32 @@ async function threadMenus(page, hud) {
   check("menu: by keyboard it opens on the first action and End goes to the last", byKey && await menu.getByRole("menuitem").last().evaluate((b) => b.matches(":focus")), await names());
   await page.mouse.click(2, 2);
   check("menu: a press elsewhere closes it", !(await menu.isVisible()));
+  const composer = hud.locator("#draft"), savedDraft = await composer.inputValue();
+  await composer.fill("Keep my unsent words");
+  const notice = hud.locator("#session-id-notice code");
+  await hud.locator("#copy-session-id").click();
+  check("the chat header copies its full session ID", await until(async () => await notice.textContent() === ids.saved, 2000) &&
+    await page.evaluate(() => window.copied) === ids.saved);
+  await hud.locator("#dismiss-session-id").click();
+  await open(other);
+  await menu.getByRole("menuitem", { name: "Copy session ID" }).click();
+  check("copying another session ID keeps the open chat and draft", await until(async () => await notice.textContent() === ids.app, 2000) &&
+    await page.evaluate(() => window.copied) === ids.app && await hud.locator("#title").innerText() === chat &&
+    await composer.inputValue() === "Keep my unsent words");
+  await hud.locator("#dismiss-session-id").click();
+  const savedRows = hud.locator("#groups .entry").filter({hasText:titles.saved});
+  const archived = hud.locator("#groups details").filter({has:page.locator("summary").filter({hasText:"Archived"})});
+  await hud.locator("#groups .entry:visible").filter({hasText:titles.saved}).first().locator(".options").click();
+  await menu.getByRole("menuitem", {name:"Archive", exact:true}).click();
+  check("archive removes shortcuts and keeps the open chat and draft", await savedRows.count() === 1 &&
+    await archived.locator(".entry").count() === 1 && await hud.locator("#title").innerText() === chat &&
+    await composer.inputValue() === "Keep my unsent words");
+  await archived.locator("summary").click();
+  await archived.getByRole("button",{name:/^Bring back /}).click();
+  check("restore brings back the same session and its shortcuts", await archived.count() === 0 &&
+    await savedRows.count() > 1 && await savedRows.locator("button:focus").count() === 1 &&
+    await composer.inputValue() === "Keep my unsent words");
+  await composer.fill(savedDraft);
   const reply = hud.locator("#lines article.agent").filter({ has: page.locator(".message-more") }).last();
   await reply.scrollIntoViewIfNeeded();
   check("menu: a message has its own", await open(reply.locator(".prose")) && (shown = await names()) && ["Copy", "Copy as plain text", "Read aloud", "Ask another agent", "Reply with a quote"].every((n) => shown.includes(n)), await names());
@@ -2552,6 +2607,10 @@ async function agentsPage() {
     await late.setFiles({name:"late.txt",mimeType:"text/plain",buffer:Buffer.from("Wrong thread")});
     check("page: returning from picker after a thread change cannot forward the file", await hud.locator("#draft").inputValue() === "" && !await hud.locator("#outgoing").isVisible());
   }
+  await hud.locator("#copy-session-id").click();
+  check("page: a chat with Send disabled still has a session ID", await until(async () =>
+    await hud.locator("#session-id-notice code").textContent() === ids.app, 2000));
+  await hud.locator("#dismiss-session-id").click();
   await hud.locator("#draft").fill("Draft for Desktop");
   await hud.locator("#draft").press("Enter");
   check("page: desktop draft, same-session link, no unverified send", await hud.locator("#remote").isVisible() &&
