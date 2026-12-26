@@ -70,7 +70,8 @@ export const stepWords = {
   checking: (to: Kind) => `Checking how ${nameOf(to)} can go on here…`,
   noCheck: (to: Kind) => `Your computer didn’t answer, so ${nameOf(to)} can’t go on yet. Choose it again to try once more.`,
   sent: (to: Kind) => `${nameOf(to)} is taking over. This can take two minutes.`,
-  /** Only once their message is kept on this device. */
+  /** Only once their message is kept on this device and their computer has answered this press: until then it may
+   *  not have left yet, and a phone put away would hold it back. */
   close: "You can close this page.",
   looking: (to: Kind) => `Checking whether ${nameOf(to)} has started…`,
   silent: "Your computer isn’t answering. Nothing starts twice.",
@@ -84,7 +85,8 @@ export const tookOver = (to: Kind, copy: boolean | undefined, back: boolean): st
   back ? `${nameOf(to)} is back · it was told what ${nameOf(otherOf(to))} did` :
     `${nameOf(to)} took over${copy ? " · in a copy" : ""}`;
 /** What that line opens to, where it was a copy. */
-export const copyMore = (to: Kind): string => `${nameOf(to)} works in a copy of your folder. ${COPY}`;
+export const copyMore = (to: Kind): string =>
+  `${nameOf(to)} works in a copy of your folder. When ${nameOf(otherOf(to))} goes on, ${nameOf(to)}’s work comes into your folder. If that can’t be done, you’re told. ${COPY}`;
 
 /** In a headset a line is short: the same words, over as many as they need. */
 export function shortLines(words: readonly string[], most = 110): string[] {
@@ -166,7 +168,10 @@ export const staysSo = (why: string): boolean => why === "both" || why === "in-t
  *  `until`: "at 18:30" or "from Sunday, 18:30", where an allowance comes back by itself. `credits`: where only those are used up. */
 export function endedWords(c: { why: string; says?: string; free: boolean; back?: boolean; until?: string; credits?: boolean }, to: Kind): string {
   const next = nameOf(to), out = c.why === "no-allowance", known = out && (!!c.until || !!c.credits);
-  const first = c.back ? `${next} is back, but its first turn ended early. Send again to go on.`
+  // Sending again helps only where nothing else is missing.
+  const first = c.back ? out ? `${next} is back, but ${c.credits && !c.until ? "is out of credits" : "has no allowance left"}.${c.until ? ` It can go on ${c.until}.` : ""}`
+      : c.why === "signed-out" ? `${next} is back, but signed out on your computer. Sign it in there to go on.`
+      : `${next} is back, but its first turn ended early. Send again to go on.`
     : (out ? c.until ? `${next} can go on ${c.until}.` : c.credits ? `${next} is out of credits.` : outWords(to, "")
       : c.why === "signed-out" ? `${next} is signed out on your computer. Sign it in there to go on.`
       : c.free ? `${next} stopped before it did anything.` : `${next}’s first turn ended early.`)
@@ -174,6 +179,10 @@ export function endedWords(c: { why: string; says?: string; free: boolean; back?
   // Codex says "Add credits" also where its allowance comes back by itself: beside the hour that would mislead.
   return c.says && !known ? `${first} ${next} says: “${c.says}”` : first;
 }
+/** The same where the one that answers now has run out too: its own line, with its time, stands below. "" where the
+ *  other one's hour or its credits say more. */
+export const eitherWords = (c: { why: string; says?: string; until?: string; credits?: boolean }, to: Kind): string =>
+  c.why !== "no-allowance" || c.until || c.credits ? "" : `${nameOf(to)} has no allowance left either.${c.says ? ` ${nameOf(to)} says: “${c.says}”` : ""}`;
 /** Beside it, where their words really are in the box again. */
 export const stillInBox = "Your message is still in the box.";
 /** Where it had no room beside what they have written since. */

@@ -474,6 +474,7 @@ body.agents-page #threads .attachment li:has(audio,video) button { margin-top:0;
 #threads .waits-for {margin:6px 0 0;color:var(--quiet);font-size:14px;line-height:1.4}
 #threads .waits-for span {margin-right:10px}
 #threads .waits-for button {min-height:40px;padding:4px 0;color:var(--lit);font-size:14px}
+@media (max-width:620px) { #threads .waits-for button {display:block} }
 #threads .reply-tools button:hover, #threads button.copy-message:hover {color:var(--lit)}
 #chat footer {max-width:820px}
 #chat .agent-interaction {margin-bottom:10px}
@@ -518,7 +519,7 @@ body.agents-page #threads .attachment li:has(audio,video) button { margin-top:0;
 /* Down to the dialog's edge: what scrolls doesn't show beneath it. */
 .new-thread-actions {flex-wrap:wrap;margin:6px 0 -16px;gap:6px;position:sticky;bottom:-17px;
   padding-block:6px 22px;background:var(--bitportal-surface)}
-#threads #new-thread-dialog textarea {height:clamp(76px,13dvh,112px)}
+#threads #new-thread-dialog textarea {height:clamp(76px,11.5dvh,112px)}
 #threads #chat .agent-interaction {max-height:60dvh;margin-bottom:0}
 #threads #chat footer:has(.agent-interaction:not([hidden])) {max-height:70dvh}
 #threads #chat .agent-interaction:not([hidden]) ~ :is(form,#suggest,#copy-draft,#recheck,#remote,#status) {display:none}

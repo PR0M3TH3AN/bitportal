@@ -43,7 +43,7 @@ export const typedIn = (line: AgentLine, s: Parameters<typeof typedBy>[0]): "You
 
 /** What has to happen before a message goes on, where the person has to do something. "" where it goes on by itself. */
 export const waitsFor = (line: AgentLine, computer: string) =>
-  line.waitsFor === "chatgpt" ? `This goes on when you open this chat in ChatGPT on ${computer || "that computer"}.` : "";
+  line.waitsFor === "chatgpt" ? `Codex gets this when you open this chat in ChatGPT on ${computer || "that computer"}.` : "";
 /** What Codex asked for and nobody saw: refused, and why. */
 export const REFUSED = {
   more: "Codex asked for more access than can be given from here, so it was refused.",

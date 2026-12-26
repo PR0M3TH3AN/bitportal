@@ -1,7 +1,7 @@
 // Another AI goes on with a chat: what they read before Send, one press that never starts two, and what comes back.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MOVES_KEY, switcher, type Outcome } from "../src/shared/agents-switch.js";
-import { backAbove, beforeWords, besidesSent, endedWords, moreWords, readLeaves, shortLines, whyMore, whyWords } from "../src/shared/agents-switch-words.js";
+import { backAbove, beforeWords, besidesSent, copyMore, endedWords, moreWords, readLeaves, shortLines, whyMore, whyWords } from "../src/shared/agents-switch-words.js";
 import { givenBack, goesOnAt, olderIn, wholeChat } from "../src/shared/agents-one-chat.js";
 import { typedIn } from "../src/shared/agent-delivery.js";
 import { readSession, type AgentSession } from "../src/shared/agents-format.js";
@@ -115,6 +115,34 @@ it("no answer: it says so, asks, and never sends the words again", async () => {
   expect(s.busy(HOST, OLD)).toBe(false);
 });
 
+it("the page may be closed only once the computer has answered this press, and again only then on a page opened later", async () => {
+  const d = desk(), s = await pressed(d);
+  // The relay took it, or perhaps not yet, and the computer is silent: a phone put away now could hold it back.
+  expect(s.taken(HOST, OLD)).toBe(false);
+  await vi.advanceTimersByTimeAsync(90_000);
+  expect([s.busy(HOST, OLD), s.taken(HOST, OLD)]).toEqual([true, false]);
+  d.say({ ok: true, id: PRESS, kind: "codex", delivery: "preparing" });
+  expect(s.taken(HOST, OLD)).toBe(true);
+  const later = d.make();
+  later.resume();
+  await settle();
+  expect([later.busy(HOST, OLD), later.taken(HOST, OLD)]).toEqual([true, false]);
+  d.say({ ok: false, id: PRESS, delivery: "unsure" });
+  expect(later.taken(HOST, OLD)).toBe(true);
+});
+
+it("both have run out: the other one has none left either; an hour or credits say more than that", async () => {
+  const said = async (more: Record<string, unknown>) => {
+    const d = desk(), s = await pressed(d);
+    d.say({ ok: false, id: PRESS, kind: "codex", delivery: "failed", why: "no-allowance", free: true, ...more });
+    return [s.words(HOST, OLD, true), s.words(HOST, OLD)];
+  };
+  expect(await said({})).toEqual([["Codex has no allowance left either."], ["Codex has no allowance left. Your chat with Claude is as it was."]]);
+  expect((await said({ says: "Try again at 6 pm." }))[0]).toEqual(["Codex has no allowance left either. Codex says: “Try again at 6 pm.”"]);
+  expect((await said({ credits: true }))[0]).toEqual(["Codex is out of credits. Your chat with Claude is as it was."]);
+  expect((await said({ why: "signed-out" }))[0]).toEqual(["Codex is signed out on your computer. Sign it in there to go on. Your chat with Claude is as it was."]);
+});
+
 it("nothing left this device: said at once", async () => {
   const d = desk();
   d.refuse("None of Desk's relays took it.");
@@ -195,6 +223,12 @@ it("the way back that ended early never claims that something was changed", asyn
   d.say({ ok: true, id: PRESS, session: NEW, kind: "codex", back: true, how: "resume", delivery: "started" });
   d.say({ ok: false, how: "resume", delivery: "failed", why: "the turn ended with 1" });
   expect(s.words(HOST, NEW)[0]).toBe("Codex is back, but its first turn ended early. Send again to go on.");
+  // Nobody is told to send again where that can't help.
+  const back = (c: { why: string; until?: string; credits?: boolean }) => endedWords({ ...c, free: false, back: true }, "claude");
+  expect(back({ why: "no-allowance" })).toBe("Claude is back, but has no allowance left.");
+  expect(back({ why: "no-allowance", until: "at 18:30" })).toBe("Claude is back, but has no allowance left. It can go on at 18:30.");
+  expect(back({ why: "no-allowance", credits: true })).toBe("Claude is back, but is out of credits.");
+  expect(back({ why: "signed-out" })).toBe("Claude is back, but signed out on your computer. Sign it in there to go on.");
 });
 
 it("every reason the computer can give has words of its own, without a code in them", () => {
@@ -209,6 +243,10 @@ it("every reason the computer can give has words of its own, without a code in t
   expect(whyWords({ why: "in-the-way" }, "claude")).toBe("Codex made a file that Claude’s folder already has. Neither was touched.");
   // "As it was" only where that is certain.
   expect(endedWords({ why: "no-allowance", free: false }, "codex")).toBe("Codex has no allowance left. What it did so far is kept.");
+});
+
+it("a copy says whose work comes home, and that it is told if that can't be done", () => {
+  expect(copyMore("codex")).toBe("Codex works in a copy of your folder. When Claude goes on, Codex’s work comes into your folder. If that can’t be done, you’re told. Files like .env and installed programs aren’t in the copy.");
 });
 
 it("short lines keep every word", () => {

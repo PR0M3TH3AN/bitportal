@@ -4,7 +4,7 @@
 import type { Agents } from "./agents.js";
 import { isSessionId, plainWords } from "./agents-format.js";
 import { fromTime } from "./agent-time.js";
-import { beforeWords, endedWords, moreWords, otherOf, readLeaves, staysSo, stepWords, whyMore, whyWords, type Kind, type Leaves } from "./agents-switch-words.js";
+import { beforeWords, eitherWords, endedWords, moreWords, otherOf, readLeaves, staysSo, stepWords, whyMore, whyWords, type Kind, type Leaves } from "./agents-switch-words.js";
 
 export const MOVES_KEY = "bitportal:agents-moves";
 const KEPT_MS = 30 * 86_400_000, MOST = 20, LEAVES_MS = 15_000, STALE_MS = 5_000, SILENT_MS = 20_000, LOOK_MS = 10_000, SLOW_MS = 60_000, SAY_SILENT_MS = 60_000;
@@ -12,8 +12,8 @@ const KEPT_MS = 30 * 86_400_000, MOST = 20, LEAVES_MS = 15_000, STALE_MS = 5_000
 /** One press. Kept on this device until it is known how it went: ids alone, never a word of theirs. `freed`: its first
  *  turn failed and nothing was changed, and whoever keeps the words is still to put them back in the box. */
 interface Move { id: string; owner: string; host: string; from: string; kind: Kind; at: number; to?: string; back?: true; freed?: true }
-/** `quiet`: since when the computer has said nothing to it. */
-interface Live extends Move { quiet: number; step: "sent" | "preparing" | "looking" | "first"; text: string; looks: number; timer?: ReturnType<typeof setTimeout> }
+/** `quiet`: since when the computer has said nothing to it. `answered`: it has said something to it at least once. */
+interface Live extends Move { quiet: number; answered?: true; step: "sent" | "preparing" | "looking" | "first"; text: string; looks: number; timer?: ReturnType<typeof setTimeout> }
 /** What became of a press. "failed": it never began. "freed": the first turn failed, and the old chat has it again.
  *  "changed": it failed, and the new one keeps it. "ended": all is well, and nothing is waited for any more. */
 export interface Outcome { id: string; state: "on" | "failed" | "freed" | "changed" | "ended"; host: string; from: string; kind: Kind; to?: string; words: string; text: string }
@@ -35,7 +35,7 @@ export function switcher(o: SwitchOptions) {
   /** Where they chose the other AI, and what the computer said to it: undefined while it is asked, null for no answer. */
   const chosen = new Map<string, { at: number; seen: string; leaves?: Leaves | null; asking: boolean }>();
   /** Why the last press didn't begin, until they choose or press again. */
-  const refused = new Map<string, { words: string; more?: string[]; freed?: true }>();
+  const refused = new Map<string, { words: string; either?: string; more?: string[]; freed?: true }>();
   const live = new Map<string, Live>();
   let account: string | null = null, known = "";
 
@@ -84,7 +84,7 @@ export function switcher(o: SwitchOptions) {
   /** One of the computer's answers to this press, whenever it comes and however often. */
   function heard(m: Live, c: Record<string, unknown>) {
     if (!live.has(m.id) || m.owner !== o.owner()) return;
-    m.quiet = now();
+    m.quiet = now(), m.answered = true;
     // When its allowance comes back, where the computer knows it: never an hour that is over or makes no sense.
     const hour = Number.isSafeInteger(c.until) && Number(c.until) > now() / 1000 && Number(c.until) < now() / 1000 + 366 * 86400 ? fromTime(Number(c.until), now() / 1000) : "";
     const spent = { ...(hour ? { until: hour } : {}), ...(c.credits === true ? { credits: true } : {}) };
@@ -110,7 +110,7 @@ export function switcher(o: SwitchOptions) {
     if (c.free === true || ["no-allowance", "signed-out", "ended-early"].includes(why) && c.changed !== true) {
       const words = endedWords({ why, says, free: true, ...spent }, m.kind);
       chosen.delete(keyOf(m.host, m.from));
-      refused.set(keyOf(m.host, m.from), { words, freed: true });
+      refused.set(keyOf(m.host, m.from), { words, either: eitherWords({ why, says, ...spent }, m.kind), freed: true });
       return settle(m, "freed", words);
     }
     if (m.to && (c.changed === true || delivery === "failed")) {
@@ -156,15 +156,17 @@ export function switcher(o: SwitchOptions) {
     busy: (host: string, id: string): boolean => !!moving(host, id),
     /** Something chosen, or a press whose words could still come back: no time to load the page again by itself. */
     any: (): boolean => chosen.size > 0 || [...live.values()].some((m) => !!m.text),
+    /** Whether their computer has answered the press under way: from then on it goes on without this page. */
+    taken: (host: string, id: string): boolean => !!moving(host, id)?.answered,
     /** The press under way whose end isn't known: its id, or "". */
     press: (host: string, id: string): string => moving(host, id)?.id ?? "",
     /** Whether Send may let it go on now. */
     ready: (host: string, id: string): boolean => !moving(host, id) && !!offered(host, id) && !!chosen.get(keyOf(host, id))?.leaves?.ok,
-    /** What to read above the box, in this order; none for nothing. */
-    words(host: string, id: string): string[] {
+    /** What to read above the box, in this order; none for nothing. `spent`: the one that answers now has run out as well. */
+    words(host: string, id: string, spent = false): string[] {
       const key = keyOf(host, id), m = [...live.values()].find((x) => x.host === host && x.from === id), c = chosen.get(key), to = m?.kind ?? offered(host, id);
       if (m) return [m.step === "looking" ? now() - m.quiet > SAY_SILENT_MS ? stepWords.silent : stepWords.looking(m.kind) : stepWords.sent(m.kind)];
-      if (!c || !to) return refused.has(key) ? [refused.get(key)!.words] : [];
+      if (!c || !to) { const no = refused.get(key); return no ? [spent && no.either || no.words] : []; }
       if (!c.asking && c.leaves !== null && (c.seen !== seenOf(host, id)) && now() - c.at > STALE_MS) void check(host, id);
       const no = refused.get(key)?.words;
       const say = c.leaves === undefined ? [stepWords.checking(to)] : c.leaves === null ? [stepWords.noCheck(to)] : c.leaves.ok ? beforeWords(c.leaves, to) : [whyWords(c.leaves, to)];

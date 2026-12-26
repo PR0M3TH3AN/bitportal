@@ -9,7 +9,7 @@ const OLD = "f1111111-1111-4111-8111-111111111111", NEW = "f2222222-2222-4222-82
 
 
 function fixture(leaves: Record<string, unknown> = { ok: true, folder: "copy", because: "claude-app" }) {
-  const controls = createControls({ title: "Cyberspace" });
+  const controls = createControls({ title: "Cyberspace" }), detail: Record<string, unknown> = {};
   let sessions: Record<string, unknown>[] = [{ id: OLD, kind: "claude", where: "app", can: ["send"], title: "Garden wall", folder: "/g", state: "idle", updated: 100 }];
   const lines: Record<string, unknown[]> = { [OLD]: [{ key: "a", who: "user", text: "How high?", at: 10 }, { key: "b", who: "agent", text: "1.20 m.", at: 20 }] };
   let heard: (c: Record<string, unknown>) => void = () => {};
@@ -20,7 +20,7 @@ function fixture(leaves: Record<string, unknown> = { ok: true, folder: "copy", b
   const agents = {
     takeBack,
     computers: () => [{ host: { pubkey: HOST, owner: OWNER, name: "Desk", addedAt: 1 }, switches: true, state: { sessions, host: "Desk", missing: {} } }],
-    session: (_: string, id: string) => sessions.find((s) => s.id === id), detail: () => ({}), send, takeover, open: vi.fn(), glance: vi.fn(), list: vi.fn(),
+    session: (_: string, id: string) => sessions.find((s) => s.id === id), detail: () => detail, send, takeover, open: vi.fn(), glance: vi.fn(), list: vi.fn(),
     ask: async () => ({ answered: true, ok: true, why: "", content: leaves }), showEarlier: vi.fn(),
     onChange: vi.fn(), start: vi.fn(), stop: vi.fn(), close: vi.fn(), asking: () => 0, asks: () => null, offers: () => [], lines: (_: string, id: string) => lines[id] ?? [], earlier: () => false, looking: vi.fn(),
   } as unknown as Agents;
@@ -34,7 +34,7 @@ function fixture(leaves: Record<string, unknown> = { ok: true, folder: "copy", b
     expect(controls.run(action!.id)).toBe(true);
     await settle();
   };
-  return { controls, labels, press, settle, takeBack, takeover, send, ask, tab, say: async (c: Record<string, unknown>) => { heard(c); await settle(); tab.refresh(); await settle(); },
+  return { detail, controls, labels, press, settle, takeBack, takeover, send, ask, tab, say: async (c: Record<string, unknown>) => { heard(c); await settle(); tab.refresh(); await settle(); },
     list: (l: Record<string, unknown>[]) => { sessions = l; }, sessions: () => sessions, lines };
 }
 
@@ -93,6 +93,20 @@ it("a first turn that never began gives the words back, with or without the star
     expect(t.labels().join(" ")).toContain("Codex has no allowance left. Your chat with Claude is as it was.");
     expect(t.labels().join(" ")).toContain("Your message is still in the box.");
   }
+});
+
+it("both have run out: each is said, Claude's with its time, and the words are still there", async () => {
+  const t = fixture();
+  const at = Math.floor(Date.now() / 1000);
+  t.detail.usage = { at, windows: [], exhausted: true, reset: at + 3600 };
+  await t.press("Garden wall");
+  expect(t.labels().join(" ")).toMatch(/Claude has no allowance left until .*\d/);
+  await t.press("Let Codex go on");
+  await t.press("Draft message");
+  await t.press("Send draft");
+  await t.say({ ok: false, kind: "codex", delivery: "failed", why: "no-allowance", free: true });
+  expect(t.labels().join(" ")).toMatch(/Codex has no allowance left either\. Claude has no allowance left until .*\d.*\. Your message is still in the box\./);
+  expect(t.labels()).toContain("Claude answers · Change");
 });
 
 it("the list says that it failed before the answer does: they stay in the conversation, and the words come back", async () => {

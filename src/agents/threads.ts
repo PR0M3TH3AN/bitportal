@@ -978,11 +978,12 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const offers = changing.offered(host, id), back = changing.trouble(host, id) && s.cameFrom ? offers : "";
     if (offers) model.hidden = continueIn.hidden = true;
     else continueIn.hidden = false;
-    const saying = changing.words(host, id), files = picked.list(key), stays = other ? changing.stays(host, id) : null;
-    // Claude stopped for lack of allowance: right there is who could go on.
-    const out = offers && !other && !moving && !saying.length && usage.limited && (s.state === "idle" || s.state === "stopped") ? outWords(s.kind, untilTime(backAt(spent))) : "";
-    const said = [...saying, ...(moving && safe && !embedded ? [stepWords.close] : []), ...(changing.gaveBack(host, id) ? held.waiting(key) ? [waitsForBox] : draft.value ? [stillInBox] : [] : []),
-      ...(other && picked.has(key) ? [stepWords.files(other, files.length === 1 && files[0]!.item.type.startsWith("image/"))] : []), ...(out ? [out] : [])];
+    const saying = changing.words(host, id, usage.limited), files = picked.list(key), stays = other ? changing.stays(host, id) : null;
+    // Claude stopped for lack of allowance: right there is who could go on. Where the other one couldn't either, both are said.
+    const both = changing.gaveBack(host, id);
+    const out = offers && !other && !moving && (!saying.length || both) && usage.limited && (s.state === "idle" || s.state === "stopped") ? outWords(s.kind, untilTime(backAt(spent))) : "";
+    const said = [...saying, ...(out && both ? [out] : []), ...(moving && safe && changing.taken(host, id) && !embedded ? [stepWords.close] : []), ...(both ? held.waiting(key) ? [waitsForBox] : draft.value ? [stillInBox] : [] : []),
+      ...(other && picked.has(key) ? [stepWords.files(other, files.length === 1 && files[0]!.item.type.startsWith("image/"))] : []), ...(out && !both ? [out] : [])];
     answers.draw({ key, now: s.kind, other: offers, chosen: other, moving, model: models.of(key) || info.model || "", models: can ? choices : [], picked: models.of(key),
       words: said, disabled: pending.has(key) || moving || note.busy(), more: changing.more(host, id),
       also: stays?.why === "in-the-way" && stays.file ? { label: ANSWERS.rename(s.kind), act: () => {
@@ -993,7 +994,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         draft.dispatchEvent(new Event("input"));
         draft.focus();
       } } : undefined,
-      undo: other && !moving ? (stays ? ANSWERS.goOn(s.kind) : ANSWERS.stay(s.kind)) : back ? ANSWERS.back(back) : out && offers ? ANSWERS.let(offers) : "",
+      undo: other && !moving ? (stays ? ANSWERS.goOn(s.kind) : ANSWERS.stay(s.kind)) : back ? ANSWERS.back(back) : out && !both && offers ? ANSWERS.let(offers) : "",
       choose(kind, name) {
         if (selected?.key !== key || !owner) return;
         if (kind === s.kind) { pickModel(name); turn = ""; }

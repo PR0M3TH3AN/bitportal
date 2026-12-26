@@ -22,6 +22,9 @@ const html = read("src/agents/index.html").replace(/<link[^>]*>/g, "").replace(/
   .replace("</body>", () => `<script>${script}</script></body>`);
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "who-answers-")), file = path.join(dir, "index.html");
 fs.writeFileSync(file, html);
+// Shares the device's storage with the page, and holds none of its script.
+const blank = path.join(dir, "blank.html");
+fs.writeFileSync(blank, "<!doctype html>");
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const { chromium } = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 setTimeout(() => { console.error("agents-who-answers: over four minutes, stopped"); process.exit(2); }, 240_000).unref();
@@ -37,8 +40,10 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
     const page = await context.newPage();
     page.wrong = [];
     page.on("pageerror", (e) => page.wrong.push(e.message));
-    await page.goto("file://" + file);
+    // Emptied before the page opens: it reads what was kept as it loads, also what the page before it left there.
+    await page.goto("file://" + blank);
     await page.evaluate(() => { localStorage.clear(); });
+    await page.goto("file://" + file);
     if (leaves !== undefined) await page.evaluate((l) => window.who.leaves(l), leaves);
     await page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: "Garden wall" }).first().click();
     await page.locator("#who-answers").waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
@@ -115,6 +120,7 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   await page.locator("#send").click();
   await page.waitForTimeout(150);
   check("one Send is one press at the computer, with the words", (await asked(page)).filter((c) => c.text === WORDS).length === 1, await asked(page));
+  check("the computer hasn't answered yet: nobody is told that the page can be closed", /^Codex is taking over\. This can take two minutes\.$/.test(await said(page)), await said(page));
   await shot(page, "4-sent");
   await tell(page, "say", { ok: true, delivery: "preparing" });
   await page.waitForTimeout(700);
@@ -225,7 +231,7 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   page = await begin();
   await go(page);
   await page.waitForTimeout(21_000);
-  check("no answer: it says that it checks, and Send stays shut", /Checking whether Codex has started…/.test(await said(page)) && await page.locator("#send").isDisabled(), await said(page));
+  check("no answer: it says that it checks, and Send stays shut", /Checking whether Codex has started…/.test(await said(page)) && !/close this page/.test(await said(page)) && await page.locator("#send").isDisabled(), await said(page));
   const l = await asked(page);
   check("and it asks with the same id, without the words", l.length >= 2 && l.every((c) => c.id === l[0].id) && l.slice(1).every((c) => c.text === undefined), l);
   await shot(page, "14-looking");
@@ -260,15 +266,29 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   check("Let Codex go on opens the same choice, and starts nothing", /^Codex goes on from here/.test(await said(page)) && !(await asked(page)).length, [await said(page), await asked(page)]);
   await end(page);
 
+  // Codex couldn't either: both are said, Claude's line with its time, and where the message is.
+  page = await begin();
+  await tell(page, "out", Math.floor(Date.now() / 1000) + 7200);
+  await go(page);
+  await tell(page, "say", { ok: false, kind: "codex", delivery: "failed", why: "no-allowance", free: true });
+  await page.waitForTimeout(400);
+  check("both have run out: each is said, and where the message is", /^Codex has no allowance left either\. Claude has no allowance left until .*\d.*\. Your message is still in the box\.$/.test(await said(page)), await said(page));
+  await shot(page, "20-both-out");
+  await laid(page, "both have run out");
+  await fits(page, "both have run out");
+  await end(page);
+
   // 7. A message waits in Codex's part while Claude has the chat again: Take back goes to Codex's part, not to the newest.
   page = await begin();
   const later = "Paint the gate white.";
   await tell(page, "waits", later);
   const waiting = page.locator("#lines article").filter({ hasText: later }), foot = waiting.locator(".waits-for");
   await waiting.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
-  check("a message to Codex still waits, and says for what, above what was said to Claude since", /This goes on when you open this chat in ChatGPT on Workshop\./.test(await foot.innerText({ timeout: 1000 }).catch(() => "")) &&
+  check("a message to Codex still waits, and says for what, above what was said to Claude since", /Codex gets this when you open this chat in ChatGPT on Workshop\./.test(await foot.innerText({ timeout: 1000 }).catch(() => "")) &&
     /^Claude/.test(await page.locator("#who-answers").innerText()) && ((t) => t.includes(later) && t.indexOf(later) < t.indexOf("Claude, now the hinges."))(await chat(page)), await chat(page));
   await waiting.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
+  const stands = await foot.evaluate((f) => { const [w, b, all] = [f.querySelector("span"), f.querySelector("button"), f].map((e) => e.getBoundingClientRect()); return { below: b.top >= w.bottom - 1, left: Math.round(b.left - all.left) }; }).catch(() => null);
+  check("Take back stands clear of the sentence: on the phone on a row of its own", !!stands && (size !== "phone" || stands.below && stands.left === 0), stands);
   await shot(page, "18-waits-in-codex");
   await foot.locator(".take-back").click({ timeout: 5000 });
   await page.waitForTimeout(300);
