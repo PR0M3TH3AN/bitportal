@@ -117,6 +117,15 @@ it("names each computer plainly, with a piece of its key only where two have the
   expect([label(laptop), label(desktop)]).toEqual(["laptop", "PC"]);
 });
 
+it("a computer that isn't answering says so before it is pressed, and stands last", () => {
+  const x = fixture();
+  x.views[0]!.host.name = "desktop";
+  x.views[1]!.host.name = "laptop";
+  x.views[0]!.silent = true;
+  x.pick.begin(owner);
+  expect(x.rows()!.filter(r => r.id.includes("computer-")).map(r => r.label)).toEqual(["laptop", "desktop · not answering"]);
+});
+
 it("begins the projects with those used last, and shows a working copy only in a search", async () => {
   const x = fixture(), names = () => x.rows()!.filter(r=>/project-\d/.test(r.id)).map(r=>r.label);
   x.views[1]!.resources!.projects = [{name:"alpha",folder:"/g/alpha"},{name:"alpha-try",folder:"/g/alpha-try",of:"alpha"},{name:"zebra",folder:"/g/zebra",used:9}];

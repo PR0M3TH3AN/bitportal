@@ -3,7 +3,7 @@ import type { Agents, HostView } from "./agents.js";
 import { beginnings, beginsFrom, efforts, lastFetched, leftBehind, startedFrom, type BeforeStart } from "./agents-before-start.js";
 import { isSessionId, kindWords } from "./agents-format.js";
 import { firstMessage, modelName, recentText } from "../agents/continuation.js";
-import { matching, NO_PROJECT, permissions, projects, recentModels, SEARCH_FROM, usedLast, unavailable, type Permission, type Provider } from "./agents-launch-options.js";
+import { copiesLast, matching, NO_PROJECT, notAnswering, permissions, projects, recentModels, SEARCH_FROM, usedLast, unavailable, type Permission, type Provider } from "./agents-launch-options.js";
 
 type Source = { host: string; session: string };
 type Stage = "computer" | "project" | "compose" | "model" | "review" | "starting" | "started";
@@ -18,6 +18,7 @@ interface Draft {
   filter: string;
   /** The projects used last there, as they were when the computer was chosen: rows never move under the pointer. */
   first?: string[] | null;
+  copies?: string[] | null;
   page: number;
   kind: Provider;
   model: string;
@@ -101,16 +102,16 @@ export function xrLaunch(o: Options) {
     if (d.note) line(d.note);
     if (stage === "computer") {
       line(d.from ? "Continue in a new thread · Choose a computer" : "New thread · Choose a computer");
-      for (const v of a.computers().filter(v => v.host.owner === d.owner)) {
+      for (const v of a.computers().filter(v => v.host.owner === d.owner).sort((x, y) => Number(x.silent) - Number(y.silent))) {
         const {pubkey, addedAt} = v.host;
-        button("computer-"+pubkey, machine(v), () => {
+        button("computer-"+pubkey, machine(v) + notAnswering(v), () => {
           if (host(d.owner,pubkey)?.host.addedAt !== addedAt) return close();
           d.host = pubkey;
           d.pairedAt = addedAt;
           d.folder = d.model = d.effort = d.filter = "";
           d.begin = undefined;
           d.page = 0;
-          d.first = null;
+          d.first = d.copies = null;
           d.autonomy = "ask";
           d.custom = false;
           show("project");
@@ -133,11 +134,11 @@ export function xrLaunch(o: Options) {
       }
       return actions;
     }
-    const repos = projects(v, (d.first ??= usedLast(v)) ?? []);
+    const repos = projects(v, (d.first ??= usedLast(v)) ?? [], (d.copies ??= copiesLast(v)) ?? []);
     const issue = unavailable(v, o.now());
     const refresh = () => {
       if (a.refreshCompute) button("refresh","Refresh projects", async () => {
-        d.first = null;
+        d.first = d.copies = null;
         try { await a.refreshCompute!(d.host); }
         catch { if (active()) show(stage,"Couldn’t refresh projects."); }
       });

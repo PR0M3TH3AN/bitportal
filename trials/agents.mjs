@@ -1725,9 +1725,22 @@ async function agentsPage() {
       check("the one project it leaves is chosen, its working copy beside it",JSON.stringify(await listed())===JSON.stringify(["Choose a project","Cathedral","Cathedral-try · copy of Cathedral"]) &&
         /\/Cathedral$/.test(await chosen.inputValue()) && !calls().some(c=>c.step==="turn"),[await listed(),await chosen.inputValue()]);
       await shot("new-thread-search");
+      check("few working copies: nothing more to show",await dialog.locator(".new-thread-more-copies").isHidden());
       await search.fill("lighthouse");
       check("where none is left, it says so",JSON.stringify(await listed())===JSON.stringify(["No project by that name"]) && await dialog.locator(".new-thread-start").isDisabled(),await listed());
       await shot("new-thread-none");
+      // Many copies, as agents leave them: ten under the projects, the others by a press.
+      for (let i=1;i<=12;i++) git(cathedral,"worktree","add","-q","-b","copy-"+i,path.join(home,"GitHub","Cathedral-copy-"+i));
+      await search.fill("");
+      await dialog.locator(".new-thread-refresh").click();
+      const rest=dialog.locator(".new-thread-more-copies");
+      check("of many working copies ten show at first, under the project",await until(async()=>{
+        if (await search.isEnabled()) await search.fill("cathedral");
+        return await rest.isVisible() && (await rest.innerText())==="Show 3 more working copies" && (await listed()).length===12 && (await listed())[1]==="Cathedral";
+      },25000),await listed());
+      await shot("new-thread-copies");
+      await rest.click();
+      check("a press shows them all, and the project stays chosen",(await listed()).length===15 && await rest.isHidden() && /\/Cathedral$/.test(await chosen.inputValue()),await listed());
       await search.fill("");
     }
     await dialog.locator("#new-thread-project").selectOption({label:"Cathedral"});

@@ -232,7 +232,9 @@ it("a search that leaves one project chooses it, and starts nothing; one that le
   // Its own copy stands beside it, and can still be taken.
   expect([picked("cathedral"),x.start.disabled]).toEqual(["/g/Cathedral",false]);
   expect(x.project.options.map(o=>o.value)).toEqual(["","/g/Cathedral","/g/Cathedral-try"]);
-  expect([picked("cathedral-try"),picked("doors"),picked("doors-two"),picked("")]).toEqual(["/g/Cathedral-try","","/g/Doors-two",""]);
+  expect([picked("cathedral-try"),picked("door"),picked("doors-two"),picked("")]).toEqual(["/g/Cathedral-try","","/g/Doors-two",""]);
+  // Named exactly so, it is meant, though another one matches too.
+  expect(picked("doors")).toBe("/g/Doors");
   // Taken back by hand, it stays so.
   picked("cathedral");
   x.project.choose("");
@@ -240,6 +242,50 @@ it("a search that leaves one project chooses it, and starts nothing; one that le
   expect(picked("tower")).toBe("");
   expect([x.project.options[0]!.textContent,x.status.textContent,x.start.disabled]).toEqual(["No project by that name","No project by that name.",true]);
   expect(x.launch).not.toHaveBeenCalled();
+});
+
+it("two projects named exactly as typed: neither is chosen, and each says where it is", () => {
+  const x=setup();
+  x.views[0]!.resources!.projects=[{name:"world",folder:"/a/world"},{name:"world",folder:"/b/world"},...Array.from({length:7},(_,i)=>({name:"Other "+i,folder:"/g/other-"+i}))];
+  x.ui.show(laptop,"codex");
+  x.computer.choose(laptop);
+  x.search.typeText("world");
+  expect([x.project.value,x.project.options.map(o=>o.textContent)]).toEqual(["",["Choose a project","world · /a/world","world · /b/world"]]);
+});
+
+it("a copy is found by its own name, stands below the projects, and only ten show until they ask for more", () => {
+  const x=setup(), v=x.views[0]!, more=()=>x.nodes.find(n=>n.className==="new-thread-more-copies")!;
+  const copies=Array.from({length:23},(_,i)=>({name:"portal-try-"+String(i).padStart(2,"0"),folder:"/w/portal-try-"+i,of:"portal"}));
+  v.resources!.projects=[...copies,{name:"arch",folder:"/w/arch",of:"portal"},{name:"portal",folder:"/g/portal"},{name:"portal-kit",folder:"/g/portal-kit"}];
+  v.state={host:"laptop",sessions:[at("/w/portal-try-20/src",90),at("/w/portal-try-7",95)]} as unknown as HostView["state"];
+  x.ui.show(laptop,"codex");
+  x.computer.choose(laptop);
+  expect(more().hidden).toBe(true);
+  x.search.typeText("portal");
+  const rows=()=>x.project.options.map(o=>o.textContent.split(" · ")[0]);
+  expect(x.project.value).toBe("/g/portal");
+  expect(rows().slice(0,6)).toEqual(["Choose a project","portal","portal-kit","portal-try-07","portal-try-20","portal-try-00"]);
+  expect([rows().length,rows().includes("arch"),more().hidden,more().textContent]).toEqual([13,false,false,"Show 13 more working copies"]);
+  more().onclick!();
+  expect([rows().length,more().hidden,x.project.value]).toEqual([26,true,"/g/portal"]);
+  // Another search begins with ten again.
+  x.search.typeText("try");
+  expect([rows().length,more().hidden]).toEqual([11,false]);
+  x.search.typeText("arch");
+  expect(x.project.value).toBe("/w/arch");
+});
+
+it("a computer that isn't answering says so in the list, stands after one that is awake, and is never chosen for them", () => {
+  const x=setup();
+  x.views[0]!.host.name="desktop";
+  x.views[0]!.silent=true;
+  x.views.push(machine(desktop));
+  x.views[1]!.host.name="laptop";
+  x.ui.show(laptop,"codex");
+  expect([x.computer.value,x.computer.options.map(o=>o.textContent)]).toEqual(["",["Choose a computer","laptop","desktop · not answering"]]);
+  x.computer.choose(laptop);
+  expect(x.status.textContent).toBe("desktop hasn't answered. It may be asleep or off. Wake it, then press Refresh projects.");
+  expect(x.start.disabled).toBe(true);
 });
 
 it("offers a search from eight folders on; with fewer, all stand in the list, working copies last", () => {
