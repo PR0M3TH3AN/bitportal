@@ -511,14 +511,14 @@ describe("a whole exchange with a computer, sealed for real", () => {
     } finally {agents.stop();vi.useRealTimers();}
   });
 
-  it("a read receipt clears only the matching notice and is sent once",async()=>{
+  for (const kind of ["claude","codex"]) it(kind+" read receipt clears only the matching notice and is sent once",async()=>{
     const s=standIns({manualLists:true}), at=Math.floor(Date.now()/1000);
     const agents=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
     try {
       agents.start();
       await until(()=>!!s.lists.length);
       const event="a".repeat(32);
-      await s.reply(OWNER,"state",{host:"Desk",at,sessions:[{kind:"codex",id:SESSION,state:"idle",notice:{id:event,kind:"done"}}]},s.lists[0]);
+      await s.reply(OWNER,"state",{host:"Desk",at,sessions:[{kind,id:SESSION,state:kind==="claude"?"stopped":"idle",notice:{id:event,kind:"done"}}]},s.lists[0]);
       expect(await until(()=>agents.session(HOST,SESSION)?.notice?.id===event)).toBe(true);
       agents.noticeSeen!(HOST,SESSION,"b".repeat(32));
       agents.noticeSeen!(HOST,SESSION,event);

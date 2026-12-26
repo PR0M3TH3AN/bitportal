@@ -355,14 +355,14 @@ it("archives and restores through the wrist menu without sending or losing a dra
   } finally { vi.unstubAllGlobals(); }
 });
 
-it("Stop addresses only the offered Codex turn and sends no message",async()=>{
+for (const index of [0,1]) it("Stop addresses only the offered "+(index ? "Claude" : "Codex")+" turn and sends no message",async()=>{
   const {state,host,press,find,stopTurn,send,tab}=fixture();
-  await press("Thread 0");
+  await press("Thread "+index);
   expect(find("Stop")).toBeUndefined();
   state.stopTurn="t1";
   tab.refresh();
   await press("Stop");
-  expect(stopTurn).toHaveBeenCalledExactlyOnceWith(host,"f1111111-1111-4111-8111-111111111110","t1");
+  expect(stopTurn).toHaveBeenCalledExactlyOnceWith(host,"f1111111-1111-4111-8111-11111111111"+index,"t1");
   expect(send).not.toHaveBeenCalled();
 });
 

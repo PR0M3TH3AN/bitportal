@@ -973,7 +973,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const info = agents.detail?.(host, id) ?? {};
     const target=selected;
     const stopping=agents.stopStatus?.(host,id) ?? "", stoppable=info.stopTurn;
-    stopBox.hidden=!stopping && (!agents.stopTurn || !stoppable || s.kind!=="codex");
+    stopBox.hidden=!stopping && (!agents.stopTurn || !stoppable);
     stopButton.hidden=!!stopping || !stoppable;
     stopButton.disabled=offline;
     stopBox.querySelector("span")!.textContent=stopping;

@@ -336,7 +336,7 @@ export function readSession(v: unknown): AgentSession | null {
   return {
     id: s.id,
     kind: s.kind,
-    ...(s.kind==="codex" && notice && typeof notice.id==="string" && /^[a-f0-9]{32}$/.test(notice.id) &&
+    ...(notice && typeof notice.id==="string" && /^[a-f0-9]{32}$/.test(notice.id) &&
       (notice.kind==="done" || notice.kind==="asks" && state==="asks") ? {notice:{id:notice.id,kind:notice.kind}} : {}),
     where: plainWords(s.where, 20) || "unknown",
     title: plainWords(s.title, AGENTS_TITLE_CHARS),
