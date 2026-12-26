@@ -40,7 +40,7 @@ import { enterShell, goFrom, hereAgain, inShell, linksLeaveWhole, markShown } fr
 import { linesAsOne, oneLine } from "../shared/one-line.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { keepPress } from "../shared/door-press.js";
-import { crossInVr, moveWhileHeld } from "./vr-airlock.js";
+import { crossInVr, moveWhileHeld, onThisDevice, ownDoor, type OwnPlace } from "./vr-airlock.js";
 import { whenStopped } from "../shared/stopped.js";
 import { isMenuKey } from "../shared/menu-keys.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
@@ -1118,6 +1118,12 @@ async function start(): Promise<void> {
   const goHomeWorld = (): void => {
     if (!ownHome || travelHeld()) return;
     const naddr = encodeNaddr({ kind: WORLD_KIND, pubkey: ownHome.owner, identifier: ownHome.d, relays: settings.relays.slice(0, 2) });
+    // From a headset, the way a door in the room goes, and VR is kept.
+    if (renderer.xr.isPresenting) {
+      const { url, title } = ownHome;
+      const joined = travelling();
+      return void leaveHeld({ title: title || new URL(url).host, address: url }, buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url }, { immersive: true, joined: joined.joined, mic: joined.mic, ...departing() }));
+    }
     const target = buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: ownHome.url }, { immersive: renderer.xr.isPresenting, joined: travelling().joined, mic: travelling().mic });
     leaving = true;
     crossing.coverNow();
@@ -1802,13 +1808,22 @@ async function start(): Promise<void> {
   /**
    * Through a door whose address is known, from a headset and without leaving it: the check and its card in the chamber,
    * and on with the session still held (`moveHeld`). A link in the chat, and "Back" to the world they came from.
-   * `entry`: where in the world the door leads. `gone`: just before the page moves on.
+   * `entry`: where in the world the door leads. `gone`: just before the page moves on. `own`: to a world of theirs they
+   * are building (`leaveHeld`).
    */
-  const crossHeld = async (airlock: string, id: number, o: { entry?: string; gone?: () => void } = {}): Promise<void> => {
+  const crossHeld = async (airlock: string, id: number, o: { entry?: string; gone?: () => void; own?: OwnWorld } = {}): Promise<void> => {
     const self = await fromLocal(new URL("/go/", location.origin).href);
     if (id !== departure) return;
-    const done = await crossInVr({ crossing, airlock, self, ...(o.entry ? { entry: o.entry } : {}), move: async (...args) => {
+    const own = o.own;
+    const done = await crossInVr({ crossing, airlock, self, ...(o.entry ? { entry: o.entry } : {}), ...(own ? { own: own.card, assess: async (req) => (own.here ? onThisDevice(own.here) : ownDoor(req)) } : {}), move: async (...args) => {
       if (id !== departure) return;
+      if (own) {
+        // What only this world may have is put on its address now, after their press, and it is gone to by the whole
+        // page: never through the page that keeps the screen, which would hold the address.
+        const to = await own.address(args[0]);
+        if (id !== departure) return;
+        return moveHeld(to, "about:blank", { ...args[2], onList: false, verification: null });
+      }
       o.gone?.();
       await moveHeld(...args);
     } });
@@ -1819,6 +1834,8 @@ async function start(): Promise<void> {
       tellCrossing("headset", done.refused ? refusedEnd(done.refused) : "stayed");
       return stayed();
     }
+    // `/go/` as a page would go there without what is theirs alone, so they stay and are told.
+    if (own) throw new Error(`no card for a world of their own: ${done.flat}`);
     // Something the card doesn't draw: `/go/` as a page, as at a door.
     document.body.classList.add("leaving");
     try {
@@ -1827,6 +1844,33 @@ async function start(): Promise<void> {
       /* already ended */
     }
     location.assign(airlock);
+  };
+  /** A world the visitor is building: what its card says, and the address it is gone to by, made only once they press Go. */
+  interface OwnWorld {
+    card: OwnPlace;
+    /** Its address, where it is on this device itself and nothing can check it. */
+    here?: string;
+    address(arrival: string): Promise<string>;
+  }
+  /** From a headset, through a door that isn't a frame in the room: their own home world, and a world they are building. */
+  const leaveHeld = async (where: { title: string; address: string }, airlock: string, own?: OwnWorld): Promise<void> => {
+    if (travelHeld()) return;
+    leaving = true;
+    const id = ++departure;
+    state.leaving = "own";
+    everyDoor?.close();
+    sounds.play("cross");
+    crossing.coverNow();
+    presence.setTransit(true);
+    try {
+      await crossing.leave(where);
+      if (id !== departure) return;
+      await crossHeld(airlock, id, own ? { own } : {});
+    } catch {
+      if (id !== departure) return;
+      stayed();
+      say("That door couldn’t open. Try again.");
+    }
   };
   const dispatchLink = async (raw: string, id: number) => {
     if (travelHeld()) return;
@@ -2465,7 +2509,14 @@ async function start(): Promise<void> {
       going: leavingOnPurpose,
     });
   };
-  const computers = addComputers({ prepare: renewAround, controls, panels: () => panels ?? undefined, presenting: () => renderer.xr.isPresenting, relays: () => settings.relays, accent: ACCENT, signIn: () => void signInHere(), guest: () => isGuest(), secure: () => void secureHere() });
+  const computers = addComputers({ prepare: renewAround, controls, panels: () => panels ?? undefined, presenting: () => renderer.xr.isPresenting, relays: () => settings.relays, accent: ACCENT, signIn: () => void signInHere(), guest: () => isGuest(), secure: () => void secureHere(),
+    crossHeld: (w) => {
+      const { joined, mic } = travelling();
+      return leaveHeld({ title: w.card.title, address: w.url }, buildAirlockUrl(new URL("/go/", location.origin).href, { url: w.url }, { immersive: true, joined, mic, ask: true, ...departing() }), {
+        card: w.card, address: w.address, ...(new URL(w.url).protocol === "http:" ? { here: w.url } : {}),
+      });
+    },
+  });
   hooks.computers = computers;
 
   // ------------------------------------------------------- presence

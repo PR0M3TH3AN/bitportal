@@ -138,7 +138,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 - [ ] `trials/hand-pointer.mjs` also over the picture library's board, the menu on the forearm with tracked hands, and another person.
 - [x] One way to sign out in You, in your own room: "Sign out here and be a guest". The second row, drawn by the page above, did nothing there; the room now also acts on that press if it ever comes (2026-12-22, `src/shell/menu.ts`, `src/walk/you.ts`, `trials/sign-out-row.mjs`).
 - [x] "Back" to the world they came from, pressed in the room in a headset, keeps VR: checked in the chamber like any door, with the first-time card there (`goBack` and `crossHeld` in `src/walk/main.ts`, `trials/back-keeps-vr.mjs`).
-- [ ] The same for two rows that still open a page from a headset: the Home row to a home of one's own, and "Go to … with your terminals" (Your computers).
+- [x] The same for the frame of a home world of one's own, and for "Go to … with your terminals": both keep VR, with the card in the chamber, and leave for terminals is signed only after Go (`leaveHeld` in `src/walk/main.ts`, `trials/home-keeps-vr.mjs`).
 - [x] "Sign In using Phone" is on You again for a guest in a headset. The room hid its own row to make way for the kit's, which kit 0.169.0 took out (`trials/headset-phone-windows.mjs`, a guest).
 - [x] Three daily totals from the page that keeps the screen: the first place of a visit, how long it took, and the menu. Only behind the usage switch, and only once the words were shown (`trials/daily-counts.mjs`).
 - [x] A file that isn't in the build is no longer kept for a year as "not found": the rules for chunks, fonts and previews name the files that are there (`keepForGood`, scripts/kept-for-good.mjs).
