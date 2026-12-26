@@ -21,6 +21,8 @@ export interface RoomBus {
     readonly reverb: Reverb | null;
     /** Make the room answer this way, or not at all (null). The echo already ringing fades out first. */
     set(reverb: Reverb | null): void;
+    /** The same, with `turn` awaited between its pieces: a tenth of a second's work and more on a slow device. */
+    setInTurns(reverb: Reverb | null, turn: () => Promise<void>): Promise<void>;
     /** The visitor's "Room echo": off takes the echo away, whatever the world says. */
     setHeard(on: boolean): void;
     readonly heard: boolean;

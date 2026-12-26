@@ -8,7 +8,7 @@ export { OFFER_WORDS, type PlaceOffer, type PlaceOffered } from "./offer.js";
 export { createControls, type Controls, type ControlsCover, type ControlsMoving, type ControlsOptions, type UiAction, type UiCard, type UiSection, type UiView, type UiItemView, type UiSectionView, type WorldSheet, type WorldButton, type Presence, type Corner, type UiKeys } from "./ui/model.js";
 export { sayWhole } from "./ui/model.js";
 export { mountHud, mountMenu, type Hud } from "./ui/hud.js";
-export { signInHere } from "./ui/sign-in-here.js";
+export { signInFirst, signInHere, type SignInWish } from "./ui/sign-in-here.js";
 export { mayFetchUnasked } from "./unasked.js";
 export { portHere, type WorldPort } from "./ui/port.js";
 export { addDoorControls, vouchedWords, type DoorControls, type DoorControlsOptions, type MenuDoor } from "./door-controls.js";

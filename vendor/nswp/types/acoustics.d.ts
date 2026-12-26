@@ -70,6 +70,8 @@ export declare const IMPULSE_MOST_SECONDS = 8;
  * before `wet` is applied.
  */
 export declare function roomImpulse(sampleRate: number, reverb: Pick<Reverb, "decay" | "predelay" | "tone">): [Float32Array, Float32Array];
+/** One ear's half of `roomImpulse` (0 left, 1 right), for a page that makes the two with a pause between. */
+export declare function roomImpulseFor(ear: 0 | 1, sampleRate: number, reverb: Pick<Reverb, "decay" | "predelay" | "tone">): Float32Array;
 /**
  * How long a made answer takes to fall by 60 dB, measured from its own energy (Schroeder's backward integration,
  * fitted between -5 and -35 dB and carried on to -60): to check that `roomImpulse`, or a room the page has built,

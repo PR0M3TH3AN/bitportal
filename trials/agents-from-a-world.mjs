@@ -226,8 +226,11 @@ window.__xr.installRuntime({ forceInstall: true });
   const goBefore = went.length;
   const worldBefore = worldAsked.length;
   if (key) await pressOnMenu(key).catch(() => false);
-  const back = await until(() => went.slice(goBefore).find((u) => u.startsWith(`${PORTAL}/go/#`) && u.includes(`to=${encodeURIComponent(NADDR)}`)) ?? null, 30000);
-  check("pressed: through the Airlock to the same door, still asking for a headset, and not for Agents again", !!back && back.includes("xr=1") && !back.includes("who="), { back, went: went.slice(goBefore) });
+  // Checked in the chamber, in VR (src/walk/main.ts, `goBack`; trials/back-keeps-vr.mjs has the whole of it), so no
+  // Airlock page is opened: the world's own arrival says where they came from.
+  const back = await until(() => went.slice(goBefore).find((u) => u.startsWith(WORLD_ORIGIN) && u.includes("nswp=")) ?? null, 30000);
+  const said = (() => { try { return JSON.parse(Buffer.from(new URLSearchParams(new URL(back).hash.slice(1)).get("nswp"), "base64url").toString("utf8")); } catch { return null; } })();
+  check("pressed: back to the same world with no Airlock page in between, still asking for a headset", said?.immersive === true && !went.slice(goBefore).some((u) => u.startsWith(`${PORTAL}/go/`)), { back, said, went: went.slice(goBefore) });
   check("and on to the world", await until(() => (worldAsked.slice(worldBefore).some((w) => w.url.startsWith(WORLD_URL.split("#")[0])) ? true : null), 30000), worldAsked.slice(worldBefore));
 
   check("no page errors", errors.length === 0, errors);

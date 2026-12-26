@@ -64,7 +64,7 @@ export interface GateOffer {
     readonly words: string;
 }
 /** What the gate needs of the page's signer: no more than it uses. */
-export type GateSigner = Pick<WorldSigner, "state" | "pubkey" | "host" | "have" | "buy" | "guests" | "onChange" | "whenAnswered">;
+export type GateSigner = Pick<WorldSigner, "state" | "pubkey" | "host" | "have" | "buy" | "guests" | "onChange" | "whenAnswered"> & Partial<Pick<WorldSigner, "buyAnswer">>;
 export interface PaidGateOptions {
     /** The page's own signer, or null where the visitor came with none (`worldGate` gives it). Asked each time. */
     signer: () => GateSigner | null;
@@ -135,6 +135,12 @@ export interface PaidGate {
     readonly host: string;
     /** A purchase is with the visitor now, at their sign-in address. */
     readonly buying: boolean;
+    /**
+     * How a purchase stands whose page was closed with nothing said; "" where there is none. "checking" while their sign-in
+     * address may still say how it ended, "not-paid" once it says that nothing was paid. "unknown" where no word came: the
+     * next `buy` then only looks whether they hold it, with no question and no payment, and buying is offered again after.
+     */
+    readonly closedBuy: "" | "checking" | "unknown" | "not-paid";
     /** The visitor signed in here, where they are one of this world's keepers (their key), or null: "Who comes in" is theirs. */
     readonly keeper: string | null;
     /** Who the guest list itself names, as read (not the keepers, always let in), where the world is by invitation; else null. */
@@ -156,6 +162,11 @@ export interface PaidGate {
      * asks them on its own page. Resolves true only once a receipt that holds up has opened the gate.
      */
     buy(listing?: string): Promise<boolean>;
+    /**
+     * What to say of the last `buy` where it was never put to the visitor, since this site had asked too often: that
+     * nothing was paid, and to wait. "" otherwise.
+     */
+    readonly refusal: string;
     /** Look again now: at what is held, and for any listing that couldn't be read. */
     check(): Promise<void>;
     /** Be told when anything above may have changed. Returns how to stop. */
