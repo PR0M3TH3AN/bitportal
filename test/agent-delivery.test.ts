@@ -30,7 +30,7 @@ it("says what a message waits for only where they have to do something, and what
   const line={who:"user" as const,key:"x",text:"hello",at:1,sent:"queued" as const};
   expect([deliveryLabel(line),waitsFor(line,"laptop")]).toEqual(["Queued on your computer",""]);
   const waits={...line,waitsFor:"chatgpt" as const};
-  expect([deliveryLabel(waits),waitsFor(waits,"laptop")]).toEqual(["Waiting","This goes on when you open this chat in ChatGPT on laptop."]);
+  expect([deliveryLabel(waits),waitsFor(waits,"laptop")]).toEqual(["Waiting","Codex gets this when you open this chat in ChatGPT on laptop."]);
   const said=(answered:boolean,ok:boolean,content={})=>takenBack({answered,ok,content},"Its words are in the field.");
   expect(said(true,true)).toBe("Taken back. Its words are in the field.");
   expect(said(true,false)).toBe("Too late to take it back: it has gone on.");

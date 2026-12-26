@@ -68,9 +68,9 @@ const check = (name, ok, got) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 900)}`}`);
 };
 // A part has eight minutes. The whole has grown past that, its headset half alone taking about four. Who answers next
-// goes there and back on a computer, a phone and a headset: five minutes for one of them.
+// goes there and back on a computer, a phone and a headset: five minutes for one of them, ten for the headset.
 const whoAt = ["desk", "phone", "headset"].filter((at) => process.argv.includes("--" + at));
-const MINUTES = whoTrial ? (whoAt.length === 1 ? 5 : 14) : process.argv.some((a) => a.startsWith("--")) ? 8 : 14;
+const MINUTES = whoTrial ? (whoAt.length === 1 ? (whoAt[0] === "headset" ? 10 : 5) : 16) : process.argv.some((a) => a.startsWith("--")) ? 8 : 14;
 setTimeout(() => {
   console.error(`agents: over ${MINUTES} minutes, stopped`);
   process.exit(2);
@@ -114,6 +114,15 @@ if (projectTrial || newThreadTrial) {
   }
   fs.writeFileSync(config,JSON.stringify({...JSON.parse(fs.readFileSync(config,"utf8")),
     startIn:[path.dirname(project)],git:"/usr/bin/git",worktrees:path.join(home,"worktrees"),...(whoTrial ? {switches:true,mostAutonomy:"edits"} : {})}));
+}
+/** ChatGPT runs on the computer and holds another chat, not titles.cx: what is sent there waits (nswp-agents D429). */
+function chatgptBeside() {
+  for (const what of ["keeps","nolink"]) fs.writeFileSync(path.join(STANDIN,ids.cx+"."+what),"");
+  const locks=path.join(codexHome,"thread-writer-locks"), ready=path.join(STANDIN,"chatgpt-ready");
+  fs.mkdirSync(locks,{recursive:true});
+  const p=spawn("flock",["-x",path.join(locks,"another.lock"),process.execPath,"-e","require('fs').writeFileSync(process.argv[2],'ready');setInterval(()=>{},1e9)","app-server",ready],
+    {argv0:path.join(bin,"codex"),stdio:"ignore",detached:true});
+  return { ready:()=>until(()=>fs.existsSync(ready),5000), stop() { if (p.pid) try { process.kill(-p.pid,"SIGTERM"); } catch {} } };
 }
 /** Chats that another AI goes on with (--who-answers), each in the project's folder: one to go there and back, one whose first turn fails. */
 const whoChats = Object.fromEntries(["desk", "phone", "headset"].flatMap((at, i) => [["wall", 5 + i], ["gate", 8 + i]].map(([what, n]) => [`${what}-${at}`, { id: `b${n.toString(16)}111111-1111-4111-8111-111111111111`, title: `Garden ${what}, ${at}` }])));
@@ -670,14 +679,14 @@ async function queueRestart() {
         const messages = page.locator("#lines");
         const count = async () => (await messages.innerText()).split(queued).length-1;
         check("queue: fresh profile at "+width+" recovers just the requested thread",await until(async () =>
-          await count()===1 && /Queued on your computer|goes on when you open this chat in ChatGPT on/.test(await messages.innerText()) &&
+          await count()===1 && /Queued on your computer|Codex gets this when you open this chat in ChatGPT on/.test(await messages.innerText()) &&
           !(await messages.innerText()).includes("OTHER-THREAD-INPUT"),15000));
         const card = messages.locator("article").filter({hasText:photo});
         check("queue: original upload time survives restart at "+width,await card.locator("time").evaluate((t,at)=>
           Date.parse(t.dateTime)===at && t.title && t.getAttribute("aria-label")===t.title &&
           t.textContent.includes(new Intl.DateTimeFormat(undefined,{hour:"numeric",minute:"2-digit"}).format(at)),photoTime));
         check("queue: recovered PNG and caption visible once at "+width+" with expiry, no local path",
-          await card.count()===1 && (await card.locator("b").innerText()).includes(/goes on when you open this chat in ChatGPT on/.test(await card.innerText()) ? "Waiting" : "Queued on your computer") &&
+          await card.count()===1 && (await card.locator("b").innerText()).includes(/Codex gets this when you open this chat in ChatGPT on/.test(await card.innerText()) ? "Waiting" : "Queued on your computer") &&
           /Image attachment.*image\/png/.test(await card.locator(".file-card").innerText()) &&
           (await card.innerText()).includes("Expires") && !/Private attachment|my-image|\[private\]/.test(await messages.innerText()),await card.innerText());
         if (width === 390) {
@@ -700,14 +709,9 @@ async function queueRestart() {
     check("queue: no replay on restart",calls().length===before);
     // From nswp-agents D429 on, a computer says what a message waits for, and gives it back.
     if (!process.env.AGENTS_CHECKOUT || !/"keeps"/.test(fs.readFileSync(path.join(process.env.AGENTS_CHECKOUT,"sessions-channel/stand-in-agent.mjs"),"utf8"))) return;
-    for (const what of ["keeps","nolink"]) fs.writeFileSync(path.join(STANDIN,ids.cx+"."+what),"");
-    // ChatGPT runs there and holds another chat, not this one.
-    const locks=path.join(codexHome,"thread-writer-locks"), ready=path.join(STANDIN,"chatgpt-ready");
-    fs.mkdirSync(locks,{recursive:true});
-    const chatgpt=spawn("flock",["-x",path.join(locks,"another.lock"),process.execPath,"-e","require('fs').writeFileSync(process.argv[2],'ready');setInterval(()=>{},1e9)","app-server",ready],
-      {argv0:path.join(bin,"codex"),stdio:"ignore",detached:true});
+    const chatgpt=chatgptBeside();
     try {
-    check("waits: ChatGPT runs, without this chat",await until(()=>fs.existsSync(ready),5000));
+    check("waits: ChatGPT runs, without this chat",await chatgpt.ready());
     for (const [width,height] of [[1104,608],[390,844]]) {
       const browser = await contextWith(seed,{width,height},undefined,width===390), words = "Not this after all, "+width+".";
       try {
@@ -718,7 +722,7 @@ async function queueRestart() {
         await page.locator("#draft").fill(words);
         await page.locator("#send").click();
         const own = page.locator("#lines article").filter({hasText:words}), foot = own.locator(".waits-for");
-        check("waits: at "+width+" it says for what, beside Take back",await until(async()=>/This goes on when you open this chat in ChatGPT on .+\./.test(await foot.innerText().catch(()=>"")) &&
+        check("waits: at "+width+" it says for what, beside Take back",await until(async()=>/Codex gets this when you open this chat in ChatGPT on .+\./.test(await foot.innerText().catch(()=>"")) &&
           await foot.locator(".take-back").isVisible(),20000),await page.locator("#lines").innerText());
         const stands = await foot.evaluate(f=>{const [words,back,all]=[f.querySelector("span"),f.querySelector("button"),f].map(e=>e.getBoundingClientRect());return [back.left-words.right,back.left-all.left].map(Math.round);});
         check("waits: at "+width+" Take back stands clear of the sentence, or on a line of its own",stands[0]>=8 || stands[1]===0,stands);
@@ -732,7 +736,7 @@ async function queueRestart() {
       } finally { await browser.close(); }
     }
     } finally {
-      if (chatgpt.pid) try { process.kill(-chatgpt.pid,"SIGTERM"); } catch {}
+      chatgpt.stop();
       for (const what of ["keeps","nolink"]) fs.rmSync(path.join(STANDIN,ids.cx+"."+what),{force:true});
     }
   } finally { db.close(); }
@@ -1804,7 +1808,7 @@ async function agentsPage() {
     if (canNewest) {
       const from=dialog.locator("#new-thread-from"), offered=()=>from.locator("option").allTextContents();
       check("a folder that is only behind: the newest main stands there beforehand",await until(async()=>/^Newest version \(main\) · 1 commit newer than this folder$/.test((await offered())[0] ?? "")) && await from.inputValue()==="main",await offered());
-      check("the changed file is named under the choice",/^\d+ changed files? in this folder (isn't|aren't) committed\. This chat won't see (it|them)\.$/.test(await dialog.locator(".new-thread-left").innerText()),await dialog.locator(".new-thread-left").innerText());
+      check("the changed file is named under the choice",/^(1 changed file here isn't committed\. It doesn't|\d+ changed files here aren't committed\. They don't) come along, whichever you choose\.$/.test(await dialog.locator(".new-thread-left").innerText()),await dialog.locator(".new-thread-left").innerText());
       await from.selectOption("");
     }
     if (fs.existsSync(path.join(runner,"sessions-channel","before-start.mjs"))) {
@@ -3112,6 +3116,78 @@ async function headset(shelf) {
     await wait(5000);
     await shootMenu("who-codex");
     check("who answers, headset: Codex answers now, in the same thread",!!await button("Codex") && !!await whereIs("Message") && starts()===had+1,starts()-had);
+    /** The keys come up, one letter is written, and Done puts it in the box. */
+    const write=async()=>{
+      if (!(await pressOnMenu("Message") && await until(async()=>(await keyboard()).open,5000))) return false;
+      for (const name of ["a","done"]) await pointAndPress(await ev(name=>window.__bitportalTest.panels.keyboard.pointOf("kb:"+name)?.toArray(),name));
+      return !!await until(async()=>!(await keyboard()).open,5000);
+    };
+    const goesNext=async(from,to)=>{
+      const l=await button(from);
+      return !!l && await pressOnMenu(l) && !!await until(()=>whereIs("On another computer or project…"),8000) && await pressOnMenu(to) && !!await button(to);
+    };
+    /** A row of the list that is in sight, to point at while it scrolls. */
+    const inList=async()=>{ for (const title of [...Object.values(whoChats).map(c=>c.title),...Object.values(titles)]) if (await whereIs(title)) return title; return titles.saved; };
+    /** Finds a row further down or back up. Where the list doesn't move any more, that way has ended. */
+    const far=async(label)=>{
+      for (const way of [1,-1]) for (let i=0, still=0; i<90 && still<2; i++) {
+        if (await whereIs(label)) return true;
+        const over=await inList(), at=await whereIs(over);
+        if (!at) break;
+        await placeHands(at);
+        await frames(3);
+        await ev((y)=>window.__bitportalTest.device.controllers.right.updateAxes("thumbstick",0,y),way);
+        await wait(150);
+        await ev(()=>window.__bitportalTest.device.controllers.right.updateAxes("thumbstick",0,0));
+        await frames(3);
+        const now=await whereIs(over);
+        still=now && Math.hypot(...now.map((v,i)=>v-at[i]))<0.002 ? still+1 : 0;
+      }
+      return !!await whereIs(label);
+    };
+    // Only the five newest stand there until all are asked for.
+    let all=false;
+    const seek=async(label)=>{
+      if (!all) all=await far("Show all recent") && await pressOnMenu("Show all recent") && !!await until(()=>whereIs("Show fewer"),8000);
+      return await far(label);
+    };
+    // Back again: what is said before Send, and Claude once it has the chat.
+    await until(()=>calls().findLast(c=>c.step==="turn" && c.how==="app-server"),10000);
+    await wait(3000);
+    const wrote=await write(), returns=wrote && await goesNext("Codex","Claude");
+    await wait(2000);
+    await shootMenu("who-going-back");
+    const resumed=()=>calls().filter(c=>c.id===chat.id && c.step==="turn").length, before=resumed();
+    check("who answers, headset: Claude is chosen again, and nothing goes on by that",returns && !!await until(()=>whereIs("Stay with Codex"),8000),{wrote,returns});
+    check("who answers, headset: Send takes it back to Claude's own chat, once",await pressOnMenu("Send") && !!await until(()=>resumed()===before+1,45000) && !!await button("Claude") && starts()===had+1,{turns:resumed()-before,started:starts()-had});
+    await wait(2000);
+    await shootMenu("who-back");
+    // Codex can't start: Claude has the chat as it was, with the words in the box.
+    const none=path.join(STANDIN,"start.noallowance"), gate=whoChats["gate-headset"].title, spent=whoChats["gate-desk"].title;
+    fs.writeFileSync(none,"");
+    const gateOpen=await seek(gate) && await pressOnMenu(gate) && !!await button("Claude") && await write() && await goesNext("Claude","Codex");
+    await wait(3000);
+    const failed=gateOpen && await pressOnMenu("Send") && !!await until(()=>starts()===had+2,45000) && !!await button("Claude",45000);
+    await wait(6000);
+    await shootMenu("who-not-started");
+    check("who answers, headset: Codex couldn't start, and Claude answers again in the same thread",failed && !!await whereIs("Message") && starts()===had+2,{gateOpen,failed,started:starts()-had});
+    fs.rmSync(none);
+    // Claude has run out: who could go on stands right there, and starts nothing.
+    const out=await seek(spent) && await pressOnMenu(spent) && !!await until(()=>whereIs("Let Codex go on"),20000);
+    await wait(1000);
+    await shootMenu("who-run-out");
+    check("who answers, headset: run out, and Let Codex go on is on the sheet",out && !!await whereIs("Send"));
+    check("who answers, headset: it opens the choice and starts nothing",out && await pressOnMenu("Let Codex go on") && !!await until(()=>whereIs("Stay with Claude"),15000) && starts()===had+2,starts()-had);
+    // A message that waits for ChatGPT, and the way back.
+    const chatgpt=chatgptBeside();
+    try {
+    const ready=await chatgpt.ready(), cx=ready && await seek(titles.cx) && await pressOnMenu(titles.cx) && await write() && await pressOnMenu("Send") && !!await until(()=>whereIs("Take back"),30000);
+    await wait(1000);
+    await shootMenu("who-waiting");
+    check("who answers, headset: a message to Codex waits, with Take back beside it",cx);
+    check("who answers, headset: Take back takes it out of the chat again",cx && await pressOnMenu("Take back") && !!await until(async()=>!await whereIs("Take back"),20000));
+    await shootMenu("who-taken-back");
+    } finally { chatgpt.stop(); }
     check("who answers, headset: no page errors",errors.length===0,errors);
     await everyDot();
     await ctx.close();
@@ -3842,7 +3918,7 @@ async function whoPage(size) {
   await choose(/^Codex/);
   await until(() => page.locator("#send").isEnabled(), 20000);
   await press(page.locator("#send"));
-  check(n("no allowance left: said so, and Claude has the chat as it was"), !!(await until(async () => /no allowance left/.test(await said()) && /Nothing was changed/.test(await said()), 45000)) && /^Claude/.test(await who()), [await who(), await said()]);
+  check(n("no allowance left: said so, and Claude has the chat as it was"), !!(await until(async () => /no allowance left/.test(await said()) && /Your chat with Claude is as it was/.test(await said()), 45000)) && /^Claude/.test(await who()), [await who(), await said()]);
   check(n("and the words are back in the box"), !!(await until(async () => await draft.inputValue() === WHO_WORDS, 5000)), await draft.inputValue());
   await shot("no-allowance");
   fs.rmSync(none);
@@ -3879,6 +3955,12 @@ try {
     const runs = (at) => !whoAt.length || whoAt.includes(at);
     if (runs("desk")) await part(whoPage, "desk");
     if (runs("phone")) await part(whoPage, "phone");
+    // One whose Claude has run out, until two hours from now, as its record says it.
+    if (runs("headset")) {
+      const { id } = whoChats["gate-desk"], file = path.join(mk("laptop", ".claude", "projects", "-garden"), `${id}.jsonl`), said = { sessionId: id, timestamp: iso(Date.now()), cwd: path.join(home, "GitHub", "Cathedral") };
+      fs.appendFileSync(file, line({ ...said, type: "assistant", isApiErrorMessage: true, error: "rate_limit", message: { role: "assistant", model: "<synthetic>", stop_reason: "stop_sequence", content: [{ type: "text", text: "You've hit your limit." }] } }) +
+        line({ ...said, type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: nowS() + 7200 } }));
+    }
     // The newest by now, so that it stands on top of the list in the headset.
     fs.utimesSync(path.join(mk("laptop", ".claude", "projects", "-garden"), `${whoChats["wall-headset"].id}.jsonl`), new Date(), new Date());
     if (runs("headset")) await part(headset, {});
@@ -3937,9 +4019,13 @@ try {
   if (runner && !interactionTrial && !whoTrial && !pictureTrial && !process.argv.includes("--headset-only") && !process.argv.includes("--menu-only") && !process.argv.includes("--refresh-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();
   // A host older than nswp-agents A1 takes no `status`, which Agents asks once a page to tell an old host from a new
   // one (that is how the tab says to update it): refusing that is the old host doing as it should.
-  // `"refused":"unseen"` (D429) is no answer to the page: the made-up Codex asked its computer for something in a form
-  // the helper doesn't know. That was always declined; since D429 it is written down too.
-  const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l) && !/"refused":"unseen"/.test(l));
+  const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l));
+  // Once in each part where Codex goes on, the made-up one asks for a command without its turn or folder, which can only
+  // be declined. Since D429 the helper writes that down. One such line a part is right; a second, or another reason, is not.
+  for (let n = whoTrial ? whoAt.length || 3 : 0; n > 0; n--) {
+    const at = refusedLines.findIndex((l) => /"refused":"unseen","why":"unknown"/.test(l));
+    if (at >= 0) refusedLines.splice(at, 1);
+  }
   check("the host refused nothing it was sent", refusedLines.length === 0, refusedLines.slice(0, 6));
 } catch (e) {
   check("ran to the end", false, String(e).slice(0, 400));

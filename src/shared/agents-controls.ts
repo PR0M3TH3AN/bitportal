@@ -749,11 +749,12 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const moving = changing.busy(target.host,target.session), back = !!s?.cameFrom && changing.trouble(target.host,target.session);
         if (s && !review && !offer) {
           const more = changing.more(target.host,target.session), usage = a.detail?.(target.host,target.session)?.usage;
-          const said = [...changing.words(target.host,target.session),
-            ...(!changing.gaveBack(target.host,target.session) ? [] : drafts.waiting(target.host+"/"+target.session) ? [waitsForBox] : drafts.has(target.host+"/"+target.session) ? [stillInBox] : [])];
-          // It stopped for lack of allowance: right there is who could go on.
-          const out = !!other && !chosen && !moving && !said.length && (s.state==="idle" || s.state==="stopped") && allowance(usage).limited;
-          if (out) said.push(outWords(s.kind,untilTime(backAt(usage))));
+          // It stopped for lack of allowance: right there is who could go on. Where the other one couldn't either, both are said.
+          const both = changing.gaveBack(target.host,target.session), saying = changing.words(target.host,target.session,allowance(usage).limited);
+          const spent = !!other && !chosen && !moving && (!saying.length || both) && (s.state==="idle" || s.state==="stopped") && allowance(usage).limited;
+          const out = spent && !both, line = spent ? [outWords(s.kind,untilTime(backAt(usage)))] : [];
+          const said = [...saying, ...line,
+            ...(!both ? [] : drafts.waiting(target.host+"/"+target.session) ? [waitsForBox] : drafts.has(target.host+"/"+target.session) ? [stillInBox] : [])];
           for (const [i,label] of shortLines([...said,...(moreOpen===target ? more : [])]).entries())
             tools({id:id+"-answers-word-"+i,kind:"line",label,act:()=>{}});
           const stays = chosen ? changing.stays(target.host,target.session) : null;
