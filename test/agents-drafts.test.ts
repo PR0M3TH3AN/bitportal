@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { finalizeEvent, getConversationKey, getPublicKey, nip44Decrypt, nip44Encrypt } from "@nswp/core";
 import { DRAFTS_KEY, followDrafts, keepDrafts, sameWords, type Drafts, type Held, type News, type Shown } from "../src/agents/drafts.js";
-import { stillAgain, type Again } from "../src/agents/open-again.js";
+import { stillAgain, type Again, type Open } from "../src/agents/open-again.js";
 import type { Vault } from "../src/shared/sync.js";
 
 const DAY = 86_400_000;
@@ -123,6 +123,50 @@ it("says so where they aren't kept, and never writes over what it can't open", a
   expect(await b.save(me.pubkey, words(["h/1", "Old"], ["h/2", "New"]))).toBe(false);
   expect(await b.save(me.pubkey, words(["h/2", "New"]))).toBe(false);
   expect(d.kept.size).toBe(0);
+});
+
+it("keeps the thread in front beside the words, sealed, and neither takes the other along", async () => {
+  const d = device(), a = d.page(me), open: Open = { host: "laptop", id: "one", wide: false, mark: { line: "k3", at: 1700, path: [1, 2], by: -0.25 } };
+  await a.keepPlace(me.pubkey, open);
+  expect(d.kept.get(DRAFTS_KEY)).not.toMatch(/laptop|one"|k3|1700/);
+  expect(await d.page(me).load(me.pubkey)).toBeUndefined(); // no words, and the place stays
+  expect(await d.page(me).place(me.pubkey)).toEqual(open);
+  await a.save(me.pubkey, words(["laptop/one", "Words"]));
+  await a.save(me.pubkey, words());
+  expect(await d.page(me).place(me.pubkey)).toEqual(open);
+  await a.save(me.pubkey, words(["laptop/one", "Words"]));
+  await a.keepPlace(me.pubkey, { host: "desk", id: "two", wide: true });
+  expect(await d.page(me).load(me.pubkey)).toEqual(words(["laptop/one", "Words"]));
+  expect(await d.page(me).place(me.pubkey)).toEqual({ host: "desk", id: "two", wide: true });
+  // For somebody else, after seven days and on sign-out it is gone as the words are.
+  expect(await d.page(other).place(other.pubkey)).toBeUndefined();
+  d.at.now += 7 * DAY;
+  expect(await d.page(me).place(me.pubkey)).toBeUndefined();
+  await d.page(me).load(me.pubkey);
+  expect(d.kept.size).toBe(0);
+  const late = a.keepPlace(me.pubkey, open);
+  a.forget();
+  await late;
+  expect(d.kept.size).toBe(0);
+});
+
+it("writes the thread in front only where it changed here, and never for a visit only", async () => {
+  const d = device(), a = d.page(me), b = d.page(me), one: Open = { host: "h", id: "1", wide: false }, two: Open = { host: "h", id: "2", wide: false };
+  await a.keepPlace(me.pubkey, one);
+  await b.keepPlace(me.pubkey, two);
+  await a.keepPlace(me.pubkey, one); // nothing moved there since
+  expect(await d.page(me).place(me.pubkey)).toEqual(two);
+  d.at.visit = true;
+  await d.page(me).keepPlace(me.pubkey, one);
+  expect(await d.page(me).place(me.pubkey)).toEqual(two);
+  // What couldn't be written is tried again.
+  d.at.visit = false;
+  d.at.locked = true;
+  const c = d.page(me);
+  await c.keepPlace(me.pubkey, one);
+  d.at.locked = false;
+  await c.keepPlace(me.pubkey, one);
+  expect(await d.page(me).place(me.pubkey)).toEqual(one);
 });
 
 it("remembers which were on their way as the page went", async () => {
@@ -274,13 +318,21 @@ describe("the same words in every place on this device", () => {
   function place(d: ReturnType<typeof device>, out = { signed: false }) {
     let owner: string | null = null, visible = false;
     const boxes = new Map<string, string>(), sending = new Set<string>(), asked: string[] = [];
+    const at: { front?: Open; touched: boolean; here: boolean } = { touched: false, here: true };
     const render: Shown = Object.assign((account: string | null, on: boolean) => {
       if (account !== owner) boxes.clear();
+      if (!on || account !== owner) at.front = undefined;
+      if (on && !visible) at.touched = false;
       owner = account; visible = on;
     }, {
-      again: () => owner ? { owner, drafts: [...boxes] as [string, string][], ...(sending.size ? { sending: [...sending] } : {}) } : undefined,
-      openAgain(was: Again) {
+      again: () => owner ? { owner, drafts: [...boxes] as [string, string][], ...(sending.size ? { sending: [...sending] } : {}), ...(at.front ? { open: at.front } : {}) } : undefined,
+      touched: () => at.touched,
+      openAgain(was: Again, open: boolean) {
         if (owner !== was.owner || !visible) return false;
+        if (open && was.open && !at.front) {
+          if (!at.here) return false;
+          at.front = was.open;
+        }
         for (const [k, t] of was.drafts) if (!boxes.has(k)) { boxes.set(k, t); if (was.sending?.includes(k)) asked.push(k); }
         return true;
       },
@@ -291,7 +343,8 @@ describe("the same words in every place on this device", () => {
     let who: string | null = null, on = false;
     const draw = () => words.draw(who, on);
     const words = sameWords({ render, drafts: d.page(me), signedOut: () => out.signed, came: draw, openToo: () => false });
-    const p = { boxes, sending, asked, words,
+    const p = { boxes, sending, asked, words, at, draw,
+      choose: async (id: string, more: Partial<Open> = {}) => { at.touched = true; at.front = { host: "h", id, wide: false, ...more }; (render as Shown).placed?.(); await settle(500); },
       show: async (account: string | null, seen: boolean) => { who = account; on = seen; draw(); await settle(); },
       type: async (key: string, text: string) => { if (text) boxes.set(key, text); else boxes.delete(key); words.wrote(); await settle(500); } };
     places.push(p);
@@ -325,6 +378,62 @@ describe("the same words in every place on this device", () => {
     // Nor does it bring back later what was sent.
     await settle(5000);
     expect(new Map((await d.page(me).load(me.pubkey))!.drafts)).toEqual(new Map([["h/1", "First, and more"], ["h/3", "Third"]]));
+  });
+
+  it("the thread last in front, and where they were reading it, open in the next place that is shown", async () => {
+    const d = device(), page = place(d), menu = place(d), room = place(d), mark = { line: "k", at: 5, path: [0], by: 0 };
+    await page.show(me.pubkey, true);
+    expect(page.at.front).toBeUndefined();
+    await page.choose("1", { mark });
+    await menu.show(me.pubkey, true);
+    expect(menu.at.front).toEqual({ host: "h", id: "1", wide: false, mark });
+    await menu.choose("2");
+    // Never moved by another place, and that one's visit doesn't write its own over the newer one.
+    await settle(5000);
+    expect(page.at.front?.id).toBe("1");
+    await room.show(me.pubkey, true);
+    expect(room.at.front?.id).toBe("2");
+    // Put away and shown again, as a headset's menu is all the time.
+    await room.show(me.pubkey, false);
+    expect(room.at.front).toBeUndefined();
+    await room.show(me.pubkey, true);
+    expect(room.at.front?.id).toBe("2");
+  });
+
+  it("they choose for themselves: nothing opens once they pressed something, after half a minute, or where the list was in front", async () => {
+    const d = device(), page = place(d);
+    await page.show(me.pubkey, true);
+    await page.choose("1");
+    const late = async (then: (p: ReturnType<typeof place>) => Promise<void> | void) => {
+      const p = place(d);
+      p.at.here = false; // its computer hasn't answered yet
+      await p.show(me.pubkey, true);
+      expect(p.at.front).toBeUndefined();
+      await then(p);
+      p.at.here = true;
+      p.draw();
+      await settle();
+      return p.at.front?.id;
+    };
+    expect(await late(() => {})).toBe("1");
+    expect(await late(p => { p.at.touched = true; })).toBeUndefined();
+    // The made-up clock here moves the timers alone.
+    expect(await late(() => { const at = Date.now() + 30_001; vi.spyOn(Date, "now").mockReturnValue(at); })).toBeUndefined();
+    vi.mocked(Date.now).mockRestore();
+    await page.choose("1", { list: true });
+    expect(await late(() => {})).toBeUndefined();
+  });
+
+  it("nothing of it is left after they sign out", async () => {
+    const d = device(), out = { signed: false }, page = place(d, out);
+    await page.show(me.pubkey, true);
+    await page.choose("1");
+    out.signed = true;
+    await page.show(null, false);
+    expect(d.kept.size).toBe(0);
+    out.signed = false;
+    await page.show(me.pubkey, true);
+    expect(page.at.front).toBeUndefined();
   });
 
   it("both open: what is written in one comes to the other, and never over what they write there", async () => {

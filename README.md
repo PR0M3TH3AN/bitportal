@@ -1110,6 +1110,10 @@ Replies arrive automatically. The BitAgents page also checks the open chat perio
 when you return or reconnect. To check now, **swipe up at the bottom of a chat** or **pull down at
 the top of the session groups**. Each view also has a refresh button. Your draft stays in place.
 
+On one device BitAgents goes on where you left it: words you haven't sent, the thread in front and where you were
+reading are the same on the page, in the menu over a world and in a headset. They are kept on that device only, sealed
+to your account, for seven days or until you sign out. A thread you already have open is never moved from elsewhere.
+
 **Enter adds a line.** To send a draft, press **Send**. When Claude or Codex shares a suggested
 next prompt, it appears faded inside the empty field. Press **Space** or **Use suggestion** to
 edit it. Typing your own prompt takes precedence. A suggestion visible only inside another app

@@ -56,7 +56,7 @@ export function keepPlace(record: HTMLElement, list: HTMLElement, news: HTMLButt
   /** The conversation was put away (a phone's list, another tab): where it comes back is the browser's doing, not theirs. */
   let away = false;
   /** What is at the top of the view: the row, the block of it there, the way to that block, and how far from the edge. */
-  let eye: { row: HTMLElement; block: Element; path: number[]; block0: number; row0: number } | undefined;
+  let eye: { row: HTMLElement; block: Element; path: number[]; block0: number; row0: number; by: number } | undefined;
 
   const shown = () => {
     if (record.clientHeight > 0) return true;
@@ -68,6 +68,8 @@ export function keepPlace(record: HTMLElement, list: HTMLElement, news: HTMLButt
   const atEnd = () => record.scrollHeight - record.scrollTop - record.clientHeight <= END;
   // The page may be drawn smaller than it is laid out: boxes are measured as drawn, scrolling as laid out.
   const drawn = () => record.getBoundingClientRect().height / record.offsetHeight || 1;
+  /** That, in parts of the block's own height: the same words stand elsewhere in a wider or a narrower place. */
+  const part = (px: number, el: Element) => Math.round(Math.max(-1, Math.min(1, px / (el.getBoundingClientRect().height / drawn() || 1))) * 1000) / 1000;
   const from = (el: Element) => (el.getBoundingClientRect().top - record.getBoundingClientRect().top) / drawn();
 
   function look() {
@@ -88,7 +90,8 @@ export function keepPlace(record: HTMLElement, list: HTMLElement, news: HTMLButt
       path.push(next);
       block = block.children[next]!;
     }
-    eye = { row, block, path, block0: from(block), row0: from(row) };
+    const block0 = from(block);
+    eye = { row, block, path, block0, row0: from(row), by: part(block0, block) };
   }
   /** Sees where they have scrolled to since. Called on every scroll, and before a redraw: a scroll's event may be late. */
   function moved(surely = false) {
@@ -189,7 +192,7 @@ export function keepPlace(record: HTMLElement, list: HTMLElement, news: HTMLButt
         let block: Element | undefined = row;
         for (const step of eye.path) block = block?.children[step];
         eye = { ...eye, row, block: eye.block !== eye.row && row.contains(eye.block) ? eye.block : block ?? row, block0: block ? eye.block0 : eye.row0 };
-      } else eye = near && { row: near.el, block: near.el, path: [], block0: near0, row0: near0 };
+      } else eye = near && { row: near.el, block: near.el, path: [], block0: near0, row0: near0, by: part(near0, near.el) };
     }
     back();
     if (!following && shown()) {
@@ -201,6 +204,29 @@ export function keepPlace(record: HTMLElement, list: HTMLElement, news: HTMLButt
         if (left < 0 && r.el.getBoundingClientRect().bottom > foot + 1) news.hidden = false;
       }
     }
+  }
+  /** What stands at the top, by the reader's own hand: the row's key, the way to the block, how far. Undefined: the end. */
+  const at = () => !following && eye ? { key: eye.row.dataset.key ?? "", path: eye.path, by: eye.by } : undefined;
+  /** To where they were reading, in this place or another. False while there is nothing to see it in. */
+  function to(key: string, path: number[], by: number): boolean {
+    const row = rows.find((r) => r.el.dataset.key === key)?.el;
+    if (!row || !shown()) return false;
+    let block: Element = row, whole = true;
+    for (const step of path) {
+      const next: Element | undefined = block.children[step];
+      if (!next || !next.getBoundingClientRect().height) { whole = false; break; }
+      block = next;
+    }
+    if (!whole) block = row;
+    away = pressed = false;
+    record.scrollTop += from(block) - (whole ? by * (block.getBoundingClientRect().height / drawn()) : 0);
+    top = record.scrollTop;
+    tall = record.scrollHeight;
+    view = record.clientHeight;
+    // A larger place may show all that is left from there: then they are at the end of it.
+    following = atEnd();
+    look();
+    return true;
   }
   function clear() {
     for (const r of rows) dropped(r.el);
@@ -234,5 +260,5 @@ export function keepPlace(record: HTMLElement, list: HTMLElement, news: HTMLButt
     waits = on;
     if (!on) settle();
   }
-  return { draw, clear, end, stay, rejoin, settle, wait };
+  return { draw, clear, end, stay, rejoin, settle, wait, at, to };
 }

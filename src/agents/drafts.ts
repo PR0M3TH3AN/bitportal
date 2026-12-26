@@ -3,9 +3,10 @@
 // only while they are signed in. The page then holds it in memory. Gone once sent, on their own sign-out and after seven
 // days. A sign-in that is lost takes nothing with it: the words wait, sealed, for the same person, as long as ever.
 // The page, the menu over a world and the panel in a headset all keep them here (`sameWords`), so they are the same words.
+// Beside them, sealed the same way: the thread that was last in front on this device, and where in it they were reading.
 import type { NostrEvent } from "@nswp/core";
 import type { Vault } from "../shared/sync.js";
-import { stillAgain, type Again } from "./open-again.js";
+import { readOpen, stillAgain, type Again, type Open } from "./open-again.js";
 
 export const DRAFTS_KEY = "bitportal:agents-drafts";
 const NOTE_KIND = 30078, NOTE_NAME = "bitportal/agents-drafts";
@@ -16,8 +17,8 @@ export interface Drafts { drafts: [string, string][]; sending: string[] }
 /** What another place of theirs on this device made of the words for a thread: "" where they are sent or cleared. */
 export interface News { key: string; was: string; text: string; sending: boolean }
 interface Entry { text: string; at: number; sending?: true }
-/** `lock` is this device's key, sealed by them to themselves in a note that is never sent; `box` holds the words. */
-interface Stored { owner: string; at: number; lock: NostrEvent; box: string }
+/** `lock` is this device's key, sealed by them to themselves in a note that is never sent; `box` holds the words, `place` the thread. */
+interface Stored { owner: string; at: number; lock: NostrEvent; box: string; place?: string }
 
 export interface DraftsOptions {
   vault(owner: string): Promise<Vault | null>;
@@ -41,7 +42,7 @@ export function keepDrafts(o: DraftsOptions) {
     navigator.locks ? navigator.locks.request(DRAFTS_KEY, work) as Promise<T> : work());
   let mine: { owner: string; lock: NostrEvent; key: CryptoKey } | null = null;
   /** What this page has written or read, so that it changes only what it changed itself: another page may be open. */
-  let last = new Map<string, string>(), lastOwner = "", epoch = 0, locks = 0, saving = 0, told = 0;
+  let lastPlace = "", last = new Map<string, string>(), lastOwner = "", epoch = 0, locks = 0, saving = 0, told = 0;
   /** By thread: when another place's words for it were last taken in (`news`), counted by `told`. */
   const heard = new Map<string, number>();
   const said = ({ drafts, sending }: Drafts) => new Map(drafts.filter(([, text]) => text).map(([key, text]) => [key, (sending.includes(key) ? ">" : "=") + text]));
@@ -83,6 +84,19 @@ export function keepDrafts(o: DraftsOptions) {
       return new Map(list.filter(([k, e]) => typeof k === "string" && typeof e?.text === "string" && typeof e.at === "number" && now() - e.at < KEPT_MS));
     } catch { return null; }
   }
+  const boxed = async (key: CryptoKey, value: unknown): Promise<string> => {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    return b64(new Uint8Array([...iv, ...new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(value))))]));
+  };
+  /** The thread that was in front; undefined where none is kept, it is older than the words may be, or it can't be read. */
+  async function placeIn(key: CryptoKey, stored: Stored): Promise<Open | undefined> {
+    if (typeof stored.place !== "string") return undefined;
+    try {
+      const all = unb64(stored.place), text = await crypto.subtle.decrypt({ name: "AES-GCM", iv: all.slice(0, 12) }, key, all.slice(12));
+      const v = JSON.parse(new TextDecoder().decode(text)) as { at?: unknown; open?: unknown } | null;
+      return typeof v?.at === "number" && now() - v.at < KEPT_MS ? readOpen(v.open) : undefined;
+    } catch { return undefined; }
+  }
   const open = async (key: CryptoKey, box: string): Promise<Map<string, Entry>> => await opened(key, box) ?? new Map<string, Entry>();
 
   return {
@@ -103,7 +117,7 @@ export function keepDrafts(o: DraftsOptions) {
         const list = got ? [...await open(got.key, stored!.box)] : [];
         if (at !== epoch) return undefined;
         if (lastOwner !== owner) (last = new Map()), (lastOwner = owner);
-        if (got && !list.length) storage.removeItem(DRAFTS_KEY);
+        if (got && !list.length && !await placeIn(got.key, stored!)) storage.removeItem(DRAFTS_KEY);
         if (!list.length) return undefined;
         const drafts = { drafts: list.map(([key, e]): [string, string] => [key, e.text]), sending: list.filter(([, e]) => e.sending).map(([key]) => key) };
         last = said(drafts);
@@ -135,10 +149,9 @@ export function keepDrafts(o: DraftsOptions) {
         // The newest stay. Never one of the page's own quietly left out: then it isn't saved, and says so.
         const kept = [...all].slice(-MOST);
         while (kept.length && kept.reduce((n, [, e]) => n + e.text.length, 0) > MOST_CHARS) kept.shift();
-        const iv = crypto.getRandomValues(new Uint8Array(12));
-        const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, got.key, new TextEncoder().encode(JSON.stringify(kept))));
+        const box = await boxed(got.key, kept), place = stored?.place;
         if (at !== epoch) return false;
-        if (kept.length) storage.setItem(DRAFTS_KEY, JSON.stringify({ owner, at: now(), lock: got.lock, box: b64(new Uint8Array([...iv, ...sealed])) } satisfies Stored));
+        if (kept.length || place) storage.setItem(DRAFTS_KEY, JSON.stringify({ owner, at: now(), lock: got.lock, box, ...(place ? { place } : {}) } satisfies Stored));
         else storage.removeItem(DRAFTS_KEY);
         if (lastOwner !== owner) (last = new Map()), (lastOwner = owner);
         // Only what was written now: another place's words may have come in meanwhile (`news`).
@@ -177,6 +190,33 @@ export function keepDrafts(o: DraftsOptions) {
         if (news.length) told++, take(news);
       }).catch(() => {});
     },
+    /** The thread last in front on this device, whichever place of theirs showed it. */
+    async place(owner: string): Promise<Open | undefined> {
+      const at = epoch;
+      return alone(async () => {
+        const found = read(), got = found?.owner === owner ? await unlock(owner, found) : null;
+        const open = got ? await placeIn(got.key, found!) : undefined;
+        if (at !== epoch) return undefined;
+        lastPlace = open ? owner + JSON.stringify(open) : "";
+        return open;
+      }).catch(() => undefined);
+    },
+    /** Keeps the thread in front here, where that changed here: another place's stays until they move in this one. */
+    async keepPlace(owner: string, open: Open): Promise<void> {
+      const at = epoch, next = owner + JSON.stringify(open), was = lastPlace;
+      if (next === was || !o.mayKeep(owner)) return;
+      lastPlace = next;
+      await alone(async () => {
+        // Written over since it was asked for, while something else was being kept: the newest is on its way itself.
+        if (lastPlace !== next) return;
+        const found = read(), stored = found?.owner === owner ? found : null;
+        const got = await unlock(owner, stored);
+        if (!got) throw Error("not kept");
+        const words = stored ? await opened(got.key, stored.box) : new Map<string, Entry>();
+        const place = await boxed(got.key, { at: now(), open }), box = words ? await boxed(got.key, [...words]) : stored!.box;
+        if (at === epoch) storage.setItem(DRAFTS_KEY, JSON.stringify({ owner, at: now(), lock: got.lock, box, place } satisfies Stored));
+      }).catch(() => { if (lastPlace === next) lastPlace = was; });
+    },
     /** Nobody is signed in any more: the key goes from this page, and the words stay sealed where they are. */
     lock(): void { locks++; mine = null; },
     /** They signed out here, or somebody else signed in: words and key go at once. */
@@ -185,7 +225,7 @@ export function keepDrafts(o: DraftsOptions) {
       locks++;
       mine = null;
       last = new Map();
-      lastOwner = "";
+      lastOwner = lastPlace = "";
       storage.removeItem(DRAFTS_KEY);
     },
     /** Nobody is signed in, and nobody pressed "Sign out": seven days since they last wrote, then gone, as signed in. */
@@ -261,11 +301,18 @@ export interface Shown {
   again(): Again | undefined;
   openAgain(was: Again, open: boolean): boolean;
   takeWords(news: News[]): void;
+  /** Whether they pressed, typed or scrolled anything in it since it was last shown: from then on they choose. */
+  touched(): boolean;
+  /** Set here, called there: another thread, or another place in it. */
+  placed?: () => void;
 }
+/** How long a place just shown waits for the last thread to be there: then they have looked elsewhere. */
+const PLACE_MS = 30_000;
 /**
  * One person's unsent words, the same in every place on this device that shows their threads: the page, the menu over a
  * world, the panel in a headset. Each place draws its threads through `draw`, so the words are put away before who is
- * signed in changes there, and brought back after.
+ * signed in changes there, and brought back after. A place that is shown with no thread open also opens the one last in
+ * front on this device, where they were reading; one that has a thread open is never moved by another.
  */
 export function sameWords(o: {
   render: Shown;
@@ -282,6 +329,7 @@ export function sameWords(o: {
   const here = () => stillAgain(held.again, o.render.again());
   const as = (a: Again): Drafts => ({ drafts: a.drafts, sending: a.sending ?? [] });
   const words = followDrafts({ drafts: o.drafts, held, here, signedOut: o.signedOut, came: o.came });
+  let bring: { owner: string; until: number; open?: Open } | undefined;
   let account: string | null = null, shown = false, soon: ReturnType<typeof setTimeout> | undefined;
   const mine = () => { const a = here(); return a && a.owner === account ? a : undefined; };
   const look = () => {
@@ -290,12 +338,27 @@ export function sameWords(o: {
   };
   const save = async (): Promise<void> => {
     const a = mine();
-    if (a) await o.drafts.save(a.owner, as(a));
+    if (!a) return;
+    // Both begun before anything is waited for: the threads may be empty a moment later.
+    const words = o.drafts.save(a.owner, as(a));
+    if (shown && a.open && !held.again) void o.drafts.keepPlace(a.owner, a.open);
+    await words;
+  };
+  /** The last thread, once it is here: tried at every draw until they choose for themselves. */
+  const place = (): void => {
+    if (!bring?.open) return;
+    if (bring.owner !== account || Date.now() > bring.until || bring.open.list || o.render.touched() || o.render.again()?.open) return void (bring = undefined);
+    // What the page itself kept as it loaded again comes first.
+    if (held.again?.open && o.openToo()) return;
+    const { owner, open } = bring;
+    if (o.render.openAgain({ owner, open, drafts: [] }, true)) bring = undefined;
   };
   const hidden = () => { if (document.hidden) void save(); else look(); };
   const stored = (e: StorageEvent) => { if (e.key === DRAFTS_KEY) look(); };
   const leaving = () => void save();
   const every = setInterval(leaving, 2000);
+  const wrote = (): void => { clearTimeout(soon); soon = setTimeout(leaving, 400); };
+  o.render.placed = wrote;
   document.addEventListener("visibilitychange", hidden);
   addEventListener("pagehide", leaving);
   addEventListener("storage", stored);
@@ -305,8 +368,8 @@ export function sameWords(o: {
     waiting: (): boolean => !!held.again,
     /** Whether something written here isn't on the device yet. */
     unsaved: (): boolean => { const a = here(); return !!a && o.drafts.unsaved(a.owner, as(a)); },
-    /** They wrote something: kept in a moment, as a door may take the page away at any time. */
-    wrote(): void { clearTimeout(soon); soon = setTimeout(leaving, 400); },
+    /** They wrote or moved something: kept in a moment, as a door may take the page away at any time. */
+    wrote,
     draw(who: string | null, visible: boolean): void {
       // Before the threads go out of sight or to somebody else, which empties their boxes.
       if (shown && !visible) void save();
@@ -318,6 +381,15 @@ export function sameWords(o: {
       const opened = visible && !shown;
       shown = visible;
       if (opened || back) look();
+      if (!visible) bring = undefined;
+      else if (opened && who && !o.render.again()?.open) {
+        const asked = bring = { owner: who, until: Date.now() + PLACE_MS };
+        void o.drafts.place(who).then(open => {
+          if (bring !== asked) return;
+          bring = open && { ...asked, open };
+          if (open) o.came();
+        });
+      } else place();
     },
     stop(): void {
       void save();
