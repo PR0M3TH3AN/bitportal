@@ -18,7 +18,7 @@ import { xrLaunch } from "./agents-xr-launch.js";
 import { carefulRowId } from "./agents-press.js";
 import { worldQuestions } from "./agent-questions.js";
 import { ago, messageClock } from "./agent-time.js";
-import { cantReply, activeSteer, deliveryLabel, typedBy } from "./agent-delivery.js";
+import { cantReply, activeSteer, deliveryLabel, takenBack, typedBy, waitsFor } from "./agent-delivery.js";
 import { fileReceipt, filesLabel } from "./agents-file-receipt.js";
 import { commentInShort } from "./comment-message.js";
 import { workspace, type Staying } from "./agents-workspace.js";
@@ -253,6 +253,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         }
         text = cachedLine.text;
       }
+      const waits = waitsFor(l, computer()?.state?.host || computer()?.host.name || "");
+      if (waits) text += "\n\n" + waits;
       const who = deliveryLabel(l) || (
         l.sent === "waiting" ? "Sent from here · waiting for its record" :
         l.sent === "here" || l.sent === "delivered" ? "Sent from here" : l.command ? "Command" :
@@ -667,6 +669,16 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     if (toolsVisible && open) {
       const target = open;
       const currentTurn = () => activeSteer(a.session(target.host,target.session),a.detail?.(target.host,target.session)?.steerTurn);
+      const paired = computers.find(v=>v.host.pubkey===target.host)?.host.addedAt;
+      for (const [i,line] of (a.takeBack ? a.lines(target.host,target.session) : []).filter(l=>l.back).slice(-3).entries()) {
+        const words = fileReceipt(line.text)?.text ?? line.text;
+        tools({id:id+"-take-back-"+i,icon:"close",label:"Take back · "+words.replace(/\s+/g," ").slice(0,60),act:async()=>{
+          const got = await a.takeBack!(target.host,target.session,line);
+          const kept = got.ok && !!paired && o.presenting() && drafts.give(target,paired,words);
+          if (live()) controls.say(takenBack(got,kept ? "Its words are in your draft." : "They were: " + words.slice(0,200)));
+          refresh();
+        }});
+      }
       if (o.presenting()) {
         const computer = computers.find(v=>v.host.pubkey===target.host);
         if (computer && o.ask && !review && !offer)

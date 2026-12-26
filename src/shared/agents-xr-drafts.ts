@@ -17,6 +17,14 @@ interface Draft {
 // until the author presses Send. Keep the kit's Write shortcut for immediate replies.
 export function xrDrafts(a: Agents, refresh: () => void, say: (message:string) => void) {
   const drafts = new Map<string,Draft>();
+  /** Words that come back to them: into this thread's draft, under what is there. False where there is no room for them. */
+  function give(target: Selection, paired: number, words: string): boolean {
+    const {host,session,remote} = target, key = host+"/"+session, was = drafts.get(key);
+    const text = [was?.text.trimEnd(),words].filter(Boolean).join("\n\n");
+    if (was?.sending || (!was && drafts.size>=24) || text.length>AGENTS_MOST_TEXT) return false;
+    drafts.set(key,{host,session,remote,paired,text,sending:false});
+    return true;
+  }
   function retain(views: HostView[]) {
     for (const [key,d] of drafts) {
       const computer = views.find(v => v.host.pubkey === d.host);
@@ -88,5 +96,5 @@ export function xrDrafts(a: Agents, refresh: () => void, say: (message:string) =
     }});
     return actions;
   }
-  return {rows,retain,clear:()=>drafts.clear(),has:(key:string)=>drafts.has(key)};
+  return {rows,retain,give,clear:()=>drafts.clear(),has:(key:string)=>drafts.has(key)};
 }

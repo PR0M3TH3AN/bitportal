@@ -23,6 +23,7 @@ import { peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, AGENTS_TITLE_C
 import { openingPace } from "./opening-pace.js";
 import { cleanHostName, cleanHostRelays, type AgentHost } from "./agent-hosts.js";
 import { ago } from "./agent-time.js";
+import { quietWords, REFUSED } from "./agent-delivery.js";
 import { readJobs, readResources, readRun, type JobInfo, type Resources, type RunView } from "./agent-compute.js";
 
 /** The NIP-32 namespace every agent wrap carries outside (nswp-agents D345): BitRelay's category for it. */
@@ -156,6 +157,10 @@ export interface AgentLine {
   mine?: string;
   /** A "delivered" message with a reply of the session's after it. */
   replied?: boolean;
+  /** Still in its computer's queue, which gives it back: which one there (`takeBack`). */
+  back?: string;
+  /** What has to happen on its computer before it goes on. */
+  waitsFor?: "chatgpt";
   /** Only the runner's receipt or a provider-labelled transcript can confirm a route. */
   via?: "queued" | "steered";
   steering?: boolean;
@@ -275,6 +280,8 @@ export interface Agents {
   browse?(host: string): Promise<void>;
   historyStatus?(host: string, session: string): { text: string; loading: boolean; retry: boolean };
   answer?(host:string, session:string, id:string, answers:(string|number)[]|null): Promise<HostAnswer>;
+  /** Takes a message of theirs out of its computer's queue again, while it has `back`. The computer says whether it could. */
+  takeBack?(host: string, session: string, line: AgentLine): Promise<HostAnswer>;
   detail?(host: string, session: string): ThreadDetail;
   send(host: string, session: string, text: string, model?: string, steerTurn?: string): Promise<SendResult>;
   /** Start an idle session's turn, with the waker's fixed line. */
@@ -306,7 +313,7 @@ function readBacklogPart(v: unknown): { runner: boolean; agents: { name: string;
   return { runner: b.runner === true, agents };
 }
 
-export type AskVerb = "pair" | "unpair" | "status" | "resources" | "jobs" | "cancel" | "start" | "backlog" | "dictate" | "usage" | "download" | "pictures";
+export type AskVerb = "pair" | "unpair" | "status" | "resources" | "jobs" | "cancel" | "start" | "backlog" | "dictate" | "usage" | "download" | "pictures" | "takeback";
 
 /** How long a session's record is followed for (`open`), and how often it is asked again while shown. */
 const OPEN_S = 300;
@@ -715,9 +722,13 @@ export function createAgents(o: AgentsOptions): Agents {
       const pending: AgentLine[] = (m.pending ?? []).map(p => ({
         key: k + "-queue-" + p.id, at:p.at, who:"user", sent:p.steered ? "steered" : p.receipt ? "accepted" : "queued",
         text:p.cut ? p.words + " (" + p.cut + " more characters on the computer)" : p.words,
+        ...(p.back && !p.cut ? {back:p.id} : {}), ...(p.waits ? {waitsFor:p.waits} : {}),
       }));
       if (m.queueIncomplete) pending.push({key:k+"-queue-more", who:"note", at,
         text:"Some queued messages couldn’t be shown. Check your computer before resending."});
+      if (m.quiet) pending.push({key:k+"-quiet", who:"note", at, text:quietWords(m.quiet, states.get(host)?.state.host || hostBy(host)?.name || "")});
+      // Once each, at the time it happened.
+      for (const r of m.refused ?? []) push(host, m.session, { who: "note", text: REFUSED[r.why], at: r.at }, `refused-${r.at}-${r.why}`);
       const { model, models, suggestion, usage, steerTurn, showsPictures, fileDays } = m;
       const interaction = asked?.verb==="open" && asked.session===m.session && following?.key===k &&
         m.interaction && m.interaction.expires>sec() && m.interaction.expires<=sec()+420 ? m.interaction : undefined;
@@ -1611,6 +1622,19 @@ export function createAgents(o: AgentsOptions): Agents {
       submitted.set(id,request.expires);
       const content = answers===null ? {session,id,skip:true} : {session,id,answers:[...answers]};
       return ask(h,"answer",content,15000,current);
+    },
+    takeBack: async (host, session, line) => {
+      const h = hostBy(host), k = keyOf(host, session);
+      if (!h || h.owner !== o.me() || !line.back) return { answered:false, ok:false, why:"", content:{} };
+      const got = await ask(h, "takeback", { session, item:line.back }, 20_000, () => h.owner === o.me());
+      if (got.ok) {
+        // Gone from what is shown at once: this page's own line, what was said about it, and the queue's.
+        const local = lineMap.get(k), r = record.get(k);
+        if (local && line.mine) lineMap.set(k, local.filter((l) => l.key !== line.mine && l.of !== line.mine));
+        if (r) record.set(k, { ...r, pending:r.pending.filter((l) => l.back !== line.back) });
+        changed();
+      }
+      return got;
     },
     send: async (host, session, text, model, steerTurn) => {
       const h = hostBy(host);
