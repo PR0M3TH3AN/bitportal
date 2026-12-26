@@ -16,6 +16,7 @@
  * hand pinches and gaze-and-pinch alike (spec §21.2).
  */
 import * as THREE from "three";
+import { chatBesideTab } from "./chat-beside-tab.js";
 import { captureView } from "./agent-view.js";
 import { cameFromHeadset } from "../shared/came-from-headset.js";
 import { menuDoor } from "../shared/menu-door.js";
@@ -116,6 +117,7 @@ import { VERSION } from "../shared/version.js";
 import { createWorkerFeed } from "bitfeed";
 import { composeShelves, shelfCandidates } from "../shared/rank.js";
 import { handOver } from "../shared/moved.js";
+import { openingDone, openingFault } from "../opening/done.js";
 import { askViewer, mutedWorld, type Viewer } from "../shared/viewer.js";
 import { wordsOf, type RoomWords } from "../shared/room-words.js";
 import { searchesAlone, setSearchesAlone } from "../shared/shared-halls.js";
@@ -548,6 +550,7 @@ async function start(): Promise<void> {
   } catch (e) {
     console.warn("BitPortal: the browser wouldn't start 3D; the doors are offered as a list", e);
     tellArrival(/^\/walk\/cyberspace\/?$/.test(location.pathname) ? "cyberspace" : "room", false);
+    openingDone();
     return sayNoGraphics(/^\/walk\/cyberspace\/?$/.test(location.pathname) ? MAIN_PLACE_TITLE : "Your room");
   }
   watchGraphics(renderer.domElement, () => (state.place === "cyberspace" ? MAIN_PLACE_TITLE : "your room"));
@@ -1950,6 +1953,11 @@ async function start(): Promise<void> {
   };
   // Cyberspace's lectern is read close by: a line said then hangs over its top edge, never over its words.
   const xrConsole = createConsole(controls, { renderer, rig, ask: menuAsk.ask, reading: () => [cyber?.lectern], ...{localPanel} });
+  controls.onSignal(chatBesideTab({
+    filled: () => renderer.xr.isPresenting && xrConsole.open && !!localPanel(xrConsole.section),
+    seen: () => xrConsole.sheet.state.chat,
+    signal: (name) => controls.signal(name),
+  }));
   keptInSight.push(xrConsole.group);
   scene.add(xrConsole.group);
   hooks.console = xrConsole;
@@ -3665,6 +3673,8 @@ async function start(): Promise<void> {
       // Opened at Cyberspace's own address, the head of the menu says Cyberspace from the start: it is the room now.
       controls.setTitle("Your room");
       document.title = "Your room · BitPortal";
+      // Cyberspace didn't come: the room is there instead.
+      openingDone();
       if (startsInCyberspace && location.pathname !== "/walk/") history.replaceState(history.state, "", `/walk/${location.search}`);
     });
     if (!trip) return;
@@ -3784,6 +3794,7 @@ async function start(): Promise<void> {
         state.place = "cyberspace";
         renderer.domElement.style.visibility = "";
         if (startsInCyberspace) tellArrival("cyberspace", true);
+        openingDone();
         hereAgain();
         if (presence.session || !arrivesUnseenHere()) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
         void askFriendLists();
@@ -4065,7 +4076,10 @@ async function start(): Promise<void> {
   if (startsInCyberspace) {
     void enterCyber();
     // It couldn't begin (something else holds the way): the room is what they see, so it is whole.
-    if (!places.pending) standSurroundings();
+    if (!places.pending) {
+      standSurroundings();
+      openingDone();
+    }
   }
   const drawWorld = () => renderer.render(scene, camera);
   const includeHall = (gate: PortalGate, pane?: THREE.Object3D) => walkDoors.include(gate.group, pane);
@@ -4323,7 +4337,10 @@ async function start(): Promise<void> {
     }, 200);
   }
   state.ready = true;
-  if (!startsInCyberspace) tellArrival("room", true);
+  if (!startsInCyberspace) {
+    tellArrival("room", true);
+    openingDone();
+  }
   roomOpened();
   // What people thought of these places, behind the room: nothing waits for it.
   void refreshRatings();
@@ -4388,4 +4405,8 @@ async function start(): Promise<void> {
   void readListsUntilRead();
 }
 
-void start();
+void start().catch((e) => {
+  openingFault();
+  // Still a fault nobody caught, for the console and the visitor's own log.
+  throw e;
+});

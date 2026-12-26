@@ -127,12 +127,15 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 
 ### Other work
 
+- [x] The bag, following, reports and the Messages tab ask BitLogin without a window first, in a headset too, as BitAgents does since 820 (`held`, src/shared/session.ts).
 - [x] A door's three questions go out together: the world's announcement on relays, its site's manifest and the operators' lists (`assessDoor`, src/shared/airlock-core.ts). They were asked one after another, so a press waited for their sum, 13.5 s at the worst. In a headset the check begins from the announcement the door was drawn from, and one silent relay holds nothing up once another has sent the world. The operators' lists are still asked at every door.
 - [ ] The same check begun as a door is neared, under exactly the rule that already lets its picture load, good for 60 seconds.
 - [x] In a headset, the kit's short line and dot on everything a press acts on, in the room, Cyberspace, the Airlock and the computers' page; the old rays are gone (`src/shared/hand-pointer.ts`, `trials/hand-pointer.mjs`).
 - [x] In Cyberspace a tap walks round a corner that isn't floor, and a tap on a far door goes all the way to it (`src/walk/round-corners.ts`, `trials/round-the-corner.mjs`). It stopped there for good before, and with it many people's first visit on a phone.
+- [x] From a page's first moment until the room or Cyberspace is drawn, say what is opening: one sign through all three pages of an arrival (`scripts/opening.mjs`, `src/opening/`, `trials/first-moment.mjs`). A link's first visit on a slow phone line was black for 9.7 of 10.3 seconds. The Airlock keeps its own look for now.
 - [x] On an upright phone, arrive in Cyberspace with the Feed's first two doors in the picture, and end a walk to a door facing it (`src/walk/arrival-turn.ts`, `trials/facing-the-doors.mjs`).
 - [ ] Come back from a world to Cyberspace by the door one left, in every screen shape and in a headset; and in a headset, count on no particular way their head is turned as they arrive.
+- [x] In a headset, "Chat" and "Post" on the menu's bar open from the BitAgents tab too: the menu goes to its Room tab with the chat beside it (`src/walk/chat-beside-tab.ts`). A link in the chat is pressed at a desk (`trials/chat-link.mjs`) and in a headset (`trials/back-keeps-vr.mjs`). (2026-12-26)
 - [x] A press just beside a menu's button is that button's, and near an open menu the pointer shows the way to it: the room, Cyberspace, the Airlock and the computers' page point by the kit's `createMenuAim`. Every row of the menu, the kit's too, wants an exact press unless it is listed as harmless, by what it is and never by its words (`src/shared/exact-press.ts`, `test/exact-press.test.ts`; `src/shared/hand-pointer.ts`, `trials/hand-pointer.mjs`).
 - [x] In a headset, a field of the menu is written in on the menu, which stays, and a key is typed as the trigger goes down (kit 0.182.0; `src/walk/main.ts`, `src/shared/hand-pointer.ts`, `trials/keys-on-the-menu.mjs`).
 - [ ] `trials/hand-pointer.mjs` also over the picture library's board, the menu on the forearm with tracked hands, and another person.
