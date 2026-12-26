@@ -484,12 +484,16 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const epoch = generation;
     const live = () => epoch === generation && me === o.pubkey() && !quiet() && o.allowed() && o.presenting() && !o.again?.();
     const others = me ? (o.others?.() ?? []) : [];
+    // Where this menu isn't the one in a headset's reach, every row but the one saying where Agents is goes away
+    // while they are in one, and back when they aren't, with nothing to draw again.
+    const away = (): boolean => quiet() || (!!o.elsewhere && o.presenting());
     controls.addSection({
       id,
       label: asking ? `BitAgents · ${asking} need${asking === 1 ? "s" : ""} you` : "BitAgents",
       icon: "chat",
       note: () => {
-        const said = quiet()
+        // In a headset the room's own tab says it, and stands together with this one in the menu at the desk: once.
+        const said = away()
           ? ""
           : o.again?.()
           ? "Allow BitPortal once more at your sign-in address. It now also signs you in to relays that ask, for your messages and your computers."
@@ -520,9 +524,6 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         return said && me ? `${said} Signed in as ${shortNpub(me)}.` : said;
       },
     });
-    // Where this menu isn't the one in a headset's reach, every row but the one saying where Agents is goes away
-    // while they are in one, and back when they aren't, with nothing to draw again.
-    const away = (): boolean => quiet() || (!!o.elsewhere && o.presenting());
     const add = (...actions: UiAction[]): void => {
       next.push(...actions.map((x) => ({ section: id, careful: carefulRowId(x.id.slice(id.length + 1)), ...x, hidden: () => away() || (x.hidden?.() ?? false) })));
     };

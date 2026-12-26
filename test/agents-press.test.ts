@@ -59,6 +59,19 @@ it("the menu's rows carry the mark, whatever a thread is called", () => {
   expect(items().find((i) => i.id === "agents-create")!.careful).toBe(true);
 });
 
+it("in a headset the menu at the desk says only where Agents is: the room's own tab says the rest, once", () => {
+  const controls = createControls({ title: "BitPortal" }), owner = "a".repeat(64);
+  let vr = true;
+  const agents = { computers: () => [], session: () => null, onChange() {}, start() {}, stop() {}, close() {}, looking() {}, asking: () => 0, asks: () => null, offers: () => [], lines: () => [], list() {} } as unknown as Agents;
+  addAgentsControls(controls, { agents, pubkey: () => owner, allowed: () => true, allow: () => "", again: () => true, allowAgain: async () => true, now: () => 100000, presenting: () => vr, elsewhere: "In a headset, it is in your room." });
+  const tab = () => controls.view().sections.find((s) => s.id === "agents")!;
+  expect([tab().note || "", tab().items.map((i) => i.label)]).toEqual(["", ["In a headset, it is in your room."]]);
+  // Out of the headset it says what is wanted, with its row.
+  vr = false;
+  expect(tab().note).toMatch(/^Allow BitPortal once more at your sign-in address\./);
+  expect(tab().items.map((i) => i.id)).toEqual(["agents-allow-again"]);
+});
+
 it("the headset's panel says both marks, and never lights a button that is off", () => {
   expect(read("src/walk/agents-surface.ts")).toContain('careful:carefulButton(el),off:el.matches(":disabled")');
   expect(read("src/walk/agentsPanel.ts")).toContain("b.id===hot && !b.off");
