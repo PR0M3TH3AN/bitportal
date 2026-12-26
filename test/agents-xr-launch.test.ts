@@ -18,7 +18,8 @@ function fixture() {
   const startSession = vi.fn<NonNullable<Agents["startSession"]>>().mockResolvedValue({
     answered:true,ok:true,why:"",content:{kind:"claude",session:id},
   });
-  const agents = { startSession, computers:()=>views, session:()=>({kind:"claude"}),
+  const beforeStart = vi.fn<NonNullable<Agents["beforeStart"]>>().mockResolvedValue(null);
+  const agents = { startSession, beforeStart, computers:()=>views, session:()=>({kind:"claude"}),
     lines:()=>[{who:"user",text:"One"},{who:"agent",text:"Two"}] } as unknown as Agents;
   const ask = vi.fn<(title:string, initial:string)=>Promise<string|null>>();
   const open = vi.fn();
@@ -37,7 +38,7 @@ function fixture() {
     ask.mockResolvedValueOnce("Please continue");
     await press("prompt");
   };
-  return {startSession,current,views,pick,rows,button,press,ask,compose,open,now};
+  return {beforeStart,startSession,current,views,pick,rows,button,press,ask,compose,open,now};
 }
 
 it("uses a reviewed editable excerpt only after opt-in and an explicit Start on the selected computer", async () => {
@@ -125,4 +126,19 @@ it("begins the projects with those used last, and shows a working copy only in a
   x.ask.mockResolvedValueOnce("try");
   await x.press("filter");
   expect(names()).toEqual(["alpha-try · copy of alpha"]);
+});
+
+it("says what it begins from, and takes another effort by a press", async () => {
+  const x = fixture(), text = () => JSON.stringify(x.rows()).replace(/\\n/g,"");
+  x.beforeStart.mockResolvedValue({from:{at:Math.floor(x.now/1000)-7200,branch:"beta",left:0,main:{name:"main",behind:3,fetched:0}},
+    codex:{model:"big",effort:"high",models:[{id:"big",name:"Big",effort:"low",efforts:["low","high"]}]}});
+  await x.compose(false);
+  await vi.waitFor(() => expect(x.button("effort").label).toBe("Effort · High, from your Codex settings"));
+  expect(text()).toContain("3 commits behind main.".replace(/ /g," "));
+  await x.press("effort");
+  expect(x.button("effort").label).toBe("Effort · Low");
+  await x.press("review");
+  await x.press("start");
+  expect(x.startSession.mock.calls[0]![1]).toMatchObject({kind:"codex",effort:"low"});
+  expect(x.beforeStart).toHaveBeenCalledTimes(1);
 });

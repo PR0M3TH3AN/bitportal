@@ -1,5 +1,6 @@
 import type { UiAction } from "nswp-sdk/ui";
 import type { Agents, HostView } from "./agents.js";
+import { beginsFrom, efforts, type BeforeStart } from "./agents-before-start.js";
 import { isSessionId, kindWords } from "./agents-format.js";
 import { firstMessage, modelName, recentText } from "../agents/continuation.js";
 import { matching, permissions, projects, recentModels, usedLast, unavailable, type Permission, type Provider } from "./agents-launch-options.js";
@@ -20,6 +21,10 @@ interface Draft {
   page: number;
   kind: Provider;
   model: string;
+  effort: string;
+  /** What the computer said of that project for that program, and for which it was asked. */
+  asked?: string;
+  before?: BeforeStart | null;
   custom: boolean;
   autonomy: Permission;
   prompt: string;
@@ -64,7 +69,7 @@ export function xrLaunch(o: Options) {
     if (draft || !a.startSession || current?.owner !== owner ||
         (from && (current.selected !== from || !source || sourcePair === undefined))) return;
     draft = { owner, from, sourcePair, stage:"computer", host:"", folder:"", filter:"", page:0,
-      kind:source?.kind ?? "codex", autonomy:"ask", model:"", custom:false, prompt:"", context:"", note:"" };
+      kind:source?.kind ?? "codex", autonomy:"ask", model:"", effort:"", custom:false, prompt:"", context:"", note:"" };
     o.refresh();
   };
   function rows(prefix: string): UiAction[] | null {
@@ -100,7 +105,7 @@ export function xrLaunch(o: Options) {
           if (host(d.owner,pubkey)?.host.addedAt !== addedAt) return close();
           d.host = pubkey;
           d.pairedAt = addedAt;
-          d.folder = d.model = d.filter = "";
+          d.folder = d.model = d.effort = d.filter = "";
           d.page = 0;
           d.first = null;
           d.autonomy = "ask";
@@ -180,12 +185,22 @@ export function xrLaunch(o: Options) {
       button("back","Back to first message",() => show("compose"));
       return actions;
     }
+    const about = [d.host, d.pairedAt, d.kind, d.folder].join("/");
+    if (a.beforeStart && d.asked !== about) {
+      d.asked = about;
+      d.before = null;
+      void a.beforeStart(d.host, d.folder, d.kind).then((said) => { if (draft === d && d.asked === about) { d.before = said; if (d.stage !== "starting") o.refresh(); } }, () => {});
+    }
+    const levels = d.kind === "codex" ? efforts(d.before, d.model) : [];
+    if (d.before && !levels.some(([e]) => e === d.effort)) d.effort = "";
+    const level = levels.find(([e]) => e === d.effort)?.[1];
     const options = permissions(d.kind);
     const selected = options.findIndex(([id]) => id === d.autonomy);
     const problem = issue || (!repos.some(({folder})=>folder===d.folder) ? "Choose an available project." :
       d.model && !(d.custom ? modelName(d.model) : known.has(d.model)) ? "Choose an available model." :
       selected < 0 ? "Choose permissions." : !d.prompt.trim() ? "Write a first message." : "");
-    line([machine(v), d.folder, kindWords(d.kind), d.model || "Provider default", options[selected]?.[1]].join("\n"));
+    line([machine(v), d.folder, kindWords(d.kind), d.model || "Provider default", ...(level ? ["Effort: " + level] : []), options[selected]?.[1]].join("\n"));
+    if (beginsFrom(d.before, o.now() / 1000)) line(beginsFrom(d.before, o.now() / 1000));
     if (stage === "review") {
       button("edit","Edit details",() => show("compose"));
       line("New worktree. Provider rates may differ. Only this message goes to the new thread.");
@@ -201,7 +216,7 @@ export function xrLaunch(o: Options) {
         try {
           if (!valid(d)) return;
           const result = await a.startSession(d.host,{ kind:d.kind,folder:d.folder,autonomy:d.autonomy,
-            text:firstMessage(d.prompt,d.context), ...(d.model ? {model:d.model} : {}) });
+            text:firstMessage(d.prompt,d.context), ...(d.model ? {model:d.model} : {}), ...(level && d.effort ? {effort:d.effort} : {}) });
           if (!valid(d)) return;
           if (result.answered && !result.ok) return show("compose",result.why || "The computer declined to start.");
           const { session, kind } = result.content;
@@ -218,11 +233,15 @@ export function xrLaunch(o: Options) {
     button("provider","Agent · "+kindWords(d.kind),() => {
       d.kind = d.kind === "codex" ? "claude" : "codex";
       d.autonomy = "ask";
-      d.model = "";
+      d.model = d.effort = "";
       d.custom = false;
       show("compose");
     });
     button("model","Model · "+(d.model || "Provider default"),() => show("model"));
+    if (level) button("effort","Effort · "+level,() => {
+      d.effort = levels[(levels.findIndex(([e]) => e === d.effort)+1)%levels.length]![0];
+      show("compose");
+    });
     button("permissions","Permissions · "+options[selected]?.[1],() => {
       d.autonomy = options[(selected+1)%options.length]![0] as Permission;
       show("compose");

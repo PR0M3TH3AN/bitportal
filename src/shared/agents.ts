@@ -23,6 +23,7 @@ import { peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, AGENTS_TITLE_C
 import { openingPace } from "./opening-pace.js";
 import { cleanHostName, cleanHostRelays, type AgentHost } from "./agent-hosts.js";
 import { ago } from "./agent-time.js";
+import { readBeforeStart, type BeforeStart } from "./agents-before-start.js";
 import { readJobs, readResources, readRun, type JobInfo, type Resources, type RunView } from "./agent-compute.js";
 
 /** The NIP-32 namespace every agent wrap carries outside (nswp-agents D345): BitRelay's category for it. */
@@ -250,6 +251,8 @@ export interface Agents {
   ask(host: AgentHost, verb: AskVerb, content: Record<string, unknown>, ms?: number): Promise<HostAnswer>;
   /** Ask each computer (or one) what it has and its named jobs again, now (nswp-agents D346). */
   refreshCompute?(host?: string): Promise<void>;
+  /** What that computer says of one of its projects before a thread is started there; null where it doesn't say. */
+  beforeStart?(host: string, folder: string, kind: "claude" | "codex"): Promise<BeforeStart | null>;
   /**
    * Run one of the visitor's named jobs on that computer. The answer is its first word: the run started, or why not.
    * `onUpdate` hears what it printed lately and its end. Only on the visitor's press: never on an agent's word alone.
@@ -260,7 +263,7 @@ export interface Agents {
   /** The runs started from this page on a computer, newest first, as they last stood. */
   runs?(host: string): RunView[];
   /** A new session on that computer (nswp-agents D338): only on the visitor's press. */
-  startSession?(host: string, content: { kind: "claude" | "codex"; folder: string; text: string; model?: string; autonomy?: "plan" | "ask" | "edits" | "auto" }): Promise<HostAnswer>;
+  startSession?(host: string, content: { kind: "claude" | "codex"; folder: string; text: string; model?: string; effort?: string; autonomy?: "plan" | "ask" | "edits" | "auto" }): Promise<HostAnswer>;
   /** One backlog command through a computer his roster names a runner (nswp-agents D348); a roster through any that takes part. */
   backlog?(content: Record<string, unknown>): Promise<HostAnswer>;
   /** Ask each computer (or one) for its list, with changes to follow while the visitor looks. */
@@ -1683,6 +1686,10 @@ export function createAgents(o: AgentsOptions): Agents {
     },
     refreshCompute: async (only) => {
       await Promise.all(o.hosts().filter((h) => !only || h.pubkey === only).map((h) => askCompute(h, true)));
+    },
+    beforeStart: async (host, folder, kind) => {
+      const h = hostBy(host), r = h && await ask(h, "resources", { folder, kind }, 15_000);
+      return r?.answered && r.ok ? readBeforeStart(r.content, folder) : null;
     },
     run: async (host, job, onUpdate) => {
       const h = hostBy(host);

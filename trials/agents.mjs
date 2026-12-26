@@ -1706,6 +1706,12 @@ async function agentsPage() {
       await dialog.locator("#new-thread-search").fill("");
     }
     await dialog.locator("#new-thread-project").selectOption({label:"Cathedral"});
+    if (fs.existsSync(path.join(runner,"sessions-channel","before-start.mjs"))) {
+      const begins=()=>dialog.locator(".new-thread-begins").innerText();
+      check("it says what the thread begins from",await until(async()=>/^Starts from main, last changed (just now|\d+ min ago)\.$/.test(await begins())),await begins());
+      check("Codex's own effort is said, and others can be chosen",JSON.stringify(await dialog.locator("#new-thread-effort option").allTextContents())===JSON.stringify(["High, from your Codex settings","Low","High"]),await dialog.innerText());
+      await dialog.locator("#new-thread-effort").selectOption("low");
+    }
     const prompt=dialog.locator("#new-thread-prompt");
     await prompt.fill("Review the west entrance.");
     await prompt.press("Enter");
@@ -1723,6 +1729,7 @@ async function agentsPage() {
     const question=page.locator(".agent-interaction");
     check("the selected machine starts one isolated thread and opens its questions",
       await until(()=>question.isVisible(),24000), [await text(),calls().map(c=>c.step),hostLog.slice(-260)]);
+    if (fs.existsSync(path.join(runner,"sessions-channel","before-start.mjs"))) check("the chosen effort went along",calls().some(c=>c.step==="turn" && c.effort==="low"),calls().filter(c=>c.step==="turn"));
     check("the new thread goes by its first words",/^Review the west entrance\./.test(await hud.locator("#title").innerText()),await hud.locator("#title").innerText());
     const created=calls().find(c=>c.step==="thread/start");
     check("Codex runs in the chosen project’s isolated checkout",!!created &&

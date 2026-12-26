@@ -1,6 +1,7 @@
 import { firstMessage, modelName, type Continuation } from "./continuation.js";
 import { matching, projects, usedLast, providers, permissions, recentModels, unavailable,
   type Choice, type Permission, type Provider } from "../shared/agents-launch-options.js";
+import { beginsFrom, efforts, type BeforeStart } from "../shared/agents-before-start.js";
 import type { Agents, HostAnswer } from "../shared/agents.js";
 import { AGENTS_MOST_TEXT, isSessionId } from "../shared/agents-format.js";
 import { RESOURCES_FRESH_MS } from "../shared/agent-compute.js";
@@ -56,7 +57,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   head.append(title, close);
   const fields = element("div", "", "fields");
   const computer = element("select"), provider = element("select"), project = element("select"), permission = element("select");
-  const model = element("select");
+  const model = element("select"), effort = element("select");
   const custom = element("input");
   custom.autocomplete = "off";
   custom.spellcheck = false;
@@ -75,9 +76,11 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   const filter = field("search", "Find a project", search);
   const destination = field("project", "Project", project);
   const path = element("small", "", "path");
-  destination.append(path);
+  const begins = element("small", "", "begins");
+  destination.append(path, begins);
+  const effortField = field("effort", "Effort", effort);
   fields.append(field("computer", "Computer", computer), field("provider", "Agent", provider),
-    filter, destination, field("model", "Model", model), customField, field("permission", "Permissions", permission));
+    filter, destination, field("model", "Model", model), customField, effortField, field("permission", "Permissions", permission));
   const prompt = element("textarea");
   prompt.rows = 5;
   prompt.maxLength = AGENTS_MOST_TEXT;
@@ -97,6 +100,15 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   let pairedAt = 0, generation = 0, retry = false;
   /** The projects used last there, as they were when the computer was chosen or its list refreshed. */
   let first: string[] | null = null;
+  /** What the computer said of the project chosen: asked once for each, and only the newest answer counts. */
+  let asked = "", before: BeforeStart | null = null;
+  function look() {
+    const wanted = host && folder && agents.beforeStart ? host + "/" + pairedAt + "/" + provider.value + "/" + folder : "";
+    if (wanted === asked) return;
+    asked = wanted;
+    before = null;
+    if (wanted) void agents.beforeStart!(host, folder, provider.value as Provider).then((said) => { if (asked === wanted && dialog.open) { before = said; refresh(); } }, () => {});
+  }
   let busy: "loading" | "starting" | null = null;
   let expiry: ReturnType<typeof setTimeout> | undefined;
   let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -119,6 +131,10 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     status.textContent = path.textContent = prompt.value = search.value = "";
     computer.replaceChildren();
     project.replaceChildren();
+    asked = "";
+    before = null;
+    effort.replaceChildren();
+    begins.textContent = "";
     if (dialog.open) dialog.close();
   }
 
@@ -169,6 +185,13 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     path.textContent = folder;
     path.hidden = !folder;
     const now = Date.now();
+    look();
+    begins.textContent = beginsFrom(before, now / 1000);
+    begins.hidden = !begins.textContent;
+    const levels = provider.value === "codex" ? efforts(before, modelId()) : [], level = levels.some(([e]) => e === effort.value) ? effort.value : "";
+    effortField.hidden = !levels.length;
+    effort.disabled = !!busy || effortField.hidden;
+    choices(effort, levels.length ? levels : [["", ""]], level);
     const until = (v?.resourcesAt ?? 0) + RESOURCES_FRESH_MS - now;
     if (until >= 0 && until <= RESOURCES_FRESH_MS) expiry = setTimeout(refresh, until + 1);
     const issue = !views.length ? "Pair a computer to start a thread." :
@@ -191,7 +214,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     close.textContent = busy === "starting" ? "Close" : "Cancel";
     start.textContent = busy === "starting" ? "Starting…" : retry ? "Retry start" : source ? "Start continuation" : "Start";
     const message = busy === "starting" ? "Starting on " + computer.selectedOptions[0]!.textContent + "… Closing won’t cancel it." :
-      busy === "loading" ? "Refreshing projects…" : note || issue || missing || (modelId() ? "The provider checks the model at launch. Rates may differ." : "Starts in a new worktree from the latest local commit.");
+      busy === "loading" ? "Refreshing projects…" : note || issue || missing || (modelId() ? "The provider checks the model at launch. Rates may differ." : begins.textContent ? "Starts in a new worktree." : "Starts in a new worktree from the latest local commit.");
     if (status.textContent !== message) status.textContent = message;
   }
 
@@ -231,7 +254,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     changed();
   };
   project.onchange = () => { folder = project.value; changed(); };
-  permission.onchange = prompt.oninput = changed;
+  permission.onchange = effort.onchange = prompt.oninput = changed;
   close.onclick = reset;
   dialog.addEventListener("close", () => { if (!dialog.open) reset(); });
 
@@ -270,7 +293,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     const kind = provider.value as Provider;
     const autonomy = permission.value as Permission;
     const request = { kind, folder, autonomy, text: firstMessage(prompt.value,context.value),
-      ...(modelId() ? {model:modelId()} : {}) };
+      ...(modelId() ? {model:modelId()} : {}), ...(!effortField.hidden && effort.value ? {effort:effort.value} : {}) };
     const token = ++generation;
     busy = "starting";
     refresh();
