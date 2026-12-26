@@ -17,6 +17,8 @@ export interface Environment {
     group: THREE.Group;
     /** Call each frame with seconds since the start. Pass 0 always to keep it still. */
     update(t: number): void;
+    /** With `horizonLater`: makes the skyline now, in steps, awaiting `turn` between them. Nothing otherwise, or again. */
+    raiseHorizon(turn: () => Promise<void>): Promise<void>;
 }
 export interface EnvironmentOptions {
     /** The colour of the ground the grid is drawn on, and of the night above it. Dark by default. */
@@ -37,6 +39,8 @@ export interface EnvironmentOptions {
         low?: number;
         high: number;
     };
+    /** The skyline stands empty until `raiseHorizon` makes it: for a world built behind the stars of an arrival. */
+    horizonLater?: boolean;
     /** Draw dust drifting in the air near the middle. Default true. */
     dust?: boolean;
     /** Draw the constellations that come and go among the stars. Default true. */

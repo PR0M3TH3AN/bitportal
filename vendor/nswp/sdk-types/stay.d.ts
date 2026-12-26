@@ -22,10 +22,11 @@
  * first and alone.
  *
  * Coming back from their own room is the other time they are put back where they stood: the menu's BitAgents row
- * (ui/agents-row.ts) marks this tab before it leaves (`markComingBack`), and the arrival that brings them back finds
+ * (ui/agents-row.ts), "Who you are" and "Change how you look" (ui/identity.ts) mark this tab before they leave (`markComingBack`), and the arrival that brings them back finds
  * the mark (`cameBack`). The page puts them back even though they arrived: `context && !stay.cameBack ? null :
  * stay.before`. The mark is the world's own, in this tab, and lasts `STAY_BACK_SEC`: a link can't write it.
  */
+import type { StayedWhy } from "./why-stayed.js";
 export interface Stood {
     x: number;
     /** The height of the floor they stood on, in metres. Left out by a page that doesn't say: the world's own then. */
@@ -52,6 +53,20 @@ export declare function markComingBack(o?: {
     storage?: Kept | null;
     now?: () => number;
 }): void;
+/**
+ * Whether the visitor is leaving for their own room just now, to come back here (`markComingBack`): for a page that keeps
+ * more than where they stood, asked as it goes (`pagehide`). False when they leave any other way.
+ */
+export declare function goingToComeBack(o?: {
+    name?: string;
+    storage?: Kept | null;
+    now?: () => number;
+}): boolean;
+/**
+ * They stayed after all: the mark goes, so arriving here some other way later is an arrival. Not where the page they
+ * leave for only hasn't answered yet: it may still come. The kit's own.
+ */
+export declare function stayedAfterAll(why: StayedWhy): void;
 /** Whether this page came up because it was refreshed: itself, or the page around it (`markReloaded`, reloaded.ts). */
 export declare function wasRefreshed(): boolean;
 export interface Stay {

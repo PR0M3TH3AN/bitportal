@@ -16,6 +16,7 @@ import { type MenuState, type NostrEvent } from "@nswp/core";
 import { arrival, type GoOptions } from "../index.js";
 import { type PaidGate, type PaidGateOptions } from "../front-room.js";
 import { type People } from "../people.js";
+import { publishWithRoom } from "../relay-room.js";
 import { type Saves } from "../saves.js";
 import { type WorldSigner } from "../signer.js";
 import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
@@ -153,6 +154,11 @@ export declare function useWorldSigner(signer: WorldSigner): void;
  * visitor who is signed in here. One for the page, using the page's one signer.
  */
 export declare function worldSaves(): Saves;
+/**
+ * The `publish` for what this page sends for its visitor (a score, an achievement, their bag), with the room their
+ * account has on BitRelay (relay-room.ts): `createScores({ …, publish: worldPublish() })`. Saves have it by themselves.
+ */
+export declare function worldPublish(): ReturnType<typeof publishWithRoom>;
 /**
  * The way back to a save that was set aside (saves.ts, `others`), under You, and the words said when one is: a row for
  * each, there only while there is one. Two presses, as the world opens again with it. `addViewControls` adds these.

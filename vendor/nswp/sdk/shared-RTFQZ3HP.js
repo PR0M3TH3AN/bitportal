@@ -12,7 +12,7 @@ import {
   arrivedSettings,
   handUp,
   reportSettings
-} from "./shared-F5BJG3C5.js";
+} from "./shared-2HFAELR6.js";
 
 // packages/sdk/src/save-file.ts
 function download(blob, name) {
@@ -557,7 +557,7 @@ async function fileStore(mode, run) {
 }
 
 // packages/sdk/src/room-echo.ts
-import { roomImpulse } from "@nswp/core";
+import { roomImpulse, roomImpulseFor } from "@nswp/core";
 var BUTTERWORTH_DB = -3.0103;
 var NETWORK_DELAYS = [0.0297, 0.0371, 0.0411, 0.0437];
 function createRoomBus(ctx, reverb = null) {
@@ -569,7 +569,7 @@ function createRoomBus(ctx, reverb = null) {
   let now = null;
   let heard = true;
   const wetLevel = () => now && heard ? now.wet : 0;
-  const build = (r) => {
+  const build = (r, answer) => {
     const pre = ctx.createDelay(1);
     pre.delayTime.value = r.predelay;
     const dull = ctx.createBiquadFilter();
@@ -583,7 +583,7 @@ function createRoomBus(ctx, reverb = null) {
     if (r.way === "room") {
       const echo = ctx.createConvolver();
       echo.normalize = false;
-      const [left, right] = roomImpulse(ctx.sampleRate, r);
+      const [left, right] = answer ?? roomImpulse(ctx.sampleRate, r);
       const buffer = ctx.createBuffer(2, left.length, ctx.sampleRate);
       buffer.copyToChannel(left, 0);
       buffer.copyToChannel(right, 1);
@@ -635,6 +635,17 @@ function createRoomBus(ctx, reverb = null) {
     m.wet.gain.cancelScheduledValues(t);
     m.wet.gain.setTargetAtTime(level, t, 0.15);
   };
+  const put = (r, answer) => {
+    const old = made;
+    now = r;
+    made = r ? build(r, answer) : null;
+    if (made) fadeTo(made, wetLevel());
+    if (old) {
+      fadeTo(old, 0);
+      setTimeout(() => takeApart(old), 1e3);
+    }
+  };
+  let asked = 0;
   const bus = {
     input,
     output,
@@ -645,20 +656,27 @@ function createRoomBus(ctx, reverb = null) {
       return heard;
     },
     set(r) {
-      const old = made;
-      now = r;
-      made = r ? build(r) : null;
-      if (made) fadeTo(made, wetLevel());
-      if (old) {
-        fadeTo(old, 0);
-        setTimeout(() => takeApart(old), 1e3);
+      asked++;
+      put(r);
+    },
+    async setInTurns(r, turn) {
+      const mine = ++asked;
+      let answer;
+      if (r?.way === "room") {
+        await turn();
+        const left = roomImpulseFor(0, ctx.sampleRate, r);
+        await turn();
+        answer = [left, roomImpulseFor(1, ctx.sampleRate, r)];
       }
+      await turn();
+      if (mine === asked) put(r, answer);
     },
     setHeard(on) {
       heard = on;
       if (made) fadeTo(made, wetLevel());
     },
     dispose() {
+      asked++;
       if (made) takeApart(made);
       made = null;
       input.disconnect();
@@ -1393,6 +1411,10 @@ function createSounds(o = {}) {
     },
     setAcoustics(acoustics) {
       room.set(cleanAcoustics(acoustics).reverb);
+      changed();
+    },
+    async setAcousticsInTurns(acoustics, turn) {
+      await room.setInTurns(cleanAcoustics(acoustics).reverb, turn);
       changed();
     },
     async decode(bytes) {
