@@ -688,6 +688,8 @@ async function queueRestart() {
         const own = page.locator("#lines article").filter({hasText:words}), foot = own.locator(".waits-for");
         check("waits: at "+width+" it says for what, beside Take back",await until(async()=>/This goes on when you open this chat in ChatGPT on .+\./.test(await foot.innerText().catch(()=>"")) &&
           await foot.locator(".take-back").isVisible(),20000),await page.locator("#lines").innerText());
+        const stands = await foot.evaluate(f=>{const [words,back,all]=[f.querySelector("span"),f.querySelector("button"),f].map(e=>e.getBoundingClientRect());return [back.left-words.right,back.left-all.left].map(Math.round);});
+        check("waits: at "+width+" Take back stands clear of the sentence, or on a line of its own",stands[0]>=8 || stands[1]===0,stands);
         if (process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,"waits-for-"+width+".png")});
         await foot.locator(".take-back").click();
         check("waits: taken back, its words are in the field and it leaves the thread",await until(async()=>await own.count()===0 && await page.locator("#draft").inputValue()===words,20000),
