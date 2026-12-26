@@ -505,7 +505,10 @@ body.agents-page #threads .attachment li:has(audio,video) button { margin-top:0;
 .new-thread-head h2 {font-size:23px;margin:0}
 #threads .new-thread-close {color:var(--quiet)}
 .new-thread-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin:10px 0}
-.new-thread-search,.new-thread-project,.new-thread-permission {grid-column:1/-1}
+.new-thread-search,.new-thread-project,.new-thread-about,.new-thread-more-copies,.new-thread-from,.new-thread-left,.new-thread-permission {grid-column:1/-1}
+.new-thread-left {margin:0;padding:2px 0 2px 12px;border-left:3px solid var(--lit);color:var(--bitportal-ink);font-size:16px;overflow-wrap:anywhere}
+.new-thread-left[hidden] {display:none}
+.new-thread-about:not([hidden]) {display:grid;gap:4px;margin-top:-6px;color:var(--quiet)}
 #new-thread-dialog label[hidden] {display:none}
 #new-thread-dialog label {display:grid;min-width:0;gap:4px;margin:0;font-size:15px;color:var(--quiet)}
 #threads #new-thread-dialog :is(input,select,textarea) {display:block;width:100%;min-height:46px;min-width:0;font:inherit;font-size:16px;
@@ -522,7 +525,9 @@ body.agents-page #threads .attachment li:has(audio,video) button { margin-top:0;
   .new-thread-actions {position:static}
 }
 .new-thread-status {flex-basis:100%;font-size:15px;color:var(--quiet);overflow-wrap:anywhere;margin:0}
-#threads .new-thread-refresh {color:var(--lit);padding-inline:0}
+#threads .new-thread-refresh,#threads .new-thread-more-copies {color:var(--lit);padding-inline:0}
+#threads .new-thread-more-copies {justify-self:start}
+#threads .new-thread-more-copies[hidden] {display:none}
 @media (max-width:620px){
   #threads #new-thread-dialog {padding:14px}
   .new-thread-fields {gap:8px}
@@ -555,6 +560,11 @@ body.agents-page #chat footer { max-height:87dvh }
 #threads #new-thread-dialog .new-thread-summary {margin:8px 0 12px;color:var(--quiet);overflow-wrap:anywhere}
 #threads #new-thread-dialog .new-thread-include {color:var(--lit);padding-inline:0}
 .new-thread-model,.new-thread-custom-model {grid-column:1/-1}
+/* Two fields in a row, so that the first message is in sight on a low screen. On a phone a project keeps the whole width for its name. */
+.new-thread-model:has(+ .new-thread-effort:not([hidden])) {grid-column:auto}
+@media (min-width:621px) {
+  .new-thread-search:not([hidden]),.new-thread-search:not([hidden]) + .new-thread-project {grid-column:auto}
+}
 .new-thread-context {margin-bottom:10px!important}
 #threads .new-thread-status {min-width:0}
 #threads #chat .agent-interaction {max-height:78dvh}

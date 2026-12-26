@@ -265,7 +265,15 @@ async function pressed(thing, inVr, less) {
       if (at) await pointAndPress(at);
       up = !!(await until(async () => (await menu()).open, 4000));
     }
+    // The wrist's strip shows a few tabs at a time, and the later ones are behind its arrow: since kit 0.184.0 BitAgents
+    // stands right after Travel, and Bag is one of them.
+    const whereTab = () => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, thing.tab);
+    let arrows = 0;
+    while (arrows < 6 && !(await until(whereTab, 2000)) && (await pressOnMenu("tabs-right"))) arrows++;
     await pressOnMenu(thing.tab);
+    const onTab = () => ev((l) => { const h = window.__bitportalTest; const at = h.console.section; return h.controls.view().sections.find((x) => x.id === at)?.label === l ? true : null; }, thing.tab);
+    check(`${name}: its tab is chosen`, !!(await until(onTab, 5000)), { arrows, section: await ev(() => window.__bitportalTest.console.section ?? null) });
+    if (arrows) console.log(`     ${name}: behind the strip's arrow, pressed ${arrows} time(s)`);
     press = async (re) => { const label = await labelled(re); return !!label && (await pressOnMenu(label)); };
   } else {
     const hud = page.locator(".shell-menu");

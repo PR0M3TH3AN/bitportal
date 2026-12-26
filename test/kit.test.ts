@@ -71,6 +71,8 @@ describe("no entry of the kit's is left out without a word", () => {
     expect(sdkEntries({ ...kit, "./voice": "./src/voice.ts" })).not.toContain("./src/voice.ts");
     // And ./stars (NSWP 2452): the stars over a world while it loads, which the portal doesn't draw yet.
     expect(sdkEntries({ ...kit, "./stars": "./src/stars.ts" })).not.toContain("./src/stars.ts");
+    // And ./comments (NSWP 2590): the comment card's parts, which the kit's own rooms get by themselves.
+    expect(sdkEntries({ ...kit, "./comments": "./src/comments.ts" })).not.toContain("./src/comments.ts");
   });
 
   it("stops where the kit has an entry this site hasn't named, and where one it takes is gone", async () => {
@@ -86,6 +88,8 @@ describe("no entry of the kit's is left out without a word", () => {
     const { SDK_TAKEN, SDK_LEFT } = await load();
     const vendor = readFileSync(new URL("../scripts/vendor.mjs", import.meta.url), "utf8");
     expect(vendor).toContain('const entries = sdkEntries(JSON.parse(readFileSync(join(repo, "packages/sdk/package.json"), "utf8")).exports);');
+    // A part the kit loads late is a file the build names after the vendored one, and a hyphen there would stop the build.
+    expect(vendor).toContain('"--chunk-names=shared_[hash]"');
     expect(vendor).not.toMatch(/packages\/sdk\/src\/[a-z-]+\.ts"\)/);
     const build = readFileSync(new URL("../scripts/build.mjs", import.meta.url), "utf8");
     const types = readFileSync(new URL("../tsconfig.json", import.meta.url), "utf8");
@@ -95,6 +99,6 @@ describe("no entry of the kit's is left out without a word", () => {
       expect(build, name).toContain(`"nswp-sdk/${name.slice(2)}": join(root, "vendor/nswp/sdk/`);
       expect(types, name).toContain(`"nswp-sdk/${name.slice(2)}": ["./vendor/nswp/sdk-types/`);
     }
-    expect(Object.keys(SDK_LEFT)).toEqual([".", "./arrive", "./dialogue", "./voice", "./stars"]);
+    expect(Object.keys(SDK_LEFT)).toEqual([".", "./arrive", "./dialogue", "./voice", "./stars", "./comments"]);
   });
 });

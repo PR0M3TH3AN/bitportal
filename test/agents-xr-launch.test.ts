@@ -117,6 +117,15 @@ it("names each computer plainly, with a piece of its key only where two have the
   expect([label(laptop), label(desktop)]).toEqual(["laptop", "PC"]);
 });
 
+it("a computer that isn't answering says so before it is pressed, and stands last", () => {
+  const x = fixture();
+  x.views[0]!.host.name = "desktop";
+  x.views[1]!.host.name = "laptop";
+  x.views[0]!.silent = true;
+  x.pick.begin(owner);
+  expect(x.rows()!.filter(r => r.id.includes("computer-")).map(r => r.label)).toEqual(["laptop", "desktop · not answering"]);
+});
+
 it("begins the projects with those used last, and shows a working copy only in a search", async () => {
   const x = fixture(), names = () => x.rows()!.filter(r=>/project-\d/.test(r.id)).map(r=>r.label);
   x.views[1]!.resources!.projects = [{name:"alpha",folder:"/g/alpha"},{name:"alpha-try",folder:"/g/alpha-try",of:"alpha"},{name:"zebra",folder:"/g/zebra",used:9}];
@@ -134,7 +143,7 @@ it("begins the projects with those used last, and shows a working copy only in a
 
 it("says what it begins from, and takes another effort by a press", async () => {
   const x = fixture(), text = () => JSON.stringify(x.rows()).replace(/\\n/g,"");
-  x.beforeStart.mockResolvedValue({from:{at:Math.floor(x.now/1000)-7200,branch:"beta",left:0,main:{name:"main",behind:3,fetched:0}},
+  x.beforeStart.mockResolvedValue({from:{at:Math.floor(x.now/1000)-7200,branch:"beta",left:0,main:{name:"main",behind:3,own:0,fetched:0}},
     codex:{model:"big",effort:"high",models:[{id:"big",name:"Big",effort:"low",efforts:["low","high"]}]}});
   await x.compose(false);
   await vi.waitFor(() => expect(x.button("effort").label).toBe("Effort · High, from your Codex settings"));
@@ -145,4 +154,29 @@ it("says what it begins from, and takes another effort by a press", async () => 
   await x.press("start");
   expect(x.startSession.mock.calls[0]![1]).toMatchObject({kind:"codex",effort:"low"});
   expect(x.beforeStart).toHaveBeenCalledTimes(1);
+});
+it("says beside the newest main when it was last fetched, where that is long ago", async () => {
+  const x = fixture(), at = Math.floor(x.now/1000);
+  x.beforeStart.mockResolvedValue({from:{at:at-9*86400,branch:"main",left:0,main:{name:"main",behind:0,own:0,fetched:at-3*86400}}});
+  await x.compose(false);
+  await vi.waitFor(() => expect(x.button("from").label).toBe("Start from · Newest main"));
+  expect(JSON.stringify(x.rows()).replace(/\\n/g," ").replace(/ /g,"")).toContain("Fetchedwhenyoustart.Lastfetched3daysago.Theremaybenewerwork.");
+});
+it("begins from the newest main where the folder is only behind, and takes the folder as it is by a press", async () => {
+  const x = fixture(), text = () => JSON.stringify(x.rows()).replace(/\\n/g," ");
+  x.beforeStart.mockResolvedValue({from:{at:Math.floor(x.now/1000)-7200,branch:"main",left:104,main:{name:"main",behind:3,own:0,fetched:Math.floor(x.now/1000)}}});
+  await x.compose(false);
+  await vi.waitFor(() => expect(x.button("from").label).toBe("Start from · Newest main"));
+  expect(text().replace(/ /g,"")).toContain("fromthenewestmain·3commitsnewer.Fetched");
+  await x.press("from");
+  expect(x.button("from").label).toBe("Start from · As it is in the folder");
+  expect(text().replace(/ /g,"")).toContain("3commitsbehindmain.");
+  await x.press("from");
+  expect(text().replace(/ /g,"")).toContain("104changedfiles");
+  await x.press("review");
+  expect(text().replace(/ /g,"")).toContain("104changedfiles");
+  x.startSession.mockResolvedValue({answered:true,ok:true,why:"",content:{session:id,begins:{name:"main",at:1_690_000_000,newest:false}}} as never);
+  await x.press("start");
+  expect(x.startSession.mock.calls[0]![1]).toMatchObject({from:"main"});
+  expect(text().replace(/ /g,"")).toContain("couldn'tbefetched");
 });
