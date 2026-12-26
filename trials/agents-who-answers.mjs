@@ -62,7 +62,9 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
     const got = await page.evaluate(() => {
       const of = (n) => { const r = n?.getBoundingClientRect(); return r && r.width && r.height ? { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) } : null; };
       const note = document.getElementById("goes-next"), style = getComputedStyle(note), all = of(note);
-      return { left: all.l + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft), right: all.r - parseFloat(style.paddingRight), words: of(note.firstElementChild),
+      // The page is drawn at three quarters: a style tells its size before that, a box as it stands on the screen.
+      const drawn = note.getBoundingClientRect().width / note.offsetWidth;
+      return { left: all.l + (parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)) * drawn, right: all.r - parseFloat(style.paddingRight) * drawn, words: of(note.firstElementChild),
         more: of(document.getElementById("goes-more")), rest: of(document.getElementById("goes-rest")), presses: ["goes-other", "goes-undo"].map((id) => of(document.getElementById(id))).filter(Boolean) };
     });
     const near = (a, b) => Math.abs(a - b) <= 2, full = (r) => near(r.l, got.left) && near(r.r, got.right), row = [...(got.more ? [got.more] : []), ...got.presses];
