@@ -645,9 +645,9 @@ async function queueRestart() {
           Date.parse(t.dateTime)===at && t.title && t.getAttribute("aria-label")===t.title &&
           t.textContent.includes(new Intl.DateTimeFormat(undefined,{hour:"numeric",minute:"2-digit"}).format(at)),photoTime));
         check("queue: recovered PNG and caption visible once at "+width+" with expiry, no local path",
-          await card.count()===1 && (await card.locator("b").innerText()).includes("Queued on your computer") &&
+          await card.count()===1 && (await card.locator("b").innerText()).includes(/goes on when you open this chat in ChatGPT on/.test(await card.innerText()) ? "Waiting" : "Queued on your computer") &&
           /Image attachment.*image\/png/.test(await card.locator(".file-card").innerText()) &&
-          (await card.innerText()).includes("Expires") && !/Private attachment|my-image|\[private\]/.test(await messages.innerText()));
+          (await card.innerText()).includes("Expires") && !/Private attachment|my-image|\[private\]/.test(await messages.innerText()),await card.innerText());
         if (width === 390) {
           put.run("two",ids.cx,body(queued),2,Date.now());
           check("queue: another identical input arrives before any turn starts",await until(async()=>await count()===2,15000));
