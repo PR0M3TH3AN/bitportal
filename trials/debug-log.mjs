@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ICE_FROM, iceStandIn, servedFrom, SIGN_IN_ORIGIN } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
-import { lookAt, openArmMenu, pointRight, trigger, whereIs } from "./arm-menu.mjs";
+import { openArmMenu, pointRight, squareTo, trigger, whereIs } from "./arm-menu.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -272,15 +272,34 @@ try {
     check("headset: the room is given BitPortal's part, with nothing of BitLogin's panel", Array.isArray(given) && /came-up/.test(said(given)) && !NO_PANEL.test(said(given)), given);
     check("headset: and shows it under its own lines", !!shown && shown.some((l) => /door · way headset · result no-session/.test(l)) && !shown.some((l) => /panel/.test(l)), await lines());
     check("headset: no page errors", v.errors.length === 0, v.errors);
-    // Last, as it moves things: the arm's menu as it is read there, the head turned to it and the flat menu out of the way.
+    // Last, as it moves things: the arm's menu square in front, about as sharp as a Quest 3S shows it, and the flat menu
+    // out of the way. The eye is a little off the head's middle, so the second time puts it right.
     if (process.env.SHOTS) {
       await v.page.evaluate(() => { for (const el of document.body.children) if (el.id !== "view") el.style.visibility = "hidden"; });
-      for (let i = 0; i < 2; i++) {
-        const at = await whereIs(ev, "Close the fault log");
-        if (at) await lookAt(ev, at);
-        await sleep(600);
+      // From three distances: the nearest is as sharp as the headset, the farthest is a person's own. Each says how the
+      // menu lay to the eyes as it was taken, since a picture without the menu once said nothing of why.
+      const words = ["Close the fault log", "Copy the fault log", "Help", "Close"];
+      for (const near of [0.45, 0.25, 0.157]) {
+        for (let i = 0; i < 2; i++) {
+          if (!(await squareTo(ev, words.slice(0, 2), words.slice(2), near))) console.log(`     (at ${near} m the arm's menu isn't whole)`);
+          await sleep(300);
+        }
+        const at = [];
+        for (const w of words) at.push(await whereIs(ev, w));
+        const lay = await ev((at) => {
+          const h = window.__bitportalTest;
+          let top = h.console.group, camera = null;
+          while (top.parent) top = top.parent;
+          top.traverse((o) => { if (!camera && o.isPerspectiveCamera && o.parent && o.parent !== top) camera = o; });
+          camera.updateWorldMatrix(true, false);
+          let shown = true;
+          for (let o = h.console.group; o; o = o.parent) shown &&= o.visible;
+          const r = (n) => Math.round(n * 1000) / 1000;
+          return { open: h.console.open, shown, near: camera.near, words: at.map((p) => p && camera.worldToLocal(camera.position.clone().set(...p)).toArray().map(r)) };
+        }, at);
+        console.log(`     fault-log-headset-${near}: ${JSON.stringify(lay)} (each word by the eyes: right, up, and ahead as less than nothing)`);
+        await v.page.screenshot({ path: join(process.env.SHOTS, `fault-log-headset-${near}.png`) });
       }
-      await v.page.screenshot({ path: join(process.env.SHOTS, "fault-log-headset.png") });
     }
     await v.ctx.close();
   }
