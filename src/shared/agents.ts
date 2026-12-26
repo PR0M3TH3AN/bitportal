@@ -23,6 +23,7 @@ import { peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, buildCommand, 
 import { openingPace } from "./opening-pace.js";
 import { cleanHostName, cleanHostRelays, type AgentHost } from "./agent-hosts.js";
 import { ago } from "./agent-time.js";
+import { quietWords, REFUSED } from "./agent-delivery.js";
 import { readJobs, readResources, readRun, type JobInfo, type Resources, type RunView } from "./agent-compute.js";
 
 /** The NIP-32 namespace every agent wrap carries outside (nswp-agents D345): BitRelay's category for it. */
@@ -718,6 +719,9 @@ export function createAgents(o: AgentsOptions): Agents {
       }));
       if (m.queueIncomplete) pending.push({key:k+"-queue-more", who:"note", at,
         text:"Some queued messages couldn’t be shown. Check your computer before resending."});
+      if (m.quiet) pending.push({key:k+"-quiet", who:"note", at, text:quietWords(m.quiet, states.get(host)?.state.host || hostBy(host)?.name || "")});
+      // Once each, at the time it happened.
+      for (const r of m.refused ?? []) push(host, m.session, { who: "note", text: REFUSED[r.why], at: r.at }, `refused-${r.at}-${r.why}`);
       const { model, models, suggestion, usage, steerTurn, showsPictures, fileDays } = m;
       const interaction = asked?.verb==="open" && asked.session===m.session && following?.key===k &&
         m.interaction && m.interaction.expires>sec() && m.interaction.expires<=sec()+420 ? m.interaction : undefined;

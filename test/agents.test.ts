@@ -1233,6 +1233,25 @@ describe("a session's record, in step with its app (D337)", () => {
     } finally { agents.stop(); }
   });
 
+  it("says once what Codex was refused unseen, and that a silent one may be waiting in ChatGPT", async () => {
+    const { s, agents } = await ready();
+    try {
+      const at = now()+2, notes = () => agents.lines(HOST,SESSION).filter(l=>l.who==="note").map(l=>l.text);
+      const update = (n:number, more:object) => s.reply(OWNER,"messages",{session:SESSION,at,snapshotMs:at*1000+n,state:"working",turns:[],...more});
+      const refused = [{at:at-20,why:"unknown"},{at:at-10,why:"more"}];
+      await update(1,{refused,quiet:at-300});
+      await until(()=>notes().length>=3);
+      await update(2,{refused:[...refused,{at,why:"a later reason"},{why:"more"},null],quiet:at-300});
+      await until(()=>notes().length>=4);
+      expect(notes().filter(t=>/refused/.test(t))).toEqual(["Codex asked for something this app doesn’t know, so it was refused.",
+        "Codex asked for more access than can be given from here, so it was refused.","Codex asked for something this app doesn’t know, so it was refused."]);
+      expect(notes().filter(t=>/^Nothing new from Codex since .+ It may be waiting for an answer in ChatGPT on laptop\.$/.test(t)).length).toBe(1);
+      await update(3,{refused});
+      await until(()=>!notes().some(t=>/Nothing new/.test(t)));
+      expect(notes().some(t=>/Nothing new/.test(t))).toBe(false);
+    } finally { agents.stop(); }
+  });
+
   it("a message to a desktop session's inbox stands where it was sent, and a later reply settles it, on a host that never says it was read", async () => {
     const { s, agents } = await ready({ desktop:true });
     try {

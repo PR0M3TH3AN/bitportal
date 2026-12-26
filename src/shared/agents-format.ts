@@ -190,6 +190,10 @@ export interface HostMessages extends ThreadDetail {
     /** It goes on only once the chat is opened in ChatGPT there. */ waits?:"chatgpt"}[];
   snapshotMs?: number;
   queueIncomplete?: boolean;
+  /** What Codex asked for and its computer refused without anybody having seen it, the last few (nswp-agents D429). */
+  refused?: { at: number; why: "more" | "unshown" | "unasked" | "unknown" }[];
+  /** Since when nothing has come from a chat ChatGPT holds, in the middle of a step, in seconds. */
+  quiet?: number;
   session: string;
   /** When the host read it, in seconds. */
   at: number;
@@ -423,10 +427,14 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     plainText(c.suggestion, 1000) === c.suggestion.replace(/^[ \t\n]+|[ \t\n]+$/g, "") && c.suggestion.trim() ? c.suggestion : "";
   const interaction = !c.before && !c.why ? readInteraction(c.interaction) : undefined;
   const usage = readUsage(c.usage);
+  // A reason this page doesn't know yet is still a refusal.
+  const refused: NonNullable<HostMessages["refused"]> = c.before || !Array.isArray(c.refused) ? [] : c.refused.slice(-5).flatMap((r: Record<string, unknown> | null) =>
+    count(r?.at, 1e11) ? [{ at: count(r!.at, 1e11), why: r!.why === "more" || r!.why === "unshown" || r!.why === "unasked" ? r!.why : "unknown" }] : []);
   const steerTurn = state === "working" && typeof c.steerTurn === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(c.steerTurn) ? c.steerTurn : "";
   return { ...(interaction ? {interaction} : {}), ...(usage ? {usage} : {}), ...(steerTurn ? {steerTurn} : {}), ...(valid(c.model) ? { model: c.model } : {}), ...(models.length ? { models } : {}), ...(suggestion ? { suggestion } : {}),
     ...(pending.length ? {pending} : {}),
     ...(c.queueIncomplete === true ? {queueIncomplete:true} : {}),
+    ...(refused.length ? { refused } : {}), ...(state === "working" && count(c.quiet, 1e11) ? { quiet: count(c.quiet, 1e11) } : {}),
     ...(c.showsPictures === 1 ? { showsPictures: true } : {}),
     ...(c.fileDays === 7 ? { fileDays: 7 } : {}),
     ...(typeof c.snapshotMs === "number" && Number.isSafeInteger(c.snapshotMs) && Math.abs(c.snapshotMs/1000-Number(c.at))<60 ? { snapshotMs:c.snapshotMs } : {}),

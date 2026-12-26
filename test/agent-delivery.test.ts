@@ -58,3 +58,11 @@ it("names the person only where the record is sure they typed it",()=>{
   expect(typedBy({...claude,kind:"codex",where:"desktop"})).toBe("Sent in");
   expect(typedBy(null)).toBe("Sent in");
 });
+
+it("shows a command whole, or no request at all",()=>{
+  const text="Run once on this computer?\nFolder: /door\nCommand: echo "+"x".repeat(1900)+" end\nReason: Quick check";
+  const read=(text:string)=>readMessages({session,turns:[],interaction:{id:"a".repeat(32),expires:9e9,kind:"permission",title:"Codex command approval",
+    questions:[{text,options:["Allow once","Deny"],free:false}]}})!.interaction;
+  expect(read(text)?.questions[0]?.text).toBe(text);
+  expect(read(text+"x".repeat(200))).toBeUndefined();
+});

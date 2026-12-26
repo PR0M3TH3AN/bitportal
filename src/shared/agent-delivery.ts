@@ -41,6 +41,16 @@ export const typedBy = (s: Pick<AgentSession, "kind" | "where"> | null | undefin
 /** What has to happen before a message goes on, where the person has to do something. "" where it goes on by itself. */
 export const waitsFor = (line: AgentLine, computer: string) =>
   line.waitsFor === "chatgpt" ? `This goes on when you open this chat in ChatGPT on ${computer || "that computer"}.` : "";
+/** What Codex asked for and nobody saw: refused, and why. */
+export const REFUSED = {
+  more: "Codex asked for more access than can be given from here, so it was refused.",
+  unshown: "Codex asked for something that can’t be shown whole here, so it was refused.",
+  unasked: "Codex asked for something and nobody could be asked here, so it was refused.",
+  unknown: "Codex asked for something this app doesn’t know, so it was refused.",
+} as const;
+/** A chat ChatGPT holds, silent in the middle of a step. A long command looks the same, so it says "may". */
+export const quietWords = (since: number, computer: string) =>
+  `Nothing new from Codex since ${new Date(since * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}. It may be waiting for an answer in ChatGPT on ${computer || "that computer"}.`;
 /** What is said after "Take back", by what its computer answered; `where` its words are now. */
 export const takenBack = (r: { answered: boolean; ok: boolean; content: Record<string, unknown> }, where: string) =>
   r.ok ? "Taken back. " + where :

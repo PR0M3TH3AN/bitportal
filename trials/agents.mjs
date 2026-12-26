@@ -1747,7 +1747,7 @@ async function agentsPage() {
     await question.locator("textarea").fill("Two metres");
     await send.click();
     const permission=question.getByRole("button",{name:"Deny",exact:true});
-    check("separate command with scope displayed",await until(()=>permission.isVisible(),18000) && (await text()).includes("npm test"));
+    check("separate command with scope displayed",await until(()=>permission.isVisible(),18000) && /Folder: \/.+\n+Command: npm test\n+Reason: Check the arch/.test(await text()));
     const userInput=calls().filter(c=>c.step==="user-input");
     check("exactly one provider reply, outside the chat queue",userInput.length===1 && userInput[0].result.answers.arch.answers[0]==="Steel" &&
       userInput[0].result.answers.height.answers[0]==="Two metres" && calls().filter(c=>c.step==="turn").length===1);
