@@ -28,6 +28,7 @@ import { addMyWorld, cleanWorldUrl, loadMyWorlds, myWorldsOf, removeMyWorld, sto
 import { checkedSigner, holdsReserved, onSignedInChange, quietSigner, readSignedIn, type Signer } from "../shared/session.js";
 import { SECURE, SECURE_FIRST } from "../shared/guest.js";
 import { oneLine } from "../shared/one-line.js";
+import type { OwnPlace } from "./vr-airlock.js";
 
 const GUIDE = "https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/browser/bridge.md";
 
@@ -53,6 +54,11 @@ export interface ComputersOptions {
   empty?: HTMLElement;
   /** Before a newer version is loaded, by a press (`manual`) or by itself: the room asks the page around it (shared/renew.ts). */
   prepare?(how: { manual: boolean }): Promise<boolean | string>;
+  /**
+   * From a headset, to a world they are building without leaving VR: its card first, and on once they press Go. The
+   * address given to `address` is the world's arrival address; what comes back is where the page goes.
+   */
+  crossHeld?(w: { url: string; card: OwnPlace; address(arrival: string): Promise<string> }): Promise<void>;
 }
 
 export interface Computers {
@@ -79,6 +85,31 @@ export interface Computers {
   terminals(): TerminalPanel[];
   /** Whether a terminal here has, or is getting, a program at the computer: it ends as this page goes, unless its Bridge keeps it (`--tmux`). */
   running(): boolean;
+}
+
+/**
+ * What the card says first, in a headset, of a world they are building. On a headset by itself, an address "on this
+ * computer" is the headset's own, where no world of theirs runs: said before they leave, not after.
+ */
+export function ownWorldCard(w: { name: string; url: string }, computer: string, agent = navigator.userAgent): OwnPlace {
+  const nowhere = new URL(w.url).protocol === "http:" && /Android|OculusBrowser/i.test(agent);
+  return {
+    title: w.name,
+    lines: [
+      ...(nowhere ? [{ text: "This address means the device you are on. From a headset by itself, a world on your computer can't be opened with it.", warn: true }] : []),
+      { text: `A world you are building. Its page can open terminals on ${computer}, which asks there before each one.` },
+    ],
+    ...(nowhere ? { careful: true } : {}),
+  };
+}
+
+/**
+ * The arrival address with what is brought on it, for that world alone: an address on any other site gets nothing.
+ */
+export function withBrought(arrival: string, brought: string, origin: string): string {
+  const u = new URL(arrival);
+  if (u.origin !== origin) throw new Error("not the world this was made for");
+  return `${u.href}${u.hash ? "&" : "#"}nswp-bring=${brought}`;
 }
 
 /** How long a terminal may be on its way (a signature, a yes at the computer) and count as having a program. */
@@ -408,13 +439,31 @@ export function addComputers(o: ComputersOptions): Computers {
     if (!computer) return no("The computer for that world has been forgotten. Name the world again.");
     const quiet = await signer(owner);
     if (!quiet) return no(`Your sign-in has run out here. ${SIGN_IN} again, then try again.`);
-    try {
+    /** Leave for this world alone, signed as it is asked for, packed for its address. */
+    const bring = async (): Promise<string | null> => {
       const secret = crypto.getRandomValues(new Uint8Array(32));
       const session = getPublicKey(secret);
       const grant = await quiet.signer.signEvent(buildWorldGrant({ session, bridge: computer.pubkey, world: world.origin }));
       // Checked the way the computer will check it, before it leaves this page.
-      if (!verifyWorldGrant(grant, { owner, bridge: computer.pubkey, session, worlds: [world.origin] }).ok) return no("The permission that was signed wouldn't be believed, so it wasn't used.");
-      const brought = packBrought({ grant, sessionKey: [...secret].map((b) => b.toString(16).padStart(2, "0")).join(""), bridge: computer.pubkey, name: computer.name, relays: computer.relays, immersive: o.presenting() });
+      if (!verifyWorldGrant(grant, { owner, bridge: computer.pubkey, session, worlds: [world.origin] }).ok) return null;
+      return packBrought({ grant, sessionKey: [...secret].map((b) => b.toString(16).padStart(2, "0")).join(""), bridge: computer.pubkey, name: computer.name, relays: computer.relays, immersive: o.presenting() });
+    };
+    try {
+      if (!stay && o.presenting() && o.crossHeld) {
+        let went: string | null = null;
+        await o.crossHeld({
+          url: world.url,
+          card: ownWorldCard(world, computer.name),
+          address: async (arrival) => {
+            const brought = await bring();
+            if (!brought) throw new Error("the grant wouldn't be believed");
+            return (went = withBrought(arrival, brought, world.origin));
+          },
+        });
+        return went;
+      }
+      const brought = await bring();
+      if (!brought) return no("The permission that was signed wouldn't be believed, so it wasn't used.");
       // After the #, which no server is sent. The world takes it out of its address at once.
       const to = `${world.url}#nswp-bring=${brought}`;
       // A world of their own isn't one the page that keeps the screen may frame: it is gone to by the whole page there.

@@ -328,6 +328,7 @@ try {
     const c = await v.until(async () => { const c = await v.card(); return c?.title && c.asking ? c : null; }, 30000);
     await v.shot("first-card");
     check(`${name}: the first-time card stands in VR, no /go/ page, the session not ended`, !!c && v.goAsked.length === 0 && v.ends.length === 0 && (await v.stands()).xr === "presenting", { c, go: v.goAsked, ends: v.ends.length, went: v.went.slice(v.from) });
+    check(`${name}: the menu it was pressed on doesn't stand behind the card`, (await v.menu()).open === false, await v.menu().catch(() => null));
     check(`${name}: it names the world and its whole address`, c?.title === tag(WORLD, "title") && c?.address === new URL(WORLD_URL).href, { title: c?.title, address: c?.address });
     check(`${name}: Back on the card, pressed`, !!c && (await v.pressCard("button:back", "right")), c?.buttons);
     const stayed = await v.until(async () => { const s = await v.stands(); return s.vr === "back" && s.crossing === "none" && s.leaving === null ? s : null; }, 15000);

@@ -72,3 +72,22 @@ describe("signing in, from a computer's sheet", () => {
     expect(src).toContain("onclick: () => (dialog.close(), o.signIn())");
   });
 });
+
+describe("to a world they are building, from a headset", () => {
+  it("puts what is brought on that world's address, and on no other", async () => {
+    const { withBrought } = await import("../src/walk/computers.js");
+    const at = "https://my-world.example";
+    expect(withBrought(`${at}/build`, "abc", at)).toBe(`${at}/build#nswp-bring=abc`);
+    expect(withBrought(`${at}/build#nswp=xyz`, "abc", at)).toBe(`${at}/build#nswp=xyz&nswp-bring=abc`);
+    expect(() => withBrought("https://my-world.example.evil.example/", "abc", at)).toThrow();
+  });
+
+  it("says before they leave that an address on this device leads nowhere from a headset by itself", async () => {
+    const { ownWorldCard } = await import("../src/walk/computers.js");
+    const here = { name: "Shed", url: "http://127.0.0.1:5173/" };
+    const quest = "Mozilla/5.0 (X11; Linux x86_64; Quest 3) OculusBrowser/40.0";
+    expect(ownWorldCard(here, "Workbench", quest)).toMatchObject({ careful: true });
+    expect(ownWorldCard(here, "Workbench", "Mozilla/5.0 (X11; Linux x86_64)").careful).toBeUndefined();
+    expect(ownWorldCard({ name: "Glasshouse", url: "https://my-world.example/" }, "Workbench", quest).careful).toBeUndefined();
+  });
+});
