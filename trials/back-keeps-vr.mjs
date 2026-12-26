@@ -364,10 +364,13 @@ try {
     const name = "a link in the chat";
     const v = await visit({ name, headset: true, bitbrowser: true, noted: true });
     // Joining gives the menu its chat, empty: nobody's line comes sooner.
-    const chat = () => v.ev(() => { const c = window.__bitportalTest.controls.chat.view(); return { ready: c.ready, lines: c.lines.map((l) => l.text), panel: window.__bitportalTest.console.sheet?.state?.chat ?? null }; });
+    const chat = () => v.ev(() => { const c = window.__bitportalTest.controls.chat.view(); return { ready: c.ready, lines: c.lines.map((l) => l.text), panel: window.__bitportalTest.console.sheet?.state?.chat ?? null, tab: window.__bitportalTest.console.section }; });
     check(`${name}: the room is joined`, !!(await v.until(async () => (await chat()).ready, 60000)), await chat().catch(() => null));
-    const opened = (await v.menuUp()) && (await v.pressOnMenu("bar:Chat"));
-    check(`${name}: the chat is opened from the menu's bar`, opened && !!(await v.until(async () => (await chat()).panel === "room", 5000)), await chat().catch(() => null));
+    const up = await v.menuUp();
+    // They came by a world's BitAgents row, so that tab is up. It fills the menu: no chat could stand beside it.
+    check(`${name}: the menu is up, on its BitAgents tab`, up && (await chat()).tab === "agents", await chat().catch(() => null));
+    const opened = await v.pressOnMenu("bar:Chat");
+    check(`${name}: "Chat", pressed on the menu's bar, shows the chat`, opened && !!(await v.until(async () => (await chat()).panel === "room", 5000)), { opened, ...(await chat().catch(() => null)) });
     await v.ev((text) => window.__bitportalTest.controls.chat.add({ who: "Alex", text }), `Come and see ${WORLD_URL} with me`);
     const drawn = await v.until(() => v.ev(() => window.__bitportalTest.console.sheet?.whereIs("chat:link:0") ?? null), 8000);
     await v.shot("chat-link");
