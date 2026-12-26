@@ -77,7 +77,7 @@ function setup() {
     project.choose(folder);
     prompt.typeText("First line\nSecond line");
   };
-  return {before,effort:field("effort"),begins:nodes.find(n=>n.className==="new-thread-begins")!,ui:build,model:field("model"),custom:field("custom-model"),context:field("context"),include:button("include"),search:field("search"),opened,views,launch,reload,computer,provider,project,permission,prompt,start,refresh,status,dialog,ready};
+  return {nodes,before,effort:field("effort"),begins:nodes.find(n=>n.className==="new-thread-begins")!,ui:build,model:field("model"),custom:field("custom-model"),context:field("context"),include:button("include"),search:field("search"),opened,views,launch,reload,computer,provider,project,permission,prompt,start,refresh,status,dialog,ready};
 }
 
 afterEach(() => {
@@ -221,6 +221,42 @@ it("keeps the draft after timeout, malformed acknowledgments and refusal, retryi
 });
 
 
+it("a search that leaves one project chooses it, and starts nothing; one that leaves none says so", async()=>{
+  const x=setup();
+  x.views[0]!.resources!.projects=[{name:"Cathedral",folder:"/g/Cathedral"},{name:"Cathedral-try",folder:"/g/Cathedral-try",of:"Cathedral"},
+    {name:"Doors",folder:"/g/Doors"},{name:"Doors-two",folder:"/g/Doors-two"},...Array.from({length:4},(_,i)=>({name:"Other "+i,folder:"/g/other-"+i}))];
+  x.ui.show(laptop,"codex");
+  x.computer.choose(laptop);
+  x.prompt.typeText("Review");
+  const picked=(words:string)=>{ x.search.typeText(words); return x.project.value; };
+  // Its own copy stands beside it, and can still be taken.
+  expect([picked("cathedral"),x.start.disabled]).toEqual(["/g/Cathedral",false]);
+  expect(x.project.options.map(o=>o.value)).toEqual(["","/g/Cathedral","/g/Cathedral-try"]);
+  expect([picked("cathedral-try"),picked("doors"),picked("doors-two"),picked("")]).toEqual(["/g/Cathedral-try","","/g/Doors-two",""]);
+  // Taken back by hand, it stays so.
+  picked("cathedral");
+  x.project.choose("");
+  expect(x.project.value).toBe("");
+  expect(picked("tower")).toBe("");
+  expect([x.project.options[0]!.textContent,x.status.textContent,x.start.disabled]).toEqual(["No project by that name","No project by that name.",true]);
+  expect(x.launch).not.toHaveBeenCalled();
+});
+
+it("offers a search from eight folders on; with fewer, all stand in the list, working copies last", () => {
+  const x=setup(), field=()=>x.nodes.find(n=>n.className==="new-thread-search")!;
+  const few=[{name:"Cathedral-try",folder:"/g/Cathedral-try",of:"Cathedral"},{name:"Cathedral",folder:"/g/Cathedral"},{name:"Doors",folder:"/g/Doors"}];
+  x.views[0]!.resources!.projects=few;
+  x.ui.show(laptop,"codex");
+  x.computer.choose(laptop);
+  expect([field().hidden,x.project.options.map(o=>o.textContent)]).toEqual([true,["Choose a project","Cathedral","Doors","Cathedral-try · copy of Cathedral"]]);
+  x.views[0]!.resources!.projects=[...few,...Array.from({length:4},(_,i)=>({name:"Other "+i,folder:"/g/other-"+i}))];
+  x.ui.refresh();
+  expect(field().hidden).toBe(true);
+  x.views[0]!.resources!.projects!.push({name:"Tower",folder:"/g/Tower"});
+  x.ui.refresh();
+  expect([field().hidden,x.project.options.some(o=>/copy of/.test(o.textContent))]).toEqual([false,false]);
+});
+
 it("filters a large inventory without starting the first match or retaining a hidden folder", async()=>{
   const x=setup();
   x.views[0]!.resources!.projects=Array.from({length:141},(_,i)=>({name:"Project "+i,folder:"/work/project-"+i}));
@@ -229,14 +265,14 @@ it("filters a large inventory without starting the first match or retaining a hi
   x.prompt.typeText("Review");
   x.search.typeText("Project 140");
   expect(x.project.options).toHaveLength(2);
-  expect(x.start.disabled).toBe(true);
-  x.project.choose("/work/project-140");
+  expect(x.project.value).toBe("/work/project-140");
+  expect(x.launch).not.toHaveBeenCalled();
   expect(x.start.disabled).toBe(false);
   x.search.typeText("No matches");
   await x.start.onclick!();
   expect(x.launch).not.toHaveBeenCalled();
   expect(x.project.value).toBe("");
-  expect(x.status.textContent).toContain("No matching projects");
+  expect(x.status.textContent).toContain("No project by that name");
 });
 
 it("starts a linked continuation only after review on the chosen provider and machine", async()=>{
@@ -303,11 +339,12 @@ const at = (folder: string, updated: number) => ({id, kind:"claude", where:"save
 it("the projects used last stand first and stay where they are; a working copy shows only where it is searched for", async () => {
   const x = setup(), v = x.views[0]!;
   v.resources!.projects = [{name:"alpha",folder:"/g/alpha"}, {name:"alpha-try",folder:"/g/alpha-try",of:"alpha"},
-    {name:"shop",folder:"/g/shop",used:50}, {name:"zebra",folder:"/g/zebra"}, {name:"zebra-two",folder:"/g/zebra-two"}];
+    {name:"shop",folder:"/g/shop",used:50}, {name:"zebra",folder:"/g/zebra"}, {name:"zebra-two",folder:"/g/zebra-two"},
+    {name:"zz1",folder:"/g/zz1"}, {name:"zz2",folder:"/g/zz2"}, {name:"zz3",folder:"/g/zz3"}];
   v.state = {host:"laptop", sessions:[at("/g/zebra/src",90)]} as unknown as HostView["state"];
   x.ui.show(laptop, "codex");
   x.computer.choose(laptop);
-  const plain = ["Choose a project", ["Used last","zebra","shop"], ["All others","alpha","zebra-two"]];
+  const plain = ["Choose a project", ["Used last","zebra","shop"], ["All others","alpha","zebra-two","zz1","zz2","zz3"]];
   expect(drawn(x.project)).toEqual(plain);
   // A chat goes on elsewhere while the list is open: no row moves.
   v.state!.sessions.push(at("/g/alpha",99) as never);

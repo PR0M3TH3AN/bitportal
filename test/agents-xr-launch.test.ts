@@ -122,7 +122,11 @@ it("begins the projects with those used last, and shows a working copy only in a
   x.views[1]!.resources!.projects = [{name:"alpha",folder:"/g/alpha"},{name:"alpha-try",folder:"/g/alpha-try",of:"alpha"},{name:"zebra",folder:"/g/zebra",used:9}];
   x.pick.begin(owner);
   await x.press("computer-"+desktop);
-  expect(names()).toEqual(["zebra","alpha"]);
+  // Few: no search, and all of them stand there, the working copy last.
+  expect([names(),x.rows()!.some(r=>r.id.endsWith("filter"))]).toEqual([["zebra","alpha","alpha-try · copy of alpha"],false]);
+  x.views[1]!.resources!.projects!.push(...Array.from({length:5},(_,i)=>({name:"other "+i,folder:"/g/other-"+i})));
+  expect(names().slice(0,2)).toEqual(["zebra","alpha"]);
+  expect(names().some(n=>/copy of/.test(String(n)))).toBe(false);
   x.ask.mockResolvedValueOnce("try");
   await x.press("filter");
   expect(names()).toEqual(["alpha-try · copy of alpha"]);

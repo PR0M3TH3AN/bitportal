@@ -3,7 +3,7 @@ import type { Agents, HostView } from "./agents.js";
 import { beginsFrom, efforts, type BeforeStart } from "./agents-before-start.js";
 import { isSessionId, kindWords } from "./agents-format.js";
 import { firstMessage, modelName, recentText } from "../agents/continuation.js";
-import { matching, permissions, projects, recentModels, usedLast, unavailable, type Permission, type Provider } from "./agents-launch-options.js";
+import { matching, NO_PROJECT, permissions, projects, recentModels, SEARCH_FROM, usedLast, unavailable, type Permission, type Provider } from "./agents-launch-options.js";
 
 type Source = { host: string; session: string };
 type Stage = "computer" | "project" | "compose" | "model" | "review" | "starting" | "started";
@@ -145,7 +145,7 @@ export function xrLaunch(o: Options) {
       if (issue) line(issue);
       refresh();
       if (!issue) {
-        button("filter",d.filter ? "Clear search · " + d.filter : "Search projects", async () => {
+        if (d.filter || repos.length >= SEARCH_FROM) button("filter",d.filter ? "Clear search · " + d.filter : "Search projects", async () => {
           const query = d.filter ? "" : await o.ask("Search projects","");
           if (active() && query !== null) {
             d.filter = query.trim().toLowerCase();
@@ -157,7 +157,7 @@ export function xrLaunch(o: Options) {
         const last = Math.max(0, Math.ceil(choices.length/pageSize)-1);
         d.page = Math.min(d.page,last);
         const offset = d.page*pageSize;
-        line(choices.length ? "Project · page " + (d.page+1) + " of " + (last+1) : "No matching projects.");
+        line(choices.length ? "Project · page " + (d.page+1) + " of " + (last+1) : NO_PROJECT + ".");
         choices.slice(offset,offset+pageSize).forEach(({folder,label}, i) => button("project-"+(offset+i), label, () => {
           d.folder = folder;
           show("compose");

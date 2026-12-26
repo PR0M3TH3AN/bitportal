@@ -44,11 +44,19 @@ export function projects(view?: HostView, first: readonly string[] = []): Projec
     group: first.includes(folder) ? "first" : of ? "copy" : "rest" }))
     .sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || first.indexOf(a.folder) - first.indexOf(b.folder) || a.label.localeCompare(b.label));
 }
-/** Those to show: working copies only where they are searched for, or where there is nothing else. */
+/** From how many folders on a search is offered. With fewer, all of them stand in the list, working copies last. */
+export const SEARCH_FROM = 8;
+export const NO_PROJECT = "No project by that name";
+/** Those to show: where there is a search, working copies only where they are searched for, or where there is nothing else. */
 export function matching(all: Project[], search: string): Project[] {
   const term = search.trim().toLowerCase(), some = all.filter((p) => p.group !== "copy");
-  if (!term) return some.length ? some : all;
+  if (!term) return some.length && all.length >= SEARCH_FROM ? some : all;
   return all.filter((p) => (p.label + " " + p.folder).toLowerCase().includes(term));
+}
+/** The one project a search leaves, with nothing beside it but its own working copies; or the one copy it leaves. */
+export function onlyOne(found: Project[]): Project | undefined {
+  const own = found.filter((p) => p.group !== "copy"), one = own.length ? own[0]! : found[0];
+  return own.length > 1 || !one || found.some((p) => p !== one && !(own.length && p.label.endsWith(" · copy of " + one.label))) ? undefined : one;
 }
 
 export function unavailable(v: HostView, now: number) {
