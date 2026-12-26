@@ -225,6 +225,7 @@ function standIns(o: { starts?: string; deferSend?: boolean; eose?: boolean; man
     if (verb === "list") await reply(rumor.pubkey, "state", { host: "laptop", at: now(), sessions: [{ id: SESSION, kind: "claude", where: "saved", title: "Saved: the menu text", folder: "/home/x", state: "stopped", updated: now() - 60, can: ["send", "wake"], ...(o.desktop ? { where: "app", state: "idle", remote: "https://claude.ai/code/session_01ExistingDesktopThread" } : {}) }, { id: "b2222222-2222-4222-8222-222222222222", kind: "codex", where: "desktop", title: "Asks", folder: "/home/x", state: "asks", updated: now(), can: ["send"] }] }, rumor.id);
     if (verb === "takeover") await o.takes?.(content, (c) => reply(rumor.pubkey, "result", c, rumor.id));
     if (verb === "answer") await reply(rumor.pubkey,"result",{ok:true},rumor.id);
+    if (verb === "takeback") await reply(rumor.pubkey,"result",content.item==="late" ? {ok:false,why:"gone on"} : {ok:true},rumor.id);
     // As Codex does it: the thread is in the list, without a name, before the answer comes.
     if (verb === "start" && o.starts) {
       await reply(rumor.pubkey, "state", { host: "laptop", at: now(), sessions: [{ id: o.starts, kind: content.kind, where: "runner", title: "", state: "working", updated: now(), can: [] }] });
@@ -1260,6 +1261,46 @@ describe("a session's record, in step with its app (D337)", () => {
       await update(5,[],[first,first]);
       await until(()=>agents.lines(HOST,SESSION).filter(l=>l.sent==="here").length===2);
       expect(shown(agents)).toEqual([["here","Again."],["here","Again."]]);
+    } finally { agents.stop(); }
+  });
+
+  it("a message that waits says for what, and goes from the thread only when its computer took it back", async () => {
+    const { s, agents } = await ready();
+    try {
+      const at = now()+2, item = {id:"first", at:at*1000, words:"Not this one.", back:true, waits:"chatgpt"};
+      const update = (n:number, pending:unknown[]) => s.reply(OWNER,"messages",
+        {session:SESSION,at,snapshotMs:at*1000+n,state:"idle",turns:[],pending});
+      await agents.send(HOST,SESSION,"Not this one.");
+      await update(1,[item,{...item,id:"late",words:"This one."},{...item,id:"theirs",words:"Typed there.",back:undefined,waits:"else"},{...item,id:"long",words:"Cut",cut:9}]);
+      await until(()=>agents.lines(HOST,SESSION).length===4);
+      const lines = agents.lines(HOST,SESSION);
+      expect(lines.map(l=>[l.back,l.waitsFor])).toEqual([["first","chatgpt"],["late","chatgpt"],[undefined,undefined],[undefined,"chatgpt"]]);
+      expect((await agents.takeBack!(HOST,SESSION,lines[1]!)).ok).toBe(false);
+      expect((await agents.takeBack!(HOST,SESSION,lines[2]!)).answered).toBe(false);
+      expect(agents.lines(HOST,SESSION).length).toBe(4);
+      expect((await agents.takeBack!(HOST,SESSION,lines[0]!)).ok).toBe(true);
+      // Neither the queue's line nor this page's own, nor what was said about it.
+      expect(agents.lines(HOST,SESSION).map(l=>l.text)).toEqual(["This one.","Typed there.","Cut (9 more characters on the computer)"]);
+      expect(s.heard.filter(c=>c.verb==="takeback").map(c=>c.content)).toEqual([{session:SESSION,item:"late"},{session:SESSION,item:"first"}]);
+    } finally { agents.stop(); }
+  });
+
+  it("says once what Codex was refused unseen, and that a silent one may be waiting in ChatGPT", async () => {
+    const { s, agents } = await ready();
+    try {
+      const at = now()+2, notes = () => agents.lines(HOST,SESSION).filter(l=>l.who==="note").map(l=>l.text);
+      const update = (n:number, more:object) => s.reply(OWNER,"messages",{session:SESSION,at,snapshotMs:at*1000+n,state:"working",turns:[],...more});
+      const refused = [{at:at-20,why:"unknown"},{at:at-10,why:"more"}];
+      await update(1,{refused,quiet:at-300});
+      await until(()=>notes().length>=3);
+      await update(2,{refused:[...refused,{at,why:"a later reason"},{why:"more"},null],quiet:at-300});
+      await until(()=>notes().length>=4);
+      expect(notes().filter(t=>/refused/.test(t))).toEqual(["Codex asked for something this app doesn’t know, so it was refused.",
+        "Codex asked for more access than can be given from here, so it was refused.","Codex asked for something this app doesn’t know, so it was refused."]);
+      expect(notes().filter(t=>/^Nothing new from Codex since .+ It may be waiting for an answer in ChatGPT on laptop\.$/.test(t)).length).toBe(1);
+      await update(3,{refused});
+      await until(()=>!notes().some(t=>/Nothing new/.test(t)));
+      expect(notes().some(t=>/Nothing new/.test(t))).toBe(false);
     } finally { agents.stop(); }
   });
 

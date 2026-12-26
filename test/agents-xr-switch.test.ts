@@ -16,7 +16,9 @@ function fixture(leaves: Record<string, unknown> = { ok: true, folder: "copy", b
   const takeover = vi.fn(async (_h: string, _c: Record<string, unknown>, on: typeof heard) => { heard = on; return { ok: true, said: "" }; });
   const send = vi.fn().mockResolvedValue({ ok: true, said: "Sent." });
   const ask = vi.fn<(t: string, v: string, l?: number) => Promise<string | null>>().mockResolvedValue("Draw the third rise.");
+  const takeBack = vi.fn().mockResolvedValue({ answered: true, ok: true, why: "", content: {} });
   const agents = {
+    takeBack,
     computers: () => [{ host: { pubkey: HOST, owner: OWNER, name: "Desk", addedAt: 1 }, switches: true, state: { sessions, host: "Desk", missing: {} } }],
     session: (_: string, id: string) => sessions.find((s) => s.id === id), detail: () => ({}), send, takeover, open: vi.fn(), glance: vi.fn(), list: vi.fn(),
     ask: async () => ({ answered: true, ok: true, why: "", content: leaves }), showEarlier: vi.fn(),
@@ -32,7 +34,7 @@ function fixture(leaves: Record<string, unknown> = { ok: true, folder: "copy", b
     expect(controls.run(action!.id)).toBe(true);
     await settle();
   };
-  return { controls, labels, press, settle, takeover, send, ask, tab, say: async (c: Record<string, unknown>) => { heard(c); await settle(); tab.refresh(); await settle(); },
+  return { controls, labels, press, settle, takeBack, takeover, send, ask, tab, say: async (c: Record<string, unknown>) => { heard(c); await settle(); tab.refresh(); await settle(); },
     list: (l: Record<string, unknown>[]) => { sessions = l; }, sessions: () => sessions, lines };
 }
 
@@ -166,4 +168,15 @@ it("a file in the way is named, and one press asks for it to be renamed", async 
   expect(t.labels()).toContain("Claude answers · Change");
   expect(t.takeover).not.toHaveBeenCalled();
   expect(t.send).not.toHaveBeenCalled();
+});
+
+it("Take back goes to the part of the chat where the message waits, also after another AI went on", async () => {
+  const t = fixture();
+  t.list([{ id: NEW, kind: "claude", where: "runner", can: ["send"], title: "Garden wall", folder: "/c", state: "idle", updated: 200, cameFrom: { kind: "codex", session: OLD } },
+    { ...t.sessions()[0], kind: "codex", goesOn: { kind: "claude", session: NEW } }]);
+  t.lines[OLD]!.push({ key: "w", who: "user", text: "Paint it white.", at: 30, sent: "queued", back: "item-1", waitsFor: "chatgpt" });
+  t.lines[NEW] = [{ key: "c", who: "user", text: "Go on.", at: 200 }];
+  await t.press("Garden wall");
+  await t.press("Take back · Paint it white.");
+  expect(t.takeBack.mock.calls.map(([host, session, line]) => [host, session, line.back])).toEqual([[HOST, OLD, "item-1"]]);
 });

@@ -22,6 +22,14 @@ export function xrDrafts(a: Agents, refresh: () => void, say: (message:string) =
   const drafts = new Map<string,Draft>();
   /** Words that came back and had no room beside what is written there: in once that is sent or discarded. */
   const waits = new Map<string,Draft>();
+  /** Words that come back to them: into this thread's draft, under what is there. False where there is no room for them. */
+  function give(target: Selection, paired: number, words: string): boolean {
+    const {host,session,remote} = target, key = host+"/"+session, was = drafts.get(key);
+    const text = [was?.text.trimEnd(),words].filter(Boolean).join("\n\n");
+    if (was?.sending || (!was && drafts.size>=24) || text.length>AGENTS_MOST_TEXT) return false;
+    drafts.set(key,{host,session,remote,paired,text,sending:false});
+    return true;
+  }
   function retain(views: HostView[]) {
     for (const [key,d] of waits) if (!drafts.has(key)) waits.delete(key), drafts.set(key,d);
     for (const [key,d] of drafts) {
@@ -110,5 +118,5 @@ export function xrDrafts(a: Agents, refresh: () => void, say: (message:string) =
     if (more) drafts.delete(host+"/"+to);
     if (now && now!==here?.text) drafts.set(key,made(now));
   }
-  return {rows,retain,back,clear:()=>{ drafts.clear(); waits.clear(); },has:(key:string)=>drafts.has(key),waiting:(key:string)=>waits.has(key)};
+  return {rows,retain,back,give,clear:()=>{ drafts.clear(); waits.clear(); },has:(key:string)=>drafts.has(key),waiting:(key:string)=>waits.has(key)};
 }
