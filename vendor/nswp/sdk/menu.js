@@ -13,16 +13,16 @@ import {
   setDrawnAtOwnSize,
   sizeSwitch,
   soundNoteAbove
-} from "./shared-RTFQZ3HP.js";
-import "./shared-FS7S2K2X.js";
-import "./shared-G653LGVH.js";
+} from "./shared_BELSVZBY.js";
+import "./shared_7YLG773I.js";
+import "./shared_FYINY5NL.js";
 import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-FBKUZZN7.js";
-import "./shared-Y26DXKNK.js";
-import "./shared-DY5ZMKJO.js";
+} from "./shared_XH5BU72C.js";
+import "./shared_FYTWASNC.js";
+import "./shared_TTY2TISZ.js";
 import {
   VISITOR_SWITCHES,
   addDeskControls,
@@ -34,30 +34,34 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared-NDPRZGO6.js";
-import "./shared-36B4AUSG.js";
+} from "./shared_7NMDORBC.js";
+import "./shared_FGVFL5CN.js";
+import "./shared_X3WIPHPS.js";
+import "./shared_AU6HJ4RZ.js";
+import {
+  addViewCover
+} from "./shared_5WQJYRBA.js";
+import "./shared_5KWI3X6X.js";
+import "./shared_CJDMDG76.js";
 import {
   BAR_FIRST,
   ICONS,
   STANDARD_TABS,
-  addViewCover,
   coloursFromLook,
   helpReadsLog,
   helpWords,
   mixHex,
   standardTab
-} from "./shared-CXYWIK54.js";
-import "./shared-2EWRS6DF.js";
-import "./shared-4O3XN2CF.js";
-import "./shared-QJXX5VPY.js";
+} from "./shared_HACYA4NO.js";
+import "./shared_RQ4ZPILV.js";
 import {
   arriveWith,
   changeSettings,
   currentSettings,
   fullscreenAction,
   watchEscape
-} from "./shared-2HFAELR6.js";
-import "./shared-QLSLERQ3.js";
+} from "./shared_D6MN77KM.js";
+import "./shared_2V4GSS33.js";
 
 // packages/sdk/src/ui/port-below.ts
 import { cleanMenuSettings, cleanUi, UI_SKIN, LEAVE_MS, MENU_CARD_PICTURE, menuFileKind, menuFileName, MENU_LIMITS as MENU_LIMITS2, MENU_MAKING_MS, MENU_SAVE_MS, menuVersionOf, readMenuWordUp } from "@nswp/core";
@@ -287,6 +291,7 @@ var itemOf = (row, sent, from, micLent = true, world) => ({
   kind: row.id === MIC_ROW ? "button" : row.kind,
   ...row.kind === "copy" ? { copy: row.copy ?? "" } : {},
   ...row.kind === "file" ? { accept: row.accept ?? [] } : {},
+  ...row.kind === "line" && row.progress !== void 0 ? { progress: row.progress } : {},
   color: row.color ?? "",
   mark: iconOf(row.mark),
   faint: row.faint === true,

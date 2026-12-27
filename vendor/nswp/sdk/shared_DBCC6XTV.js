@@ -1,11 +1,3 @@
-// packages/sdk/src/programs-running.ts
-var programs = /* @__PURE__ */ new Set();
-function addProgram(running) {
-  programs.add(running);
-  return () => void programs.delete(running);
-}
-var programsRunning = () => [...programs].some((running) => running());
-
 // packages/sdk/src/listen.ts
 var HEARD_RATE = 16e3;
 var LISTEN_ORDER = ["here", "yours", "away"];
@@ -603,8 +595,6 @@ export {
   endsWriting,
   keyMeant,
   TextEntry,
-  addProgram,
-  programsRunning,
   LISTEN_ORDER,
   LISTEN_MOST_S,
   cleanSpoken,

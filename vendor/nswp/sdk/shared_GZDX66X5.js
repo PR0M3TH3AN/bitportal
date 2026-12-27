@@ -1,33 +1,38 @@
 import {
+  BUY_TOO_OFTEN,
+  refusedWords,
+  rowHere,
+  worldSigner
+} from "./shared_5KWI3X6X.js";
+import {
   CHECKING_PAID,
   NOT_PAID,
-  NO_RECEIPT_YET,
-  certain,
-  closedWord,
-  paymentClosed,
-  refusedWords
-} from "./shared-2EWRS6DF.js";
-import {
+  NOT_PAID_SOON,
   NO_ANSWER_HOLD,
+  NO_RECEIPT_YET,
   arrival,
   askOwn,
   askWell,
+  askedName,
   bytesToHex,
+  certain,
+  closedWord,
   createNoAnswer,
   fetchAtByHash,
   fetchByHashSaying,
   fileFaultLine,
   onFileHostsChange,
   ownHostsOnly,
+  paymentClosed,
   sendWell,
   setOwnHostsOnly,
   sha256
-} from "./shared-4O3XN2CF.js";
+} from "./shared_HACYA4NO.js";
 import {
   arrivedSettings,
   copiedRefused,
   reportSettings
-} from "./shared-2HFAELR6.js";
+} from "./shared_D6MN77KM.js";
 
 // packages/sdk/src/item-keep.ts
 import { ITEM_KIND, parseItem, verifyEvent } from "@nswp/core";
@@ -1510,8 +1515,8 @@ function addBagControls(controls, opts) {
     if (opts.allowed && !opts.allowed() && opts.ask) return say(opts.ask(() => void now()));
     void now();
   };
-  const buyIt = async (item) => {
-    const done = await selling.buy(item, say);
+  const buyIt = async (item, meanwhile = say) => {
+    const done = await selling.buy(item, meanwhile);
     refresh();
     void done.later?.then((words) => {
       if (words) say(words);
@@ -1951,8 +1956,16 @@ function addBagControls(controls, opts) {
           act: async () => {
             if (buying) return say("Checking whether you have it already: a moment.");
             if (unsure === "checking") return say(CHECKING_PAID);
-            say(unsure === "unknown" ? `Looking for ${sale.thing.name}\u2026` : `Buying ${sale.thing.name}: your sign-in address shows the price and who gets what.`);
-            say((await buyIt(item)).said);
+            const priceOf = `${sale.thing.name}: ${salePrice(sale.thing)}`;
+            const row = rowHere(controls, void 0, () => chosen === item && saleOf(item).is === "for-sale");
+            say(unsure === "unknown" ? row.working(`Looking for ${sale.thing.name}\u2026`) : row.working(`Asking ${askedName(worldSigner().host ?? "your sign-in address")}\u2026`, priceOf));
+            const { said } = await buyIt(item, (words) => say(row.working(words)));
+            const after = saleOf(item);
+            if (after.is === "for-sale" && after.closed === "unknown") return say(row.unknown(`Your ${sale.thing.sats.toLocaleString("en-US")} sats may have gone.`, () => void controls.run("bag-buy"), said));
+            if (said === BUY_TOO_OFTEN) return say(row.no(NOT_PAID, NOT_PAID_SOON, said));
+            if (said === NOT_PAID) return say(row.no(NOT_PAID, priceOf));
+            row.clear();
+            say(said);
           }
         });
       } else if (puttingOn === item) add({ id: "bag-taking", icon: "check", label: `Putting ${titleOf(item)} on\u2026`, act: () => say("It is on its way: its files are being fetched and checked.") });
