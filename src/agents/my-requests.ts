@@ -34,10 +34,31 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
   let picked:Destination|undefined, timer:ReturnType<typeof setTimeout>|undefined;
   let options:Destination[]=[];
   let projectsDue=0;
-  let deadline:ReturnType<typeof setTimeout>|undefined;
+  let deadline:ReturnType<typeof setTimeout>|undefined, lastPull=0;
   const preference=(kind:string)=>"bitportal:request-permission:"+owner+":"+kind;
   const selected=new Map<string,Permission>();
   const drafts=new Map<string,Destination>();
+  const searches=new Map<string,{at:number; result:"waiting"|"missing"|"uncertain"|"found"}>();
+  function lookForChats() {
+    if (!book || !dialog.open || !current(epoch)) return;
+    const b=book;
+    for (const {wish:w} of b.rows.values()) {
+      const t=w.target, v=t && find(t);
+      if (!t || w.phase!=="linked" || !w.session || !v?.state || v.trouble || v.silent) continue;
+      const old=searches.get(w.id);
+      if (v.state.sessions.some(s=>s.id===w.session && !s.unavailable)) {searches.delete(w.id); continue;}
+      if (old && (old.result==="waiting" || Date.now()-old.at<60_000)) continue;
+      if (!a.findChat) {searches.set(w.id,{at:Date.now(),result:"missing"});continue;}
+      if ([...searches.values()].filter(x=>x.result==="waiting").length>=3) break;
+      const search={at:Date.now(),result:"waiting" as const};
+      searches.set(w.id,search);
+      void a.findChat(t.host,w.session,t.kind).catch(()=>"uncertain" as const).then(result=>{
+        if (book!==b || searches.get(w.id)!==search) return;
+        searches.set(w.id,{at:Date.now(),result});
+        render();
+      });
+    }
+  }
   function permission(kind:string):Permission {
     const choice=selected.get(kind);
     if (choice) return choice;
@@ -175,6 +196,7 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
     try {
       if (!await b.restore()) say("Some requests could not be opened. Their saved copies are still here.");
       if (remote) {
+        lastPull=Date.now();
         try { await b.pull(); }
         catch { if (current(round)) say("Couldn’t refresh from your relays. Showing requests saved here."); }
       }
@@ -198,8 +220,12 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
         render();
         const pending=[...b.rows.values()].some(r=>r.pending || r.local && (r.wish.phase==="queued" ||
           r.wish.phase==="checking" && r.ticket && Date.now()/1000-r.event.created_at<120));
-        if (again || !document.hidden || pending)
-          timer=setTimeout(()=>void sync(),again ? 0 : dialog.open || pending ? 30_000 : 60_000);
+        if (again || !document.hidden || pending) {
+          const next=lastPull+(dialog.open ? 30_000 : 300_000);
+          const wait=again ? 0 : Math.min(pending ? 30_000 : Infinity,Math.max(0,next-Date.now()));
+          const immediate=again;
+          timer=setTimeout(()=>void sync(immediate || Date.now()>=next),wait);
+        }
         again=false;
       }
     }
@@ -239,6 +265,7 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
   form.append(words,line);
   notice.setAttribute("role","status");
   function refresh() {
+    searches.clear();
     projectsDue=0;
     render();
     void a.refreshCompute?.();
@@ -315,7 +342,7 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
       options=now;
       chooser(options,choices);
     }
-    if (dialog.open) preview();
+    if (dialog.open) { preview(); lookForChats(); }
     const library=dialog.open ? getLibrary(owner) : undefined;
     const clock=Date.now();
     let nextDeadline=Infinity;
@@ -337,7 +364,9 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
       const linked=v && w.session ? a.session(t!.host,w.session) : null;
       const session=linked?.kind===t?.kind ? linked : null;
       const offline=!v || !!v.trouble || !!v.silent;
-      const group=groupOf(w,session,offline,row.local && !!options.length,clock);
+      const lookup=searches.get(w.id)?.result;
+      const group=!offline && w.phase==="linked" && lookup==="missing" ? "Needs you" :
+        groupOf(w,session,offline,row.local && !!options.length,clock);
       if (w.phase==="checking" && !w.declined) {
         const until=(w.started ?? w.created)+startingMs;
         if (until>clock) nextDeadline=Math.min(nextDeadline,until);
@@ -345,7 +374,7 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
       const interaction=active===w.id && !offline && t && w.session ? a.detail?.(t.host,w.session)?.interaction : undefined;
       const archive=library && w.phase==="done" && t && session ?
         archiveAction(library,{key:t.host+"/"+session.id,s:session,offline}) : undefined;
-      return {row,w,t,v,session,offline,group,interaction,archive};
+      return {row,w,t,v,session,offline,group,interaction,archive,lookup};
     });
     clearTimeout(deadline);
     if (Number.isFinite(nextDeadline)) deadline=setTimeout(render,nextDeadline-clock);
@@ -366,7 +395,7 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
       }
       return result;
     });
-    const signature=JSON.stringify([options,missing,active,entries.map(e=>[e.row.event.id,e.row.pending,e.group,e.row.local,e.session?.unavailable,
+    const signature=JSON.stringify([options,missing,active,entries.map(e=>[e.row.event.id,e.row.pending,e.group,e.lookup,e.row.local,e.session?.unavailable,
       e.session?.state,e.session?.updated,e.session?.lastReply,e.offline,e.archive,e.interaction?.id,e.w.phase==="checking" ? e.v?.state?.sessions.map(s=>s.id) : null])]);
     if (signature===previous) return;
     previous=signature;
@@ -376,7 +405,7 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
     for (const name of ["Needs you","Working","Next","Done"]) {
       if (!n(name)) continue;
       list.append(make("h3",name));
-      for (const {w,t,v,row,session,offline,group,interaction,archive} of entries) {
+      for (const {w,t,v,row,session,offline,group,interaction,archive,lookup} of entries) {
         if (group!==name) continue;
         const card=make("article"), actions=make("div"), state=make("p");
         card.append(make("strong",w.words));
@@ -441,6 +470,8 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
         } else if (t && w.session) {
           const id=w.session;
           state.textContent=w.phase==="done" ? "Done" : offline ? away :
+            lookup==="missing" ? "This chat isn't in the list any more." :
+            lookup==="uncertain" ? "Couldn’t reach this chat. Try Refresh." :
             !session || session.unavailable ? "Looking for the chat." :
             session.state==="asks" ? "Waiting for your answer." : session.state==="working" ? "Working" :
             session.state==="unknown" ? "The computer can’t confirm what’s happening." :
@@ -479,7 +510,7 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
               render();
             }));
           }
-          else if (session && !session.unavailable && !offline && (session.state==="idle" || session.state==="stopped")) {
+          else if (offline || lookup==="missing" || lookup==="uncertain" || session && !session.unavailable && (session.state==="idle" || session.state==="stopped")) {
             actions.append(act("Done",()=>update(()=>b.done(row))));
           }
         }
@@ -499,7 +530,7 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
     void a.refreshCompute?.();
     void sync();
   };
-  dialog.onclose=()=>{ active=""; question.clear(); body.replaceChildren(); previous=""; };
+  dialog.onclose=()=>{ if (!syncing) void sync(false); active=""; question.clear(); body.replaceChildren(); previous=""; };
   const resume=()=>{ if (book && !document.hidden) void sync(); };
   window.addEventListener("online",resume);
   window.addEventListener("storage",e=>{ if (e.key?.startsWith(localRequests+owner+":")) resume(); });
@@ -512,8 +543,10 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
       clearTimeout(timer);
       clearTimeout(deadline);
       trigger.textContent="My requests";
+      lastPull=0;
       selected.clear();
       drafts.clear();
+      searches.clear();
       importer.open=false;
       file.value=paste.value="";
       importing=file.disabled=paste.disabled=false;

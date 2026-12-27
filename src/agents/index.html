@@ -37,6 +37,7 @@
     <header><span class="glyph" aria-hidden="true"></span><strong>BitAgents</strong><button id="new-group" aria-label="New group" title="New group">+ Group</button></header>
     <button id="new-thread" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5H5a2 2 0 0 0-2 2v12c0 1 .9 2 2 2h12a2 2 0 0 0 2-2v-7M17 3l4 4-10 10-5 1 1-5zM15 5l4 4"/></svg>New thread</button>
     <button id="requests-open" type="button" aria-haspopup="dialog" hidden>My requests</button>
+    <div id="chat-alerts" role="status" hidden></div>
     <nav aria-label="Filter by agent">
       <button data-kind="all" aria-pressed="true">All</button>
       <button data-kind="codex" aria-pressed="false">Codex</button>
@@ -79,6 +80,7 @@
     <button id="new-messages" type="button" aria-label="New message, go to the end" title="New message, go to the end" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
     <footer>
       <div id="exchange" role="status" hidden><span></span> <button type="button">Cancel return</button></div>
+      <div id="turn-controls" hidden><button type="button" id="stop-turn">Stop</button><span role="status"></span></div>
       <div id="status" role="status"></div>
       <button id="recheck" type="button" hidden>Check again</button><button id="copy-draft" type="button" hidden>Copy draft</button>
       <a id="remote" target="_blank" rel="noopener noreferrer" hidden>Continue in Claude at claude.ai ↗</a>

@@ -1,6 +1,6 @@
 import { isSessionId, plainWords, type AgentSession } from "./agents-format.js";
 import type { HostView } from "./agents.js";
-import type { Section } from "./sync.js";
+import type { Section, Shelf, Vault } from "./sync.js";
 
 export interface Group { id: string; name: string; members: string[] }
 export interface Library {
@@ -78,9 +78,84 @@ function save(s: Section, owner: string, value: unknown) {
     return true;
   } catch { return false; }
 }
-export const getLibrary = (owner: string) => library(load(librarySection, owner));
+export const ARCHIVE_D="bitportal/agent-archive", ARCHIVE_LIMIT=1000;
+const archiveKey=(owner:string)=>ARCHIVE_D+":"+owner;
+type Archive=NonNullable<Library["archived"]>;
+type ArchiveStore=Pick<Storage,"getItem"|"setItem">;
+// A single independent sealed record. Group by computer and write both times in base 36.
+function packArchive(archived:Archive,at:number) {
+  const hosts:Record<string,string[]>={};
+  for (const [key,[updated,reply]] of Object.entries(archived))
+    (hosts[key.slice(0,64)]??=[]).push(key.slice(65)+" "+updated.toString(36)+" "+reply.toString(36));
+  return JSON.stringify({at,hosts});
+}
+function unpackArchive(raw:string|null) {
+  if (!raw) return;
+  const data=parse(raw);
+  if (!Number.isSafeInteger(data?.at) || data.at<=0 || !data.hosts) throw Error("Invalid archive");
+  const archived:Archive={};
+  for (const [host,items] of Object.entries(data.hosts)) {
+    if (!Array.isArray(items)) throw Error("Invalid archive");
+    for (const item of items) {
+      const [id,u,r]=item.split(" "), key=host+"/"+id;
+      if (!thread(key) || !/^[a-z0-9]+$/.test(u) || !/^[a-z0-9]+$/.test(r)) throw Error("Invalid archive");
+      const times:[number,number]=[parseInt(u,36),parseInt(r,36)];
+      if (!times.every(Number.isSafeInteger)) throw Error("Invalid archive");
+      archived[key]=times;
+    }
+  }
+  if (Object.keys(archived).length>ARCHIVE_LIMIT) throw Error("Archive full");
+  return {at:data.at as number,archived};
+}
+export function getLibrary(owner:string) {
+  const data=library(load(librarySection,owner));
+  try {
+    const own=unpackArchive(localStorage.getItem(archiveKey(owner)));
+    if (own) {
+      if (Object.keys(own.archived).length) data.archived=own.archived;
+      else delete data.archived;
+    }
+  } catch { /* Keep shortcuts usable even if the archive cannot be read. */ }
+  return data;
+}
+export async function syncArchive(store:ArchiveStore|null,vault:Vault,shelf:Shelf,current:()=>boolean) {
+  if (!store) return false;
+  const key=archiveKey(vault.pubkey);
+  const note=await shelf.fetch(vault.pubkey);
+  if (note && (note.kind!==30078 || note.pubkey!==vault.pubkey || note.tags[0]?.[1]!==ARCHIVE_D)) return false;
+  const remote=note ? await vault.open(note) : null;
+  if (!current()) return false;
+  const raw=store.getItem(key), mine=unpackArchive(raw), theirs=unpackArchive(remote);
+  if (remote && theirs && (!mine || mine.at<theirs.at || mine.at===theirs.at && raw!==remote)) {
+    store.setItem(key,remote);
+    return true;
+  }
+  if (mine && raw && raw!==remote) {
+    const content=await vault.seal(raw);
+    if (!current() || store.getItem(key)!==raw) return false;
+    const signed=await vault.sign({kind:30078,tags:[["d",ARCHIVE_D]],content,
+      created_at:Math.max(Math.floor(Date.now()/1000),(note?.created_at??0)+1)});
+    if (current() && store.getItem(key)===raw) await shelf.put(signed);
+  }
+  return false;
+}
 export const getSeen = (owner: string) => markers(load(seenSection, owner));
-export const saveLibrary = (owner: string, data: Library) => save(librarySection, owner, library(data));
+export function saveLibrary(owner:string,data:Library) {
+  if (!owner) return false;
+  const {archived={},...shortcuts}=library(data);
+  const {archived:legacy,...before}=library(load(librarySection,owner));
+  try {
+    const key=archiveKey(owner), old=unpackArchive(localStorage.getItem(key));
+    if (JSON.stringify(archived)!==JSON.stringify(old?.archived??{}) || !old && legacy) {
+      const raw=packArchive(archived,Math.max(Date.now(),(old?.at??0)+1));
+      if (Object.keys(archived).length>ARCHIVE_LIMIT || raw.length>65535) return false;
+      localStorage.setItem(key,raw);
+    }
+  } catch {
+    if (JSON.stringify(shortcuts)===JSON.stringify(before)) return false;
+  }
+  return !legacy && JSON.stringify(shortcuts)===JSON.stringify(before) || save(librarySection,owner,shortcuts);
+}
 export function markSeen(owner: string, key: string, at: number) {
   if (!at || !owner || !thread(key)) return false;
   const data = getSeen(owner);

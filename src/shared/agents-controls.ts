@@ -34,7 +34,7 @@ import { BITRELAY, checkInboxes } from "./agents-inbox.js";
 import { shortNpub } from "@nswp/core";
 import { signInHere, type Controls, type Hud, type UiAction } from "nswp-sdk/ui";
 import { copySessionId } from "./agent-session-id.js";
-import { AGENTS_MOST_TEXT, kindWords, stateWords, type AgentSession } from "./agents-format.js";
+import { AGENTS_MOST_TEXT, kindWords, resumeWords, stateWords, type AgentSession } from "./agents-format.js";
 import type { Agents, HostView } from "./agents.js";
 import type { Follow } from "../agents/endings.js";
 import { addAgentHost, forgetAgentHost, loadAgentHosts, loadForgotten, readHostLine, storeAgentHosts } from "./agent-hosts.js";
@@ -427,6 +427,9 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         if (!account || wasMe !== account || open?.host !== host || open.session !== session || document.hidden) return;
         const status = a.historyStatus?.(host,session);
         const line = a.lines(host,session).filter(x => x.replyMs).at(-1);
+        const chat=a.session(host,session);
+        if (!status?.loading && !status?.retry && line?.replyMs && chat?.notice?.kind==="done" &&
+            chat.lastReply && line.replyMs>=chat.lastReply) a.noticeSeen?.(host,session,chat.notice.id);
         if (!status?.loading && !status?.retry && line?.replyMs && markSeen(account,host + "/" + session,line.replyMs)) refresh();
       },
       limit: AGENTS_MOST_TEXT,
@@ -437,10 +440,13 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const s = a.session(host, session);
         const c = computer();
         const model = open?.conversation===conversation ? open.model : undefined;
-        const currentModel = a.detail?.(host,session)?.model;
+        const detail = a.detail?.(host,session);
+        const currentModel = detail?.model;
+        const limits = s?.kind==="codex" && s.state==="idle" ? resumeWords(detail?.resumeLimits) : "";
         const modelInfo = model ? " · next message " + model : currentModel ? " · " + currentModel : "";
         const where = s ? `${a.historyStatus?.(host,session).text ?? ""} · ${kindWords(s.kind)} on ${c?.state?.host || c?.host.name}${s.folder ? `, in ${s.folder}` : ""}, ${c?.silent ? `offline${c.seenAt ? `, last answered ${ago(c.seenAt, Math.floor(now() / 1000))}` : ""}` : stateWords(s.state)}${modelInfo}.` : "";
-        if (a.detail?.(host,session)?.interaction) return "Review the request in the BitAgents tab. " + where;
+        if (detail?.interaction) return "Review the request in the BitAgents tab. " + where;
+        if (limits && s?.can.includes("send")) return limits+" "+where;
         if (open?.conversation===conversation && open.steer)
           return open.steer===activeSteer(s,a.detail?.(host,session)?.steerTurn) ?
             "Steer the current turn. " + (pin ? "Includes your pinned view. " : "") + where :
@@ -827,6 +833,14 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
             act:()=>{ if(open===target) controls.say(target.execute(item.name).said); }});
         }
       }
+      const stop=a.detail?.(target.host,target.session)?.stopTurn;
+      const stopping=a.stopStatus?.(target.host,target.session);
+      if (stopping || stop && a.stopTurn) tools({id:id+"-stop-turn",icon:"close",label:stopping || "Stop",
+        act:async()=>{
+          if (stopping || !stop || !live() || open!==target || me!==o.pubkey()) return;
+          const words=await a.stopTurn!(target.host,target.session,stop);
+          if (live() && open===target && me===o.pubkey()) controls.say(words);
+        }});
       const active = target.model ? "" : currentTurn();
       if (active || target.steer) {
         const choose = (steer:boolean) => {
@@ -888,6 +902,15 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         add({ id: id + "-computer-" + v.host.pubkey, kind: "line", icon: "panel", label: computerWords(v, now()), on: () => !!v.state && !v.trouble && !v.silent, act: () => {} });
     };
     if (settings && (!split || !all.length)) computersInfo();
+    if (threads) for (const {s,host} of available) {
+      const notice=s.notice;
+      if (notice) add({id:id+"-notice-"+notice.id,icon:"chat",label:(notice.kind==="asks" ? "Needs you" : "Finished")+" · "+s.title,
+        act:()=>{
+          if (me!==o.pubkey() || a.session(host,s.id)?.notice?.id!==notice.id) return;
+          openSession(host,s.id);
+          a.noticeSeen?.(host,s.id,notice.id);
+        }});
+    }
     const group = folders.find(x => x.id === folder);
     const inArchive = folder === "archived" && sections.archived.length > 0;
     if (!group && !inArchive && folder !== "stars" && folder !== "recent") folder = "";

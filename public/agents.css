@@ -713,6 +713,10 @@ body.agents-page #chat footer { max-height:87dvh }
 }
 
 /* My requests follows the same account and type scale as the thread list. */
+#threads #chat-alerts {max-height:20vh; overflow:auto; flex-shrink:0}
+#threads #chat-alerts button {display:block; width:100%; padding:8px 14px; color:var(--lit); text-align:left; overflow-wrap:anywhere}
+#threads #turn-controls {padding:4px 0; color:var(--lit)}
+#threads #stop-turn {border:1px solid currentColor; border-radius:10px; padding-inline:18px; min-height:44px}
 #threads #requests-open {color:var(--lit); text-align:left; margin:0 12px; font-weight:600}
 #requests {box-sizing:border-box; margin:auto; width:min(680px,96vw); max-height:94dvh; padding:0 18px 18px;
   background:var(--bitportal-surface); color:var(--bitportal-ink); border:1px solid var(--hairline); border-radius:16px;

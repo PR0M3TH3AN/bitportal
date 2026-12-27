@@ -2,12 +2,22 @@
 // the messages as nswp-agents writes them, the visitor's computers, and a whole exchange with a host sealed for real.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as core from "@nswp/core";
-import { AGENTS_KIND, buildCommand, deliveryWords, readMessages, readReply, readSession, readState } from "../src/shared/agents-format.js";
+import { AGENTS_KIND, buildCommand, deliveryWords, readMessages, readReply, readSession, readState, resumeWords } from "../src/shared/agents-format.js";
 import { withLegacyRelays, addAgentHost, hostsOf, parseAgentHosts, readHostLine, removeAgentHost, AGENT_HOST_LIMIT } from "../src/shared/agent-hosts.js";
 import { createAgents, foldSteps, stepsLabel, type AgentsSocket, type AgentsVault } from "../src/shared/agents.js";
 import { deliveryLabel } from "../src/shared/agent-delivery.js";
 import { computerWords, sessionWords } from "../src/shared/agents-controls.js";
 import pinned from "./fixtures/agents-format-e1cf7d2.json";
+
+it("shows only the runner’s current Codex limits before Send, without paths or history",()=>{
+  const page={session:"f1111111-1111-4111-8111-111111111111",state:"idle",turns:[],resumeLimits:"both"};
+  const words=(v:object)=>resumeWords(readMessages({...page,...v})?.resumeLimits);
+  expect(words({})).toBe("Codex will only read in this chat. Extra folder permissions won’t carry over.");
+  expect(words({resumeLimits:"read"})).toBe("Codex will only read in this chat.");
+  expect(words({resumeLimits:"folder"})).toBe("Extra folder permissions won’t carry over.");
+  for (const v of [{before:1},{state:"working"},{resumeLimits:"/some/path"},{resumeLimits:"normal"}])
+    expect(words(v)).toBe("");
+});
 
 const OWNER_SK = new Uint8Array(32).fill(41);
 const HOST_SK = new Uint8Array(32).fill(42);
@@ -186,7 +196,7 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { starts?: string; deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; takes?: (content: Record<string, unknown>, answer: (c: unknown) => Promise<void>) => Promise<void>; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean; gone?: Set<string>; hostOn?: Set<string>; says?: () => Record<string, unknown> | null; move?: { to?: string[]; shut: Set<string> } } = {}) {
+function standIns(o: { resumeLimits?: string; stop?: "ok"|"silent"|"wrong"; starts?: string; deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; takes?: (content: Record<string, unknown>, answer: (c: unknown) => Promise<void>) => Promise<void>; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean; gone?: Set<string>; hostOn?: Set<string>; says?: () => Record<string, unknown> | null; move?: { to?: string[]; shut: Set<string> } } = {}) {
   const urls = new Set<string>();
   const stored: core.NostrEvent[] = [];
   const lists: string[] = [];
@@ -231,6 +241,17 @@ function standIns(o: { starts?: string; deferSend?: boolean; eose?: boolean; man
     if (verb === "list") await reply(rumor.pubkey, "state", { host: "laptop", at: now(), sessions: [{ id: SESSION, kind: "claude", where: "saved", title: "Saved: the menu text", folder: "/home/x", state: "stopped", updated: now() - 60, can: ["send", "wake"], ...(o.desktop ? { where: "app", state: "idle", remote: "https://claude.ai/code/session_01ExistingDesktopThread" } : {}) }, { id: "b2222222-2222-4222-8222-222222222222", kind: "codex", where: "desktop", title: "Asks", folder: "/home/x", state: "asks", updated: now(), can: ["send"] }] }, rumor.id);
     if (verb === "takeover") await o.takes?.(content, (c) => reply(rumor.pubkey, "result", c, rumor.id));
     if (verb === "answer") await reply(rumor.pubkey,"result",{ok:true},rumor.id);
+    if (verb==="open" && o.resumeLimits) {
+      await reply(rumor.pubkey,"messages",{session:content.session,state:"idle",at:now(),turns:[],resumeLimits:o.resumeLimits},rumor.id);
+      return;
+    }
+    if (verb==="open" && o.stop) {
+      await reply(rumor.pubkey,"messages",{session:content.session,state:"working",at:now(),turns:[],stopTurn:"active"},rumor.id);
+      return;
+    }
+    if (verb==="stop" && o.stop && o.stop!=="silent")
+      await reply(rumor.pubkey,"result",{ok:true,delivery:"stopped",session:content.session,turn:o.stop==="ok" ? content.turn : "other"},rumor.id);
+    if (verb==="seen") await reply(rumor.pubkey,"result",{ok:true},rumor.id);
     if (verb === "takeback") await reply(rumor.pubkey,"result",content.item==="late" ? {ok:false,why:"gone on"} : {ok:true},rumor.id);
     // As Codex does it: the thread is in the list, without a name, before the answer comes.
     if (verb === "start" && o.starts) {
@@ -455,6 +476,70 @@ describe("a whole exchange with a computer, sealed for real", () => {
     } finally { agents.stop(); }
   });
 
+  it("sends back the limits shown on opening a saved Codex chat",async()=>{
+    const s=standIns({manualLists:true,resumeLimits:"both"}), at=Math.floor(Date.now()/1000);
+    const agents=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
+    try {
+      agents.start();
+      await until(()=>!!s.lists.length);
+      await s.reply(OWNER,"state",{host:"Desk",at,sessions:[{kind:"codex",id:SESSION,where:"saved",can:["send"],state:"idle",updated:at}]},s.lists[0]);
+      expect(await until(()=>agents.session(HOST,SESSION)?.where==="saved")).toBe(true);
+      await agents.open(HOST,SESSION);
+      expect(await until(()=>agents.detail!(HOST,SESSION).resumeLimits==="both")).toBe(true);
+      await agents.send(HOST,SESSION,"Read the changes");
+      expect(s.heard.find(c=>c.verb==="send")?.content.resumeLimits).toBe("both");
+    } finally {agents.stop();}
+  });
+
+  for (const stop of ["ok","silent","wrong"] as const) it("Stop needs the matching sealed confirmation · "+stop,async()=>{
+    vi.useFakeTimers();
+    const s=standIns({manualLists:true,stop});
+    const agents=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
+    try {
+      agents.start();
+      await vi.advanceTimersByTimeAsync(30);
+      const opening=agents.open(HOST,SESSION);
+      await vi.advanceTimersByTimeAsync(500);
+      await opening;
+      expect(agents.detail!(HOST,SESSION).stopTurn).toBe("active");
+      await agents.stopTurn!(HOST,SESSION,"old");
+      const answer=agents.stopTurn!(HOST,SESSION,"active");
+      expect(agents.stopStatus!(HOST,SESSION)).toBe("Stopping…");
+      await agents.stopTurn!(HOST,SESSION,"active");
+      await vi.advanceTimersByTimeAsync(13000);
+      expect(await answer).toBe(stop==="ok" ? "Stopped." : "It isn't clear whether it stopped.");
+      expect(s.heard.filter(c=>c.verb==="stop").map(c=>c.content)).toEqual([{session:SESSION,turn:"active"}]);
+    } finally {agents.stop();vi.useRealTimers();}
+  });
+
+  for (const kind of ["claude","codex"]) it(kind+" read receipt clears only the matching notice and is sent once",async()=>{
+    const s=standIns({manualLists:true}), at=Math.floor(Date.now()/1000);
+    const agents=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
+    try {
+      agents.start();
+      await until(()=>!!s.lists.length);
+      const event="a".repeat(32);
+      await s.reply(OWNER,"state",{host:"Desk",at,sessions:[{kind,id:SESSION,state:kind==="claude"?"stopped":"idle",notice:{id:event,kind:"done"}}]},s.lists[0]);
+      expect(await until(()=>agents.session(HOST,SESSION)?.notice?.id===event)).toBe(true);
+      agents.noticeSeen!(HOST,SESSION,"b".repeat(32));
+      agents.noticeSeen!(HOST,SESSION,event);
+      agents.noticeSeen!(HOST,SESSION,event);
+      expect(await until(()=>!agents.session(HOST,SESSION)?.notice)).toBe(true);
+      expect(s.heard.filter(c=>c.verb==="seen").map(c=>c.content)).toEqual([{session:SESSION,event}]);
+    } finally {agents.stop();}
+  });
+
+  it("finds a single earlier chat without following it or granting a send route",async()=>{
+    const s=standIns({manualLists:true,paged:true});
+    const agents=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
+    agents.start();
+    try {
+      expect(await agents.findChat!(HOST,SESSION,"codex")).toBe("found");
+      expect(agents.session(HOST,SESSION)?.can).toEqual([]);
+      expect(agents.lines(HOST,SESSION)).toEqual([]);
+      expect(s.heard.filter(x=>x.verb==="open").map(x=>x.content)).toEqual([{session:SESSION,before:1}]);
+    } finally {agents.stop();}
+  });
   it("a start from main still accepts its sealed answer after 50 seconds",async()=>{
     vi.useFakeTimers();
     const s=standIns({manualLists:true});

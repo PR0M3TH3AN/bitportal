@@ -7,7 +7,7 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 function fixture(permission = true) {
-  const state = {owner:"me", presenter:true, hostOwner:"me", allowed:true, now:1000, session:"target", trouble:""};
+  const state = {kind:"codex",where:"runner",owner:"me", presenter:true, hostOwner:"me", allowed:true, now:1000, session:"target", trouble:""};
   const target = {host:"pc", session:"target"};
   const request:AgentInteraction = {
     id:"a".repeat(32), expires:5, title:"Request from Codex", kind:permission ? "permission" : "question",
@@ -19,7 +19,7 @@ function fixture(permission = true) {
   const answer = vi.fn(async (..._args:unknown[]):Promise<HostAnswer> => ({ok:true,answered:true,why:"",content:{}}));
   const agents = {
     computers:()=>[{host:{pubkey:"pc",owner:state.hostOwner}, trouble:state.trouble}],
-    session:(host:string, thread:string) => thread === state.session ? {kind:"codex"} : undefined,
+    session:(host:string, thread:string) => thread === state.session ? {kind:state.kind,where:state.where} : undefined,
     detail:()=>detail, answer,
   } as unknown as Agents;
   const ask = vi.fn(async ():Promise<string|null> => "my answer");
@@ -31,6 +31,23 @@ function fixture(permission = true) {
   const find = (label:string) => rows().find(row=>row.label === label);
   return {rows, find, get, ask, answer, request, state, detail, show, target, refresh, say};
 }
+
+it("Claude uses the same one-time confirmation only on its runner connection", async () => {
+  const {state,find,answer,get,request}=fixture();
+  state.kind="claude";
+  request.title="Claude wants to run a command";
+  expect(find("Claude requests permission")).toBeDefined();
+  await find("Allow once")!.act();
+  const old=find("Confirm allow")!;
+  state.where="terminal";
+  await old.act();
+  expect(get()).toBeUndefined();
+  expect(answer).not.toHaveBeenCalled();
+  state.where="runner";
+  await find("Allow once")!.act();
+  await find("Confirm allow")!.act();
+  expect(answer).toHaveBeenCalledExactlyOnceWith("pc","target",request.id,[0]);
+});
 
 it("shows the full permission before a separate confirmation, without preselection, skipping or chat", async () => {
   const {rows,find,request,answer,get} = fixture();

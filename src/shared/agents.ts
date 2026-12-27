@@ -269,6 +269,10 @@ export interface Agents {
   /** Ask each computer (or one) what it has and its named jobs again, now (nswp-agents D346). */
   refreshCompute?(host?: string): Promise<void>;
   /** What that computer says of one of its projects before a thread is started there; null where it doesn't say. */
+  stopTurn?(host:string,session:string,turn:string):Promise<string>;
+  stopStatus?(host:string,session:string):string;
+  noticeSeen?(host:string,session:string,event:string):void;
+  findChat?(host:string,id:string,kind:AgentSession["kind"]):Promise<"found"|"missing"|"uncertain">;
   beforeStart?(host: string, folder: string, kind: "claude" | "codex"): Promise<BeforeStart | null>;
   /**
    * Run one of the visitor's named jobs on that computer. The answer is its first word: the run started, or why not.
@@ -410,6 +414,9 @@ export function createAgents(o: AgentsOptions): Agents {
   const now = o.now ?? (() => Date.now());
   const sec = () => Math.floor(now() / 1000);
   const interrupted = interruptedSends(sec, o.receiptStore);
+  const stopping=new Map<string,{turn:string; text:string}>();
+  const reading=new Set<string>();
+  const recovered = new Map<string,{paired:number; chat:AgentSession}>();
   const startedSessions = new Map<string,{ host:string; paired:number; kind:string; session:string }>();
   const socketOf = o.socket ?? ((url: string) => new WebSocket(url) as unknown as AgentsSocket);
   const fns = new Set<() => void>();
@@ -625,6 +632,14 @@ export function createAgents(o: AgentsOptions): Agents {
         if (startedSessions.size > 64) startedSessions.delete(startedSessions.keys().next().value!);
       }
     }
+    // A one-byte history request checks an ID without selecting, following or importing its transcript.
+    if (ours && reply.answers && sent.get(reply.answers)?.line==="request-lookup") {
+      if (reply.verb==="messages" && reply.content.session===sent.get(reply.answers)?.session)
+        answered(reply.answers,{found:readMessages(reply.content)?.state ?? "unknown"});
+      else if (reply.verb==="result" && reply.content.ok===false)
+        answered(reply.answers,{missing:readResult(reply.content).why.startsWith("no such session on ")});
+      return;
+    }
     if (reply.verb === "result" && reply.answers && sent.get(reply.answers)?.host === reply.from && answered(reply.answers ?? undefined, reply.content)) return;
     if (!ours) {
       if (reply.verb !== "state") return;
@@ -732,6 +747,8 @@ export function createAgents(o: AgentsOptions): Agents {
       const m = readMessages(reply.content);
       if (!m) return;
       const k = keyOf(host, m.session);
+      const found=recovered.get(k);
+      if (found && m.state && m.before===undefined) found.chat.state=m.state;
       // The session's own record: what was sent in (the visitor's words among it), its replies and their steps, in
       // its host's order, which is the record's (never sorted here: the two clocks may differ).
       const at = m.at || reply.at;
@@ -779,7 +796,11 @@ export function createAgents(o: AgentsOptions): Agents {
       const { model, models, suggestion, usage, steerTurn, showsPictures, fileDays } = m;
       const interaction = asked?.verb==="open" && asked.session===m.session && following?.key===k &&
         m.interaction && m.interaction.expires>sec() && m.interaction.expires<=sec()+420 ? m.interaction : undefined;
-      details.set(k, { model, models, suggestion, usage, steerTurn, interaction, showsPictures, fileDays });
+      const stopTurn=asked?.verb==="open" && asked.session===m.session && following?.key===k ? m.stopTurn : undefined;
+      const last=stopping.get(k);
+      if (last && stopTurn && last.turn!==stopTurn) stopping.delete(k);
+      const resumeLimits=asked?.verb==="open" && asked.session===m.session && following?.key===k ? m.resumeLimits : undefined;
+      details.set(k, { model, models, suggestion, usage, steerTurn, stopTurn, interaction, showsPictures, fileDays, resumeLimits });
       const a = asks as AgentAsks | null;
       // What it waits on the visitor for comes last, whatever came after it here: it is what is so now.
       const waiting: AgentLine | null = !a ? null : { key: `${k}-asks-${at}`, who: "note", text: a.kind === "plan" ? `It asks you to approve its plan: ${a.words}` : `It asks you: ${a.questions.map((q) => `${q.question}${q.options.length ? ` (${q.options.join(", ")})` : ""}`).join(" ")}`, at: m.turns.at(-1)?.at ?? 0 };
@@ -1290,7 +1311,7 @@ export function createAgents(o: AgentsOptions): Agents {
     const l = r?.latest.filter((x) => x.who === "agent").at(-1);
     return r ? `${l?.at ?? ""} ${l?.text ?? ""}` : null;
   };
-  const ask = async (host: AgentHost, verb: AskVerb | "answer", content: Record<string, unknown>, ms = 10_000, current?:()=>boolean, ticket?:(id:string)=>void): Promise<HostAnswer> => {
+  const ask = async (host: AgentHost, verb: AskVerb | "answer" | "stop" | "seen", content: Record<string, unknown>, ms = 10_000, current?:()=>boolean, ticket?:(id:string)=>void): Promise<HostAnswer> => {
     // What a key that isn't theirs yet says is opened only while they look: they are, now.
     lookedAt = now();
     const theirs = hostKeys().has(host.pubkey);
@@ -1617,7 +1638,76 @@ export function createAgents(o: AgentsOptions): Agents {
           !st || sec() >= menu.until || Math.abs(sec() - st.at) > WATCH_S) return null;
       return st.state.sessions.find(s => s.id === session && !s.unavailable) ?? null;
     },
-    session: (host, session) => states.get(host)?.state.sessions.find((s) => s.id === session) ?? null,
+    session: (host, session) => {
+      const listed=states.get(host)?.state.sessions.find(s=>s.id===session);
+      if (listed) return listed;
+      const found=recovered.get(keyOf(host,session));
+      return found && found.paired===hostBy(host)?.addedAt ? found.chat : null;
+    },
+    stopStatus:(host,id)=>stopping.get(keyOf(host,id))?.text ?? "",
+    async stopTurn(host,id,turn) {
+      const h=hostBy(host), k=keyOf(host,id), epoch=generation;
+      const valid=()=>epoch===generation && h?.owner===o.me() && hostBy(host)?.addedAt===h?.addedAt &&
+        following?.key===k && details.get(k)?.stopTurn===turn;
+      if (!h || !turn || !valid()) return "This turn is no longer available to stop.";
+      const old=stopping.get(k);
+      if (old?.turn===turn) return old.text;
+      const state={turn,text:"Stopping…"};
+      stopping.set(k,state);
+      changed();
+      let text="It isn't clear whether it stopped.";
+      try {
+        const result=await ask(h,"stop",{session:id,turn},12000,valid);
+        if (result.answered && result.ok && result.content.session===id && result.content.turn===turn &&
+            result.content.delivery==="stopped") text="Stopped.";
+        else if (result.answered && !result.ok && result.content.delivery!=="unknown" && result.why) text=result.why;
+      } catch { /* A missing reply is not confirmation. */ }
+      if (epoch===generation && stopping.get(k)===state) {
+        state.text=text;
+        changed();
+        void list(host);
+        setTimeout(()=>{if (stopping.get(k)===state) {stopping.delete(k);changed();}},15000);
+      }
+      return text;
+    },
+    noticeSeen(host,id,event) {
+      const h=hostBy(host), key=keyOf(host,id)+"/"+event;
+      const current=()=>hostBy(host)?.addedAt===h?.addedAt &&
+        states.get(host)?.state.sessions.some(s=>s.id===id && s.notice?.id===event)===true;
+      if (!h || !current() || reading.has(key)) return;
+      reading.add(key);
+      void ask(h,"seen",{session:id,event},10000,current).then(r=>{
+        if (!r.ok || !current()) return;
+        const st=states.get(host)!;
+        st.state={...st.state,sessions:st.state.sessions.map(s=>s.id===id ? {...s,notice:undefined} : s)};
+        changed();
+        void list(host);
+      }).catch(()=>{}).finally(()=>reading.delete(key));
+    },
+    async findChat(host,id,kind) {
+      const h=hostBy(host), epoch=generation;
+      if (!h || !isSessionId(id)) return "uncertain";
+      let ticket="", timer:ReturnType<typeof setTimeout>|undefined;
+      let finish!:(answer:Record<string,unknown>)=>void;
+      const result=new Promise<Record<string,unknown>>(resolve=>{finish=resolve;});
+      try {
+        const sent=await command(h,"open",{session:id,before:1},id,"request-lookup",rid=>{
+          ticket=rid;
+          awaited.set(rid,finish);
+        });
+        if (!sent.ok) return "uncertain";
+        timer=setTimeout(()=>finish({}),10000);
+        const answer=await result;
+        if (epoch!==generation || h.owner!==o.me() || hostBy(host)?.addedAt!==h.addedAt) return "uncertain";
+        const key=keyOf(host,id);
+        if (answer.missing) {recovered.delete(key);return "missing";}
+        if (!answer.found) return "uncertain";
+        // The request supplies the provider. A history response grants no right to send.
+        recovered.set(key,{paired:h.addedAt,chat:{id,kind,where:"saved",title:"Earlier chat",
+          folder:"",updated:0,can:[],state:answer.found as AgentSession["state"]}});
+        return "found";
+      } finally { clearTimeout(timer); awaited.delete(ticket); }
+    },
     asking: () => [...states.entries()].filter(([h]) => hostKeys().has(h) && !isSilent(h)).reduce((n, [, s]) => n + s.state.sessions.filter((x) => x.state === "asks").length, 0),
     offers: () => [...offered.values()].filter((x) => !hostKeys().has(x.pubkey) && !ignored.has(x.pubkey)),
     ask,
@@ -1702,6 +1792,10 @@ export function createAgents(o: AgentsOptions): Agents {
       if (steerTurn !== undefined && (!steerTurn || s.kind !== "codex" || s.state !== "working" || model || s.remote ||
           details.get(keyOf(host,session))?.steerTurn !== steerTurn))
         return {ok:false,said:"That turn changed. Nothing queued. Review before sending."};
+      const key=keyOf(host,session);
+      const resumeLimits=s.kind==="codex" && s.where==="saved" ? details.get(key)?.resumeLimits ?? "normal" : undefined;
+      if (resumeLimits==="unavailable" || resumeLimits && following?.key===key && following.waiting && !details.has(key))
+        return {ok:false,said:"Check the chat’s permissions before sending. Your draft stays here."};
       const same = JSON.stringify([h.owner, host, session, words, model ?? "", steerTurn ?? ""]);
       const held = maybe.get(same);
       const last = held ? held.last : lastWords(host, session);
@@ -1721,7 +1815,7 @@ export function createAgents(o: AgentsOptions): Agents {
       if (kept) unpush(host, session, kept.note);
       else push(host, session, { who: "you", text: words, at: sec(), of: line, ...(steerTurn ? {steering:true} : {}), ...(priorAt ? {priorAt,priorCount} : {}), ...(priorQueue?.length ? {priorQueue} : {}) }, line);
       changed();
-      const r = await command(h, steerTurn ? "steer" : "send", { session, text: words, ...(steerTurn ? {turn:steerTurn} : {}), ...(model ? { model } : {}), ...(s.remote ? { remote: s.remote } : {}) }, session, line, undefined, undefined, kept);
+      const r = await command(h, steerTurn ? "steer" : "send", { session, text: words, ...(resumeLimits ? {resumeLimits} : {}), ...(steerTurn ? {turn:steerTurn} : {}), ...(model ? { model } : {}), ...(s.remote ? { remote: s.remote } : {}) }, session, line, undefined, undefined, kept);
       if (h.owner !== o.me()) return { ok: r.ok, said: r.said };
       if (r.ok) maybe.delete(same);
       else {
@@ -1883,7 +1977,7 @@ export function createAgents(o: AgentsOptions): Agents {
         running = false;
         sync();
         copies.clear();
-        states.clear();
+        states.clear(); recovered.clear(); stopping.clear(); reading.clear();
         history.clear();
         lineMap.clear();
         record.clear();
@@ -1947,7 +2041,7 @@ export function createAgents(o: AgentsOptions): Agents {
       if (ticker) clearInterval(ticker);
       ticker = null;
       copies.clear();
-      states.clear();
+      states.clear(); recovered.clear(); stopping.clear(); reading.clear();
       history.clear();
       lineMap.clear();
       record.clear();

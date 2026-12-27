@@ -38,7 +38,7 @@ import { keepPlace, type Row } from "./place.js";
 import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { copySessionId } from "../shared/agent-session-id.js";
-import { AGENTS_MOST_TEXT, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
+import { AGENTS_MOST_TEXT, resumeWords, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
 import { ago, noAnswer, messageHeading, untilTime } from "../shared/agent-time.js";
 import { holdBack } from "../shared/agents-hold.js";
 import { carryRefs } from "../shared/agent-library.js";
@@ -81,6 +81,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   const delivery = el("delivery");
   const queue = button("queue");
   const steerButton = button("steer");
+  const stopButton=button("stop-turn"), stopBox=el("turn-controls"), alerts=el("chat-alerts");
+  let priorAlerts="";
   const modeHelp = el("delivery-help");
   const budget = el("allowance");
   const refresh = button("refresh-usage");
@@ -679,6 +681,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     place.clear();
     documents.clear();
     status.textContent = "";
+    stopBox.hidden=true;
     remote.removeAttribute("href");
     model.replaceChildren();
     options = "";
@@ -762,6 +765,24 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       machines.hidden = views.length < 2;
     }
     const q = search.value.trim().toLowerCase();
+    const notices=views.flatMap(v=>(v.state?.sessions??[]).filter(s=>s.notice).map(s=>({host:v.host.pubkey,s})));
+    const alertsKey=JSON.stringify(notices.map(({host,s})=>[host,s.id,s.notice?.id,s.title]));
+    if (alertsKey!==priorAlerts) {
+      priorAlerts=alertsKey;
+      alerts.hidden=!notices.length;
+      alerts.replaceChildren(...notices.map(({host,s})=>{
+        const b=document.createElement("button");
+        b.type="button";
+        b.textContent=(s.notice!.kind==="asks" ? "Needs you" : "Finished")+" · "+label(s);
+        b.onclick=()=>{
+          const chat=agents.session(host,s.id);
+          if (!chat || chat.notice?.id!==s.notice?.id) return;
+          choose(host,chat);
+          agents.noticeSeen?.(host,s.id,s.notice!.id);
+        };
+        return b;
+      }));
+    }
     const prefs = library.state(views);
     const signature = JSON.stringify([prefs,views.map(v => [v.host.pubkey, v.state, v.trouble, v.silent, v.seenAt]), machineList, machine, filter, q, selected?.key]);
     if (previousList === signature) return library.tick(groups);
@@ -891,7 +912,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   }
   /** Whether the words in the box can go now, to whoever answers next. */
   const goes = (s: AgentSession, host: string, key: string) => changing.chosen(host, s.id) ? changing.ready(host, s.id) && !picked.has(key) :
-    s.can.includes("send") && selected?.remote === s.remote && !changing.busy(host, s.id);
+    s.can.includes("send") && selected?.remote === s.remote && !changing.busy(host, s.id) &&
+    !(s.kind==="codex" && s.where==="saved" && (agents.detail?.(host,s.id)?.resumeLimits==="unavailable" ||
+      !agents.detail?.(host,s.id)?.resumeLimits && agents.historyStatus?.(host,s.id)?.loading));
   function draw() {
     if (panel.hidden) return;
     create.refresh();
@@ -967,6 +990,14 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     const info = agents.detail?.(host, id) ?? {};
     const target=selected;
+    const stopping=agents.stopStatus?.(host,id) ?? "", stoppable=info.stopTurn;
+    stopBox.hidden=!stopping && (!agents.stopTurn || !stoppable);
+    stopButton.hidden=!!stopping || !stoppable;
+    stopButton.disabled=offline;
+    stopBox.querySelector("span")!.textContent=stopping;
+    stopButton.onclick=()=>{
+      if (stoppable && selected===target && !offline) void agents.stopTurn?.(host,id,stoppable);
+    };
     if (info.interaction && interaction.element.hidden) stopAudio();
     interaction.update(agents.answer ? info.interaction : undefined,async (request,answers)=>{
       if (!agents.answer || selected!==target || panel.hidden) throw Error();
@@ -994,10 +1025,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     queue.setAttribute("aria-pressed",String(!turn));
     steerButton.setAttribute("aria-pressed",String(!!turn));
     send.classList.toggle("steering",!!turn);
-    const help = stale ? "Turn changed. Choose again." :
+    const limits=s.kind==="codex" && s.state==="idle" ? resumeWords(info.resumeLimits) : "";
+    const help = limits || (stale ? "Turn changed. Choose again." :
       turn ? "Guide the current turn." : picked.some(key) ? "Files use Queue." :
       nextModel() ? "Model changes use Queue." : s.kind==="claude" ? "Claude can’t steer here." :
-      active ? "Send after this turn." : steerUnavailable(s);
+      active ? "Send after this turn." : steerUnavailable(s));
     if (modeHelp.textContent!==help) modeHelp.textContent=help;
     if (stale) status.textContent = "Steer unavailable. Review the draft and select Queue or the new turn.";
     const lines = wholeChat(agents, host, id);
@@ -1514,14 +1546,21 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     return row && messageWords.has(row) ? { menu: messageMenu(row), refocus: focusMessage(row) } : undefined;
   });
   function readVisible() {
-    if (document.hidden || panel.hidden || !selected || !owner || !latestReply || !record.clientHeight) return;
+    if (document.hidden || panel.hidden || !selected || !owner || !record.clientHeight) return;
     const {host,id,key} = selected;
     const history = agents.historyStatus?.(host,id);
     if (history?.loading || history?.retry) return;
     // A suggestion or an on-screen keyboard can move the bottom edge after
     // history renders. Check the reply itself, not the end of the scroll area.
+    const chat=agents.session(host,id);
+    const unobscured=!root.querySelector("dialog[open]");
+    if (unobscured && chat?.notice?.kind==="asks" && !interaction.element.hidden && interaction.element.getClientRects().length)
+      agents.noticeSeen?.(host,id,chat.notice.id);
+    if (!latestReply) return;
     const box = record.getBoundingClientRect(), reply = latestReply.getBoundingClientRect();
     if (Math.min(box.bottom,reply.bottom) - Math.max(box.top,reply.top) < 20) return;
+    if (unobscured && chat?.notice?.kind==="done" && chat.lastReply && Number(latestReply.dataset.reply)>=chat.lastReply)
+      agents.noticeSeen?.(host,id,chat.notice.id);
     if (markSeen(owner,key,Number(latestReply.dataset.reply))) list();
   }
   record.addEventListener("scroll", readVisible);
@@ -1971,6 +2010,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       cards.clear();
       pending.clear();
       library.reset();
+      priorAlerts="";
+      alerts.replaceChildren();
+      alerts.hidden=true;
       search.value = "";
       machine = machineList = "";
       machines.replaceChildren();

@@ -2224,7 +2224,8 @@ async function agentsPage() {
   await swipe(groups, 104);
   await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
   check("phone: pull down asks for session groups once and keeps the filter", await until(async () =>
-    await countCommands("list") === lists + 1 && await hud.locator("[data-thread]").count() === 1, 4000));
+    await countCommands("list") === lists + 1 && await hud.locator("[data-thread]").count() === 1, 4000),
+    {listsAsked:await countCommands("list")-lists, threads:await hud.locator("[data-thread]").count()});
   await row(titles.cx).first().click();
   await page.setViewportSize({ width: 1024, height: 576 });
   // The page itself opens the list a moment after the width changes; a press before that would shut it again.
