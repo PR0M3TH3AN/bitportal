@@ -1,6 +1,8 @@
+import { helperLabel } from "../shared/agent-helper.js";
 import { threadPreview } from "./markdown.js";
 import { cantReply, closedToReplies } from "../shared/agent-delivery.js";
-import { getLibrary, getSeen, organize, saveLibrary, toggleRef, unread, type Entry, type Folder, type Library } from "../shared/agent-library.js";
+import type { HostView } from "../shared/agents.js";
+import { archiveAction, saveArchive, reopenActive, type ArchiveAction, getLibrary, getSeen, organize, saveLibrary, toggleRef, unread, type Entry, type Folder, type Library } from "../shared/agent-library.js";
 import { kindWords, stateWords } from "../shared/agents-format.js";
 import { rowTime, spokenTime } from "../shared/agent-time.js";
 import type { ContextMenus, MenuFor, MenuItem } from "./menu.js";
@@ -15,12 +17,23 @@ function action(text: string, run: () => void, cls = "") {
 }
 const title = (x: Entry) => x.s.title || "Untitled thread";
 
-export function sidebar(owner: () => string | null, refresh: () => void, choose: (x: Entry) => void, root: Document | ShadowRoot = document,
+export function sidebar(owner: () => string | null, refresh: () => void, choose: (x: Entry) => void, copyId: (host: string, id: string) => void, root: Document | ShadowRoot = document,
   menus?: ContextMenus, say: (words: string) => void = () => {}) {
   const dialog = root.getElementById("organize") as HTMLDialogElement;
   const expanded = new Set<string>();
   let more = false;
+  const feedback = document.createElement("div");
+  feedback.className = "archive-feedback";
+  feedback.setAttribute("role", "status");
+  feedback.hidden = true;
+  let timer:ReturnType<typeof setTimeout> | undefined;
+  function dismiss() {
+    clearTimeout(timer);
+    feedback.hidden = true;
+    feedback.replaceChildren();
+  }
   const reset = () => {
+    dismiss();
     expanded.clear();
     more = false;
     dialog.close();
@@ -55,7 +68,17 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
     if (item) {
       const meta = document.createElement("small");
       meta.textContent = item.machine + " · " + kindWords(item.s.kind);
-      dialog.append(meta, action(data.stars.includes(item.key) ? "Remove star" : "Star thread",
+      const archive = archiveAction(data, item);
+      dialog.append(meta);
+      if (archive) dialog.append(action(archive, () => {
+        dialog.close();
+        archivePress(me,item,archive);
+      }));
+      dialog.append(action("Copy session ID", () => {
+        if (owner() !== me) return;
+        dialog.close();
+        copyId(item.host, item.s.id);
+      }), action(data.stars.includes(item.key) ? "Remove star" : "Star thread",
         () => commit(() => toggleRef(data.stars, item.key))));
     }
     if (key) dialog.append(action((data.pins.includes(key) ? "Unpin " : "Pin ") + (item ? "thread" : "group"),
@@ -114,24 +137,56 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
     const items: MenuItem[] = [{ label: "Open", act: () => choose(x) },
       { label: data.pins.includes(x.key) ? "Unpin" : "Pin", apart: true, act: change(d => toggleRef(d.pins, x.key)) },
       { label: data.stars.includes(x.key) ? "Remove star" : "Star", act: change(d => toggleRef(d.stars, x.key)) }];
+    const archive = archiveAction(data, x);
+    if (me && archive) items.push({ label: archive, act: () => archivePress(me,x,archive) });
     data.groups.slice(0, 6).forEach((g, i) => items.push({ label: (g.members.includes(x.key) ? "Remove from " : "Add to ") + g.name, apart: !i,
       act: change(d => { const own = d.groups.find(o => o.id === g.id); if (own) toggleRef(own.members, x.key); }) }));
     items.push({ label: data.groups.length > 6 ? "More groups…" : "New group…", apart: !data.groups.length, act: () => edit(x) },
-      { label: "Copy name", apart: true, act: () => void navigator.clipboard.writeText(title(x)).then(() => say("Name copied."), () => say("Copy blocked by this browser.")) });
+      { label: "Copy session ID", apart: true, act: () => { if (me && owner() === me) copyId(x.host, x.s.id); } },
+      { label: "Copy name", act: () => void navigator.clipboard.writeText(title(x)).then(() => say("Name copied."), () => say("Copy blocked by this browser.")) });
     return { name: title(x), items };
   }
   const groupsBox = root.getElementById("groups")!;
+  groupsBox.before(feedback);
+  function archivePress(me:string, x:Entry, what:ArchiveAction) {
+    if (!me || owner()!==me) return;
+    const latest = listed.get(x.key);
+    dismiss();
+    if (!latest || latest.s.updated!==x.s.updated || latest.s.lastReply!==x.s.lastReply ||
+        !saveArchive(me,latest,what)) {
+      feedback.textContent = "Couldn’t change this chat. Refresh the list or check storage.";
+    } else {
+      refresh();
+      focusRow(x, what === "Bring back")();
+      if (what==="Archive") {
+        feedback.append("Archived",action("Bring back",()=>archivePress(me,latest,"Bring back")));
+      } else feedback.textContent = "Back in your threads";
+    }
+    feedback.hidden = false;
+    timer = setTimeout(dismiss,7000);
+  }
   // The list may have been drawn again while the menu was up: the same thread's row, wherever it now is.
   // A thread can stand in the list twice (Recent, and its folder): one that shows.
-  const focusRow = (x: Entry) => () => [...groupsBox.querySelectorAll<HTMLElement>(`.entry[data-key="${CSS.escape(x.key)}"] button`)]
-    .find(b => b.offsetParent)?.focus({ preventScroll: true });
+  const focusRow = (x: Entry, reveal = false) => () => {
+    const rows = [...groupsBox.querySelectorAll<HTMLElement>(`.entry[data-key="${CSS.escape(x.key)}"]`)];
+    let target = rows.find(row => row.offsetParent);
+    // An older restored thread may live only in a collapsed project, outside Recent.
+    if (reveal && !target) {
+      target = rows.find(row => row.querySelector("[data-thread]"));
+      const project = target?.closest("details");
+      if (project) project.open = true;
+    }
+    const button = target?.querySelector("button");
+    if (button) button.focus({ preventScroll: !reveal });
+    else rows[0]?.closest("details")?.querySelector("summary")?.focus();
+  };
   menus?.on(groupsBox, at => {
     const x = listed.get(at.closest<HTMLElement>(".entry")?.dataset.key ?? "");
     return x && { menu: menuOf(x), refocus: focusRow(x) };
   });
   function rows(entries: Entry[], selected: string | undefined, query: string, data: Library, seen: Record<string,number>) {
     const out = document.createDocumentFragment();
-    const sections = organize(entries, data);
+    const sections = organize(entries, data), me = owner();
     listed = new Map(entries.map(x => [x.key, x]));
     const multi = new Set(entries.map(x => x.host)).size > 1;
     function menu(label: string, run: () => void) {
@@ -140,7 +195,7 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
       b.setAttribute("aria-label", b.title);
       return b;
     }
-    function row(x: Entry, shortcut: boolean) {
+    function row(x: Entry, shortcut: boolean, archived = false) {
       const { s, key } = x;
       const wrap = document.createElement("div");
       wrap.className = "entry";
@@ -167,7 +222,7 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
       meta.className = "meta" + (named ? " named" : "") + (s.state === "asks" ? " asks" : s.state === "working" && !x.offline ? " busy" : "");
       what.className = "what" + (s.state === "working" && !x.offline ? " spinning" : "");
       what.textContent = (data.stars.includes(key) ? "★ " : "") + (s.kind === "codex" ? "Codex" : "Claude") +
-        " · " + (x.offline ? "Offline" : stateWords(s.state));
+        " · " + (x.offline ? "Offline" : stateWords(s.state)) + (s.helper ? " · "+helperLabel(s.helper) : "");
       meta.append(what);
       let line2: HTMLElement = meta;
       if (named) {
@@ -205,6 +260,11 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
         more.onclick = e => menus.under(more, menuOf(x), !e.detail, focusRow(x));
       }
       wrap.append(item, more);
+      if (me && archived) {
+        const back = action("Bring back",()=>archivePress(me,x,"Bring back"),"bring-back");
+        back.setAttribute("aria-label","Bring back " + title(x));
+        wrap.append(back);
+      }
       return wrap;
     }
     function heading(text: string, cls = "") {
@@ -230,13 +290,13 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
       label.title = f.path || f.name;
       const machine = multi && f.path !== undefined && data.pins.includes(f.id) ? " · " + f.entries[0]!.machine : "";
       label.append(f.name + machine, count);
-      if (f.id !== "starred") {
+      if (f.id !== "starred" && f.id !== "archived") {
         const tools = menu(f.name, () => edit(undefined, f));
         tools.addEventListener("click", e => e.preventDefault());
         label.append(tools);
       }
       block.append(label);
-      for (const x of f.entries) block.append(row(x, !!f.group || f.id === "starred"));
+      for (const x of f.entries) block.append(row(x, !!f.group || f.id === "starred", f.id==="archived"));
       if (!f.entries.length) {
         const help = document.createElement("small");
         help.textContent = f.group?.members.length ? "No matching threads loaded" : "Choose ••• beside a thread to add it.";
@@ -251,6 +311,9 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
         waiting.classList.add("waiting");
         out.append(waiting);
       }
+    }
+    if (sections.archived.length) folder({ id:"archived", name:"Archived", entries:sections.archived });
+    if (!query) {
       if (sections.pinned.length || sections.pinnedFolders.length) heading("Pinned");
       for (const x of sections.pinned) out.append(row(x,true));
       for (const f of sections.pinnedFolders) folder(f);
@@ -286,5 +349,5 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
       if (item?.dataset.says) item.setAttribute("aria-label", item.dataset.says + ", " + spoken);
     }
   }
-  return { rows, tick, reset, state: () => [getLibrary(owner() || ""), getSeen(owner() || "")] as const };
+  return { rows, tick, reset, state: (views:HostView[]) => [reopenActive(owner() || "",views), getSeen(owner() || "")] as const };
 }

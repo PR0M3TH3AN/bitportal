@@ -174,7 +174,8 @@ const up = (): void => {
   // Keep the existing chat mounted. All signing still requires a fresh grant.
   const keepingChat = askingForAgentFiles() && account === previousAccount && !document.getElementById("threads")!.hidden;
   const available = !!account && !pairing && (!needsAllow() || keepingChat) && asks().includes("messages") &&
-    home.agents.computers().some(v => v.state?.sessions.length || v.state?.browse || (v.state && v.resources));
+    home.agents.computers().some(v => v.state?.sessions.length || v.state?.browse || (v.state && v.resources) ||
+      (v.host.owner===account && !visitOnly(account) && (v.silent || v.trouble)));
   if (!available) managing = false;
   const show = available && !managing;
   showSetup(!show, previousAccount !== account);

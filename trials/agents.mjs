@@ -37,6 +37,17 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Set AGENTS_CHECKOUT to a trusted local nswp-agents checkout to exercise
 // the matching development runner. The pinned compatibility run stays the default.
 const runner = process.env.AGENTS_CHECKOUT;
+// --reader with exactly one of --disabled, --desk, --phone or --headset.
+const readerTrial = process.argv.includes("--reader");
+const readerAt = ["disabled","desk","phone","headset"].filter(at=>process.argv.includes("--"+at));
+if (readerTrial) {
+  if (!runner || !path.isAbsolute(runner) || !process.env.SHOTS || readerAt.length!==1 ||
+      process.argv.slice(2).some(flag=>!["--reader","--"+readerAt[0]].includes(flag)))
+    throw Error("Use absolute AGENTS_CHECKOUT, SHOTS and a single reader trial surface");
+  await import(path.join(runner,"sessions-channel","reader-seal.mjs"));
+  fs.mkdirSync(process.env.SHOTS,{recursive:true});
+}
+let readers,readerSeed;
 const interactionTrial = process.argv.includes("--interactions");
 const whoTrial = process.argv.includes("--who-answers");
 if (whoTrial && !fs.existsSync(path.join(runner ?? "", "sessions-channel", "switches.mjs"))) throw Error("--who-answers needs AGENTS_CHECKOUT with nswp-agents D417.");
@@ -70,19 +81,20 @@ const check = (name, ok, got) => {
 // A part has eight minutes. The whole has grown past that, its headset half alone taking about four. Who answers next
 // goes there and back on a computer, a phone and a headset: five minutes for one of them, ten for the headset.
 const whoAt = ["desk", "phone", "headset"].filter((at) => process.argv.includes("--" + at));
-const MINUTES = whoTrial ? (whoAt.length === 1 ? (whoAt[0] === "headset" ? 10 : 5) : 16) : process.argv.some((a) => a.startsWith("--")) ? 8 : 14;
+const MINUTES = readerTrial ? (readerAt[0]==="headset" ? 6 : 3) : whoTrial ? (whoAt.length === 1 ? (whoAt[0] === "headset" ? 10 : 5) : 16) : process.argv.some((a) => a.startsWith("--")) ? 8 : 14;
 setTimeout(() => {
   console.error(`agents: over ${MINUTES} minutes, stopped`);
   process.exit(2);
 }, MINUTES * 60 * 1000).unref();
 
 // ---- The visitor, their computer, its sessions, its host and its relay: as nswp-agents' own proof makes them ----
-const OUT = fs.mkdtempSync(path.join(os.tmpdir(), "bitportal-agents-"));
+const OUT = fs.mkdtempSync(path.join(readerTrial ? "/tmp" : os.tmpdir(), "bitportal-agents-"));
+if (readerTrial) process.once("exit",()=>fs.rmSync(OUT,{recursive:true,force:true}));
 const mk = (...p) => (fs.mkdirSync(path.join(OUT, ...p), { recursive: true }), path.join(OUT, ...p));
 const line = (o) => JSON.stringify(o) + "\n";
 const iso = (ms = Date.now()) => new Date(ms).toISOString();
 const nowS = () => Math.floor(Date.now() / 1000);
-const OWNER_KEY = new Uint8Array(32).fill(31);
+const OWNER_KEY = readerTrial ? new Uint8Array(randomBytes(32)) : new Uint8Array(32).fill(31);
 const OWNER = core.getPublicKey(OWNER_KEY);
 const RELAY_KEYS = mk("relay-keys");
 const relay = await startRelay({ port: 0, owners: [core.encodeNpub(OWNER)], sessionsDir: RELAY_KEYS, urls: [RELAY] });
@@ -97,7 +109,7 @@ for (const b of ["codex", "claude", "xdg-open", "notify-send"])
 const conf = mk("laptop", ".config", "nswp-sessions");
 const hostKey = loadKey(path.join(conf, "host.key"));
 const HOST = hostKey.me;
-fs.writeFileSync(path.join(RELAY_KEYS, "host-laptop.key.npub"), core.encodeNpub(HOST) + "\n");
+if (!readerTrial) fs.writeFileSync(path.join(RELAY_KEYS, "host-laptop.key.npub"), core.encodeNpub(HOST) + "\n");
 const config = path.join(conf, "host.json");
 fs.writeFileSync(config, JSON.stringify({ name: "laptop", turnModels: { claude: ["small", "large"] }, owners: [core.encodeNpub(OWNER)], relays: [relay.url], claude: path.join(bin, "claude"), codex: path.join(bin, "codex"), ...(process.argv.includes("--app-picture") ? { claudeInbox: true } : {}) }));
 const newThreadTrial = !!runner && process.argv.includes("--new-thread");
@@ -219,13 +231,13 @@ if (runner) {
   const then = nowS() - 365 * 86400;
   fs.utimesSync(old, then, then);
 }
-const host = spawn(process.execPath, ["--import", path.join(HOSTS, "seal.mjs"), "--import", path.join(HOSTS, "nostr-tools.mjs"), ...(runner ? ["--import", path.join(HERE,"stand-ins","agent-file-store.mjs")] : []), runner ? path.join(runner, "sessions-channel", "host.mjs") : path.join(HOSTS, "host.mjs"), "--config", config], {
+const host = readerTrial ? null : spawn(process.execPath, ["--import", path.join(HOSTS, "seal.mjs"), "--import", path.join(HOSTS, "nostr-tools.mjs"), ...(runner ? ["--import", path.join(HERE,"stand-ins","agent-file-store.mjs")] : []), runner ? path.join(runner, "sessions-channel", "host.mjs") : path.join(HOSTS, "host.mjs"), "--config", config], {
   env: { PATH: `${bin}:${process.env.PATH}`, HOME: home, CODEX_HOME: codexHome, CLAUDE_CONFIG_DIR: claudeHome, NSWP_STANDIN_DIR: STANDIN, NSWP: NSWP,
     ...(projectTrial ? {NSWP_SEAL_EXEC:bin,NSWP_SEAL_SYSTEM:"git",GIT_CONFIG_NOSYSTEM:"1"} : {}) },
   stdio: ["ignore", "ignore", "pipe"],
 });
 let hostLog = "";
-host.stderr.on("data", (d) => (hostLog += d));
+host?.stderr.on("data", (d) => (hostLog += d));
 const calls = () => {
   try {
     return fs.readFileSync(path.join(STANDIN, "calls.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
@@ -345,7 +357,7 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 const relayed = { opened: 0, drop: false, dropped: 0 };
 /** A browser context of the trial's: its pages served from this build, the relay reached, `seed` kept for the site. */
 async function contextWith(seed, viewport, shelf, mobile = false) {
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport, reducedMotion: "reduce", isMobile:mobile, hasTouch:mobile });
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport, reducedMotion: "reduce", isMobile:mobile, hasTouch:mobile, ...(readerTrial ? {serviceWorkers:"block"} : {}) });
   await ctx.addInitScript((seed) => {
     window.__refused = [];
     addEventListener("securitypolicyviolation", (e) => window.__refused.push(`${e.violatedDirective} ${e.blockedURI}`.slice(0, 140)));
@@ -372,7 +384,8 @@ async function contextWith(seed, viewport, shelf, mobile = false) {
           else (shelf.others ??= new Map()).set(named(m[1]), m[1]);
         }
         if (shelf && m[0] === "REQ") for (const e of [shelf.event, ...(shelf.others?.values() ?? [])])
-          if (e && m[2]?.["#d"]?.includes(named(e))) ws.send(JSON.stringify(["EVENT", m[1], e]));
+          if (e && (m[2]?.["#d"]?.includes(named(e)) || e.tags.some(t=>t[0]==="t" && m[2]?.["#t"]?.includes(t[1]))))
+            ws.send(JSON.stringify(["EVENT", m[1], e]));
         if (m[0] === "EVENT") return ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
         if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]]));
       });
@@ -615,6 +628,34 @@ async function phoneRestore(shelf) {
 
     check("new phone: automatically retry the initial empty list and reach the same runner", await until(async () =>
       await mobile.locator("[data-thread]").count() >= 4, 20000), (await mobile.locator("body").innerText()).slice(0, 320));
+    const requestText = "Which hinge should we use for the door?";
+    const starts = async () => (await Promise.all([page,mobile].map(client=>client.evaluate(()=>
+      JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter(line=>line==="command start").length)))).reduce((a,b)=>a+b,0);
+    const startsBefore = await starts();
+    await mobile.locator("#requests-open").click();
+    await mobile.locator("#requests form textarea").fill(requestText);
+    await mobile.locator("#requests").getByRole("button",{name:"Send",exact:true}).click();
+    const requestNotes = () => [...(shelf.others ?? [])].filter(([d])=>d.startsWith("bitportal/requests/"));
+    check("phone keeps one sealed request awaiting a project", await until(()=>requestNotes().length===1,6000) &&
+      !JSON.stringify(requestNotes()).includes(requestText));
+    await page.locator("#requests-open").click();
+    check("desktop sees the same request without starting a second session", await until(async ()=>
+      (await page.locator("#requests article strong").allTextContents()).includes(requestText),8000) &&
+      await starts()===startsBefore);
+    const imported=["Fit a brass knocker.","Repaint the trim."];
+    await mobile.locator("#requests details summary").click();
+    await mobile.locator("#requests details textarea").fill(imported.join("\n\n"));
+    await mobile.locator("#requests").getByRole("button",{name:"Add to Next"}).click();
+    check("the private list waits in Next on the phone",await until(()=>requestNotes().length===3,8000) &&
+      !JSON.stringify(requestNotes()).includes(imported[0]) && !await mobile.locator("#requests details").isVisible());
+    await page.locator("#requests").getByRole("button",{name:"Refresh"}).click();
+    check("the other device sees the same two unstarted requests in order",await until(async()=>{
+      const text=await page.locator("#requests article strong").allTextContents();
+      return text.length===3 && text.indexOf(imported[0])>=0 && text.indexOf(imported[1])>text.indexOf(imported[0]);
+    },8000) && !await page.locator("#requests details").isVisible() &&
+      await page.locator("#requests").getByRole("button",{name:"Start",exact:true}).count()===2 &&
+      await starts()===startsBefore);
+    for (const client of [page,mobile]) await client.locator("#requests").getByRole("button",{name:"Close"}).click();
     // An already-open BitBrowser panel receives an account change without reloading.
     const panel = await contextWith({ "trial:out":"true", "trial:late":"true", "trial:auth":"true",
       "bitportal:asks": JSON.stringify(["messages"]) }, { width:1024, height:576 }, shelf);
@@ -867,7 +908,7 @@ async function threadMenus(page, hud) {
   const chat = await hud.locator("#title").innerText();
   // The list shows only the Claude threads here.
   const other = hud.locator("#groups .entry:visible").filter({ hasText: titles.app }).first();
-  check("menu: a right click on a thread shows its actions and opens nothing", await open(other) && (shown = await names()) && ["Open", "Pin", "Star", "Copy name"].every((n) => shown.includes(n)) && await hud.locator("#title").innerText() === chat, await names());
+  check("menu: a right click on a thread shows its actions and opens nothing", await open(other) && (shown = await names()) && ["Open", "Pin", "Star", "Copy name", "Copy session ID"].every((n) => shown.includes(n)) && await hud.locator("#title").innerText() === chat, await names());
   await page.keyboard.press("Escape");
   check("menu: Escape closes it and gives the keyboard back to that thread", !(await menu.isVisible()) && await other.locator("button").first().evaluate((b) => b.matches(":focus")));
   await page.keyboard.press("Shift+F10");
@@ -876,6 +917,32 @@ async function threadMenus(page, hud) {
   check("menu: by keyboard it opens on the first action and End goes to the last", byKey && await menu.getByRole("menuitem").last().evaluate((b) => b.matches(":focus")), await names());
   await page.mouse.click(2, 2);
   check("menu: a press elsewhere closes it", !(await menu.isVisible()));
+  const composer = hud.locator("#draft"), savedDraft = await composer.inputValue();
+  await composer.fill("Keep my unsent words");
+  const notice = hud.locator("#session-id-notice code");
+  await hud.locator("#copy-session-id").click();
+  check("the chat header copies its full session ID", await until(async () => await notice.textContent() === ids.saved, 2000) &&
+    await page.evaluate(() => window.copied) === ids.saved);
+  await hud.locator("#dismiss-session-id").click();
+  await open(other);
+  await menu.getByRole("menuitem", { name: "Copy session ID" }).click();
+  check("copying another session ID keeps the open chat and draft", await until(async () => await notice.textContent() === ids.app, 2000) &&
+    await page.evaluate(() => window.copied) === ids.app && await hud.locator("#title").innerText() === chat &&
+    await composer.inputValue() === "Keep my unsent words");
+  await hud.locator("#dismiss-session-id").click();
+  const savedRows = hud.locator("#groups .entry").filter({hasText:titles.saved});
+  const archived = hud.locator("#groups details").filter({has:page.locator("summary").filter({hasText:"Archived"})});
+  await hud.locator("#groups .entry:visible").filter({hasText:titles.saved}).first().locator(".options").click();
+  await menu.getByRole("menuitem", {name:"Archive", exact:true}).click();
+  check("archive removes shortcuts and keeps the open chat and draft", await savedRows.count() === 1 &&
+    await archived.locator(".entry").count() === 1 && await hud.locator("#title").innerText() === chat &&
+    await composer.inputValue() === "Keep my unsent words");
+  await archived.locator("summary").click();
+  await archived.getByRole("button",{name:/^Bring back /}).click();
+  check("restore brings back the same session and its shortcuts", await archived.count() === 0 &&
+    await savedRows.count() > 1 && await savedRows.locator("button:focus").count() === 1 &&
+    await composer.inputValue() === "Keep my unsent words");
+  await composer.fill(savedDraft);
   const reply = hud.locator("#lines article.agent").filter({ has: page.locator(".message-more") }).last();
   await reply.scrollIntoViewIfNeeded();
   check("menu: a message has its own", await open(reply.locator(".prose")) && (shown = await names()) && ["Copy", "Copy as plain text", "Read aloud", "Ask another agent", "Reply with a quote"].every((n) => shown.includes(n)), await names());
@@ -2552,6 +2619,10 @@ async function agentsPage() {
     await late.setFiles({name:"late.txt",mimeType:"text/plain",buffer:Buffer.from("Wrong thread")});
     check("page: returning from picker after a thread change cannot forward the file", await hud.locator("#draft").inputValue() === "" && !await hud.locator("#outgoing").isVisible());
   }
+  await hud.locator("#copy-session-id").click();
+  check("page: a chat with Send disabled still has a session ID", await until(async () =>
+    await hud.locator("#session-id-notice code").textContent() === ids.app, 2000));
+  await hud.locator("#dismiss-session-id").click();
   await hud.locator("#draft").fill("Draft for Desktop");
   await hud.locator("#draft").press("Enter");
   check("page: desktop draft, same-session link, no unverified send", await hud.locator("#remote").isVisible() &&
@@ -2835,7 +2906,7 @@ async function lostPage() {
  * visitor's here, and BitPortal already let seal to it (a second visit).
  */
 async function headset(shelf) {
-  if (runner) {
+  if (runner && !readerTrial) {
     const design=path.join(codexHome,"visualizations","2026","12","15",ids.saved,"Design.pdf");
     fs.mkdirSync(path.dirname(design),{recursive:true});
     fs.writeFileSync(design,"test design bytes");
@@ -2844,8 +2915,9 @@ async function headset(shelf) {
   }
   // Fresh headset, no seeded host. Its only pairing source is the laptop's encrypted note. The kit's first-time note on
   // how they move counts as answered: it opens the menu by itself, and puts it away 15 seconds later, under these presses.
-  const ctx = await contextWith({ ...SIGNED_IN, "nswp:comfort": JSON.stringify({ move: "smooth", turn: "smooth" }), "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true", ...TOLD, ...(whoTrial ? { "bitportal:agent-hosts": JSON.stringify([{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }]) } : {}), "bitportal:told-prototype": String(Date.now()) }, { width: 1100, height: 700 }, shelf);
+  const ctx = await contextWith({ ...SIGNED_IN, "nswp:comfort": JSON.stringify({ move: "smooth", turn: "smooth" }), "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true", ...TOLD, ...readerSeed, ...(whoTrial ? { "bitportal:agent-hosts": JSON.stringify([{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }]) } : {}), "bitportal:told-prototype": String(Date.now()) }, { width: 1100, height: 700 }, shelf);
   const { sent: totals, of } = await counted(ctx);
+  if (readerTrial) await ctx.addInitScript((await import("./reader-screen.mjs")).observePanel);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -3061,14 +3133,37 @@ async function headset(shelf) {
   check("headset: the menu comes up, the left palm turned up and its arch pressed with the right trigger", up, await menu());
   // The tab's name carries the count of sessions waiting on the visitor: none here.
   // Agents is far along the wrist's tabs: its right arrow, pressed until it is in sight.
-  const agentsTab = (await until(async () => (await menu()).sections.find((t) => /^BitAgents · 1 needs you$/.test(t)) ?? null, 30000)) ?? "BitAgents";
-  check("headset: the tab says one session needs the visitor", agentsTab === "BitAgents · 1 needs you", (await menu()).sections);
+  const agentsTab = readerTrial
+    ? await until(async () => (await menu()).sections.find(t=>/^BitAgents(?: ·|$)/.test(t)),30000)
+    : (await until(async () => (await menu()).sections.find((t) => /^BitAgents · 1 needs you$/.test(t)) ?? null, 30000)) ?? "BitAgents";
+  if (!agentsTab) throw Error("Missing BitAgents tab");
+  if (!readerTrial) check("headset: the tab says one session needs the visitor", agentsTab === "BitAgents · 1 needs you", (await menu()).sections);
   for (let n = 0; n < 10 && !(await whereIs(agentsTab)); n++) await pressOnMenu("tabs-right");
   // One of the panel's style sheets refused once: it comes up ten seconds later, by itself.
-  const styles = await refuseOnce(page, ["/agents-menu.css"], "/walk/");
+  const styles = readerTrial ? null : await refuseOnce(page, ["/agents-menu.css"], "/walk/");
   const tab = await pressOnMenu(agentsTab);
   check("headset: the Agents tab, pointed at and pressed", tab && !!(await until(async () => ((await menu()).section === "agents" ? true : null), 8000)), { pressed, ...await menu() });
   if ((await menu()).section!=="agents") throw Error("Agents never opened");
+  if (readerTrial) {
+    const {cardPictures}=await import("./reader-screen.mjs");
+    if (!await until(()=>whereIs("Hardware and jobs"),30000)) throw Error("The headset workspace did not open");
+    const ink=()=>ev(()=>window.__readerInk?.join(" ").replace(/\s+/g," ") ?? "");
+    await cardPictures(readers,{
+      async press(label) {
+        if (!await until(()=>whereIs(label),20000) || !await pressOnMenu(label))
+          throw Error("No visible headset target for "+label);
+      },
+      async waitFor(words) {
+        if (!await until(async()=>(await ink()).includes(words),25000))
+          throw Error("Missing headset text "+words+" on "+(await ink()).slice(-350));
+      },
+      shot:state=>shootMenu("reader-"+state),
+    });
+    await everyDot();
+    check("headset reader has no page errors",!errors.length,errors);
+    await ctx.close();
+    return;
+  }
   // On purpose: right after that refusal.
   await shootMenu("refused-once");
   async function checkDownload(turnsBefore) {
@@ -3946,6 +4041,32 @@ const part = async (run, ...given) => {
   }
 };
 try {
+  if (readerTrial) {
+    await ctx.close();
+    const at=readerAt[0],off=at==="disabled";
+    const {readerPair}=await import(path.join(runner,"sessions-channel","reader-proof.mjs"));
+    readers=await readerPair({root:mk("pair"),keys:RELAY_KEYS,relay,sk:OWNER_KEY,off,shortLease:!off});
+    const {A,B}=readers;
+    const hosts=[A,B].map(c=>({name:c.name,pubkey:c.key,owner:OWNER,addedAt:nowS(),relays:[RELAY]}));
+    readerSeed={...SIGNED_IN,"bitportal:asks":'["messages"]',"trial:auth":"true","trial:kept":"true",
+      "bitportal:agent-hosts":JSON.stringify(hosts)};
+    // Prepare a real expired request. From here on only the visible controls may retry it.
+    if (off) await readers.lead("claude");
+    else await readers.expire();
+    if (at==="headset") await headset({});
+    else await (await import("./reader-screen.mjs")).readerPage({contextWith,seed:readerSeed,url:PORTAL+"/agents/",at,pair:readers});
+    check("reader "+at+" completed",true);
+  } else await standardTrials();
+} catch (e) {
+  check("ran to the end", false, String(e).slice(0, 400));
+} finally {
+  await browser.close();
+  if (readers) await readers.close();
+  host?.kill();
+  await relay.close?.();
+  fs.rmSync(OUT, { recursive: true, force: true });
+}
+async function standardTrials() {
   check("the host starts, on the relay here, for the visitor alone", !!(await until(() => /on 1 relay/.test(hostLog), 30000)), hostLog.slice(-400));
   if (process.argv.includes("--headset-only")) {
     console.log("Focused headset trial only. Run without flags for the full release trial.");
@@ -4037,13 +4158,6 @@ try {
     if (at >= 0) refusedLines.splice(at, 1);
   }
   check("the host refused nothing it was sent", refusedLines.length === 0, refusedLines.slice(0, 6));
-} catch (e) {
-  check("ran to the end", false, String(e).slice(0, 400));
-} finally {
-  await browser.close();
-  host.kill();
-  await relay.close?.();
-  fs.rmSync(OUT, { recursive: true, force: true });
 }
 console.log(fail.length ? `${fail.length} of ${total} checks failed` : `all ${total} checks passed`);
 process.exit(fail.length ? 1 : 0);

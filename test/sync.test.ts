@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { ARCHIVE_LIMIT, getLibrary, saveLibrary, syncArchive } from "../src/shared/agent-library.js";
+import { describe, expect, it, vi } from "vitest";
 import { finalizeEvent, getConversationKey, getPublicKey, nip44Decrypt, nip44Encrypt, verifyEvent, type NostrEvent } from "@nswp/core";
 import { addAgentHost, forgetAgentHost, loadAgentHosts, loadForgotten } from "../src/shared/agent-hosts.js";
 import { unblockEverywhere } from "../src/shared/blocked.js";
@@ -554,12 +555,12 @@ it("does not restore an earlier account’s computers when BitLogin changes duri
   expect(phone.getItem(SYNC_KEY)).toBeNull();
 });
 
-it("syncs only the signed-in account's groups, pins and stars and merges both devices' read positions", async () => {
+it("syncs only the signed-in account's groups, pins, stars and archive and merges both devices' read positions", async () => {
   const vault = profile(8), other = profile(9);
   const { shelf, notes } = relays();
   const id = "abcd1122-1111-4111-8111-000000000001";
   const a = "a".repeat(64)+"/"+id, b = "b".repeat(64)+"/"+id;
-  const mine = {stars:[a],pins:[id],groups:[{id,name:"Cathedral work",members:[a,b]}]};
+  const mine = {stars:[a],pins:[id],groups:[{id,name:"Cathedral work",members:[a,b]}],archived:{[b]:[123,456]}};
   const key = "bitportal:agent-library", seen = "bitportal:agent-seen";
   const desk = browser({[key]:JSON.stringify({[vault.pubkey]:mine,[other.pubkey]:{stars:[b]}})});
   const phone = browser();
@@ -568,6 +569,7 @@ it("syncs only the signed-in account's groups, pins and stars and merges both de
   await sync(desk);
   await sync(phone);
   expect(notes.get(vault.pubkey)?.content).not.toContain("Cathedral work");
+  expect(notes.get(vault.pubkey)?.content).not.toContain(b);
   expect(JSON.parse(phone.getItem(key)!)).toEqual({[vault.pubkey]:mine});
   desk.setItem(seen,JSON.stringify({[vault.pubkey]:{[a]:10}}));
   phone.setItem(seen,JSON.stringify({[vault.pubkey]:{[b]:20}}));
@@ -576,4 +578,42 @@ it("syncs only the signed-in account's groups, pins and stars and merges both de
   await sync(desk);
   expect(JSON.parse(desk.getItem(seen)!)).toEqual({[vault.pubkey]:{[a]:10,[b]:20}});
   expect(phone.getItem(seen)).toEqual(desk.getItem(seen));
+  const restored = { stars:mine.stars, pins:mine.pins, groups:mine.groups };
+  phone.setItem(key,JSON.stringify({[vault.pubkey]:restored}));
+  await sync(phone);
+  await sync(desk);
+  expect(JSON.parse(desk.getItem(key)!)[vault.pubkey]).toEqual(restored);
+});
+
+it("keeps a thousand archived sessions on their own sealed shelf and leaves shortcuts usable",async()=>{
+  const vault=profile(12), desk=browser(), phone=browser(), {shelf,notes}=relays(), owner=vault.pubkey;
+  const key=(n:number)=>"a".repeat(64)+"/abcd1122-1111-4111-8111-"+String(n).padStart(12,"0");
+  const data=getLibrary(owner);
+  try {
+    vi.stubGlobal("localStorage",desk);
+    data.archived={};
+    expect(ARCHIVE_LIMIT).toBeGreaterThanOrEqual(1000);
+    for (let i=0;i<ARCHIVE_LIMIT;i++) data.archived[key(i)]=[1800000000+i,1800000000000+i];
+    expect(saveLibrary(owner,data)).toBe(true);
+    data.archived[key(ARCHIVE_LIMIT)]=[1,2];
+    expect(saveLibrary(owner,data)).toBe(false);
+    const full=getLibrary(owner);
+    full.pins.push(key(1)); full.stars.push(key(2));
+    full.groups.push({id:key(3).slice(65),name:"Shed",members:[key(4)]});
+    expect(saveLibrary(owner,full)).toBe(true);
+    expect(getLibrary(owner)).toEqual(full);
+    expect(desk.getItem("bitportal:agent-library")).not.toContain("archived");
+    await syncArchive(desk,vault,shelf,()=>true);
+    expect(notes.get(owner)?.content).not.toContain(key(1).slice(65));
+    expect(await syncArchive(phone,vault,shelf,()=>false)).toBe(false);
+    expect(await syncArchive(phone,vault,shelf,()=>true)).toBe(true);
+    vi.stubGlobal("localStorage",phone);
+    expect(getLibrary(owner).archived).toEqual(full.archived);
+    expect(saveLibrary(owner,{stars:[],pins:[],groups:[]})).toBe(true);
+    await syncArchive(phone,vault,shelf,()=>true);
+    await syncArchive(desk,vault,shelf,()=>true);
+    vi.stubGlobal("localStorage",desk);
+    expect(getLibrary(owner).archived).toBeUndefined();
+    expect(getLibrary(owner).stars).toEqual([key(2)]);
+  } finally {vi.unstubAllGlobals();}
 });

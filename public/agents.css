@@ -67,6 +67,16 @@
 #chat { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
 #chat header { padding-left: 8px; gap: 6px; }
 #toggle { color: var(--quiet); flex: none; }
+#threads #copy-session-id { margin-left: auto; flex: none; color: var(--lit); font-size: 14px; padding-inline: 6px; }
+#threads #copy-session-id + #refresh-chat { margin-left: 0; }
+#threads #session-id-notice:not([hidden]) {
+  position: absolute; z-index: 5; top: 8px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; background: var(--bitportal-raised); border: 1px solid var(--hairline);
+  width: max-content; max-width: calc(100% - 16px); padding: 8px 0 8px 14px; font-size: 14px;
+}
+#session-id-notice > div { min-width: 0; }
+#session-id-notice code { display: block; color: var(--lit); overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+#threads #dismiss-session-id { flex: none; min-width: 44px; font-size: 22px; }
 #record { grid-row: 3; overflow: auto; min-height: 0; padding: 20px clamp(14px,4vw,52px); overflow-anchor: none; }
 #record > *, #chat footer { width: 100%; max-width: 760px; margin-inline: auto; }
 #threads #earlier { display: block; color: var(--lit); }
@@ -294,6 +304,10 @@ body.agents-page #threads .attachment li:has(audio,video) button { margin-top:0;
 #groups .entry { display: grid; grid-template-columns: minmax(0,1fr) 44px; align-items: center; }
 #threads #groups .options { padding: 0; text-align: center; color: var(--quiet); width: 44px; min-height: 44px; letter-spacing: 1px; }
 #threads #groups .options:hover { color: var(--lit); }
+#threads #groups .entry .bring-back {grid-column:1/-1; color:var(--lit); font-size:15px; padding:6px 12px; min-height:44px}
+#threads .archive-feedback:not([hidden]) {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  margin:4px 8px; padding:4px 10px; font-size:15px; background:var(--bitportal-raised); border-radius:8px}
+#threads .archive-feedback button {color:var(--lit); padding-inline:4px}
 #groups summary { position: relative; min-height: 46px; padding-right: 46px; }
 #threads #groups summary small { display: inline-block; margin: 0 0 0 8px; font-weight: 400; font-size: 14px; }
 #groups summary .options { position: absolute; top: 0; right: 0; }
@@ -697,3 +711,47 @@ body.agents-page #chat footer { max-height:87dvh }
   #threads .who-row { min-height:66px }
   #threads #goes-next { font-size:17px }
 }
+
+/* My requests follows the same account and type scale as the thread list. */
+#threads #chat-alerts {max-height:20vh; overflow:auto; flex-shrink:0}
+#threads #chat-alerts button {display:block; width:100%; padding:8px 14px; color:var(--lit); text-align:left; overflow-wrap:anywhere}
+#threads #turn-controls {padding:4px 0; color:var(--lit)}
+#threads #stop-turn {border:1px solid currentColor; border-radius:10px; padding-inline:18px; min-height:44px}
+#threads #requests-open {color:var(--lit); text-align:left; margin:0 12px; font-weight:600}
+#requests {box-sizing:border-box; margin:auto; width:min(680px,96vw); max-height:94dvh; padding:0 18px 18px;
+  background:var(--bitportal-surface); color:var(--bitportal-ink); border:1px solid var(--hairline); border-radius:16px;
+  overflow:auto; overscroll-behavior:contain}
+#requests::backdrop {background:#000a}
+#threads #requests header {min-height:54px; padding:4px 0; gap:4px}
+#requests h2 {font-size:1.18em; margin:0 auto 0 0}
+#requests > strong {display:block; color:var(--lit); margin:12px 0}
+#requests h3 {font-size:1em; margin:20px 0 6px}
+#requests article {padding:12px 0; border-bottom:1px solid var(--hairline); overflow-wrap:anywhere}
+#requests article strong, #requests article p {white-space:pre-wrap; unicode-bidi:isolate}
+#requests p {margin:6px 0}
+#requests small {display:block; color:var(--quiet)}
+#requests :is(form,article) > div {display:flex; flex-wrap:wrap; align-items:center; gap:6px}
+#requests form span {flex:1; font-size:.88em; min-width:90px; overflow-wrap:anywhere}
+#threads #requests :is(select,textarea,input) {width:100%; box-sizing:border-box; border:1px solid var(--hairline); border-radius:10px; background:var(--bitportal-raised)}
+#threads #requests :is(article,form) button {border:1px solid var(--hairline); border-radius:10px; padding-inline:14px}
+#threads #requests form button:last-child {background:var(--lit); color:var(--bitportal-accent-ink); font-weight:600}
+#requests button:disabled {opacity:.55}
+#requests label {width:100%; font-size:.9em}
+#requests details {margin:8px 0; color:var(--quiet)}
+#requests details summary {cursor:pointer; padding:10px 0}
+#requests details textarea {margin:8px 0}
+#threads #requests details button {border:1px solid var(--hairline); border-radius:10px; padding-inline:14px}
+
+#threads .reader-card {
+  max-height: min(35vh, 19rem);
+  overflow: auto;
+  padding: 10px 14px;
+  border-inline-start: 3px solid var(--lit);
+  background: var(--bitportal-raised);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+#threads .reader-card strong, #threads .reader-card button { color: var(--lit); }
+#threads .reader-card button { margin-inline-end: .5rem; font-weight: 600; }
+#threads #chat footer:has(.reader-card:not([hidden])) { max-height: 75dvh; overflow: auto; }
