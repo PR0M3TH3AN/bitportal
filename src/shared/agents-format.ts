@@ -1,4 +1,5 @@
 import { readUsage, type Usage } from "./agent-usage.js";
+import { refusedWords } from "./agents-switch-words.js";
 /**
  * BitPortal Agents: the messages between the visitor's panel and the host on each of their computers (NSWP
  * docs/plans/bitportal-agents.md; nswp-agents docs/plans/agents-hosts.md, section 2, and its
@@ -90,6 +91,8 @@ export interface HostResult {
   /** queued, started, completed, failed, stopped or unknown. */
   delivery: string;
   why: string;
+  /** It ended for want of allowance (nswp-agents D430). `kept`: the message stands in the chat's own record. */
+  spent?: { kept: boolean };
 }
 
 /** One turn of a session, as its host reads it: who, their words, the agent's steps, and a question if it asks one. */
@@ -377,7 +380,8 @@ export function readState(c: Record<string, unknown>): HostState | null {
 
 /** A host's result, read. */
 export function readResult(c: Record<string, unknown>): HostResult {
-  return { ok: c.ok === true, how: plainWords(c.how, 20), delivery: plainWords(c.delivery, 20), why: plainWords(c.why, 300) };
+  const spent = c.ok === false && c.spent && typeof c.spent === "object" ? { kept: (c.spent as { kept?: unknown }).kept === true } : undefined;
+  return { ok: c.ok === true, how: plainWords(c.how, 20), delivery: plainWords(c.delivery, 20), why: plainWords(c.why, 300), ...(spent ? { spent } : {}) };
 }
 
 /** A session's latest turns, read. Null where it isn't for a session. */
@@ -466,7 +470,8 @@ export const kindWords = (k: AgentSession["kind"]): string => (k === "claude" ? 
 /** The ways a computer starts a turn of its own with a message. */
 const TURNS: ReadonlySet<string> = new Set(["resume", "exec", "claude -p", "app-server"]);
 /** How a delivery step reads, for the visitor's own words to a session. */
-export function deliveryWords(r: HostResult, state?: SessionState): string {
+export function deliveryWords(r: HostResult, state?: SessionState, kind?: AgentSession["kind"]): string {
+  if (!r.ok && r.spent && kind) return refusedWords(kind, r.spent.kept);
   if (r.ok && r.delivery === "steered") return "Codex accepted the message in its active turn.";
   if (!r.ok && r.delivery === "unknown") return "Delivery uncertain. Check the conversation before retrying.";
   // Its turn had begun, so the message had gone in: only how the turn ended is said. An exit code says nothing to a person.

@@ -80,6 +80,12 @@ export const stepWords = {
 /** Where the one that answers now stopped for lack of allowance. `until`: a time of day, "" where it isn't known. */
 export const outWords = (now: Kind, until: string): string => `${nameOf(now)} has no allowance left${until ? ` until ${until}` : ""}.`;
 
+/** After a press on Send that was held (agents-hold.ts). */
+export const heldWords = (now: Kind, until: string): string => `${nameOf(now)} can’t answer until ${until}. ${stillInBox}`;
+/** A turn that was refused for want of allowance. `kept`: the message was found in the chat's own record. */
+export const refusedWords = (now: Kind, kept: boolean): string =>
+  outWords(now, "") + (kept ? " Your message is in the chat, but nobody has answered it yet." : "");
+
 /** The line in the chat where it changed. Its time stands beside it, as with every line. */
 export const tookOver = (to: Kind, copy: boolean | undefined, back: boolean): string =>
   back ? `${nameOf(to)} is back · it was told what ${nameOf(otherOf(to))} did` :
@@ -119,6 +125,7 @@ export const switchLabels = {
   /** Where the other one can't take over: they lose nothing by going on as it is. */
   goOn: (now: Kind) => `Go on with ${nameOf(now)}`,
   let: (to: Kind) => `Let ${nameOf(to)} go on`,
+  anyway: "Send anyway",
   rename: (now: Kind) => `Ask ${nameOf(now)} to rename it`,
   more: "More",
   less: "Less",

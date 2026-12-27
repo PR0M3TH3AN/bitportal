@@ -38,6 +38,7 @@ import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
 import { ago, messageHeading, untilTime } from "../shared/agent-time.js";
+import { holdBack } from "../shared/agents-hold.js";
 import { carryRefs } from "../shared/agent-library.js";
 import { switcher } from "../shared/agents-switch.js";
 import { before as cameOf, givenBack, goesOnAt, olderIn, wholeChat } from "../shared/agents-one-chat.js";
@@ -221,6 +222,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       else unsent.set(key, why);
     } });
   const answers = whoAnswers(root, panel);
+  /** Sends nothing at the first press while whoever answers has surely run out. */
+  const holds = holdBack(() => draw());
+  /** What its computer said last of its allowance: with the chat, or when asked. */
+  const usageOf = (host: string, s: AgentSession) => {
+    const fresh = s.kind === "codex" ? remaining.get(host) : undefined, usage = agents.detail?.(host, s.id)?.usage;
+    return fresh && fresh.at >= (usage?.at ?? 0) ? fresh : usage;
+  };
   let filter = "all";
   let selected: { host: string; id: string; key: string; remote?: string; before?: string } | null = null;
   const refreshChat = button("refresh-chat");
@@ -917,8 +925,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       }
       return result;
     });
-    const fresh = s.kind === "codex" ? remaining.get(host) : undefined;
-    const spent = fresh && fresh.at >= (info.usage?.at ?? 0) ? fresh : info.usage, usage = allowance(spent);
+    const spent = usageOf(host, s), usage = allowance(spent);
     refresh.hidden = s.kind !== "codex" || !agents.computers().some(v => v.host.pubkey === host && v.codexUsage);
     refresh.disabled = refreshing.has(host) || offline;
     refresh.textContent = refreshing.has(host) ? "Checking…" : failedUsage.has(host) ? "Refresh failed · Retry" : "Refresh usage";
@@ -953,7 +960,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         if (lines[i].sent === "steered" || lines[i].via==="steered") status.textContent = "Steered · accepted in the active turn.";
         else if (lines[i].sent === "here") status.textContent = "Delivered · confirmed in the conversation.";
         else if (lines[i].sent === "delivered") status.textContent = lines[i].replied ? "Delivered." : "Delivered to its inbox.";
-        else if (lines[i].sent === "queued") status.textContent = waitsFor(lines[i], computer?.state?.host || computer?.host.name || "") || "Queued on your computer.";
+        else if (lines[i].sent === "queued") status.textContent = lines[i].waitsFor ? "" : "Queued on your computer."; // What it waits for stands at the message.
         else if (lines[i].sent === "accepted" && s.kind === "claude" && s.where === "app") status.textContent = note?.text || "Delivered to its inbox.";
         else if (lines[i].sent === "accepted") status.textContent = "Queue accepted · waiting for the conversation.";
         else if (note) status.textContent = note.text;
@@ -982,8 +989,12 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     // Claude stopped for lack of allowance: right there is who could go on. Where the other one couldn't either, both are said.
     const both = changing.gaveBack(host, id);
     const out = offers && !other && !moving && (!saying.length || both) && usage.limited && (s.state === "idle" || s.state === "stopped") ? outWords(s.kind, untilTime(backAt(spent))) : "";
-    const said = [...saying, ...(out && both ? [out] : []), ...(moving && safe && changing.taken(host, id) && !embedded ? [stepWords.close] : []), ...(both ? held.waiting(key) ? [waitsForBox] : draft.value ? [stillInBox] : [] : []),
-      ...(other && picked.has(key) ? [stepWords.files(other, files.length === 1 && files[0]!.item.type.startsWith("image/"))] : []), ...(out && !both ? [out] : [])];
+    // Their press on Send was held: that line says it all, and "Send anyway" stands beside it.
+    const wait = !other && !moving && (draft.value.trim() || picked.some(key)) ? holds.words(key, s, spent) : "";
+    // Both have run out: first the one that answers now, then the other one "either".
+    const first = both ? wait || out : "";
+    const said = [...(first ? [first] : []), ...saying, ...(moving && safe && changing.taken(host, id) && !embedded ? [stepWords.close] : []), ...(both ? held.waiting(key) ? [waitsForBox] : draft.value && !wait ? [stillInBox] : [] : []),
+      ...(other && picked.has(key) ? [stepWords.files(other, files.length === 1 && files[0]!.item.type.startsWith("image/"))] : []), ...(first ? [] : wait ? [wait] : out ? [out] : [])];
     answers.draw({ key, now: s.kind, other: offers, chosen: other, moving, model: models.of(key) || info.model || "", models: can ? choices : [], picked: models.of(key),
       words: said, disabled: pending.has(key) || moving || note.busy(), more: changing.more(host, id),
       also: stays?.why === "in-the-way" && stays.file ? { label: ANSWERS.rename(s.kind), act: () => {
@@ -993,8 +1004,12 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         draft.value = [draft.value.trim(), renameText(stays.file)].filter(Boolean).join("\n\n");
         draft.dispatchEvent(new Event("input"));
         draft.focus();
+      } } : wait ? { label: ANSWERS.anyway, act: () => {
+        if (selected?.key !== key || send.disabled) return;
+        holds.pass(key, spent);
+        send.click();
       } } : undefined,
-      undo: other && !moving ? (stays ? ANSWERS.goOn(s.kind) : ANSWERS.stay(s.kind)) : back ? ANSWERS.back(back) : out && !both && offers ? ANSWERS.let(offers) : "",
+      undo: other && !moving ? (stays ? ANSWERS.goOn(s.kind) : ANSWERS.stay(s.kind)) : back ? ANSWERS.back(back) : (out || wait) && !both && offers ? ANSWERS.let(offers) : "",
       choose(kind, name) {
         if (selected?.key !== key || !owner) return;
         if (kind === s.kind) { pickModel(name); turn = ""; }
@@ -1555,6 +1570,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     if (!target?.can.includes("send") || target.remote !== selected.remote || changing.busy(selected.host, target.id)) { draw(); return; }
     const { host, id, key } = selected;
+    if (!turn && holds.press(key, target, usageOf(host, target))) { hint = ""; return draw(); }
     changing.read(host, id);
     const value = draft.value;
     const account = owner;
@@ -1891,6 +1907,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       used.clear();
       backlog.reset();
       remaining.clear();
+      holds.clear();
       refreshing.clear();
       failedUsage.clear();
       drafts.clear();
