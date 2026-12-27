@@ -21,7 +21,17 @@ export type SceneFrame = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
  */
 export declare function onSceneFrame(scene: THREE.Scene, run: SceneFrame): void;
 /**
+ * What the kit runs before and after `scene` is drawn, now: for making it all ready before its first frame (warm.ts).
+ * Without what only wants to know of a drawing (`onSceneDrawn`): there is none then.
+ */
+export declare const sceneFrames: (scene: THREE.Scene) => {
+    before: readonly SceneFrame[];
+    after: readonly SceneFrame[];
+};
+/**
  * Calls `run` each time `scene` has been drawn (three's `scene.onAfterRender`, shared the same way, chained or not): to
  * put back what was changed for that drawing only. A world's own `onAfterRender` is kept and called first.
  */
 export declare function onSceneFrameEnd(scene: THREE.Scene, run: SceneFrame): void;
+/** The same for what only watches for a picture (how long an arrival takes): never run where nothing was drawn. */
+export declare function onSceneDrawn(scene: THREE.Scene, run: SceneFrame): void;

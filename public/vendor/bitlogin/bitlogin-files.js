@@ -1,7 +1,7 @@
-import { c as h } from "./bitlogin-shared-Cy2rOOxC.js";
-import { B as F } from "./bitlogin-shared-Cy2rOOxC.js";
-import { r as g, b as y, S as u, D as v } from "./bitlogin-shared-B1eUgpPU.js";
-import { a as A, R as B, c as D, d as C, n as O, s as I } from "./bitlogin-shared-B1eUgpPU.js";
+import { c as h } from "./bitlogin-shared-CXKbSpxm.js";
+import { B as F } from "./bitlogin-shared-CXKbSpxm.js";
+import { r as g, b as y, S as u, D as v } from "./bitlogin-shared-r4iUVL75.js";
+import { a as A, R as B, c as D, d as C, n as O, s as I } from "./bitlogin-shared-r4iUVL75.js";
 async function k(a, c, p) {
   const e = g(structuredClone(p));
   if (!y(c) || e?.op !== "export" || e.owner !== await a.getPublicKey()) throw new Error("Wrong account or site.");

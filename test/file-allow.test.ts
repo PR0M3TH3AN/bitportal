@@ -74,11 +74,10 @@ it("asks once in its window where it doesn't", async () => {
 });
 
 it("keeps the frame ready where the window was blocked, however slowly it loaded: the next press opens it", async () => {
-  vi.useFakeTimers();
   Object.assign(bitlogin, { holds: false, opens: false });
-  const starting = start();
-  await vi.advanceTimersByTimeAsync(100);
-  const session = await starting;
+  // Loading the page's code takes real time, so the clock is held only from here.
+  const session = await start();
+  vi.useFakeTimers();
   bitlogin.loads = 4000;
   const first = session.askFor("agent-files");
   await vi.advanceTimersByTimeAsync(5000);
@@ -103,10 +102,9 @@ it("asks in the window after BitLogin refused to sign for a file it said it hold
 });
 
 it("keeps the window ready after such a refusal too, where its frame is slow and the browser blocks it", async () => {
+  // Loading the page's code takes real time, so the clock is held only from here.
+  const session = await start();
   vi.useFakeTimers();
-  const starting = start();
-  await vi.advanceTimersByTimeAsync(100);
-  const session = await starting;
   const allowing = session.askFor("agent-files");
   await vi.advanceTimersByTimeAsync(100);
   await allowing;

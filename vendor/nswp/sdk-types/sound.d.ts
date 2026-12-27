@@ -160,6 +160,8 @@ export interface Sounds {
     readonly room: RoomBus;
     /** The place sounds like this now: `acoustics` as a world.json says it. A nave and a crypt may each say their own. */
     setAcoustics(acoustics: unknown): void;
+    /** The same, in pieces with `turn` awaited between them: for a world built behind the stars of an arrival. */
+    setAcousticsInTurns(acoustics: unknown, turn: () => Promise<void>): Promise<void>;
     /** The sound context everything here is made in: a world's own nodes must be made in it to join. */
     readonly context: BaseAudioContext;
     /**

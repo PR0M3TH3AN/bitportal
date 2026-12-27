@@ -1,7 +1,7 @@
-import { K as pe, M as K, O as te, w as fe, Q as ge, V as P, k as U, E as F, W as ye, X as we, q as me, l as he, Y as be, Z as ke, _ as ve, $ as Ie, r as Ee, a0 as Se, a1 as ne, a2 as re, A as Ae, U as se, a3 as Le, a4 as Oe } from "./bitlogin-shared-B1eUgpPU.js";
+import { K as pe, M as K, O as te, w as fe, Q as ge, V as P, k as U, E as F, W as ye, X as we, q as me, l as he, Y as be, Z as ke, _ as ve, $ as Ie, r as Ee, a0 as Se, a1 as ne, a2 as re, A as Ae, U as se, a3 as Le, a4 as Oe } from "./bitlogin-shared-r4iUVL75.js";
 import { a as q } from "./bitlogin-shared-S6J2Xy3b.js";
-import { P as Te, r as Pe, p as xe } from "./bitlogin-shared-C8eb01k-.js";
-import { A as Ue, a as Fe } from "./bitlogin-shared-C8eb01k-.js";
+import { P as Te, r as Pe, p as xe } from "./bitlogin-shared-CbKyf5MM.js";
+import { A as Ue, a as Fe } from "./bitlogin-shared-CbKyf5MM.js";
 const Ne = (i) => typeof i.stays == "boolean" ? i.stays ? { remembered: !0 } : {} : typeof i.remembered == "boolean" ? { remembered: i.remembered } : {}, _e = (i, a, u) => i && !a && u.guest !== !0 ? { needsMore: !0 } : {}, oe = Symbol.for("bitlogin:question-window"), J = () => {
   const i = globalThis[oe];
   return i && !i.window.closed ? i : null;

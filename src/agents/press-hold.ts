@@ -3,7 +3,7 @@
 const MOST_MS = 2000, AFTER_UP_MS = 80;
 
 /** `held()` is true from a press in `area` until its click has been heard; then `free` draws what waited. */
-export function holdWhilePressed(area: EventTarget, free: () => void, everywhere: EventTarget = window): () => boolean {
+export function holdWhilePressed(area: EventTarget, free: () => void, everywhere: EventTarget = window) {
   let held = false, timer: ReturnType<typeof setTimeout> | undefined;
   const release = () => {
     clearTimeout(timer);
@@ -19,5 +19,6 @@ export function holdWhilePressed(area: EventTarget, free: () => void, everywhere
   everywhere.addEventListener("pointercancel", () => { if (held) within(0); });
   // After the row's own handler, which hears it before or after this one.
   everywhere.addEventListener("click", () => { if (held) within(0); }, true);
-  return () => held;
+  // An explicit row action has already received its click. It can redraw before moving focus.
+  return Object.assign(() => held, { acted: release });
 }
