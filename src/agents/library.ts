@@ -165,10 +165,10 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
     timer = setTimeout(dismiss,7000);
   }
   // The list may have been drawn again while the menu was up: the same thread's row, wherever it now is.
-  // A thread can stand in the list twice (Recent, and its folder): one that shows.
-  const focusRow = (x: Entry, reveal = false) => () => {
-    const rows = [...groupsBox.querySelectorAll<HTMLElement>(`.entry[data-key="${CSS.escape(x.key)}"]`)];
-    let target = rows.find(row => row.offsetParent);
+  const focusRow = (x: Entry, reveal = false) => () => refocus(x.key, reveal);
+  function refocus(key: string, reveal = false) {
+    const rows = [...groupsBox.querySelectorAll<HTMLElement>(`.entry[data-key="${CSS.escape(key)}"]`)];
+    let target = rows.find(row => !row.closest("details:not([open])") && row.offsetParent);
     // An older restored thread may live only in a collapsed project, outside Recent.
     if (reveal && !target) {
       target = rows.find(row => row.querySelector("[data-thread]"));
@@ -178,7 +178,7 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
     const button = target?.querySelector("button");
     if (button) button.focus({ preventScroll: !reveal });
     else rows[0]?.closest("details")?.querySelector("summary")?.focus();
-  };
+  }
   menus?.on(groupsBox, at => {
     const x = listed.get(at.closest<HTMLElement>(".entry")?.dataset.key ?? "");
     return x && { menu: menuOf(x), refocus: focusRow(x) };
@@ -298,7 +298,8 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
       for (const x of f.entries) block.append(row(x, !!f.group || f.id === "starred", f.id==="archived"));
       if (!f.entries.length) {
         const help = document.createElement("small");
-        help.textContent = f.group?.members.length ? "No matching threads loaded" : "Choose ••• beside a thread to add it.";
+        help.textContent = !f.group?.members.length ? "Choose ••• beside a thread to add it." :
+          query ? "No matching threads loaded" : "No threads loaded in this group";
         block.append(help);
       }
       out.append(block);
@@ -348,5 +349,5 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
       if (item?.dataset.says) item.setAttribute("aria-label", item.dataset.says + ", " + spoken);
     }
   }
-  return { rows, tick, reset, state: (views:HostView[]) => [reopenActive(owner() || "",views), getSeen(owner() || "")] as const };
+  return { rows, tick, reset, refocus, state: (views:HostView[]) => [reopenActive(owner() || "",views), getSeen(owner() || "")] as const };
 }

@@ -39,7 +39,7 @@ import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { copySessionId } from "../shared/agent-session-id.js";
 import { AGENTS_MOST_TEXT, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
-import { ago, messageHeading, untilTime } from "../shared/agent-time.js";
+import { ago, noAnswer, messageHeading, untilTime } from "../shared/agent-time.js";
 import { holdBack } from "../shared/agents-hold.js";
 import { carryRefs } from "../shared/agent-library.js";
 import { switcher } from "../shared/agents-switch.js";
@@ -194,7 +194,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (copied) hideNotice = setTimeout(dismissId, 4000);
     });
   }
-  const library = sidebar(() => owner, () => { previousList = ""; list(); }, x => choose(x.host,x.s),copyThreadId,root,menus,say);
+  const library = sidebar(() => owner, () => {
+    previousList = "";
+    if (pressed()) pressed.acted();
+    else list();
+  }, x => choose(x.host,x.s),copyThreadId,root,menus,say);
   const pending = new Set<string>();
   const used = new Map<string, string>();
   const model = el<HTMLSelectElement>("model");
@@ -759,12 +763,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     const q = search.value.trim().toLowerCase();
     const prefs = library.state(views);
-    const signature = JSON.stringify([prefs,views.map(v => [v.host.pubkey, v.state, v.trouble, v.silent]), machineList, machine, filter, q, selected?.key]);
+    const signature = JSON.stringify([prefs,views.map(v => [v.host.pubkey, v.state, v.trouble, v.silent, v.seenAt]), machineList, machine, filter, q, selected?.key]);
     if (previousList === signature) return library.tick(groups);
     revoke();
     previousList = signature;
     const scroll = groups.scrollTop;
-    const focused = root.activeElement instanceof HTMLElement ? root.activeElement.dataset.thread : "";
+    const active = root.activeElement;
+    const focused = active instanceof HTMLElement && groups.contains(active) ? active.dataset.thread ?? active.dataset.shortcut : undefined;
     const entries: Entry[] = [];
     for (const v of views) {
       const host = v.host.pubkey;
@@ -775,7 +780,20 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         entries.push({ host, key: host + "/" + s.id, s, machine: v.state?.host || v.host.name, offline: !!v.trouble || v.silent });
       }
     }
-    const rows = library.rows(entries, selected?.key, q, ...prefs);
+    const rows = document.createDocumentFragment();
+    for (const v of views) {
+      if ((machine && machine !== v.host.pubkey) || (!v.silent && !v.trouble)) continue;
+      const name = v.state?.host || v.host.name;
+      const line = document.createElement("h2");
+      line.textContent = v.trouble ? name + ": " + v.trouble : noAnswer(name, v.seenAt, Date.now());
+      const retry = document.createElement("button");
+      retry.textContent = "Try again";
+      retry.setAttribute("aria-label", "Try again · " + name);
+      retry.onclick = () => void agents.list(v.host.pubkey);
+      rows.append(line, retry);
+    }
+    const hasWarning = !!rows.childElementCount;
+    rows.append(library.rows(entries, selected?.key, q, ...prefs));
     for (const v of views) {
       const host = v.host.pubkey;
       if (machine && host !== machine) continue;
@@ -795,17 +813,17 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         rows.append(older);
       }
     }
-    if (!entries.length) {
+    if (!entries.length && !hasWarning) {
       const empty = document.createElement("h2");
       const chosen = views.find(v => v.host.pubkey === machine);
-      empty.textContent = chosen && !chosen.state ? chosen.trouble || (chosen.silent ? "No answer from this computer" : "Connecting…") : "No matching threads";
+      empty.textContent = chosen && !chosen.state ? "Connecting…" : q ? "No matching threads" : "No threads here yet";
       rows.append(empty);
     }
     // While something waits on them, the first question is the loudest thing on the page, not New thread.
     button("new-thread").classList.toggle("calm", !!rows.querySelector(".waiting"));
     groups.replaceChildren(rows);
     groups.scrollTop = scroll;
-    if (focused) for (const item of groups.querySelectorAll("button")) if (item.dataset.thread === focused) item.focus({ preventScroll: true });
+    if (focused) library.refocus(focused);
   }
   function commandMenu() {
     if (!selected || !owner || pending.has(selected.key)) return;

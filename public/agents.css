@@ -724,6 +724,8 @@ body.agents-page #chat footer { max-height:87dvh }
 #requests article {padding:12px 0; border-bottom:1px solid var(--hairline); overflow-wrap:anywhere}
 #requests article strong, #requests article p {white-space:pre-wrap; unicode-bidi:isolate}
 #requests p {margin:6px 0}
+#requests .project-note {overflow-wrap:anywhere}
+#threads #requests > button {color:var(--lit); min-height:44px}
 #requests small {display:block; color:var(--quiet)}
 #requests :is(form,article) > div {display:flex; flex-wrap:wrap; align-items:center; gap:6px}
 #requests form span {flex:1; font-size:.88em; min-width:90px; overflow-wrap:anywhere}

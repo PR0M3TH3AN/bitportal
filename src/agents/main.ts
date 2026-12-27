@@ -11,7 +11,7 @@ import { conversations } from "./conversations.js";
 import { threads, WORDS_MOVED } from "./threads.js";
 import { askingForAgentFiles, asks, keptSignIn, quietVault, needsAllow, signedOutHere, visitOnly } from "../shared/session.js";
 import { createControls } from "nswp-sdk/ui";
-import { setup } from "./setup.js";
+import { setup, threadAccess } from "./setup.js";
 import { keepDrafts, sameWords } from "./drafts.js";
 import { answerHolds } from "./holds.js";
 import { keepAgain, keptAgain, pressToLoad, theirs } from "./open-again.js";
@@ -118,7 +118,7 @@ const kept = keptAgain();
 /** When this person was first seen signed in here. */
 let started = Date.now();
 let previousAccount: string | null = null;
-let managing = false;
+let managing = false, offerRequests = false, openedOffline = false;
 /** The daily totals (shared/usage.ts), fetched once somebody signed in has their threads: nothing here waits for them. */
 interface Totals { usage: typeof import("../shared/usage.js"); words: UsageWords | null; device: string }
 let totals: Promise<Totals | null> | undefined, here: Totals | null = null;
@@ -165,7 +165,17 @@ const closeConversation = conversations(home.agents, () => hooks.state.ready && 
 onSignedInChange(() => { if (hooks.state.ready) closeConversation(); });
 controls.add({
   id: "agents-back-to-threads", section: SECTION, icon: "chat", label: "Back to threads",
-  hidden: () => !managing, act: () => { managing = false; controls.letters.detach(); up(); },
+  hidden: () => !managing, act: () => { managing = false; openedOffline = true; controls.letters.detach(); up(); },
+});
+controls.add({
+  id: "agents-offline-requests", section: SECTION, icon: "chat", label: "My requests",
+  hidden: () => !offerRequests, act: () => {
+    if (!offerRequests) return;
+    openedOffline = true;
+    controls.letters.detach();
+    up();
+    if (!document.getElementById("threads")!.hidden) document.getElementById("requests-open")!.click();
+  },
 });
 const up = (): void => {
   if (!hooks.state.ready) return;
@@ -173,13 +183,15 @@ const up = (): void => {
   // A temporary needsMore during file approval belongs to the new signer.
   // Keep the existing chat mounted. All signing still requires a fresh grant.
   const keepingChat = askingForAgentFiles() && account === previousAccount && !document.getElementById("threads")!.hidden;
-  const available = !!account && !pairing && (!needsAllow() || keepingChat) && asks().includes("messages") &&
-    home.agents.computers().some(v => v.state?.sessions.length || v.state?.browse || (v.state && v.resources) ||
-      (v.host.owner===account && !visitOnly(account) && (v.silent || v.trouble)));
-  if (!available) managing = false;
-  const show = available && !managing;
-  showSetup(!show, previousAccount !== account);
   const temporary = !!account && visitOnly(account);
+  if (account !== previousAccount) openedOffline = false;
+  const access = account && !pairing && (!needsAllow() || keepingChat) && asks().includes("messages")
+    ? threadAccess(home.agents.computers(), temporary ? "" : account, openedOffline || keepingChat || managing)
+    : "setup";
+  if (access === "setup") managing = openedOffline = false;
+  offerRequests = access === "requests";
+  const show = access === "threads" && !managing;
+  showSetup(!show, previousAccount !== account);
   document.getElementById("visit-only")!.hidden = !temporary;
   document.getElementById("visit-badge")!.hidden = !temporary;
   if (account && account !== previousAccount) started = Date.now();

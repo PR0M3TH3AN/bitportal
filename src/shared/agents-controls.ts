@@ -17,7 +17,7 @@ import { commands, runCommand, slash } from "./agent-commands.js";
 import { xrLaunch } from "./agents-xr-launch.js";
 import { carefulRowId } from "./agents-press.js";
 import { worldQuestions } from "./agent-questions.js";
-import { ago, messageClock, untilTime } from "./agent-time.js";
+import { ago, noAnswer, messageClock, untilTime } from "./agent-time.js";
 import { holdBack } from "./agents-hold.js";
 import { switcher } from "./agents-switch.js";
 import { nameOf as aiName, outWords, renameText, shortLines, stepWords, stillInBox, waitsForBox, switchLabels as ANSWERS } from "./agents-switch-words.js";
@@ -129,8 +129,7 @@ export function listTroubleWords(why: string): string {
 export function computerWords(v: HostView, nowMs: number): string {
   const name = v.state?.host || v.host.name;
   if (v.trouble) return `${name}: ${v.trouble}`;
-  if (!v.state && v.silent)
-    return `${name}: no answer. Is it on, with BitAgents running? ${v.seenAt ? `It last answered ${ago(v.seenAt, Math.floor(nowMs / 1000))}.` : "It hasn't answered here yet."}`;
+  if (!v.state && v.silent) return noAnswer(name, v.seenAt, nowMs);
   if (!v.state) return `${name}: asking…`;
   const n = v.state.sessions.length;
   if (v.silent)
@@ -1072,7 +1071,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         } finally { syncing = false; refresh(); }
       },
     });
-    if (views.length) add({ id: `${id}-again`, icon: "turn", label: "Ask your computers again", short: "Again", act: () => void a.list() });
+    if (views.length) add({ id: `${id}-again`, icon: "turn", label: views.some(v => v.silent) ? "Try again" : "Ask your computers again", short: "Again", act: () => void a.list() });
     // The way in for someone who already has the host's code (the orchestrator, 2026-12-17: a private repository's
     // clone is too much for most, so it is shown only to whoever says they have it), until the Agents program is out.
     if (!views.length && !offer)

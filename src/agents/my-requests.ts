@@ -3,6 +3,7 @@ import { queryBacked, publishBacked } from "nswp-sdk/ui";
 import { groupOf, localRequests, paragraphs, requestBook, startingMs, requestKind, requestTag, type Destination } from "../shared/agent-requests.js";
 import { AGENTS_MOST_TEXT, type AgentSession } from "../shared/agents-format.js";
 import { beginnings, startedFrom } from "../shared/agents-before-start.js";
+import { noAnswer } from "../shared/agent-time.js";
 import { permissions, projects, unavailable, type Permission } from "../shared/agents-launch-options.js";
 import { archiveAction, getLibrary, saveArchive } from "../shared/agent-library.js";
 import { interactionPanel } from "../shared/agent-interaction.js";
@@ -32,6 +33,7 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
   let owner="", epoch=0, previous="", active="", changing=false, syncing=false, again=false;
   let picked:Destination|undefined, timer:ReturnType<typeof setTimeout>|undefined;
   let options:Destination[]=[];
+  let projectsDue=0;
   let deadline:ReturnType<typeof setTimeout>|undefined;
   const preference=(kind:string)=>"bitportal:request-permission:"+owner+":"+kind;
   const selected=new Map<string,Permission>();
@@ -236,7 +238,29 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
   line.append(destination,choices,access.field,change,send);
   form.append(words,line);
   notice.setAttribute("role","status");
-  header.append(make("h2","My requests"),act("Refresh",()=>{ void a.refreshCompute?.(); void a.list(); return sync(); }),act("Close",()=>dialog.close()));
+  function refresh() {
+    projectsDue=0;
+    render();
+    void a.refreshCompute?.();
+    void a.list();
+    return sync();
+  }
+  header.append(make("h2","My requests"),act("Refresh",refresh),act("Close",()=>dialog.close()));
+  const projectNote=make("p"), retry=act("Try again",refresh);
+  projectNote.setAttribute("role","status");
+  projectNote.setAttribute("class","project-note");
+  function missingProjects(clock:number, overdue:boolean) {
+    const views=a.computers().filter(v=>v.host.owner===owner);
+    if (!views.length) return "No computer is connected. Close My requests and add one under Computers.";
+    return views.map(v=>{
+      const name=v.state?.host || v.host.name;
+      if (v.trouble) return name+": "+v.trouble;
+      if (v.silent) return noAnswer(name,v.seenAt,clock);
+      if (v.resources) return name+" answered but has no projects available. Check which folders BitAgents can use.";
+      if (v.outdated || v.noCompute) return "Update BitAgents on "+name+" to list projects.";
+      return overdue ? "No project list from "+name+" yet. Check that BitAgents is running." : "";
+    }).filter(Boolean).join(" ");
+  }
   const importer=make("details"), paste=make("textarea"), file=make("input");
   let importing=false;
   file.type="file";
@@ -281,7 +305,7 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
   });
   importer.append(make("summary","Bring in my list"),make("p","Choose a file or paste one request per paragraph. Nothing starts until you press Start."),
     file,paste,bring);
-  dialog.append(header,summary,form,notice,importer,body);
+  dialog.append(header,summary,form,notice,projectNote,retry,importer,body);
 
   function render() {
     const b=book;
@@ -295,6 +319,15 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
     const library=dialog.open ? getLibrary(owner) : undefined;
     const clock=Date.now();
     let nextDeadline=Infinity;
+    if (!dialog.open || options.length) projectsDue=0;
+    else {
+      projectsDue ||= clock+10_000;
+      if (projectsDue>clock) nextDeadline=projectsDue;
+    }
+    const reason=projectsDue ? missingProjects(clock,clock>=projectsDue) : "";
+    const missing=!!reason;
+    projectNote.hidden=retry.hidden=!missing;
+    if (projectNote.textContent!==reason) projectNote.textContent=reason;
     const rows=[...b.rows.values()];
     // Copies imported on different devices may have different creation times.
     const first=Math.min(...rows.filter(r=>r.wish.list).map(r=>r.wish.created));
@@ -333,7 +366,7 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
       }
       return result;
     });
-    const signature=JSON.stringify([options,active,entries.map(e=>[e.row.event.id,e.row.pending,e.group,e.row.local,e.session?.unavailable,
+    const signature=JSON.stringify([options,missing,active,entries.map(e=>[e.row.event.id,e.row.pending,e.group,e.row.local,e.session?.unavailable,
       e.session?.state,e.session?.updated,e.session?.lastReply,e.offline,e.archive,e.interaction?.id,e.w.phase==="checking" ? e.v?.state?.sessions.map(s=>s.id) : null])]);
     if (signature===previous) return;
     previous=signature;
@@ -360,7 +393,7 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
         if (w.phase==="choose" || w.phase==="next") {
           const canStart=w.phase==="next" || row.local;
           state.textContent=!canStart ? "Waiting for the sending device." :
-            options.length ? "Which project should this use?" : "Waiting for your computers’ projects.";
+            options.length ? "Which project should this use?" : missing ? "No project available yet." : "Waiting for your computers’ projects.";
           if (canStart) {
             const pick=make("select"), available=options;
             const level=permissionPicker(autonomy=>{
@@ -460,6 +493,7 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
     if (!book || !current(epoch)) return;
     say("");
     previous="";
+    projectsDue=0;
     dialog.showModal();
     render();
     void a.refreshCompute?.();
@@ -494,6 +528,8 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
       destination.textContent="";
       say("");
       options=[];
+      projectsDue=0;
+      projectNote.textContent="";
       picked=undefined;
       changing=writing=syncing=again=false;
       if (allowed) {

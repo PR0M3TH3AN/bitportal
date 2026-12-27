@@ -62,6 +62,19 @@ it("archives only this session on this computer, then restores its shortcuts and
   expect(organize([a,b],saved).pinned).toEqual([a]);
 });
 
+it("restores one project row with Recent, Starred and World edits pointing to the same chat", () => {
+  const data = library({ stars:[a.key], pins:[id], groups:[{id,name:"World edits",members:[a.key]}] });
+  setArchived(data,a,"Archive");
+  expect(organize([a],data,800000000).archived).toEqual([a]);
+  setArchived(data,a,"Bring back");
+  const now = organize([a],data,800000000);
+  expect(now.archived).toEqual([]);
+  expect(now.folders.flatMap(f => f.entries)).toEqual([a]);
+  expect(now.pinnedFolders[0]?.entries).toEqual([a]);
+  expect(now.starred).toEqual([a]);
+  expect(now.recent).toEqual([a]);
+});
+
 it("brings a session back on a question, work or fresh activity even within one second", () => {
   const data = library();
   setArchived(data,a,"Archive");

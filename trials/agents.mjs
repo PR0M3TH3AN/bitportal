@@ -17,6 +17,8 @@
 //   In two halves: --desk-only is all but the headset, --headset-only is the rest. The whole takes more than eight minutes.
 //   --headset-only --without-workspace: the headset's own BitAgents file never arrives, so the kit's plain chat stands in.
 //   --headset-only --new-thread: with a project whose newest main has gone on, so New thread says there what it begins from.
+//   --requests-only: the 375px phone. With AGENTS_CHECKOUT, add --new-thread for Cathedral, omit for an empty list.
+//   --add-only: pairing and the first screen with a silent computer.
 //   --off-only alone: a computer that is off, and one whose only kept relay is gone.
 //   --refresh-only alone: Refresh in the room under words not sent yet, by somebody signed in
 //     (with AGENTS_CHECKOUT also with a model chosen, which that runner offers).
@@ -40,6 +42,7 @@ const runner = process.env.AGENTS_CHECKOUT;
 const interactionTrial = process.argv.includes("--interactions");
 const whoTrial = process.argv.includes("--who-answers");
 if (whoTrial && !fs.existsSync(path.join(runner ?? "", "sessions-channel", "switches.mjs"))) throw Error("--who-answers needs AGENTS_CHECKOUT with nswp-agents D417.");
+const requestsOnly = process.argv.includes("--requests-only"), addOnly = process.argv.includes("--add-only");
 const projectTrial = interactionTrial || whoTrial || (!!runner && process.argv.includes("--panel-resume"));
 if (interactionTrial && !runner) throw Error("Use the matching local runner to test pending requests.");
 const HOSTS = path.join(HERE, "stand-ins", "agents");
@@ -221,7 +224,7 @@ if (runner) {
 }
 const host = spawn(process.execPath, ["--import", path.join(HOSTS, "seal.mjs"), "--import", path.join(HOSTS, "nostr-tools.mjs"), ...(runner ? ["--import", path.join(HERE,"stand-ins","agent-file-store.mjs")] : []), runner ? path.join(runner, "sessions-channel", "host.mjs") : path.join(HOSTS, "host.mjs"), "--config", config], {
   env: { PATH: `${bin}:${process.env.PATH}`, HOME: home, CODEX_HOME: codexHome, CLAUDE_CONFIG_DIR: claudeHome, NSWP_STANDIN_DIR: STANDIN, NSWP: NSWP,
-    ...(projectTrial ? {NSWP_SEAL_EXEC:bin,NSWP_SEAL_SYSTEM:"git",GIT_CONFIG_NOSYSTEM:"1"} : {}) },
+    ...(projectTrial || requestsOnly ? {NSWP_SEAL_EXEC:bin,NSWP_SEAL_SYSTEM:"git",GIT_CONFIG_NOSYSTEM:"1"} : {}) },
   stdio: ["ignore", "ignore", "pipe"],
 });
 let hostLog = "";
@@ -580,7 +583,7 @@ async function allowAgain() {
 async function phoneRestore(shelf) {
   const signed = { ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true" };
   const laptop = await contextWith(signed, { width: 1280, height: 720 }, shelf);
-  const phone = await contextWith(signed, { width: 390, height: 844 }, shelf);
+  const phone = await contextWith(signed, { width: 375, height: 812 }, shelf, true);
   try {
     const mobile = await phone.newPage();
     await mobile.goto(PORTAL + "/agents/");
@@ -630,6 +633,32 @@ async function phoneRestore(shelf) {
     check("desktop sees the same request without starting a second session", await until(async ()=>
       (await page.locator("#requests article strong").allTextContents()).includes(requestText),8000) &&
       await starts()===startsBefore);
+    if (requestsOnly || (newThreadTrial && process.argv.includes("--headset-only"))) {
+      const dialog = mobile.locator("#requests");
+      const retry = dialog.getByRole("button", {name:"Try again",exact:true});
+      const picker = dialog.locator("article select").first();
+      if (newThreadTrial) {
+        const projects = () => picker.locator("option").allTextContents();
+        check("375: the phone offers the runner’s project for both agents", await until(async () => {
+          const labels = await projects();
+          return ["Claude","Codex"].every(kind => labels.includes("Cathedral · "+kind+" · laptop"));
+        },15000), await projects());
+        await picker.selectOption({label:"Cathedral · Claude · laptop"}, {timeout:5000});
+        check("375: choosing the project does not start work", await dialog.getByRole("button",{name:"Start",exact:true}).isEnabled() && await starts()===startsBefore);
+      } else {
+        check("375: no list offers an explanation and retry", await until(async () => await retry.isVisible() &&
+          (!runner || (await dialog.innerText()).includes("laptop answered but has no projects available.")),15000) &&
+          !/Waiting for your computers’ projects/.test(await dialog.innerText()), await dialog.innerText());
+      }
+      check("375: the project choice and explanation fit the phone", await dialog.evaluate(d =>
+        innerWidth===375 && d.scrollWidth<=d.clientWidth && d.getBoundingClientRect().right<=innerWidth));
+      const picture = newThreadTrial ? "project" : runner ? "empty" : "retry";
+      if (process.env.SHOTS) await mobile.screenshot({path:path.join(process.env.SHOTS,`requests-${picture}-375.png`)});
+      if (!newThreadTrial) {
+        await retry.click({timeout:3000});
+        check("375: retry preserves the request and starts nothing", await dialog.getByText(requestText,{exact:true}).isVisible() && await starts()===startsBefore);
+      }
+    }
     const imported=["Fit a brass knocker.","Repaint the trim."];
     await mobile.locator("#requests details summary").click();
     await mobile.locator("#requests details textarea").fill(imported.join("\n\n"));
@@ -927,9 +956,31 @@ async function threadMenus(page, hud) {
     await composer.inputValue() === "Keep my unsent words");
   await archived.locator("summary").click();
   await archived.getByRole("button",{name:/^Bring back /}).click();
-  check("restore brings back the same session and its shortcuts", await archived.count() === 0 &&
-    await savedRows.count() > 1 && await savedRows.locator("button:focus").count() === 1 &&
-    await composer.inputValue() === "Keep my unsent words");
+  const restored = async () => await archived.count() === 0 && await savedRows.count() === 4 &&
+    await savedRows.locator("[data-thread]").count() === 1 && await savedRows.locator("[data-shortcut]").count() === 3 &&
+    await savedRows.locator("button[aria-current=true]:visible:focus").count() === 1 &&
+    await composer.inputValue() === "Keep my unsent words" && await hud.locator("#title").innerText() === chat;
+  check("restore brings back the same session and its shortcuts", !!await until(restored,2000));
+  // A read marker arriving from another tab redraws the list without moving the keyboard.
+  const replaced = await page.evaluate(([owner,other]) => {
+    const key = "bitportal:agent-seen", old = document.activeElement;
+    const data = JSON.parse(localStorage.getItem(key) || "{}");
+    const marks = data[owner] ??= {};
+    marks[other] = (marks[other] ?? 0) + 1;
+    localStorage.setItem(key,JSON.stringify(data));
+    dispatchEvent(new StorageEvent("storage",{key}));
+    return !old.isConnected;
+  }, [OWNER,HOST+"/"+ids.app]);
+  await wait(2000);
+  check("one project row and three shortcuts keep focus and draft after another redraw",replaced && await restored());
+  await page.keyboard.press("Shift+F10");
+  await menu.getByRole("menuitem",{name:"Archive",exact:true}).press("Enter");
+  const back = archived.getByRole("button",{name:/^Bring back /});
+  if (!await back.isVisible()) await archived.locator("summary").press("Enter");
+  await back.press("Enter");
+  check("keyboard Bring back returns to the same chat",!!await until(restored,2000));
+  await wait(2000);
+  check("keyboard Bring back keeps focus and draft after two seconds",await restored());
   await composer.fill(savedDraft);
   const reply = hud.locator("#lines article.agent").filter({ has: page.locator(".message-more") }).last();
   await reply.scrollIntoViewIfNeeded();
@@ -2762,6 +2813,8 @@ async function addPage() {
   const t2 = () => p2.evaluate(() => { const out = []; const walk = (n) => { if (n.nodeType === 3) return void out.push(n.textContent); if (n.shadowRoot) walk(n.shadowRoot); for (const c of n.childNodes ?? []) walk(c); }; walk(document.querySelector(".agents-page-menu") ?? document.body); return out.join(" ").replace(/\s+/g, " "); }).catch(() => "");
   const off = await until(async () => { const t = await t2(); return /attic: no answer\. Is it on, with BitAgents running\? It last answered 2 h ago\./.test(t) ? t : null; }, 30000);
   check("fix: a computer that doesn't answer in 10 s says so, and when it last did", !!off, (await t2()).slice(0, 500));
+  check("the silent computer offers Try again without a search", await p2.getByRole("button",{name:"Try again",exact:true}).isVisible() &&
+    !(await p2.locator("body").innerText()).includes("No matching threads"));
   if (process.env.SHOTS) await shoot(p2, `fix-off`);
   await p2.evaluate(([list]) => { localStorage.setItem("bitportal:agent-hosts", list); dispatchEvent(new StorageEvent("storage", { key: "bitportal:agent-hosts" })); }, [JSON.stringify(kept(OTHER))]);
   const wrong = await until(async () => { const t = await t2(); return /Your computers here were added as npub1\S+\. Sign in as that key to see them, or add them again as this one\./.test(t) ? t : null; }, 15000);
@@ -4003,7 +4056,11 @@ const part = async (run, ...given) => {
 };
 try {
   check("the host starts, on the relay here, for the visitor alone", !!(await until(() => /on 1 relay/.test(hostLog), 30000)), hostLog.slice(-400));
-  if (process.argv.includes("--headset-only")) {
+  if (requestsOnly || addOnly) {
+    await ctx.close();
+    if (requestsOnly) await phoneRestore({});
+    else await addPage();
+  } else if (process.argv.includes("--headset-only")) {
     console.log("Focused headset trial only. Run without flags for the full release trial.");
     await ctx.close();
     const settingsShelf = {};
@@ -4082,7 +4139,7 @@ try {
     if (process.argv.includes("--desk-only")) console.log("All but the headset. Run --headset-only for the rest.");
     else await headset(settingsShelf);
   }
-  if (runner && !interactionTrial && !whoTrial && !pictureTrial && !process.argv.includes("--headset-only") && !process.argv.includes("--menu-only") && !process.argv.includes("--refresh-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();
+  if (runner && !requestsOnly && !addOnly && !interactionTrial && !whoTrial && !pictureTrial && !process.argv.includes("--headset-only") && !process.argv.includes("--menu-only") && !process.argv.includes("--refresh-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();
   // A host older than nswp-agents A1 takes no `status`, which Agents asks once a page to tell an old host from a new
   // one (that is how the tab says to update it): refusing that is the old host doing as it should.
   const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l));

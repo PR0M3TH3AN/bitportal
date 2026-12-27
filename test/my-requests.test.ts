@@ -63,7 +63,8 @@ function setup(){
   const beforeStart=vi.fn<NonNullable<Agents["beforeStart"]>>(async()=>null);
   const startSession=vi.fn<NonNullable<Agents["startSession"]>>(async()=>({answered:true,ok:true,why:"",content:{session,kind:"codex"}}));
   const open=vi.fn(), answer=vi.fn(async()=>({ok:true}));
-  const agents={computers:()=>[view],beforeStart,startSession,list:vi.fn(),answer,session:()=>view.state.sessions[0],asks:()=>null,
+  const refreshCompute=vi.fn(async()=>{});
+  const agents={refreshCompute,computers:()=>[view],beforeStart,startSession,list:vi.fn(),answer,session:()=>view.state.sessions[0],asks:()=>null,
     detail:()=>s.state==="asks" ? {interaction:{id:"question"}} : {}} as unknown as Agents;
   const board=myRequests(agents,{getElementById:(id:string)=>id==="requests"?dialog:trigger} as unknown as Document,open);
   board(owner);
@@ -81,7 +82,7 @@ function setup(){
     box.oninput!();
     await dialog.find(c=>c.tag==="form")!.onsubmit!({preventDefault(){}});
   };
-  return {board,s,view,dialog,trigger,item,press,write,open,startSession,beforeStart,answer,store};
+  return {board,refreshCompute,s,view,dialog,trigger,item,press,write,open,startSession,beforeStart,answer,store};
 }
 afterEach(()=>{notes.clear();vi.useRealTimers();vi.unstubAllGlobals();});
 
@@ -120,6 +121,60 @@ it("write, answer in the row, open the linked chat and mark done by hand",async(
     expect(JSON.stringify([...store.values()])).not.toContain("Shed");
     expect(startSession).toHaveBeenCalledTimes(1);
   } finally {board(null);}
+});
+
+it("explains an empty project list immediately and accepts a late list without starting",async()=>{
+  vi.useFakeTimers();
+  const {board,view,item,press,write,refreshCompute,startSession}=setup();
+  try {
+    Object.assign(view.resources,{projects:[]});
+    board(owner);
+    await write("Change the hinge");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(item("Waiting for your computers’ projects.")).toBeUndefined();
+    expect(item("Desk answered but has no projects available. Check which folders BitAgents can use.")).toBeDefined();
+    expect(item("Try again")?.hidden).toBe(false);
+    await press("Try again");
+    expect(refreshCompute).toHaveBeenCalledTimes(2);
+    Object.assign(view.resources,{projects:view.resources.repos});
+    board(owner);
+    expect(item("Try again")?.hidden).toBe(true);
+    expect(item("Which project should this use?")).toBeDefined();
+    expect(item("Change the hinge")).toBeDefined();
+    expect(startSession).not.toHaveBeenCalled();
+  } finally { board(null); }
+});
+
+it("waits ten seconds for an outstanding project list and names a silent computer",async()=>{
+  vi.useFakeTimers();
+  const {board,view,item,press,write,refreshCompute,startSession}=setup();
+  try {
+    const resources=view.resources;
+    Object.assign(view,{resources:null,seenAt:Math.floor(Date.now()/1000)-7200});
+    board(owner);
+    await write("Change the hinge");
+    await vi.advanceTimersByTimeAsync(9999);
+    expect(item("Waiting for your computers’ projects.")).toBeDefined();
+    board(owner);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(item("Waiting for your computers’ projects.")).toBeUndefined();
+    expect(item("No project list from Desk yet. Check that BitAgents is running.")).toBeDefined();
+    expect(item("Try again")?.hidden).toBe(false);
+    await press("Try again");
+    expect(refreshCompute).toHaveBeenCalledTimes(2);
+    expect(item("Try again")?.hidden).toBe(true);
+    view.silent=true;
+    board(owner);
+    expect(item("Desk: no answer. Is it on, with BitAgents running? It last answered 2 h ago.")).toBeDefined();
+    expect(item("Try again")?.hidden).toBe(false);
+    view.silent=false;
+    view.resources=resources;
+    board(owner);
+    expect(item("Try again")?.hidden).toBe(true);
+    expect(item("Which project should this use?")).toBeDefined();
+    expect(item("Change the hinge")).toBeDefined();
+    expect(startSession).not.toHaveBeenCalled();
+  } finally { board(null); }
 });
 
 it("keeps an unclear request until the project is chosen, then clears private content on sign-out",async()=>{
