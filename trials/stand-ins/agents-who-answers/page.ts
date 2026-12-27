@@ -59,6 +59,8 @@ draw();
   leaves(c: Content | null) { leaves = c; },
   /** Claude's allowance is used up, until then (seconds; 0: nobody said when). */
   out(until: number) { usage = { at: now(), windows: [], exhausted: true, ...(until ? { reset: until } : {}) }; draw(); },
+  /** Whether this computer lets another AI go on at all: most don't at first. */
+  switches(on: boolean) { computer.switches = on; draw(); },
   say(c: Content) { heard({ id: asked.at(-1)?.id, ...c }); draw(); },
   /** The computer lists the new chat, with what was said in it, or the old one back again. */
   goes(back = false) {
