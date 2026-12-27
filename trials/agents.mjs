@@ -4017,7 +4017,10 @@ async function panelResume() {
     await sync(hosts);
     await saved.click();
     check("relinking never restores an unlinked draft", await draft.inputValue() === "");
-    for (const account of [null, JSON.stringify({ pubkey: "b".repeat(64), until: 0 })]) {
+    // Signed out by their own press in another tab, which also notes that they pressed it (src/shared/session.ts); a sign-in
+    // that only got lost; and somebody else. Only the second keeps the words, for the same person (src/agents/drafts.ts).
+    for (const how of ["pressed", "lost", "other"]) {
+      const account = how === "other" ? JSON.stringify({ pubkey: "b".repeat(64), until: 0 }) : null;
       // Hold a background read from this thread until another tab has switched accounts.
       // Its signer still reports the old key until its own change notification arrives.
       await p.evaluate(() => { window.trialPendingReads = []; });
@@ -4025,23 +4028,30 @@ async function panelResume() {
       await p.waitForFunction(() => window.trialPendingReads.length > 0);
       await draft.fill(words);
       await hidden(true);
-      await p.evaluate(value => {
+      await p.evaluate(([value, pressed]) => {
+        if (pressed) localStorage.setItem("bitportal:signed-out", "1");
         if (value) localStorage.setItem("bitportal:signed-in", value);
         else localStorage.removeItem("bitportal:signed-in");
         const pending = window.trialPendingReads;
         delete window.trialPendingReads;
         for (const resume of pending) resume();
-      }, account);
-      check("a pending background read cannot undo the account change",
+      }, [account, how === "pressed"]);
+      check(`${how}: a pending background read cannot undo the account change`,
         await p.evaluate(v => localStorage.getItem("bitportal:signed-in") === v, account));
       await hidden(false);
-      check(account ? "switch clears the editor on resume" : "sign-out clears the editor on resume",
+      check(`${how}: the editor is cleared on resume`,
         await draft.inputValue() === "" && !await draft.isVisible());
       await hidden(true);
-      await p.evaluate(value => localStorage.setItem("bitportal:signed-in", value), SIGNED_IN["bitportal:signed-in"]);
+      await p.evaluate(value => {
+        localStorage.removeItem("bitportal:signed-out");
+        localStorage.setItem("bitportal:signed-in", value);
+      }, SIGNED_IN["bitportal:signed-in"]);
       await hidden(false);
       await saved.click();
-      check("a new sign-in cannot recover the old draft", await draft.inputValue() === "");
+      const back = await draft.inputValue();
+      check(how === "lost" ? "lost: the same person finds the words again" : `${how}: a new sign-in cannot recover the old draft`,
+        back === (how === "lost" ? words : ""), JSON.stringify(back));
+      await draft.fill("");
     }
   } finally { await profile.close(); }
 }
