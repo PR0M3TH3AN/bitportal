@@ -107,6 +107,39 @@ export function notAdoptedCard(a: DoorAssessment): CrossingCard {
   };
 }
 
+/** A place of the visitor's own, named by them (a world they are building): its name, and what its card says first. */
+export interface OwnPlace {
+  title: string;
+  lines: NonNullable<CrossingCard["lines"]>;
+  /** Back is the button that stands out: going there is likely to lead nowhere from here. */
+  careful?: boolean;
+}
+const withOwn = (card: CrossingCard, own?: OwnPlace): CrossingCard =>
+  own ? { ...card, title: own.title, lines: [...own.lines, ...(card.lines ?? [])], ...(own.careful ? { lead: BUTTONS.back } : {}) } : card;
+
+/**
+ * A world on this device itself (`http://127.0.0.1`, `http://localhost`), which the visitor named as one they are
+ * building. The Airlock's check takes only https and nothing here may ask such an address, so there is nothing to
+ * check: the card shows the address as it is, and what is known of it. For no other door.
+ */
+export function onThisDevice(address: string): DoorAssessment | { fatal: Issue } {
+  const u = new URL(address);
+  if (u.protocol !== "http:" || !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname)) return { fatal: { code: "url_not_https", path: "destination", message: "Only https destinations are allowed." } };
+  return {
+    nswpAware: false, listedBy: null, url: u.href, origin: u.origin, hostPrefix: "", domain: u.host, world: null, manifest: null, verification: null,
+    warnings: [], blockers: [], relayStatus: {}, publisherChanged: false, onList: false, beenBefore: false, operators: { say: "open" },
+  };
+}
+
+/**
+ * The check of a world the visitor named as their own. A stranger's world waits while the operators' block lists can't be
+ * read; theirs doesn't, since they typed its address themselves. One the lists block stays blocked.
+ */
+export async function ownDoor(req: AirlockRequest, assess = assessDoor): Promise<DoorAssessment | { fatal: Issue }> {
+  const a = await assess(req);
+  return "fatal" in a || a.operators.say !== "held" ? a : { ...a, operators: { say: "open" } };
+}
+
 /** What the visitor has chosen on the card, starting from what `/go/` starts from. */
 export interface Chosen {
   how: GoMode;
@@ -248,6 +281,8 @@ export async function crossInVr(o: {
   known?: NostrEvent;
   /** The world's entry point the door named (`/go/` reads it from its own address), if any. */
   entry?: string;
+  /** A place the visitor named themselves: what they call it, and lines said first on its card. */
+  own?: OwnPlace;
 }): Promise<VrCrossingResult> {
   const req = parseAirlockFragment(new URL(o.airlock).hash);
   if (!req) return { flat: "request" };
@@ -271,7 +306,9 @@ export async function crossInVr(o: {
   // A site that hasn't adopted the protocol is a plain visit, as on `/go/`: nothing is added to its address, and it is
   // always asked, since going there leaves the headset.
   if (!a.nswpAware) {
-    const answer = await o.crossing.ask(notAdoptedCard(a));
+    const plain = notAdoptedCard(a);
+    // Of a world of theirs, what it is given is said by its own lines, not "nothing goes with you".
+    const answer = await o.crossing.ask(withOwn(o.own ? { ...plain, lines: a.warnings.map((i) => ({ text: i.message, warn: true })) } : plain, o.own));
     if (answer.button !== BUTTONS.go) {
       o.crossing.dismiss();
       return { back: true };
@@ -351,11 +388,11 @@ export async function crossInVr(o: {
     if (chosen.stay !== null) chosen.stay = now.switches.stay ?? chosen.stay;
     chosen.mic = now.switches.mic ?? chosen.mic;
     chosen.block = now.switches.block ?? chosen.block;
-    o.crossing.update({ lines: noted(cardLines(a, { fit, visitor: v, chosen, offer })), switches: cardSwitches({ chosen, offer, asking }), countdown: undefined });
+    o.crossing.update({ lines: [...(o.own?.lines ?? []), ...(noted(cardLines(a, { fit, visitor: v, chosen, offer })) ?? [])], switches: cardSwitches({ chosen, offer, asking }), countdown: undefined });
   };
   const card = (countdown: boolean): CrossingCard => {
     const made = cardFor(a, { fit, visitor: v, chosen, offer, asking, countdown, checkedMs });
-    return { ...made, lines: noted(made.lines), onChange };
+    return withOwn({ ...made, lines: noted(made.lines), onChange }, o.own);
   };
   let answer = await o.crossing.ask(card(crossing === "countdown" && !held));
   // Cancel stops the countdown and leaves the card, as they left it: they choose again on it.
