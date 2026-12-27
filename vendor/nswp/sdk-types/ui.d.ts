@@ -9,6 +9,8 @@ export { createControls, type Controls, type ControlsCover, type ControlsMoving,
 export { sayWhole } from "./ui/model.js";
 export { mountHud, mountMenu, type Hud } from "./ui/hud.js";
 export { signInFirst, signInHere, type SignInWish } from "./ui/sign-in-here.js";
+export { rowHere } from "./ui/row-here.js";
+export type { RowHandle } from "./ui/row-now.js";
 export { mayFetchUnasked } from "./unasked.js";
 export { portHere, type WorldPort } from "./ui/port.js";
 export { addDoorControls, vouchedWords, type DoorControls, type DoorControlsOptions, type MenuDoor } from "./door-controls.js";

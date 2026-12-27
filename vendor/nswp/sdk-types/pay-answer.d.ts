@@ -34,6 +34,8 @@ export declare const NO_RECEIPT_YET = "No receipt yet. If you did pay, press Buy
 export declare const CHECKING_PAID = "Checking whether anything was paid\u2026";
 /** Said where their sign-in address then says that nothing was. Never said without its word. */
 export declare const NOT_PAID = "Not paid.";
+/** Beside it on a row, where it was never put to them, since this site had asked too often (`BUY_TOO_OFTEN`, whole). */
+export declare const NOT_PAID_SOON = "Your sats are still yours. Try again in a little while.";
 /** How long its word is waited for before a visitor is told that nobody knows. It still counts after that. */
 export declare const CLOSED_WORD_MS = 3000;
 /** An answer that says how a payment ended; null where it leaves that open. */

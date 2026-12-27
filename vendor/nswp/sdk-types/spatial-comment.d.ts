@@ -52,7 +52,7 @@ export declare const COMMENT_SAID: {
     readonly notTaken: "No relay took it. Try again in a moment.";
     readonly unreadable: "This comment can't be sent from here.";
     readonly changed: "You signed in as someone else. Press Send again.";
-    readonly noWindow: "The window couldn't be opened. Allow this site to open windows, and press again.";
+    readonly noWindow: "Your browser held the window back. Allow windows for this site, then press Send again.";
 };
 /**
  * Lay a comment ready in the visitor's BitAgents. Call it from their press on Send, and never otherwise. Never

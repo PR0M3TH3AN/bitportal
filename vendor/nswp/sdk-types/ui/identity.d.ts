@@ -196,8 +196,8 @@ export declare function onPageRules(fn: () => void): () => void;
 export declare function worldPeople(): People;
 /**
  * Whether a payment is open, so that a press that would open another of the sign-in address's pages does nothing: the
- * payment comes to the front, and the kit says to finish it first (`WorldSigner.paymentFirst`). False for a signer of
- * an older shape, handed over.
+ * payment comes to the front, and the kit says to finish it first (`WorldSigner.paymentFirst`). The same for any other
+ * question of theirs that another row opened (`askAnswerFirst`). False for a signer of an older shape, handed over.
  */
 export declare const paymentIsOpen: (signer: WorldSigner) => boolean;
 /**

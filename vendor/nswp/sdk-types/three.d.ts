@@ -14,7 +14,7 @@ export { SAID_MORE } from "./said-line.js";
 export { carefulRow, type PressBoard, type PressBox } from "./press-boxes.js";
 import type { Controls } from "./ui/model.js";
 import { agentsAction, AGENTS_ROW } from "./ui/agents-row.js";
-import { type CommentToolWorld } from "./comment-tool.js";
+import type { CommentToolWorld } from "./comment-tool.js";
 import { type GoOptions } from "./index.js";
 export { AtlasLabel, ATLAS_PAGE, labelAtlas, setLabelText, type LabelOptions } from "./label-atlas.js";
 export { createPresence, createRoomIds, speechSprite, textSprite, type AvatarInfo, type OwnHeldDoes, type OwnHold, type Presence, type PresenceOptions, type RoomHead } from "./presence.js";
@@ -211,6 +211,11 @@ export declare function addViewControls(controls: Controls, d: {
     onFaced?: (degrees: number) => void;
     /** "Comment to an agent" (comment-tool.ts): in every world unless this is false. Or what the world says of itself in one. */
     comments?: false | CommentToolWorld;
+    /**
+     * When this world says it is ready, for what the kit fetches afterwards (late.ts). Unless said, that waits until
+     * the page has loaded and has drawn in peace for a few seconds.
+     */
+    settled?: PromiseLike<unknown>;
 }): Promise<boolean>;
 export { createFigure, type Figure, type FigureFacts, type FigureStyle } from "./figure.js";
 export { addLookEditor, createLookPreview, LOOK_BESIDE_GAP, type LookBeside, type LookEditorOptions, type LookHats, type LookPreview, type WornHat } from "./look-editor.js";
@@ -244,6 +249,7 @@ export { runningBuild, watchFresh, type Fresh, type FreshOptions } from "./fresh
 export { freshAction } from "./ui/fresh.js";
 export { worldLog, type WorldLog } from "./world-log.js";
 export { noteWorld } from "./noted.js";
+export { arrivalWaits, onArrivalTimed, type ArrivalFigure } from "./arrival-time.js";
 export { DebugLog, checkReport, checkSchema, describe as describeLog, forgetKept, readKept, type Report as LogReport, type Schema } from "./debug-log.js";
 export { drawCauses, watchFrames } from "./debug-frames.js";
 export { createDragLook, createStepPace, createStroll, dotsBetween, DOUBLE_TAP, DRAG_LOOK, dragTurn, FACE_RATE, LEVEL_RATE, levelled, TILT_LIMIT, KEY_TURN, PATH_MOST, reachOf, RUN, stepAlong, TAP_REACH, TOP_SPEED, WALK_SPEED, type StepPace, type Stroll } from "./stroll.js";
@@ -271,8 +277,8 @@ export { heldUntilWarm, holdUntilWarm, warmedInPieces, warmPrograms, WARM, type 
 export { loadPicture, loadPictureDots, onPicturesChange, PICTURE_LIMITS, setShowsPictures, showsPictures } from "./picture.js";
 export { addDeskControls, FOV_STEPS, LOOK_STEPS, lookScale, onDeskChange, setLookScale, setVisitorFov, visitorFov, watchFov } from "./desk.js";
 export { agentsAction, AGENTS_ROW };
-export { addCommentTool, type CommentTool, type CommentToolOptions, type CommentToolWorld } from "./comment-tool.js";
-export { COMMENT_CHOICE_SAYS, createCommentChoice, type CommentChoice, type CommentResult, type CommentTarget } from "./comment-choice.js";
+export type { CommentTool, CommentToolOptions, CommentToolWorld } from "./comment-tool.js";
+export type { CommentChoice, CommentResult, CommentTarget } from "./comment-choice.js";
 export { addSavesControls, byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, passWait, passWaitWords, type PassWait, seekPass, signerAction, signerNamed, useWorldSigner, worldGate, worldPeople, worldPublish, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";
 export { addVrWayControls, VR_WAY_TABS, type VrWayControlsOptions } from "./ui/vr-way-controls.js";
 export { OWN_PAGE_WORDS } from "./ui/vr-way.js";
@@ -280,7 +286,7 @@ export { addGateControls, createPaidGate, GATE_TIMES, type GateOffer, type GateR
 export { createSaves, OTHER_SAVES, SAVE_NEWS, type OtherSave, type Saved, type SaveResult, type Saves, type SavesOptions } from "./saves.js";
 export { foundRelays, publishBacked, queryBacked, relayBackup } from "./relay-book.js";
 export { handOverSaves, type HandedSaves, type MayGo, publishWithRoom, savesOwed } from "./relay-room.js";
-export { COMMENT_SAID, sendCommentToAgents, type CommentSent, type CommentToSend } from "./spatial-comment.js";
+export type { CommentSent, CommentToSend } from "./spatial-comment.js";
 export { createScores, type ScoreHand, type Scores, type ScoresOptions } from "./scores.js";
 export { addScoreControls, type Scoring, type ScoringOptions } from "./scoring.js";
 export { createItems, fitToSize, ITEM_BUDGET, onItemsChange, overHatLimits, setShowsItems, showsItems, withinBudget, type Items, type ItemsOptions, type Worn } from "./items.js";
@@ -308,6 +314,7 @@ export { createProfiles, readProfile, type Profile, type Profiles } from "./prof
 export { createPeople, type FollowHand, type FollowResult, type FollowWhy, type People, type PeopleOptions } from "./people.js";
 export { askOwn, askSoon, askWell, learnFrom, relaysWell, sendWell, type AskedOwn, type SentWell } from "./relay-book.js";
 export { BAG_ADD_WAIT_MS, createWorldSigner, type BagAdded, type BuyAnswer, type ItemAsked, type LookAsked, type SignerState, type WorldSigner } from "./signer.js";
+export { allowOwnFilesWords, OWN_FILES_WAIT, type OwnFilePut, type OwnFiles, type OwnFilesNo, type OwnRefused, type OwnUnknown } from "./own-files.js";
 export { PAY_UNHEARD, type PayAnswer } from "./pay-answer.js";
 export { publishLook, type PublishedLook, type PublishLookOptions, type PublishLookRefusal } from "./publish-look.js";
 export { publishItem, type PublishedItem, type PublishItemRefusal } from "./publish-item.js";
