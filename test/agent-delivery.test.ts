@@ -47,6 +47,7 @@ it("says in a few words why a session can't be answered from here, and only last
   expect(cantReply(read({state:"unknown",can:["send"]}))).toContain("can’t tell");
   const busy=read({kind:"codex",where:"runner"});
   expect([cantReply(busy),closedToReplies(busy)]).toEqual(["its computer is finishing a turn",false]);
+  expect(cantReply(read({kind:"codex",where:"saved",state:"idle"}))).toBe("its computer can’t go on with this chat by itself");
   for (const o of [{},{state:"stopped"},{where:"cli"},{state:"unknown"}]) expect(cantReply(read(o))).not.toMatch(/remote-control|run |close /i);
 });
 

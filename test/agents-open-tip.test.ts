@@ -7,7 +7,7 @@ vi.mock("../src/shared/session.js", () => ({
   askFor: m.ask, stillOpenWords: m.open, asks: () => [], knownSignedIn: () => null, needsAllow: () => false,
   onSignedInChange: () => () => {}, quietVault: async () => null, readSignedIn: async () => null, signIn: async () => false, signInHost: () => "login.test",
 }));
-vi.mock("../src/shared/agents.js", () => ({ createAgents: () => ({ start() {}, list: async () => {} }) }));
+vi.mock("../src/shared/agents.js", () => ({ createAgents: () => ({ start() {}, list: async () => {}, onChange: () => () => {} }) }));
 vi.mock("../src/shared/agent-sync.js", () => ({ computerSync: () => ({ checking: () => false, resume() {}, accountChanged() {}, start() {} }) }));
 vi.mock("../src/shared/agents-controls.js", () => ({ addAgentsControls: (_: unknown, o: { allow(): Promise<string> }) => ((m.tab = o), { refresh() {} }) }));
 import { homeAgents } from "../src/shared/agents-home.js";

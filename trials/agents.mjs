@@ -153,6 +153,8 @@ function mainWentOn() {
 }
 const codexHome = mk("laptop", ".codex");
 mk("laptop", ".codex", "thread-writer-locks");
+// As the real Codex does (0.180.0, looked at 27 December): it holds a chat from the moment it has reopened it.
+if (runner) fs.writeFileSync(path.join(STANDIN, ids.cx + ".writer"), "");
 const galleryTrial = process.argv.includes("--image-preview");
 const pictureTrial = process.argv.includes("--app-picture");
 if (pictureTrial && !fs.existsSync(path.join(runner ?? "", "sessions-channel", "inbox-files.test.mjs"))) throw Error("--app-picture needs AGENTS_CHECKOUT with nswp-agents D370.");
@@ -182,6 +184,8 @@ const rich = [
 ].join("\n");
 const rollout = path.join(mk("laptop", ".codex", "sessions", "2026", "12", "15"), `rollout-2026-12-15T08-00-00-${ids.cx}.jsonl`);
 const item = (type, text) => line({ timestamp: iso(Date.now()), type: "event_msg", payload: { type: "item_completed", item: { type, content: [{ text }] } } });
+/** What a message to Codex leaves in the record: the matching runner's Codex writes it itself, as the real one does; the older one's doesn't. */
+const given = (words) => runner ? "" : item("UserMessage", words);
 const claudeHome = mk("laptop", ".claude");
 const proj = mk("laptop", "project");
 for (const [id, title, entrypoint] of [[ids.saved, titles.saved, "cli"], [ids.app, titles.app, "claude-desktop"]])
@@ -210,10 +214,12 @@ fs.writeFileSync(path.join(claudeHome, "sessions", "1.json"), JSON.stringify({ p
 fs.writeFileSync(path.join(claudeHome, "sessions", "2.json"), JSON.stringify({ pid: process.pid, sessionId: ids.ask, cwd: proj, status: "busy", entrypoint: "cli", name: titles.ask }));
 {
   const db = new DatabaseSync(path.join(codexHome, "state_5.sqlite"));
-  db.exec("create table threads (id text primary key, rollout_path text, updated_at integer, source text, cwd text, title text, name text, archived integer default 0)");
+  db.exec("create table threads (id text primary key, rollout_path text, updated_at integer, source text, cwd text, title text, name text, sandbox_policy text, approval_mode text, archived integer default 0)");
   const f = rollout;
-  fs.writeFileSync(f, line({ timestamp: iso(Date.now() - 3600e3), type: "session_meta", payload: { id: ids.cx, cwd: proj } }) + item("AgentMessage", rich) + (runner ? item("AgentMessage","**[Download mockups]("+study+")**"+(galleryTrial ? "\n\n\ue200visualize\ue202"+JSON.stringify({path:gallery})+"\ue201" : "")) : ""));
-  db.prepare("insert into threads (id, rollout_path, updated_at, source, cwd, title, name) values (?, ?, ?, ?, ?, ?, null)").run(ids.cx, f, nowS() - 3600, "cli", proj, titles.cx);
+  // As Codex writes every chat down: what it may do in it. Without that nobody can go on with it from here.
+  const policy = { type: "read-only" };
+  fs.writeFileSync(f, line({ timestamp: iso(Date.now() - 3600e3), type: "session_meta", payload: { id: ids.cx, cwd: proj } }) + line({ timestamp: iso(Date.now() - 3600e3), type: "turn_context", payload: { cwd: proj, sandbox_policy: policy, approval_policy: "never" } }) + item("AgentMessage", rich) + (runner ? item("AgentMessage","**[Download mockups]("+study+")**"+(galleryTrial ? "\n\n\ue200visualize\ue202"+JSON.stringify({path:gallery})+"\ue201" : "")) : ""));
+  db.prepare("insert into threads (id, rollout_path, updated_at, source, cwd, title, name, sandbox_policy, approval_mode) values (?, ?, ?, ?, ?, ?, null, ?, 'never')").run(ids.cx, f, nowS() - 3600, "cli", proj, titles.cx, JSON.stringify(policy));
   db.close();
 }
 if (runner) {
@@ -824,6 +830,10 @@ async function deliveryTrial(panel = false) {
   const cli=path.join(bin,"codex");
   const lock=path.join(codexHome,"thread-writer-locks",ids.cx+".lock");
   const ready=path.join(STANDIN,"desktop-ready");
+  // The computer's own Codex keeps a chat for a few seconds after a turn. The real Desktop can only take it once that lets go.
+  // (flock and SQLite's lock don't see each other, so here both could hold it at once, which no real computer shows.)
+  const heldNow=()=>fs.existsSync(lock) && fs.readFileSync("/proc/locks","utf8").split("\n").some(l=>l.includes(":"+fs.statSync(lock).ino+" "));
+  check("delivery: nobody else holds the chat before Desktop takes it",!!await until(()=>!heldNow(),12000));
   const desktop=spawn("flock",["-x",lock,process.execPath,"-e","require('fs').writeFileSync(process.argv[2],'ready');setInterval(()=>{},1e9)","app-server",ready],
     {argv0:cli,stdio:"ignore",detached:true});
   const event=(type,turn_id,fields={})=>fs.appendFileSync(rollout,line({timestamp:iso(),type:"event_msg",payload:{type,turn_id,...fields}}));
@@ -1202,7 +1212,7 @@ async function codexAnswers(hud, ask, answer) {
   await until(() => hud.locator("#send").isEnabled(), 10000);
   await press(hud.locator("#send"));
   await until(() => calls().some((c) => c.step === "turn" && c.prompt === ask), 15000);
-  fs.appendFileSync(rollout, item("UserMessage", ask) + item("AgentMessage", answer));
+  fs.appendFileSync(rollout, given(ask) + item("AgentMessage", answer));
   return until(async () => (await hud.locator("#lines").innerText()).includes(answer), 20000);
 }
 /** What a page asks as it goes may never reach the trial's own routes: each page writes down what it asked, for the next. */
@@ -1255,7 +1265,7 @@ async function countOffPage() {
   check("count, off: nor does one still open as the page goes, nor the page after it", went && sent.length === before && (await asked(page)).length === was, sent);
   check("count, off: and nobody is told again", await told.count() === 0);
   // Answered after all, so that the thread is free for the next part.
-  fs.appendFileSync(rollout, item("UserMessage", "Left, and not counted either") + item("AgentMessage", "Answered to nobody."));
+  fs.appendFileSync(rollout, given("Left, and not counted either") + item("AgentMessage", "Answered to nobody."));
   await ctx.close();
 }
 
@@ -1465,7 +1475,7 @@ async function countMenu() {
   await until(() => chat.locator("#send").isEnabled(), 10000);
   await press(chat.locator("#send"));
   await until(() => calls().some((c) => c.step === "turn" && c.prompt === "Counted from the menu"), 15000);
-  fs.appendFileSync(rollout, item("UserMessage", "Counted from the menu") + item("AgentMessage", "Heard over the room."));
+  fs.appendFileSync(rollout, given("Counted from the menu") + item("AgentMessage", "Heard over the room."));
   await until(() => of("message").length > 0 && of("answer-time").length > 0, 20000);
   await wait(1500);
   check("count, menu: one message over a place is one count, answered, sent by the page around", up && of("message").length === 1 && of("message")[0].a === "answered" && of("message")[0].b === "codex" &&
@@ -2224,7 +2234,8 @@ async function agentsPage() {
   await swipe(groups, 104);
   await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
   check("phone: pull down asks for session groups once and keeps the filter", await until(async () =>
-    await countCommands("list") === lists + 1 && await hud.locator("[data-thread]").count() === 1, 4000));
+    await countCommands("list") === lists + 1 && await hud.locator("[data-thread]").count() === 1, 4000),
+    {listsAsked:await countCommands("list")-lists, threads:await hud.locator("[data-thread]").count()});
   await row(titles.cx).first().click();
   await page.setViewportSize({ width: 1024, height: 576 });
   // The page itself opens the list a moment after the width changes; a press before that would shut it again.
@@ -2332,8 +2343,10 @@ async function agentsPage() {
   }));
   await send.click({ timeout: 5000 });
   const followUps = () => calls().filter(c => c.step === "turn" && c.prompt === followUp);
-  check("page: Send reaches that Codex thread", await until(() => followUps().some(c => c.kind === "codex" && c.id === ids.cx), 15000));
-  fs.appendFileSync(rollout, item("UserMessage", followUp) + item("AgentMessage", "Raised it 10 cm."));
+  check("page: Send reaches that Codex thread", await until(() => followUps().some(c => c.kind === "codex" && c.id === ids.cx), 15000), {
+    status: await hud.locator("#status").innerText(), draft: await draft.inputValue(), last: (await hud.locator("#lines").innerText()).slice(-300),
+    calls: calls().slice(-4).map(c => [c.kind, c.step, c.how, c.id, String(c.prompt ?? "").slice(0, 80)]), host: hostLog.slice(-700) });
+  fs.appendFileSync(rollout, given(followUp) + item("AgentMessage", "Raised it 10 cm."));
   check("page: its reply arrives once in place with one send", await until(async () =>
     await reply("Raised it 10 cm.").count() === 1 && (await hud.locator("#lines").innerText()).split(followUp).length === 2 &&
     !(await hud.locator("#draft").inputValue()), 20000) && followUps().length === 1);
@@ -2639,10 +2652,10 @@ async function agentsPage() {
     const question = await until(() => exchanges().find(c => c.id === ids.cx),15000);
     check("page: only the reviewed question went to the selected Codex stand-in", question?.prompt.endsWith("Please check the proportions.") && exchanges().length === 1);
     if (question) {
-      fs.appendFileSync(rollout, item("UserMessage",question.prompt) + item("AgentMessage","The proportions are correct."));
+      // Codex wrote the question down and answered "Done." itself.
       check("page: the opted-in answer returns once to the original Claude stand-in",
-        await until(() => exchanges().some(c => c.id === ids.saved && c.prompt.endsWith("The proportions are correct.")),20000) &&
-        exchanges().length === 2, (await hud.locator("#exchange").innerText()).slice(0,200));
+        await until(() => exchanges().some(c => c.id === ids.saved && c.prompt.endsWith("Done.")),20000) &&
+        exchanges().length === 2, { said: (await hud.locator("#exchange").innerText()).slice(0,200), exchanges: exchanges().map(c => [c.id, c.prompt.slice(-90)]) });
     }
     await press(row(new RegExp("^"+titles.saved)));
   } else await page.keyboard.press("Escape");
@@ -3384,6 +3397,8 @@ async function headset(shelf) {
     const cxTurns=()=>calls().filter(c=>c.id===ids.cx && c.step==="turn").length, had=cxTurns();
     const wrote=await pressOnMenu("Codex") && await pressOnMenu(titles.cx) && await pressOnMenu("Message") && (await keyboard()).open;
     if (wrote) {await key("b");await key("done");}
+    // The made-up Codex keeps this one open: it takes the words and gives no answer yet.
+    if (runner) fs.writeFileSync(path.join(STANDIN,"start.steer"),"");
     const went=wrote && await pressOnMenu("Send") && await until(()=>cxTurns()>had,20000);
     await wait(1500);
     await everyDot(); // The door below makes the page anew.
@@ -3392,6 +3407,7 @@ async function headset(shelf) {
     await until(()=>of("message").length>open,8000);
     check("count, headset: a message still open at a door is counted once, by the page around, at the step it reached",!!went && of("message").length===open+1 &&
       ["sent","confirmed","read"].includes(of("message").at(-1)?.a) && of("message").at(-1)?.b==="codex" && of("message").at(-1)?.from==="/shell/",{wrote,went:!!went,open,totals});
+    fs.rmSync(path.join(STANDIN,"start.steer"),{force:true});
     check("count, headset: that BitAgents was used today is told once, from VR",of("used-today").length===1 && of("used-today")[0].a==="vr",totals);
     // What they wrote in the room and didn't send, with the room left behind: on the page, as in every place on this device.
     const flat=await ctx.newPage(), chat=flat.locator("#threads"), box=chat.locator("#draft");
@@ -3401,6 +3417,19 @@ async function headset(shelf) {
     for (let i=0;i<4 && !(await box.isVisible().catch(()=>false));i++) {await press(row);await wait(1500);}
     check("headset: words written in the room and not sent are on the page once the room is left",
       !!await until(async()=>(await box.inputValue()).toLowerCase()==="a",10000),await box.inputValue().catch(()=>null));
+    if (runner && went) {
+      // The turn begun in the headset still runs. Stopped on the page, as anybody would, which also frees the chat for the next part.
+      const stops=()=>calls().filter(c=>c.kind==="codex" && c.step==="interrupt" && c.id===ids.cx).length, before=stops();
+      await press(chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({hasText:titles.cx}).first());
+      const stop=chat.getByRole("button",{name:"Stop",exact:true});
+      const seen=!!await until(()=>stop.isVisible(),15000);
+      if (process.env.SHOTS) await flat.screenshot({path:path.join(process.env.SHOTS,"stop-from-the-headset.png")});
+      if (seen) await press(stop);
+      check("stop: a turn begun in the headset is stopped on the page, once, and the chat is free again",seen && !!await until(()=>stops()===before+1,10000) &&
+        !!await until(async()=>!(await stop.isVisible()) && /idle/.test(await chat.locator("#detail").innerText()),20000) && stops()===before+1,
+        {seen,stops:stops()-before,state:await chat.locator("#detail").innerText().catch(()=>null)});
+      if (process.env.SHOTS) await flat.screenshot({path:path.join(process.env.SHOTS,"stopped-from-the-headset.png")});
+    }
     await ctx.close();
     return;
   }
@@ -4069,6 +4098,8 @@ try {
     const settingsShelf = {};
     await phoneRestore(settingsShelf);
     await headset(settingsShelf);
+    // With --delivery-only beside it: the delivery part right after, on the same made-up Codex chat, as in the whole trial.
+    if (runner && process.argv.includes("--delivery-only")) await deliveryTrial();
   } else if (process.argv.includes("--off-only")) {
     console.log("Focused trial of a computer that's off only.");
     await ctx.close();
@@ -4148,7 +4179,8 @@ try {
   const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l));
   // Once in each part where Codex goes on, the made-up one asks for a command without its turn or folder, which can only
   // be declined. Since D429 the helper writes that down. One such line a part is right; a second, or another reason, is not.
-  for (let n = whoTrial ? whoAt.length || 3 : 0; n > 0; n--) {
+  // Elsewhere: once in each turn that Codex really took from the helper.
+  for (let n = whoTrial ? whoAt.length || 3 : calls().filter((c) => c.kind === "codex" && c.step === "turn" && c.how === "app-server").length; n > 0; n--) {
     const at = refusedLines.findIndex((l) => /"refused":"unseen","why":"unknown"/.test(l));
     if (at >= 0) refusedLines.splice(at, 1);
   }

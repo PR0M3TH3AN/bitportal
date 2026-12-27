@@ -6,8 +6,9 @@ import { myRequests } from "../src/agents/my-requests.js";
 const sk=new Uint8Array(32).fill(2), owner=getPublicKey(sk), key=getConversationKey(sk,owner);
 const host="b".repeat(64), session="12345678-aaaa-4000-8000-0000000000aa";
 const notes=new Map<string,NostrEvent>();
+const reads=vi.fn();
 vi.mock("nswp-sdk/ui",()=>({
-  queryBacked:async()=>({events:[...notes.values()],relays:{local:"eose"}}),
+  queryBacked:async()=>{reads(); return {events:[...notes.values()],relays:{local:"eose"}};},
   publishBacked:async(_:unknown,e:NostrEvent)=>{ notes.set(e.tags[0]![1]!,e); return {relays:{local:"ok"}}; },
 }));
 vi.mock("../src/shared/settings.js",()=>({loadSettings:()=>({relays:[]})}));
@@ -64,7 +65,8 @@ function setup(){
   const startSession=vi.fn<NonNullable<Agents["startSession"]>>(async()=>({answered:true,ok:true,why:"",content:{session,kind:"codex"}}));
   const open=vi.fn(), answer=vi.fn(async()=>({ok:true}));
   const refreshCompute=vi.fn(async()=>{});
-  const agents={refreshCompute,computers:()=>[view],beforeStart,startSession,list:vi.fn(),answer,session:()=>view.state.sessions[0],asks:()=>null,
+  const findChat=vi.fn<NonNullable<Agents["findChat"]>>(async()=>"missing");
+  const agents={refreshCompute,findChat,computers:()=>[view],beforeStart,startSession,list:vi.fn(),answer,session:()=>view.state.sessions[0],asks:()=>null,
     detail:()=>s.state==="asks" ? {interaction:{id:"question"}} : {}} as unknown as Agents;
   const board=myRequests(agents,{getElementById:(id:string)=>id==="requests"?dialog:trigger} as unknown as Document,open);
   board(owner);
@@ -82,7 +84,7 @@ function setup(){
     box.oninput!();
     await dialog.find(c=>c.tag==="form")!.onsubmit!({preventDefault(){}});
   };
-  return {board,refreshCompute,s,view,dialog,trigger,item,press,write,open,startSession,beforeStart,answer,store};
+  return {board,refreshCompute,findChat,s,view,dialog,trigger,item,press,write,open,startSession,beforeStart,answer,store};
 }
 afterEach(()=>{notes.clear();vi.useRealTimers();vi.unstubAllGlobals();});
 
@@ -307,5 +309,41 @@ it("offers a private one-time import, then starts only the selected paragraph",a
     expect(startSession.mock.calls[0]![1].text).toBe("Shed latch");
     expect(item("Shed hinge")).toBeDefined();
     expect(item("Next")).toBeDefined();
+  } finally {board(null);}
+});
+
+it("looks up a missing chat once by ID and allows Done even when the computer leaves",async()=>{
+  const {board,findChat,view,item,press,write,startSession}=setup();
+  try {
+    await write("Fix the Shed door");
+    await vi.waitFor(()=>expect(item("Open chat")).toBeDefined());
+    view.state.sessions=[]; board(owner);
+    await vi.waitFor(()=>expect(item("This chat isn't in the list any more.")).toBeDefined());
+    expect(findChat).toHaveBeenCalledExactlyOnceWith(host,session,"codex");
+    await press("Done");
+    await press("Not done after all");
+    view.silent=true; board(owner);
+    await press("Done");
+    expect(item("Not done after all")).toBeDefined();
+    expect(startSession).toHaveBeenCalledTimes(1);
+  } finally {board(null);}
+});
+
+it("polls every five minutes with the list closed and immediately on returning",async()=>{
+  vi.useFakeTimers();
+  const {board,dialog}=setup();
+  try {
+    await vi.advanceTimersByTimeAsync(1);
+    dialog.close();
+    await vi.advanceTimersByTimeAsync(1);
+    reads.mockClear();
+    await vi.advanceTimersByTimeAsync(299990);
+    expect(reads).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(reads).toHaveBeenCalledTimes(1);
+    const resume=vi.mocked(document.addEventListener).mock.calls.find(([name])=>name==="visibilitychange")![1] as ()=>void;
+    resume();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reads).toHaveBeenCalledTimes(2);
   } finally {board(null);}
 });

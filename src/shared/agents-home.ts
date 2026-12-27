@@ -15,6 +15,7 @@ import type { Controls } from "nswp-sdk/ui";
 import { addAgentHost, hostsOf, loadAgentHosts, storeAgentHosts, withLegacyRelays } from "./agent-hosts.js";
 import { addAgentsControls, type AgentsTab, type PairOffer } from "./agents-controls.js";
 import { follow, type Counts, type Follow } from "../agents/endings.js";
+import { chatNotifications } from "./chat-notifications.js";
 import { createAgents, type Agents } from "./agents.js";
 import { askFor, asks, knownSignedIn, messagesHeld, messagesReady, needsAllow, onSignedInChange, quietVault, readSignedIn, signIn, signInHost, stillOpenWords } from "./session.js";
 
@@ -85,6 +86,8 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     // Nothing is listened for while another page shows Agents: one page opens what comes, not two.
     ready: () => allowed() && !(o.quiet?.() ?? false),
   });
+  const announce=chatNotifications(agents,()=>allowed() && !o.quiet?.() ? o.me() : null);
+  agents.onChange(announce);
   const restore = computerSync({
     me: o.me,
     available: () => !document.hidden && !o.quiet?.(),
