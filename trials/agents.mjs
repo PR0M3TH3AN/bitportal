@@ -830,6 +830,10 @@ async function deliveryTrial(panel = false) {
   const cli=path.join(bin,"codex");
   const lock=path.join(codexHome,"thread-writer-locks",ids.cx+".lock");
   const ready=path.join(STANDIN,"desktop-ready");
+  // The computer's own Codex keeps a chat for a few seconds after a turn. The real Desktop can only take it once that lets go.
+  // (flock and SQLite's lock don't see each other, so here both could hold it at once, which no real computer shows.)
+  const heldNow=()=>fs.existsSync(lock) && fs.readFileSync("/proc/locks","utf8").split("\n").some(l=>l.includes(":"+fs.statSync(lock).ino+" "));
+  check("delivery: nobody else holds the chat before Desktop takes it",!!await until(()=>!heldNow(),12000));
   const desktop=spawn("flock",["-x",lock,process.execPath,"-e","require('fs').writeFileSync(process.argv[2],'ready');setInterval(()=>{},1e9)","app-server",ready],
     {argv0:cli,stdio:"ignore",detached:true});
   const event=(type,turn_id,fields={})=>fs.appendFileSync(rollout,line({timestamp:iso(),type:"event_msg",payload:{type,turn_id,...fields}}));
@@ -3413,6 +3417,19 @@ async function headset(shelf) {
     for (let i=0;i<4 && !(await box.isVisible().catch(()=>false));i++) {await press(row);await wait(1500);}
     check("headset: words written in the room and not sent are on the page once the room is left",
       !!await until(async()=>(await box.inputValue()).toLowerCase()==="a",10000),await box.inputValue().catch(()=>null));
+    if (runner && went) {
+      // The turn begun in the headset still runs. Stopped on the page, as anybody would, which also frees the chat for the next part.
+      const stops=()=>calls().filter(c=>c.kind==="codex" && c.step==="interrupt" && c.id===ids.cx).length, before=stops();
+      await press(chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({hasText:titles.cx}).first());
+      const stop=chat.getByRole("button",{name:"Stop",exact:true});
+      const seen=!!await until(()=>stop.isVisible(),15000);
+      if (process.env.SHOTS) await flat.screenshot({path:path.join(process.env.SHOTS,"stop-from-the-headset.png")});
+      if (seen) await press(stop);
+      check("stop: a turn begun in the headset is stopped on the page, once, and the chat is free again",seen && !!await until(()=>stops()===before+1,10000) &&
+        !!await until(async()=>!(await stop.isVisible()) && /idle/.test(await chat.locator("#detail").innerText()),20000) && stops()===before+1,
+        {seen,stops:stops()-before,state:await chat.locator("#detail").innerText().catch(()=>null)});
+      if (process.env.SHOTS) await flat.screenshot({path:path.join(process.env.SHOTS,"stopped-from-the-headset.png")});
+    }
     await ctx.close();
     return;
   }
@@ -4081,6 +4098,8 @@ try {
     const settingsShelf = {};
     await phoneRestore(settingsShelf);
     await headset(settingsShelf);
+    // With --delivery-only beside it: the delivery part right after, on the same made-up Codex chat, as in the whole trial.
+    if (runner && process.argv.includes("--delivery-only")) await deliveryTrial();
   } else if (process.argv.includes("--off-only")) {
     console.log("Focused trial of a computer that's off only.");
     await ctx.close();
