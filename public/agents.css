@@ -740,3 +740,17 @@ body.agents-page #chat footer { max-height:87dvh }
 #requests details summary {cursor:pointer; padding:10px 0}
 #requests details textarea {margin:8px 0}
 #threads #requests details button {border:1px solid var(--hairline); border-radius:10px; padding-inline:14px}
+
+#threads .reader-card {
+  max-height: min(35vh, 19rem);
+  overflow: auto;
+  padding: 10px 14px;
+  border-inline-start: 3px solid var(--lit);
+  background: var(--bitportal-raised);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+#threads .reader-card strong, #threads .reader-card button { color: var(--lit); }
+#threads .reader-card button { margin-inline-end: .5rem; font-weight: 600; }
+#threads #chat footer:has(.reader-card:not([hidden])) { max-height: 75dvh; overflow: auto; }

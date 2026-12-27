@@ -173,7 +173,7 @@ export type ArchiveAction = "Archive" | "Bring back";
 
 /** Only a deliberate press can archive. Neither task completion nor an idle chat proves a Git push. */
 export function archiveAction(data: Library, { key, s, offline }: ArchiveEntry): ArchiveAction | undefined {
-  if (s.state === "asks" || s.state === "working" || !Number.isSafeInteger(s.updated) || s.updated<=0) return;
+  if (s.helper?.busy || s.state === "asks" || s.state === "working" || !Number.isSafeInteger(s.updated) || s.updated<=0) return;
   const at = data.archived?.[key];
   // Startup announcements omit the reply timestamp until the full list arrives.
   if (at && at[0] === s.updated && (!s.lastReply || at[1] === s.lastReply)) return "Bring back";
@@ -195,7 +195,7 @@ export function reopenActive(owner: string, views: readonly HostView[]) {
     for (const s of v.state?.sessions ?? []) {
       const key=v.host.pubkey+"/"+s.id, at=data.archived[key];
       if (!at || s.updated<at[0]) continue;
-      if (s.state==="working" || s.state==="asks" || s.updated>at[0] || (s.lastReply??0)>at[1]) {
+      if (s.helper?.busy || s.state==="working" || s.state==="asks" || s.updated>at[0] || (s.lastReply??0)>at[1]) {
         delete data.archived[key];
         changed=true;
       }

@@ -1,3 +1,4 @@
+import { helperLabel } from "../shared/agent-helper.js";
 import { threadPreview } from "./markdown.js";
 import { cantReply, closedToReplies } from "../shared/agent-delivery.js";
 import type { HostView } from "../shared/agents.js";
@@ -221,7 +222,7 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
       meta.className = "meta" + (named ? " named" : "") + (s.state === "asks" ? " asks" : s.state === "working" && !x.offline ? " busy" : "");
       what.className = "what" + (s.state === "working" && !x.offline ? " spinning" : "");
       what.textContent = (data.stars.includes(key) ? "★ " : "") + (s.kind === "codex" ? "Codex" : "Claude") +
-        " · " + (x.offline ? "Offline" : stateWords(s.state));
+        " · " + (x.offline ? "Offline" : stateWords(s.state)) + (s.helper ? " · "+helperLabel(s.helper) : "");
       meta.append(what);
       let line2: HTMLElement = meta;
       if (named) {

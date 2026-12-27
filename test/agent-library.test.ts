@@ -102,3 +102,13 @@ it("never re-hides a resumed chat after it becomes idle at the same timestamp", 
     expect(archiveAction(getLibrary(owner),b)).toBe("Bring back");
   } finally {vi.unstubAllGlobals();}
 });
+
+it("archives a lead and its reader only after both finish",()=>{
+  const x=entry("a",777), data=library({}), id="e".repeat(32);
+  x.s.helper={id,busy:true,phase:"asked"};
+  expect(archiveAction(data,x)).toBeUndefined();
+  expect(setArchived(data,x,"Archive")).toBe(false);
+  x.s.helper={id,busy:false,phase:"finished"};
+  expect(setArchived(data,x,"Archive")).toBe(true);
+  expect(setArchived(data,x,"Bring back")).toBe(true);
+});
