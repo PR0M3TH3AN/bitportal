@@ -40,7 +40,6 @@ const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const PORTAL = "https://portal.bitblocks.network";
 // The sign-in address the instance names (src/shared/instance.ts, `signer`, read as the build reads it).
 const SIGN_IN = new URL(/^\s*signer:\s*"(https:\/\/[^"]+)"/m.exec(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src/shared/instance.ts"), "utf8"))[1]).origin;
-/** Its host, as a pattern: what the room's words name. */
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 // Served with the headers the live site sends (trials/served.mjs).
@@ -157,14 +156,14 @@ try {
   const words = await said();
   check("nothing says Leave VR in place of doing it", !words.some((w) => /Leave VR for a moment/.test(w)), words);
   check("the first time, one line says what this is", words.includes(ASIDE_SIGN_IN), { want: ASIDE_SIGN_IN, words });
-  // The stand-in panel's page is blank, so it never says it is up: the shell says so in its own words. Waited for before anything is pressed, then put away by Escape.
-  const outcome = new RegExp(`^The sign-in panel didn't come up`);
-  await until(async () => ((await said()).some((w) => outcome.test(w)) ? true : null), 15000);
+  // The stand-in panel says it is up, and closes without a yes on Escape, as BitLogin's does: they know what they did.
+  const panelUp = await until(async () => ((await page.locator(".shell-panel:not([data-kept]):not([data-waiting])").count()) === 1 ? true : null), 15000);
+  check("BitLogin's panel comes up", !!panelUp, panelUp);
   await page.keyboard.press("Escape");
   const ready = await until(async () => { const o = await offer(); return o && !o.disabled ? o : null; }, 10000);
   check("closed, Back into VR can be pressed", !!ready && ready.go === "Back into VR", ready ?? (await offer()));
   const after = await said();
-  check("and they are told that the panel never came up, and nothing more", after.some((w) => outcome.test(w)) && !after.some((w) => /weren't signed in/.test(w)), after);
+  check("closed by them without a yes, nothing is said of it", !after.some((w) => /weren't signed in|didn't come up|held BitLogin's window back/.test(w)), after);
   // The shell's menu comes back on You when the panel closes, where it was open as the panel came (this trial opened it
   // to press Enter VR; in a headset it isn't): put away first, as a visitor would, so the press lands on the offer.
   if (await page.evaluate(() => [...document.querySelectorAll("nswp-hud")].some((h) => h.getBoundingClientRect().height > 100))) await page.keyboard.press("Escape");
