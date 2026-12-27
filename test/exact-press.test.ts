@@ -27,7 +27,7 @@ const kit = new Set(fs.readdirSync(new URL("../vendor/nswp/sdk/", import.meta.ur
  * exact-press.ts as harmless; this fails until it is in one of them.
  */
 const EXACT: Record<string, string[]> = {
-  "pays, or takes money": ["bitlogin-asks-yes", "bitlogin-asks-no", "bag-buy", "your-look-hat-buy", "wallet-send", "wallet-take", "wallet-receive", "*-tip", "*-tip-*", "*-ask-*"],
+  "pays, or takes money": ["bitlogin-asks-yes", "bitlogin-asks-no", "bitlogin-asks-more", "bitlogin-asks-close", "bitlogin-asks-again", "bag-buy", "your-look-hat-buy", "wallet-send", "wallet-take", "wallet-receive", "*-tip", "*-tip-*", "*-ask-*"],
   "sends, or shows others": ["feed", "following-write", "person-write", "messages-*", "messages-setup", "scores-post-*", "camera-clip", "camera-picture", "camera-selfie", "camera-save", "other-save-*", "sound-share", "juke-place", "room-mic", "room-screen", "room-invite",
     "achievements-show", "bag-shows-bought", "rate-*", "item-use", "item-second"],
   "signs or changes what is kept": ["person-follow", "following-toggle", "following-key", "bag-add", "bag-take", "bag-tint-*", "bag-keep", "door-keep", "your-look-keep", "pair-add"],
@@ -47,7 +47,7 @@ const decided = Object.values(EXACT).flat();
  * test before it is released: the row's id, and the first kit version that has it. From that version on the row must be
  * there. A line whose version is reached does nothing any more: take it out when you next touch this file.
  */
-const COMING: Record<string, string> = {};
+const COMING: Record<string, string> = { "bitlogin-asks-more": "0.185.0", "bitlogin-asks-close": "0.185.0", "bitlogin-asks-again": "0.185.0" };
 const number = (version: string): number => version.split(".").reduce((n, part) => n * 1000 + Number(part), 0);
 /** The rows still allowed to be missing from a kit of this version. */
 const stillComing = (kitVersion: string, coming: Record<string, string>): string[] => Object.keys(coming).filter((id) => number(coming[id]!) > number(kitVersion));
