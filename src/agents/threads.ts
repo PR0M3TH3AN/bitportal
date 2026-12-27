@@ -38,6 +38,7 @@ import { keepPlace, type Row } from "./place.js";
 import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { copySessionId } from "../shared/agent-session-id.js";
+import { helperCard } from "../shared/agent-helper.js";
 import { AGENTS_MOST_TEXT, resumeWords, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
 import { ago, noAnswer, messageHeading, untilTime } from "../shared/agent-time.js";
 import { holdBack } from "../shared/agents-hold.js";
@@ -310,7 +311,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   const speech = reader(message => { hint = message; draw(); });
   const hw = hardware(agents,root);
   const interaction = interactionPanel();
-  form.parentElement!.prepend(interaction.element);
+  const helpers=helperCard(agents,draw,say);
+  const helperBox=document.createElement("section");
+  helperBox.className="reader-card";
+  helperBox.setAttribute("aria-label","Read-only helper");
+  helperBox.hidden=true;
+  let helperMark="";
+  form.parentElement!.prepend(interaction.element,helperBox);
   const comment = cardIn(agents, form, groups, onSent);
   const launchStatus = document.createElement("small");
   launchStatus.setAttribute("role","status");
@@ -682,6 +689,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     documents.clear();
     status.textContent = "";
     stopBox.hidden=true;
+    helperMark="";helperBox.hidden=true;helperBox.replaceChildren();
     remote.removeAttribute("href");
     model.replaceChildren();
     options = "";
@@ -990,6 +998,21 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     const info = agents.detail?.(host, id) ?? {};
     const target=selected;
+    const card=helpers(host,id,()=>selected===target && !panel.hidden);
+    const readerMark=JSON.stringify([owner,host,id,info.helper?.id,card.lines,card.buttons.map(b=>b.label)]);
+    if (readerMark!==helperMark) {
+      helperMark=readerMark;
+      helperBox.hidden=!card.lines.length;
+      helperBox.replaceChildren(...card.lines.map((line,i)=>{
+        const row=document.createElement(i===0 ? "strong" : "div");
+        row.textContent=line;
+        return row;
+      }),...card.buttons.map(b=>{
+        const press=document.createElement("button");
+        press.type="button";press.textContent=b.label;press.onclick=b.press;
+        return press;
+      }));
+    }
     const stopping=agents.stopStatus?.(host,id) ?? "", stoppable=info.stopTurn;
     stopBox.hidden=!stopping && (!agents.stopTurn || !stoppable);
     stopButton.hidden=!!stopping || !stoppable;

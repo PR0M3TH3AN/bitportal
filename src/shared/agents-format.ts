@@ -1,3 +1,4 @@
+import { helperLabel, plainAsk, readerSummary, readReader, type Reader, type ReaderSummary } from "./agent-helper.js";
 import { readUsage, type Usage } from "./agent-usage.js";
 import { refusedWords } from "./agents-switch-words.js";
 /**
@@ -16,7 +17,7 @@ import { getEventHash, isHex64, type UnsignedEvent } from "@nswp/core";
 
 export const AGENTS_KIND = 24140;
 /** What the panel asks of a host. `open` is a session's live words (phase 3 on the hosts' list, brought forward). */
-export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download" | "pictures" | "answer" | "leaves" | "takeover" | "takeback" | "stop" | "seen";
+export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download" | "pictures" | "answer" | "leaves" | "takeover" | "takeback" | "stop" | "seen" | "helper" | "reader-grant";
 /**
  * `pair` {code}: the one-time code a host with no owner showed, taken from any key while it lasts; the key that sends
  * a good one becomes its owner. `unpair` {}: the owner lets it go. `status` {}: its version, name and relays
@@ -26,7 +27,7 @@ export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | 
  * keeps it (nswp-agents D347, protocol 5; agent-backlog.ts reads the answers). `leaves` {}, `takeover` {id, kind, text}:
  * the other AI goes on with a chat (nswp-agents D415 to D417; agents-switch.ts).
  */
-export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download", "pictures", "answer", "leaves", "takeover", "takeback", "stop", "seen"];
+export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download", "pictures", "answer", "leaves", "takeover", "takeback", "stop", "seen", "helper", "reader-grant"];
 /** What a host says back. */
 export type ReplyVerb = "state" | "result" | "messages";
 const REPLY_VERBS: readonly ReplyVerb[] = ["state", "result", "messages"];
@@ -44,6 +45,7 @@ const STATES: readonly SessionState[] = ["working", "asks", "idle", "stopped", "
 
 /** One session on a computer, as its host says it. */
 export interface AgentSession {
+  helper?:ReaderSummary;
   notice?: {id:string; kind:"asks"|"done"};
   id: string;
   kind: "claude" | "codex";
@@ -189,6 +191,7 @@ export function resumeWords(limits?:ResumeLimits) {
 }
 
 export interface ThreadDetail {
+  helper?:Reader;
   resumeLimits?: ResumeLimits;
   /** Its computer hands over the thread's pictures (nswp-agents D393). */
   showsPictures?: boolean;
@@ -330,17 +333,19 @@ export function readSession(v: unknown): AgentSession | null {
   const can = Array.isArray(s.can) ? [...new Set(s.can.filter((c): c is string => c === "send" || c === "wake"))] : [];
   const app = s.kind === "claude" && s.where === "app";
   const on = otherHalf(s.goesOn), from = otherHalf(s.cameFrom);
+  const helper=readerSummary(s.helper);
   const notice=s.notice as AgentSession["notice"];
   const remote = app && state !== "unknown" && state !== "stopped" && typeof s.remote === "string" &&
     /^https:\/\/claude\.ai\/code\/session_[0-9A-Za-z]{10,64}$/.test(s.remote) ? s.remote : undefined;
   return {
     id: s.id,
     kind: s.kind,
+    ...(helper ? {helper} : {}),
     ...(notice && typeof notice.id==="string" && /^[a-f0-9]{32}$/.test(notice.id) &&
       (notice.kind==="done" || notice.kind==="asks" && state==="asks") ? {notice:{id:notice.id,kind:notice.kind}} : {}),
     where: plainWords(s.where, 20) || "unknown",
     title: plainWords(s.title, AGENTS_TITLE_CHARS),
-    ...(plainWords(s.preview, 96) ? { preview: plainWords(s.preview, 96) } : {}),
+    ...(plainWords(s.preview, 96) ? { preview: plainAsk(plainWords(s.preview, 96)) } : {}),
     folder: plainWords(s.folder, 300),
     state,
     updated: num(s.updated),
@@ -436,7 +441,7 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     const pictures = (t.who === "user" || steps.length) && Array.isArray(t.pictures) ? t.pictures.slice(-12).flatMap((p: Record<string, unknown> | null) =>
       typeof p?.id === "string" && /^[a-f0-9]{32}$/.test(p.id) ? [{ id: p.id, name: plainWords(p.name, 80) || "Picture" }] : []) : [];
     const asks = t.who === "agent" ? readAsks(t.asks) : null;
-    const words = plainText(t.words, AGENTS_MOST_TEXT);
+    const said = plainText(t.words, AGENTS_MOST_TEXT), words = t.who === "agent" ? plainAsk(said) : said;
     const ms = typeof t.at === "string" ? Date.parse(t.at) : NaN;
     // A reply with no words of its own that asks takes its question's time (D337).
     const askedAt = t.asks && typeof (t.asks as Record<string, unknown>).at === "string" ? Date.parse((t.asks as Record<string, string>).at) : NaN;
@@ -467,7 +472,8 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
   const limits=c.resumeLimits;
   const resumeLimits=!c.before && state==="idle" &&
     (limits==="normal" || limits==="read" || limits==="folder" || limits==="both" || limits==="unavailable") ? limits : undefined;
-  return { ...(resumeLimits ? {resumeLimits} : {}), ...(stopTurn ? {stopTurn} : {}), ...(interaction ? {interaction} : {}), ...(usage ? {usage} : {}), ...(steerTurn ? {steerTurn} : {}), ...(valid(c.model) ? { model: c.model } : {}), ...(models.length ? { models } : {}), ...(suggestion ? { suggestion } : {}),
+  const helper=!c.before && readReader(c.helper);
+  return { ...(helper ? {helper} : {}), ...(resumeLimits ? {resumeLimits} : {}), ...(stopTurn ? {stopTurn} : {}), ...(interaction ? {interaction} : {}), ...(usage ? {usage} : {}), ...(steerTurn ? {steerTurn} : {}), ...(valid(c.model) ? { model: c.model } : {}), ...(models.length ? { models } : {}), ...(suggestion ? { suggestion } : {}),
     ...(pending.length ? {pending} : {}),
     ...(c.queueIncomplete === true ? {queueIncomplete:true} : {}),
     ...(refused.length ? { refused } : {}), ...((state === "working" || state === "unknown") && count(c.quiet, 1e11) ? { quiet: count(c.quiet, 1e11) } : {}),
@@ -475,6 +481,11 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     ...(c.fileDays === 7 ? { fileDays: 7 } : {}),
     ...(typeof c.snapshotMs === "number" && Number.isSafeInteger(c.snapshotMs) && Math.abs(c.snapshotMs/1000-Number(c.at))<60 ? { snapshotMs:c.snapshotMs } : {}),
     session: c.session, at: typeof c.at === "number" && Number.isFinite(c.at) ? Math.floor(c.at) : 0, state, turns, earlier: count(c.earlier, 1e6), older: count(c.older, Number.MAX_SAFE_INTEGER), before: count(c.before, Number.MAX_SAFE_INTEGER), why: plainWords(c.why, 300) };
+}
+
+/** A row has room for one state. What its helper does tells more than that the chat rests; a question or work comes first. */
+export function rowWords(s: AgentSession): string {
+  return s.helper && s.state !== "asks" && s.state !== "working" ? helperLabel(s.helper) : stateWords(s.state);
 }
 
 /** How a state reads to a person. */
