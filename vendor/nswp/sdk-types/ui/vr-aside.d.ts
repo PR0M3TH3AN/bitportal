@@ -14,6 +14,7 @@
  * `whenWindowGone`, `Opened`, `VrAsideWhy`), for a world's own presses that need BitLogin's screens.
  */
 import { type Controls } from "./model.js";
+export { windowsShownInVr } from "../in-vr.js";
 /** Why a press goes out of VR: the few things only BitLogin's own screens can do. */
 /**
  * `file`: a file from the headset's own storage, for a row that takes one. No browser lets a page pick one inside
@@ -61,12 +62,6 @@ export declare const VR_ASIDE_HOLD: {
     readonly firstMs: 2500;
     readonly laterMs: 1500;
 };
-/**
- * Whether the browser shows a window this page opens where the visitor is, a headset included (browser/spec.md,
- * section 4, `nswp.can("windows")`: BitBrowser draws it as a panel over the world). Found by asking, never by which
- * browser it is; a browser that doesn't say so is taken not to.
- */
-export declare function windowsShownInVr(): boolean;
 /** How often a window shown in VR checks that the session is still on, while the window is up. */
 export declare const OUTSIDE_END_LOOK_MS = 500;
 /**

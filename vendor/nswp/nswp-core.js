@@ -14,7 +14,7 @@ var VISITOR_DEFAULTS = Object.freeze({
   notificationSounds: false
 });
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.184.0";
+var KIT_VERSION = "0.185.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -9397,17 +9397,44 @@ function readCommentAnswer(data) {
 
 // packages/core/src/comment-to-session.ts
 var COMMENT_TO_SESSION = { bytes: 22e3, asked: 20, computers: 12, sessions: 60, starts: 4, name: 40 };
+var SESSION_KINDS = ["claude", "codex"];
+var SESSION_KIND_NAMES = { claude: "Claude", codex: "Codex" };
 var SESSION_STATE_WORDS = { working: "Working", waiting: "Needs you", idle: "Idle", stopped: "Stopped", unknown: "Unknown" };
+var COMMENT_STARTS_NOT = ["checking", "not-proven", "too-old", "cannot-check"];
 var COMMENT_STEPS = ["sent", "waiting", "given", "unsure", "unreached", "old", "gone", "late", "limited", "field"];
+var COMMENT_WHYS = {
+  /** `turn`: the session is in the middle of one. `chatgpt`: it takes this only once it is open in ChatGPT on its computer. */
+  waiting: ["turn", "chatgpt"],
+  /** The agent's allowance is used up: `until` says until when, where that is known, and `kept` that the comment stands in the chat. */
+  unsure: ["allowance"],
+  /** `taken-back`: the person took it back. `after`: the session it was to go on from isn't there. The others as in `COMMENT_STARTS_NOT`. */
+  gone: ["taken-back", "after", "not-proven", "too-old", "cannot-check"],
+  /**
+   * `many`: too many went, or were started, lately. `list`: the computer couldn't write it down. And of one that was to start a
+   * session, `building`: that computer has as many at work as it takes; `seat`: the leave to build given with the same comment
+   * before still stands (`CommentBuild.of`), and has to end first; the others as in `COMMENT_STARTS_NOT`.
+   */
+  limited: ["building", "many", "seat", "list", "checking", "not-proven", "too-old", "cannot-check"]
+};
 var COMMENT_NOT_GONE = ["unreached", "old", "gone", "late", "limited", "field"];
 var COMMENT_BUILD = { chars: 1e3, relays: 3, world: 80, aheadS: 61 * 60 };
-var COMMENT_SESSION_REFUSALS = ["not-allowed", "unread", "no-session", "unreadable", "build"];
+var COMMENT_SESSION_REFUSALS = ["not-allowed", "unread", "no-session", "unreadable", "build", "after"];
 var isBag2 = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 var seconds = (v) => typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
 var COMMENT_ID = /^[0-9a-f]{24}$/;
 var SESSION_HANDLE = /^[0-9a-f]{32}$/;
 var isCommentId = (v) => typeof v === "string" && COMMENT_ID.test(v);
 var isCommentSession = (v) => typeof v === "string" && SESSION_HANDLE.test(v);
+var sessionKind = (v) => SESSION_KINDS.find((k) => k === v);
+function ofKinds(raw, read) {
+  if (!isBag2(raw)) return void 0;
+  const out = {};
+  for (const kind of SESSION_KINDS) {
+    const got = Object.hasOwn(raw, kind) ? read(raw[kind], kind) : void 0;
+    if (got !== void 0) out[kind] = got;
+  }
+  return Object.keys(out).length ? out : void 0;
+}
 function readCommentSessions(raw) {
   if (!isBag2(raw) || !Array.isArray(raw.computers)) return null;
   const seen2 = /* @__PURE__ */ new Set();
@@ -9417,18 +9444,23 @@ function readCommentSessions(raw) {
     const sessions = [];
     for (const s of (Array.isArray(c.sessions) ? c.sessions : []).slice(0, COMMENT_TO_SESSION.sessions)) {
       if (!isBag2(s) || !isCommentSession(s.id) || seen2.has(s.id)) continue;
-      if (s.kind !== "claude" && s.kind !== "codex" || s.state !== "working" && s.state !== "idle" && s.state !== "waiting") continue;
+      const kind = sessionKind(s.kind);
+      if (!kind || s.state !== "working" && s.state !== "idle" && s.state !== "waiting") continue;
       seen2.add(s.id);
       const buildsIn = readCommentedWorld(s.buildsIn);
-      sessions.push({ id: s.id, name: cleanLine(s.name, COMMENT_TO_SESSION.name) || "Untitled thread", kind: s.kind, state: s.state, lastUsed: seconds(s.lastUsed), ...s.builds === "yes" || s.builds === "no" ? { builds: s.builds } : {}, ...buildsIn ? { buildsIn } : {} });
+      sessions.push({ id: s.id, name: cleanLine(s.name, COMMENT_TO_SESSION.name) || "Untitled thread", kind, state: s.state, lastUsed: seconds(s.lastUsed), ...s.builds === "yes" || s.builds === "no" ? { builds: s.builds } : {}, ...buildsIn ? { buildsIn } : {} });
     }
     const starts = [];
     for (const s of (Array.isArray(c.starts) ? c.starts : []).slice(0, COMMENT_TO_SESSION.starts)) {
-      if (!isBag2(s) || !isCommentSession(s.id) || seen2.has(s.id) || s.kind !== "claude") continue;
+      const kind = isBag2(s) ? sessionKind(s.kind) : void 0;
+      if (!isBag2(s) || !kind || !isCommentSession(s.id) || seen2.has(s.id)) continue;
       seen2.add(s.id);
-      starts.push({ id: s.id, kind: s.kind, ...s.ask === true ? { ask: true } : {} });
+      const after = Array.isArray(s.after) ? SESSION_KINDS.filter((k) => s.after.includes(k)) : [];
+      starts.push({ id: s.id, kind, ...s.ask === true ? { ask: true } : {}, ...after.length ? { after } : {} });
     }
-    computers.push({ name: cleanLine(c.name, COMMENT_TO_SESSION.name) || "Computer", heard: seconds(c.heard), sessions: sessions.sort((a, b) => b.lastUsed - a.lastUsed), ...starts.length ? { starts } : {} });
+    const startsNot = ofKinds(c.startsNot, (v, kind) => typeof v !== "string" || starts.some((s) => s.kind === kind) ? void 0 : COMMENT_STARTS_NOT.find((w) => w === v) ?? "unknown");
+    const spent = ofKinds(c.spent, (v) => v === 0 ? 0 : seconds(v) || void 0);
+    computers.push({ name: cleanLine(c.name, COMMENT_TO_SESSION.name) || "Computer", heard: seconds(c.heard), sessions: sessions.sort((a, b) => b.lastUsed - a.lastUsed), ...starts.length ? { starts } : {}, ...startsNot ? { startsNot } : {}, ...spent ? { spent } : {} });
   }
   return { asOf: seconds(raw.asOf), computers };
 }
@@ -9449,7 +9481,9 @@ function readCommentStanding(raw) {
   if (!isBag2(raw) || !isCommentId(raw.id) || typeof raw.step !== "string") return null;
   const step = COMMENT_STEPS.find((s) => s === raw.step) ?? "unsure";
   const build = typeof raw.build === "boolean" ? { build: raw.build && !COMMENT_NOT_GONE.includes(step) } : {};
-  return { id: raw.id, step, ...raw.again === true ? { again: true } : {}, ...build, ...isCommentSession(raw.session) ? { session: raw.session } : {}, ...step === "limited" && (raw.why === "building" || raw.why === "many" || raw.why === "seat") ? { why: raw.why } : {} };
+  const why = Object.hasOwn(COMMENT_WHYS, raw.step) ? COMMENT_WHYS[raw.step].find((w) => w === raw.why) : void 0;
+  const spent = why === "allowance" ? { ...seconds(raw.until) ? { until: seconds(raw.until) } : {}, ...raw.kept === true ? { kept: true } : {} } : {};
+  return { id: raw.id, step, ...raw.again === true ? { again: true } : {}, ...build, ...isCommentSession(raw.session) ? { session: raw.session } : {}, ...why ? { why } : {}, ...spent };
 }
 async function commentForSession(raw) {
   const comment = readSpatialComment(raw);
@@ -11035,6 +11069,93 @@ function provesPayment(invoice, preimage) {
   return !!hash && bytesToHex(sha256(hexToBytes(preimage))) === hash;
 }
 
+// packages/core/src/own-files.ts
+var OWN_FILES = { uses: 40, reads: 200, worlds: 300, versions: 200, servers: 10, server: 120, gets: 6 };
+var OWN_FILES_REFUSALS = [
+  "not-allowed",
+  "signed-out",
+  "no-server",
+  "no-fitting-server",
+  "unreachable",
+  "full",
+  "folders-full",
+  "too-many-today",
+  "too-big",
+  "server-refused",
+  "unread",
+  "slow",
+  "not-found",
+  "unclear",
+  "missing",
+  "newer"
+];
+var OWN_FILE_STEPS = ["sending", "checking", "listing"];
+var isOwnFile = (v) => typeof v === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(v);
+var isOwnKey = (v) => typeof v === "string" && /^[0-9a-f]{24}$/.test(v);
+var ownCount = (v) => Number.isSafeInteger(v) && v >= 0;
+var ownBag = (v) => v && typeof v === "object" ? v : {};
+var ownIds = (v, most = OWN_FILES.reads) => Array.isArray(v) && v.length <= most && v.every(isOwnFile) ? [...new Set(v)] : null;
+function readRoom(v) {
+  const r = ownBag(v);
+  if (!ownCount(r.used) || !ownCount(r.of)) return {};
+  const parts2 = ["versions", "checkpoints", "others", "rest"].filter((k) => ownCount(r[k]));
+  return { room: { used: r.used, of: r.of, ...Object.fromEntries(parts2.map((k) => [k, r[k]])) } };
+}
+var readToday = (v) => {
+  const t = ownBag(v);
+  return ownCount(t.used) && ownCount(t.of) ? { today: { used: t.used, of: t.of } } : {};
+};
+function cleanOwnPut(v) {
+  const p = ownBag(v);
+  const name2 = cleanFileName(p.name);
+  const bytes = cleanFileBytes(p.bytes);
+  const uses = p.uses === void 0 ? [] : ownIds(p.uses, OWN_FILES.uses);
+  const checkpoint = p.checkpoint === void 0 ? "" : cleanFileName(p.checkpoint);
+  if (!isOwnKey(p.key) || !name2 || !bytes || !uses || p.checkpoint !== void 0 && !checkpoint) return null;
+  if (p.open !== void 0 && !isOwnFile(p.open) || p.base !== void 0 && !isOwnFile(p.base)) return null;
+  return { key: p.key, name: name2, bytes, type: cleanFileType(p.type), ...p.open ? { open: p.open } : {}, ...checkpoint ? { checkpoint } : {}, ...uses.length ? { uses } : {}, ...p.base ? { base: p.base } : {} };
+}
+function readOwnFilesRequest(d, id2) {
+  if (d.t === "own-put") {
+    const asked = cleanOwnPut(d);
+    return asked && { t: "own-put", id: id2, ...asked };
+  }
+  if (d.t === "own-list" && (d.key === void 0 || isOwnKey(d.key))) return { t: "own-list", id: id2, ...isOwnKey(d.key) ? { key: d.key } : {} };
+  if (d.t === "own-get" && isOwnFile(d.file)) return { t: "own-get", id: id2, file: d.file };
+  if (d.t === "own-name" && isOwnFile(d.file) && typeof d.name === "string" && (!d.name || cleanFileName(d.name))) return { t: "own-name", id: id2, file: d.file, name: cleanFileName(d.name) };
+  if (d.t === "own-remove" && isOwnFile(d.file)) return { t: "own-remove", id: id2, file: d.file };
+  return null;
+}
+function readVersion(v) {
+  const o = ownBag(v);
+  if (!isOwnFile(o.file) || !isHex64(o.sha256) || !ownCount(o.size) || !ownCount(o.at)) return [];
+  const uses = ownIds(o.uses);
+  const checkpoint = cleanFileName(o.checkpoint);
+  const sealed = o.sealed === void 0 || o.sealed === null ? "" : isOwnFile(o.sealed) ? o.sealed : "unknown";
+  return [{ file: o.file, sha256: o.sha256, size: o.size, at: o.at, listed: o.listed === true, ...checkpoint ? { checkpoint } : {}, ...uses?.length ? { uses } : {}, ...isOwnFile(o.base) ? { base: o.base } : {}, ...sealed ? { sealed } : {} }];
+}
+function readOwnFilesReply(d, id2) {
+  if (d.t === "own-saving" && OWN_FILE_STEPS.includes(d.step)) return { t: "own-saving", id: id2, step: d.step };
+  if (d.t === "own-saved" && isOwnFile(d.file) && isHex64(d.sha256) && ownCount(d.size) && ownCount(d.at)) {
+    const servers = (Array.isArray(d.servers) ? d.servers : []).slice(0, OWN_FILES.servers).flatMap((s) => cleanLine(s, OWN_FILES.server) || []);
+    return { t: "own-saved", id: id2, file: d.file, sha256: d.sha256, size: d.size, at: d.at, listed: d.listed === true, servers, ...readRoom(d.room), ...readToday(d.today), ...d.already === true ? { already: true } : {} };
+  }
+  if (d.t === "own-worlds" && Array.isArray(d.worlds)) {
+    const worlds = d.worlds.slice(0, OWN_FILES.worlds).flatMap((w) => {
+      const o = ownBag(w);
+      return isOwnKey(o.key) && ownCount(o.versions) && ownCount(o.size) && ownCount(o.at) ? [{ key: o.key, name: cleanFileName(o.name), versions: o.versions, size: o.size, at: o.at }] : [];
+    });
+    return { t: "own-worlds", id: id2, worlds, ...readRoom(d.room), ...readToday(d.today) };
+  }
+  if (d.t === "own-versions" && isOwnKey(d.key) && Array.isArray(d.versions)) return { t: "own-versions", id: id2, key: d.key, name: cleanFileName(d.name), versions: d.versions.slice(0, OWN_FILES.versions).flatMap(readVersion), ...isOwnFile(d.newest) ? { newest: d.newest } : {}, ...readRoom(d.room), ...readToday(d.today) };
+  if (d.t === "own-done" && isOwnFile(d.file)) return { t: "own-done", id: id2, file: d.file };
+  return null;
+}
+function readOwnRefusal(d) {
+  const files = Array.isArray(d.files) ? d.files.filter(isOwnFile).slice(0, OWN_FILES.reads) : [];
+  return { ...readRoom(d.room), ...readToday(d.today), ...ownCount(d.after) ? { after: d.after } : {}, ...ownCount(d.limit) ? { limit: d.limit } : {}, ...files.length ? { files } : {} };
+}
+
 // packages/core/src/cancelled.ts
 var CANCELLED_KIND = 30078;
 var CANCELLED_NAME = "bitunlock:cancelled:v1";
@@ -11250,7 +11371,7 @@ var DELIVERY_LIMIT = 2e4;
 function cleanWalletUri(input) {
   return typeof input === "string" && input.length <= 2e3 && /^nostr\+walletconnect:\/\/[0-9a-f]{64}\?[\x21-\x7e]+$/.test(input) ? input : "";
 }
-var SIGNER_MORE = ["follows", "messages", "items"];
+var SIGNER_MORE = ["follows", "messages", "items", "own-files"];
 function cleanMore(input) {
   if (!Array.isArray(input)) return [];
   return SIGNER_MORE.filter((name2) => input.includes(name2));
@@ -11269,6 +11390,7 @@ function readSignerRequest(data) {
   if (!d || typeof d.id !== "string" || !ID2.test(d.id)) return null;
   if (d.t === "state") return { t: "state", id: d.id };
   if (d.t === "lock") return { t: "lock", id: d.id };
+  if (d.t === "notNow") return { t: "notNow", id: d.id };
   if (d.t === "sign" && d.event && typeof d.event === "object") return { t: "sign", id: d.id, event: d.event };
   if (d.t === "pass" && isHex64(d.session)) return { t: "pass", id: d.id, session: d.session };
   if (d.t === "save" && cleanSlot(d.slot) && fitsInSave(d.data)) return { t: "save", id: d.id, slot: cleanSlot(d.slot), data: d.data };
@@ -11312,13 +11434,14 @@ function readSignerRequest(data) {
   if (d.t === "file-save" && cleanFileName(d.name) && cleanFileBytes(d.bytes)) return { t: "file-save", id: d.id, name: cleanFileName(d.name), type: cleanFileType(d.type), bytes: cleanFileBytes(d.bytes), private: d.private !== false };
   if (d.t === "sessionsAuth" && typeof d.relay === "string" && d.relay.length <= 300 && cleanChallenge(d.challenge)) return { t: "sessionsAuth", id: d.id, relay: d.relay, challenge: d.challenge };
   if (d.t === "sessionsSeal" && isHex64(d.to) && cleanSessionsText(d.text) && (d.replyTo === void 0 || isHex64(d.replyTo))) return { t: "sessionsSeal", id: d.id, to: d.to, text: cleanSessionsText(d.text), ...isHex64(d.replyTo) ? { replyTo: d.replyTo } : {} };
+  if (d.t.startsWith("own-")) return readOwnFilesRequest(d, d.id);
   if (d.t === "sessionsOpen" && hasEventShape(d.event)) return { t: "sessionsOpen", id: d.id, event: d.event };
   if (d.t === "relayPublish" && hasEventShape(d.event)) return { t: "relayPublish", id: d.id, event: d.event };
-  if (d.t === "agents") return { t: "agents", id: d.id };
+  if (d.t === "agents") return { t: "agents", id: d.id, ...SESSION_KINDS.includes(d.check) ? { check: d.check } : {} };
   if (d.t === "agentsAllow") return { t: "agentsAllow", id: d.id, ...d.start === true ? { start: true } : {} };
-  if (d.t === "agentsSend" && isCommentSession(d.to)) {
+  if (d.t === "agentsSend" && isCommentSession(d.to) && (d.after === void 0 || isCommentSession(d.after))) {
     const comment = readSpatialComment(d.comment);
-    return comment && { t: "agentsSend", id: d.id, to: d.to, comment, ...Number.isSafeInteger(d.points) && d.points > 0 ? { points: d.points } : {}, ...d.build !== void 0 ? { build: d.build } : {} };
+    return comment && { t: "agentsSend", id: d.id, to: d.to, comment, ...Number.isSafeInteger(d.points) && d.points > 0 ? { points: d.points } : {}, ...d.build !== void 0 ? { build: d.build } : {}, ...d.after !== void 0 ? { after: d.after } : {} };
   }
   if (d.t === "agentsComments" && Array.isArray(d.ids) && d.ids.length <= COMMENT_TO_SESSION.asked && d.ids.every(isCommentId)) return { t: "agentsComments", id: d.id, ids: d.ids };
   if (d.t === "follow" && (d.list === null || d.list && typeof d.list === "object") && isHex64(d.add) !== isHex64(d.remove)) {
@@ -11335,6 +11458,7 @@ function readSignerReply(data) {
   if (!d) return null;
   if (d.t === "ready") return { t: "ready" };
   if (d.t === "agents-changed") return { t: "agents-changed" };
+  if (d.t === "putAway") return typeof d.id === "string" && ID2.test(d.id) && (d.how === "closed" || d.how === "paying" || d.how === "none") ? { t: "putAway", id: d.id, how: d.how } : null;
   if (d.t === "state" && typeof d.unlocked === "boolean") {
     const pubkey = typeof d.pubkey === "string" && /^[0-9a-f]{64}$/.test(d.pubkey) ? d.pubkey : void 0;
     return {
@@ -11373,6 +11497,7 @@ function readSignerReply(data) {
     };
   }
   if (typeof d.id !== "string" || !ID2.test(d.id)) return null;
+  if (d.t.startsWith("own-")) return readOwnFilesReply(d, d.id);
   if (d.t === "wallet-state") {
     const wallet = readVrWallet(d);
     return wallet ? { t: "wallet-state", id: d.id, ...wallet } : null;
@@ -11383,7 +11508,7 @@ function readSignerReply(data) {
     const asked = readVrConfirm(d);
     return asked ? { t: "confirm", id: d.id, ...asked } : null;
   }
-  if (d.t === "refused") return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : COMMENT_SESSION_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" || d.why === "declined" || d.why === "open" || d.why === "unclear" ? { why: d.why } : {} };
+  if (d.t === "refused") return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : COMMENT_SESSION_REFUSALS.includes(d.why) ? { why: d.why } : OWN_FILES_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" || d.why === "declined" || d.why === "open" || d.why === "unclear" || d.why === "failed" ? { why: d.why } : {}, ...readOwnRefusal(d) };
   if (d.t === "bagAdded" && hasEventShape(d.event)) return { t: "bagAdded", id: d.id, event: d.event, ...d.had === true ? { had: true } : {} };
   if (d.t === "asking") return { t: "asking", id: d.id };
   if (d.t === "agents") {
@@ -11606,6 +11731,8 @@ function readRow(raw, mayType, mayFile, o) {
   if (kind === "swatch" && !row.color) return null;
   if (typeof raw.mark === "string" && ICON_NAME.test(raw.mark)) row.mark = raw.mark;
   if (raw.faint === true) row.faint = true;
+  if (kind === "line" && raw.progress === null) row.progress = null;
+  else if (kind === "line" && typeof raw.progress === "number" && Number.isFinite(raw.progress)) row.progress = Math.floor(Math.min(1, Math.max(0, raw.progress)) * 100 + 1e-9) / 100;
   if (raw.bar === true && kind !== "line" && kind !== "field" && kind !== "file") row.bar = true;
   if (raw.picture !== void 0 && o.picture?.(raw.picture)) row.picture = raw.picture;
   return row;
@@ -15240,8 +15367,10 @@ export {
   COMMENT_NOT_GONE,
   COMMENT_REFUSALS,
   COMMENT_SESSION_REFUSALS,
+  COMMENT_STARTS_NOT,
   COMMENT_STEPS,
   COMMENT_TO_SESSION,
+  COMMENT_WHYS,
   CURATION_SET_KIND,
   Collector,
   DEFAULT_RELAYS,
@@ -15390,6 +15519,9 @@ export {
   OPUS_PRE_SKIP,
   ORDINARY_KINDS,
   OWNER_LIST_LIMITS,
+  OWN_FILES,
+  OWN_FILES_REFUSALS,
+  OWN_FILE_STEPS,
   PASS_LIMITS,
   PERFORMANCE_FORMAT,
   PERFORMANCE_FORMAT_FIRST,
@@ -15449,6 +15581,8 @@ export {
   SEAL_KIND,
   SELLING_OPEN,
   SEND_FLIGHT_LIMITS,
+  SESSION_KINDS,
+  SESSION_KIND_NAMES,
   SESSION_LIMITS,
   SESSION_STATE_WORDS,
   SETTINGS_LINK_LIMIT,
@@ -15589,6 +15723,7 @@ export {
   cleanMove,
   cleanName,
   cleanOrigin,
+  cleanOwnPut,
   cleanPicture,
   cleanPlayerSize,
   cleanRead,
@@ -15706,6 +15841,8 @@ export {
   isLookAskModel,
   isLookAsked,
   isMeaning,
+  isOwnFile,
+  isOwnKey,
   isOwnerListAsked,
   isPlainObject,
   isPose,
@@ -15880,6 +16017,9 @@ export {
   readMenuWordUp,
   readMessage,
   readMessageRelays,
+  readOwnFilesReply,
+  readOwnFilesRequest,
+  readOwnRefusal,
   readOwnerList,
   readPlatformTerms,
   readPlatforms,

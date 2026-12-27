@@ -1,17 +1,3 @@
-/**
- * The controls a world gives its visitor, as a list of things they can do.
- *
- * A world says what the actions are, once. Two renderers draw them: a HUD on a
- * flat screen (`mountHud`, in `nswp-sdk/ui`) and a console inside a headset
- * (`createConsole`, in `nswp-sdk/three`). They look nothing alike, and they
- * always offer the same things, because neither holds any of the logic.
- *
- *   const controls = createControls({ title: "My world", address: "example.org" });
- *   controls.add({ id: "home", section: "travel", label: "Go home", icon: "home", hotbar: true, act: () => portal.home() });
- *
- * Adding a button, a section, or a whole new kind of control later means
- * adding to this list. Nothing about either renderer has to change.
- */
 import { type MenuFileKind, type Meaning, type UiHud, type UiLook, type UiPiece, type UiSpec } from "@nswp/core";
 import { type Means, type MeaningSaid, type MeantThing } from "../means.js";
 import { type PlaceOffer, type PlaceOffered } from "../offer.js";
@@ -20,6 +6,7 @@ import { type FeedView, type UiFeed } from "./feed.js";
 import { type LettersView, type UiLetters } from "./letters.js";
 import { type IconName } from "./icons.js";
 import type { FieldFits } from "../keys.js";
+import { type RowIs, type RowNowView, type RowsNow } from "./row-now.js";
 import { DEFAULT_THEME, type UiTheme } from "./theme.js";
 /**
  * The kit's one-time questions on how a visitor moves (fps.ts, visitor-switches.ts, comfort-controls.ts). At a
@@ -67,6 +54,8 @@ export interface UiAction {
     mark?: IconName | (() => IconName | null);
     /** A tile drawn greyed: not the visitor's yet (offered here). Still pressable: grey is never "unavailable". */
     faint?: () => boolean;
+    /** Drawn faded while it takes no press yet: for the moment after it came up under a finger. */
+    waits?: () => boolean;
     /** Put it in the row of things always at hand. Keep that row to six. */
     hotbar?: boolean;
     /**
@@ -112,6 +101,12 @@ export interface UiAction {
      * known yet": the bar is drawn, and can't be moved.
      */
     slider?: UiSlider;
+    /**
+     * For a "line" row: how far something is, 0 to 1, or null while it goes on and nobody knows how far. A bar stands under the
+     * words then, only to be seen: no arrows, no knob, no press, no focus, and a screen reader hears it as progress. Read
+     * again as things change, like the label. The words say what is going on; a kit from before this shows them alone.
+     */
+    progress?: () => number | null;
     /** For a "copy" row: the text to copy. */
     copy?: Text;
     /**
@@ -185,6 +180,8 @@ export interface UiCard {
      * draws the menu may ignore this and list them as usual.
      */
     acts?: string[];
+    /** In place of a picture: the sign for how what it is about stands (ui/row-now.ts), and "ask" for a question. */
+    sign?: RowIs | "ask";
 }
 /** Optional local canvas layout for a world's own XR tools. Never sent over the menu bridge. */
 /** Local client code only. Never part of a section sent over a bridge. */
@@ -311,9 +308,13 @@ export interface UiItemView {
     short: string;
     /** A few words under the label, smaller (`UiAction.detail`), where it has them. */
     detail?: string;
+    /** How it stands while it waits, or what came of it (ui/row-now.ts): drawn in place of the row's own words. */
+    now?: RowNowView;
     kind: "button" | "swatch" | "tile" | "line" | "copy" | "field" | "file" | "save" | "slider";
     /** For a "slider" row: asked for as it is drawn. Not part of what is written out as text. */
     slider?: UiSlider;
+    /** For a "line" row that says how far something is: 0 to 1 in whole hundredths, or null while nobody knows (`UiAction.progress`). */
+    progress?: number | null;
     /** For a "copy" row: the text to copy. */
     copy?: string;
     /** For a "field" row: what it holds now, where the row says. */
@@ -331,6 +332,8 @@ export interface UiItemView {
     mark: IconName | null;
     /** A tile drawn greyed, and still pressable. */
     faint: boolean;
+    /** It takes no press yet, and is drawn faded. */
+    waits?: true;
     /** A tile's picture, asked for as it is drawn. Not part of what is written out as text. */
     picture?: () => CanvasImageSource | null;
     /** A thing the visitor keeps on their bar themselves (`UiAction.kept`): drawn there as its picture. */
@@ -480,6 +483,10 @@ export interface UiView {
     feed: FeedView;
     /** A private conversation with one person (ui/letters.ts). */
     letters: LettersView;
+    /** The row that waits for their sign-in address now, for a menu that is away or on another tab (ui/row-now.ts). */
+    asks?: (RowNowView & {
+        row: string;
+    }) | null;
 }
 /** How the visitor is playing (`Controls.moving`): the four ways of playing, a headset's first. */
 export type ControlsMoving = "headset" | "intense" | "casual" | "touch";
@@ -541,6 +548,8 @@ export interface Controls {
     } | null): void;
     /** Do an action by its id, as pressing it would. Returns false if it isn't there or isn't showing. */
     run(id: string, typed?: string, file?: Blob): boolean;
+    /** How each pressed row stands while it waits, and what came of it. The kit's own; not for a world to use. */
+    readonly rowsNow?: RowsNow;
     /** Change the look. `keep` also remembers it as this visitor's choice, for this site. */
     setTheme(patch: Partial<UiTheme>, keep?: boolean): void;
     /** How the controls are drawn now (see `Presence`): what the world chose, and whether a round is being played. */

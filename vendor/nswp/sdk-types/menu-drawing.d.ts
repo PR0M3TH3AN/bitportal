@@ -22,7 +22,7 @@ export type Measure = (text: string, font: string) => number;
 export interface MenuBox {
     /** What pressing it does: "tab:<id>", "act:<item id>", "pin", "close", "tabs-left", "tabs-right"; or what it is. */
     id: string;
-    /** What it is: "tab", "row", "line", "field", "slider", "file", "swatch", "tile", "card", "from", "note", "said", "pin", "close", "key", "more". */
+    /** What it is: "tab", "row", "line", "field", "slider", "file", "swatch", "tile", "card", "from", "note", "said", "pin", "close", "key", "more"; "now" a row that waits (ui/row-now.ts), "nowkey" a button of it. */
     kind: string;
     x: number;
     y: number;
@@ -285,6 +285,10 @@ export interface MenuDrawing {
     /** What is at a point of the sheet (in CSS pixels from its top left): a pressable box's id, or null. */
     sheetAt(x: number, y: number): string | null;
     barAt(x: number, y: number): string | null;
+    /** A row that waits has just moved the list (ui/row-now.ts, `createListHold`): nothing in it takes a press yet. */
+    readonly held: boolean;
+    /** Their own press puts such a row away: the list moves as they meant it to. */
+    pressedNow(): void;
 }
 /**
  * The menu on two canvases, from `controls.view()`: the sheet and the bar, drawn as the flat menu is. Where each

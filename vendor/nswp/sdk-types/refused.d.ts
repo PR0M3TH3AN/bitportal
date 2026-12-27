@@ -12,7 +12,9 @@ export declare const FROM_YOUR_PHONE = "Do this from your phone.";
 export declare const ONE_MOMENT = "One moment, then try again.";
 /** What a visitor is told where a payment they were asked for is still open: nothing else is asked until it is done. */
 export declare const PAYMENT_FIRST = "Finish the payment that's open first.";
-/** The same, where they have said yes and it is being paid: nothing is on their screen to finish. */
+/** The same, where the question that is open is about something else: a note to sign, say. */
+export declare const QUESTION_FIRST = "Answer the question that's open first.";
+/** Of a payment, where they have said yes and it is being paid: nothing is on their screen to finish. */
 export declare const PAYMENT_ON_ITS_WAY = "A payment is still on its way. Try again in a moment.";
 /**
  * What a visitor is told where they pressed Buy more often than their sign-in address takes from one site: they were
@@ -26,6 +28,10 @@ export declare function tellRefused(o: {
 }): void;
 /** @internal The page's signer: whether its last no was only "not so fast" (`why: "slow"`). False again at the next ask. */
 export declare function tellSlow(slow: boolean): void;
+/** @internal The page's signer: whether its last no was a yes of theirs that came to nothing (`why: "failed"`). False again at the next ask. */
+export declare function tellFailed(failed: boolean): void;
+/** Whether the last no was no no of theirs: they said yes, and it couldn't be done. Certain that nothing was. */
+export declare const cameToNothing: () => boolean;
 /** @internal The page's signer: what to say where its last no was only that something is open. Empty again at the next ask. */
 export declare function tellOpen(words: string): void;
 /** Whether the last no was only that this site asked for much in a short while: the same ask may work in a moment. */

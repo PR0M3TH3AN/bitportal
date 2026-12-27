@@ -38,6 +38,8 @@ export interface SheetMenu {
     readonly root: THREE.Group;
     /** The tab that is up. */
     section: string;
+    /** How far its list is scrolled. */
+    scrolled: number;
     /** Draw it for this mount, where anything it shows has changed. */
     paint(mount: "wrist" | "floating"): void;
     /** What this ray points at: "sheet:<id>", "bar:<id>", "pane" (the glass, nothing on it), or null. */

@@ -1,5 +1,6 @@
 /**
- * "Comment to an agent", in every world of the kit (`addViewControls` adds it): point at a spot or draw on what is
+ * "Comment to an agent", in every world of the kit (`addViewControls` adds its rows, comment-row.ts, and this file comes
+ * after the first picture): point at a spot or draw on what is
  * there, say or type a few words, and send it to one's own agents. Never by itself: at a press on "Send to: <session>",
  * where the visitor's sign-in address offers that to this world (comment-choice.ts), and otherwise laid ready in
  * BitAgents, where it waits until the visitor sends it from there (spatial-comment.ts).
@@ -69,6 +70,8 @@ export declare const COMMENT_TOOL_WORDS: {
     readonly onItsWay: (n: number) => string;
     readonly who: "Who gets it?";
     readonly sendTo: (name: string) => string;
+    /** In the list of who gets it: choosing sends. */
+    readonly sendNow: (name: string) => string;
     readonly sendingTo: "Sending…";
     readonly others: "Another agent";
     readonly toAgent: "Send to an agent";
@@ -121,9 +124,20 @@ export interface CommentToolOptions extends CommentToolWorld {
 }
 /** What is out: nothing, the pen, the words, the list of who may get it, one that was sent, or one just thrown away. */
 export type CommentStage = "off" | "draw" | "words" | "choose" | "sent" | "thrown";
+/** What it hears of a headset session's triggers, each before anybody else on the page does. */
+export interface CommentEars {
+    selectstart(e: XRInputSourceEvent): void;
+    select(e: XRInputSourceEvent): void;
+    selectend(e: XRInputSourceEvent): void;
+    end(): void;
+}
 export interface CommentTool {
     /** Out, as its row does. */
     start(): void;
+    /** The next of those that wait here, out, as their row does. */
+    next(): void;
+    /** A headset session's triggers, for a page that listens for it (comment-row.ts): `watch` listens by itself. */
+    hear(session: XRSession): CommentEars;
     /** Hear a headset session's triggers: said before three takes the session, so that the pen is asked first. */
     watch(session: XRSession): void;
     /** What a press on the card or the board does, by its button. */
