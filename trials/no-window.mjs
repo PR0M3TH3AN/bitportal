@@ -292,7 +292,13 @@ async function pressed(thing, inVr, less) {
     for (let n = 0; n < 3 && !(await open()); n++) { await at(hud.getByRole("button", { name: /^Menu/ })); await until(open, 8000); }
     const chosen = () => hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 1500 }).then((t) => t.trim()).catch(() => "");
     await at(hud.locator('[role="tab"][aria-selected="true"]:visible'));
-    for (let n = 0; n < 30 && (await chosen()) !== thing.tab; n++) { const was = await chosen(); await page.keyboard.press("ArrowRight"); await until(async () => (await chosen()) !== was, 5000); }
+    for (let n = 0; n < 30 && (await chosen()) !== thing.tab; n++) {
+      // A strip being redrawn has no chosen tab for a moment: that is no change, or the next press steps past the one wanted.
+      const was = await until(chosen, 5000);
+      if (was === thing.tab) break;
+      await page.keyboard.press("ArrowRight");
+      await until(async () => { const now = await chosen(); return !!now && now !== was; }, 5000);
+    }
     check(`${name}: its tab is chosen`, (await chosen()) === thing.tab, await chosen());
     press = (re) => at(hud.getByRole("button", { name: re }));
   }

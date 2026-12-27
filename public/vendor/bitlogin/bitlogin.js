@@ -1,11 +1,11 @@
-import { p as ce, B as ve, R as ke, i as I, S as V, s as O, a as xe, b as Se } from "./bitlogin-shared-DiBbacHR.js";
-import { V as $e, aM as M, b9 as Re, aV as Pe, t as f } from "./bitlogin-shared-r4iUVL75.js";
+import { p as ce, B as ve, R as ke, i as I, S as V, s as O, a as xe, b as Se } from "./bitlogin-shared-71WxUhTP.js";
+import { V as $e, aM as M, b9 as Re, aV as Pe, t as f } from "./bitlogin-shared-B-6eWxDF.js";
 import { r as Le } from "./bitlogin-shared-CKVnG0r2.js";
-import { t as v, u as Ne, d as Ce, a as Ee, e as Qe, f as Te, i as Ae, j as Be, g as Ie, h as Oe, p as Me } from "./bitlogin-shared-8rGHFSh6.js";
-import { W as Ue, i as G } from "./bitlogin-shared-cW5mGYCT.js";
-import { c as Zt } from "./bitlogin-shared-cW5mGYCT.js";
-import { d as U, e as Ke } from "./bitlogin-shared-Be1PCoJj.js";
-import { j as Z, S as We, w as J, d as Fe, k as De, f as qe, b as He, g as ze, s as Ye, T as _e } from "./bitlogin-shared-DeQub2t3.js";
+import { t as v, u as Ne, d as Ce, a as Ee, e as Qe, f as Ae, i as Te, j as Be, g as Ie, h as Oe, p as Me } from "./bitlogin-shared-D0lebiCw.js";
+import { W as Ue, i as G } from "./bitlogin-shared-CHeGXoS3.js";
+import { c as Zt } from "./bitlogin-shared-CHeGXoS3.js";
+import { e as U, f as Ke } from "./bitlogin-shared-BiZSaAfF.js";
+import { j as Z, S as We, w as J, d as Fe, k as De, f as He, b as qe, g as ze, s as Ye, T as _e } from "./bitlogin-shared-DnRxhnDY.js";
 import { i as je } from "./bitlogin-shared-S6J2Xy3b.js";
 import { readCachedSession as Ve } from "./bitlogin-session.js";
 function Ge(i, e) {
@@ -813,10 +813,10 @@ function rt(i) {
   ].join(`
 `);
 }
-const ee = "bitlogin-recovery-phrase.txt", T = "BITLOGIN RECOVERY PHRASE", de = "YOUR 12 WORDS, IN THIS ORDER", ot = (i) => i.normalize("NFKD").replace(/[^a-z]+/giu, " ").trim();
+const ee = "bitlogin-recovery-phrase.txt", A = "BITLOGIN RECOVERY PHRASE", de = "YOUR 12 WORDS, IN THIS ORDER", ot = (i) => i.normalize("NFKD").replace(/[^a-z]+/giu, " ").trim();
 function at(i) {
   const e = i.indexOf(de);
-  if (!i.trimStart().startsWith(T) || e < 0) return null;
+  if (!i.trimStart().startsWith(A) || e < 0) return null;
   const t = [...i.slice(e).matchAll(/^[ \t]*(\d{1,2})\.[ \t]+([a-z]+)[ \t]*\r?$/gimu)].slice(0, 12);
   return t.length === 12 && t.every((s, n) => Number(s[1]) === n + 1) ? t.map((s) => s[2].toLowerCase()).join(" ") : null;
 }
@@ -836,7 +836,7 @@ function lt({ phrase: i, npub: e, loginName: t, imported: s, savedOn: n }) {
     "for you, BitLogin included."
   ];
   return [
-    `${T} (your recovery seed)`,
+    `${A} (your recovery seed)`,
     "",
     ...l,
     "",
@@ -1069,7 +1069,7 @@ class vt {
     return (await this.worker.nip46Nip04Decrypt({ peerPublicKey: e, payload: t })).plaintext;
   }
 }
-let D, pe, kt = 0, q, z, xt = 0;
+let D, pe, kt = 0, H, z, xt = 0;
 function ye(i, e) {
   const t = new URL([".", i].join("/"), import.meta.url);
   return t.searchParams.set("retry", String(e)), t.href;
@@ -1088,15 +1088,15 @@ function ge() {
 }
 function fe() {
   const i = xt++;
-  return q ??= (i === 0 ? import("./bitlogin-qr.js") : import(
+  return H ??= (i === 0 ? import("./bitlogin-qr.js") : import(
     /* @vite-ignore */
     ye("bitlogin-qr.js", i)
   )).then(
     (e) => z = e,
     (e) => {
-      throw q = void 0, e;
+      throw H = void 0, e;
     }
-  ), q;
+  ), H;
 }
 async function St() {
   return (pe ?? await ge()).generatePassphrase().secret;
@@ -1134,7 +1134,7 @@ const Y = {
 };
 function Pt(i) {
   const e = be(i);
-  return e.kind === "phrase" ? { phrase: e.phrase } : e.kind === "recovery-export" ? { why: "That is your recovery export file. Choose it further down this page, and type your 12 words here." } : e.kind === "key" ? { why: `That is your private key's file. Go back, open "More sign-in options", and choose it under "Restore from an export file".` } : typeof i == "string" && i.trimStart().startsWith(T) ? { why: "The 12 words in that file can't be read as they were written. Open it, and type them here." } : { why: "That isn't your recovery phrase's file. BitLogin saves it as bitlogin-recovery-phrase.txt." };
+  return e.kind === "phrase" ? { phrase: e.phrase } : e.kind === "recovery-export" ? { why: "That is your recovery export file. Choose it further down this page, and type your 12 words here." } : e.kind === "key" ? { why: `That is your private key's file. Go back, open "More sign-in options", and choose it under "Restore from an export file".` } : typeof i == "string" && i.trimStart().startsWith(A) ? { why: "The 12 words in that file can't be read as they were written. Open it, and type them here." } : { why: "That isn't your recovery phrase's file. BitLogin saves it as bitlogin-recovery-phrase.txt." };
 }
 const Lt = /nsec1[023456789acdefghjklmnpqrstuvwxyz]{58}(?![023456789acdefghjklmnpqrstuvwxyz])/gu;
 function be(i) {
@@ -1147,7 +1147,7 @@ function be(i) {
     } catch (s) {
       return { kind: "unknown", why: `It looks like a recovery export, but it can't be read: ${s instanceof Error ? s.message : String(s)}` };
     }
-  if (e.startsWith(T)) {
+  if (e.startsWith(A)) {
     const s = at(e);
     return s ? { kind: "phrase", phrase: s } : { kind: "unknown", why: `This is your recovery phrase's file, but its 12 words can't be read as they were written. Open it, and type them under "Forgot password?".` };
   }
@@ -1189,10 +1189,10 @@ function Qt(i, e) {
 const Q = (i) => {
   const e = Me(typeof navigator > "u" ? "" : navigator.userAgent);
   return e ? `${i} ${e}` : i;
-}, Tt = (i) => ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"][i] ?? String(i), le = (i) => {
+}, At = (i) => ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"][i] ?? String(i), le = (i) => {
   const e = i.map((s) => s.name), t = e.length > 4 ? [...e.slice(0, 3), `${e.length - 3} others`] : e;
   return t.length < 2 ? t[0] ?? "" : `${t.slice(0, -1).join(", ")} and ${t.at(-1)}`;
-}, H = 1e3, At = 500, Bt = 300, S = {
+}, q = 1e3, Tt = 500, Bt = 300, S = {
   extension: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M6.5 6.7h.01"/><path d="M9.3 6.7h.01"/></svg>',
   remote: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3"/><path d="M21 14v0.01"/><path d="M14 21h0.01"/><path d="M17.5 17.5L21 21"/></svg>',
   importKey: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H21"/><path d="M18 12v3.2"/><path d="M14.8 12v2.2"/></svg>',
@@ -1573,7 +1573,7 @@ class _ extends HTMLElement {
     if (this.signingOut) return;
     const e = !!(this.session && this.recoveryPhrase);
     if (e || this.lockedWords && this.screen === "unlock") {
-      if (this.leaveSaidAt !== null && performance.now() - this.leaveSaidAt < H) return;
+      if (this.leaveSaidAt !== null && performance.now() - this.leaveSaidAt < q) return;
       if (this.leaveSaidAt === null)
         return e && this.goto("confirm-phrase"), this.leaveSaidAt = performance.now(), this.render(), this.inSight();
     }
@@ -1590,7 +1590,7 @@ class _ extends HTMLElement {
   }
   /** The answer to the sites that are left. Not the second of a double press on "Sign out". */
   async signOutAnswered(e) {
-    if (!(this.screen !== "sign-out-sites" || this.signingOut || performance.now() - this.leftSaidAt < H))
+    if (!(this.screen !== "sign-out-sites" || this.signingOut || performance.now() - this.leftSaidAt < q))
       return this.signOutNow(e ? this.leftSites.map((t) => t.site) : []);
   }
   async signOutNow(e) {
@@ -2007,7 +2007,7 @@ class _ extends HTMLElement {
   goto(e) {
     if (this.clearedPending && e !== "welcome") return this.applyCleared();
     if (e === "dashboard" && this.lockWanted && this.session && !this.altSigner && (this.lockWanted = !1, e = "lock-settings"), e === "dashboard" && this.vaultRequest?.stage === "auth") {
-      this.continueVaultRequest().catch((t) => this.fail(t));
+      this.continueVaultRequest().catch((s) => this.fail(s));
       return;
     }
     if (e === "welcome" && this.vaultRequest) {
@@ -2018,7 +2018,9 @@ class _ extends HTMLElement {
       this.finishVaultOffer("declined");
       return;
     }
-    e !== "export" && e !== "save-key" && (this.exportedNsec = ""), e !== "export" && (this.revealNeedsProof = !1), e !== "phone" && this.stopPhone(), this.screen = e, this.errorMessage = void 0, this.credentialUnmade = null, this.render();
+    e !== "export" && e !== "save-key" && (this.exportedNsec = ""), e !== "export" && (this.revealNeedsProof = !1), e !== "phone" && this.stopPhone();
+    const t = this.screen === "dashboard" && e !== "dashboard";
+    this.screen = e, this.errorMessage = void 0, this.credentialUnmade = null, this.render(), t && e !== "unlock" && this.inSight();
   }
   /**
    * A new password for one of the screens that show one. If the wordlist can't be loaded, the screen stays as it is
@@ -2225,7 +2227,7 @@ class _ extends HTMLElement {
       case "download-phrase":
         return this.handleDownloadPhrase();
       case "phrase-file-read":
-        return this.phraseFileAt === null || performance.now() - this.phraseFileAt < H ? void 0 : await this.phraseSaved();
+        return this.phraseFileAt === null || performance.now() - this.phraseFileAt < q ? void 0 : await this.phraseSaved();
       case "goto-confirm-phrase":
         this.goto("confirm-phrase");
         return;
@@ -2716,8 +2718,8 @@ class _ extends HTMLElement {
     this.phoneOffer = null, this.phoneScanReady = !1, this.phoneSaid = "", this.render();
     try {
       const s = await J(
-        this.worker.handoffBegin().then(({ recipientPublicKey: a }) => this.worker.headsetBegin(location.origin, qe(navigator.userAgent), void 0, !1, void 0, a, e)),
-        He
+        this.worker.handoffBegin().then(({ recipientPublicKey: a }) => this.worker.headsetBegin(location.origin, He(navigator.userAgent), void 0, !1, void 0, a, e)),
+        qe
       );
       if (t !== this.phoneRun || this.screen !== "phone") return void this.worker.headsetCancel().catch(() => {
       });
@@ -2925,7 +2927,7 @@ class _ extends HTMLElement {
   async unlockWithDevice() {
     if (!this.lock?.credentialId) return;
     this.errorMessage = void 0;
-    const e = await Te(this.lock.credentialId);
+    const e = await Ae(this.lock.credentialId);
     if (!e) {
       this.errorMessage = Q("The device didn't unlock it. Use your PIN."), this.render();
       return;
@@ -2950,7 +2952,7 @@ class _ extends HTMLElement {
   }
   async lockAddDevice() {
     this.errorMessage = void 0;
-    const e = await Ae();
+    const e = await Te();
     if (!e) {
       this.errorMessage = Q("This device or browser couldn't set that up. The PIN still works."), this.render();
       return;
@@ -3263,15 +3265,15 @@ class _ extends HTMLElement {
     if (!t) return `${d}${n}${this.renderError()}${r}${e ? "" : l}${a}`;
     const u = dt(t), c = `<div class="relays-answer ${u.level}"><strong>${o(u.headline)}</strong><span>${o(u.detail)}</span></div>`, b = `${d}${c}${n}${this.renderError()}${r}`;
     if (u.level === "unknown" || u.level === "stale") return `${b}${l}${a}`;
-    const h = se(t, this.replicaRepairReplies, this.relaysNotKept), p = ie(h), m = h.missing.map((g) => g.url), w = m.length > 0 ? `<button class="${p || u.level === "safe" ? "secondary" : "primary"}" type="button" data-action="relays-send" data-relays="${o(m.join(" "))}" ${s}>${m.length === 1 ? "Send your account to this one" : `Send your account to these ${m.length}`}</button>` : "", N = !p && (u.level === "gone" || u.level === "danger") ? w : "", A = (g, me) => `<ul class="relay-list">${g.map((j) => this.renderRelayRow(j, "stop", me(j))).join("")}</ul>`, y = this.publicRelayList, B = (g) => o(g.map(R).join(", ")), we = `<p>Other Nostr apps read this to find your posts. A short list can make them faster.</p>${y ? y.now.length === 0 ? "<p>You have no public list, or no relay answered with it.</p>" : y.short ? `<p><strong>Now (${y.now.length}):</strong> ${B(y.now)}</p><p><strong>Shorter list (${y.short.length}):</strong> ${B(y.short)}</p>${y.yours > 0 ? `<p>${y.yours} you added ${y.yours === 1 ? "stays" : "stay"}.</p>` : ""}<p>Posts that are only on a relay left out can be harder to find.</p><button class="secondary" type="button" data-action="relays-public-save" ${s}>Publish the shorter list</button>` : `<p><strong>Now (${y.now.length}):</strong> ${B(y.now)}</p><p>There is nothing to shorten.</p>` : `<button class="secondary" type="button" data-action="relays-public" ${s}>Show my public list</button>`}`;
+    const h = se(t, this.replicaRepairReplies, this.relaysNotKept), p = ie(h), m = h.missing.map((g) => g.url), w = m.length > 0 ? `<button class="${p || u.level === "safe" ? "secondary" : "primary"}" type="button" data-action="relays-send" data-relays="${o(m.join(" "))}" ${s}>${m.length === 1 ? "Send your account to this one" : `Send your account to these ${m.length}`}</button>` : "", N = !p && (u.level === "gone" || u.level === "danger") ? w : "", T = (g, me) => `<ul class="relay-list">${g.map((j) => this.renderRelayRow(j, "stop", me(j))).join("")}</ul>`, y = this.publicRelayList, B = (g) => o(g.map(R).join(", ")), we = `<p>Other Nostr apps read this to find your posts. A short list can make them faster.</p>${y ? y.now.length === 0 ? "<p>You have no public list, or no relay answered with it.</p>" : y.short ? `<p><strong>Now (${y.now.length}):</strong> ${B(y.now)}</p><p><strong>Shorter list (${y.short.length}):</strong> ${B(y.short)}</p>${y.yours > 0 ? `<p>${y.yours} you added ${y.yours === 1 ? "stays" : "stay"}.</p>` : ""}<p>Posts that are only on a relay left out can be harder to find.</p><button class="secondary" type="button" data-action="relays-public-save" ${s}>Publish the shorter list</button>` : `<p><strong>Now (${y.now.length}):</strong> ${B(y.now)}</p><p>There is nothing to shorten.</p>` : `<button class="secondary" type="button" data-action="relays-public" ${s}>Show my public list</button>`}`;
     return `
       ${b}
       ${N}
       ${p ? `<button class="primary" type="button" data-action="relays-tidy" ${s}>${o(p.words)}</button>` : ""}
-      ${h.missing.length > 0 ? `<section class="relay-group"><h3>Missing a copy</h3>${A(h.missing, () => !1)}${N ? "" : w}</section>` : ""}
+      ${h.missing.length > 0 ? `<section class="relay-group"><h3>Missing a copy</h3>${T(h.missing, () => !1)}${N ? "" : w}</section>` : ""}
       ${h.later.length > 0 ? '<p class="small">BitRelay has no room for a copy today. BitLogin tries again another day.</p>' : ""}
-      ${h.notWorking.length > 0 ? `<section class="relay-group"><h3>Trouble right now</h3>${A(h.notWorking, (g) => g.advised)}</section>` : ""}
-      ${h.keeping.length > 0 ? `<details class="relay-fold"><summary>Keeping your account <span>${h.keeping.length}</span></summary>${A(h.keeping.map((g) => ({ ...g, says: "" })), () => !1)}</details>` : ""}
+      ${h.notWorking.length > 0 ? `<section class="relay-group"><h3>Trouble right now</h3>${T(h.notWorking, (g) => g.advised)}</section>` : ""}
+      ${h.keeping.length > 0 ? `<details class="relay-fold"><summary>Keeping your account <span>${h.keeping.length}</span></summary>${T(h.keeping.map((g) => ({ ...g, says: "" })), () => !1)}</details>` : ""}
       ${t.stopped.length > 0 ? `<details class="relay-fold"><summary>You stopped using <span>${t.stopped.length}</span></summary><ul class="relay-list">${t.stopped.map((g) => this.renderRelayRow({ url: g, name: R(g), says: "Gets no new copies", advised: !1, technical: [] }, "use", !0)).join("")}</ul><p>If you change your password, these still get one note that ends the old one.</p></details>` : ""}
       <details class="relay-fold"${this.relayTyped ? " open" : ""}>
         <summary>Add a relay</summary>
@@ -3320,7 +3322,7 @@ class _ extends HTMLElement {
   }
   render() {
     const e = this.pendingSuccessLabel ? this.renderSuccessOverlay(this.pendingSuccessLabel) : "";
-    this.root.innerHTML = `<div class="card">${this.renderScreen()}${e}</div>`;
+    this.root.innerHTML = `<div class="card">${this.renderScreen()}${e}</div>`, this.toggleAttribute("data-alone", this.screen !== "dashboard" && this.screen !== "welcome" || this.leaveSaidAt !== null);
     for (const s of this.root.querySelectorAll("img[data-avatar]"))
       s.addEventListener("error", () => s.replaceWith(document.createTextNode(s.dataset.avatar ?? "?")), { once: !0 });
     this.exposeParts();
@@ -3328,8 +3330,8 @@ class _ extends HTMLElement {
     this.sayCode(!!t && (!t.scanned || t.number !== void 0));
   }
   /**
-   * What a press on "Sign out" brings, seen and heard by whoever pressed it: that button is at the foot of a long view,
-   * what takes its place begins above it, and the button that had the focus is gone.
+   * What a press at the foot of a long view brings ("Sign out", or a view from the account's list), seen and heard by
+   * whoever pressed it: what takes its place begins above it, and the button that had the focus is gone.
    */
   inSight() {
     const e = this.root.querySelector(".card");
@@ -3459,7 +3461,7 @@ class _ extends HTMLElement {
   flashSuccess(e, t) {
     this.goto(e), this.successDismissTimer !== null && clearTimeout(this.successDismissTimer), this.pendingSuccessLabel = t, this.render(), this.successDismissTimer = setTimeout(() => {
       this.pendingSuccessLabel = null, this.successDismissTimer = null, this.root.querySelector("[data-success-overlay]")?.remove();
-    }, window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? Bt : At);
+    }, window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? Bt : Tt);
   }
   /** Screen header with an icon back button, replacing the dangling "Back"
    *  link every pre-auth screen used to end with -- back navigation belongs
@@ -3883,7 +3885,7 @@ class _ extends HTMLElement {
       case "sign-out-sites": {
         const e = this.leftSites.length, t = this.signingOut ? "disabled" : "";
         return `
-          <h2>${e === 1 ? "One site here may still be signed in as you" : `${Tt(e)} sites here may still be signed in as you`}</h2>
+          <h2>${e === 1 ? "One site here may still be signed in as you" : `${At(e)} sites here may still be signed in as you`}</h2>
           <p class="sub">${o(le(this.leftSites))}. There may be others you opened here.</p>
           ${this.renderError()}
           <button class="primary" type="button" data-action="sign-out-all" ${t}>${this.signingOut ? `<span class="spinner"></span>${this.signingOutWords()}` : e === 1 ? "Sign out of it too" : "Sign out of these too"}</button>
@@ -3940,7 +3942,7 @@ class _ extends HTMLElement {
       case "lock-settings": {
         const e = this.lock?.on === !0;
         return `
-          <h2>${e ? "Lock settings" : "Set up a lock"}</h2>
+          ${this.renderScreenHead(e ? "Lock settings" : "Set up a lock", "goto-dashboard")}
           ${this.lockNote ? `<div class="notice info">${o(this.lockNote)}</div>` : ""}
           ${this.renderError()}
           <p class="sub">A lock keeps what this browser remembers sealed until you open it, with a PIN or with this device's own unlock. It is off unless you turn it on.</p>
@@ -3962,7 +3964,6 @@ class _ extends HTMLElement {
                  ${this.lock?.device ? `<button class="secondary" type="button" data-action="lock-device-remove">Stop using this device's unlock</button>` : `<button class="secondary" type="button" data-action="lock-device-add">Also open it with this device's unlock</button>
                         <p class="small">A fingerprint, a face, or the device's own PIN, asked for by your browser. It is tried first; your BitLogin PIN stays as the other way in.</p>`}
                  <button class="secondary" type="button" data-action="lock-off">Turn the lock off</button>` : ""}
-          <button class="link" type="button" data-action="goto-dashboard">Back</button>
         `;
       }
       case "vault-consent": {
@@ -4041,13 +4042,12 @@ class _ extends HTMLElement {
           </div>`
         ).join("");
         return `
-          <h2>Wallet connections</h2>
+          ${this.renderScreenHead("Wallet connections", "goto-dashboard")}
           <p class="sub">Connections your apps use, stored encrypted on your account and restored on any device you sign in to.</p>
           ${this.renderError()}
           ${this.vaultIntegrityWarnings.map((s) => `<div class="notice warn">${o(s)}</div>`).join("")}
           ${t}
           <div class="notice info">"Remove from BitLogin" deletes the stored copy only — the connection itself keeps working for any app that already has it. To revoke spending authority, delete the connection inside your wallet app.</div>
-          <button class="link" data-action="goto-dashboard">Back</button>
         `;
       }
       case "rollback-confirm":
@@ -4061,7 +4061,7 @@ class _ extends HTMLElement {
         `;
       case "change-password":
         return `
-          <h2>Rotate password</h2>
+          ${this.renderScreenHead("Rotate password", "goto-dashboard")}
           ${this.passkeySession ? '<div class="notice info">This takes over from passkey sign-in: your passkey stops unlocking this account, and from then on you sign in with the new password below — you hold it, nobody else. This is the graduation step.</div>' : ""}
           <p class="sub">Your old password's capsule will be tombstoned and a deletion request issued. This does not erase copies an attacker may already have downloaded, and a relay that hasn't processed the deletion may keep serving the old password's capsule until a device that has already seen the new generation refuses it.</p>
           ${this.renderNewCredential("change-password", this.changePasswordNewCredential, "Copy generated password")}
@@ -4076,13 +4076,12 @@ class _ extends HTMLElement {
               ${this.busy ? '<span class="spinner"></span>Rotating…' : "Confirm rotation"}
             </button>
           </form>
-          <button class="link" data-action="goto-dashboard">Cancel</button>
         `;
       case "health":
         return this.renderReplicaHealth();
       case "export":
         return `
-          <h2>Export identity</h2>
+          ${this.renderScreenHead("Export identity", "goto-dashboard")}
           <p class="sub">Your public identity (npub) is safe to share. Your private key (nsec) is not.</p>
           <p class="small">${this.renderBackupAdvice()}</p>
           <label>Public key (npub)</label>
@@ -4098,7 +4097,6 @@ class _ extends HTMLElement {
         )}</div>
                 <button class="secondary" type="button" data-action="copy-credential">Copy</button>
                 <button class="secondary" type="button" data-action="download-key-backup">Download key file</button>` : ""}
-          <button class="link" data-action="goto-dashboard">Back</button>
         `;
       default:
         return "";

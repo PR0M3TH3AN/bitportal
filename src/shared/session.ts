@@ -397,6 +397,11 @@ let windowHeld = false;
  * client says only "no" to both; HELD_BACK_MS tells them apart. Then a button is offered; somebody who closed it knows.
  */
 export const signInHeldBack = (): boolean => windowHeld;
+/** An earlier question of this page still stands in BitLogin's window: its client brings that to the front and says no at once. */
+const questionStands = (): boolean => {
+  const shown = (globalThis as { [k: symbol]: { window?: Window } | null | undefined })[Symbol.for("bitlogin:question-window")];
+  return !!shown?.window && !shown.window.closed;
+};
 async function askWindow(c: SignInClient, mode: "ask" | "switch"): Promise<boolean> {
   windowHeld = false;
   if (theirs.length) return false;
@@ -405,7 +410,7 @@ async function askWindow(c: SignInClient, mode: "ask" | "switch"): Promise<boole
     let began = Infinity;
     void c.ready().then(() => (began = Date.now()), () => {});
     const ok = await (mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn());
-    windowHeld = !ok && began !== Infinity && Date.now() - began < HELD_BACK_MS;
+    windowHeld = !ok && !questionStands() && began !== Infinity && Date.now() - began < HELD_BACK_MS;
     return ok;
   }
   const yes = (): boolean => {

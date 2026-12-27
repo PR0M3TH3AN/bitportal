@@ -1,6 +1,6 @@
-import "./bitlogin-shared-r4iUVL75.js";
+import "./bitlogin-shared-B-6eWxDF.js";
 import { d as i, a as c } from "./bitlogin-shared-THk_CW4K.js";
-import { l as f } from "./bitlogin-shared-DeQub2t3.js";
+import { l as f } from "./bitlogin-shared-DnRxhnDY.js";
 const s = (o) => crypto.getRandomValues(new Uint8Array(o)), t = {
   signIn: () => c(s(32), s(16)),
   pairing: () => i(s(5), s(32), f)
