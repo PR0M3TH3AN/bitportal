@@ -1,25 +1,29 @@
 import {
   LENT,
   createLentTab
-} from "./shared-LTFXM65U.js";
+} from "./shared_QB3P6VJR.js";
 import {
   visitorsOwnRow
-} from "./shared-YAWJLKEF.js";
+} from "./shared_7NMDORBC.js";
+import "./shared_FGVFL5CN.js";
 import {
   barWheel,
   overWorld
-} from "./shared-36B4AUSG.js";
+} from "./shared_X3WIPHPS.js";
+import {
+  isSummons
+} from "./shared_AU6HJ4RZ.js";
+import {
+  addViewCover,
+  viewCovers
+} from "./shared_5WQJYRBA.js";
 import {
   KIT_QUESTION_TABS,
   OFFER_ROW,
-  addViewCover,
   helpWords,
-  isSummons,
   loadPicture,
-  plainPress,
-  viewCovers
-} from "./shared-2QUPX7MR.js";
-import "./shared-GVVLHEJN.js";
+  plainPress
+} from "./shared_HACYA4NO.js";
 import {
   changeSettings,
   currentSettings,
@@ -33,8 +37,8 @@ import {
   sinceHere,
   speakMenu,
   startingForm
-} from "./shared-F5BJG3C5.js";
-import "./shared-QLSLERQ3.js";
+} from "./shared_D6MN77KM.js";
+import "./shared_2V4GSS33.js";
 
 // packages/sdk/src/menu-above.ts
 import { LEAVE_MS, MENU_CARD_PICTURE, MENU_KEYS, MENU_TURNING_HZ, reportedSettings, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuSaveType, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, readMenuWordDown } from "@nswp/core";
@@ -191,7 +195,7 @@ var CLIENTS = [
   "bl-files"
 ];
 var ASKS_FIRST = "bl-asks";
-var VISITORS_ROWS = ["back", "main", "home", "go-home", "doors", "list", "agents"];
+var VISITORS_ROWS = ["back", "main", "home", "go-home", "doors", "list"];
 var COLOR = /^#[0-9a-f]{6}$/;
 var EVERY_MS = 125;
 var rowOf = (item, onBar) => ({
@@ -207,7 +211,8 @@ var rowOf = (item, onBar) => ({
   ...item.faint ? { faint: true } : {},
   ...onBar ? { bar: true } : {},
   ...item.kind === "copy" ? { copy: item.copy ?? "" } : {},
-  ...item.kind === "file" ? { accept: [...item.accept ?? []] } : {}
+  ...item.kind === "file" ? { accept: [...item.accept ?? []] } : {},
+  ...item.kind === "line" && item.progress !== void 0 ? { progress: item.progress } : {}
 });
 var cardOf = (card) => ({
   title: card.title,

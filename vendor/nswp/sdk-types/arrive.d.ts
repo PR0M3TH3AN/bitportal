@@ -78,6 +78,30 @@ export declare function takeArrival(): Promise<XRSession | null> | null;
  * them again ("connected" a second time).
  */
 export declare function sayInputSources(session: XRSession, heard?: Iterable<XRInputSource>): void;
+/**
+ * How the start gives the held room its frames: after this much work a pause is taken, and one waits this long at most
+ * for a frame (less once one didn't come: a headset taken off gives none, and the start must never hang).
+ */
+export declare const STARS_TURN: {
+    readonly afterMs: 90;
+    readonly waitMs: 100;
+    readonly againMs: 20;
+};
+/** Is a carried session asked for or held (`arriveImmersive`), with the world being built behind it? */
+export declare const starsHeld: () => boolean;
+/**
+ * Between two pieces of a world's start: lets the held room draw a frame, so the stars go on while the world is built.
+ *
+ *   buildTheHall();
+ *   await pauseForStars();
+ *   buildTheGarden();
+ *
+ * No session is carried (a flat page): it is settled already, and the start runs on in the same task as without it.
+ * Asked for and not yet given, the page only gets a turn to hear the answer. Called often it costs little: nothing is
+ * waited for until `STARS_TURN.afterMs` of work are done.
+ * What is awaited can hear a message or an answer from the network in between: set up what those need first.
+ */
+export declare function pauseForStars(): Promise<void>;
 /** When each step of arriving came, for a trial or a meter. */
 export declare function arrivalTimes(): ArrivalTimes;
 /** That way, once, for the crossing's own stars to run on in it (wormhole.ts). */

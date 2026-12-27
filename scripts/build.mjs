@@ -1,14 +1,20 @@
 // Builds BitPortal into dist/ as plain static files.
 import { build } from "esbuild";
 import { particleField } from "./particle-field.mjs";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { withOpening } from "./opening.mjs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { gzipSync } from "node:zlib";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHUNK_LICENCES, keepForGood, keptForGoodFaults } from "./kept-for-good.mjs";
 import { loadedAtStart, nameCode } from "./named-code.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const out = join(root, "dist");
+// `node scripts/build.mjs --weigh` builds nothing that stays: it says how much code each page asks for as it starts, in
+// packed kilobytes (test/first-download.test.ts holds the room's to a limit).
+const weigh = process.argv.includes("--weigh");
+const out = weigh ? mkdtempSync(join(tmpdir(), "bitportal-weigh-")) : join(root, "dist");
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 
 // One version number everywhere (BitBlocks convention D6).
@@ -118,6 +124,18 @@ const built = await build({
   },
 });
 
+if (weigh) {
+  const outputs = built.metafile.outputs;
+  const said = Object.fromEntries(["walk/main.js", "shell/main.js"].map((entry) => {
+    const start = Object.keys(outputs).find((f) => resolve(f) === join(out, entry));
+    const files = [start, ...loadedAtStart(outputs, start)];
+    return [entry, Math.round(files.reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0) / 1024)];
+  }));
+  rmSync(out, { recursive: true, force: true });
+  console.log(JSON.stringify(said));
+  process.exit(0);
+}
+
 // The menu's file is built with the rest, so what it shares with the shell's first file (the kit's core, above all)
 // is loaded once. Built by itself it carried its own copy of the core: 184 KB of 356, measured. It was built by
 // itself because, split with the room, it once shared a file with it that names the renderer, and the page that
@@ -184,16 +202,22 @@ writeFileSync(join(out, "go/index.html"), readFileSync(join(root, "src/go/index.
 const { ITEM_BOX_HTML, ITEM_BOX_CSP } = await import(join(root, "vendor/nswp/nswp-core.js"));
 mkdirSync(join(out, "item-box"), { recursive: true });
 writeFileSync(join(out, "item-box/index.html"), ITEM_BOX_HTML);
-cpSync(join(root, "src/walk/index.html"), join(out, "walk/index.html"));
+const walkPage = readFileSync(join(root, "src/walk/index.html"), "utf8");
+writeFileSync(join(out, "walk/index.html"), withOpening(walkPage, "Opening your room…"));
 // Cyberspace's own address is the room's page, which opens straight into it there, with a title and a few plain lines
 // of its own: what a fetch without a browser reads of it (the stranger's walk, NSWP docs/plans/strangers-walk-1.md,
 // stop 2). A file of its own, so no rewrite is needed for it.
 mkdirSync(join(out, "walk", "cyberspace"), { recursive: true });
-writeFileSync(join(out, "walk/cyberspace/index.html"), cyberspacePage(readFileSync(join(root, "src/walk/index.html"), "utf8")));
-for (const page of ["account", "publish", "look", "shell", "library"]) {
+writeFileSync(join(out, "walk/cyberspace/index.html"), withOpening(cyberspacePage(walkPage), "Opening Cyberspace…", true));
+for (const page of ["account", "publish", "look", "library"]) {
   mkdirSync(join(out, page), { recursive: true });
   cpSync(join(root, `src/${page}/index.html`), join(out, page, "index.html"));
 }
+mkdirSync(join(out, "shell"), { recursive: true });
+writeFileSync(join(out, "shell/index.html"), withOpening(readFileSync(join(root, "src/shell/index.html"), "utf8"), "Opening…"));
+// What those pages show while a place opens, told which place it is (src/opening/opening.ts): one small plain file at the
+// root, no module, so it runs as the page is read and waits for none of the page's code. Asked for each time, as the pages are.
+await build({ entryPoints: { opening: join(root, "src/opening/opening.ts") }, bundle: true, format: "iife", target: "es2022", minify: process.env.BITPORTAL_MINIFY !== "0", outdir: out, logLevel: "warning" });
 
 if (shellMenu) {
   mkdirSync(join(out, "shell/pictures"), { recursive: true });

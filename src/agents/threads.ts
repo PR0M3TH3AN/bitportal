@@ -12,7 +12,7 @@ import { commandPicker, commands, runCommand, slash } from "../shared/agent-comm
 import { agentDraft } from "../shared/agent-draft.js";
 import { fileCards, fileReceipt, filesLabel, formatSize, previewFiles } from "./file-cards.js";
 import { howMany, pickedFiles, roomFor, type Picked } from "./picked.js";
-import { allowance, readUsage, type Usage } from "../shared/agent-usage.js";
+import { allowance, backAt, readUsage, type Usage } from "../shared/agent-usage.js";
 import { copyMessage } from "./copy.js";
 import { computerMic } from "./dictate.js";
 import { inBitBrowser } from "../shared/shell-way.js";
@@ -28,6 +28,7 @@ import { readCommentMessage } from "../shared/comment-message.js";
 import { address, consult, writable } from "./consult.js";
 import { hardware, requestBox } from "./compute.js";
 import { locator, messageLocator, taskLink } from "../shared/agent-backlog.js";
+import { myRequests } from "./my-requests.js";
 import { backlogView } from "./backlog.js";
 import { contextMenus, fingerSized, quoted, type MenuItem } from "./menu.js";
 import { readRequest } from "../shared/agent-compute.js";
@@ -36,9 +37,18 @@ import { sidebar } from "./library.js";
 import { keepPlace, type Row } from "./place.js";
 import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
-import { AGENTS_MOST_TEXT, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
-import { ago, messageHeading } from "../shared/agent-time.js";
-import { cantReply, steerUnavailable, activeSteer, deliveryLabel, typedBy } from "../shared/agent-delivery.js";
+import { copySessionId } from "../shared/agent-session-id.js";
+import { helperCard } from "../shared/agent-helper.js";
+import { AGENTS_MOST_TEXT, resumeWords, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
+import { ago, noAnswer, messageHeading, untilTime } from "../shared/agent-time.js";
+import { holdBack } from "../shared/agents-hold.js";
+import { carryRefs } from "../shared/agent-library.js";
+import { switcher } from "../shared/agents-switch.js";
+import { before as cameOf, givenBack, goesOnAt, olderIn, wholeChat } from "../shared/agents-one-chat.js";
+import { besidesSent, endedWords, outWords, renameText, stepWords, stillInBox, waitsForBox, switchLabels as ANSWERS } from "../shared/agents-switch-words.js";
+import { whoAnswers } from "./who-answers.js";
+import { heldWords } from "./held-words.js";
+import { cantReply, steerUnavailable, activeSteer, deliveryLabel, takenBack, typedIn, waitsFor } from "../shared/agent-delivery.js";
 import type { Sent } from "./endings.js";
 import { stepsLabel, type AgentLine, type Agents, type SendResult } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
@@ -72,6 +82,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   const delivery = el("delivery");
   const queue = button("queue");
   const steerButton = button("steer");
+  const stopButton=button("stop-turn"), stopBox=el("turn-controls"), alerts=el("chat-alerts");
+  let priorAlerts="";
   const modeHelp = el("delivery-help");
   const budget = el("allowance");
   const refresh = button("refresh-usage");
@@ -165,7 +177,31 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       draw();
     }, 2500);
   }
-  const library = sidebar(() => owner, () => { previousList = ""; list(); }, x => choose(x.host,x.s),root,menus,say);
+  const copyId = button("copy-session-id"), idNotice = el("session-id-notice");
+  let copyPress = 0, hideNotice: ReturnType<typeof setTimeout> | undefined;
+  function dismissId() {
+    copyPress++;
+    clearTimeout(hideNotice);
+    idNotice.hidden = true;
+    idNotice.querySelector("code")!.textContent = "";
+  }
+  button("dismiss-session-id").onclick = dismissId;
+  function copyThreadId(host: string, id: string) {
+    dismissId();
+    const press = copyPress, me = owner;
+    const current = () => !!me && owner === me && !panel.hidden && press === copyPress && agents.session(host, id)?.id === id;
+    void copySessionId(id, current, (copied, full) => {
+      idNotice.querySelector("span")!.textContent = copied ? "Copied" : "Copy blocked. Select the session ID below.";
+      idNotice.querySelector("code")!.textContent = full;
+      idNotice.hidden = false;
+      if (copied) hideNotice = setTimeout(dismissId, 4000);
+    });
+  }
+  const library = sidebar(() => owner, () => {
+    previousList = "";
+    if (pressed()) pressed.acted();
+    else list();
+  }, x => choose(x.host,x.s),copyThreadId,root,menus,say);
   const pending = new Set<string>();
   const used = new Map<string, string>();
   const model = el<HTMLSelectElement>("model");
@@ -174,8 +210,56 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   const models = nextModels();
   const nextModel = () => selected ? models.of(selected.key) : "";
   const pickModel = (name: string) => { if (selected) models.pick(selected.key, name); };
+  // Another AI goes on with this chat (agents-switch.ts): only where its computer can do that.
+  /** Whether what they wrote is kept on this device, so that the page may be closed. */
+  let safe = false;
+  /** The old chat is theirs again, but its computer's list doesn't say so yet. */
+  const freed = new Set<string>();
+  const changing = switcher({ agents, owner: () => owner, changed: () => draw(), done(o) {
+    const from = o.host + "/" + o.from, to = o.to ? o.host + "/" + o.to : "";
+    if (!owner) return;
+    const words = held.of(from, o.id);
+    if (o.state === "on") {
+      const stands = drafts.get(from);
+      if (words !== undefined && stands !== undefined) {
+        const rest = besidesSent(stands, words);
+        if (rest) drafts.set(from, rest); else drafts.delete(from);
+        if (selected?.key === from && draft.value === stands) { draft.value = rest; updateInk(); }
+      }
+      freed.delete(from);
+      if (to) carryRefs(owner, from, to);
+    } else if (o.state === "freed" || o.state === "failed") {
+      // Their words are back in the box, above what they have begun since: the other one never did anything with them.
+      const theirs = words ?? (o.to ? agents.lines(o.host, o.to).find(l => l.who === "user" || l.who === "you")?.text : "") ?? "";
+      if (theirs) held.bring(from, o.id, theirs, to);
+      if (o.state === "freed") {
+        freed.add(from);
+        if (to) carryRefs(owner, to, from);
+        const old = agents.session(o.host, o.from);
+        if (old && selected?.key === to) choose(o.host, old);
+      }
+    } else held.over(from, o.id);
+    wordsMoved();
+    void agents.list(o.host);
+  } });
+  const held = heldWords({ drafts, presses: changing, most: AGENTS_MOST_TEXT,
+    busy: key => pending.has(key) || (selected?.key === key && (note.busy() || (!!voice && voice.state !== "idle"))),
+    show(key, words) { if (selected?.key === key && draft.value !== words) { draft.value = words; updateInk(); } },
+    told(key, kind, fits) {
+      const why = endedWords({ why: "", free: true }, kind) + " " + (fits ? stillInBox : waitsForBox);
+      if (selected?.key === key) hint = why;
+      else unsent.set(key, why);
+    } });
+  const answers = whoAnswers(root, panel);
+  /** Sends nothing at the first press while whoever answers has surely run out. */
+  const holds = holdBack(() => draw());
+  /** What its computer said last of its allowance: with the chat, or when asked. */
+  const usageOf = (host: string, s: AgentSession) => {
+    const fresh = s.kind === "codex" ? remaining.get(host) : undefined, usage = agents.detail?.(host, s.id)?.usage;
+    return fresh && fresh.at >= (usage?.at ?? 0) ? fresh : usage;
+  };
   let filter = "all";
-  let selected: { host: string; id: string; key: string; remote?: string } | null = null;
+  let selected: { host: string; id: string; key: string; remote?: string; before?: string } | null = null;
   const refreshChat = button("refresh-chat");
   const pin=document.createElement("button"), wake=document.createElement("button");
   let view:ReturnType<NonNullable<typeof xr>["capture"]> | undefined;
@@ -212,8 +296,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   let previousLines = "";
   // History refreshes can change the page cursor (and therefore every row key).
   // Keep only the current thread's unchanged documents, never its attachment grants.
-  let downloads: ReturnType<typeof exportActions> | undefined;
-  let pictures: PictureView | undefined;
+  // By session: a chat that changed its AI is two of them, and each file belongs to the one it was made in.
+  const downloads = new Map<string, ReturnType<typeof exportActions>>();
+  const pictures = new Map<string, PictureView>();
+  const picturesOf = (line: AgentLine) => selected ? pictures.get(line.session ?? selected.id) : undefined;
   /** Each steps line, by what it is known by, and how many were ever made. */
   let stepRows = new Map<string, HTMLElement>();
   let stepsMade = 0;
@@ -225,7 +311,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   const speech = reader(message => { hint = message; draw(); });
   const hw = hardware(agents,root);
   const interaction = interactionPanel();
-  form.parentElement!.prepend(interaction.element);
+  const helpers=helperCard(agents,draw,say);
+  const helperBox=document.createElement("section");
+  helperBox.className="reader-card";
+  helperBox.setAttribute("aria-label","Read-only helper");
+  helperBox.hidden=true;
+  let helperMark="";
+  form.parentElement!.prepend(interaction.element,helperBox);
   const comment = cardIn(agents, form, groups, onSent);
   const launchStatus = document.createElement("small");
   launchStatus.setAttribute("role","status");
@@ -233,7 +325,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   groups.before(launchStatus);
   let launch: {host:string;id:string;until:number}|undefined;
   const originals = new Map<string,{host:string;id:string}>();
-  const create = newThread(agents,el<HTMLDialogElement>("new-thread-dialog"),(host,id,source)=>{
+  const create = newThread(agents,el<HTMLDialogElement>("new-thread-dialog"),(host,id,source,note)=>{
+    if (note) unsent.set(host+"/"+id,note); // said under the thread when it opens
     if (source) originals.set(host+"/"+id,{host:source.host,id:source.id});
     launch={host,id,until:Date.now()+45_000};
     launchStatus.textContent="Started · waiting for the thread to sync…";
@@ -269,6 +362,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
   };
   let wantedMessage: string | undefined;
+  const board = myRequests(agents,root,(host,s)=>{
+    machine=machines.value=search.value="";
+    filter="all";
+    for (const b of filters) b.setAttribute("aria-pressed",String(b.dataset.kind===filter));
+    if (selected?.key!==host+"/"+s.id) choose(host,s);
+    else void agents.open(host,s.id);
+  },()=>{ previousList=""; list(); });
   const backlog = backlogView(agents, () => owner, root, async (link, handover) => {
     const account = owner;
     const epoch = generation;
@@ -558,7 +658,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     mobileChat = false;
     cancelChat();
     cancelGroups();
-    refreshChat.hidden = true;
+    refreshChat.hidden = copyId.hidden = true;
+    copyId.title = "";
+    copyId.onclick = null;
+    dismissId();
     xr?.selection(null);
     view=undefined;
     wake.hidden=pin.hidden=true;
@@ -575,10 +678,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (hadSelection) agents.close();
     documents.clear();
     stepRows.clear();
-    downloads?.clear();
-    downloads = undefined;
-    pictures?.clear();
-    pictures = undefined;
+    for (const map of [downloads, pictures]) { for (const one of map.values()) one.clear(); map.clear(); }
     picker.reset();
     noticeCommand.textContent="";
     draft.value = hint = previousLines = "";
@@ -588,9 +688,12 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     place.clear();
     documents.clear();
     status.textContent = "";
+    stopBox.hidden=true;
+    helperMark="";helperBox.hidden=true;helperBox.replaceChildren();
     remote.removeAttribute("href");
     model.replaceChildren();
     options = "";
+    answers.hide();
     suggest.hidden = true;
     draft.placeholder = "Message";
     draft.classList.remove("suggested");
@@ -608,7 +711,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     el("welcome").hidden=true;
     const key = host + "/" + s.id;
     selected = { host, id: s.id, key, remote: s.remote };
-    refreshChat.hidden = false;
+    refreshChat.hidden = copyId.hidden = false;
+    copyId.title = "Copy session ID · " + s.id;
+    copyId.onclick = () => { if (selected?.key === key) copyThreadId(host, s.id); };
     xr?.selection(selected);
     draft.value = drafts.get(key) ?? "";
     showPicked();
@@ -617,6 +722,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     updateInk();
     if (!xr && narrow()) showChat();
     void agents.open(host, s.id);
+    const old = cameOf(agents, host, s.id);
+    if (old) agents.glance?.(host, old);
     draw();
     place.end();
   }
@@ -666,13 +773,32 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       machines.hidden = views.length < 2;
     }
     const q = search.value.trim().toLowerCase();
-    const prefs = library.state();
-    const signature = JSON.stringify([prefs,views.map(v => [v.host.pubkey, v.state, v.trouble, v.silent]), machineList, machine, filter, q, selected?.key]);
+    const notices=views.flatMap(v=>(v.state?.sessions??[]).filter(s=>s.notice).map(s=>({host:v.host.pubkey,s})));
+    const alertsKey=JSON.stringify(notices.map(({host,s})=>[host,s.id,s.notice?.id,s.title]));
+    if (alertsKey!==priorAlerts) {
+      priorAlerts=alertsKey;
+      alerts.hidden=!notices.length;
+      alerts.replaceChildren(...notices.map(({host,s})=>{
+        const b=document.createElement("button");
+        b.type="button";
+        b.textContent=(s.notice!.kind==="asks" ? "Needs you" : "Finished")+" · "+label(s);
+        b.onclick=()=>{
+          const chat=agents.session(host,s.id);
+          if (!chat || chat.notice?.id!==s.notice?.id) return;
+          choose(host,chat);
+          agents.noticeSeen?.(host,s.id,s.notice!.id);
+        };
+        return b;
+      }));
+    }
+    const prefs = library.state(views);
+    const signature = JSON.stringify([prefs,views.map(v => [v.host.pubkey, v.state, v.trouble, v.silent, v.seenAt]), machineList, machine, filter, q, selected?.key]);
     if (previousList === signature) return library.tick(groups);
     revoke();
     previousList = signature;
     const scroll = groups.scrollTop;
-    const focused = root.activeElement instanceof HTMLElement ? root.activeElement.dataset.thread : "";
+    const active = root.activeElement;
+    const focused = active instanceof HTMLElement && groups.contains(active) ? active.dataset.thread ?? active.dataset.shortcut : undefined;
     const entries: Entry[] = [];
     for (const v of views) {
       const host = v.host.pubkey;
@@ -683,7 +809,20 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         entries.push({ host, key: host + "/" + s.id, s, machine: v.state?.host || v.host.name, offline: !!v.trouble || v.silent });
       }
     }
-    const rows = library.rows(entries, selected?.key, q, ...prefs);
+    const rows = document.createDocumentFragment();
+    for (const v of views) {
+      if ((machine && machine !== v.host.pubkey) || (!v.silent && !v.trouble)) continue;
+      const name = v.state?.host || v.host.name;
+      const line = document.createElement("h2");
+      line.textContent = v.trouble ? name + ": " + v.trouble : noAnswer(name, v.seenAt, Date.now());
+      const retry = document.createElement("button");
+      retry.textContent = "Try again";
+      retry.setAttribute("aria-label", "Try again · " + name);
+      retry.onclick = () => void agents.list(v.host.pubkey);
+      rows.append(line, retry);
+    }
+    const hasWarning = !!rows.childElementCount;
+    rows.append(library.rows(entries, selected?.key, q, ...prefs));
     for (const v of views) {
       const host = v.host.pubkey;
       if (machine && host !== machine) continue;
@@ -703,17 +842,17 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         rows.append(older);
       }
     }
-    if (!entries.length) {
+    if (!entries.length && !hasWarning) {
       const empty = document.createElement("h2");
       const chosen = views.find(v => v.host.pubkey === machine);
-      empty.textContent = chosen && !chosen.state ? chosen.trouble || (chosen.silent ? "No answer from this computer" : "Connecting…") : "No matching threads";
+      empty.textContent = chosen && !chosen.state ? "Connecting…" : q ? "No matching threads" : "No threads here yet";
       rows.append(empty);
     }
     // While something waits on them, the first question is the loudest thing on the page, not New thread.
     button("new-thread").classList.toggle("calm", !!rows.querySelector(".waiting"));
     groups.replaceChildren(rows);
     groups.scrollTop = scroll;
-    if (focused) for (const item of groups.querySelectorAll("button")) if (item.dataset.thread === focused) item.focus({ preventScroll: true });
+    if (focused) library.refocus(focused);
   }
   function commandMenu() {
     if (!selected || !owner || pending.has(selected.key)) return;
@@ -725,9 +864,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const usage = fresh && fresh.at >= (info.usage?.at ?? 0) ? fresh : info.usage;
     const computer = agents.computers().find(v=>v.host.pubkey===host && v.host.owner===owner);
     return commands({session,detail:{...info,usage}, model:nextModel(), steering:turn,
-      writable:session.can.includes("send"), attachment:picked.some(selected?.key), earlier:agents.earlier(host,id),
+      writable:session.can.includes("send"), attachment:picked.some(selected?.key), earlier:!!olderIn(agents,host,id),
       refreshUsage:computer?.codexUsage && !computer.trouble && !refreshing.has(host) ? ()=>refresh.click() : undefined,
-      previous:()=>void agents.showEarlier(host,id), refresh:()=>void agents.open(host,id),
+      previous:()=>void agents.showEarlier(host,olderIn(agents,host,id) || id), refresh:()=>void agents.open(host,id),
       delivery:value=>{ turn=value; }, select:pickModel });
   }
   const noticeCommand = document.createElement("small");
@@ -764,6 +903,26 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       local.busy() || pending.has(key) ||
       voice?.state === "listening" || voice?.state === "working";
   }
+  /** The other AI goes on with the chat in front, from here or from another device: that is where they read and write on. */
+  function follow() {
+    if (!selected) return;
+    const { host, id, key } = selected, s = agents.session(host, id), to = goesOnAt(agents, host, s);
+    if (freed.has(key)) { if (!s?.goesOn) freed.delete(key); return; }
+    if (!to || pending.has(key)) return;
+    const next = host + "/" + to;
+    // The list may know of it before the press is answered: words that have gone don't come along, to be sent twice.
+    const press = changing.press(host, id), sent = press ? held.of(key, press) ?? "" : "", rest = besidesSent(draft.value, sent);
+    if (rest && !drafts.has(next)) {
+      drafts.set(next, rest);
+      if (sent && rest !== draft.value) drafts.set(key, sent); else drafts.delete(key);
+    }
+    choose(host, agents.session(host, to)!);
+  }
+  /** Whether the words in the box can go now, to whoever answers next. */
+  const goes = (s: AgentSession, host: string, key: string) => changing.chosen(host, s.id) ? changing.ready(host, s.id) && !picked.has(key) :
+    s.can.includes("send") && selected?.remote === s.remote && !changing.busy(host, s.id) &&
+    !(s.kind==="codex" && s.where==="saved" && (agents.detail?.(host,s.id)?.resumeLimits==="unavailable" ||
+      !agents.detail?.(host,s.id)?.resumeLimits && agents.historyStatus?.(host,s.id)?.loading));
   function draw() {
     if (panel.hidden) return;
     create.refresh();
@@ -782,13 +941,22 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         launchStatus.textContent="Thread started. Refresh the list to find it.";
       }
     }
-    if (selected && !agents.session(selected.host, selected.id)) { clear(); expand(false); }
+    if (selected && !agents.session(selected.host, selected.id)) {
+      // Its first turn failed and the list says so before the answer does: they stay in the conversation.
+      const { host, before } = selected, back = givenBack(agents, host, before ?? "");
+      if (back) return choose(host, agents.session(host, back)!);
+      clear(); expand(false);
+    }
+    follow();
     list();
     comment.draw(owner, selected);
     if (!selected) return;
     const { host, id, key } = selected;
     const s = agents.session(host, id)!;
+    selected.before = cameOf(agents, host, id);
     const can = s.can.includes("send") && selected.remote === s.remote;
+    const other = changing.chosen(host, id), moving = changing.busy(host, id);
+    if (other) turn = "";
     if (xr) {
       wake.hidden=!s.can.includes("wake");
       pin.hidden=!can;
@@ -801,12 +969,12 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const offline = !!computer?.trouble || !!computer?.silent;
     el("detail").classList.toggle("spinning", s.state === "working" && !offline);
     if (offline) el("detail").textContent = provider(s) + " · Offline" + (computer?.seenAt ? " · last answered " + ago(computer.seenAt) : "");
-    remote.hidden = !s.remote || can;
+    remote.hidden = !s.remote || can || !!other;
     if (s.remote) remote.href = s.remote;
     else remote.removeAttribute("href");
     form.hidden = false;
-    button("recheck").hidden = button("copy-draft").hidden = can;
-    status.textContent = !can
+    button("recheck").hidden = button("copy-draft").hidden = can || !!other || moving;
+    status.textContent = other || moving ? "" : !can
       ? selected.remote !== s.remote ? "Connection changed. Reopen this thread to verify the destination."
         : `Can’t reply here: ${cantReply(s) || "its connection is changing"}. Your draft stays here.`
       : hint || (computer?.silent && !computer.trouble ? "This computer isn’t answering. Send asks it again first, and keeps your draft if it doesn’t." : "");
@@ -822,7 +990,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     button("attach").setAttribute("aria-label", most > 1 ? `Attach up to ${most} files, or a Forge drawing` : "Attach a file or Forge drawing");
     button("attach").title = (most > 1 ? `Up to ${most} files: pictures` : "Pictures") + ATTACH_KINDS;
     room.firstElementChild!.textContent = roomFor(most,picked.list(key));
-    draftButtons(can, key);
+    draftButtons(goes(s, host, key), key);
     noteButton.hidden=!note.busy() && (!note.supported || !supportsFiles() || picked.some(key) || !!turn);
     noteButton.disabled=pending.has(key) || local.busy() || loading || !!voice && voice.state!=="idle";
     if (note.busy()) {
@@ -830,6 +998,29 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     const info = agents.detail?.(host, id) ?? {};
     const target=selected;
+    const card=helpers(host,id,()=>selected===target && !panel.hidden);
+    const readerMark=JSON.stringify([owner,host,id,info.helper?.id,card.lines,card.buttons.map(b=>b.label)]);
+    if (readerMark!==helperMark) {
+      helperMark=readerMark;
+      helperBox.hidden=!card.lines.length;
+      helperBox.replaceChildren(...card.lines.map((line,i)=>{
+        const row=document.createElement(i===0 ? "strong" : "div");
+        row.textContent=line;
+        return row;
+      }),...card.buttons.map(b=>{
+        const press=document.createElement("button");
+        press.type="button";press.textContent=b.label;press.onclick=b.press;
+        return press;
+      }));
+    }
+    const stopping=agents.stopStatus?.(host,id) ?? "", stoppable=info.stopTurn;
+    stopBox.hidden=!stopping && (!agents.stopTurn || !stoppable);
+    stopButton.hidden=!!stopping || !stoppable;
+    stopButton.disabled=offline;
+    stopBox.querySelector("span")!.textContent=stopping;
+    stopButton.onclick=()=>{
+      if (stoppable && selected===target && !offline) void agents.stopTurn?.(host,id,stoppable);
+    };
     if (info.interaction && interaction.element.hidden) stopAudio();
     interaction.update(agents.answer ? info.interaction : undefined,async (request,answers)=>{
       if (!agents.answer || selected!==target || panel.hidden) throw Error();
@@ -840,8 +1031,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       }
       return result;
     });
-    const fresh = s.kind === "codex" ? remaining.get(host) : undefined;
-    const usage = allowance(fresh && fresh.at >= (info.usage?.at ?? 0) ? fresh : info.usage);
+    const spent = usageOf(host, s), usage = allowance(spent);
     refresh.hidden = s.kind !== "codex" || !agents.computers().some(v => v.host.pubkey === host && v.codexUsage);
     refresh.disabled = refreshing.has(host) || offline;
     refresh.textContent = refreshing.has(host) ? "Checking…" : failedUsage.has(host) ? "Refresh failed · Retry" : "Refresh usage";
@@ -851,20 +1041,21 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const report = budget.querySelector("span")!;
     if (report.textContent !== budgetText) report.textContent = budgetText;
     const active = activeSteer(s,info.steerTurn);
-    delivery.hidden = !can && !turn;
+    delivery.hidden = !!other || moving || !can && !turn;
     const stale = invalidSteer();
     queue.disabled = pending.has(key);
     steerButton.disabled = pending.has(key) || !active || picked.some(key) || !!nextModel();
     queue.setAttribute("aria-pressed",String(!turn));
     steerButton.setAttribute("aria-pressed",String(!!turn));
     send.classList.toggle("steering",!!turn);
-    const help = stale ? "Turn changed. Choose again." :
+    const limits=s.kind==="codex" && s.state==="idle" ? resumeWords(info.resumeLimits) : "";
+    const help = limits || (stale ? "Turn changed. Choose again." :
       turn ? "Guide the current turn." : picked.some(key) ? "Files use Queue." :
       nextModel() ? "Model changes use Queue." : s.kind==="claude" ? "Claude can’t steer here." :
-      active ? "Send after this turn." : steerUnavailable(s);
+      active ? "Send after this turn." : steerUnavailable(s));
     if (modeHelp.textContent!==help) modeHelp.textContent=help;
     if (stale) status.textContent = "Steer unavailable. Review the draft and select Queue or the new turn.";
-    const lines = agents.lines(host, id);
+    const lines = wholeChat(agents, host, id);
     if ((receipt || fileId) && !turn && can && !pending.has(key)) {
       const i = lines.map(l => {
         if (!fileId) return l.text === receipt && !!(l.sent || l.who === "you");
@@ -876,15 +1067,15 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         if (lines[i].sent === "steered" || lines[i].via==="steered") status.textContent = "Steered · accepted in the active turn.";
         else if (lines[i].sent === "here") status.textContent = "Delivered · confirmed in the conversation.";
         else if (lines[i].sent === "delivered") status.textContent = lines[i].replied ? "Delivered." : "Delivered to its inbox.";
-        else if (lines[i].sent === "queued") status.textContent = "Queued on your computer.";
+        else if (lines[i].sent === "queued") status.textContent = lines[i].waitsFor ? "" : "Queued on your computer."; // What it waits for stands at the message.
         else if (lines[i].sent === "accepted" && s.kind === "claude" && s.where === "app") status.textContent = note?.text || "Delivered to its inbox.";
         else if (lines[i].sent === "accepted") status.textContent = "Queue accepted · waiting for the conversation.";
         else if (note) status.textContent = note.text;
       }
     }
     if (info.model) el("detail").textContent += " · " + info.model;
-    const back = originals.get(key);
-    original.hidden = !back || !agents.session(back.host,back.id);
+    const source = originals.get(key);
+    original.hidden = !source || !agents.session(source.host,source.id);
     continueIn.disabled = pending.has(key) || note.busy();
     const choices = info.models ?? [];
     const next = JSON.stringify(choices);
@@ -898,11 +1089,45 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (model.value !== shown) model.value = shown;
     model.hidden = !can || !choices.length;
     model.disabled = pending.has(key) || !!turn;
-    if (can && !turn && !pending.has(key)) status.textContent = models.words(key) || status.textContent;
+    const offers = changing.offered(host, id), back = changing.trouble(host, id) && s.cameFrom ? offers : "";
+    if (offers) model.hidden = continueIn.hidden = true;
+    else continueIn.hidden = false;
+    const saying = changing.words(host, id, usage.limited), files = picked.list(key), stays = other ? changing.stays(host, id) : null;
+    // Claude stopped for lack of allowance: right there is who could go on. Where the other one couldn't either, both are said.
+    const both = changing.gaveBack(host, id);
+    const out = offers && !other && !moving && (!saying.length || both) && usage.limited && (s.state === "idle" || s.state === "stopped") ? outWords(s.kind, untilTime(backAt(spent))) : "";
+    // Their press on Send was held: that line says it all, and "Send anyway" stands beside it.
+    const wait = !other && !moving && (draft.value.trim() || picked.some(key)) ? holds.words(key, s, spent) : "";
+    // Both have run out: first the one that answers now, then the other one "either".
+    const first = both ? wait || out : "";
+    const said = [...(first ? [first] : []), ...saying, ...(moving && safe && changing.taken(host, id) && !embedded ? [stepWords.close] : []), ...(both ? held.waiting(key) ? [waitsForBox] : draft.value && !wait ? [stillInBox] : [] : []),
+      ...(other && picked.has(key) ? [stepWords.files(other, files.length === 1 && files[0]!.item.type.startsWith("image/"))] : []), ...(first ? [] : wait ? [wait] : out ? [out] : [])];
+    answers.draw({ key, now: s.kind, other: offers, chosen: other, moving, model: models.of(key) || info.model || "", models: can ? choices : [], picked: models.of(key),
+      words: said, disabled: pending.has(key) || moving || note.busy(), more: changing.more(host, id),
+      also: stays?.why === "in-the-way" && stays.file ? { label: ANSWERS.rename(s.kind), act: () => {
+        if (selected?.key !== key) return;
+        changing.choose(host, id, false);
+        // Never over what they have written: beside it.
+        draft.value = [draft.value.trim(), renameText(stays.file)].filter(Boolean).join("\n\n");
+        draft.dispatchEvent(new Event("input"));
+        draft.focus();
+      } } : wait ? { label: ANSWERS.anyway, act: () => {
+        if (selected?.key !== key || send.disabled) return;
+        holds.pass(key, spent);
+        send.click();
+      } } : undefined,
+      undo: other && !moving ? (stays ? ANSWERS.goOn(s.kind) : ANSWERS.stay(s.kind)) : back ? ANSWERS.back(back) : (out || wait) && !both && offers ? ANSWERS.let(offers) : "",
+      choose(kind, name) {
+        if (selected?.key !== key || !owner) return;
+        if (kind === s.kind) { pickModel(name); turn = ""; }
+        changing.choose(host, id, kind !== s.kind);
+      },
+      elsewhere: () => continueIn.click() });
+    if (can && !turn && !other && !moving && !pending.has(key)) status.textContent = models.words(key) || status.textContent;
     const history = agents.historyStatus?.(host,id);
     const lastReply = lines.slice().reverse().find(l => l.who === "agent")?.replyMs;
     const token = JSON.stringify([lastReply, info.suggestion]);
-    suggest.hidden = picked.some(key) || !can || offline || !!draft.value || pending.has(key) || !!voice && voice.state !== "idle" ||
+    suggest.hidden = picked.some(key) || !can || !!other || moving || offline || !!draft.value || pending.has(key) || !!voice && voice.state !== "idle" ||
       !!history?.loading || !!history?.retry || local.busy() || (s.state !== "idle" && s.state !== "stopped") ||
       !info.suggestion || token === used.get(key);
     draft.placeholder = !suggest.hidden ? info.suggestion! : can ? "Message" : "Draft a reply";
@@ -914,7 +1139,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     retry.hidden = !history?.retry;
     // With nothing else in the thread, why it is empty stands in the middle of it, not in the corner above.
     recent.classList.toggle("alone", !!history?.retry && !lines.length);
-    button("earlier").hidden = !agents.earlier(host, id) || !!history?.loading;
+    button("earlier").hidden = !olderIn(agents, host, id) || !!history?.loading;
     picker.draw();
     const outcomes = new Map(lines.filter(l=>l.of && l.delivery).map(l=>[l.of,l]));
     // A refreshed snapshot can give identical rows new transport keys and
@@ -936,28 +1161,51 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     latestReply = undefined;
     const accountForFiles = owner;
     const selection = selected;
-    const exports = accountForFiles && (downloads ??= exportActions(agents,accountForFiles,host,id,
+    const exports = accountForFiles;
+    for (const id of accountForFiles ? new Set([selected.id, ...lines.flatMap(l => l.session ?? [])]) : []) {
+    if (!downloads.has(id)) downloads.set(id, exportActions(agents,accountForFiles!,host,id,
       ()=>selected===selection && owner===accountForFiles && !panel.hidden));
-    if (exports && !pictures && agents.detail?.(host, id)?.showsPictures) pictures = pictureView(record, (ids, more) => {
+    if (!pictures.has(id) && agents.detail?.(host, id)?.showsPictures) pictures.set(id, pictureView(record, (ids, more) => {
       const from = agents.computers().find(c => c.host.pubkey === host && c.host.owner === accountForFiles)?.host;
       return from ? agents.ask(from, "pictures", { session: id, ids, ...(more.proof ? {} : { sign: 1 }), ...more }, 60_000) : Promise.reject(Error());
     }, () => selected === selection && owner === accountForFiles && !panel.hidden, {
       held: filesHeld,
       allow: () => mayShareFiles("Not allowed. Pictures go to your file server under your own key.", "Allow"),
       sign: async hash => {
-        const vault = await quietVault(accountForFiles);
+        const vault = await quietVault(accountForFiles!);
         if (!vault) throw Error();
         return JSON.stringify(await signUpload(hash, vault, WEEK));
       },
       week: () => agents.detail?.(host, id)?.fileDays === 7,
-    });
+    }));
+    }
     /** A file its agent links to: a picture Claude sent shows in place, anything else is a button. */
-    const linked = (href: string) => {
-      const file = s.kind === "claude" && pictures ? fileOffer(href) : undefined;
-      return file && /\.(?:png|jpe?g|webp|gif)$/i.test(file.name) ? pictures!.show({ id: file.id, name: file.name, named: true }) : exports ? exports.button(href) : undefined;
+    const linked = (href: string, from: string, by: string) => {
+      const shows = by === "claude" ? pictures.get(from) : undefined, file = shows ? fileOffer(href) : undefined;
+      return file && /\.(?:png|jpe?g|webp|gif)$/i.test(file.name) ? shows!.show({ id: file.id, name: file.name, named: true }) : downloads.get(from)?.button(href);
     };
     const make = (line: AgentLine) => {
       const row = document.createElement("article");
+      if (line.turnover) {
+        const words = document.createElement("b");
+        words.textContent = line.text;
+        row.className = "note turnover";
+        const heading = messageHeading(words, line.at);
+        if (line.opens) {
+          const open = document.createElement("details"), first = document.createElement("summary"), rest = document.createElement("p"), arrow = document.createElement("i");
+          arrow.setAttribute("aria-hidden", "true");
+          const turn = () => { arrow.textContent = open.open ? "▾" : "▸"; };
+          open.ontoggle = turn;
+          turn();
+          first.append(arrow, heading);
+          rest.textContent = line.opens;
+          open.append(first, rest);
+          row.append(open);
+        } else row.append(heading);
+        return row;
+      }
+      // Which of the two said it, where another AI went on with the chat.
+      const from = line.session ?? id, name = (line.by ?? s.kind) === "codex" ? "Codex" : "Claude", lineKey = host + "/" + from;
       const put = new Set<() => void>();
       previews.set(row, put);
       row.className = line.starter ? "note starter" : line.who;
@@ -965,8 +1213,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const author = document.createElement("b");
       const route = deliveryLabel(line);
       if (route) row.dataset.route = line.via==="steered" || line.sent==="steered" || line.steering ? "steered" : "queued";
-      author.textContent = route || (line.who === "agent" ? provider(s) : line.who === "note" ? "Computer" :
-        line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" || line.sent === "delivered" ? "You" : line.command ? "Command" : typedBy(s));
+      author.textContent = route || (line.who === "agent" ? name : line.who === "note" ? "Computer" :
+        line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" || line.sent === "delivered" ? "You" : line.command ? "Command" : typedIn(line, agents.session(host, from)));
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
       if (line.starter) author.textContent = "Turn";
       const {text: said, seal} = splitFile(line.text);
@@ -976,7 +1224,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const received = line.who === "user" ? fileReceipt(text) : undefined;
       // Their own pictures, from the session's computer (nswp-agents D398): so they stand there after a reload, and on
       // every device. The page that sent one still has it.
-      const own = line.who === "user" && pictures && line.pictures && !(received && cards.has(received.id, key)) ? line.pictures : [];
+      const own = line.who === "user" && picturesOf(line) && line.pictures && !(received && cards.has(received.id, lineKey)) ? line.pictures : [];
       // What came with them and isn't a picture still has its card.
       const others = own.length ? received?.files.filter(f => !f.mime.startsWith("image/")) ?? [] : [];
       const display = own.length ? own.reduce(words => words.replace(/(?:^|\n)\[picture\]$/, ""), received?.text ?? text) : received?.text ?? text;
@@ -989,7 +1237,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (line.who === "note" || line.command) row.append(display);
       else {
         const identity = line.who + "/" + display;
-        const prose = documents.get(identity)?.shift() ?? richText(display,line.who==="agent" && exports ? linked : undefined);
+        const prose = documents.get(identity)?.shift() ?? richText(display,line.who==="agent" && exports ? href => linked(href, from, line.by ?? s.kind) : undefined);
         proses.set(row, { identity, prose });
         row.append(prose);
       }
@@ -1022,11 +1270,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       } else if (own.length) {
         const strip = document.createElement("div");
         strip.className = "own-pictures";
-        strip.append(...own.map(p => pictures!.show({ ...p, named: true })));
+        strip.append(...own.map(p => picturesOf(line)!.show({ ...p, named: true })));
         row.append(strip);
-        if (others.length) cards.render(row,key,received!.id,{ ...received!, files:others },outcome,put,line.sent==="queued" || line.sent==="accepted");
+        if (others.length) cards.render(row,lineKey,received!.id,{ ...received!, files:others },outcome,put,line.sent==="queued" || line.sent==="accepted");
       } else if (received || (seal && seal.pubkey === owner && line.who === "you")) {
-        cards.render(row,key,received?.id ?? seal!.id,received,outcome,put,line.sent==="queued" || line.sent==="accepted");
+        cards.render(row,lineKey,received?.id ?? seal!.id,received,outcome,put,line.sent==="queued" || line.sent==="accepted");
       } else if (seal) row.append(" [Encrypted attachment]");
       const tail = line.text.split("\n").at(-1);
       if (tail?.startsWith('{"type":"forge-review"')) try {
@@ -1044,7 +1292,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         let kept = requests.get(id);
         if (!kept || kept.owner !== owner) {
           const account = owner;
-          kept = { owner: account, box: requestBox(agents, { host, session: s.id, request: asked.request, agent: provider(s), canSend: () => writable(agents, address(host, s), account) }) };
+          kept = { owner: account, box: requestBox(agents, { host, session: s.id, request: asked.request, agent: name, canSend: () => writable(agents, address(host, s), account) }) };
           requests.set(id, kept);
         }
         row.append(kept.box);
@@ -1052,12 +1300,12 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (line.who === "agent" && text.trim()) {
         const read = document.createElement("button");
         read.type = "button";
-        read.title = "Read aloud with the " + provider(s) + " voice";
+        read.title = "Read aloud with the " + name + " voice";
         read.className = "read";
         read.textContent = "Read aloud";
         read.onclick = () => {
           if (loading || voice && voice.state !== "idle") return;
-          void speech.read(text, read, s.kind, active => {
+          void speech.read(text, read, line.by ?? s.kind, active => {
             read.textContent = active ? "Stop reading" : "Read aloud";
             speaker = active ? row : undefined;
             row.classList.toggle("reading", active);
@@ -1079,7 +1327,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
           add.className = "task-link";
           add.textContent = "Add to backlog";
           add.onclick = async () => {
-            const link = taskLink({provider:s.kind, thread:id, machine:computer?.state?.host || computer?.host.name,
+            const link = taskLink({provider:line.by ?? s.kind, thread:from, machine:computer?.state?.host || computer?.host.name,
               repo:s.folder.split(/[\\/]/).pop(), message:await messageLocator(line), computer:await locator(host)});
             if (link && row.isConnected && !panel.hidden && selected === selection && owner === accountForFiles) backlog.fromMessage(link);
           };
@@ -1099,6 +1347,39 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         }
       }
       if (tools.childElementCount) row.append(tools);
+      const waits = waitsFor(line, computer?.state?.host || computer?.host.name || "");
+      if (waits || (line.back && agents.takeBack)) {
+        const foot = document.createElement("p");
+        foot.className = "waits-for";
+        if (waits) foot.append(Object.assign(document.createElement("span"), { textContent: waits }));
+        if (line.back && agents.takeBack) {
+          const back = document.createElement("button");
+          back.type = "button";
+          back.className = "take-back";
+          back.textContent = "Take back";
+          back.onclick = async () => {
+            back.disabled = true;
+            const got = await agents.takeBack!(host, from, line);
+            if (selected !== selection || panel.hidden) {
+              // They have gone on to another thread: its words wait in this one.
+              if (got.ok) drafts.set(key, [drafts.get(key)?.trimEnd(), display].filter(Boolean).join("\n\n").slice(0, draft.maxLength));
+              return;
+            }
+            back.disabled = false;
+            let where = "Attach its file again if you still want it.";
+            if (got.ok) {
+              receipt = fileId = "";
+              const had = draft.value.trimEnd();
+              draft.value = [had, display].filter(Boolean).join("\n\n").slice(0, draft.maxLength);
+              draft.dispatchEvent(new Event("input"));
+              if (!received && !seal) where = had ? "Its words are under your draft." : "Its words are in the field.";
+            }
+            status.textContent = hint = takenBack(got, where);
+          };
+          foot.append(back);
+        }
+        row.append(foot);
+      }
       return row;
     };
     const wereSteps = stepRows;
@@ -1113,7 +1394,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const { seal } = splitFile(line.text);
       const carded = !!seal || !!fileReceipt(line.text);
       return { key: line.key, news: line.who === "agent" ? line.text : undefined, make: () => make(line),
-        same: JSON.stringify([said, line.undated ? 0 : at, outcomes.get(line.key)?.text, outcomes.get(line.key)?.delivery, carded && cardVersion, !!line.pictures && !!pictures, s.remote]) };
+        same: JSON.stringify([said, line.undated ? 0 : at, outcomes.get(line.key)?.text, outcomes.get(line.key)?.delivery, carded && cardVersion, !!line.pictures && !!picturesOf(line), s.remote]) };
     });
     if (uploading) {
       const { files, text, stage: word, at } = uploading;
@@ -1139,9 +1420,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     place.draw(rows);
     documents.clear();
     latestReply = [...el("lines").querySelectorAll<HTMLElement>(":scope > article[data-reply]")].pop();
-    pictures?.look();
+    for (const one of pictures.values()) one.look();
     if (exports) {
-      exports.restore(el("lines"));
+      for (const one of downloads.values()) one.restore(el("lines"));
       place.settle();
     }
     if (wantedMessage && crypto.subtle) {
@@ -1163,7 +1444,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         } else if (hits.length > 1) {
           status.textContent = "Multiple matching messages. Select the original in chat.";
         } else {
-          status.textContent = agents.earlier(host,id) ? "Load earlier messages to find the original." : "Original message is outside the synced history.";
+          status.textContent = olderIn(agents,host,id) ? "Load earlier messages to find the original." : "Original message is outside the synced history.";
         }
       });
     }
@@ -1176,7 +1457,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   /** What it looked at, small, under its steps. Those already there stay as they are. */
   function drawStepPictures(box: HTMLDetailsElement, line: AgentLine) {
     let strip = box.querySelector<HTMLElement>(":scope > .step-pictures");
-    if (!pictures || !line.pictures?.length) return strip?.remove();
+    const shows = picturesOf(line);
+    if (!shows || !line.pictures?.length) return strip?.remove();
     if (!strip) {
       strip = document.createElement("div");
       strip.className = "step-pictures";
@@ -1184,7 +1466,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     const had = new Map([...strip.querySelectorAll<HTMLElement>(":scope > .agent-shown")].map(p => [p.dataset.picture, p]));
     const all: HTMLElement[] = line.pictures.map(p => {
-      const kept = had.get(p.id) ?? pictures!.show(p);
+      const kept = had.get(p.id) ?? shows.show(p);
       kept.dataset.picture = p.id;
       return kept;
     });
@@ -1221,7 +1503,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       row.dataset.steps = String(++stepsMade);
       const box = document.createElement("details");
       box.append(document.createElement("summary"), document.createElement("ul"));
-      box.ontoggle = () => { pictures?.look(); if (!box.open && box.isConnected && !stepsInView()) place.rejoin(); };
+      box.ontoggle = () => { picturesOf(line)?.look(); if (!box.open && box.isConnected && !stepsInView()) place.rejoin(); };
       row.append(box);
     }
     was.delete(which);
@@ -1287,18 +1569,25 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     return row && messageWords.has(row) ? { menu: messageMenu(row), refocus: focusMessage(row) } : undefined;
   });
   function readVisible() {
-    if (document.hidden || panel.hidden || !selected || !owner || !latestReply || !record.clientHeight) return;
+    if (document.hidden || panel.hidden || !selected || !owner || !record.clientHeight) return;
     const {host,id,key} = selected;
     const history = agents.historyStatus?.(host,id);
     if (history?.loading || history?.retry) return;
     // A suggestion or an on-screen keyboard can move the bottom edge after
     // history renders. Check the reply itself, not the end of the scroll area.
+    const chat=agents.session(host,id);
+    const unobscured=!root.querySelector("dialog[open]");
+    if (unobscured && chat?.notice?.kind==="asks" && !interaction.element.hidden && interaction.element.getClientRects().length)
+      agents.noticeSeen?.(host,id,chat.notice.id);
+    if (!latestReply) return;
     const box = record.getBoundingClientRect(), reply = latestReply.getBoundingClientRect();
     if (Math.min(box.bottom,reply.bottom) - Math.max(box.top,reply.top) < 20) return;
+    if (unobscured && chat?.notice?.kind==="done" && chat.lastReply && Number(latestReply.dataset.reply)>=chat.lastReply)
+      agents.noticeSeen?.(host,id,chat.notice.id);
     if (markSeen(owner,key,Number(latestReply.dataset.reply))) list();
   }
   record.addEventListener("scroll", readVisible);
-  record.addEventListener("scroll", () => pictures?.look());
+  record.addEventListener("scroll", () => { for (const one of pictures.values()) one.look(); });
   document.addEventListener("visibilitychange", readVisible);
   window.addEventListener("bitportal:synced", draw);
   window.addEventListener("storage", e => { if (e.key?.startsWith("bitportal:agent-")) draw(); });
@@ -1326,7 +1615,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   button("computers").onclick = settings;
   button("hardware").onclick = () => { stopAudio(); hw.open(); };
   button("backlog-open").onclick = () => { stopAudio(); backlog.open(); };
-  button("earlier").onclick = () => { if (selected) void agents.showEarlier(selected.host, selected.id); };
+  button("earlier").onclick = () => { if (selected) void agents.showEarlier(selected.host, olderIn(agents, selected.host, selected.id) || selected.id); };
   for (const b of filters) b.onclick = () => {
     filter = b.dataset.kind!;
     for (const f of filters) f.setAttribute("aria-pressed", String(f === b));
@@ -1371,7 +1660,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (draft.value) drafts.set(selected.key, draft.value);
     else { drafts.delete(selected.key); draw(); return; }
     const s = agents.session(selected.host, selected.id);
-    draftButtons(!!s && s.remote === selected.remote && s.can.includes("send"), selected.key);
+    draftButtons(!!s && goes(s, selected.host, selected.key), selected.key);
   };
   /** The kept words follow at once (main.ts): left for the next look every two seconds, a page closed right after a send
    *  brought the sent words back, to be sent twice. */
@@ -1383,8 +1672,20 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     picker.reset();
     noticeCommand.textContent="";
     const target = agents.session(selected.host, selected.id);
-    if (!target?.can.includes("send") || target.remote !== selected.remote) { draw(); return; }
+    if (target && changing.chosen(selected.host, target.id)) {
+      const { host, id, key } = selected, words = draft.value, text = view ? words + "\n\n" + view.text : words;
+      if (!goes(target, host, key) || text.length > AGENTS_MOST_TEXT) { draw(); return; }
+      stopAudio();
+      drafts.set(key, words);
+      safe = false;
+      const press = changing.go(host, id, text);
+      if (press) held.keep(key, press, words), wordsMoved();
+      return draw();
+    }
+    if (!target?.can.includes("send") || target.remote !== selected.remote || changing.busy(selected.host, target.id)) { draw(); return; }
     const { host, id, key } = selected;
+    if (!turn && holds.press(key, target, usageOf(host, target))) { hint = ""; return draw(); }
+    changing.read(host, id);
     const value = draft.value;
     const account = owner;
     const choice = nextModel();
@@ -1440,7 +1741,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         if (over > 0) return { ok:false, said:`Shorten the message by ${over} characters to leave room for the ${several ? "files" : "attachment"}.` };
         const refused = await (asked ?? mayShareFiles(NEEDS_FILES));
         if (refused) return { ok:false, said:refused };
-        pictures?.allowed();
+        for (const one of pictures.values()) one.allowed();
         const off = await agents.notThere?.(host);
         if (off) return { ok:false, said:off, step:"silent" };
         const vault = await quietVault(account);
@@ -1720,16 +2021,21 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       used.clear();
       backlog.reset();
       remaining.clear();
+      holds.clear();
       refreshing.clear();
       failedUsage.clear();
       drafts.clear();
       models.clear();
       originals.clear();
+      freed.clear();
       picked.clear();
       unsent.clear();
       cards.clear();
       pending.clear();
       library.reset();
+      priorAlerts="";
+      alerts.replaceChildren();
+      alerts.hidden=true;
       search.value = "";
       machine = machineList = "";
       machines.replaceChildren();
@@ -1752,22 +2058,30 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     if (!visible && !panel.hidden) { library.reset(); clear(); groups.replaceChildren(); previousList = ""; expand(false); }
     panel.hidden = !visible;
+    board(visible ? account : null);
+    changing.resume();
+    if (owner) held.look();
     if (!visible) comment.draw(null, null);
     draw();
   };
   /** Something of theirs is being sent, made ready or spoken. */
-  const busy = (): boolean => !!launch || !!uploading || pending.size > 0 || comment.busy() || picked.making() || note.busy() || local.busy() ||
+  const busy = (): boolean => board.busy() || !!launch || !!uploading || pending.size > 0 || comment.busy() || picked.making() || note.busy() || local.busy() ||
     !!voice && voice.state !== "idle";
   /** What can't be brought back once the page has loaded again, as words after "You have"; "" for nothing. */
-  const losing = (): string => picked.any() ? "a file that isn’t sent" :
+  const losing = (): string => board.unsaved() ? "an unsent request" : picked.any() ? "a file that isn’t sent" :
     !el("exchange").hidden && el("exchange").querySelector("button")!.textContent === "Cancel return" ? "an answer still to be sent back to another thread" : "";
   return Object.assign(render, {
     /** Nothing typed, chosen, spoken or on its way, no answer being written, and the newest message in view: the page can load again and nobody notices. */
-    quiet: () => !panel.hidden && !busy() && !losing() && !draft.value && !drafts.size && !unsent.size && !models.size && !search.value && el("exchange").hidden &&
+    quiet: () => !panel.hidden && !busy() && !losing() && !changing.any() && !draft.value && !drafts.size && !unsent.size && !models.size && !search.value && el("exchange").hidden &&
       !root.querySelector("dialog[open]") && !!getSelection()?.isCollapsed &&
       (!selected || agents.session(selected.host, selected.id)?.state !== "working" && !agents.lines(selected.host, selected.id).some(l => l.sent === "waiting") &&
         (!record.clientHeight || record.scrollHeight - record.scrollTop - record.clientHeight < 80)),
     busy, losing,
+    safe(on: boolean): void {
+      if (on === safe) return;
+      safe = on;
+      if (selected && changing.busy(selected.host, selected.id)) draw();
+    },
     /** What would be lost if the page were closed now and can't be kept on the device, in one word; "" for nothing. */
     holds: (): string => note.busy() || !!voice && voice.state !== "idle" ? "voice" : picked.size ? "file" :
       busy() ? "sending" : !el("exchange").hidden && losing() ? "answer" : models.size ? "model" : "",

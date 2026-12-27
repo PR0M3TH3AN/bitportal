@@ -40,7 +40,7 @@ export function worldQuestions(o: Options) {
     const {host,session} = target;
     const s = a.session(host,session);
     const v = a.computers().find(v => v.host.pubkey === host && v.host.owner === owner);
-    if (!v || v.trouble || !s || s.kind !== "codex" || s.remote !== target.remote ||
+    if (!v || v.trouble || !s || (s.kind === "claude" && s.where !== "runner") || s.remote !== target.remote ||
         !a.answer || !o.allowed(target) || o.pubkey() !== owner) return;
     const request = readInteraction(a.detail?.(host, session)?.interaction);
     return request && request.expires > o.now()/1000 ? request : undefined;
@@ -49,7 +49,8 @@ export function worldQuestions(o: Options) {
   return (target:Target|null, owner:string|null) => {
     const request = target && owner && pending(target, owner);
     const xr = o.presenting();
-    const key = JSON.stringify(request);
+    const provider = target && a.session(target.host,target.session)?.kind === "claude" ? "Claude" : "Codex";
+    const key = JSON.stringify([provider,request]);
     if (active && active.target === target && active.owner === owner && active.xr === xr && active.key === key) return active;
     active = undefined;
     clearTimeout(timer);
@@ -63,7 +64,7 @@ export function worldQuestions(o: Options) {
     let done = false;
     let notice = "";
     const fresh = (): boolean => active?.view === view && o.presenting() === xr &&
-      JSON.stringify(pending(target, owner)) === key;
+      JSON.stringify([a.session(host,session)?.kind === "claude" ? "Claude" : "Codex",pending(target, owner)]) === key;
     const ready = () => fresh() && !sending && !done;
     const view: OpenQuestion = {
       request,
@@ -101,13 +102,13 @@ export function worldQuestions(o: Options) {
         actions.push({id:prefix + id, label, tone:"primary", ...(checked !== undefined ? {on:()=>checked} : {}),
           act:() => { if (ready()) return press(); }});
       };
-      line(permission ? "Codex requests permission" : "Codex needs your answer");
+      line(provider + (permission ? " requests permission" : " needs your answer"));
       if (sending || done) {
         line(sending ? "Sending response…" : notice);
         return actions;
       }
       const computer = a.computers().find(v => v.host.pubkey === host);
-      line([computer?.host.name, a.session(host,session)?.title].filter(Boolean).join(" · ") || "Codex thread");
+      line([computer?.host.name, a.session(host,session)?.title].filter(Boolean).join(" · ") || provider + " thread");
       line(request.title);
       request.questions.forEach((q,i) => {
         line((permission ? "" : (i+1) + ". ") + q.text);

@@ -56,7 +56,8 @@ try {
   const thread = page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({hasText:"Source thread"}).first();
   if(!await thread.count()) await page.locator("#search").fill("Source thread");
   await thread.click();
-  await click("Add to backlog");
+  await click("Message actions");
+  await page.getByRole("menuitem",{name:"Add to backlog",exact:true}).click();
   await page.locator('#backlog-add [name="title"]').fill("Check opening");
   await click("Add");
   await row.click();
