@@ -129,6 +129,27 @@ export declare function createStepPace(o?: {
     speed?: number;
     now?: () => number;
 }): StepPace;
+/** How far ahead a slide has to be clear, in metres: more than a doorway in a wall is deep, so passing one is never going in. */
+export declare const EDGE_CLEAR = 1.5;
+type MayStand = (x: number, z: number) => boolean;
+/** The most of one frame spent looking, in milliseconds: of a tapped walk on a flat screen, and of one headset's step. */
+export declare const LOOK_MS = 4;
+export declare const STEP_LOOK_MS = 2;
+/**
+ * Where a straight step from one spot towards another lands: there, or as near as sliding along an edge brings them
+ * without going further than the step is long. For a step that lands at once, as a headset's does.
+ *
+ * Ask what it gives back at the press, and then once each frame for as long as it says null: it is the spot, as soon as
+ * it is known. With nothing in the way that is at the press. At an edge it looks for `STEP_LOOK_MS` of a frame at most
+ * and goes on in the next, so a slow moment makes a step a little later and never loses it.
+ */
+export declare function stepAlong(fromX: number, fromZ: number, toX: number, toZ: number, may: MayStand): () => [number, number] | null;
+/**
+ * One simple way round what stands between (x, z) and a spot: along the edge to either side until they are nearer and
+ * can go on from there, the shorter of the two, as few straight stretches. Null where there is none that short. It is a look
+ * at some hundreds of spots, all at once: a walk makes it in pieces, a little in each frame (`roundLook`).
+ */
+export declare function wayRound(x: number, z: number, toX: number, toZ: number, may: MayStand): [number, number][] | null;
 export interface Stroll {
     /**
      * Start walking to (x, z), from wherever the visitor is, and forget any path they had tapped out. Asked twice
@@ -177,7 +198,7 @@ export declare function createStroll(o: {
     crouched?: () => boolean;
     /** How far one press reaches, in metres. `TAP_REACH` when left out. */
     reach?: number;
-    /** Called when something in the way stopped the walk short. */
+    /** Called when something in the way stopped the walk short: it got no nearer along the edge, and saw no way round. */
     onBlocked?: () => void;
     /** The time now, in milliseconds. For tests. */
     now?: () => number;

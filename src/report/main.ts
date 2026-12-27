@@ -86,11 +86,11 @@ async function start(): Promise<void> {
         if (!asks().includes("report")) {
           const open = stillOpenWords();
           if (open) return say(open);
-          say(`${signInHost()} asks you, once, to let BitPortal sign reports for you.`);
+          say(`Asking ${signInHost()}. If it needs your yes, its window opens.`);
           const answer = await askFor("report");
           if (answer !== "allowed") return say(answer === "blocked" ? `The window of ${signInHost()} is ready now. Press Send report again to open it.` : "Nothing was sent: BitPortal wasn't let sign reports.");
         }
-        const held = await quietSigner(me);
+        const held = await quietSigner(me, "report");
         if (!held) return say(`${signInHost()} didn't answer, so nothing was sent. Press again to try.`);
         let event;
         try {

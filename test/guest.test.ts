@@ -91,7 +91,7 @@ describe("a guest's bag at home", () => {
   });
   it("is signed by the guest's own signer, never the account's", async () => {
     const src = await read("src/shared/bag.ts");
-    expect(src).toContain("const quiet = me ? await (o.guest() ? o.guestSignerFor(me) : o.signerFor(me)) : null;");
+    expect(src).toContain('const quiet = me ? await (o.guest() ? o.guestSignerFor(me) : o.signerFor(me, "bag")) : null;');
   });
   it("is the guest's in the room only where nobody is signed in, and nothing else in the room is", async () => {
     const room = await read("src/walk/main.ts");

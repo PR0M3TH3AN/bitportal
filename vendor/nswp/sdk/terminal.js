@@ -1,16 +1,20 @@
 import {
-  addProgram,
+  addProgram
+} from "./shared_OM4KGI65.js";
+import {
   clipListener,
   forApplication,
   keyBytes,
-  pasteBytes,
+  pasteBytes
+} from "./shared_DBCC6XTV.js";
+import {
   wasRefreshed
-} from "./shared-UHVG7QN6.js";
-import "./shared-QJXX5VPY.js";
+} from "./shared_CJDMDG76.js";
+import "./shared_RQ4ZPILV.js";
 import {
   __commonJS,
   __toESM
-} from "./shared-QLSLERQ3.js";
+} from "./shared_2V4GSS33.js";
 
 // node_modules/@xterm/headless/lib-headless/xterm-headless.js
 var require_xterm_headless = __commonJS({

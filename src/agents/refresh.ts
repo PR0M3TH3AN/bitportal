@@ -5,8 +5,15 @@ export function pullRefresh(area: HTMLElement, edge: "top" | "bottom", button: H
   const atEdge = () => direction === 1 ? area.scrollTop <= 1 : area.scrollHeight - area.clientHeight - area.scrollTop <= 1;
   const available = () => !document.hidden && !button.hidden && !button.disabled && area.clientHeight > 0;
   let start: Touch | undefined;
+  // A touch stays with the row it began on, also when the list is drawn anew under the finger. That row is then out of
+  // the page and `area` hears no more of it, so the row itself is listened to.
+  let touched: EventTarget | null = null;
   const cancel = () => {
     start = undefined;
+    touched?.removeEventListener("touchmove", move);
+    touched?.removeEventListener("touchend", end);
+    touched?.removeEventListener("touchcancel", cancel);
+    touched = null;
     button.classList.remove("armed");
     button.style.removeProperty("--pull");
   };
@@ -26,10 +33,16 @@ export function pullRefresh(area: HTMLElement, edge: "top" | "bottom", button: H
   button.onclick = run;
   area.addEventListener("touchstart", e => {
     cancel();
-    if (available() && atEdge() && e.touches.length === 1 && !(e.target as Element).closest("canvas,audio,video"))
+    if (available() && atEdge() && e.touches.length === 1 && !(e.target as Element).closest("canvas,audio,video")) {
       start = e.touches[0];
+      touched = e.target;
+      touched!.addEventListener("touchmove", move, { passive: true });
+      touched!.addEventListener("touchend", end);
+      touched!.addEventListener("touchcancel", cancel);
+    }
   }, { passive: true });
-  area.addEventListener("touchmove", e => {
+  function move(event: Event) {
+    const e = event as TouchEvent;
     if (!start) return;
     const t = e.touches[0];
     if (!t || e.touches.length !== 1 || !atEdge() || window.getSelection()?.isCollapsed === false) return cancel();
@@ -39,12 +52,11 @@ export function pullRefresh(area: HTMLElement, edge: "top" | "bottom", button: H
     const pull = Math.min(1, Math.max(0, dy / 64));
     button.style.setProperty("--pull", pull * 270 + "deg");
     button.classList.toggle("armed", pull === 1);
-  }, { passive: true });
-  area.addEventListener("touchcancel", cancel);
-  area.addEventListener("touchend", () => {
+  }
+  function end() {
     if (start && button.classList.contains("armed") && atEdge()) void run();
     else cancel();
-  });
+  }
   // One wheel/trackpad gesture, even when it has a long inertial tail.
   let last = -Infinity, distance = 0;
   area.addEventListener("wheel", e => {

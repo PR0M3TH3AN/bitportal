@@ -104,6 +104,26 @@ export declare const SHEET_LOOK: {
         readonly detailAt: 2;
         readonly detailInk: 0.68;
     };
+    /**
+     * A row that waits, or says what came of it (row-now.ts): its words closer to its edges, so that two lines and two
+     * buttons fit the height the row had. The buttons go under the words where less than `words` is left for those.
+     */
+    readonly now: {
+        readonly pad: 5;
+        readonly words: 140;
+        readonly weight: 650;
+        readonly line: 0.45;
+        readonly done: "#4fd18b";
+        readonly unknown: "#ffb454";
+        readonly off: 0.4;
+        readonly button: {
+            readonly height: 32;
+            readonly padX: 10;
+            readonly gap: 6;
+            readonly under: 6;
+            readonly corners: 9;
+        };
+    };
     /** A line to read. */
     readonly line: {
         readonly pad: readonly [4, 12];
@@ -111,6 +131,14 @@ export declare const SHEET_LOOK: {
         readonly dim: 0.55;
         readonly iconDim: 0.55;
         readonly iconAt: 1;
+    };
+    /** The bar under a line that says how far something is: `gap` under its words, `bar` high, its unlit part in `track` of the ink. */
+    readonly far: {
+        readonly gap: 6;
+        readonly bar: 4;
+        readonly track: 0.2;
+        readonly dash: readonly [8, 8];
+        readonly still: 0.7;
     };
     /** A row typed into: a box and its button, and a line under them. */
     readonly field: {
