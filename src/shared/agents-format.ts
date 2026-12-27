@@ -1,4 +1,4 @@
-import { readerSummary, readReader, type Reader, type ReaderSummary } from "./agent-helper.js";
+import { helperLabel, plainAsk, readerSummary, readReader, type Reader, type ReaderSummary } from "./agent-helper.js";
 import { readUsage, type Usage } from "./agent-usage.js";
 import { refusedWords } from "./agents-switch-words.js";
 /**
@@ -345,7 +345,7 @@ export function readSession(v: unknown): AgentSession | null {
       (notice.kind==="done" || notice.kind==="asks" && state==="asks") ? {notice:{id:notice.id,kind:notice.kind}} : {}),
     where: plainWords(s.where, 20) || "unknown",
     title: plainWords(s.title, AGENTS_TITLE_CHARS),
-    ...(plainWords(s.preview, 96) ? { preview: plainWords(s.preview, 96) } : {}),
+    ...(plainWords(s.preview, 96) ? { preview: plainAsk(plainWords(s.preview, 96)) } : {}),
     folder: plainWords(s.folder, 300),
     state,
     updated: num(s.updated),
@@ -441,7 +441,7 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     const pictures = (t.who === "user" || steps.length) && Array.isArray(t.pictures) ? t.pictures.slice(-12).flatMap((p: Record<string, unknown> | null) =>
       typeof p?.id === "string" && /^[a-f0-9]{32}$/.test(p.id) ? [{ id: p.id, name: plainWords(p.name, 80) || "Picture" }] : []) : [];
     const asks = t.who === "agent" ? readAsks(t.asks) : null;
-    const words = plainText(t.words, AGENTS_MOST_TEXT);
+    const said = plainText(t.words, AGENTS_MOST_TEXT), words = t.who === "agent" ? plainAsk(said) : said;
     const ms = typeof t.at === "string" ? Date.parse(t.at) : NaN;
     // A reply with no words of its own that asks takes its question's time (D337).
     const askedAt = t.asks && typeof (t.asks as Record<string, unknown>).at === "string" ? Date.parse((t.asks as Record<string, string>).at) : NaN;
@@ -481,6 +481,11 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     ...(c.fileDays === 7 ? { fileDays: 7 } : {}),
     ...(typeof c.snapshotMs === "number" && Number.isSafeInteger(c.snapshotMs) && Math.abs(c.snapshotMs/1000-Number(c.at))<60 ? { snapshotMs:c.snapshotMs } : {}),
     session: c.session, at: typeof c.at === "number" && Number.isFinite(c.at) ? Math.floor(c.at) : 0, state, turns, earlier: count(c.earlier, 1e6), older: count(c.older, Number.MAX_SAFE_INTEGER), before: count(c.before, Number.MAX_SAFE_INTEGER), why: plainWords(c.why, 300) };
+}
+
+/** A row has room for one state. What its helper does tells more than that the chat rests; a question or work comes first. */
+export function rowWords(s: AgentSession): string {
+  return s.helper && s.state !== "asks" && s.state !== "working" ? helperLabel(s.helper) : stateWords(s.state);
 }
 
 /** How a state reads to a person. */

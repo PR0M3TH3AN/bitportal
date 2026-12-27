@@ -1,9 +1,8 @@
-import { helperLabel } from "../shared/agent-helper.js";
 import { threadPreview } from "./markdown.js";
 import { cantReply, closedToReplies } from "../shared/agent-delivery.js";
 import type { HostView } from "../shared/agents.js";
 import { archiveAction, saveArchive, reopenActive, type ArchiveAction, getLibrary, getSeen, organize, saveLibrary, toggleRef, unread, type Entry, type Folder, type Library } from "../shared/agent-library.js";
-import { kindWords, stateWords } from "../shared/agents-format.js";
+import { kindWords, rowWords, stateWords } from "../shared/agents-format.js";
 import { rowTime, spokenTime } from "../shared/agent-time.js";
 import type { ContextMenus, MenuFor, MenuItem } from "./menu.js";
 
@@ -222,7 +221,7 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
       meta.className = "meta" + (named ? " named" : "") + (s.state === "asks" ? " asks" : s.state === "working" && !x.offline ? " busy" : "");
       what.className = "what" + (s.state === "working" && !x.offline ? " spinning" : "");
       what.textContent = (data.stars.includes(key) ? "★ " : "") + (s.kind === "codex" ? "Codex" : "Claude") +
-        " · " + (x.offline ? "Offline" : stateWords(s.state)) + (s.helper ? " · "+helperLabel(s.helper) : "");
+        " · " + (x.offline ? "Offline" : rowWords(s));
       meta.append(what);
       let line2: HTMLElement = meta;
       if (named) {
@@ -283,6 +282,12 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
         }
       };
       const label = document.createElement("summary");
+      // `toggle` comes a moment after the press. A list drawn anew in between would shut again what was just opened.
+      label.addEventListener("click", e => {
+        if (query || e.defaultPrevented) return;
+        if (block.open) expanded.delete(f.id);
+        else expanded.add(f.id);
+      });
       const n = f.entries.filter(x => unread(x,seen)).length;
       const count = document.createElement("small");
       count.textContent = n ? n + " new" : String(f.entries.length);

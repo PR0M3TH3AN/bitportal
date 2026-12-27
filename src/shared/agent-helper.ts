@@ -50,10 +50,13 @@ export function choices(views:readonly HostView[],host:string,s:AgentSession,r:R
 }
 export const resetWords=(at:number)=>"Helpers can start again at "+
   new Date(at*1000).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})+".";
-export const helperLabel=(r:ReaderSummary)=>r.phase==="proposal" ? "Helper proposed" :
+/** The mark an agent ends its reply with is for its computer. A person reads what it means. */
+export const plainAsk=(words:string)=>words.replace(/(^|\n)BITAGENTS_HELPER: (?=[^\n]+\s*$)/u,"$1Question for a helper: ");
+/** Short: it stands in a thread's row, in place of its state. */
+export const helperLabel=(r:ReaderSummary)=>r.phase==="proposal" ? "Helper offered" :
   r.phase==="finished" ? "Helper answered" : r.busy ? "Helper · "+(r.phase==="started" ? "reading" : "waiting") :
   r.phase==="expired" ? "No answer" : r.phase==="released" ? "Stopped waiting" : r.phase==="busy" ? "Computer busy" :
-  r.phase==="stopped" ? "Helper stopped" : "The helper couldn't finish.";
+  r.phase==="stopped" ? "Helper stopped" : "Helper failed";
 
 export function helperCard(a:Agents,refresh:()=>void,say:(words:string)=>void,now=Date.now) {
   let selected:ReaderChoice|undefined, last="", pending="",note="";
@@ -104,7 +107,8 @@ export function helperCard(a:Agents,refresh:()=>void,say:(words:string)=>void,no
           button("Stop waiting",()=>void act("detach"));
         }
       } else {
-        lines.push(r.phase==="expired" ? name+" didn't answer." : r.phase==="busy" ? name+" is busy." : helperLabel(r));
+        lines.push(r.phase==="expired" ? name+" didn't answer." : r.phase==="busy" ? name+" is busy." :
+          r.phase==="failed" ? "The helper couldn't finish." : helperLabel(r));
         if (["busy","failed","expired","released"].includes(r.phase)) button("Ask again",()=>void act("retry"));
       }
     }

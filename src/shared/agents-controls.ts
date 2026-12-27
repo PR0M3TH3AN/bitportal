@@ -34,8 +34,8 @@ import { BITRELAY, checkInboxes } from "./agents-inbox.js";
 import { shortNpub } from "@nswp/core";
 import { signInHere, type Controls, type Hud, type UiAction } from "nswp-sdk/ui";
 import { copySessionId } from "./agent-session-id.js";
-import { helperCard, helperLabel } from "./agent-helper.js";
-import { AGENTS_MOST_TEXT, kindWords, resumeWords, stateWords, type AgentSession } from "./agents-format.js";
+import { helperCard } from "./agent-helper.js";
+import { AGENTS_MOST_TEXT, kindWords, resumeWords, rowWords, stateWords, type AgentSession } from "./agents-format.js";
 import type { Agents, HostView } from "./agents.js";
 import type { Follow } from "../agents/endings.js";
 import { addAgentHost, forgetAgentHost, loadAgentHosts, loadForgotten, readHostLine, storeAgentHosts } from "./agent-hosts.js";
@@ -956,12 +956,12 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const info = sessionWords(s, false).slice(title.length + 2);
         if (xr && threads) {
           const meta = [archived, drafts.has(entry.key) ? "Draft" : "", prefs.stars.includes(entry.key) ? "★" : "", unread(entry,seen) ? "● New" : "",
-            s.kind==="codex" ? "Codex" : "Claude", entry.offline ? "Offline" : stateWords(s.state),
+            s.kind==="codex" ? "Codex" : "Claude", entry.offline ? "Offline" : rowWords(s),
             views.length > 1 ? entry.machine : ""].filter(Boolean).join(" · ");
           const preview = previewOf(s);
           add({id:id+"-s-"+host+"-"+s.id, icon:isOpen ? "check" : "chat",
             label:s.title || "Untitled thread", tone:s.state==="asks" ? "warn" : "normal",
-            detail:meta + (s.helper ? " · "+helperLabel(s.helper) : "") + (preview ? " · " + (preview.length > 72 ? preview.slice(0,71)+"…" : preview) : ""),
+            detail:meta + (preview ? " · " + (preview.length > 72 ? preview.slice(0,71)+"…" : preview) : ""),
             act:()=>{ if (live() && a.session(host,s.id)) openSession(host,s.id); }});
           continue;
         }
