@@ -34,6 +34,7 @@ import { BITRELAY, checkInboxes } from "./agents-inbox.js";
 import { shortNpub } from "@nswp/core";
 import { signInHere, type Controls, type Hud, type UiAction } from "nswp-sdk/ui";
 import { copySessionId } from "./agent-session-id.js";
+import { helperCard, helperLabel } from "./agent-helper.js";
 import { AGENTS_MOST_TEXT, kindWords, resumeWords, stateWords, type AgentSession } from "./agents-format.js";
 import type { Agents, HostView } from "./agents.js";
 import type { Follow } from "../agents/endings.js";
@@ -151,6 +152,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   const a = o.agents;
   const id = o.section ?? "agents";
   const now = o.now ?? (() => Date.now());
+  const helpers=helperCard(a,()=>refresh(),words=>controls.say(words),now);
   let shown: string[] = [];
   let wasMe: string | null | undefined;
   let show: Filter = "all";
@@ -833,6 +835,11 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
             act:()=>{ if(open===target) controls.say(target.execute(item.name).said); }});
         }
       }
+      const card=helpers(target.host,target.session,()=>open===target && o.pubkey()===me && o.allowed() && !quiet());
+      for (const [i,label] of card.lines.flatMap(line=>line.match(/[\s\S]{1,70}/gu) ?? []).entries())
+        tools({id:id+"-reader-line-"+i,kind:"line",label,act:()=>{}});
+      for (const [i,b] of card.buttons.entries())
+        tools({id:id+"-reader-action-"+i,icon:"chat",label:b.label,act:b.press});
       const stop=a.detail?.(target.host,target.session)?.stopTurn;
       const stopping=a.stopStatus?.(target.host,target.session);
       if (stopping || stop && a.stopTurn) tools({id:id+"-stop-turn",icon:"close",label:stopping || "Stop",
@@ -954,7 +961,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           const preview = previewOf(s);
           add({id:id+"-s-"+host+"-"+s.id, icon:isOpen ? "check" : "chat",
             label:s.title || "Untitled thread", tone:s.state==="asks" ? "warn" : "normal",
-            detail:meta + (preview ? " · " + (preview.length > 72 ? preview.slice(0,71)+"…" : preview) : ""),
+            detail:meta + (s.helper ? " · "+helperLabel(s.helper) : "") + (preview ? " · " + (preview.length > 72 ? preview.slice(0,71)+"…" : preview) : ""),
             act:()=>{ if (live() && a.session(host,s.id)) openSession(host,s.id); }});
           continue;
         }

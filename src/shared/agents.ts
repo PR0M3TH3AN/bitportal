@@ -16,6 +16,7 @@
  *   while it is shut, as each one is a sealed message that public relays see go by.
  */
 import { BITRELAY } from "./agent-backlog.js";
+import { choices, sameChoice, resetWords, type Reader, type ReaderChoice, type ReaderAction } from "./agent-helper.js";
 import { interruptedSends, type DeliveryStore } from "./agents-interrupted.js";
 import { fileReceipt } from "./agents-file-receipt.js";
 import { joinPages, olderThan, trimPages, type Page } from "./agents-record.js";
@@ -188,6 +189,7 @@ export interface AgentLine {
 
 /** A computer, as Agents shows it. */
 export interface HostView {
+  readers?:boolean;
   temporaryFiles?: boolean;
   /** How many files one message to it takes. */
   mostFiles?: number;
@@ -269,6 +271,7 @@ export interface Agents {
   /** Ask each computer (or one) what it has and its named jobs again, now (nswp-agents D346). */
   refreshCompute?(host?: string): Promise<void>;
   /** What that computer says of one of its projects before a thread is started there; null where it doesn't say. */
+  reader?(host:string,session:string,view:Reader,op:ReaderAction,choice?:ReaderChoice):Promise<string>;
   stopTurn?(host:string,session:string,turn:string):Promise<string>;
   stopStatus?(host:string,session:string):string;
   noticeSeen?(host:string,session:string,event:string):void;
@@ -507,7 +510,7 @@ export function createAgents(o: AgentsOptions): Agents {
   const asking = new Map<string, AgentHost>();
   /** Per host: when it was first asked on this page, and what `status` said (null: not yet; false: nothing in time). */
   const firstAsked = new Map<string, number>();
-  const statusOf = new Map<string, { version: string; temporaryFiles: boolean; files?: unknown; dictation:boolean; codexUsage:boolean; switches:boolean; compute:boolean; backlog?: HostView["backlog"] } | false>();
+  const statusOf = new Map<string, { version: string; temporaryFiles: boolean; files?: unknown; dictation:boolean; codexUsage:boolean; switches:boolean; readers:boolean; compute:boolean; backlog?: HostView["backlog"] } | false>();
   /** Commands whose answers keep coming (a run's lines, then its end): their callback stays until it says it's done. */
   const streaming = new Set<string>();
   const answered = (id: string | undefined, content: Record<string, unknown>): boolean => {
@@ -800,7 +803,8 @@ export function createAgents(o: AgentsOptions): Agents {
       const last=stopping.get(k);
       if (last && stopTurn && last.turn!==stopTurn) stopping.delete(k);
       const resumeLimits=asked?.verb==="open" && asked.session===m.session && following?.key===k ? m.resumeLimits : undefined;
-      details.set(k, { model, models, suggestion, usage, steerTurn, stopTurn, interaction, showsPictures, fileDays, resumeLimits });
+      const helper=asked?.verb==="open" && asked.session===m.session && following?.key===k ? m.helper : undefined;
+      details.set(k, { helper, model, models, suggestion, usage, steerTurn, stopTurn, interaction, showsPictures, fileDays, resumeLimits });
       const a = asks as AgentAsks | null;
       // What it waits on the visitor for comes last, whatever came after it here: it is what is so now.
       const waiting: AgentLine | null = !a ? null : { key: `${k}-asks-${at}`, who: "note", text: a.kind === "plan" ? `It asks you to approve its plan: ${a.words}` : `It asks you: ${a.questions.map((q) => `${q.question}${q.options.length ? ` (${q.options.join(", ")})` : ""}`).join(" ")}`, at: m.turns.at(-1)?.at ?? 0 };
@@ -1311,7 +1315,7 @@ export function createAgents(o: AgentsOptions): Agents {
     const l = r?.latest.filter((x) => x.who === "agent").at(-1);
     return r ? `${l?.at ?? ""} ${l?.text ?? ""}` : null;
   };
-  const ask = async (host: AgentHost, verb: AskVerb | "answer" | "stop" | "seen", content: Record<string, unknown>, ms = 10_000, current?:()=>boolean, ticket?:(id:string)=>void): Promise<HostAnswer> => {
+  const ask = async (host: AgentHost, verb: AskVerb | "answer" | "stop" | "seen" | "helper", content: Record<string, unknown>, ms = 10_000, current?:()=>boolean, ticket?:(id:string)=>void): Promise<HostAnswer> => {
     // What a key that isn't theirs yet says is opened only while they look: they are, now.
     lookedAt = now();
     const theirs = hostKeys().has(host.pubkey);
@@ -1350,7 +1354,7 @@ export function createAgents(o: AgentsOptions): Agents {
         unsaid.add(h.pubkey);
         if (statusOf.get(h.pubkey) || r.why || waiting.has(h.pubkey)) return changed();
       }
-      statusOf.set(h.pubkey, r.answered && r.ok ? { compute:typeof r.content.protocol === "number" && r.content.protocol >= 4, codexUsage:r.content.codexUsage === 1, switches:r.content.switches === 1, dictation:r.content.dictation === 1, temporaryFiles: r.content.temporaryFiles === 1, files: r.content.files, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "", backlog: readBacklogPart(r.content.backlog) } : false);
+      statusOf.set(h.pubkey, r.answered && r.ok ? { compute:typeof r.content.protocol === "number" && r.content.protocol >= 4, codexUsage:r.content.codexUsage === 1, switches:r.content.switches === 1, readers:r.content.readers===1, dictation:r.content.dictation === 1, temporaryFiles: r.content.temporaryFiles === 1, files: r.content.files, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "", backlog: readBacklogPart(r.content.backlog) } : false);
       const mine = hostBy(h.pubkey);
       if (r.answered && r.ok && running && mine) hearMove(mine, r.content.moveTo ?? r.content.relays);
       if (running && hostBy(h.pubkey)) void askCompute(h);
@@ -1491,6 +1495,7 @@ export function createAgents(o: AgentsOptions): Agents {
           version: status ? status.version : "",
           codexUsage: !!status && status.codexUsage,
           switches: !!status && status.switches,
+          readers: !!status && status.readers,
           dictation: !!status && status.dictation,
           temporaryFiles: !!status && status.temporaryFiles,
           mostFiles: status && Number.isSafeInteger(status.files) ? Math.max(1, Number(status.files)) : 1,
@@ -1643,6 +1648,46 @@ export function createAgents(o: AgentsOptions): Agents {
       if (listed) return listed;
       const found=recovered.get(keyOf(host,session));
       return found && found.paired===hostBy(host)?.addedAt ? found.chat : null;
+    },
+    async reader(host,session,view,op,pick) {
+      const h=hostBy(host),epoch=generation,k=keyOf(host,session);
+      const matches=()=>{
+        const latest=details.get(k)?.helper, s=this.session(host,session);
+        return !!h && h.owner===o.me() && generation===epoch && hostBy(host)?.addedAt===h.addedAt &&
+          following?.key===k && !!latest && latest.id===view.id && latest.turn===view.turn &&
+          latest.kind===view.kind && latest.question===view.question && latest.phase===view.phase &&
+          !!s && s.kind===view.kind && (op!=="start" || !!pick && ["idle","stopped"].includes(s.state) &&
+            choices(this.computers(),host,s,latest,now()).some(x=>sameChoice(x,pick)));
+      };
+      const stale="The helper request changed. Review it again.";
+      if (!h || !matches()) return stale;
+      const content:Record<string,unknown>={op,session,id:view.id};
+      try {
+        if (op==="start" && pick) {
+          Object.assign(content,{lead:host,target:pick.target,folder:pick.folder,kind:view.kind,turn:view.turn,
+            question:view.question,access:"read-only",limit:1});
+          if (pick.target!==host) {
+            // This inner seal can only be opened by the chosen reader computer.
+            const vault=await o.vault(h.owner);
+            const grant=buildCommand({from:h.owner,to:pick.target,verb:"reader-grant",content,now:sec(),nonce:newNonce(o.random)});
+            if (!vault || !grant || !matches()) return stale;
+            const signed=await vault.sign(sealTemplate(await vault.sealTo(pick.target,JSON.stringify(grant)),sec()));
+            if (signed.pubkey!==h.owner || !matches()) return stale;
+            const once=crypto.getRandomValues(new Uint8Array(32));
+            try {
+              const box=wrapSeal(signed,pick.target,{now:sec(),secretKey:once});
+              if (!box) return stale;
+              content.grant=finalizeEvent({kind:box.kind,created_at:box.created_at,tags:box.tags,content:box.content},once);
+            } finally {once.fill(0);}
+          }
+        }
+        const result=await ask(h,"helper",content,12000,matches);
+        if (!result.answered) return result.why || h.name+" hasn't answered. Look again before retrying.";
+        if (typeof result.content.reset==="number") return resetWords(result.content.reset);
+        if (op==="stop") return result.ok && result.content.delivery==="stopped" && result.content.turn===view.id &&
+          result.content.session===session ? "Stopped." : "It isn't clear whether it stopped.";
+        return result.ok ? op==="retry" ? "Review the question again." : op==="detach" ? "Stopped waiting." : "Helper requested." : result.why || stale;
+      } catch {return "Helper request unconfirmed. Look again before retrying.";}
     },
     stopStatus:(host,id)=>stopping.get(keyOf(host,id))?.text ?? "",
     async stopTurn(host,id,turn) {

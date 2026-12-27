@@ -10,10 +10,10 @@ import {addAgentsControls} from "../src/shared/agents-controls.js";
 function fixture(follow?: Follow) {
   const controls = createControls({title:"Cyberspace"});
   const host="b".repeat(64);
-  const state={resumeLimits:"",stopTurn:"",owner:"a".repeat(64),allowed:true,addedAt:1,steerTurn:"turn1",suggestion:"",visible:true};
+  const state={helper:undefined as unknown,resumeLimits:"",stopTurn:"",owner:"a".repeat(64),allowed:true,addedAt:1,steerTurn:"turn1",suggestion:"",visible:true};
   const sessions=Array.from({length:7},(_,i)=>({
     id:"f1111111-1111-4111-8111-11111111111"+i, kind:i===1 ? "claude" : "codex", where:"runner", can:["send","wake"],
-    title:"Thread "+i, folder:"Portal", state:i===0 ? "working" : "idle",updated:100-i,
+    title:"Thread "+i, folder:"/Portal", state:i===0 ? "working" : "idle",updated:100-i,
     preview:i===0 ? "**Building** the map" : "Check the sky",
   }));
   const ask=vi.fn<(title:string,value:string,limit?:number)=>Promise<string|null>>().mockResolvedValue(null);
@@ -21,11 +21,12 @@ function fixture(follow?: Follow) {
   const open=vi.fn();
   const lines: {who:string; key:string; text:string; at:number}[]=[];
   const stopTurn=vi.fn().mockResolvedValue("Stopped.");
-  const agents={stopTurn,
-    computers:()=>[{host:{pubkey:host,owner:state.owner,name:"Desk",addedAt:state.addedAt},
+  const reader=vi.fn().mockResolvedValue("Asked");
+  const agents={reader,stopTurn,
+    computers:()=>[{readers:true,heardAt:99900,resourcesAt:99900,resources:{projects:[{folder:"/Portal",name:"Portal"}],running:{turns:0},most:{turns:4}},host:{pubkey:host,owner:state.owner,name:"Desk",addedAt:state.addedAt},
       state:{sessions,host:"Desk",missing:{}}}],
     session:(_:string,id:string)=>sessions.find(x=>x.id===id),
-    detail:()=>({resumeLimits:state.resumeLimits,stopTurn:state.stopTurn,model:"standard",models:["standard","small"],steerTurn:state.steerTurn,suggestion:state.suggestion}),
+    detail:()=>({helper:state.helper,resumeLimits:state.resumeLimits,stopTurn:state.stopTurn,model:"standard",models:["standard","small"],steerTurn:state.steerTurn,suggestion:state.suggestion}),
     send, open, onChange:vi.fn(),start:vi.fn(),stop:vi.fn(),close:vi.fn(),asking:()=>0,asks:()=>null,
     offers:()=>[],lines:()=>lines,earlier:()=>false,looking:vi.fn(),
   } as unknown as Agents;
@@ -40,7 +41,7 @@ function fixture(follow?: Follow) {
     await Promise.resolve();
     await Promise.resolve();
   };
-  return {controls,stopTurn,send,open,ask,tab,find,press,state,host,lines};
+  return {controls,reader,stopTurn,send,open,ask,tab,find,press,state,host,lines};
 }
 
 it("shows the site's recent five and clean previews, combines provider, activity and editable search",async()=>{
@@ -267,6 +268,34 @@ async function box(controls: ReturnType<typeof createControls>) {
     type(words: string) { this.look(); holds = words; },
   };
 }
+
+it("shows the whole read-only proposal before the wrist press, then the answer in that chat",async()=>{
+  const {press,state,host,reader,find,tab}=fixture();
+  const r={id:"f".repeat(32),kind:"codex",phase:"proposal",turn:"lead",question:"Check the parser?"};
+  state.helper=r;
+  await press("Thread 2");
+  expect(find(r.question)).toBeDefined();
+  expect(find("Read the question first. Part of it may come from a file or web page.")).toBeDefined();
+  expect(find("Desk · /Portal")).toBeDefined();
+  expect(reader).not.toHaveBeenCalled();
+  await press("Start helper");
+  expect(reader).toHaveBeenCalledWith(host,expect.any(String),r,"start",expect.objectContaining({target:host,folder:"/Portal"}));
+  for (const [phase,words] of [["expired","Desk didn't answer."],["failed","The helper couldn't finish."],["busy","Desk is busy."]] as const) {
+    state.helper={...r,phase,target:host,folder:"/Portal"};
+    tab.refresh();
+    expect(find(words)).toBeDefined();
+    expect(find("Start helper")).toBeUndefined();
+    await press("Ask again");
+    expect(reader).toHaveBeenLastCalledWith(host,expect.any(String),state.helper,"retry",undefined);
+  }
+  state.helper={...r,phase:"finished",target:host,folder:"/Portal",answer:"Only one parser."};
+  tab.refresh();
+  expect(find("Helper’s answer")).toBeDefined();
+  expect(find("Only one parser.")).toBeDefined();
+  expect(find("Your next message sends this answer along.")).toBeDefined();
+  expect(find("Ask again")).toBeUndefined();
+  expect(find("Start helper")).toBeUndefined();
+});
 
 it("shows the Codex limits before writing a reply on the wrist",async()=>{
   const {controls,press,state}=fixture();
