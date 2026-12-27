@@ -235,7 +235,7 @@ function standIns(o: { starts?: string; deferSend?: boolean; eose?: boolean; man
     // As Codex does it: the thread is in the list, without a name, before the answer comes.
     if (verb === "start" && o.starts) {
       await reply(rumor.pubkey, "state", { host: "laptop", at: now(), sessions: [{ id: o.starts, kind: content.kind, where: "runner", title: "", state: "working", updated: now(), can: [] }] });
-      await reply(rumor.pubkey, "result", { ok: true, session: o.starts, kind: content.kind }, rumor.id);
+      await reply(rumor.pubkey, "result", { ok: true, delivery: "started", session: o.starts, kind: content.kind }, rumor.id);
     }
     if (verb === "open" && o.questionTTL !== undefined) {
       await reply(rumor.pubkey, "messages", {session:content.session,state:"asks",at:now(),turns:[],
@@ -455,6 +455,24 @@ describe("a whole exchange with a computer, sealed for real", () => {
     } finally { agents.stop(); }
   });
 
+  it("a start from main still accepts its sealed answer after 50 seconds",async()=>{
+    vi.useFakeTimers();
+    const s=standIns({manualLists:true});
+    const agents=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
+    try {
+      agents.start();
+      let ticket="";
+      const pending=agents.startSession!(HOST,{kind:"codex",folder:"/w",text:"Paint.",from:"main"},id=>{ticket=id;});
+      await vi.advanceTimersByTimeAsync(50_000);
+      const starts=s.heard.filter(e=>e.verb==="start");
+      expect(starts).toHaveLength(1);
+      expect(starts[0]!.content.from).toBe("main");
+      await s.reply(OWNER,"result",{ok:true,delivery:"started",session:SESSION,kind:"codex"},ticket);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await pending).toMatchObject({answered:true,ok:true,content:{session:SESSION}});
+    } finally {agents.stop();vi.useRealTimers();}
+  });
+
   it("a thread that was started here goes by its first words, until its computer names it", async () => {
     const NEW = "12345678-aaaa-4000-8000-0000000000aa", s = standIns({ manualLists: true, starts: NEW }), at = Math.floor(Date.now() / 1000);
     const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
@@ -462,7 +480,12 @@ describe("a whole exchange with a computer, sealed for real", () => {
     const list = (n: number, title: string) => s.reply(OWNER, "state", { host: "laptop", at: at + n, sessions: [{ id: NEW, kind: "codex", where: "saved", title, state: "idle", updated: at + n, can: [] }] }, undefined, at + n);
     agents.start();
     try {
-      const r = await agents.startSession!(HOST, { kind: "codex", folder: "/w", text: "  Paint the\n door.  " });
+      let ticket = "";
+      const r = await agents.startSession!(HOST, { kind: "codex", folder: "/w", text: "  Paint the\n door.  " }, id=>{ticket=id;});
+      expect(ticket).toMatch(/^[a-f0-9]{64}$/);
+      expect(agents.startedSession!(HOST,ticket,"codex")).toBe(NEW);
+      expect(agents.startedSession!(HOST,ticket,"claude")).toBeUndefined();
+      expect(agents.startedSession!(OWNER,ticket,"codex")).toBeUndefined();
       expect(r.ok).toBe(true);
       expect(await named("Paint the door.")).toBe(true);
       await list(2, "");

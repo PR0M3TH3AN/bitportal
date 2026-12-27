@@ -28,6 +28,7 @@ import { readCommentMessage } from "../shared/comment-message.js";
 import { address, consult, writable } from "./consult.js";
 import { hardware, requestBox } from "./compute.js";
 import { locator, messageLocator, taskLink } from "../shared/agent-backlog.js";
+import { myRequests } from "./my-requests.js";
 import { backlogView } from "./backlog.js";
 import { contextMenus, fingerSized, quoted, type MenuItem } from "./menu.js";
 import { readRequest } from "../shared/agent-compute.js";
@@ -36,8 +37,9 @@ import { sidebar } from "./library.js";
 import { keepPlace, type Row } from "./place.js";
 import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
+import { copySessionId } from "../shared/agent-session-id.js";
 import { AGENTS_MOST_TEXT, stateWords, whyNoFiles, type AgentSession } from "../shared/agents-format.js";
-import { ago, messageHeading, untilTime } from "../shared/agent-time.js";
+import { ago, noAnswer, messageHeading, untilTime } from "../shared/agent-time.js";
 import { holdBack } from "../shared/agents-hold.js";
 import { carryRefs } from "../shared/agent-library.js";
 import { switcher } from "../shared/agents-switch.js";
@@ -172,7 +174,31 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       draw();
     }, 2500);
   }
-  const library = sidebar(() => owner, () => { previousList = ""; list(); }, x => choose(x.host,x.s),root,menus,say);
+  const copyId = button("copy-session-id"), idNotice = el("session-id-notice");
+  let copyPress = 0, hideNotice: ReturnType<typeof setTimeout> | undefined;
+  function dismissId() {
+    copyPress++;
+    clearTimeout(hideNotice);
+    idNotice.hidden = true;
+    idNotice.querySelector("code")!.textContent = "";
+  }
+  button("dismiss-session-id").onclick = dismissId;
+  function copyThreadId(host: string, id: string) {
+    dismissId();
+    const press = copyPress, me = owner;
+    const current = () => !!me && owner === me && !panel.hidden && press === copyPress && agents.session(host, id)?.id === id;
+    void copySessionId(id, current, (copied, full) => {
+      idNotice.querySelector("span")!.textContent = copied ? "Copied" : "Copy blocked. Select the session ID below.";
+      idNotice.querySelector("code")!.textContent = full;
+      idNotice.hidden = false;
+      if (copied) hideNotice = setTimeout(dismissId, 4000);
+    });
+  }
+  const library = sidebar(() => owner, () => {
+    previousList = "";
+    if (pressed()) pressed.acted();
+    else list();
+  }, x => choose(x.host,x.s),copyThreadId,root,menus,say);
   const pending = new Set<string>();
   const used = new Map<string, string>();
   const model = el<HTMLSelectElement>("model");
@@ -327,6 +353,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
   };
   let wantedMessage: string | undefined;
+  const board = myRequests(agents,root,(host,s)=>{
+    machine=machines.value=search.value="";
+    filter="all";
+    for (const b of filters) b.setAttribute("aria-pressed",String(b.dataset.kind===filter));
+    if (selected?.key!==host+"/"+s.id) choose(host,s);
+    else void agents.open(host,s.id);
+  },()=>{ previousList=""; list(); });
   const backlog = backlogView(agents, () => owner, root, async (link, handover) => {
     const account = owner;
     const epoch = generation;
@@ -616,7 +649,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     mobileChat = false;
     cancelChat();
     cancelGroups();
-    refreshChat.hidden = true;
+    refreshChat.hidden = copyId.hidden = true;
+    copyId.title = "";
+    copyId.onclick = null;
+    dismissId();
     xr?.selection(null);
     view=undefined;
     wake.hidden=pin.hidden=true;
@@ -664,7 +700,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     el("welcome").hidden=true;
     const key = host + "/" + s.id;
     selected = { host, id: s.id, key, remote: s.remote };
-    refreshChat.hidden = false;
+    refreshChat.hidden = copyId.hidden = false;
+    copyId.title = "Copy session ID · " + s.id;
+    copyId.onclick = () => { if (selected?.key === key) copyThreadId(host, s.id); };
     xr?.selection(selected);
     draft.value = drafts.get(key) ?? "";
     showPicked();
@@ -724,13 +762,14 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       machines.hidden = views.length < 2;
     }
     const q = search.value.trim().toLowerCase();
-    const prefs = library.state();
-    const signature = JSON.stringify([prefs,views.map(v => [v.host.pubkey, v.state, v.trouble, v.silent]), machineList, machine, filter, q, selected?.key]);
+    const prefs = library.state(views);
+    const signature = JSON.stringify([prefs,views.map(v => [v.host.pubkey, v.state, v.trouble, v.silent, v.seenAt]), machineList, machine, filter, q, selected?.key]);
     if (previousList === signature) return library.tick(groups);
     revoke();
     previousList = signature;
     const scroll = groups.scrollTop;
-    const focused = root.activeElement instanceof HTMLElement ? root.activeElement.dataset.thread : "";
+    const active = root.activeElement;
+    const focused = active instanceof HTMLElement && groups.contains(active) ? active.dataset.thread ?? active.dataset.shortcut : undefined;
     const entries: Entry[] = [];
     for (const v of views) {
       const host = v.host.pubkey;
@@ -741,7 +780,20 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         entries.push({ host, key: host + "/" + s.id, s, machine: v.state?.host || v.host.name, offline: !!v.trouble || v.silent });
       }
     }
-    const rows = library.rows(entries, selected?.key, q, ...prefs);
+    const rows = document.createDocumentFragment();
+    for (const v of views) {
+      if ((machine && machine !== v.host.pubkey) || (!v.silent && !v.trouble)) continue;
+      const name = v.state?.host || v.host.name;
+      const line = document.createElement("h2");
+      line.textContent = v.trouble ? name + ": " + v.trouble : noAnswer(name, v.seenAt, Date.now());
+      const retry = document.createElement("button");
+      retry.textContent = "Try again";
+      retry.setAttribute("aria-label", "Try again · " + name);
+      retry.onclick = () => void agents.list(v.host.pubkey);
+      rows.append(line, retry);
+    }
+    const hasWarning = !!rows.childElementCount;
+    rows.append(library.rows(entries, selected?.key, q, ...prefs));
     for (const v of views) {
       const host = v.host.pubkey;
       if (machine && host !== machine) continue;
@@ -761,17 +813,17 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         rows.append(older);
       }
     }
-    if (!entries.length) {
+    if (!entries.length && !hasWarning) {
       const empty = document.createElement("h2");
       const chosen = views.find(v => v.host.pubkey === machine);
-      empty.textContent = chosen && !chosen.state ? chosen.trouble || (chosen.silent ? "No answer from this computer" : "Connecting…") : "No matching threads";
+      empty.textContent = chosen && !chosen.state ? "Connecting…" : q ? "No matching threads" : "No threads here yet";
       rows.append(empty);
     }
     // While something waits on them, the first question is the loudest thing on the page, not New thread.
     button("new-thread").classList.toggle("calm", !!rows.querySelector(".waiting"));
     groups.replaceChildren(rows);
     groups.scrollTop = scroll;
-    if (focused) for (const item of groups.querySelectorAll("button")) if (item.dataset.thread === focused) item.focus({ preventScroll: true });
+    if (focused) library.refocus(focused);
   }
   function commandMenu() {
     if (!selected || !owner || pending.has(selected.key)) return;
@@ -1941,16 +1993,17 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
     if (!visible && !panel.hidden) { library.reset(); clear(); groups.replaceChildren(); previousList = ""; expand(false); }
     panel.hidden = !visible;
+    board(visible ? account : null);
     changing.resume();
     if (owner) held.look();
     if (!visible) comment.draw(null, null);
     draw();
   };
   /** Something of theirs is being sent, made ready or spoken. */
-  const busy = (): boolean => !!launch || !!uploading || pending.size > 0 || comment.busy() || picked.making() || note.busy() || local.busy() ||
+  const busy = (): boolean => board.busy() || !!launch || !!uploading || pending.size > 0 || comment.busy() || picked.making() || note.busy() || local.busy() ||
     !!voice && voice.state !== "idle";
   /** What can't be brought back once the page has loaded again, as words after "You have"; "" for nothing. */
-  const losing = (): string => picked.any() ? "a file that isn’t sent" :
+  const losing = (): string => board.unsaved() ? "an unsent request" : picked.any() ? "a file that isn’t sent" :
     !el("exchange").hidden && el("exchange").querySelector("button")!.textContent === "Cancel return" ? "an answer still to be sent back to another thread" : "";
   return Object.assign(render, {
     /** Nothing typed, chosen, spoken or on its way, no answer being written, and the newest message in view: the page can load again and nobody notices. */

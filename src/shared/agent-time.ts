@@ -53,6 +53,11 @@ export function ago(at: number, now = Date.now() / 1000): string {
   return `${Math.round(d / 86400)} days ago`;
 }
 
+export function noAnswer(name: string, seenAt: number, nowMs: number) {
+  const last = seenAt ? `It last answered ${ago(seenAt, Math.floor(nowMs / 1000))}.` : "It hasn't answered here yet.";
+  return `${name}: no answer. Is it on, with BitAgents running? ${last}`;
+}
+
 /** A working session that has written nothing for this long says so: it may be stuck, or on one long step. */
 export const QUIET_S = 15 * 60;
 
