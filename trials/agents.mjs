@@ -3393,6 +3393,8 @@ async function headset(shelf) {
     const cxTurns=()=>calls().filter(c=>c.id===ids.cx && c.step==="turn").length, had=cxTurns();
     const wrote=await pressOnMenu("Codex") && await pressOnMenu(titles.cx) && await pressOnMenu("Message") && (await keyboard()).open;
     if (wrote) {await key("b");await key("done");}
+    // The made-up Codex keeps this one open: it takes the words and gives no answer yet.
+    if (runner) fs.writeFileSync(path.join(STANDIN,"start.steer"),"");
     const went=wrote && await pressOnMenu("Send") && await until(()=>cxTurns()>had,20000);
     await wait(1500);
     await everyDot(); // The door below makes the page anew.
@@ -3401,6 +3403,7 @@ async function headset(shelf) {
     await until(()=>of("message").length>open,8000);
     check("count, headset: a message still open at a door is counted once, by the page around, at the step it reached",!!went && of("message").length===open+1 &&
       ["sent","confirmed","read"].includes(of("message").at(-1)?.a) && of("message").at(-1)?.b==="codex" && of("message").at(-1)?.from==="/shell/",{wrote,went:!!went,open,totals});
+    fs.rmSync(path.join(STANDIN,"start.steer"),{force:true});
     check("count, headset: that BitAgents was used today is told once, from VR",of("used-today").length===1 && of("used-today")[0].a==="vr",totals);
     // What they wrote in the room and didn't send, with the room left behind: on the page, as in every place on this device.
     const flat=await ctx.newPage(), chat=flat.locator("#threads"), box=chat.locator("#draft");
