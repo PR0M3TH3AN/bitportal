@@ -3544,8 +3544,11 @@ async function shellConversation() {
   if (await newThread.isVisible()) {
     await newThread.click();
     const dialog=shared.locator("#new-thread-dialog");
+    await dialog.waitFor({state:"visible",timeout:5000}).catch(()=>{});
+    // What a thread begins from and how hard Codex thinks are there too, hidden until they apply.
+    const choices=await dialog.locator("select:visible").evaluateAll(l=>l.map(s=>s.id.replace("new-thread-","")));
     check("menu: shared computer, agent, project, model and permission choices",await dialog.isVisible() &&
-      await dialog.locator("select").count()===5);
+      ["computer","provider","project","model","permission"].every(c=>choices.includes(c)) && choices.length===5,choices);
     await dialog.locator(".new-thread-close").click();
     await shared.locator("button[data-shortcut]:visible").filter({hasText:titles.saved}).first().click({timeout:6000});
     const text=shared.locator("#draft");
