@@ -153,6 +153,8 @@ function mainWentOn() {
 }
 const codexHome = mk("laptop", ".codex");
 mk("laptop", ".codex", "thread-writer-locks");
+// As the real Codex does (0.180.0, looked at 27 December): it holds a chat from the moment it has reopened it.
+if (runner) fs.writeFileSync(path.join(STANDIN, ids.cx + ".writer"), "");
 const galleryTrial = process.argv.includes("--image-preview");
 const pictureTrial = process.argv.includes("--app-picture");
 if (pictureTrial && !fs.existsSync(path.join(runner ?? "", "sessions-channel", "inbox-files.test.mjs"))) throw Error("--app-picture needs AGENTS_CHECKOUT with nswp-agents D370.");
@@ -182,6 +184,8 @@ const rich = [
 ].join("\n");
 const rollout = path.join(mk("laptop", ".codex", "sessions", "2026", "12", "15"), `rollout-2026-12-15T08-00-00-${ids.cx}.jsonl`);
 const item = (type, text) => line({ timestamp: iso(Date.now()), type: "event_msg", payload: { type: "item_completed", item: { type, content: [{ text }] } } });
+/** What a message to Codex leaves in the record: the matching runner's Codex writes it itself, as the real one does; the older one's doesn't. */
+const given = (words) => runner ? "" : item("UserMessage", words);
 const claudeHome = mk("laptop", ".claude");
 const proj = mk("laptop", "project");
 for (const [id, title, entrypoint] of [[ids.saved, titles.saved, "cli"], [ids.app, titles.app, "claude-desktop"]])
@@ -210,10 +214,12 @@ fs.writeFileSync(path.join(claudeHome, "sessions", "1.json"), JSON.stringify({ p
 fs.writeFileSync(path.join(claudeHome, "sessions", "2.json"), JSON.stringify({ pid: process.pid, sessionId: ids.ask, cwd: proj, status: "busy", entrypoint: "cli", name: titles.ask }));
 {
   const db = new DatabaseSync(path.join(codexHome, "state_5.sqlite"));
-  db.exec("create table threads (id text primary key, rollout_path text, updated_at integer, source text, cwd text, title text, name text, archived integer default 0)");
+  db.exec("create table threads (id text primary key, rollout_path text, updated_at integer, source text, cwd text, title text, name text, sandbox_policy text, approval_mode text, archived integer default 0)");
   const f = rollout;
-  fs.writeFileSync(f, line({ timestamp: iso(Date.now() - 3600e3), type: "session_meta", payload: { id: ids.cx, cwd: proj } }) + item("AgentMessage", rich) + (runner ? item("AgentMessage","**[Download mockups]("+study+")**"+(galleryTrial ? "\n\n\ue200visualize\ue202"+JSON.stringify({path:gallery})+"\ue201" : "")) : ""));
-  db.prepare("insert into threads (id, rollout_path, updated_at, source, cwd, title, name) values (?, ?, ?, ?, ?, ?, null)").run(ids.cx, f, nowS() - 3600, "cli", proj, titles.cx);
+  // As Codex writes every chat down: what it may do in it. Without that nobody can go on with it from here.
+  const policy = { type: "read-only" };
+  fs.writeFileSync(f, line({ timestamp: iso(Date.now() - 3600e3), type: "session_meta", payload: { id: ids.cx, cwd: proj } }) + line({ timestamp: iso(Date.now() - 3600e3), type: "turn_context", payload: { cwd: proj, sandbox_policy: policy, approval_policy: "never" } }) + item("AgentMessage", rich) + (runner ? item("AgentMessage","**[Download mockups]("+study+")**"+(galleryTrial ? "\n\n\ue200visualize\ue202"+JSON.stringify({path:gallery})+"\ue201" : "")) : ""));
+  db.prepare("insert into threads (id, rollout_path, updated_at, source, cwd, title, name, sandbox_policy, approval_mode) values (?, ?, ?, ?, ?, ?, null, ?, 'never')").run(ids.cx, f, nowS() - 3600, "cli", proj, titles.cx, JSON.stringify(policy));
   db.close();
 }
 if (runner) {
@@ -1202,7 +1208,7 @@ async function codexAnswers(hud, ask, answer) {
   await until(() => hud.locator("#send").isEnabled(), 10000);
   await press(hud.locator("#send"));
   await until(() => calls().some((c) => c.step === "turn" && c.prompt === ask), 15000);
-  fs.appendFileSync(rollout, item("UserMessage", ask) + item("AgentMessage", answer));
+  fs.appendFileSync(rollout, given(ask) + item("AgentMessage", answer));
   return until(async () => (await hud.locator("#lines").innerText()).includes(answer), 20000);
 }
 /** What a page asks as it goes may never reach the trial's own routes: each page writes down what it asked, for the next. */
@@ -1255,7 +1261,7 @@ async function countOffPage() {
   check("count, off: nor does one still open as the page goes, nor the page after it", went && sent.length === before && (await asked(page)).length === was, sent);
   check("count, off: and nobody is told again", await told.count() === 0);
   // Answered after all, so that the thread is free for the next part.
-  fs.appendFileSync(rollout, item("UserMessage", "Left, and not counted either") + item("AgentMessage", "Answered to nobody."));
+  fs.appendFileSync(rollout, given("Left, and not counted either") + item("AgentMessage", "Answered to nobody."));
   await ctx.close();
 }
 
@@ -1465,7 +1471,7 @@ async function countMenu() {
   await until(() => chat.locator("#send").isEnabled(), 10000);
   await press(chat.locator("#send"));
   await until(() => calls().some((c) => c.step === "turn" && c.prompt === "Counted from the menu"), 15000);
-  fs.appendFileSync(rollout, item("UserMessage", "Counted from the menu") + item("AgentMessage", "Heard over the room."));
+  fs.appendFileSync(rollout, given("Counted from the menu") + item("AgentMessage", "Heard over the room."));
   await until(() => of("message").length > 0 && of("answer-time").length > 0, 20000);
   await wait(1500);
   check("count, menu: one message over a place is one count, answered, sent by the page around", up && of("message").length === 1 && of("message")[0].a === "answered" && of("message")[0].b === "codex" &&
@@ -2333,8 +2339,10 @@ async function agentsPage() {
   }));
   await send.click({ timeout: 5000 });
   const followUps = () => calls().filter(c => c.step === "turn" && c.prompt === followUp);
-  check("page: Send reaches that Codex thread", await until(() => followUps().some(c => c.kind === "codex" && c.id === ids.cx), 15000));
-  fs.appendFileSync(rollout, item("UserMessage", followUp) + item("AgentMessage", "Raised it 10 cm."));
+  check("page: Send reaches that Codex thread", await until(() => followUps().some(c => c.kind === "codex" && c.id === ids.cx), 15000), {
+    status: await hud.locator("#status").innerText(), draft: await draft.inputValue(), last: (await hud.locator("#lines").innerText()).slice(-300),
+    calls: calls().slice(-4).map(c => [c.kind, c.step, c.how, c.id, String(c.prompt ?? "").slice(0, 80)]), host: hostLog.slice(-700) });
+  fs.appendFileSync(rollout, given(followUp) + item("AgentMessage", "Raised it 10 cm."));
   check("page: its reply arrives once in place with one send", await until(async () =>
     await reply("Raised it 10 cm.").count() === 1 && (await hud.locator("#lines").innerText()).split(followUp).length === 2 &&
     !(await hud.locator("#draft").inputValue()), 20000) && followUps().length === 1);
@@ -2640,10 +2648,10 @@ async function agentsPage() {
     const question = await until(() => exchanges().find(c => c.id === ids.cx),15000);
     check("page: only the reviewed question went to the selected Codex stand-in", question?.prompt.endsWith("Please check the proportions.") && exchanges().length === 1);
     if (question) {
-      fs.appendFileSync(rollout, item("UserMessage",question.prompt) + item("AgentMessage","The proportions are correct."));
+      // Codex wrote the question down and answered "Done." itself.
       check("page: the opted-in answer returns once to the original Claude stand-in",
-        await until(() => exchanges().some(c => c.id === ids.saved && c.prompt.endsWith("The proportions are correct.")),20000) &&
-        exchanges().length === 2, (await hud.locator("#exchange").innerText()).slice(0,200));
+        await until(() => exchanges().some(c => c.id === ids.saved && c.prompt.endsWith("Done.")),20000) &&
+        exchanges().length === 2, { said: (await hud.locator("#exchange").innerText()).slice(0,200), exchanges: exchanges().map(c => [c.id, c.prompt.slice(-90)]) });
     }
     await press(row(new RegExp("^"+titles.saved)));
   } else await page.keyboard.press("Escape");
@@ -4149,7 +4157,8 @@ try {
   const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l));
   // Once in each part where Codex goes on, the made-up one asks for a command without its turn or folder, which can only
   // be declined. Since D429 the helper writes that down. One such line a part is right; a second, or another reason, is not.
-  for (let n = whoTrial ? whoAt.length || 3 : 0; n > 0; n--) {
+  // Elsewhere: once in each turn that Codex really took from the helper.
+  for (let n = whoTrial ? whoAt.length || 3 : calls().filter((c) => c.kind === "codex" && c.step === "turn" && c.how === "app-server").length; n > 0; n--) {
     const at = refusedLines.findIndex((l) => /"refused":"unseen","why":"unknown"/.test(l));
     if (at >= 0) refusedLines.splice(at, 1);
   }
