@@ -1106,6 +1106,12 @@ Pick a computer and project, then select a thread. On a phone use the top left b
 to the list. Your paired computer needs to stay awake and online. Remote sessions run there.
 Only the in-world tab uses the full BitPortal menu.
 
+To set up a BitRelay backlog, open **Backlog → Who takes part**. Choose the paired computer
+that will act for you and any agents that may read tasks. Use **Review roster** to check additions
+and removals, then **Review and sign in BitLogin**. Signing replaces the complete roster.
+Computer and agent keys and agent names are public. Task text is encrypted for the roster.
+Wait for confirmation from BitRelay before refreshing. A roster change does not import tasks.
+
 Replies arrive automatically. The BitAgents page also checks the open chat periodically and catches up
 when you return or reconnect. To check now, **swipe up at the bottom of a chat** or **pull down at
 the top of the session groups**. Each view also has a refresh button. Your draft stays in place.
@@ -2034,7 +2040,7 @@ file hashes in `vendor/integrity.json` (BitBlocks convention D7):
 | `nswp-sdk/three` (avatars, voice, rooms, the headset console), `nswp-sdk/home` (the room's furniture), `nswp-sdk/ui` (the HUD) and `nswp-sdk/terminal` (the terminal panel, fetched only when one is opened) | the NSWP repo | `vendor/nswp/` |
 | The Docent (`docent.glb`, and the faces its eye shows), everyone's body where they wear no model of their own (kit 0.116.0), served at `/docent/kit/` where the kit looks for it, as the kit's sounds are at `/sounds/kit/` and its hands at `/hands/kit/`. Without it everyone in the room is a plain stand-in | the NSWP repo (`packages/sdk/assets/docent`) | `vendor/nswp/docent/` |
 | BitLogin's build (BitPortal loads its client, `bitlogin-client.js`) | the bitlogin repo's `release/` folder | `public/vendor/bitlogin/` |
-| Ubuntu Sans fonts | the bitblocks repo | `public/fonts/` |
+| Ubuntu Sans fonts, whole, and each cut to the Latin letters nearly every page needs (`scripts/cut-letters.py`, which needs Python with fontTools and brotli). The whole files are asked for only where a Greek or rarer Latin letter stands | the bitblocks repo | `public/fonts/` |
 
 ```bash
 npm run vendor:check   # vendored files still match integrity.json

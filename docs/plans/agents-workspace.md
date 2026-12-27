@@ -7,10 +7,11 @@ The request and reply must appear exactly once in the same desktop thread and in
 
 ## Release checkpoints
 
-Last reviewed 2026-12-21 through BitPortal #610. Use [the checklist](../TODO.md#bitagents-in-vr) for remaining work.
+The in-world menu was verified on 2026-12-26. Use [the checklist](../TODO.md#bitagents-in-vr) for remaining work.
 
 | Work | Evidence | Still to verify |
 | --- | --- | --- |
+| In-world BitAgents | [#618](https://github.com/PR0M3TH3AN/bitportal/pull/618) integrated the menu with kit 0.171.0. Both paired controller trials passed 32 checks each on d917127b. Nine-minute simulated walks passed 30 checks across headset, phone and desktop. On December 26, 117 public files matched build `ce6872a5ccb3a730076ba7e7c401f21b` on kit 0.184.0, including Room, Cyberspace and their shared panel module. | Physical Quest 3S controller feel, readability and frame time. |
 | Chat and provider controls | #592, #599–601 and #604 added organization, timestamps, suggestions, commands and thread creation. The paired trial exercises both providers. | Direct replies and approvals while a desktop app owns a conversation depend on that provider. |
 | Delivery | #606 and nswp-agents #220–221 cover receipts, queue handoff and steering. A dedicated signed-in Codex thread accepted a steer. | A live queued turn completing after handoff needs its own check. |
 | Attachments | #607–608 added on-demand encrypted previews and reused approval during a visit. Two image sends, refusal and manual retry passed in isolated browsers. | Check capture, picker, upload and saving on real devices. |
@@ -528,7 +529,9 @@ The standalone page and BitBrowser panel use 75% scale, with larger touch contro
 
 Use **New thread** or **Continue in…** beside the delivery controls. Choose a paired computer, provider and shared project. Model choices include the provider default, IDs seen in opened sessions on that computer and an exact ID. Recent use does not guarantee access. The provider validates at launch. Existing sessions can change models in place only where the runner offers a list.
 
-Continue creates a separate thread and worktree. Review the first message, including any copied draft. **Add recent messages** optionally includes up to ten messages (4,500 characters) as editable quoted context. Review for private content before sending. No transfer of provider state, approvals, attachments or uncommitted work. Only Start sends the text. Original thread is a return link for this page session.
+Under the project stands what the thread begins from: the branch, when it last changed and how far it is behind main. For Codex the effort can be chosen; the first choice is the one from the person's own settings. Both come from the computer and need nswp-agents D427; an older one shows neither. Where the folder and the newest main differ, one row chooses between them. The newest main stands there beforehand only if the folder is on main with nothing of its own; it is fetched at Start, and the folder itself stays as it is. If it can't be fetched, the thread begins from main as last fetched and says so. The folder's own choice is its last commit, never the folder as it is: changed files that aren't committed come along with neither, and a line under the choice says so (nswp-agents D428). From eight folders on there is a search. If it leaves one project, that project is chosen; if it leaves none, the list says so. Nothing starts without Start.
+
+Continue creates a separate thread and worktree. The text that goes with it stands above the choices, in sight before Start. Review the first message, including any copied draft. **Add recent messages** optionally includes up to ten messages (4,500 characters) as editable quoted context. Review for private content before sending. No transfer of provider state, approvals, attachments or uncommitted work. Only Start sends the text. Original thread is a return link for this page session.
 
 Next architectural candidates from [T3 Code's glossary](https://github.com/pingdotgg/t3code/blob/main/docs/internals/00_glossary.md) are a durable record of dispatch and outcomes keyed by command ID, rebuildable thread views, and provider-specific adapters. Reconcile an uncertain dispatch with the runner before retrying. Keep runner records separate from expiring sealed relay traffic. Link continuations by explicit user choice, scoped to the paired account. For world editing, associate each turn with its worktree diff and spatial annotations, then preview any restore before applying it.
 

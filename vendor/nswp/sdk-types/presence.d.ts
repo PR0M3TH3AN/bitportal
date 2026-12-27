@@ -13,7 +13,7 @@ import type { ItemBoxOptions } from "./item-box.js";
 import type { FileFault } from "./file-hosts.js";
 import { type LookModels, type LookRefusal } from "./look-models.js";
 import { type NostrEvent } from "@nswp/core";
-import type { PaidShown } from "./paid-shown.js";
+import { type PaidShown } from "./paid-shown.js";
 import { type LabelOptions } from "./label-atlas.js";
 /**
  * How near the free hand's grip must be to what the other hand holds for its grip press to take it, in metres from the
@@ -100,13 +100,13 @@ export interface PresenceOptions {
     /**
      * Paid things others hold or wear (`createPaidShown`; protocol/10-identity.md, "A paid thing held or worn shows its
      * proof"): one is drawn on a member only beside a proof that checks out, and they are seen holding or wearing
-     * nothing otherwise. Left out, every thing is drawn as always, as while selling is closed.
+     * nothing otherwise. Left out, the kit makes one from `items` and the selling services' own cancelled lists.
      */
     paid?: PaidShown;
     /**
      * This visitor's own paid things: for a thing, null where it is free, or the proof they show beside it (null where
      * none has come yet). A paid thing is said to the room only with its proof, and only where they show what they
-     * bought (`showsBought`). Left out, every thing is said as always.
+     * bought (`showsBought`). Left out, a paid thing of theirs is never said to the room: there is no proof to show.
      */
     ownPaid?: (item: string) => {
         proof: string | null;

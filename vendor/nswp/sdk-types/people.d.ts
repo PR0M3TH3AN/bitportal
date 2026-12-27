@@ -37,7 +37,7 @@ export interface PeopleOptions {
     query?: typeof queryRelays;
     publish?: typeof publishEvent;
 }
-export type FollowWhy = "signed-out" | "not-allowed" | "unreachable" | "no-list" | "refused" | "not-sent" | "already";
+export type FollowWhy = "signed-out" | "not-allowed" | "unreachable" | "no-list" | "refused" | "failed" | "not-sent" | "already";
 export interface FollowResult {
     ok: boolean;
     /** Why not, or why nothing changed. */

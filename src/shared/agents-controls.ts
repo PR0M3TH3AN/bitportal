@@ -1,7 +1,7 @@
 import { xrHistory } from "./agents-xr-history.js";
 import { xrDrafts } from "./agents-xr-drafts.js";
 import { xrVoice } from "./agents-xr-voice.js";
-import { allowance, readUsage, type Usage } from "./agent-usage.js";
+import { allowance, backAt, readUsage, type Usage } from "./agent-usage.js";
 import { machineLine } from "./agent-compute.js";
 import { exportActions } from "../agents/downloads.js";
 import { commands, runCommand, slash } from "./agent-commands.js";
@@ -17,19 +17,25 @@ import { commands, runCommand, slash } from "./agent-commands.js";
 import { xrLaunch } from "./agents-xr-launch.js";
 import { carefulRowId } from "./agents-press.js";
 import { worldQuestions } from "./agent-questions.js";
-import { ago, messageClock } from "./agent-time.js";
-import { cantReply, activeSteer, deliveryLabel, typedBy } from "./agent-delivery.js";
+import { ago, noAnswer, messageClock, untilTime } from "./agent-time.js";
+import { holdBack } from "./agents-hold.js";
+import { switcher } from "./agents-switch.js";
+import { nameOf as aiName, outWords, renameText, shortLines, stepWords, stillInBox, waitsForBox, switchLabels as ANSWERS } from "./agents-switch-words.js";
+import { before as cameOf, givenBack, goesOnAt, olderIn, wholeChat } from "./agents-one-chat.js";
+import { cantReply, activeSteer, deliveryLabel, takenBack, typedIn, waitsFor } from "./agent-delivery.js";
 import { fileReceipt, filesLabel } from "./agents-file-receipt.js";
 import { commentInShort } from "./comment-message.js";
 import { workspace, type Staying } from "./agents-workspace.js";
 import { agentsPane, type Conversation, type Filter, type Selection } from "./agents-pane.js";
 import { plainReply, threadPreview } from "../agents/markdown.js";
-import { getLibrary, getSeen, markSeen, organize, saveLibrary, toggleRef, unread } from "./agent-library.js";
+import { archiveAction, setArchived, reopenActive, carryRefs, getLibrary, getSeen, markSeen, organize, saveLibrary, toggleRef, unread } from "./agent-library.js";
 import { reader } from "../agents/read-aloud.js";
 import { BITRELAY, checkInboxes } from "./agents-inbox.js";
 import { shortNpub } from "@nswp/core";
 import { signInHere, type Controls, type Hud, type UiAction } from "nswp-sdk/ui";
-import { AGENTS_MOST_TEXT, kindWords, stateWords, type AgentSession } from "./agents-format.js";
+import { copySessionId } from "./agent-session-id.js";
+import { helperCard } from "./agent-helper.js";
+import { AGENTS_MOST_TEXT, kindWords, resumeWords, rowWords, stateWords, type AgentSession } from "./agents-format.js";
 import type { Agents, HostView } from "./agents.js";
 import type { Follow } from "../agents/endings.js";
 import { addAgentHost, forgetAgentHost, loadAgentHosts, loadForgotten, readHostLine, storeAgentHosts } from "./agent-hosts.js";
@@ -124,8 +130,7 @@ export function listTroubleWords(why: string): string {
 export function computerWords(v: HostView, nowMs: number): string {
   const name = v.state?.host || v.host.name;
   if (v.trouble) return `${name}: ${v.trouble}`;
-  if (!v.state && v.silent)
-    return `${name}: no answer. Is it on, with BitAgents running? ${v.seenAt ? `It last answered ${ago(v.seenAt, Math.floor(nowMs / 1000))}.` : "It hasn't answered here yet."}`;
+  if (!v.state && v.silent) return noAnswer(name, v.seenAt, nowMs);
   if (!v.state) return `${name}: asking…`;
   const n = v.state.sessions.length;
   if (v.silent)
@@ -147,6 +152,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   const a = o.agents;
   const id = o.section ?? "agents";
   const now = o.now ?? (() => Date.now());
+  const helpers=helperCard(a,()=>refresh(),words=>controls.say(words),now);
   let shown: string[] = [];
   let wasMe: string | null | undefined;
   let show: Filter = "all";
@@ -190,10 +196,51 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   let pairing = false;
   let pin: { host: string; session: string; room: string; label: string; text: string } | null = null;
   let open: Selection | null = null;
+  /** The chat that the open one came from, as last listed: "" for none. */
+  let cameBy = "";
+  /** The chat whose "More" on who answers next is open. */
+  let moreOpen: Selection | null = null;
   let hud: Hud | undefined;
   const quiet = (): boolean => o.quiet?.() ?? false;
   o.follow?.watch((host, session) => open?.host === host && open.session === session && !document.hidden &&
     (o.presenting() ? !!o.xrAgentsVisible?.() : !!hud && ((hud.open && hud.tab === "agents") || hud.chatOpen)));
+
+  // Another AI goes on with a chat (agents-switch.ts). Sending waits until it is known how the press went, so that the
+  // words stay where they were typed for as long as they could come back.
+  const goingOn = new Map<string, (r: { ok: boolean; said: string }) => void>();
+  /** Old chats that are theirs again, before their computer's list says so. */
+  const freed = new Set<string>();
+  const hold = holdBack(() => refresh());
+  const changing = switcher({ agents: a, owner: () => o.pubkey(), changed: () => refresh(), done(r) {
+    const me = o.pubkey(), from = r.host + "/" + r.from, to = r.to ? r.host + "/" + r.to : "", settled = goingOn.get(from);
+    goingOn.delete(from);
+    if (!me) return settled?.({ ok: false, said: "" });
+    if (r.state === "on") {
+      freed.delete(from);
+      if (to) carryRefs(me, from, to);
+      settled?.({ ok: true, said: `${aiName(r.kind)} goes on with this chat.` });
+    } else if (settled) settled({ ok: r.state !== "failed" && r.state !== "freed", said: r.words });
+    else if (r.words) controls.say(r.words);
+    // Pressed here, so the words are here too, and no other page has to bring them back.
+    if (r.text && (r.state === "freed" || r.state === "failed")) changing.putBack(r.id);
+    if (r.state === "freed") {
+      freed.add(from);
+      if (to) carryRefs(me, to, from);
+      const c = a.computers().find(v => v.host.pubkey === r.host);
+      if (c) drafts.back(r.host, r.from, c.host.addedAt, r.text, r.to);
+      if (r.to && open?.host === r.host && open.session === r.to && a.session(r.host, r.from)) stayOn(() => openSession(r.host, r.from));
+    }
+    void a.list(r.host);
+  } });
+  /** Opens a thread without taking them away from the page they are on. */
+  const stayOn = (work: () => void) => { const was = page; work(); if (page !== was) { page = was; refresh(); } };
+  /** The other AI goes on with the open chat, from here or another device: that is where they read and write on. */
+  const goAlong = () => {
+    if (!open) return;
+    const { host, session } = open, s = a.session(host, session), key = host + "/" + session, to = goesOnAt(a, host, s);
+    if (freed.has(key)) { if (!s?.goesOn) freed.delete(key); return; }
+    if (to) queueMicrotask(() => { if (open?.host === host && open.session === session) stayOn(() => openSession(host, to)); });
+  };
 
   const questions = worldQuestions({
     agents:a, now, ask:o.ask, pubkey:o.pubkey, presenting:o.presenting,
@@ -235,12 +282,26 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       } catch { if (live()) controls.say("Couldn’t refresh subscription usage."); }
       finally { checkingUsage=false; if (live()) refresh(); }
     };
+    const usageNow = () => {
+      const usage = a.detail?.(host,session)?.usage;
+      return latestUsage && latestUsage.at >= (usage?.at ?? 0) ? latestUsage : usage;
+    };
+    const about = host+"/"+session;
+    const holding = () => o.presenting() && changing.chosen(host,session) ? "" : hold.words(about,a.session(host,session),usageNow());
+    /** Only where "Send anyway" can stand beside it: the menu's own pane, and the headset's rows. */
+    function holds(words = ""): {said:string;kept:boolean} | null {
+      const paired = computer()?.host.addedAt;
+      if (!(o.presenting() ? o.ask : pane?.visible()) || open?.steer || !hold.press(about,a.session(host,session),usageNow())) return null;
+      const kept = o.presenting() && !!words && !!open && !!paired && !drafts.sending(about) && drafts.give(open,paired,words);
+      refresh();
+      return { said:holding(), kept };
+    }
     // Keep only this session's text and avoid lexing the history on every HUD redraw.
     const cached = new WeakMap<object, { raw: string; text: string }>();
     const source = (line: { who:string; text:string }) => (line.who !== "agent" && commentInShort(line.text) || attachmentSummary(line))
       .replace(/^\{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the BitAgents panel]")
       .replace(/^\{"bitagentsRequest":.*$/gm, "[A request for a job or a session · approve it in the BitAgents panel]");
-    const messages = (flat: boolean) => a.lines(host,session).map(l => {
+    const messages = (flat: boolean) => wholeChat(a,host,session).map(l => {
       const agent = l.who === "agent";
       const format = l.who !== "note" && !l.command;
       const raw = source(l);
@@ -253,14 +314,16 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         }
         text = cachedLine.text;
       }
+      const waits = waitsFor(l, computer()?.state?.host || computer()?.host.name || "");
+      if (waits) text += "\n\n" + waits;
       const who = deliveryLabel(l) || (
         l.sent === "waiting" ? "Sent from here · waiting for its record" :
         l.sent === "here" || l.sent === "delivered" ? "Sent from here" : l.command ? "Command" :
-        agent ? nameOf() : l.starter ? "Turn" : l.who === "note" ? "Its computer" : typedBy(a.session(host,session)));
+        agent ? nameOf() : l.turnover ? "This chat" : l.starter ? "Turn" : l.who === "note" ? "Its computer" : typedIn(l, a.session(host,l.session ?? session)));
       // The headset draws the relative age itself. Keep the inline clock
       // compact and leave the full thread title in the panel header.
       const clock = !flat && !l.undated && messageClock(l.at);
-      const speaker = agent ? (a.session(host,session)?.kind === "codex" ? "Codex" : "Claude") : who;
+      const speaker = agent ? aiName(l.by ?? a.session(host,session)?.kind ?? "claude") : who;
       const label = clock ? clock + " · " + speaker : who;
       return { key:l.key, mine:false, who:label, text, at:l.at, undated:l.undated, agent, format, outgoing:l.who === "user" || l.who === "you" };
     });
@@ -269,11 +332,11 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       const s = a.session(host,session);
       if (!s || !target || target.conversation!==conversation || wasMe!==o.pubkey() || !o.allowed() || remote!==s.remote) return;
       const detail = a.detail?.(host,session) ?? {};
-      const usage = latestUsage && latestUsage.at >= (detail.usage?.at ?? 0) ? latestUsage : detail.usage;
+      const usage = usageNow();
       return commands({session:s,detail:{...detail,usage},model:target.model,steering:target.steer,
         refreshUsage:computer()?.codexUsage && !computer()?.trouble && !checkingUsage ? refreshUsage : undefined,
-        writable:s.can.includes("send"), earlier:a.earlier(host,session),
-        previous:()=>void a.showEarlier(host,session), refresh:()=>void a.open(host,session),
+        writable:s.can.includes("send"), earlier:!!olderIn(a,host,session),
+        previous:()=>void a.showEarlier(host,olderIn(a,host,session) || session), refresh:()=>void a.open(host,session),
         delivery:value=>{ target.steer=value || undefined; }, select:value=>{ target.model=value || undefined; }});
     }
     function execute(query:string) {
@@ -326,6 +389,19 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
             !current?.can.includes("send") || current.remote !== remote)
           return { ok:false, said:"Check this thread on your computer and reopen it before sending." };
         const target = open;
+        const other = changing.chosen(host,session), key = host+"/"+session;
+        if (changing.busy(host,session)) return { ok:false, said:changing.words(host,session)[0] ?? "" };
+        if (other) {
+          if (pin) return { ok:false, said:"Remove the pinned view first." };
+          return new Promise(done => {
+            goingOn.set(key,done);
+            if (!changing.go(host,session,text)) { goingOn.delete(key); done({ ok:false, said:changing.words(host,session)[0] ?? stepWords.checking(other) }); }
+          });
+        }
+        // Whoever answers has surely run out: the words wait in the draft, wherever they were written.
+        const wait = holds(text);
+        if (wait) return { ok:wait.kept, said:wait.said };
+        changing.read(host,session);
         const ref = pin?.host === host && pin.session===session ? pin : null;
         const body = ref ? text + "\n\n" + ref.text : text;
         if (body.length > AGENTS_MOST_TEXT) return { ok:false, said:"Shorten the message to include your view." };
@@ -353,18 +429,26 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         if (!account || wasMe !== account || open?.host !== host || open.session !== session || document.hidden) return;
         const status = a.historyStatus?.(host,session);
         const line = a.lines(host,session).filter(x => x.replyMs).at(-1);
+        const chat=a.session(host,session);
+        if (!status?.loading && !status?.retry && line?.replyMs && chat?.notice?.kind==="done" &&
+            chat.lastReply && line.replyMs>=chat.lastReply) a.noticeSeen?.(host,session,chat.notice.id);
         if (!status?.loading && !status?.retry && line?.replyMs && markSeen(account,host + "/" + session,line.replyMs)) refresh();
       },
       limit: AGENTS_MOST_TEXT,
       title: (name) => `${name}, on ${computer()?.state?.host || computer()?.host.name || "your computer"}`,
       lead: () => {
+        const goes = o.presenting() ? changing.words(host,session) : [];
+        if (goes.length) return goes.join(" ");
         const s = a.session(host, session);
         const c = computer();
         const model = open?.conversation===conversation ? open.model : undefined;
-        const currentModel = a.detail?.(host,session)?.model;
+        const detail = a.detail?.(host,session);
+        const currentModel = detail?.model;
+        const limits = s?.kind==="codex" && s.state==="idle" ? resumeWords(detail?.resumeLimits) : "";
         const modelInfo = model ? " · next message " + model : currentModel ? " · " + currentModel : "";
         const where = s ? `${a.historyStatus?.(host,session).text ?? ""} · ${kindWords(s.kind)} on ${c?.state?.host || c?.host.name}${s.folder ? `, in ${s.folder}` : ""}, ${c?.silent ? `offline${c.seenAt ? `, last answered ${ago(c.seenAt, Math.floor(now() / 1000))}` : ""}` : stateWords(s.state)}${modelInfo}.` : "";
-        if (a.detail?.(host,session)?.interaction) return "Review the request in the BitAgents tab. " + where;
+        if (detail?.interaction) return "Review the request in the BitAgents tab. " + where;
+        if (limits && s?.can.includes("send")) return limits+" "+where;
         if (open?.conversation===conversation && open.steer)
           return open.steer===activeSteer(s,a.detail?.(host,session)?.steerTurn) ?
             "Steer the current turn. " + (pin ? "Includes your pinned view. " : "") + where :
@@ -383,7 +467,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const accountForFiles = o.pubkey();
     const files = exportActions(a,accountForFiles ?? "",host,session,
       ()=>open?.conversation===conversation && accountForFiles===o.pubkey() && o.allowed() && !quiet(),refresh);
-    open = {host,session,remote,conversation,commandMenu,execute,files, paneLines:()=>messages(true)};
+    open = {host,session,remote,conversation,commandMenu,execute,files,holds,holding,anyway:()=>hold.pass(about,usageNow()), paneLines:()=>messages(true)};
     o.follow?.used();
     if (pane?.visible() && !o.presenting()) { releaseLetters(); pane.select(); }
     else {
@@ -392,6 +476,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       controls.signal("open:letters");
     }
     void a.open(host, session);
+    const old = cameOf(a,host,session);
+    if (old) a.glance?.(host,old);
     a.looking();
     refresh();
   };
@@ -437,6 +523,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const me = o.pubkey();
     if (me !== wasMe || !o.allowed() || quiet() || o.again?.()) {
       deleting = "";
+      hold.clear();
       drafts.clear();
       generation++;
       page = "threads";
@@ -461,13 +548,19 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     else drafts.retain(computers);
     if (!computers.some(v => v.host.pubkey === machine)) machine = "";
     const views = computers.filter(v => !machine || machine === v.host.pubkey);
-    if (open && (!o.allowed() || !a.session(open.host,open.session) || !views.some(v => v.host.pubkey === open?.host))) {
+    // Its first turn failed and the list says so before the answer does: they stay in the conversation.
+    const lost = open && !a.session(open.host, open.session) ? open : null, back = lost && o.allowed() ? givenBack(a, lost.host, cameBy) : "";
+    if (lost && back) queueMicrotask(() => { if (open === lost) stayOn(() => openSession(lost.host, back)); });
+    else if (open && (!o.allowed() || !a.session(open.host,open.session) || !views.some(v => v.host.pubkey === open?.host))) {
       open = null;
       pin = null;
       releaseLetters();
       a.close();
       speech.stop();
     }
+    changing.resume();
+    if (open && a.session(open.host, open.session)) cameBy = cameOf(a, open.host, open.session);
+    goAlong();
     const review = questions(open,me);
     const launchRows = launch?.rows(id+"-launch-");
     const voiceRows = voice?.rows(id+"-voice-");
@@ -667,8 +760,47 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     if (toolsVisible && open) {
       const target = open;
       const currentTurn = () => activeSteer(a.session(target.host,target.session),a.detail?.(target.host,target.session)?.steerTurn);
+      const paired = computers.find(v=>v.host.pubkey===target.host)?.host.addedAt;
+      for (const [i,line] of (a.takeBack ? wholeChat(a,target.host,target.session) : []).filter(l=>l.back).slice(-3).entries()) {
+        const words = fileReceipt(line.text)?.text ?? line.text;
+        tools({id:id+"-take-back-"+i,icon:"close",label:"Take back · "+words.replace(/\s+/g," ").slice(0,60),act:async()=>{
+          const got = await a.takeBack!(target.host,line.session ?? target.session,line);
+          const kept = got.ok && !!paired && o.presenting() && drafts.give(target,paired,words);
+          if (live()) controls.say(takenBack(got,kept ? "Its words are in your draft." : "They were: " + words.slice(0,200)));
+          refresh();
+        }});
+      }
       if (o.presenting()) {
         const computer = computers.find(v=>v.host.pubkey===target.host);
+        // Who answers next, and what to know of it, right above the row that sends.
+        const s = a.session(target.host,target.session), other = changing.offered(target.host,target.session), chosen = changing.chosen(target.host,target.session);
+        const moving = changing.busy(target.host,target.session), back = !!s?.cameFrom && changing.trouble(target.host,target.session);
+        if (s && !review && !offer) {
+          const more = changing.more(target.host,target.session), usage = a.detail?.(target.host,target.session)?.usage;
+          // It stopped for lack of allowance: right there is who could go on. Where the other one couldn't either, both are said.
+          const both = changing.gaveBack(target.host,target.session), saying = changing.words(target.host,target.session,allowance(usage).limited);
+          const spent = !!other && !chosen && !moving && (!saying.length || both) && (s.state==="idle" || s.state==="stopped") && allowance(usage).limited;
+          const out = spent && !both, line = spent ? [outWords(s.kind,untilTime(backAt(usage)))] : [];
+          // Their press on Send was held: that line says it all, and "Send anyway" stands beside Send.
+          const wait = drafts.has(target.host+"/"+target.session) && !moving ? target.holding?.() ?? "" : "";
+          // Both have run out: first the one that answers now, then the other one "either".
+          const first = both ? wait ? [wait] : line : [];
+          const said = [...first, ...saying, ...(both || wait ? [] : line),
+            ...(!both ? [] : drafts.waiting(target.host+"/"+target.session) ? [waitsForBox] : !wait && drafts.has(target.host+"/"+target.session) ? [stillInBox] : []), ...(wait && !both ? [wait] : [])];
+          for (const [i,label] of shortLines([...said,...(moreOpen===target ? more : [])]).entries())
+            tools({id:id+"-answers-word-"+i,kind:"line",label,act:()=>{}});
+          const stays = chosen ? changing.stays(target.host,target.session) : null;
+          if (stays?.why==="in-the-way" && stays.file && computer && !drafts.has(target.host+"/"+target.session))
+            tools({id:id+"-answers-rename",icon:"chat",label:ANSWERS.rename(s.kind),act:()=>{
+              if (!live() || open!==target) return;
+              drafts.back(target.host,target.session,computer.host.addedAt,renameText(stays.file));
+              changing.choose(target.host,target.session,false);
+            }});
+          if (more.length) tools({id:id+"-answers-more",icon:"list",label:moreOpen===target ? ANSWERS.less : ANSWERS.more,
+            act:()=>{ if (live() && open===target) { moreOpen=moreOpen===target ? null : target; refresh(); } }});
+          if (other && !moving) tools({id:id+"-answers",icon:"turn",label:chosen ? stays ? ANSWERS.goOn(s.kind) : ANSWERS.next(chosen) : back ? ANSWERS.back(other) : out ? ANSWERS.let(other) : ANSWERS.answers(s.kind),
+            act:()=>{ if (live() && open===target) changing.choose(target.host,target.session,!chosen); }});
+        }
         if (computer && o.ask && !review && !offer)
           tools(...drafts.rows(id,target,computer.host.addedAt,
             ()=>live() && open===target && page==="thread" && (o.xrAgentsVisible?.() ?? true),o.ask));
@@ -703,6 +835,19 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
             act:()=>{ if(open===target) controls.say(target.execute(item.name).said); }});
         }
       }
+      const card=helpers(target.host,target.session,()=>open===target && o.pubkey()===me && o.allowed() && !quiet());
+      for (const [i,label] of card.lines.flatMap(line=>line.match(/[\s\S]{1,70}/gu) ?? []).entries())
+        tools({id:id+"-reader-line-"+i,kind:"line",label,act:()=>{}});
+      for (const [i,b] of card.buttons.entries())
+        tools({id:id+"-reader-action-"+i,icon:"chat",label:b.label,act:b.press});
+      const stop=a.detail?.(target.host,target.session)?.stopTurn;
+      const stopping=a.stopStatus?.(target.host,target.session);
+      if (stopping || stop && a.stopTurn) tools({id:id+"-stop-turn",icon:"close",label:stopping || "Stop",
+        act:async()=>{
+          if (stopping || !stop || !live() || open!==target || me!==o.pubkey()) return;
+          const words=await a.stopTurn!(target.host,target.session,stop);
+          if (live() && open===target && me===o.pubkey()) controls.say(words);
+        }});
       const active = target.model ? "" : currentTurn();
       if (active || target.steer) {
         const choose = (steer:boolean) => {
@@ -731,7 +876,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       for (const [kind,label] of [["all","All"],["asks","Waiting on you"],["working","Working"]] as const)
         add({ id:id+"-show-"+kind,icon:"list",label:label+" ("+counts[kind]+")",on:()=>show===kind,act:()=>filter(kind,"") });
     }
-    const prefs = getLibrary(me);
+    const prefs = reopenActive(me,views);
     const seen = getSeen(me);
     const available = views.flatMap(v => (v.state?.sessions ?? [])
       .map(s => ({ key: v.host.pubkey + "/" + s.id, host:v.host.pubkey, s, machine:v.state?.host || v.host.name, offline:!!v.trouble || v.silent })));
@@ -764,11 +909,22 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         add({ id: id + "-computer-" + v.host.pubkey, kind: "line", icon: "panel", label: computerWords(v, now()), on: () => !!v.state && !v.trouble && !v.silent, act: () => {} });
     };
     if (settings && (!split || !all.length)) computersInfo();
+    if (threads) for (const {s,host} of available) {
+      const notice=s.notice;
+      if (notice) add({id:id+"-notice-"+notice.id,icon:"chat",label:(notice.kind==="asks" ? "Needs you" : "Finished")+" · "+s.title,
+        act:()=>{
+          if (me!==o.pubkey() || a.session(host,s.id)?.notice?.id!==notice.id) return;
+          openSession(host,s.id);
+          a.noticeSeen?.(host,s.id,notice.id);
+        }});
+    }
     const group = folders.find(x => x.id === folder);
-    if (!group && folder !== "stars" && folder !== "recent") folder = "";
+    const inArchive = folder === "archived" && sections.archived.length > 0;
+    if (!group && !inArchive && folder !== "stars" && folder !== "recent") folder = "";
     const browsing = (!xr || activity==="all") && !match && show !== "asks" && show !== "working";
     if (!threads || !browsing || deleting!==group?.group?.id) deleting="";
-    const chosen = !browsing ? entries : group?.entries ?? (folder === "stars" ? sections.starred : sections.recent);
+    const chosen = !browsing ? entries : inArchive ? sections.archived :
+      group?.entries ?? (folder === "stars" ? sections.starred : sections.recent);
     const pinned = browsing && !folder ? sections.pinned : [];
     // A thread waiting on them is never below the fold of the short list.
     const first = browsing && !folder ? sections.needs.filter(x => chosen.includes(x) && !pinned.includes(x)) : [];
@@ -780,7 +936,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     if (threads && browsing && views.length) {
       if (pinned.length) add({id:id+"-top",kind:"line",icon:"pin",label:"Pinned",act:()=>{}});
       for (const f of sections.pinnedFolders) category("Pinned · " + f.name, f.id, f.entries.length, folders.indexOf(f));
-      if (folder || !pinned.length) category(group?.name || (folder === "stars" ? "Starred" : "Recent"), folder || "recent", chosen.length, -1);
+      if (folder || !pinned.length) category(group?.name || (inArchive ? "Archived" : folder === "stars" ? "Starred" : "Recent"), folder || "recent", chosen.length, -1);
       if (group) add({id:id+"-pin-group",icon:"pin",label:prefs.pins.includes(folder) ? "Unpin group" : "Pin group",
         act: () => store(() => toggleRef(prefs.pins,group.id)) });
     }
@@ -793,13 +949,14 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const key = host;
         if (threads && pinned.length && entry === list[pinned.length]) category("Recent", "recent", chosen.length, -1);
         const isOpen = open?.host === host && open.session === s.id;
-        const suffix = (unread(entry,seen) ? " · ● New" : "") + (prefs.stars.includes(entry.key) ? " · ★" : "") +
+        const archived = sections.archived.includes(entry) ? "Archived" : "";
+        const suffix = (archived ? " · Archived" : "") + (unread(entry,seen) ? " · ● New" : "") + (prefs.stars.includes(entry.key) ? " · ★" : "") +
           (views.length > 1 ? " · " + entry.machine : "");
         const title = s.title || "A session with no name";
         const info = sessionWords(s, false).slice(title.length + 2);
         if (xr && threads) {
-          const meta = [drafts.has(entry.key) ? "Draft" : "", prefs.stars.includes(entry.key) ? "★" : "", unread(entry,seen) ? "● New" : "",
-            s.kind==="codex" ? "Codex" : "Claude", entry.offline ? "Offline" : stateWords(s.state),
+          const meta = [archived, drafts.has(entry.key) ? "Draft" : "", prefs.stars.includes(entry.key) ? "★" : "", unread(entry,seen) ? "● New" : "",
+            s.kind==="codex" ? "Codex" : "Claude", entry.offline ? "Offline" : rowWords(s),
             views.length > 1 ? entry.machine : ""].filter(Boolean).join(" · ");
           const preview = previewOf(s);
           add({id:id+"-s-"+host+"-"+s.id, icon:isOpen ? "check" : "chat",
@@ -833,7 +990,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           );
         if (waits?.kind === "plan") add({ id: `${id}-ask-${key}-${s.id}-plan`, icon: "help", label: "Approve its plan", short: "Approve", act: elsewhere });
         // More of its record, before what is shown (the host's `older`): a page at a time, as he scrolls back in the app.
-        if (isOpen && a.earlier(v.host.pubkey, s.id)) tools({ id: `${id}-earlier-${s.id.slice(0, 8)}`, icon: "list", label: "Show earlier", short: "Earlier", act: () => void a.showEarlier(v.host.pubkey, s.id) });
+        if (isOpen && olderIn(a, v.host.pubkey, s.id)) tools({ id: `${id}-earlier-${s.id.slice(0, 8)}`, icon: "list", label: "Show earlier", short: "Earlier", act: () => void a.showEarlier(v.host.pubkey, olderIn(a, v.host.pubkey, s.id) || s.id) });
         if (isOpen && s.can.includes("wake")) tools({ id: `${id}-wake-${s.id.slice(0, 8)}`, icon: "turn", label: split ? "Wake" : `Wake ${s.title || "it"}: it reads its messages`, short: "Wake", act: async () => controls.say((await a.wake(v.host.pubkey, s.id)).said || "Sent.") });
     }
     if (toolsVisible && open) {
@@ -855,6 +1012,9 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           const v=a.computers().find(v=>v.host.pubkey===target.host && v.host.addedAt===computer.host.addedAt);
           if (v?.resources) controls.say(machineLine(v.host.name,v.resources),v.resources.running.jobs+" jobs running");
         }});
+        add({id:id+"-copy-session-id", icon:"list", label:"Copy session ID",
+          act:()=>copySessionId(target.session, () => current() && a.session(target.host,target.session)?.id === target.session,
+            (copied, value) => controls.say(copied ? "Copied" : "Session ID · clipboard unavailable", value))});
         for (const agent of [true,false]) {
           const latest=()=>target.paneLines().reverse().find(l=>(agent ? l.agent : l.outgoing) && !!l.text);
           const line=latest();
@@ -868,6 +1028,16 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         }
         if (launch) add({id:id+"-continue-in", icon:"chat", label:"Continue in…", act:()=>launch.begin(me,target)});
       }
+      const entry = available.find(x => x.key === ref);
+      const archive = entry && archiveAction(prefs, entry);
+      if (entry && archive) tools({id:id+"-archive",icon:"list",label:archive,
+        act: () => {
+          if (open !== target) return;
+          const s=a.session(entry.host,entry.s.id);
+          const v=a.computers().find(v=>v.host.pubkey===entry.host && v.host.owner===me);
+          if (!v || !s || s.updated!==entry.s.updated || s.lastReply!==entry.s.lastReply) return refresh();
+          store(() => setArchived(prefs,{key:entry.key,s,offline:!!v.trouble||v.silent},archive));
+        }});
       tools({id:id+"-star",icon:"list",label:prefs.stars.includes(ref) ? "Remove star" : "Star thread",
         act: () => store(() => toggleRef(prefs.stars,ref)) },
         {id:id+"-pin-thread",icon:"pin",label:prefs.pins.includes(ref) ? "Unpin thread" : "Pin thread",
@@ -906,6 +1076,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         add({id:id+"-create",icon:"list",label:"New group",act:()=>editGroup()});
       }
       if (folder) category("Back to recent",folder,sections.recent.length,-2);
+      if (sections.archived.length && !inArchive) category("Archived","archived",sections.archived.length,-4);
       if (sections.starred.length && folder !== "stars") category("★ Starred","stars",sections.starred.length,-3);
       for (const f of sections.folders) {
         const n = f.entries.filter(x => unread(x,seen)).length;
@@ -930,7 +1101,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         } finally { syncing = false; refresh(); }
       },
     });
-    if (views.length) add({ id: `${id}-again`, icon: "turn", label: "Ask your computers again", short: "Again", act: () => void a.list() });
+    if (views.length) add({ id: `${id}-again`, icon: "turn", label: views.some(v => v.silent) ? "Try again" : "Ask your computers again", short: "Again", act: () => void a.list() });
     // The way in for someone who already has the host's code (the orchestrator, 2026-12-17: a private repository's
     // clone is too much for most, so it is shown only to whoever says they have it), until the Agents program is out.
     if (!views.length && !offer)

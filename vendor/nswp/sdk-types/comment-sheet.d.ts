@@ -15,6 +15,10 @@ export interface CommentButton {
     /** A choice of colour: drawn as that colour, its name read aloud. */
     swatch?: string;
     on?: boolean;
+    /** A row of its own, as wide as the card, its label at the left. */
+    wide?: boolean;
+    /** A second, smaller line under the label. With it, the button is one line of each and never grows with what they say. */
+    detail?: string;
     /** The one to press next. */
     main?: boolean;
     /** It loses something: in a headset, never taken by a press beside it. */
@@ -34,6 +38,11 @@ export interface CommentSheetView {
     note: string;
     buttons: CommentButton[];
 }
+/** The buttons in their rows, the same on the page and in a headset: the colours in one, then two to a row, one alone where no other stands beside it. */
+export declare function commentButtonRows(buttons: readonly CommentButton[]): {
+    swatches: CommentButton[];
+    rows: CommentButton[][];
+};
 export interface CommentCard {
     show(view: CommentSheetView, theme: UiTheme): void;
     hide(): void;
@@ -51,11 +60,13 @@ export declare const COMMENT_BOARD: {
     readonly gap: 8;
     readonly swatch: 52;
     readonly px: 2;
+    readonly tall: 60;
     readonly metres: 0.46;
     readonly ahead: 0.6;
     readonly below: 0.34;
     readonly tilt: -35;
     readonly order: 30;
+    readonly foot: -0.2;
 };
 interface BoardBox extends CommentButton {
     x: number;
@@ -63,7 +74,7 @@ interface BoardBox extends CommentButton {
     w: number;
     h: number;
 }
-/** Where each button stands: the colours in a line, then two to a row, the last alone where they are odd. */
+/** Where each button stands on the board. */
 export declare function commentButtonBoxes(buttons: readonly CommentButton[], top: number): {
     boxes: BoardBox[];
     bottom: number;

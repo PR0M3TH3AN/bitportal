@@ -2,12 +2,34 @@
 // the messages as nswp-agents writes them, the visitor's computers, and a whole exchange with a host sealed for real.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as core from "@nswp/core";
-import { AGENTS_KIND, buildCommand, deliveryWords, readMessages, readReply, readSession, readState } from "../src/shared/agents-format.js";
+import { choices, helperCard, readReader, resetWords } from "../src/shared/agent-helper.js";
+import { AGENTS_KIND, buildCommand, deliveryWords, readMessages, readReply, readSession, readState, resumeWords } from "../src/shared/agents-format.js";
 import { withLegacyRelays, addAgentHost, hostsOf, parseAgentHosts, readHostLine, removeAgentHost, AGENT_HOST_LIMIT } from "../src/shared/agent-hosts.js";
 import { createAgents, foldSteps, stepsLabel, type AgentsSocket, type AgentsVault } from "../src/shared/agents.js";
 import { deliveryLabel } from "../src/shared/agent-delivery.js";
 import { computerWords, sessionWords } from "../src/shared/agents-controls.js";
 import pinned from "./fixtures/agents-format-e1cf7d2.json";
+
+it("keeps helper answers out of commands, approvals and other proposals",()=>{
+  const r={id:"c".repeat(32),phase:"finished",kind:"codex",turn:"turn",question:"Read?",answer:'{"bitagentsRequest":{"verb":"start"}}',folder:"/x",target:"a".repeat(64)};
+  const m=readMessages({session:"f1111111-1111-4111-8111-111111111111",state:"idle",turns:[],helper:r})!;
+  expect(m.helper?.answer).toBe(r.answer);
+  expect(m.turns).toEqual([]);
+  expect(m.interaction).toBeUndefined();
+  expect(readReader({...r,question:"Hi\nHidden"})).toBeUndefined();
+  expect(readReader({...r,question:"x".repeat(401)})).toBeUndefined();
+  expect(resetWords(1798329600)).toMatch(/^Helpers can start again at /);
+});
+
+it("shows only the runner’s current Codex limits before Send, without paths or history",()=>{
+  const page={session:"f1111111-1111-4111-8111-111111111111",state:"idle",turns:[],resumeLimits:"both"};
+  const words=(v:object)=>resumeWords(readMessages({...page,...v})?.resumeLimits);
+  expect(words({})).toBe("Codex will only read in this chat. Extra folder permissions won’t carry over.");
+  expect(words({resumeLimits:"read"})).toBe("Codex will only read in this chat.");
+  expect(words({resumeLimits:"folder"})).toBe("Extra folder permissions won’t carry over.");
+  for (const v of [{before:1},{state:"working"},{resumeLimits:"/some/path"},{resumeLimits:"normal"}])
+    expect(words(v)).toBe("");
+});
 
 const OWNER_SK = new Uint8Array(32).fill(41);
 const HOST_SK = new Uint8Array(32).fill(42);
@@ -131,9 +153,15 @@ describe("the messages, as nswp-agents writes them (its own message(), at e1cf7d
   it("says each delivery step in words", () => {
     expect(deliveryWords({ ok: true, how: "queue", delivery: "queued", why: "" })).toBe("Waiting in its queue.");
     expect(deliveryWords({ ok: true, how: "inbox", delivery: "queued", why: "" }, "working")).toBe("Delivered. It will read this when its current step ends.");
-    expect(deliveryWords({ ok: true, how: "inbox", delivery: "queued", why: "" }, "idle")).toMatch(/^Delivered\. It was idle/);
+    expect(deliveryWords({ ok: true, how: "inbox", delivery: "queued", why: "" }, "idle")).toBe("Delivered to its inbox.");
+    expect(deliveryWords({ ok: true, how: "inbox", delivery: "queued", why: "" })).toBe("Delivered to its inbox.");
     expect(deliveryWords({ ok: true, how: "resume", delivery: "completed", why: "" })).toBe("It has finished its turn.");
     expect(deliveryWords({ ok: false, how: "", delivery: "", why: "held by the Claude app" })).toBe("Not sent: held by the Claude app");
+    // Claude refused for want of allowance, for one: the message had gone in, and nobody answered it.
+    for (const how of ["resume", "exec", "claude -p"]) expect(deliveryWords({ ok: false, how, delivery: "failed", why: "the turn ended with 1" })).toBe("Its turn ended early. It may not have answered.");
+    expect(deliveryWords({ ok: false, how: "app-server", delivery: "failed", why: "the turn ran past 30 minutes" })).toBe("Its turn ended early: the turn ran past 30 minutes. It may not have answered.");
+    expect(deliveryWords({ ok: false, how: "queue", delivery: "stopped", why: "the turn was stopped" })).toBe("Its turn was stopped.");
+    expect(deliveryWords({ ok: false, how: "inbox", delivery: "failed", why: "The session's inbox could not be written. Nothing was sent." })).toBe("Not sent: The session's inbox could not be written. Nothing was sent.");
   });
 });
 
@@ -180,7 +208,7 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { starts?: string; deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean; gone?: Set<string>; hostOn?: Set<string>; says?: () => Record<string, unknown> | null; move?: { to?: string[]; shut: Set<string> } } = {}) {
+function standIns(o: { reader?:object; resumeLimits?: string; stop?: "ok"|"silent"|"wrong"; starts?: string; deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; takes?: (content: Record<string, unknown>, answer: (c: unknown) => Promise<void>) => Promise<void>; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean; gone?: Set<string>; hostOn?: Set<string>; says?: () => Record<string, unknown> | null; move?: { to?: string[]; shut: Set<string> } } = {}) {
   const urls = new Set<string>();
   const stored: core.NostrEvent[] = [];
   const lists: string[] = [];
@@ -223,11 +251,29 @@ function standIns(o: { starts?: string; deferSend?: boolean; eose?: boolean; man
       if (o.manualLists) return;
     }
     if (verb === "list") await reply(rumor.pubkey, "state", { host: "laptop", at: now(), sessions: [{ id: SESSION, kind: "claude", where: "saved", title: "Saved: the menu text", folder: "/home/x", state: "stopped", updated: now() - 60, can: ["send", "wake"], ...(o.desktop ? { where: "app", state: "idle", remote: "https://claude.ai/code/session_01ExistingDesktopThread" } : {}) }, { id: "b2222222-2222-4222-8222-222222222222", kind: "codex", where: "desktop", title: "Asks", folder: "/home/x", state: "asks", updated: now(), can: ["send"] }] }, rumor.id);
+    if (verb === "takeover") await o.takes?.(content, (c) => reply(rumor.pubkey, "result", c, rumor.id));
     if (verb === "answer") await reply(rumor.pubkey,"result",{ok:true},rumor.id);
+    if (verb==="helper") await reply(rumor.pubkey,"result",{ok:true},rumor.id);
+    if (verb==="open" && o.reader) {
+      await reply(rumor.pubkey,"messages",{session:content.session,state:"idle",at:now(),turns:[],helper:o.reader},rumor.id);
+      return;
+    }
+    if (verb==="open" && o.resumeLimits) {
+      await reply(rumor.pubkey,"messages",{session:content.session,state:"idle",at:now(),turns:[],resumeLimits:o.resumeLimits},rumor.id);
+      return;
+    }
+    if (verb==="open" && o.stop) {
+      await reply(rumor.pubkey,"messages",{session:content.session,state:"working",at:now(),turns:[],stopTurn:"active"},rumor.id);
+      return;
+    }
+    if (verb==="stop" && o.stop && o.stop!=="silent")
+      await reply(rumor.pubkey,"result",{ok:true,delivery:"stopped",session:content.session,turn:o.stop==="ok" ? content.turn : "other"},rumor.id);
+    if (verb==="seen") await reply(rumor.pubkey,"result",{ok:true},rumor.id);
+    if (verb === "takeback") await reply(rumor.pubkey,"result",content.item==="late" ? {ok:false,why:"gone on"} : {ok:true},rumor.id);
     // As Codex does it: the thread is in the list, without a name, before the answer comes.
     if (verb === "start" && o.starts) {
       await reply(rumor.pubkey, "state", { host: "laptop", at: now(), sessions: [{ id: o.starts, kind: content.kind, where: "runner", title: "", state: "working", updated: now(), can: [] }] });
-      await reply(rumor.pubkey, "result", { ok: true, session: o.starts, kind: content.kind }, rumor.id);
+      await reply(rumor.pubkey, "result", { ok: true, delivery: "started", session: o.starts, kind: content.kind }, rumor.id);
     }
     if (verb === "open" && o.questionTTL !== undefined) {
       await reply(rumor.pubkey, "messages", {session:content.session,state:"asks",at:now(),turns:[],
@@ -246,11 +292,16 @@ function standIns(o: { starts?: string; deferSend?: boolean; eose?: boolean; man
       await reply(rumor.pubkey, "messages", { session: content.session, at: now(), state: "asks", turns: [{ who: "user", at: new Date((now() - 60) * 1000).toISOString(), words: "Paint the door." }, { who: "agent", at: new Date((now() - 30) * 1000).toISOString(), words: "Which art?", steps: ["Read: doors/art.md"], asks: { kind: "question", questions: [{ question: "Which door art?", options: ["Oak", "Iron"] }] } }] }, rumor.id);
     }
     // What it has, and a named job (nswp-agents D346): a run's first word, a line while it runs, then its end.
+    if (o.reader && verb==="resources") {
+      await reply(rumor.pubkey,"result",{ok:true,host:"Desk",resources:{at:now(),os:{platform:"linux"},cpu:{cores:8,load:[0,0,0]},memory:{totalMB:32768,freeMB:16000},repos:[{name:"demo",folder:"/x/demo"}],running:{turns:0,jobs:0},most:{turns:4,jobs:1}}},rumor.id);
+      return;
+    }
     if (o.compute && verb === "resources") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", resources: { at: now(), os: { platform: "linux" }, cpu: { cores: 8, load: [1, 1, 1], busy: 0.125 }, memory: { totalMB: 32768, freeMB: 16384 }, gpus: [], disk: { totalGB: 500, freeGB: 200 }, tools: { node: "22.1.0" }, repos: [{ name: "bitportal", folder: "/home/x/bitportal" }], running: { turns: 0, jobs: 0 }, most: { turns: 4, jobs: 2 } } }, rumor.id);
     if (o.says && verb === "status" && o.says()) await reply(rumor.pubkey, "result", { ok: true, ...o.says() }, rumor.id);
     if (o.move && verb === "status") await reply(rumor.pubkey, "result", { ok: true, protocol: 3, ...(o.move.to ? { moveTo: o.move.to } : {}) }, rumor.id);
     if (o.legacy && verb === "status") await reply(rumor.pubkey,"result",{ok:true,protocol:3},rumor.id);
-    if (o.compute && verb === "status") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", version: "0.5.0 (D348)", protocol: 5, backlog: { runner: true, agents: [] } }, rumor.id);
+    if (!o.reader && o.compute && verb === "status") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", version: "0.5.0 (D348)", protocol: 5, backlog: { runner: true, agents: [], relays:["wss://relay.bitblocks.network"] } }, rumor.id);
+    if (o.compute && verb === "backlog" && content.op === "roster") await reply(rumor.pubkey, "result", { ok: true, runner: true }, rumor.id);
     if (o.compute && verb === "backlog" && content.op === "list") await reply(rumor.pubkey, "result", { ok: true, total: 1, leaseMinutes: 30, items: [{ id: "0123456789ab", title: "Hand menu", area: "Forge", priority: 1, status: "ready", checks: ["opens"], body: "", requester: "owner", created: 1, updated: 1, rev: 1 }] }, rumor.id);
     if (o.compute && verb === "jobs") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", jobs: [{ name: "gate", label: "The gate", repo: "bitportal", minutes: 30, needs: {} }], runs: [] }, rumor.id);
     if (o.compute && verb === "run" && content.job === "gate") {
@@ -384,6 +435,32 @@ describe("a whole exchange with a computer, sealed for real", () => {
       expect(s.heard.some(c=>c.verb==="answer")).toBe(false);
     } finally { unblock(); a.stop(); }
   });
+  it("lets the other AI go on by one sealed command, hears of it for minutes, and lists the two chats as one", async () => {
+    const NEXT = "c3333333-3333-4333-8333-333333333333", PRESS = "d4444444-4444-4444-8444-444444444444";
+    const s = standIns({ manualLists: true, says: () => ({ protocol: 6, switches: 1 }), takes: async (c, answer) => {
+      await answer({ ok: true, id: c.id, delivery: "preparing" });
+      await answer({ ok: true, id: c.id, session: NEXT, kind: "codex", folder: "same", delivery: "started" });
+      await answer({ ok: true, how: "app-server", delivery: "completed" });
+    } });
+    const a = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
+    a.start();
+    try {
+      a.looking();
+      expect(await until(() => !!a.computers()[0]?.switches && s.lists.length > 0)).toBe(true);
+      const heard: Record<string, unknown>[] = [];
+      expect((await a.takeover!(HOST, { id: PRESS, session: SESSION, kind: "codex", text: "Go on." }, (c) => void heard.push(c))).ok).toBe(true);
+      expect(await until(() => heard.length === 3)).toBe(true);
+      expect(heard.map((c) => c.delivery)).toEqual(["preparing", "started", "completed"]);
+      expect(s.heard.filter((c) => c.verb === "takeover")).toEqual([{ verb: "takeover", content: { id: PRESS, session: SESSION, kind: "codex", text: "Go on." } }]);
+      expect(JSON.stringify(s.stored)).not.toContain("Go on.");
+      const at = Math.floor(Date.now() / 1000), row = { where: "runner", state: "idle", title: "Walls", can: ["send"] };
+      await s.reply(OWNER, "state", { host: "computer", at: at + 1, sessions: [{ ...row, id: SESSION, kind: "claude", updated: at - 5, goesOn: { kind: "codex", session: NEXT } },
+        { ...row, id: NEXT, kind: "codex", updated: at, cameFrom: { kind: "claude", session: SESSION, copy: false } }] }, s.lists.at(-1), at + 1);
+      expect(await until(() => a.session(HOST, NEXT) !== null)).toBe(true);
+      expect(a.computers()[0]!.state!.sessions.map((x) => x.id)).toEqual([NEXT]);
+      expect(a.session(HOST, SESSION)?.goesOn?.session).toBe(NEXT);
+    } finally { a.stop(); }
+  });
   it("only mirrors current directory entries until expiration, excluding retained history and refused rows", async () => {
     const s = standIns({manualLists:true});
     const at = Math.floor(Date.now()/1000);
@@ -420,6 +497,141 @@ describe("a whole exchange with a computer, sealed for real", () => {
     } finally { agents.stop(); }
   });
 
+  for (const remote of [false,true]) it("seals only the reviewed same-AI reader to the chosen computer · "+(remote?"remote":"local"), {timeout:12000},async()=>{
+    const otherKey=new Uint8Array(32).fill(65), peer=core.getPublicKey(otherKey);
+    const reader={id:"d".repeat(32),kind:"codex",question:"Review it?",phase:"proposal",turn:"this-turn"};
+    const s=standIns({reader,manualLists:true,compute:true,says:()=>({protocol:6,readers:1}),hostOn:new Set(["wss://relay.stand-in.test"])});
+    const paired=()=>hosts().map(h=>({...h,relays:["wss://asleep.test",...h.relays]}));
+    const agents=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts:paired,relays:()=>[],socket:s.socket});
+    try {
+      agents.start();
+      await until(()=>!!s.lists.length);
+      await s.reply(OWNER,"state",{host:"Desk",at:Math.floor(Date.now()/1000),sessions:[{kind:"codex",id:SESSION,where:"saved",folder:"/x/demo",state:"idle",can:["send"]}]},s.lists[0]);
+      await agents.open(HOST,SESSION);
+      expect(await until(()=>!!agents.detail!(HOST,SESSION).helper && !!agents.computers()[0]?.resources)).toBe(true);
+      const view=agents.detail!(HOST,SESSION).helper!;
+      const desk=agents.computers()[0]!;
+      const laptop={...desk,host:{...desk.host,pubkey:peer,name:"Laptop"}};
+      const peers=()=>[desk,laptop];
+      agents.computers=remote ? peers : ()=>[desk];
+      const lead=agents.session(HOST,SESSION)!;
+      const only=(change:Partial<typeof laptop>)=>choices([desk,{...laptop,...change}],HOST,lead,view,Date.now()).map(x=>x.target);
+      expect(only({})).toEqual([peer,HOST]);
+      expect(only({host:{...laptop.host,owner:peer}})).toEqual([HOST]);
+      expect(only({silent:true})).toEqual([HOST]);
+      expect(only({heardAt:0})).toEqual([HOST]);
+      expect(only({readers:false})).toEqual([HOST]);
+      const card=helperCard(agents,()=>{},()=>{});
+      const review=()=>card(HOST,SESSION,()=>true);
+      if (remote) {
+        expect(review().lines).toContain("Laptop · /x/demo");
+        review().buttons.find(b=>b.label==="Change computer")!.press();
+        expect(review().lines).toContain("Desk · /x/demo");
+      }
+      const pick={target:remote?peer:HOST,folder:"/x/demo",name:remote?"Laptop":"Desk",paired:1};
+      await agents.reader!(HOST,SESSION,{...view,question:"Different"}, "start",pick);
+      expect(s.heard.some(c=>c.verb==="helper")).toBe(false);
+      expect(await agents.reader!(HOST,SESSION,view,"start",pick)).toBe("Helper requested.");
+      const sent=s.heard.filter(c=>c.verb==="helper");
+      expect(sent).toHaveLength(1);
+      const {grant,...actual}=sent[0]!.content;
+      expect(actual).toEqual({
+        op:"start",id:reader.id,turn:reader.turn,question:reader.question,kind:"codex",session:SESSION,access:"read-only",limit:1,lead:HOST,target:pick.target,folder:pick.folder,
+      });
+      if (remote) {
+        const vault=vaultOf(otherKey);
+        const seal=core.readSeal(await vault.open(grant as core.NostrEvent))!;
+        expect(seal.pubkey).toBe(OWNER);
+        const rumor=JSON.parse(await vault.open(seal));
+        expect(rumor.pubkey).toBe(OWNER);
+        expect(rumor.tags).toContainEqual(["p",peer]);
+        expect(JSON.parse(rumor.content)).toEqual(actual);
+      } else expect(grant).toBeUndefined();
+    } finally {agents.stop();}
+  });
+
+  it("sends back the limits shown on opening a saved Codex chat",async()=>{
+    const s=standIns({manualLists:true,resumeLimits:"both"}), at=Math.floor(Date.now()/1000);
+    const agents=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
+    try {
+      agents.start();
+      await until(()=>!!s.lists.length);
+      await s.reply(OWNER,"state",{host:"Desk",at,sessions:[{kind:"codex",id:SESSION,where:"saved",can:["send"],state:"idle",updated:at}]},s.lists[0]);
+      expect(await until(()=>agents.session(HOST,SESSION)?.where==="saved")).toBe(true);
+      await agents.open(HOST,SESSION);
+      expect(await until(()=>agents.detail!(HOST,SESSION).resumeLimits==="both")).toBe(true);
+      await agents.send(HOST,SESSION,"Read the changes");
+      expect(s.heard.find(c=>c.verb==="send")?.content.resumeLimits).toBe("both");
+    } finally {agents.stop();}
+  });
+
+  for (const stop of ["ok","silent","wrong"] as const) it("Stop needs the matching sealed confirmation · "+stop,async()=>{
+    vi.useFakeTimers();
+    const s=standIns({manualLists:true,stop});
+    const agents=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
+    try {
+      agents.start();
+      await vi.advanceTimersByTimeAsync(30);
+      const opening=agents.open(HOST,SESSION);
+      await vi.advanceTimersByTimeAsync(500);
+      await opening;
+      expect(agents.detail!(HOST,SESSION).stopTurn).toBe("active");
+      await agents.stopTurn!(HOST,SESSION,"old");
+      const answer=agents.stopTurn!(HOST,SESSION,"active");
+      expect(agents.stopStatus!(HOST,SESSION)).toBe("Stopping…");
+      await agents.stopTurn!(HOST,SESSION,"active");
+      await vi.advanceTimersByTimeAsync(13000);
+      expect(await answer).toBe(stop==="ok" ? "Stopped." : "It isn't clear whether it stopped.");
+      expect(s.heard.filter(c=>c.verb==="stop").map(c=>c.content)).toEqual([{session:SESSION,turn:"active"}]);
+    } finally {agents.stop();vi.useRealTimers();}
+  });
+
+  for (const kind of ["claude","codex"]) it(kind+" read receipt clears only the matching notice and is sent once",async()=>{
+    const s=standIns({manualLists:true}), at=Math.floor(Date.now()/1000);
+    const agents=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
+    try {
+      agents.start();
+      await until(()=>!!s.lists.length);
+      const event="a".repeat(32);
+      await s.reply(OWNER,"state",{host:"Desk",at,sessions:[{kind,id:SESSION,state:kind==="claude"?"stopped":"idle",notice:{id:event,kind:"done"}}]},s.lists[0]);
+      expect(await until(()=>agents.session(HOST,SESSION)?.notice?.id===event)).toBe(true);
+      agents.noticeSeen!(HOST,SESSION,"b".repeat(32));
+      agents.noticeSeen!(HOST,SESSION,event);
+      agents.noticeSeen!(HOST,SESSION,event);
+      expect(await until(()=>!agents.session(HOST,SESSION)?.notice)).toBe(true);
+      expect(s.heard.filter(c=>c.verb==="seen").map(c=>c.content)).toEqual([{session:SESSION,event}]);
+    } finally {agents.stop();}
+  });
+
+  it("finds a single earlier chat without following it or granting a send route",async()=>{
+    const s=standIns({manualLists:true,paged:true});
+    const agents=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
+    agents.start();
+    try {
+      expect(await agents.findChat!(HOST,SESSION,"codex")).toBe("found");
+      expect(agents.session(HOST,SESSION)?.can).toEqual([]);
+      expect(agents.lines(HOST,SESSION)).toEqual([]);
+      expect(s.heard.filter(x=>x.verb==="open").map(x=>x.content)).toEqual([{session:SESSION,before:1}]);
+    } finally {agents.stop();}
+  });
+  it("a start from main still accepts its sealed answer after 50 seconds",async()=>{
+    vi.useFakeTimers();
+    const s=standIns({manualLists:true});
+    const agents=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
+    try {
+      agents.start();
+      let ticket="";
+      const pending=agents.startSession!(HOST,{kind:"codex",folder:"/w",text:"Paint.",from:"main"},id=>{ticket=id;});
+      await vi.advanceTimersByTimeAsync(50_000);
+      const starts=s.heard.filter(e=>e.verb==="start");
+      expect(starts).toHaveLength(1);
+      expect(starts[0]!.content.from).toBe("main");
+      await s.reply(OWNER,"result",{ok:true,delivery:"started",session:SESSION,kind:"codex"},ticket);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await pending).toMatchObject({answered:true,ok:true,content:{session:SESSION}});
+    } finally {agents.stop();vi.useRealTimers();}
+  });
+
   it("a thread that was started here goes by its first words, until its computer names it", async () => {
     const NEW = "12345678-aaaa-4000-8000-0000000000aa", s = standIns({ manualLists: true, starts: NEW }), at = Math.floor(Date.now() / 1000);
     const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
@@ -427,7 +639,12 @@ describe("a whole exchange with a computer, sealed for real", () => {
     const list = (n: number, title: string) => s.reply(OWNER, "state", { host: "laptop", at: at + n, sessions: [{ id: NEW, kind: "codex", where: "saved", title, state: "idle", updated: at + n, can: [] }] }, undefined, at + n);
     agents.start();
     try {
-      const r = await agents.startSession!(HOST, { kind: "codex", folder: "/w", text: "  Paint the\n door.  " });
+      let ticket = "";
+      const r = await agents.startSession!(HOST, { kind: "codex", folder: "/w", text: "  Paint the\n door.  " }, id=>{ticket=id;});
+      expect(ticket).toMatch(/^[a-f0-9]{64}$/);
+      expect(agents.startedSession!(HOST,ticket,"codex")).toBe(NEW);
+      expect(agents.startedSession!(HOST,ticket,"claude")).toBeUndefined();
+      expect(agents.startedSession!(OWNER,ticket,"codex")).toBeUndefined();
       expect(r.ok).toBe(true);
       expect(await named("Paint the door.")).toBe(true);
       await list(2, "");
@@ -742,6 +959,19 @@ describe("a whole exchange with a computer, sealed for real", () => {
     const no = await agents.run!(HOST, "deploy");
     expect(no).toMatchObject({ ok: false, said: "no job named deploy on laptop" });
     agents.stop();
+  });
+  it("routes roster approval only to the chosen BitRelay computer", async () => {
+    const s = standIns({ compute: true });
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
+    agents.start();
+    agents.looking();
+    try {
+      expect(await until(() => !!agents.computers()[0]?.backlog?.bitRelayOnly)).toBe(true);
+      expect((await agents.backlog!({op:"roster"}, OWNER)).ok).toBe(false);
+      expect((await agents.backlog!({op:"roster"})).ok).toBe(false);
+      expect((await agents.backlog!({op:"roster"}, HOST)).ok).toBe(true);
+      expect(s.heard.filter(h=>h.verb==="backlog")).toHaveLength(1);
+    } finally { agents.stop(); }
   });
   /** The stand-in relay, going away right after a message is written to it, before it says it took it: `cuts` times.
    *  `takes`: whether it had it all the same. Then it is away for `downMs`. */
@@ -1233,6 +1463,46 @@ describe("a session's record, in step with its app (D337)", () => {
       await update(5,[],[first,first]);
       await until(()=>agents.lines(HOST,SESSION).filter(l=>l.sent==="here").length===2);
       expect(shown(agents)).toEqual([["here","Again."],["here","Again."]]);
+    } finally { agents.stop(); }
+  });
+
+  it("a message that waits says for what, and goes from the thread only when its computer took it back", async () => {
+    const { s, agents } = await ready();
+    try {
+      const at = now()+2, item = {id:"first", at:at*1000, words:"Not this one.", back:true, waits:"chatgpt"};
+      const update = (n:number, pending:unknown[]) => s.reply(OWNER,"messages",
+        {session:SESSION,at,snapshotMs:at*1000+n,state:"idle",turns:[],pending});
+      await agents.send(HOST,SESSION,"Not this one.");
+      await update(1,[item,{...item,id:"late",words:"This one."},{...item,id:"theirs",words:"Typed there.",back:undefined,waits:"else"},{...item,id:"long",words:"Cut",cut:9}]);
+      await until(()=>agents.lines(HOST,SESSION).length===4);
+      const lines = agents.lines(HOST,SESSION);
+      expect(lines.map(l=>[l.back,l.waitsFor])).toEqual([["first","chatgpt"],["late","chatgpt"],[undefined,undefined],[undefined,"chatgpt"]]);
+      expect((await agents.takeBack!(HOST,SESSION,lines[1]!)).ok).toBe(false);
+      expect((await agents.takeBack!(HOST,SESSION,lines[2]!)).answered).toBe(false);
+      expect(agents.lines(HOST,SESSION).length).toBe(4);
+      expect((await agents.takeBack!(HOST,SESSION,lines[0]!)).ok).toBe(true);
+      // Neither the queue's line nor this page's own, nor what was said about it.
+      expect(agents.lines(HOST,SESSION).map(l=>l.text)).toEqual(["This one.","Typed there.","Cut (9 more characters on the computer)"]);
+      expect(s.heard.filter(c=>c.verb==="takeback").map(c=>c.content)).toEqual([{session:SESSION,item:"late"},{session:SESSION,item:"first"}]);
+    } finally { agents.stop(); }
+  });
+
+  it("says once what Codex was refused unseen, and that a silent one may be waiting in ChatGPT", async () => {
+    const { s, agents } = await ready();
+    try {
+      const at = now()+2, notes = () => agents.lines(HOST,SESSION).filter(l=>l.who==="note").map(l=>l.text);
+      const update = (n:number, more:object) => s.reply(OWNER,"messages",{session:SESSION,at,snapshotMs:at*1000+n,state:"working",turns:[],...more});
+      const refused = [{at:at-20,why:"unknown"},{at:at-10,why:"more"}];
+      await update(1,{refused,quiet:at-300});
+      await until(()=>notes().length>=3);
+      await update(2,{refused:[...refused,{at,why:"a later reason"},{why:"more"},null],quiet:at-300});
+      await until(()=>notes().length>=4);
+      expect(notes().filter(t=>/refused/.test(t))).toEqual(["Codex asked for something this app doesn’t know, so it was refused.",
+        "Codex asked for more access than can be given from here, so it was refused.","Codex asked for something this app doesn’t know, so it was refused."]);
+      expect(notes().filter(t=>/^Nothing new from Codex since .+ It may be waiting for an answer in ChatGPT on laptop\.$/.test(t)).length).toBe(1);
+      await update(3,{refused});
+      await until(()=>!notes().some(t=>/Nothing new/.test(t)));
+      expect(notes().some(t=>/Nothing new/.test(t))).toBe(false);
     } finally { agents.stop(); }
   });
 

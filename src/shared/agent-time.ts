@@ -18,6 +18,25 @@ export function messageTime(at: number, today = new Date()) {
   return { label: prefix ? prefix + " · " + time : time, time, iso:date.toISOString(), full:full.format(date) };
 }
 
+const weekday = new Intl.DateTimeFormat(undefined, { weekday:"long" });
+/** When something is due: the time of day, with the day where that isn't today. "" for no time. */
+export function untilTime(at: number, now = Date.now() / 1000): string {
+  const time = messageClock(at), date = new Date(at * 1000), today = new Date(now * 1000);
+  if (!time || date.toDateString() === today.toDateString()) return time;
+  return (at - now < 6 * 86_400 ? weekday : day).format(date) + ", " + time;
+}
+
+/** The same after "can go on": "at 18:30", or "from Sunday, 18:30" where that isn't today. */
+export function fromTime(at: number, now = Date.now() / 1000): string {
+  const time = untilTime(at, now);
+  return time && (time === messageClock(at) ? "at " : "from ") + time;
+}
+
+/** The day of `at` (seconds), as the person writes dates: "Dec 3". "" for no time. */
+export function dayOf(at: number): string {
+  return messageClock(at) && day.format(at * 1000);
+}
+
 /** How long since `at` (seconds), in a word or two for a row: "now", "4 min", "2 h", "3 d". "" for no time. */
 export function since(at: number, now = Date.now() / 1000) {
   if (!messageClock(at)) return "";
@@ -32,6 +51,11 @@ export function ago(at: number, now = Date.now() / 1000): string {
   if (d < 3600) return `${Math.round(d / 60)} min ago`;
   if (d < 86400 * 2) return `${Math.round(d / 3600)} h ago`;
   return `${Math.round(d / 86400)} days ago`;
+}
+
+export function noAnswer(name: string, seenAt: number, nowMs: number) {
+  const last = seenAt ? `It last answered ${ago(seenAt, Math.floor(nowMs / 1000))}.` : "It hasn't answered here yet.";
+  return `${name}: no answer. Is it on, with BitAgents running? ${last}`;
 }
 
 /** A working session that has written nothing for this long says so: it may be stuck, or on one long step. */

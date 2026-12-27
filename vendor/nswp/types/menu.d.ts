@@ -98,9 +98,10 @@ export declare const MENU_SAVE_MS = 10000;
 export declare const MENU_MAKING_MS = 60000;
 /**
  * The visitor's own tabs. A world never fills, reads or presses them, and is never told what is in them.
- * (`figure` is "Your look" and `look` is "Display": the names are the kit's, and travel as pins already.)
+ * (`figure` is "Your look" and `look` is "Display": the names are the kit's, and travel as pins already. `agents` is
+ * BitAgents, the visitor's own agents.)
  */
-export declare const MENU_VISITOR_TABS: readonly ["you", "figure", "bag", "wallet", "files", "following", "messages", "look"];
+export declare const MENU_VISITOR_TABS: readonly ["you", "agents", "figure", "bag", "wallet", "files", "following", "messages", "look"];
 /**
  * The tabs every place has that a world fills: its room and people, its own doors under Travel, its keeper's list.
  * Several are filled by both: the client's own rows come first in them, and the world's stand below, under the
@@ -164,6 +165,8 @@ export interface MenuRow {
     faint?: true;
     /** The world would have it on the bar. */
     bar?: true;
+    /** For a `line` row that says how far something is: 0 to 1, or null while it goes on and nobody knows how far. */
+    progress?: number | null;
     /** For a `copy` row: the text. */
     copy?: string;
     /** For a `file` row: the kinds of file it takes. */
