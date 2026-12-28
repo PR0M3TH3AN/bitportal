@@ -70,9 +70,19 @@ const watch = ({ late, on }) => {
     const all = h.pressables();
     const at = h.where();
     const ahead = (x) => { const p = h.screenAt(...x.at); return p && Math.abs(p[0] - innerWidth / 2) < 60 && Math.abs(p[1] - innerHeight / 2) < 160; };
-    return { at: Math.round(performance.now()), doors: all.filter((x) => x.kind === "door").length, others: all.filter((x) => x.kind !== "door").length, ahead: all.filter(ahead).map((x) => `${x.kind}: ${String(x.say).slice(0, 40)}, ${Math.round(Math.hypot(x.at[0] - at[0], x.at[2] - at[1]) * 10) / 10} m`).slice(0, 6), steps: h.state.steps ?? 0, path: h.path().length, pointed: h.state.pointed, turn: h.state.cyberTurn, room: h.state.room?.status ?? null };
+    return { at: Math.round(performance.now()), doors: all.filter((x) => x.kind === "door").length, others: all.filter((x) => x.kind !== "door").length, ahead: all.filter(ahead).map((x) => `${x.kind}: ${String(x.say).slice(0, 40)}, ${Math.round(Math.hypot(x.at[0] - at[0], x.at[2] - at[1]) * 10) / 10} m`).slice(0, 6), steps: h.state.steps ?? 0, path: h.path().length, pointed: h.state.pointed, turn: h.state.cyberTurn, shift: h.state.shift ?? null, high: innerHeight, room: h.state.room?.status ?? null };
   };
   window.__why = things;
+  // The picture's shift clear of the menu, and what the page above said it covers: each change, by this page's clock.
+  const shifts = (seen.shifts = []);
+  const told = (seen.told = []);
+  addEventListener("message", (e) => { if (e.data?.nswp === "menu" && e.data.covers) told.push([Math.round(performance.now()), e.data.covers.top, e.data.covers.bottom]); });
+  const eachFrame = () => {
+    const now = window.__bitportalTest?.state?.shift;
+    if (typeof now === "number" && shifts.at(-1)?.[1] !== now) shifts.push([Math.round(performance.now()), now]);
+    requestAnimationFrame(eachFrame);
+  };
+  requestAnimationFrame(eachFrame);
   const doorsCome = setInterval(() => {
     const h = window.__bitportalTest;
     if (typeof h?.state?.firstPicture?.picture !== "number") return;
@@ -176,7 +186,7 @@ try {
       const name = `${c.name}, round ${n}${slow > 1 ? `, slowed ${slow} times` : ""}`;
       const say = (v) => (v.does ? `${Object.keys(v.does).filter((k) => v.does[k]).join("+") || "nothing"}; ${v.room.at - v.room.picture} ms after the first picture; landed on ${v.top?.landed ?? "nothing in the page"} and ${v.room.landed ?? "nothing in the room"}, the crossing "${v.room.crossing}"${v.top?.cover ? `, ${v.top.cover} up` : ""}` : v.how);
       console.log(`     ${name}\n       early: ${say(early)}\n       late:  ${say(late)}`);
-      if (WHY) for (const [when, v] of [["early", early], ["late", late]]) console.log(`     why, ${when}: picture ${v.room?.picture}, pressed ${v.room?.at}, a door ahead first seen ${v.room?.doorAhead?.at ?? "never"}\n       at the press ${JSON.stringify(v.room?.why ?? null)}\n       at that door ${JSON.stringify(v.room?.doorAhead ?? null)}`);
+      if (WHY) for (const [when, v] of [["early", early], ["late", late]]) console.log(`     why, ${when}: picture ${v.room?.picture}, pressed ${v.room?.at}, shifts ${JSON.stringify(v.room?.shifts)}, told covers ${JSON.stringify(v.room?.told)}, a door ahead first seen ${v.room?.doorAhead?.at ?? "never"}\n       at the press ${JSON.stringify(v.room?.why ?? null)}\n       at that door ${JSON.stringify(v.room?.doorAhead ?? null)}`);
       if (early.room?.at) soon[c.device].push(early.room.at - early.room.picture);
       check(`${name}: pressed as soon as it can be seen, it lands in the room, under no cover`, early.how === "pressed" && early.room?.landed?.startsWith("CANVAS"), early);
       check(`${name}: and does what the same press does later`, !!early.does && !!late.does && JSON.stringify(early.does) === JSON.stringify(late.does), { early, late });
