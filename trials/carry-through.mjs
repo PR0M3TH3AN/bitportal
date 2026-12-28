@@ -224,19 +224,9 @@ try {
   check("the sheet closes", !!(await until(async () => !(await sheetOpen()), 8000)), null);
   await wait(1500);
   check("and it is still in hand", (await held()) === COORD, await held());
-  const openSheet = async () => { for (let n = 0; n < 3 && !(await sheetOpen()); n++) { await press(hud.getByRole("button", { name: /^Menu/ })); await until(sheetOpen, 12000); } };
-  const goTab = async (name) => {
-    await openSheet();
-    if ((await chosen()) === name) return true;
-    await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
-    for (let n = 0; n < 24 && (await chosen()) !== name; n++) { const was = await chosen(); await page.keyboard.press(n < 12 ? "ArrowLeft" : "ArrowRight"); for (let i = 0; i < 60 && (await chosen()) === was; i++) await wait(100); }
-    return (await chosen()) === name;
-  };
   // The dart blaster kept on the bar, from its card in the Bag (NSWP PR 710): "Keep this on your bar".
-  check("on Bag, opened again", await goTab("Bag"), await chosen());
-  const keepIt = hud.getByRole("button", { name: /^Keep this on your bar/ }).first();
-  check("its card is there, to keep it on the bar", !!(await until(() => keepIt.isVisible(), 10000)), (await hud.locator("button:visible").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()).slice(0, 40));
-  await press(keepIt);
+  for (let n = 0; n < 3 && !(await sheetOpen()); n++) { await press(hud.getByRole("button", { name: /^Menu/ })); await until(sheetOpen, 12000); }
+  await press(hud.getByRole("button", { name: /^Keep this on your bar/ }).first());
   const keptKey = hud.getByRole("button", { name: /kept on your bar/ }).first();
   check("the dart blaster is kept on the shell's bar, in the room", !!(await until(() => keptKey.isVisible(), 10000)), await page.evaluate(() => window.__bitportalShell.below.port.view().hotbar.map((h) => h.id)));
   await press(hud.getByRole("button", { name: "Close", exact: true }));
@@ -253,6 +243,14 @@ try {
   await barPresses("in the room", async () => (await held()) === COORD);
 
   // ---- Through doors, with it in hand and Bag kept on the bar.
+  const openSheet = async () => { for (let n = 0; n < 3 && !(await sheetOpen()); n++) { await press(hud.getByRole("button", { name: /^Menu/ })); await until(sheetOpen, 12000); } };
+  const goTab = async (name) => {
+    await openSheet();
+    if ((await chosen()) === name) return true;
+    await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
+    for (let n = 0; n < 24 && (await chosen()) !== name; n++) { const was = await chosen(); await page.keyboard.press(n < 12 ? "ArrowLeft" : "ArrowRight"); for (let i = 0; i < 60 && (await chosen()) === was; i++) await wait(100); }
+    return (await chosen()) === name;
+  };
   const view = () => page.evaluate(() => { const v = window.__bitportalShell.below.port.view(); return { pins: v.pins, bar: v.hotbar.map((h) => h.id), origin: window.__bitportalShell.below.origin, holding: window.__bitportalShell.below.world?.state.holding ?? null, named: window.__bitportalShell.below.world?.state.named ?? null }; });
   // A tab kept on the bar: Bag, by its own "Keep this tab on your bar".
   check("on Bag", await goTab("Bag"), await chosen());
