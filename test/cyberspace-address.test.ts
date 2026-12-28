@@ -43,7 +43,7 @@ describe("Cyberspace's own address", () => {
       expect(room.split(text).length - 1, text).toBe(1);
       return room.indexOf(text);
     };
-    const waits = at("await buildDoors();");
+    const waits = at("\n  await buildDoors();");
     for (const key of ["addRoomControls(controls, presence", "addJump(controls,", "void addViewControls(controls,", '    id: "main",', '    id: "home",']) expect(at(key), key).toBeLessThan(waits);
     expect(at("addJump(controls,")).toBeLessThan(at("void addViewControls(controls,"));
     expect(await read("src/shared/shell.ts")).toContain("if (at === saidAt) return;");
