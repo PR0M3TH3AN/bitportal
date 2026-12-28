@@ -10,7 +10,7 @@
 //     nothing else.
 // All of it with relays that answer at once, and with relays that answer after 5 s. And a link with a room of its own in it
 // (`#room=`): they are asked, the bar has all its places before Join, and the room holds in Cyberspace, at Home and over a
-// refresh.
+// refresh; until "Join everyone here", in the Room tab, and from then on it is the open room, over the same.
 //
 // What is real: a build under its built rules (trials/served.mjs), the kit, the mouse and the keys. Made up: the relays
 // (say yes, keep nothing), BitLogin (blank pages: a guest) and the headset (iwer). Nothing reaches the network.
@@ -38,9 +38,9 @@ const check = (name, ok, got) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 1500)}`}`);
 };
 setTimeout(() => {
-  console.error("cyberspace-bar-still: over fifteen minutes, stopped: something waited with no end");
+  console.error("cyberspace-bar-still: over twenty minutes, stopped: something waited with no end");
   process.exit(2);
-}, 15 * 60 * 1000).unref();
+}, 20 * 60 * 1000).unref();
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 
@@ -188,6 +188,45 @@ try {
     await page.waitForTimeout(3000);
     const last = await now();
     check(`${n}: and after a refresh`, !!again && !!last.name?.startsWith(NAME) && last.private === true, { again, last });
+    // Into Cyberspace with it, said on arriving; and then everyone's room, from the Room tab. A desk's room holds the mouse
+    // once the menu has closed, so from here its keys are pressed by their numbers.
+    const byKey = async (label) => { const k = await v.until(() => key(label), 15000); if (k) await (phone ? page.touchscreen.tap(k.x, k.y) : page.keyboard.press(k.number)); return !!k; };
+    const hears = () => place().evaluate(() => { window.__said = []; window.__bitportalTest.controls.onSay((text) => window.__said.push(text)); });
+    await hears();
+    await byKey(/^Go to Cyberspace/);
+    await stands("cyberspace");
+    await page.waitForTimeout(2000);
+    const walked = { ...(await now()), said: await place().evaluate(() => window.__said) };
+    check(`${n}: walking into Cyberspace they are in it still, and are told so`, !!walked.name?.startsWith(NAME) && walked.private === true && walked.said.includes("You're still in your private room. Only people with its link are here."), walked);
+    const hud = page.locator(".shell-menu");
+    if (phone) await hud.getByRole("button", { name: /^Menu/ }).tap({ timeout: 10000 }).catch(() => {});
+    else await page.keyboard.press("m");
+    const chosen = hud.locator('[role="tab"][aria-selected="true"]:visible').first();
+    await chosen.click({ timeout: 10000 }).catch(() => {});
+    const tab = () => chosen.innerText({ timeout: 3000 }).then((x) => x.trim(), () => "");
+    for (let i = 0; i < 24 && (await tab()) !== "Room"; i++) { await page.keyboard.press("ArrowRight"); await page.waitForTimeout(300); }
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `bar-link-${phone ? "phone" : "desk"}-room-tab.png`) }).catch(() => {});
+    const everyone = await hud.getByRole("button", { name: "Join everyone here" }).first().click({ timeout: 10000 }).then(() => true, (e) => String(e).slice(0, 200));
+    const open = (at) => at.name !== null && !at.name.startsWith(NAME) && at.private === false && at.hash === "";
+    const inOpen = async () => { await v.until(async () => open(await now()), 30000); await page.waitForTimeout(2000); return now(); };
+    const all = await inOpen();
+    check(`${n}: "Join everyone here" puts them in Cyberspace's open room, and the link's is gone from the address`, everyone === true && open(all), { everyone, tab: await tab(), all });
+    check(`${n}: and the row goes with it`, (await hud.getByRole("button", { name: "Join everyone here" }).count()) === 0);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(800);
+    await byKey(/^Leave the room/);
+    const left = await v.until(async () => (await now()).name === null, 10000);
+    await byKey(/^Join the room/);
+    const back = await inOpen();
+    check(`${n}: Leave and Join: the open room`, !!left && open(back), { left, back });
+    await byKey(/^Home/);
+    await stands("room");
+    const homeOpen = await inOpen();
+    check(`${n}: Home: the open room`, open(homeOpen) && homeOpen.path === "/walk/", homeOpen);
+    await page.reload({ timeout: 120000 });
+    await v.until(async () => (await now()).name, 60000);
+    const afresh = await inOpen();
+    check(`${n}: and after a refresh, the open room`, open(afresh), afresh);
     check(`${n}: no error on the page`, v.errors.length === 0, v.errors);
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `bar-link-${phone ? "phone" : "desk"}.png`) }).catch(() => {});
     await v.ctx.close();

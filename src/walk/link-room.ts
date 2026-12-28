@@ -33,6 +33,21 @@ export const roomPart = (hash: string): string => {
   return name ? `#room=${name}` : "";
 };
 
+/** The address's part behind the `#` without that room: what else is there stays. */
+export const withoutRoom = (hash: string): string => {
+  const rest = hash.replace(/^#/, "").split("&").filter((p) => p !== "" && !p.startsWith("room="));
+  return rest.length ? `#${rest.join("&")}` : "";
+};
+
+/**
+ * "Join everyone here" was pressed: from then on the room they had is no longer meant by a join, although the kit
+ * remembers the invitation for as long as the page lives. Until the address names it again.
+ */
+export function givenUp(hash: () => string): { give(name: string): void; is(name: string): boolean } {
+  let gone: string | null = null;
+  return { give: (name) => void (gone = name), is: (name) => name === gone && roomInLink(hash()) !== name };
+}
+
 /** Written down in this tab: the page around brings a place back after a refresh by its address without what is behind the `#`. */
 export function keepRoomInLink(hash: string, storage: Store | null = session()): void {
   try {
@@ -72,9 +87,9 @@ interface Row {
  * With a room in the link, the keys that work only in a room have their places on the bar before Join is pressed, faint,
  * and a press says what comes first: a key that comes later moves every other one.
  */
-export function placeFromStart<R extends Row>(row: R, o: { waits: () => boolean; say: (text: string) => void }): R {
+export function placeFromStart<R extends Row>(row: R, o: { waits: () => boolean; say: () => void }): R {
   const hidden = row.hidden;
   if ((row.id !== "room-chat" && row.id !== "room-mic") || !hidden) return row;
   const held = (): boolean => o.waits() && hidden();
-  return { ...row, hidden: () => hidden() && !held(), act: () => (held() ? o.say("Join the room first.") : row.act()) };
+  return { ...row, hidden: () => hidden() && !held(), act: () => (held() ? o.say() : row.act()) };
 }

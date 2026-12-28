@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hashAfterRefresh, isOwnRoom, keepRoomInLink, placeFromStart, roomInLink, roomPart } from "../src/walk/link-room.js";
+import { givenUp, hashAfterRefresh, isOwnRoom, keepRoomInLink, placeFromStart, roomInLink, roomPart, withoutRoom } from "../src/walk/link-room.js";
 
 const store = () => {
   const kept = new Map<string, string>();
@@ -41,16 +41,40 @@ describe("a room named in the link", () => {
     let here = false;
     const said: string[] = [];
     const did: string[] = [];
-    const row = (id: string) => placeFromStart({ id, hidden: () => !here, act: () => void did.push(id) }, { waits: () => waits, say: (t) => void said.push(t) });
+    const row = (id: string) => placeFromStart({ id, hidden: () => !here, act: () => void did.push(id) }, { waits: () => waits, say: () => void said.push("Join first") });
     const [chat, mic, other] = [row("room-chat"), row("room-mic"), row("room-screen")];
     expect([chat.hidden!(), mic.hidden!(), other.hidden!()]).toEqual([false, false, true]);
     chat.act();
-    expect([said, did]).toEqual([["Join the room first."], []]);
+    expect([said, did]).toEqual([["Join first"], []]);
     here = true;
     chat.act();
     expect(did).toEqual(["room-chat"]);
     [here, waits] = [false, false];
     expect([chat.hidden!(), mic.hidden!()]).toEqual([true, true]);
+  });
+
+  it("is given up for everyone's: gone from the address, and no longer meant, until the address names it again", () => {
+    expect(withoutRoom("#cyberspace&room=friends-1")).toBe("#cyberspace");
+    expect(withoutRoom("#room=friends-1")).toBe("");
+    let hash = "";
+    const gone = givenUp(() => hash);
+    expect(gone.is("friends-1")).toBe(false);
+    gone.give("friends-1");
+    expect([gone.is("friends-1"), gone.is("others-2")]).toEqual([true, false]);
+    hash = "#room=friends-1";
+    expect(gone.is("friends-1")).toBe(false);
+  });
+
+  it("has its way back to everyone in the Room tab, never on the bar, and says so when they walk in it", async () => {
+    const { readFileSync } = (await import(["node", "fs"].join(":"))) as { readFileSync(path: string, as: string): string };
+    const room = readFileSync("src/walk/main.ts", "utf8");
+    const row = room.slice(room.indexOf('id: "room-everyone"'), room.indexOf("// -------------------------------------------------------- walking"));
+    expect(row).toContain('label: "Join everyone here",');
+    expect(row).toContain("hidden: () => !ownRoom(),");
+    expect(row).not.toContain("hotbar");
+    expect(row.indexOf("history.replaceState")).toBeLessThan(row.indexOf("await presence.join(null)"));
+    expect(row.indexOf("await presence.setMicrophone(null)")).toBeLessThan(row.indexOf("await presence.join(null)"));
+    expect(room.split("STILL_PRIVATE").length - 1).toBe(3);
   });
 
   it("holds in the room's page: nothing puts them in the open room over it, and the address keeps it", async () => {

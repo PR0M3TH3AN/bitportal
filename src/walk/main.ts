@@ -33,7 +33,7 @@ import { forgetRoomRecord } from "../shared/room-record.js";
 import { oneRoom } from "./one-room.js";
 import { joinOnceSeen } from "./first-picture.js";
 import { clearOf, type Covered, shiftFor, staysPut } from "./view-clear.js";
-import { hashAfterRefresh, isOwnRoom, keepRoomInLink, placeFromStart, roomInLink, roomPart } from "./link-room.js";
+import { hashAfterRefresh, isOwnRoom, givenUp, keepRoomInLink, placeFromStart, roomInLink, roomPart, withoutRoom } from "./link-room.js";
 import { sayNoGraphics, watchGraphics } from "./no-graphics.js";
 import { signInCard } from "./sign-in-card.js";
 import { refusedEnd, tellAnswerTime, tellArrival, tellCrossing, tellDoorTime, tellMessage, tellUsed } from "../shared/tell-outcome.js";
@@ -2622,10 +2622,13 @@ async function start(): Promise<void> {
   const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => (cyber ? { places: cyberPlaces(cyber), canStand: (x: number, z: number) => !!cyber?.canStand(x, z), moving: stillMoving } : arrivedAt ? { places: arrivalPlaces(), canStand: (x: number, z: number) => Math.hypot(x, z) <= RADIUS, moving: stillMoving } : null), items: carriedItems, itemsRule: () => "allowed", itemLists: operatorItemLists, itemScripts: { url: "/item-box/" }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: INK, look: () => (myLook ? inlineLook(myLook) : undefined), identity: () => roomIdentity, onChange: () => refreshRoom() });
   // Cyberspace's own address is on the way there until it stands, or didn't come. A join with no name is for its room then.
   let towardsCyber = startsInCyberspace;
-  const rooms = oneRoom(presence, () => (cyber || towardsCyber ? { name: CYBER_ROOM, options: CYBER_OPEN } : null));
+  const leftBehind = givenUp(() => location.hash);
+  const rooms = oneRoom(presence, () => (cyber || towardsCyber ? { name: CYBER_ROOM, options: CYBER_OPEN } : null), leftBehind.is);
   const inCyberRoom = (): boolean => rooms.going() === CYBER_ROOM || (!!presence.session && presence.roomName === CYBER_ROOM);
   // A room of their own holds in both places here: neither puts them in its open room over it.
   const ownRoom = (): boolean => isOwnRoom({ going: rooms.going(), open: CYBER_ROOM, joined: !!presence.session, private: presence.roomPrivate, hash: location.hash });
+  const inOwnRoom = (): boolean => !!presence.session && presence.roomPrivate;
+  const STILL_PRIVATE = "You're still in your private room. Only people with its link are here.";
   // Nobody is put in the room before they can see it: the kit's join on arrival, below, waits for the first picture.
   const firstPicture = joinOnceSeen(presence);
   state.firstPicture = firstPicture.info;
@@ -3161,14 +3164,46 @@ async function start(): Promise<void> {
   let followingTab: ReturnType<typeof addRoomControls>["following"];
   let messagingTab: ReturnType<typeof addRoomControls>["messaging"];
   let rejoinAsSignedIn: ReturnType<typeof addRoomControls>["rejoinAsSignedIn"];
+  // On the way from a room of their own to everyone (the row below).
+  let toEveryone = false;
   const addRows = controls.add;
-  controls.add = (...rows) => addRows(...rows.map((row) => placeFromStart(row, { waits: () => showsChat() && !presence.session && roomInLink(location.hash) !== null, say: (text) => controls.say(...oneLine(text)) })));
+  controls.add = (...rows) => addRows(...rows.map((row) => placeFromStart(row, { waits: () => showsChat() && !presence.session && (toEveryone || roomInLink(location.hash) !== null), say: () => controls.say(toEveryone ? "Still joining the room." : "Join the room first.") })));
   ({ refresh: refreshRoom, travelling, following: followingTab, messaging: messagingTab, rejoinAsSignedIn } = addRoomControls(controls, presence, { onState: (s) => {
       state.room = s;
       keepRoomInLink(location.hash);
       void nameInRoom();
     }, arrived, panels, sounds, sharedMusic: INSTANCE.sharedMusic !== false, notes: homeNotes, tip: (o) => carefulHere("wallet", () => tipPerson(o)), tipsWorld: false, noteRelays: settings.relays, follows, messages, about, presenting: () => renderer.xr.isPresenting }));
   controls.add = addRows;
+  // The way back to everybody from a room of their own: never on the bar, where it would move the keys. The room goes from
+  // the address and this tab, so Join, a walk and a refresh mean the open room from here on.
+  controls.add({
+    id: "room-everyone",
+    section: "room",
+    icon: "people",
+    label: "Join everyone here",
+    hidden: () => !ownRoom(),
+    faint: () => toEveryone,
+    act: async () => {
+      const own = roomInLink(location.hash) ?? (presence.session && presence.roomPrivate ? presence.roomName : null);
+      if (toEveryone || !own) return;
+      toEveryone = true;
+      const wasOn = presence.micOn;
+      leftBehind.give(own);
+      history.replaceState(history.state, "", `${location.pathname}${location.search}${withoutRoom(location.hash)}`);
+      keepRoomInLink(location.hash);
+      try {
+        // What was said among friends isn't carried to everyone by itself.
+        if (wasOn) await presence.setMicrophone(null);
+        await presence.join(null);
+        controls.say(...oneLine(`You're with everyone here now: others can see you.${wasOn ? " Your microphone is off." : ""}`));
+      } catch (e) {
+        controls.say(...oneLine(`Couldn't join: ${e instanceof Error ? e.message : String(e)}`));
+      } finally {
+        toEveryone = false;
+        refreshRoom();
+      }
+    },
+  });
   seenAsGuest = () => presence.session?.self.guest === true;
   rejoinNamed = async () => {
     // Busy (a room being joined, just then) is asked a few times more; the room says itself who it sees now.
@@ -3887,6 +3922,7 @@ async function start(): Promise<void> {
         hereAgain();
         towardsCyber = false;
         if (!inCyberRoom() && !ownRoom() && (presence.session || !arrivesUnseenHere())) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
+        if (inOwnRoom()) say(STILL_PRIVATE);
         void askFriendLists();
         cyberPoolAt = kept.at;
         void askPool();
@@ -3943,7 +3979,7 @@ async function start(): Promise<void> {
         state.place = "room";
         hereAgain();
         if (inCyberRoom()) void presence.join(null).catch(() => {});
-        say("Back in your room");
+        say(inOwnRoom() ? STILL_PRIVATE : "Back in your room");
       });
     } catch {
       trip.fail();

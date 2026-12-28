@@ -35,7 +35,7 @@ const EXACT: Record<string, string[]> = {
   "removes": ["bag-remove", "bag-off", "bag-away", "juke-remove", "log-clear", "log-on", "look-reset", "forget-*", "unname-*", "your-look-forget"],
   "blocks or silences somebody": ["person-block", "guests-block-*", "person-mute", "person-mute-items", "person-music", "person-simple", "person-watch"],
   "changes who they are": ["identity", "identity-out", "identity-another", "identity-bring", "identity-phone", "identity-phone-create", "identity-secure", "rate-secure", "rate-sign-in", "one-button", "keep-guest", "world-secure", "world-sign-in", "world-sign-out", "switch-account", "sign-in-*", "sign-in-other", "sessions-sign-in", "signer"],
-  "leaves, or takes them out of VR": ["vr", "fullscreen", "room-join", "home", "main", "back", "front-page", "door-travel", "bring-*", "account", "files", "wallet", "library", "agents", "bitlogin-own-page"],
+  "leaves, or takes them out of VR": ["vr", "fullscreen", "room-join", "room-everyone", "home", "main", "back", "front-page", "door-travel", "bring-*", "account", "files", "wallet", "library", "agents", "bitlogin-own-page"],
   "opens on somebody's computer": ["terminal-*", "brought-terminal", "pair-not"],
   "chosen for its neighbours, or not told apart by its id": ["**", "act:*", "achievements-*", "bag-*-*", "bag-nohold", "bag-taking", "bag-try-*", "bag-wear", "following-*", "guests-copied", "juke-add", "look-*", "panel-file", "scores-*-*", "sessions-*", "wavlake-whole",
     "your-look-*-*", "your-look-*-emoji-*", "your-look-*-type", "your-look-hat-*", "your-look-hat-none", "your-look-hat-offered-*"],
