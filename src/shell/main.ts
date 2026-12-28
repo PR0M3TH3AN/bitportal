@@ -626,7 +626,11 @@ let micHandedThere = false;
 const choosing = commentWindow({
   ready: () => (shellMenu && !shellMenu.busy() && !panel?.open && cover.hidden && !document.hidden ? { agents: shellMenu.agents, look: shellMenu.look, large: device !== "desktop" && device !== "phone" } : null),
   displaced: () => !!panel?.open || !shellMenu || shellMenu.open || shellMenu.headset(),
-  load: () => import("./chooser.js"),
+  // With the menu's own BitAgents, which may not have come yet: without it the comment waits there, as ever.
+  load: () => Promise.all([import("./chooser.js"), shellMenu?.agentsCome()]).then(([file, come]) => {
+    if (!come) throw new Error("BitAgents didn't load");
+    return file;
+  }),
   signIn: () => (panel && !panel.open ? () => new Promise((done) => {
     if (!panel || panel.open || !pressed()) return done(false);
     ownSignIn = done;
@@ -988,6 +992,13 @@ void begin().then((first) => {
             used: () => countOutcome("world", "used-today", "menu", device),
           },
           view,
+          // The room says `here` before its first picture, so it says that too (walk/main.ts).
+          standing: () => {
+            if (!lastHere || !cover.hidden || lastHere.origin !== location.origin) return !!lastHere && cover.hidden === true;
+            // Null while the frame is on its way to somebody else's place.
+            const own = view.contentDocument;
+            return !!own && (!own.location.pathname.startsWith("/walk/") || own.body.dataset.inSight !== undefined);
+          },
           hear: heardByMenu,
           loaded: viewLoaded,
           signInHost: host,

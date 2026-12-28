@@ -130,6 +130,8 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 
 ### Other work
 
+- [x] The buttons stay still while somebody arrives in Cyberspace: they go straight into its room, once (`oneRoom`, src/walk/one-room.ts; trials/cyberspace-bar-still.mjs).
+- [x] A link with a room in it holds in the Room and in Cyberspace alike, over Join, a walk between the two and a refresh, and the bar has all its places from the start (src/walk/link-room.ts; trials/cyberspace-bar-still.mjs).
 - [x] The bag, following, reports and the Messages tab ask BitLogin without a window first, in a headset too, as BitAgents does since 820 (`held`, src/shared/session.ts).
 - [x] What somebody pressed for goes on by itself after BitLogin's yes, never "press this again": in a headset a button "Step out and allow", a window the browser held back has "Open BitLogin", and nothing is said after "Not now" (`src/shared/one-more-yes.ts`, `src/walk/one-button.ts`).
 - [ ] Our own Close asks BitLogin to put its question away (`client.notNow()`), and a yes that came to nothing (`why`: "failed", "unclear") is told apart from a no.
@@ -141,8 +143,9 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 - [x] From a page's first moment until the room or Cyberspace is drawn, say what is opening: one sign through all three pages of an arrival (`scripts/opening.mjs`, `src/opening/`, `trials/first-moment.mjs`). A link's first visit on a slow phone line was black for 9.7 of 10.3 seconds. The Airlock keeps its own look for now.
 - [x] On an upright phone, arrive in Cyberspace with the Feed's first two doors in the picture, and end a walk to a door facing it (`src/walk/arrival-turn.ts`, `trials/facing-the-doors.mjs`).
 - [ ] Come back from a world to Cyberspace by the door one left, in every screen shape and in a headset; and in a headset, count on no particular way their head is turned as they arrive.
-- [x] In a headset, "Chat" and "Post" on the menu's bar open from the BitAgents tab too: the menu goes to its Room tab with the chat beside it (`src/walk/chat-beside-tab.ts`). A link in the chat is pressed at a desk (`trials/chat-link.mjs`) and in a headset (`trials/back-keeps-vr.mjs`). (2026-12-26)
-- [ ] `src/walk/chat-beside-tab.ts` goes once the kit does this itself in the kit we have (NSWP 2580) and the headset part of `trials/chat-link.mjs` and `trials/back-keeps-vr.mjs` is green without the file.
+- [x] In a headset, "Chat" and "Post" on the menu's bar open from the BitAgents tab too: the menu goes to its Room tab with the chat beside it. A link in the chat is pressed at a desk (`trials/chat-link.mjs`) and in a headset (`trials/back-keeps-vr.mjs`). (2026-12-26)
+- [x] `src/walk/chat-beside-tab.ts` is gone: the kit does this itself (NSWP 2580, in the kit since 0.185.0), and `trials/chat-link.mjs` and `trials/back-keeps-vr.mjs` are green without it. (2026-12-28)
+- [x] BitAgents is fetched after the first step into a place, not before it: its tab is there from the start, and the rest comes when the tab is opened, or by itself once the place is in sight (`src/shared/agents-later.ts`, `trials/agents-later.mjs`). The code before the first step went from 1,076 to 976 KB. (2026-12-28)
 - [x] A press just beside a menu's button is that button's, and near an open menu the pointer shows the way to it: the room, Cyberspace, the Airlock and the computers' page point by the kit's `createMenuAim`. Every row of the menu, the kit's too, wants an exact press unless it is listed as harmless, by what it is and never by its words (`src/shared/exact-press.ts`, `test/exact-press.test.ts`; `src/shared/hand-pointer.ts`, `trials/hand-pointer.mjs`).
 - [x] In a headset, a field of the menu is written in on the menu, which stays, and a key is typed as the trigger goes down (kit 0.182.0; `src/walk/main.ts`, `src/shared/hand-pointer.ts`, `trials/keys-on-the-menu.mjs`).
 - [x] In a headset's browser, BitLogin's own window is asked for wide (1140 by 760), by BitLogin's own rule (`src/shared/sign-in-window-size.ts`), with BitLogin bdb69ec vendored.

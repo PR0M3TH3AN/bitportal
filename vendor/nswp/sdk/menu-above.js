@@ -8,8 +8,10 @@ import {
 import "./shared_FGVFL5CN.js";
 import {
   barWheel,
+  coverMayHaveChanged,
+  onCoverChange,
   overWorld
-} from "./shared_X3WIPHPS.js";
+} from "./shared_MB43EVBN.js";
 import {
   isSummons
 } from "./shared_AU6HJ4RZ.js";
@@ -82,6 +84,7 @@ function keepMenu(controls, above, mount) {
         if (gone || above.has || own) menu.remove();
         else {
           own = menu;
+          onCoverChange(menu, tellCover);
           if (hidden) menu.setHidden(true);
         }
         return settle();
@@ -119,6 +122,7 @@ function keepMenu(controls, above, mount) {
   const stopSignals = controls.onSignal((name) => {
     if ((name === "chatOpen" || name === "feedOpen") && above.has && above.menu.open) above.menu.setOpen(false);
   });
+  const stopCovers = onCoverChange(above.menu, tellCover);
   const stopChange = above.onChange(() => {
     void settle().then(tellCover);
     tellCover();
@@ -158,6 +162,7 @@ function keepMenu(controls, above, mount) {
       stopView();
       stopSignals();
       stopChange();
+      stopCovers();
       own?.remove();
       chatPane?.remove();
       own = null;
@@ -480,6 +485,7 @@ function portAbove(controls, opts = {}) {
   let open = false;
   const lent = createLentTab(controls, (word) => has && above.say(word));
   let covers = null;
+  let coversOf = null;
   const viewSize = () => opts.view?.() ?? { w: typeof innerWidth === "number" ? innerWidth : 0, h: typeof innerHeight === "number" ? innerHeight : 0 };
   above.hear((data) => {
     const word = readMenuWordDown(data);
@@ -494,7 +500,10 @@ function portAbove(controls, opts = {}) {
     if (!has) return;
     if (word.what === "settings") return void takeSettings(word.settings);
     if (word.what === "playing") return void hearPlaying(word.playing);
-    if (word.what === "covers") return void (covers = word.covers);
+    if (word.what === "covers") {
+      covers = word.covers;
+      return coverMayHaveChanged(coversOf);
+    }
     if (word.what === "mic") return void heardClientMic(word.mic);
     if (word.what === "log") return void heardClientLog(word.log);
     if (word.what === "clientTab") return void lent.take(word.tab);
@@ -652,6 +661,7 @@ function portAbove(controls, opts = {}) {
     }
   };
   const stopCover = addViewCover(() => made.menu.bounds(), "bar");
+  coversOf = made.menu;
   return made;
 }
 export {

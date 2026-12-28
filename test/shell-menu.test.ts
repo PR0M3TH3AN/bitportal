@@ -35,11 +35,12 @@ describe("the shell's menu is the kit's, from this site's own copy, and nothing 
     // ../shared/computers.js and ./computers-window.js: the visitor's computers listed, and their window beside the
     // world (2026-12-09, Your computers in every world). The list's parser, and a frame of this site's own page.
     // ../shared/one-line.js: one function, a long line of its own said as the kit's one line with More (kit 0.158.0).
-    // ../shared/agents-home.js: Agents, the sessions on the visitor's computers, a tab of the kit's controls drawn
-    // here over every world (2026-12-15, BitPortal Agents phase 2).
+    // ../shared/agents-later.js: Agents, the sessions on the visitor's computers, a tab of the kit's controls drawn here
+    // over every world (2026-12-15), all but the tab fetched later (2026-12-28). ../shared/agents-home.js: a type only.
+    // ../shared/agents-me.js: one function, whose agents they are.
     // ../shared/newer-said.js: one line, once, that a newer version is ready; it loads nothing again (2026-12-23).
     // ../shared/usage-words.js: the counting switch's name, one constant for every place it stands (2026-12-23).
-    expect(from.sort()).toEqual(["../shared/usage-words.js", "../shared/agents-home.js", "../shared/computers.js", "../shared/debug/switch.js", "./computers-window.js", "./conversation.js", "./fault-log.js", "../shared/shell.js", "../shared/look.js", "../shared/main-place.js", "../shared/menu-keys.js", "../shared/newer-said.js", "../shared/one-line.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./settings.js", "@nswp/core", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"].sort());
+    expect(from.sort()).toEqual(["../shared/usage-words.js", "../shared/agents-home.js", "../shared/agents-later.js", "../shared/agents-me.js", "../shared/computers.js", "../shared/debug/switch.js", "./computers-window.js", "./conversation.js", "./fault-log.js", "../shared/shell.js", "../shared/look.js", "../shared/main-place.js", "../shared/menu-keys.js", "../shared/newer-said.js", "../shared/one-line.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./settings.js", "@nswp/core", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"].sort());
     // ./fault-log.js: this page's own fault log, as the kit's rows take it (kit 0.174.0); it sends nothing itself.
     // ../shared/shell.js: which sites are this site's own, for the log in a headset.
     // The panel's code stays apart: the menu knows its modes by name, as a type, and asks this page to show it.
@@ -384,7 +385,8 @@ describe("the room is under the visitor's menu too, and fills its own tabs throu
     expect(room.split("mountMenu(").length - 1).toBe(1);
     // What the menu covers of the room's view is asked of the kept menu, whoever draws it: the room's own, or the
     // page above's as it last said (the kit's `covers`). So the view is shifted clear of the bar under either.
-    expect(room.split("const cover = hud.cover();").length - 1).toBe(2);
+    expect(room.split("hud.cover()").length - 1).toBe(1);
+    expect(room).toContain("clearOf(hud.cover(), innerHeight, clear)");
     expect(room).not.toMatch(/hud\.own\?\.cover\(\)/);
   });
 

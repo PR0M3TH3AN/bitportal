@@ -17,12 +17,13 @@
  *
  * Every menu of the kit says where its pressable things are (`boards()`), and nothing else here knows any of them, so a
  * new one is a new `boards()` and no page changes. A page does this each frame in a headset, and the same `pick` where a
- * trigger is let go, so what was lit is what is pressed. The keyboard's keys are pressed as the trigger goes down:
+ * trigger is let go, so what was lit is what is pressed. The keyboard's keys are pressed as the trigger goes down.
+ * What came up while the trigger was held isn't pressed by letting it go: a menu, another page of it, a row (`up`).
  *
  *   const menus = createMenuAim(scene, { console: xrConsole, panels, crossing, tick: (hand) => input.pulse(hand, ...MENU_AIM.tick) });
  *   const seen = menus.update(dt, camera, hands, { ray, world });   // hands: the lead first (`createLeadHand`)
  *   if (menus.down(raycaster, hand)) return;                        // on `selectstart`: a key of the keyboard, typed now
- *   if (menus.up(raycaster, hand)) return;                          // on `select`: that press was the keyboard's
+ *   if (menus.up(raycaster, hand)) return;                          // on `select`: that press was the keyboard's, or is nobody's
  *   const on = menus.pick(raycaster); if (on) menus.press(on);      // and else, before anything of the world's
  *   menus.drop(hand);                                               // on `selectend`, whatever came of it
  */
@@ -84,6 +85,8 @@ export interface Aimable {
     aim(hit: string | null): void;
     press(hit: string): unknown;
     boards(): PressBoard[];
+    /** Which menu is up, and on which page, for one that has several; "" with none up. Not what is drawn on it. */
+    readonly onPage?: string;
     /** Told each frame a hand points beside a menu that is up, and is shown the way to it. */
     pointedBeside?(raycaster: THREE.Raycaster): void;
 }
@@ -99,7 +102,10 @@ export interface AimedMenus {
             pick(raycaster: THREE.Raycaster): string | null;
         } & Partial<Pick<Keyboard, "aim" | "down" | "up" | "drop">>;
     };
-    /** Panels of the page's own that are up: a palette, a cockpit's dash. Before the kit's hanging panels, behind its menu. */
+    /**
+     * Panels of the page's own that are up: a palette, a cockpit's dash. Before the kit's hanging panels, behind its menu.
+     * The same object for a panel each time: a new one is a panel that has just come (`MenuAim.up`).
+     */
     own?: () => readonly Aimable[];
     /** True while only the keyboard may be pointed at (one docked over a menu being typed into). */
     typing?: () => boolean;
@@ -147,7 +153,11 @@ export interface MenuAim {
     press(on: MenuOn): void;
     /** This hand's trigger went down. True where that is the keyboard's: the key there is pressed now, and this press is nobody else's. */
     down(raycaster: THREE.Raycaster, hand: number): boolean;
-    /** It was let go, as a press. True where it began on the keyboard. */
+    /**
+     * It was let go, as a press. True where that press is nobody else's: it began on the keyboard, or it is let go on what
+     * wasn't there as it began (a menu since opened, another page of it, a row or a panel that came). Where it began
+     * otherwise doesn't matter, nor that a row's words have changed since.
+     */
     up(raycaster: THREE.Raycaster, hand: number): boolean;
     /** It ended, with or without a press. */
     drop(hand: number): void;

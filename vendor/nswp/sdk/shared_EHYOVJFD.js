@@ -98,7 +98,7 @@ import {
   watchFresh,
   whenSessionGranted,
   wrapWhole
-} from "./shared_C4FG6XES.js";
+} from "./shared_BQUEZLIU.js";
 import {
   OFFER_ICONS,
   addDoorControls,
@@ -166,7 +166,8 @@ import {
   watchFov
 } from "./shared_7NMDORBC.js";
 import {
-  createHeldButton
+  createHeldButton,
+  headsetBrowser
 } from "./shared_AU6HJ4RZ.js";
 import {
   addViewCover,
@@ -3101,7 +3102,7 @@ function createConsole(controls, opts) {
     if (!group.visible) return null;
     if (said.hit(raycaster)) return SAID_MORE;
     const tile = tileOn(raycaster);
-    if (open) {
+    if (open && placed) {
       const onSheet = sm.pick(raycaster);
       const drawn5 = onSheet && tile ? raycaster.intersectObject((tile === "world" ? worldTile : arch).mesh, false)[0] : void 0;
       if (onSheet && !(drawn5 && drawn5.distance < sm.far)) return onSheet;
@@ -3291,6 +3292,11 @@ function createConsole(controls, opts) {
     get section() {
       return open ? sm.section : "";
     },
+    get onPage() {
+      if (!open) return "";
+      const asked = sm.section === VR_ASKS_TAB ? worldSigner().confirming?.confirm ?? "" : "";
+      return `${controls.menuOf}:${sm.section}:${asked}`;
+    },
     get saying() {
       return said.showing;
     },
@@ -3338,7 +3344,7 @@ function createConsole(controls, opts) {
       return [
         ...line ? [line] : [],
         ...tiles2.map(([id, tile]) => ({ surface: tile.pad, width: 1, height: 1, boxes: [{ id, x: 0, y: 0, w: 1, h: 1 }], menu: false })),
-        ...open ? sm.boards(mount === "wrist" && arm && !sm.writing ? arm : void 0) : []
+        ...open && placed ? sm.boards(mount === "wrist" && arm && !sm.writing ? arm : void 0) : []
       ];
     },
     press(hit) {
@@ -4844,6 +4850,24 @@ function skipWhileHidden(object) {
   if (typeof o.intersectsFrustum !== "function" || o.isSkinnedMesh || o.isBatchedMesh) return object;
   o.intersectsFrustum = hiddenSkipFrustum;
   return object;
+}
+
+// packages/sdk/src/vr-place.ts
+var VR_HERE_KEY = "nswp:vr-here";
+function vrExpected(xr, headset = headsetBrowser()) {
+  if (typeof xr?.isSessionSupported !== "function") return false;
+  try {
+    const last = localStorage.getItem(VR_HERE_KEY);
+    return last === null ? headset : last === "yes";
+  } catch {
+    return headset;
+  }
+}
+function keepVrAnswer(yes) {
+  try {
+    localStorage.setItem(VR_HERE_KEY, yes ? "yes" : "no");
+  } catch {
+  }
 }
 
 // packages/sdk/src/carried.ts
@@ -10225,6 +10249,7 @@ function createPresence(d) {
     d.rig.position.z += uz * (ARRIVAL_GAP - dist);
   };
   let joinVersion = 0;
+  let joinGoing = false;
   const disconnect = () => {
     const previous = session;
     session = null;
@@ -10248,11 +10273,23 @@ function createPresence(d) {
   };
   const leave = () => {
     joinVersion++;
+    joinGoing = false;
     arrived();
     disconnect();
   };
   const join = async (name, options = {}) => {
     const version = ++joinVersion;
+    joinGoing = true;
+    try {
+      await joinAs(version, name, options);
+    } finally {
+      if (version === joinVersion) {
+        joinGoing = false;
+        if (!session) changed();
+      }
+    }
+  };
+  const joinAs = async (version, name, options) => {
     disconnect();
     if (version !== joinVersion) return;
     roomName = name;
@@ -10433,6 +10470,9 @@ function createPresence(d) {
   return {
     get session() {
       return session;
+    },
+    get joining() {
+      return joinGoing && !session;
     },
     get presenting() {
       return d.renderer.xr.isPresenting;
@@ -11880,7 +11920,8 @@ function addRoomControls(controls, presence, opts = {}) {
   const offline = opts.arrive === "offline";
   let invited = offline ? null : roomNameFromHash(location.hash);
   let busy = false;
-  const joining = () => busy && !presence.session;
+  const joining = () => !presence.session && (busy || presence.joining === true);
+  const notYet = (what = "") => controls.say(`Still joining the room.${what}`);
   let leftHere = false;
   try {
     leftHere = sessionStorage.getItem(JOINED_KEY()) === "left";
@@ -12094,7 +12135,7 @@ function addRoomControls(controls, presence, opts = {}) {
       if (reloadingForMic) sessionStorage.setItem(JOINED_KEY(), "mic");
       else if (presence.session) sessionStorage.setItem(JOINED_KEY(), presence.micOn ? "mic" : "joined");
       else if (leftHere) sessionStorage.setItem(JOINED_KEY(), "left");
-      else if (!busy) sessionStorage.removeItem(JOINED_KEY());
+      else if (!busy && !joining()) sessionStorage.removeItem(JOINED_KEY());
     } catch {
     }
   };
@@ -12614,7 +12655,7 @@ function addRoomControls(controls, presence, opts = {}) {
       hidden: () => !(presence.session || joining()) || !showsChat(),
       faint: () => !presence.session,
       act: () => {
-        if (!presence.session) return;
+        if (!presence.session) return joining() ? notYet(" Chat opens once you're in.") : void 0;
         controls.signal("toggle:chat");
       }
     },
@@ -12656,15 +12697,17 @@ function addRoomControls(controls, presence, opts = {}) {
       section: "room",
       hotbar: true,
       icon: () => presence.session ? "leave" : "room",
-      // Shown while a join is on its way too, never hidden (`joining`): faint then, and a press does nothing.
-      label: () => presence.session ? "Leave the room" : busy ? "Joining the room\u2026" : "Join the room",
+      // Shown while a join is on its way too, never hidden (`joining`): faint then, and a press only says so.
+      label: () => presence.session ? "Leave the room" : joining() ? "Joining the room\u2026" : "Join the room",
       // "room" said on the bar too: inside a world, "Leave" alone read as leaving the world (BitPortal's stranger walk,
       // 2026-12-16: pressed to go home, the visitor stayed put and then saw "Join"). Home is the key ahead of it.
-      short: () => presence.session ? "Leave room" : busy ? "Joining\u2026" : "Join room",
+      short: () => presence.session ? "Leave room" : joining() ? "Joining\u2026" : "Join room",
       on: () => !!presence.session,
-      faint: () => busy,
+      faint: () => busy || joining(),
       act: async () => {
-        if (offline || busy) return;
+        if (offline) return;
+        if (joining()) return notYet();
+        if (busy) return controls.say("Just arriving. You can leave in a moment.");
         if (presence.session) {
           for (const key of [...watching.keys()]) stopWatching(key);
           presence.leave();
@@ -12701,7 +12744,7 @@ function addRoomControls(controls, presence, opts = {}) {
       hidden: () => !(presence.session || joining()),
       faint: () => !presence.session,
       act: async () => {
-        if (!presence.session) return;
+        if (!presence.session) return joining() ? notYet(" Your microphone can go on once you're in.") : void 0;
         if (presence.micOn) {
           await presence.setMicrophone(null);
           controls.signal("micOff");
@@ -22365,11 +22408,32 @@ async function addViewControls(controls, d) {
     gl: d.renderer.getContext()
   });
   let supported = false;
+  const presenting = () => d.renderer.xr.isPresenting;
+  let vrAnswered = false;
+  const vrHeld = vrExpected(xr);
+  controls.add({
+    id: "vr",
+    section: "view",
+    icon: "vr",
+    tone: "primary",
+    hotbar: true,
+    hidden: () => vrAnswered ? !supported : !vrHeld,
+    faint: () => !vrAnswered,
+    label: () => presenting() ? "Leave VR" : "Enter VR",
+    short: "VR",
+    act: async () => {
+      if (!vrAnswered) return controls.say("Still looking for your headset. Press VR again in a moment.");
+      if (presenting()) return void await d.renderer.xr.getSession()?.end();
+      if (!pressedHere()) return launch();
+      await enter();
+    }
+  });
   try {
     supported = xr ? await xr.isSessionSupported("immersive-vr") : false;
+    if (xr) keepVrAnswer(supported);
   } catch {
   }
-  const presenting = () => d.renderer.xr.isPresenting;
+  vrAnswered = true;
   const root = sceneOf(d.rig);
   if (d.monitor !== false && (d.monitor || root instanceof THREE41.Scene)) {
     let menu = false;
@@ -22519,21 +22583,6 @@ async function addViewControls(controls, d) {
     d.onOffer?.(true);
   }
   controls.add(
-    {
-      id: "vr",
-      section: "view",
-      icon: "vr",
-      tone: "primary",
-      hotbar: true,
-      hidden: () => !supported,
-      label: () => presenting() ? "Leave VR" : "Enter VR",
-      short: "VR",
-      act: async () => {
-        if (presenting()) return void await d.renderer.xr.getSession()?.end();
-        if (!pressedHere()) return launch();
-        await enter();
-      }
-    },
     { id: "turn", section: "view", icon: "turn", label: "Turn around", act: () => turnVisitor(d.rig, d.camera, 180) },
     fullscreenAction(controls, presenting)
   );
