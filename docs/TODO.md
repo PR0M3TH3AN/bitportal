@@ -132,6 +132,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 
 - [x] "Try again" in our own room on a slow phone is no longer answered with "That world sent you somewhere BitPortal doesn't show.": our own page, loaded again in the frame, has as long as any place to come up (`loadedItselfAgain`, src/shell/main.ts; trials/first-moment.mjs).
 - [x] Our own places have 15 seconds to come up the first time too, not 4 from the moment their page has loaded; and with no connection it is said that the place didn't load, with "Try again" (`offlineAt`, src/shell/main.ts).
+- [ ] "Try again", pressed within 4 seconds of the browser's own error page in the frame, opens the plain room as a page of its own, not Cyberspace. Rare: only on a first arrival by a link, on a line so slow that 25 seconds have passed since they set out. Seen in a trial, the cause not found.
 - [x] The buttons stay still while somebody arrives in Cyberspace: they go straight into its room, once (`oneRoom`, src/walk/one-room.ts; trials/cyberspace-bar-still.mjs).
 - [x] A link with a room in it holds in the Room and in Cyberspace alike, over Join, a walk between the two and a refresh, and the bar has all its places from the start (src/walk/link-room.ts; trials/cyberspace-bar-still.mjs).
 - [x] The bag, following, reports and the Messages tab ask BitLogin without a window first, in a headset too, as BitAgents does since 820 (`held`, src/shared/session.ts).
