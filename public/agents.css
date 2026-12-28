@@ -67,6 +67,16 @@
 #chat { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
 #chat header { padding-left: 8px; gap: 6px; }
 #toggle { color: var(--quiet); flex: none; }
+#threads #copy-session-id { margin-left: auto; flex: none; color: var(--lit); font-size: 14px; padding-inline: 6px; }
+#threads #copy-session-id + #refresh-chat { margin-left: 0; }
+#threads #session-id-notice:not([hidden]) {
+  position: absolute; z-index: 5; top: 8px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; background: var(--bitportal-raised); border: 1px solid var(--hairline);
+  width: max-content; max-width: calc(100% - 16px); padding: 8px 0 8px 14px; font-size: 14px;
+}
+#session-id-notice > div { min-width: 0; }
+#session-id-notice code { display: block; color: var(--lit); overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+#threads #dismiss-session-id { flex: none; min-width: 44px; font-size: 22px; }
 #record { grid-row: 3; overflow: auto; min-height: 0; padding: 20px clamp(14px,4vw,52px); overflow-anchor: none; }
 #record > *, #chat footer { width: 100%; max-width: 760px; margin-inline: auto; }
 #threads #earlier { display: block; color: var(--lit); }
@@ -159,20 +169,44 @@ body.agents-page #threads .comment-card button { min-height:58px; }
 /* All that wait, over the list of threads, and a line where they can't be fetched. */
 #threads .comments-waiting:not([hidden]) { display:block; width:calc(100% - 24px); margin:0 12px 8px; min-height:58px; text-align:left; color:var(--lit); border:1px solid var(--lit); border-radius:8px; padding:8px 14px; }
 #threads .comments-trouble:not([hidden]) { display:block; margin:0 14px 8px; color:#f0cb89; font-size:14px; line-height:1.4; overflow-wrap:anywhere; }
-/* "Send to an agent": the comment, and under it the sessions, which scroll while it stays. */
-#threads .comment-sessions[open] { container-type:inline-size; box-sizing:border-box; display:grid; grid-template-rows:auto auto auto auto minmax(0,1fr) auto; gap:8px; width:min(620px,94vw); max-height:92dvh; padding:16px 18px; overflow:hidden; color:var(--bitportal-ink); background:var(--bitportal-surface); border:1px solid #354855; border-radius:18px; overflow-wrap:anywhere; }
+/* "Send to an agent": the comment's words and its drawing, right under them the sessions, then its details. Nothing is
+   squeezed or cut: all of it scrolls as one, and Close stays in sight. Only a long text scrolls in a place of its own. */
+#threads .comment-sessions[open] { container-type:inline-size; box-sizing:border-box; display:flex; flex-flow:row wrap; align-content:flex-start; align-items:flex-start; gap:8px; width:min(620px,94vw); max-height:92dvh; padding:16px 18px 0; overflow:hidden auto; overscroll-behavior:contain; scroll-padding-bottom:80px; color:var(--bitportal-ink); background:var(--bitportal-surface); border:1px solid #354855; border-radius:18px; overflow-wrap:anywhere; }
 body.agents-page #threads .comment-sessions { width:min(620px,122vw); max-height:120dvh; }
 #threads .comment-sessions::backdrop { background:rgba(0,6,10,.76); }
-#threads .comment-sessions h2 { margin:0; font-size:22px; }
-#threads .comment-sessions b { color:var(--lit); font-size:15px; }
+#threads .comment-sessions > *, #threads .comment-sessions .comment-body > * { flex:0 0 100%; min-width:0; box-sizing:border-box; }
+#threads .comment-sessions .comment-body:not([hidden]) { display:contents; }
+#threads .comment-sessions .comment-body > p { flex:1 1 240px; margin:0; max-height:7.6em; overflow:auto; }
+#threads .comment-sessions .comment-body > .ink { flex:0 1 auto; margin:0; padding:4px; }
+#threads .comment-sessions .comment-body > .ink canvas { max-width:min(220px,100%); max-height:96px; }
 #threads .comment-sessions > [hidden] { display:none; }
+#threads .comment-sessions h2 { margin:0; font-size:22px; }
+#threads .comment-sessions h2:focus { outline:0; }
+#threads .comment-sessions b { color:var(--lit); font-size:15px; }
 #threads .comment-state { margin:0; color:var(--quiet); font-size:15px; }
-#threads .comment-choices:not([hidden]) { grid-row:5; display:grid; align-content:start; gap:6px; min-height:120px; overflow:auto; overscroll-behavior:contain; }
+#threads .comment-choices:not([hidden]) { display:grid; grid-auto-rows:max-content; gap:6px; }
 #threads .comment-choices button { display:grid; gap:2px; width:100%; min-height:60px; padding:9px 14px; text-align:left; border:1px solid #394e5d; border-radius:8px; }
 #threads .comment-choices button:not(:disabled):hover { border-color:var(--lit); }
 #threads .comment-choices small { color:var(--quiet); font-size:14px; }
-#threads .comment-sessions .comment-actions { grid-row:6; }
-#threads .comment-sessions .comment-actions button { min-height:58px; padding:8px 18px; color:var(--lit); background:none; border:1px solid #394e5d; font-weight:400; }
+#threads .comment-sessions .comment-actions { position:sticky; bottom:0; padding:10px 0 14px; background:var(--bitportal-surface); }
+#threads .comment-sessions .comment-actions button { min-height:58px; padding:8px 18px; color:var(--lit); background:none; border:1px solid #394e5d; border-radius:8px; font-weight:400; }
+#threads .comment-sessions .comment-actions .comment-step { color:var(--bitportal-accent-ink); background:var(--lit); border-color:var(--lit); font-weight:650; }
+@media (max-width:520px) { #threads .comment-sessions .comment-body > .ink { flex-basis:100%; } }
+@media (max-height:600px) {
+  #threads .comment-sessions[open] { gap:4px 8px; padding-top:12px; }
+  #threads .comment-sessions .comment-actions { padding:6px 0 10px; }
+}
+/* What goes on under Close fades out: a line cut there isn't taken for a whole one. Nothing shows at its sides either. */
+#threads .comment-sessions .comment-actions { box-shadow:-3px 0 var(--bitportal-surface),3px 0 var(--bitportal-surface); }
+#threads .comment-sessions .comment-actions::before { content:""; position:absolute; inset:auto -3px 100%; height:22px; pointer-events:none; background:linear-gradient(transparent,var(--bitportal-surface)); }
+/* A phone held sideways: Close beside the title, and all the height for the comment and the sessions. */
+@media (min-width:480px) and (max-height:479px) {
+  #threads .comment-sessions[open] { padding-top:0; padding-bottom:12px; scroll-padding:78px 0 12px; }
+  #threads .comment-sessions h2, #threads .comment-sessions .comment-actions { position:sticky; inset:0 auto auto; z-index:1; align-self:stretch; align-content:center; background:var(--bitportal-surface); }
+  #threads .comment-sessions h2 { order:-2; flex:1 1 200px; }
+  #threads .comment-sessions .comment-actions { order:-1; flex:0 0 auto; padding:6px 0; }
+  #threads .comment-sessions .comment-actions::before { display:none; }
+}
 .ink { margin: 6px 0; background: #080e15; padding: 8px; }
 .ink canvas { display: block; margin: auto; max-width: 100%; max-height: 13dvh; }
 .ink figcaption { font-size: 14px; max-height: 3em; overflow-y: auto; overflow-wrap: anywhere; }
@@ -271,6 +305,10 @@ body.agents-page #threads .attachment li:has(audio,video) button { margin-top:0;
 #groups .entry { display: grid; grid-template-columns: minmax(0,1fr) 44px; align-items: center; }
 #threads #groups .options { padding: 0; text-align: center; color: var(--quiet); width: 44px; min-height: 44px; letter-spacing: 1px; }
 #threads #groups .options:hover { color: var(--lit); }
+#threads #groups .entry .bring-back {grid-column:1/-1; color:var(--lit); font-size:15px; padding:6px 12px; min-height:44px}
+#threads .archive-feedback:not([hidden]) {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  margin:4px 8px; padding:4px 10px; font-size:15px; background:var(--bitportal-raised); border-radius:8px}
+#threads .archive-feedback button {color:var(--lit); padding-inline:4px}
 #groups summary { position: relative; min-height: 46px; padding-right: 46px; }
 #threads #groups summary small { display: inline-block; margin: 0 0 0 8px; font-weight: 400; font-size: 14px; }
 #groups summary .options { position: absolute; top: 0; right: 0; }
@@ -378,6 +416,7 @@ body.agents-page #threads .attachment li:has(audio,video) button { margin-top:0;
 #backlog .backlog-actions { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; }
 #backlog label { display: block; margin: 8px 0; }
 #backlog form[method=dialog] { display: flex; justify-content: flex-end; gap: 12px; margin-top: 12px; }
+#backlog-roster { overflow-wrap: anywhere; }
 #backlog-status:empty { display: none; }
 
 #threads button.copy-message, #threads button#local-voice {display:block;color:var(--quiet);font-size:15px;padding:4px 0;min-height:38px}
@@ -447,6 +486,11 @@ body.agents-page #threads .attachment li:has(audio,video) button { margin-top:0;
 #lines article.user,#lines article.you {border-radius:15px 15px 3px 15px;clip-path:none;max-width:88%;padding:12px 16px}
 #threads .reply-tools {display:flex;align-items:center;flex-wrap:wrap;gap:2px 14px}
 #threads .reply-tools button, #threads button.copy-message {min-height:40px;color:var(--quiet);font-size:14px;padding:4px 0}
+/* What a message waits for, and the way back: in sight, not under •••. */
+#threads .waits-for {margin:6px 0 0;color:var(--quiet);font-size:14px;line-height:1.4}
+#threads .waits-for span {margin-right:10px}
+#threads .waits-for button {min-height:40px;padding:4px 0;color:var(--lit);font-size:14px}
+@media (max-width:620px) { #threads .waits-for button {display:block} }
 #threads .reply-tools button:hover, #threads button.copy-message:hover {color:var(--lit)}
 #chat footer {max-width:820px}
 #chat .agent-interaction {margin-bottom:10px}
@@ -478,16 +522,20 @@ body.agents-page #threads .attachment li:has(audio,video) button { margin-top:0;
 .new-thread-head h2 {font-size:23px;margin:0}
 #threads .new-thread-close {color:var(--quiet)}
 .new-thread-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin:10px 0}
-.new-thread-search,.new-thread-project,.new-thread-permission {grid-column:1/-1}
+.new-thread-search,.new-thread-project,.new-thread-about,.new-thread-more-copies,.new-thread-from,.new-thread-left,.new-thread-permission {grid-column:1/-1}
+.new-thread-left {margin:0;padding:2px 0 2px 12px;border-left:3px solid var(--lit);color:var(--bitportal-ink);font-size:16px;overflow-wrap:anywhere}
+.new-thread-left[hidden] {display:none}
+.new-thread-about:not([hidden]) {display:grid;gap:4px;margin-top:-6px;color:var(--quiet)}
 #new-thread-dialog label[hidden] {display:none}
 #new-thread-dialog label {display:grid;min-width:0;gap:4px;margin:0;font-size:15px;color:var(--quiet)}
 #threads #new-thread-dialog :is(input,select,textarea) {display:block;width:100%;min-height:46px;min-width:0;font:inherit;font-size:16px;
   margin:0;padding:10px;border:1px solid #394e5d;background:var(--bitportal-raised);border-radius:9px;color:var(--bitportal-ink)}
 #threads #new-thread-dialog :is(input,select,textarea):focus-visible {outline:2px solid var(--lit)}
 #new-thread-dialog small {overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px}
-.new-thread-actions {flex-wrap:wrap;margin-top:6px;gap:6px;position:sticky;bottom:-1px;
-  padding-block:6px;background:var(--bitportal-surface)}
-#threads #new-thread-dialog textarea {height:clamp(76px,13dvh,112px)}
+/* Down to the dialog's edge: what scrolls doesn't show beneath it. */
+.new-thread-actions {flex-wrap:wrap;margin:6px 0 -16px;gap:6px;position:sticky;bottom:-17px;
+  padding-block:6px 22px;background:var(--bitportal-surface)}
+#threads #new-thread-dialog textarea {height:clamp(76px,11.5dvh,112px)}
 #threads #chat .agent-interaction {max-height:60dvh;margin-bottom:0}
 #threads #chat footer:has(.agent-interaction:not([hidden])) {max-height:70dvh}
 #threads #chat .agent-interaction:not([hidden]) ~ :is(form,#suggest,#copy-draft,#recheck,#remote,#status) {display:none}
@@ -495,9 +543,12 @@ body.agents-page #threads .attachment li:has(audio,video) button { margin-top:0;
   .new-thread-actions {position:static}
 }
 .new-thread-status {flex-basis:100%;font-size:15px;color:var(--quiet);overflow-wrap:anywhere;margin:0}
-#threads .new-thread-refresh {color:var(--lit);padding-inline:0}
+#threads .new-thread-refresh,#threads .new-thread-more-copies {color:var(--lit);padding-inline:0}
+#threads .new-thread-more-copies {justify-self:start}
+#threads .new-thread-more-copies[hidden] {display:none}
 @media (max-width:620px){
   #threads #new-thread-dialog {padding:14px}
+  .new-thread-actions {margin-bottom:-14px;bottom:-15px;padding-bottom:20px}
   .new-thread-fields {gap:8px}
   #threads #new-thread-dialog select {padding-inline:5px}
   #threads #delivery svg {display:none}
@@ -528,6 +579,11 @@ body.agents-page #chat footer { max-height:87dvh }
 #threads #new-thread-dialog .new-thread-summary {margin:8px 0 12px;color:var(--quiet);overflow-wrap:anywhere}
 #threads #new-thread-dialog .new-thread-include {color:var(--lit);padding-inline:0}
 .new-thread-model,.new-thread-custom-model {grid-column:1/-1}
+/* Two fields in a row, so that the first message is in sight on a low screen. On a phone a project keeps the whole width for its name. */
+.new-thread-model:has(+ .new-thread-effort:not([hidden])) {grid-column:auto}
+@media (min-width:621px) {
+  .new-thread-search:not([hidden]),.new-thread-search:not([hidden]) + .new-thread-project {grid-column:auto}
+}
 .new-thread-context {margin-bottom:10px!important}
 #threads .new-thread-status {min-width:0}
 #threads #chat .agent-interaction {max-height:78dvh}
@@ -611,3 +667,94 @@ body.agents-page #chat footer { max-height:87dvh }
 @media (hover: hover) and (pointer: fine) and (forced-colors: none) and (prefers-contrast: more) {
   :is(#threads, #setup, .agents-page) { --bar: #e9f3f2; --bar-near: #fff; --bar-size: 16px; --bar-gap: 3px; }
 }
+
+/* Who answers next: the button at the box, what to know before Send, and the sheet to choose from (who-answers.ts). */
+#threads #who-answers { display:inline-flex; align-items:center; gap:8px; min-width:0; max-width:100%; min-height:42px; padding:5px 11px; margin-left:auto; font-size:15px; color:var(--quiet); border:1px solid #394e5d; border-radius:8px }
+#threads #who-answers[hidden], #threads #goes-next[hidden], #threads #goes-undo[hidden], #threads #goes-other[hidden], #threads #goes-more[hidden], #threads #goes-rest[hidden] { display:none }
+#threads #who-answers span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#threads #who-answers i { font-style:normal }
+#threads #who-answers:hover { color:var(--lit) }
+#threads #who-answers.other { color:var(--lit); border-color:var(--lit) }
+#threads #goes-next { display:block; margin:2px 0 6px; padding:9px 12px; border-left:3px solid var(--lit); background:var(--bitportal-raised); border-radius:0 9px 9px 0; font-size:15px; line-height:1.42 }
+#threads #goes-next p { margin:0 0 4px }
+#threads #goes-next.busy { border-left-style:dashed }
+/* What is said has the whole width. Below it one row: "More" on the left, what can be pressed on the right. */
+#threads .goes-row, #threads .goes-presses { display:flex; align-items:center; column-gap:22px }
+#threads .goes-presses { flex-wrap:wrap; justify-content:flex-end; margin-left:auto; min-width:0 }
+#threads #goes-undo, #threads #goes-other { min-height:42px; padding:5px 0; font-size:15px; text-align:right; color:var(--lit) }
+#threads #goes-more { flex:none; min-height:42px; padding:5px 0; font-size:15px; color:var(--quiet) }
+#threads #goes-rest { padding-top:4px }
+#lines .turnover details { max-width:52ch; text-align:center }
+#lines .turnover summary { display:flex; justify-content:center; align-items:baseline; gap:7px; padding:6px 0; cursor:pointer; list-style:none }
+#lines .turnover summary::-webkit-details-marker { display:none }
+#lines .turnover summary i { flex:none; font-style:normal; color:var(--quiet) }
+#lines .turnover details p { margin:4px 0 0; color:var(--quiet); font-size:15px }
+#threads .who-sheet[open] { box-sizing:border-box; display:flex; flex-direction:column; gap:10px; width:min(480px,122vw); max-height:120dvh; padding:18px 20px; overflow:auto; overscroll-behavior:contain; color:var(--bitportal-ink); background:var(--bitportal-surface); border:1px solid #354855; border-radius:18px }
+#threads .who-sheet::backdrop { background:rgba(0,6,10,.76) }
+#threads .who-sheet h2 { margin:0; font-size:22px }
+#threads .who-sheet h2:focus { outline:0 }
+#threads .who-rows { display:flex; flex-direction:column; gap:6px }
+#threads .who-row { display:block; box-sizing:border-box; width:100%; min-height:58px; padding:9px 14px; text-align:left; color:var(--bitportal-ink); background:var(--bitportal-raised); border:1px solid transparent; border-radius:10px }
+#threads .who-row b { display:block; font-size:17px; overflow-wrap:anywhere }
+#threads .who-row small { display:block; color:var(--quiet); font-size:14px; line-height:1.4 }
+#threads .who-row[aria-pressed=true] { border-color:var(--lit) }
+#threads .who-row[aria-pressed=true] b { color:var(--lit) }
+#threads .who-row:hover, #threads .who-close:hover { background:#203743 }
+#threads .who-close { align-self:flex-end; min-height:48px; padding:8px 18px; color:var(--lit) }
+#lines article.note.turnover { display:flex; justify-content:center; padding:10px 0; border-top:1px solid var(--hairline) }
+@media (max-width:620px) {
+  /* From below, under the thumb. */
+  #threads .who-sheet[open] { width:100%; max-width:none; margin:auto 0 0; border-radius:18px 18px 0 0 }
+}
+@media (pointer:coarse),(max-width:620px) {
+  #threads #who-answers, #threads #goes-undo, #threads #goes-other, #threads #goes-more, #threads .who-close { min-height:57px; font-size:17px }
+  #lines .turnover summary { min-height:44px; box-sizing:border-box; padding:11px 0 }
+  #threads .who-row { min-height:66px }
+  #threads #goes-next { font-size:17px }
+}
+
+/* My requests follows the same account and type scale as the thread list. */
+#threads #chat-alerts {max-height:20vh; overflow:auto; flex-shrink:0}
+#threads #chat-alerts button {display:block; width:100%; padding:8px 14px; color:var(--lit); text-align:left; overflow-wrap:anywhere}
+#threads #turn-controls {padding:4px 0; color:var(--lit)}
+#threads #stop-turn {border:1px solid currentColor; border-radius:10px; padding-inline:18px; min-height:44px}
+#threads #requests-open {color:var(--lit); text-align:left; margin:0 12px; font-weight:600}
+#requests {box-sizing:border-box; margin:auto; width:min(680px,96vw); max-height:94dvh; padding:0 18px 18px;
+  background:var(--bitportal-surface); color:var(--bitportal-ink); border:1px solid var(--hairline); border-radius:16px;
+  overflow:auto; overscroll-behavior:contain}
+#requests::backdrop {background:#000a}
+#threads #requests header {min-height:54px; padding:4px 0; gap:4px}
+#requests h2 {font-size:1.18em; margin:0 auto 0 0}
+#requests > strong {display:block; color:var(--lit); margin:12px 0}
+#requests h3 {font-size:1em; margin:20px 0 6px}
+#requests article {padding:12px 0; border-bottom:1px solid var(--hairline); overflow-wrap:anywhere}
+#requests article strong, #requests article p {white-space:pre-wrap; unicode-bidi:isolate}
+#requests p {margin:6px 0}
+#requests .project-note {overflow-wrap:anywhere}
+#threads #requests > button {color:var(--lit); min-height:44px}
+#requests small {display:block; color:var(--quiet)}
+#requests :is(form,article) > div {display:flex; flex-wrap:wrap; align-items:center; gap:6px}
+#requests form span {flex:1; font-size:.88em; min-width:90px; overflow-wrap:anywhere}
+#threads #requests :is(select,textarea,input) {width:100%; box-sizing:border-box; border:1px solid var(--hairline); border-radius:10px; background:var(--bitportal-raised)}
+#threads #requests :is(article,form) button {border:1px solid var(--hairline); border-radius:10px; padding-inline:14px}
+#threads #requests form button:last-child {background:var(--lit); color:var(--bitportal-accent-ink); font-weight:600}
+#requests button:disabled {opacity:.55}
+#requests label {width:100%; font-size:.9em}
+#requests details {margin:8px 0; color:var(--quiet)}
+#requests details summary {cursor:pointer; padding:10px 0}
+#requests details textarea {margin:8px 0}
+#threads #requests details button {border:1px solid var(--hairline); border-radius:10px; padding-inline:14px}
+
+#threads .reader-card {
+  max-height: min(35vh, 19rem);
+  overflow: auto;
+  padding: 10px 14px;
+  border-inline-start: 3px solid var(--lit);
+  background: var(--bitportal-raised);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+#threads .reader-card strong, #threads .reader-card button { color: var(--lit); }
+#threads .reader-card button { margin-inline-end: .5rem; font-weight: 600; }
+#threads #chat footer:has(.reader-card:not([hidden])) { max-height: 75dvh; overflow: auto; }

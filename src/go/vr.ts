@@ -74,7 +74,10 @@ export async function crossInHeadset(o: {
   scene.add(rig);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x223344, 1.2));
   const kept: THREE.Object3D[] = [rig];
-  const crossing = createCrossing({ style: "wormhole", scene, camera, accent: ACCENT, textColor: INK, keep: kept, session: () => renderer.xr.getSession() });
+  // Still for whoever switched motion off: in our own menu, or in the menu of the world they are leaving, which says so
+  // on the way here. The kit itself heeds the device's own wish.
+  const motion = (): boolean => o.controls.theme.motion && o.req.settings?.motion !== false;
+  const crossing = createCrossing({ style: "wormhole", scene, camera, accent: ACCENT, textColor: INK, keep: kept, motion, session: () => renderer.xr.getSession() });
   hooks.view = { rig, camera };
   hooks.card = { read: () => crossing.read(), whereIs: (t) => crossing.whereIs(t) };
 

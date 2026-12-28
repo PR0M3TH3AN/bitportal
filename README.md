@@ -20,7 +20,7 @@ lobby or a world would need to agree with it on is in
 
 ## Public usage totals
 
-The official homepage, lobby and approved public world visits count 10 and 30 visible seconds. A visitor is told once what BitPulse counts, in its own words, in the arrival notice or a small one of its own (`usageWords` in `src/shared/usage.ts`): on the homepage, in the lobby, on the BitAgents page, or, for whoever came straight into a place, the first time they open the menu there, with the switch in it, and never in a headset; the script sends nothing, neither a view nor a daily count, before that notice has been closed. The notice and the switch are one for every page on bitblocks.network: told on one is told on all, and switched off on one is off on all (two cookies of that address, `__Secure-bpTold` and `__Secure-bpWorldsOff`, that hold a number and nothing about the visitor). Do Not Track and Global Privacy Control turn it off too; the switch then says so, and only the visitor's own press on it turns it on, for this site. Nothing ever asks them to. Private routes and plain mode, ranking turned off among it, are excluded; relays of your own make no difference. The counter sends only an app, a broad category, a milestone and the format version to BitPulse. The daily counts send a name and one or two words from fixed lists: whether a place, the menu or a door worked, about how long it took, and the kind of device (`countOutcome`). One of them is how long you waited at a door, from your press on it until you set off, and only for a door that asked nothing (`tellDoorTime`). None includes an account, search terms, saved doors, relays or a page address.
+The official homepage, lobby and approved public world visits count 10 and 30 visible seconds. A visitor is told once what BitPulse counts, in its own words, in the arrival notice, a small one of its own, or a line over the front page (in a place of its own, never over a word or a press: `src/landing/line-place.ts`) or the place (`usageWords` in `src/shared/usage.ts`): on the homepage, in the lobby, on the BitAgents page, or, for whoever came straight into the room or one of our worlds, in a short line over the place (`src/shell/counting.ts`: "More", "Turn it off", "OK"; it takes neither the view nor the keys) or the first time they open the menu there, with the switch in it, and never in a headset; the script sends nothing, neither a view nor a daily count, before that notice has been closed, or the line has been closed or in sight for twelve seconds. The notice and the switch are one for every page on bitblocks.network: told on one is told on all, and switched off on one is off on all (two cookies of that address, `__Secure-bpTold` and `__Secure-bpWorldsOff`, that hold a number and nothing about the visitor). Do Not Track and Global Privacy Control turn it off too; the switch then says so, and only the visitor's own press on it turns it on, for this site. Nothing ever asks them to. Private routes and plain mode, ranking turned off among it, are excluded; relays of your own make no difference. The counter sends only an app, a broad category, a milestone and the format version to BitPulse. The daily counts send a name and one or two words from fixed lists: whether a place, the menu or a door worked, about how long it took, and the kind of device (`countOutcome`). One of them is how long you waited at a door, from your press on it until you set off, and only for a door that asked nothing (`tellDoorTime`). None includes an account, search terms, saved doors, relays or a page address.
 
 On the BitAgents page, over a world and in the room, the same totals say how a message to one of your agents ended (sent, confirmed, read, answered, failed or silent), how long the first words of an answer took when somebody waited for them, in steps, whether it was Claude or Codex, and once a day for each open page that BitAgents was used on it, from which of those places and on which kind of device: never the words, their length, the thread, the computer or the account (`src/agents/endings.ts`). The room tells the page above it in those listed words alone (`src/shared/tell-outcome.ts`). The BitAgents page shows what is counted once somebody has their threads there, with the switch beside it; afterwards the switch is under **Computers**.
 
@@ -196,7 +196,11 @@ Choose **Discard** to keep the result off the network. **Send to BitPulse** send
 - **Announce a world** (`/publish/`) checks your site, builds the announcement,
   writes the manifest file your site needs to host to be shown as verified,
   and publishes to your own relays. Nothing is published until you press the
-  button.
+  button. Changing a world there keeps what the form doesn't show, in the
+  announcement (pictures, price, who may enter, where it may be found) and in
+  the site's file. If relays don't answer and nothing was found, it says what
+  could be lost, and a second press publishes. A world typed again by hand,
+  without the check, first shows what was left out, as it was announced before.
 - **Plain mode** (`/?plain=1`, or Settings) is the same lobby with no BitFeed:
   one list in date order. It exists so the protocol never depends on BitBlocks.
 
@@ -331,6 +335,11 @@ panels, the Airlock's card, doors within reach, the room's buttons, Cyberspace's
 boards and people. It isn't there on the floor, on a door too far off to open, or
 on the room's things while you move, cross or have the menu open.
 `trials/hand-pointer.mjs` points a made-up headset at each and beside it.
+
+A field of the menu is written in on the menu itself, with its keys under it, and
+a key is typed as the trigger goes down. A keyboard for anything else, such as
+Cyberspace's search box, comes up on a sheet of its own, and the menu goes away
+for it (`trials/keys-on-the-menu.mjs`).
 
 ### Arriving in VR at once
 
@@ -879,6 +888,15 @@ and BitPortal never holds your key.
 
 ## Privacy rules it follows
 
+- A comment you make in a world is laid ready for your agents, and goes to one
+  only at your press. At a desk or on a phone, BitPortal asks over the world
+  which session gets it. The world hears that you are being asked, whether you
+  are signed in or not, and never which sessions you have or what you chose.
+  Not signed in, you can sign in from there, and the same comment comes back
+  with your sessions; the world isn't told of that either.
+  Closed twice without sending, the window stays away for that site until
+  BitPortal is loaded again; the comments wait in BitAgents. In a headset it
+  doesn't open, as there the world draws what you see.
 - A door shows a world's **preview** (its own 360° picture) as you come to it,
   for every world that is shown: from a copy BitPortal serves itself where it
   keeps one, and otherwise from where the world's announcement says it is (its
@@ -1087,6 +1105,12 @@ your home screen to open directly to BitAgents. BitBrowser uses the same client 
 Pick a computer and project, then select a thread. On a phone use the top left button to return
 to the list. Your paired computer needs to stay awake and online. Remote sessions run there.
 Only the in-world tab uses the full BitPortal menu.
+
+To set up a BitRelay backlog, open **Backlog → Who takes part**. Choose the paired computer
+that will act for you and any agents that may read tasks. Use **Review roster** to check additions
+and removals, then **Review and sign in BitLogin**. Signing replaces the complete roster.
+Computer and agent keys and agent names are public. Task text is encrypted for the roster.
+Wait for confirmation from BitRelay before refreshing. A roster change does not import tasks.
 
 Replies arrive automatically. The BitAgents page also checks the open chat periodically and catches up
 when you return or reconnect. To check now, **swipe up at the bottom of a chat** or **pull down at
@@ -2016,7 +2040,7 @@ file hashes in `vendor/integrity.json` (BitBlocks convention D7):
 | `nswp-sdk/three` (avatars, voice, rooms, the headset console), `nswp-sdk/home` (the room's furniture), `nswp-sdk/ui` (the HUD) and `nswp-sdk/terminal` (the terminal panel, fetched only when one is opened) | the NSWP repo | `vendor/nswp/` |
 | The Docent (`docent.glb`, and the faces its eye shows), everyone's body where they wear no model of their own (kit 0.116.0), served at `/docent/kit/` where the kit looks for it, as the kit's sounds are at `/sounds/kit/` and its hands at `/hands/kit/`. Without it everyone in the room is a plain stand-in | the NSWP repo (`packages/sdk/assets/docent`) | `vendor/nswp/docent/` |
 | BitLogin's build (BitPortal loads its client, `bitlogin-client.js`) | the bitlogin repo's `release/` folder | `public/vendor/bitlogin/` |
-| Ubuntu Sans fonts | the bitblocks repo | `public/fonts/` |
+| Ubuntu Sans fonts, whole, and each cut to the Latin letters nearly every page needs (`scripts/cut-letters.py`, which needs Python with fontTools and brotli). The whole files are asked for only where a Greek or rarer Latin letter stands | the bitblocks repo | `public/fonts/` |
 
 ```bash
 npm run vendor:check   # vendored files still match integrity.json

@@ -27,7 +27,6 @@ export function exact(message: string): HTMLElement {
 export function cardWords(w: Pick<Waiting, "message" | "proved" | "shown" | "of">): { title: string; words: string; facts: string[]; ink: string } | null {
   const c = readCommentMessage(w.message)?.comment;
   if (!c) return null;
-  const drawn = c.marks.some((m) => m.pointsMm.length > 1);
   return {
     title: `${w.proved ? "Comment from" : "Comment that says it is from"} ${c.site} · ${c.world.name}`,
     words: c.text,
@@ -38,7 +37,8 @@ export function cardWords(w: Pick<Waiting, "message" | "proved" | "shown" | "of"
       c.world.revision ? `Version: ${c.world.revision}` : "",
       `Spot: ${c.anchorMm.join(", ")} mm`,
     ].filter(Boolean),
-    ink: drawn || w.shown < w.of ? `${w.shown < w.of ? `${w.shown} of ` : ""}${w.of} points` : "",
+    // How many they drew is nothing to choose by. That only some of them go is.
+    ink: w.shown < w.of ? `${w.shown} of ${w.of} points` : "",
   };
 }
 /** That, drawn: nothing where it can't be read. */

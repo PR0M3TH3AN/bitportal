@@ -6,6 +6,32 @@ export interface UsageWords {
   shown(): void;
 }
 
+/** The words with the switch that goes with them: `bind` makes a box that switch. */
+export interface WordsWithSwitch extends UsageWords {
+  bind(box: HTMLInputElement): unknown;
+}
+
+/** Under this name the page that keeps the screen has the words for the room in its frame. Only a page of ours can ask. */
+export const WORDS_FOR_ROOM = "bitportalCountingWords";
+export type ShellWindow = Window & { [WORDS_FOR_ROOM]?: () => WordsWithSwitch | null };
+
+/** In the room, inside the page that keeps the screen: what this visitor still has to be told of counting, or null. */
+export function wordsFromShell(): WordsWithSwitch | null {
+  try {
+    return window.parent === window ? null : ((window.parent as ShellWindow)[WORDS_FOR_ROOM]?.() ?? null);
+  } catch {
+    // Somebody else's page around the room: nothing is counted there.
+    return null;
+  }
+}
+
+/** The switch, for a sheet to put its name beside. */
+export function switchFor(bind: (box: HTMLInputElement) => unknown): HTMLInputElement {
+  const box = Object.assign(document.createElement("input"), { type: "checkbox" });
+  bind(box);
+  return box;
+}
+
 /** The switch's name, wherever it stands: one choice for every page of ours. */
 export const SHARE = "Share usage totals across bitblocks.network";
 

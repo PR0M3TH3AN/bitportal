@@ -1,4 +1,4 @@
-import { BITRELAY, finalizeEvent, getConversationKey, getPublicKey, nip44Decrypt, nip44Encrypt, type NostrEvent } from "@nswp/core";
+import { BITRELAY, finalizeEvent, getConversationKey, getPublicKey, isRelayAuthFor, nip44Decrypt, nip44Encrypt, type NostrEvent } from "@nswp/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** What each relay says when asked, and what they hold. Anything asked beyond the person's own is a backup's. */
@@ -7,7 +7,17 @@ let held: NostrEvent[] = [];
 const sent: NostrEvent[] = [];
 vi.mock("nswp-sdk/ui", () => ({
   queryBacked: async () => ({ events: held, relays: answers }),
-  publishBacked: async (_: string[], event: NostrEvent) => (sent.push(event), { relays: { [OWN[0]!]: "ok" } }),
+  publishBacked: async (to: string[], event: NostrEvent, o: { publish(to: string[], e: NostrEvent): Promise<unknown> }) => (sent.push(event), await o.publish(to, event), { relays: { [OWN[0]!]: "ok" } }),
+}));
+/** What was signed for each relay that asks who they are, as the kit asks for it. */
+let asking: string[] = [];
+let told: Record<string, NostrEvent | null> = {};
+vi.mock("@nswp/core", async (real) => ({
+  ...(await real<object>()),
+  publishEvent: async (_: string[], __: NostrEvent, ___: number, o: { auth(relay: string, challenge: string): Promise<NostrEvent | null> }) => {
+    for (const relay of asking) told[relay] = await o.auth(relay, `for ${relay}`);
+    return { relays: {} };
+  },
 }));
 vi.mock("../src/shared/session.js", () => ({ knownSignedIn: () => null, quietVault: async () => null, readSignedIn: async () => null }));
 const OWN = ["wss://one.example", "wss://two.example", "wss://three.example"];
@@ -35,7 +45,7 @@ describe("the note kept with a profile, as the relays answer for it", () => {
   beforeEach(() => {
     store = browser();
     vi.stubGlobal("window", { localStorage: store });
-    [answers, held, relays] = [all("eose"), [], OWN];
+    [answers, held, relays, asking, told] = [all("eose"), [], OWN, [], {}];
     sent.length = 0;
   });
   const fetch = (now = 0) => {
@@ -120,5 +130,17 @@ describe("the note kept with a profile, as the relays answer for it", () => {
     for (const h of [0, 10, 30]) await expect(fetch(h * HOUR)).rejects.toThrow();
     answers = { ...all("timeout"), [OWN[0]!]: "eose" };
     await expect(fetch(31 * HOUR)).rejects.toThrow();
+  });
+  it("signs in to a relay of theirs that asks before it takes the note, and to no backup", async () => {
+    const note = await vault.sign({ kind: 30078, created_at: 1, tags: [["d", "bitportal/settings"]], content: "x" });
+    asking = [`${OWN[1]!}/`, "wss://backup-1.example"];
+    expect(await relayShelf(vault).put(note)).toBe(true);
+    expect(isRelayAuthFor(told[asking[0]!], asking[0]!, `for ${asking[0]!}`)).toBe(true);
+    expect(told[asking[1]!]).toBeNull();
+    // Nobody to sign, or one who won't: the note goes on as ever, to whoever takes it.
+    expect(await relayShelf().put(note)).toBe(true);
+    expect(told[asking[0]!]).toBeNull();
+    expect(await relayShelf({ sign: async () => { throw new Error("no"); } }).put(note)).toBe(true);
+    expect(told[asking[0]!]).toBeNull();
   });
 });

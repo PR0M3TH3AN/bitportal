@@ -95,7 +95,7 @@ describe("Your computers in the shell's menu, over every world (shell/computers-
     const shell = await read("src/shell/main.ts");
     expect(shell).toContain("computersChanged: tell,");
     // In the one place that says the word, so that no word about the screen goes without it while the window is up.
-    expect(shell).toContain('...(shellMenu?.computersUp() ? { mouse: "free" } : {})');
+    expect(shell).toContain('...(shellMenu?.computersUp() || choosing.up ? { mouse: "free" } : {})');
     expect(shell.match(/nswp: "screen", holds/g)?.length).toBe(1);
     expect(menu).toContain("const mine = who ? computersOf(loadComputers(), who) : [];");
     expect(menu.match(/hidden: presenting,|hidden: \(\) => presenting\(\) \|\|/g)?.length).toBe(4);

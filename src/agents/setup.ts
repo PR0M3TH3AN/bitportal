@@ -1,4 +1,13 @@
 import type { Controls } from "nswp-sdk/ui";
+import type { HostView } from "../shared/agents.js";
+
+/** On a first visit without a list, keep the computer's explanation in view.
+ * Once opened, the workspace stays available through a silence. */
+export function threadAccess(views: HostView[], owner: string, open: boolean) {
+  if (views.some(v => v.state?.sessions.length || v.state?.browse || (v.state && (v.resources || v.silent)))) return "threads";
+  if (!owner || !views.some(v => v.host.owner === owner && (v.silent || v.trouble))) return "setup";
+  return open ? "threads" : "requests";
+}
 
 /** Until a visitor has signed in and allowed it, this page is Agents to them, as its tab says. Computers is what it
  *  holds afterwards. */

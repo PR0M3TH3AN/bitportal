@@ -13,15 +13,16 @@ import {
   setDrawnAtOwnSize,
   sizeSwitch,
   soundNoteAbove
-} from "./shared-QDSVENSP.js";
-import "./shared-FS7S2K2X.js";
-import "./shared-G653LGVH.js";
+} from "./shared_BELSVZBY.js";
+import "./shared_7YLG773I.js";
+import "./shared_FYINY5NL.js";
 import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-JN7XBUCO.js";
-import "./shared-FOKDMTFO.js";
+} from "./shared_XH5BU72C.js";
+import "./shared_FYTWASNC.js";
+import "./shared_TTY2TISZ.js";
 import {
   VISITOR_SWITCHES,
   addDeskControls,
@@ -33,29 +34,34 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared-HVS4LQM6.js";
-import "./shared-36B4AUSG.js";
+} from "./shared_7NMDORBC.js";
+import "./shared_FGVFL5CN.js";
+import "./shared_X3WIPHPS.js";
+import "./shared_AU6HJ4RZ.js";
+import {
+  addViewCover
+} from "./shared_5WQJYRBA.js";
+import "./shared_5KWI3X6X.js";
+import "./shared_CJDMDG76.js";
 import {
   BAR_FIRST,
   ICONS,
   STANDARD_TABS,
-  addViewCover,
   coloursFromLook,
   helpReadsLog,
   helpWords,
   mixHex,
   standardTab
-} from "./shared-HKEPURJB.js";
-import "./shared-E5U67CEG.js";
-import "./shared-GVVLHEJN.js";
+} from "./shared_HACYA4NO.js";
+import "./shared_RQ4ZPILV.js";
 import {
   arriveWith,
   changeSettings,
   currentSettings,
   fullscreenAction,
   watchEscape
-} from "./shared-F5BJG3C5.js";
-import "./shared-QLSLERQ3.js";
+} from "./shared_D6MN77KM.js";
+import "./shared_2V4GSS33.js";
 
 // packages/sdk/src/ui/port-below.ts
 import { cleanMenuSettings, cleanUi, UI_SKIN, LEAVE_MS, MENU_CARD_PICTURE, menuFileKind, menuFileName, MENU_LIMITS as MENU_LIMITS2, MENU_MAKING_MS, MENU_SAVE_MS, menuVersionOf, readMenuWordUp } from "@nswp/core";
@@ -285,6 +291,7 @@ var itemOf = (row, sent, from, micLent = true, world) => ({
   kind: row.id === MIC_ROW ? "button" : row.kind,
   ...row.kind === "copy" ? { copy: row.copy ?? "" } : {},
   ...row.kind === "file" ? { accept: row.accept ?? [] } : {},
+  ...row.kind === "line" && row.progress !== void 0 ? { progress: row.progress } : {},
   color: row.color ?? "",
   mark: iconOf(row.mark),
   faint: row.faint === true,
@@ -320,6 +327,7 @@ function mergeView(base, world, from) {
     const standard = standardTab(said.id);
     const whose = world.title || from.address;
     const there = sections.find((s) => s.id === said.id);
+    if (there && said.id === "agents") continue;
     const rows = there ? said.rows.filter((row) => !(KEPT_ABOVE.includes(row.id) && there.items.some((i) => i.id === row.id))) : said.rows;
     const items = rows.map((row) => itemOf(row, from.pictures?.get(row.id), standard ? whose : void 0, from.micLent !== false, whose));
     for (const [i, row] of rows.entries()) if (row.bar) onBar.push(items[i]);

@@ -5,6 +5,7 @@
  * own site is contacted when the visitor opens its door, never before. The
  * previews on the doors come from BitPortal's own mirror (spec §5.8).
  */
+import { switchFor } from "../shared/usage-words.js";
 import { bindUsage, countOutcome, countUsage, usageAbout, usageWords } from "../shared/usage.js";
 import { shelfCounts } from "../shared/shelf-counts.js";
 import { performanceCheck } from "./performance.js";
@@ -1356,7 +1357,8 @@ async function start(): Promise<void> {
   const large = device.tier === "standalone";
   // And once what BitPulse counts: in that sheet, or in one of its own for someone told about the prototype before.
   const words = usageWords("lobby");
-  if (!prototypeNotice({ large, usage: words })) usageNotice(words, { large });
+  const box = words ? switchFor(bindUsage) : undefined;
+  if (!prototypeNotice({ large, usage: words, ...(box ? { box } : {}) })) usageNotice(words, { large, short: true, ...(box ? { box } : {}) });
   let told = () => {};
   const past = new Promise<void>((done) => (told = done));
   const startTotals = () => {

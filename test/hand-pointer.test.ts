@@ -165,3 +165,33 @@ describe("what the pages do with it", () => {
     expect(src).toContain("for (let at: THREE.Object3D | null = o; at; at = at.parent) if (!at.visible) return false;");
   });
 });
+
+describe("a hand at the keyboard", () => {
+  it("types as its trigger goes down, and that press is nothing else's as it is let go", () => {
+    const { menu, pressed } = board();
+    const said: string[] = [];
+    const began = new Set<number>();
+    let on: string | null = "kb:g";
+    const keyboard = {
+      pick: () => on,
+      down: (hit: string, hand: number) => (began.add(hand), said.push(`down ${hit}`), true),
+      up: (hit: string | null, hand: number) => (began.has(hand) ? (said.push(`up ${hit}`), true) : false),
+      drop: (hand: number) => void began.delete(hand),
+    };
+    const panels = { pick: () => on, aim() {}, press: (hit: string) => void pressed.push(hit), boards: () => [], keyboard };
+    const hands = [new THREE.Group(), new THREE.Group()];
+    const aim = createHandAim(new THREE.Scene(), hands, { console: menu, panels });
+    // At the board's "open" button, a metre behind the key.
+    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(-0.25, 0, -1).normalize());
+    expect(aim.down(ray, 1)).toBe(true);
+    on = null; // the hand slipped off the key as it was let go
+    expect(aim.up(ray, 1)).toBe(true);
+    aim.drop(1);
+    expect(said).toEqual(["down kb:g", "up null"]);
+    expect(pressed).toEqual([]);
+    // The next press, begun off the keyboard, is the menu's.
+    expect(aim.down(ray, 1)).toBe(false);
+    expect(aim.up(ray, 1)).toBe(false);
+    expect(aim.pick(ray)).toMatchObject({ of: "menu", id: "open" });
+  });
+});

@@ -7,6 +7,11 @@ export declare const worldEvents: {
             readonly result: readonly ["ok", "failed", "slow"];
             readonly ms: 600000;
         };
+        readonly arrival: {
+            readonly drawn: 600000;
+            readonly headset: 600000;
+            readonly busy: 10000;
+        };
         readonly view: {
             readonly on: readonly ["screen", "headset"];
             readonly route: readonly ["base", "projection"];

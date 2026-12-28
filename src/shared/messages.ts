@@ -12,7 +12,8 @@
 import { buildMessage, buildMessageRelays, readMessage, readSeal, sealTemplate } from "@nswp/core";
 import { createMessages, type MessagingHand } from "nswp-sdk/three";
 import { COMMENTS_LABEL, isCommentMessage } from "./spatial-comment.js";
-import { askFor, asks, signInHost, stillOpenWords, type quietVault } from "./session.js";
+import { oneMoreYes, type InHeadset } from "./one-more-yes.js";
+import { asks, type quietVault } from "./session.js";
 
 export interface HomeMessagesOptions {
   /** Who is signed in, or null: a guest, or someone going about as one. */
@@ -23,8 +24,9 @@ export interface HomeMessagesOptions {
   /** Whether a message from this person is one the visitor would expect: someone they follow. */
   known(pubkey: string): boolean;
   say(text: string): void;
-  /** In a headset: a window that opens can't be seen from in there. */
   presenting(): boolean;
+  /** What a yes needs in a headset (one-more-yes.ts). */
+  headset?: InHeadset;
 }
 
 /**
@@ -98,16 +100,6 @@ export function homeMessages(o: HomeMessagesOptions): MessagingHand {
     messages,
     pubkey: o.me,
     allowed,
-    ask(then) {
-      const open = stillOpenWords();
-      if (open) return open;
-      const where = signInHost();
-      if (o.presenting()) return `Private messages are one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`;
-      void askFor("messages").then((answer) => {
-        if (answer === "allowed") then();
-        else o.say(answer === "blocked" ? `The window of ${where} is ready now. Press again to open it.` : "Nothing was changed: BitPortal can't send or read your private messages.");
-      });
-      return `Private messages are one more thing ${where} asks you about, once. Its window is opening.`;
-    },
+    ask: (then) => oneMoreYes(o, "messages", "messages", { needs: "Private messages need", done: "Your messages are open.", tab: "Messages" }, then, () => void messages.load()),
   };
 }

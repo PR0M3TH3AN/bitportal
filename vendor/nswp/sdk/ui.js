@@ -9,17 +9,32 @@ import {
   gauge,
   pigments,
   vouchedWords
-} from "./shared-G6IFWLSL.js";
+} from "./shared_2Q5Z4H36.js";
 import {
   mountHud,
   mountMenu,
   portHere
-} from "./shared-JN7XBUCO.js";
+} from "./shared_XH5BU72C.js";
 import {
-  markSvg,
+  markSvg
+} from "./shared_FYTWASNC.js";
+import "./shared_TTY2TISZ.js";
+import "./shared_X3WIPHPS.js";
+import {
+  SUMMON_HOLD,
+  SUMMON_KEY,
+  SUMMON_SLOP,
+  createHeldButton,
+  createHoldWatch,
+  isSummons
+} from "./shared_AU6HJ4RZ.js";
+import "./shared_5WQJYRBA.js";
+import {
+  rowHere,
+  signInFirst,
   signInHere
-} from "./shared-FOKDMTFO.js";
-import "./shared-36B4AUSG.js";
+} from "./shared_5KWI3X6X.js";
+import "./shared_CJDMDG76.js";
 import {
   CHAT_KEY,
   CLICKED_MEANINGS,
@@ -32,45 +47,37 @@ import {
   OFFER_WORDS,
   PICTURES_KEY,
   PICTURE_LIMITS,
-  SUMMON_HOLD,
-  SUMMON_KEY,
-  SUMMON_SLOP,
   UI_PRESETS,
   ago,
+  askWell,
   chatParts,
   cleanTheme,
   coloursFromLook,
   contrastRatio,
   createControls,
-  createHeldButton,
-  createHoldWatch,
-  isSummons,
+  foundRelays,
+  learnFrom,
   loadPicture,
+  mayFetchUnasked,
   mixHex,
   onChatChange,
   onPicturesChange,
-  resolveTheme,
-  sayWhole,
-  setShowsChat,
-  setShowsPictures,
-  showsChat,
-  showsPictures
-} from "./shared-HKEPURJB.js";
-import "./shared-E5U67CEG.js";
-import {
-  askWell,
-  foundRelays,
-  learnFrom,
-  mayFetchUnasked,
   publishBacked,
   queryBacked,
   relayBackup,
   relaysWell,
+  resolveTheme,
+  sayWhole,
   sendWell,
+  setShowsChat,
+  setShowsPictures,
+  showsChat,
+  showsPictures,
   surelyNone
-} from "./shared-GVVLHEJN.js";
-import "./shared-F5BJG3C5.js";
-import "./shared-QLSLERQ3.js";
+} from "./shared_HACYA4NO.js";
+import "./shared_RQ4ZPILV.js";
+import "./shared_D6MN77KM.js";
+import "./shared_2V4GSS33.js";
 export {
   CHAT_KEY,
   CLICKED_MEANINGS,
@@ -122,12 +129,14 @@ export {
   relayBackup,
   relaysWell,
   resolveTheme,
+  rowHere,
   sayWhole,
   sendWell,
   setShowsChat,
   setShowsPictures,
   showsChat,
   showsPictures,
+  signInFirst,
   signInHere,
   surelyNone,
   vouchedWords
