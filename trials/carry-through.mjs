@@ -21,7 +21,7 @@
 // Nothing reaches the network. No password anywhere. Every press is the mouse at a place on the screen.
 //
 //   npm run build && npm run trial -- trials/carry-through.mjs     (NSWP: a checkout of the kit with its sites built)
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom, TYPES, ICE_FROM, iceStandIn } from "./served.mjs";
@@ -39,6 +39,8 @@ const SIGN_IN = SIGN_IN_ORIGIN;
 // The kit's own worlds still name BitLogin's own address for their signer: both are stood in, the same page.
 const SIGN_INS = [SIGN_IN, "https://bitlogin.network"];
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+const SHOTS = process.env.SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 // Each build served with the headers its own host sends (trials/served.mjs).
 const portal = servedFrom(DIST);
@@ -146,9 +148,6 @@ try {
   });
   // In each world's page: what its link said was in hand, as it loaded, and what the shell said in its first word
   // (the kit's client end says what is held there, NSWP PR 708), with when each was heard.
-  // The casual way of moving: this trial presses with a pointer that shows. Moving the intense way, the room takes the
-  // mouse back as the menu closes, and a click then goes to the dot in the middle, never to Menu (M, ~ or Escape opens it).
-  await ctx.addInitScript(() => { try { localStorage.setItem("bitportal:fps", "0"); } catch { /* a page with no storage */ } });
   await ctx.addInitScript(() => {
     if (!/^https:\/\/(arcade|grove)\.bitblocks\.network$/.test(location.origin)) return;
     window.__heard = [{ from: "link", at: performance.now(), said: location.href }];
@@ -213,6 +212,27 @@ try {
   await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
   for (let n = 0; n < 24 && (await chosen()) !== "Bag"; n++) { const was = await chosen(); await page.keyboard.press("ArrowRight"); for (let i = 0; i < 60 && (await chosen()) === was; i++) await wait(100); }
   check("the Bag tab is there, and chosen", (await chosen()) === "Bag", await chosen());
+  // At a desk, moving the intense way (as everybody starts), the room takes the mouse back as the menu closes: no pointer
+  // is left to press Menu with, so a key brings the menu. Pressed on the keyboard, with a picture before and after.
+  const picture = (name) => (SHOTS ? page.screenshot({ path: join(SHOTS, `carry-through-${name.replace(/ /g, "-")}.png`) }).catch(() => {}) : null);
+  const mouseHeld = () => room().evaluate(() => !!document.pointerLockElement).catch(() => null);
+  const byKeys = async (hand) => {
+    for (const key of ["m", "Escape"]) {
+      if (await sheetOpen()) await press(hud.getByRole("button", { name: "Close", exact: true }));
+      const shut = await until(async () => !(await sheetOpen()) && (await mouseHeld()) === true, 8000);
+      check(`${hand}: the menu closed, the room holds the mouse again`, !!shut, { open: await sheetOpen(), mouse: await mouseHeld() });
+      await wait(1500);
+      await picture(`${hand}-${key}-before`);
+      await page.keyboard.press(key);
+      const up = await until(sheetOpen, 8000);
+      check(`${hand}: ${key === "m" ? "M" : key} opens the menu while the room holds the mouse`, !!up, { open: await sheetOpen(), mouse: await mouseHeld() });
+      check(`${hand}: and the pointer is free again`, !!(await until(async () => (await mouseHeld()) === false, 5000)), await mouseHeld());
+      await wait(500);
+      await picture(`${hand}-${key}-after`);
+    }
+  };
+  await byKeys("empty hand");
+  check("on Bag again", (await chosen()) === "Bag", await chosen());
   const tile = hud.getByRole("button", { name: /^Dart blaster/ }).first();
   check("the dart blaster is in the guest's bag, by its own name", !!(await until(() => tile.isVisible(), 30000)), (await hud.locator("button:visible").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()).slice(0, 30));
   await press(tile);
@@ -227,11 +247,25 @@ try {
   check("the sheet closes", !!(await until(async () => !(await sheetOpen()), 8000)), null);
   await wait(1500);
   check("and it is still in hand", (await held()) === COORD, await held());
+  const openSheet = async () => { for (let n = 0; n < 3 && !(await sheetOpen()); n++) { await press(hud.getByRole("button", { name: /^Menu/ })); await until(sheetOpen, 12000); } };
+  const goTab = async (name, first = "ArrowLeft") => {
+    await openSheet();
+    if ((await chosen()) === name) return true;
+    await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
+    for (let n = 0; n < 24 && (await chosen()) !== name; n++) { const was = await chosen(); await page.keyboard.press(n < 12 ? first : first === "ArrowLeft" ? "ArrowRight" : "ArrowLeft"); for (let i = 0; i < 60 && (await chosen()) === was; i++) await wait(100); }
+    return (await chosen()) === name;
+  };
+  await byKeys("blaster in hand");
+  check("and it is in hand still", (await held()) === COORD, await held());
+  await picture("bag-opened-again");
   // The dart blaster kept on the bar, from its card in the Bag (NSWP PR 710): "Keep this on your bar".
-  for (let n = 0; n < 3 && !(await sheetOpen()); n++) { await press(hud.getByRole("button", { name: /^Menu/ })); await until(sheetOpen, 12000); }
   await press(hud.getByRole("button", { name: /^Keep this on your bar/ }).first());
   const keptKey = hud.getByRole("button", { name: /kept on your bar/ }).first();
   check("the dart blaster is kept on the shell's bar, in the room", !!(await until(() => keptKey.isVisible(), 10000)), await page.evaluate(() => window.__bitportalShell.below.port.view().hotbar.map((h) => h.id)));
+  // From here on the casual way, by the menu's own switch: the bar and Menu are pressed with a pointer that shows.
+  check("on Moving", await goTab("Moving", "ArrowRight"), await chosen());
+  await press(hud.getByRole("button", { name: /^Desk controls: intense/ }));
+  check("the casual way is chosen", !!(await until(() => hud.getByRole("button", { name: /^Desk controls: casual/ }).first().isVisible(), 8000)), null);
   await press(hud.getByRole("button", { name: "Close", exact: true }));
   await until(async () => !(await sheetOpen()), 8000);
   /** One press on the thing kept on the bar puts away the one held, and another takes it up again: read by `isHeld`. */
@@ -246,14 +280,6 @@ try {
   await barPresses("in the room", async () => (await held()) === COORD);
 
   // ---- Through doors, with it in hand and Bag kept on the bar.
-  const openSheet = async () => { for (let n = 0; n < 3 && !(await sheetOpen()); n++) { await press(hud.getByRole("button", { name: /^Menu/ })); await until(sheetOpen, 12000); } };
-  const goTab = async (name) => {
-    await openSheet();
-    if ((await chosen()) === name) return true;
-    await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
-    for (let n = 0; n < 24 && (await chosen()) !== name; n++) { const was = await chosen(); await page.keyboard.press(n < 12 ? "ArrowLeft" : "ArrowRight"); for (let i = 0; i < 60 && (await chosen()) === was; i++) await wait(100); }
-    return (await chosen()) === name;
-  };
   const view = () => page.evaluate(() => { const v = window.__bitportalShell.below.port.view(); return { pins: v.pins, bar: v.hotbar.map((h) => h.id), origin: window.__bitportalShell.below.origin, holding: window.__bitportalShell.below.world?.state.holding ?? null, named: window.__bitportalShell.below.world?.state.named ?? null }; });
   // A tab kept on the bar: Bag, by its own "Keep this tab on your bar".
   check("on Bag", await goTab("Bag"), await chosen());
