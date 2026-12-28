@@ -680,17 +680,25 @@ function createMenuAim(parent, o) {
   const at2 = new THREE3.Vector3();
   const toward = new THREE3.Vector3();
   const wasDown = /* @__PURE__ */ new Set();
+  const pulls = /* @__PURE__ */ new Map();
   const places = [];
   const resting = () => !!handsHeldBy && handsHeldBy !== made;
   const through = [];
   let throughs = 0;
-  const boards = () => {
+  const layers = () => {
     const card = o.crossing?.boards() ?? [];
-    if (card.length) return card;
+    if (card.length) return [[o.crossing, card]];
     const panels = o.panels?.boards() ?? [];
     const keys = panels.filter((b) => b.boxes[0]?.id.startsWith("kb:"));
-    return o.typing?.() ? keys : [...keys, ...o.console?.boards() ?? [], ...(o.own?.() ?? []).flatMap((k) => k.boards()), ...panels.filter((b) => !keys.includes(b))];
+    const all = keys.length ? [[o.panels, keys]] : [];
+    if (o.typing?.()) return all;
+    if (o.console) all.push([o.console, o.console.boards()]);
+    for (const own of o.own?.() ?? []) all.push([own, own.boards()]);
+    if (o.panels) all.push([o.panels, panels.filter((b) => !keys.includes(b))]);
+    return all;
   };
+  const boards = () => layers().flatMap(([, b]) => b);
+  const whoseIs = (on) => on.of === "card" ? o.crossing : on.of === "menu" ? o.console : on.of === "own" ? on.own : o.panels;
   const ask = (raycaster) => {
     const card = o.crossing?.pick(raycaster);
     if (card) return { of: "card", id: card };
@@ -859,16 +867,35 @@ function createMenuAim(parent, o) {
       return on?.id === SAID_MORE && through.some((at3, i) => i < throughs && at3.distanceToSquared(raycaster.ray.origin) < 0.01) ? null : on;
     },
     down(raycaster, hand) {
+      const there = /* @__PURE__ */ new Map();
+      for (const [who, its] of layers()) {
+        const known = there.get(who) ?? { page: who.onPage ?? "", buttons: /* @__PURE__ */ new Set() };
+        for (const b of its) for (const box of b.boxes) known.buttons.add(box.id);
+        there.set(who, known);
+      }
+      pulls.set(hand, there);
       const kb = board();
       const key = kb?.down ? keyAtHand(raycaster) : null;
       if (!key) return false;
       if (kb.down(key, hand)) o.pressed?.(hand);
       return true;
     },
-    up: (raycaster, hand) => board()?.up?.(keyAtHand(raycaster), hand) ?? false,
-    drop: (hand) => board()?.drop?.(hand),
+    up(raycaster, hand) {
+      const began = pulls.get(hand);
+      pulls.delete(hand);
+      if (board()?.up?.(keyAtHand(raycaster), hand)) return true;
+      const on = began && made.pick(raycaster);
+      if (!on?.button) return false;
+      const who = whoseIs(on);
+      const was2 = who && began.get(who);
+      return !was2?.buttons.has(on.id) || on.id !== SAID_MORE && was2.page !== (who.onPage ?? "");
+    },
+    drop(hand) {
+      pulls.delete(hand);
+      board()?.drop?.(hand);
+    },
     press(on) {
-      (on.of === "card" ? o.crossing : on.of === "menu" ? o.console : on.of === "own" ? on.own : o.panels)?.press(on.id);
+      whoseIs(on)?.press(on.id);
     },
     boards,
     update(dt, camera, given, frame) {
@@ -938,6 +965,7 @@ function createMenuAim(parent, o) {
       claims = false;
       past = [];
       wasDown.clear();
+      pulls.clear();
       for (const hand of onKey.keys()) board()?.drop?.(hand);
       onKey.clear();
       pointer.hide();
@@ -5532,7 +5560,7 @@ function commentRows(o) {
   ];
 }
 function addCommentRows(controls, o, late = {}) {
-  const load = late.load ?? askAgain(() => import("./shared_EZJTJVYD.js"), import.meta.url);
+  const load = late.load ?? askAgain(() => import("./shared_CWXVJVYB.js"), import.meta.url);
   const S2 = COMMENT_ROW_SAYS;
   let tool = null;
   let coming = null;

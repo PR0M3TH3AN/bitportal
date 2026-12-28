@@ -331,6 +331,12 @@ export interface OwnHold {
 }
 export interface Presence {
     readonly session: RoomSession | null;
+    /**
+     * Whether a join is on its way with nobody in the room yet, whoever asked for it: true from `join` until the room is
+     * joined, the join is refused, or `leave`. Going from one room to another counts: the room's keys keep their places on
+     * the bar meanwhile (room-controls.ts).
+     */
+    readonly joining: boolean;
     /** Whether the visitor is in a headset now. */
     readonly presenting: boolean;
     /** The room's name where it was joined by one (a private room, or an open room by name), or null in a world's open room. */
