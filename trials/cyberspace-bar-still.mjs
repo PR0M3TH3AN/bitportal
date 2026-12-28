@@ -207,10 +207,10 @@ try {
     for (let i = 0; i < 24 && (await tab()) !== "Room"; i++) { await page.keyboard.press("ArrowRight"); await page.waitForTimeout(300); }
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `bar-link-${phone ? "phone" : "desk"}-room-tab.png`) }).catch(() => {});
     const everyone = await hud.getByRole("button", { name: "Join everyone here" }).first().click({ timeout: 10000 }).then(() => true, (e) => String(e).slice(0, 200));
-    const open = (at) => at.name !== null && !at.name.startsWith(NAME) && at.private === false && at.hash === "";
-    const inOpen = async () => { await v.until(async () => open(await now()), 30000); await page.waitForTimeout(2000); return now(); };
+    const isOpen = (at) => at.name !== null && !at.name.startsWith(NAME) && at.private === false && at.hash === "";
+    const inOpen = async () => { await v.until(async () => isOpen(await now()), 30000); await page.waitForTimeout(2000); return now(); };
     const all = await inOpen();
-    check(`${n}: "Join everyone here" puts them in Cyberspace's open room, and the link's is gone from the address`, everyone === true && open(all), { everyone, tab: await tab(), all });
+    check(`${n}: "Join everyone here" puts them in Cyberspace's open room, and the link's is gone from the address`, everyone === true && isOpen(all), { everyone, tab: await tab(), all });
     check(`${n}: and the row goes with it`, (await hud.getByRole("button", { name: "Join everyone here" }).count()) === 0);
     await page.keyboard.press("Escape");
     await page.waitForTimeout(800);
@@ -218,15 +218,15 @@ try {
     const left = await v.until(async () => (await now()).name === null, 10000);
     await byKey(/^Join the room/);
     const back = await inOpen();
-    check(`${n}: Leave and Join: the open room`, !!left && open(back), { left, back });
+    check(`${n}: Leave and Join: the open room`, !!left && isOpen(back), { left, back });
     await byKey(/^Home/);
     await stands("room");
     const homeOpen = await inOpen();
-    check(`${n}: Home: the open room`, open(homeOpen) && homeOpen.path === "/walk/", homeOpen);
+    check(`${n}: Home: the open room`, isOpen(homeOpen) && homeOpen.path === "/walk/", homeOpen);
     await page.reload({ timeout: 120000 });
     await v.until(async () => (await now()).name, 60000);
     const afresh = await inOpen();
-    check(`${n}: and after a refresh, the open room`, open(afresh), afresh);
+    check(`${n}: and after a refresh, the open room`, isOpen(afresh), afresh);
     check(`${n}: no error on the page`, v.errors.length === 0, v.errors);
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `bar-link-${phone ? "phone" : "desk"}.png`) }).catch(() => {});
     await v.ctx.close();
