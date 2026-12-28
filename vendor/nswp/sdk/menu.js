@@ -20,7 +20,7 @@ import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared_XH5BU72C.js";
+} from "./shared_OFWCMCT7.js";
 import "./shared_FYTWASNC.js";
 import "./shared_TTY2TISZ.js";
 import {
@@ -36,7 +36,9 @@ import {
   unseenSwitch
 } from "./shared_7NMDORBC.js";
 import "./shared_FGVFL5CN.js";
-import "./shared_X3WIPHPS.js";
+import {
+  onCoverChange
+} from "./shared_MB43EVBN.js";
 import "./shared_AU6HJ4RZ.js";
 import {
   addViewCover
@@ -572,6 +574,8 @@ function portBelow(frame, opts) {
       return x1 > x0 && y1 > y0 ? [{ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }] : [];
     });
   }, "buttons");
+  let stopMenuCover = () => {
+  };
   const onResize = () => coversMayHaveChanged();
   if (typeof addEventListener === "function") addEventListener("resize", onResize);
   const watchFrame = typeof ResizeObserver === "function" && typeof frame.getBoundingClientRect === "function" ? new ResizeObserver(onResize) : null;
@@ -686,25 +690,28 @@ function portBelow(frame, opts) {
       return;
     }
     if (data.nswp === "here") {
-      coloursMayGo();
-      menuOf = "kit";
-      worldAccent = void 0;
-      if (awaiting) awaiting = false;
-      else early = true;
-      world = null;
-      worldText = "";
-      forget();
-      saidPlaying = false;
-      pictures.clear();
-      lending.drop();
-      logRows?.close();
-      origin = typeof e.origin === "string" ? e.origin : "";
-      speaks = menuVersionOf(data) > 0 && !!origin && origin !== "null";
+      const again = data.again === true && speaks && !awaiting && e.origin === origin && menuVersionOf(data) > 0;
+      if (!again) {
+        coloursMayGo();
+        menuOf = "kit";
+        worldAccent = void 0;
+        if (awaiting) awaiting = false;
+        else early = true;
+        world = null;
+        worldText = "";
+        forget();
+        saidPlaying = false;
+        pictures.clear();
+        lending.drop();
+        logRows?.close();
+        origin = typeof e.origin === "string" ? e.origin : "";
+        speaks = menuVersionOf(data) > 0 && !!origin && origin !== "null";
+      }
       if (speaks) {
         const settings = settingsNow();
         saidSettings = JSON.stringify(settings);
-        const held = heldAsTheyLeft;
-        heldAsTheyLeft = void 0;
+        const held = again ? void 0 : heldAsTheyLeft;
+        if (!again) heldAsTheyLeft = void 0;
         const place = { origin, path: typeof data.at === "string" ? data.at ?? "" : "" };
         let room = null;
         try {
@@ -946,6 +953,8 @@ function portBelow(frame, opts) {
     },
     attach(next) {
       menu = next;
+      stopMenuCover();
+      stopMenuCover = onCoverChange(next, coversMayHaveChanged);
       coversMayHaveChanged();
     },
     leave() {
@@ -995,6 +1004,7 @@ function portBelow(frame, opts) {
       if (coversTimer) clearTimeout(coversTimer);
       if (typeof removeEventListener === "function") removeEventListener("resize", onResize);
       watchFrame?.disconnect();
+      stopMenuCover();
       stopButtons();
       watchers.clear();
       viewers.clear();

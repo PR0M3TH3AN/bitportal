@@ -197,7 +197,7 @@ import {
   worldLog,
   worldPersonLines,
   worldPlay
-} from "./shared_YUSTGRIQ.js";
+} from "./shared_EHYOVJFD.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -259,7 +259,7 @@ import {
   toPcm16,
   watchFresh,
   whenSessionGranted
-} from "./shared_C4FG6XES.js";
+} from "./shared_BQUEZLIU.js";
 import {
   addDoorControls,
   vouchedWords

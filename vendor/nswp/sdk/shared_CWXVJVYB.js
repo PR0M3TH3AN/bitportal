@@ -16,7 +16,7 @@ import {
   onKitFront,
   runningBuild,
   runsFor
-} from "./shared_C4FG6XES.js";
+} from "./shared_BQUEZLIU.js";
 import "./shared_DBCC6XTV.js";
 import "./shared_TTY2TISZ.js";
 import {
