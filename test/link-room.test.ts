@@ -71,7 +71,8 @@ describe("a room named in the link", () => {
     const row = room.slice(room.indexOf('id: "room-everyone"'), room.indexOf("// -------------------------------------------------------- walking"));
     expect(row).toContain('label: "Join everyone here",');
     expect(row).toContain("hidden: () => !ownRoom(),");
-    expect(row).not.toContain("hotbar");
+    expect(row).not.toContain("hotbar: ");
+    expect(room).toContain('...(row.id === "room-join" ? [everyoneRow] : [])');
     expect(row.indexOf("history.replaceState")).toBeLessThan(row.indexOf("await presence.join(null)"));
     expect(row.indexOf("await presence.setMicrophone(null)")).toBeLessThan(row.indexOf("await presence.join(null)"));
     expect(room.split("STILL_PRIVATE").length - 1).toBe(3);

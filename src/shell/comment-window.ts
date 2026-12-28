@@ -20,7 +20,7 @@ const FILE_MS = 300;
 
 export interface CommentWindowOptions {
   /** What it needs of the menu, or null while the menu isn't there, or something else is in front of them. */
-  ready(): Pick<ChooseOptions, "agents" | "look" | "large"> | null;
+  ready(): (Pick<ChooseOptions, "look" | "large"> & { agents: ChooseOptions["agents"] | undefined }) | null;
   /** Whether something has come up that it must not stand over or under: it closes, unless a comment is on its way. */
   displaced(): boolean;
   load(): Promise<{ chooseSession(id: string, o: ChooseOptions): Chooser | null; signedInSoon(): Promise<void> }>;
@@ -55,8 +55,8 @@ export function commentWindow(o: CommentWindowOptions) {
   }
   /** Whether it was opened, if only for a moment. */
   function open(id: string, site: string, file: File, same: () => boolean): boolean {
-    const with_ = may(site) ? o.ready() : null;
-    if (!with_) return false;
+    const with_ = may(site) ? o.ready() : null, agents = with_?.agents;
+    if (!with_ || !agents) return false;
     const here: NonNullable<typeof up> = (up = { chooser: null, ours: false });
     o.changed(true);
     const over = (sent: boolean): void => {
@@ -68,7 +68,7 @@ export function commentWindow(o: CommentWindowOptions) {
       o.changed(false);
     };
     try {
-      here.chooser = file.chooseSession(id, { ...with_, site, closed: over, signIn: () => {
+      here.chooser = file.chooseSession(id, { ...with_, agents, site, closed: over, signIn: () => {
         const ask = o.signIn?.();
         return ask ? () => void behindSignIn(ask, id, site, file, same) : null;
       } });
@@ -81,7 +81,7 @@ export function commentWindow(o: CommentWindowOptions) {
     tick = setInterval(() => {
       if (o.displaced()) close();
       // Their computers are asked while they look, as the menu's own tab does.
-      else if (!document.hidden) with_.agents.looking();
+      else if (!document.hidden) agents.looking();
     }, 1000);
     return true;
   }

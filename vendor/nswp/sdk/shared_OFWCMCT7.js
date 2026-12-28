@@ -13,8 +13,10 @@ import {
 } from "./shared_TTY2TISZ.js";
 import {
   barWheel,
-  overWorld
-} from "./shared_X3WIPHPS.js";
+  edgesCovered,
+  overWorld,
+  watchCover
+} from "./shared_MB43EVBN.js";
 import {
   createHoldWatch,
   headsetBrowser,
@@ -2801,9 +2803,10 @@ function mountMenu(port, opts = {}) {
     },
     cover() {
       if (host.hidden || !barShown(controls.presence, controls.view().pad)) return { top: 0, bottom: 0, left: 0, right: 0 };
-      const low = bar.getBoundingClientRect();
-      const high = id.getBoundingClientRect();
-      return { top: Math.round(high.bottom), bottom: Math.round(innerHeight - low.top), left: 0, right: 0 };
+      const [markBox, barBox] = [id.getBoundingClientRect(), bar.getBoundingClientRect()];
+      if (!markBox.width || !markBox.height) coverWatch.unsized(id);
+      if (!barBox.width || !barBox.height) coverWatch.unsized(bar);
+      return edgesCovered(markBox, barBox, innerHeight);
     },
     pressKey,
     setHidden(hidden) {
@@ -2833,6 +2836,7 @@ function mountMenu(port, opts = {}) {
       removeEventListener("focus", onPageFocus);
       removeEventListener("resize", onWindowSize);
       topWatch?.disconnect();
+      coverWatch.stop();
       for (const type of INPUTS) removeEventListener(type, onInput, { capture: true });
       removeEventListener("blur", onBlurKeys);
       if (resized) clearTimeout(resized);
@@ -2863,6 +2867,7 @@ function mountMenu(port, opts = {}) {
       stopCover();
     }
   };
+  const coverWatch = watchCover(hud, [bar, id]);
   stopCover = addViewCover(() => {
     if (host.hidden || !barShown(controls.presence, controls.view().pad)) return [];
     const r = bar.getBoundingClientRect();
