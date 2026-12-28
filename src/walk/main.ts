@@ -32,6 +32,7 @@ import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/trav
 import { forgetRoomRecord } from "../shared/room-record.js";
 import { oneRoom } from "./one-room.js";
 import { joinOnceSeen } from "./first-picture.js";
+import { clearOf, type Covered, shiftFor } from "./view-clear.js";
 import { sayNoGraphics, watchGraphics } from "./no-graphics.js";
 import { signInCard } from "./sign-in-card.js";
 import { refusedEnd, tellAnswerTime, tellArrival, tellCrossing, tellDoorTime, tellMessage, tellUsed } from "../shared/tell-outcome.js";
@@ -3281,7 +3282,8 @@ async function start(): Promise<void> {
   // menu: this page's own, or the page above's, which says how much of this view it covers (the kit's `covers`,
   // read here through the one `cover()` of the kept menu). Pointing still lines up: rays are made from the same
   // shifted camera.
-  let covered = "";
+  let clear: Covered = { top: 0, bottom: 0 };
+  const clearNow = (): Covered => clearOf(hud.cover(), innerHeight, clear);
   const fit = () => {
     if (renderer.xr.isPresenting) return; // the headset sets its own view
     camera.aspect = innerWidth / innerHeight;
@@ -3290,22 +3292,24 @@ async function start(): Promise<void> {
     const across = THREE.MathUtils.degToRad(52);
     // At a desk, a visitor who has asked for a width has it, here as in every world.
     camera.fov = visitorFov() ?? Math.min(90, Math.max(62, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(across / 2) / camera.aspect))));
-    const cover = hud.cover();
-    covered = `${cover.top}|${cover.bottom}`;
-    const shift = Math.min(Math.round((cover.bottom - cover.top) / 2), Math.round(innerHeight * 0.3));
+    clear = clearNow();
+    const shift = shiftFor(clear, innerHeight);
     if (shift > 0) camera.setViewOffset(innerWidth, innerHeight, 0, shift, innerWidth, innerHeight);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
-    state.shift = Math.max(shift, 0);
+    state.shift = shift;
     state.fov = Math.round(camera.fov);
   };
   window.addEventListener("resize", fit);
-  // The controls change height as keys come and go on the hotbar.
-  setInterval(() => {
-    const cover = hud.cover();
-    if (`${cover.top}|${cover.bottom}` !== covered) fit();
-  }, 500);
+  // The controls change height as keys come and go on the hotbar. Looked at as it is told and, below, before each of the
+  // first pictures: found out later, the picture moved under a first tap, which until then met no floor (2026-12-28).
+  const makeWay = (): void => {
+    const now = clearNow();
+    if (now.top !== clear.top || now.bottom !== clear.bottom) fit();
+  };
+  controls.onCover(makeWay);
+  setInterval(makeWay, 500);
   renderer.xr.addEventListener("sessionend", fit);
   // The menu's list of doors stands down in a headset, where the panel in the room is the list, and comes back after.
   renderer.xr.addEventListener("sessionstart", () => fillDoorMenu());
@@ -4378,6 +4382,7 @@ async function start(): Promise<void> {
     lookBeside?.update(dt, xrConsole, camera, floorY);
     presence.setTransit(travelHeld() || crossing.frameMode() === "cover");
     presence.maskDoors(walkDoors.surfaces);
+    if (!firstPicture.info.by) makeWay();
     crossing.renderFrame(renderer, drawWorld);
     // A picture of the place itself: not the crossing over it, nor Cyberspace while it is still being made ready.
     if (!firstPicture.info.by) firstPicture.drew(!travelHeld() && renderer.domElement.style.visibility !== "hidden" && (cyber ? cyber.group.visible : !startsInCyberspace));
