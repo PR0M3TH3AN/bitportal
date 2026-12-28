@@ -27,14 +27,15 @@ export interface BaggingOptions {
     /**
      * Things for sale through a platform (selling.ts; docs/plans/selling-a-paid-item-and-skin.md): what each is to this
      * visitor (free, theirs, for sale, not known yet), and buying one. A paid thing that isn't theirs is shown with its
-     * price and "Buy", and can't be held or worn. Left out, every thing is as it always was.
+     * price and "Buy", and can't be held or worn. Left out, nothing is sold here, and a thing whose note says it is for
+     * sale is shown and neither held nor worn.
      */
     selling?: Selling;
     /**
      * What looks items up. Their descriptions are all that is needed; where it can also give a model (items.ts),
      * each thing is shown as itself, drawn from that model. Without, each is shown by its first letter.
      */
-    items: Pick<ItemStore, "known" | "describe"> & Partial<Pick<ItemStore, "onChange" | "thumb" | "trying" | "lookAgain">> & Partial<Pick<Items, "model" | "elsewhere" | "fault">>;
+    items: Pick<ItemStore, "known" | "describe"> & Partial<Pick<ItemStore, "onChange" | "thumb" | "trying" | "lookAgain" | "note">> & Partial<Pick<Items, "model" | "elsewhere" | "fault">>;
     /**
      * What draws each thing's picture. Left out or `null`, each is shown by its first letter, and the Bag works the
      * same. Drawing a thing from its model needs the renderer, which this file doesn't load: a world gets its
@@ -121,6 +122,7 @@ export interface Bagging {
         title: string;
         price?: string;
         bought?: true;
+        elsewhere?: true;
     }[];
     /**
      * Of these hats offered to everyone (a client's own, by coordinate: ours from `sites/items/hats.json`), the ones that
@@ -132,10 +134,11 @@ export interface Bagging {
         title: string;
         price?: string;
         bought?: true;
+        elsewhere?: true;
     }[];
     /**
      * Buy a thing for sale (selling.ts), on the visitor's sign-in address's own panel: what to say. Where this page sells
-     * nothing (no `selling`, or the kit's SELLING_OPEN false), it buys nothing and says so.
+     * nothing (the kit's SELLING_OPEN false), it buys nothing and says so.
      */
     buy(item: string): Promise<{
         ok: boolean;

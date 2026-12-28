@@ -1,6 +1,9 @@
 /**
  * A keyboard to type on inside a headset.
  *
+ * Asked for by a field of the kit's menu, its keys are the lower part of that menu, right under the field; asked for by
+ * a scene, it is a sheet of its own with the menu's look (key-sheet.ts). For a terminal it is a board under the screen.
+ *
  * It is drawn by the page, in the scene, so it works on every headset: the
  * keys are pressed with a select, like everything else. A real keyboard
  * joined to the headset types into it as well, and so does a paste. Where a
@@ -15,10 +18,15 @@
  *   const text = await keyboard.ask({ title: "A note", multiline: true });   // null if they gave up
  *   // each frame: keyboard.update(t)
  *   // with a ray: const hit = keyboard.pick(raycaster); keyboard.aim(hit); on select: keyboard.press(hit)
+ *
+ * Better, and what `createMenuAim` (menu-aim.ts) does for a page: hand by hand, `down` as the trigger goes down and `up`
+ * as it is let go. The key under the hand then is the one typed, at once, however the hand moves while it pulls.
  */
 import * as THREE from "three";
+import { type FieldFits } from "./keys.js";
 import { type Voice } from "./speech.js";
 import type { PressBoard } from "./press-boxes.js";
+import { type KeySheet } from "./key-sheet.js";
 export interface KeyboardOptions {
     scene: THREE.Scene;
     camera: THREE.Camera;
@@ -36,6 +44,15 @@ export interface AskOptions {
     /** More than one line: enter starts a new one, and Done ends. */
     multiline?: boolean;
     maxLength?: number;
+    /** What it is for, where that decides its keys: a number, a color, or something written as it is (an address, a search). */
+    fits?: FieldFits;
+    /** What the key that ends it says: "Search", "Send". "Done" where it isn't said. */
+    does?: string;
+    /** The menu's own: which of its fields this is, and the sheet its keys come up on. */
+    id?: string;
+    /** Which thing the field is about (`UiAction.about`): what isn't sent is kept for it. Left out, nothing is kept. */
+    about?: string;
+    on?: KeySheet;
 }
 export interface LiveOptions {
     /** What the keys go to, shown over them. */
@@ -51,8 +68,8 @@ export interface Keyboard {
     readonly open: boolean;
     /** Whether it is up for a terminal: every key sent as it is pressed. */
     readonly isLive: boolean;
-    /** Position a text prompt in a wrist workspace. Pass null to release it. */
-    dock?(surface: THREE.Mesh | null): void;
+    /** Whether it is up as the lower part of a menu, under that menu's own field: then the menu isn't put away for it. */
+    readonly inMenu: boolean;
     /**
      * Speaking instead of typing. Where something can turn speech into words
      * (the visitor's own computer, or their browser), the keyboard has a Speak
@@ -72,8 +89,20 @@ export interface Keyboard {
     cancel(): void;
     /** What this ray points at: a name to hand to `aim()` and `press()`, or null. While it is up it is in the way of what is behind it. */
     pick(raycaster: THREE.Raycaster): string | null;
-    aim(hit: string | null): void;
+    /** Mark the key this hand points at. A page that points with one hand at a time leaves `hand` out. */
+    aim(hit: string | null, hand?: number): void;
+    /** A whole press at once, for a page that has only that. */
     press(hit: string): void;
+    /**
+     * This hand's trigger went down on `hit`: a letter is typed now, and delete or an arrow repeats while it is held. What
+     * ends the writing, and what a browser allows only at a finished press (Speak, Paste, the headset's own keyboard), is
+     * done as it is let go. True where there was a key.
+     */
+    down(hit: string, hand: number): boolean;
+    /** Let go, on `hit` or null. True where this press began on the keyboard: then it is no press of anything else. */
+    up(hit: string | null, hand: number): boolean;
+    /** This hand's press came to nothing: its trigger ended with no press, or the hand is gone. */
+    drop(hand: number): void;
     /** Its keys, and where they are, while it is up (menu-aim.ts). */
     boards(): PressBoard[];
     /** Where a key is in the world, for a test to point at. */

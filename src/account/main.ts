@@ -23,7 +23,7 @@
 import { attachJumpList } from "../shared/jump.js";
 import { encodeNpub, toLocal } from "@nswp/core";
 import { label, pictureOf, profileOf, PROFILES_EVENT, wantProfiles } from "../shared/profiles.js";
-import { signIn, signInAddress, signInHost, signOut, switchAccount, watchSignIn, type Session } from "../shared/session.js";
+import { signIn, signInHeldBack, signInAddress, signInHost, signOut, switchAccount, watchSignIn, type Session } from "../shared/session.js";
 import { loadSettings } from "../shared/settings.js";
 import { VERSION } from "../shared/version.js";
 import { sendsPass } from "../shared/instance.js";
@@ -190,7 +190,11 @@ signInButton.addEventListener("click", async () => {
   const done = await signIn();
   signInButton.disabled = false;
   // Allowed: the signer says so itself, and the page is drawn from that.
-  if (!done) say(`You weren't signed in: the window at ${host} was closed before you allowed BitPortal, or your browser didn't let it open. Press the button to try again.`);
+  // Closed without a yes, nothing is said: they know. The same button opens a window the browser held back.
+  if (!done && signInHeldBack()) {
+    say("Your browser held BitLogin's window back.");
+    signInButton.textContent = "Open BitLogin";
+  }
 });
 
 /** Sign BitPortal out: BitLogin's signer forgets this site. The sign-in address itself still remembers the profile. */

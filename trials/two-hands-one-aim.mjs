@@ -1,6 +1,6 @@
 // Two hands pointing, one thing lit: the hand that presses is the hand whose target is lit (the kit's lead hand, kit
 // 0.164.0, `createLeadHand`; NSWP docs/backlog/two-hands-one-aim.md). BitPortal's room, the Airlock's chamber and the
-// computers' page all aim with it (src/shared/hand-pose.ts); this is the computers' page, where a press on one of its
+// computers' page all aim with it (src/shared/hand-pointer.ts); this is the computers' page, where a press on one of its
 // menu's tabs changes nothing but the tab.
 //
 // In the made-up headset, the menu open: the left hand at one tab, the right at another, each pressing in turn with

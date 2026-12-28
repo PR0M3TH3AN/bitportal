@@ -1,5 +1,7 @@
 /** A reviewed note, or a comment made in a world, as plain text for either agent. Keep the original coordinate
  * samples. Never substitute a nearby object or another revision for a missing hit. */
+import { describeInk } from "@nswp/core";
+
 type Point = [number, number, number];
 interface Stroke { mode: "tip" | "surface" | "plane"; pointsMm: Point[] }
 /** What was drawn, and from where: all that is needed to draw it again. */
@@ -49,28 +51,6 @@ export function readDrawing(raw: string): Drawing {
     view: { positionMm: point(positionMm), xyzw: rotation, projection: vector(projection, 16), scale, xr }, marks };
 }
 const xyz = (fn: (i: number) => number): Point => [fn(0), fn(1), fn(2)];
-const unit = (p: Point) => {
-  const length = Math.hypot(...p);
-  return length ? xyz(i => +(p[i]! / length).toFixed(7)) : null;
-};
-/** Its lines in words: where each is, and the way they looked. */
-export function describeInk(d: Pick<Ink, "view" | "marks">) {
-  const eye = d.view.positionMm;
-  const [x, y, z, w] = d.view.xyzw as [number, number, number, number];
-  const facing = unit([-2 * (x*z + w*y), 2 * (w*x - y*z), 2 * (x*x + y*y) - 1]);
-  const strokes = d.marks.map(({ mode, pointsMm: pts }) => {
-    const lo = xyz(i => Math.min(...pts.map(p => p[i]!)));
-    const hi = xyz(i => Math.max(...pts.map(p => p[i]!)));
-    const centre = xyz(i => (lo[i]! + hi[i]!) / 2);
-    const span = Math.hypot(...xyz(i => hi[i]! - lo[i]!));
-    const gap = Math.hypot(...xyz(i => pts[0]![i]! - pts.at(-1)![i]!));
-    const shape = pts.length === 1 ? "pin" : pts.length >= 5 && span > 0 && gap <= 0.12 * span ? "near-closed stroke" : "stroke";
-    const ray = unit(xyz(i => centre[i]! - eye[i]!));
-    return { mode, shape, count: pts.length, lo, hi, centre, ray };
-  });
-  const summary = strokes.map((m, i) => `${i + 1}. ${m.mode} ${m.shape}, ${m.count} samples, bounds [${m.lo}] to [${m.hi}], centre [${m.centre}], eye-to-centre ${m.ray ? "[" + m.ray + "]" : "undefined"}`).join("\n");
-  return { strokes, facing, summary };
-}
 export function describeDrawing(d: Drawing) {
   const eye = d.view.positionMm, { strokes, facing, summary } = describeInk(d);
   const data = { type: "forge-review", version: 1, frame: "recipe-mm-y-up", anchorMm: d.marks[0]!.pointsMm[0], ...d };

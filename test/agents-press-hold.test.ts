@@ -35,6 +35,18 @@ it("lets go where no click comes: a scroll, a finger moved away, one that stays 
   }
 });
 
+it("an action can redraw the restored row before focus moves and the queued release leaves it alone", () => {
+  const { area, page, free, held } = made();
+  say(area, "pointerdown");
+  say(page, "pointerup");
+  say(page, "click");
+  held.acted();
+  expect(held()).toBe(false);
+  expect(free).toHaveBeenCalledOnce();
+  vi.advanceTimersByTime(2000);
+  expect(free).toHaveBeenCalledOnce();
+});
+
 it("does nothing for a press anywhere else", () => {
   const { page, free, held } = made();
   for (const what of ["pointerdown", "pointerup", "click"]) say(page, what);

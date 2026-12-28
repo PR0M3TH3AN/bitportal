@@ -17,6 +17,7 @@
  */
 import type { PressBox } from "./press-boxes.js";
 import type { Measure } from "./menu-drawing.js";
+export { wrapWhole } from "./wrap-whole.js";
 export interface CardLine {
     text: string;
     /** Said as a warning: drawn in the warning colour. */
@@ -208,13 +209,6 @@ export interface CardLayout {
 export declare const ADDRESS = 1.15;
 /** The card's fonts, by part. */
 export declare const cardFont: (part: "title" | "address" | "text" | "label" | "button", scale?: number) => string;
-/**
- * Words wrapped to `width`, never cut: at spaces where they can be, and inside a word that is wider than the line
- * on its own, after a "/", ".", "?", "&" or "=" where there is one, else anywhere. Every letter is kept. Never after
- * a "-": a line ending in one reads as a wrap hyphen, and "the-long-hall-of-" / "pictures" as "ofpictures". Where a
- * break would fall just after one, it moves before it, so the next line starts with the hyphen.
- */
-export declare function wrapWhole(measure: Measure, text: string, f: string, width: number): string[];
 /** Where everything on the card (or its open page, or Stop) is. */
 export declare function layCard(m: Pick<CardModel, "card" | "page" | "stopLabel">, countdown: number | null, measure: Measure): CardLayout;
 /** Everything on the card that can be pressed as it is scrolled now, where `cardAt` finds it (menu-aim.ts). */
@@ -233,4 +227,3 @@ export interface CardDrawOptions {
 }
 /** Paint a laid-out card onto `g`, at `o.scale`, in the menu's look. */
 export declare function drawCard(g: G, L: CardLayout, o: CardDrawOptions): void;
-export {};

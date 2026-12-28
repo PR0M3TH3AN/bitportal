@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NOTICE, rememberTold, TOLD_FOR, toldLately, usageNotice, WHOLE } from "../src/shared/notice.js";
+import { MANAGE_IN_MENU, NOTICE, prototypeNotice, rememberTold, TOLD_FOR, toldLately, usageNotice, WHOLE } from "../src/shared/notice.js";
 
 const shelf = (start: Record<string, string> = {}) => {
   const kept = new Map(Object.entries(start));
@@ -64,11 +64,21 @@ class El {
   close() { this.open = false; }
   parent: El | null = null;
   remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); }
-  replaceWith(el: El) { const all = this.parent!.children; all[all.indexOf(this)] = el; el.parent = this.parent; }
+  replaceWith(...els: El[]) { const all = this.parent!.children; all.splice(all.indexOf(this), 1, ...els); for (const el of els) el.parent = this.parent; }
+  after(...els: El[]) {
+    for (const el of els) el.remove();
+    const all = this.parent!.children;
+    all.splice(all.indexOf(this) + 1, 0, ...els);
+    for (const el of els) el.parent = this.parent;
+  }
   classList = { remove: (name: string) => { this.className = this.className.split(" ").filter((c) => c !== name).join(" "); } };
-  /** A screen as high as `room` above the sheet's foot; the press for the whole text ends at 300. */
+  /** A screen as high as `room` above the sheet's foot; the press for the whole text ends at 300, and 40 lower for each paragraph more over it. */
   static room = 400;
-  getBoundingClientRect() { return this.tag === "details" ? { top: 252, bottom: 300 } : { top: El.room, bottom: El.room + 150 }; }
+  getBoundingClientRect() {
+    if (this.tag !== "details") return { top: El.room, bottom: El.room + 150 };
+    const all = this.parent!.children, lower = 40 * (all.slice(0, all.indexOf(this)).filter((c) => (c as El).tag === "p").length - 1);
+    return { top: 252 + lower, bottom: 300 + lower };
+  }
   focus() {}
   scrollIntoView() { this.into++; }
   /** What stands in it, a line each, as somebody reads it down. */
@@ -124,5 +134,55 @@ describe("what may be counted, said in a sheet of its own", () => {
     expect(shown).not.toHaveBeenCalled();
     ((sheet.children.at(-1) as El).children.at(-1) as El).heard.get("click")!();
     expect(shown).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the prototype's sheet in the room, inside our own page", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const shown = vi.fn();
+  const arrive = (usage: { text: string; short?: string } | null, top = false) => {
+    const body = new El("body"), win = { localStorage: shelf() } as Record<string, unknown>;
+    win.top = top ? win : {};
+    vi.stubGlobal("window", win);
+    vi.stubGlobal("navigator", { webdriver: false });
+    vi.stubGlobal("location", { origin: "https://portal.bitblocks.network", pathname: "/walk/", search: "", hash: "" });
+    vi.stubGlobal("document", { body, createElement: (tag: string) => new El(tag), querySelector: () => null });
+    shown.mockClear();
+    expect(prototypeNotice({ usage: usage && { ...usage, shown }, ...(usage ? { box: new El("input") as never } : {}) })).toBe(true);
+    return body.children[0] as El;
+  };
+  const OWN = [`h2: ${NOTICE.title}`, ...NOTICE.words.map((w) => `p: ${w}`)];
+
+  it("says in short what may be counted, with the switch, and one press has told them both", () => {
+    const sheet = arrive({ text: "All of it.", short: "In short." });
+    expect(sheet.lines).toEqual([...OWN, "p: In short.", `summary: ${WHOLE}`, "p: All of it.", `p: ${MANAGE_IN_MENU}`, "Share usage totals across bitblocks.network", "button: Go on"]);
+    expect(shown).not.toHaveBeenCalled();
+    ((sheet.children.at(-1) as El).children.at(-1) as El).heard.get("click")!();
+    expect(shown).toHaveBeenCalledTimes(1);
+    expect(toldLately()).toBe(true);
+  });
+
+  it("puts the words on counting first where the prototype's leave no room for them, and never out of sight", () => {
+    const was = El.room, own = NOTICE.words.map((w) => `p: ${w}`), foot = ["Share usage totals across bitblocks.network", "button: Go on"];
+    try {
+      El.room = 350;
+      const low = arrive({ text: "All of it.", short: "In short." });
+      expect(low.lines).toEqual([OWN[0], "p: In short.", `summary: ${WHOLE}`, "p: All of it.", `p: ${MANAGE_IN_MENU}`, ...own, ...foot]);
+      expect(low.className).toBe("sheet notice brief");
+      El.room = 250;
+      const lowest = arrive({ text: "All of it.", short: "In short." });
+      expect(lowest.lines).toEqual([OWN[0], "p: All of it.", `p: ${MANAGE_IN_MENU}`, ...own, ...foot]);
+      expect(lowest.className).toBe("sheet notice");
+    } finally {
+      El.room = was;
+    }
+  });
+
+  it("says nothing of counting where there is nothing to tell, or the room stands by itself", () => {
+    expect(arrive(null).lines).toEqual([...OWN, "button: Go on"]);
+    const alone = arrive({ text: "All of it.", short: "In short." }, true);
+    expect(alone.lines).toEqual([...OWN, "button: Go on"]);
+    ((alone.children.at(-1) as El).children.at(-1) as El).heard.get("click")!();
+    expect(shown).not.toHaveBeenCalled();
   });
 });

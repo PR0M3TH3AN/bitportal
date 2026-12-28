@@ -5,6 +5,7 @@
 //   - nobody signed in: a reason is picked and Send pressed; they sign in at the sign-in address, are asked once to let
 //     BitPortal sign reports, and the report is signed by their key: kind 1984, the reason on the publisher's `p` and
 //     the announcement's `e`, their words as content;
+//   - where BitLogin holds reports for them already, no window of its opens at all;
 //   - it reaches BitRelay and the public relays, and the page says how many took it;
 //   - an address that isn't https, and a site with no manifest, say so, with nothing to send.
 //
@@ -61,7 +62,9 @@ const ME = core.getPublicKey(SK);
 const kept = (k) => { try { return JSON.parse(localStorage.getItem(k) ?? "null"); } catch { return null; } };
 const note = (what) => { const l = kept("trial:signer") ?? []; l.push(what); localStorage.setItem("trial:signer", JSON.stringify(l)); };
 export function createBitLoginClient({ permissions }) {
-  const state = kept("trial:in") ? { signedIn: true, pubkey: ME, canAsk: true } : { signedIn: false, canAsk: true };
+  // Reports are held for them only once they allowed them, or where "trial:holds" says BitLogin has them already.
+  const held = !permissions.sign.includes(1984) || kept("trial:holds") || kept("trial:reports");
+  const state = !kept("trial:in") ? { signedIn: false, canAsk: true } : held ? { signedIn: true, pubkey: ME, canAsk: true } : { signedIn: false, needsMore: true, canAsk: true };
   const fns = new Set();
   note("asked to sign " + permissions.sign.join(","));
   return {
@@ -71,6 +74,8 @@ export function createBitLoginClient({ permissions }) {
     signIn: async () => {
       note("allowed " + permissions.sign.join(","));
       localStorage.setItem("trial:in", "true");
+      if (permissions.sign.includes(1984)) localStorage.setItem("trial:reports", "true");
+      delete state.needsMore;
       Object.assign(state, { signedIn: true, pubkey: ME });
       for (const fn of fns) fn(state);
       return true;
@@ -164,6 +169,17 @@ try {
   check("it went to BitRelay, and to public relays besides", relays.includes(BITRELAY) && relays.length >= 3, relays);
   check("nothing else was signed", notes.filter((n) => n.startsWith("signed")).every((n) => n === "signed 1984"), notes);
   check("the form is put away once it is sent", !(await page.locator("#form").isVisible()));
+
+  // ---- Signed in, never asked for reports on this device, and BitLogin holds them: no window.
+  await page.evaluate(() => { for (const k of ["bitportal:asks", "trial:reports", "trial:signer"]) localStorage.removeItem(k); localStorage.setItem("trial:holds", "true"); });
+  sent.length = 0;
+  await page.goto(`${PORTAL}/report/?world=${encodeURIComponent(`${WORLD}/`)}`);
+  check("signed in: the button says to send", await until(async () => /^Send report$/.test((await text("send")).trim()), 20000), await text("send"));
+  await press(page.locator('label[for="reason-spam"]'));
+  await press(page.locator("#send"));
+  check("where BitLogin holds reports already: one press sends it", await until(async () => /^Reported\. /.test(await text("said")), 30000) && sent.some((x) => x.event?.kind === 1984 && x.event.pubkey === ME), { said: await text("said"), sent: sent.length });
+  const quiet = await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]"));
+  check("and no window of BitLogin's opened for it", quiet.length > 0 && !quiet.some((n) => n.startsWith("allowed")), quiet);
   const refused = await page.evaluate(() => window.__refused ?? []);
   check("nothing refused by the page's rules", refused.length === 0, refused);
   check("no page errors", errors.length === 0, errors);

@@ -58,7 +58,10 @@ describe("the shell's menu is the kit's, from this site's own copy, and nothing 
     const build = await read("scripts/build.mjs");
     // One build, the menu's file an entry of it only where the switch is on: what it shares with the shell's first
     // file is then one file, loaded once.
-    expect(build.split("await build({").length - 1).toBe(1);
+    expect(build.split("const built = await build({").length - 1).toBe(1);
+    // The one other is the first moment's small file, which shares nothing with any (scripts/opening.mjs).
+    expect(build.split("await build({").length - 1).toBe(2);
+    expect(build).toContain("await build({ entryPoints: { opening: ");
     const entries = build.slice(build.indexOf("entryPoints: {"), build.indexOf("splitting: true"));
     expect(entries).toContain('...(shellMenu ? { "shell/menu": join(root, "src/shell/menu.ts") } : {}),');
     // Everything the menu's file loads as it starts is followed, and no part of the renderer may be in any of it.
@@ -99,10 +102,18 @@ describe("the frame is on its way before the menu is loaded", () => {
   });
 });
 
+describe("the line on counting and the window that asks which session a comment goes to", () => {
+  it("are never up together: the window opening sends the line away at once", async () => {
+    const main = await read("src/shell/main.ts");
+    expect(main).toMatch(/const placeClear = [^]*?if \([^\n]*\bchoosing\.up\b[^\n]*\) return false;/);
+    expect(main).toMatch(/changed: \(open\) => \{[^]*?if \(open\) lookAtLine\?\.\(\);/);
+  });
+});
+
 describe("Back, on the cover over a place that is opening", () => {
   it("keeps its keys: the menu doesn't hand them to the frame as Enter goes down", async () => {
     const menu = await read("src/shell/menu.ts");
-    expect(menu).toContain('const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-computers, dialog[open]");');
+    expect(menu).toContain('const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-counting, .shell-computers, .choose-session, dialog[open]");');
     expect(menu).toContain("!menu.open && !menu.chatOpen && !o.panelOpen() && !onCover();");
   });
 });
