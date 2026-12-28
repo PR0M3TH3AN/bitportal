@@ -15,6 +15,7 @@ import type { RosterReview } from "./agent-roster.js";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { INSTANCE } from "./instance.js";
+import { signInWindowFeatures } from "./sign-in-window-size.js";
 
 export interface Signer {
   getPublicKey(): Promise<string>;
@@ -720,7 +721,7 @@ export function signInWindow(mode: "ask" | "switch" = "ask"): { shown: boolean; 
   if (!c || theirs.length) return null;
   let opened: Window | null = null;
   try {
-    opened = window.open("", "bitlogin-connect", "popup,width=480,height=760");
+    opened = window.open("", "bitlogin-connect", signInWindowFeatures());
   } catch {
     opened = null;
   }
