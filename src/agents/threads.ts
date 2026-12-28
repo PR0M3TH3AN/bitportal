@@ -1047,10 +1047,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (report.textContent !== budgetText) report.textContent = budgetText;
     const active = activeSteer(s,info.steerTurn);
     // The two show where both are possible. Once there they stay while somebody writes: they don't go from under a finger.
-    const both = !!active || !!turn;
-    if (both && can) choosing = key;
+    const possible = !!active || !!turn;
+    if (possible && can) choosing = key;
     else if (choosing !== key || !draft.value) choosing = "";
-    const two = both || choosing === key;
+    const two = possible || choosing === key;
     queue.hidden = steerButton.hidden = !two;
     const stale = invalidSteer();
     queue.disabled = pending.has(key);

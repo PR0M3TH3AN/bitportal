@@ -1082,6 +1082,30 @@ describe("a whole exchange with a computer, sealed for real", () => {
       vi.useRealTimers();
     }
   });
+  it("says where a message is as its computer answers, and never that a refused one is there", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const s = standIns({ deferSend: true }), agents = await openTo(dropping(s, { cuts: 0, takes: true }));
+      const where = (words: string) => deliveryLabel(agents.lines(HOST, codex).find((l) => l.who === "you" && l.text === words)!);
+      const answers: [string, object[], string][] = [
+        ["A wall", [{ ok: true, how: "queue", delivery: "queued" }, { ok: false, how: "exec", delivery: "failed", why: "the turn ended with 1" }], "You · On your computer"],
+        ["A gate", [{ ok: false, how: "queue", delivery: "failed", why: "the chat is gone" }], "You · Not sent"],
+        ["A roof", [{ ok: true, how: "queue", delivery: "queued" }, { ok: false, how: "queue", delivery: "failed", why: "the chat is gone" }], "You · Not sent"],
+        ["A moat", [{ ok: false, how: "claude -p", delivery: "unknown" }], "You · Not sure it arrived"],
+      ];
+      for (const [words, said, then] of answers) {
+        const sending = agents.send(HOST, codex, words);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(await sending).toMatchObject({ ok: true });
+        expect(where(words)).toBe("You · Sent");
+        for (const one of said) await s.reply(OWNER, "result", one, s.sends.at(-1)), await vi.advanceTimersByTimeAsync(300);
+        expect(where(words), words).toBe(then);
+      }
+      agents.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("a second press of Send sends the very same message, and nothing at all once its computer has said it came", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
