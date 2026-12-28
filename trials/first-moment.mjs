@@ -9,6 +9,10 @@
 //   - a world by a link, with a long address: all of it, and not how one moves there; Back is there;
 //   - "Try again" on the place's own sign, and its page loads itself again in the frame: 6 s without a word are waited for,
 //     and after 15 s without one it is said that it didn't load; another site's page that does the same is cleared after 4;
+//   - the first time too, and at "Try again" on the page around: 6 s without a word are waited for, and with no word at all
+//     the whole tab goes to the room as a page of its own, 15 s after it was asked for;
+//   - no connection at "Try again", and the browser says so: that it didn't load, as often as it is pressed, until it does;
+//     where the browser says it is connected, the same error is cleared as a page that isn't ours;
 //   - less motion: nothing grows, and the lines still come; a screen reader is told once.
 // Real: the pages, their rules, a phone's size, real taps. Made up: the line (a wait for each file and one shared speed).
 // Run: npm run build && SHOTS=<folder> npm run trial -- trials/first-moment.mjs
@@ -26,7 +30,7 @@ const PORTAL = "https://portal.bitblocks.network";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "opening.js"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
-setTimeout(() => { console.log("FAIL the trial took more than ten minutes"); process.exit(1); }, 600_000).unref();
+setTimeout(() => { console.log("FAIL the trial took more than fifteen minutes"); process.exit(1); }, 900_000).unref();
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 const fail = [];
@@ -66,7 +70,7 @@ const sign = () => {
   return { up: true, ready, wide: innerWidth, scale: visualViewport.scale, line: box.classList.contains("line"), lines, back, arch: Math.round(box.querySelector(".opening-door").getBoundingClientRect().top), moves: getComputedStyle(box.querySelector(".opening-door i")).animationName };
 };
 
-async function visit(name, path, { line = null, hold = () => false, how = {}, world = null, says = null, breaks = false, before = null } = {}) {
+async function visit(name, path, { line = null, hold = () => false, how = {}, world = null, says = null, late = 0, breaks = false, before = null } = {}) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...PHONE, ...how });
   await ctx.addInitScript(() => { try { localStorage.setItem("bitpulse.usage.v1", "off"); localStorage.setItem("bitpulse.usage.words", "3"); localStorage.setItem("bitportal:told-prototype", String(Date.now())); } catch { /* a page with no storage */ } });
   if (world) await ctx.addInitScript((o) => { try { sessionStorage.setItem("bitportal:shell-shown", JSON.stringify([o])); } catch { /* as above */ } }, world);
@@ -74,8 +78,9 @@ async function visit(name, path, { line = null, hold = () => false, how = {}, wo
   if (breaks) await ctx.addInitScript(() => { try { if (window === window.top || !location.pathname.startsWith("/walk/") || sessionStorage.getItem("trial:broke")) return; sessionStorage.setItem("trial:broke", "1"); document.fonts.load = () => { throw new Error("a fault of the trial's own"); }; } catch { /* a page with no storage */ } });
   await ctx.addInitScript(watch);
   // Made up: what the place in the frame says is heard only so long after its page has loaded (`__hold`, in ms).
-  await ctx.addInitScript(() => {
+  await ctx.addInitScript((late) => {
     if (window !== window.top) return;
+    window.__hold = late;
     window.__loads = [];
     let kept = [];
     const frame = () => document.querySelector("iframe");
@@ -89,7 +94,7 @@ async function visit(name, path, { line = null, hold = () => false, how = {}, wo
       e.stopImmediatePropagation();
       kept.push({ data: e.data, origin: e.origin, source: e.source });
     });
-  });
+  }, late);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); }));
   const v = { ctx, told: [], hold };
   const had = new Set();
@@ -106,6 +111,7 @@ async function visit(name, path, { line = null, hold = () => false, how = {}, wo
     const what = v.hold(url.pathname, inFrame);
     if (what === "never") return;
     if (what === "gone") return route.abort("failed");
+    if (what === "offline") return route.abort("internetdisconnected");
     if (what === "throws") return route.fulfill({ status: 200, contentType: "text/javascript", body: 'throw new Error("a fault of the trial\'s own");' });
     if (line && !had.has(url.pathname)) {
       had.add(url.pathname);
@@ -250,6 +256,68 @@ const cases = {
   // The place's own building meets a fault once it has said that it is up, so "Try again" loads its page again in the frame.
   "own-again-slow": (name) => again(name, 6000),
   "own-again-silent": (name) => again(name, 40_000),
+  "first-slow": async (name) => {
+    const v = await visit(name, "/shell/#to=%2Fwalk%2Fcyberspace%2F", { late: 6000 });
+    await comesUp(name, v, await v.until(() => v.page.mainFrame().evaluate(() => window.__loads[0] ?? null), 60_000));
+  },
+  "cover-again-slow": async (name) => {
+    const v = await visit(name, "/shell/#to=%2Fwalk%2Fcyberspace%2F", { hold: (p, inFrame) => p === "/walk/main.js" && inFrame && "gone" });
+    const top = v.page.mainFrame();
+    await v.until(async () => (await words(v)).includes(DIDNT), 20_000);
+    v.hold = () => false;
+    const before = await top.evaluate(() => { window.__hold = 6000; return window.__loads.length; });
+    await top.locator(".shell-cover .opening-again").tap();
+    await comesUp(name, v, await v.until(() => top.evaluate((n) => window.__loads[n] ?? null, before), 60_000));
+  },
+  "first-silent": async (name) => {
+    const v = await visit(name, "/shell/#to=%2Fwalk%2Fcyberspace%2F", { late: 60_000 });
+    const loaded = await v.until(() => v.page.mainFrame().evaluate(() => window.__loads[0] ?? null), 60_000);
+    const left = await v.until(() => (new URL(v.page.url()).pathname === "/walk/" ? Date.now() : null), 20_000);
+    console.log(`     MEASURED ${name}: the tab went on ${left - loaded} ms after the page's load, ${left - v.t0} ms after the visit began`);
+    check(`${name}: not hurried once it had loaded, and out by 15 s`, !!loaded && !!left && left - loaded > 5000 && left - loaded < 16_000 && left - v.t0 > 14_000, { loaded, left, began: v.t0 });
+    check(`${name}: the room, as a page of its own`, new URL(v.page.url()).search === "?plain=1", v.page.url());
+    check(`${name}: which opens`, (await v.until(async () => { const l = await v.look(); return l.ready && !l.seen; }, 90_000)) === true, await v.look());
+    await over(name, v);
+  },
+  "offline-again": async (name) => {
+    const v = await visit(name, "/walk/cyberspace/", { breaks: true });
+    const top = v.page.mainFrame();
+    const again = await ownSign(name, v);
+    await v.ctx.setOffline(true);
+    v.hold = () => "offline";
+    check(`${name}: the browser says it is offline`, (await top.evaluate(() => navigator.onLine)) === false);
+    await again.tap();
+    for (const time of ["at first", "pressed again, still offline"]) {
+      const said = await v.until(async () => ((await words(v)).includes(DIDNT) ? words(v) : null), 20_000);
+      check(`${name}: ${time}: that it didn't load, with "Try again"`, !!said && !said.includes(NOT_OURS) && (await top.locator(".shell-cover .opening-again").isVisible()), said ?? (await words(v)));
+      check(`${name}: ${time}: the frame is cleared, and the tab hasn't gone anywhere`, new URL(v.page.url()).pathname === "/shell/" && (await top.evaluate(() => document.querySelector("iframe").getAttribute("src"))) === "about:blank", v.page.url());
+      await sleep(5000);
+      check(`${name}: ${time}: and it stays said`, (await words(v)).includes(DIDNT) && new URL(v.page.url()).pathname === "/shell/", await words(v));
+      await v.shot(time.split(" ")[0]);
+      if (time !== "at first") break;
+      await top.locator(".shell-cover .opening-again").tap();
+      check(`${name}: "Try again" asks again`, (await v.until(async () => !(await words(v)).includes(DIDNT), 2000)) === true, await words(v));
+    }
+    await v.ctx.setOffline(false);
+    v.hold = () => false;
+    await top.locator(".shell-cover .opening-again").tap();
+    const up = await v.until(async () => { const l = await v.look(); return l.ready && !l.seen && !(await words(v)); }, 90_000);
+    check(`${name}: connected again, "Try again" opens it`, up === true, { look: await v.look(), words: await words(v) });
+    await v.shot("there");
+    v.errors = v.errors.filter((e) => !e.includes("the trial's own"));
+    await over(name, v);
+  },
+  // The same error while the browser says it is connected: it can't be told from somebody else's page.
+  "online-error": async (name) => {
+    const v = await visit(name, "/walk/cyberspace/", { breaks: true });
+    const again = await ownSign(name, v);
+    v.hold = () => "offline";
+    await again.tap();
+    const said = await v.until(async () => ((await words(v)).includes(NOT_OURS) ? words(v) : null), 15_000);
+    check(`${name}: cleared, in the words for a page that isn't ours`, !!said && !said.includes(DIDNT), said ?? (await words(v)));
+    v.errors = v.errors.filter((e) => !e.includes("the trial's own"));
+    await over(name, v);
+  },
   // Somebody else's page does the same: it was up, loads itself again and says nothing more.
   "stranger-silent": async (name) => {
     let served = 0;
@@ -282,19 +350,34 @@ const cases = {
 const NOT_OURS = "somewhere BitPortal doesn't show";
 /** What the page on top says over the frame, as it stands there to be read. */
 const words = (v) => v.page.mainFrame().evaluate(() => { const c = document.querySelector(".shell-cover"); return c && !c.hidden ? c.innerText : ""; });
+const DIDNT = "Cyberspace didn't load. Check your connection.";
+const inFrame = (v) => v.page.frames().find((f) => f !== v.page.mainFrame() && f.url().startsWith(`${PORTAL}/walk/`));
+/** The place's own building has met its fault: "Try again" on its own sign, under nothing of the page around. */
+async function ownSign(name, v) {
+  const failed = await v.until(async () => (await inFrame(v)?.locator(".opening-again").isVisible()) && !(await words(v)), 30_000);
+  check(`${name}: its own sign says it, under nothing of the page around`, failed === true, await v.look());
+  return inFrame(v).locator(".opening-again");
+}
+/** Its page loaded at `loaded` and is heard 6 s later: it is waited for here, and opens here. */
+async function comesUp(name, v, loaded) {
+  const pages = new Set();
+  const up = await v.until(async () => { pages.add(new URL(v.page.url()).pathname); const l = await v.look(); return Date.now() - loaded > 6000 && l.ready && !l.seen && !(await words(v)); }, 90_000);
+  check(`${name}: waited for, and it opens in the page that keeps the screen`, !!loaded && up === true && pages.size === 1 && pages.has("/shell/"), { loaded, pages: [...pages], look: await v.look() });
+  check(`${name}: Cyberspace, as asked for`, !!inFrame(v) && new URL(inFrame(v).url()).pathname === "/walk/cyberspace/", v.page.frames().map((f) => f.url()));
+  await v.shot("there");
+  await over(name, v);
+}
 /** "Try again" on the place's own sign, pressed for real; its page then says nothing for `hold` ms after it has loaded. */
 async function again(name, hold) {
   const v = await visit(name, "/walk/cyberspace/", { breaks: true });
   const top = v.page.mainFrame();
-  const inFrame = () => v.page.frames().find((f) => f !== top && f.url().startsWith(`${PORTAL}/walk/`));
-  const failed = await v.until(async () => (await inFrame()?.locator(".opening-again").isVisible()) && !(await words(v)), 30_000);
-  check(`${name}: its own sign says it, under nothing of the page around`, failed === true, await v.look());
+  const button = await ownSign(name, v);
   const before = await top.evaluate((ms) => { window.__hold = ms; return window.__loads.length; }, hold);
-  await inFrame().locator(".opening-again").tap();
+  await button.tap();
   const loaded = await v.until(() => top.evaluate((n) => window.__loads[n] ?? null, before), 60_000);
   check(`${name}: its page was loaded again, in the frame`, !!loaded && new URL(v.page.url()).pathname === "/shell/", v.page.url());
   const seen = [];
-  const looked = async (until) => { while (Date.now() < loaded + until) { seen.push({ at: Date.now() - loaded, words: await words(v), page: new URL(v.page.url()).pathname, frame: !!inFrame() }); await sleep(150); } };
+  const looked = async (until) => { while (Date.now() < loaded + until) { seen.push({ at: Date.now() - loaded, words: await words(v), page: new URL(v.page.url()).pathname, frame: !!inFrame(v) }); await sleep(150); } };
   await looked(Math.min(hold, 14_000) - 300);
   check(`${name}: never called somebody else's, nor cleared, nor opened on its own`, seen.length > 10 && seen.every((s) => !s.words.includes(NOT_OURS) && !s.words.includes("on its own") && s.page === "/shell/" && s.frame), seen.find((s) => s.words.includes(NOT_OURS) || s.words.includes("on its own") || s.page !== "/shell/" || !s.frame));
   check(`${name}: "Opening Cyberspace…" all the while`, seen.filter((s) => s.at > 300).every((s) => s.words.includes("Opening Cyberspace…")), seen.filter((s) => s.at > 300 && !s.words.includes("Opening Cyberspace…")).slice(0, 2));
