@@ -45,7 +45,9 @@ door already makes: the operators' lists, the visitor's blocks, and a stranger's
 - **Said beforehand where known.** A site found refusing is remembered on this device. The Airlock says before the
   press: "This world opens outside full screen."
 - **The waits:** `HELLO_MS` is 4 s today (`src/shell/main.ts` 42), counted from the frame's `load`. `AT_MOST_MS` 15 s
-  is the outer bound where no `load` comes.
+  is the outer bound where no `load` comes. BitPortal's own page that loads itself again in the frame ("Try again",
+  Refresh) is never cleared: the browser shows the shell whose document it is, so it has `AT_MOST_MS` from its `load`, and
+  then "Cyberspace didn't load. Check your connection." with "Try again" (`loadedItselfAgain`).
 
 **The cost, said plainly.** A link out of a shown world to a site that isn't one leaves full screen, on that one step.
 Moving between shown worlds, and coming home, keeps it.

@@ -57,7 +57,19 @@ describe("a refresh comes back to where they are, or to the room, never to an ol
   it("a page in the frame that never says where it is (a browser's refusal) forgets the place kept", async () => {
     const shell = await read("src/shell/main.ts");
     const onLoad = shell.slice(shell.indexOf('view.addEventListener("load"'));
-    expect(onLoad.slice(0, 1200)).toMatch(/unheard = setTimeout\(\(\) => \{\s*unheard = null;\s*forgetWhere\(\);/);
+    expect(onLoad.slice(0, 1700)).toMatch(/unheard = setTimeout\(\(\) => \{\s*unheard = null;\s*forgetWhere\(\);/);
     expect(shell).toMatch(/sessionStorage\.removeItem\(AT_KEY\)/);
+  });
+
+  // Seen working by the cases "own-again…" and "stranger-silent" of trials/first-moment.mjs.
+  it("this site's own page, loaded again in the frame, is told from another site's by the browser and has the whole time", async () => {
+    const shell = await read("src/shell/main.ts");
+    const onLoad = shell.slice(shell.indexOf('view.addEventListener("load"'));
+    expect(onLoad.slice(0, 1700)).toMatch(/else if \(own\) \{\s*loadedItselfAgain\(own\);\s*\} else \{/);
+    const own = shell.slice(shell.indexOf("const ownInFrame ="), shell.indexOf('/** "Try again": the same place'));
+    expect(own).toContain("view.contentDocument");
+    expect(own).toContain("page.URL.startsWith(`${location.origin}/`)");
+    expect(own).toMatch(/openingFailed\("load"\);\s*\}, AT_MOST_MS\);/);
+    expect(own).not.toContain("notShown(");
   });
 });
