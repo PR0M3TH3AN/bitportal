@@ -13,3 +13,6 @@ export const clearOf = (told: Covered, height: number, last: Covered): Covered =
 
 /** How far up the picture goes, so that eye level is in the middle of what the menu leaves free. */
 export const shiftFor = (clear: Covered, height: number): number => Math.max(0, Math.min(Math.round((clear.bottom - clear.top) / 2), Math.round(height * 0.3)));
+
+/** So small a change that the picture stays where it is: a label on a phone's bar takes a second line, and the bar grows by 12. */
+export const staysPut = (was: number, now: number): boolean => Math.abs(now - was) <= 6;
