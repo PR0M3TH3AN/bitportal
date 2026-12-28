@@ -87,7 +87,8 @@ async function visit(name, path, { line = null, hold = () => false, how = {}, wo
     window.__loads = [];
     let kept = [];
     const frame = () => document.querySelector("iframe");
-    addEventListener("load", (e) => {
+    // On the document: a frame's "load" goes no higher than that, so a listener on the window never hears it.
+    document.addEventListener("load", (e) => {
       if (e.target !== frame()) return;
       window.__loads.push(Date.now());
       if (window.__hold) setTimeout(() => { window.__hold = 0; const said = kept; kept = []; for (const m of said) dispatchEvent(new MessageEvent("message", m)); }, window.__hold);
