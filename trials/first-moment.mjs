@@ -39,7 +39,7 @@ let count = 0;
 const check = (name, ok, got) => {
   count++;
   if (!ok) fail.push(name);
-  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 1600)}`}`);
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 6000)}`}`);
 };
 const drawing = process.env.GPU ? ["--ignore-gpu-blocklist", "--enable-gpu", ...(process.env.GPU === "vulkan" ? ["--use-angle=vulkan", "--enable-features=Vulkan"] : [])] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...drawing] });
@@ -133,6 +133,8 @@ async function visit(name, path, { line = null, hold = () => false, how = {}, wo
   v.page.on("console", (m) => { const t = m.text(); if (t.startsWith("[trial] ")) v.told.push(JSON.parse(t.slice(8))); if (t.includes("the whole tab goes to")) v.leaves.push({ at: Date.now(), said: t }); });
   v.leaves = [];
   v.asked = [];
+  v.framed = [];
+  for (const what of ["request", "requestfinished", "requestfailed"]) v.page.on(what, (q) => { if (q.isNavigationRequest() && q.frame() !== v.page.mainFrame() && q.url().startsWith(PORTAL)) v.framed.push([Date.now() - v.t0, what, q.url().slice(PORTAL.length)]); });
   v.page.on("request", (q) => { if (q.isNavigationRequest() && q.frame() === v.page.mainFrame()) v.asked.push({ at: Date.now(), url: q.url() }); });
   const quick = (f) => Promise.race([f.evaluate(sign).catch(() => null), sleep(1500).then(() => null)]);
   /** The page on top's, and the framed one's (this site's own). */
@@ -288,8 +290,11 @@ const cases = {
     v.hold = () => false;
     await top.locator(".shell-cover .opening-again").tap({ timeout: 3000 });
     const pressed = Date.now() - loaded;
+    const state = [];
+    for (let i = 0; i < 24; i++) { state.push([Date.now() - v.t0, await top.evaluate(() => [document.querySelector(".shell-cover")?.className, window.__loads?.length, document.querySelector("iframe")?.getAttribute("src")]).catch((e) => String(e).slice(0, 80)), v.page.frames().map((f) => f.url().slice(0, 70))]); await sleep(250); }
     check(`${name}: pressed within the four seconds`, !!loaded && pressed < 3500, { loaded, pressed });
     const up = await v.until(async () => { const l = await v.look(); return l.ready && !l.seen && !(await words(v)); }, 90_000);
+    console.log(`     MEASURED ${name}: from the visit's beginning: loaded ${loaded - v.t0} ms, pressed ${loaded + pressed - v.t0} ms, decided to go ${JSON.stringify(v.leaves.map((l) => [l.at - v.t0, l.said]))}, the tab asked for ${JSON.stringify(v.asked.map((a) => [a.at - v.t0, a.url]))}, in the frame ${JSON.stringify(v.framed)}, first told ${JSON.stringify(state)}`);
     check(`${name}: it opens`, up === true && (await top.evaluate(() => window.__loads.length)) >= 2, { look: await v.look(), words: await words(v) });
     const over_ = [];
     for (const end = Date.now() + 18_000; Date.now() < end; await sleep(200)) { const w = await words(v); if (w || new URL(v.page.url()).pathname !== "/shell/") over_.push(w || v.page.url()); }
