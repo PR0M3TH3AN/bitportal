@@ -146,6 +146,9 @@ try {
   });
   // In each world's page: what its link said was in hand, as it loaded, and what the shell said in its first word
   // (the kit's client end says what is held there, NSWP PR 708), with when each was heard.
+  // The casual way of moving: this trial presses with a pointer that shows. Moving the intense way, the room takes the
+  // mouse back as the menu closes, and a click then goes to the dot in the middle, never to Menu (M, ~ or Escape opens it).
+  await ctx.addInitScript(() => { try { localStorage.setItem("bitportal:fps", "0"); } catch { /* a page with no storage */ } });
   await ctx.addInitScript(() => {
     if (!/^https:\/\/(arcade|grove)\.bitblocks\.network$/.test(location.origin)) return;
     window.__heard = [{ from: "link", at: performance.now(), said: location.href }];
