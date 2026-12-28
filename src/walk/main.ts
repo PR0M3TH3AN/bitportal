@@ -3301,6 +3301,9 @@ async function start(): Promise<void> {
     state.fov = Math.round(camera.fov);
   };
   window.addEventListener("resize", fit);
+  // Told by the page above what its menu covers: at once, not at the next look below. Until then the picture stood too
+  // low, and moved under a first press up to half a second after it was first seen (2026-12-28).
+  controls.onCover(() => fit());
   // The controls change height as keys come and go on the hotbar.
   setInterval(() => {
     const cover = hud.cover();
