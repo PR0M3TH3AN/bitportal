@@ -3166,17 +3166,10 @@ async function start(): Promise<void> {
   let rejoinAsSignedIn: ReturnType<typeof addRoomControls>["rejoinAsSignedIn"];
   // On the way from a room of their own to everyone (the row below).
   let toEveryone = false;
-  const addRows = controls.add;
-  controls.add = (...rows) => addRows(...rows.map((row) => placeFromStart(row, { waits: () => showsChat() && !presence.session && (toEveryone || roomInLink(location.hash) !== null), say: () => controls.say(toEveryone ? "Still joining the room." : "Join the room first.") })));
-  ({ refresh: refreshRoom, travelling, following: followingTab, messaging: messagingTab, rejoinAsSignedIn } = addRoomControls(controls, presence, { onState: (s) => {
-      state.room = s;
-      keepRoomInLink(location.hash);
-      void nameInRoom();
-    }, arrived, panels, sounds, sharedMusic: INSTANCE.sharedMusic !== false, notes: homeNotes, tip: (o) => carefulHere("wallet", () => tipPerson(o)), tipsWorld: false, noteRelays: settings.relays, follows, messages, about, presenting: () => renderer.xr.isPresenting }));
-  controls.add = addRows;
-  // The way back to everybody from a room of their own: never on the bar, where it would move the keys. The room goes from
-  // the address and this tab, so Join, a walk and a refresh mean the open room from here on.
-  controls.add({
+  // The way back to everybody from a room of their own: directly after Leave, in sight on a phone without scrolling, and
+  // never on the bar, where it would move the keys. The room goes from the address and this tab, so Join, a walk and a
+  // refresh mean the open room from here on.
+  const everyoneRow: Parameters<Controls["add"]>[number] = {
     id: "room-everyone",
     section: "room",
     icon: "people",
@@ -3203,7 +3196,15 @@ async function start(): Promise<void> {
         refreshRoom();
       }
     },
-  });
+  };
+  const addRows = controls.add;
+  controls.add = (...rows) => addRows(...rows.flatMap((row) => [placeFromStart(row, { waits: () => showsChat() && !presence.session && (toEveryone || roomInLink(location.hash) !== null), say: () => controls.say(toEveryone ? "Still joining the room." : "Join the room first.") }), ...(row.id === "room-join" ? [everyoneRow] : [])]));
+  ({ refresh: refreshRoom, travelling, following: followingTab, messaging: messagingTab, rejoinAsSignedIn } = addRoomControls(controls, presence, { onState: (s) => {
+      state.room = s;
+      keepRoomInLink(location.hash);
+      void nameInRoom();
+    }, arrived, panels, sounds, sharedMusic: INSTANCE.sharedMusic !== false, notes: homeNotes, tip: (o) => carefulHere("wallet", () => tipPerson(o)), tipsWorld: false, noteRelays: settings.relays, follows, messages, about, presenting: () => renderer.xr.isPresenting }));
+  controls.add = addRows;
   seenAsGuest = () => presence.session?.self.guest === true;
   rejoinNamed = async () => {
     // Busy (a room being joined, just then) is asked a few times more; the room says itself who it sees now.
