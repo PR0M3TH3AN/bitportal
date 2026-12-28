@@ -291,6 +291,9 @@ async function carriedIn({ name = "room carried in with a grant", hash = "#back"
       let asked = 0;
       xr.requestSession = async (mode) => {
         window.__trialSaw(`session ${mode}`);
+        // The grant is used up by the first ask, as in BitBrowser (its patch 0001, `session_granted_`): a page that
+        // begins to listen after that isn't told again.
+        granted = false;
         // Granted only after the first ask (the arrival's), and refused: what the kit does with a grant that comes then.
         if (grant === "after" && ++asked === 1 && location.pathname.startsWith("/walk/")) setTimeout(() => { granted = true; window.__trialSaw("grant"); xr.dispatchEvent(new Event("sessiongranted")); }, 50);
         // A session that ends at once: what is checked is when, and how often, it was asked for.
