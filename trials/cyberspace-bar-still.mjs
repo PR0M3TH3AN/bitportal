@@ -206,6 +206,15 @@ try {
     const tab = () => chosen.innerText({ timeout: 3000 }).then((x) => x.trim(), () => "");
     for (let i = 0; i < 24 && (await tab()) !== "Room"; i++) { await page.keyboard.press("ArrowRight"); await page.waitForTimeout(300); }
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `bar-link-${phone ? "phone" : "desk"}-room-tab.png`) }).catch(() => {});
+    // Right after Leave, the microphone and Chat, which the kit puts first, and in sight as the tab opens: nothing of the row is under the menu's edge or under the note.
+    const sight = await hud.getByRole("button", { name: "Join everyone here" }).first().evaluate((el) => {
+      const r = el.getBoundingClientRect(), root = el.getRootNode();
+      const shown = [...root.querySelectorAll("button")].filter((b) => b.getBoundingClientRect().height > 0);
+      const at = [r.top + 4, r.bottom - 4].map((y) => el.contains(root.elementFromPoint(r.left + r.width / 2, y)));
+      return { at, top: Math.round(r.top), bottom: Math.round(r.bottom), after: shown.slice(0, shown.indexOf(el)).slice(-3).map((b) => b.textContent?.trim().slice(0, 40) ?? "") };
+    }, null, { timeout: 5000 }).catch((e) => ({ at: [false], error: String(e).slice(0, 160) }));
+    const note = await hud.getByText("You're still in your private room").first().isVisible().catch(() => false);
+    check(`${n}: "Join everyone here" comes directly after the room's own keys (Leave, Mic, Chat), in sight without scrolling${phone ? ", with the note up" : ""}`, sight.at.every(Boolean) && ["Leave the room", "Turn microphone", "Chat"].every((t, i) => sight.after?.[i]?.startsWith(t)) && (!phone || note), { ...sight, note });
     const everyone = await hud.getByRole("button", { name: "Join everyone here" }).first().click({ timeout: 10000 }).then(() => true, (e) => String(e).slice(0, 200));
     const isOpen = (at) => at.name !== null && !at.name.startsWith(NAME) && at.private === false && at.hash === "";
     const inOpen = async () => { await v.until(async () => isOpen(await now()), 30000); await page.waitForTimeout(2000); return now(); };
