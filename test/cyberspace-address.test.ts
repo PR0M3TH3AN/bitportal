@@ -29,8 +29,8 @@ describe("Cyberspace's own address", () => {
 
   it("follows the place in the address, and says where it is in the kit's own word", async () => {
     const room = await read("src/walk/main.ts");
-    expect(room).toContain('history.replaceState(history.state, "", `/walk/cyberspace/${location.search}`);');
-    expect(room).toContain('history.replaceState(history.state, "", `/walk/${location.search}`);');
+    expect(room).toContain('history.replaceState(history.state, "", `/walk/cyberspace/${location.search}${roomPart(location.hash)}`);');
+    expect(room).toContain('history.replaceState(history.state, "", `/walk/${location.search}${roomPart(location.hash)}`);');
     expect(room.split("hereAgain();").length - 1).toBe(2);
     const shell = await read("src/shared/shell.ts");
     expect(shell).toContain('say({ nswp: "here", at: at.slice(0, 300), menu: MENU_VERSION });');

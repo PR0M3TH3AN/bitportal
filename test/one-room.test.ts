@@ -83,6 +83,19 @@ describe("Cyberspace's room is joined once", () => {
     expect(first.over).toBe(true);
   });
 
+  it("forgets a join on its way when they leave: the next one is a new one", async () => {
+    const { room, asked } = roomOf();
+    let left = 0;
+    const whole = { ...room, leave: () => void left++ };
+    const rooms = oneRoom<Open, void>(whole, () => CYBER);
+    void whole.join(null);
+    whole.leave();
+    expect([left, rooms.going()]).toEqual([1, undefined]);
+    void whole.join(null);
+    expect(asked).toHaveLength(2);
+    expect(rooms.going()).toBe("cyberspace");
+  });
+
   it("tells whoever asked that it failed, and joins afresh the next time", async () => {
     const { room, asked, last } = roomOf();
     const rooms = oneRoom(room, () => CYBER);

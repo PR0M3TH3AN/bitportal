@@ -32,7 +32,8 @@ import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/trav
 import { forgetRoomRecord } from "../shared/room-record.js";
 import { oneRoom } from "./one-room.js";
 import { joinOnceSeen } from "./first-picture.js";
-import { clearOf, type Covered, shiftFor } from "./view-clear.js";
+import { clearOf, type Covered, shiftFor, staysPut } from "./view-clear.js";
+import { hashAfterRefresh, isOwnRoom, keepRoomInLink, placeFromStart, roomInLink, roomPart } from "./link-room.js";
 import { sayNoGraphics, watchGraphics } from "./no-graphics.js";
 import { signInCard } from "./sign-in-card.js";
 import { refusedEnd, tellAnswerTime, tellArrival, tellCrossing, tellDoorTime, tellMessage, tellUsed } from "../shared/tell-outcome.js";
@@ -49,7 +50,7 @@ import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createEnvironment, createHome, createPortalGate, type Alloy, type DoorOffers, type Environment, type PortalGate } from "nswp-sdk/home";
 import { MOUSE_REFUSED, mouseHold } from "./mouse-hold.js";
-import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
+import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, wasRefreshed, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { createPlaceChange } from "./place-change.js";
 import { askAgain } from "../shared/ask-again.js";
 import { arrivalTurn, doorEdges, nearestViewFirst, phoneLanding, turnToShow, turnTowards } from "./arrival-turn.js";
@@ -61,7 +62,7 @@ import { forgetLook, goesAsGuest, inlineLook, keptOf, loadLook, lookOf, newSeed,
 import { OUR_HATS } from "../shared/hats.js";
 import { forgetWhoDoor, readWhoDoor, tabStore } from "../shared/who.js";
 import { addYou, type You } from "./you.js";
-import { addDoorControls, createControls, type Controls } from "nswp-sdk/ui";
+import { addDoorControls, createControls, showsChat, type Controls } from "nswp-sdk/ui";
 // The room's end of the visitor's menu, where the page that keeps the screen draws it (NSWP "The client has the
 // menu"). A plain import, with the page's first files: loading it is what puts `menu` in this page's `here`.
 import { keepMenu, portAbove } from "nswp-sdk/menu-above";
@@ -580,6 +581,9 @@ async function start(): Promise<void> {
   // or passing the address on doesn't search again unasked.
   const arrivedSearching = searchFromHash(location.hash);
   if (location.hash.replace(/^#/, "").split("&").some((p) => p === "q" || p.startsWith("q="))) history.replaceState(history.state, "", `${location.pathname}${location.search}${arrivedSearching.rest}`);
+  // Their own room, named in the link, is still theirs after a refresh (link-room.ts). Coming home from a world is none.
+  const refreshed = wasRefreshed() && !location.hash.replace(/^#/, "").split("&").includes("back") ? hashAfterRefresh(location.hash) : null;
+  if (refreshed) history.replaceState(history.state, "", `${location.pathname}${location.search}${refreshed}`);
   let searchOnArrival = startsInCyberspace ? arrivedSearching.text : null;
   if (startsInCyberspace) {
     renderer.domElement.style.visibility = "hidden";
@@ -2620,6 +2624,8 @@ async function start(): Promise<void> {
   let towardsCyber = startsInCyberspace;
   const rooms = oneRoom(presence, () => (cyber || towardsCyber ? { name: CYBER_ROOM, options: CYBER_OPEN } : null));
   const inCyberRoom = (): boolean => rooms.going() === CYBER_ROOM || (!!presence.session && presence.roomName === CYBER_ROOM);
+  // A room of their own holds in both places here: neither puts them in its open room over it.
+  const ownRoom = (): boolean => isOwnRoom({ going: rooms.going(), open: CYBER_ROOM, joined: !!presence.session, private: presence.roomPrivate, hash: location.hash });
   // Nobody is put in the room before they can see it: the kit's join on arrival, below, waits for the first picture.
   const firstPicture = joinOnceSeen(presence);
   state.firstPicture = firstPicture.info;
@@ -3155,12 +3161,14 @@ async function start(): Promise<void> {
   let followingTab: ReturnType<typeof addRoomControls>["following"];
   let messagingTab: ReturnType<typeof addRoomControls>["messaging"];
   let rejoinAsSignedIn: ReturnType<typeof addRoomControls>["rejoinAsSignedIn"];
+  const addRows = controls.add;
+  controls.add = (...rows) => addRows(...rows.map((row) => placeFromStart(row, { waits: () => showsChat() && !presence.session && roomInLink(location.hash) !== null, say: (text) => controls.say(...oneLine(text)) })));
   ({ refresh: refreshRoom, travelling, following: followingTab, messaging: messagingTab, rejoinAsSignedIn } = addRoomControls(controls, presence, { onState: (s) => {
       state.room = s;
-      // In Cyberspace, whatever room was joined, its own.
-      if (cyber && presence.session && presence.roomName !== CYBER_ROOM) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
-      else void nameInRoom();
+      keepRoomInLink(location.hash);
+      void nameInRoom();
     }, arrived, panels, sounds, sharedMusic: INSTANCE.sharedMusic !== false, notes: homeNotes, tip: (o) => carefulHere("wallet", () => tipPerson(o)), tipsWorld: false, noteRelays: settings.relays, follows, messages, about, presenting: () => renderer.xr.isPresenting }));
+  controls.add = addRows;
   seenAsGuest = () => presence.session?.self.guest === true;
   rejoinNamed = async () => {
     // Busy (a room being joined, just then) is asked a few times more; the room says itself who it sees now.
@@ -3306,7 +3314,10 @@ async function start(): Promise<void> {
   // first pictures: found out later, the picture moved under a first tap, which until then met no floor (2026-12-28).
   const makeWay = (): void => {
     const now = clearNow();
-    if (now.top !== clear.top || now.bottom !== clear.bottom) fit();
+    if (now.top === clear.top && now.bottom === clear.bottom) return;
+    // Once seen, it isn't moved for a label on the bar that takes a second line.
+    if (firstPicture.info.picture !== null && staysPut(state.shift as number, shiftFor(now, innerHeight))) return;
+    fit();
   };
   controls.onCover(makeWay);
   setInterval(makeWay, 500);
@@ -3753,7 +3764,7 @@ async function start(): Promise<void> {
       document.title = "Your room · BitPortal";
       // Cyberspace didn't come: the room is there instead.
       openingDone();
-      if (startsInCyberspace && location.pathname !== "/walk/") history.replaceState(history.state, "", `/walk/${location.search}`);
+      if (startsInCyberspace && location.pathname !== "/walk/") history.replaceState(history.state, "", `/walk/${location.search}${roomPart(location.hash)}`);
     });
     if (!trip) return;
     try {
@@ -3866,7 +3877,7 @@ async function start(): Promise<void> {
       // Come with something searched for, the search hall ahead is what they want to see.
       if (!searched && !renderer.xr.isPresenting) turnToDoors(target);
       trip.ready(() => {
-        if (location.pathname !== "/walk/cyberspace/") history.replaceState(history.state, "", `/walk/cyberspace/${location.search}`);
+        if (location.pathname !== "/walk/cyberspace/") history.replaceState(history.state, "", `/walk/cyberspace/${location.search}${roomPart(location.hash)}`);
         controls.setTitle("Cyberspace");
         document.title = "Cyberspace · BitPortal";
         state.place = "cyberspace";
@@ -3875,7 +3886,7 @@ async function start(): Promise<void> {
         openingDone();
         hereAgain();
         towardsCyber = false;
-        if (!inCyberRoom() && (presence.session || !arrivesUnseenHere())) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
+        if (!inCyberRoom() && !ownRoom() && (presence.session || !arrivesUnseenHere())) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
         void askFriendLists();
         cyberPoolAt = kept.at;
         void askPool();
@@ -3924,7 +3935,7 @@ async function start(): Promise<void> {
       rig.rotation.y = Math.atan2(out.x, out.z);
       hooks.teleport(out.x, out.z);
       trip.ready(() => {
-        if (location.pathname !== "/walk/") history.replaceState(history.state, "", `/walk/${location.search}`);
+        if (location.pathname !== "/walk/") history.replaceState(history.state, "", `/walk/${location.search}${roomPart(location.hash)}`);
         releaseCyber(was);
         roomLook = null;
         controls.setTitle("Your room");

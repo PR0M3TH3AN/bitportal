@@ -5,7 +5,8 @@
  *
  * So, for any join asked of the presence: one with no name is for the room of the place they are in or on the way to
  * (`here`); one for a room already on its way is that same join; and whoever asked for one that was given up for another
- * waits for the other, so the kit keeps its keys where they are until somebody is in a room.
+ * waits for the other, so the kit keeps its keys where they are until somebody is in a room. Leaving gives up a join on
+ * its way: the next one asked for is a new one.
  */
 export interface OneRoom {
   /** The room a join is on its way to: its name (null for the site's own), or undefined while none is. */
@@ -14,7 +15,7 @@ export interface OneRoom {
 
 type Join<O, R> = (name: string | null, options?: O) => Promise<R>;
 
-export function oneRoom<O, R>(room: { join: Join<O, R> }, here: () => { name: string; options: O } | null): OneRoom {
+export function oneRoom<O, R>(room: { join: Join<O, R>; leave?: () => void }, here: () => { name: string; options: O } | null): OneRoom {
   const join = room.join;
   let under: { name: string | null; done: Promise<R> } | null = null;
   room.join = (name, options) => {
@@ -35,5 +36,11 @@ export function oneRoom<O, R>(room: { join: Join<O, R> }, here: () => { name: st
     under = mine;
     return mine.done;
   };
+  const leave = room.leave;
+  if (leave)
+    room.leave = () => {
+      under = null;
+      leave();
+    };
   return { going: () => under?.name };
 }
