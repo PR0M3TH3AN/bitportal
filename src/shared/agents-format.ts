@@ -1,4 +1,6 @@
+import { helperLabel, plainAsk, readerSummary, readReader, type Reader, type ReaderSummary } from "./agent-helper.js";
 import { readUsage, type Usage } from "./agent-usage.js";
+import { refusedWords } from "./agents-switch-words.js";
 /**
  * BitPortal Agents: the messages between the visitor's panel and the host on each of their computers (NSWP
  * docs/plans/bitportal-agents.md; nswp-agents docs/plans/agents-hosts.md, section 2, and its
@@ -15,16 +17,17 @@ import { getEventHash, isHex64, type UnsignedEvent } from "@nswp/core";
 
 export const AGENTS_KIND = 24140;
 /** What the panel asks of a host. `open` is a session's live words (phase 3 on the hosts' list, brought forward). */
-export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download" | "pictures" | "answer";
+export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download" | "pictures" | "answer" | "leaves" | "takeover" | "takeback" | "stop" | "seen" | "helper" | "reader-grant";
 /**
  * `pair` {code}: the one-time code a host with no owner showed, taken from any key while it lasts; the key that sends
  * a good one becomes its owner. `unpair` {}: the owner lets it go. `status` {}: its version, name and relays
  * (nswp-agents A1, agreed 2026-12-17). `start` {kind, folder, text, autonomy}: a new session on that computer (nswp-agents
  * D338). `resources` {}, `jobs` {}, `run` {job}, `cancel` {run}: what it has, and the visitor's named jobs (nswp-agents
  * D346, protocol 4; agent-compute.ts reads the answers). `backlog` {op, ...}: the shared backlog, to the computer that
- * keeps it (nswp-agents D347, protocol 5; agent-backlog.ts reads the answers).
+ * keeps it (nswp-agents D347, protocol 5; agent-backlog.ts reads the answers). `leaves` {}, `takeover` {id, kind, text}:
+ * the other AI goes on with a chat (nswp-agents D415 to D417; agents-switch.ts).
  */
-export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download", "pictures", "answer"];
+export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download", "pictures", "answer", "leaves", "takeover", "takeback", "stop", "seen", "helper", "reader-grant"];
 /** What a host says back. */
 export type ReplyVerb = "state" | "result" | "messages";
 const REPLY_VERBS: readonly ReplyVerb[] = ["state", "result", "messages"];
@@ -42,6 +45,8 @@ const STATES: readonly SessionState[] = ["working", "asks", "idle", "stopped", "
 
 /** One session on a computer, as its host says it. */
 export interface AgentSession {
+  helper?:ReaderSummary;
+  notice?: {id:string; kind:"asks"|"done"};
   id: string;
   kind: "claude" | "codex";
   /** Where it runs: Claude's app, terminal or saved; Codex's desktop, cli or saved; or unknown. */
@@ -60,6 +65,10 @@ export interface AgentSession {
   remote?: string;
   /** An app session whose computer says files reach it too (nswp-agents D370). Others go by the computer alone. */
   files?: boolean;
+  /** Another AI goes on with it, there: nothing more is written here (nswp-agents D415). */
+  goesOn?: { kind: "claude" | "codex"; session?: string };
+  /** It goes on with that chat, in a copy of its folder or in the same one. */
+  cameFrom?: { kind: "claude" | "codex"; session: string; copy: boolean };
 }
 
 /** A host's list: its computer's name, when, its sessions, and what it couldn't read. */
@@ -85,6 +94,8 @@ export interface HostResult {
   /** queued, started, completed, failed, stopped or unknown. */
   delivery: string;
   why: string;
+  /** It ended for want of allowance (nswp-agents D430). `kept`: the message stands in the chat's own record. */
+  spent?: { kept: boolean };
 }
 
 /** One turn of a session, as its host reads it: who, their words, the agent's steps, and a question if it asks one. */
@@ -172,22 +183,38 @@ export function validAnswers(request:AgentInteraction, answers:(string|number)[]
     });
 }
 
+export type ResumeLimits = "normal" | "read" | "folder" | "both" | "unavailable";
+export function resumeWords(limits?:ResumeLimits) {
+  if (limits==="unavailable") return "Codex can’t verify this chat’s permissions. Reopen the chat.";
+  return [limits==="read" || limits==="both" ? "Codex will only read in this chat." : "",
+    limits==="folder" || limits==="both" ? "Extra folder permissions won’t carry over." : ""].filter(Boolean).join(" ");
+}
+
 export interface ThreadDetail {
+  helper?:Reader;
+  resumeLimits?: ResumeLimits;
   /** Its computer hands over the thread's pictures (nswp-agents D393). */
   showsPictures?: boolean;
   /** It takes a file that stays on the file host for a week (nswp-agents D399). One from before refuses those. */
   fileDays?: 7;
   interaction?: AgentInteraction;
   steerTurn?: string;
+  stopTurn?: string;
   usage?: Usage;
   model?: string;
   models?: string[];
   suggestion?: string;
 }
 export interface HostMessages extends ThreadDetail {
-  pending?: {id:string; at:number; words:string; receipt:boolean; steered:boolean; cut:number}[];
+  pending?: {id:string; at:number; words:string; receipt:boolean; steered:boolean; cut:number;
+    /** Codex on that computer still has it, and gives it back (nswp-agents D429). */ back?:true;
+    /** It goes on only once the chat is opened in ChatGPT there. */ waits?:"chatgpt"}[];
   snapshotMs?: number;
   queueIncomplete?: boolean;
+  /** What Codex asked for and its computer refused without anybody having seen it, the last few (nswp-agents D429). */
+  refused?: { at: number; why: "more" | "unshown" | "unasked" | "unknown" }[];
+  /** Since when nothing has come from a chat ChatGPT holds, in the middle of a step, in seconds. */
+  quiet?: number;
   session: string;
   /** When the host read it, in seconds. */
   at: number;
@@ -293,20 +320,32 @@ export function readReply(rumor: unknown, me: string, signer: string): Reply | n
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0);
 
 /** A session as a host said it, kept only where it reads as one. */
+/** The other half of a chat that changed its AI, as `goesOn` and `cameFrom` say it. */
+function otherHalf(v: unknown): { kind: "claude" | "codex"; session?: string; copy: boolean } | null {
+  const x = v as Record<string, unknown> | null | undefined;
+  if (!x || typeof x !== "object" || (x.kind !== "claude" && x.kind !== "codex")) return null;
+  return { kind: x.kind, copy: x.copy === true, ...(isSessionId(x.session) ? { session: x.session } : {}) };
+}
 export function readSession(v: unknown): AgentSession | null {
   const s = v as Record<string, unknown> | null;
   if (!s || typeof s !== "object" || !isSessionId(s.id) || (s.kind !== "claude" && s.kind !== "codex")) return null;
   const state = STATES.includes(s.state as SessionState) ? (s.state as SessionState) : "unknown";
   const can = Array.isArray(s.can) ? [...new Set(s.can.filter((c): c is string => c === "send" || c === "wake"))] : [];
   const app = s.kind === "claude" && s.where === "app";
+  const on = otherHalf(s.goesOn), from = otherHalf(s.cameFrom);
+  const helper=readerSummary(s.helper);
+  const notice=s.notice as AgentSession["notice"];
   const remote = app && state !== "unknown" && state !== "stopped" && typeof s.remote === "string" &&
     /^https:\/\/claude\.ai\/code\/session_[0-9A-Za-z]{10,64}$/.test(s.remote) ? s.remote : undefined;
   return {
     id: s.id,
     kind: s.kind,
+    ...(helper ? {helper} : {}),
+    ...(notice && typeof notice.id==="string" && /^[a-f0-9]{32}$/.test(notice.id) &&
+      (notice.kind==="done" || notice.kind==="asks" && state==="asks") ? {notice:{id:notice.id,kind:notice.kind}} : {}),
     where: plainWords(s.where, 20) || "unknown",
     title: plainWords(s.title, AGENTS_TITLE_CHARS),
-    ...(plainWords(s.preview, 96) ? { preview: plainWords(s.preview, 96) } : {}),
+    ...(plainWords(s.preview, 96) ? { preview: plainAsk(plainWords(s.preview, 96)) } : {}),
     folder: plainWords(s.folder, 300),
     state,
     updated: num(s.updated),
@@ -319,6 +358,8 @@ export function readSession(v: unknown): AgentSession | null {
       ? can.filter((v) => v === "send" && (remote || s.remote === undefined)) : can,
     ...(remote ? { remote } : {}),
     ...(remote && s.files === true && can.includes("send") ? { files: true } : {}),
+    ...(on ? { goesOn: { kind: on.kind, ...(on.session ? { session: on.session } : {}) } } : {}),
+    ...(from?.session ? { cameFrom: { kind: from.kind, session: from.session, copy: from.copy } } : {}),
   };
 }
 
@@ -357,7 +398,8 @@ export function readState(c: Record<string, unknown>): HostState | null {
 
 /** A host's result, read. */
 export function readResult(c: Record<string, unknown>): HostResult {
-  return { ok: c.ok === true, how: plainWords(c.how, 20), delivery: plainWords(c.delivery, 20), why: plainWords(c.why, 300) };
+  const spent = c.ok === false && c.spent && typeof c.spent === "object" ? { kept: (c.spent as { kept?: unknown }).kept === true } : undefined;
+  return { ok: c.ok === true, how: plainWords(c.how, 20), delivery: plainWords(c.delivery, 20), why: plainWords(c.why, 300), ...(spent ? { spent } : {}) };
 }
 
 /** A session's latest turns, read. Null where it isn't for a session. */
@@ -388,7 +430,8 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     const words = plainText(p.words,AGENTS_MOST_TEXT);
     if (!words) continue;
     ids.add(p.id);
-    pending.push({id:p.id, at:Math.floor(p.at/1000), words, receipt:p.receipt===true, steered:p.receipt===true && p.steered===true, cut:count(p.cut,1e9)});
+    pending.push({id:p.id, at:Math.floor(p.at/1000), words, receipt:p.receipt===true, steered:p.receipt===true && p.steered===true, cut:count(p.cut,1e9),
+      ...(p.receipt!==true && p.back===true ? {back:true} : {}), ...(p.receipt!==true && p.waits==="chatgpt" ? {waits:"chatgpt"} : {})});
   }
   const turns: AgentTurn[] = [];
   for (const v of c.turns.slice(-40)) {
@@ -398,7 +441,7 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     const pictures = (t.who === "user" || steps.length) && Array.isArray(t.pictures) ? t.pictures.slice(-12).flatMap((p: Record<string, unknown> | null) =>
       typeof p?.id === "string" && /^[a-f0-9]{32}$/.test(p.id) ? [{ id: p.id, name: plainWords(p.name, 80) || "Picture" }] : []) : [];
     const asks = t.who === "agent" ? readAsks(t.asks) : null;
-    const words = plainText(t.words, AGENTS_MOST_TEXT);
+    const said = plainText(t.words, AGENTS_MOST_TEXT), words = t.who === "agent" ? plainAsk(said) : said;
     const ms = typeof t.at === "string" ? Date.parse(t.at) : NaN;
     // A reply with no words of its own that asks takes its question's time (D337).
     const askedAt = t.asks && typeof (t.asks as Record<string, unknown>).at === "string" ? Date.parse((t.asks as Record<string, string>).at) : NaN;
@@ -420,14 +463,29 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     plainText(c.suggestion, 1000) === c.suggestion.replace(/^[ \t\n]+|[ \t\n]+$/g, "") && c.suggestion.trim() ? c.suggestion : "";
   const interaction = !c.before && !c.why ? readInteraction(c.interaction) : undefined;
   const usage = readUsage(c.usage);
+  // A reason this page doesn't know yet is still a refusal.
+  const refused: NonNullable<HostMessages["refused"]> = c.before || !Array.isArray(c.refused) ? [] : c.refused.slice(-5).flatMap((r: Record<string, unknown> | null) =>
+    count(r?.at, 1e11) ? [{ at: count(r!.at, 1e11), why: r!.why === "more" || r!.why === "unshown" || r!.why === "unasked" ? r!.why : "unknown" }] : []);
   const steerTurn = state === "working" && typeof c.steerTurn === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(c.steerTurn) ? c.steerTurn : "";
-  return { ...(interaction ? {interaction} : {}), ...(usage ? {usage} : {}), ...(steerTurn ? {steerTurn} : {}), ...(valid(c.model) ? { model: c.model } : {}), ...(models.length ? { models } : {}), ...(suggestion ? { suggestion } : {}),
+  const stopTurn = !c.before && (state==="working" || state==="asks") && typeof c.stopTurn==="string" &&
+    /^[a-zA-Z0-9_-]{1,128}$/.test(c.stopTurn) ? c.stopTurn : "";
+  const limits=c.resumeLimits;
+  const resumeLimits=!c.before && state==="idle" &&
+    (limits==="normal" || limits==="read" || limits==="folder" || limits==="both" || limits==="unavailable") ? limits : undefined;
+  const helper=!c.before && readReader(c.helper);
+  return { ...(helper ? {helper} : {}), ...(resumeLimits ? {resumeLimits} : {}), ...(stopTurn ? {stopTurn} : {}), ...(interaction ? {interaction} : {}), ...(usage ? {usage} : {}), ...(steerTurn ? {steerTurn} : {}), ...(valid(c.model) ? { model: c.model } : {}), ...(models.length ? { models } : {}), ...(suggestion ? { suggestion } : {}),
     ...(pending.length ? {pending} : {}),
     ...(c.queueIncomplete === true ? {queueIncomplete:true} : {}),
+    ...(refused.length ? { refused } : {}), ...((state === "working" || state === "unknown") && count(c.quiet, 1e11) ? { quiet: count(c.quiet, 1e11) } : {}),
     ...(c.showsPictures === 1 ? { showsPictures: true } : {}),
     ...(c.fileDays === 7 ? { fileDays: 7 } : {}),
     ...(typeof c.snapshotMs === "number" && Number.isSafeInteger(c.snapshotMs) && Math.abs(c.snapshotMs/1000-Number(c.at))<60 ? { snapshotMs:c.snapshotMs } : {}),
     session: c.session, at: typeof c.at === "number" && Number.isFinite(c.at) ? Math.floor(c.at) : 0, state, turns, earlier: count(c.earlier, 1e6), older: count(c.older, Number.MAX_SAFE_INTEGER), before: count(c.before, Number.MAX_SAFE_INTEGER), why: plainWords(c.why, 300) };
+}
+
+/** A row has room for one state. What its helper does tells more than that the chat rests; a question or work comes first. */
+export function rowWords(s: AgentSession): string {
+  return s.helper && s.state !== "asks" && s.state !== "working" ? helperLabel(s.helper) : stateWords(s.state);
 }
 
 /** How a state reads to a person. */
@@ -438,13 +496,20 @@ export function stateWords(s: SessionState): string {
 /** A session's kind as a person says it. */
 export const kindWords = (k: AgentSession["kind"]): string => (k === "claude" ? "Claude Code" : "Codex");
 
+/** The ways a computer starts a turn of its own with a message. */
+const TURNS: ReadonlySet<string> = new Set(["resume", "exec", "claude -p", "app-server"]);
 /** How a delivery step reads, for the visitor's own words to a session. */
-export function deliveryWords(r: HostResult, state?: SessionState): string {
+export function deliveryWords(r: HostResult, state?: SessionState, kind?: AgentSession["kind"]): string {
+  if (!r.ok && r.spent && kind) return refusedWords(kind, r.spent.kept);
   if (r.ok && r.delivery === "steered") return "Codex accepted the message in its active turn.";
   if (!r.ok && r.delivery === "unknown") return "Delivery uncertain. Check the conversation before retrying.";
+  // Its turn had begun, so the message had gone in: only how the turn ended is said. An exit code says nothing to a person.
+  if (!r.ok && r.delivery === "stopped") return "Its turn was stopped.";
+  if (!r.ok && r.delivery === "failed" && TURNS.has(r.how))
+    return `Its turn ended early${r.why && !/^the turn ended\b/.test(r.why) ? `: ${r.why}` : ""}. It may not have answered.`;
   if (!r.ok) return r.why ? `Not sent: ${r.why}` : "Not sent.";
   if (r.how === "inbox" && r.delivery === "queued")
-    return `Delivered. ${state === "idle" ? "It was idle, so it should read this now." : "It will read this when its current step ends."}${r.why ? " " + r.why : ""}`;
+    return (state === "working" || state === "asks" ? "Delivered. It will read this when its current step ends." : "Delivered to its inbox.") + (r.why ? " " + r.why : "");
   const step =
     r.delivery === "queued" ? "Waiting in its queue" : r.delivery === "started" ? "It has started on it" : r.delivery === "completed" ? "It has finished its turn" : r.delivery === "failed" ? "Its turn failed" : r.delivery === "stopped" ? "Its turn was stopped" : r.delivery === "unknown" ? "It may have been queued: the computer can't tell" : "Taken";
   return r.why ? `${step}. ${r.why}` : `${step}.`;

@@ -148,13 +148,15 @@ export type RoomToJoinAgain = Pick<Presence, "session" | "micOn" | "roomName" | 
 /**
  * Leave the room the visitor is in and join it again, as whoever signs for them now: the same room, open or private,
  * the screens they were watching let go first, and their microphone turned on again if it was on. Says who the room
- * sees now, or that the microphone couldn't come back, or that joining again didn't work. False where they are in no
+ * sees now, or that the microphone couldn't come back, or that joining again didn't work. Who the room sees isn't said
+ * where that would cover what came of the press they signed in for (`quiet`). False where they are in no
  * room, or joining again failed.
  */
 export declare function joinAgain(room: RoomToJoinAgain, steps: {
     stopWatching: () => void;
     microphone: () => Promise<boolean>;
     tell: (words: string) => void;
+    quiet?: () => boolean;
 }): Promise<boolean>;
 /** How a visitor came into this page still among people: from the world before (`there`), or a refresh of this one. */
 export interface Carried {

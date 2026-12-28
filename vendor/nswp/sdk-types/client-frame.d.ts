@@ -35,6 +35,11 @@
  *   colours the world asks of the kit (`UiTheme`'s four), each six-digit hex. The world's own ask, never the
  *   visitor's choice of colours.
  *
+ * And as the world leaves, so a client can keep the crossing on the screen until the next place is there (`sayLeaving`):
+ *
+ * - the world, just before it changes its address by one of the kit's ways out: `{ nswp: "leaving", going: true }`; and
+ *   `going: false` if the visitor is still here after all. Never where to.
+ *
  * Nothing about the visitor is in any of it. Words are taken only from the page directly above this one, which a
  * world's own rules have already said may frame it (`frame-ancestors`).
  */
@@ -181,6 +186,8 @@ export declare const sinceHere: () => number | null;
 export declare function hearClientMenu(fn: ((word: unknown) => void) | null): void;
 /** Say one of the menu's words to the page above. Nothing about the visitor is ever in one. */
 export declare function sayToClient(word: Record<string, unknown>): void;
+/** Say that this page is about to be left by one of the kit's ways out, or that the visitor is still here after all. */
+export declare function sayLeaving(going: boolean): void;
 /** Ask the client to fill the screen, or to give it back. Call it from the visitor's own press. */
 export declare function askClientForScreen(fill: boolean): void;
 /** The sign-in address the client above shows a panel for (its origin), or null: then signing in takes a window. */

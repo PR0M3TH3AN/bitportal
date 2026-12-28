@@ -27,7 +27,7 @@ const doorsAre = (v: object | null) => (v ? localStorage.setItem("bitportal:sett
 
 const core = await import("../src/shared/airlock-core.js");
 const { DOORS_NOTE } = await import("@nswp/core");
-const { BUTTONS, MORE_PAGE, cardFor, cardSwitches, crossInVr } = await import("../src/walk/vr-airlock.js");
+const { BUTTONS, MORE_PAGE, cardFor, cardSwitches, crossInVr, onThisDevice, ownDoor } = await import("../src/walk/vr-airlock.js");
 type Chosen = import("../src/walk/vr-airlock.js").Chosen;
 type Offer = import("../src/walk/vr-airlock.js").Offer;
 type Visitor = import("../src/walk/vr-airlock.js").Visitor;
@@ -415,5 +415,37 @@ describe("shut in the crossing's room", () => {
     const stands = [...room.matchAll(/canStand: \(x, z\) => (.+),$/gm)].map((m) => m[1]);
     expect(stands.length).toBe(3);
     for (const said of stands) expect(said).toMatch(/^crossing\.allows\(x, z\) && /);
+  });
+});
+
+describe("a world the visitor is building, from a headset", () => {
+  const own = { title: "Glasshouse", lines: [{ text: "A world you are building." }] };
+  const cross = (c: ReturnType<typeof card>, a: DoorAssessment | { fatal: { code: string; path: string; message: string } }, more = own as typeof own & { careful?: boolean }) =>
+    crossInVr({ crossing: c.crossing, airlock, self: "https://portal.bitblocks.network/go/", move: (arrival, real) => void moves.push({ arrival, real }), assess: async () => a as DoorAssessment, visitor: guest, store: memory(), own: more });
+
+  it("on this device: its card has its name and whole address, and doesn't say that nothing goes with them", async () => {
+    moves.length = 0;
+    const c = card([{ button: BUTTONS.go }]);
+    expect(await cross(c, onThisDevice("http://127.0.0.1:5173/"))).toEqual({ went: true });
+    expect(c.asked[0]).toMatchObject({ title: "Glasshouse", address: "http://127.0.0.1:5173/", lines: own.lines, lead: BUTTONS.go });
+    expect(moves[0]!.arrival).toBe("http://127.0.0.1:5173/");
+  });
+
+  it("takes no other address without the check", () => {
+    for (const no of ["http://192.168.1.4:5173/", "http://127.0.0.1.example/", "https://my-world.example/"]) expect(onThisDevice(no)).toHaveProperty("fatal");
+  });
+
+  it("where it leads nowhere from here, Back stands out", async () => {
+    const c = card([{ button: BUTTONS.back }]);
+    expect(await cross(c, onThisDevice("http://localhost:5173/"), { ...own, careful: true })).toEqual({ back: true });
+    expect(c.asked[0]!.lead).toBe(BUTTONS.back);
+  });
+
+  it("isn't held back while the block lists are unread, and is while it is on one", async () => {
+    const said = async (say: "held" | "blocked") => {
+      const a = await ownDoor({ to: world.url } as never, async () => door({ operators: { say } }));
+      return "fatal" in a ? "fatal" : a.operators.say;
+    };
+    expect([await said("held"), await said("blocked")]).toEqual(["open", "blocked"]);
   });
 });

@@ -24,6 +24,9 @@ export const SDK_LEFT = {
   // NSWP 2452 (kit 0.183.0): the crossing's stars, with no three.js. For the stars over a world while it loads, which this
   // site doesn't draw yet; the pull request that does moves it to SDK_TAKEN.
   "./stars": "the stars between two worlds; the portal doesn't draw them over a loading world yet",
+  // NSWP 2590: the parts of "Comment to an agent", for a page with a comment card of its own. In a world of the kit they
+  // come by themselves after the first picture. Named before the kit has it, as ./voice was.
+  "./comments": "the comment card's parts, for a page with a card of its own; the portal's rooms get the kit's by themselves",
 };
 /** The source files to build, from the kit's own list. Throws where the two lists disagree, saying how. */
 export function sdkEntries(exported) {

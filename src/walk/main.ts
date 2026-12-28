@@ -16,6 +16,7 @@
  * hand pinches and gaze-and-pinch alike (spec §21.2).
  */
 import * as THREE from "three";
+import { chatBesideTab } from "./chat-beside-tab.js";
 import { captureView } from "./agent-view.js";
 import { cameFromHeadset } from "../shared/came-from-headset.js";
 import { menuDoor } from "../shared/menu-door.js";
@@ -40,7 +41,7 @@ import { enterShell, goFrom, hereAgain, inShell, linksLeaveWhole, markShown } fr
 import { linesAsOne, oneLine } from "../shared/one-line.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { keepPress } from "../shared/door-press.js";
-import { crossInVr, moveWhileHeld } from "./vr-airlock.js";
+import { crossInVr, moveWhileHeld, onThisDevice, ownDoor, type OwnPlace } from "./vr-airlock.js";
 import { whenStopped } from "../shared/stopped.js";
 import { isMenuKey } from "../shared/menu-keys.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
@@ -58,7 +59,7 @@ import { keepTipLine } from "./tip-line.js";
 import * as kitThree from "nswp-sdk/three";
 import { forgetLook, goesAsGuest, inlineLook, keptOf, loadLook, lookOf, newSeed, storeLook, type KeptLook } from "../shared/look.js";
 import { OUR_HATS } from "../shared/hats.js";
-import { readWhoDoor, tabStore } from "../shared/who.js";
+import { forgetWhoDoor, readWhoDoor, tabStore } from "../shared/who.js";
 import { addYou, type You } from "./you.js";
 import { addDoorControls, createControls, type Controls } from "nswp-sdk/ui";
 // The room's end of the visitor's menu, where the page that keeps the screen draws it (NSWP "The client has the
@@ -67,6 +68,7 @@ import { keepMenu, portAbove } from "nswp-sdk/menu-above";
 import { mountMenu, portHere } from "nswp-sdk/menu";
 import bundleJson from "../starter/starter-set.json";
 import { buildCatalog, type Catalog, type Entry, type StarterBundle } from "../shared/catalog.js";
+import { lettersHere } from "../shared/letters.js";
 import { createDoorList, type DoorList, type DoorRow } from "./door-list.js";
 import { detectTier, deviceFit, type Device } from "../shared/device.js";
 import { archMaskTexture, canvasTexture, DOOR_H, DOOR_W, doorFrame, flatViewTexture, viewTexture } from "../shared/door3d.js";
@@ -79,7 +81,7 @@ import { agentsMe, homeAgents } from "../shared/agents-home.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
-import { keptSignIn, stillOpenWords, tipOpen, askSignInAfresh, signInFree, signInSilent, whyUnsigned, knownSignedIn, onSignedInChange, whoIsHere, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
+import { keptSignIn, stillOpenWords, tipOpen, askSignInAfresh, signInFree, signInSilent, whyUnsigned, knownSignedIn, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, signInHeldBack, onSignedInChange, whoIsHere, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
 import { askPastSilence, createPassAgain, passWaitWords, seenByName } from "./pass-again.js";
@@ -100,6 +102,7 @@ import { markExactRows } from "../shared/exact-press.js";
 import { createMenuAsk } from "./menu-ask.js";
 import { light } from "./lit-area.js";
 import { OWN_PAGE_WINDOWS, ownPageAt, windowsInVr, type OwnPage } from "./own-page.js";
+import { createOneButton } from "./one-button.js";
 import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
 import { accessOf, askAccess, denyRead, denyUnread, itemsRefused, keepAccess, listRelays, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
@@ -117,6 +120,7 @@ import { VERSION } from "../shared/version.js";
 import { createWorkerFeed } from "bitfeed";
 import { composeShelves, shelfCandidates } from "../shared/rank.js";
 import { handOver } from "../shared/moved.js";
+import { openingDone, openingFault } from "../opening/done.js";
 import { askViewer, mutedWorld, type Viewer } from "../shared/viewer.js";
 import { wordsOf, type RoomWords } from "../shared/room-words.js";
 import { searchesAlone, setSearchesAlone } from "../shared/shared-halls.js";
@@ -357,13 +361,14 @@ function plateTexture(entry: Entry, device: Device, rating: string = ""): THREE.
     text: m.tone === "ok" ? `✓ ${m.text}` : m.text,
     color: m.tone === "ok" ? "#6fdc9b" : m.tone === "warn" ? "#ffcf70" : "#8b91a0",
   }));
-  return canvasTexture(W, H, (g) => {
+  const NAME = '700 76px "Ubuntu Sans V", system-ui, sans-serif';
+  const draw = (g: CanvasRenderingContext2D): void => {
     g.textBaseline = "top";
     // The plate hangs in front of a lit skyline: a dark edge round every letter keeps it readable.
     g.shadowColor = "rgba(2, 4, 7, 0.95)";
     g.shadowBlur = 16;
     g.fillStyle = INK;
-    g.font = '700 76px "Ubuntu Sans V", system-ui, sans-serif';
+    g.font = NAME;
     let y = 8;
     for (const line of wrap(g, entry.world.title, W - 20, 2)) {
       g.fillText(line, 10, y);
@@ -395,7 +400,16 @@ function plateTexture(entry: Entry, device: Device, rating: string = ""): THREE.
       g.fillText(m.text, x + 20, y + 10);
       x += tw + 56;
     }
+  };
+  // A name with letters that are still to come (src/shared/letters.ts): the plate is drawn once they are here, whole, so
+  // nothing on it changes or moves.
+  const plate: THREE.CanvasTexture = canvasTexture(W, H, (g) => {
+    if (lettersHere(NAME, entry.world.title, () => {
+      draw(g);
+      plate.needsUpdate = true;
+    })) draw(g);
   });
+  return plate;
 }
 
 /** A small button on the wall: a word on a dark pill. */
@@ -551,6 +565,7 @@ async function start(): Promise<void> {
   } catch (e) {
     console.warn("BitPortal: the browser wouldn't start 3D; the doors are offered as a list", e);
     tellArrival(/^\/walk\/cyberspace\/?$/.test(location.pathname) ? "cyberspace" : "room", false);
+    openingDone();
     return sayNoGraphics(/^\/walk\/cyberspace\/?$/.test(location.pathname) ? MAIN_PLACE_TITLE : "Your room");
   }
   watchGraphics(renderer.domElement, () => (state.place === "cyberspace" ? MAIN_PLACE_TITLE : "your room"));
@@ -1012,7 +1027,18 @@ async function start(): Promise<void> {
     },
   });
   // A guest's press beside that line: BitLogin's panel, straight on "Secure this account".
-  controls.add({ id: "rate-secure", section: "rate", icon: "key", tone: "primary", label: SECURE, short: "Secure", hidden: () => !isGuest(), act: () => void secureHere() });
+  controls.add({ id: "rate-secure", section: "rate", icon: "key", tone: "primary", label: SECURE, short: "Secure", hidden: () => !isGuest(), act: () => void secureHere().then((done) => done && controls.signal("show:rate")) });
+  // And for nobody signed in: afterwards they are back here, with the stars in front of them.
+  controls.add({
+    id: "rate-sign-in",
+    section: "rate",
+    icon: "key",
+    tone: "primary",
+    label: () => (renderer.xr.isPresenting && !windowsInVr() ? "Step out and sign in to rate" : "Sign in to rate"),
+    short: "Sign in",
+    hidden: () => !whoKnown || !!signedInKey || isGuest() || goesAsGuest(),
+    act: () => void signInHere().then((done) => done && controls.signal("show:rate")),
+  });
   for (let n = 5; n >= 1; n--) {
     controls.add({
       id: `rate-${n}`,
@@ -1121,6 +1147,12 @@ async function start(): Promise<void> {
   const goHomeWorld = (): void => {
     if (!ownHome || travelHeld()) return;
     const naddr = encodeNaddr({ kind: WORLD_KIND, pubkey: ownHome.owner, identifier: ownHome.d, relays: settings.relays.slice(0, 2) });
+    // From a headset, the way a door in the room goes, and VR is kept.
+    if (renderer.xr.isPresenting) {
+      const { url, title } = ownHome;
+      const joined = travelling();
+      return void leaveHeld({ title: title || new URL(url).host, address: url }, buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url }, { immersive: true, joined: joined.joined, mic: joined.mic, ...departing() }));
+    }
     const target = buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: ownHome.url }, { immersive: renderer.xr.isPresenting, joined: travelling().joined, mic: travelling().mic });
     leaving = true;
     crossing.coverNow();
@@ -1583,10 +1615,25 @@ async function start(): Promise<void> {
     // Not "your sign-in didn't answer", which it did (BitBrowser's review of b0945db).
     if (!quiet && (knownByWorldOnly || needsAllow())) {
       if (stillOpenWords()) return say(stillOpenWords());
+      const me = signedInKey;
+      /** Their yes, and the rating given at once. Whether it is over: closed without a yes, nothing more is said. */
+      const allow = async (): Promise<boolean> => {
+        const allowed = renderer.xr.isPresenting ? await asideFor("sign-in", () => ({ shown: true, done: signIn() })) : await signIn();
+        if (!allowed) return !signInHeldBack();
+        const signer = signedInKey === me ? await quietSigner(me) : null;
+        if (signer) signer.close(), await rateDoor(door, stars);
+        else say("Your sign-in didn't answer.\nNothing was sent.");
+        return true;
+      };
+      // Out of VR only by a button that says so.
+      if (renderer.xr.isPresenting && !windowsInVr()) {
+        say(`A rating needs your yes at ${signInHost()}, once.`);
+        return oneButton("rate", { label: "Step out and allow", short: "Allow", act: allow });
+      }
       say(`A rating is signed by BitPortal at ${signInHost()}. Allow BitPortal there, once, and it is sent.`);
-      const allowed = renderer.xr.isPresenting ? await asideFor("sign-in", () => ({ shown: true, done: signIn() })) : await signIn();
-      if (allowed) quiet = await quietSigner(signedInKey);
-      if (!quiet) return say(`BitPortal wasn't allowed at ${signInHost()}.\nNothing was sent. Press your rating again to allow it.`);
+      if (await allow()) return;
+      say("Your browser held BitLogin's window back.");
+      return oneButton("rate", { label: "Open BitLogin", short: "Open", act: allow });
     }
     if (!quiet) return say("Your sign-in didn't answer.\nNothing was sent.");
     try {
@@ -1804,6 +1851,76 @@ async function start(): Promise<void> {
       say("That link couldn’t open. Try again.");
     });
   };
+  /**
+   * Through a door whose address is known, from a headset and without leaving it: the check and its card in the chamber,
+   * and on with the session still held (`moveHeld`). A link in the chat, and "Back" to the world they came from.
+   * `entry`: where in the world the door leads. `gone`: just before the page moves on. `own`: to a world of theirs they
+   * are building (`leaveHeld`).
+   */
+  const crossHeld = async (airlock: string, id: number, o: { entry?: string; gone?: () => void; own?: OwnWorld } = {}): Promise<void> => {
+    const self = await fromLocal(new URL("/go/", location.origin).href);
+    if (id !== departure) return;
+    const own = o.own;
+    const done = await crossInVr({ crossing, airlock, self, ...(o.entry ? { entry: o.entry } : {}), ...(own ? { own: own.card, assess: async (req) => (own.here ? onThisDevice(own.here) : ownDoor(req)) } : {}), move: async (...args) => {
+      if (id !== departure) return;
+      if (own) {
+        // What only this world may have is put on its address now, after their press, and it is gone to by the whole
+        // page: never through the page that keeps the screen, which would hold the address.
+        const to = await own.address(args[0]);
+        if (id !== departure) return;
+        return moveHeld(to, "about:blank", { ...args[2], onList: false, verification: null });
+      }
+      o.gone?.();
+      await moveHeld(...args);
+    } });
+    if (id !== departure) return;
+    state.vrAirlock = "went" in done ? "went" : "back" in done ? "back" : `flat:${done.flat}`;
+    if ("went" in done) return tellCrossing("headset", "went");
+    if ("back" in done) {
+      tellCrossing("headset", done.refused ? refusedEnd(done.refused) : "stayed");
+      return stayed();
+    }
+    // `/go/` as a page would go there without what is theirs alone, so they stay and are told.
+    if (own) throw new Error(`no card for a world of their own: ${done.flat}`);
+    // Something the card doesn't draw: `/go/` as a page, as at a door.
+    document.body.classList.add("leaving");
+    try {
+      await renderer.xr.getSession()?.end();
+    } catch {
+      /* already ended */
+    }
+    location.assign(airlock);
+  };
+  /** A world the visitor is building: what its card says, and the address it is gone to by, made only once they press Go. */
+  interface OwnWorld {
+    card: OwnPlace;
+    /** Its address, where it is on this device itself and nothing can check it. */
+    here?: string;
+    address(arrival: string): Promise<string>;
+  }
+  /** The headset's menu, put away: these doors are pressed on it, and it would stand behind the card, empty. */
+  const menuAway = (): void => xrConsole.setOpen(false);
+  /** From a headset, through a door that isn't a frame in the room: their own home world, and a world they are building. */
+  const leaveHeld = async (where: { title: string; address: string }, airlock: string, own?: OwnWorld): Promise<void> => {
+    if (travelHeld()) return;
+    leaving = true;
+    const id = ++departure;
+    state.leaving = "own";
+    everyDoor?.close();
+    sounds.play("cross");
+    menuAway();
+    crossing.coverNow();
+    presence.setTransit(true);
+    try {
+      await crossing.leave(where);
+      if (id !== departure) return;
+      await crossHeld(airlock, id, own ? { own } : {});
+    } catch {
+      if (id !== departure) return;
+      stayed();
+      say("That door couldn’t open. Try again.");
+    }
+  };
   const dispatchLink = async (raw: string, id: number) => {
     if (travelHeld()) return;
     let url: URL;
@@ -1822,28 +1939,10 @@ async function start(): Promise<void> {
     const going = departing();
     const to = hostParts(url.href);
     if (renderer.xr.isPresenting) {
+      menuAway();
       await crossing.leave({ title: url.host, address: url.href });
       const airlock = buildAirlockUrl(new URL("/go/", location.origin).href, { url: url.href }, { immersive: true, joined: travelling().joined, mic: travelling().mic, ask: true, ...going });
-      const self = await fromLocal(new URL("/go/", location.origin).href);
-      if (id !== departure) return;
-      const done = await crossInVr({ crossing, airlock, self, move: async (...args) => {
-        if (id === departure) await moveHeld(...args);
-      } });
-      if (id !== departure) return;
-      state.vrAirlock = "went" in done ? "went" : "back" in done ? "back" : `flat:${done.flat}`;
-      if ("went" in done) return tellCrossing("headset", "went");
-      if ("back" in done) {
-        tellCrossing("headset", done.refused ? refusedEnd(done.refused) : "stayed");
-        return stayed();
-      }
-      document.body.classList.add("leaving");
-      try {
-        await renderer.xr.getSession()?.end();
-      } catch {
-        /* already ended */
-      }
-      location.assign(airlock);
-      return;
+      return crossHeld(airlock, id);
     }
     await crossing.leave({ title: url.host, address: `${to.prefix}${to.domain}` });
     document.body.classList.add("leaving");
@@ -1897,6 +1996,11 @@ async function start(): Promise<void> {
   };
   // Cyberspace's lectern is read close by: a line said then hangs over its top edge, never over its words.
   const xrConsole = createConsole(controls, { renderer, rig, ask: menuAsk.ask, reading: () => [cyber?.lectern], ...{localPanel} });
+  controls.onSignal(chatBesideTab({
+    filled: () => renderer.xr.isPresenting && xrConsole.open && !!localPanel(xrConsole.section),
+    seen: () => xrConsole.sheet.state.chat,
+    signal: (name) => controls.signal(name),
+  }));
   keptInSight.push(xrConsole.group);
   scene.add(xrConsole.group);
   hooks.console = xrConsole;
@@ -2463,7 +2567,14 @@ async function start(): Promise<void> {
       going: leavingOnPurpose,
     });
   };
-  const computers = addComputers({ prepare: renewAround, controls, panels: () => panels ?? undefined, presenting: () => renderer.xr.isPresenting, relays: () => settings.relays, accent: ACCENT, signIn: () => void signInHere(), guest: () => isGuest(), secure: () => void secureHere() });
+  const computers = addComputers({ prepare: renewAround, controls, panels: () => panels ?? undefined, presenting: () => renderer.xr.isPresenting, relays: () => settings.relays, accent: ACCENT, signIn: () => void signInHere(), guest: () => isGuest(), secure: () => void secureHere(),
+    crossHeld: (w) => {
+      const { joined, mic } = travelling();
+      return leaveHeld({ title: w.card.title, address: w.url }, buildAirlockUrl(new URL("/go/", location.origin).href, { url: w.url }, { immersive: true, joined, mic, ask: true, ...departing() }), {
+        card: w.card, address: w.address, ...(new URL(w.url).protocol === "http:" ? { here: w.url } : {}),
+      });
+    },
+  });
   hooks.computers = computers;
 
   // ------------------------------------------------------- presence
@@ -2549,25 +2660,37 @@ async function start(): Promise<void> {
     const req = whoDoor ? parseAirlockFragment(whoDoor.hash) : null;
     if (travelHeld() || !whoDoor || !req) return;
     leaving = true;
+    const id = ++departure;
     state.leaving = "back";
     everyDoor?.close();
     sounds.play("cross");
     const where = whoDoor.host || "the world you came from";
+    const dest = { ...(req.naddr ? { naddr: req.naddr.raw } : {}), ...(req.url ? { url: req.url } : {}), ...(req.entryPoint ? { entryPoint: req.entryPoint } : {}) };
+    // They go back as they are now: what they set here goes with them, and the room they were in there is theirs to rejoin.
+    const airlock = (immersive: boolean, going: ReturnType<typeof departing>): string =>
+      buildAirlockUrl(new URL("/go/", location.origin).href, dest, { immersive, ...(req.joined ? { joined: true, ...(req.mic ? { mic: true } : {}) } : {}), ...(req.blocked ? { blocked: req.blocked } : {}), ...going });
+    // From a headset, the way a door in the room goes: the check and its card in the chamber, and VR is kept (the
+    // orchestrator, 2026-12-25). Going back ends the offer of the way back, as the Airlock's page ends it.
+    if (renderer.xr.isPresenting) {
+      menuAway();
+      crossing.coverNow();
+      presence.setTransit(true);
+      try {
+        await crossing.leave({ title: where, address: req.url ?? where });
+        if (id !== departure) return;
+        await crossHeld(airlock(true, departing()), id, { ...(req.entryPoint ? { entry: req.entryPoint } : {}), gone: () => forgetWhoDoor(tabStore()) });
+      } catch {
+        if (id !== departure) return;
+        stayed();
+        say("That door couldn’t open. Try again.");
+      }
+      return;
+    }
     // The crossing's room comes up, as it does through any door, and the Airlock is next: it checks the door.
     await crossing.leave({ title: where, address: where });
     document.body.classList.add("leaving");
-    // They left a headset session to come here, or are in one now: the world offers the way back into one.
-    const immersive = renderer.xr.isPresenting || !!req.immersive;
-    // Read before the headset session ends, for the same reason as at a door.
-    const going = departing();
-    try {
-      await renderer.xr.getSession()?.end();
-    } catch {
-      /* already ended */
-    }
-    const dest = { ...(req.naddr ? { naddr: req.naddr.raw } : {}), ...(req.url ? { url: req.url } : {}), ...(req.entryPoint ? { entryPoint: req.entryPoint } : {}) };
-    // They go back as they are now: what they set here goes with them, and the room they were in there is theirs to rejoin.
-    location.assign(buildAirlockUrl(new URL("/go/", location.origin).href, dest, { immersive, ...(req.joined ? { joined: true, ...(req.mic ? { mic: true } : {}) } : {}), ...(req.blocked ? { blocked: req.blocked } : {}), ...going }));
+    // They left a headset session to come here: the world offers the way back into one.
+    location.assign(airlock(!!req.immersive, departing()));
   };
   // Signing in is done here, as in every world: the sign-in address's own window opens at their press, and the
   // room is then read again as whoever they now are, with them put back where they stood. (It used to be a place
@@ -2626,6 +2749,32 @@ async function start(): Promise<void> {
         why,
       );
     });
+  /** One button for what BitLogin has to be opened for (one-button.ts), on the tab they pressed in. */
+  const oneButton = createOneButton({ controls, me: () => (goesAsGuest() ? null : signedInKey), show: (tab) => controls.signal(`show:${tab}`) });
+  /** Whether a press for BitLogin's screen takes them out of VR: then its button says so. */
+  const leavesVr = (): boolean => renderer.xr.isPresenting && !windowsInVr();
+  /** How often they have closed the menu or gone to another of its tabs. */
+  let menuMoves = 0;
+  controls.onSignal((name) => void ((name === "menuClose" || name === "menuTab") && menuMoves++));
+  /** One yes more: the bag, following and private messages (src/shared/one-more-yes.ts). */
+  const headset = {
+    windows: windowsInVr,
+    place: () => {
+      const at = menuMoves;
+      return () => menuMoves === at;
+    },
+    offer: (tab: string, act: () => Promise<boolean>, held = false, show = true): void =>
+      oneButton(tab, {
+        label: () => (leavesVr() ? "Step out and allow" : held ? "Open BitLogin" : "Allow"),
+        short: held ? "Open" : "Allow",
+        act: () =>
+          new Promise<boolean>((done, no) => {
+            // Another way out of VR already on its way takes the press, and this never begins: the button can be pressed again.
+            const late = setTimeout(() => done(false), 6000);
+            asideFor("allow", () => (clearTimeout(late), { shown: true, done: act() })).then(done, no);
+          }),
+      }, show),
+  };
   /** The panel, once it has gone: for a page of their own (account, files, purchases) shown out of VR. */
   const panelGone = (): Promise<void> =>
     new Promise((done) => {
@@ -2669,30 +2818,32 @@ async function start(): Promise<void> {
     if (words) controls.say(words);
     return !!words;
   };
-  const signInHere = async (): Promise<void> => {
-    if (stillOpen()) return;
+  /**
+   * True once they are signed in. Closed without a yes, nothing is said: they know, and the row stands as before. Where
+   * no window came at all, a button opens it (`signInHeldBack`).
+   */
+  const signInHere = async (): Promise<boolean> => {
+    if (stillOpen()) return false;
+    const here = panelHere();
+    let signedIn: boolean;
     // In a headset, under the page that keeps the screen: BitLogin's panel over the room, out of VR in this press, as
     // every world's sign-in is (the Forge's, 2026-12-16), and "Back into VR" once it has gone. Never a window: in
     // BitBrowser a window is a page of its own beside the world, and a sign-in it holds isn't the panel's (the owner,
     // 2026-12-16: "it makes the bit log in panel come back up again as if i was never logged in").
-    if (renderer.xr.isPresenting && panelHere()) {
-      const signedIn = await asideFor("sign-in", () => ({ shown: true, done: signIn() }));
-      if (signedIn) return void chooseAgain("after a press of theirs");
-      if (!panelHere()) return;
-      return void controls.say("You weren't signed in. Press Sign in to try again.", `${signInHost()} was closed before you allowed BitPortal.`);
-    }
+    if (renderer.xr.isPresenting && here) signedIn = await asideFor("sign-in", () => ({ shown: true, done: signIn() }));
     // In a headset with no page above to draw the panel (the room opened as a page of its own): BitLogin's window.
-    if (renderer.xr.isPresenting) {
-      const signedIn = await asideFor("sign-in", () => signInWindow("ask") ?? { shown: false, done: Promise.resolve(false) });
-      if (signedIn) return void chooseAgain("after a press of theirs");
-      // What to do next on the line itself, out of VR and in a hurry; why, behind More.
-      return void controls.say("You weren't signed in. Press Sign in to try again.", `The window at ${signInHost()} was closed before you allowed BitPortal, or your browser didn't let it open.`);
+    else if (renderer.xr.isPresenting) signedIn = await asideFor("sign-in", () => signInWindow("ask") ?? { shown: false, done: Promise.resolve(false) });
+    else signedIn = await signIn();
+    if (signedIn) {
+      await chooseAgain("after a press of theirs");
+      return !!signedInKey;
     }
-    const here = panelHere();
-    if (await signIn()) return void chooseAgain("after a press of theirs");
     // A panel that never came up is said by the menu itself, with what to do next.
-    if (here && !panelHere()) return;
-    controls.say("You weren't signed in. Press Sign in to try again.", here ? `${signInHost()} was closed before you allowed BitPortal.` : `The window at ${signInHost()} was closed before you allowed BitPortal, or your browser didn't let it open.`);
+    if (!here && signInHeldBack()) {
+      controls.say("Your browser held BitLogin's window back.");
+      oneButton("you", { label: "Open BitLogin", short: "Open", act: async () => (await signInHere()) || !signInHeldBack() });
+    }
+    return false;
   };
   // "Sign In using Phone", in a headset, for nobody signed in or a guest: BitLogin's own /headset/ page, where its
   // code, QR and the number to match are shown, never on this site. Once someone is signed in, the room is read again.
@@ -2736,13 +2887,17 @@ async function start(): Promise<void> {
   // "Secure this account", for the guest: BitLogin's panel, over the room. Drawn by the page that keeps the screen
   // where one does, else by the room itself at BitPortal's own address (own-panel.ts); never a window, which can't
   // see the guest. Once secured, the room is read again: they are an account now, by the same key.
-  const secureHere = async (): Promise<void> => {
-    if (stillOpen()) return;
+  const secureHere = async (): Promise<boolean> => {
+    if (stillOpen()) return false;
     // Never a window, even in a headset: a window can't see the guest (BitLogin G6). Out of VR, the panel instead.
     const secure = () => secureAccount({ offered: ownPanelOffered, show: (mode) => showOwnPanel(mode) });
     const said = renderer.xr.isPresenting ? await asideFor("secure", () => ({ shown: true, done: secure() })) : await secure();
-    if (said === "secured") return void chooseAgain("after a press of theirs");
+    if (said === "secured") {
+      await chooseAgain("after a press of theirs");
+      return !!signedInKey;
+    }
     if (said === "no-panel") controls.say(SECURE_ELSEWHERE);
+    return false;
   };
   /**
    * "Already have a BitLogin account?" in a headset (the orchestrator, 2026-12-10: "never hide the line"). Where the
@@ -2799,16 +2954,14 @@ async function start(): Promise<void> {
   facts.signOut = () => void signOutHere();
   const beSomeoneElse = async (): Promise<void> => {
     if (stillOpen()) return;
-    if (renderer.xr.isPresenting) {
-      const changed = await asideFor("sign-in", () => signInWindow("switch") ?? { shown: false, done: Promise.resolve(false) });
-      if (changed) return void chooseAgain("after a press of theirs");
-      return void controls.say("Nothing changed", `The window at ${signInHost()} was closed, or your browser didn't let it open.`);
-    }
     const here = panelHere();
-    if (await switchAccount()) return void chooseAgain("after a press of theirs");
-    if (here && !panelHere()) return;
-    if (here) controls.say(`Nothing changed: ${signInHost()} was closed.`);
-    else controls.say("Nothing changed", `The window at ${signInHost()} was closed, or your browser didn't let it open.`);
+    const changed = renderer.xr.isPresenting ? await asideFor("sign-in", () => signInWindow("switch") ?? { shown: false, done: Promise.resolve(false) }) : await switchAccount();
+    if (changed) return void chooseAgain("after a press of theirs");
+    // Closed without choosing: they are who they were, and nothing is said.
+    if ((renderer.xr.isPresenting || !here) && signInHeldBack()) {
+      controls.say("Your browser held BitLogin's window back.");
+      oneButton("you", { label: "Open BitLogin", short: "Open", act: async () => (await beSomeoneElse(), !signInHeldBack()) });
+    }
   };
   const you: You = addYou({
     controls,
@@ -2870,7 +3023,7 @@ async function start(): Promise<void> {
   if (waiting) setTimeout(() => controls.say(`You blocked ${waiting === 1 ? "1 person" : `${waiting} people`} in a world`, "To block them everywhere you go, say so in Settings on the lobby page, or at your next door."), 3000);
   // Following someone from their card in this room (NSWP-14): their own follow list, changed by their own signer.
   // What ratings are counted from follows at once.
-  const follows = homeFollows({ me: () => (goesAsGuest() ? null : signedInKey), relays: settings.relays, signerFor: quietSigner, say: (text) => controls.say(...oneLine(text)), presenting: () => renderer.xr.isPresenting });
+  const follows = homeFollows({ me: () => (goesAsGuest() ? null : signedInKey), relays: settings.relays, signerFor: quietSigner, say: (text) => controls.say(...oneLine(text)), presenting: () => renderer.xr.isPresenting, headset });
   follows.people.onChange(() => {
     const now = follows.people.follows();
     if (!now || !signedInKey) return;
@@ -2885,6 +3038,7 @@ async function start(): Promise<void> {
     known: (pubkey) => !!follows.people.follows()?.includes(pubkey),
     say: (text) => controls.say(...oneLine(text)),
     presenting: () => renderer.xr.isPresenting,
+    headset,
   });
   // Agents (agents-home.ts): the sessions on their computers, in this room's menu, so in a headset too: the kit's
   // console draws the tab, and a session's conversation is its letters view.
@@ -2922,7 +3076,7 @@ async function start(): Promise<void> {
   // Their bag (NSWP-17): looked through and changed here, at home, and the one thing they hold is taken from it.
   // Whose bag: who is signed in, or, where nobody is, this browser's guest account (BitLogin's), whose bag is its own.
   const bagKey = (): string | null => (signedInKey ? (goesAsGuest() ? null : signedInKey) : guestKey);
-  const carried = homeBag({ me: bagKey, guest: () => !signedInKey && !!guestKey, relays: settings.relays, signerFor: quietSigner, guestSignerFor: quietGuestSigner, say: (text) => controls.say(...oneLine(text)), presenting: () => renderer.xr.isPresenting });
+  const carried = homeBag({ me: bagKey, guest: () => !signedInKey && !!guestKey, relays: settings.relays, signerFor: quietSigner, guestSignerFor: quietGuestSigner, say: (text) => controls.say(...oneLine(text)), presenting: () => renderer.xr.isPresenting, headset });
   // Until it is known who they are, the Bag says it is looking, and not that no bag is kept: a guest's key is on
   // its way from BitLogin, and the kit's words for a visit with no key are for a visit that has none.
   const bagControls = Object.create(controls, {
@@ -3679,6 +3833,8 @@ async function start(): Promise<void> {
       // Opened at Cyberspace's own address, the head of the menu says Cyberspace from the start: it is the room now.
       controls.setTitle("Your room");
       document.title = "Your room · BitPortal";
+      // Cyberspace didn't come: the room is there instead.
+      openingDone();
       if (startsInCyberspace && location.pathname !== "/walk/") history.replaceState(history.state, "", `/walk/${location.search}`);
     });
     if (!trip) return;
@@ -3807,6 +3963,7 @@ async function start(): Promise<void> {
         state.place = "cyberspace";
         renderer.domElement.style.visibility = "";
         if (startsInCyberspace) tellArrival("cyberspace", true);
+        openingDone();
         hereAgain();
         if (presence.session || !arrivesUnseenHere()) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
         void askFriendLists();
@@ -4094,7 +4251,10 @@ async function start(): Promise<void> {
   if (startsInCyberspace) {
     void enterCyber();
     // It couldn't begin (something else holds the way): the room is what they see, so it is whole.
-    if (!places.pending) standSurroundings();
+    if (!places.pending) {
+      standSurroundings();
+      openingDone();
+    }
   }
   const drawWorld = () => renderer.render(scene, camera);
   const includeHall = (gate: PortalGate, pane?: THREE.Object3D) => walkDoors.include(gate.group, pane);
@@ -4353,7 +4513,10 @@ async function start(): Promise<void> {
     }, 200);
   }
   state.ready = true;
-  if (!startsInCyberspace) tellArrival("room", true);
+  if (!startsInCyberspace) {
+    tellArrival("room", true);
+    openingDone();
+  }
   roomOpened();
   // What people thought of these places, behind the room: nothing waits for it.
   void refreshRatings();
@@ -4418,4 +4581,8 @@ async function start(): Promise<void> {
   void readListsUntilRead();
 }
 
-void start();
+void start().catch((e) => {
+  openingFault();
+  // Still a fault nobody caught, for the console and the visitor's own log.
+  throw e;
+});

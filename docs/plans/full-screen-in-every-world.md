@@ -33,8 +33,10 @@ door already makes: the operators' lists, the visitor's blocks, and a stranger's
 - No `here` within `HELLO_MS` means the page in the frame isn't the world it was sent to. That covers a site that
   refused framing (the browser's own error page) and a world that moved its frame somewhere else.
 - **Until a place has answered, it is covered.** A plain cover of the shell's own sits over the frame, so the page
-  under it can't be pressed or read as ours. It shows the world's name and site, "Opening <name>…", for at most
-  `HELLO_MS`. A kit world answers as its script starts, well under a second.
+  under it can't be pressed or read as ours. It shows "Opening <name>…" and the world's site, for at most
+  `HELLO_MS`. The cover is in the page's own HTML (`scripts/opening.mjs`), so it is there before the page's code, and the
+  room's and Cyberspace's pages show the same sign at the same spot until they are drawn. A world whose door gave no name
+  is "a world"; its address is always whole. A kit world answers as its script starts, well under a second.
 - **Not answered:** the frame is cleared (sent to `about:blank`), and the cover says in the shell's own words: "<name>
   sent you somewhere BitPortal doesn't show." It offers **Back** (the last place that answered), and **Go on** where the
   world announced the link through the port (the kit's `go` word). Go on takes the whole tab there, the ordinary way,

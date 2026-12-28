@@ -14,6 +14,21 @@ export function readUsage(raw: unknown): Usage | undefined {
     ...(Number.isSafeInteger(u.reset) && u.reset! > u.at && u.reset! <= u.at + 366*86400 ? {reset:u.reset} : {}) };
 }
 
+/** When a used-up allowance comes back, in seconds; 0 where it isn't used up or nobody said when. */
+export function backAt(usage?: Usage, now = Date.now()/1000): number {
+  if (!allowance(usage, now).limited) return 0;
+  const full = usage!.windows.filter(w => w.reset > now && w.used >= 100).map(w => w.reset);
+  return Math.max(usage!.exhausted && usage!.reset || 0, ...full);
+}
+
+/** Until when it surely can't answer, in seconds; 0 wherever that isn't certain. A refusal counts until its own hour. A
+ *  full window without one is only a figure: it counts for an hour after it was reported. No hour, no certainty. */
+export function surelyOut(usage?: Usage, now = Date.now()/1000): number {
+  if (!usage || usage.at > now + 300 || !usage.exhausted && now - usage.at > 3600) return 0;
+  const full = usage.windows.filter(w => w.reset > now && w.used >= 100).map(w => w.reset);
+  return Math.max(0, usage.exhausted && usage.reset && usage.reset > now ? usage.reset : 0, ...full);
+}
+
 export function allowance(usage?: Usage, now = Date.now()/1000) {
   const unavailable = { limited:false, text:"Subscription usage unavailable" };
   if (!usage || usage.at > now + 300) return unavailable;
