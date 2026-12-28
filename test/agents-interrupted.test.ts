@@ -35,10 +35,10 @@ it("isolates interrupted sends by account, computer, pairing, thread, route and 
   reopened.open(host,thread);
   expect(reopened.receive(host,"d".repeat(64),queued,102)).toBe(false);
   expect(reopened.receive(host,id,queued,103)).toBe(false);
-  expect(reopened.notes(host,thread)[0]?.text).toContain("uncertain");
+  expect(reopened.notes(host,thread)[0]?.text).toContain("Not sure it arrived");
   expect(entries.size).toBe(1);
   expect(reopened.receive(host,id,{...queued,delivery:"steered"},104)).toBe(true);
-  expect(reopened.notes(host,thread)[0]?.text).toContain("Steered");
+  expect(reopened.notes(host,thread)[0]?.text).toContain("On your computer");
   expect(entries.size).toBe(0);
   reopened.reset();
   expect(reopened.notes(host,thread)).toEqual([]);

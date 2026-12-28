@@ -12,8 +12,8 @@ const now = 100;
 
 it("only offers the exact confirmed turn to a writable Codex composer", () => {
   expect(providerCapabilities(base, now).steer.turn).toBe("turn-a");
-  expect(providerCapabilities({...base,detail:{}}, now).steer.reason).toMatch(/Desktop owns this turn/);
-  expect(providerCapabilities({...base,detail:{},session:{...session,where:"runner"}}, now).steer.reason).toMatch(/Refresh/);
+  expect(providerCapabilities({...base,detail:{}}, now).steer.reason).toMatch(/Codex on the computer has this step/);
+  expect(providerCapabilities({...base,detail:{},session:{...session,where:"runner"}}, now).steer.reason).toMatch(/goes in after it/);
   expect(providerCapabilities({ ...base, session: { ...session, where: "runner" } }, now).steer.turn).toBe("turn-a");
   for (const change of [
     { writable: false }, { detail: {} }, { model: "other" }, { attachment: true },
@@ -21,7 +21,7 @@ it("only offers the exact confirmed turn to a writable Codex composer", () => {
   ]) {
     const steer = providerCapabilities({ ...base, ...change }, now).steer;
     expect(steer.turn).toBe("");
-    expect(steer.reason).not.toBe("Steer available");
+    expect(steer.reason).not.toBe("It can take a message right now.");
   }
 });
 

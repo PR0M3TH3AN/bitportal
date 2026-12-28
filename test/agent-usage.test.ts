@@ -14,7 +14,7 @@ it("accepts explicit limits and steering only on the current turn",()=>{
   expect(readMessages(m)?.steerTurn).toBe("turn-123");
   expect(allowance(readMessages(m)?.usage,31).limited).toBe(true);
   expect(readMessages({...m,state:"idle"})?.steerTurn).toBeUndefined();
-  expect(deliveryWords({ok:true,how:"steer",delivery:"steered",why:""})).toContain("active turn");
+  expect(deliveryWords({ok:true,how:"steer",delivery:"steered",why:""})).toBe("On your computer. Codex took it into the step it is on.");
 });
 
 it("says when a used-up allowance comes back, and nothing where nobody said", () => {

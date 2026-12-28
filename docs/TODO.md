@@ -252,4 +252,5 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 - [x] Show recent activity and unseen replies.
 - [x] Tune CHIMERA articulation and check playback.
 - [x] A chat archived by hand counts as read, and its “Finished” line goes. A message written while Claude is at work is taken and goes when that turn is over, where its computer has nswp-agents D437 (`trials/agents.mjs --running-turn`). (2026-12-28)
+- [x] Where a message is, in three words everywhere: Sent, On your computer, Read; and “Not sure it arrived”. “After this step” and “Right now” show only where both are possible. The page says what BitAgents needs before anybody signs in. (2026-12-28)
 - [ ] Deliver replies into every existing session, including when another process owns it. Hold any unverified writer until same-thread delivery is proven.

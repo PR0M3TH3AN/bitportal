@@ -490,7 +490,7 @@ export function rowWords(s: AgentSession): string {
 
 /** How a state reads to a person. */
 export function stateWords(s: SessionState): string {
-  return s === "asks" ? "asks you" : s === "unknown" ? "can't tell" : s;
+  return s === "asks" ? "needs you" : s === "unknown" ? "can't tell" : s;
 }
 
 /** A session's kind as a person says it. */
@@ -498,20 +498,26 @@ export const kindWords = (k: AgentSession["kind"]): string => (k === "claude" ? 
 
 /** The ways a computer starts a turn of its own with a message. */
 const TURNS: ReadonlySet<string> = new Set(["resume", "exec", "claude -p", "app-server"]);
+/** It reached the session, whose turn then failed or was stopped, or got no answer for want of allowance: not the same as
+ *  never having gone in. */
+export const wentIn = (r: HostResult): boolean => r.ok || r.delivery === "unknown" ||
+  (r.spent ? r.spent.kept : r.delivery === "stopped" || (r.delivery === "failed" && TURNS.has(r.how)));
+
 /** How a delivery step reads, for the visitor's own words to a session. */
 export function deliveryWords(r: HostResult, state?: SessionState, kind?: AgentSession["kind"]): string {
+  const busy = state === "working" || state === "asks";
   if (!r.ok && r.spent && kind) return refusedWords(kind, r.spent.kept);
-  if (r.ok && r.delivery === "steered") return "Codex accepted the message in its active turn.";
-  if (!r.ok && r.delivery === "unknown") return "Delivery uncertain. Check the conversation before retrying.";
+  if (r.ok && r.delivery === "steered") return "On your computer. Codex took it into the step it is on.";
+  if (!r.ok && r.delivery === "unknown") return "Not sure it arrived. Look before you send it again.";
   // Its turn had begun, so the message had gone in: only how the turn ended is said. An exit code says nothing to a person.
   if (!r.ok && r.delivery === "stopped") return "Its turn was stopped.";
   if (!r.ok && r.delivery === "failed" && TURNS.has(r.how))
     return `Its turn ended early${r.why && !/^the turn ended\b/.test(r.why) ? `: ${r.why}` : ""}. It may not have answered.`;
   if (!r.ok) return r.why ? `Not sent: ${r.why}` : "Not sent.";
   if (r.how === "inbox" && r.delivery === "queued")
-    return (state === "working" || state === "asks" ? "Delivered. It will read this when its current step ends." : "Delivered to its inbox.") + (r.why ? " " + r.why : "");
+    return "On your computer." + (busy ? " It will read this when its current step ends." : "") + (r.why ? " " + r.why : "");
   const step =
-    r.delivery === "queued" ? "Waiting in its queue" : r.delivery === "started" ? "It has started on it" : r.delivery === "completed" ? "It has finished its turn" : r.delivery === "failed" ? "Its turn failed" : r.delivery === "stopped" ? "Its turn was stopped" : r.delivery === "unknown" ? "It may have been queued: the computer can't tell" : "Taken";
+    r.delivery === "queued" ? "On your computer. It " + (busy ? "goes in after this step" : "waits its turn there") : r.delivery === "started" ? "It has started on it" : r.delivery === "completed" ? "It has finished its turn" : r.delivery === "failed" ? "Its turn failed" : r.delivery === "stopped" ? "Its turn was stopped" : r.delivery === "unknown" ? "Not sure it arrived. Look before you send it again" : "Taken";
   return r.why ? `${step}. ${r.why}` : `${step}.`;
 }
 
