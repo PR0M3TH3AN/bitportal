@@ -27,7 +27,7 @@ describe("your room, its own place", () => {
   it("your room is one press away by name: Home: your room, in Cyberspace and over any world", async () => {
     const room = await read("src/walk/main.ts");
     const shell = await read("src/shell/menu.ts");
-    expect(room).toMatch(/id: "home",[\s\S]{0,120}label: "Home: your room",[\s\S]{0,80}hidden: \(\) => !cyber,[\s\S]{0,40}act: \(\) => leaveCyber\(\)/);
+    expect(room).toMatch(/id: "home",[\s\S]{0,120}label: "Home: your room",[\s\S]{0,200}hidden: \(\) => !cyber && !towardsCyber,[\s\S]{0,60}act: \(\) => leaveCyber\(\)/);
     expect(shell).toContain('id: "home", section: "travel", icon: "home", label: "Home: your room"');
   });
 });
