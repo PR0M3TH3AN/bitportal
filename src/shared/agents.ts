@@ -364,6 +364,8 @@ export function oneRowEach(st: HostState): HostState {
 const OPEN_S = 300;
 /** How long a message waits for a closed chat's limits. Without them nothing goes. */
 const LIMITS_MS = 8_000;
+/** And for its turn to end, where it is at work; then for a list that lets it be sent to again. */
+const WORKS_MS = 20_000, FRESH_MS = 5_000;
 const REOPEN_MS = 240_000;
 // Live updates are primary. Check the open chat on the visible page once a
 // minute and coalesce foreground, online and restored-page notifications.
@@ -650,7 +652,8 @@ export function createAgents(o: AgentsOptions): Agents {
     // What a chat that isn't open may do, asked before a message goes to it. Its record is kept as any other.
     if (ours && reply.answers && sent.get(reply.answers)?.line==="limits-lookup") {
       const m = reply.verb==="messages" ? readMessages(reply.content) : null;
-      answered(reply.answers,m && m.session===sent.get(reply.answers)?.session ? {limits:m.resumeLimits ?? "normal"} : {});
+      // Only what it says: at work it says nothing of them, and says them as soon as the turn is over.
+      answered(reply.answers,m && m.session===sent.get(reply.answers)?.session ? {limits:m.resumeLimits, working:m.state!=="idle"} : {});
       if (!m) return;
     }
     if (reply.verb === "result" && reply.answers && sent.get(reply.answers)?.host === reply.from && answered(reply.answers ?? undefined, reply.content)) return;
@@ -1457,19 +1460,27 @@ export function createAgents(o: AgentsOptions): Agents {
   };
   /**
    * A saved Codex chat's limits as its computer says them now, without opening it here, or why nothing may go to it. The
-   * page only repeats them: its computer reads them again as the message comes, and refuses it where they differ.
+   * page only repeats them: its computer reads them again as the message comes, and refuses it where they differ. A chat
+   * that is at work, on the comment before this one say, is waited for a little: they are known once it has finished.
    */
   const limitsOf = async (h: AgentHost, session: string): Promise<{ limits: ResumeLimits } | { said: string }> => {
-    let ticket = "", timer: ReturnType<typeof setTimeout> | undefined, finish!: (answer: Record<string, unknown>) => void;
-    const answer = new Promise<Record<string, unknown>>((done) => { finish = done; });
+    let ticket = "", timer: ReturnType<typeof setTimeout> | undefined, works = false, finish!: (limits?: ResumeLimits) => void;
+    const answer = new Promise<ResumeLimits | undefined>((done) => { finish = done; });
+    const wait = (ms: number) => { clearTimeout(timer); timer = setTimeout(() => finish(), ms); };
+    const hear = (said: Record<string, unknown>) => {
+      if (said.limits) return finish(said.limits as ResumeLimits);
+      if (said.working === undefined) return finish();
+      if (said.working && !works) wait(WORKS_MS);
+      works = !!said.working;
+    };
     try {
       // For as long as an open chat is followed: a shorter one would end what another page of theirs follows.
-      const r = await command(h, "open", { session, for: OPEN_S }, session, "limits-lookup", (id) => { ticket = id; awaited.set(id, finish); });
+      const r = await command(h, "open", { session, for: OPEN_S }, session, "limits-lookup", (id) => { ticket = id; streaming.add(id); awaited.set(id, hear); });
       if (!r.ok) return { said: r.said };
-      timer = setTimeout(() => finish({}), LIMITS_MS);
-      const limits = (await answer).limits as ResumeLimits | undefined;
-      return limits ? { limits } : { said: "Its computer didn’t say what Codex may do in this chat. Try again, or open the chat in BitAgents and send it there." };
-    } finally { clearTimeout(timer); awaited.delete(ticket); }
+      if (!works) wait(LIMITS_MS);
+      const limits = await answer;
+      return limits ? { limits } : { said: works ? "Codex is still at work in this chat. Send it again when it has finished." : "Its computer didn’t say what Codex may do in this chat. Try again, or open the chat in BitAgents and send it there." };
+    } finally { clearTimeout(timer); streaming.delete(ticket); awaited.delete(ticket); }
   };
   const open = async (host: string, session: string) => {
     const h = hostBy(host);
@@ -1867,6 +1878,12 @@ export function createAgents(o: AgentsOptions): Agents {
         limits === "folder" || limits === "both" ? "This chat has extra folders, and Codex would go on without them. Open the chat in BitAgents to send it all the same, or go on in Codex on that computer." : "";
       if (no) return { ok: false, said: no, step: "failed" };
       const about = resumeWords(limits);
+      // It was at work a moment ago, and the list may still say so: only a fresh one brings Send back.
+      if (limits && !its()?.can.includes("send")) {
+        await list(h.pubkey);
+        for (const end = now() + FRESH_MS; now() < end && started === generation && !its()?.can.includes("send");) await new Promise((r) => setTimeout(r, 100));
+        if (started !== generation || h.owner !== o.me() || hostBy(host)?.addedAt !== h.addedAt) return { ok: false, said: "Account or computer changed. Nothing sent." };
+      }
       const s = its();
       if (!s || !s.can.includes("send")) return { ok: false, said: "It can't be sent to from here just now: its computer says why under its name." };
       if (model !== undefined && !details.get(keyOf(host, session))?.models?.includes(model))

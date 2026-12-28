@@ -128,7 +128,7 @@ export async function commentWindow({ over, room, made, check, press, until, wai
   check(n("and then the second can be sent"), await until(() => pick(titles.cx).isEnabled(), 10000));
   await wait(300);
   await press(pick(titles.cx));
-  check(n("it goes too, once"), await until(() => turns().length === before + 2, 30000), turns().length - before);
+  check(n("it goes too, once"), await until(() => turns().length === before + 2, 40000), [turns().length - before, await choice().innerText().catch(() => "no window")]);
   await until(async () => !(await shown()), 10000);
   count = turns().length - 1;
 

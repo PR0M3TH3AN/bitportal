@@ -208,7 +208,7 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { reader?:object; noLimits?: "silent"|"refused"; resumeLimits?: string; stop?: "ok"|"silent"|"wrong"; starts?: string; deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; takes?: (content: Record<string, unknown>, answer: (c: unknown) => Promise<void>) => Promise<void>; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean; gone?: Set<string>; hostOn?: Set<string>; says?: () => Record<string, unknown> | null; move?: { to?: string[]; shut: Set<string> } } = {}) {
+function standIns(o: { reader?:object; noLimits?: "silent"|"refused"|"wordless"|"works"; worksFirst?: () => Promise<void>; resumeLimits?: string; stop?: "ok"|"silent"|"wrong"; starts?: string; deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; takes?: (content: Record<string, unknown>, answer: (c: unknown) => Promise<void>) => Promise<void>; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean; gone?: Set<string>; hostOn?: Set<string>; says?: () => Record<string, unknown> | null; move?: { to?: string[]; shut: Set<string> } } = {}) {
   const urls = new Set<string>();
   const stored: core.NostrEvent[] = [];
   const lists: string[] = [];
@@ -260,7 +260,13 @@ function standIns(o: { reader?:object; noLimits?: "silent"|"refused"; resumeLimi
     }
     if (verb==="open" && o.noLimits) {
       if (o.noLimits==="refused") await reply(rumor.pubkey,"result",{ok:false,why:"no such session here"},rumor.id);
+      if (o.noLimits==="wordless" || o.noLimits==="works") await reply(rumor.pubkey,"messages",{session:content.session,state:o.noLimits==="works" ? "working" : "idle",at:now(),turns:[]},rumor.id);
       return;
+    }
+    if (verb==="open" && o.worksFirst) {
+      // As the computer does it: no word on its limits while it works, and one as its turn ends.
+      await reply(rumor.pubkey,"messages",{session:content.session,state:"working",at:now(),turns:[],resumeLimits:"normal"},rumor.id);
+      await o.worksFirst();
     }
     if (verb==="open" && o.resumeLimits) {
       await reply(rumor.pubkey,"messages",{session:content.session,state:"idle",at:now(),turns:[],resumeLimits:o.resumeLimits},rumor.id);
@@ -573,6 +579,7 @@ describe("a whole exchange with a computer, sealed for real", () => {
     folder:"This chat has extra folders, and Codex would go on without them. Open the chat in BitAgents to send it all the same, or go on in Codex on that computer.",
     unavailable:"Its computer can’t check what Codex may do in this chat. Go on with it in Codex on that computer.",
     silent:"Its computer didn’t say what Codex may do in this chat. Try again, or open the chat in BitAgents and send it there.",
+    works:"Codex is still at work in this chat. Send it again when it has finished.",
   };
   for (const [limits,no,about] of [["normal","",undefined],["read","","Codex will only read in this chat."],["folder",REFUSED.folder],["both",REFUSED.folder],["unavailable",REFUSED.unavailable]] as const)
     for (const besides of [false,true]) it(`a saved Codex chat that isn't open keeps its limits, or nothing goes · ${limits}${besides ? ", another one open" : ""}`,async()=>{
@@ -604,7 +611,7 @@ describe("a whole exchange with a computer, sealed for real", () => {
       } finally {agents.stop();}
     });
 
-  for (const how of ["silent","refused"] as const) it("nothing goes to a closed Codex chat whose limits its computer doesn't say · "+how,async()=>{
+  for (const [how,no] of [["silent",REFUSED.silent],["refused",REFUSED.silent],["wordless",REFUSED.silent],["works",REFUSED.works]] as const) it("nothing goes to a closed Codex chat whose limits its computer doesn't say · "+how,async()=>{
     vi.useFakeTimers();
     const s=standIns({manualLists:true,noLimits:how}), at=Math.floor(Date.now()/1000);
     const agents=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
@@ -615,11 +622,39 @@ describe("a whole exchange with a computer, sealed for real", () => {
       await vi.advanceTimersByTimeAsync(500);
       expect(agents.session(HOST,SESSION)?.where).toBe("saved");
       const sending=agents.send(HOST,SESSION,"Read the changes");
-      await vi.advanceTimersByTimeAsync(9000);
-      expect(await sending).toEqual({ok:false,step:"failed",said:REFUSED.silent});
+      await vi.advanceTimersByTimeAsync(how==="works" ? 21000 : 9000);
+      expect(await sending).toEqual({ok:false,step:"failed",said:no});
       expect(s.heard.filter(c=>c.verb==="open")).toHaveLength(1);
       expect(s.heard.filter(c=>c.verb==="send")).toEqual([]);
     } finally {agents.stop();vi.useRealTimers();}
+  });
+
+  // Two comments in a row: the second comes while Codex is at work on the first, and the list says so in between.
+  it("a second one for a closed Codex chat waits for its turn to end, and goes with the limits said then",async()=>{
+    let over!:()=>void;
+    const ended=new Promise<void>(done=>{over=done;});
+    const s=standIns({manualLists:true,resumeLimits:"read",worksFirst:()=>ended}), at=Math.floor(Date.now()/1000);
+    const agents=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
+    const state=(more:object)=>s.reply(OWNER,"state",{host:"Desk",at,sessions:[{kind:"codex",id:SESSION,where:"saved",can:["send"],state:"idle",updated:at,...more}]},s.lists.at(-1));
+    const sends=()=>s.heard.filter(c=>c.verb==="send");
+    try {
+      agents.start();
+      await until(()=>!!s.lists.length);
+      await state({});
+      expect(await until(()=>!!agents.session(HOST,SESSION)?.can.includes("send"))).toBe(true);
+      const sending=agents.send(HOST,SESSION,"The second of two");
+      expect(await until(()=>s.heard.some(c=>c.verb==="open"))).toBe(true);
+      await state({state:"working",can:[]});
+      expect(await until(()=>!agents.session(HOST,SESSION)?.can.includes("send"))).toBe(true);
+      expect(sends()).toEqual([]);
+      const lists=s.lists.length;
+      over();
+      expect(await until(()=>s.lists.length>lists)).toBe(true);
+      expect(sends()).toEqual([]);
+      await state({});
+      expect(await sending).toMatchObject({ok:true,about:"Codex will only read in this chat."});
+      expect(sends().map(c=>c.content)).toEqual([{session:SESSION,text:"The second of two",resumeLimits:"read"}]);
+    } finally {agents.stop();}
   });
 
   for (const stop of ["ok","silent","wrong"] as const) it("Stop needs the matching sealed confirmation · "+stop,async()=>{
