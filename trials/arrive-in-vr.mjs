@@ -285,7 +285,9 @@ async function carriedIn({ name = "room carried in with a grant", hash = "#back"
       const listen = xr.addEventListener.bind(xr);
       xr.addEventListener = (type, ...rest) => {
         listen(type, ...rest);
-        if (type === "sessiongranted" && granted) setTimeout(() => xr.dispatchEvent(new Event("sessiongranted")), 0);
+        // Whether it is still unused is looked at when the telling comes, as there (its `DispatchSessionGranted`): one
+        // queued before the first ask, and come to after it, tells nothing.
+        if (type === "sessiongranted" && granted) setTimeout(() => { if (granted) xr.dispatchEvent(new Event("sessiongranted")); else window.__trialSaw("a used grant, not told again"); }, 0);
       };
       xr.isSessionSupported = async () => true;
       let asked = 0;
