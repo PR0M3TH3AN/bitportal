@@ -22,6 +22,8 @@ const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spa
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const PORTAL = "https://portal.bitblocks.network";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+/** WHY=1: only the phone's taps in the middle, none slowed, and what stood before them at the press (never merged). */
+const WHY = process.env.WHY === "1";
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
 const ROUNDS = Number(process.env.ROUNDS ?? 2);
@@ -59,9 +61,26 @@ const watch = ({ late, on }) => {
     seen.at = Math.round(performance.now());
     seen.crossing = window.__bitportalTest?.crossing?.() ?? null;
     // Asked only once the press is over: asking where they stand brings the camera up to date, which a press doesn't.
-    addEventListener("pointerup", () => setTimeout(() => { seen.stood = window.__bitportalTest?.where?.() ?? null; }, 0), { once: true });
+    addEventListener("pointerup", () => setTimeout(() => { seen.stood = window.__bitportalTest?.where?.() ?? null; seen.why = window.__why?.() ?? null; }, 0), { once: true });
   }, { capture: true });
   if (window.top === window || !location.pathname.startsWith("/walk/")) return;
+  // What a tap in the middle could meet, and when the first door stood: asked by itself every 20 ms, from the first picture.
+  const things = () => {
+    const h = window.__bitportalTest;
+    const all = h.pressables();
+    const at = h.where();
+    const ahead = (x) => { const p = h.screenAt(...x.at); return p && Math.abs(p[0] - innerWidth / 2) < 60 && Math.abs(p[1] - innerHeight / 2) < 160; };
+    return { at: Math.round(performance.now()), doors: all.filter((x) => x.kind === "door").length, others: all.filter((x) => x.kind !== "door").length, ahead: all.filter(ahead).map((x) => `${x.kind}: ${String(x.say).slice(0, 40)}, ${Math.round(Math.hypot(x.at[0] - at[0], x.at[2] - at[1]) * 10) / 10} m`).slice(0, 6), steps: h.state.steps ?? 0, path: h.path().length, pointed: h.state.pointed, turn: h.state.cyberTurn, room: h.state.room?.status ?? null };
+  };
+  window.__why = things;
+  const doorsCome = setInterval(() => {
+    const h = window.__bitportalTest;
+    if (typeof h?.state?.firstPicture?.picture !== "number") return;
+    const now = things();
+    if (!now.ahead.some((x) => x.startsWith("door"))) return;
+    clearInterval(doorsCome);
+    seen.doorAhead = now;
+  }, 20);
   const look = setInterval(() => {
     const h = window.__bitportalTest;
     const picture = h?.state?.firstPicture?.picture;
@@ -149,13 +168,15 @@ const CASES = [
 const soon = { phone: [], desk: [] };
 try {
   for (let n = 1; n <= ROUNDS; n++) {
-    const slow = n % 2 === 0 ? 4 : 1;
+    const slow = !WHY && n % 2 === 0 ? 4 : 1;
     for (const c of CASES) {
+      if (WHY && !(c.device === "phone" && c.on === "middle")) continue;
       const late = await visit({ ...c, late: 4000, slow });
       const early = await visit({ ...c, late: 0, slow });
       const name = `${c.name}, round ${n}${slow > 1 ? `, slowed ${slow} times` : ""}`;
       const say = (v) => (v.does ? `${Object.keys(v.does).filter((k) => v.does[k]).join("+") || "nothing"}; ${v.room.at - v.room.picture} ms after the first picture; landed on ${v.top?.landed ?? "nothing in the page"} and ${v.room.landed ?? "nothing in the room"}, the crossing "${v.room.crossing}"${v.top?.cover ? `, ${v.top.cover} up` : ""}` : v.how);
       console.log(`     ${name}\n       early: ${say(early)}\n       late:  ${say(late)}`);
+      if (WHY) for (const [when, v] of [["early", early], ["late", late]]) console.log(`     why, ${when}: picture ${v.room?.picture}, pressed ${v.room?.at}, a door ahead first seen ${v.room?.doorAhead?.at ?? "never"}\n       at the press ${JSON.stringify(v.room?.why ?? null)}\n       at that door ${JSON.stringify(v.room?.doorAhead ?? null)}`);
       if (early.room?.at) soon[c.device].push(early.room.at - early.room.picture);
       check(`${name}: pressed as soon as it can be seen, it lands in the room, under no cover`, early.how === "pressed" && early.room?.landed?.startsWith("CANVAS"), early);
       check(`${name}: and does what the same press does later`, !!early.does && !!late.does && JSON.stringify(early.does) === JSON.stringify(late.does), { early, late });
