@@ -381,13 +381,39 @@ export function usePanel(p: SignInPanel | null): void {
 /** How long the signer is given to say who is signed in, once the panel has gone having been told yes. */
 const SAID_YES_MS = 4000;
 /**
+ * BitLogin's client looks every 400 ms whether its window was closed, and says no at once where the browser opened none.
+ * So a no sooner than this, counted from when its frame is ready and it opens the window, is the browser's and never
+ * theirs, however quickly they close it (test/window-held-back.test.ts holds the client to it).
+ */
+const HELD_BACK_MS = 350;
+/**
  * The window's question, in the panel if there is one: the same answer either way. The signer is what says who is
  * signed in; the panel only says when to look.
  */
 const ask = (c: SignInClient, mode: "ask" | "switch"): Promise<boolean> => whileOpen(askWindow(c, mode));
+/** The last sign-in they asked for ended with no window at all. */
+let windowHeld = false;
+/**
+ * After a sign-in that came to nothing: whether the browser held BitLogin's window back, and not they who closed it. BitLogin's
+ * client says only "no" to both; HELD_BACK_MS tells them apart. Then a button is offered; somebody who closed it knows.
+ */
+export const signInHeldBack = (): boolean => windowHeld;
+/** An earlier question of this page still stands in BitLogin's window: its client brings that to the front and says no at once. */
+const questionStands = (): boolean => {
+  const shown = (globalThis as { [k: symbol]: { window?: Window } | null | undefined })[Symbol.for("bitlogin:question-window")];
+  return !!shown?.window && !shown.window.closed;
+};
 async function askWindow(c: SignInClient, mode: "ask" | "switch"): Promise<boolean> {
+  windowHeld = false;
   if (theirs.length) return false;
-  if (!panel?.offered()) return mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn();
+  if (!panel?.offered()) {
+    // The client opens its window as soon as its frame is ready.
+    let began = Infinity;
+    void c.ready().then(() => (began = Date.now()), () => {});
+    const ok = await (mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn());
+    windowHeld = !ok && !questionStands() && began !== Infinity && Date.now() - began < HELD_BACK_MS;
+    return ok;
+  }
   const yes = (): boolean => {
     const state = c.state();
     return mode === "switch" ? state.signedIn : state.signedIn && !state.needsMore;
@@ -699,6 +725,7 @@ export function signInWindow(mode: "ask" | "switch" = "ask"): { shown: boolean; 
   } catch {
     opened = null;
   }
+  windowHeld = !opened;
   const asked = whileOpen(mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn());
   const done = asked
     .then(() => {
@@ -813,8 +840,6 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
   const known = await answered(c);
   if (c !== made) return "declined";
   ok = !(what === "agent-files" && fileRefused) && !!known && isHex64(known.pubkey) && grantMatches(known, known.pubkey);
-  // From here: loading its frame may take longer than a blocked window does.
-  const began = Date.now();
   if (!ok) {
     try {
       ok = await ask(c, "ask");
@@ -844,7 +869,7 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
     return "declined";
   }
   // No window at all, the first time: it stays ready for one more press, and is put back if none comes.
-  if (waitingFor !== what && Date.now() - began < 2500 && !c.state().signedIn) {
+  if (waitingFor !== what && windowHeld && !c.state().signedIn) {
     waitingFor = what;
     const putBack = (): void => {
       if (waitingFor !== what || made !== c) return;

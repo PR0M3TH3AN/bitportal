@@ -1,22 +1,22 @@
-import { K as u, M as a } from "./bitlogin-shared-r4iUVL75.js";
+import { K as u, M as a } from "./bitlogin-shared-B-6eWxDF.js";
 const l = "bitlogin-panel", s = 1, c = [
   "https://portal.bitblocks.network",
   // BitPortal's new address (the owner, 2026-12-04/05), and its www name.
   "https://bitportal.network",
   "https://www.bitportal.network"
 ];
-function p(n, t, e) {
+function y(n, t, e) {
   const r = u(n);
   return r ? a(t) ? a(r) : c.includes(r) || !!e && (f[r] ?? []).includes(e) : !1;
 }
 const h = ["https://relay.bitblocks.network"], f = {
   "https://relay.bitblocks.network": ["ask", "files"]
 };
-function w(n) {
+function b(n) {
   const t = u(n);
   return !!t && !c.includes(t) && Object.hasOwn(f, t);
 }
-const y = [...c, ...h];
+const w = [...c, ...h];
 function g(n) {
   if (!n || typeof n != "object") return null;
   const t = n;
@@ -49,7 +49,7 @@ function O(n) {
     const e = typeof t.height == "number" && Number.isFinite(t.height) ? Math.min(4e3, Math.max(120, Math.round(t.height))) : null;
     return { t: "size", size: t.size, ...e ? { height: e } : {} };
   }
-  return t.t === "close" ? { t: "close", allowed: t.allowed === !0 } : t.t === "gone" && (t.why === "signed-out" || t.why === "locked") ? { t: "gone", why: t.why } : t.t === "no-storage" && t.opened === !0 ? { t: "no-storage", opened: !0 } : t.t === "busy" && typeof t.busy == "boolean" ? { t: "busy", busy: t.busy } : null;
+  return t.t === "close" ? { t: "close", allowed: t.allowed === !0 } : t.t === "gone" && (t.why === "signed-out" || t.why === "locked") ? { t: "gone", why: t.why } : t.t === "no-storage" && t.opened === !0 ? { t: "no-storage", opened: !0 } : t.t === "busy" && typeof t.busy == "boolean" ? { t: "busy", busy: t.busy } : t.t === "typed" && typeof t.typed == "boolean" ? { t: "typed", typed: t.typed } : null;
 }
 function k(n) {
   const t = [];
@@ -73,10 +73,10 @@ export {
   E as a,
   h as b,
   c,
-  y as d,
-  p as e,
+  w as d,
+  y as e,
   k as f,
-  w as g,
+  b as g,
   g as h,
   d as i,
   m as p,

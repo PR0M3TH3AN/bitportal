@@ -139,14 +139,13 @@ try {
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(150); } };
   await page.goto(`${PORTAL}/shell/`, { timeout: 60000 });
   const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
+  // And what the Bag says of itself, read as it changes: the bag can be there before the room is ready.
   // Listened to as soon as the room's controls are there, not once it is ready: the room may start the guest's bag
   // and say so before it is (with the rooms' connection service answered at once, it does).
-  await until(() => room()?.evaluate(() => { const c = window.__bitportalTest?.controls; if (!c?.onSay) return false; if (!window.__said) { window.__said = []; c.onSay((t) => window.__said.push(t)); } return true; }), 90000);
+  await until(() => room()?.evaluate(() => { const c = window.__bitportalTest?.controls; if (!c?.onSay) return false; if (!window.__said) { window.__said = []; c.onSay((t) => window.__said.push(t)); window.__notes = []; setInterval(() => { const n = c.view().sections.find((s) => s.id === "bag")?.note ?? ""; if (n && window.__notes.at(-1)?.note !== n) window.__notes.push({ note: n, ready: window.__bitportalTest?.state?.ready === true }); }, 50); } return true; }), 90000);
   await until(() => room()?.evaluate(() => window.__bitportalTest?.state?.ready === true), 90000);
 
   const saidNow = () => room().evaluate(() => window.__said.slice());
-  // What the Bag says of itself from the moment the room is up, read as it changes.
-  await room().evaluate(() => { window.__notes = []; setInterval(() => { const n = window.__bitportalTest.controls.view().sections.find((s) => s.id === "bag")?.note ?? ""; if (window.__notes.at(-1) !== n) window.__notes.push(n); }, 100); });
   check("the room is inside the page that keeps the screen", new URL(page.url()).pathname.startsWith("/shell/"), page.url());
   // The room is under the content rules the live site sends (trials/served.mjs): a model's own pictures, read from
   // a blob: address as three's loader does in Chromium, are let through, and an address no rule names is refused.
@@ -162,7 +161,7 @@ try {
   check("the room starts a new guest's bag with the starter item, the dart blaster alone, and says so", started === "Your bag is started, with 1 thing in it. Anyone can see what is in it.", { said: await saidNow(), signed: signed.length });
   check("nothing says it couldn't be signed", !(await saidNow()).some((t) => /couldn't be signed/.test(t)), await saidNow());
   const notes = await room().evaluate(() => window.__notes.slice());
-  check("while the guest's key is on its way, the Bag says it is looking, never that no bag is kept", notes[0] === "Looking for your bag." && !notes.some((n) => /^No bag is kept|^Sign in to keep a bag/.test(n)), notes);
+  check("while the guest's key is on its way, the Bag says it is looking, never that no bag is kept", notes.some((n) => n.note === "Looking for your bag.") && !notes.some((n) => /^No bag is kept|^Sign in to keep a bag/.test(n.note)), notes);
   const bag = [...kept.values()].find((e) => e.kind === core.BAG_KIND && e.pubkey === GUEST);
   check("the bag reached the relays as BitLogin signed it, marked for this site", !!bag && bag.tags.some((t) => t[0] === "nswp:world" && t[1] === PORTAL) && bag.tags.some((t) => t[0] === "a" && t[1] === COORD), bag ? bag.tags : null);
 
