@@ -208,7 +208,7 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { reader?:object; silentOpen?: boolean; resumeLimits?: string; stop?: "ok"|"silent"|"wrong"; starts?: string; deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; takes?: (content: Record<string, unknown>, answer: (c: unknown) => Promise<void>) => Promise<void>; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean; gone?: Set<string>; hostOn?: Set<string>; says?: () => Record<string, unknown> | null; move?: { to?: string[]; shut: Set<string> } } = {}) {
+function standIns(o: { reader?:object; noLimits?: "silent"|"refused"; resumeLimits?: string; stop?: "ok"|"silent"|"wrong"; starts?: string; deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; takes?: (content: Record<string, unknown>, answer: (c: unknown) => Promise<void>) => Promise<void>; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean; gone?: Set<string>; hostOn?: Set<string>; says?: () => Record<string, unknown> | null; move?: { to?: string[]; shut: Set<string> } } = {}) {
   const urls = new Set<string>();
   const stored: core.NostrEvent[] = [];
   const lists: string[] = [];
@@ -258,7 +258,10 @@ function standIns(o: { reader?:object; silentOpen?: boolean; resumeLimits?: stri
       await reply(rumor.pubkey,"messages",{session:content.session,state:"idle",at:now(),turns:[],helper:o.reader},rumor.id);
       return;
     }
-    if (verb==="open" && o.silentOpen) return;
+    if (verb==="open" && o.noLimits) {
+      if (o.noLimits==="refused") await reply(rumor.pubkey,"result",{ok:false,why:"no such session here"},rumor.id);
+      return;
+    }
     if (verb==="open" && o.resumeLimits) {
       await reply(rumor.pubkey,"messages",{session:content.session,state:"idle",at:now(),turns:[],resumeLimits:o.resumeLimits},rumor.id);
       return;
@@ -566,8 +569,13 @@ describe("a whole exchange with a computer, sealed for real", () => {
     } finally {agents.stop();}
   });
 
-  for (const limits of ["read","both","normal","unavailable"]) for (const besides of [false,true])
-    it(`a saved Codex chat that isn't open is asked for its limits first · ${limits}${besides ? ", another one open" : ""}`,async()=>{
+  const REFUSED={
+    folder:"This chat has extra folders, and Codex would go on without them. Open the chat in BitAgents to send it all the same, or go on in Codex on that computer.",
+    unavailable:"Its computer can’t check what Codex may do in this chat. Go on with it in Codex on that computer.",
+    silent:"Its computer didn’t say what Codex may do in this chat. Try again, or open the chat in BitAgents and send it there.",
+  };
+  for (const [limits,no,about] of [["normal","",undefined],["read","","Codex will only read in this chat."],["folder",REFUSED.folder],["both",REFUSED.folder],["unavailable",REFUSED.unavailable]] as const)
+    for (const besides of [false,true]) it(`a saved Codex chat that isn't open keeps its limits, or nothing goes · ${limits}${besides ? ", another one open" : ""}`,async()=>{
       const s=standIns({manualLists:true,resumeLimits:limits}), at=Math.floor(Date.now()/1000), other="f2222222-2222-4222-8222-222222222222";
       const agents=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
       const saved=(id:string)=>({kind:"codex",id,where:"saved",can:["send"],state:"idle",updated:at});
@@ -582,21 +590,23 @@ describe("a whole exchange with a computer, sealed for real", () => {
         }
         const r=await agents.send(HOST,SESSION,"Read the changes"), went=s.heard.filter(c=>c.verb==="send");
         expect(s.heard.filter(c=>c.verb==="open" && c.content.session===SESSION)).toHaveLength(1);
-        if (limits==="unavailable") {
+        if (no) {
           expect(went).toEqual([]);
-          expect([r.ok,r.step,r.said]).toEqual([false,"failed","Codex can’t verify this chat’s permissions. Reopen the chat."]);
+          expect([r.ok,r.step,r.said]).toEqual([false,"failed",no]);
+          expect(agents.lines(HOST,SESSION).some(l=>l.text==="Read the changes")).toBe(false);
         } else {
-          expect([r.ok,went.map(c=>c.content.resumeLimits)]).toEqual([true,[limits]]);
-          expect(r.about).toBe({read:"Codex will only read in this chat.",both:"Codex will only read in this chat. Extra folder permissions won’t carry over.",normal:undefined}[limits]);
+          // What the computer said, and not a word more about what the chat may do.
+          expect(went.map(c=>c.content)).toEqual([{session:SESSION,text:"Read the changes",resumeLimits:limits}]);
+          expect([r.ok,r.about]).toEqual([true,about]);
         }
         // The one they have open stays the one that is followed.
         if (besides) expect(agents.detail!(HOST,other)?.resumeLimits).toBe(limits);
       } finally {agents.stop();}
     });
 
-  it("no answer about its limits: it goes as an ordinary one, and its computer decides",async()=>{
+  for (const how of ["silent","refused"] as const) it("nothing goes to a closed Codex chat whose limits its computer doesn't say · "+how,async()=>{
     vi.useFakeTimers();
-    const s=standIns({manualLists:true,silentOpen:true}), at=Math.floor(Date.now()/1000);
+    const s=standIns({manualLists:true,noLimits:how}), at=Math.floor(Date.now()/1000);
     const agents=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
     try {
       agents.start();
@@ -605,12 +615,10 @@ describe("a whole exchange with a computer, sealed for real", () => {
       await vi.advanceTimersByTimeAsync(500);
       expect(agents.session(HOST,SESSION)?.where).toBe("saved");
       const sending=agents.send(HOST,SESSION,"Read the changes");
-      await vi.advanceTimersByTimeAsync(7900);
+      await vi.advanceTimersByTimeAsync(9000);
+      expect(await sending).toEqual({ok:false,step:"failed",said:REFUSED.silent});
       expect(s.heard.filter(c=>c.verb==="open")).toHaveLength(1);
       expect(s.heard.filter(c=>c.verb==="send")).toEqual([]);
-      await vi.advanceTimersByTimeAsync(1100);
-      await sending;
-      expect(s.heard.filter(c=>c.verb==="send").map(c=>c.content.resumeLimits)).toEqual(["normal"]);
     } finally {agents.stop();vi.useRealTimers();}
   });
 

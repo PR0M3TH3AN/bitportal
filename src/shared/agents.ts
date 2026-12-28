@@ -362,7 +362,7 @@ export function oneRowEach(st: HostState): HostState {
 
 /** How long a session's record is followed for (`open`), and how often it is asked again while shown. */
 const OPEN_S = 300;
-/** How long a message waits for a closed chat's limits. Then it goes as an ordinary one, and its computer decides. */
+/** How long a message waits for a closed chat's limits. Without them nothing goes. */
 const LIMITS_MS = 8_000;
 const REOPEN_MS = 240_000;
 // Live updates are primary. Check the open chat on the visible page once a
@@ -650,7 +650,7 @@ export function createAgents(o: AgentsOptions): Agents {
     // What a chat that isn't open may do, asked before a message goes to it. Its record is kept as any other.
     if (ours && reply.answers && sent.get(reply.answers)?.line==="limits-lookup") {
       const m = reply.verb==="messages" ? readMessages(reply.content) : null;
-      answered(reply.answers,m && m.session===sent.get(reply.answers)?.session ? {limits:m.resumeLimits} : {});
+      answered(reply.answers,m && m.session===sent.get(reply.answers)?.session ? {limits:m.resumeLimits ?? "normal"} : {});
       if (!m) return;
     }
     if (reply.verb === "result" && reply.answers && sent.get(reply.answers)?.host === reply.from && answered(reply.answers ?? undefined, reply.content)) return;
@@ -1455,16 +1455,20 @@ export function createAgents(o: AgentsOptions): Agents {
     const seen = lastAnswer(h.pubkey);
     return `Nothing was sent: ${states.get(h.pubkey)?.state.host || h.name} isn't answering. ${seen ? `It last answered ${ago(seen, sec())}.` : "It hasn't answered here yet."}`;
   };
-  /** A saved Codex chat's limits as its computer says them now, without opening it here. Undefined where it says none in time. */
-  const limitsOf = async (h: AgentHost, session: string): Promise<ResumeLimits | undefined> => {
+  /**
+   * A saved Codex chat's limits as its computer says them now, without opening it here, or why nothing may go to it. The
+   * page only repeats them: its computer reads them again as the message comes, and refuses it where they differ.
+   */
+  const limitsOf = async (h: AgentHost, session: string): Promise<{ limits: ResumeLimits } | { said: string }> => {
     let ticket = "", timer: ReturnType<typeof setTimeout> | undefined, finish!: (answer: Record<string, unknown>) => void;
     const answer = new Promise<Record<string, unknown>>((done) => { finish = done; });
     try {
       // For as long as an open chat is followed: a shorter one would end what another page of theirs follows.
       const r = await command(h, "open", { session, for: OPEN_S }, session, "limits-lookup", (id) => { ticket = id; awaited.set(id, finish); });
-      if (!r.ok) return undefined;
+      if (!r.ok) return { said: r.said };
       timer = setTimeout(() => finish({}), LIMITS_MS);
-      return (await answer).limits as ResumeLimits | undefined;
+      const limits = (await answer).limits as ResumeLimits | undefined;
+      return limits ? { limits } : { said: "Its computer didn’t say what Codex may do in this chat. Try again, or open the chat in BitAgents and send it there." };
     } finally { clearTimeout(timer); awaited.delete(ticket); }
   };
   const open = async (host: string, session: string) => {
@@ -1854,11 +1858,15 @@ export function createAgents(o: AgentsOptions): Agents {
       if (started !== generation || h.owner !== o.me() || hostBy(host)?.addedAt !== h.addedAt) return { ok: false, said: "Account or computer changed. Nothing sent." };
       const its = () => states.get(host)?.state.sessions.find((x) => x.id === session);
       const closed = (x?: AgentSession) => x?.kind === "codex" && x.where === "saved" && x.can.includes("send") && following?.key !== keyOf(host, session) && !details.get(keyOf(host, session))?.resumeLimits;
-      // Nobody has seen how far this chat may go: its computer is asked first, and takes the message only with that.
+      // Nobody has seen how far this chat may go: its computer is asked first. It goes on with just what it had, or not at all.
       const looked = closed(its()) ? await limitsOf(h, session) : undefined;
       if (started !== generation || h.owner !== o.me() || hostBy(host)?.addedAt !== h.addedAt) return { ok: false, said: "Account or computer changed. Nothing sent." };
-      if (looked === "unavailable") return { ok: false, said: resumeWords(looked), step: "failed" };
-      const about = resumeWords(looked);
+      const limits = looked && "limits" in looked ? looked.limits : undefined, no = looked && "said" in looked ? looked.said :
+        limits === "unavailable" ? "Its computer can’t check what Codex may do in this chat. Go on with it in Codex on that computer." :
+        // Its extra folders would be gone from then on: theirs to decide, in the chat, which says so over the message box.
+        limits === "folder" || limits === "both" ? "This chat has extra folders, and Codex would go on without them. Open the chat in BitAgents to send it all the same, or go on in Codex on that computer." : "";
+      if (no) return { ok: false, said: no, step: "failed" };
+      const about = resumeWords(limits);
       const s = its();
       if (!s || !s.can.includes("send")) return { ok: false, said: "It can't be sent to from here just now: its computer says why under its name." };
       if (model !== undefined && !details.get(keyOf(host, session))?.models?.includes(model))
@@ -1867,7 +1875,7 @@ export function createAgents(o: AgentsOptions): Agents {
           details.get(keyOf(host,session))?.steerTurn !== steerTurn))
         return {ok:false,said:"That turn changed. Nothing queued. Review before sending."};
       const key=keyOf(host,session);
-      const resumeLimits=s.kind==="codex" && s.where==="saved" ? looked ?? details.get(key)?.resumeLimits ?? "normal" : undefined;
+      const resumeLimits=s.kind==="codex" && s.where==="saved" ? limits ?? details.get(key)?.resumeLimits ?? "normal" : undefined;
       if (resumeLimits==="unavailable" || resumeLimits && following?.key===key && following.waiting && !details.has(key))
         return {ok:false,said:"Check the chat’s permissions before sending. Your draft stays here."};
       const same = JSON.stringify([h.owner, host, session, words, model ?? "", steerTurn ?? ""]);
