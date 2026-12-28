@@ -104,6 +104,26 @@ export declare const SHEET_LOOK: {
         readonly detailAt: 2;
         readonly detailInk: 0.68;
     };
+    /**
+     * A row that waits, or says what came of it (row-now.ts): its words closer to its edges, so that two lines and two
+     * buttons fit the height the row had. The buttons go under the words where less than `words` is left for those.
+     */
+    readonly now: {
+        readonly pad: 5;
+        readonly words: 140;
+        readonly weight: 650;
+        readonly line: 0.45;
+        readonly done: "#4fd18b";
+        readonly unknown: "#ffb454";
+        readonly off: 0.4;
+        readonly button: {
+            readonly height: 32;
+            readonly padX: 10;
+            readonly gap: 6;
+            readonly under: 6;
+            readonly corners: 9;
+        };
+    };
     /** A line to read. */
     readonly line: {
         readonly pad: readonly [4, 12];
@@ -111,6 +131,14 @@ export declare const SHEET_LOOK: {
         readonly dim: 0.55;
         readonly iconDim: 0.55;
         readonly iconAt: 1;
+    };
+    /** The bar under a line that says how far something is: `gap` under its words, `bar` high, its unlit part in `track` of the ink. */
+    readonly far: {
+        readonly gap: 6;
+        readonly bar: 4;
+        readonly track: 0.2;
+        readonly dash: readonly [8, 8];
+        readonly still: 0.7;
     };
     /** A row typed into: a box and its button, and a line under them. */
     readonly field: {
@@ -124,6 +152,35 @@ export declare const SHEET_LOOK: {
         readonly buttonPad: readonly [6, 14];
         readonly to: 0.86;
         readonly toInk: 0.6;
+    };
+    /**
+     * A field while it is written in, in a headset: what it is for and two small buttons over it (`head`), then its box
+     * across the whole row, its words `text` large, `most` lines of them.
+     */
+    readonly writing: {
+        readonly head: 30;
+        readonly gap: 6;
+        readonly says: 0.8;
+        readonly text: 1.4;
+        readonly pad: readonly [9, 12];
+        readonly most: 4;
+        readonly button: {
+            readonly height: 28;
+            readonly padX: 11;
+            readonly corners: 8;
+            readonly text: 0.93;
+        };
+    };
+    /** The keys under it, on the same sheet: eleven across, each a row to press; `letter` for a single letter or sign. */
+    readonly keys: {
+        readonly pad: readonly [10, 10, 12];
+        readonly gap: 5;
+        readonly across: 11;
+        readonly height: 40;
+        readonly corners: 9;
+        readonly letter: 1.5;
+        readonly word: 1;
+        readonly second: 0.86;
     };
     /** A song's bar: its words, the bar, and where it is. */
     readonly slide: {

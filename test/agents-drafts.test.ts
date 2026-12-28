@@ -318,7 +318,7 @@ describe("the same words in every place on this device", () => {
   function place(d: ReturnType<typeof device>, out = { signed: false }) {
     let owner: string | null = null, visible = false;
     const boxes = new Map<string, string>(), sending = new Set<string>(), asked: string[] = [];
-    const at: { front?: Open; touched: boolean; here: boolean } = { touched: false, here: true };
+    const at: { front?: Open; touched: boolean; here: boolean; put?: string } = { touched: false, here: true };
     const render: Shown = Object.assign((account: string | null, on: boolean) => {
       if (account !== owner) boxes.clear();
       if (!on || account !== owner) at.front = undefined;
@@ -327,6 +327,7 @@ describe("the same words in every place on this device", () => {
     }, {
       again: () => owner ? { owner, drafts: [...boxes] as [string, string][], ...(sending.size ? { sending: [...sending] } : {}), ...(at.front ? { open: at.front } : {}) } : undefined,
       touched: () => at.touched,
+      archived: (was: Open) => was.id === at.put,
       openAgain(was: Again, open: boolean) {
         if (owner !== was.owner || !visible) return false;
         if (open && was.open && !at.front) {
@@ -420,6 +421,8 @@ describe("the same words in every place on this device", () => {
     // The made-up clock here moves the timers alone.
     expect(await late(() => { const at = Date.now() + 30_001; vi.spyOn(Date, "now").mockReturnValue(at); })).toBeUndefined();
     vi.mocked(Date.now).mockRestore();
+    // Put in the archive since: it doesn't come back by itself.
+    expect(await late(p => { p.at.put = "1"; })).toBeUndefined();
     await page.choose("1", { list: true });
     expect(await late(() => {})).toBeUndefined();
   });

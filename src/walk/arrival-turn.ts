@@ -64,3 +64,26 @@ export function nearestViewFirst<P extends { position: readonly number[] }>(plac
   }
   return order;
 }
+
+/**
+ * Cyberspace: degrees to the right on arriving there, so that everything between straight ahead and `edges` (the first
+ * doors of the Feed, src/walk/cyberspace.ts) is whole in the picture, and not a degree more. Nothing where the picture
+ * takes them in already, as a wide screen's does. An upright phone saw no door at all before (the audit of 2026-12-24).
+ */
+export function turnToShow(eye: readonly [number, number], edges: readonly (readonly [number, number])[], half: number): number {
+  const right = Math.max(...edges.map(([x, z]) => (Math.atan2(x - eye[0], eye[1] - z) * 180) / Math.PI));
+  const turn = right + DOOR_CLEAR - half;
+  return Number.isFinite(turn) ? Math.max(0, turn) : 0;
+}
+
+/**
+ * One frame of turning to face a spot, as the kit's walk turns them along it: never faster than `rate` (radians a
+ * second), and eased as it nears. `done` where they face it. `smooth` off (reduced motion): there at once, with no swing.
+ */
+export function turnTowards(yaw: number, from: readonly [number, number], spot: readonly [number, number], dt: number, rate: number, smooth: boolean): { yaw: number; done: boolean } {
+  const want = Math.atan2(from[0] - spot[0], from[1] - spot[1]);
+  const left = ((((want - yaw + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+  if (!smooth || Math.abs(left) < 0.01) return { yaw: yaw + left, done: true };
+  const most = rate * Math.min(Math.max(dt, 0), 0.1);
+  return { yaw: yaw + Math.max(-most, Math.min(most, left * Math.min(1, Math.max(dt, 0) * 7))), done: false };
+}

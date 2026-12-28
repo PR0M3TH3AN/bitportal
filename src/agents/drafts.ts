@@ -303,8 +303,12 @@ export interface Shown {
   takeWords(news: News[]): void;
   /** Whether they pressed, typed or scrolled anything in it since it was last shown: from then on they choose. */
   touched(): boolean;
+  /** They put that thread away since: it doesn't come back by itself. */
+  archived?(open: Open): boolean;
   /** Set here, called there: another thread, or another place in it. */
   placed?: () => void;
+  /** Whether all they wrote is on this device now, so that the page could be closed. */
+  safe?(on: boolean): void;
 }
 /** How long a place just shown waits for the last thread to be there: then they have looked elsewhere. */
 const PLACE_MS = 30_000;
@@ -342,12 +346,12 @@ export function sameWords(o: {
     // Both begun before anything is waited for: the threads may be empty a moment later.
     const words = o.drafts.save(a.owner, as(a));
     if (shown && a.open && !held.again) void o.drafts.keepPlace(a.owner, a.open);
-    await words;
+    o.render.safe?.(await words);
   };
   /** The last thread, once it is here: tried at every draw until they choose for themselves. */
   const place = (): void => {
     if (!bring?.open) return;
-    if (bring.owner !== account || Date.now() > bring.until || bring.open.list || o.render.touched() || o.render.again()?.open) return void (bring = undefined);
+    if (bring.owner !== account || Date.now() > bring.until || bring.open.list || o.render.touched() || o.render.again()?.open || o.render.archived?.(bring.open)) return void (bring = undefined);
     // What the page itself kept as it loaded again comes first.
     if (held.again?.open && o.openToo()) return;
     const { owner, open } = bring;

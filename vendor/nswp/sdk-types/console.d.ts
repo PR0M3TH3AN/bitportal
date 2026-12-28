@@ -36,6 +36,7 @@
  *   // on select:         if (hit) xrConsole.press(hit);
  */
 import * as THREE from "three";
+import type { AskWords } from "./menu-press.js";
 import { type SheetMenu, type SliderGrab } from "./console-sheet.js";
 import { type Controls } from "./ui/model.js";
 import type { PressBoard } from "./press-boxes.js";
@@ -116,12 +117,7 @@ export declare function createConsole(controls: Controls, opts: {
     renderer: THREE.WebGLRenderer;
     rig: THREE.Object3D;
     /** Ask for words on the kit's keyboard in the headset (`panels.keyboard.ask`): for a row to type in, and the chat panel. */
-    ask?: (o: {
-        title: string;
-        value?: string;
-        maxLength?: number;
-        multiline?: boolean;
-    }) => Promise<string | null>;
+    ask?: AskWords;
     /**
      * Whether a hand is busy with something of the world's (a held blaster being aimed): its palm turned up then
      * doesn't bring the arch up. A hand pressing any of its buttons never does.

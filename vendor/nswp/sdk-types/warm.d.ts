@@ -19,6 +19,9 @@
  * quiet room, "Arriving at …", until the world's programs are made, and only then is handed to the world's view
  * (`addViewControls`). A world that hides its own view while it loads calls it before its first frame.
  *
+ * While that quiet room is up the programs are made a few at a time, with a frame of it between (`pauseForStars`): on a
+ * headset whose browser can't compile on its own threads, all of them at once held the stars still for as long.
+ *
  * It never throws, and it never holds anything up for long: a driver that never says it has finished is waited for
  * `WARM.withinMs` at most, and what it hadn't finished is left to the first frame, as before.
  */
@@ -52,6 +55,11 @@ export interface Warmed {
  * layers), before a frame draws it. Resolves when they are made, or after `within` ms at most.
  */
 export declare function warmPrograms(renderer: THREE.WebGLRenderer, scene: THREE.Object3D, camera: THREE.Camera, within?: number): Promise<Warmed>;
+/** For tests and trials: how many pieces were given to three behind the stars, and what they took together, in ms. */
+export declare const warmedInPieces: () => {
+    pieces: number;
+    ms: number;
+};
 /**
  * What a scene gains after `warmPrograms` (a hall's doorways as they arrive, the doors' shared draws, a door's offer
  * tiles, the held hands and controllers on entering a headset) was made inside a frame: on BitPortal's Cyberspace, 13

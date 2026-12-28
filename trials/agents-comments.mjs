@@ -8,29 +8,52 @@ import { build } from "esbuild";
 const ROOT = path.join(import.meta.dirname, "..");
 const INBOX = "wss://inbox.comments.test";
 
-/** A relay in memory: keeps what is published, answers by kind, author, tag and time, and tells who still listens. */
+/**
+ * A relay in memory: keeps what is published, answers by kind, author, tag and time, and tells who still listens. Their
+ * inbox hands over private messages as BitRelay does: only to somebody signed in, and to nobody while `refuse` is on.
+ */
 function memoryRelay() {
   const events = [], open = new Set();
   const fits = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.ids || f.ids.includes(e.id)) && (!f.since || e.created_at >= f.since) &&
     Object.entries(f).every(([k, v]) => k[0] !== "#" || e.tags.some((t) => t[0] === k[1] && v.includes(t[1])));
   const add = (e) => { events.push(e); for (const s of open) if (s.filters.some((f) => fits(f, e))) s.ws.send(JSON.stringify(["EVENT", s.sub, e])); };
-  return { events, add, serve(ws) {
+  const here = { events, add, refuse: false, asked: 0, serve };
+  function serve(ws) {
+    const shut = ws.url().startsWith(INBOX), challenge = `trial-${Math.random()}`;
+    let signed = false;
     ws.onMessage((raw) => {
       let m;
       try { m = JSON.parse(String(raw)); } catch { return; }
       if (m[0] === "EVENT") add(m[1]), ws.send(JSON.stringify(["OK", m[1].id, true, ""]));
       if (m[0] === "CLOSE") for (const s of open) if (s.ws === ws && s.sub === m[1]) open.delete(s);
+      if (m[0] === "AUTH") {
+        const e = m[1], tag = (k) => e?.tags?.find((t) => t[0] === k)?.[1];
+        signed = !here.refuse && e?.kind === 22242 && tag("challenge") === challenge && new URL(tag("relay")).host === new URL(INBOX).host;
+        ws.send(JSON.stringify(["OK", e?.id ?? "", signed, signed ? "" : "restricted: not signed in"]));
+      }
       if (m[0] !== "REQ") return;
+      if (shut && !signed && m.slice(2).some((f) => f.kinds?.includes(1059))) {
+        here.asked++;
+        ws.send(JSON.stringify(["AUTH", challenge]));
+        return ws.send(JSON.stringify(["CLOSED", m[1], "auth-required: sign in to read private messages"]));
+      }
       const filters = m.slice(2);
       for (const e of [...events].sort((a, b) => b.created_at - a.created_at).slice(0, 200)) if (filters.some((f) => fits(f, e))) ws.send(JSON.stringify(["EVENT", m[1], e]));
       ws.send(JSON.stringify(["EOSE", m[1]]));
       open.add({ ws, sub: m[1], filters });
     });
     ws.onClose(() => { for (const s of open) if (s.ws === ws) open.delete(s); });
-  } };
+  }
+  return here;
 }
 
-export async function comments({ contextWith, check, press, until, wait, core, PORTAL, RELAY, OWNER_KEY, seed, titles, turns, goAgents }) {
+/** The sheet put away again, as they would. */
+async function putAway(page, menu) {
+  await menu.getByRole("button", { name: "Close", exact: true }).first().click({ timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(600);
+}
+
+export async function comments({ contextWith, check, press, until, wait, core, PORTAL, RELAY, OWNER_KEY, seed, titles, ids, turns, goAgents }) {
   const out = path.join(process.env.TMPDIR ?? "/tmp", `spatial-comment-${process.pid}.mjs`);
   await build({ entryPoints: [path.join(ROOT, "src/shared/spatial-comment.ts")], bundle: true, format: "esm", platform: "neutral", outfile: out, alias: { "@nswp/core": path.join(ROOT, "vendor/nswp/nswp-core.js") }, logLevel: "error" });
   const form = await import(out);
@@ -77,6 +100,9 @@ export async function comments({ contextWith, check, press, until, wait, core, P
   const hud = page.locator("#threads"), card = hud.locator(".comment-card"), sendHere = card.getByRole("button", { name: "Send here" });
   const words = () => card.innerText().catch(() => "");
   check(n("one from the inbox stands on its card, with no chat open"), await until(() => card.isVisible(), 40000), await words());
+  const line = hud.locator(".comments-waiting"), choice = hud.locator("dialog.comment-sessions"), pick = (d, title) => d.locator(".comment-choices button").filter({ hasText: title });
+  check(n("and one line over the list of threads says that it waits"), await until(async () => (await line.innerText()) === "1 comment waiting", 5000), await line.innerText().catch(() => null));
+  check(n("their relay asked for a sign-in before it handed it over"), relay.asked > 0, relay.asked);
   await shot(page, "no-chat-open");
   const before = turns().length;
   await openThread(hud, titles.saved);
@@ -93,9 +119,9 @@ export async function comments({ contextWith, check, press, until, wait, core, P
         return { ok: b.width > 0 && b.top >= 0 && b.left >= 0 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && (hit === e || e.contains(hit)), box: [b.left, b.top, b.right, b.bottom].map(Math.round) };
       };
       const c = root.querySelector(".comment-card"), buttons = [...c.querySelectorAll(".comment-actions button")].filter((b) => !b.hidden);
-      return { buttons: buttons.map((b) => [b.textContent, whole(b)]), send: whole(root.querySelector("#send")), draft: whole(root.querySelector("#draft")), wide: c.scrollWidth - c.clientWidth, lines: root.querySelector("#record").getBoundingClientRect().height, body: c.querySelector(".comment-body").getBoundingClientRect().height };
+      return { buttons: buttons.map((b) => [b.textContent, whole(b)]), to: whole(c.querySelector(".comment-to")), send: whole(root.querySelector("#send")), draft: whole(root.querySelector("#draft")), wide: c.scrollWidth - c.clientWidth, lines: root.querySelector("#record").getBoundingClientRect().height, body: c.querySelector(".comment-body").getBoundingClientRect().height };
     });
-    check(n(`its buttons and the message box are whole at ${width} by ${height}`), at.buttons.length === 3 && at.buttons.every(([, b]) => b?.ok) && (at.send?.ok || name === "small") && at.draft?.ok && at.wide <= 1, at);
+    check(n(`its buttons and the message box are whole at ${width} by ${height}`), at.buttons.length === 3 && at.to?.ok && at.buttons.every(([, b]) => b?.ok) && (at.send?.ok || name === "small") && at.draft?.ok && at.wide <= 1, at);
     check(n(`the chat still has room to be read at ${width} by ${height}`), at.lines >= 80, at);
     await shot(page, `card-${name}`);
   }
@@ -142,6 +168,45 @@ export async function comments({ contextWith, check, press, until, wait, core, P
   check(n("the words typed and the file chosen are as they were"), await hud.locator("#draft").inputValue() === "Half a thought of mine" && (!chosen || /plan\.png/.test(await hud.locator("#outgoing").innerText())), [await hud.locator("#draft").inputValue(), await hud.locator("#outgoing").innerText().catch(() => null)]);
   check(n("in the chat it is drawn, not raw"), await until(() => hud.locator("#lines .sent-comment canvas").first().isVisible(), 20000), await hud.locator("#lines").innerText().then((t) => t.slice(-400)));
 
+  // ---- They choose the session themselves, with another one open: from the line over the list, at every size.
+  const had = turns().length;
+  await fromWorld(made("e5", { text: "Send this one somewhere else." }));
+  check(n("the line is there with a chat open too"), await until(async () => (await line.innerText()) === "1 comment waiting", 40000), await line.innerText().catch(() => null));
+  await press(line);
+  check(n("it opens the comment over the sessions it can go to"), await until(() => choice.isVisible(), 5000) && (await choice.innerText()).includes("Send this one somewhere else.") && await pick(choice, titles.cx).count() === 1, await choice.innerText().catch(() => ""));
+  check(n("and none that takes no message just now: the Claude app holds this one, and its inbox is shut"), await pick(choice, titles.app).count() === 0, await choice.innerText().catch(() => ""));
+  const about = await pick(choice, titles.cx).innerText().catch(() => "");
+  check(n("each session says its computer and what it is doing"), /laptop · Codex · (working|idle|stopped)/.test(about), about);
+  for (const [width, height, name] of [[1104, 608, "panel"], [390, 844, "phone"], [320, 568, "small"], [844, 390, "lying"]]) {
+    await page.setViewportSize({ width, height });
+    await wait(400);
+    // Nothing squeezed or cut: only a long text and the exact message scroll in a place of their own, all else with the
+    // window, and nothing lies under Close that can't be scrolled out from under it.
+    const at = await choice.evaluate((d) => {
+      const box = d.getBoundingClientRect(), foot = d.querySelector(".comment-actions").getBoundingClientRect();
+      const inside = (e, low) => { const b = e.getBoundingClientRect(); return b.height >= 43 && b.top >= box.top && b.bottom <= low + 1 && b.left >= box.left && b.right <= box.right + 1; };
+      const cut = [...d.querySelectorAll("*")].filter((e) => e.clientHeight && !e.matches("pre, .comment-body > p") && e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY !== "visible").map((e) => e.className || e.tagName);
+      // Close stands under the list, or beside the title on a phone held sideways.
+      const top = foot.top < box.top + box.height / 2, low = top ? box.bottom : foot.top, count = /^\d+ points$/m.test(d.innerText);
+      const first = inside(d.querySelector(".comment-choices button"), low), was = d.scrollTop;
+      d.scrollTop = d.scrollHeight;
+      const last = d.querySelector(".comment-facts").getBoundingClientRect().bottom <= low + 1;
+      d.scrollTop = was;
+      return { box: [box.left, box.top, box.right, box.bottom].map(Math.round), top, count, first, last, cut, close: inside([...d.querySelectorAll(".comment-actions button")].find((b) => !b.hidden), box.bottom), wide: d.scrollWidth - d.clientWidth, words: d.querySelector(".comment-body > p").getBoundingClientRect().height };
+    });
+    check(n(`the first session and Close are whole at ${width} by ${height}, nothing cut`), at.top === (name === "lying") && !at.count && at.first && at.last && !at.cut.length && at.close && at.wide <= 1 && at.words >= 14 && at.box[0] >= 0 && at.box[1] >= 0 && at.box[2] <= width && at.box[3] <= height, at);
+    await shot(page, `choose-${name}`);
+  }
+  await page.setViewportSize({ width: 1104, height: 608 });
+  await wait(900);
+  check(n("nothing goes by opening it"), turns().length === had);
+  const exactly = await choice.locator("pre").textContent();
+  await press(pick(choice, titles.cx));
+  const there = await until(() => turns().slice(had).find((c) => c.prompt === exactly), 30000);
+  check(n("one press on a session sends it there, once, and not to the open one"), !!there && turns().length === had + 1 && there.id === ids.cx, turns().slice(had).map((c) => [c.id, c.prompt?.slice(0, 80)]));
+  check(n("it says so, closes, and the line goes"), await until(async () => !(await choice.isVisible()) && !(await line.isVisible()), 20000), await choice.innerText().catch(() => ""));
+  check(n("the open chat stayed as it was"), (await hud.locator("#title").innerText()).includes(titles.saved));
+
   // ---- A second device of theirs, and the page loaded again: the same wrap is still at the relay.
   const second = await device({ width: 390, height: 844 });
   await second.page.goto(PORTAL + "/agents/");
@@ -171,6 +236,16 @@ export async function comments({ contextWith, check, press, until, wait, core, P
   await press(card2.getByRole("button", { name: "Not now" }));
   check(n("put by, it waits behind one line"), await until(async () => /^1 comment waiting$/.test((await card2.innerText()).trim()), 5000), await card2.innerText());
   await shot(second.page, "put-by-phone");
+  // ---- A relay that takes nobody's sign-in: said, and tried again by itself.
+  relay.refuse = true;
+  const third = await device({ width: 1104, height: 608 });
+  await third.page.goto(PORTAL + "/agents/");
+  const trouble = third.page.locator("#threads .comments-trouble");
+  check(n("where their inbox can't be read, one line says why"), await until(async () => /^Comments from worlds may be missing: .+\. Trying again…$/.test(await trouble.innerText()), 60000), await trouble.innerText().catch(() => null));
+  await shot(third.page, "trouble");
+  relay.refuse = false;
+  check(n("and it goes by itself once it can"), await until(async () => !(await trouble.isVisible()), 60000), await trouble.innerText().catch(() => null));
+  await third.ctx.close();
   check(n("no error on either page"), !threw.length && !second.threw.length, [threw, second.threw]);
   await second.ctx.close();
   await ctx.close();
@@ -189,9 +264,14 @@ export async function comments({ contextWith, check, press, until, wait, core, P
   const id = "d4".repeat(12), here = made("d4", { site: PORTAL, world: { name: "Your room" }, object: undefined, text: "Hang the picture a little lower." });
   check(n("one that says another site made it gets no answer"), await say({ ...here, site: "https://elsewhere.example" }) === null);
   const kept = await say(here);
-  check(n("the page above says it is kept, and nothing else"), JSON.stringify(kept) === JSON.stringify([PORTAL, { nswp: "comment", t: "comment-kept", id }]), kept);
+  // A script's word counts as a press here (the trial's driver gives it one), so the window over the world opens too.
+  check(n("the page above says it is kept, and nothing of who they are"), JSON.stringify(kept) === JSON.stringify([PORTAL, { nswp: "comment", t: "comment-kept", id, choose: true }]), kept);
   const menu = over.page.locator(".shell-menu"), sheet = () => menu.getByRole("button", { name: "Close", exact: true }).isVisible().catch(() => false);
   check(n("no menu opens for it"), !(await sheet()));
+  const above = over.page.locator(".choose-session dialog.comment-sessions");
+  check(n("the window for it does"), await until(() => above.isVisible(), 10000));
+  await press(above.getByRole("button", { name: "Close", exact: true }));
+  check(n("closed, it waits on"), await until(async () => !(await above.isVisible()), 5000));
   const count = turns().length;
   await goAgents(over.page);
   const card3 = menu.locator(".agent-workspace #threads .comment-card");
@@ -200,12 +280,27 @@ export async function comments({ contextWith, check, press, until, wait, core, P
   await openThread(menu.locator(".agent-workspace #threads"), titles.saved);
   await wait(900);
   await shot(over.page, "menu");
+  // A chat's controls come in as it loads, and the message box grows with them: made to grow here, to be sure of it.
+  const shows = () => card3.getByRole("button", { name: "Send here" }).isVisible();
+  const grown = await menu.locator(".agent-workspace #threads #draft").evaluate(async (d) => {
+    const form = d.closest("form"), foot = form.parentElement, before = form.clientHeight;
+    form.style.paddingBottom = "60px";
+    await new Promise((done) => setTimeout(done, 300));
+    const over = foot.scrollHeight > foot.clientHeight + 4;
+    form.style.paddingBottom = "";
+    return { by: form.clientHeight - before, over };
+  });
+  await wait(300);
+  check(n("in the menu the message box growing by itself puts no comment away"), grown.over && await shows(), [grown, await card3.innerText()]);
   const box = await menu.locator(".agent-workspace #threads").evaluate((t) => { const s = t.querySelector("#send").getBoundingClientRect(), b = t.getBoundingClientRect(); return [s.top, s.bottom, b.bottom]; });
   check(n("in the menu the message box's own Send is in sight under it"), box[1] <= box[2] + 1, box);
   const text = await card3.locator("pre").textContent();
   await press(card3.getByRole("button", { name: "Send here" }));
   const sent = await until(() => turns().slice(count).find((c) => c.prompt === text), 30000);
   check(n("sent from the menu by the press, as shown"), !!sent && turns().length === count + 1, turns().slice(count).map((c) => c.prompt?.slice(0, 200)));
+  await putAway(over.page, menu);
+  const { commentWindow } = await import("./comment-window.mjs");
+  await commentWindow({ over: { ...over, seed }, room, made, check, press, until, wait, shot, titles, ids, turns, sheet, PORTAL, contextWith });
   check(n("the site's own rules refused nothing"), !(await over.page.evaluate(() => window.__refused)).length && !over.threw.length, [await over.page.evaluate(() => window.__refused), over.threw]);
   await over.ctx.close();
 }

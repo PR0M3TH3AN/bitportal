@@ -6,8 +6,8 @@ import { detectTier, deviceFit } from "../src/shared/device.js";
 import { doorArt } from "../src/shared/door.js";
 import { placeKind, plateMarks } from "../src/shared/plate.js";
 import { decidePreview, hallPicture, pickPreview, sniffImage } from "../src/shared/preview.js";
-import { finalizeEvent, getPublicKey, parseManifest, parseWorldEvent, verifyEvent, verifyOrigin, type NostrEvent } from "@nswp/core";
-import { formToEvent, manifestFor, manifestLocation, slugify, validateForm, worldToForm, writeRelays, type WorldForm } from "../src/shared/publishing.js";
+import { buildWorldEvent, finalizeEvent, getPublicKey, parseManifest, parseWorldEvent, verifyEvent, verifyOrigin, type NostrEvent } from "@nswp/core";
+import { changedEvent, filledFrom, formToEvent, manifestFor, manifestLocation, slugify, validateForm, worldToForm, writeRelays, type WorldForm } from "../src/shared/publishing.js";
 import { rankShelves } from "../src/shared/rank.js";
 import { DEFAULT_ROOM, roomFromInput } from "../src/shared/room.js";
 import { addSaved, parseLeft, parseSaved, refreshSaved, removeSaved, restoreSaved, savedEntries, SAVED_LIMIT, wallSlot } from "../src/shared/saved.js";
@@ -206,6 +206,54 @@ describe("publishing a world", () => {
     expect(worldToForm(parsed.value)).toEqual({ ...form, topics: "art, museum" });
   });
 
+  it("keeps what the form doesn't show when an announcement is changed", () => {
+    const listing = `30078:${pubkey}:ticket`;
+    const old = buildWorldEvent({
+      d: form.id, title: "Old name", url: form.url, summary: "Short", description: "Short, and then a long text.", modes: ["inline-3d"], capabilities: ["webxr", "rooms", "hand-tracking"],
+      image: { url: "https://museum.example/a.png" }, topics: ["gone"], languages: ["de"], contentWarning: "flashing lights", audience: "kids", category: "game", status: "live",
+      items: "none", access: [listing], byInvitation: true, discovery: "doors", createdAt: 1_800_000_500,
+    });
+    old.tags.push(["published_at", "1700000000"], ["later", "x", "y"], ["expiration", "1800000100"]);
+    const { event, kept } = changedEvent({ ...form, rooms: false }, 1_800_000_400, old);
+    const parsed = parseWorldEvent(finalizeEvent(event, key), { requireSigned: true });
+    expect(kept && parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const w = parsed.value;
+    expect([w.access, w.byInvitation, w.discovery, w.items, w.image?.url, w.languages, w.contentWarning]).toEqual([[listing], true, "doors", "none", "https://museum.example/a.png", ["de"], "flashing lights"]);
+    // What the form shows is the form's.
+    expect([w.title, w.topics, w.audience, w.category, w.status, w.capabilities]).toEqual([form.title, ["art", "museum"], "general", undefined, "beta", ["webxr", "hand-tracking"]]);
+    expect(event.content).toBe("Short, and then a long text.");
+    expect(event.tags).toContainEqual(["published_at", "1700000000"]);
+    expect(event.tags).toContainEqual(["later", "x", "y"]);
+    expect(event.tags.some((t) => t[0] === "expiration")).toBe(false);
+    // Later than the one it replaces, and each single tag once.
+    expect(event.created_at).toBe(1_800_000_501);
+    for (const one of ["d", "title", "summary", "r", "status", "audience", "alt", "content-warning"]) expect(event.tags.filter((t) => t[0] === one).length, one).toBeLessThanOrEqual(1);
+  });
+
+  it("takes nothing over from another world, and nothing is said to be kept where nothing was", () => {
+    const old = { ...formToEvent({ ...form, id: "another" }, 10), tags: [["d", "another"], ["discovery", "doors"]] };
+    expect(changedEvent(form, 20, old)).toEqual({ event: formToEvent(form, 20), kept: false });
+    expect(changedEvent(form, 20, null)).toEqual({ event: formToEvent(form, 20), kept: false });
+    expect(changedEvent(form, 20, formToEvent(form, 10))).toEqual({ event: formToEvent(form, 20), kept: false });
+    // "Adults only" taken back takes its own warning with it.
+    expect(changedEvent(form, 20, formToEvent({ ...form, audience: "adult" }, 10)).event.tags.some((t) => t[0] === "content-warning")).toBe(false);
+  });
+
+  it("fills in what a maker left out of a world that is out, and never what they answered", () => {
+    const out = parseWorldEvent(finalizeEvent(formToEvent(form, 10), key));
+    if (!out.ok) throw new Error("not a world");
+    const typed: WorldForm = { ...form, url: "https://museum.example/new", title: "New name", summary: "", modes: ["inline-3d"], locomotion: "", intensity: "", seated: "", perf: "", topics: "", audience: "kids", category: "", status: "live", rooms: false };
+    expect(filledFrom(typed, out.value, new Set(["url", "id", "title", "audience"]))).toEqual({ filled: true, form: { ...form, url: typed.url, title: "New name", topics: "art, museum", audience: "kids" } });
+    // Emptied or unticked by them stays so.
+    const { form: own } = filledFrom(typed, out.value, new Set(["title", "summary", "rooms", "status", "audience"]));
+    expect([own.summary, own.rooms, own.status, own.topics]).toEqual(["", false, "live", "art, museum"]);
+    // Another address, never taken back unasked; and nothing to say where nothing was left out.
+    expect(filledFrom(typed, out.value, new Set()).form.url).toBe(typed.url);
+    const same = worldToForm(out.value);
+    expect(filledFrom(same, out.value, new Set())).toEqual({ form: same, filled: false });
+  });
+
   it("writes a manifest that makes the announcement verify", async () => {
     const signed = finalizeEvent(formToEvent(form, 1_800_000_000), key);
     const world = parseWorldEvent(signed);
@@ -219,14 +267,24 @@ describe("publishing a world", () => {
 
   it("keeps what an existing manifest already lists", () => {
     const other = "a".repeat(64);
-    const existing = parseManifest({ schema: "nswp/manifest/0.3", listing: "deny", publishers: { [other]: { worlds: ["old"] } }, worlds: { old: { entry: { url: "https://museum.example/old" }, entry_points: ["door"] } }, relays: ["wss://kept.example"] });
-    if (!existing.ok) throw new Error("fixture");
-    const m = manifestFor(pubkey, form, existing.value, ["wss://relay.example"]) as { listing: string; publishers: Record<string, { worlds: string[] }>; worlds: Record<string, { entry_points?: string[] }>; relays: string[] };
+    const existing = { schema: "nswp/manifest/0.3", listing: "deny", publishers: { [other]: { worlds: ["old"] } }, worlds: { old: { entry: { url: "https://museum.example/old" }, entry_points: ["door"] } }, relays: ["wss://kept.example"] };
+    const m = manifestFor(pubkey, form, existing, ["wss://relay.example"]) as { listing: string; publishers: Record<string, { worlds: string[] }>; worlds: Record<string, { entry_points?: string[] }>; relays: string[] };
     expect(m.listing).toBe("deny");
     expect(m.publishers[other]).toEqual({ worlds: ["old"] });
     expect(m.publishers[pubkey]).toEqual({ worlds: ["example-museum"] });
     expect(m.worlds.old?.entry_points).toEqual(["door"]);
     expect(m.relays).toEqual(["wss://kept.example"]);
+  });
+
+  it("changes only this world in a site's file, and leaves every other word", () => {
+    const world = { entry: { url: form.url, modes: ["inline-3d"], later: 1 }, capabilities: ["webxr", "hand-tracking"], named_only: true, access: [`30078:${pubkey}:ticket`], keepers: [pubkey], new_word: { a: 1 } };
+    const file = { schema: "nswp/manifest/0.3", listing: "allow", publishers: { [pubkey]: { worlds: [form.id, "b"], note: "x" } }, worlds: { [form.id]: world, b: { entry: { url: "https://museum.example/b", modes: ["inline-3d"] }, named_only: true } }, relays: ["wss://kept.example"], kit: "0.1.0", another: [1, 2] };
+    const before = JSON.stringify(file);
+    const m = manifestFor(pubkey, form, file, ["wss://relay.example"]) as typeof file;
+    expect(JSON.stringify(file)).toBe(before);
+    expect(m.worlds[form.id]).toEqual({ ...world, entry: { ...world.entry, modes: form.modes }, capabilities: ["webxr", "rooms", "hand-tracking"] });
+    expect({ ...m, schema: "", worlds: { ...m.worlds, [form.id]: null } }).toEqual({ ...file, schema: "", worlds: { ...file.worlds, [form.id]: null } });
+    expect(parseManifest(m).ok).toBe(true);
   });
 
   it("publishes to a person's own write relays, falling back to BitPortal's", () => {

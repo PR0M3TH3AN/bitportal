@@ -88,6 +88,8 @@ export interface UiFeed {
     send(text: string): string | null;
     /** Ask for the post with this key to be deleted. Returns a few words if it couldn't even be tried, or null. */
     remove(key: string): string | null;
+    /** Whose feed it is now, as a number: another one each time a feed is attached, 0 with none. */
+    about(): number;
     view(): FeedView;
 }
 /** The feed a set of controls holds. `changed` is called whenever a renderer should draw again. */

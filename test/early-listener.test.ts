@@ -18,8 +18,9 @@ describe("the kit's early listener", () => {
       expect(scripts[0]).toBe('<script src="/early.js">');
       expect(head).toContain(scripts[0]);
       expect(html.indexOf(scripts[0])).toBeLessThan(html.indexOf('type="module"'));
-      // Right after the charset: nothing before it could be slow to come.
-      expect(head).toMatch(/<meta charset="utf-8">\n(<!--[^\n]*-->\n)?<script src="\/early\.js"><\/script>\n/);
+      // Right after the charset and the page's width, which are lines of the page itself: nothing before it could be slow
+      // to come. The width stands first, or a phone lays the page out as a computer's until this script is here.
+      expect(head).toMatch(/<meta charset="utf-8">\n(<!--[^\n]*-->\n)?<meta name="viewport" content="width=device-width, initial-scale=1">\n(<!--[^\n]*-->\n)?<script src="\/early\.js"><\/script>\n/);
     });
   }
 

@@ -19,7 +19,8 @@
 import { itemCoordinate } from "@nswp/core";
 import { createBag, type Bag } from "nswp-sdk/three";
 import starterJson from "../starter/items.json";
-import { askFor, asks, signInHost, stillOpenWords, type quietGuestSigner, type quietSigner } from "./session.js";
+import { oneMoreYes, type InHeadset } from "./one-more-yes.js";
+import { asks, type quietGuestSigner, type quietSigner } from "./session.js";
 
 /**
  * A few items offered here to begin with (`src/starter/items.json`): put in a bag with one press, like any other
@@ -37,8 +38,9 @@ export interface HomeBagOptions {
   relays: string[];
   signerFor: typeof quietSigner;
   say(text: string): void;
-  /** In a headset: a window that opens can't be seen from in there. */
   presenting(): boolean;
+  /** What a yes needs in a headset (one-more-yes.ts). */
+  headset?: InHeadset;
 }
 
 export interface HomeBag {
@@ -59,7 +61,7 @@ export function homeBag(o: HomeBagOptions): HomeBag {
       ready: allowed,
       async sign(made) {
         const me = o.me();
-        const quiet = me ? await (o.guest() ? o.guestSignerFor(me) : o.signerFor(me)) : null;
+        const quiet = me ? await (o.guest() ? o.guestSignerFor(me) : o.signerFor(me, "bag")) : null;
         if (!quiet) return null;
         try {
           return await quiet.signer.signEvent(made);
@@ -74,17 +76,7 @@ export function homeBag(o: HomeBagOptions): HomeBag {
   return {
     bag,
     allowed,
-    ask(then) {
-      const open = stillOpenWords();
-      if (open) return open;
-      const where = signInHost();
-      if (o.presenting()) return `Changing your bag is one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`;
-      void askFor("bag").then((answer) => {
-        if (answer === "allowed") then();
-        else o.say(answer === "blocked" ? `The window of ${where} is ready now. Press again to open it.` : "Your bag is as it was.");
-      });
-      return `Changing your bag is one more thing ${where} asks you about, once. Its window is opening.`;
-    },
+    ask: (then) => oneMoreYes(o, "bag", "bag", { needs: "Changing your bag needs", late: "You can change your bag now.", tab: "Bag" }, then),
   };
 }
 

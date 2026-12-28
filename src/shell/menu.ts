@@ -42,9 +42,9 @@ import type { PanelMode } from "./panel.js";
 import { oneLine } from "../shared/one-line.js";
 
 export interface ShellMenuOptions {
-  bindUsage?(input: HTMLInputElement): (() => void) | undefined;
+  bindUsage?(input: HTMLInputElement, note?: HTMLElement): (() => void) | undefined;
   /**
-   * They have opened the menu by a press of their own, at a desk or on a phone: what is counted may be told now, with
+   * They have opened the menu, or switched counting on in it, by a press of their own, at a desk or on a phone: what is counted may be told now, with
    * its switch, to whoever wasn't yet (main.ts). `box` is the View row's own, bound already.
    */
   tellCounts?(box: HTMLInputElement): void;
@@ -104,6 +104,12 @@ type SeenRoom = NonNullable<MenuBelow["world"]>["state"]["room"];
 export interface ShellMenu {
   /** Whether the sheet is up. */
   readonly open: boolean;
+  /** Whether the chat is up. */
+  readonly chatUp: boolean;
+  /** The menu's messages in sight ("You are in the room"). They go by themselves. */
+  readonly messages: readonly Element[];
+  /** How far down the menu's own parts at the top reach between two sides of the view (the bar is there on some phones), in pixels. */
+  topTaken(left: number, right: number): number;
   /** Whether this page is drawing the menu for the place in the frame. */
   readonly shown: boolean;
   /**
@@ -135,6 +141,15 @@ export interface ShellMenu {
   /** The place being opened, named at the head of the menu in place of the one they left, until it is up; then null. */
   opening(place: { name: string; address: string } | null): void;
   readonly below: MenuBelow;
+  /** Their agents, as the menu's tab has them, and the menu's element, whose colours are the menu's: for the window over a world (comment-window.ts). */
+  readonly agents: ReturnType<typeof homeAgents>["agents"];
+  readonly look: Element;
+  /** A headset is presenting: the world draws all there is. */
+  headset(): boolean;
+  /** Something is in front of them that a window mustn't stand over: a headset, BitLogin's question, their computers, a notice. */
+  busy(): boolean;
+  /** The sheet goes, and nothing brings it back up. */
+  down(): void;
 }
 
 /** BitLogin's question in the VR way: the kit's `VR_ASKS_TAB`, as a page below describes it. */
@@ -332,17 +347,21 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Native View preference, never a pinned action, DOM overlay or a setting sent to a world.
   const usage = document.createElement("input");
   usage.type = "checkbox";
-  const usageBound = !!o.bindUsage?.(usage);
+  const usageNote = document.createElement("p");
+  const usageBound = !!o.bindUsage?.(usage, usageNote);
   if (usageBound) {
     followSwitch(usage, () => controls.add());
     controls.add({
-      id: "portal-usage-totals", section: "view", label: SHARE,
+      id: "portal-usage-totals", section: "view", label: SHARE, detail: () => usageNote.textContent ?? "",
       on: () => usage.checked,
       act() {
-        if (usage.disabled) return controls.say("Your browser blocks usage sharing.");
+        if (usage.disabled) return controls.say(usageNote.textContent || "This can’t be changed here.");
         usage.checked = !usage.checked;
         usage.dispatchEvent(new Event("change"));
         controls.say(usage.checked ? "Sharing usage totals" : "Usage totals off");
+        // Whoever was never told what is counted is told now: nothing is counted before that. In a headset nobody would
+        // see it: then as they next open the menu out of it.
+        if (usage.checked && !presenting()) o.tellCounts?.(usage);
       },
     });
   }
@@ -453,6 +472,11 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   const place = document.createElement("div");
   place.className = "shell-menu";
   o.view.after(place);
+  // Out of sight and of reach while that note is up: the menu stands above the frame, and on a small phone its bar lay on
+  // the note's only press. Looked at rather than told, so that it comes back however the note went, with its page too.
+  const underNote = (): void => { if (place.inert !== noteOpen()) place.inert = noteOpen(); };
+  setInterval(underNote, 200);
+  underNote();
   // Over a page of this site's own, what the page fills is labelled as this site's own (own-labels.ts). Whether it
   // is, is the origin the browser reported for the page, compared exactly.
   const shown = sameAsLast((view: ReturnType<typeof below.port.view>, origin: string | null | undefined, title: string | null) =>
@@ -490,6 +514,8 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // sheet's: Escape would put away the menu behind it, and leave the sheet. Said before the kit listens, so heard first.
   for (const type of ["keydown", "keyup", "pointerdown"]) addEventListener(type, (e) => {
     if (document.querySelector("dialog.notice[open]")) e.stopImmediatePropagation();
+    // The same for the keys over the window for a comment. A press goes on: the window counts one that came too early.
+    else if (type !== "pointerdown" && document.querySelector(".choose-session")) e.stopImmediatePropagation();
   }, true);
   const menu = mountMenu(port, { parent: place });
   agentsHere.tab.mount(menu);
@@ -600,7 +626,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // have them when it shouldn't. Not from Back, on the cover over a place that is opening (main.ts): Enter there is
   // Back's own (as it is a button's on this page's own sheet), and giving the keys away as it went down meant Back was never pressed.
   // Nor from your computers, over the place: what is typed there is for a terminal.
-  const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-computers, dialog[open]");
+  const onCover = (): boolean => !!document.activeElement?.closest(".shell-cover, .shell-counting, .shell-computers, .choose-session, dialog[open]");
   const frameShouldHaveKeys = (): boolean => !menu.open && !menu.chatOpen && !o.panelOpen() && !onCover();
   const giveBack = (): void => {
     if (frameShouldHaveKeys() && document.activeElement !== o.view) o.view.focus();
@@ -631,6 +657,20 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   return {
     get open() {
       return menu.open;
+    },
+    get chatUp() {
+      return menu.chatOpen;
+    },
+    get messages() {
+      return [...(menu.element.shadowRoot ?? menu.element).querySelectorAll(".says > *")];
+    },
+    topTaken: (left, right) => {
+      let down = 0;
+      for (const part of (menu.element.shadowRoot ?? menu.element).querySelectorAll<HTMLElement>(".id, .menu, .world-tile, .as, .full, .low, .quiet")) {
+        const b = part.getBoundingClientRect();
+        if (b.height > 0 && b.top < innerHeight / 3 && b.right > left && b.left < right && getComputedStyle(part).visibility !== "hidden") down = Math.max(down, b.bottom);
+      }
+      return down;
     },
     get shown() {
       return below.speaks;
@@ -668,5 +708,13 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       return true;
     },
     below,
+    agents: agentsHere.agents,
+    look: menu.element,
+    headset: presenting,
+    busy: () => presenting() || beforeAsks !== undefined || computersWindow.open || noteOpen() || !!document.querySelector("dialog[open]"),
+    down: () => {
+      asideFor = null;
+      menu.setOpen(false);
+    },
   };
 }

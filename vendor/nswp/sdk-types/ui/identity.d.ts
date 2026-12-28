@@ -16,6 +16,7 @@ import { type MenuState, type NostrEvent } from "@nswp/core";
 import { arrival, type GoOptions } from "../index.js";
 import { type PaidGate, type PaidGateOptions } from "../front-room.js";
 import { type People } from "../people.js";
+import { publishWithRoom } from "../relay-room.js";
 import { type Saves } from "../saves.js";
 import { type WorldSigner } from "../signer.js";
 import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
@@ -130,6 +131,10 @@ export declare function signerPlace(): {
     under: string | undefined;
     airlock: string | null;
 };
+/** Whose key is unlocked here now, or null. Asked of the signer there is: unlike `worldSigner()`, it makes none. */
+export declare const signerKeyNow: () => string | null;
+/** Told as `worldSigner().onChange` tells, now or once there is a signer. It makes none either. */
+export declare const onSignerKey: (fn: () => void) => (() => void);
 /** This page's one signer, from the visitor's own client (signer.ts), or the one a place handed over. "none" when there is neither. */
 export declare function worldSigner(): WorldSigner;
 /**
@@ -149,6 +154,11 @@ export declare function useWorldSigner(signer: WorldSigner): void;
  * visitor who is signed in here. One for the page, using the page's one signer.
  */
 export declare function worldSaves(): Saves;
+/**
+ * The `publish` for what this page sends for its visitor (a score, an achievement, their bag), with the room their
+ * account has on BitRelay (relay-room.ts): `createScores({ …, publish: worldPublish() })`. Saves have it by themselves.
+ */
+export declare function worldPublish(): ReturnType<typeof publishWithRoom>;
 /**
  * The way back to a save that was set aside (saves.ts, `others`), under You, and the words said when one is: a row for
  * each, there only while there is one. Two presses, as the world opens again with it. `addViewControls` adds these.
@@ -186,8 +196,8 @@ export declare function onPageRules(fn: () => void): () => void;
 export declare function worldPeople(): People;
 /**
  * Whether a payment is open, so that a press that would open another of the sign-in address's pages does nothing: the
- * payment comes to the front, and the kit says to finish it first (`WorldSigner.paymentFirst`). False for a signer of
- * an older shape, handed over.
+ * payment comes to the front, and the kit says to finish it first (`WorldSigner.paymentFirst`). The same for any other
+ * question of theirs that another row opened (`askAnswerFirst`). False for a signer of an older shape, handed over.
  */
 export declare const paymentIsOpen: (signer: WorldSigner) => boolean;
 /**

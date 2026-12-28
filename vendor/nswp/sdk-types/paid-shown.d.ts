@@ -2,12 +2,12 @@
  * Whether a paid thing someone holds or wears is drawn on them, for everyone else (protocol/10-identity.md, "A paid
  * thing held or worn shows its proof"; docs/plans/selling-a-paid-item-and-skin.md, "Shown to others").
  *
- * A thing is paid where its own signed note sells it (`readThingForSale`), read by the kit that draws it, never on the
- * wearer's word. A paid thing is drawn on a member only beside a proof that checks out (`readProof`): signed by a
+ * A thing is paid where its own signed note says anything of a sale (`saysForSale`), one this kit can't read among
+ * them, read by the kit that draws it, never on the wearer's word, and whether or not the kit sells anything itself. A paid thing is drawn on a member only beside a proof that checks out (`readProof`): signed by a
  * believed service for this thing and the key their checked pass names, not run out, and with that service's list of
  * cancelled receipts in date and not naming it. Anything else, and they are seen holding or wearing nothing, as with
  * an item a world refuses: nobody is told, and nothing is asked again until they show a new proof. A guest (no checked
- * pass) can't show one. A free thing, and every thing while selling is closed (`SELLING_OPEN`), is drawn as always.
+ * pass) can't show one. A free thing is drawn as always.
  *
  * The work follows who is seen, not how many are in the room: a member's proofs are checked only when one of their
  * things is about to be drawn, each signature once (two at most per member: their word doesn't name its thing, so a
@@ -22,14 +22,10 @@ export interface PaidShownOptions {
     note(thing: string): NostrEvent | null;
     /** The cancelled lists, kept for the visit (`createCancelled`). */
     cancelled: CancelledKeeper;
-    /** The services believed, for things for sale and proofs. Left out, the kit's own. */
+    /** The services believed, for proofs. Left out, the kit's own. */
     issuers?: readonly ReceiptIssuer[];
-    /** The platform this kit sells through, where a note names several. */
-    platform?: string;
     /** Now, in seconds. */
     now?: () => number;
-    /** Whether selling is open. Left out, the kit's `SELLING_OPEN`: closed, every thing is drawn as always. */
-    open?: boolean;
 }
 /** Who holds or wears it: the key their checked pass names (none for a guest), and the proofs they showed. */
 export interface Shower {
