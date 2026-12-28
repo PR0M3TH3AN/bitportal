@@ -20,6 +20,7 @@
 //   --requests-only: the 375px phone. With AGENTS_CHECKOUT, add --new-thread for Cathedral, omit for an empty list.
 //   --add-only: pairing and the first screen with a silent computer.
 //   --off-only alone: a computer that is off, and one whose only kept relay is gone.
+//   With AGENTS_CHECKOUT set, --running-turn alone: a message written while Claude is at work, and Archive after it.
 //   --refresh-only alone: Refresh in the room under words not sent yet, by somebody signed in
 //     (with AGENTS_CHECKOUT also with a model chosen, which that runner offers).
 //   With AGENTS_CHECKOUT set, --who-answers alone: another AI goes on with a chat and back, on the page (desk and phone)
@@ -1215,6 +1216,51 @@ async function pressedPage() {
   await page.mouse.up();
   check("pressed: a thread opens though the list changed under the press", stood && await until(async () => await hud.locator("#lines article").count() > 0, 15000), [stood, await hud.locator("#title").innerText().catch(() => "")]);
   check("pressed: and the list is drawn anew right after", await until(async () => !await was.evaluate((e) => e.isConnected), 2000));
+  await ctx.close();
+}
+
+/** A message written while Claude is at work: it waits, can be taken back, and goes when that turn is over (nswp-agents
+ *  D437). Then the chat is archived: neither "Finished" nor "1 new" stays behind. */
+async function runningTurn() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }], hang = path.join(STANDIN, "resume.hang");
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 1280, height: 800 });
+  const page = await ctx.newPage(), hud = page.locator("#threads"), draft = hud.locator("#draft"), send = hud.locator("#send");
+  const turnsNow = () => calls().filter((c) => c.id === ids.saved && c.step === "turn").map((c) => c.prompt);
+  const said = (words) => hud.locator("#lines article").filter({ hasText: words });
+  const say = async (words) => (await draft.fill(words), await until(() => send.isEnabled(), 10000), await press(send));
+  await page.goto(PORTAL + "/agents/");
+  const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.saved }).first();
+  await row.waitFor({ timeout: 20000 });
+  await press(row);
+  fs.writeFileSync(hang, "");
+  await say("Build the long wall");
+  check("running: the first message begins a turn", await until(() => turnsNow().includes("Build the long wall"), 15000), turnsNow());
+  await until(async () => /Working|Running/i.test(await hud.locator("#detail").innerText()), 45000);
+  check("running: nothing says that it can't be written to", !/Can’t reply/.test(await hud.locator("#status").innerText()) && await draft.isEditable(), await hud.locator("#status").innerText());
+  await say("Then the gate");
+  const waits = await until(async () => await said("Then the gate").getByRole("button", { name: "Take back" }).count() === 1, 15000);
+  check("running: a second message is taken, and waits with Take back at it", waits && !turnsNow().includes("Then the gate"), [turnsNow(), await hud.locator("#lines").innerText()]);
+  await say("And a moat");
+  await until(async () => await said("And a moat").getByRole("button", { name: "Take back" }).count() === 1, 15000);
+  await shoot(page, "running-turn-waits");
+  await press(said("And a moat").getByRole("button", { name: "Take back" }));
+  check("running: Take back takes it out again", await until(async () => await said("And a moat").getByRole("button", { name: "Take back" }).count() === 0, 20000));
+  // Another chat in front, so that nothing in this one is read by being open.
+  await draft.fill("");
+  await press(hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.app }).first());
+  fs.rmSync(hang);
+  check("running: once the turn is over the waiting one goes, once, and the one taken back never", await until(() => turnsNow().includes("Then the gate"), 30000) &&
+    (await wait(3000), turnsNow().filter((t) => t === "Then the gate").length === 1 && !turnsNow().includes("And a moat")), turnsNow());
+  const finished = hud.locator("button").filter({ hasText: "Finished · " + titles.saved });
+  fs.appendFileSync(SAVED, line({ type: "assistant", timestamp: iso(Date.now()), message: { role: "assistant", model: "small", content: [{ type: "text", text: "The gate stands." }] } }));
+  const stood = await until(() => finished.first().isVisible(), 45000);
+  check("archive: before it, the chat stands as finished", stood);
+  await hud.locator("#groups .entry:visible").filter({ hasText: titles.saved }).first().locator(".options").click();
+  await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
+  const archived = hud.locator("#groups details").filter({ has: page.locator("summary").filter({ hasText: "Archived" }) });
+  check("archive: its Finished line is gone", await until(async () => await finished.count() === 0, 15000));
+  check("archive: Archived counts it, and calls nothing new", await until(async () => /1$/.test((await archived.locator("summary").innerText()).trim()), 5000), await archived.locator("summary").innerText().catch(() => ""));
+  await shoot(page, "running-turn-archived");
   await ctx.close();
 }
 
@@ -4216,6 +4262,10 @@ async function standardTrials() {
     console.log("Focused trial of messages with the sign-in alone only.");
     await ctx.close();
     await noWindowPage();
+  } else if (runner && process.argv.includes("--running-turn")) {
+    console.log("Focused trial of a message written while Claude is at work only.");
+    await ctx.close();
+    await part(runningTurn);
   } else if (process.argv.includes("--refresh-only")) {
     console.log("Focused trial of Refresh under unsent words only.");
     await ctx.close();

@@ -842,7 +842,7 @@ export function createAgents(o: AgentsOptions): Agents {
         // directory from the computer can restore Send after a queue or writer change.
         const drained = !!was?.pending.length && !pending.length && !m.why;
         const settled = s0 && s0.state !== m.state && (s0.state === "unknown" || s0.state === "working");
-        if (following?.key === k && s0 && !s0.can.includes("send") && (drained || settled) &&
+        if (following?.key === k && s0 && (!s0.can.includes("send") || s0.where === "runner") && (drained || settled) &&
             (m.state === "idle" || m.state === "stopped")) void list(host);
       }
     }

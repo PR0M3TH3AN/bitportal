@@ -28,7 +28,7 @@ import { commentInShort } from "./comment-message.js";
 import { workspace, type Staying } from "./agents-workspace.js";
 import { agentsPane, type Conversation, type Filter, type Selection } from "./agents-pane.js";
 import { plainReply, threadPreview } from "../agents/markdown.js";
-import { archiveAction, setArchived, reopenActive, carryRefs, getLibrary, getSeen, markSeen, organize, saveLibrary, toggleRef, unread } from "./agent-library.js";
+import { archiveAction, readOnArchive, setArchived, reopenActive, carryRefs, getLibrary, getSeen, markSeen, organize, saveLibrary, toggleRef, unread } from "./agent-library.js";
 import { reader } from "../agents/read-aloud.js";
 import { BITRELAY, checkInboxes } from "./agents-inbox.js";
 import { shortNpub } from "@nswp/core";
@@ -1037,6 +1037,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           const v=a.computers().find(v=>v.host.pubkey===entry.host && v.host.owner===me);
           if (!v || !s || s.updated!==entry.s.updated || s.lastReply!==entry.s.lastReply) return refresh();
           store(() => setArchived(prefs,{key:entry.key,s,offline:!!v.trouble||v.silent},archive));
+          if (archive==="Archive" && getLibrary(me).archived?.[entry.key]) readOnArchive(me,{key:entry.key,s},(h,id,event)=>a.noticeSeen?.(h,id,event)), refresh();
         }});
       tools({id:id+"-star",icon:"list",label:prefs.stars.includes(ref) ? "Remove star" : "Star thread",
         act: () => store(() => toggleRef(prefs.stars,ref)) },

@@ -185,6 +185,11 @@ export function setArchived(data: Library, entry: ArchiveEntry, action: ArchiveA
   else (data.archived ??= {})[entry.key] = [entry.s.updated, entry.s.lastReply ?? 0];
   return true;
 }
+/** Archived by the person's own press: its last reply counts as read, and its "Finished" line goes, on every device. */
+export function readOnArchive(owner: string, { key, s }: Pick<Entry, "key" | "s">, noticeSeen?: (host: string, session: string, event: string) => void) {
+  markSeen(owner, key, s.lastReply ?? 0);
+  if (s.notice?.kind === "done") noticeSeen?.(key.slice(0, 64), s.id, s.notice.id);
+}
 /** New work cancels the old choice permanently, even if a turn starts and stops in the same second. */
 export function reopenActive(owner: string, views: readonly HostView[]) {
   const data=getLibrary(owner);

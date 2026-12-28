@@ -201,7 +201,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     previousList = "";
     if (pressed()) pressed.acted();
     else list();
-  }, x => choose(x.host,x.s),copyThreadId,root,menus,say);
+  }, x => choose(x.host,x.s),copyThreadId,root,menus,say,(host,id,event)=>agents.noticeSeen?.(host,id,event));
   const pending = new Set<string>();
   const used = new Map<string, string>();
   const model = el<HTMLSelectElement>("model");
@@ -1051,7 +1051,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const limits=s.kind==="codex" && s.state==="idle" ? resumeWords(info.resumeLimits) : "";
     const help = limits || (stale ? "Turn changed. Choose again." :
       turn ? "Guide the current turn." : picked.some(key) ? "Files use Queue." :
-      nextModel() ? "Model changes use Queue." : s.kind==="claude" ? "Claude can’t steer here." :
+      nextModel() ? "Model changes use Queue." : s.kind==="claude" ? s.state==="working" ? "Send after this turn." : "Claude can’t steer here." :
       active ? "Send after this turn." : steerUnavailable(s));
     if (modeHelp.textContent!==help) modeHelp.textContent=help;
     if (stale) status.textContent = "Steer unavailable. Review the draft and select Queue or the new turn.";

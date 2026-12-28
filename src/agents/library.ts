@@ -1,7 +1,7 @@
 import { threadPreview } from "./markdown.js";
 import { cantReply, closedToReplies } from "../shared/agent-delivery.js";
 import type { HostView } from "../shared/agents.js";
-import { archiveAction, saveArchive, reopenActive, type ArchiveAction, getLibrary, getSeen, organize, saveLibrary, toggleRef, unread, type Entry, type Folder, type Library } from "../shared/agent-library.js";
+import { archiveAction, readOnArchive, saveArchive, reopenActive, type ArchiveAction, getLibrary, getSeen, organize, saveLibrary, toggleRef, unread, type Entry, type Folder, type Library } from "../shared/agent-library.js";
 import { kindWords, rowWords, stateWords } from "../shared/agents-format.js";
 import { rowTime, spokenTime } from "../shared/agent-time.js";
 import type { ContextMenus, MenuFor, MenuItem } from "./menu.js";
@@ -17,7 +17,7 @@ function action(text: string, run: () => void, cls = "") {
 const title = (x: Entry) => x.s.title || "Untitled thread";
 
 export function sidebar(owner: () => string | null, refresh: () => void, choose: (x: Entry) => void, copyId: (host: string, id: string) => void, root: Document | ShadowRoot = document,
-  menus?: ContextMenus, say: (words: string) => void = () => {}) {
+  menus?: ContextMenus, say: (words: string) => void = () => {}, noticeSeen?: (host: string, session: string, event: string) => void) {
   const dialog = root.getElementById("organize") as HTMLDialogElement;
   const expanded = new Set<string>();
   let more = false;
@@ -155,6 +155,7 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
         !saveArchive(me,latest,what)) {
       feedback.textContent = "Couldn’t change this chat. Refresh the list or check storage.";
     } else {
+      if (what === "Archive") readOnArchive(me, latest, noticeSeen);
       refresh();
       focusRow(x, what === "Bring back")();
       if (what==="Archive") {
