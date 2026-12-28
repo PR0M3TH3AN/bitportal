@@ -123,7 +123,7 @@ describe("a guest is themselves in the room (the owner: \"the same guest in ever
     expect(room).toContain("if (!signedInKey && guestKey) return `${SECURE_FIRST} to say what you thought of a place.");
     expect(room).toContain("if (!signedInKey && guestKey) return say(`${SECURE_FIRST} to rate a place.`);");
     // The press, under the line: in Rate, under You, and on the computers sheet. No directions in place of it.
-    expect(room).toContain('controls.add({ id: "rate-secure", section: "rate", icon: "key", tone: "primary", label: SECURE, short: "Secure", hidden: () => !isGuest(), act: () => void secureHere() });');
+    expect(room).toContain('controls.add({ id: "rate-secure", section: "rate", icon: "key", tone: "primary", label: SECURE, short: "Secure", hidden: () => !isGuest(), act: () => void secureHere().then((done) => done && controls.signal("show:rate")) });');
     expect(room).not.toMatch(/under You, then Your account/);
     const you = await read("src/walk/you.ts");
     expect(you).toContain('{ id: "identity-secure", section: "you", icon: "key", tone: "primary", label: "Secure this account", short: "Secure", hidden: () => !(o.secure && o.guest?.()), act: () => o.secure?.() },');
@@ -189,7 +189,7 @@ describe("\"Secure this account\", in BitLogin's panel and never a window", () =
     expect(room).toContain("const secure = () => secureAccount({ offered: ownPanelOffered, show: (mode) => showOwnPanel(mode) });");
     // In a headset, out of VR first, and still the panel: a window can't see the guest.
     expect(room).toContain('const said = renderer.xr.isPresenting ? await asideFor("secure", () => ({ shown: true, done: secure() })) : await secure();');
-    expect(room).toContain('if (said === "secured") return void chooseAgain("after a press of theirs");');
+    expect(room).toContain('if (said === "secured") {\n      await chooseAgain("after a press of theirs");');
     expect(room).toContain('if (said === "no-panel") controls.say(SECURE_ELSEWHERE);');
   });
 });

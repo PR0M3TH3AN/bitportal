@@ -1,6 +1,6 @@
-import { f as A, g as R, d as v } from "./bitlogin-shared-Be1PCoJj.js";
-import { M as L, aM as E, be as C } from "./bitlogin-shared-r4iUVL75.js";
-import { F as B, K as P, C as F, s as N, a as D, P as K, b as T, L as M, c as b } from "./bitlogin-shared-BBSQc6KP.js";
+import { h as A, g as R, e as v } from "./bitlogin-shared-BiZSaAfF.js";
+import { M as L, aM as E, be as C } from "./bitlogin-shared-B-6eWxDF.js";
+import { F as B, K as P, C as F, s as N, a as D, P as K, b as T, L as M, c as b } from "./bitlogin-shared-D0Imikt4.js";
 const I = ["/connect/", "/sites/", "/pair/", "/signer/", "/headset/", "/device/", "/speed/", "/demo.html"];
 function G() {
   try {

@@ -1,4 +1,4 @@
-import { V as u, aT as i, K as l } from "./bitlogin-shared-r4iUVL75.js";
+import { V as u, aT as i, K as l } from "./bitlogin-shared-B-6eWxDF.js";
 const p = 27300, o = {
   /** The longest address a picture, or a banner, may have. */
   pictureChars: 300,

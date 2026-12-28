@@ -1,4 +1,4 @@
-import { K as g, M as v, bK as X, O as V, af as U, aW as M, aX as W, aJ as L } from "./bitlogin-shared-r4iUVL75.js";
+import { K as g, M as v, bK as X, O as V, af as U, aW as M, aX as W, aJ as L } from "./bitlogin-shared-B-6eWxDF.js";
 const ue = "nswp:pairq", H = "q1", Y = 180, ye = 2e3, Z = /^[0-9a-f]{64}$/u, ee = /^[A-Za-z0-9_-]{22}$/u;
 function le(e, t, n) {
   return `${e}/headset/#${H}.${t}.${n}`;

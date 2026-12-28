@@ -7,7 +7,7 @@
  * so nobody else is asked to allow BitPortal again for it.
  */
 import { publishBacked, queryBacked } from "nswp-sdk/ui";
-import { asks, askFor, knownSignedIn, quietSigner, readSignedIn, signIn, signInHost, stillOpenWords } from "../shared/session.js";
+import { asks, askFor, knownSignedIn, quietSigner, readSignedIn, signIn, signInHeldBack, signInHost, stillOpenWords } from "../shared/session.js";
 import { loadSettings } from "../shared/settings.js";
 import { buildReport, findTarget, isReason, REASONS, reportRelays, worldAddress, type ReportTarget } from "../shared/report.js";
 
@@ -64,6 +64,11 @@ async function start(): Promise<void> {
   addEventListener("storage", (e: StorageEvent) => void (e.key === "bitportal:signed-in" && showSignedIn()));
   signInButton.addEventListener("click", () => void signIn().then(showSignedIn));
 
+  /** The browser opened no window: the same button opens it, and the report then goes. */
+  const heldBack = (): void => {
+    say("Your browser held BitLogin's window back. Nothing was sent yet.");
+    send.textContent = "Open BitLogin and send";
+  };
   let busy = false;
   form.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -72,12 +77,13 @@ async function start(): Promise<void> {
     if (!isReason(reason)) return say("Pick what's wrong with it first.");
     busy = true;
     send.disabled = true;
+    showSignedIn();
     void (async () => {
       try {
         let me = knownSignedIn()?.pubkey ?? (await readSignedIn())?.pubkey ?? null;
         if (!me) {
           say(`Sign in at ${signInHost()} to send a report, in its own window.`);
-          if (!(await signIn())) return say("You weren't signed in, so nothing was sent. Press again to try.");
+          if (!(await signIn())) return signInHeldBack() ? heldBack() : say("");
           showSignedIn();
           me = (await readSignedIn())?.pubkey ?? null;
           if (!me) return say("You weren't signed in, so nothing was sent. Press again to try.");
@@ -88,7 +94,9 @@ async function start(): Promise<void> {
           if (open) return say(open);
           say(`Asking ${signInHost()}. If it needs your yes, its window opens.`);
           const answer = await askFor("report");
-          if (answer !== "allowed") return say(answer === "blocked" ? `The window of ${signInHost()} is ready now. Press Send report again to open it.` : "Nothing was sent: BitPortal wasn't let sign reports.");
+          if (answer === "blocked") return heldBack();
+          // Theirs to say no to: the report stands there as they wrote it.
+          if (answer !== "allowed") return say(stillOpenWords());
         }
         const held = await quietSigner(me, "report");
         if (!held) return say(`${signInHost()} didn't answer, so nothing was sent. Press again to try.`);
