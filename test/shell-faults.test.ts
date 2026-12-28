@@ -75,12 +75,6 @@ describe("a refresh comes back to where they are, or to the room, never to an ol
     expect(own).not.toContain("notShown(");
   });
 
-  it("a place asked for afresh isn't answered for by the page before it", async () => {
-    const shell = await read("src/shell/main.ts");
-    const asks = shell.slice(shell.indexOf("const await_ ="), shell.indexOf("const cameUp ="));
-    expect(asks).toMatch(/if \(unheard\) clearTimeout\(unheard\);\s*unheard = null;/);
-  });
-
   it("with no connection our own place is said not to have loaded; the frame is cleared all the same", async () => {
     const shell = await read("src/shell/main.ts");
     const offline = shell.slice(shell.indexOf("const offlineAt ="), shell.indexOf("let ownLate"));

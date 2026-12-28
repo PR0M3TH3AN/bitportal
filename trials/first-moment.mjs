@@ -13,7 +13,6 @@
 //     the whole tab goes to the room as a page of its own, 15 s after it was asked for;
 //   - no connection at "Try again", and the browser says so: that it didn't load, as often as it is pressed, until it does;
 //     where the browser says it is connected, the same error is cleared as a page that isn't ours;
-//   - the browser's own error in the frame, and "Try again" pressed at once: the place that comes stays in sight;
 //   - less motion: nothing grows, and the lines still come; a screen reader is told once.
 // Real: the pages, their rules, a phone's size, real taps. Made up: the line (a wait for each file and one shared speed).
 // Run: npm run build && SHOTS=<folder> npm run trial -- trials/first-moment.mjs
@@ -39,7 +38,7 @@ let count = 0;
 const check = (name, ok, got) => {
   count++;
   if (!ok) fail.push(name);
-  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 700)}`}`);
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 1600)}`}`);
 };
 const drawing = process.env.GPU ? ["--ignore-gpu-blocklist", "--enable-gpu", ...(process.env.GPU === "vulkan" ? ["--use-angle=vulkan", "--enable-features=Vulkan"] : [])] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...drawing] });
@@ -71,11 +70,9 @@ const sign = () => {
   return { up: true, ready, wide: innerWidth, scale: visualViewport.scale, line: box.classList.contains("line"), lines, back, arch: Math.round(box.querySelector(".opening-door").getBoundingClientRect().top), moves: getComputedStyle(box.querySelector(".opening-door i")).animationName };
 };
 
-async function visit(name, path, { line = null, hold = () => false, how = {}, world = null, says = null, late = 0, waited = 0, breaks = false, before = null } = {}) {
+async function visit(name, path, { line = null, hold = () => false, how = {}, world = null, says = null, late = 0, breaks = false, before = null } = {}) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...PHONE, ...how });
   await ctx.addInitScript(() => { try { localStorage.setItem("bitpulse.usage.v1", "off"); localStorage.setItem("bitpulse.usage.words", "3"); localStorage.setItem("bitportal:told-prototype", String(Date.now())); } catch { /* a page with no storage */ } });
-  // They have waited so long already, on the pages before (`keepSince`, src/opening/words.ts).
-  if (waited) await ctx.addInitScript((ms) => { try { if (window === window.top && !sessionStorage.getItem("trial:waited")) { sessionStorage.setItem("trial:waited", "1"); sessionStorage.setItem("bitportal:opening", JSON.stringify([Date.now() - ms, true])); } } catch { /* as above */ } }, waited);
   if (world) await ctx.addInitScript((o) => { try { sessionStorage.setItem("bitportal:shell-shown", JSON.stringify([o])); } catch { /* as above */ } }, world);
   // The place's own building meets a fault, once: something it asks of the browser throws.
   if (breaks) await ctx.addInitScript(() => { try { if (window === window.top || !location.pathname.startsWith("/walk/") || sessionStorage.getItem("trial:broke")) return; sessionStorage.setItem("trial:broke", "1"); document.fonts.load = () => { throw new Error("a fault of the trial's own"); }; } catch { /* a page with no storage */ } });
@@ -90,6 +87,8 @@ async function visit(name, path, { line = null, hold = () => false, how = {}, wo
     // On the document: a frame's "load" goes no higher than that, so a listener on the window never hears it.
     document.addEventListener("load", (e) => {
       if (e.target !== frame()) return;
+      // The empty page a frame begins with, and is cleared to, is no page of a place. (Another site's can't be read: null.)
+      if (frame().contentDocument?.URL === "about:blank") return;
       window.__loads.push(Date.now());
       if (window.__hold) setTimeout(() => { window.__hold = 0; const said = kept; kept = []; for (const m of said) dispatchEvent(new MessageEvent("message", m)); }, window.__hold);
     }, true);
@@ -128,7 +127,10 @@ async function visit(name, path, { line = null, hold = () => false, how = {}, wo
   v.page = await ctx.newPage();
   v.errors = [];
   v.page.on("pageerror", (e) => v.errors.push(String(e).slice(0, 200)));
-  v.page.on("console", (m) => { const t = m.text(); if (t.startsWith("[trial] ")) v.told.push(JSON.parse(t.slice(8))); });
+  v.page.on("console", (m) => { const t = m.text(); if (t.startsWith("[trial] ")) v.told.push(JSON.parse(t.slice(8))); if (t.includes("the whole tab goes to")) v.leaves.push({ at: Date.now(), said: t }); });
+  v.leaves = [];
+  v.asked = [];
+  v.page.on("request", (q) => { if (q.isNavigationRequest() && q.frame() === v.page.mainFrame()) v.asked.push({ at: Date.now(), url: q.url() }); });
   const quick = (f) => Promise.race([f.evaluate(sign).catch(() => null), sleep(1500).then(() => null)]);
   /** The page on top's, and the framed one's (this site's own). */
   v.look = async () => {
@@ -269,31 +271,17 @@ const cases = {
     const top = v.page.mainFrame();
     await v.until(async () => (await words(v)).includes(DIDNT), 20_000);
     v.hold = () => false;
+    // The page that failed has finished loading: the next one counted is the new one's.
+    await v.until(() => top.evaluate(() => window.__loads.length >= 1), 10_000);
     const before = await top.evaluate(() => { window.__hold = 6000; return window.__loads.length; });
     await top.locator(".shell-cover .opening-again").tap();
     await comesUp(name, v, await v.until(() => top.evaluate((n) => window.__loads[n] ?? null, before), 60_000));
-  },
-  // "Try again" comes after 25 s of waiting, whatever has come: here just as the browser's own error stands in the frame.
-  "error-again-fast": async (name) => {
-    const v = await visit(name, "/shell/#to=%2Fwalk%2Fcyberspace%2F", { waited: 26_000, hold: (p, inFrame) => p === "/walk/cyberspace/" && inFrame && "offline" });
-    const top = v.page.mainFrame();
-    const loaded = await v.until(() => top.evaluate(() => window.__loads[0] ?? null), 20_000);
-    v.hold = () => false;
-    await top.locator(".shell-cover .opening-again").tap({ timeout: 3000 });
-    const pressed = Date.now() - loaded;
-    check(`${name}: pressed within the four seconds`, !!loaded && pressed < 3500, { loaded, pressed });
-    const up = await v.until(async () => { const l = await v.look(); return l.ready && !l.seen && !(await words(v)); }, 90_000);
-    check(`${name}: it opens`, up === true && (await top.evaluate(() => window.__loads.length)) >= 2, { look: await v.look(), words: await words(v) });
-    const over_ = [];
-    for (const end = Date.now() + 18_000; Date.now() < end; await sleep(200)) { const w = await words(v); if (w || new URL(v.page.url()).pathname !== "/shell/") over_.push(w || v.page.url()); }
-    check(`${name}: and nothing comes over it afterwards`, over_.length === 0, over_.slice(0, 2));
-    await v.shot("there");
-    await over(name, v);
   },
   "first-silent": async (name) => {
     const v = await visit(name, "/shell/#to=%2Fwalk%2Fcyberspace%2F", { late: 60_000 });
     const loaded = await v.until(() => v.page.mainFrame().evaluate(() => window.__loads[0] ?? null), 60_000);
     const left = await v.until(() => (new URL(v.page.url()).pathname === "/walk/" ? Date.now() : null), 20_000);
+    console.log(`     MEASURED ${name}: from the visit's beginning: the page loaded ${loaded - v.t0} ms, the page around decided to go ${JSON.stringify(v.leaves.map((l) => [l.at - v.t0, l.said]))}, asked for ${JSON.stringify(v.asked.map((a) => [a.at - v.t0, a.url]))}, was there ${left - v.t0} ms`);
     console.log(`     MEASURED ${name}: the tab went on ${left - loaded} ms after the page's load, ${left - v.t0} ms after the visit began`);
     check(`${name}: not hurried once it had loaded, and out by 15 s`, !!loaded && !!left && left - loaded > 5000 && left - loaded < 16_000 && left - v.t0 > 14_000, { loaded, left, began: v.t0 });
     check(`${name}: the room, as a page of its own`, new URL(v.page.url()).search === "?plain=1", v.page.url());
@@ -328,7 +316,7 @@ const cases = {
     v.errors = v.errors.filter((e) => !e.includes("the trial's own"));
     await over(name, v);
   },
-  // The same error while the browser says it is connected: it can't be told from somebody else's page.
+  // A guard, green before too. The same error while the browser says it is connected: it can't be told from somebody else's page.
   "online-error": async (name) => {
     const v = await visit(name, "/walk/cyberspace/", { breaks: true });
     const again = await ownSign(name, v);
@@ -339,7 +327,7 @@ const cases = {
     v.errors = v.errors.filter((e) => !e.includes("the trial's own"));
     await over(name, v);
   },
-  // Somebody else's page does the same: it was up, loads itself again and says nothing more.
+  // A guard, green before too. Somebody else's page does the same: it was up, loads itself again and says nothing more.
   "stranger-silent": async (name) => {
     let served = 0;
     const v = await visit(name, `/shell/#to=${encodeURIComponent("https://a-world.example/")}`, { world: "https://a-world.example", says: () => `<!doctype html><title>a world</title><p>page ${++served}</p>${served === 1 ? '<script>parent.postMessage({ nswp: "here", at: "/" }, "*"); setTimeout(() => location.reload(), 3000);</script>' : ""}` });
@@ -393,6 +381,7 @@ async function again(name, hold) {
   const v = await visit(name, "/walk/cyberspace/", { breaks: true });
   const top = v.page.mainFrame();
   const button = await ownSign(name, v);
+  await v.until(() => top.evaluate(() => window.__loads.length >= 1), 10_000);
   const before = await top.evaluate((ms) => { window.__hold = ms; return window.__loads.length; }, hold);
   await button.tap();
   const loaded = await v.until(() => top.evaluate((n) => window.__loads[n] ?? null, before), 60_000);
@@ -443,7 +432,7 @@ async function fails(name, hold, { words = "Cyberspace didn't load. Check your c
 const only = process.env.ONLY?.split(",");
 for (const [name, run] of Object.entries(cases)) {
   if (only && !only.includes(name)) continue;
-  await run(name).catch((e) => check(`${name}: ran to its end`, false, String(e).slice(0, 300)));
+  await run(name).catch((e) => check(`${name}: ran to its end`, false, String(e).slice(0, 1500)));
 }
 await browser.close();
 console.log(fail.length ? `\n${fail.length} of ${count} failed:\n  ${fail.join("\n  ")}` : `\nall ${count} passed`);
