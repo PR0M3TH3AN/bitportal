@@ -13,6 +13,7 @@
  * leaving this page; and the page that keeps the screen proves what is in its frame by the browser's word, clearing
  * anything else (src/shell/main.ts).
  */
+import { keepSince, pageBegan, type OpeningWindow } from "../opening/words.js";
 import { MENU_VERSION } from "@nswp/core";
 import worlds from "./shell-worlds.json";
 
@@ -169,6 +170,8 @@ export function leaveWhole(address: string): void {
  */
 export function enterShell(): boolean {
   if (!shellWanted()) return false;
+  // What stood here while it opened goes on there, its seconds too (src/opening/opening.ts).
+  keepSince((window as OpeningWindow).__bitportalOpening ?? { at: pageBegan(), said: false });
   location.replace(`${SHELL_PATH}#to=${encodeURIComponent(`${location.pathname}${location.search}${location.hash}`)}`);
   return true;
 }

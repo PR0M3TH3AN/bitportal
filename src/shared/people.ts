@@ -11,7 +11,8 @@
  */
 import { changeFollows } from "@nswp/core";
 import { createPeople, type RoomFollows } from "nswp-sdk/three";
-import { askFor, asks, signInHost, stillOpenWords, type quietSigner } from "./session.js";
+import { oneMoreYes, type InHeadset } from "./one-more-yes.js";
+import { asks, type quietSigner } from "./session.js";
 
 export interface HomeFollowsOptions {
   /** Who is signed in, or null: a guest, or someone going about as one. */
@@ -20,8 +21,9 @@ export interface HomeFollowsOptions {
   relays: string[];
   signerFor: typeof quietSigner;
   say(text: string): void;
-  /** In a headset: a window that opens can't be seen from in there. */
   presenting(): boolean;
+  /** What a yes needs in a headset (one-more-yes.ts). */
+  headset?: InHeadset;
 }
 
 export function homeFollows(o: HomeFollowsOptions): RoomFollows {
@@ -34,7 +36,7 @@ export function homeFollows(o: HomeFollowsOptions): RoomFollows {
       async change(list, change) {
         const me = o.me();
         const made = me ? changeFollows(list, { ...change, now: Date.now() / 1000, fromNothing: list === null }) : null;
-        const quiet = made && me ? await o.signerFor(me) : null;
+        const quiet = made && me ? await o.signerFor(me, "people") : null;
         if (!made || !quiet) return null;
         try {
           return await quiet.signer.signEvent(made);
@@ -50,16 +52,6 @@ export function homeFollows(o: HomeFollowsOptions): RoomFollows {
     people,
     pubkey: o.me,
     allowed,
-    ask(then) {
-      const open = stillOpenWords();
-      if (open) return open;
-      const where = signInHost();
-      if (o.presenting()) return `Following is one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`;
-      void askFor("people").then((answer) => {
-        if (answer === "allowed") then();
-        else o.say(answer === "blocked" ? `The window of ${where} is ready now. Press again to open it.` : "Who you follow is as it was.");
-      });
-      return `Following is one more thing ${where} asks you about, once. Its window is opening.`;
-    },
+    ask: (then) => oneMoreYes(o, "people", "following", { needs: "Following needs", done: "You can see who you follow now.", tab: "Following" }, then, () => void people.load()),
   };
 }

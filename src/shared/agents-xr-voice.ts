@@ -8,6 +8,7 @@ import { whyNoFiles } from "./agents-format.js";
 import { quietVault } from "./session.js";
 import { mayShareFiles } from "./agents-allow.js";
 import { slash } from "./agent-commands.js";
+import { switchLabels } from "./agents-switch-words.js";
 
 interface Options {
   agents: Agents;
@@ -126,8 +127,14 @@ export function xrVoice(o:Options) {
     }
     const clip=file, words=text, steer=t.steer, model=t.model;
     if (slash(words)) { line("Edit the text to remove the leading slash before sending."); return items; }
-    add("send",clip ? "Share voice note via BitLogin" : steer ? "Steer with transcript" : "Queue transcript",async()=>{
+    // Held (agents-hold.ts): what was said stays, here or in the draft, and nothing is uploaded.
+    const wait=t.holding?.() ?? "";
+    if (wait) line(wait);
+    const send=async()=>{
       if (clip!==file || words!==text || steer!==t.steer || model!==t.model) return;
+      const held=t.holds?.(clip ? "" : words);
+      if (held?.kept) return finish(held.said);
+      if (held) { o.say(held.said); o.refresh(); return; }
       pending=true; stopPlayback(); note=clip ? "Waiting for BitLogin…" : "Sending…"; o.refresh();
       let body=words;
       try {
@@ -148,7 +155,9 @@ export function xrVoice(o:Options) {
         const result=await t.conversation.send(body);
         if (current()) finish(result.said || (result.ok ? "Sent. Waiting for computer." : "Check delivery before retrying."));
       } catch { if(current()) finish("Delivery unconfirmed. Check the conversation before retrying."); }
-    });
+    };
+    add("send",clip ? "Share voice note via BitLogin" : steer ? "Steer with transcript" : "Queue transcript",send);
+    if (wait) add("send-anyway",switchLabels.anyway,()=>{ t.anyway?.(); return send(); });
     return items;
   }
   return {choices,rows,active:()=>!!target};

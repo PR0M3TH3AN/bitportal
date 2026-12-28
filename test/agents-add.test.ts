@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { encodeNpub, getPublicKey } from "@nswp/core";
 import { readAddLink } from "../src/shared/agent-hosts.js";
+import { threadAccess } from "../src/agents/setup.js";
 import { computerWords } from "../src/shared/agents-controls.js";
 import type { HostView } from "../src/shared/agents.js";
 import { SECTIONS } from "../src/shared/sync.js";
@@ -42,6 +43,17 @@ describe("the add link", () => {
 describe("the first screen's fixes", () => {
   const view = (v: Partial<HostView>): HostView => ({ host: { pubkey: HOST, owner: ME, name: "attic", relays: [], addedAt: 0 }, state: null, heardAt: 0, trouble: "", silent: false, seenAt: 0, outdated: false, version: "", ...v });
   const now = 1_800_000_000_000;
+  it("keeps the silent computer in view before the first list and lets its owner open requests", () => {
+    const attic = view({ silent: true, seenAt: now / 1000 - 7200 });
+    expect(threadAccess([attic], ME, false)).toBe("requests");
+    expect(computerWords(attic, now)).toBe("attic: no answer. Is it on, with BitAgents running? It last answered 2 h ago.");
+    expect(threadAccess([attic], ME, true)).toBe("threads");
+    expect(threadAccess([attic], OTHER, false)).toBe("setup");
+    expect(threadAccess([attic], "", false)).toBe("setup");
+    const state = { host: "desk", at: 0, sessions: [], browse: true, started: false, missing: {}, cut: false };
+    expect(threadAccess([attic, view({state})], ME, false)).toBe("threads");
+    expect(threadAccess([{...attic,state:{...state,browse:false}}], ME, false)).toBe("threads");
+  });
   it("off: no answer, with when it last did", () => {
     expect(computerWords(view({ silent: true, seenAt: now / 1000 - 7200 }), now)).toBe("attic: no answer. Is it on, with BitAgents running? It last answered 2 h ago.");
     expect(computerWords(view({ silent: true }), now)).toMatch(/It hasn't answered here yet\.$/);

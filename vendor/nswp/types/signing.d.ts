@@ -14,12 +14,15 @@
  */
 import type { EventTemplate, NostrEvent } from "./event.js";
 import { type VrConfirm, type VrFile, type VrPart, type VrWallet } from "./vr-way.js";
+import { type CommentSessionRefusal, type CommentSessions, type CommentStanding, type SessionKind } from "./comment-to-session.js";
+import { type SpatialComment } from "./spatial-comment.js";
 import { type Message, type SealedMessage } from "./message.js";
 import { type SessionsRumor } from "./sessions.js";
 import { type BagAddRefusal } from "./bag.js";
 import { type LookAskModel, type LookAskParts, type LookRefusal } from "./make-look.js";
 import { type ItemAskBody, type ItemRefusal } from "./item-ask.js";
 import { type FileBatchReason } from "./files.js";
+import { type OwnFilesRefusal, type OwnFilesReply, type OwnFilesRequest, type OwnRefusalSays } from "./own-files.js";
 export declare const SIGNER_PROTOCOL = "nswp-signer";
 export declare const SIGNER_VERSION = 1;
 export declare const SIGN_LIMITS: {
@@ -112,6 +115,14 @@ export type SignerRequest = {
     id: string;
 } | {
     t: "lock";
+    id: string;
+}
+/**
+ * "Not now", pressed in the world's own menu: put the question that stands on the sign-in address's page away. Its page
+ * decides, since only it knows whether Pay was just pressed. Answered `putAway`; an older signer says nothing.
+ */
+ | {
+    t: "notNow";
     id: string;
 } | {
     t: "sign";
@@ -455,6 +466,49 @@ export type SignerRequest = {
     t: "sessionsOpen";
     id: string;
     event: NostrEvent;
+}
+/** This site's own folder among its visitor's files, once they allowed `own-files` (own-files.ts). */
+ | OwnFilesRequest
+/**
+ * A record of the visitor's, signed for this page a moment ago, to be sent to BitRelay by the signer, signed in there
+ * as them: only so does it count towards the room their account has. Asked only of a signer whose state says
+ * `supportsRelayPublish`, and with no question put to anyone. Answered by `relayPublished`, or `refused`.
+ */
+ | {
+    t: "relayPublish";
+    id: string;
+    event: NostrEvent;
+}
+/**
+ * A comment made here, straight to one of the visitor's own agent sessions (comment-to-session.ts), where the signer's
+ * state said `agents`: the sessions it can go to; the visitor's yes to it, asked on the sign-in address's own page, from a
+ * press; the comment, to a session by the signer's own name for it; and where some of them stand. The comment's id is the
+ * comment's and not the press's: the same one never arrives twice. `build` is leave to build here, given with it at the
+ * person's own press: read here as it came, and by the signer whole (`readCommentBuild`), which refuses a wrong one.
+ * `start` with `agentsAllow`: that this world may start a session for a comment too (`CommentStart.ask`).
+ * `check` with `agents`: look again whether that agent can be started, at the person's press on "Try again" and no other time.
+ * `after`, with a comment that starts a session: the one it goes on from (`CommentStart.after`), at their press for that.
+ */
+ | {
+    t: "agents";
+    id: string;
+    check?: SessionKind;
+} | {
+    t: "agentsAllow";
+    id: string;
+    start?: true;
+} | {
+    t: "agentsSend";
+    id: string;
+    to: string;
+    comment: SpatialComment;
+    points?: number;
+    build?: unknown;
+    after?: string;
+} | {
+    t: "agentsComments";
+    id: string;
+    ids: string[];
 };
 /**
  * The careful kinds a world may put to its visitor, to be signed at their own press on the sign-in address's page:
@@ -476,8 +530,9 @@ export declare function cleanWalletUri(input: unknown): string;
  * - "messages": send private messages as them, and read the ones sent to them (`seal`, `unwrap`, `reach`).
  * - "items": put things this world offers in their bag, one at a time (`bagAdd`; BitLogin's words: "Let this world
  *   put things it offers in your bag."). A guest's signer adds without asking.
+ * - "own-files": keep private files in a folder of this site's own (own-files.ts). Asked only of a signer that offers it.
  */
-export declare const SIGNER_MORE: readonly ["follows", "messages", "items"];
+export declare const SIGNER_MORE: readonly ["follows", "messages", "items", "own-files"];
 export type SignerMore = (typeof SIGNER_MORE)[number];
 /** What was asked for or allowed, as it may be used: only names on the list, each once. */
 export declare function cleanMore(input: unknown): SignerMore[];
@@ -506,6 +561,8 @@ export type SignerReply = {
     vr?: VrPart[];
     allowInVr?: boolean;
     supportsFileBatch?: boolean;
+    agents?: boolean;
+    supportsRelayPublish?: boolean;
 } | {
     t: "signed";
     id: string;
@@ -640,21 +697,32 @@ export type SignerReply = {
     id: string;
 }
 /**
+ * Answers `notNow`. `closed`: put away, and the question itself is answered under its own id, before this. `paying`: it
+ * stays, since money may be on its way. `none`: no question stood.
+ */
+ | {
+    t: "putAway";
+    id: string;
+    how: PutAwayHow;
+}
+/**
  * It said no. Never why, except where it may say in `words` what to do instead: a signer holding only a device key
  * (NSWP-10, "A device's own key": "Do this from your phone"), and the VR way ("Do this on BitLogin's own page.").
  * To a `buy`, a no with no `why` may also mean the question ran out, so it doesn't prove nothing was paid; `declined`
  * does: the person said no, before any payment.
  * To a `sign` or a `pass`, `slow`: this site has asked for more in a minute or an hour than it gets, and the same
- * ask may be answered later.
+ * ask may be answered later. To a question put to the person, as the first answer: they were never asked, so nothing
+ * was paid.
  * To a question put to the person: `open`, it wasn't put to them, since an earlier one of this page's is still open
- * and goes on, answered under its own id; `unclear`, they said yes and how it ended isn't known: never read as a no.
+ * and goes on, answered under its own id; `unclear`, they said yes and how it ended isn't known: never read as a no;
+ * `failed`, they said yes and it came to nothing: certain that nothing was done, and not their no. Never said of money.
  */
- | {
+ | ({
     t: "refused";
     id: string;
     words?: string;
-    why?: BagAddRefusal | LookRefusal | ItemRefusal | "not-sessions" | "declined" | "open" | "unclear";
-}
+    why?: BagAddRefusal | LookRefusal | ItemRefusal | CommentSessionRefusal | OwnFilesRefusal | "not-sessions" | "declined" | "open" | "unclear" | "failed";
+} & OwnRefusalSays)
 /**
  * Answers `bagAdd`: the visitor's bag with the item in it, signed, for the world to publish; `had` where it was in
  * it already, and this is their bag as it is.
@@ -701,13 +769,56 @@ export type SignerReply = {
     t: "sessionsMessage";
     id: string;
     message: SessionsRumor;
+}
+/** Of this site's own folder (own-files.ts). A `refused` to one of its asks may carry `room`, `today`, `after`, `limit` and `files`. */
+ | OwnFilesReply
+/** Answers `relayPublish`. */
+ | ({
+    t: "relayPublished";
+    id: string;
+} & RelayPublished)
+/** Answers `agents`, `agentsAllow`, `agentsSend` and `agentsComments`. An id nothing is known of is left out. */
+ | ({
+    t: "agents";
+    id: string;
+} & CommentSessions) | {
+    t: "agents-allowed";
+    id: string;
+} | {
+    t: "agents-sent";
+    id: string;
+    comment: CommentStanding;
+} | {
+    t: "agents-comments";
+    id: string;
+    comments: CommentStanding[];
+}
+/** Said by itself: the sessions, or where a comment stands, have changed. It says nothing else: ask again. */
+ | {
+    t: "agents-changed";
 };
+/**
+ * How a record handed to the signer for BitRelay went. `said`: BitRelay's own words where it didn't take it. `why`: it
+ * wasn't sent. "unclaimed", their account has no larger room there; "not-ours", not a record signed for this page
+ * lately; "limited", no more goes today (or the same record was asked more than three times); "offline", BitRelay couldn't
+ * be reached; "full", their storage there has no room for a record that adds to it, `said` beside it where BitRelay said so.
+ */
+export interface RelayPublished {
+    ok: boolean;
+    said?: string;
+    why?: (typeof RELAY_NOT_SENT)[number];
+}
+export declare const RELAY_NOT_SENT: readonly ["offline", "limited", "unclaimed", "not-ours", "full"];
+/** The most of a relay's words that is passed on. */
+export declare const RELAY_SAID = 160;
 export declare const signerMessage: <T extends SignerRequest | SignerReply>(message: T) => T & {
     nswp: string;
     v: number;
 };
 /** Read what a world sent the signer. Null for anything else. The event is checked later, by `prepareForWorld`. */
 export declare function readSignerRequest(data: unknown): SignerRequest | null;
+/** What became of a "Not now" pressed in the world's menu (`putAway`). */
+export type PutAwayHow = "closed" | "paying" | "none";
 /** The most a refusal's `words` may say: one line. Long enough for what a sign-in address says of a part-paid purchase. */
 export declare const REFUSED_WORDS = 360;
 export declare function readSignerReply(data: unknown): SignerReply | null;

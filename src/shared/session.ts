@@ -11,9 +11,11 @@
  * before use.
  */
 import { BAG_KIND, checkDestination, cleanName, cleanTip, FOLLOWS_KIND, isHex64, MESSAGE_RELAYS_KIND, RATING_KIND, SEAL_KIND, SITE_MARKS, toLocal, verifyEvent, WRAP_KIND, type EventTemplate, type NostrEvent } from "@nswp/core";
+import type { RosterReview } from "./agent-roster.js";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { INSTANCE } from "./instance.js";
+import { signInWindowFeatures } from "./sign-in-window-size.js";
 
 export interface Signer {
   getPublicKey(): Promise<string>;
@@ -212,6 +214,7 @@ export interface SignInState {
 
 /** BitLogin's client for an application (`bitlogin-client.js`), as far as BitPortal uses it. */
 interface SignInClient {
+  reviewBacklog?(request: RosterReview, options: { show: () => boolean }): Promise<unknown>;
   ready(): Promise<SignInState>;
   state(): SignInState;
   onChange(listener: (state: SignInState) => void): () => void;
@@ -378,13 +381,39 @@ export function usePanel(p: SignInPanel | null): void {
 /** How long the signer is given to say who is signed in, once the panel has gone having been told yes. */
 const SAID_YES_MS = 4000;
 /**
+ * BitLogin's client looks every 400 ms whether its window was closed, and says no at once where the browser opened none.
+ * So a no sooner than this, counted from when its frame is ready and it opens the window, is the browser's and never
+ * theirs, however quickly they close it (test/window-held-back.test.ts holds the client to it).
+ */
+const HELD_BACK_MS = 350;
+/**
  * The window's question, in the panel if there is one: the same answer either way. The signer is what says who is
  * signed in; the panel only says when to look.
  */
 const ask = (c: SignInClient, mode: "ask" | "switch"): Promise<boolean> => whileOpen(askWindow(c, mode));
+/** The last sign-in they asked for ended with no window at all. */
+let windowHeld = false;
+/**
+ * After a sign-in that came to nothing: whether the browser held BitLogin's window back, and not they who closed it. BitLogin's
+ * client says only "no" to both; HELD_BACK_MS tells them apart. Then a button is offered; somebody who closed it knows.
+ */
+export const signInHeldBack = (): boolean => windowHeld;
+/** An earlier question of this page still stands in BitLogin's window: its client brings that to the front and says no at once. */
+const questionStands = (): boolean => {
+  const shown = (globalThis as { [k: symbol]: { window?: Window } | null | undefined })[Symbol.for("bitlogin:question-window")];
+  return !!shown?.window && !shown.window.closed;
+};
 async function askWindow(c: SignInClient, mode: "ask" | "switch"): Promise<boolean> {
+  windowHeld = false;
   if (theirs.length) return false;
-  if (!panel?.offered()) return mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn();
+  if (!panel?.offered()) {
+    // The client opens its window as soon as its frame is ready.
+    let began = Infinity;
+    void c.ready().then(() => (began = Date.now()), () => {});
+    const ok = await (mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn());
+    windowHeld = !ok && !questionStands() && began !== Infinity && Date.now() - began < HELD_BACK_MS;
+    return ok;
+  }
   const yes = (): boolean => {
     const state = c.state();
     return mode === "switch" ? state.signedIn : state.signedIn && !state.needsMore;
@@ -412,6 +441,8 @@ async function askWindow(c: SignInClient, mode: "ask" | "switch"): Promise<boole
 let client: Promise<SignInClient | null> | null = null;
 /** The client once it is made, for a press: a window may only be opened while the press is still being handled. */
 let made: SignInClient | null = null;
+/** What each client was made to ask for, beyond the usual. Another page may have been allowed more since. */
+const askedOf = new WeakMap<SignInClient, readonly Ask[]>();
 /** Make a client that asks for the usual and this much more. Set once the first is made. */
 let factory: ((more: readonly Ask[]) => SignInClient) | null = null;
 /**
@@ -517,7 +548,11 @@ function signInClient(): Promise<SignInClient | null> {
       const url = "/vendor/bitlogin/bitlogin-client.js";
       const mod = (await import(/* @vite-ignore */ url)) as BitLoginModule;
       const make = clientMaker(mod, at, location.origin);
-      const asking = (reserved: boolean, more: readonly Ask[] = asks()) => make(reserved, more);
+      const asking = (reserved: boolean, more: readonly Ask[] = asks()) => {
+        const c = make(reserved, more);
+        askedOf.set(c, more);
+        return c;
+      };
       // Everything is asked for, and the sign-in address says whether it will show a visitor that. Where it won't
       // (an address it signs no pass or grant for), the same is asked again without those, so signing in still
       // works there and only what needs them is missing. One too old to say, or silent, is asked as before: for
@@ -686,10 +721,11 @@ export function signInWindow(mode: "ask" | "switch" = "ask"): { shown: boolean; 
   if (!c || theirs.length) return null;
   let opened: Window | null = null;
   try {
-    opened = window.open("", "bitlogin-connect", "popup,width=480,height=760");
+    opened = window.open("", "bitlogin-connect", signInWindowFeatures());
   } catch {
     opened = null;
   }
+  windowHeld = !opened;
   const asked = whileOpen(mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn());
   const done = asked
     .then(() => {
@@ -801,13 +837,9 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
   // The sign-in address may hold their yes already: a BitBlocks site has its set without a question (BitLogin
   // docs/no-allow.md NA9), and a yes of another day is kept there. Then there is nothing to open a window for, and a
   // window the browser blocked would have been taken for a no, at every press (the owner, 2026-12-22).
-  if (what === "agent-files") {
-    const state = await answered(c);
-    if (c !== made) return "declined";
-    ok = !fileRefused && !!state && isHex64(state.pubkey) && grantMatches(state, state.pubkey);
-  }
-  // From here: loading its frame may take longer than a blocked window does.
-  const began = Date.now();
+  const known = await answered(c);
+  if (c !== made) return "declined";
+  ok = !(what === "agent-files" && fileRefused) && !!known && isHex64(known.pubkey) && grantMatches(known, known.pubkey);
   if (!ok) {
     try {
       ok = await ask(c, "ask");
@@ -837,7 +869,7 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
     return "declined";
   }
   // No window at all, the first time: it stays ready for one more press, and is put back if none comes.
-  if (waitingFor !== what && Date.now() - began < 2500 && !c.state().signedIn) {
+  if (waitingFor !== what && windowHeld && !c.state().signedIn) {
     waitingFor = what;
     const putBack = (): void => {
       if (waitingFor !== what || made !== c) return;
@@ -886,6 +918,75 @@ async function lookForFiles(own: SignInClient, me: string): Promise<boolean> {
   fileGrant = { client: c, owner: me, ...(state.until === undefined ? {} : { until: state.until }) };
   return true;
 }
+
+/** Whether this page's own frame may already do this for them. */
+const holds = (what: Ask): boolean => !!made && !!askedOf.get(made)?.includes(what) && !!made.state().signedIn && !needsAllow();
+export const messagesReady = (): boolean => holds("messages");
+/** The looks under way, one after another: each puts a frame in the place of the page's own. */
+const looks = new Map<Ask, Promise<boolean>>();
+let lastLook: Promise<unknown> = Promise.resolve();
+/** Who BitLogin said it doesn't hold a thing for, on this page: not looked for again until a press. */
+const heldNot = new Map<Ask, string>();
+/** Until when silence isn't waited for again: each message would wait for it. */
+let heldSilent = 0;
+
+/**
+ * Whether BitLogin lets this page do a thing for them, found out without a window: a BitBlocks site has its set for
+ * whoever is signed in at BitLogin (its docs/no-allow.md NA9). The owner, 2026-12-25: agents must work "with just the
+ * users profile logged into bitportal and no extra stepps". So this is asked first, and a window only after a no, from
+ * a press. Asked with no press only for what another page of this site was allowed already, and for messages by
+ * someone who uses Agents: their private messages are read then.
+ *
+ * A second frame is asked, and takes the place of the page's own at a yes. The old one stays a minute for what it is
+ * just signing. At a no nothing changes, and nobody looks signed out.
+ */
+export function held(what: Exclude<Ask, "agent-files">, o: { pressed?: boolean } = {}): Promise<boolean> {
+  if (holds(what)) return Promise.resolve(true);
+  const me = knownSignedIn()?.pubkey;
+  const may = (): boolean => !!me && !!made && !!factory && signInFree() && knownSignedIn()?.pubkey === me;
+  if (!may() || ((heldNot.get(what) === me || Date.now() < heldSilent) && !o.pressed)) return Promise.resolve(false);
+  const under = looks.get(what);
+  if (under) return under;
+  const look = lastLook.then(() => holds(what) || (may() && lookFor(what, made!, me!))).finally(() => looks.delete(what));
+  looks.set(what, look);
+  lastLook = look.catch(() => false);
+  return look;
+}
+export const messagesHeld = (o: { pressed?: boolean } = {}): Promise<boolean> => held("messages", o);
+async function lookFor(what: Ask, own: SignInClient, me: string): Promise<boolean> {
+  const whole = asks().join();
+  const more = ASKS.filter((a) => a === what || asks().includes(a));
+  const c = factory!(more);
+  const state = await answered(c);
+  const asBefore = made === own && signInFree() && knownSignedIn()?.pubkey === me;
+  // Another page was allowed something meanwhile: this frame may lack it, so one is asked that has it all.
+  if (asBefore && asks().join() !== whole) {
+    c.destroy();
+    return lookFor(what, own, me);
+  }
+  if (!asBefore || !state || !grantMatches(state, me)) {
+    c.destroy();
+    if (asBefore && state) heldNot.set(what, me);
+    if (!state) heldSilent = Date.now() + 60_000;
+    return false;
+  }
+  heldNot.delete(what);
+  keepAsks(more);
+  made = c;
+  client = Promise.resolve(c);
+  attach(c);
+  setTimeout(() => own.destroy(), 60_000);
+  for (const fn of hub) fn(state);
+  return true;
+}
+/**
+ * The page's client, for a thing another page of this site was allowed: this page's own frame was made before that yes,
+ * and would be refused it.
+ */
+const clientFor = async (what: Exclude<Ask, "agent-files">, expected: string): Promise<SignInClient | null> => {
+  const c = await signInClient();
+  return c && asks().includes(what) && !askedOf.get(c)?.includes(what) && knownSignedIn()?.pubkey === expected && (await held(what)) ? made : c;
+};
 
 /**
  * Open BitLogin's window at its account chooser, where the visitor picks who to be here, or signs in as someone
@@ -992,6 +1093,24 @@ export async function proposeToPerson(note: { kind: number; content: string; tag
   }
 }
 
+/** An explicit press opens BitLogin's own review. No persistent signing permission. */
+export function canReviewRoster(owner: string): boolean {
+  const state = made?.state();
+  return !!state?.signedIn && !state.guest && state.pubkey === owner && isHex64(owner) &&
+    typeof made?.reviewBacklog === "function";
+}
+
+export async function reviewRoster(request: RosterReview): Promise<unknown> {
+  const client = made;
+  if (!client?.reviewBacklog || !canReviewRoster(request.owner)) return null;
+  try {
+    const result = await client.reviewBacklog(request, { show: showAsking });
+    return client === made && canReviewRoster(request.owner) ? result : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Have BitLogin's page shown in its panel, where there is one: true if it was asked for, so the client opens no window. */
 function showAsking(): boolean {
   if (!panel?.offered()) return false;
@@ -1077,9 +1196,10 @@ export async function quietGuestPass(expected: string): Promise<((session: strin
  * A signer for someone already signed in, with nothing shown. It can't sign anyone in, which is the point: a page
  * in the middle of a crossing must never ask for a sign-in (NSWP spec §6.3, §12.3), so when the signer doesn't
  * hold BitPortal's permission for `expected` this returns null and the caller carries on without a signature.
+ * `needs`: what it is for, where that is asked for apart (`askFor`).
  */
-export async function quietSigner(expected: string): Promise<{ signer: Signer; close(): void } | null> {
-  const c = await signInClient();
+export async function quietSigner(expected: string, needs?: Exclude<Ask, "agent-files">): Promise<{ signer: Signer; close(): void } | null> {
+  const c = needs ? await clientFor(needs, expected) : await signInClient();
   const state = c ? await settled(c) : null;
   if (!c || !state?.signedIn || state.pubkey !== expected) return null;
   // The frame is the page's, and is not put away after one signature.
@@ -1094,7 +1214,7 @@ export async function quietSigner(expected: string): Promise<{ signer: Signer; c
 export async function quietVault(
   expected: string,
 ): Promise<{ pubkey: string; sign(t: EventTemplate): Promise<NostrEvent>; relayAuth?(relay: string, challenge: string): Promise<NostrEvent>; seal(text: string): Promise<string>; sealTo(peer: string, text: string): Promise<string>; open(note: NostrEvent): Promise<string>; close(): void } | null> {
-  const c = await signInClient();
+  const c = await clientFor("messages", expected);
   // A background vault lookup must not write the signer's cached account back
   // over a sign-out or switch in another tab while the panel is hidden.
   const state = c ? await answered(c) : null;

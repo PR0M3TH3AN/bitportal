@@ -21,6 +21,23 @@ export declare function wholeTabsBand(tabs: readonly {
     from: number;
     to: number;
 };
+/** Where the open tab stands along the strip, how wide the strip is, how far it is slid (`end`: as far as it goes), and whether the tab is there to see. */
+export interface TabStands {
+    id: string;
+    x: number;
+    w: number;
+    wide: number;
+    at: number;
+    end: boolean;
+    seen: boolean;
+}
+/**
+ * Whether the open tab, seen until now, is out of sight because the strip was laid out anew: larger text, a tab come or
+ * gone before it, a narrower menu. Then it is brought back. A strip the visitor slid along stays where they left it, also
+ * where both came between two looks, as on a slow page: a new layout alone never slides a strip on, and slides it back
+ * only as far as its new end.
+ */
+export declare function tabMovedAway(was: TabStands | null, now: TabStands): boolean;
 /** Whether a tab, slid to `scroll`, is wholly within the band: shown, and there to press. */
 export declare function wholeTabShown(t: {
     x: number;

@@ -20,8 +20,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 #### Remaining work
 
 - [ ] On a Quest, open a thread where Claude sent pictures: the chat stays put while pictures above load, and the thumbstick moves the chat on again once an enlarged picture is at its end.
-- [ ] Repeat the controller walk in Cyberspace and check readability and frame time on Quest 3S.
-- [ ] Integrate and release the immersive workspace with a matching kit, then verify the deployed menu separately from the website and browser panel.
+- [ ] On a physical Quest 3S, check BitAgents readability, controller targeting and frame time in Room and Cyberspace.
 
 - [ ] On a physical headset check focus, BitLogin approval and return, project selection, keyboard, microphone, upload, save and reopening the full panel while in a world.
 - [ ] Verify file picking, job execution and backlog controls with the immersive menu on the device. Check controller navigation and permission prompts on a physical headset.
@@ -67,6 +66,9 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 - [ ] On hold: verify chat links, claim recovery and activity with the owner's registered computers, approved MCP clients and a physical Quest. Requires compatible Portal and runner releases.
 
 #### Completed work
+
+- [x] Verify the immersive workspace with simulated controllers in both Room and Cyberspace. Each paired trial passed 32 checks on Portal d917127b.
+- [x] Release the immersive menu with a matching kit and verify both public world entry points and the linked panel module. See [release checkpoints](plans/agents-workspace.md#release-checkpoints).
 
 - [x] Keep the wrist tab open during updates, retain drafts per thread and page long replies. Tested with simulated controllers on the VR branches (Portal b3e74ad, kit 99163776). These checks cover the previous layout.
 - [x] Replace the immersive button grid with the website thread list on the left and the active conversation and composer on the right. The browser fixture verified independent scrolling, a fixed composer, modal isolation and sign-out.
@@ -117,6 +119,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 - [x] Browse earlier pages of eligible local threads and use Show earlier in an open conversation.
 - [x] Show each computer's hardware (cores and load, memory, GPUs, disk, toolchains, repositories) and its named jobs, and place a job or a new session on the best one (nswp-agents D346).
 - [x] Show an agent's request for a job, a new session or a summary of the computers under its reply; nothing runs until Approve.
+- [x] Review the BitRelay roster in BitLogin and verify the signed selection after publication. Tested with disposable identities, including cancellation, stale approvals and changed selections. Live owner acceptance is separate.
 - [x] Show the shared backlog by area and status, set its roster (signed here), add items, mark them ready or done, release a claim, and start a session on the best computer with an item handed to it (nswp-agents D348, no keeper).
 - [x] Collapse projects by default. Support Recent, unread dots, stars, custom groups and pinned threads or groups.
 - [x] Show local message timestamps and distinguish queued, steered and delivered messages.
@@ -127,17 +130,33 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 
 ### Other work
 
+- [x] The bag, following, reports and the Messages tab ask BitLogin without a window first, in a headset too, as BitAgents does since 820 (`held`, src/shared/session.ts).
+- [x] What somebody pressed for goes on by itself after BitLogin's yes, never "press this again": in a headset a button "Step out and allow", a window the browser held back has "Open BitLogin", and nothing is said after "Not now" (`src/shared/one-more-yes.ts`, `src/walk/one-button.ts`).
+- [ ] Our own Close asks BitLogin to put its question away (`client.notNow()`), and a yes that came to nothing (`why`: "failed", "unclear") is told apart from a no.
 - [x] A door's three questions go out together: the world's announcement on relays, its site's manifest and the operators' lists (`assessDoor`, src/shared/airlock-core.ts). They were asked one after another, so a press waited for their sum, 13.5 s at the worst. In a headset the check begins from the announcement the door was drawn from, and one silent relay holds nothing up once another has sent the world. The operators' lists are still asked at every door.
 - [ ] The same check begun as a door is neared, under exactly the rule that already lets its picture load, good for 60 seconds.
 - [x] In a headset, the kit's short line and dot on everything a press acts on, in the room, Cyberspace, the Airlock and the computers' page; the old rays are gone (`src/shared/hand-pointer.ts`, `trials/hand-pointer.mjs`).
+- [x] A first visit waits for 78 KB of letters, not 273 (`scripts/cut-letters.py`, `src/shared/letters.ts`, `trials/letters.mjs`), and `npm test` holds a limit on letters and on the code asked for before the first step.
+- [x] In Cyberspace a tap walks round a corner that isn't floor, and a tap on a far door goes all the way to it (`src/walk/round-corners.ts`, `trials/round-the-corner.mjs`). It stopped there for good before, and with it many people's first visit on a phone.
+- [x] From a page's first moment until the room or Cyberspace is drawn, say what is opening: one sign through all three pages of an arrival (`scripts/opening.mjs`, `src/opening/`, `trials/first-moment.mjs`). A link's first visit on a slow phone line was black for 9.7 of 10.3 seconds. The Airlock keeps its own look for now.
+- [x] On an upright phone, arrive in Cyberspace with the Feed's first two doors in the picture, and end a walk to a door facing it (`src/walk/arrival-turn.ts`, `trials/facing-the-doors.mjs`).
+- [ ] Come back from a world to Cyberspace by the door one left, in every screen shape and in a headset; and in a headset, count on no particular way their head is turned as they arrive.
+- [x] In a headset, "Chat" and "Post" on the menu's bar open from the BitAgents tab too: the menu goes to its Room tab with the chat beside it (`src/walk/chat-beside-tab.ts`). A link in the chat is pressed at a desk (`trials/chat-link.mjs`) and in a headset (`trials/back-keeps-vr.mjs`). (2026-12-26)
+- [ ] `src/walk/chat-beside-tab.ts` goes once the kit does this itself in the kit we have (NSWP 2580) and the headset part of `trials/chat-link.mjs` and `trials/back-keeps-vr.mjs` is green without the file.
 - [x] A press just beside a menu's button is that button's, and near an open menu the pointer shows the way to it: the room, Cyberspace, the Airlock and the computers' page point by the kit's `createMenuAim`. Every row of the menu, the kit's too, wants an exact press unless it is listed as harmless, by what it is and never by its words (`src/shared/exact-press.ts`, `test/exact-press.test.ts`; `src/shared/hand-pointer.ts`, `trials/hand-pointer.mjs`).
 - [x] In a headset, a field of the menu is written in on the menu, which stays, and a key is typed as the trigger goes down (kit 0.182.0; `src/walk/main.ts`, `src/shared/hand-pointer.ts`, `trials/keys-on-the-menu.mjs`).
+- [x] In a headset's browser, BitLogin's own window is asked for wide (1140 by 760), by BitLogin's own rule (`src/shared/sign-in-window-size.ts`), with BitLogin bdb69ec vendored.
 - [ ] `trials/hand-pointer.mjs` also over the picture library's board, the menu on the forearm with tracked hands, and another person.
 - [x] One way to sign out in You, in your own room: "Sign out here and be a guest". The second row, drawn by the page above, did nothing there; the room now also acts on that press if it ever comes (2026-12-22, `src/shell/menu.ts`, `src/walk/you.ts`, `trials/sign-out-row.mjs`).
+- [x] "Back" to the world they came from, pressed in the room in a headset, keeps VR: checked in the chamber like any door, with the first-time card there (`goBack` and `crossHeld` in `src/walk/main.ts`, `trials/back-keeps-vr.mjs`).
+- [x] The same for the frame of a home world of one's own, and for "Go to … with your terminals": both keep VR, with the card in the chamber, and leave for terminals is signed only after Go (`leaveHeld` in `src/walk/main.ts`, `trials/home-keeps-vr.mjs`).
 - [x] "Sign In using Phone" is on You again for a guest in a headset. The room hid its own row to make way for the kit's, which kit 0.169.0 took out (`trials/headset-phone-windows.mjs`, a guest).
 - [x] Three daily totals from the page that keeps the screen: the first place of a visit, how long it took, and the menu. Only behind the usage switch, and only once the words were shown (`trials/daily-counts.mjs`).
 - [x] Not signed in, the first blank frame of the room's wall says "Saved doors on another device? Sign in to see them here.", with the sign-in (`src/walk/blank-frames.ts`, `trials/doors-elsewhere.mjs`). A real sign-in in a real headset is still to be looked at.
 - [x] A file that isn't in the build is no longer kept for a year as "not found": the rules for chunks, fonts and previews name the files that are there (`keepForGood`, scripts/kept-for-good.mjs).
+- [x] Changing a world on "Announce a world" keeps what the form doesn't show: its pictures, price, who may enter, where it may be found; and the site's file offered there is the site's own with this world added (`changedEvent` and `manifestFor`, src/shared/publishing.ts, `trials/announce-again.mjs`).
+- [x] A world typed again by hand on "Announce a world" no longer loses its description, hashtags or status: what was left out is filled in and shown before anything is published (`filledFrom`, src/shared/publishing.ts, `trials/announce-again.mjs`).
+- [ ] "Announce a world" writes `published_at` once the kit has it: the day a world was first announced, kept at every change.
 - [x] And three more: how a door's crossing ended, and arriving in the room or Cyberspace, with how long it took. The pages in the frame tell the top page in listed words (`src/shared/tell-outcome.ts`).
 - [x] A browser that asks sites not to count: the switch is off, says so, and can be turned on by the visitor's own press (`trials/usage-notice.mjs`, `trials/daily-counts.mjs`).
 - [x] How long a visitor waits at a door, from the press until they set off, in steps and by device: only a door gone straight through, and not in BitBrowser yet (`src/shared/door-press.ts`, `trials/door-time.mjs`).

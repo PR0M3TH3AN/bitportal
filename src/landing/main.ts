@@ -10,6 +10,7 @@
  * browser's own note.
  */
 import { noticeDue, prototypeNotice } from "../shared/notice.js";
+import { switchFor } from "../shared/usage-words.js";
 import { detectTier } from "../shared/device.js";
 import { askAgain } from "../shared/ask-again.js";
 // Only what the first picture of the page needs is loaded with it: the rest (your doors, who is signed in) once it is
@@ -93,11 +94,11 @@ function start(): void {
 
 /** The notice on arriving, with what BitPulse counts in it: that code is fetched only for someone who is due the notice. */
 async function tell(large: boolean): Promise<void> {
-  const usage = await Promise.race([
-    import("../shared/usage.js").then(({ usageWords }) => usageWords("landing")).catch(() => null),
+  const said = await Promise.race([
+    import("../shared/usage.js").then(({ bindUsage, usageWords }) => ({ usage: usageWords("landing"), box: switchFor(bindUsage) })).catch(() => null),
     new Promise<null>((late) => setTimeout(() => late(null), WORDS_WITHIN)),
   ]);
-  prototypeNotice({ large, usage });
+  prototypeNotice({ large, ...said });
 }
 
 /** "Your doors" was pressed and its file didn't come. A second time, the way that always works: the page opened again. */

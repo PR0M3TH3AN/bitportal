@@ -4,8 +4,9 @@
  * menu, so whoever never opened it was never counted.
  *
  * Told is: the line could be read for twelve seconds (faded in whole), or they put it away. Whoever leaves sooner is told the next time.
- * One thing at a time: it waits until the menu's own messages on arriving have gone, and goes while another is up. It stands
- * below whatever the menu has at the top. Where there is no room for it (a small phone with large text, one lying on its
+ * It comes three seconds after the place is in sight. The menu's own messages on arriving stand low in the view for ten
+ * seconds; it waits for them, and goes while one is up, only where they would stand in its way. It stands below whatever the
+ * menu has at the top; the front page gives it a place of its own (landing/line-place.ts), and its time counts while it is in sight. Where there is no room for it (a small phone with large text, one lying on its
  * side) it isn't shown, and the menu's sheet tells them. "Turn it off" works at once. A file of its own, fetched only for whoever still has to be told.
  */
 import type { UsageWords } from "../shared/usage-words.js";
@@ -63,6 +64,24 @@ export function pointing(): { moved(x: number, y: number, now: number): void; le
   };
 }
 
+/** How long after a new message of the menu's the line is read out: a screen reader says that message first. */
+export const SPOKEN_MS = 3000;
+
+/** Asked at every look with the messages in sight: whether the last new one is long enough ago to have been read out. */
+export function quietAfter(): (now: number, messages: readonly object[]) => boolean {
+  const heard = new WeakSet<object>();
+  let last = -Infinity;
+  return (now, messages) => {
+    for (const m of messages) if (!heard.has(m)) heard.add(m), (last = now);
+    return now - last >= SPOKEN_MS;
+  };
+}
+
+const touch = (a: DOMRect, b: DOMRect): boolean => a.height > 0 && a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+
+/** In the page: no room for it now, there but not whole in sight (its time stands still), or seen. */
+export type Stands = "no" | "there" | "seen";
+
 export interface CountingOptions {
   /** The words, while this visitor still has to be shown them. */
   words(): UsageWords | null;
@@ -70,10 +89,16 @@ export interface CountingOptions {
   clear(): boolean;
   /** How far down the menu's own parts at the top reach between two sides of the view. */
   topTaken(left: number, right: number): number;
+  /** The menu's messages in sight, which go by themselves: the line never stands on one, and is read out after them. */
+  messages?(): readonly Element[];
+  /** Puts it in the page, on one that is read from its top: the front page. Asked at every look, with the line drawn. */
+  place?(line: HTMLElement): Stands;
   /** All the words, with the switch. */
   more(): void;
   /** Counting off, for good. */
   off(): void;
+  /** What it then says, where the switch isn't in the menu. */
+  offSays?: string;
   /** The keys go back to the place. */
   back(): void;
 }
@@ -127,7 +152,7 @@ export function startCounting(o: CountingOptions): (() => void) | undefined {
     clearInterval(timer);
     const had = inIt();
     presses.remove();
-    aloud.textContent = words.textContent = "Usage totals are off. You can turn them on in the menu, under View.";
+    aloud.textContent = words.textContent = o.offSays ?? "Usage totals are off. You can turn them on in the menu, under View.";
     if (had) o.back();
     // Gone sooner where something comes up over the place.
     const until = performance.now() + 5000;
@@ -138,18 +163,26 @@ export function startCounting(o: CountingOptions): (() => void) | undefined {
     end();
   });
   document.body.append(line, aloud);
-  /** Puts it below what the menu has at the top. Whether its words and presses then all have room. Nothing is painted meanwhile. */
-  const fits = (): boolean => {
+  const messages = (): readonly Element[] => o.messages?.() ?? [];
+  const spoken = quietAfter();
+  /** Puts it below what the menu has at the top, or in the page. Whether its words and presses then all have room. Nothing is painted meanwhile. */
+  const fits = (): Stands => {
     const was = line.hidden;
     line.hidden = false;
     if (was) line.style.visibility = "hidden";
     if (!words.textContent) words.textContent = short;
+    if (o.place) {
+      const stands = o.place(line);
+      line.style.visibility = "";
+      line.hidden = was;
+      return stands;
+    }
     const b = line.getBoundingClientRect(), taken = o.topTaken(b.left, b.right);
     line.style.top = taken ? `max(5rem, ${Math.ceil(taken) + 12}px)` : "";
-    const { bottom, height } = line.getBoundingClientRect();
+    const at = line.getBoundingClientRect();
     line.style.visibility = "";
     line.hidden = was;
-    return height <= innerHeight * MOST && bottom <= innerHeight - BELOW;
+    return at.height <= innerHeight * MOST && at.bottom <= innerHeight - BELOW && !messages().some((m) => touch(m.getBoundingClientRect(), at)) ? "seen" : "no";
   };
   const clock = countingClock();
   // Whether it could be read at the last look: faded in whole. Until then its time doesn't count, however slowly the page draws.
@@ -160,7 +193,9 @@ export function startCounting(o: CountingOptions): (() => void) | undefined {
     if (!left) return end();
     const was = read;
     read = !line.hidden && getComputedStyle(line).opacity === "1";
-    const now = clock(performance.now(), { clear: document.visibilityState === "visible" && o.clear() && fits(), held: !was || !read || mouse.now(performance.now()) || inIt() });
+    const quiet = spoken(performance.now(), messages());
+    const stands = document.visibilityState === "visible" && o.clear() ? fits() : "no";
+    const now = clock(performance.now(), { clear: stands !== "no", held: stands === "there" || !was || !read || !aloud.textContent || mouse.now(performance.now()) || inIt() });
     if (now === "away") return away();
     if (now === "told") {
       left.shown();
@@ -168,7 +203,7 @@ export function startCounting(o: CountingOptions): (() => void) | undefined {
     }
     line.hidden = false;
     // Once: coming back after the menu, it isn't read out again.
-    if (!aloud.textContent) aloud.textContent = short;
+    if (quiet && stands === "seen" && !aloud.textContent) aloud.textContent = short;
   };
   timer = setInterval(look, TICK_MS);
   // Not once it has ended, or says that counting is off: that goes by a timer of its own.

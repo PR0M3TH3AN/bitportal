@@ -2,7 +2,7 @@
 // reaches the after-sign-in step), in the portal's own room in a made-up Quest 3 (iwer, the room's `?xr=emulate`),
 // nobody signed in. The You row "Sign in, at login.bitportal.network", pressed: the kit says why they're leaving VR, holds a
 // moment, ends the session and brings BitLogin's panel over the room (its `outOfVr`; PR 538); the panel, closed with nobody signed in,
-// and the room says so plainly: the step after sign-in. Before PR 464 the press threw ("Cannot read properties of null
+// and nothing is said of it: they know, and the row stands there as before. Before PR 464 the press threw ("Cannot read properties of null
 // (reading 'done')", asideFor reading what the kit hadn't started yet) and that step never came.
 //
 // Every press is real input at a place: Enter VR is a mouse press at its button; in the headset the left palm is turned
@@ -30,7 +30,6 @@ const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
 const ROW = `Sign in, at ${new URL(SIGN_IN).host}`;
-const SIGN_IN_RE = new URL(SIGN_IN).host.replace(/\./g, "\\.");
 
 const results = {};
 const fail = [];
@@ -228,12 +227,15 @@ async function headset(name) {
   check(n("its press brings BitLogin's panel over the room: no window, never /headset/"), opened.some((p) => p.startsWith("/connect/panel")) && popups.length === before && !opened.some((p) => p.startsWith("/headset/")), { popups: popups.map((p) => p.url()), opened });
   check(n("out of VR for it"), !(await presenting()), await ev(() => window.__bitportalTest.state.xr));
   check(n("no page error from the press"), errors.length === 0, errors);
-  // The panel closed with nobody allowed: the step after sign-in says so, and what to do next, on the line itself
-  // (the kit's one line with More: what a visitor just taken out of VR reads first); why, behind its More.
+  // The panel closed with nobody allowed: they know, so nothing is said of it, and the row stands there as before.
   await page.waitForTimeout(800);
+  const heard = (await ev(() => window.__said.slice())).length;
   await page.keyboard.press("Escape");
-  const after = await until(async () => { const s = await ev(() => window.__said.slice()); return s.some((w) => new RegExp(`^You weren't signed in\\. Press Sign in to try again\\. \\| ${SIGN_IN_RE} was closed before you allowed BitPortal`).test(w)) ? s : null; }, 15000);
-  check(n("closed with nobody signed in, the room says so and what to do next, why behind More: the step after sign-in is reached"), !!after, await ev(() => window.__said.slice()));
+  await page.waitForTimeout(3000);
+  const after = await ev(() => window.__said.slice());
+  check(n("closed with nobody signed in, nobody is told so nor to press again"), !after.slice(heard).some((w) => /signed in|try again|press/i.test(w)), after);
+  const stands = await ev((row) => window.__bitportalTest.controls.view().sections.find((s) => s.id === "you")?.items.some((i) => i.label === row) ?? false, ROW);
+  check(n("and its row stands there as before"), stands);
   check(n("the visitor stays in the room"), room().url() === roomAt, room().url());
   check(n("nothing went wrong on the page"), errors.length === 0, errors);
   check(n("nothing was asked of anywhere else"), elsewhere.size === 0, [...elsewhere]);

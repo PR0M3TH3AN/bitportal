@@ -106,8 +106,8 @@ export interface ShellMenu {
   readonly open: boolean;
   /** Whether the chat is up. */
   readonly chatUp: boolean;
-  /** Whether a message of the menu's stands over the place ("You are in the room"). They go by themselves. */
-  readonly saying: boolean;
+  /** The menu's messages in sight ("You are in the room"). They go by themselves. */
+  readonly messages: readonly Element[];
   /** How far down the menu's own parts at the top reach between two sides of the view (the bar is there on some phones), in pixels. */
   topTaken(left: number, right: number): number;
   /** Whether this page is drawing the menu for the place in the frame. */
@@ -472,6 +472,11 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   const place = document.createElement("div");
   place.className = "shell-menu";
   o.view.after(place);
+  // Out of sight and of reach while that note is up: the menu stands above the frame, and on a small phone its bar lay on
+  // the note's only press. Looked at rather than told, so that it comes back however the note went, with its page too.
+  const underNote = (): void => { if (place.inert !== noteOpen()) place.inert = noteOpen(); };
+  setInterval(underNote, 200);
+  underNote();
   // Over a page of this site's own, what the page fills is labelled as this site's own (own-labels.ts). Whether it
   // is, is the origin the browser reported for the page, compared exactly.
   const shown = sameAsLast((view: ReturnType<typeof below.port.view>, origin: string | null | undefined, title: string | null) =>
@@ -656,8 +661,8 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     get chatUp() {
       return menu.chatOpen;
     },
-    get saying() {
-      return !!(menu.element.shadowRoot ?? menu.element).querySelector(".says > *");
+    get messages() {
+      return [...(menu.element.shadowRoot ?? menu.element).querySelectorAll(".says > *")];
     },
     topTaken: (left, right) => {
       let down = 0;

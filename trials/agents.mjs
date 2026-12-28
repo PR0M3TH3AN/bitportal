@@ -16,9 +16,14 @@
 //   npm run build && npm run trial -- trials/agents.mjs
 //   In two halves: --desk-only is all but the headset, --headset-only is the rest. The whole takes more than eight minutes.
 //   --headset-only --without-workspace: the headset's own BitAgents file never arrives, so the kit's plain chat stands in.
+//   --headset-only --new-thread: with a project whose newest main has gone on, so New thread says there what it begins from.
+//   --requests-only: the 375px phone. With AGENTS_CHECKOUT, add --new-thread for Cathedral, omit for an empty list.
+//   --add-only: pairing and the first screen with a silent computer.
 //   --off-only alone: a computer that is off, and one whose only kept relay is gone.
 //   --refresh-only alone: Refresh in the room under words not sent yet, by somebody signed in
 //     (with AGENTS_CHECKOUT also with a model chosen, which that runner offers).
+//   With AGENTS_CHECKOUT set, --who-answers alone: another AI goes on with a chat and back, on the page (desk and phone)
+//     and in the headset, through the real helper with its stand-ins for Claude Code and Codex.
 //   With AGENTS_CHECKOUT set, --app-picture alone: a phone photo to a thread the Claude app holds.
 import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -34,8 +39,22 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Set AGENTS_CHECKOUT to a trusted local nswp-agents checkout to exercise
 // the matching development runner. The pinned compatibility run stays the default.
 const runner = process.env.AGENTS_CHECKOUT;
+// --reader with exactly one of --disabled, --desk, --phone or --headset.
+const readerTrial = process.argv.includes("--reader");
+const readerAt = ["disabled","desk","phone","headset"].filter(at=>process.argv.includes("--"+at));
+if (readerTrial) {
+  if (!runner || !path.isAbsolute(runner) || !process.env.SHOTS || readerAt.length!==1 ||
+      process.argv.slice(2).some(flag=>!["--reader","--"+readerAt[0]].includes(flag)))
+    throw Error("Use absolute AGENTS_CHECKOUT, SHOTS and a single reader trial surface");
+  await import(path.join(runner,"sessions-channel","reader-seal.mjs"));
+  fs.mkdirSync(process.env.SHOTS,{recursive:true});
+}
+let readers,readerSeed;
 const interactionTrial = process.argv.includes("--interactions");
-const projectTrial = interactionTrial || (!!runner && process.argv.includes("--panel-resume"));
+const whoTrial = process.argv.includes("--who-answers");
+if (whoTrial && !fs.existsSync(path.join(runner ?? "", "sessions-channel", "switches.mjs"))) throw Error("--who-answers needs AGENTS_CHECKOUT with nswp-agents D417.");
+const requestsOnly = process.argv.includes("--requests-only"), addOnly = process.argv.includes("--add-only");
+const projectTrial = interactionTrial || whoTrial || (!!runner && process.argv.includes("--panel-resume"));
 if (interactionTrial && !runner) throw Error("Use the matching local runner to test pending requests.");
 const HOSTS = path.join(HERE, "stand-ins", "agents");
 await import(path.join(HOSTS, "nostr-tools.mjs"));
@@ -62,20 +81,23 @@ const check = (name, ok, got) => {
   if (!ok) fail.push(name);
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 900)}`}`);
 };
-// A part has eight minutes. The whole has grown past that, its headset half alone taking about four.
-const MINUTES = process.argv.some((a) => a.startsWith("--")) ? 8 : 14;
+// A part has eight minutes. The whole has grown past that, its headset half alone taking about four. Who answers next
+// goes there and back on a computer, a phone and a headset: five minutes for one of them, ten for the headset.
+const whoAt = ["desk", "phone", "headset"].filter((at) => process.argv.includes("--" + at));
+const MINUTES = readerTrial ? (readerAt[0]==="headset" ? 6 : 3) : whoTrial ? (whoAt.length === 1 ? (whoAt[0] === "headset" ? 10 : 5) : 16) : process.argv.some((a) => a.startsWith("--")) ? 8 : 14;
 setTimeout(() => {
   console.error(`agents: over ${MINUTES} minutes, stopped`);
   process.exit(2);
 }, MINUTES * 60 * 1000).unref();
 
 // ---- The visitor, their computer, its sessions, its host and its relay: as nswp-agents' own proof makes them ----
-const OUT = fs.mkdtempSync(path.join(os.tmpdir(), "bitportal-agents-"));
+const OUT = fs.mkdtempSync(path.join(readerTrial ? "/tmp" : os.tmpdir(), "bitportal-agents-"));
+if (readerTrial) process.once("exit",()=>fs.rmSync(OUT,{recursive:true,force:true}));
 const mk = (...p) => (fs.mkdirSync(path.join(OUT, ...p), { recursive: true }), path.join(OUT, ...p));
 const line = (o) => JSON.stringify(o) + "\n";
 const iso = (ms = Date.now()) => new Date(ms).toISOString();
 const nowS = () => Math.floor(Date.now() / 1000);
-const OWNER_KEY = new Uint8Array(32).fill(31);
+const OWNER_KEY = readerTrial ? new Uint8Array(randomBytes(32)) : new Uint8Array(32).fill(31);
 const OWNER = core.getPublicKey(OWNER_KEY);
 const RELAY_KEYS = mk("relay-keys");
 const relay = await startRelay({ port: 0, owners: [core.encodeNpub(OWNER)], sessionsDir: RELAY_KEYS, urls: [RELAY] });
@@ -84,25 +106,67 @@ const ids = { saved: "a1111111-1111-4111-8111-111111111111", app: "a2222222-2222
 const titles = { saved: "Saved: the menu text", app: "App: lighting pass", ask: "Terminal: door art", cx: "Codex: door art for the Cathedral entrance and the surrounding stained glass windows" };
 const home = mk("laptop");
 const bin = mk("laptop", "bin");
+// The programs come with the helper that is tried: how it hands them the words may change with it (nswp-agents D414).
 for (const b of ["codex", "claude", "xdg-open", "notify-send"])
-  fs.writeFileSync(path.join(bin, b), `#!/bin/sh\nexec "${process.execPath}" --import "${path.join(HOSTS, "seal.mjs")}" "${interactionTrial ? path.join(runner,"sessions-channel","stand-in-agent.mjs") : path.join(HOSTS, "stand-in-agent.mjs")}" ${b} "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, b), `#!/bin/sh\nexec "${process.execPath}" --import "${path.join(HOSTS, "seal.mjs")}" "${runner ? path.join(runner,"sessions-channel","stand-in-agent.mjs") : path.join(HOSTS, "stand-in-agent.mjs")}" ${b} "$@"\n`, { mode: 0o755 });
 const conf = mk("laptop", ".config", "nswp-sessions");
 const hostKey = loadKey(path.join(conf, "host.key"));
 const HOST = hostKey.me;
-fs.writeFileSync(path.join(RELAY_KEYS, "host-laptop.key.npub"), core.encodeNpub(HOST) + "\n");
+if (!readerTrial) fs.writeFileSync(path.join(RELAY_KEYS, "host-laptop.key.npub"), core.encodeNpub(HOST) + "\n");
 const config = path.join(conf, "host.json");
 fs.writeFileSync(config, JSON.stringify({ name: "laptop", turnModels: { claude: ["small", "large"] }, owners: [core.encodeNpub(OWNER)], relays: [relay.url], claude: path.join(bin, "claude"), codex: path.join(bin, "codex"), ...(process.argv.includes("--app-picture") ? { claudeInbox: true } : {}) }));
-if (projectTrial) {
+const newThreadTrial = !!runner && process.argv.includes("--new-thread");
+if (projectTrial || newThreadTrial) {
   const project=mk("laptop","GitHub","Cathedral");
   const git=(...args)=>execFileSync("/usr/bin/git",args,{cwd:project,env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}});
   git("init","-q","-b","main");
   git("-c","user.name=Trial","-c","user.email=trial@example.invalid","commit","--allow-empty","-qm","Initial");
-  if (interactionTrial) fs.writeFileSync(path.join(STANDIN,"start.interaction"),"");
+  if (interactionTrial) {
+    fs.writeFileSync(path.join(STANDIN,"start.interaction"),"");
+    // Beside it another project, and a working copy as agents leave them.
+    execFileSync("/usr/bin/git",["init","-q",mk("laptop","GitHub","Doors")],{env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}});
+    git("worktree","add","-q","-b","try",path.join(home,"GitHub","Cathedral-try"));
+  }
   fs.writeFileSync(config,JSON.stringify({...JSON.parse(fs.readFileSync(config,"utf8")),
-    startIn:[path.dirname(project)],git:"/usr/bin/git",worktrees:path.join(home,"worktrees")}));
+    startIn:[path.dirname(project)],git:"/usr/bin/git",worktrees:path.join(home,"worktrees"),...(whoTrial ? {switches:true,mostAutonomy:"edits"} : {})}));
+}
+/** ChatGPT runs on the computer and holds another chat, not titles.cx: what is sent there waits (nswp-agents D429). */
+function chatgptBeside() {
+  for (const what of ["keeps","nolink"]) fs.writeFileSync(path.join(STANDIN,ids.cx+"."+what),"");
+  const locks=path.join(codexHome,"thread-writer-locks"), ready=path.join(STANDIN,"chatgpt-ready");
+  fs.mkdirSync(locks,{recursive:true});
+  const p=spawn("flock",["-x",path.join(locks,"another.lock"),process.execPath,"-e","require('fs').writeFileSync(process.argv[2],'ready');setInterval(()=>{},1e9)","app-server",ready],
+    {argv0:path.join(bin,"codex"),stdio:"ignore",detached:true});
+  return { ready:()=>until(()=>fs.existsSync(ready),5000), stop() { if (p.pid) try { process.kill(-p.pid,"SIGTERM"); } catch {} } };
+}
+/** Chats that another AI goes on with (--who-answers), each in the project's folder: one to go there and back, one whose first turn fails. */
+const whoChats = Object.fromEntries(["desk", "phone", "headset"].flatMap((at, i) => [["wall", 5 + i], ["gate", 8 + i]].map(([what, n]) => [`${what}-${at}`, { id: `b${n.toString(16)}111111-1111-4111-8111-111111111111`, title: `Garden ${what}, ${at}` }])));
+if (whoTrial) for (const { id, title } of Object.values(whoChats)) {
+  const cwd = path.join(home, "GitHub", "Cathedral"), said = (type, ago, message) => line({ type, cwd, entrypoint: "cli", sessionId: id, timestamp: iso(Date.now() - ago), message });
+  fs.writeFileSync(path.join(mk("laptop", ".claude", "projects", "-garden"), `${id}.jsonl`), line({ type: "custom-title", customTitle: title, sessionId: id }) +
+    said("user", 500e3, { role: "user", content: "How high should the wall be at the gate?" }) + said("assistant", 480e3, { role: "assistant", model: "large", content: [{ type: "text", text: "**1.20 m.** The slope drops 40 cm over the run, so the wall takes it in four level rises." }] }) +
+    said("user", 300e3, { role: "user", content: "Good. Oak for the gate, and no ivy on the first rise." }) + said("assistant", 280e3, { role: "assistant", model: "large", content: [{ type: "text", text: "Noted: oak, and the ivy starts at the second rise. The first two rises are drawn." }] }));
+}
+/** From nswp-agents D428 on: a remote whose main has gone on by two commits, one of them not fetched yet, and a file here that isn't committed. */
+function mainWentOn() {
+  const beside=path.join(runner,"sessions-channel","before-start.mjs"), canNewest=fs.existsSync(beside) && /newestMain/.test(fs.readFileSync(beside,"utf8"));
+  const cathedral=path.join(home,"GitHub","Cathedral"), far=path.join(home,"far-cathedral");
+  const git=(cwd,...a)=>execFileSync("/usr/bin/git",["-c","user.name=trial","-c","user.email=trial@example.invalid",...a],{cwd,encoding:"utf8",env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}}).trim();
+  const behind=canNewest && git(cathedral,"rev-parse","HEAD");
+  if (canNewest) {
+    git(home,"clone","-q",cathedral,far);
+    git(cathedral,"remote","add","origin",far);
+    git(far,"commit","-q","--allow-empty","-m","A higher arch");
+    git(cathedral,"fetch","-q","origin");
+    git(far,"commit","-q","--allow-empty","-m","A wider arch");
+    fs.writeFileSync(path.join(cathedral,"not-committed.txt"),"x");
+  }
+  return {cathedral,far,git,behind,canNewest};
 }
 const codexHome = mk("laptop", ".codex");
 mk("laptop", ".codex", "thread-writer-locks");
+// As the real Codex does (0.180.0, looked at 27 December): it holds a chat from the moment it has reopened it.
+if (runner) fs.writeFileSync(path.join(STANDIN, ids.cx + ".writer"), "");
 const galleryTrial = process.argv.includes("--image-preview");
 const pictureTrial = process.argv.includes("--app-picture");
 if (pictureTrial && !fs.existsSync(path.join(runner ?? "", "sessions-channel", "inbox-files.test.mjs"))) throw Error("--app-picture needs AGENTS_CHECKOUT with nswp-agents D370.");
@@ -132,6 +196,8 @@ const rich = [
 ].join("\n");
 const rollout = path.join(mk("laptop", ".codex", "sessions", "2026", "12", "15"), `rollout-2026-12-15T08-00-00-${ids.cx}.jsonl`);
 const item = (type, text) => line({ timestamp: iso(Date.now()), type: "event_msg", payload: { type: "item_completed", item: { type, content: [{ text }] } } });
+/** What a message to Codex leaves in the record: the matching runner's Codex writes it itself, as the real one does; the older one's doesn't. */
+const given = (words) => runner ? "" : item("UserMessage", words);
 const claudeHome = mk("laptop", ".claude");
 const proj = mk("laptop", "project");
 for (const [id, title, entrypoint] of [[ids.saved, titles.saved, "cli"], [ids.app, titles.app, "claude-desktop"]])
@@ -160,10 +226,12 @@ fs.writeFileSync(path.join(claudeHome, "sessions", "1.json"), JSON.stringify({ p
 fs.writeFileSync(path.join(claudeHome, "sessions", "2.json"), JSON.stringify({ pid: process.pid, sessionId: ids.ask, cwd: proj, status: "busy", entrypoint: "cli", name: titles.ask }));
 {
   const db = new DatabaseSync(path.join(codexHome, "state_5.sqlite"));
-  db.exec("create table threads (id text primary key, rollout_path text, updated_at integer, source text, cwd text, title text, name text, archived integer default 0)");
+  db.exec("create table threads (id text primary key, rollout_path text, updated_at integer, source text, cwd text, title text, name text, sandbox_policy text, approval_mode text, archived integer default 0)");
   const f = rollout;
-  fs.writeFileSync(f, line({ timestamp: iso(Date.now() - 3600e3), type: "session_meta", payload: { id: ids.cx, cwd: proj } }) + item("AgentMessage", rich) + (runner ? item("AgentMessage","**[Download mockups]("+study+")**"+(galleryTrial ? "\n\n\ue200visualize\ue202"+JSON.stringify({path:gallery})+"\ue201" : "")) : ""));
-  db.prepare("insert into threads (id, rollout_path, updated_at, source, cwd, title, name) values (?, ?, ?, ?, ?, ?, null)").run(ids.cx, f, nowS() - 3600, "cli", proj, titles.cx);
+  // As Codex writes every chat down: what it may do in it. Without that nobody can go on with it from here.
+  const policy = { type: "read-only" };
+  fs.writeFileSync(f, line({ timestamp: iso(Date.now() - 3600e3), type: "session_meta", payload: { id: ids.cx, cwd: proj } }) + line({ timestamp: iso(Date.now() - 3600e3), type: "turn_context", payload: { cwd: proj, sandbox_policy: policy, approval_policy: "never" } }) + item("AgentMessage", rich) + (runner ? item("AgentMessage","**[Download mockups]("+study+")**"+(galleryTrial ? "\n\n\ue200visualize\ue202"+JSON.stringify({path:gallery})+"\ue201" : "")) : ""));
+  db.prepare("insert into threads (id, rollout_path, updated_at, source, cwd, title, name, sandbox_policy, approval_mode) values (?, ?, ?, ?, ?, ?, null, ?, 'never')").run(ids.cx, f, nowS() - 3600, "cli", proj, titles.cx, JSON.stringify(policy));
   db.close();
 }
 if (runner) {
@@ -172,13 +240,13 @@ if (runner) {
   const then = nowS() - 365 * 86400;
   fs.utimesSync(old, then, then);
 }
-const host = spawn(process.execPath, ["--import", path.join(HOSTS, "seal.mjs"), "--import", path.join(HOSTS, "nostr-tools.mjs"), ...(runner ? ["--import", path.join(HERE,"stand-ins","agent-file-store.mjs")] : []), runner ? path.join(runner, "sessions-channel", "host.mjs") : path.join(HOSTS, "host.mjs"), "--config", config], {
+const host = readerTrial ? null : spawn(process.execPath, ["--import", path.join(HOSTS, "seal.mjs"), "--import", path.join(HOSTS, "nostr-tools.mjs"), ...(runner ? ["--import", path.join(HERE,"stand-ins","agent-file-store.mjs")] : []), runner ? path.join(runner, "sessions-channel", "host.mjs") : path.join(HOSTS, "host.mjs"), "--config", config], {
   env: { PATH: `${bin}:${process.env.PATH}`, HOME: home, CODEX_HOME: codexHome, CLAUDE_CONFIG_DIR: claudeHome, NSWP_STANDIN_DIR: STANDIN, NSWP: NSWP,
-    ...(projectTrial ? {NSWP_SEAL_EXEC:bin,NSWP_SEAL_SYSTEM:"git",GIT_CONFIG_NOSYSTEM:"1"} : {}) },
+    ...(projectTrial || requestsOnly ? {NSWP_SEAL_EXEC:bin,NSWP_SEAL_SYSTEM:"git",GIT_CONFIG_NOSYSTEM:"1"} : {}) },
   stdio: ["ignore", "ignore", "pipe"],
 });
 let hostLog = "";
-host.stderr.on("data", (d) => (hostLog += d));
+host?.stderr.on("data", (d) => (hostLog += d));
 const calls = () => {
   try {
     return fs.readFileSync(path.join(STANDIN, "calls.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
@@ -298,7 +366,7 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 const relayed = { opened: 0, drop: false, dropped: 0 };
 /** A browser context of the trial's: its pages served from this build, the relay reached, `seed` kept for the site. */
 async function contextWith(seed, viewport, shelf, mobile = false) {
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport, reducedMotion: "reduce", isMobile:mobile, hasTouch:mobile });
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport, reducedMotion: "reduce", isMobile:mobile, hasTouch:mobile, ...(readerTrial ? {serviceWorkers:"block"} : {}) });
   await ctx.addInitScript((seed) => {
     window.__refused = [];
     addEventListener("securitypolicyviolation", (e) => window.__refused.push(`${e.violatedDirective} ${e.blockedURI}`.slice(0, 140)));
@@ -325,7 +393,8 @@ async function contextWith(seed, viewport, shelf, mobile = false) {
           else (shelf.others ??= new Map()).set(named(m[1]), m[1]);
         }
         if (shelf && m[0] === "REQ") for (const e of [shelf.event, ...(shelf.others?.values() ?? [])])
-          if (e && m[2]?.["#d"]?.includes(named(e))) ws.send(JSON.stringify(["EVENT", m[1], e]));
+          if (e && (m[2]?.["#d"]?.includes(named(e)) || e.tags.some(t=>t[0]==="t" && m[2]?.["#t"]?.includes(t[1]))))
+            ws.send(JSON.stringify(["EVENT", m[1], e]));
         if (m[0] === "EVENT") return ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
         if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]]));
       });
@@ -532,7 +601,7 @@ async function allowAgain() {
 async function phoneRestore(shelf) {
   const signed = { ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true" };
   const laptop = await contextWith(signed, { width: 1280, height: 720 }, shelf);
-  const phone = await contextWith(signed, { width: 390, height: 844 }, shelf);
+  const phone = await contextWith(signed, { width: 375, height: 812 }, shelf, true);
   try {
     const mobile = await phone.newPage();
     await mobile.goto(PORTAL + "/agents/");
@@ -568,6 +637,60 @@ async function phoneRestore(shelf) {
 
     check("new phone: automatically retry the initial empty list and reach the same runner", await until(async () =>
       await mobile.locator("[data-thread]").count() >= 4, 20000), (await mobile.locator("body").innerText()).slice(0, 320));
+    const requestText = "Which hinge should we use for the door?";
+    const starts = async () => (await Promise.all([page,mobile].map(client=>client.evaluate(()=>
+      JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter(line=>line==="command start").length)))).reduce((a,b)=>a+b,0);
+    const startsBefore = await starts();
+    await mobile.locator("#requests-open").click();
+    await mobile.locator("#requests form textarea").fill(requestText);
+    await mobile.locator("#requests").getByRole("button",{name:"Send",exact:true}).click();
+    const requestNotes = () => [...(shelf.others ?? [])].filter(([d])=>d.startsWith("bitportal/requests/"));
+    check("phone keeps one sealed request awaiting a project", await until(()=>requestNotes().length===1,6000) &&
+      !JSON.stringify(requestNotes()).includes(requestText));
+    await page.locator("#requests-open").click();
+    check("desktop sees the same request without starting a second session", await until(async ()=>
+      (await page.locator("#requests article strong").allTextContents()).includes(requestText),8000) &&
+      await starts()===startsBefore);
+    if (requestsOnly || (newThreadTrial && process.argv.includes("--headset-only"))) {
+      const dialog = mobile.locator("#requests");
+      const retry = dialog.getByRole("button", {name:"Try again",exact:true});
+      const picker = dialog.locator("article select").first();
+      if (newThreadTrial) {
+        const projects = () => picker.locator("option").allTextContents();
+        check("375: the phone offers the runner’s project for both agents", await until(async () => {
+          const labels = await projects();
+          return ["Claude","Codex"].every(kind => labels.includes("Cathedral · "+kind+" · laptop"));
+        },15000), await projects());
+        await picker.selectOption({label:"Cathedral · Claude · laptop"}, {timeout:5000});
+        check("375: choosing the project does not start work", await dialog.getByRole("button",{name:"Start",exact:true}).isEnabled() && await starts()===startsBefore);
+      } else {
+        check("375: no list offers an explanation and retry", await until(async () => await retry.isVisible() &&
+          (!runner || (await dialog.innerText()).includes("laptop answered but has no projects available.")),15000) &&
+          !/Waiting for your computers’ projects/.test(await dialog.innerText()), await dialog.innerText());
+      }
+      check("375: the project choice and explanation fit the phone", await dialog.evaluate(d =>
+        innerWidth===375 && d.scrollWidth<=d.clientWidth && d.getBoundingClientRect().right<=innerWidth));
+      const picture = newThreadTrial ? "project" : runner ? "empty" : "retry";
+      if (process.env.SHOTS) await mobile.screenshot({path:path.join(process.env.SHOTS,`requests-${picture}-375.png`)});
+      if (!newThreadTrial) {
+        await retry.click({timeout:3000});
+        check("375: retry preserves the request and starts nothing", await dialog.getByText(requestText,{exact:true}).isVisible() && await starts()===startsBefore);
+      }
+    }
+    const imported=["Fit a brass knocker.","Repaint the trim."];
+    await mobile.locator("#requests details summary").click();
+    await mobile.locator("#requests details textarea").fill(imported.join("\n\n"));
+    await mobile.locator("#requests").getByRole("button",{name:"Add to Next"}).click();
+    check("the private list waits in Next on the phone",await until(()=>requestNotes().length===3,8000) &&
+      !JSON.stringify(requestNotes()).includes(imported[0]) && !await mobile.locator("#requests details").isVisible());
+    await page.locator("#requests").getByRole("button",{name:"Refresh"}).click();
+    check("the other device sees the same two unstarted requests in order",await until(async()=>{
+      const text=await page.locator("#requests article strong").allTextContents();
+      return text.length===3 && text.indexOf(imported[0])>=0 && text.indexOf(imported[1])>text.indexOf(imported[0]);
+    },8000) && !await page.locator("#requests details").isVisible() &&
+      await page.locator("#requests").getByRole("button",{name:"Start",exact:true}).count()===2 &&
+      await starts()===startsBefore);
+    for (const client of [page,mobile]) await client.locator("#requests").getByRole("button",{name:"Close"}).click();
     // An already-open BitBrowser panel receives an account change without reloading.
     const panel = await contextWith({ "trial:out":"true", "trial:late":"true", "trial:auth":"true",
       "bitportal:asks": JSON.stringify(["messages"]) }, { width:1024, height:576 }, shelf);
@@ -632,16 +755,16 @@ async function queueRestart() {
         const messages = page.locator("#lines");
         const count = async () => (await messages.innerText()).split(queued).length-1;
         check("queue: fresh profile at "+width+" recovers just the requested thread",await until(async () =>
-          await count()===1 && (await messages.innerText()).includes("Queued on your computer") &&
+          await count()===1 && /Queued on your computer|Codex gets this when you open this chat in ChatGPT on/.test(await messages.innerText()) &&
           !(await messages.innerText()).includes("OTHER-THREAD-INPUT"),15000));
         const card = messages.locator("article").filter({hasText:photo});
         check("queue: original upload time survives restart at "+width,await card.locator("time").evaluate((t,at)=>
           Date.parse(t.dateTime)===at && t.title && t.getAttribute("aria-label")===t.title &&
           t.textContent.includes(new Intl.DateTimeFormat(undefined,{hour:"numeric",minute:"2-digit"}).format(at)),photoTime));
         check("queue: recovered PNG and caption visible once at "+width+" with expiry, no local path",
-          await card.count()===1 && (await card.locator("b").innerText()).includes("Queued on your computer") &&
+          await card.count()===1 && (await card.locator("b").innerText()).includes(/Codex gets this when you open this chat in ChatGPT on/.test(await card.innerText()) ? "Waiting" : "Queued on your computer") &&
           /Image attachment.*image\/png/.test(await card.locator(".file-card").innerText()) &&
-          (await card.innerText()).includes("Expires") && !/Private attachment|my-image|\[private\]/.test(await messages.innerText()));
+          (await card.innerText()).includes("Expires") && !/Private attachment|my-image|\[private\]/.test(await messages.innerText()),await card.innerText());
         if (width === 390) {
           put.run("two",ids.cx,body(queued),2,Date.now());
           check("queue: another identical input arrives before any turn starts",await until(async()=>await count()===2,15000));
@@ -660,6 +783,39 @@ async function queueRestart() {
       } finally { await browser.close(); }
     }
     check("queue: no replay on restart",calls().length===before);
+    // From nswp-agents D429 on, a computer says what a message waits for, and gives it back.
+    if (!process.env.AGENTS_CHECKOUT || !/"keeps"/.test(fs.readFileSync(path.join(process.env.AGENTS_CHECKOUT,"sessions-channel/stand-in-agent.mjs"),"utf8"))) return;
+    const chatgpt=chatgptBeside();
+    try {
+    check("waits: ChatGPT runs, without this chat",await chatgpt.ready());
+    for (const [width,height] of [[1104,608],[390,844]]) {
+      const browser = await contextWith(seed,{width,height},undefined,width===390), words = "Not this after all, "+width+".";
+      try {
+        const page = await browser.newPage();
+        await page.goto(PORTAL+"/agents/");
+        await page.locator("button:visible").filter({hasText:titles.cx}).first().click({timeout:20000});
+        await until(() => page.locator("#draft").isVisible());
+        await page.locator("#draft").fill(words);
+        await page.locator("#send").click();
+        const own = page.locator("#lines article").filter({hasText:words}), foot = own.locator(".waits-for");
+        check("waits: at "+width+" it says for what, beside Take back",await until(async()=>/Codex gets this when you open this chat in ChatGPT on .+\./.test(await foot.innerText().catch(()=>"")) &&
+          await foot.locator(".take-back").isVisible(),20000),await page.locator("#lines").innerText());
+        const stands = await foot.evaluate(f=>{const [words,back,all]=[f.querySelector("span"),f.querySelector("button"),f].map(e=>e.getBoundingClientRect());return [back.left-words.right,back.left-all.left].map(Math.round);});
+        check("waits: at "+width+" Take back stands clear of the sentence, or on a line of its own",stands[0]>=8 || stands[1]===0,stands);
+        check("waits: at "+width+" it is said once, at the message, and not again above the box",!/gets this when/.test(await page.locator("#status").innerText()),await page.locator("#status").innerText());
+        if (process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,"waits-for-"+width+".png")});
+        await foot.locator(".take-back").click();
+        check("waits: taken back, its words are in the field and it leaves the thread",await until(async()=>await own.count()===0 && await page.locator("#draft").inputValue()===words,20000),
+          await page.locator("#status").innerText());
+        check("waits: and it says so",/Taken back\. Its words are in the field\./.test(await page.locator("#status").innerText()),await page.locator("#status").innerText());
+        if (process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,"taken-back-"+width+".png")});
+        check("waits: Codex has nothing left of it",db.prepare("select count(*) n from queued_items where payload_json like ?").get("%"+words+"%").n===0);
+      } finally { await browser.close(); }
+    }
+    } finally {
+      chatgpt.stop();
+      for (const what of ["keeps","nolink"]) fs.rmSync(path.join(STANDIN,ids.cx+"."+what),{force:true});
+    }
   } finally { db.close(); }
 }
 
@@ -686,6 +842,10 @@ async function deliveryTrial(panel = false) {
   const cli=path.join(bin,"codex");
   const lock=path.join(codexHome,"thread-writer-locks",ids.cx+".lock");
   const ready=path.join(STANDIN,"desktop-ready");
+  // The computer's own Codex keeps a chat for a few seconds after a turn. The real Desktop can only take it once that lets go.
+  // (flock and SQLite's lock don't see each other, so here both could hold it at once, which no real computer shows.)
+  const heldNow=()=>fs.existsSync(lock) && fs.readFileSync("/proc/locks","utf8").split("\n").some(l=>l.includes(":"+fs.statSync(lock).ino+" "));
+  check("delivery: nobody else holds the chat before Desktop takes it",!!await until(()=>!heldNow(),12000));
   const desktop=spawn("flock",["-x",lock,process.execPath,"-e","require('fs').writeFileSync(process.argv[2],'ready');setInterval(()=>{},1e9)","app-server",ready],
     {argv0:cli,stdio:"ignore",detached:true});
   const event=(type,turn_id,fields={})=>fs.appendFileSync(rollout,line({timestamp:iso(),type:"event_msg",payload:{type,turn_id,...fields}}));
@@ -787,7 +947,7 @@ async function threadMenus(page, hud) {
   const chat = await hud.locator("#title").innerText();
   // The list shows only the Claude threads here.
   const other = hud.locator("#groups .entry:visible").filter({ hasText: titles.app }).first();
-  check("menu: a right click on a thread shows its actions and opens nothing", await open(other) && (shown = await names()) && ["Open", "Pin", "Star", "Copy name"].every((n) => shown.includes(n)) && await hud.locator("#title").innerText() === chat, await names());
+  check("menu: a right click on a thread shows its actions and opens nothing", await open(other) && (shown = await names()) && ["Open", "Pin", "Star", "Copy name", "Copy session ID"].every((n) => shown.includes(n)) && await hud.locator("#title").innerText() === chat, await names());
   await page.keyboard.press("Escape");
   check("menu: Escape closes it and gives the keyboard back to that thread", !(await menu.isVisible()) && await other.locator("button").first().evaluate((b) => b.matches(":focus")));
   await page.keyboard.press("Shift+F10");
@@ -796,6 +956,54 @@ async function threadMenus(page, hud) {
   check("menu: by keyboard it opens on the first action and End goes to the last", byKey && await menu.getByRole("menuitem").last().evaluate((b) => b.matches(":focus")), await names());
   await page.mouse.click(2, 2);
   check("menu: a press elsewhere closes it", !(await menu.isVisible()));
+  const composer = hud.locator("#draft"), savedDraft = await composer.inputValue();
+  await composer.fill("Keep my unsent words");
+  const notice = hud.locator("#session-id-notice code");
+  await hud.locator("#copy-session-id").click();
+  check("the chat header copies its full session ID", await until(async () => await notice.textContent() === ids.saved, 2000) &&
+    await page.evaluate(() => window.copied) === ids.saved);
+  await hud.locator("#dismiss-session-id").click();
+  await open(other);
+  await menu.getByRole("menuitem", { name: "Copy session ID" }).click();
+  check("copying another session ID keeps the open chat and draft", await until(async () => await notice.textContent() === ids.app, 2000) &&
+    await page.evaluate(() => window.copied) === ids.app && await hud.locator("#title").innerText() === chat &&
+    await composer.inputValue() === "Keep my unsent words");
+  await hud.locator("#dismiss-session-id").click();
+  const savedRows = hud.locator("#groups .entry").filter({hasText:titles.saved});
+  const archived = hud.locator("#groups details").filter({has:page.locator("summary").filter({hasText:"Archived"})});
+  await hud.locator("#groups .entry:visible").filter({hasText:titles.saved}).first().locator(".options").click();
+  await menu.getByRole("menuitem", {name:"Archive", exact:true}).click();
+  check("archive removes shortcuts and keeps the open chat and draft", await savedRows.count() === 1 &&
+    await archived.locator(".entry").count() === 1 && await hud.locator("#title").innerText() === chat &&
+    await composer.inputValue() === "Keep my unsent words");
+  await archived.locator("summary").click();
+  await archived.getByRole("button",{name:/^Bring back /}).click();
+  const restored = async () => await archived.count() === 0 && await savedRows.count() === 4 &&
+    await savedRows.locator("[data-thread]").count() === 1 && await savedRows.locator("[data-shortcut]").count() === 3 &&
+    await savedRows.locator("button[aria-current=true]:visible:focus").count() === 1 &&
+    await composer.inputValue() === "Keep my unsent words" && await hud.locator("#title").innerText() === chat;
+  check("restore brings back the same session and its shortcuts", !!await until(restored,2000));
+  // A read marker arriving from another tab redraws the list without moving the keyboard.
+  const replaced = await page.evaluate(([owner,other]) => {
+    const key = "bitportal:agent-seen", old = document.activeElement;
+    const data = JSON.parse(localStorage.getItem(key) || "{}");
+    const marks = data[owner] ??= {};
+    marks[other] = (marks[other] ?? 0) + 1;
+    localStorage.setItem(key,JSON.stringify(data));
+    dispatchEvent(new StorageEvent("storage",{key}));
+    return !old.isConnected;
+  }, [OWNER,HOST+"/"+ids.app]);
+  await wait(2000);
+  check("one project row and three shortcuts keep focus and draft after another redraw",replaced && await restored());
+  await page.keyboard.press("Shift+F10");
+  await menu.getByRole("menuitem",{name:"Archive",exact:true}).press("Enter");
+  const back = archived.getByRole("button",{name:/^Bring back /});
+  if (!await back.isVisible()) await archived.locator("summary").press("Enter");
+  await back.press("Enter");
+  check("keyboard Bring back returns to the same chat",!!await until(restored,2000));
+  await wait(2000);
+  check("keyboard Bring back keeps focus and draft after two seconds",await restored());
+  await composer.fill(savedDraft);
   const reply = hud.locator("#lines article.agent").filter({ has: page.locator(".message-more") }).last();
   await reply.scrollIntoViewIfNeeded();
   check("menu: a message has its own", await open(reply.locator(".prose")) && (shown = await names()) && ["Copy", "Copy as plain text", "Read aloud", "Ask another agent", "Reply with a quote"].every((n) => shown.includes(n)), await names());
@@ -951,6 +1159,42 @@ async function wordsPage() {
       "bitportal:agent-hosts": JSON.stringify([{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }]) } });
 }
 
+/** Signed in and nothing more: no press and no window of BitLogin's before a message goes (session.ts, `messagesHeld`). */
+async function noWindowPage() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const seed = { ...SIGNED_IN, "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" };
+  const kept = (page, key) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "null"), key);
+  for (const [place, name] of [["/agents/", "on its own page"], ["/walk/", "in the room"]]) {
+    const ctx = await contextWith(seed, { width: 1104, height: 608 }), page = await ctx.newPage();
+    let windows = 0;
+    ctx.on("page", () => windows++);
+    await page.goto(PORTAL + place);
+    check(`no window: ${name}, messages may go with no press`, await until(async () => (await kept(page, "bitportal:asks"))?.includes("messages"), 30000), await kept(page, "trial:signer"));
+    if (place === "/agents/") {
+      const hud = page.locator("#threads"), words = "Sent with the sign-in alone.";
+      const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.saved }).first();
+      check("no window: their threads are there", await row.waitFor({ timeout: 20000 }).then(() => true, () => false));
+      await press(row);
+      await hud.locator("#draft").fill(words);
+      await until(() => hud.locator("#send").isEnabled(), 10000);
+      await press(hud.locator("#send"));
+      check("no window: and a message reaches its session", await until(() => calls().some((c) => c.step === "turn" && c.prompt === words), 20000),
+        [await hud.locator("#draft").inputValue(), await page.locator("#status").textContent().catch(() => null), calls().slice(-2)]);
+      if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "no-window-sent.png") });
+    }
+    check(`no window: ${name}, BitLogin's window never opened`, !windows && !(await kept(page, "trial:signer")).some((l) => l.startsWith("allowed")), [windows, await kept(page, "trial:signer")]);
+    await ctx.close();
+  }
+  // An older yes for less: nobody looks signed out, and one press asks for the rest.
+  const usual = [1, 27300, 27302, 27303, 30004, 30078, 37300, 37305];
+  const ctx = await contextWith({ ...seed, "trial:grant": JSON.stringify(usual) }, { width: 1104, height: 608 }), page = await ctx.newPage();
+  await page.goto(PORTAL + "/agents/");
+  await until(async () => ((await kept(page, "trial:signer")) ?? []).length > 1, 20000);
+  await wait(1500);
+  check("no window: held for less, they stay signed in and nothing is taken for a yes", !!(await kept(page, "bitportal:signed-in"))?.pubkey && !(await kept(page, "bitportal:asks"))?.includes("messages"), [await kept(page, "bitportal:asks"), await kept(page, "trial:signer")]);
+  await ctx.close();
+}
+
 /** The list is drawn anew at any change on any computer: a thread pressed just then opens all the same (src/agents/press-hold.ts). */
 async function pressedPage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
@@ -980,7 +1224,7 @@ async function codexAnswers(hud, ask, answer) {
   await until(() => hud.locator("#send").isEnabled(), 10000);
   await press(hud.locator("#send"));
   await until(() => calls().some((c) => c.step === "turn" && c.prompt === ask), 15000);
-  fs.appendFileSync(rollout, item("UserMessage", ask) + item("AgentMessage", answer));
+  fs.appendFileSync(rollout, given(ask) + item("AgentMessage", answer));
   return until(async () => (await hud.locator("#lines").innerText()).includes(answer), 20000);
 }
 /** What a page asks as it goes may never reach the trial's own routes: each page writes down what it asked, for the next. */
@@ -1033,7 +1277,7 @@ async function countOffPage() {
   check("count, off: nor does one still open as the page goes, nor the page after it", went && sent.length === before && (await asked(page)).length === was, sent);
   check("count, off: and nobody is told again", await told.count() === 0);
   // Answered after all, so that the thread is free for the next part.
-  fs.appendFileSync(rollout, item("UserMessage", "Left, and not counted either") + item("AgentMessage", "Answered to nobody."));
+  fs.appendFileSync(rollout, given("Left, and not counted either") + item("AgentMessage", "Answered to nobody."));
   await ctx.close();
 }
 
@@ -1243,7 +1487,7 @@ async function countMenu() {
   await until(() => chat.locator("#send").isEnabled(), 10000);
   await press(chat.locator("#send"));
   await until(() => calls().some((c) => c.step === "turn" && c.prompt === "Counted from the menu"), 15000);
-  fs.appendFileSync(rollout, item("UserMessage", "Counted from the menu") + item("AgentMessage", "Heard over the room."));
+  fs.appendFileSync(rollout, given("Counted from the menu") + item("AgentMessage", "Heard over the room."));
   await until(() => of("message").length > 0 && of("answer-time").length > 0, 20000);
   await wait(1500);
   check("count, menu: one message over a place is one count, answered, sent by the page around", up && of("message").length === 1 && of("message")[0].a === "answered" && of("message")[0].b === "codex" &&
@@ -1653,13 +1897,67 @@ async function agentsPage() {
     const dialog=page.locator("#new-thread-dialog");
     await dialog.locator("#new-thread-computer").selectOption(HOST);
     await dialog.locator("#new-thread-provider").selectOption("codex");
-    check("project reported by selected computer",await until(async()=>await dialog.locator("#new-thread-project option").count()===2),await dialog.innerText());
+    check("new thread: the computer goes by its name",JSON.stringify(await dialog.locator("#new-thread-computer option").allTextContents())===JSON.stringify(["Choose a computer","laptop"]),await dialog.locator("#new-thread-computer").innerText());
+    // A helper from before nswp-agents D426 doesn't say which folder is a working copy.
+    const marks=/projectsIn/.test(fs.readFileSync(path.join(runner,"sessions-channel","resources.mjs"),"utf8")), listed=()=>dialog.locator("#new-thread-project option").allTextContents();
+    check("projects reported by the selected computer",await until(async()=>JSON.stringify(await listed())===JSON.stringify(["Choose a project","Cathedral",...(marks ? ["Doors","Cathedral-try · copy of Cathedral"] : ["Cathedral-try","Doors"])])),await listed());
+    const {cathedral,far,git,behind,canNewest}=mainWentOn();
+    const search=dialog.locator("#new-thread-search"), chosen=dialog.locator("#new-thread-project");
+    check("with three folders there is no search field",await search.isHidden());
+    await shot("new-thread-few");
+    if (marks) {
+      const more=["Bridge","Garden","Harbor","Library","Tower"];
+      for (const name of more) execFileSync("/usr/bin/git",["init","-q",mk("laptop","GitHub",name)],{env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}});
+      await dialog.locator(".new-thread-refresh").click();
+      check("from eight on there is one, and the working copy only shows in it",await until(async()=>await search.isVisible() &&
+        JSON.stringify((await listed()).slice(1).sort())===JSON.stringify(["Cathedral","Doors",...more].sort()),25000),await listed());
+      await search.fill("cathedral");
+      check("the one project it leaves is chosen, its working copy beside it",JSON.stringify(await listed())===JSON.stringify(["Choose a project","Cathedral","Cathedral-try · copy of Cathedral"]) &&
+        /\/Cathedral$/.test(await chosen.inputValue()) && !calls().some(c=>c.step==="turn"),[await listed(),await chosen.inputValue()]);
+      await shot("new-thread-search");
+      check("few working copies: nothing more to show",await dialog.locator(".new-thread-more-copies").isHidden());
+      await search.fill("lighthouse");
+      check("where none is left, it says so",JSON.stringify(await listed())===JSON.stringify(["No project by that name"]) && await dialog.locator(".new-thread-start").isDisabled(),await listed());
+      await shot("new-thread-none");
+      // Many copies, as agents leave them: ten under the projects, the others by a press.
+      for (let i=1;i<=12;i++) git(cathedral,"worktree","add","-q","-b","copy-"+i,path.join(home,"GitHub","Cathedral-copy-"+i));
+      await search.fill("");
+      await dialog.locator(".new-thread-refresh").click();
+      const rest=dialog.locator(".new-thread-more-copies");
+      check("of many working copies ten show at first, under the project",await until(async()=>{
+        if (await search.isEnabled()) await search.fill("cathedral");
+        return await rest.isVisible() && (await rest.innerText())==="Show 3 more working copies" && (await listed()).length===12 && (await listed())[1]==="Cathedral";
+      },25000),await listed());
+      await shot("new-thread-copies");
+      await rest.click();
+      check("a press shows them all, and the project stays chosen",(await listed()).length===15 && await rest.isHidden() && /\/Cathedral$/.test(await chosen.inputValue()),await listed());
+      await search.fill("");
+    }
     await dialog.locator("#new-thread-project").selectOption({label:"Cathedral"});
+    if (canNewest) {
+      const from=dialog.locator("#new-thread-from"), offered=()=>from.locator("option").allTextContents();
+      check("a folder that is only behind: the newest main stands there beforehand",await until(async()=>/^Newest version \(main\) · 1 commit newer than this folder$/.test((await offered())[0] ?? "")) && await from.inputValue()==="main",await offered());
+      check("the changed file is named under the choice",/^(1 changed file here isn't committed\. It doesn't|\d+ changed files here aren't committed\. They don't) come along, whichever you choose\.$/.test(await dialog.locator(".new-thread-left").innerText()),await dialog.locator(".new-thread-left").innerText());
+      await from.selectOption("");
+    }
+    if (fs.existsSync(path.join(runner,"sessions-channel","before-start.mjs"))) {
+      const begins=()=>dialog.locator(".new-thread-begins").innerText();
+      check("it says what the thread begins from",await until(async()=>/^Starts from main, last changed (just now|\d+ min ago)(, 1 commit behind main)?\.$/.test(await begins())),await begins());
+      check("Codex's own effort is said, and others can be chosen",JSON.stringify(await dialog.locator("#new-thread-effort option").allTextContents())===JSON.stringify(["High, from your Codex settings","Low","High"]),await dialog.innerText());
+      await dialog.locator("#new-thread-effort").selectOption("low");
+      if (canNewest) await dialog.locator("#new-thread-from").selectOption("main");
+    }
     const prompt=dialog.locator("#new-thread-prompt");
     await prompt.fill("Review the west entrance.");
     await prompt.press("Enter");
     check("Return adds a line without starting", (await prompt.inputValue()).endsWith("\n") && !calls().some(c=>c.step==="turn"));
     await shot("new-thread");
+    const low=await dialog.evaluate(d=>{
+      const at=s=>d.querySelector(s).getBoundingClientRect(), words=at("#new-thread-prompt"), status=at(".new-thread-actions"), model=at("#new-thread-model"), effort=at("#new-thread-effort");
+      return {window:[innerWidth,innerHeight],scrolled:d.scrollTop,more:d.scrollHeight-d.clientHeight,words:[words.top,words.bottom],actions:status.top,dialog:[d.getBoundingClientRect().top,d.getBoundingClientRect().bottom],model:[model.top,model.right],effort:[effort.top,effort.left]};
+    });
+    check("on a low screen the first message stands whole above Start, without scrolling",low.window[1]===720 && low.scrolled===0 && low.words[1]<=low.actions+1 && low.dialog[0]>=0 && low.dialog[1]<=720,low);
+    if (fs.existsSync(path.join(runner,"sessions-channel","before-start.mjs"))) check("Codex's effort stands beside the model",Math.abs(low.model[0]-low.effort[0])<2 && low.effort[1]>low.model[1],low);
     await page.setViewportSize({width:360,height:800});
     await shot("new-thread-phone");
     const fullyVisible = el => el.evaluate(b=>{
@@ -1668,11 +1966,22 @@ async function agentsPage() {
         b.contains(b.getRootNode().elementFromPoint(r.left+r.width/2,r.bottom-4));
     });
     check("phone: Start is visible without scrolling",await fullyVisible(dialog.locator(".new-thread-start")));
+    // Every name the open thread goes by on the way, from the press on.
+    await page.evaluate(()=>{
+      const seen=window.trialNames=[], note=()=>{const t=document.querySelector("#title")?.textContent.trim(); if(t && t!==seen.at(-1)) seen.push(t);};
+      new MutationObserver(note).observe(document.body,{subtree:true,childList:true,characterData:true});
+    });
     await dialog.locator(".new-thread-start").click();
     const question=page.locator(".agent-interaction");
     check("the selected machine starts one isolated thread and opens its questions",
       await until(()=>question.isVisible(),24000), [await text(),calls().map(c=>c.step),hostLog.slice(-260)]);
+    if (fs.existsSync(path.join(runner,"sessions-channel","before-start.mjs"))) check("the chosen effort went along",calls().some(c=>c.step==="turn" && c.effort==="low"),calls().filter(c=>c.step==="turn"));
+    // Its first words until its computer names it. The real Codex names it by them too; the stand-in writes a name of its own.
+    const names=await page.evaluate(()=>window.trialNames);
+    check("the new thread is never called untitled, and ends with the name its computer gives it",!names.some(t=>/untitled/i.test(t)) &&
+      await until(async()=>await hud.locator("#title").innerText()==="Started from VR",9000),names);
     const created=calls().find(c=>c.step==="thread/start");
+    if (canNewest) check("it begins from the newest main, fetched at Start, and the folder stays where it was",git(created.params.cwd,"rev-parse","HEAD")===git(far,"rev-parse","HEAD") && git(cathedral,"rev-parse","HEAD")===behind,git(created.params.cwd,"log","--oneline","-3"));
     check("Codex runs in the chosen project’s isolated checkout",!!created &&
       created.params.cwd.startsWith(path.join(home,"worktrees")+path.sep) &&
       fs.realpathSync(execFileSync("/usr/bin/git",["rev-parse","--path-format=absolute","--git-common-dir"],
@@ -1685,7 +1994,7 @@ async function agentsPage() {
     await question.locator("textarea").fill("Two metres");
     await send.click();
     const permission=question.getByRole("button",{name:"Deny",exact:true});
-    check("separate command with scope displayed",await until(()=>permission.isVisible(),18000) && (await text()).includes("npm test"));
+    check("separate command with scope displayed",await until(()=>permission.isVisible(),18000) && /Folder: \/.+ Command: npm test Reason: Check the arch This allows this one command, nothing later\./.test(await text()));
     const userInput=calls().filter(c=>c.step==="user-input");
     check("exactly one provider reply, outside the chat queue",userInput.length===1 && userInput[0].result.answers.arch.answers[0]==="Steel" &&
       userInput[0].result.answers.height.answers[0]==="Two metres" && calls().filter(c=>c.step==="turn").length===1);
@@ -1715,12 +2024,37 @@ async function agentsPage() {
     const idleColor = await fill();
     await continuation.hover();
     check("phone: pointing at Start preserves the primary button fill",idleColor === await fill() && idleColor !== "rgba(0, 0, 0, 0)");
+    await page.setViewportSize({width:360,height:800});
+    check("phone: what is sent stands in sight before anything can be pressed, without scrolling",await fullyVisible(prompt) && await dialog.evaluate(d=>d.scrollTop===0) &&
+      (await dialog.locator(".new-thread-summary").boundingBox()).y<(await prompt.boundingBox()).y,await prompt.boundingBox());
     await shot("continue-phone");
     check("phone: continuation can be reviewed before starting",await fullyVisible(dialog.locator(".new-thread-start")) &&
       await dialog.locator(".new-thread-start").isEnabled());
     await dialog.locator(".new-thread-close").click();
     check("cancel clears context without creating a second thread",await dialog.isHidden() && await prompt.inputValue()==="" &&
       calls().filter(c=>c.step==="thread/start").length===1);
+    if (canNewest) {
+      // The remote is gone: it begins from main as it last came, and says so in the thread. With Claude, who asks nothing first.
+      git(cathedral,"remote","set-url","origin",path.join(home,"nowhere"));
+      await page.setViewportSize({width:1280,height:720});
+      // On the phone the thread stood alone, and the list stays shut as the window widens.
+      if (!await until(()=>hud.locator("#new-thread").isVisible(),2000)) await hud.locator("#toggle").click();
+      await hud.locator("#new-thread").click();
+      await dialog.locator("#new-thread-computer").selectOption(HOST);
+      await dialog.locator("#new-thread-provider").selectOption("claude");
+      await dialog.locator("#new-thread-project").selectOption({label:"Cathedral"});
+      const from=dialog.locator("#new-thread-from");
+      check("Claude: the newest main is offered too",!!await until(async()=>await from.isVisible() && await from.inputValue()==="main"),await dialog.innerText());
+      await prompt.fill("Look at the west entrance again.");
+      await dialog.locator(".new-thread-start").click();
+      const under=()=>hud.locator("#status").innerText().catch(()=>"");
+      check("main couldn't be fetched: the thread says from which day it begins",!!await until(async()=>/^Started from main as of .+\. The newest couldn['’]t be fetched\.$/.test(await under()),30000),[await under(),await text(),hostLog.slice(-260)]);
+      const begun=calls().find(c=>c.kind==="claude" && c.step==="start");
+      check("and it does begin there, one start",!!begun && calls().filter(c=>c.kind==="claude" && c.step==="start").length===1 && git(begun.cwd,"rev-parse","HEAD")===git(cathedral,"rev-parse","refs/remotes/origin/main"),begun);
+      await shot("new-thread-not-fetched");
+      await page.setViewportSize({width:390,height:844});
+      await shot("new-thread-not-fetched-phone");
+    }
     check("no page errors",!errors.length,errors);
     await ctx.close();
     return;
@@ -1912,7 +2246,8 @@ async function agentsPage() {
   await swipe(groups, 104);
   await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
   check("phone: pull down asks for session groups once and keeps the filter", await until(async () =>
-    await countCommands("list") === lists + 1 && await hud.locator("[data-thread]").count() === 1, 4000));
+    await countCommands("list") === lists + 1 && await hud.locator("[data-thread]").count() === 1, 4000),
+    {listsAsked:await countCommands("list")-lists, threads:await hud.locator("[data-thread]").count()});
   await row(titles.cx).first().click();
   await page.setViewportSize({ width: 1024, height: 576 });
   // The page itself opens the list a moment after the width changes; a press before that would shut it again.
@@ -2020,8 +2355,10 @@ async function agentsPage() {
   }));
   await send.click({ timeout: 5000 });
   const followUps = () => calls().filter(c => c.step === "turn" && c.prompt === followUp);
-  check("page: Send reaches that Codex thread", await until(() => followUps().some(c => c.kind === "codex" && c.id === ids.cx), 15000));
-  fs.appendFileSync(rollout, item("UserMessage", followUp) + item("AgentMessage", "Raised it 10 cm."));
+  check("page: Send reaches that Codex thread", await until(() => followUps().some(c => c.kind === "codex" && c.id === ids.cx), 15000), {
+    status: await hud.locator("#status").innerText(), draft: await draft.inputValue(), last: (await hud.locator("#lines").innerText()).slice(-300),
+    calls: calls().slice(-4).map(c => [c.kind, c.step, c.how, c.id, String(c.prompt ?? "").slice(0, 80)]), host: hostLog.slice(-700) });
+  fs.appendFileSync(rollout, given(followUp) + item("AgentMessage", "Raised it 10 cm."));
   check("page: its reply arrives once in place with one send", await until(async () =>
     await reply("Raised it 10 cm.").count() === 1 && (await hud.locator("#lines").innerText()).split(followUp).length === 2 &&
     !(await hud.locator("#draft").inputValue()), 20000) && followUps().length === 1);
@@ -2327,10 +2664,10 @@ async function agentsPage() {
     const question = await until(() => exchanges().find(c => c.id === ids.cx),15000);
     check("page: only the reviewed question went to the selected Codex stand-in", question?.prompt.endsWith("Please check the proportions.") && exchanges().length === 1);
     if (question) {
-      fs.appendFileSync(rollout, item("UserMessage",question.prompt) + item("AgentMessage","The proportions are correct."));
+      // Codex wrote the question down and answered "Done." itself.
       check("page: the opted-in answer returns once to the original Claude stand-in",
-        await until(() => exchanges().some(c => c.id === ids.saved && c.prompt.endsWith("The proportions are correct.")),20000) &&
-        exchanges().length === 2, (await hud.locator("#exchange").innerText()).slice(0,200));
+        await until(() => exchanges().some(c => c.id === ids.saved && c.prompt.endsWith("Done.")),20000) &&
+        exchanges().length === 2, { said: (await hud.locator("#exchange").innerText()).slice(0,200), exchanges: exchanges().map(c => [c.id, c.prompt.slice(-90)]) });
     }
     await press(row(new RegExp("^"+titles.saved)));
   } else await page.keyboard.press("Escape");
@@ -2346,6 +2683,10 @@ async function agentsPage() {
     await late.setFiles({name:"late.txt",mimeType:"text/plain",buffer:Buffer.from("Wrong thread")});
     check("page: returning from picker after a thread change cannot forward the file", await hud.locator("#draft").inputValue() === "" && !await hud.locator("#outgoing").isVisible());
   }
+  await hud.locator("#copy-session-id").click();
+  check("page: a chat with Send disabled still has a session ID", await until(async () =>
+    await hud.locator("#session-id-notice code").textContent() === ids.app, 2000));
+  await hud.locator("#dismiss-session-id").click();
   await hud.locator("#draft").fill("Draft for Desktop");
   await hud.locator("#draft").press("Enter");
   check("page: desktop draft, same-session link, no unverified send", await hud.locator("#remote").isVisible() &&
@@ -2497,6 +2838,8 @@ async function addPage() {
   const t2 = () => p2.evaluate(() => { const out = []; const walk = (n) => { if (n.nodeType === 3) return void out.push(n.textContent); if (n.shadowRoot) walk(n.shadowRoot); for (const c of n.childNodes ?? []) walk(c); }; walk(document.querySelector(".agents-page-menu") ?? document.body); return out.join(" ").replace(/\s+/g, " "); }).catch(() => "");
   const off = await until(async () => { const t = await t2(); return /attic: no answer\. Is it on, with BitAgents running\? It last answered 2 h ago\./.test(t) ? t : null; }, 30000);
   check("fix: a computer that doesn't answer in 10 s says so, and when it last did", !!off, (await t2()).slice(0, 500));
+  check("the silent computer offers Try again without a search", await p2.getByRole("button",{name:"Try again",exact:true}).isVisible() &&
+    !(await p2.locator("body").innerText()).includes("No matching threads"));
   if (process.env.SHOTS) await shoot(p2, `fix-off`);
   await p2.evaluate(([list]) => { localStorage.setItem("bitportal:agent-hosts", list); dispatchEvent(new StorageEvent("storage", { key: "bitportal:agent-hosts" })); }, [JSON.stringify(kept(OTHER))]);
   const wrong = await until(async () => { const t = await t2(); return /Your computers here were added as npub1\S+\. Sign in as that key to see them, or add them again as this one\./.test(t) ? t : null; }, 15000);
@@ -2629,7 +2972,7 @@ async function lostPage() {
  * visitor's here, and BitPortal already let seal to it (a second visit).
  */
 async function headset(shelf) {
-  if (runner) {
+  if (runner && !readerTrial) {
     const design=path.join(codexHome,"visualizations","2026","12","15",ids.saved,"Design.pdf");
     fs.mkdirSync(path.dirname(design),{recursive:true});
     fs.writeFileSync(design,"test design bytes");
@@ -2638,8 +2981,9 @@ async function headset(shelf) {
   }
   // Fresh headset, no seeded host. Its only pairing source is the laptop's encrypted note. The kit's first-time note on
   // how they move counts as answered: it opens the menu by itself, and puts it away 15 seconds later, under these presses.
-  const ctx = await contextWith({ ...SIGNED_IN, "nswp:comfort": JSON.stringify({ move: "smooth", turn: "smooth" }), "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true", ...TOLD, "bitportal:told-prototype": String(Date.now()) }, { width: 1100, height: 700 }, shelf);
+  const ctx = await contextWith({ ...SIGNED_IN, "nswp:comfort": JSON.stringify({ move: "smooth", turn: "smooth" }), "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true", ...TOLD, ...readerSeed, ...(whoTrial ? { "bitportal:agent-hosts": JSON.stringify([{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }]) } : {}), "bitportal:told-prototype": String(Date.now()) }, { width: 1100, height: 700 }, shelf);
   const { sent: totals, of } = await counted(ctx);
+  if (readerTrial) await ctx.addInitScript((await import("./reader-screen.mjs")).observePanel);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -2855,14 +3199,37 @@ async function headset(shelf) {
   check("headset: the menu comes up, the left palm turned up and its arch pressed with the right trigger", up, await menu());
   // The tab's name carries the count of sessions waiting on the visitor: none here.
   // Agents is far along the wrist's tabs: its right arrow, pressed until it is in sight.
-  const agentsTab = (await until(async () => (await menu()).sections.find((t) => /^BitAgents · 1 needs you$/.test(t)) ?? null, 30000)) ?? "BitAgents";
-  check("headset: the tab says one session needs the visitor", agentsTab === "BitAgents · 1 needs you", (await menu()).sections);
+  const agentsTab = readerTrial
+    ? await until(async () => (await menu()).sections.find(t=>/^BitAgents(?: ·|$)/.test(t)),30000)
+    : (await until(async () => (await menu()).sections.find((t) => /^BitAgents · 1 needs you$/.test(t)) ?? null, 30000)) ?? "BitAgents";
+  if (!agentsTab) throw Error("Missing BitAgents tab");
+  if (!readerTrial) check("headset: the tab says one session needs the visitor", agentsTab === "BitAgents · 1 needs you", (await menu()).sections);
   for (let n = 0; n < 10 && !(await whereIs(agentsTab)); n++) await pressOnMenu("tabs-right");
   // One of the panel's style sheets refused once: it comes up ten seconds later, by itself.
-  const styles = await refuseOnce(page, ["/agents-menu.css"], "/walk/");
+  const styles = readerTrial ? null : await refuseOnce(page, ["/agents-menu.css"], "/walk/");
   const tab = await pressOnMenu(agentsTab);
   check("headset: the Agents tab, pointed at and pressed", tab && !!(await until(async () => ((await menu()).section === "agents" ? true : null), 8000)), { pressed, ...await menu() });
   if ((await menu()).section!=="agents") throw Error("Agents never opened");
+  if (readerTrial) {
+    const {cardPictures}=await import("./reader-screen.mjs");
+    if (!await until(()=>whereIs("Hardware and jobs"),30000)) throw Error("The headset workspace did not open");
+    const ink=()=>ev(()=>window.__readerInk?.join(" ").replace(/\s+/g," ") ?? "");
+    await cardPictures(readers,{
+      async press(label) {
+        if (!await until(()=>whereIs(label),20000) || !await pressOnMenu(label))
+          throw Error("No visible headset target for "+label);
+      },
+      async waitFor(words) {
+        if (!await until(async()=>(await ink()).includes(words),25000))
+          throw Error("Missing headset text "+words+" on "+(await ink()).slice(-350));
+      },
+      shot:state=>shootMenu("reader-"+state),
+    });
+    await everyDot();
+    check("headset reader has no page errors",!errors.length,errors);
+    await ctx.close();
+    return;
+  }
   // On purpose: right after that refusal.
   await shootMenu("refused-once");
   async function checkDownload(turnsBefore) {
@@ -2887,6 +3254,113 @@ async function headset(shelf) {
   else check("headset: the panel comes up after one of its style sheets was refused once",!!integrated && styles.asked["/agents-menu.css"]===2,styles.asked);
   await styles.stop();
   if (process.argv.includes("--require-workspace") && !integrated) throw Error("Missing immersive Agents workspace");
+  if (integrated && whoTrial) {
+    // Only who answers next, in the headset: the same button and words, pointed at and pressed.
+    const chat=whoChats["wall-headset"], keyboard=()=>ev(()=>window.__bitportalTest.panels.keyboard.info());
+    const button=(kind,ms=15000)=>until(async()=>{ for (const more of [""," · large"," · small"," · gpt-stand-in"," · standard"]) { const l=kind+more+". Who answers next?"; if (await whereIs(l)) return l; } return null; },ms);
+    const shown=async()=>{ for (const {title} of Object.values(whoChats)) if (await whereIs(title)) return title; return titles.saved; };
+    const starts=()=>calls().filter(c=>c.step==="thread/start").length, had=starts();
+    check("who answers, headset: the chat opens",await scrollTo(chat.title,await shown()) && await pressOnMenu(chat.title) && !!await until(()=>whereIs("Message"),15000));
+    const answers=await button("Claude");
+    check("who answers, headset: the button is on the sheet beside Send",!!answers && !!await whereIs("Send"),answers);
+    await shootMenu("who-button");
+    const typing=await pressOnMenu("Message") && (await keyboard()).open;
+    check("who answers, headset: the keys come up for the message",typing);
+    if (typing) for (const name of ["a","done"]) await pointAndPress(await ev(name=>window.__bitportalTest.panels.keyboard.pointOf("kb:"+name)?.toArray(),name));
+    check("who answers, headset: the button opens the sheet",!!answers && await pressOnMenu(answers) && !!await until(()=>whereIs("On another computer or project…"),8000));
+    await shootMenu("who-sheet");
+    const chose=await pressOnMenu("Codex"), next=chose && await button("Codex");
+    check("who answers, headset: Codex is chosen, and nothing starts",!!next && starts()===had,{chose,next,started:starts()-had});
+    await wait(3000);
+    await shootMenu("who-before-send");
+    check("who answers, headset: the message box and Send are still in sight under the words",!!await whereIs("Message") && !!await whereIs("Send"));
+    check("who answers, headset: Send lets Codex go on, once",await pressOnMenu("Send") && !!await until(()=>starts()===had+1,45000),starts()-had);
+    await wait(5000);
+    await shootMenu("who-codex");
+    check("who answers, headset: Codex answers now, in the same thread",!!await button("Codex") && !!await whereIs("Message") && starts()===had+1,starts()-had);
+    /** The keys come up, one letter is written, and Done puts it in the box. */
+    const write=async()=>{
+      if (!(await pressOnMenu("Message") && await until(async()=>(await keyboard()).open,5000))) return false;
+      for (const name of ["a","done"]) await pointAndPress(await ev(name=>window.__bitportalTest.panels.keyboard.pointOf("kb:"+name)?.toArray(),name));
+      return !!await until(async()=>!(await keyboard()).open,5000);
+    };
+    const goesNext=async(from,to)=>{
+      const l=await button(from);
+      return !!l && await pressOnMenu(l) && !!await until(()=>whereIs("On another computer or project…"),8000) && await pressOnMenu(to) && !!await button(to);
+    };
+    /** A row of the list that is in sight, to point at while it scrolls. */
+    const inList=async()=>{ for (const title of [...Object.values(whoChats).map(c=>c.title),...Object.values(titles)]) if (await whereIs(title)) return title; return titles.saved; };
+    /** Finds a row further down or back up. Where the list doesn't move any more, that way has ended. */
+    const far=async(label)=>{
+      for (const way of [1,-1]) for (let i=0, still=0; i<90 && still<2; i++) {
+        if (await whereIs(label)) return true;
+        const over=await inList(), at=await whereIs(over);
+        if (!at) break;
+        await placeHands(at);
+        await frames(3);
+        await ev((y)=>window.__bitportalTest.device.controllers.right.updateAxes("thumbstick",0,y),way);
+        await wait(150);
+        await ev(()=>window.__bitportalTest.device.controllers.right.updateAxes("thumbstick",0,0));
+        await frames(3);
+        const now=await whereIs(over);
+        still=now && Math.hypot(...now.map((v,i)=>v-at[i]))<0.002 ? still+1 : 0;
+      }
+      return !!await whereIs(label);
+    };
+    // Only the five newest stand there until all are asked for.
+    let all=false;
+    const seek=async(label)=>{
+      if (!all) all=await far("Show all recent") && await pressOnMenu("Show all recent") && !!await until(()=>whereIs("Show fewer"),8000);
+      return await far(label);
+    };
+    // Back again: what is said before Send, and Claude once it has the chat.
+    await until(()=>calls().findLast(c=>c.step==="turn" && c.how==="app-server"),10000);
+    await wait(3000);
+    const wrote=await write(), returns=wrote && await goesNext("Codex","Claude");
+    await wait(2000);
+    await shootMenu("who-going-back");
+    const resumed=()=>calls().filter(c=>c.id===chat.id && c.step==="turn").length, before=resumed();
+    check("who answers, headset: Claude is chosen again, and nothing goes on by that",returns && !!await until(()=>whereIs("Stay with Codex"),8000),{wrote,returns});
+    check("who answers, headset: Send takes it back to Claude's own chat, once",await pressOnMenu("Send") && !!await until(()=>resumed()===before+1,45000) && !!await button("Claude") && starts()===had+1,{turns:resumed()-before,started:starts()-had});
+    await wait(2000);
+    await shootMenu("who-back");
+    // Codex can't start: Claude has the chat as it was, with the words in the box.
+    const none=path.join(STANDIN,"start.noallowance"), gate=whoChats["gate-headset"].title, spent=whoChats["gate-desk"].title;
+    fs.writeFileSync(none,"");
+    const gateOpen=await seek(gate) && await pressOnMenu(gate) && !!await button("Claude") && await write() && await goesNext("Claude","Codex");
+    await wait(3000);
+    const failed=gateOpen && await pressOnMenu("Send") && !!await until(()=>starts()===had+2,45000) && !!await button("Claude",45000);
+    await wait(6000);
+    if (failed) await shootMenu("who-not-started");
+    check("who answers, headset: Codex couldn't start, and Claude answers again in the same thread",failed && !!await whereIs("Message") && starts()===had+2,{gateOpen,failed,started:starts()-had});
+    fs.rmSync(none);
+    // Claude has run out: who could go on stands right there, and starts nothing.
+    const out=await seek(spent) && await pressOnMenu(spent) && !!await until(()=>whereIs("Let Codex go on"),20000);
+    await wait(1000);
+    if (out) await shootMenu("who-run-out");
+    check("who answers, headset: run out, and Let Codex go on is on the sheet",out && !!await whereIs("Send"));
+    // Send keeps the words while Claude has surely run out.
+    const turns=()=>calls().filter(c=>c.id===whoChats["gate-desk"].id && c.step==="turn").length, went=turns();
+    const kept=out && await write() && await pressOnMenu("Send") && !!await until(()=>whereIs("Send anyway"),15000);
+    await wait(1000);
+    await shootMenu("who-held");
+    check("who answers, headset: Send is held, with both ways beside it, and nothing went",kept && !!await whereIs("Let Codex go on") && turns()===went,{kept,went:turns()-went});
+    check("who answers, headset: it opens the choice and starts nothing",out && await pressOnMenu("Let Codex go on") && !!await until(()=>whereIs("Stay with Claude"),15000) && starts()===had+2,starts()-had);
+    // A message that waits for ChatGPT, and the way back.
+    const chatgpt=chatgptBeside();
+    try {
+    const ready=await chatgpt.ready(), cx=ready && await seek(titles.cx) && await pressOnMenu(titles.cx) && await write() && await pressOnMenu("Send") && !!await until(()=>whereIs("Take back"),30000);
+    await wait(1000);
+    if (cx) await shootMenu("who-waiting");
+    check("who answers, headset: a message to Codex waits, with Take back beside it",cx);
+    check("who answers, headset: Take back takes it out of the chat again",cx && await pressOnMenu("Take back") && !!await until(async()=>!await whereIs("Take back"),20000));
+    if (cx) await shootMenu("who-taken-back");
+    } finally { chatgpt.stop(); }
+    check("who answers, headset: no page errors",errors.length===0,errors);
+    await everyDot();
+    await ctx.close();
+    return;
+  }
   if (integrated) {
     const turns=()=>calls().filter(c=>c.step==="turn").length;
     const before=turns();
@@ -2905,6 +3379,20 @@ async function headset(shelf) {
       const pick=await pressOnMenu("New thread");
       await shootMenu("new");
       check("headset: new thread picker cancels without sending",pick && await pressOnMenu("Cancel") && turns()===before);
+    }
+    if (newThreadTrial && mainWentOn().canNewest) {
+      const newest="Newest version (main) · 1 commit newer than this folder", list=async(field,row)=>await pressOnMenu(field) && !!await until(()=>whereIs(row),3000);
+      const listed=await pressOnMenu("New thread") && await list("Choose a computer","laptop") && await pressOnMenu("laptop") && !!await until(()=>list("Choose a project","Cathedral"),25000);
+      const offered=listed && await pressOnMenu("Cathedral") && !!await until(()=>whereIs(newest),15000);
+      check("headset: New thread offers the newest main",offered,await menu());
+      await shootMenu("new-from");
+      // Under the bar with Start nothing would be left of the message, or a strip lower than Start.
+      const [cancel,message,start]=[await whereIs("Cancel"),await whereIs("new-thread-prompt"),await whereIs("Start")];
+      const above=cancel && message && start && (message[1]-start[1])/(cancel[1]-start[1]);
+      check("headset: with every choice there, the first message stands in sight above Start",above>.12 && above<.5,{above,cancel,message,start});
+      const both=offered && await list(newest,"Cancel");
+      await shootMenu("new-from-choices");
+      check("headset: both beginnings can be chosen, and closing sends nothing",both && await pressOnMenu("Cancel") && !!await until(()=>whereIs(newest),3000) && await pressOnMenu("Cancel") && turns()===before);
     }
     const opened=await pressOnMenu(titles.saved);
     await wait(1400);
@@ -2945,6 +3433,8 @@ async function headset(shelf) {
     const cxTurns=()=>calls().filter(c=>c.id===ids.cx && c.step==="turn").length, had=cxTurns();
     const wrote=await pressOnMenu("Codex") && await pressOnMenu(titles.cx) && await pressOnMenu("Message") && (await keyboard()).open;
     if (wrote) {await key("b");await key("done");}
+    // The made-up Codex keeps this one open: it takes the words and gives no answer yet.
+    if (runner) fs.writeFileSync(path.join(STANDIN,"start.steer"),"");
     const went=wrote && await pressOnMenu("Send") && await until(()=>cxTurns()>had,20000);
     await wait(1500);
     await everyDot(); // The door below makes the page anew.
@@ -2953,6 +3443,7 @@ async function headset(shelf) {
     await until(()=>of("message").length>open,8000);
     check("count, headset: a message still open at a door is counted once, by the page around, at the step it reached",!!went && of("message").length===open+1 &&
       ["sent","confirmed","read"].includes(of("message").at(-1)?.a) && of("message").at(-1)?.b==="codex" && of("message").at(-1)?.from==="/shell/",{wrote,went:!!went,open,totals});
+    fs.rmSync(path.join(STANDIN,"start.steer"),{force:true});
     check("count, headset: that BitAgents was used today is told once, from VR",of("used-today").length===1 && of("used-today")[0].a==="vr",totals);
     // What they wrote in the room and didn't send, with the room left behind: on the page, as in every place on this device.
     const flat=await ctx.newPage(), chat=flat.locator("#threads"), box=chat.locator("#draft");
@@ -2962,6 +3453,19 @@ async function headset(shelf) {
     for (let i=0;i<4 && !(await box.isVisible().catch(()=>false));i++) {await press(row);await wait(1500);}
     check("headset: words written in the room and not sent are on the page once the room is left",
       !!await until(async()=>(await box.inputValue()).toLowerCase()==="a",10000),await box.inputValue().catch(()=>null));
+    if (runner && went) {
+      // The turn begun in the headset still runs. Stopped on the page, as anybody would, which also frees the chat for the next part.
+      const stops=()=>calls().filter(c=>c.kind==="codex" && c.step==="interrupt" && c.id===ids.cx).length, before=stops();
+      await press(chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({hasText:titles.cx}).first());
+      const stop=chat.getByRole("button",{name:"Stop",exact:true});
+      const seen=!!await until(()=>stop.isVisible(),15000);
+      if (process.env.SHOTS) await flat.screenshot({path:path.join(process.env.SHOTS,"stop-from-the-headset.png")});
+      if (seen) await press(stop);
+      check("stop: a turn begun in the headset is stopped on the page, once, and the chat is free again",seen && !!await until(()=>stops()===before+1,10000) &&
+        !!await until(async()=>!(await stop.isVisible()) && /idle/.test(await chat.locator("#detail").innerText()),20000) && stops()===before+1,
+        {seen,stops:stops()-before,state:await chat.locator("#detail").innerText().catch(()=>null)});
+      if (process.env.SHOTS) await flat.screenshot({path:path.join(process.env.SHOTS,"stopped-from-the-headset.png")});
+    }
     await ctx.close();
     return;
   }
@@ -2980,6 +3484,17 @@ async function headset(shelf) {
     check("headset: new thread picker can be cancelled without a turn",await pressOnMenu("New thread") &&
       await until(()=>whereIs("Cancel"),5000) && await pressOnMenu("Cancel") &&
       beforePicker===calls().filter(c=>c.step==="turn").length,await menu());
+    if (newThreadTrial && mainWentOn().canNewest) {
+      const picked=await pressOnMenu("New thread") && await pressOnMenu("laptop");
+      const project=picked && (await until(()=>whereIs("Cathedral"),6000) || await pressOnMenu("Refresh projects") && await until(()=>whereIs("Cathedral"),25000)) && await pressOnMenu("Cathedral");
+      check("headset, plain chat: New thread offers the newest main",project && !!await until(()=>whereIs("Start from · Newest version"),15000),await menu());
+      await shootMenu("new-from");
+      check("headset, plain chat: the summary names the project, not its folder, and the file not committed stands there",
+        (lines=>lines[0]?.startsWith("Cathedral on laptop\n") && !lines.join("").replaceAll("\n","").includes("/Cathedral") &&
+          lines[1]?.replaceAll("\n"," ")==="1 changed file here isn't committed. It doesn't come along, whichever you choose.")((await menu()).lines),await menu());
+      check("headset, plain chat: a press begins from the folder as it is, and cancelling sends nothing",await pressOnMenu("Start from · Newest version") && !!await until(()=>whereIs("Start from · This folder's last commit"),5000) &&
+        await pressOnMenu("Cancel") && beforePicker===calls().filter(c=>c.step==="turn").length,await menu());
+    }
   }
   const SESSION_ROW = titles.saved;
   check("headset: the computer and its sessions, listed for the visitor", !!(await until(() => whereIs(SESSION_ROW), 30000)), await menu());
@@ -3206,8 +3721,11 @@ async function shellConversation() {
   if (await newThread.isVisible()) {
     await newThread.click();
     const dialog=shared.locator("#new-thread-dialog");
+    await dialog.waitFor({state:"visible",timeout:5000}).catch(()=>{});
+    // What a thread begins from and how hard Codex thinks are there too, hidden until they apply.
+    const choices=await dialog.locator("select:visible").evaluateAll(l=>l.map(s=>s.id.replace("new-thread-","")));
     check("menu: shared computer, agent, project, model and permission choices",await dialog.isVisible() &&
-      await dialog.locator("select").count()===5);
+      ["computer","provider","project","model","permission"].every(c=>choices.includes(c)) && choices.length===5,choices);
     await dialog.locator(".new-thread-close").click();
     await shared.locator("button[data-shortcut]:visible").filter({hasText:titles.saved}).first().click({timeout:6000});
     const text=shared.locator("#draft");
@@ -3499,7 +4017,10 @@ async function panelResume() {
     await sync(hosts);
     await saved.click();
     check("relinking never restores an unlinked draft", await draft.inputValue() === "");
-    for (const account of [null, JSON.stringify({ pubkey: "b".repeat(64), until: 0 })]) {
+    // Signed out by their own press in another tab, which also notes that they pressed it (src/shared/session.ts); a sign-in
+    // that only got lost; and somebody else. Only the second keeps the words, for the same person (src/agents/drafts.ts).
+    for (const how of ["pressed", "lost", "other"]) {
+      const account = how === "other" ? JSON.stringify({ pubkey: "b".repeat(64), until: 0 }) : null;
       // Hold a background read from this thread until another tab has switched accounts.
       // Its signer still reports the old key until its own change notification arrives.
       await p.evaluate(() => { window.trialPendingReads = []; });
@@ -3507,25 +4028,99 @@ async function panelResume() {
       await p.waitForFunction(() => window.trialPendingReads.length > 0);
       await draft.fill(words);
       await hidden(true);
-      await p.evaluate(value => {
+      await p.evaluate(([value, pressed]) => {
+        if (pressed) localStorage.setItem("bitportal:signed-out", "1");
         if (value) localStorage.setItem("bitportal:signed-in", value);
         else localStorage.removeItem("bitportal:signed-in");
         const pending = window.trialPendingReads;
         delete window.trialPendingReads;
         for (const resume of pending) resume();
-      }, account);
-      check("a pending background read cannot undo the account change",
+      }, [account, how === "pressed"]);
+      check(`${how}: a pending background read cannot undo the account change`,
         await p.evaluate(v => localStorage.getItem("bitportal:signed-in") === v, account));
       await hidden(false);
-      check(account ? "switch clears the editor on resume" : "sign-out clears the editor on resume",
+      check(`${how}: the editor is cleared on resume`,
         await draft.inputValue() === "" && !await draft.isVisible());
       await hidden(true);
-      await p.evaluate(value => localStorage.setItem("bitportal:signed-in", value), SIGNED_IN["bitportal:signed-in"]);
+      await p.evaluate(value => {
+        localStorage.removeItem("bitportal:signed-out");
+        localStorage.setItem("bitportal:signed-in", value);
+      }, SIGNED_IN["bitportal:signed-in"]);
       await hidden(false);
       await saved.click();
-      check("a new sign-in cannot recover the old draft", await draft.inputValue() === "");
+      const back = await draft.inputValue();
+      check(how === "lost" ? "lost: the same person finds the words again" : `${how}: a new sign-in cannot recover the old draft`,
+        back === (how === "lost" ? words : ""), JSON.stringify(back));
+      await draft.fill("");
     }
   } finally { await profile.close(); }
+}
+
+const whoCalls = (id) => calls().filter((c) => JSON.stringify(c).includes(id));
+const WHO_WORDS = "Move the bench one metre east, then draw the third rise.";
+/** Another AI goes on with a chat and back, on the page, and a first turn that never begins, through the real helper. */
+async function whoPage(size) {
+  const phone = size === "phone", n = (t) => `who answers, ${size}: ${t}`;
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true",
+    "bitportal:agent-hosts": JSON.stringify([{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }]) }, phone ? { width: 390, height: 844 } : { width: 1104, height: 608 }, undefined, phone);
+  const page = await ctx.newPage(), wrong = [];
+  page.on("pageerror", (e) => wrong.push(String(e).slice(0, 200)));
+  const shot = async (name) => { await wait(300); if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `who-real-${name}-${size}.png`) }); };
+  const said = () => page.locator("#goes-next:visible").innerText({ timeout: 1000 }).then((t) => t.replace(/\s+/g, " ")).catch(() => ""), who = () => page.locator("#who-answers").innerText({ timeout: 1000 }).catch(() => "");
+  const chat = () => page.locator("#lines").innerText({ timeout: 1000 }).then((t) => t.replace(/\s+/g, " ")).catch(() => ""), draft = page.locator("#draft");
+  const choose = async (name) => { await press(page.locator("#who-answers")); await press(page.locator("dialog.who-sheet .who-row").filter({ hasText: name })); };
+  const turns = () => calls().filter((c) => c.step === "turn" || c.step === "thread/start").length;
+  const openChat = async (title) => {
+    if (phone && await page.locator("#who-answers").isVisible().catch(() => false)) { await page.goto(PORTAL + "/agents/"); }
+    const row = page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: title }).first(), search = page.locator("#search"), open = async () => (await page.locator("#title").innerText({ timeout: 1000 }).catch(() => "")).includes(title);
+    // Looked for by its name, as only the five latest stand above the folders.
+    await until(() => search.isVisible(), 30000);
+    await search.fill(title);
+    await until(() => row.isVisible(), 20000);
+    for (let i = 0; i < 4 && !(await open()); i++) { await press(row); await wait(800); }
+    const there = await until(async () => await open() && /^Claude/.test(await who()) && /four level rises/.test(await chat()), 20000);
+    if (!phone) await search.fill("");
+    return there;
+  };
+  await page.goto(PORTAL + "/agents/", { timeout: 60000 });
+  const wall = whoChats["wall-" + size], gate = whoChats["gate-" + size];
+  check(n("the chat opens, and the button says that Claude answers"), !!(await openChat(wall.title)), [await who(), (await chat()).slice(0, 300)]);
+  const before = turns();
+  await draft.fill(WHO_WORDS);
+  await choose(/^Codex/);
+  check(n("the computer's own answer stands above the box before Send"), !!(await until(async () => /go to OpenAI\./.test(await said()), 20000)) && turns() === before, [await said(), turns() - before]);
+  await shot("before-send");
+  await press(page.locator("#send"));
+  check(n("Codex goes on in the same conversation"), !!(await until(async () => /^Codex/.test(await who()) && /four level rises.*Codex took over.*Move the bench/.test(await chat()), 45000)), [await who(), await said(), await chat()]);
+  const starts = calls().filter((c) => c.step === "thread/start").length;
+  check(n("its answer comes, and the box is empty"), !!(await until(async () => /Codex took over.*Move the bench.*Done\./.test(await chat()), 20000)) && !(await draft.inputValue()), [await draft.inputValue(), await chat()]);
+  const told = calls().findLast((c) => c.step === "turn" && c.how === "app-server");
+  check(n("Codex was given the words and a brief, once"), told?.prompt.includes(WHO_WORDS) && /the gate opens inwards/.test(told.prompt) && !/proof-never-goes-along/.test(told.prompt), told?.prompt.slice(0, 900));
+  await shot("codex");
+  const name = await page.locator("#title").innerText({ timeout: 1000 }).catch(() => "");
+  check(n("one conversation keeps one name"), name === wall.title, name);
+  await until(async () => (await page.locator("#who-answers").isEnabled()), 15000);
+  await draft.fill("Now the gate, please.");
+  await choose(/^Claude/);
+  check(n("back: Claude is told what Codex did, said before Send"), !!(await until(async () => /told what Codex did/.test(await said()), 20000)), await said());
+  await press(page.locator("#send"));
+  check(n("Claude is back, in its own chat, with the words"), !!(await until(async () => /^Claude/.test(await who()) && /Claude is back/.test(await chat()), 45000)) && !!whoCalls(wall.id).findLast((c) => c.step === "turn" && c.prompt.includes("Now the gate, please.")), [await who(), await said(), await chat(), whoCalls(wall.id).map((c) => c.step)]);
+  check(n("nothing was started twice"), calls().filter((c) => c.step === "thread/start").length === starts, starts);
+  await shot("claude-back");
+  // No allowance left on the other side.
+  const none = path.join(STANDIN, "start.noallowance");
+  fs.writeFileSync(none, "");
+  check(n("the second chat opens"), !!(await openChat(gate.title)), await who());
+  await draft.fill(WHO_WORDS);
+  await choose(/^Codex/);
+  await until(() => page.locator("#send").isEnabled(), 20000);
+  await press(page.locator("#send"));
+  check(n("no allowance left: said so, and Claude has the chat as it was"), !!(await until(async () => /no allowance left/.test(await said()) && /Your chat with Claude is as it was/.test(await said()), 45000)) && /^Claude/.test(await who()), [await who(), await said()]);
+  check(n("and the words are back in the box"), !!(await until(async () => await draft.inputValue() === WHO_WORDS, 5000)), await draft.inputValue());
+  await shot("no-allowance");
+  fs.rmSync(none);
+  check(n("no page errors"), wrong.length === 0, wrong);
+  await ctx.close();
 }
 
 /** One part of the trial: what breaks it is one red of its own, its pages are closed, and the parts after it run all the same. */
@@ -3538,18 +4133,66 @@ const part = async (run, ...given) => {
   }
 };
 try {
+  if (readerTrial) {
+    await ctx.close();
+    const at=readerAt[0],off=at==="disabled";
+    const {readerPair}=await import(path.join(runner,"sessions-channel","reader-proof.mjs"));
+    readers=await readerPair({root:mk("pair"),keys:RELAY_KEYS,relay,sk:OWNER_KEY,off,shortLease:!off});
+    const {A,B}=readers;
+    const hosts=[A,B].map(c=>({name:c.name,pubkey:c.key,owner:OWNER,addedAt:nowS(),relays:[RELAY]}));
+    readerSeed={...SIGNED_IN,"bitportal:asks":'["messages"]',"trial:auth":"true","trial:kept":"true",
+      "bitportal:agent-hosts":JSON.stringify(hosts)};
+    // Prepare a real expired request. From here on only the visible controls may retry it.
+    if (off) await readers.lead("claude");
+    else await readers.expire();
+    if (at==="headset") await headset({});
+    else await (await import("./reader-screen.mjs")).readerPage({contextWith,seed:readerSeed,url:PORTAL+"/agents/",at,pair:readers});
+    check("reader "+at+" completed",true);
+  } else await standardTrials();
+} catch (e) {
+  check("ran to the end", false, String(e).slice(0, 400));
+} finally {
+  await browser.close();
+  if (readers) await readers.close();
+  host?.kill();
+  await relay.close?.();
+  fs.rmSync(OUT, { recursive: true, force: true });
+}
+async function standardTrials() {
   check("the host starts, on the relay here, for the visitor alone", !!(await until(() => /on 1 relay/.test(hostLog), 30000)), hostLog.slice(-400));
-  if (process.argv.includes("--headset-only")) {
+  if (requestsOnly || addOnly) {
+    await ctx.close();
+    if (requestsOnly) await phoneRestore({});
+    else await addPage();
+  } else if (process.argv.includes("--headset-only")) {
     console.log("Focused headset trial only. Run without flags for the full release trial.");
     await ctx.close();
     const settingsShelf = {};
     await phoneRestore(settingsShelf);
     await headset(settingsShelf);
+    // With --delivery-only beside it: the delivery part right after, on the same made-up Codex chat, as in the whole trial.
+    if (runner && process.argv.includes("--delivery-only")) await deliveryTrial();
   } else if (process.argv.includes("--off-only")) {
     console.log("Focused trial of a computer that's off only.");
     await ctx.close();
     await offPage();
     await lostPage();
+  } else if (whoTrial) {
+    console.log("Focused trial of who answers next only.");
+    await ctx.close();
+    // All three, or the one that is named: --desk, --phone, --headset.
+    const runs = (at) => !whoAt.length || whoAt.includes(at);
+    if (runs("desk")) await part(whoPage, "desk");
+    if (runs("phone")) await part(whoPage, "phone");
+    // One whose Claude has run out, until two hours from now, as its record says it.
+    if (runs("headset")) {
+      const { id } = whoChats["gate-desk"], file = path.join(mk("laptop", ".claude", "projects", "-garden"), `${id}.jsonl`), said = { sessionId: id, timestamp: iso(Date.now()), cwd: path.join(home, "GitHub", "Cathedral") };
+      fs.appendFileSync(file, line({ ...said, type: "assistant", isApiErrorMessage: true, error: "rate_limit", message: { role: "assistant", model: "<synthetic>", stop_reason: "stop_sequence", content: [{ type: "text", text: "You've hit your limit." }] } }) +
+        line({ ...said, type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: nowS() + 7200 } }));
+    }
+    // The newest by now, so that it stands on top of the list in the headset.
+    fs.utimesSync(path.join(mk("laptop", ".claude", "projects", "-garden"), `${whoChats["wall-headset"].id}.jsonl`), new Date(), new Date());
+    if (runs("headset")) await part(headset, {});
   } else if (pictureTrial) {
     console.log("Focused picture trial only.");
     await ctx.close();
@@ -3569,6 +4212,10 @@ try {
     console.log("Focused trial of comments from worlds only.");
     await ctx.close();
     await part(commentsPage);
+  } else if (process.argv.includes("--no-window")) {
+    console.log("Focused trial of messages with the sign-in alone only.");
+    await ctx.close();
+    await noWindowPage();
   } else if (process.argv.includes("--refresh-only")) {
     console.log("Focused trial of Refresh under unsent words only.");
     await ctx.close();
@@ -3598,18 +4245,18 @@ try {
     if (process.argv.includes("--desk-only")) console.log("All but the headset. Run --headset-only for the rest.");
     else await headset(settingsShelf);
   }
-  if (runner && !interactionTrial && !pictureTrial && !process.argv.includes("--headset-only") && !process.argv.includes("--menu-only") && !process.argv.includes("--refresh-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();
+  if (runner && !requestsOnly && !addOnly && !interactionTrial && !whoTrial && !pictureTrial && !process.argv.includes("--headset-only") && !process.argv.includes("--menu-only") && !process.argv.includes("--refresh-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();
   // A host older than nswp-agents A1 takes no `status`, which Agents asks once a page to tell an old host from a new
   // one (that is how the tab says to update it): refusing that is the old host doing as it should.
   const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l));
+  // Once in each part where Codex goes on, the made-up one asks for a command without its turn or folder, which can only
+  // be declined. Since D429 the helper writes that down. One such line a part is right; a second, or another reason, is not.
+  // Elsewhere: once in each turn that Codex really took from the helper.
+  for (let n = whoTrial ? whoAt.length || 3 : calls().filter((c) => c.kind === "codex" && c.step === "turn" && c.how === "app-server").length; n > 0; n--) {
+    const at = refusedLines.findIndex((l) => /"refused":"unseen","why":"unknown"/.test(l));
+    if (at >= 0) refusedLines.splice(at, 1);
+  }
   check("the host refused nothing it was sent", refusedLines.length === 0, refusedLines.slice(0, 6));
-} catch (e) {
-  check("ran to the end", false, String(e).slice(0, 400));
-} finally {
-  await browser.close();
-  host.kill();
-  await relay.close?.();
-  fs.rmSync(OUT, { recursive: true, force: true });
 }
 console.log(fail.length ? `${fail.length} of ${total} checks failed` : `all ${total} checks passed`);
 process.exit(fail.length ? 1 : 0);
