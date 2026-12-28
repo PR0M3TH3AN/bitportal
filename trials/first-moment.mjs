@@ -82,6 +82,8 @@ async function visit(name, path, { line = null, hold = () => false, how = {}, wo
     // On the document: a frame's "load" goes no higher than that, so a listener on the window never hears it.
     document.addEventListener("load", (e) => {
       if (e.target !== frame()) return;
+      // The empty page a frame begins with, and is cleared to, is no page of a place. (Another site's can't be read: null.)
+      if (frame().contentDocument?.URL === "about:blank") return;
       window.__loads.push(Date.now());
       if (window.__hold) setTimeout(() => { window.__hold = 0; const said = kept; kept = []; for (const m of said) dispatchEvent(new MessageEvent("message", m)); }, window.__hold);
     }, true);
@@ -251,7 +253,7 @@ const cases = {
   // The place's own building meets a fault once it has said that it is up, so "Try again" loads its page again in the frame.
   "own-again-slow": (name) => again(name, 6000),
   "own-again-silent": (name) => again(name, 40_000),
-  // Somebody else's page does the same: it was up, loads itself again and says nothing more.
+  // A guard, green before too. Somebody else's page does the same: it was up, loads itself again and says nothing more.
   "stranger-silent": async (name) => {
     let served = 0;
     const v = await visit(name, `/shell/#to=${encodeURIComponent("https://a-world.example/")}`, { world: "https://a-world.example", says: () => `<!doctype html><title>a world</title><p>page ${++served}</p>${served === 1 ? '<script>parent.postMessage({ nswp: "here", at: "/" }, "*"); setTimeout(() => location.reload(), 3000);</script>' : ""}` });
@@ -290,6 +292,7 @@ async function again(name, hold) {
   const inFrame = () => v.page.frames().find((f) => f !== top && f.url().startsWith(`${PORTAL}/walk/`));
   const failed = await v.until(async () => (await inFrame()?.locator(".opening-again").isVisible()) && !(await words(v)), 30_000);
   check(`${name}: its own sign says it, under nothing of the page around`, failed === true, await v.look());
+  await v.until(() => top.evaluate(() => window.__loads.length >= 1), 10_000);
   const before = await top.evaluate((ms) => { window.__hold = ms; return window.__loads.length; }, hold);
   await inFrame().locator(".opening-again").tap();
   const loaded = await v.until(() => top.evaluate((n) => window.__loads[n] ?? null, before), 60_000);
@@ -340,7 +343,7 @@ async function fails(name, hold, { words = "Cyberspace didn't load. Check your c
 const only = process.env.ONLY?.split(",");
 for (const [name, run] of Object.entries(cases)) {
   if (only && !only.includes(name)) continue;
-  await run(name).catch((e) => check(`${name}: ran to its end`, false, String(e).slice(0, 300)));
+  await run(name).catch((e) => check(`${name}: ran to its end`, false, String(e).slice(0, 1500)));
 }
 await browser.close();
 console.log(fail.length ? `\n${fail.length} of ${count} failed:\n  ${fail.join("\n  ")}` : `\nall ${count} passed`);
