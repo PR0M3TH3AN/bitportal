@@ -13,6 +13,7 @@
 //     the whole tab goes to the room as a page of its own, 15 s after it was asked for;
 //   - no connection at "Try again", and the browser says so: that it didn't load, as often as it is pressed, until it does;
 //     where the browser says it is connected, the same error is cleared as a page that isn't ours;
+//   - the browser's own error in the frame, and "Try again" pressed at once: the place that comes stays in sight;
 //   - less motion: nothing grows, and the lines still come; a screen reader is told once.
 // Real: the pages, their rules, a phone's size, real taps. Made up: the line (a wait for each file and one shared speed).
 // Run: npm run build && SHOTS=<folder> npm run trial -- trials/first-moment.mjs
@@ -70,9 +71,11 @@ const sign = () => {
   return { up: true, ready, wide: innerWidth, scale: visualViewport.scale, line: box.classList.contains("line"), lines, back, arch: Math.round(box.querySelector(".opening-door").getBoundingClientRect().top), moves: getComputedStyle(box.querySelector(".opening-door i")).animationName };
 };
 
-async function visit(name, path, { line = null, hold = () => false, how = {}, world = null, says = null, late = 0, breaks = false, before = null } = {}) {
+async function visit(name, path, { line = null, hold = () => false, how = {}, world = null, says = null, late = 0, waited = 0, breaks = false, before = null } = {}) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...PHONE, ...how });
   await ctx.addInitScript(() => { try { localStorage.setItem("bitpulse.usage.v1", "off"); localStorage.setItem("bitpulse.usage.words", "3"); localStorage.setItem("bitportal:told-prototype", String(Date.now())); } catch { /* a page with no storage */ } });
+  // They have waited so long already, on the pages before (`keepSince`, src/opening/words.ts).
+  if (waited) await ctx.addInitScript((ms) => { try { if (window === window.top && !sessionStorage.getItem("trial:waited")) { sessionStorage.setItem("trial:waited", "1"); sessionStorage.setItem("bitportal:opening", JSON.stringify([Date.now() - ms, true])); } } catch { /* as above */ } }, waited);
   if (world) await ctx.addInitScript((o) => { try { sessionStorage.setItem("bitportal:shell-shown", JSON.stringify([o])); } catch { /* as above */ } }, world);
   // The place's own building meets a fault, once: something it asks of the browser throws.
   if (breaks) await ctx.addInitScript(() => { try { if (window === window.top || !location.pathname.startsWith("/walk/") || sessionStorage.getItem("trial:broke")) return; sessionStorage.setItem("trial:broke", "1"); document.fonts.load = () => { throw new Error("a fault of the trial's own"); }; } catch { /* a page with no storage */ } });
@@ -268,6 +271,23 @@ const cases = {
     const before = await top.evaluate(() => { window.__hold = 6000; return window.__loads.length; });
     await top.locator(".shell-cover .opening-again").tap();
     await comesUp(name, v, await v.until(() => top.evaluate((n) => window.__loads[n] ?? null, before), 60_000));
+  },
+  // "Try again" comes after 25 s of waiting, whatever has come: here just as the browser's own error stands in the frame.
+  "error-again-fast": async (name) => {
+    const v = await visit(name, "/shell/#to=%2Fwalk%2Fcyberspace%2F", { waited: 26_000, hold: (p, inFrame) => p === "/walk/cyberspace/" && inFrame && "offline" });
+    const top = v.page.mainFrame();
+    const loaded = await v.until(() => top.evaluate(() => window.__loads[0] ?? null), 20_000);
+    v.hold = () => false;
+    await top.locator(".shell-cover .opening-again").tap({ timeout: 3000 });
+    const pressed = Date.now() - loaded;
+    check(`${name}: pressed within the four seconds`, !!loaded && pressed < 3500, { loaded, pressed });
+    const up = await v.until(async () => { const l = await v.look(); return l.ready && !l.seen && !(await words(v)); }, 90_000);
+    check(`${name}: it opens`, up === true && (await top.evaluate(() => window.__loads.length)) >= 2, { look: await v.look(), words: await words(v) });
+    const over_ = [];
+    for (const end = Date.now() + 18_000; Date.now() < end; await sleep(200)) { const w = await words(v); if (w || new URL(v.page.url()).pathname !== "/shell/") over_.push(w || v.page.url()); }
+    check(`${name}: and nothing comes over it afterwards`, over_.length === 0, over_.slice(0, 2));
+    await v.shot("there");
+    await over(name, v);
   },
   "first-silent": async (name) => {
     const v = await visit(name, "/shell/#to=%2Fwalk%2Fcyberspace%2F", { late: 60_000 });

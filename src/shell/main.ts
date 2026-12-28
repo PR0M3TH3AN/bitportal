@@ -207,6 +207,9 @@ let givenUp: string | null = null;
 const await_ = (to: string, at = to, title?: unknown): void => {
   cameUp();
   givenUp = null;
+  // Whatever had loaded without a word is of no account now: left running, its clock would take the next page's `here` for its own.
+  if (unheard) clearTimeout(unheard);
+  unheard = null;
   const place = new URL(at, location.href).href;
   const now = Date.now();
   awaited = {
