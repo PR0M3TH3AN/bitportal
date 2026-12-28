@@ -52,6 +52,8 @@ export interface XrConsole {
     readonly open: boolean;
     /** The section it shows while open (its id: "your-look", say), or "" while it is put away. */
     readonly section: string;
+    /** Which menu is up, BitPortal's or the world's, on which section, and which question of BitLogin's; "" while it is put away (menu-aim.ts). */
+    readonly onPage: string;
     setOpen(open: boolean): void;
     /** What this ray points at on the console: a name to hand to aim() and press(), or null. */
     pick(raycaster: THREE.Raycaster): string | null;
