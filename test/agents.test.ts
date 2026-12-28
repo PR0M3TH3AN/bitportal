@@ -208,7 +208,7 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { reader?:object; resumeLimits?: string; stop?: "ok"|"silent"|"wrong"; starts?: string; deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; takes?: (content: Record<string, unknown>, answer: (c: unknown) => Promise<void>) => Promise<void>; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean; gone?: Set<string>; hostOn?: Set<string>; says?: () => Record<string, unknown> | null; move?: { to?: string[]; shut: Set<string> } } = {}) {
+function standIns(o: { reader?:object; silentOpen?: boolean; resumeLimits?: string; stop?: "ok"|"silent"|"wrong"; starts?: string; deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; takes?: (content: Record<string, unknown>, answer: (c: unknown) => Promise<void>) => Promise<void>; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean; gone?: Set<string>; hostOn?: Set<string>; says?: () => Record<string, unknown> | null; move?: { to?: string[]; shut: Set<string> } } = {}) {
   const urls = new Set<string>();
   const stored: core.NostrEvent[] = [];
   const lists: string[] = [];
@@ -258,6 +258,7 @@ function standIns(o: { reader?:object; resumeLimits?: string; stop?: "ok"|"silen
       await reply(rumor.pubkey,"messages",{session:content.session,state:"idle",at:now(),turns:[],helper:o.reader},rumor.id);
       return;
     }
+    if (verb==="open" && o.silentOpen) return;
     if (verb==="open" && o.resumeLimits) {
       await reply(rumor.pubkey,"messages",{session:content.session,state:"idle",at:now(),turns:[],resumeLimits:o.resumeLimits},rumor.id);
       return;
@@ -563,6 +564,54 @@ describe("a whole exchange with a computer, sealed for real", () => {
       await agents.send(HOST,SESSION,"Read the changes");
       expect(s.heard.find(c=>c.verb==="send")?.content.resumeLimits).toBe("both");
     } finally {agents.stop();}
+  });
+
+  for (const limits of ["read","both","normal","unavailable"]) for (const besides of [false,true])
+    it(`a saved Codex chat that isn't open is asked for its limits first · ${limits}${besides ? ", another one open" : ""}`,async()=>{
+      const s=standIns({manualLists:true,resumeLimits:limits}), at=Math.floor(Date.now()/1000), other="f2222222-2222-4222-8222-222222222222";
+      const agents=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
+      const saved=(id:string)=>({kind:"codex",id,where:"saved",can:["send"],state:"idle",updated:at});
+      try {
+        agents.start();
+        await until(()=>!!s.lists.length);
+        await s.reply(OWNER,"state",{host:"Desk",at,sessions:[saved(SESSION),saved(other)]},s.lists[0]);
+        expect(await until(()=>agents.session(HOST,SESSION)?.where==="saved")).toBe(true);
+        if (besides) {
+          await agents.open(HOST,other);
+          expect(await until(()=>!!agents.detail!(HOST,other)?.resumeLimits)).toBe(true);
+        }
+        const r=await agents.send(HOST,SESSION,"Read the changes"), went=s.heard.filter(c=>c.verb==="send");
+        expect(s.heard.filter(c=>c.verb==="open" && c.content.session===SESSION)).toHaveLength(1);
+        if (limits==="unavailable") {
+          expect(went).toEqual([]);
+          expect([r.ok,r.step,r.said]).toEqual([false,"failed","Codex can’t verify this chat’s permissions. Reopen the chat."]);
+        } else {
+          expect([r.ok,went.map(c=>c.content.resumeLimits)]).toEqual([true,[limits]]);
+          expect(r.about).toBe({read:"Codex will only read in this chat.",both:"Codex will only read in this chat. Extra folder permissions won’t carry over.",normal:undefined}[limits]);
+        }
+        // The one they have open stays the one that is followed.
+        if (besides) expect(agents.detail!(HOST,other)?.resumeLimits).toBe(limits);
+      } finally {agents.stop();}
+    });
+
+  it("no answer about its limits: it goes as an ordinary one, and its computer decides",async()=>{
+    vi.useFakeTimers();
+    const s=standIns({manualLists:true,silentOpen:true}), at=Math.floor(Date.now()/1000);
+    const agents=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
+    try {
+      agents.start();
+      await vi.advanceTimersByTimeAsync(500);
+      await s.reply(OWNER,"state",{host:"Desk",at,sessions:[{kind:"codex",id:SESSION,where:"saved",can:["send"],state:"idle",updated:at}]},s.lists[0]);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(agents.session(HOST,SESSION)?.where).toBe("saved");
+      const sending=agents.send(HOST,SESSION,"Read the changes");
+      await vi.advanceTimersByTimeAsync(7900);
+      expect(s.heard.filter(c=>c.verb==="open")).toHaveLength(1);
+      expect(s.heard.filter(c=>c.verb==="send")).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1100);
+      await sending;
+      expect(s.heard.filter(c=>c.verb==="send").map(c=>c.content.resumeLimits)).toEqual(["normal"]);
+    } finally {agents.stop();vi.useRealTimers();}
   });
 
   for (const stop of ["ok","silent","wrong"] as const) it("Stop needs the matching sealed confirmation · "+stop,async()=>{

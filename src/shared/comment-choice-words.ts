@@ -27,7 +27,7 @@ export const CHOOSE = {
 
 /** What stands there for a moment once it has gone. `said`: how the sending ended (comments-desk.ts). */
 export const wentTo = (said: string, session: string): string =>
-  said === "Sent" ? `Sent to ${session}` : said === "Waiting its turn" ? `Waiting its turn in ${session}` : said || CHOOSE.gone;
+  said === "Sent" || said.startsWith("Sent. ") ? `Sent to ${session}${said.slice(4)}` : said === "Waiting its turn" ? `Waiting its turn in ${session}` : said || CHOOSE.gone;
 
 /** Why there is no session to choose, the nearest reason first. */
 export function noneWords(o: { signedIn: boolean; asGuest?: boolean; allowed: boolean; computers: readonly { answered: boolean; silent: boolean }[] }): string {
