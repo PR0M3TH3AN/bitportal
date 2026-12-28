@@ -36,6 +36,19 @@ describe("Cyberspace's own address", () => {
     expect(shell).toContain('say({ nswp: "here", at: at.slice(0, 300), menu: MENU_VERSION });');
   });
 
+  // The bar is centred, so a key that comes late moves every other one (trials/cyberspace-bar-still.mjs, 2026-12-28).
+  it("has its keys on the bar before anything is waited for, and isn't said twice to the page above", async () => {
+    const room = await read("src/walk/main.ts");
+    const at = (text: string): number => {
+      expect(room.split(text).length - 1, text).toBe(1);
+      return room.indexOf(text);
+    };
+    const waits = at("await buildDoors();");
+    for (const key of ["addRoomControls(controls, presence", "addJump(controls,", "void addViewControls(controls,", '    id: "main",', '    id: "home",']) expect(at(key), key).toBeLessThan(waits);
+    expect(at("addJump(controls,")).toBeLessThan(at("void addViewControls(controls,"));
+    expect(await read("src/shared/shell.ts")).toContain("if (at === saidAt) return;");
+  });
+
   // The Room is home, for everyone (docs/plans/the-room-is-home.md): one Home row, and no Room row beside it.
   it("offers Home, which is the Room, and no Room row beside it", async () => {
     const room = await read("src/walk/main.ts");
@@ -43,7 +56,7 @@ describe("Cyberspace's own address", () => {
     expect(room.match(/id: "home",/g)?.length).toBe(1);
     expect(room).not.toMatch(/id: "(go-home|cyberspace-home|cyberspace-back)"/);
     expect(room).toContain('label: "Home: your room",');
-    expect(room).toContain("hidden: () => !cyber,");
+    expect(room).toContain("hidden: () => !cyber && !towardsCyber,");
     expect(room).toContain("act: () => leaveCyber(),");
     // A home world of their own is a frame in the Room, gone to through the Airlock as any door is.
     expect(room).toContain("const goHomeWorld = (): void => {");

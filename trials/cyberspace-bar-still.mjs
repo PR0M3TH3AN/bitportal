@@ -1,8 +1,10 @@
 // The buttons stay still while somebody arrives in Cyberspace (2026-12-28: a real press on VR started nothing, twice in
 // 11 runs of arrive-in-vr.mjs; the bar had moved under it). At a desk with a made-up headset, a guest who opens
 // Cyberspace's own address:
-//   - watched: from VR's first sight on the bar until 3 s after they are in the room, every key is where it was first
-//     seen, with the number it had. Looked at in every frame the page draws, by the page itself;
+//   - watched: from the bar's first sight until 3 s after they are in the room, every key is where it was first seen, with
+//     the number it had, and the bar is never gone. Looked at in every frame the page draws, by the page itself. On an
+//     upright phone too, which has no VR;
+//   - the first key is Home from the start, as it is once they are there;
 //   - pressed: VR is seen, and pressed a quarter of a second later where it was seen, as a person does it: with the mouse
 //     in one round, with its number key in the next, begun 0 to 3 s after its first sight. Every press starts VR and does
 //     nothing else.
@@ -70,8 +72,8 @@ const watchAsks = () => {
   m.getUserMedia = (...a) => { window.__media++; return own(...a); };
 };
 
-async function open(answerAfter, hash = "") {
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
+async function open(answerAfter, { hash = "", phone = false } = {}) {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1100, height: 700 } }) });
   await ctx.addInitScript(watchBar);
   await ctx.addInitScript(watchAsks);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
@@ -101,26 +103,30 @@ async function open(answerAfter, hash = "") {
     chat: await page.evaluate(() => { const hud = document.querySelector(".shell-menu nswp-hud"); return (hud?.shadowRoot ?? hud)?.querySelector(".chat")?.getAttribute("data-state") ?? null; }),
     media: (await state()).media,
   });
-  await page.goto(`${PORTAL}/walk/cyberspace/?xr=emulate${hash}`, { timeout: 120000 });
+  await page.goto(`${PORTAL}/walk/cyberspace/${phone ? "" : "?xr=emulate"}${hash}`, { timeout: 120000 });
   return { ctx, page, errors, until, bar, vr, state, others };
 }
 
 try {
   for (const [relays, answerAfter, delays] of [["relays that answer", 0, [0, 150, 400, 800, 1500, 3000]], ["slow relays", 5000, [0, 800, 3000]]]) {
-    const v = await open(answerAfter);
-    const first = await v.until(v.vr, 90000);
-    check(`${relays}: VR is seen on the bar`, !!first, await v.bar());
-    const joined = await v.until(async () => (await v.state()).room, 60000);
-    check(`${relays}: they come to be in the room`, !!joined, await v.state());
-    await v.page.waitForTimeout(3000);
-    const seen = await v.page.evaluate(() => window.__bar);
-    const from = seen.findIndex((s) => s.keys.some((k) => /^(Enter VR|VR)/.test(k.label)));
-    const places = (s) => JSON.stringify(s.keys.map((k) => [k.number, k.x]));
-    const moved = seen.slice(from).filter((s) => places(s) !== places(seen[from]));
-    check(`${relays}: every key stays where it was first seen, with its number`, from >= 0 && moved.length === 0, seen.slice(from).map((s) => ({ ms: s.ms, keys: s.keys.map((k) => `${k.number} ${k.label} ${k.x}`) })));
-    console.log(`     ${relays}: the bar as it came ${JSON.stringify(seen.map((s) => ({ ms: s.ms, keys: s.keys.map((k) => `${k.number} ${k.label} ${k.x}`) })))}; the room ${JSON.stringify(joined).slice(0, 300)}`);
-    check(`${relays}: no error on the page`, v.errors.length === 0, v.errors);
-    await v.ctx.close();
+    for (const phone of [false, true]) {
+      const n = `${relays}, ${phone ? "a phone" : "a desk with a headset"}`;
+      const v = await open(answerAfter, { phone });
+      const first = await v.until(async () => (await v.bar()).length > 0, 90000);
+      check(`${n}: the bar is seen${phone ? "" : ", with VR on it"}`, !!first && (phone || !!(await v.until(v.vr, 30000))), await v.bar());
+      const joined = await v.until(async () => (await v.state()).room, 60000);
+      check(`${n}: they come to be in the room`, !!joined, await v.state());
+      await v.page.waitForTimeout(3000);
+      const seen = await v.page.evaluate(() => window.__bar);
+      const from = seen.findIndex((s) => s.keys.length > 0);
+      const places = (s) => JSON.stringify(s.keys.map((k) => [k.number, k.x]));
+      const came = seen.map((s) => ({ ms: s.ms, keys: s.keys.map((k) => `${k.number} ${k.label} ${k.x}`) }));
+      check(`${n}: every key stays where it was first seen, with its number, and the bar is never gone`, from >= 0 && seen.slice(from).every((s) => places(s) === places(seen[from])), came);
+      check(`${n}: the first key is Home from the start`, from >= 0 && seen.slice(from).every((s) => /^Home/.test(s.keys[0]?.label ?? "")), came);
+      console.log(`     ${n}: the bar as it came ${JSON.stringify(came)}; the room ${JSON.stringify(joined).slice(0, 200)}`);
+      check(`${n}: no error on the page`, v.errors.length === 0, v.errors);
+      await v.ctx.close();
+    }
 
     for (const how of ["the mouse", "its number key"]) {
       for (const delay of delays) {
@@ -142,7 +148,7 @@ try {
     }
   }
 
-  const link = await open(0, "#room=trial-room-1");
+  const link = await open(0, { hash: "#room=trial-room-1" });
   await link.until(link.vr, 90000);
   await link.page.waitForTimeout(6000);
   console.log(`     a link with a room in it, not judged: ${JSON.stringify({ bar: (await link.page.evaluate(() => window.__bar)).map((s) => ({ ms: s.ms, keys: s.keys.map((k) => `${k.number} ${k.label} ${k.x}`) })), ...(await link.state()) }).slice(0, 2500)}`);

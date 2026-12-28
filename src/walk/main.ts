@@ -3253,6 +3253,10 @@ async function start(): Promise<void> {
   const stood = cameBack ? null : stay.before;
   const backToHeadset = fromHeadset || !!stood?.headset;
   let offered = backToHeadset;
+  // A jump, the same however they are moving: Space, the Jump control where there is no keyboard, A or X in a headset.
+  // Made here, before anything is waited for: a key that joins the bar once it is seen moves every other one.
+  const jump = addJump(controls, { presenting: () => renderer.xr.isPresenting, sounds, hud, busy: () => !!panels?.keyboard.open });
+  hooks.jump = jump;
   void addViewControls(controls, {
     renderer,
     rig,
@@ -3940,7 +3944,7 @@ async function start(): Promise<void> {
     hotbar: true,
     label: `Go to ${MAIN_PLACE_TITLE}`,
     short: MAIN_PLACE_TITLE,
-    hidden: () => !!cyber,
+    hidden: () => !!cyber || towardsCyber,
     act: () => void enterCyber(),
   });
   // Home is the Room, for everyone, in every menu: one row (docs/plans/the-room-is-home.md). Shown in Cyberspace, where
@@ -3953,7 +3957,9 @@ async function start(): Promise<void> {
     hotbar: true,
     label: "Home: your room",
     short: "Home",
-    hidden: () => !cyber,
+    // On the way to Cyberspace's own address its place is taken from the start, faint until there is somewhere to leave.
+    hidden: () => !cyber && !towardsCyber,
+    faint: () => !cyber,
     act: () => leaveCyber(),
   });
   hooks.cyberSharpen = (how: "near" | "never") => cyber?.sharpen(how);
@@ -4135,10 +4141,7 @@ async function start(): Promise<void> {
   let lastT = 0;
   let wasBusy = false;
   const movedFrom = rig.position.clone();
-  // A jump, the same however they are moving: Space, the Jump control where there is no keyboard, A or X in a headset.
   const floorY = rig.position.y;
-  const jump = addJump(controls, { presenting: () => renderer.xr.isPresenting, sounds, hud, busy: () => !!panels?.keyboard.open });
-  hooks.jump = jump;
   // Every program the first frame draws, made before it, while the canvas is still hidden: that frame made them itself,
   // 260–420 ms at a quarter of a laptop's speed (the performance session, 2026-12-15). The kit's `warmPrograms`: at most
   // 3 s; it never throws.
