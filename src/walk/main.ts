@@ -3166,9 +3166,10 @@ async function start(): Promise<void> {
   let rejoinAsSignedIn: ReturnType<typeof addRoomControls>["rejoinAsSignedIn"];
   // On the way from a room of their own to everyone (the row below).
   let toEveryone = false;
-  // The way back to everybody from a room of their own: directly after Leave, in sight on a phone without scrolling, and
-  // never on the bar, where it would move the keys. The room goes from the address and this tab, so Join, a walk and a
-  // refresh mean the open room from here on.
+  // The way back to everybody from a room of their own: added with the kit's own rows, it comes after Leave, the
+  // microphone and Chat, which the kit puts first, and is in sight on a phone without scrolling. Never on the bar, where it
+  // would move the keys. The room goes from the address and this tab, so Join, a walk and a refresh mean the open room from
+  // here on.
   const everyoneRow: Parameters<Controls["add"]>[number] = {
     id: "room-everyone",
     section: "room",
