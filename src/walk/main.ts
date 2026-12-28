@@ -30,7 +30,9 @@ import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { takeSignInPress } from "../shared/sign-in-press.js";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/travel.js";
 import { forgetRoomRecord } from "../shared/room-record.js";
+import { oneRoom } from "./one-room.js";
 import { joinOnceSeen } from "./first-picture.js";
+import { clearOf, type Covered, shiftFor } from "./view-clear.js";
 import { sayNoGraphics, watchGraphics } from "./no-graphics.js";
 import { signInCard } from "./sign-in-card.js";
 import { refusedEnd, tellAnswerTime, tellArrival, tellCrossing, tellDoorTime, tellMessage, tellUsed } from "../shared/tell-outcome.js";
@@ -2614,6 +2616,10 @@ async function start(): Promise<void> {
     }
   };
   const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => (cyber ? { places: cyberPlaces(cyber), canStand: (x: number, z: number) => !!cyber?.canStand(x, z), moving: stillMoving } : arrivedAt ? { places: arrivalPlaces(), canStand: (x: number, z: number) => Math.hypot(x, z) <= RADIUS, moving: stillMoving } : null), items: carriedItems, itemsRule: () => "allowed", itemLists: operatorItemLists, itemScripts: { url: "/item-box/" }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: INK, look: () => (myLook ? inlineLook(myLook) : undefined), identity: () => roomIdentity, onChange: () => refreshRoom() });
+  // Cyberspace's own address is on the way there until it stands, or didn't come. A join with no name is for its room then.
+  let towardsCyber = startsInCyberspace;
+  const rooms = oneRoom(presence, () => (cyber || towardsCyber ? { name: CYBER_ROOM, options: CYBER_OPEN } : null));
+  const inCyberRoom = (): boolean => rooms.going() === CYBER_ROOM || (!!presence.session && presence.roomName === CYBER_ROOM);
   // Nobody is put in the room before they can see it: the kit's join on arrival, below, waits for the first picture.
   const firstPicture = joinOnceSeen(presence);
   state.firstPicture = firstPicture.info;
@@ -3151,7 +3157,7 @@ async function start(): Promise<void> {
   let rejoinAsSignedIn: ReturnType<typeof addRoomControls>["rejoinAsSignedIn"];
   ({ refresh: refreshRoom, travelling, following: followingTab, messaging: messagingTab, rejoinAsSignedIn } = addRoomControls(controls, presence, { onState: (s) => {
       state.room = s;
-      // Opened at Cyberspace's own address, the kit's arrival joins the room's default room: in Cyberspace, its own.
+      // In Cyberspace, whatever room was joined, its own.
       if (cyber && presence.session && presence.roomName !== CYBER_ROOM) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
       else void nameInRoom();
     }, arrived, panels, sounds, sharedMusic: INSTANCE.sharedMusic !== false, notes: homeNotes, tip: (o) => carefulHere("wallet", () => tipPerson(o)), tipsWorld: false, noteRelays: settings.relays, follows, messages, about, presenting: () => renderer.xr.isPresenting }));
@@ -3248,6 +3254,10 @@ async function start(): Promise<void> {
   const stood = cameBack ? null : stay.before;
   const backToHeadset = fromHeadset || !!stood?.headset;
   let offered = backToHeadset;
+  // A jump, the same however they are moving: Space, the Jump control where there is no keyboard, A or X in a headset.
+  // Made here, before anything is waited for: a key that joins the bar once it is seen moves every other one.
+  const jump = addJump(controls, { presenting: () => renderer.xr.isPresenting, sounds, hud, busy: () => !!panels?.keyboard.open });
+  hooks.jump = jump;
   void addViewControls(controls, {
     renderer,
     rig,
@@ -3272,7 +3282,8 @@ async function start(): Promise<void> {
   // menu: this page's own, or the page above's, which says how much of this view it covers (the kit's `covers`,
   // read here through the one `cover()` of the kept menu). Pointing still lines up: rays are made from the same
   // shifted camera.
-  let covered = "";
+  let clear: Covered = { top: 0, bottom: 0 };
+  const clearNow = (): Covered => clearOf(hud.cover(), innerHeight, clear);
   const fit = () => {
     if (renderer.xr.isPresenting) return; // the headset sets its own view
     camera.aspect = innerWidth / innerHeight;
@@ -3281,22 +3292,24 @@ async function start(): Promise<void> {
     const across = THREE.MathUtils.degToRad(52);
     // At a desk, a visitor who has asked for a width has it, here as in every world.
     camera.fov = visitorFov() ?? Math.min(90, Math.max(62, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(across / 2) / camera.aspect))));
-    const cover = hud.cover();
-    covered = `${cover.top}|${cover.bottom}`;
-    const shift = Math.min(Math.round((cover.bottom - cover.top) / 2), Math.round(innerHeight * 0.3));
+    clear = clearNow();
+    const shift = shiftFor(clear, innerHeight);
     if (shift > 0) camera.setViewOffset(innerWidth, innerHeight, 0, shift, innerWidth, innerHeight);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
-    state.shift = Math.max(shift, 0);
+    state.shift = shift;
     state.fov = Math.round(camera.fov);
   };
   window.addEventListener("resize", fit);
-  // The controls change height as keys come and go on the hotbar.
-  setInterval(() => {
-    const cover = hud.cover();
-    if (`${cover.top}|${cover.bottom}` !== covered) fit();
-  }, 500);
+  // The controls change height as keys come and go on the hotbar. Looked at as it is told and, below, before each of the
+  // first pictures: found out later, the picture moved under a first tap, which until then met no floor (2026-12-28).
+  const makeWay = (): void => {
+    const now = clearNow();
+    if (now.top !== clear.top || now.bottom !== clear.bottom) fit();
+  };
+  controls.onCover(makeWay);
+  setInterval(makeWay, 500);
   renderer.xr.addEventListener("sessionend", fit);
   // The menu's list of doors stands down in a headset, where the panel in the room is the list, and comes back after.
   renderer.xr.addEventListener("sessionstart", () => fillDoorMenu());
@@ -3728,6 +3741,8 @@ async function start(): Promise<void> {
     const trip = places.begin(() => {
       if (cyber) releaseCyber(cyber);
       cyber = null;
+      towardsCyber = false;
+      if (inCyberRoom()) void presence.join(null).catch(() => {});
       showRoom();
       roomLook = null;
       restore();
@@ -3859,7 +3874,8 @@ async function start(): Promise<void> {
         if (startsInCyberspace) tellArrival("cyberspace", true);
         openingDone();
         hereAgain();
-        if (presence.session || !arrivesUnseenHere()) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
+        towardsCyber = false;
+        if (!inCyberRoom() && (presence.session || !arrivesUnseenHere())) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
         void askFriendLists();
         cyberPoolAt = kept.at;
         void askPool();
@@ -3915,7 +3931,7 @@ async function start(): Promise<void> {
         document.title = "Your room · BitPortal";
         state.place = "room";
         hereAgain();
-        if (presence.session && presence.roomName === CYBER_ROOM) void presence.join(null).catch(() => {});
+        if (inCyberRoom()) void presence.join(null).catch(() => {});
         say("Back in your room");
       });
     } catch {
@@ -3932,7 +3948,7 @@ async function start(): Promise<void> {
     hotbar: true,
     label: `Go to ${MAIN_PLACE_TITLE}`,
     short: MAIN_PLACE_TITLE,
-    hidden: () => !!cyber,
+    hidden: () => !!cyber || towardsCyber,
     act: () => void enterCyber(),
   });
   // Home is the Room, for everyone, in every menu: one row (docs/plans/the-room-is-home.md). Shown in Cyberspace, where
@@ -3945,7 +3961,9 @@ async function start(): Promise<void> {
     hotbar: true,
     label: "Home: your room",
     short: "Home",
-    hidden: () => !cyber,
+    // On the way to Cyberspace's own address its place is taken from the start, faint until there is somewhere to leave.
+    hidden: () => !cyber && !towardsCyber,
+    faint: () => !cyber,
     act: () => leaveCyber(),
   });
   hooks.cyberSharpen = (how: "near" | "never") => cyber?.sharpen(how);
@@ -4127,10 +4145,7 @@ async function start(): Promise<void> {
   let lastT = 0;
   let wasBusy = false;
   const movedFrom = rig.position.clone();
-  // A jump, the same however they are moving: Space, the Jump control where there is no keyboard, A or X in a headset.
   const floorY = rig.position.y;
-  const jump = addJump(controls, { presenting: () => renderer.xr.isPresenting, sounds, hud, busy: () => !!panels?.keyboard.open });
-  hooks.jump = jump;
   // Every program the first frame draws, made before it, while the canvas is still hidden: that frame made them itself,
   // 260–420 ms at a quarter of a laptop's speed (the performance session, 2026-12-15). The kit's `warmPrograms`: at most
   // 3 s; it never throws.
@@ -4140,6 +4155,8 @@ async function start(): Promise<void> {
     void enterCyber();
     // It couldn't begin (something else holds the way): the room is what they see, so it is whole.
     if (!places.pending) {
+      towardsCyber = false;
+      if (inCyberRoom()) void presence.join(null).catch(() => {});
       standSurroundings();
       openingDone();
     }
@@ -4365,6 +4382,7 @@ async function start(): Promise<void> {
     lookBeside?.update(dt, xrConsole, camera, floorY);
     presence.setTransit(travelHeld() || crossing.frameMode() === "cover");
     presence.maskDoors(walkDoors.surfaces);
+    if (!firstPicture.info.by) makeWay();
     crossing.renderFrame(renderer, drawWorld);
     // A picture of the place itself: not the crossing over it, nor Cyberspace while it is still being made ready.
     if (!firstPicture.info.by) firstPicture.drew(!travelHeld() && renderer.domElement.style.visibility !== "hidden" && (cyber ? cyber.group.visible : !startsInCyberspace));

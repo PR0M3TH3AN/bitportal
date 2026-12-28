@@ -130,6 +130,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 
 ### Other work
 
+- [x] The buttons stay still while somebody arrives in Cyberspace: they go straight into its room, once (`oneRoom`, src/walk/one-room.ts; trials/cyberspace-bar-still.mjs).
 - [x] The bag, following, reports and the Messages tab ask BitLogin without a window first, in a headset too, as BitAgents does since 820 (`held`, src/shared/session.ts).
 - [x] What somebody pressed for goes on by itself after BitLogin's yes, never "press this again": in a headset a button "Step out and allow", a window the browser held back has "Open BitLogin", and nothing is said after "Not now" (`src/shared/one-more-yes.ts`, `src/walk/one-button.ts`).
 - [ ] Our own Close asks BitLogin to put its question away (`client.notNow()`), and a yes that came to nothing (`why`: "failed", "unclear") is told apart from a no.

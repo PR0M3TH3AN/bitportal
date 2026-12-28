@@ -384,7 +384,8 @@ describe("the room is under the visitor's menu too, and fills its own tabs throu
     expect(room.split("mountMenu(").length - 1).toBe(1);
     // What the menu covers of the room's view is asked of the kept menu, whoever draws it: the room's own, or the
     // page above's as it last said (the kit's `covers`). So the view is shifted clear of the bar under either.
-    expect(room.split("const cover = hud.cover();").length - 1).toBe(2);
+    expect(room.split("hud.cover()").length - 1).toBe(1);
+    expect(room).toContain("clearOf(hud.cover(), innerHeight, clear)");
     expect(room).not.toMatch(/hud\.own\?\.cover\(\)/);
   });
 
