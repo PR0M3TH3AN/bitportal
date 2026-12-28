@@ -18,7 +18,7 @@ import { createControls } from "nswp-sdk/ui";
 import { mountMenu, portHere } from "nswp-sdk/menu";
 import { addComputers } from "../walk/computers.js";
 import { loadSettings } from "../shared/settings.js";
-import { signIn } from "../shared/session.js";
+import { signIn, signInHeldBack } from "../shared/session.js";
 
 const ACCENT = 0x3df2a0;
 const INK = "#f2f3f6";
@@ -93,7 +93,7 @@ async function start(): Promise<void> {
     relays: () => settings.relays,
     accent: ACCENT,
     // Signed in, the page is read again: who they are decides which computers are theirs.
-    signIn: () => void signIn().then((ok) => (ok ? location.reload() : controls.say("You weren't signed in. Press Sign in to try again."))),
+    signIn: () => void signIn().then((ok) => (ok ? location.reload() : signInHeldBack() ? controls.say("Your browser held BitLogin's window back.", "The Sign in button opens it now.") : undefined)),
   });
   hooks.computers = computers;
   // Asked by the page that keeps the screen, which has this page in a window over a world: only whether, never which.

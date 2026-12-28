@@ -1,4 +1,4 @@
-import { M as h, ey as w, aS as v, aQ as f, ae as z, aY as x, ez as q, eA as S } from "./bitlogin-shared-r4iUVL75.js";
+import { M as h, ey as w, aS as v, aQ as f, ae as z, aY as x, ez as q, eA as S } from "./bitlogin-shared-B-6eWxDF.js";
 const V = !0, A = ["wallet", "files", "buy", "post", "lists"], B = !0, U = !0, R = "It can also find out what you bought elsewhere.", L = ["act on your wallet", "read your files and save to them", "change your profile and relay list", "delete what you've published"], E = "No single payment or purchase can be over your limit.", W = [...L, "find out what you bought elsewhere"], M = {
   inside: { label: "Use BitLogin inside VR", line: `Convenient. A world you're in could show you anything, and act on your wallet, read your files and save to them, change your profile and relay list, and delete what you've published. ${E}${` ${R}`}` },
   out: { label: "Step out to BitLogin each time", line: "Safer. Your wallet and files open on BitLogin's own page." }

@@ -1,4 +1,4 @@
-import { V as y } from "./bitlogin-shared-r4iUVL75.js";
+import { V as y } from "./bitlogin-shared-B-6eWxDF.js";
 const L = 0, k = 5, O = 10002, B = 10050, T = 22242, I = 24133, D = 30078, C = "bitlogin:password:v1", M = "bitlogin:recovery:v1", V = "bitlogin:bootstrap-relays:v1", P = "bitlogin.credential.v1", x = "bitlogin.recovery.v1", m = "bitlogin.recovery-export.v3";
 class h extends Error {
   constructor(e) {

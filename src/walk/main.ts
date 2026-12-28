@@ -80,7 +80,7 @@ import { agentsMe, homeAgents } from "../shared/agents-home.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
-import { keptSignIn, stillOpenWords, tipOpen, askSignInAfresh, signInFree, signInSilent, whyUnsigned, knownSignedIn, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
+import { keptSignIn, stillOpenWords, tipOpen, askSignInAfresh, signInFree, signInSilent, whyUnsigned, knownSignedIn, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, signInHeldBack, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
 import { askPastSilence, createPassAgain, passWaitWords, seenByName } from "./pass-again.js";
@@ -101,6 +101,7 @@ import { markExactRows } from "../shared/exact-press.js";
 import { createMenuAsk } from "./menu-ask.js";
 import { light } from "./lit-area.js";
 import { OWN_PAGE_WINDOWS, ownPageAt, windowsInVr, type OwnPage } from "./own-page.js";
+import { createOneButton } from "./one-button.js";
 import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
 import { accessOf, askAccess, denyRead, denyUnread, itemsRefused, keepAccess, listRelays, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
@@ -1023,7 +1024,18 @@ async function start(): Promise<void> {
     },
   });
   // A guest's press beside that line: BitLogin's panel, straight on "Secure this account".
-  controls.add({ id: "rate-secure", section: "rate", icon: "key", tone: "primary", label: SECURE, short: "Secure", hidden: () => !isGuest(), act: () => void secureHere() });
+  controls.add({ id: "rate-secure", section: "rate", icon: "key", tone: "primary", label: SECURE, short: "Secure", hidden: () => !isGuest(), act: () => void secureHere().then((done) => done && controls.signal("show:rate")) });
+  // And for nobody signed in: afterwards they are back here, with the stars in front of them.
+  controls.add({
+    id: "rate-sign-in",
+    section: "rate",
+    icon: "key",
+    tone: "primary",
+    label: () => (renderer.xr.isPresenting && !windowsInVr() ? "Step out and sign in to rate" : "Sign in to rate"),
+    short: "Sign in",
+    hidden: () => !whoKnown || !!signedInKey || isGuest() || goesAsGuest(),
+    act: () => void signInHere().then((done) => done && controls.signal("show:rate")),
+  });
   for (let n = 5; n >= 1; n--) {
     controls.add({
       id: `rate-${n}`,
@@ -1600,10 +1612,25 @@ async function start(): Promise<void> {
     // Not "your sign-in didn't answer", which it did (BitBrowser's review of b0945db).
     if (!quiet && (knownByWorldOnly || needsAllow())) {
       if (stillOpenWords()) return say(stillOpenWords());
+      const me = signedInKey;
+      /** Their yes, and the rating given at once. Whether it is over: closed without a yes, nothing more is said. */
+      const allow = async (): Promise<boolean> => {
+        const allowed = renderer.xr.isPresenting ? await asideFor("sign-in", () => ({ shown: true, done: signIn() })) : await signIn();
+        if (!allowed) return !signInHeldBack();
+        const signer = signedInKey === me ? await quietSigner(me) : null;
+        if (signer) signer.close(), await rateDoor(door, stars);
+        else say("Your sign-in didn't answer.\nNothing was sent.");
+        return true;
+      };
+      // Out of VR only by a button that says so.
+      if (renderer.xr.isPresenting && !windowsInVr()) {
+        say(`A rating needs your yes at ${signInHost()}, once.`);
+        return oneButton("rate", { label: "Step out and allow", short: "Allow", act: allow });
+      }
       say(`A rating is signed by BitPortal at ${signInHost()}. Allow BitPortal there, once, and it is sent.`);
-      const allowed = renderer.xr.isPresenting ? await asideFor("sign-in", () => ({ shown: true, done: signIn() })) : await signIn();
-      if (allowed) quiet = await quietSigner(signedInKey);
-      if (!quiet) return say(`BitPortal wasn't allowed at ${signInHost()}.\nNothing was sent. Press your rating again to allow it.`);
+      if (await allow()) return;
+      say("Your browser held BitLogin's window back.");
+      return oneButton("rate", { label: "Open BitLogin", short: "Open", act: allow });
     }
     if (!quiet) return say("Your sign-in didn't answer.\nNothing was sent.");
     try {
@@ -2711,6 +2738,32 @@ async function start(): Promise<void> {
         why,
       );
     });
+  /** One button for what BitLogin has to be opened for (one-button.ts), on the tab they pressed in. */
+  const oneButton = createOneButton({ controls, me: () => (goesAsGuest() ? null : signedInKey), show: (tab) => controls.signal(`show:${tab}`) });
+  /** Whether a press for BitLogin's screen takes them out of VR: then its button says so. */
+  const leavesVr = (): boolean => renderer.xr.isPresenting && !windowsInVr();
+  /** How often they have closed the menu or gone to another of its tabs. */
+  let menuMoves = 0;
+  controls.onSignal((name) => void ((name === "menuClose" || name === "menuTab") && menuMoves++));
+  /** One yes more: the bag, following and private messages (src/shared/one-more-yes.ts). */
+  const headset = {
+    windows: windowsInVr,
+    place: () => {
+      const at = menuMoves;
+      return () => menuMoves === at;
+    },
+    offer: (tab: string, act: () => Promise<boolean>, held = false, show = true): void =>
+      oneButton(tab, {
+        label: () => (leavesVr() ? "Step out and allow" : held ? "Open BitLogin" : "Allow"),
+        short: held ? "Open" : "Allow",
+        act: () =>
+          new Promise<boolean>((done, no) => {
+            // Another way out of VR already on its way takes the press, and this never begins: the button can be pressed again.
+            const late = setTimeout(() => done(false), 6000);
+            asideFor("allow", () => (clearTimeout(late), { shown: true, done: act() })).then(done, no);
+          }),
+      }, show),
+  };
   /** The panel, once it has gone: for a page of their own (account, files, purchases) shown out of VR. */
   const panelGone = (): Promise<void> =>
     new Promise((done) => {
@@ -2754,30 +2807,32 @@ async function start(): Promise<void> {
     if (words) controls.say(words);
     return !!words;
   };
-  const signInHere = async (): Promise<void> => {
-    if (stillOpen()) return;
+  /**
+   * True once they are signed in. Closed without a yes, nothing is said: they know, and the row stands as before. Where
+   * no window came at all, a button opens it (`signInHeldBack`).
+   */
+  const signInHere = async (): Promise<boolean> => {
+    if (stillOpen()) return false;
+    const here = panelHere();
+    let signedIn: boolean;
     // In a headset, under the page that keeps the screen: BitLogin's panel over the room, out of VR in this press, as
     // every world's sign-in is (the Forge's, 2026-12-16), and "Back into VR" once it has gone. Never a window: in
     // BitBrowser a window is a page of its own beside the world, and a sign-in it holds isn't the panel's (the owner,
     // 2026-12-16: "it makes the bit log in panel come back up again as if i was never logged in").
-    if (renderer.xr.isPresenting && panelHere()) {
-      const signedIn = await asideFor("sign-in", () => ({ shown: true, done: signIn() }));
-      if (signedIn) return void chooseAgain("after a press of theirs");
-      if (!panelHere()) return;
-      return void controls.say("You weren't signed in. Press Sign in to try again.", `${signInHost()} was closed before you allowed BitPortal.`);
-    }
+    if (renderer.xr.isPresenting && here) signedIn = await asideFor("sign-in", () => ({ shown: true, done: signIn() }));
     // In a headset with no page above to draw the panel (the room opened as a page of its own): BitLogin's window.
-    if (renderer.xr.isPresenting) {
-      const signedIn = await asideFor("sign-in", () => signInWindow("ask") ?? { shown: false, done: Promise.resolve(false) });
-      if (signedIn) return void chooseAgain("after a press of theirs");
-      // What to do next on the line itself, out of VR and in a hurry; why, behind More.
-      return void controls.say("You weren't signed in. Press Sign in to try again.", `The window at ${signInHost()} was closed before you allowed BitPortal, or your browser didn't let it open.`);
+    else if (renderer.xr.isPresenting) signedIn = await asideFor("sign-in", () => signInWindow("ask") ?? { shown: false, done: Promise.resolve(false) });
+    else signedIn = await signIn();
+    if (signedIn) {
+      await chooseAgain("after a press of theirs");
+      return !!signedInKey;
     }
-    const here = panelHere();
-    if (await signIn()) return void chooseAgain("after a press of theirs");
     // A panel that never came up is said by the menu itself, with what to do next.
-    if (here && !panelHere()) return;
-    controls.say("You weren't signed in. Press Sign in to try again.", here ? `${signInHost()} was closed before you allowed BitPortal.` : `The window at ${signInHost()} was closed before you allowed BitPortal, or your browser didn't let it open.`);
+    if (!here && signInHeldBack()) {
+      controls.say("Your browser held BitLogin's window back.");
+      oneButton("you", { label: "Open BitLogin", short: "Open", act: async () => (await signInHere()) || !signInHeldBack() });
+    }
+    return false;
   };
   // "Sign In using Phone", in a headset, for nobody signed in or a guest: BitLogin's own /headset/ page, where its
   // code, QR and the number to match are shown, never on this site. Once someone is signed in, the room is read again.
@@ -2821,13 +2876,17 @@ async function start(): Promise<void> {
   // "Secure this account", for the guest: BitLogin's panel, over the room. Drawn by the page that keeps the screen
   // where one does, else by the room itself at BitPortal's own address (own-panel.ts); never a window, which can't
   // see the guest. Once secured, the room is read again: they are an account now, by the same key.
-  const secureHere = async (): Promise<void> => {
-    if (stillOpen()) return;
+  const secureHere = async (): Promise<boolean> => {
+    if (stillOpen()) return false;
     // Never a window, even in a headset: a window can't see the guest (BitLogin G6). Out of VR, the panel instead.
     const secure = () => secureAccount({ offered: ownPanelOffered, show: (mode) => showOwnPanel(mode) });
     const said = renderer.xr.isPresenting ? await asideFor("secure", () => ({ shown: true, done: secure() })) : await secure();
-    if (said === "secured") return void chooseAgain("after a press of theirs");
+    if (said === "secured") {
+      await chooseAgain("after a press of theirs");
+      return !!signedInKey;
+    }
     if (said === "no-panel") controls.say(SECURE_ELSEWHERE);
+    return false;
   };
   /**
    * "Already have a BitLogin account?" in a headset (the orchestrator, 2026-12-10: "never hide the line"). Where the
@@ -2884,16 +2943,14 @@ async function start(): Promise<void> {
   facts.signOut = () => void signOutHere();
   const beSomeoneElse = async (): Promise<void> => {
     if (stillOpen()) return;
-    if (renderer.xr.isPresenting) {
-      const changed = await asideFor("sign-in", () => signInWindow("switch") ?? { shown: false, done: Promise.resolve(false) });
-      if (changed) return void chooseAgain("after a press of theirs");
-      return void controls.say("Nothing changed", `The window at ${signInHost()} was closed, or your browser didn't let it open.`);
-    }
     const here = panelHere();
-    if (await switchAccount()) return void chooseAgain("after a press of theirs");
-    if (here && !panelHere()) return;
-    if (here) controls.say(`Nothing changed: ${signInHost()} was closed.`);
-    else controls.say("Nothing changed", `The window at ${signInHost()} was closed, or your browser didn't let it open.`);
+    const changed = renderer.xr.isPresenting ? await asideFor("sign-in", () => signInWindow("switch") ?? { shown: false, done: Promise.resolve(false) }) : await switchAccount();
+    if (changed) return void chooseAgain("after a press of theirs");
+    // Closed without choosing: they are who they were, and nothing is said.
+    if ((renderer.xr.isPresenting || !here) && signInHeldBack()) {
+      controls.say("Your browser held BitLogin's window back.");
+      oneButton("you", { label: "Open BitLogin", short: "Open", act: async () => (await beSomeoneElse(), !signInHeldBack()) });
+    }
   };
   const you: You = addYou({
     controls,
@@ -2955,7 +3012,7 @@ async function start(): Promise<void> {
   if (waiting) setTimeout(() => controls.say(`You blocked ${waiting === 1 ? "1 person" : `${waiting} people`} in a world`, "To block them everywhere you go, say so in Settings on the lobby page, or at your next door."), 3000);
   // Following someone from their card in this room (NSWP-14): their own follow list, changed by their own signer.
   // What ratings are counted from follows at once.
-  const follows = homeFollows({ me: () => (goesAsGuest() ? null : signedInKey), relays: settings.relays, signerFor: quietSigner, say: (text) => controls.say(...oneLine(text)), presenting: () => renderer.xr.isPresenting });
+  const follows = homeFollows({ me: () => (goesAsGuest() ? null : signedInKey), relays: settings.relays, signerFor: quietSigner, say: (text) => controls.say(...oneLine(text)), presenting: () => renderer.xr.isPresenting, headset });
   follows.people.onChange(() => {
     const now = follows.people.follows();
     if (!now || !signedInKey) return;
@@ -2970,6 +3027,7 @@ async function start(): Promise<void> {
     known: (pubkey) => !!follows.people.follows()?.includes(pubkey),
     say: (text) => controls.say(...oneLine(text)),
     presenting: () => renderer.xr.isPresenting,
+    headset,
   });
   // Agents (agents-home.ts): the sessions on their computers, in this room's menu, so in a headset too: the kit's
   // console draws the tab, and a session's conversation is its letters view.
@@ -3007,7 +3065,7 @@ async function start(): Promise<void> {
   // Their bag (NSWP-17): looked through and changed here, at home, and the one thing they hold is taken from it.
   // Whose bag: who is signed in, or, where nobody is, this browser's guest account (BitLogin's), whose bag is its own.
   const bagKey = (): string | null => (signedInKey ? (goesAsGuest() ? null : signedInKey) : guestKey);
-  const carried = homeBag({ me: bagKey, guest: () => !signedInKey && !!guestKey, relays: settings.relays, signerFor: quietSigner, guestSignerFor: quietGuestSigner, say: (text) => controls.say(...oneLine(text)), presenting: () => renderer.xr.isPresenting });
+  const carried = homeBag({ me: bagKey, guest: () => !signedInKey && !!guestKey, relays: settings.relays, signerFor: quietSigner, guestSignerFor: quietGuestSigner, say: (text) => controls.say(...oneLine(text)), presenting: () => renderer.xr.isPresenting, headset });
   // Until it is known who they are, the Bag says it is looking, and not that no bag is kept: a guest's key is on
   // its way from BitLogin, and the kit's words for a visit with no key are for a visit that has none.
   const bagControls = Object.create(controls, {

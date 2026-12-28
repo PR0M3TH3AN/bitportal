@@ -1,6 +1,6 @@
-import { p as ce } from "./bitlogin-shared-Be1PCoJj.js";
+import { p as ce } from "./bitlogin-shared-BiZSaAfF.js";
 import { Amount as Et, CheckStateEnum as Qt } from "./bitlogin-shared-CVUo5bXN.js";
-import { eB as le, cl as Pt, eC as ue, eD as de, eE as we, cr as fe, cs as Ct, ct as he, eF as B, l as me, o as xt, eG as Dt, N as pe } from "./bitlogin-shared-r4iUVL75.js";
+import { eB as le, cl as Pt, eC as ue, eD as de, eE as we, cr as fe, cs as Ct, ct as he, eF as B, l as me, o as xt, eG as Dt, N as pe } from "./bitlogin-shared-B-6eWxDF.js";
 const ut = (o) => ({
   keys: Object.fromEntries(Object.entries(o.keys).map(([h, s]) => [String(h), s])),
   unit: o.unit,
@@ -198,7 +198,7 @@ function qe(o, h = {}) {
     const a = await o.noteLists(n);
     a.of === e && s.of === e && (s = { ...s, ...a.lists ? { lists: a.lists } : {} });
   }
-  const W = async (t = []) => (await import("./bitlogin-shared-r4iUVL75.js").then((e) => e.eJ)).whoseKeysets({
+  const W = async (t = []) => (await import("./bitlogin-shared-B-6eWxDF.js").then((e) => e.eJ)).whoseKeysets({
     lists: s.mints.map((e) => ({ mint: e, ids: [...s.lists ?? [], ...t].filter((n) => n.mint === e).flatMap((n) => n.ids) })),
     trials: s.trials ?? [],
     counted: (s.counters ?? []).map((e) => e.keysetId)
@@ -634,7 +634,7 @@ function qe(o, h = {}) {
     async restore(t = {}) {
       const e = K();
       if (!e) throw new g("no-wallet", "This wallet can't use a seed here.");
-      const n = x(s.of), { restoreFromMint: a } = await Promise.resolve().then(() => Ut), { isPartTaken: i, PARTS_UNREAD: l, RESTORE_UNREAD: d, RESTORE_WAITS: m } = await import("./bitlogin-shared-r4iUVL75.js").then((u) => u.eJ), r = [];
+      const n = x(s.of), { restoreFromMint: a } = await Promise.resolve().then(() => Ut), { isPartTaken: i, PARTS_UNREAD: l, RESTORE_UNREAD: d, RESTORE_WAITS: m } = await import("./bitlogin-shared-B-6eWxDF.js").then((u) => u.eJ), r = [];
       s = await o.load();
       const S = s.mints, f = () => {
         if (s.mints.some((u) => !S.includes(u))) throw new g("mint", "A mint was just added to this wallet on another device, so no mint was asked yet. Press Restore again.");
@@ -736,7 +736,7 @@ function qe(o, h = {}) {
       const { of: n } = s, a = await o.load();
       if (a.of !== n) throw new g("signed-out", "Another account is signed in now.");
       if (s = a, !s.mints.includes(t)) throw new g("no-wallet", "That mint is not in this wallet.");
-      const { tryMint: i } = await import("./bitlogin-shared-B0QzmPuV.js");
+      const { tryMint: i } = await import("./bitlogin-shared-CHerL8Ud.js");
       let l;
       try {
         l = await w(t);
@@ -744,7 +744,7 @@ function qe(o, h = {}) {
         if ([9, 12].some((p) => !f.nuts?.[String(p)] || f.nuts[String(p)].supported === !1 || f.nuts[String(p)].disabled === !0)) return { outcome: "not-tried", why: "This mint doesn't say it can restore what it signed and prove it, so it can't be restored from.", cost: 0 };
         const v = await rt(t);
         if (v.silent.length) return { outcome: "not-tried", why: `${new URL(v.silent[0]).host} isn't answering, so BitLogin can't check this mint against it. Try again once it answers.`, cost: 0 };
-        if (await e.shared(l.keysetId) || (await W([...v.now, { mint: t, ids: [l.keysetId] }]))(t, l.keysetId) !== "own") return { outcome: "not-tried", why: (await import("./bitlogin-shared-r4iUVL75.js").then((p) => p.eJ)).SHARES_PART, cost: 0 };
+        if (await e.shared(l.keysetId) || (await W([...v.now, { mint: t, ids: [l.keysetId] }]))(t, l.keysetId) !== "own") return { outcome: "not-tried", why: (await import("./bitlogin-shared-B-6eWxDF.js").then((p) => p.eJ)).SHARES_PART, cost: 0 };
         if (Number(l.getFeesForKeyset(1, l.keysetId)) > 0) return { outcome: "not-tried", why: "This mint charges for each swap, so it can't be tried for one sat.", cost: 0 };
         if (!H(t).some((p) => p.amount === 1)) {
           const p = F(t), b = X(t), L = await l.prepareSwapToSend(1, H(t), { includeFees: !0 });
@@ -777,7 +777,7 @@ function qe(o, h = {}) {
           }
         });
       } catch (f) {
-        if (f?.code === "part-taken") return { outcome: "not-tried", why: (await import("./bitlogin-shared-r4iUVL75.js").then((c) => c.eJ)).SHARES_PART, cost: 0 };
+        if (f?.code === "part-taken") return { outcome: "not-tried", why: (await import("./bitlogin-shared-B-6eWxDF.js").then((c) => c.eJ)).SHARES_PART, cost: 0 };
         if (await ct(), f instanceof g) throw f;
         const y = m ?? d, { CheckStateEnum: v } = await et(), [p] = await l.checkProofsStates([y]).catch(() => []), b = String(f?.message || "no answer").slice(0, 160), L = p?.state === v.UNSPENT ? "Your sat is still in your wallet." : p?.state !== v.SPENT ? "It hasn't said what became of the sat it was tested with." : m ? "The sat it was tested with was spent." : "Its answer about the sat was lost: restoring from your mints can find it.";
         throw new g("mint", It(f) ? `The mint didn't answer. ${L}` : `The test didn't finish: the mint said "${b}". ${L}`);
@@ -872,7 +872,7 @@ function qe(o, h = {}) {
           E = await p.completeMelt(b);
         } catch (j) {
           throw await ct().catch(() => {
-          }), await ae(j, t, L) ? new g("refused", `The mint didn't take this payment, so nothing was paid. Some of your sats there are waiting on an earlier payment. ${r.some((at) => O(e, at)) ? "Try again: the wallet leaves those out now." : "Try again in a few minutes."}`) : D(j);
+          }), await ae(j, t, L) ? new g("refused", `Nothing was paid. Your wallet's mint said no. Some of your sats there are waiting on an earlier payment. ${r.some((at) => O(e, at)) ? "Try again: the wallet leaves those out now." : "Try again in a few minutes."}`) : D(j);
         }
         const { MeltQuoteState: R } = await et();
         if (E.quote.state !== R.PAID)
