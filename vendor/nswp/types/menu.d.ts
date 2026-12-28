@@ -165,6 +165,8 @@ export interface MenuRow {
     faint?: true;
     /** The world would have it on the bar. */
     bar?: true;
+    /** For a `line` row that says how far something is: 0 to 1, or null while it goes on and nobody knows how far. */
+    progress?: number | null;
     /** For a `copy` row: the text. */
     copy?: string;
     /** For a `file` row: the kinds of file it takes. */

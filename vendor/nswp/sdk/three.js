@@ -1,15 +1,11 @@
 import {
   AGENTS_ROW,
-  ARRIVE_CARD,
-  ARRIVE_SESSION_INIT,
   ATLAS_PAGE,
   AtlasLabel,
   CARD,
   CASUAL_COMFORT,
   CHAMBER_ORDER,
   CLICK_AFTER_MS,
-  COMMENT_CHOICE_SAYS,
-  COMMENT_SAID,
   DEFAULT_COMFORT,
   DETAILS,
   DOOR_STAYED,
@@ -39,21 +35,16 @@ import {
   LOOK_BESIDE_GAP,
   MAIN_DOOR_ROOM,
   MAIN_DOOR_SPOTS,
-  MENU_AIM,
   OPENING_MS,
   PAD_SIZES,
   PANEL_LIMITS,
   PANEL_LOOKS,
-  PASTE_SAID,
   PORTAL_PICTURE_FADE_S,
   PORTAL_SOFT_WATER,
   PORTAL_WATER,
-  PRESS_POINTER,
   RUN_PAST,
-  SAID_MORE,
   SIGN,
   SITE_CHECK_KEPT_MS,
-  STARS_TURN,
   STICK_REST,
   STILL_CHECK_EVERY,
   TALK_HINT,
@@ -67,7 +58,6 @@ import {
   addAchievementControls,
   addBagControls,
   addCameraControls,
-  addCommentTool,
   addItemControls,
   addJump,
   addLookEditor,
@@ -79,23 +69,16 @@ import {
   addViewControls,
   addVrWayControls,
   agentsAction,
-  arrivalTimes,
-  arriveImmersive,
-  besideButton,
-  boardPoint,
-  browserVoice,
+  arrivalWaits,
   canRecord,
   capturePanorama,
-  carefulRow,
   centrepieceSetting,
   checkHallDoor,
   clearParts,
-  computerVoice,
   costWords,
   createAchievements,
   createChamber,
   createChimera,
-  createCommentChoice,
   createConsole,
   createCrossing,
   createDetailsPanel,
@@ -111,10 +94,8 @@ import {
   createItemPreviews,
   createItems,
   createJump,
-  createKeyboard,
   createLibrary,
   createLookPreview,
-  createMenuAim,
   createMessages,
   createPanels,
   createPerformanceMonitor,
@@ -124,11 +105,9 @@ import {
   createPortalWalk,
   createPortalWindow,
   createPresence,
-  createPressPointer,
   createRoomIds,
   createScores,
   createTouchPad,
-  createVoice,
   createXrInput,
   decodePanorama,
   detailsAt,
@@ -144,7 +123,6 @@ import {
   faceAsMeant,
   fetchWorldFile,
   fitToSize,
-  floorIsClear,
   followHall,
   freshAction,
   fromDoorway,
@@ -164,7 +142,6 @@ import {
   keepHandsOff,
   keepStill,
   labelAtlas,
-  lastHit,
   layDetails,
   laySign,
   leadsToMainPlace,
@@ -176,17 +153,14 @@ import {
   mainDoorSpot,
   mainDoorTries,
   markdownToText,
-  noteHit,
-  offEdge,
   offerItemFor,
+  onArrivalTimed,
   ordinal,
   overHatLimits,
   paintHealth,
   panoramaTexture,
   partOnView,
-  pauseForStars,
   pictureAverage,
-  pointsTo,
   portalPictureShown,
   portalWindowNow,
   priceWords,
@@ -195,29 +169,20 @@ import {
   readPad,
   readingPlace,
   recordClip,
-  recordVoice,
   ripplePortal,
   runInBox,
-  runningBuild,
-  sayInputSources,
-  sendCommentToAgents,
-  sessionFeatures,
-  sessionInit,
   setLabelText,
   setPortalPicture,
   skipWhileHidden,
   someOf,
   speechSprite,
   speechVoice,
-  starsHeld,
   stepOutOfDoor,
-  takeArrival,
   takePicture,
   takeSelfie,
   talkHeardFrom,
   talkLines,
   textSprite,
-  toPcm16,
   turnAbout,
   turnVisitor,
   viewScale,
@@ -225,8 +190,6 @@ import {
   warmPrograms,
   warmedInPieces,
   watchFrames,
-  watchFresh,
-  whenSessionGranted,
   whenWindowDrawn,
   windowFragment,
   withinBudget,
@@ -234,7 +197,7 @@ import {
   worldLog,
   worldPersonLines,
   worldPlay
-} from "./shared-UDWFZGHC.js";
+} from "./shared_YUSTGRIQ.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -260,14 +223,51 @@ import {
   mirroredGrip,
   palmOnGrip,
   shareSkeletons
-} from "./shared-D2I4EASO.js";
+} from "./shared_7FBMTXAF.js";
+import {
+  ARRIVE_CARD,
+  ARRIVE_SESSION_INIT,
+  MENU_AIM,
+  PASTE_SAID,
+  PRESS_POINTER,
+  SAID_MORE,
+  STARS_TURN,
+  arrivalTimes,
+  arriveImmersive,
+  besideButton,
+  boardPoint,
+  browserVoice,
+  carefulRow,
+  computerVoice,
+  createKeyboard,
+  createMenuAim,
+  createPressPointer,
+  createVoice,
+  floorIsClear,
+  lastHit,
+  noteHit,
+  offEdge,
+  pauseForStars,
+  pointsTo,
+  recordVoice,
+  runningBuild,
+  sayInputSources,
+  sessionFeatures,
+  sessionInit,
+  starsHeld,
+  takeArrival,
+  toPcm16,
+  watchFresh,
+  whenSessionGranted
+} from "./shared_C4FG6XES.js";
 import {
   addDoorControls,
   vouchedWords
-} from "./shared-G6IFWLSL.js";
+} from "./shared_2Q5Z4H36.js";
+import "./shared_OM4KGI65.js";
 import {
   clipListener
-} from "./shared-DWJJWMXT.js";
+} from "./shared_DBCC6XTV.js";
 import {
   CUES,
   WAVLAKE,
@@ -283,8 +283,8 @@ import {
   searchWavlake,
   wavlakeMatch,
   wavlakeSong
-} from "./shared-RTFQZ3HP.js";
-import "./shared-FS7S2K2X.js";
+} from "./shared_BELSVZBY.js";
+import "./shared_7YLG773I.js";
 import {
   DebugLog,
   checkReport,
@@ -292,57 +292,10 @@ import {
   describe,
   forgetKept,
   readKept
-} from "./shared-G653LGVH.js";
-import {
-  BAG_ADD_WAIT_MS,
-  GATE_TIMES,
-  OTHER_SAVES,
-  OWN_PAGE_WORDS,
-  SAVE_NEWS,
-  addFollowingControls,
-  addGateControls,
-  addSavesControls,
-  byName,
-  createPaidGate,
-  createPeople,
-  createProfiles,
-  createSaves,
-  createWorldSigner,
-  figureAction,
-  handOverSaves,
-  hereAs,
-  identityAction,
-  identityHost,
-  identitySection,
-  identityWords,
-  keyIn,
-  onHereAs,
-  outOfVr,
-  passWait,
-  passWaitWords,
-  publishWithRoom,
-  readProfile,
-  savesOwed,
-  seekPass,
-  signerAction,
-  signerNamed,
-  useWorldSigner,
-  whenWindowGone,
-  worldGate,
-  worldPeople,
-  worldPublish,
-  worldSaves,
-  worldSigner,
-  youCard
-} from "./shared-Y26DXKNK.js";
-import {
-  STAY_BACK_SEC,
-  createStay,
-  goingToComeBack,
-  markComingBack,
-  wasRefreshed
-} from "./shared-DY5ZMKJO.js";
-import "./shared-K5M6EA4F.js";
+} from "./shared_FYINY5NL.js";
+import "./shared_FYTWASNC.js";
+import "./shared_TTY2TISZ.js";
+import "./shared_QB3P6VJR.js";
 import {
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -364,7 +317,6 @@ import {
   TOP_SPEED,
   WALK_SPEED,
   addDeskControls,
-  clientFreesMouse,
   createCrouch,
   createDragLook,
   createFps,
@@ -376,7 +328,6 @@ import {
   levelled,
   lookAfter,
   lookScale,
-  onClientFreesMouse,
   onDeskChange,
   reachOf,
   repliesUp,
@@ -387,23 +338,16 @@ import {
   takingMouse,
   visitorFov,
   watchFov
-} from "./shared-NDPRZGO6.js";
+} from "./shared_7NMDORBC.js";
 import {
-  CLICKED_MEANINGS,
-  MEANT_THINGS_MOST,
-  MEAN_REACH,
-  OFFER_WORDS,
-  PICTURE_LIMITS,
+  clientFreesMouse,
+  onClientFreesMouse
+} from "./shared_FGVFL5CN.js";
+import "./shared_AU6HJ4RZ.js";
+import {
   addViewCover,
-  createControls,
-  loadPicture,
-  loadPictureDots,
-  onPicturesChange,
-  padMeanings,
-  setShowsPictures,
-  showsPictures,
   viewCovers
-} from "./shared-CXYWIK54.js";
+} from "./shared_5WQJYRBA.js";
 import {
   ADD_REFUSED,
   CANCELLED_FRESH_SECONDS,
@@ -426,34 +370,95 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-4HKNXGYE.js";
+} from "./shared_GZDX66X5.js";
 import {
+  BAG_ADD_WAIT_MS,
   FROM_YOUR_PHONE,
+  GATE_TIMES,
   ONE_MOMENT,
+  OTHER_SAVES,
+  OWN_FILES_WAIT,
+  OWN_PAGE_WORDS,
   PAYMENT_FIRST,
   PAYMENT_ON_ITS_WAY,
-  PAY_UNHEARD,
+  SAVE_NEWS,
+  addFollowingControls,
+  addGateControls,
+  addSavesControls,
+  allowOwnFilesWords,
+  byName,
+  createPaidGate,
+  createPeople,
+  createProfiles,
+  createSaves,
+  createWorldSigner,
+  figureAction,
+  handOverSaves,
+  hereAs,
+  identityAction,
+  identityHost,
+  identitySection,
+  identityWords,
+  keyIn,
+  onHereAs,
+  outOfVr,
+  passWait,
+  passWaitWords,
+  publishWithRoom,
+  readProfile,
   refusedForNow,
-  refusedWords
-} from "./shared-2EWRS6DF.js";
+  refusedWords,
+  savesOwed,
+  seekPass,
+  signerAction,
+  signerNamed,
+  useWorldSigner,
+  whenWindowGone,
+  worldGate,
+  worldPeople,
+  worldPublish,
+  worldSaves,
+  worldSigner,
+  youCard
+} from "./shared_5KWI3X6X.js";
 import {
+  STAY_BACK_SEC,
+  createStay,
+  goingToComeBack,
+  markComingBack,
+  wasRefreshed
+} from "./shared_CJDMDG76.js";
+import {
+  CLICKED_MEANINGS,
   LEAD_HAND,
+  MEANT_THINGS_MOST,
+  MEAN_REACH,
+  OFFER_WORDS,
+  PAY_UNHEARD,
+  PICTURE_LIMITS,
   askOwn,
   askSoon,
   askWell,
+  createControls,
   createLeadHand,
   foundRelays,
   learnFrom,
+  loadPicture,
+  loadPictureDots,
   noteWorld,
+  onPicturesChange,
+  padMeanings,
   publishBacked,
   queryBacked,
   relayBackup,
   relaysWell,
-  sendWell
-} from "./shared-4O3XN2CF.js";
+  sendWell,
+  setShowsPictures,
+  showsPictures
+} from "./shared_HACYA4NO.js";
 import {
   markReloaded
-} from "./shared-QJXX5VPY.js";
+} from "./shared_RQ4ZPILV.js";
 import {
   arriveWith,
   arrivedSettings,
@@ -472,8 +477,8 @@ import {
   resumeFullscreen,
   startingForm,
   usedForm
-} from "./shared-2HFAELR6.js";
-import "./shared-QLSLERQ3.js";
+} from "./shared_D6MN77KM.js";
+import "./shared_2V4GSS33.js";
 export {
   ADD_REFUSED,
   AGENTS_ROW,
@@ -489,8 +494,6 @@ export {
   CHAMBER_ORDER,
   CLICKED_MEANINGS,
   CLICK_AFTER_MS,
-  COMMENT_CHOICE_SAYS,
-  COMMENT_SAID,
   CROUCH_DROP,
   CROUCH_EASE_S,
   CROUCH_PACE,
@@ -558,6 +561,7 @@ export {
   ONE_MOMENT,
   OPENING_MS,
   OTHER_SAVES,
+  OWN_FILES_WAIT,
   OWN_PAGE_WORDS,
   PAD_SIZES,
   PANEL_LIMITS,
@@ -603,7 +607,6 @@ export {
   addAchievementControls,
   addBagControls,
   addCameraControls,
-  addCommentTool,
   addDeskControls,
   addDoorControls,
   addFollowingControls,
@@ -623,8 +626,10 @@ export {
   addVrWayControls,
   addWavlakeControls,
   agentsAction,
+  allowOwnFilesWords,
   allowScript,
   arrivalTimes,
+  arrivalWaits,
   arriveImmersive,
   arriveWith,
   arrivedSettings,
@@ -657,7 +662,6 @@ export {
   createCancelled,
   createChamber,
   createChimera,
-  createCommentChoice,
   createConsole,
   createControls,
   createCrossing,
@@ -798,6 +802,7 @@ export {
   noteWorld,
   offEdge,
   offerItemFor,
+  onArrivalTimed,
   onBoughtChange,
   onClientFreesMouse,
   onClientSignIn,
@@ -852,7 +857,6 @@ export {
   scriptAllowed,
   searchWavlake,
   seekPass,
-  sendCommentToAgents,
   sendWell,
   sessionFeatures,
   sessionInit,

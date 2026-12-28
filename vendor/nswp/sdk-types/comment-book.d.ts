@@ -5,15 +5,8 @@
  */
 import { type SpatialComment } from "@nswp/core";
 import type { CommentWent } from "./comment-choice.js";
-/** The most that wait in one world, and the most characters they take together. */
-export declare const COMMENT_BOOK: {
-    readonly most: 20;
-    readonly chars: 600000;
-    readonly key: "nswp:comments:v1:";
-    readonly went: "nswp:comments-went:v1:";
-    readonly tried: "nswp:comments:try";
-    readonly room: 4000;
-};
+import { COMMENT_BOOK } from "./comment-row.js";
+export { COMMENT_BOOK };
 /** "full": as many wait as the book holds. "no-room": this browser's store for the site is full. "not-kept": it keeps nothing here, or not this. */
 export type CommentKept = "kept" | "full" | "no-room" | "not-kept";
 /** Twelve random bytes, written as the form's id. A comment that changes gets a new one. */
@@ -32,4 +25,3 @@ export interface CommentBook {
 }
 type CommentStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 export declare function createCommentBook(place: string, store: CommentStore | null): CommentBook;
-export {};

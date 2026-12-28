@@ -42,4 +42,20 @@ describe('"Back" to the world they came from', () => {
     expect(held.indexOf("return stayed();")).toBeLessThan(held.indexOf("getSession()?.end()"));
     expect(part(text, "const dispatchLink = async (", "\n  };\n")).toContain("return crossHeld(airlock, id);");
   });
+
+  it("is the way of the home world's frame and of a world they are building, too", async () => {
+    const text = await source();
+    const home = part(text, "const goHomeWorld = (): void => {", "\n  };\n");
+    expect(home.indexOf("return void leaveHeld(")).toBeGreaterThan(home.indexOf("if (renderer.xr.isPresenting) {"));
+    expect(home.indexOf("return void leaveHeld(")).toBeLessThan(home.indexOf("location.assign("));
+    const held = part(text, "const leaveHeld = async (", "\n  };\n");
+    expect(held).toContain("await crossHeld(airlock, id, own ? { own } : {});");
+    expect(held).not.toContain("getSession()");
+  });
+
+  it("never sends a world they are building through a flat Airlock, nor keeps its address in the page above", async () => {
+    const held = part(await source(), "const crossHeld = async (", "\n  };\n");
+    expect(held.indexOf("if (own) throw")).toBeLessThan(held.indexOf("location.assign(airlock)"));
+    expect(held).toContain('moveHeld(to, "about:blank", { ...args[2], onList: false, verification: null })');
+  });
 });

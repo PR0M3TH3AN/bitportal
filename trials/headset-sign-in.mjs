@@ -40,8 +40,6 @@ const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const PORTAL = "https://portal.bitblocks.network";
 // The sign-in address the instance names (src/shared/instance.ts, `signer`, read as the build reads it).
 const SIGN_IN = new URL(/^\s*signer:\s*"(https:\/\/[^"]+)"/m.exec(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src/shared/instance.ts"), "utf8"))[1]).origin;
-/** Its host, as a pattern: what the room's words name. */
-const SIGN_IN_RE = new URL(SIGN_IN).host.replace(/\./g, "\\.");
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 // Served with the headers the live site sends (trials/served.mjs).
@@ -76,7 +74,11 @@ addEventListener("keydown", (e) => { if (e.key === "Escape") tell({ t: "close", 
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
+  // Named as the Quest's own browser names itself: BitLogin's window is asked for wide there.
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 }, userAgent: "Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/40.0.0 Chrome/138.0.0.0 VR Safari/537.36" });
+  const sizes = [];
+  await ctx.exposeFunction("__trialOpens", (name, size) => void sizes.push({ name, size }));
+  await ctx.addInitScript(() => { const open = window.open; window.open = function (url, name, size) { void window.__trialOpens(String(name ?? ""), String(size ?? "")); return open.apply(window, arguments); }; });
   const asked = [];
   await ctx.exposeFunction("__asked", (t) => void asked.push(t));
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((m) => { let msg; try { msg = JSON.parse(String(m)); } catch { return; } if (msg[0] === "REQ") ws.send(JSON.stringify(["EOSE", msg[1]])); }));
@@ -158,15 +160,14 @@ try {
   const words = await said();
   check("nothing says Leave VR in place of doing it", !words.some((w) => /Leave VR for a moment/.test(w)), words);
   check("the first time, one line says what this is", words.includes(ASIDE_SIGN_IN), { want: ASIDE_SIGN_IN, words });
-  // The stand-in panel's page is blank, so it never says it is up: the shell says so in its own words, or the room
-  // says nobody was signed in. Waited for before anything is pressed, then put away by Escape.
-  const outcome = new RegExp(`^(You weren't signed in\\. Press Sign in to try again\\. \\| ${SIGN_IN_RE} was closed|The sign-in panel didn't come up)`);
-  await until(async () => ((await said()).some((w) => outcome.test(w)) ? true : null), 15000);
+  // The stand-in panel says it is up, and closes without a yes on Escape, as BitLogin's does: they know what they did.
+  const panelUp = await until(async () => ((await page.locator(".shell-panel:not([data-kept]):not([data-waiting])").count()) === 1 ? true : null), 15000);
+  check("BitLogin's panel comes up", !!panelUp, panelUp);
   await page.keyboard.press("Escape");
   const ready = await until(async () => { const o = await offer(); return o && !o.disabled ? o : null; }, 10000);
   check("closed, Back into VR can be pressed", !!ready && ready.go === "Back into VR", ready ?? (await offer()));
   const after = await said();
-  check("and they are told plainly that nobody was signed in, and what to do next (the room's words, or the shell's for a panel that never came up)", after.some((w) => outcome.test(w)), after);
+  check("closed by them without a yes, nothing is said of it", !after.some((w) => /weren't signed in|didn't come up|held BitLogin's window back/.test(w)), after);
   // The shell's menu comes back on You when the panel closes, where it was open as the panel came (this trial opened it
   // to press Enter VR; in a headset it isn't): put away first, as a visitor would, so the press lands on the offer.
   if (await page.evaluate(() => [...document.querySelectorAll("nswp-hud")].some((h) => h.getBoundingClientRect().height > 100))) await page.keyboard.press("Escape");
@@ -187,6 +188,8 @@ try {
     await room().evaluate((id) => window.__bitportalTest.controls.run(id), another);
     await until(() => (popups.length > n ? true : null), 8000);
     check("Be someone else, in the headset, opens BitLogin's window too", popups.length === n + 1 && !(await presenting()), popups.map((p) => p.url()));
+    const asked = sizes.filter((o) => o.name === "bitlogin-connect");
+    check("and every time it is asked for wide, as a headset's browser fits it", asked.length > 0 && asked.every((o) => o.size === "popup,width=1140,height=760"), sizes);
     await popups.at(-1)?.close();
   } else {
     results["Be someone else (shown only to someone signed in): not tried, nobody is"] = "ok";

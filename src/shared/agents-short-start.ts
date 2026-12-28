@@ -3,7 +3,7 @@
  * page, in the headset's panel and in its plain chat. It only reads the lists every device has; nothing starts here.
  */
 import { effortWords, type BeforeStart } from "./agents-before-start.js";
-import { nameOf, notAnswering, projects, PROJECTS_FIRST, providers, usedAt, within, type Permission, type Project, type Provider } from "./agents-launch-options.js";
+import { madeFor, nameOf, notAnswering, projects, PROJECTS_FIRST, providers, usedAt, within, type Permission, type Project, type Provider } from "./agents-launch-options.js";
 import type { HostView } from "./agents.js";
 
 /** A project on one of their computers. */
@@ -33,7 +33,7 @@ export function projectOf(view: HostView, folder: string): { name: string; folde
   const named = (name: string) => { const found = all.filter((p) => !p.of && p.name === name); return found.length === 1 ? found[0] : undefined; };
   const own = all.filter((p) => within(folder, p.folder)).sort((a, b) => b.folder.length - a.folder.length)[0];
   if (own) return own.of ? named(own.of) : own;
-  const made = /[\\/]worktrees[\\/]([^\\/]+)-[0-9a-f]{8}(?:[\\/]|$)/.exec(folder)?.[1];
+  const made = madeFor(folder);
   return made ? named(made) : undefined;
 }
 /** Who answered in the last chat of that project there. */

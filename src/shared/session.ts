@@ -11,9 +11,11 @@
  * before use.
  */
 import { BAG_KIND, checkDestination, cleanName, cleanTip, FOLLOWS_KIND, isHex64, MESSAGE_RELAYS_KIND, RATING_KIND, SEAL_KIND, SITE_MARKS, toLocal, verifyEvent, WRAP_KIND, type EventTemplate, type NostrEvent } from "@nswp/core";
+import type { RosterReview } from "./agent-roster.js";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { INSTANCE } from "./instance.js";
+import { signInWindowFeatures } from "./sign-in-window-size.js";
 
 export interface Signer {
   getPublicKey(): Promise<string>;
@@ -212,6 +214,7 @@ export interface SignInState {
 
 /** BitLogin's client for an application (`bitlogin-client.js`), as far as BitPortal uses it. */
 interface SignInClient {
+  reviewBacklog?(request: RosterReview, options: { show: () => boolean }): Promise<unknown>;
   ready(): Promise<SignInState>;
   state(): SignInState;
   onChange(listener: (state: SignInState) => void): () => void;
@@ -378,13 +381,39 @@ export function usePanel(p: SignInPanel | null): void {
 /** How long the signer is given to say who is signed in, once the panel has gone having been told yes. */
 const SAID_YES_MS = 4000;
 /**
+ * BitLogin's client looks every 400 ms whether its window was closed, and says no at once where the browser opened none.
+ * So a no sooner than this, counted from when its frame is ready and it opens the window, is the browser's and never
+ * theirs, however quickly they close it (test/window-held-back.test.ts holds the client to it).
+ */
+const HELD_BACK_MS = 350;
+/**
  * The window's question, in the panel if there is one: the same answer either way. The signer is what says who is
  * signed in; the panel only says when to look.
  */
 const ask = (c: SignInClient, mode: "ask" | "switch"): Promise<boolean> => whileOpen(askWindow(c, mode));
+/** The last sign-in they asked for ended with no window at all. */
+let windowHeld = false;
+/**
+ * After a sign-in that came to nothing: whether the browser held BitLogin's window back, and not they who closed it. BitLogin's
+ * client says only "no" to both; HELD_BACK_MS tells them apart. Then a button is offered; somebody who closed it knows.
+ */
+export const signInHeldBack = (): boolean => windowHeld;
+/** An earlier question of this page still stands in BitLogin's window: its client brings that to the front and says no at once. */
+const questionStands = (): boolean => {
+  const shown = (globalThis as { [k: symbol]: { window?: Window } | null | undefined })[Symbol.for("bitlogin:question-window")];
+  return !!shown?.window && !shown.window.closed;
+};
 async function askWindow(c: SignInClient, mode: "ask" | "switch"): Promise<boolean> {
+  windowHeld = false;
   if (theirs.length) return false;
-  if (!panel?.offered()) return mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn();
+  if (!panel?.offered()) {
+    // The client opens its window as soon as its frame is ready.
+    let began = Infinity;
+    void c.ready().then(() => (began = Date.now()), () => {});
+    const ok = await (mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn());
+    windowHeld = !ok && !questionStands() && began !== Infinity && Date.now() - began < HELD_BACK_MS;
+    return ok;
+  }
   const yes = (): boolean => {
     const state = c.state();
     return mode === "switch" ? state.signedIn : state.signedIn && !state.needsMore;
@@ -692,10 +721,11 @@ export function signInWindow(mode: "ask" | "switch" = "ask"): { shown: boolean; 
   if (!c || theirs.length) return null;
   let opened: Window | null = null;
   try {
-    opened = window.open("", "bitlogin-connect", "popup,width=480,height=760");
+    opened = window.open("", "bitlogin-connect", signInWindowFeatures());
   } catch {
     opened = null;
   }
+  windowHeld = !opened;
   const asked = whileOpen(mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn());
   const done = asked
     .then(() => {
@@ -810,8 +840,6 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
   const known = await answered(c);
   if (c !== made) return "declined";
   ok = !(what === "agent-files" && fileRefused) && !!known && isHex64(known.pubkey) && grantMatches(known, known.pubkey);
-  // From here: loading its frame may take longer than a blocked window does.
-  const began = Date.now();
   if (!ok) {
     try {
       ok = await ask(c, "ask");
@@ -841,7 +869,7 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
     return "declined";
   }
   // No window at all, the first time: it stays ready for one more press, and is put back if none comes.
-  if (waitingFor !== what && Date.now() - began < 2500 && !c.state().signedIn) {
+  if (waitingFor !== what && windowHeld && !c.state().signedIn) {
     waitingFor = what;
     const putBack = (): void => {
       if (waitingFor !== what || made !== c) return;
@@ -1060,6 +1088,24 @@ export async function proposeToPerson(note: { kind: number; content: string; tag
   if (!c?.propose || theirs.length) return null;
   try {
     return await whileTheirs("note", c.propose(note, { show: showAsking }));
+  } catch {
+    return null;
+  }
+}
+
+/** An explicit press opens BitLogin's own review. No persistent signing permission. */
+export function canReviewRoster(owner: string): boolean {
+  const state = made?.state();
+  return !!state?.signedIn && !state.guest && state.pubkey === owner && isHex64(owner) &&
+    typeof made?.reviewBacklog === "function";
+}
+
+export async function reviewRoster(request: RosterReview): Promise<unknown> {
+  const client = made;
+  if (!client?.reviewBacklog || !canReviewRoster(request.owner)) return null;
+  try {
+    const result = await client.reviewBacklog(request, { show: showAsking });
+    return client === made && canReviewRoster(request.owner) ? result : null;
   } catch {
     return null;
   }

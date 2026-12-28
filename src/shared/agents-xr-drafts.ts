@@ -3,7 +3,7 @@ import type { Selection } from "./agents-pane.js";
 import type { Agents, HostView } from "./agents.js";
 import { AGENTS_MOST_TEXT } from "./agents-format.js";
 import { slash } from "./agent-commands.js";
-import { backAbove } from "./agents-switch-words.js";
+import { backAbove, switchLabels } from "./agents-switch-words.js";
 
 interface Draft {
   host: string;
@@ -77,11 +77,7 @@ export function xrDrafts(a: Agents, refresh: () => void, say: (message:string) =
       return actions;
     }
     const {steer,model} = target;
-    actions.push({id:id+"-discard",icon:"close",label:"Discard draft",act:()=>{
-      if (live() && !draft.sending) { drafts.delete(key); refresh(); }
-    }}, {id:id+"-send",icon:"chat",tone:"primary",
-      label:slash(draft.text) ? "Run command" : steer ? "Steer with draft" : "Send draft",
-      act:async()=>{
+    const send = async()=>{
         if (!live() || draft.sending || steer!==target.steer || model!==target.model) return;
         draft.sending=true;
         refresh();
@@ -95,7 +91,17 @@ export function xrDrafts(a: Agents, refresh: () => void, say: (message:string) =
           draft.sending=false;
           refresh();
         }
-      }});
+    };
+    actions.push({id:id+"-discard",icon:"close",label:"Discard draft",act:()=>{
+      if (live() && !draft.sending) { drafts.delete(key); refresh(); }
+    }}, {id:id+"-send",icon:"chat",tone:"primary",
+      label:slash(draft.text) ? "Run command" : steer ? "Steer with draft" : "Send draft",act:send});
+    // The first press was held (agents-hold.ts): the second one is another row, never the same.
+    if (target.holding?.()) actions.push({id:id+"-send-anyway",icon:"chat",label:switchLabels.anyway,act:()=>{
+      if (!live() || draft.sending) return;
+      target.anyway?.();
+      return send();
+    }});
     actions.push({id:id+"-copy-draft",icon:"list",label:"Copy draft",act:async()=>{
       if (!live()) return;
       try { await navigator.clipboard.writeText(draft.text); if (live()) say("Copied"); }
@@ -118,5 +124,5 @@ export function xrDrafts(a: Agents, refresh: () => void, say: (message:string) =
     if (more) drafts.delete(host+"/"+to);
     if (now && now!==here?.text) drafts.set(key,made(now));
   }
-  return {rows,retain,back,give,clear:()=>{ drafts.clear(); waits.clear(); },has:(key:string)=>drafts.has(key),waiting:(key:string)=>waits.has(key)};
+  return {rows,retain,back,give,clear:()=>{ drafts.clear(); waits.clear(); },has:(key:string)=>drafts.has(key),sending:(key:string)=>!!drafts.get(key)?.sending,waiting:(key:string)=>waits.has(key)};
 }

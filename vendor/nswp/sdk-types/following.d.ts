@@ -36,8 +36,8 @@ export interface Following {
     refresh(): void;
     /** Put someone at the head of the tab, as choosing them in the list does. */
     choose(pubkey: string): void;
-    /** Follow or unfollow someone, asking the visitor first where this place hasn't been let. Says what happened. */
-    press(pubkey: string, name: string, adding: boolean): void;
+    /** Follow or unfollow someone, asking the visitor first where this place hasn't been let. The row they pressed says how it stands and what happened, as long as it is `still` about that person. */
+    press(pubkey: string, name: string, adding: boolean, still?: () => boolean): void;
     profiles: Profiles;
 }
 /** A key in what someone typed or pasted: an npub, 64 hex characters, with or without "nostr:" before it. Null for anything else. */

@@ -35,9 +35,14 @@ export function usedAt(view?: HostView): { folder: string; at: number }[] | null
   const own = (p: { folder: string; used?: number }) => Math.max(p.used ?? 0, ...(sessions ?? []).filter((s) => within(s.folder, p.folder)).map((s) => s.updated));
   const repos = all.filter((p) => !p.of);
   // By its name, as the computer gives it. Two projects of that name: it can't be told whose copy it is, so it counts for neither.
-  const copies = (p: { name: string }) => (repos.filter((r) => r.name === p.name).length === 1 ? all.filter((c) => c.of === p.name) : []);
-  return repos.map((p) => ({ folder: p.folder, at: Math.max(own(p), ...copies(p).map(own)) })).filter((p) => p.at > 0).sort((a, b) => b.at - a.at);
+  const alone = (p: { name: string }) => repos.filter((r) => r.name === p.name).length === 1;
+  const copies = (p: { name: string }) => (alone(p) ? all.filter((c) => c.of === p.name) : []);
+  // Every chat begun here works in a copy made for it, which stands in no list.
+  const made = (p: { name: string }) => (alone(p) ? (sessions ?? []).filter((s) => madeFor(s.folder) === p.name && !all.some((l) => within(s.folder, l.folder))).map((s) => s.updated) : []);
+  return repos.map((p) => ({ folder: p.folder, at: Math.max(own(p), ...copies(p).map(own), ...made(p)) })).filter((p) => p.at > 0).sort((a, b) => b.at - a.at);
 }
+/** The project's name in the folder of a copy BitAgents made for a chat ("worktrees/Cathedral-1a2b3c4d"), or undefined for any other folder. */
+export const madeFor = (folder: string): string | undefined => /[\\/]worktrees[\\/]([^\\/]+)-[0-9a-f]{8}(?:[\\/]|$)/.exec(folder)?.[1];
 /** The working copies there that chats were in, the newest first; asked and kept like `usedLast`. */
 export function copiesLast(view?: HostView): string[] | null {
   const all = view?.resources?.projects, sessions = view?.state?.sessions;

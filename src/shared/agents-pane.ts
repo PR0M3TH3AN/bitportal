@@ -7,6 +7,7 @@ import { agentDraft } from "./agent-draft.js";
 import { richText } from "../agents/rich.js";
 import { copyMessage } from "../agents/copy.js";
 import { allowance, type Usage } from "./agent-usage.js";
+import { switchLabels as ANSWERS } from "./agents-switch-words.js";
 import type { Controls, Hud, UiAction } from "nswp-sdk/ui";
 import type { AgentSession } from "./agents-format.js";
 import type { Agents } from "./agents.js";
@@ -22,6 +23,13 @@ export interface Selection {
   showCommands?: boolean;
   commandMenu(): Commands | undefined;
   execute(query:string): {ok:boolean;said:string};
+  /** A press on Send while whoever answers has surely run out (agents-hold.ts): what to say, and whether the words were
+   *  put in the draft. Null where it goes. */
+  holds?(words?:string): {said:string;kept:boolean} | null;
+  /** What to say as long as it is held; "" for nothing. */
+  holding?(): string;
+  /** "Send anyway": the next press goes. */
+  anyway?(): void;
   host: string;
   session: string;
   remote?: string;
@@ -82,11 +90,13 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
   draft.rows = 2;
   draft.placeholder = "Message";
   const send = el("button","agent-send","Send");
+  const anyway = el("button","agent-suggest",ANSWERS.anyway);
+  anyway.hidden = true;
   const suggest = el("button","agent-suggest","Use suggestion · Space");
   suggest.type = "button";
   const status = el("small");
   status.setAttribute("role","status");
-  form.append(status,suggest,draft,send);
+  form.append(status,anyway,suggest,draft,send);
   const panel = interactionPanel();
   let shownReview: OpenQuestion|undefined;
   pane.append(head,history,panel.element,form);
@@ -156,6 +166,11 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
     return true;
   }
   suggest.onclick = () => { accept(); };
+  anyway.onclick = () => {
+    if (anyway.hidden || send.disabled || !visible()) return;
+    view?.selected?.anyway?.();
+    send.click();
+  };
   agentDraft(draft, send, accept);
   for (const field of [draft,search]) field.addEventListener("keydown", e => {
     if (e instanceof KeyboardEvent && e.key === "Escape") { e.preventDefault(); menu.setOpen(false); }
@@ -168,6 +183,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
     picker.reset();
     const words = draft.value;
     const prior = target.conversation.suggestion?.();
+    if (!slash(words) && target.holds?.(words)) { notices.delete(key); return draw(); }
     if (prior) used.set(key,prior);
     pending.set(key,target);
     notices.set(key,"Sending…");
@@ -251,7 +267,10 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
     lead.textContent = (c.lead?.(name) ?? "") + " · " + allowance(view.usage).text;
     draft.setAttribute("aria-label","Write to " + name);
     draft.maxLength = c.limit ?? 2000;
-    status.textContent = session.remote !== selected.remote ? "Destination changed. Reopen the thread." : notices.get(key) ?? "";
+    // Held (agents-hold.ts): it says so as long as that holds, not a moment longer.
+    const wait = draft.value.trim() && !pending.has(key) ? selected.holding?.() ?? "" : "";
+    anyway.hidden = !wait;
+    status.textContent = session.remote !== selected.remote ? "Destination changed. Reopen the thread." : wait || (notices.get(key) ?? "");
     edit();
     const lines = selected.paneLines();
     const stamp = JSON.stringify(lines);

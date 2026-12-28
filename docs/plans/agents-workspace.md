@@ -7,10 +7,11 @@ The request and reply must appear exactly once in the same desktop thread and in
 
 ## Release checkpoints
 
-Last reviewed 2026-12-21 through BitPortal #610. Use [the checklist](../TODO.md#bitagents-in-vr) for remaining work.
+The in-world menu was verified on 2026-12-26. Use [the checklist](../TODO.md#bitagents-in-vr) for remaining work.
 
 | Work | Evidence | Still to verify |
 | --- | --- | --- |
+| In-world BitAgents | [#618](https://github.com/PR0M3TH3AN/bitportal/pull/618) integrated the menu with kit 0.171.0. Both paired controller trials passed 32 checks each on d917127b. Nine-minute simulated walks passed 30 checks across headset, phone and desktop. On December 26, 117 public files matched build `ce6872a5ccb3a730076ba7e7c401f21b` on kit 0.184.0, including Room, Cyberspace and their shared panel module. | Physical Quest 3S controller feel, readability and frame time. |
 | Chat and provider controls | #592, #599–601 and #604 added organization, timestamps, suggestions, commands and thread creation. The paired trial exercises both providers. | Direct replies and approvals while a desktop app owns a conversation depend on that provider. |
 | Delivery | #606 and nswp-agents #220–221 cover receipts, queue handoff and steering. A dedicated signed-in Codex thread accepted a steer. | A live queued turn completing after handoff needs its own check. |
 | Attachments | #607–608 added on-demand encrypted previews and reused approval during a visit. Two image sends, refusal and manual retry passed in isolated browsers. | Check capture, picker, upload and saving on real devices. |

@@ -15,6 +15,7 @@
  * (`filterRows`, `pageOf`, `hitAt`), so they are tested like arithmetic. The
  * rest draws them on a canvas.
  */
+import { lettersHere } from "../shared/letters.js";
 import * as THREE from "three";
 
 /** One door, as the list shows it. */
@@ -144,7 +145,19 @@ export function createDoorList(o: DoorListOptions): DoorList {
   const sans = '"Ubuntu Sans V", system-ui, sans-serif';
   const mono = '"Ubuntu Sans Mono V", ui-monospace, monospace';
 
-  const draw = () => {
+  /** What somebody wrote, in the pen's letters; nothing yet where some are still to come: then it is all drawn again. */
+  const written = (text: string): string => (lettersHere(g.font, text, again) ? text : "");
+  let asked = false;
+  const again = (): void => {
+    if (asked) return;
+    asked = true;
+    queueMicrotask(() => {
+      asked = false;
+      draw();
+    });
+  };
+
+  const draw = (): ReturnType<typeof now> => {
     const v = now();
     g.clearRect(0, 0, W, H);
     g.fillStyle = "#070b10";
@@ -153,7 +166,7 @@ export function createDoorList(o: DoorListOptions): DoorList {
     // The head: what this is, and how much of it there is.
     g.fillStyle = o.ink;
     g.font = `700 58px ${sans}`;
-    g.fillText(query ? fit(`Doors for “${query}”`, W - 80) : "Every door", 40, 78);
+    g.fillText(query ? fit(written(`Doors for “${query}”`), W - 80) : "Every door", 40, 78);
     g.font = `400 30px ${sans}`;
     g.fillStyle = "rgba(242,243,246,0.62)";
     const count = v.found.length === 1 ? "1 door" : `${v.found.length} doors`;
@@ -192,13 +205,13 @@ export function createDoorList(o: DoorListOptions): DoorList {
       const room = r.saved ? W - 80 - 150 : W - 80;
       g.fillStyle = o.ink;
       g.font = `700 42px ${sans}`;
-      g.fillText(fit(r.title, room), 40, top + 54);
+      g.fillText(fit(written(r.title), room), 40, top + 54);
       g.fillStyle = o.accent;
       g.font = `400 28px ${mono}`;
       g.fillText(fit(r.host, room), 40, top + 92);
       g.fillStyle = "rgba(242,243,246,0.6)";
       g.font = `400 28px ${sans}`;
-      g.fillText(fit(r.summary, W - 80), 40, top + 130);
+      g.fillText(fit(written(r.summary), W - 80), 40, top + 130);
       if (r.saved) {
         g.font = `600 26px ${sans}`;
         g.fillStyle = o.accent;

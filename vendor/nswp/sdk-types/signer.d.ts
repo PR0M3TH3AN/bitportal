@@ -1,11 +1,12 @@
 import { type BagAddRefusal, type OwnerListChange, type Receipt, type NostrEvent, type Message, type SealedMessage, type SignerMore } from "@nswp/core";
+import { type OwnFiles } from "./own-files.js";
 import type { PayAnswer } from "./pay-answer.js";
 import type { RelayPublished } from "@nswp/core";
 import { type FileBatchReason } from "@nswp/core";
 import { type ItemFile, type ItemRefusal, type MadeDescription, type MadeFiles } from "@nswp/core";
 import { type LookAskModel, type LookAskParts, type LookRefusal } from "@nswp/core";
 import { type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
-import { type CommentBuild, type CommentSessionRefusal, type CommentSessions, type CommentStanding, type SpatialComment } from "@nswp/core";
+import { type CommentBuild, type CommentSessionRefusal, type CommentSessions, type CommentStanding, type SessionKind, type SpatialComment } from "@nswp/core";
 import { type SessionsRumor } from "@nswp/core";
 /** "none": the visitor has no client here that offers one. "locked": there is one, and it hasn't been unlocked for this world. */
 export type SignerState = "none" | "locked" | "unlocked";
@@ -27,8 +28,14 @@ export interface CommentSessionNo {
 }
 /** A comment made here, straight to one of the visitor's own agent sessions (NSWP-19). The signer seals and sends it itself. */
 export interface CommentSessionsLine {
-    /** The sessions it can go to, as last known; `onChange` tells when there is newer. */
-    sessions(): Promise<CommentSessions | CommentSessionNo>;
+    /**
+     * The sessions it can go to, as last known; `onChange` tells when there is newer. `check`: have their computers look again
+     * whether that agent can be started (`CommentComputer.startsNot`), only from their press on "Try again". The list comes at
+     * once all the same, and changes when the look is over. Within a minute of the last one it is only the list.
+     */
+    sessions(o?: {
+        check?: SessionKind;
+    }): Promise<CommentSessions | CommentSessionNo>;
     /**
      * Ask the visitor to let this world do it: once, on their sign-in address's own page, so from a press (in a headset,
      * `outOfVr`). True once they said yes, or had already. Where no page can be shown, `sessions` says whether they have
@@ -47,13 +54,27 @@ export interface CommentSessionsLine {
      * this session: neither the signer nor the kit can see the press. The answer then always says `build`: true where the
      * leave went along, false where only the comment did. True may still turn false (`standing`, after `onChange`). A leave
      * that is wrong, or over, is refused with `build`, and then the comment doesn't go either: make a new one at their next press.
+     *
+     * `after`: the session that a new one goes on from, so that it is told what was said there last. **Only from their press on a
+     * button that says so**, and only where the list says that it can (`CommentStart.after`). Where it can't, it is refused with
+     * `after`, and nothing goes.
      */
-    send(session: string, comment: SpatialComment, build?: CommentBuild): Promise<CommentStanding | CommentSessionNo>;
+    send(session: string, comment: SpatialComment, build?: CommentBuild, o?: {
+        after?: string;
+    }): Promise<CommentStanding | CommentSessionNo>;
     /** Where these stand. One left out isn't known here: never "not sent". Null where nothing could be asked. */
     standing(ids: readonly string[]): Promise<CommentStanding[] | null>;
     /** The sessions, or where a comment stands, may have changed: ask again. */
     onChange(fn: () => void): () => void;
 }
+/** How a question drawn here ended, after their yes. `unheard`: nothing certain came. `refused`: it didn't do it, in its `words` where it gave any. */
+export interface VrAnswered {
+    confirm: string;
+    is: "done" | "refused" | "unheard";
+    words: string;
+}
+/** Whether a question is about money: how it ended is then never guessed. */
+export declare const vrMoney: (c: Pick<VrConfirm, "what">) => boolean;
 export interface WorldSigner {
     /** Sending a comment straight to a session of the visitor's; null where their signer doesn't offer it to this world, or to a guest. */
     readonly commentLine: CommentSessionsLine | null;
@@ -108,6 +129,11 @@ export interface WorldSigner {
      * minute, is not sent: false. What was asked then finishes as BitLogin's answer says.
      */
     confirm(yes: boolean, file?: string, account?: number): boolean;
+    /**
+     * Told once for each question they said yes to here (`confirm`), as soon as it is known how that ended, for whoever
+     * drew it. Returns how to stop being told.
+     */
+    onAnswered?(fn: (how: VrAnswered) => void): () => void;
     /** The VR way off for this world, at once, from the visitor's press. On again only at a pairing, on their phone. */
     vrOff(): void;
     /**
@@ -332,6 +358,21 @@ export interface WorldSigner {
         }[];
         post?: boolean;
     }, progress?: (done: number, total: number) => void): Promise<FilesSaved | null>;
+    /**
+     * This site's own folder among their files (own-files.ts; protocol/10-identity.md, "A site's own folder"): allowed once,
+     * and kept from then on with no question at each save. Null where it can't be had: an older sign-in address, a guest, a
+     * headset's own key. Then save as before. `onChange` tells when it comes or goes, and when their yes does.
+     */
+    readonly own: OwnFiles | null;
+    /**
+     * Say once, as the page starts, that this site keeps files in a folder of its own: its line then stands in the one Allow
+     * of a sign-in, on a phone too. It asks nobody anything by itself. `name` and `saves`: what the site is
+     * called in a sentence, and what it saves there ("the Forge", "worlds").
+     */
+    useOwnFiles(o?: {
+        name?: string;
+        saves?: string;
+    }): void;
     /**
      * Ask the visitor to hand this world one of their files: they browse
      * their own files on their sign-in address's page, choose one, and say

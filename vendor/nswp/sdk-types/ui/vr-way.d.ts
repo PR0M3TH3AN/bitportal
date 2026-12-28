@@ -14,8 +14,7 @@
 import { type VrConfirm, type VrPart } from "@nswp/core";
 import type { Controls, UiAction, UiSection } from "./model.js";
 import { type Opened, type VrAsideWhy } from "./vr-aside.js";
-/** The tab a question is drawn in, there only while one is up. */
-export declare const VR_ASKS_TAB = "bl-asks";
+export { VR_ASKS_TAB } from "./row-now.js";
 /** What BitLogin says where something is done only on its own page. */
 export declare const OWN_PAGE_WORDS = "Do this on BitLogin's own page.";
 /** Whether this world may draw that part of BitLogin in VR, as the visitor chose. */
@@ -36,8 +35,9 @@ export interface VrAllowRow {
     sensitive: boolean;
 }
 /**
- * An Allow's rows, in BitLogin's order with the sensitive ones last (as core reads them): a heading wherever the group
- * changes, and each line, a sensitive one marked as such in its words, so every menu shows it.
+ * An Allow's rows: the sensitive ones first, so that they are in sight before anything is scrolled, and the rest in
+ * BitLogin's order. A heading wherever the group changes, and each line, a sensitive one marked as such in its words, so
+ * every menu shows it.
  */
 export declare function vrAllowRows(c: VrConfirm): VrAllowRow[];
 /** The lines under it: BitLogin's warning, its words, and each part of a price. */
@@ -51,7 +51,7 @@ export declare const vrNoWords: (c: VrConfirm) => string;
  * card is the account it would be allowed as: its picture where BitLogin sent one that fits, else its colour.
  * `redraw` is called when such a picture has been decoded.
  */
-export declare const vrWaySection: (redraw?: () => void) => UiSection;
+export declare const vrWaySection: (redraw?: () => void, told?: () => ReturnType<NonNullable<Controls["rowsNow"]>["told"]>) => UiSection;
 /**
  * The presses: yes and no on a question, a row for each of its lines and each file of a pick, "Use BitLogin inside
  * VR: on" (which turns it off). Signing in from a phone, and a guest made an account, are the You tab's own rows, in every

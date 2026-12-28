@@ -25,6 +25,8 @@ export function cantReply(s: AgentSession): string {
   if (s.kind === "claude" && s.where === "app")
     return s.state === "stopped" ? "its computer couldn’t check where it stopped" : "it isn’t taking messages yet";
   if (s.where === "cli" || s.where === "terminal") return "it’s open in a terminal";
+  // Nothing runs there, and still its computer offers no way on: it has no record of what Codex may do in it, say.
+  if (s.kind === "codex" && (s.state === "idle" || s.state === "stopped")) return "its computer can’t go on with this chat by itself";
   return "its computer is finishing a turn";
 }
 /** The ones that last: a turn that is finishing isn't worth a line in the list. */

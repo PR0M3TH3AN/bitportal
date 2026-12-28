@@ -46,6 +46,15 @@ it("a chat in a working copy, or in the copy BitAgents made for it, belongs to i
   v.resources!.projects!.push({ name: "Cathedral", folder: "/old/Cathedral" });
   expect(projectOf(v, "/l/try")).toBeUndefined();
 });
+it("the project used last is known though every chat begun here works in the copy made for it, which no list holds", () => {
+  const made = "/home/x/.local/share/nswp-host/worktrees/", v = (...more: P[]) => view(laptop, "laptop", [A, B, ...more], [chat("/l/Doors", 5), chat(made + "Cathedral-1a2b3c4d", 9, "claude")]);
+  expect(beforehand([v()])).toEqual({ host: laptop, folder: "/l/Cathedral", kind: "claude" });
+  // Two projects of that name: it can't be told whose copy it is.
+  expect(beforehand([v({ name: "Cathedral", folder: "/old/Cathedral" })])?.folder).toBe("/l/Doors");
+  // A folder that only looks like one, or one that is listed itself.
+  expect(beforehand([view(laptop, "laptop", [A, B], [chat("/l/Doors", 5), chat(made + "Cathedral-later", 9)])])?.folder).toBe("/l/Doors");
+  expect(beforehand([v({ name: "mine", folder: made + "Cathedral-1a2b3c4d" })])?.folder).toBe(made + "Cathedral-1a2b3c4d");
+});
 it("lists the projects of all computers, each computer named only where that tells them apart or it is away", () => {
   const views = [view(laptop, "laptop", [A, B]), view(desktop, "desktop", [C, D, { name: "try", folder: "/d/try", of: "Cathedral" }], [], { silent: true })];
   const used = { at: new Map([[laptop, [{ folder: "/l/Doors", at: 1 }]], [desktop, [{ folder: "/d/Tower", at: 5 }]]]), copies: new Map() };
