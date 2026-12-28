@@ -30,6 +30,7 @@ import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { takeSignInPress } from "../shared/sign-in-press.js";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/travel.js";
 import { forgetRoomRecord } from "../shared/room-record.js";
+import { oneRoom } from "./one-room.js";
 import { joinOnceSeen } from "./first-picture.js";
 import { sayNoGraphics, watchGraphics } from "./no-graphics.js";
 import { signInCard } from "./sign-in-card.js";
@@ -2614,6 +2615,10 @@ async function start(): Promise<void> {
     }
   };
   const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => (cyber ? { places: cyberPlaces(cyber), canStand: (x: number, z: number) => !!cyber?.canStand(x, z), moving: stillMoving } : arrivedAt ? { places: arrivalPlaces(), canStand: (x: number, z: number) => Math.hypot(x, z) <= RADIUS, moving: stillMoving } : null), items: carriedItems, itemsRule: () => "allowed", itemLists: operatorItemLists, itemScripts: { url: "/item-box/" }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: INK, look: () => (myLook ? inlineLook(myLook) : undefined), identity: () => roomIdentity, onChange: () => refreshRoom() });
+  // Cyberspace's own address is on the way there until it stands, or didn't come. A join with no name is for its room then.
+  let towardsCyber = startsInCyberspace;
+  const rooms = oneRoom(presence, () => (cyber || towardsCyber ? { name: CYBER_ROOM, options: CYBER_OPEN } : null));
+  const inCyberRoom = (): boolean => rooms.going() === CYBER_ROOM || (!!presence.session && presence.roomName === CYBER_ROOM);
   // Nobody is put in the room before they can see it: the kit's join on arrival, below, waits for the first picture.
   const firstPicture = joinOnceSeen(presence);
   state.firstPicture = firstPicture.info;
@@ -3151,7 +3156,7 @@ async function start(): Promise<void> {
   let rejoinAsSignedIn: ReturnType<typeof addRoomControls>["rejoinAsSignedIn"];
   ({ refresh: refreshRoom, travelling, following: followingTab, messaging: messagingTab, rejoinAsSignedIn } = addRoomControls(controls, presence, { onState: (s) => {
       state.room = s;
-      // Opened at Cyberspace's own address, the kit's arrival joins the room's default room: in Cyberspace, its own.
+      // In Cyberspace, whatever room was joined, its own.
       if (cyber && presence.session && presence.roomName !== CYBER_ROOM) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
       else void nameInRoom();
     }, arrived, panels, sounds, sharedMusic: INSTANCE.sharedMusic !== false, notes: homeNotes, tip: (o) => carefulHere("wallet", () => tipPerson(o)), tipsWorld: false, noteRelays: settings.relays, follows, messages, about, presenting: () => renderer.xr.isPresenting }));
@@ -3728,6 +3733,8 @@ async function start(): Promise<void> {
     const trip = places.begin(() => {
       if (cyber) releaseCyber(cyber);
       cyber = null;
+      towardsCyber = false;
+      if (inCyberRoom()) void presence.join(null).catch(() => {});
       showRoom();
       roomLook = null;
       restore();
@@ -3859,7 +3866,8 @@ async function start(): Promise<void> {
         if (startsInCyberspace) tellArrival("cyberspace", true);
         openingDone();
         hereAgain();
-        if (presence.session || !arrivesUnseenHere()) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
+        towardsCyber = false;
+        if (!inCyberRoom() && (presence.session || !arrivesUnseenHere())) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
         void askFriendLists();
         cyberPoolAt = kept.at;
         void askPool();
@@ -3915,7 +3923,7 @@ async function start(): Promise<void> {
         document.title = "Your room · BitPortal";
         state.place = "room";
         hereAgain();
-        if (presence.session && presence.roomName === CYBER_ROOM) void presence.join(null).catch(() => {});
+        if (inCyberRoom()) void presence.join(null).catch(() => {});
         say("Back in your room");
       });
     } catch {
@@ -4140,6 +4148,8 @@ async function start(): Promise<void> {
     void enterCyber();
     // It couldn't begin (something else holds the way): the room is what they see, so it is whole.
     if (!places.pending) {
+      towardsCyber = false;
+      if (inCyberRoom()) void presence.join(null).catch(() => {});
       standSurroundings();
       openingDone();
     }

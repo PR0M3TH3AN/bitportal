@@ -1,0 +1,154 @@
+// The buttons stay still while somebody arrives in Cyberspace (2026-12-28: a real press on VR started nothing, twice in
+// 11 runs of arrive-in-vr.mjs; the bar had moved under it). At a desk with a made-up headset, a guest who opens
+// Cyberspace's own address:
+//   - watched: from VR's first sight on the bar until 3 s after they are in the room, every key is where it was first
+//     seen, with the number it had. Looked at in every frame the page draws, by the page itself;
+//   - pressed: VR is seen, and pressed a quarter of a second later where it was seen, as a person does it: with the mouse
+//     in one round, with its number key in the next, begun 0 to 3 s after its first sight. Every press starts VR and does
+//     nothing else.
+// All of it with relays that answer at once, and with relays that answer after 5 s. And written down, not judged: a link
+// with a room of its own in it (`#room=`).
+//
+// What is real: a build under its built rules (trials/served.mjs), the kit, the mouse and the keys. Made up: the relays
+// (say yes, keep nothing), BitLogin (blank pages: a guest) and the headset (iwer). Nothing reaches the network.
+//
+//   npm run build && npm run trial -- trials/cyberspace-bar-still.mjs        (DIST= another build, SHOTS= pictures)
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { servedFrom, ICE_FROM, iceStandIn, SIGN_IN_ORIGIN } from "./served.mjs";
+import { SEALED } from "./sealed.mjs";
+
+const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const PORTAL = "https://portal.bitblocks.network";
+const DIST = process.env.DIST ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
+const portal = servedFrom(DIST);
+const SEEN_TO_PRESS_MS = 250;
+
+const fail = [];
+let total = 0;
+const check = (name, ok, got) => {
+  total++;
+  if (!ok) fail.push(name);
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 1500)}`}`);
+};
+setTimeout(() => {
+  console.error("cyberspace-bar-still: over fifteen minutes, stopped: something waited with no end");
+  process.exit(2);
+}, 15 * 60 * 1000).unref();
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+
+/** In the page that draws the bar: each change of it, and where each key stands, looked at in every frame. */
+const watchBar = () => {
+  if (window.top !== window) return;
+  const seen = (window.__bar = []);
+  let was = "";
+  const look = () => {
+    requestAnimationFrame(look);
+    const hud = document.querySelector(".shell-menu nswp-hud");
+    const root = hud?.shadowRoot ?? hud;
+    const keys = [...(root?.querySelectorAll(".hotbar button") ?? [])].filter((b) => b.checkVisibility()).map((b) => {
+      const r = b.getBoundingClientRect();
+      return { label: (b.getAttribute("aria-label") ?? "").trim(), number: b.querySelector("kbd")?.textContent ?? "", x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+    });
+    const now = JSON.stringify(keys.map((k) => [k.label, k.number, k.x]));
+    if (now === was) return;
+    was = now;
+    seen.push({ ms: Math.round(performance.now()), keys });
+  };
+  requestAnimationFrame(look);
+};
+/** In every frame: what is asked of the browser for sound or a camera, counted. */
+const watchAsks = () => {
+  window.__media = 0;
+  const m = navigator.mediaDevices;
+  if (!m?.getUserMedia) return;
+  const own = m.getUserMedia.bind(m);
+  m.getUserMedia = (...a) => { window.__media++; return own(...a); };
+};
+
+async function open(answerAfter, hash = "") {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
+  await ctx.addInitScript(watchBar);
+  await ctx.addInitScript(watchAsks);
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
+    let m;
+    try { m = JSON.parse(String(raw)); } catch { return; }
+    const say = (words) => setTimeout(() => { try { ws.send(JSON.stringify(words)); } catch { /* closed meanwhile */ } }, answerAfter);
+    if (m[0] === "EVENT") say(["OK", m[1]?.id, true, ""]);
+    else if (m[0] === "REQ") say(["EOSE", m[1]]);
+  }));
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    if (url.origin === ICE_FROM) return iceStandIn(route);
+    if (url.origin !== PORTAL) return route.abort();
+    return portal(route, url.pathname);
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  const until = async (ask, ms) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(20); } };
+  const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
+  const bar = () => page.evaluate(() => window.__bar?.at(-1)?.keys ?? []);
+  const vr = async () => (await bar()).find((k) => /^(Enter VR|VR)/.test(k.label)) ?? null;
+  const state = () => room().evaluate(() => { const s = window.__bitportalTest?.state; return { xr: s?.xr ?? null, room: s?.room ?? null, media: window.__media }; });
+  const others = async () => ({
+    chat: await page.evaluate(() => { const hud = document.querySelector(".shell-menu nswp-hud"); return (hud?.shadowRoot ?? hud)?.querySelector(".chat")?.getAttribute("data-state") ?? null; }),
+    media: (await state()).media,
+  });
+  await page.goto(`${PORTAL}/walk/cyberspace/?xr=emulate${hash}`, { timeout: 120000 });
+  return { ctx, page, errors, until, bar, vr, state, others };
+}
+
+try {
+  for (const [relays, answerAfter, delays] of [["relays that answer", 0, [0, 150, 400, 800, 1500, 3000]], ["slow relays", 5000, [0, 800, 3000]]]) {
+    const v = await open(answerAfter);
+    const first = await v.until(v.vr, 90000);
+    check(`${relays}: VR is seen on the bar`, !!first, await v.bar());
+    const joined = await v.until(async () => (await v.state()).room, 60000);
+    check(`${relays}: they come to be in the room`, !!joined, await v.state());
+    await v.page.waitForTimeout(3000);
+    const seen = await v.page.evaluate(() => window.__bar);
+    const from = seen.findIndex((s) => s.keys.some((k) => /^(Enter VR|VR)/.test(k.label)));
+    const places = (s) => JSON.stringify(s.keys.map((k) => [k.number, k.x]));
+    const moved = seen.slice(from).filter((s) => places(s) !== places(seen[from]));
+    check(`${relays}: every key stays where it was first seen, with its number`, from >= 0 && moved.length === 0, seen.slice(from).map((s) => ({ ms: s.ms, keys: s.keys.map((k) => `${k.number} ${k.label} ${k.x}`) })));
+    console.log(`     ${relays}: the bar as it came ${JSON.stringify(seen.map((s) => ({ ms: s.ms, keys: s.keys.map((k) => `${k.number} ${k.label} ${k.x}`) })))}; the room ${JSON.stringify(joined).slice(0, 300)}`);
+    check(`${relays}: no error on the page`, v.errors.length === 0, v.errors);
+    await v.ctx.close();
+
+    for (const how of ["the mouse", "its number key"]) {
+      for (const delay of delays) {
+        const n = `${relays}, VR by ${how}, ${delay} ms after its first sight`;
+        const p = await open(answerAfter);
+        await p.until(p.vr, 90000);
+        await p.page.waitForTimeout(delay);
+        const at = await p.vr();
+        const before = await p.others().catch(() => null);
+        await p.page.waitForTimeout(SEEN_TO_PRESS_MS);
+        if (at && how === "the mouse") await p.page.mouse.click(at.x, at.y);
+        else if (at) await p.page.keyboard.press(at.number);
+        const started = await p.until(async () => (await p.state()).xr === "presenting", 15000);
+        const after = await p.others().catch(() => null);
+        check(`${n}: VR starts, and nothing else is done`, !!at && !!started && JSON.stringify(before) === JSON.stringify(after), { at, before, after, xr: (await p.state()).xr, bar: await p.bar() });
+        if (!started && process.env.SHOTS) await p.page.screenshot({ path: join(process.env.SHOTS, `bar-${n.replace(/\W+/g, "-")}.png`) }).catch(() => {});
+        await p.ctx.close();
+      }
+    }
+  }
+
+  const link = await open(0, "#room=trial-room-1");
+  await link.until(link.vr, 90000);
+  await link.page.waitForTimeout(6000);
+  console.log(`     a link with a room in it, not judged: ${JSON.stringify({ bar: (await link.page.evaluate(() => window.__bar)).map((s) => ({ ms: s.ms, keys: s.keys.map((k) => `${k.number} ${k.label} ${k.x}`) })), ...(await link.state()) }).slice(0, 2500)}`);
+  await link.ctx.close();
+} finally {
+  await browser.close();
+}
+console.log(fail.length ? `\n${fail.length} of ${total} checks failed: ${fail.join("; ")}` : `\nall ${total} checks passed`);
+process.exit(fail.length ? 1 : 0);
