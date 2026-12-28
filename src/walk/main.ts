@@ -76,7 +76,8 @@ import { INSTANCE } from "../shared/instance.js";
 import { loadOperatorLists, storeOperatorLists } from "../shared/operator.js";
 import { homeBag, STARTER_ITEMS, startGuestBag } from "../shared/bag.js";
 import { homeMessages } from "../shared/messages.js";
-import { agentsMe, homeAgents } from "../shared/agents-home.js";
+import { laterAgents } from "../shared/agents-later.js";
+import { agentsMe } from "../shared/agents-me.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
@@ -1979,10 +1980,11 @@ async function start(): Promise<void> {
     if (failedAgents) return;
     if (!xrAgents && !loadingAgents) {
       loadingAgents=true;
-      void agentsPanelFile().then(({agentsPanel})=>{
+      void Promise.all([agentsPanelFile(),agentsHere.want()]).then(([{agentsPanel},here])=>{
+        if (!here) throw Error("BitAgents didn't load");
         xrAgents=agentsPanel({
-          agents:agentsHere.agents, controls, ask:menuAsk.ask, account:()=>agentsMe(goesAsGuest()),
-          allowed:agentsHere.allowed, capture:captureAgentView, ...(agentsHere.follow ? {follow:agentsHere.follow} : {}),
+          agents:here.agents, controls, ask:menuAsk.ask, account:()=>agentsMe(goesAsGuest()),
+          allowed:here.allowed, capture:captureAgentView, ...(here.follow ? {follow:here.follow} : {}),
           visible:()=>!document.hidden && renderer.xr.isPresenting && xrConsole.open && xrConsole.section==="agents",
         });
       }).catch(()=>{ failedAgents=true; loadingAgents=false; controls.letters.touch(); });
@@ -3030,7 +3032,8 @@ async function start(): Promise<void> {
     headset,
   });
   // Agents (agents-home.ts): the sessions on their computers, in this room's menu, so in a headset too: the kit's
-  // console draws the tab, and a session's conversation is its letters view.
+  // console draws the tab, and a session's conversation is its letters view. The tab alone is there as the room starts;
+  // the rest comes when it is opened, or once the room stands (agents-later.ts).
   const captureAgentView = () => captureView(renderer.xr.isPresenting ? renderer.xr.getCamera() : camera,
       location.pathname === "/walk/cyberspace/" ? "Cyberspace" : "Room", renderer.xr.isPresenting,
       aimable().filter(mesh => byMesh.get(mesh)?.door?.view === mesh), hit => {
@@ -3040,7 +3043,9 @@ async function start(): Promise<void> {
         if (y > 0 && Math.hypot(x, y) > DOOR_W / 2) return;
         return byMesh.get(hit.object)?.door?.entry.id;
       });
-  const agentsHere = homeAgents({
+  // Under the shell at a desk, the shell's menu has Agents over every world: this room's then shows it in a headset.
+  const quietAgents = () => inShell() && !renderer.xr.isPresenting;
+  const agentsHere = laterAgents({
     controls,
     captureView: captureAgentView,
     // BitPortal's own client's account, as on every page (agents-home.ts, `agentsMe`): the key Agents seals with.
@@ -3050,16 +3055,20 @@ async function start(): Promise<void> {
     presenting: () => renderer.xr.isPresenting,
     ask: (title, value, draftLimit) => menuAsk.ask({ title, value, maxLength: draftLimit ?? 300, multiline: !!draftLimit }),
     xrAgentsVisible: () => renderer.xr.isPresenting && xrConsole.open && xrConsole.section === "agents",
-    // Under the shell at a desk, the shell's menu has Agents over every world: this room's then shows it in a headset.
-    quiet: () => inShell() && !renderer.xr.isPresenting,
+    quiet: quietAgents,
     counts: { ended: tellMessage, answeredIn: tellAnswerTime, used: () => tellUsed(renderer.xr.isPresenting ? "vr" : "menu") },
   });
   attachAgents = agentsHere.tab.mount;
   if (hud.own) attachAgents(hud.own);
   setInterval(() => {
     if (!document.hidden && (renderer.xr.isPresenting ? xrConsole.section === "agents" : !inShell() && hud.own?.tab === "agents"))
-      agentsHere.agents.looking();
+      agentsHere.looking();
   }, 1000);
+  controls.onSignal((name) => { if (name === "menuTab" && !quietAgents() && hud.own?.tab === "agents") void agentsHere.want(); });
+  // Said on the page too, for the menu above it (shell/main.ts, `standing`).
+  void firstPicture.seen.then(() => { document.body.dataset.inSight = ""; agentsHere.quietly(); });
+  // It came after all, by "Try again" in a headset: its panel is asked for again.
+  agentsHere.ready(() => { failedAgents = false; });
   renderer.xr.addEventListener("sessionstart", () => agentsHere.again());
   renderer.xr.addEventListener("sessionend", () => { xrAgents?.hide(); agentsHere.again(); });
   // Their bag (NSWP-17): looked through and changed here, at home, and the one thing they hold is taken from it.
