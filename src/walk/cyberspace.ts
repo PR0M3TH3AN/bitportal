@@ -1696,6 +1696,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   // mergeStillLines has just composed every local matrix. These boards and
   // signs change their text, visibility or material, never their local pose.
   // Keep parent transforms live, as well as the halls and moving name labels.
+  // Whoever moves or scales one of them by hand (the lectern, a title) calls its updateMatrix(), or it stays where it was.
   for (const part of [...titlePlaces, titlesMesh, panel, searchesBoard, feedBoard, savedBoard, pad, pool]) {
     part.traverse(o => { o.matrixAutoUpdate = false; });
   }
