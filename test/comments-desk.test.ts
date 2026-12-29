@@ -111,6 +111,20 @@ it("stays, and says so, where it wasn't confirmed or didn't go", async () => {
   expect((await opened(d)).going(id(2))).toBeUndefined();
 });
 
+it("says how the chat is held where they couldn't see it before the press", async () => {
+  const a = await opened(device());
+  for (const [n, step, said] of [[1, "has", "Sent. Codex will only read in this chat."], [2, "turn", "Waiting its turn"]] as const) {
+    await a.lay(comment({ id: id(n) }));
+    await settle();
+    const c = chat({ ok: true, said: "", line: "l", about: "Codex will only read in this chat." });
+    void a.send(id(n), a.waiting()[0]!.message, c.target);
+    await settle();
+    c.step(step);
+    await settle();
+    expect([a.waiting(), a.notice()]).toEqual([[], said]);
+  }
+});
+
 it("sends nothing it can't write down first, nor what another device sent or is sending", async () => {
   const s = shelf(), a = await opened(device(s)), b = await opened(device(s)), c = chat();
   for (const desk of [a, b]) await desk.lay(comment());

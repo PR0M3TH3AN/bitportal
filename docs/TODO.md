@@ -130,6 +130,9 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 
 ### Other work
 
+- [x] "Try again" in our own room on a slow phone is no longer answered with "That world sent you somewhere BitPortal doesn't show.": our own page, loaded again in the frame, has as long as any place to come up (`loadedItselfAgain`, src/shell/main.ts; trials/first-moment.mjs).
+- [x] Our own places have 15 seconds to come up the first time too, not 4 from the moment their page has loaded; and with no connection it is said that the place didn't load, with "Try again" (`offlineAt`, src/shell/main.ts).
+- [ ] "Try again", pressed within 4 seconds of the browser's own error page in the frame, opens the plain room as a page of its own, not Cyberspace. Rare: only on a first arrival by a link, on a line so slow that 25 seconds have passed since they set out. Seen in a trial, the cause not found.
 - [x] The buttons stay still while somebody arrives in Cyberspace: they go straight into its room, once (`oneRoom`, src/walk/one-room.ts; trials/cyberspace-bar-still.mjs).
 - [x] A link with a room in it holds in the Room and in Cyberspace alike, over Join, a walk between the two and a refresh, and the bar has all its places from the start (src/walk/link-room.ts; trials/cyberspace-bar-still.mjs).
 - [x] The bag, following, reports and the Messages tab ask BitLogin without a window first, in a headset too, as BitAgents does since 820 (`held`, src/shared/session.ts).
@@ -155,6 +158,8 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 - [x] The same for the frame of a home world of one's own, and for "Go to … with your terminals": both keep VR, with the card in the chamber, and leave for terminals is signed only after Go (`leaveHeld` in `src/walk/main.ts`, `trials/home-keeps-vr.mjs`).
 - [x] "Sign In using Phone" is on You again for a guest in a headset. The room hid its own row to make way for the kit's, which kit 0.169.0 took out (`trials/headset-phone-windows.mjs`, a guest).
 - [x] Three daily totals from the page that keeps the screen: the first place of a visit, how long it took, and the menu. Only behind the usage switch, and only once the words were shown (`trials/daily-counts.mjs`).
+- [x] Blank frames can be read from where people arrive: a few large words, and the rest of the sentence grows in as one comes near. Still to be looked at in a real headset.
+- [x] Not signed in, the first blank frame of the room's wall says "Saved doors on another device? Sign in to see them here.", with the sign-in (`src/walk/blank-frames.ts`, `trials/doors-elsewhere.mjs`). A real sign-in in a real headset is still to be looked at.
 - [x] A file that isn't in the build is no longer kept for a year as "not found": the rules for chunks, fonts and previews name the files that are there (`keepForGood`, scripts/kept-for-good.mjs).
 - [x] Changing a world on "Announce a world" keeps what the form doesn't show: its pictures, price, who may enter, where it may be found; and the site's file offered there is the site's own with this world added (`changedEvent` and `manifestFor`, src/shared/publishing.ts, `trials/announce-again.mjs`).
 - [x] A world typed again by hand on "Announce a world" no longer loses its description, hashtags or status: what was left out is filled in and shown before anything is published (`filledFrom`, src/shared/publishing.ts, `trials/announce-again.mjs`).

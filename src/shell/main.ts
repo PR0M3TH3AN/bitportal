@@ -161,7 +161,8 @@ let firstPlace = true;
 /** The room, asked for the ordinary way: what is gone to when nothing here works. */
 const ROOM_PLAIN = "/walk/?plain=1";
 /** What the frame was last sent to, if it has yet to say it came up: gone to as a page of its own if it never does. */
-let awaited: { to: string; at: string; name: string; since: number; until: number; failed?: boolean; timer: ReturnType<typeof setTimeout>; slow: ReturnType<typeof setTimeout> } | null = null;
+// (`failed`: said so, with "Try again". `again`: this site's own page, loaded again by itself in the frame: `loadedItselfAgain`.)
+let awaited: { to: string; at: string; name: string; since: number; until: number; failed?: boolean; again?: boolean; timer: ReturnType<typeof setTimeout>; slow: ReturnType<typeof setTimeout> } | null = null;
 /**
  * The whole tab, somewhere the frame can't show: this page's one way out (a place that didn't come up here, or this
  * site's own page asking for the whole tab). Not asked about, though a world below had said a round was being played.
@@ -180,6 +181,8 @@ const giveUp = (why: string): void => {
   const slow = leavingStill();
   placeWas("never-said");
   if (awaited) countPlace(kindOf(awaited.at), "never-said");
+  // With no connection, a page of its own would be the browser's own error. Ours is said here instead, and asked for again here.
+  if (awaited && offlineAt(awaited.at)) return;
   // This site's own page says it is opening too: its seconds go on there.
   if (opened.__bitportalOpening && !strangersSite(to) && new URL(to, location.href).origin === location.origin) keepSince(opened.__bitportalOpening);
   cameUp();
@@ -275,7 +278,8 @@ const sayOpening = (): void => {
   const line = leavingStill();
   if (line && now - since < LINE_MS) return;
   const opening = openingOf(at, location.href, name);
-  const last = until - now <= LAST_MS ? `${name} is taking a while. Opening it on its own…` : "";
+  // One that loaded itself again isn't opened on its own when the time is up: it is said, with "Try again".
+  const last = !awaited.again && until - now <= LAST_MS ? `${name} is taking a while. Opening it on its own…` : "";
   // Over the whole view the sign says for itself that it is still loading (public/bitportal.css, "Opening").
   if (line) covered(last || (now - since >= STILL_MS ? `Still opening ${opening.name}…` : openingWords(opening)), backFrom(at) !== null, { line, address: opening.address });
   else covered(openingWords(opening), backFrom(at) !== null, { opening, last });
@@ -434,6 +438,53 @@ const openingFailed = (how: Failed): void => {
   cover.querySelector(".opening-failed")!.textContent = failedWords(opening, how);
   cover.classList.add("failed");
   // Its own page, under this one, has said it to a screen reader.
+};
+/** This site's own page in the frame, where that is what is there: the browser shows its document to no other site's page. */
+const ownInFrame = (): Document | null => {
+  try {
+    const page = view.contentDocument;
+    return page && page.URL.startsWith(`${location.origin}/`) && showsInShell(page.URL) ? page : null;
+  } catch {
+    return null;
+  }
+};
+/**
+ * The browser itself says that there is no connection, and the place asked for is this site's own: that is why it didn't
+ * come. The frame is cleared as ever (what is in it can't be told from somebody else's page); only the words and the
+ * button are the ones of a place that didn't load. False, and nothing done, anywhere else.
+ */
+const offlineAt = (at: string): boolean => {
+  const place = new URL(at, location.href);
+  if (navigator.onLine !== false || place.origin !== location.origin || !place.pathname.startsWith("/walk/")) return false;
+  cleared = true;
+  sendFrame("about:blank");
+  await_(ROOM_PLAIN, place.href);
+  openingFailed("load");
+  return true;
+};
+/** The page of ours that has loaded and hasn't said that it is up yet: its `here`, however late, is this page's and not the next one's. */
+let ownLate: Document | null = null;
+/**
+ * This site's own page loaded itself again in the frame ("Try again" on its own sign or on the card without graphics,
+ * the kit's Refresh) and hasn't said that it is up. It is never somebody else's, so it is never cleared as one: it has
+ * the whole time a place is given (`AT_MOST_MS`), under its own name, and then it is said that it didn't load.
+ */
+const loadedItselfAgain = (page: Document): void => {
+  ownLate = page;
+  // It says itself already that it failed, with its own "Try again".
+  if (page.getElementById("opening")?.classList.contains("failed")) return;
+  await_(ROOM_PLAIN, page.URL);
+  if (!awaited) return;
+  awaited.again = true;
+  clearTimeout(awaited.timer);
+  awaited.timer = setTimeout(() => {
+    placeWas("never-said");
+    openingFailed("load");
+  }, AT_MOST_MS);
+  // Its own sign has run since it was asked for: this one goes on from there.
+  const began = page.defaultView?.performance.timeOrigin;
+  if (began) opened.__bitportalOpening = { at: began, said: true };
+  sayOpening();
 };
 /** "Try again": the same place, asked for again. What had come of it is still kept by the browser. */
 cover.addEventListener("opening-again", (e) => {
@@ -711,7 +762,8 @@ addEventListener("message", (e: MessageEvent) => {
     const epoch = usageEpoch;
     const fromOrigin = e.origin;
     // Counted once it is known that the place may be shown: until then it only says it came up.
-    const came = awaited ? { what: kindOf(awaited.at), ms: Date.now() - awaited.since } : null;
+    // One that loaded itself again had been counted as it first came up.
+    const came = awaited && !awaited.again ? { what: kindOf(awaited.at), ms: Date.now() - awaited.since } : null;
     void (fromOrigin === location.origin ? Promise.resolve(true) : mayShow(fromOrigin)).then((may) => {
       if (e.source !== view.contentWindow) return;
       if (!may) return notShown();
@@ -747,7 +799,8 @@ addEventListener("message", (e: MessageEvent) => {
     if (unheard) {
       clearTimeout(unheard);
       unheard = null;
-    } else heard = true;
+    } else if (!ownLate || ownLate !== ownInFrame()) heard = true;
+    ownLate = null;
     tell();
   } else if (said.nswp === "comment" && e.source === view.contentWindow && lastHere?.origin === e.origin) {
     // A comment laid ready for an agent of theirs. It waits for their press, here or in BitAgents: it never goes by itself.
@@ -830,9 +883,20 @@ view.addEventListener("load", () => {
   // kept is no longer where they are, so a refresh comes back to the room instead of an older place.
   if (unheard) clearTimeout(unheard);
   unheard = null;
+  ownLate = null;
+  // What loaded itself again has been loaded once more, or has gone somewhere else: looked at afresh.
+  if (awaited?.again) cameUp();
+  const own = ownInFrame();
   if (heard) heard = false;
   else if (cleared && view.getAttribute("src") === "about:blank") {
     // The frame, cleared by this page: nothing to prove.
+  } else if (own && !awaited) {
+    loadedItselfAgain(own);
+  } else if (own) {
+    // This site's own page, for the first time or asked for again: it keeps the whole time it was given (`AT_MOST_MS`).
+    if (awaited?.failed) return;
+    ownLate = own;
+    sayOpening();
   } else {
     // Not yet proven: covered until it says where it is.
     if (awaited?.failed) return;
@@ -845,15 +909,19 @@ view.addEventListener("load", () => {
       forgetWhere();
       // Never said where it is, and not a crossing this page is waiting on (that one is gone to whole, below): it
       // is not a world BitPortal shows.
-      if (!awaited) notShown();
+      if (awaited) return;
+      // The place that was there was this site's own, and the connection is gone: that is what is said.
+      const at = lastHere?.origin === location.origin ? (lastHere.data as { at?: unknown }).at : null;
+      if (typeof at !== "string" || !offlineAt(at)) notShown();
     }, HELLO_MS);
   }
   // Each place that comes into the frame is given the keys as it arrives: a visitor walks on with no press. Not
   // from under the menu's sheet: a page can finish loading long after it came up, and by then the visitor may have
   // the sheet open, which has the keys while it is up; nor from Back, where the view is covered.
   if (!shellMenu?.open && document.activeElement !== coverBack) view.focus();
-  // Its page has loaded, so it has had its chance to say so: a little longer, and then the ordinary way.
-  if (awaited) {
+  // Its page has loaded, so it has had its chance to say so: a little longer, and then the ordinary way. A page of this
+  // site's own isn't hurried: on a slow phone its code can need longer than that after the load.
+  if (awaited && !own && !awaited.failed) {
     clearTimeout(awaited.timer);
     awaited.timer = setTimeout(() => giveUp(`its page loaded and didn't say it came up within ${HELLO_MS / 1000} s`), HELLO_MS);
   }
