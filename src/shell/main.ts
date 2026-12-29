@@ -30,6 +30,7 @@ import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { INSTANCE } from "../shared/instance.js";
 import { markRefuses, PLAIN_KEY, showsInShell, strangersSite } from "../shared/shell.js";
 import { isMenuKey } from "../shared/menu-keys.js";
+import { whereTheyAre } from "./where-they-are.js";
 import type { ShellMenu } from "./menu.js";
 // The settings reader, in a build with the menu on; a stand-in that reads nothing, in a build with it off
 // (scripts/build.mjs chooses): so an ordinary build's first file loads nothing for a menu it hasn't got.
@@ -163,6 +164,11 @@ const ROOM_PLAIN = "/walk/?plain=1";
 /** What the frame was last sent to, if it has yet to say it came up: gone to as a page of its own if it never does. */
 // (`failed`: said so, with "Try again". `again`: this site's own page, loaded again by itself in the frame: `loadedItselfAgain`.)
 let awaited: { to: string; at: string; name: string; since: number; until: number; failed?: boolean; again?: boolean; timer: ReturnType<typeof setTimeout>; slow: ReturnType<typeof setTimeout> } | null = null;
+const whereNow = whereTheyAre(AT_KEY, (where) => mayShow(where));
+// Kept whole by the browser and shown again: they are here.
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) whereNow.stays();
+});
 /**
  * The whole tab, somewhere the frame can't show: this page's one way out (a place that didn't come up here, or this
  * site's own page asking for the whole tab). Not asked about, though a world below had said a round was being played.
@@ -172,15 +178,10 @@ const leave = (to: string, why = "asked", replace = false): void => {
   // Said on the console, so a visitor's own log says why the page that keeps the screen was left.
   console.info(`[bitportal] shell: the whole tab goes to ${to} (${why})`);
   shellMenu?.leaving();
+  // Another site by the whole tab, one of BitPortal's own worlds too: Back opens this page anew, at the last place that came
+  // up here.
+  if (new URL(to, location.href).origin !== location.origin) whereNow.leaves(lastProven);
   if (!replace) return location.assign(to);
-  // Back leads past what is replaced, to the last place that came up here: it is shown when this page is opened by it.
-  if (strangersSite(to)) {
-    try {
-      sessionStorage.setItem(AT_KEY, lastProven);
-    } catch {
-      /* the room, then */
-    }
-  }
   location.replace(to);
 };
 const giveUp = (why: string): void => {
@@ -218,6 +219,7 @@ let givenUp: string | null = null;
 const await_ = (to: string, at = to, title?: unknown): void => {
   cameUp();
   givenUp = null;
+  whereNow.stays();
   const place = new URL(at, location.href).href;
   const now = Date.now();
   awaited = {
@@ -806,9 +808,9 @@ addEventListener("message", (e: MessageEvent) => {
     const where = e.origin === location.origin ? at : `${e.origin}${at}`;
     // At the Airlock they are between places, and if they stay there (a door that won't open, a way home it
     // couldn't read) the place to come back to is the room: never the world they were in before it.
-    if (e.origin === location.origin && at.startsWith("/go/")) void remember("/walk/");
+    if (e.origin === location.origin && at.startsWith("/go/")) void whereNow.remember("/walk/");
     else {
-      void remember(where);
+      void whereNow.remember(where);
       void mayShow(where).then((may) => {
         if (may) lastProven = where;
       });
@@ -965,15 +967,6 @@ const forgetWhere = (): void => {
     /* nothing kept */
   }
 };
-const remember = async (where: string): Promise<void> => {
-  if (!(await mayShow(where))) return;
-  try {
-    sessionStorage.setItem(AT_KEY, where);
-  } catch {
-    /* it begins at the room next time */
-  }
-};
-
 /**
  * Asked to fill the screen (the front page's "Enter Cyberspace", the owner's "the selling point entry into BitPortal"):
  * a browser fills a screen only at a press, so it is filled at the visitor's first press. On this page itself, here;

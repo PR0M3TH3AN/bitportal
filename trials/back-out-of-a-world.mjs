@@ -3,6 +3,7 @@
 //
 //   npm run build && npm run trial -- trials/back-out-of-a-world.mjs     (SHOTS=<folder> for pictures)
 //   DIST=<another build's dist> …     the same on that build, for before and after;     ONLY=straight,link …     some cases
+//   BROWSER=firefox (or webkit) …     in that one instead of Chrome; PW_OTHER: the folder of a playwright-core whose own it is
 //
 // Each through the real Airlock. After each Back there are six seconds, long enough for it to have sent them on again.
 // - An upright phone, a door that goes straight through: Back, and they are by it; Forward, and they are in the world; loaded
@@ -21,7 +22,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ICE_FROM, iceStandIn, servedFrom, SIGN_IN_ORIGIN } from "./served.mjs";
-import { SEALED } from "./sealed.mjs";
+import { SEALED_LAUNCH } from "./sealed.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -47,9 +48,15 @@ const check = (name, ok, got) => { total++; if (!ok) fail.push(name); console.lo
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (ask, ms) => { for (const end = Date.now() + ms; ; await wait(150)) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; } };
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const ENGINE = process.env.BROWSER ?? "chrome";
+if (!["chrome", "firefox", "webkit"].includes(ENGINE)) throw new Error(`BROWSER: chrome, firefox or webkit, not ${ENGINE}`);
+const other = ENGINE !== "chrome" && process.env.PW_OTHER ? await import(`${process.env.PW_OTHER}/index.mjs`) : pw;
+const type = ENGINE === "chrome" ? pw.chromium : other[ENGINE];
+const browser = await type.launch(SEALED_LAUNCH(type, ENGINE === "chrome" ? { channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] } : { headless: true }));
+console.log(`in ${ENGINE} ${browser.version()}`);
 
-const PHONE = { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true }, DESK = { viewport: { width: 1280, height: 800 } };
+const PHONE = { viewport: { width: 375, height: 812 }, hasTouch: true, ...(ENGINE === "firefox" ? {} : { isMobile: true }) }, DESK = { viewport: { width: 1280, height: 800 } };
+// Playwright's Firefox can't be a mobile: there the phone is a touch screen of its size.
 /** `noted`: they have seen the first door's note, so a door that checks out goes straight through. `slow`: what keeps them waiting. */
 async function visitor(name, { device = PHONE, noted = true, manifest = true, refuses = false } = {}) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...device });
