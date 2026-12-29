@@ -1401,10 +1401,12 @@ async function countOffPage() {
   await press(hud.locator("#send"));
   const went = await until(() => calls().some((c) => c.step === "turn" && c.prompt === "Left, and not counted either"), 15000);
   await until(async () => await hud.locator("#draft").inputValue() === "", 10000);
+  const shown = (await hud.locator("#lines").innerText().catch(() => "")).slice(-600), left = await hud.locator("#draft").inputValue().catch(() => "?");
   await page.reload();
   await row.waitFor({ timeout: 20000 });
   await wait(2500);
   check("count, off: nor does one still open as the page goes, nor the page after it", went && sent.length === before && (await asked(page)).length === was, sent);
+  console.log("WHY " + JSON.stringify({ went, sentBefore: before, sentAfter: sent.length, askedBefore: was, askedAfter: (await asked(page)).length, draftLeft: left, calls: calls().slice(-6), shown }));
   check("count, off: and nobody is told again", await told.count() === 0);
   // Answered after all, so that the thread is free for the next part.
   fs.appendFileSync(rollout, given("Left, and not counted either") + item("AgentMessage", "Answered to nobody."));
@@ -4350,7 +4352,7 @@ async function standardTrials() {
   } else if (pictureTrial) {
     console.log("Focused picture trial only.");
     await ctx.close();
-    for (const run of [guestPage, rowsPage, pressedPage, picturePage, newerPage, draftsPage, wordsPage, countOffPage, countPage, countSmall, countLarge, countMenu]) await part(run);
+    for (const run of (process.env.WHY ? [countOffPage] : [guestPage, rowsPage, pressedPage, picturePage, newerPage, draftsPage, wordsPage, countOffPage, countPage, countSmall, countLarge, countMenu])) await part(run);
   } else if (process.argv.includes("--panel-resume")) {
     await ctx.close();
     const before = calls().filter(c => c.step === "turn").length;
