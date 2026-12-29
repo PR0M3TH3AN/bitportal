@@ -67,7 +67,8 @@ function codeBlock(text: string, info: string) {
 export function richText(source: string, fileButton?: (href:string)=>HTMLElement | undefined) {
   const root = element("div");
   root.className = "prose";
-  let budget = 3500;
+  // For each 8,000 characters, which is all of a message until its rest is asked for.
+  let budget = 3500 * Math.max(1, Math.ceil(source.length / 8000));
   function render(parent: HTMLElement, tokens: Token[], depth = 0) {
     if (depth > 24) throw Error("Depth");
     function nested(node: HTMLElement, children: Token[]) {

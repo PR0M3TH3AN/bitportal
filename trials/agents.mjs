@@ -1303,7 +1303,7 @@ async function runningTurn() {
 /** A reply of about 30,000 characters: the page has the first 8,000, and a press brings the rest from the computer. */
 async function showRest() {
   const able = fs.existsSync(path.join(runner, "sessions-channel", "rest.test.mjs"));
-  const LONG = Array.from({ length: 150 }, (_, i) => `## Part ${i + 1}\n\n` + "The long wall keeps its oak frame, and the iron hinges stay as they are. ".repeat(3).trim()).join("\n\n") + "\n\nThis is the very end.";
+  const LONG = Array.from({ length: 150 }, (_, i) => `## Part ${i + 1}\n\n` + "The long wall keeps its oak frame, and the iron hinges stay as they are. ".repeat(2) + "`a` b ".repeat(16).trim()).join("\n\n") + "\n\nThis is the very end.";
   fs.appendFileSync(SAVED, line({ type: "user", cwd: proj, timestamp: iso(Date.now() - 60e3), origin: { kind: "human" }, message: { role: "user", content: "Tell me all of it" } }) +
     line({ type: "assistant", timestamp: iso(Date.now() - 50e3), message: { role: "assistant", model: "small", stop_reason: "end_turn", content: [{ type: "text", text: LONG }] } }));
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
@@ -1336,6 +1336,7 @@ async function showRest() {
     await press(button);
     const came = await until(async () => await foot.count() === 0 && /This is the very end\./.test(await reply.innerText()), 30000);
     check(`rest, ${where}: a press brings all of it (${Date.now() - started} ms)`, came && await lastPart() === 150, [had, await lastPart(), await foot.innerText().catch(() => "")]);
+    check(`rest, ${where}: it is still drawn as text with headings, not as raw signs`, await reply.locator(".verbatim").count() === 0 && await reply.locator("code").count() === 150 * 16, await reply.locator("code").count());
     check(`rest, ${where}: what they were reading stands where it stood`, Math.abs(await top() - stood) <= 2, [stood, await top()]);
     check(`rest, ${where}: every part once, in order`, await reply.evaluate((e) => [...e.querySelectorAll("h1,h2,h3,h4,h5,h6")].map((h) => h.textContent.trim()).filter((t) => /^Part \d+$/.test(t)).every((t, i) => t === `Part ${i + 1}`)));
     if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `show-rest-${where}-after.png`) });
