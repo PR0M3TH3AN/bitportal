@@ -101,6 +101,25 @@ export interface CommentTarget {
 /** How the sending of one stands, in words for the card. `busy`: nothing can be pressed. */
 export interface Going { said: string; busy: boolean }
 
+// mergeDone replaces the list on every change. Index a snapshot only while
+// it is held, so a change of account cannot retain the previous history.
+export function doneLookup() {
+  const snapshots = new WeakMap<readonly Done[], Map<string, Done>>();
+  return (rows: readonly Done[], id: string): Done | undefined => {
+    let byId = snapshots.get(rows);
+    if (!byId) {
+      byId = new Map();
+      // Keep the first occurrence, like find(), even for unmerged rows.
+      for (let i = rows.length - 1; i >= 0; i--) {
+        const row = rows[i]!;
+        byId.set(row[0], row);
+      }
+      snapshots.set(rows, byId);
+    }
+    return byId.get(id);
+  };
+}
+
 export function commentsDesk(o: CommentsDeskOptions) {
   const now = o.now ?? Date.now, sec = () => Math.floor(now() / 1000);
   const alone = o.alone ?? (async <T>(work: () => Promise<T>): Promise<T | undefined> =>
@@ -120,7 +139,8 @@ export function commentsDesk(o: CommentsDeskOptions) {
     changed();
   };
 
-  const doneOf = (id: string): Done | undefined => kept.done.find((d) => d[0] === id);
+  const lookup = doneLookup();
+  const doneOf = (id: string): Done | undefined => lookup(kept.done, id);
   const over = (id: string): boolean => ["sent", "removed"].includes(doneOf(id)?.[1] ?? "");
   const all = (): Waiting[] => [...kept.waiting, ...loose.filter((w) => w.owner === of && !kept.waiting.some((k) => k.id === w.one.id)).map((w) => w.one)]
     .filter((w) => !over(w.id) && now() - w.at < COMMENT_MOST.keptMs).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
@@ -132,7 +152,7 @@ export function commentsDesk(o: CommentsDeskOptions) {
       // What this page knows and couldn't write down before goes with it.
       k.done = mergeDone(k.done, kept.done, now());
       fn(k);
-      k.waiting = k.waiting.filter((w) => !["sent", "removed"].includes(k.done.find((d) => d[0] === w.id)?.[1] ?? ""));
+      k.waiting = k.waiting.filter((w) => !["sent", "removed"].includes(lookup(k.done, w.id)?.[1] ?? ""));
     }));
     if (at !== epoch) return false;
     if (got) got.done = mergeDone(got.done, kept.done, now()), (kept = got);

@@ -443,7 +443,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   // named and in its place, never drawn (trials ask where each lies).
   const arms = Object.keys(ARMS) as Arm[];
   const titles = cardSheet(arms.map((arm) => ({ lines: [ARMS[arm].section], color: ARMS[arm].color })), 600, 130, 80);
-  arms.forEach((arm, i) => {
+  const titlePlaces = arms.map((arm, i) => {
     const at = new THREE.Group();
     at.position.set(ARMS[arm].at[0], 0, ARMS[arm].at[1]);
     at.rotation.y = ARMS[arm].turn;
@@ -456,6 +456,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     title.raycast = () => {};
     at.add(title);
     group.add(at);
+    return at;
   });
   const titlesMesh = new THREE.Mesh(stillPlanes(group, arms.map((arm) => `cyberspace-title-${arm}`)), new THREE.MeshBasicMaterial({ map: titles.map, transparent: true, fog: false }));
   titlesMesh.name = "cyberspace-titles";
@@ -1692,6 +1693,12 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   pool.name = "cyberspace-pool";
   group.add(pool);
   mergeStillLines(group);
+  // mergeStillLines has just composed every local matrix. These boards and
+  // signs change their text, visibility or material, never their local pose.
+  // Keep parent transforms live, as well as the halls and moving name labels.
+  for (const part of [...titlePlaces, titlesMesh, panel, searchesBoard, feedBoard, savedBoard, pad, pool]) {
+    part.traverse(o => { o.matrixAutoUpdate = false; });
+  }
   group.add(cyberCity());
   const eyeHere = new THREE.Vector3();
   const gatesNow = (): { gate: PortalGate; arm: Arm }[] => (Object.keys(halls) as Arm[]).flatMap((arm) => [...(halls[arm]?.gates ?? [])].map((gate) => ({ gate, arm })));
