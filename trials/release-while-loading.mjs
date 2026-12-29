@@ -101,13 +101,18 @@ async function visit(path, last, { how = {}, afterwards = () => null, at = "afte
 }
 
 const inCyberspace = (p) => p?.path === "/walk/cyberspace/" && p.place === "cyberspace";
+/** Cyberspace drawn, and nothing of the loading picture left over it: neither the page's own nor the one around it. */
+const inSight = (v) => until(async () => (await v.each(() => location.pathname === "/walk/cyberspace/" && document.body.dataset.inSight !== undefined && !document.getElementById("opening"))) && !(await v.each(() => { const c = document.querySelector(".shell-cover"); return !!c && !c.hidden; })), 20000);
 /** The new version goes live as the page loads: they come to Cyberspace by themselves, and see nothing of it. */
 const byItself = async (name, path, last, how) => {
   const v = await visit(path, last, how);
   const there = await until(async () => { const p = await v.place(); return inCyberspace(p) ? p : null; });
+  const seen = !!there && (await inSight(v));
+  if (seen) await sleep(1000);
   await v.shot(name);
   check(`${name}: files of the old version were asked for and gone (the trial's own condition)`, v.gone.length > 0, v.pages);
   check(`${name}: they come to Cyberspace with no press`, !!there, { place: await v.place(), pages: v.pages, signs: v.signs });
+  check(`${name}: Cyberspace is what they see, and the loading picture is gone`, !!seen, { place: await v.place(), pages: v.pages });
   check(`${name}: nothing tells them it didn't load`, v.signs.length === 0, v.signs);
   console.log(`     ${name}: pages asked for ${JSON.stringify(v.pages)}, said ${JSON.stringify(v.signs)}`);
   await v.over();
@@ -123,7 +128,7 @@ const cases = {
   // On the way through a door: the Airlock's page has the address of the world in its own.
   airlock: async (name) => {
     const v = await visit(`/go/#to=${encodeURIComponent(`${WORLD}/a/room?x=1`)}`, (p) => p === "/go/airlock.js");
-    const card = await until(() => v.each(() => { const c = document.getElementById("landing"); return c && !c.hidden && /world\.example/.test(c.innerText) ? c.innerText.slice(0, 300) : null; }), 25000);
+    const card = await until(() => v.each(() => { const c = document.querySelector("#main section.card:not(#landing)"); return c && c.offsetParent && /world\.example/.test(c.innerText) && /Continue to/.test(c.innerText) ? c.innerText.slice(0, 300) : null; }), 25000);
     await v.shot(name);
     check(`${name}: files of the old version were asked for and gone (the trial's own condition)`, v.gone.length > 0, v.pages);
     check(`${name}: the card comes with no press, and names the world they were going to`, !!card, { pages: v.pages, url: v.page.url(), seen: await v.each(() => document.body.innerText.slice(0, 200)) });
