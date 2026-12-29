@@ -103,12 +103,13 @@ async function visit(path, last, { how = {}, afterwards = () => null, at = "afte
 const inCyberspace = (p) => p?.path === "/walk/cyberspace/" && p.place === "cyberspace";
 /** Cyberspace drawn, and nothing of the loading picture left over it: neither the page's own nor the one around it. */
 const inSight = (v) => until(async () => (await v.each(() => location.pathname === "/walk/cyberspace/" && document.body.dataset.inSight !== undefined && !document.getElementById("opening"))) && !(await v.each(() => { const c = document.querySelector(".shell-cover"); return !!c && !c.hidden; })), 20000);
-/** The menu of the page around it is theirs to press: its button is in sight, with nothing over it, and so is the bar. */
+/** The menu of the page around it is theirs: its button and the bar are in sight with nothing over them, and the place's name stands above. */
 const menuThere = (v) => until(() => v.page.mainFrame().evaluate(() => {
   const root = document.querySelector(".shell-menu nswp-hud")?.shadowRoot;
   const top = (b) => { const r = b.getBoundingClientRect(); const at = r.width && root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!at && (at === b || b.contains(at)); };
   const named = (words) => [...(root?.querySelectorAll("button") ?? [])].some((b) => words.test((b.getAttribute("aria-label") || b.textContent).trim()) && top(b));
-  return named(/^Menu/) && named(/^Home/);
+  const plate = [...(root?.querySelectorAll("*") ?? [])].some((e) => !e.children.length && e.textContent.trim() === "Cyberspace" && e.checkVisibility() && e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().bottom < innerHeight / 4);
+  return named(/^Menu/) && named(/^Home/) && plate;
 }), 8000);
 /** The new version goes live as the page loads: they come to Cyberspace by themselves, and see nothing of it. */
 const byItself = async (name, path, last, how) => {
@@ -120,7 +121,7 @@ const byItself = async (name, path, last, how) => {
   check(`${name}: files of the old version were asked for and gone (the trial's own condition)`, v.gone.length > 0, v.pages);
   check(`${name}: they come to Cyberspace with no press`, !!there, { place: await v.place(), pages: v.pages, signs: v.signs });
   check(`${name}: Cyberspace is what they see, and the loading picture is gone`, !!seen, { place: await v.place(), pages: v.pages });
-  check(`${name}: the menu and its bar are there to press`, !!(await menuThere(v)), await v.each(() => !!document.querySelector(".shell-menu")));
+  check(`${name}: the menu, its bar and the name plate are there`, !!(await menuThere(v)), await v.each(() => !!document.querySelector(".shell-menu")));
   check(`${name}: nothing tells them it didn't load`, v.signs.length === 0, v.signs);
   console.log(`     ${name}: pages asked for ${JSON.stringify(v.pages)}, said ${JSON.stringify(v.signs)}`);
   await v.over();
@@ -156,8 +157,20 @@ const cases = {
     for (const f of v.page.frames()) { const b = f.locator(".opening-again"); if (await b.isVisible().catch(() => false)) { await b.tap().catch(() => {}); break; } }
     const there = await until(async () => inCyberspace(await v.place()));
     check(`${name}: "Try again" opens it once the files are there`, !!there, { place: await v.place(), pages: v.pages });
-    check(`${name}: and the menu and its bar are there to press`, !!there && !!(await inSight(v)) && !!(await menuThere(v)), v.pages);
+    check(`${name}: and the menu, its bar and the name plate are there`, !!there && !!(await inSight(v)) && !!(await menuThere(v)), v.pages);
     await v.shot(`${name}-again`);
+    await v.over();
+  },
+  // A guard: up as ever, and then loaded again in the frame, with no release: the menu stays theirs.
+  "frame-reloaded": async (name) => {
+    const v = await visit(LINK, () => false);
+    const up = !!(await until(async () => inCyberspace(await v.place()))) && !!(await inSight(v));
+    check(`${name}: Cyberspace is up, with the menu, its bar and the name plate`, up && !!(await menuThere(v)), v.pages);
+    const frame = v.page.frames().find((f) => new URL(f.url(), PORTAL).pathname === "/walk/cyberspace/");
+    await frame.evaluate(() => { window.__before = true; setTimeout(() => location.reload(), 50); });
+    const again = await until(() => v.each(() => location.pathname === "/walk/cyberspace/" && !window.__before && window.__bitportalTest?.state?.ready === true));
+    check(`${name}: loaded again in the frame, they are there with the menu, its bar and the name plate`, !!again && !!(await inSight(v)) && !!(await menuThere(v)), v.pages);
+    await v.shot(name);
     await v.over();
   },
   // A guard: nothing loads itself again into the browser's own error page.
