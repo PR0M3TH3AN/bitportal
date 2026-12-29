@@ -95,3 +95,12 @@ export function turnTowards(yaw: number, from: readonly [number, number], spot: 
  * just out of reach still leads somewhere. A headset's step lands nearer, as before.
  */
 export const BEFORE_TAPPED = 2.7;
+
+/**
+ * Which way round a headset says its wearer's head is, in radians to the left, from its own pose. Null straight up or
+ * down, and near it: that has no way round, and a moment later they look elsewhere.
+ */
+export function ownTurn(q: { readonly x: number; readonly y: number; readonly z: number; readonly w: number }): number | null {
+  const ahead = [-2 * (q.x * q.z + q.w * q.y), 2 * (q.x * q.x + q.y * q.y) - 1] as const;
+  return Math.hypot(...ahead) < 0.3 ? null : Math.atan2(-ahead[0], -ahead[1]);
+}

@@ -32,6 +32,39 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const portal = servedFrom(DIST);
 /** A page of its own behind a door. It says where it is, as the Airlock does, or the page around clears it after four seconds. */
 const AWAY = `<!doctype html><title>away</title>Away<script>if (parent !== self) parent.postMessage({ nswp: "here", at: location.pathname }, "*");</script>`;
+/**
+ * A headset slow with its first word on where the head is. `frames`: none is drawn until Cyberspace is built, and a moment
+ * more. `pose`: they are drawn, and the first ten from then on know no pose, as a headset's may. Ten seconds at most, and
+ * then `window.__xrLate` says so: a run that waited that long shows nothing.
+ */
+const LATE = {
+  common: `
+  const from = performance.now();
+  window.__xrLate = null;
+  const built = () => { try { const c = window.__bitportalTest?.cyberspace?.(); return !!(c?.built || c?.inside); } catch { return false; } };
+  const over = (why) => (window.__xrLate = { why, ms: Math.round(performance.now()) });`,
+  frames: `
+  const real = XRSession.prototype.requestAnimationFrame;
+  let since = 0;
+  XRSession.prototype.requestAnimationFrame = function (fn) {
+    if (window.__xrLate) return real.call(this, fn);
+    const look = () => {
+      if (!since && built()) since = performance.now();
+      if (since && performance.now() - since > 300) over("built"); else if (performance.now() - from > 10000) over("ten seconds");
+      if (window.__xrLate) real.call(this, fn); else setTimeout(look, 20);
+    };
+    look();
+    return 0;
+  };`,
+  pose: `
+  const real = XRFrame.prototype.getViewerPose;
+  let last = null, n = 0;
+  XRFrame.prototype.getViewerPose = function (space) {
+    if (window.__xrLate) return real.call(this, space);
+    if (this !== last) { last = this; if (built() && ++n > 10) over("built"); else if (performance.now() - from > 10000) over("ten seconds"); }
+    return window.__xrLate ? real.call(this, space) : null;
+  };`,
+};
 /** "On my own", as src/shared/shared-halls.ts keeps it. */
 const ALONE_KEY = "bitportal:search-alone";
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
@@ -50,7 +83,7 @@ const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors 
 const stored = [], subs = new Set(), errors = [];
 
 /** Somebody arriving in Cyberspace at a screen of this size, having seen both notices, with counting off. */
-async function visitor(w, h, { touch = true, path = "/walk/cyberspace/", note = null, headset = null, alone = false } = {}) {
+async function visitor(w, h, { touch = true, path = "/walk/cyberspace/", note = null, headset = null, late = null, alone = false } = {}) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
     let m;
@@ -85,6 +118,8 @@ ${IWER};
 window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false });
 window.__xr.installRuntime({ forceInstall: true });
 window.__xr.quaternion.set(0, ${Math.sin((headset * Math.PI) / 360)}, 0, ${Math.cos((headset * Math.PI) / 360)});
+${late ? `{${LATE.common}${LATE[late]}
+}` : ""}
 document.addEventListener("DOMContentLoaded", () => navigator.xr.dispatchEvent(new Event("sessiongranted")));
 }`);
   const page = await ctx.newPage();
@@ -324,13 +359,24 @@ try {
   }
 
   // The head turned 100 degrees to the left and to the right: at the start they look at the crossing, back by a door down the hall.
-  for (const [name, turned, note, want, most] of [["to the start", 100, null, 0, 6], ["to the start, turned the other way", -100, null, 0, 6], ["back in the Feed", 100, noted({ id: "gone", along: 8 }), -90, 6]]) {
-    const v = await visitor(1280, 800, { touch: false, headset: turned, note });
+  // A headset is slow to say which way the head is, now and then (2026-12-28: looks 100, wanted 0): so with its frames held back, and with no pose in them.
+  for (const [name, turned, note, want, most, late = null] of [
+    ["to the start", 100, null, 0, 6],
+    ["to the start, its first frames late", 100, null, 0, 6, "frames"],
+    ["to the start, no pose in its first frames", 100, null, 0, 6, "pose"],
+    ["back in the Feed, its first frames late", -100, noted({ id: "gone", along: 8 }), -90, 6, "frames"],
+    ["back in the Feed, no pose in its first frames", -100, noted({ id: "gone", along: 8 }), -90, 6, "pose"],
+    ["to the start, turned the other way", -100, null, 0, 6],
+    ["back in the Feed", 100, noted({ id: "gone", along: 8 }), -90, 6],
+  ]) {
+    const v = await visitor(1280, 800, { touch: false, headset: turned, late, note });
     const presenting = await until(() => v.ev(() => window.__bitportalTest.state.xr === "presenting"), 60000);
     await wait(2500);
     const looks = await v.looks(), aimed = await v.ev(() => window.__bitportalTest.state.headAimed ?? null);
+    const said = late ? await v.ev(() => window.__xrLate) : null;
     const off = Math.abs(((looks - want + 540) % 360) - 180);
-    console.log(`     a headset, ${name}: looks ${looks}, wanted ${want}, ${JSON.stringify(aimed)}`);
+    console.log(`     a headset, ${name}: looks ${looks}, wanted ${want}, ${JSON.stringify(aimed)}${said ? `, ${late} held back until ${said.ms} ms (${said.why})` : ""}`);
+    if (late) check(`a headset, ${name}: they were held back until Cyberspace was built, and no longer`, said?.why === "built", said);
     check(`a headset, ${name}: they look the right way, however their head is turned`, !!presenting && off <= most, { presenting: !!presenting, looks, want, aimed });
     check(`a headset, ${name}: turned under the stars only`, aimed?.under === "cover", aimed);
     const before = await v.looks();

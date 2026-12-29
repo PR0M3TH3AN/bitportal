@@ -54,7 +54,7 @@ import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInA
 import { createPlaceChange } from "./place-change.js";
 import { askAgain } from "../shared/ask-again.js";
 import { forgetBack, keepBack, staysTheirs, takeBack, type Back } from "../shared/cyber-back.js";
-import { arrivalTurn, BEFORE_TAPPED, doorEdges, nearestViewFirst, phoneLanding, turnToShow, turnTowards } from "./arrival-turn.js";
+import { ownTurn, arrivalTurn, BEFORE_TAPPED, doorEdges, nearestViewFirst, phoneLanding, turnToShow, turnTowards } from "./arrival-turn.js";
 import { createDoorWalk } from "./door-walk.js";
 import { createCornerWalk, reachOf, type Spot } from "./round-corners.js";
 import { keepTipLine } from "./tip-line.js";
@@ -3784,7 +3784,6 @@ async function start(): Promise<void> {
   let cyberYaw: number | null = null;
   /** Where they came back to, if they did: whoever stands there already, the next free place is beside it. */
   let cyberAt: { x: number; z: number; yaw: number } | null = null;
-  const looking = new THREE.Vector3();
   /** Where they are in Cyberspace, kept for this tab: by the door of `id` as they go through it, else for a page loaded again. */
   const keepWhere = (id?: string): void => {
     if (!cyber) return;
@@ -3832,26 +3831,40 @@ async function start(): Promise<void> {
   /**
    * In a headset, turned so that whichever way their own head is, they look `yaw`: under the stars, once, before anything
    * is seen. Somebody who came out of a door looking aside arrived looking at a wall.
+   * A session that has only just begun doesn't know yet which way that is. The camera then still stands as it stood
+   * before, and turned by it they looked aside (the desktop, 2026-12-28). So the headset itself is asked, each frame,
+   * until it gives a pose with a way round: one way for arriving in a session and for a session begun here.
    */
-  const aimHead = (yaw: number): void => {
-    camera.getWorldDirection(looking);
-    // Straight up or down has no way round to take off.
-    if (Math.hypot(looking.x, looking.z) < 0.3) return;
+  let aimAt: number | null = null;
+  /** The way they were turned to, while the stars are up: the headset may still put its own middle elsewhere. */
+  let aimedAt: number | null = null;
+  const aimUnderStars = (frame: XRFrame | undefined): void => {
+    if (aimAt === null && aimedAt === null) return;
+    // Whoever sees the place is never turned.
+    if (!cyber || !renderer.xr.isPresenting || crossing.frameMode() !== "cover") return void (aimAt = aimedAt = null);
+    const space = renderer.xr.getReferenceSpace();
+    const pose = aimAt === null || !space ? null : frame?.getViewerPose(space);
+    const own = pose ? ownTurn(pose.transform.orientation) : null;
+    if (aimAt === null || !pose || own === null) return;
     camera.getWorldPosition(headNow);
     const { x, z } = headNow;
-    const own = Math.atan2(-looking.x, -looking.z) - rig.rotation.y;
-    rig.rotation.y = yaw - own;
+    // The camera is given this pose with the next picture only: taken now, so that they stand where they should.
+    const { position: p, orientation: o } = pose.transform;
+    camera.position.set(p.x, p.y, p.z);
+    camera.quaternion.set(o.x, o.y, o.z, o.w);
+    rig.rotation.y = aimAt - own;
     hooks.teleport(x, z);
+    aimedAt = aimAt;
+    aimAt = null;
     state.headAimed = { times: ((state.headAimed as { times: number } | undefined)?.times ?? 0) + 1, under: crossing.frameMode() };
   };
-  /** A session has just begun in Cyberspace: the way to look, once their head is read, if the stars are still up. */
-  let aimSoon: { yaw: number; frames: number } | null = null;
-  const aimUnderStars = (): void => {
-    if (!aimSoon) return;
-    if (!cyber || !renderer.xr.isPresenting || crossing.frameMode() !== "cover") return void (aimSoon = null);
-    if (++aimSoon.frames < 3) return;
-    aimHead(aimSoon.yaw);
-    aimSoon = null;
+  /** The longest the stars wait for a headset's word on which way the head is. It comes with its first frames. */
+  const HEAD_WITHIN_MS = 2000;
+  /** Turned to look `yaw`, or waited for long enough: then they are let in, and turned only if the stars are still up. */
+  const headAimed = async (yaw: number, current: () => boolean): Promise<void> => {
+    const until = performance.now() + HEAD_WITHIN_MS;
+    aimAt = yaw;
+    while (aimAt !== null && performance.now() < until && current()) await pause(4);
   };
   /** Turned just far enough that the Feed's first two doors are whole in the picture (arrival-turn.ts), before it is seen. */
   const turnToDoors = (at: Cyberspace): void => {
@@ -3870,7 +3883,10 @@ async function start(): Promise<void> {
     if (cyber && rig.rotation.y === cyberYaw) rig.rotation.y = cyber.spawn.facing;
     cyberTurn = cyberYaw = null;
     faceAtEnd = null;
-    aimSoon = cyber ? { yaw: rig.rotation.y, frames: 0 } : null;
+    aimAt = cyber ? rig.rotation.y : null;
+    aimedAt = null;
+    // The headset's own middle set anew: what was read before it no longer holds, and the next pose is by the new one.
+    renderer.xr.getReferenceSpace()?.addEventListener("reset", () => (aimAt ??= aimedAt));
   });
   /** Stepped aside for somebody who stands there already (the kit's presence): turned again for where they are now. */
   const keepCyberTurn = (): void => {
@@ -4021,7 +4037,11 @@ async function start(): Promise<void> {
       const stoodBack = back ? await standBack(target, back, trip.current) : false;
       if (!trip.current()) return;
       if (!stoodBack && !searched && !renderer.xr.isPresenting) turnToDoors(target);
-      if (renderer.xr.isPresenting) aimHead(rig.rotation.y);
+      if (renderer.xr.isPresenting) {
+        // By where they stand, not by how the rig is turned: a session begun on the way may have been turned already.
+        await headAimed((cyberAt as { yaw: number } | null)?.yaw ?? target.spawn.facing, trip.current);
+        if (!trip.current()) return;
+      }
       trip.ready(() => {
         if (location.pathname !== "/walk/cyberspace/") history.replaceState(history.state, "", `/walk/cyberspace/${location.search}${roomPart(location.hash)}`);
         controls.setTitle("Cyberspace");
@@ -4145,7 +4165,7 @@ async function start(): Promise<void> {
     const { known, strangers } = cyberWorlds();
     return [...known.map((e) => ({ id: e.id, title: e.world.title, stranger: false })), ...strangers.map((e) => ({ id: e.id, title: e.world.title, stranger: true }))];
   };
-  hooks.cyberspace = () => (cyber && !places.pending ? { inside: true, ...cyber.state, halls: cyber.halls(), walls: cyber.walls(), doorsAt: cyber.doorsAt(), searchEnd: cyber.endOf("search") } : { inside: false });
+  hooks.cyberspace = () => (cyber && !places.pending ? { inside: true, ...cyber.state, halls: cyber.halls(), walls: cyber.walls(), doorsAt: cyber.doorsAt(), searchEnd: cyber.endOf("search") } : { inside: false, built: !!cyber });
   // For trials: what drawing a frame costs now (the kit's hall trial reads the same numbers).
   hooks.renderInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures });
   // For trials: whether the room's sky, ground and city stand, and with `whole`, a sum over every number they are made of.
@@ -4334,7 +4354,7 @@ async function start(): Promise<void> {
     if (places.pending) places.fail();
     else if (leaving) stayed();
   });
-  renderer.setAnimationLoop(() => {
+  renderer.setAnimationLoop((_time, frame) => {
     frameCount++;
     // How the visitor plays, said to the controls each frame, as the kit's own page and the template say it: what the
     // kit reads from it (the look editor leaves its card's small view out in a headset, where the body stands beside the
@@ -4370,7 +4390,7 @@ async function start(): Promise<void> {
     presence.update(dt);
     keepPhoneTurn();
     keepCyberTurn();
-    aimUnderStars();
+    aimUnderStars(frame);
     let pointed: Clickable | null = null;
     let hover: Spot | null = null;
     let going: readonly (readonly [number, number])[] | null = null;
