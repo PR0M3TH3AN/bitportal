@@ -33,6 +33,7 @@ import { isMenuKey } from "../shared/menu-keys.js";
 import { whereTheyAre } from "./where-they-are.js";
 import { believed, isUp, whoseWord } from "./whose-word.js";
 import { micAcross } from "./mic-across.js";
+import { passingLine } from "./passing-line.js";
 import type { ShellMenu } from "./menu.js";
 // The settings reader, in a build with the menu on; a stand-in that reads nothing, in a build with it off
 // (scripts/build.mjs chooses): so an ordinary build's first file loads nothing for a menu it hasn't got.
@@ -560,16 +561,32 @@ const strangerLine = document.createElement("p");
 strangerLine.className = "shell-line";
 strangerLine.hidden = true;
 view.after(strangerLine);
+let sayingStrangerLine = false;
 const sayStrangerLineOnce = (): void => {
   try {
     if (localStorage.getItem(STRANGER_LINE_KEY) === "1") return;
-    localStorage.setItem(STRANGER_LINE_KEY, "1");
   } catch {
     /* said every time, then */
   }
-  strangerLine.textContent = STRANGER_LINE;
-  strangerLine.hidden = false;
-  setTimeout(() => (strangerLine.hidden = true), 8000);
+  if (sayingStrangerLine) return;
+  sayingStrangerLine = true;
+  passingLine({
+    line: strangerLine,
+    words: STRANGER_LINE,
+    ms: 8000,
+    here: () => !!lastHere && strangersSite(lastHere.origin) && !awaited,
+    clear: () => cover.hidden && !panel?.open && !choosing.up && !(shellMenu && (shellMenu.open || shellMenu.chatUp || shellMenu.computersUp())),
+    unread: () => shellMenu?.headset() ?? false,
+    topTaken: (left, right) => shellMenu?.topTaken(left, right) ?? 0,
+    seen: () => {
+      try {
+        localStorage.setItem(STRANGER_LINE_KEY, "1");
+      } catch {
+        /* as above */
+      }
+    },
+    gone: () => (sayingStrangerLine = false),
+  });
 };
 /** Send the frame somewhere, dressed for it. */
 const sendFrame = (to: string, replace = false): void => {
