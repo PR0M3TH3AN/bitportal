@@ -107,7 +107,7 @@ try {
   };
 
   // A computer's window: all five beside each other, with every computer off.
-  const wide = await visit({ width: 1357, height: 760 }, { on: false, cards });
+  const wide = await visit({ width: 1280, height: 800 }, { on: false, cards });
   await wide.board();
   await wide.page.locator(".board-card").nth(10).waitFor();
   assert.match(await wide.page.locator("#board .as-of").textContent(), /^As of (yesterday )?\d\d:\d\d\. No computer is on\.$/);
@@ -158,14 +158,14 @@ try {
   assert.match(await wide.page.locator(".own-words").textContent(), /not nervously\.$/);
   assert.equal(await wide.page.locator(".card-sheet").getByRole("button", { name: "Move", exact: true }).count(), 0, "a card with an agent at work isn't moved from under it");
   await wide.close();
-  const lit = await visit({ width: 1357, height: 760 }, { on: true, cards });
+  const lit = await visit({ width: 1280, height: 800 }, { on: true, cards });
   await lit.board();
   await lit.page.locator(".at-work").waitFor();
   assert.match(await lit.page.locator(".at-work").textContent(), /^Codex on Laptop, last news \d+ min ago$/);
   await lit.close();
 
   // A lot of it: sixty in one column, long titles, ten projects.
-  for (const [name, size] of [["computer", { width: 1357, height: 760 }], ["phone", { width: 375, height: 760 }]]) {
+  for (const [name, size] of [["computer", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }], ["small-phone", { width: 375, height: 667 }]]) {
     const v = await visit(size, { on: false, cards: many });
     await v.board();
     await v.page.locator(".board-card").first().waitFor();
@@ -182,19 +182,19 @@ try {
       await v.press(/^Next/);
       await v.page.locator('[data-column="Next"] .landed').waitFor();
       const seen = await v.page.locator('[data-column="Next"] .landed').boundingBox();
-      assert.ok(seen.y > 100 && seen.y + seen.height < 700, "where it went is in view, also behind a long column");
+      assert.ok(seen.y > 100 && seen.y + seen.height < size.height - 60, "where it went is in view, also behind a long column");
       const undo = await v.page.locator("#board .toast").boundingBox();
       assert.ok(undo.height > 40 && undo.height < 80, "Undo has its own line");
       await v.shot("board-many-computer-moved");
     } else {
       await v.press(/^1\s*Testing/);
-      await v.shot("board-many-phone-testing");
+      await v.shot(`board-many-${name}-testing`);
     }
     await v.close();
   }
 
   // A phone: one stage at a time.
-  const phone = await visit({ width: 375, height: 760 }, { on: false, cards }), { page } = phone;
+  const phone = await visit({ width: 390, height: 844 }, { on: false, cards }), { page } = phone;
   await phone.board();
   await page.locator(".board-card:visible").first().waitFor();
   await phone.shot("board-phone");
@@ -251,7 +251,7 @@ try {
   assert.deepEqual(await page.evaluate(async () => (await app.sealedBox({ key: "bitportal:agents-board:trial", vault, mayKeep: () => true, keptMs: Infinity }, app.readKeptBoard, () => false).use(who)).entries), []);
   await phone.close();
 
-  const empty = await visit({ width: 375, height: 760 }, { on: false, cards: [] });
+  const empty = await visit({ width: 390, height: 844 }, { on: false, cards: [] });
   await empty.board();
   await empty.page.locator("#board .welcome").waitFor();
   await empty.shot("board-phone-first");
