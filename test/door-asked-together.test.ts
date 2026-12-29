@@ -88,6 +88,10 @@ beforeEach(() => {
 
 describe("a door's three questions", () => {
   it("are asked together: it waits for the slowest, not for their sum", async () => {
+    // One door before the measured one: the first has the code's own first run in it, which on a busy machine is longer
+    // than what is measured here.
+    await door(here);
+    sites = [];
     for (const r of OWN) relays[r]!.ms = 400;
     siteMs = lists.ms = 400;
     const { a, ms } = await door(here);
