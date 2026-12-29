@@ -2,7 +2,7 @@
 import { deflateRawSync } from "node:zlib";
 import { expect, it, vi } from "vitest";
 import type { NostrEvent } from "@nswp/core";
-import { cardOf, dueLine, heldBy, inStage, moves, readCopy, stateLine, titleOf, withMine, type Entry } from "../src/shared/board.js";
+import { byThemselves, cardOf, dueLine, heldBy, inStage, moves, readCopy, stateLine, titleOf, toTry, withMine, type Entry } from "../src/shared/board.js";
 import { boardDesk, readKeptBoard, UNDO_MS, type BoardKept } from "../src/shared/board-desk.js";
 
 const NOW = Math.floor(new Date(2026, 11, 29, 16, 40).getTime() / 1000), ME = "1".repeat(64), PC = "2".repeat(64);
@@ -29,23 +29,40 @@ it("says in one line how a card stands", async () => {
   expect(await say({ status: "review", waits: "adam" })).toBe("Try it");
   expect(await say({ status: "done", live: { at: NOW - 3600, version: "1.2" } })).toBe("Live since 15:40");
   expect(await say({ status: "done", live: { at: NOW - 3600 } })).toBe("Done today 15:40");
-  expect(await say({ status: "ready", stopped: true })).toBe("Stopped without a word. Its branch is kept.");
+  expect(await say({ status: "ready", stopped: true })).toBe("It stopped without saying why. Its work is kept.");
+});
+
+it("with its computer off, the last news has its time and not how long ago it was", async () => {
+  const [c] = (await readCopy(text([raw(A, { status: "in progress", claim: { holder: "codex-laptop", machine: "Laptop", at: NOW - 900, until: NOW + 900 }, at: NOW - 240 })]))).cards;
+  expect(stateLine(c!, NOW, new Map(), false)).toBe("Codex on Laptop, last news 16:36");
+});
+
+it("says what to try, with the address out of its sentence", async () => {
+  const say = async (progress: string, more = {}) => toTry((await readCopy(text([raw(A, { status: "review", waits: "adam", claim: { holder: "claude", machine: "Desktop", at: NOW, until: NOW + 9 }, progress, ...more })]))).cards[0]!);
+  expect(await say("Open the door twice: https://door.example/a?b=1.")).toEqual({ says: "Open the door twice.", url: "https://door.example/a?b=1" });
+  expect(await say("Open the door twice (https://door.example/)")).toEqual({ says: "Open the door twice", url: "https://door.example/" });
+  expect(await say("Open the door twice")).toEqual({ says: "Open the door twice", url: "" });
+  expect(await say("http://door.example/ is no address to give")).toMatchObject({ url: "" });
+  expect(await say("", { checks: ["It closes by itself"] })).toEqual({ says: "It closes by itself", url: "" });
+  expect(await say("Red", { waits: "tests" })).toBeNull();
 });
 
 it("shows a due day only within a week or when it is late", async () => {
   const due = async (day: string) => dueLine((await readCopy(text([raw(A, { due: day })]))).cards[0]!, NOW);
   expect(await due("2027-01-31")).toBeNull();
-  expect(await due("2026-12-31")).toEqual({ text: "Due 31 December", late: false });
+  expect(await due("2026-12-31")).toEqual({ text: "Due December 31", late: false });
   expect(await due("2026-12-29")).toEqual({ text: "Due today", late: false });
-  expect(await due("2026-12-28")).toEqual({ text: "Was due 28 December", late: true });
+  expect(await due("2026-12-28")).toEqual({ text: "Was due December 28", late: true });
 });
 
 it("puts what needs them first, and doesn't offer to move a card from under an agent", async () => {
   const { cards } = await readCopy(text([raw(A, { status: "review", waits: "tests" }), raw(B, { status: "review", waits: "adam" })]));
   expect(inStage(cards, "Testing").map((c) => c.id)).toEqual([B, A]);
-  expect(moves(cards[0]!).filter((m) => m.op).map((m) => m.stage)).toEqual(["Requested", "Next", "Live"]);
+  expect(moves(cards[0]!).map((m) => m.stage)).toEqual(["Requested", "Next", "Live"]);
+  expect(byThemselves(cards[0]!)).toBe("Working comes by itself.");
   const [busy] = (await readCopy(text([raw(A, { status: "claimed", claim: { holder: "claude", machine: "Desktop", at: NOW, until: NOW + 9 } })]))).cards;
   expect(heldBy(busy!)).toBe("Claude on Desktop");
+  expect(moves(busy!)).toEqual([]);
 });
 
 it("makes a title of their words without changing them", () => {
@@ -181,6 +198,16 @@ it("takes no copy from anybody but their own computers", async () => {
   w.notes = [{ ...w.notes[0]!, pubkey: "3".repeat(64) }];
   await desk.open();
   expect(desk.board()).toBeNull();
+});
+
+it("begins the next request with the project chosen last", async () => {
+  const { w, desk } = made();
+  await desk.choose("Garden");
+  const later = made({ store: w.store });
+  await later.desk.open();
+  expect(later.desk.project()).toBe("Garden");
+  await later.desk.choose("");
+  expect(w.store.kept.project).toBeUndefined();
 });
 
 it("keeps the words typed and not added yet", async () => {

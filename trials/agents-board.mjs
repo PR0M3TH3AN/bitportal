@@ -27,7 +27,7 @@ async function begin({ on, cards }) {
   };
   window.sent = JSON.parse(localStorage.getItem("trial-sent") ?? "[]");
   window.copy = async (list, taken = {}, at = now) => ({ id: String(at).padStart(64, "0"), pubkey: key, kind: 30078, created_at: at, tags: [["d", "bitportal/board"]], content: JSON.stringify({ v: 1, at, z: await packed({ cards: list, taken }) }) });
-  const vault = async () => ({ pubkey: owner, sign: async (t) => ({ ...t, id: "e".repeat(64), pubkey: owner, sig: "" }), seal: async (t) => t, open: async (n) => n.content });
+  const vault = window.vault = async () => ({ pubkey: owner, sign: async (t) => ({ ...t, id: "e".repeat(64), pubkey: owner, sig: "" }), seal: async (t) => t, open: async (n) => n.content });
   window.note = cards && await copy(cards, {}, now - 47 * 60);
   window.relay = true;
   const agents = {
@@ -37,7 +37,7 @@ async function begin({ on, cards }) {
   };
   window.desk = app.boardDesk({
     me: () => window.who, vault, storage: localStorage, computers: () => [key], fetch: async () => (window.relay ? (note ? [note] : []) : null),
-    box: () => app.sealedBox({ key: "bitportal:agents-board:trial", vault, mayKeep: () => true, keptMs: Infinity }, app.readKeptBoard, (k) => !k.entries.length),
+    box: () => app.sealedBox({ key: "bitportal:agents-board:trial", vault, mayKeep: () => true, keptMs: Infinity }, app.readKeptBoard, (k) => !k.entries.length && !k.project),
     leave: async (c) => { if (!window.relay) return false; sent.push(c); localStorage.setItem("trial-sent", JSON.stringify(sent)); return true; },
   });
   window.who = owner;
@@ -45,11 +45,12 @@ async function begin({ on, cards }) {
   switchAccount(owner, true);
 }
 
-const sec = Math.floor(Date.now() / 1000), min = 60, hour = 3600;
+// As the copy has them, which is 47 minutes old.
+const sec = Math.floor(Date.now() / 1000) - 47 * 60, min = 60, hour = 3600;
 let n = 0;
 const card = (project, title, status, more = {}) => {
   const id = (0xa1b200000000 + ++n * 0x1357911).toString(16).padStart(12, "0");
-  return { id, ref: `${project.toUpperCase()}-${id.slice(-3).toUpperCase()}`, title, area: "general", project, priority: 2, status, body: "", checks: [], requester: "owner", branch: "", pr: "", claim: null, created: sec - n * 2 * hour, updated: sec - n * hour, at: sec - n * hour, since: sec - n * hour, ...more };
+  return { id, ref: `${project.replace(/ /g, "").toUpperCase()}-${id.slice(-3).toUpperCase()}`, title, area: "general", project, priority: 2, status, body: "", checks: [], requester: "owner", branch: "", pr: "", claim: null, created: sec - n * 2 * hour, updated: sec - n * hour, at: sec - n * hour, since: sec - n * hour, ...more };
 };
 const held = (provider, machine, ago) => ({ claim: { holder: `${provider}-${machine}`, machine, at: sec - 2 * hour, until: sec + 900, chat: "a0000000-aaaa-4bbb-8ccc-123456789abc", provider }, at: sec - ago * min });
 const cards = [
@@ -58,12 +59,22 @@ const cards = [
   card("Lantern", "Quieter wind at night", "proposed", { requester: "agent claude-laptop" }),
   card("Garden", "Ivy on the south wall", "ready", { said: "More ivy please.", checks: ["It covers the wall from the ground to the window"] }),
   card("Lantern", "Rain that wets the stones", "ready", { stopped: true, branch: "agents/rain", tried: [{ at: sec, who: "claude", says: "A second layer of paint. Too slow in a headset." }] }),
-  card("Lantern", "Warm light inside the lantern, second look", "in progress", { ...held("codex", "Laptop", 4), said: "The light in the lantern is too white. Make it like a candle.\n\nAnd it should flicker a little, but not nervously.", body: "Change the colour to candlelight and add a slow flicker that never falls below 85 percent.", checks: ["Looks like your photo of the candle", "As fast as before on a Quest 3S"], progress: "Trying three flickers beside each other", branch: "agents/candle" }),
+  card("Lantern", "Warm light inside the lantern, second look", "in progress", { ...held("codex", "Laptop", 4), said: "The light in the lantern is too white. Make it like a candle.\n\nAnd it should flicker a little, but not nervously.", body: "Change the color to candlelight and add a slow flicker that never falls below 85 percent.", checks: ["Looks like your photo of the candle", "As fast as before on a Quest 3S"], progress: "Trying three flickers beside each other", branch: "agents/candle" }),
   card("Museum", "Find a letter by its year", "in progress", { ...held("claude", "Desktop", 11), asks: { id: "f".repeat(64), at: sec - 11 * min, by: "Claude", says: "Should letters without a year stand at the end?", choices: ["At the end", "Leave them out"] } }),
   card("Garden", "Path lights that follow you", "review", { waits: "tests", said: "Lights along the path." }),
-  card("Lantern", "Hang it up with one hand", "review", { waits: "adam", said: "I can't hang it up while I hold something." }),
+  card("Lantern", "Hang it up with one hand", "review", { ...held("claude", "Desktop", 30), waits: "adam", said: "I can't hang it up while I hold something.", progress: "Take the lantern in one hand and let go near the hook: https://lantern.example/hook" }),
   card("Museum", "Turn a page by swiping", "done", { live: { at: sec - 3 * hour, version: "0.42.0", url: "https://museum.example/" } }),
   card("Garden", "Old seed lists cleared away", "done", { live: { at: sec - 5 * hour, proof: "41 lists, kept in the archive" } }),
+];
+
+const PROJECTS = ["Aquarium", "Bakery", "Cathedral", "Darkroom", "Embassy", "Ferry", "Garden", "Harbor", "Ice Rink", "Junction"];
+const LONG = "The lighthouse stairs should turn the other way because everybody who carries something heavy walks into the lamp on the third landing and then has to go all the way back";
+const many = [
+  ...Array.from({ length: 60 }, (_, i) => card(PROJECTS[i % 10], i % 7 === 1 ? LONG.slice(0, 160) : i % 11 === 3 ? "https://example.com/a-very-long-address-without-any-place-to-break-it-that-somebody-pasted" : `Request number ${i + 1}, of the usual length`, "proposed", { said: "As written." })),
+  ...Array.from({ length: 21 }, (_, i) => card(PROJECTS[i % 10], i % 5 === 2 ? LONG.slice(0, 160) : `Something for later, ${i + 1}`, "ready")),
+  card("Ice Rink", LONG.slice(0, 160), "in progress", held("codex", "Laptop", 3)),
+  card("Cathedral", LONG.slice(0, 160), "review", { ...held("claude", "Desktop", 30), waits: "adam", progress: "Walk up to the third landing with the box in both arms, turn at the lamp and come down again: https://lighthouse.example/stairs/third-landing?with=box" }),
+  ...Array.from({ length: 30 }, (_, i) => card(PROJECTS[i % 10], `Finished, ${i + 1}`, "done", { live: { at: sec - i * 9 * hour, version: `1.${30 - i}.0` } })),
 ];
 
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: SEALED() });
@@ -102,11 +113,85 @@ try {
   assert.match(await wide.page.locator("#board .as-of").textContent(), /^As of (yesterday )?\d\d:\d\d\. No computer is on\.$/);
   assert.deepEqual(await wide.page.locator("#board .columns h3").allTextContents(), ["Requested3", "Next2", "Working2", "Testing2", "Live2"]);
   await wide.shot("board-computer");
+  const sheet = wide.page.locator("#board");
+  assert.equal(await sheet.locator(".at-work").count(), 0, "with no computer on nothing is shown at work");
+  assert.match(await sheet.locator(".board-card", { hasText: "Warm light" }).textContent(), /Codex on Laptop, last news (yesterday )?\d\d:\d\d/);
+  const test = sheet.locator(".board-card", { hasText: "Hang it up" });
+  assert.match(await test.textContent(), /let go near the hook/);
+  assert.equal(await test.locator("a").getAttribute("href"), "https://lantern.example/hook");
+
+  // With the mouse: taken, seen where it may go, and put there; back again with Undo.
+  const middle = async (l) => { let b; while (!(b = await l.boundingBox())) await wide.page.waitForTimeout(20); return [b.x + b.width / 2, b.y + Math.min(b.height, 300) / 2]; };
+  const col = (name) => sheet.locator(`[data-column="${name}"]`), mouse = wide.page.mouse;
+  const carry = async (title, to) => {
+    await mouse.move(...await middle(sheet.locator(".board-card", { hasText: title }).first()));
+    await mouse.down();
+    await mouse.move(...await middle(col(to)), { steps: 8 });
+  };
+  await carry("A gate that closes", "Next");
+  await wide.shot("board-computer-drag");
+  assert.deepEqual(await sheet.locator(".takes").evaluateAll((all) => all.map((s) => s.dataset.column)), ["Next", "Live"]);
+  assert.equal(await sheet.locator(".over").getAttribute("data-column"), "Next");
+  // Under the pointer, not beside it.
+  const at = await middle(col("Next")), g = await sheet.locator(".carried").boundingBox();
+  assert.ok(at[0] > g.x && at[0] < g.x + g.width && at[1] > g.y && at[1] < g.y + g.height, "the card is where the hand is");
+  await mouse.up();
+  await col("Next").getByText("A gate that closes").waitFor();
+  assert.equal(await sheet.locator(".card-sheet[open]").count(), 0, "letting go doesn't open it");
+  await wide.press("Undo");
+  await col("Requested").getByText("A gate that closes").waitFor();
+  await carry("A gate that closes", "Working");
+  await mouse.up();
+  assert.equal(await col("Requested").getByText("A gate that closes").count(), 1, "a column that takes nothing takes nothing");
+  await carry("A gate that closes", "Next");
+  await wide.page.keyboard.press("Escape");
+  await mouse.up();
+  assert.equal(await sheet.locator(".carried, .carrying").count(), 0);
+  assert.equal(await col("Requested").getByText("A gate that closes").count(), 1, "Escape puts it back");
+  assert.equal(await wide.page.locator("#board[open]").count(), 1, "and the board stays");
+  await carry("Warm light inside", "Next");
+  assert.equal(await sheet.locator(".carried").count(), 0, "one with an agent at work stays where it is");
+  await sheet.locator(".toast", { hasText: "Codex is working on this" }).waitFor();
+  await mouse.up();
   await wide.press(/Warm light inside/);
   await wide.shot("board-computer-card");
   assert.match(await wide.page.locator(".own-words").textContent(), /not nervously\.$/);
   assert.equal(await wide.page.locator(".card-sheet").getByRole("button", { name: "Move", exact: true }).count(), 0, "a card with an agent at work isn't moved from under it");
   await wide.close();
+  const lit = await visit({ width: 1357, height: 760 }, { on: true, cards });
+  await lit.board();
+  await lit.page.locator(".at-work").waitFor();
+  assert.match(await lit.page.locator(".at-work").textContent(), /^Codex on Laptop, last news \d+ min ago$/);
+  await lit.close();
+
+  // A lot of it: sixty in one column, long titles, ten projects.
+  for (const [name, size] of [["computer", { width: 1357, height: 760 }], ["phone", { width: 375, height: 760 }]]) {
+    const v = await visit(size, { on: false, cards: many });
+    await v.board();
+    await v.page.locator(".board-card").first().waitFor();
+    await v.shot(`board-many-${name}`);
+    const wider = await v.page.evaluate(() => [...document.querySelectorAll("#board .board-card, #board .columns > section")].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1).length);
+    assert.equal(wider, 0, "nothing sticks out of its card");
+    const ask = await v.page.locator("#board .ask textarea").boundingBox();
+    assert.ok(ask && ask.y + ask.height <= size.height, "the box for a new request stays on the screen");
+    await v.press("45 more");
+    assert.equal(await v.page.locator('[data-column="Requested"] .board-card').count(), 60);
+    if (name === "computer") {
+      await v.page.locator('[data-column="Requested"] .board-card').first().getByRole("button").click();
+      await v.press("Move");
+      await v.press(/^Next/);
+      await v.page.locator('[data-column="Next"] .landed').waitFor();
+      const seen = await v.page.locator('[data-column="Next"] .landed').boundingBox();
+      assert.ok(seen.y > 100 && seen.y + seen.height < 700, "where it went is in view, also behind a long column");
+      const undo = await v.page.locator("#board .toast").boundingBox();
+      assert.ok(undo.height > 40 && undo.height < 80, "Undo has its own line");
+      await v.shot("board-many-computer-moved");
+    } else {
+      await v.press(/^1\s*Testing/);
+      await v.shot("board-many-phone-testing");
+    }
+    await v.close();
+  }
 
   // A phone: one stage at a time.
   const phone = await visit({ width: 375, height: 760 }, { on: false, cards }), { page } = phone;
@@ -117,6 +202,8 @@ try {
   await phone.shot("board-phone-card");
   await phone.press("Move");
   await phone.shot("board-phone-move");
+  assert.deepEqual(await page.locator(".move-row strong").allTextContents(), ["Next", "Live"], "only where it can go");
+  await page.getByText("Working and Testing come by themselves.").waitFor();
   await phone.press(/^Next/);
   await page.locator("#board .toast button").waitFor();
   await phone.press(/^3\s*Next/);
@@ -130,6 +217,7 @@ try {
   await page.evaluate(() => { window.relay = false; });
   const text = "The bench by the pond wobbles. Can it stand still? My grandmother sits there every evening.";
   await page.locator("#board textarea").fill(text);
+  await page.getByLabel("Project of the new request").selectOption("Garden");
   await phone.shot("board-phone-writing");
   await phone.press("Add");
   await page.locator('[data-column="Requested"] .board-card', { hasText: "Not sent yet" }).waitFor();
@@ -142,6 +230,14 @@ try {
   const went = await page.evaluate(() => sent[0]);
   assert.equal(went.op, "add");
   assert.equal(went.item.said, text);
+  assert.equal(went.item.project, "Garden");
+  // The next one begins with that project, and with the one they look at where they look at one.
+  const next = page.getByLabel("Project of the new request");
+  assert.equal(await next.inputValue(), "Garden");
+  await phone.press("Lantern");
+  assert.equal(await next.inputValue(), "Lantern");
+  await phone.press("All projects");
+  assert.equal(await next.inputValue(), "Garden");
   // The board's own copy says it was taken: one card, and nothing of it is left waiting here.
   await page.evaluate(async ([entry, list]) => {
     const id = await app.cardOf(entry);
@@ -152,7 +248,7 @@ try {
   }, [went.entry, cards]);
   await page.locator('[data-column="Requested"] .board-card', { hasText: "A bench that stands still" }).waitFor();
   assert.equal(await mine.count(), 0);
-  assert.equal(await page.evaluate(() => localStorage.getItem("bitportal:agents-board:trial")), null);
+  assert.deepEqual(await page.evaluate(async () => (await app.sealedBox({ key: "bitportal:agents-board:trial", vault, mayKeep: () => true, keptMs: Infinity }, app.readKeptBoard, () => false).use(who)).entries), []);
   await phone.close();
 
   const empty = await visit({ width: 375, height: 760 }, { on: false, cards: [] });

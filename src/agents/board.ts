@@ -3,7 +3,7 @@
  * one stage at a time on a phone. A card opens in full with their own words on top. New requests and moves stand at once
  * and wait on this device until a computer has them (shared/board-desk.ts); nothing here starts work by itself.
  */
-import { STAGES, MOST_WORDS, agentName, chatWords, dueLine, dueWords, heldBy, inStage, moves, needsYou, projectsOf, stateLine, when, type Card, type Stage } from "../shared/board.js";
+import { STAGES, MOST_WORDS, agentName, byThemselves, chatWords, dueLine, dueWords, heldBy, inStage, moves, needsYou, projectsOf, stateLine, toTry, today, type Card, type Move, type Stage } from "../shared/board.js";
 import type { BoardDesk } from "../shared/board-desk.js";
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = ""): HTMLElementTagNameMap[K] => {
@@ -27,8 +27,8 @@ export interface BoardPlace {
   people(): void;
   /** Projects known from elsewhere, for the first request of all. */
   projects(): string[];
-  /** Whether a computer of theirs answers just now. */
-  on(): boolean;
+  /** Whether a computer of theirs answers just now; with a name, that one. */
+  on(name?: string): boolean;
 }
 
 export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | ShadowRoot = document) {
@@ -37,9 +37,12 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
   const toast = make("div", "", "toast"), form = make("form", "", "ask"), words = make("textarea"), project = make("select"), other = make("input"), add = make("button", "Add"), said = make("p", "", "said");
   const sheet = make("dialog", "", "card-sheet");
   const now = (): number => Date.now() / 1000;
-  let chosen = "", needs = false, stage: Stage = "Requested", open = "", moving = false, asking = false;
+  let picked = false, chosen = "", needs = false, stage: Stage = "Requested", open = "", moving = false, asking = false;
   const all = new Set<Stage>();
-  let undo: { entry: string; until: number; text: string } | null = null, timer: ReturnType<typeof setTimeout> | undefined, writing: ReturnType<typeof setTimeout> | undefined;
+  let seen = "", carried: (() => void) | null = null;
+  /** A press or a drop just now, to be seen where it went: the card, brought into view once. */
+  let landed = "";
+  let undo: { entry: string; text: string } | null = null, hint = "", timer: ReturnType<typeof setTimeout> | undefined, writing: ReturnType<typeof setTimeout> | undefined;
 
   const back = button("", () => dialog.close(), "back");
   back.setAttribute("aria-label", "Back to chats");
@@ -73,16 +76,27 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
   const pressed = (b: HTMLButtonElement, on: boolean): HTMLButtonElement => (b.setAttribute("aria-pressed", String(on)), b);
   const shown = (cards: Card[]): Card[] => cards.filter((c) => (!chosen || c.project === chosen) && (!needs || needsYou(c)));
 
+  /** The computer its chat is on answers just now: then it is at work, and not only was. */
+  const there = (c: Card): boolean => place.on(c.claim?.machine || undefined);
+  const link = (text: string, url: string): HTMLAnchorElement => {
+    const a = make("a", text);
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    return a;
+  };
   function stateOf(tag: "p" | "span", c: Card, refs: ReadonlyMap<string, Card>): HTMLElement {
-    const mine = desk.said(c.id), line = make(tag, mine || stateLine(c, now(), refs), "state");
-    if (!mine && c.stage === "Working" && !c.asks) line.classList.add("at-work");
+    const mine = desk.said(c.id), line = make(tag, mine || stateLine(c, now(), refs, there(c)), "state");
+    if (!mine && c.stage === "Working" && !c.asks && there(c)) line.classList.add("at-work");
     if (!mine && !c.asks && needsYou(c)) line.classList.add("wants-you");
     return line;
   }
   function small(c: Card, refs: ReadonlyMap<string, Card>): HTMLElement {
-    const b = button("", () => { open = c.id; moving = false; draw(); }, "board-card");
+    const box = make("article", "", "board-card"), b = button("", () => { open = c.id; moving = false; draw(); }), test = toTry(c);
     b.dataset.card = c.id;
-    if (needsYou(c)) b.classList.add("needs");
+    if (needsYou(c)) box.classList.add("needs");
+    if (moves(c).length && !desk.refused(c.id)) box.classList.add("movable");
+    if (c.id === landed) box.classList.add("landed");
     const top = make("span", "", "of");
     top.append(make("span", c.project || "No project"));
     const due = dueLine(c, now());
@@ -90,8 +104,12 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     const line = stateOf("span", c, refs);
     b.append(top, make("strong", c.title), line);
     if (c.asks) b.append(make("span", c.asks.says, "asks"));
+    if (test?.says) b.append(make("span", test.says, "to-try"));
     if (c.ref) b.append(make("span", c.ref, "ref"));
-    return b;
+    box.append(b);
+    if (test?.url) box.append(link("Open it ↗", test.url));
+    box.onpointerdown = (e) => grab(e, c, box);
+    return box;
   }
 
   function column(name: Stage, cards: Card[], refs: ReadonlyMap<string, Card>): HTMLElement {
@@ -100,6 +118,8 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     section.classList.toggle("chosen", name === stage);
     h.append(make("span", String(list.length), "count"));
     section.append(h);
+    // One they just moved is never behind the button for the rest.
+    if (list.findIndex((c) => c.id === landed) >= FIRST) all.add(name);
     const most = all.has(name) ? list.length : FIRST;
     for (const c of list.slice(0, most)) section.append(small(c, refs));
     if (list.length > most) section.append(button(`${list.length - most} more`, () => { all.add(name); draw(); }, "more"));
@@ -124,12 +144,12 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     h.autofocus = true;
     const main = make("div", "", "whole"), line = stateOf("p", c, refs);
     main.append(h, line);
-    if (c.live?.url) {
-      const a = make("a", "Open ↗");
-      a.href = c.live.url;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      line.append(" · ", a);
+    if (c.live?.url) line.append(" · ", link("Open ↗", c.live.url));
+    const test = toTry(c);
+    if (test?.says || test?.url) {
+      const box = part("What to try", ...(test.says ? [make("p", test.says)] : []), ...(test.url ? [link("Open it ↗", test.url)] : []));
+      box.className = "to-try";
+      main.append(box);
     }
     if (c.asks) {
       const box = make("section", "", "asks");
@@ -145,36 +165,32 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     }
     const facts = make("dl");
     const fact = (name: string, value: string): void => { if (value) facts.append(make("dt", name), make("dd", value)); };
-    if (!/^(Asked|Proposed) by/.test(line.textContent!)) fact(c.by ? "Proposed by" : "Asked by", `${agentName(c.by) || "You"}, ${when(c.created, now())}`);
+    if (!/^(Asked|Proposed) by/.test(line.textContent!)) fact(c.by ? "Proposed by" : "Asked by", `${agentName(c.by) || "You"}, ${today(c.created, now())}`);
     fact("Worked on by", c.claim ? chatWords(c) : "");
     fact("Due", c.due ? dueWords(c.due) : "");
     fact("Waits for", c.waitsFor.map((id) => refs.get(id)).filter((x): x is Card => !!x && x.stage !== "Live").map((x) => (x.ref ? `${x.ref}, ${x.title}` : x.title)).join("\n"));
-    fact("Now", c.progress);
+    if (!test?.says) fact("Now", c.progress);
     fact("Version", c.live?.version ?? "");
     fact("Proof", c.live?.proof ?? "");
     fact("Branch", c.branch);
     if (facts.childElementCount) main.append(part("Details", facts));
     if (c.pr) {
-      const a = make("a", "Pull request ↗");
-      a.href = c.pr;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      main.append(a);
+      main.append(link("Pull request ↗", c.pr));
     }
     if (c.answer) main.append(part("You answered", make("p", c.answer.to, "quiet"), make("p", c.answer.says)));
     if (c.tried.length) main.append(part("What was tried", ...c.tried.map((x) => make("p", x))));
-    if (c.heard.length) main.append(part("Your notes", ...c.heard.flatMap((x) => [make("p", x.says), ...(x.late ? [make("small", `Came too late, ${when(x.at, now())}`)] : [])])));
+    if (c.heard.length) main.append(part("Your notes", ...c.heard.flatMap((x) => [make("p", x.says), ...(x.late ? [make("small", `Came too late, ${today(x.at, now())}`)] : [])])));
     const foot = make("footer"), held = heldBy(c);
     if (moving) {
       const rows = make("div", "", "moves");
       rows.setAttribute("role", "group");
       rows.setAttribute("aria-label", "Move to");
       for (const m of moves(c)) {
-        const b = button("", () => void go(c, m.stage, m.op!), "move-row");
+        const b = button("", () => void go(c, m.stage, m.op), "move-row");
         b.append(make("strong", m.stage), make("small", m.why));
-        b.disabled = !m.op;
         rows.append(b);
       }
+      rows.append(make("p", byThemselves(c), "quiet"));
       foot.append(rows, button("Back", () => { moving = false; draw(); }));
     } else {
       if (desk.refused(c.id)) foot.append(button(c.mine === "new" ? "Remove" : "I have read it", () => { open = ""; void desk.drop(c.id); }));
@@ -188,19 +204,21 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     return [top, main, foot];
   }
 
-  async function go(c: Card, to: Stage, op: "proposed" | "ready" | "done"): Promise<void> {
+  async function go(c: Card, to: Stage, op: Move): Promise<void> {
     open = "";
     moving = false;
     const entry = await desk.move(c, op);
     if (!entry) return;
-    undo = { entry, until: Date.now() + desk.undoMs, text: `${c.title}: moved to ${to}` };
+    undo = { entry, text: `Moved to ${to}: ${c.title}` };
+    hint = "";
+    landed = c.id;
     clearTimeout(timer);
-    timer = setTimeout(() => { undo = null; draw(); }, desk.undoMs);
+    timer = setTimeout(() => { undo = null; landed = ""; draw(); }, desk.undoMs);
     draw();
   }
 
   function draw(): void {
-    if (!dialog.open) return;
+    if (!dialog.open || carried) return;
     const cards = desk.cards(), refs = new Map(cards.map((c) => [c.id, c])), list = shown(cards), projects = projectsOf(cards);
     if (chosen && !projects.includes(chosen)) chosen = "";
     asOf.textContent = desk.asOf(place.on());
@@ -229,11 +247,17 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     if (undo) toast.append(make("span", undo.text), button("Undo", async () => {
       const u = undo!;
       undo = null;
+      landed = "";
       clearTimeout(timer);
       if (!(await desk.undo(u.entry))) said.textContent = "It has gone out already. Move it back on the card.";
       draw();
     }));
-    toast.hidden = !undo;
+    else if (hint) toast.append(make("span", hint));
+    toast.classList.toggle("says", !undo);
+    toast.hidden = !undo && !hint;
+    const moved_ = landed && body.querySelector<HTMLElement>(".landed");
+    if (moved_ && seen !== landed) moved_.scrollIntoView({ block: "nearest" });
+    seen = landed;
     choices(projects);
     const c = open ? refs.get(open) : undefined;
     if (c) {
@@ -261,10 +285,11 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
       project.replaceChildren(new Option("No project", ""), ...names.map((n) => new Option(n, n)), new Option("Another project…", OTHER));
       project.value = names.includes(was) || was === OTHER ? was : chosen;
     }
-    if (!words.value && project.value !== OTHER) project.value = chosen || (names.includes(project.value) ? project.value : "");
+    // What they look at just now, else what they chose last; their own choice stands until the request is added.
+    if (!picked && project.value !== OTHER) project.value = chosen || (names.includes(desk.project()) ? desk.project() : "");
     other.hidden = project.value !== OTHER;
   }
-  project.onchange = () => { other.hidden = project.value !== OTHER; if (!other.hidden) other.focus(); };
+  project.onchange = () => { picked = true; if (project.value !== OTHER) void desk.choose(project.value); other.hidden = project.value !== OTHER; if (!other.hidden) other.focus(); };
   const grow = (): void => {
     words.style.height = "auto";
     words.style.height = `${Math.min(words.scrollHeight, 220)}px`;
@@ -290,7 +315,9 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     words.value = said.textContent = "";
     clearTimeout(writing);
     void desk.write("");
-    if (other.value) other.value = "";
+    if (project.value === OTHER) void desk.choose(name), project.value = "";
+    other.value = "";
+    picked = false;
     needs = false;
     stage = "Requested";
     if (chosen && chosen !== name) chosen = "";
@@ -298,10 +325,82 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     draw();
   };
 
+  /** A card taken with the mouse and put into another column, where the columns stand beside each other. A finger scrolls. */
+  function grab(e: PointerEvent, c: Card, box: HTMLElement): void {
+    if (e.button || e.pointerType !== "mouse" || carried || (e.target as Element).closest("a") || tabs.offsetParent) return;
+    const to = new Map(desk.refused(c.id) ? [] : moves(c).map((m) => [m.stage, m])), from = { x: e.clientX, y: e.clientY };
+    let ghost: HTMLElement | null = null, over: Stage | "" = "", dx = 0, dy = 0;
+    let columns: HTMLElement[] = [];
+    // The page is drawn smaller than its measures: what the pointer says is in the window's, what a style says isn't.
+    const scale = (): number => box.getBoundingClientRect().width / box.offsetWidth || 1;
+    const move = (m: PointerEvent): void => {
+      if (!ghost) {
+        if (Math.hypot(m.clientX - from.x, m.clientY - from.y) < 6) return;
+        if (!to.size) {
+          const held = heldBy(c);
+          stop();
+          if (held) hint = `${held.replace(/ on .*/, "")} is working on this. Stop it in its chat before you move the card.`, clearTimeout(timer), undo = null, timer = setTimeout(() => { hint = ""; draw(); }, 6000);
+          return draw();
+        }
+        // Drawn anew since the press: the same card, in its new place.
+        if (!box.isConnected) box = body.querySelector<HTMLElement>(`button[data-card="${c.id}"]`)?.closest("article") ?? box;
+        columns = [...body.querySelectorAll<HTMLElement>("[data-column]")];
+        const r = box.getBoundingClientRect();
+        dx = from.x - r.left;
+        dy = from.y - r.top;
+        ghost = box.cloneNode(true) as HTMLElement;
+        ghost.classList.add("carried");
+        ghost.style.width = `${box.offsetWidth}px`;
+        ghost.setAttribute("aria-hidden", "true");
+        dialog.append(ghost);
+        box.classList.add("away");
+        carried = stop;
+        dialog.classList.add("carrying");
+        for (const s of columns) {
+          const m = to.get(s.dataset.column as Stage);
+          s.classList.toggle("takes", !!m);
+          if (m) s.querySelector("h3")!.append(make("small", m.why));
+        }
+      }
+      const k = scale();
+      ghost.style.transform = `translate(${(m.clientX - dx) / k}px, ${(m.clientY - dy) / k}px) rotate(1.2deg)`;
+      const at = columns.find((s) => { const r = s.getBoundingClientRect(); return m.clientX >= r.left && m.clientX < r.right && m.clientY >= r.top && m.clientY < r.bottom; });
+      over = at && to.has(at.dataset.column as Stage) ? (at.dataset.column as Stage) : "";
+      for (const s of columns) s.classList.toggle("over", s.dataset.column === over);
+    };
+    const stop = (): void => {
+      carried = null;
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", drop);
+      removeEventListener("pointercancel", stop);
+      removeEventListener("blur", stop);
+      removeEventListener("keydown", key, true);
+      if (!ghost) return;
+      ghost.remove();
+      dialog.classList.remove("carrying");
+      // The press that ends it isn't one on the card.
+      const no = (x: MouseEvent): void => { x.stopPropagation(); x.preventDefault(); };
+      addEventListener("click", no, { capture: true, once: true });
+      setTimeout(() => removeEventListener("click", no, true));
+      draw();
+    };
+    const drop = (): void => {
+      const m = ghost && over ? to.get(over) : undefined;
+      stop();
+      if (m) void go(c, m.stage, m.op);
+    };
+    const key = (x: KeyboardEvent): void => { if (x.key === "Escape" && ghost) { x.preventDefault(); x.stopPropagation(); stop(); } };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", drop);
+    addEventListener("pointercancel", stop);
+    addEventListener("blur", stop);
+    addEventListener("keydown", key, true);
+  }
+
   sheet.addEventListener("close", () => { if (open && dialog.open) { open = ""; moving = false; draw(); } });
   sheet.onclick = (e) => { if (e.target === sheet) sheet.close(); };
   sheet.addEventListener("cancel", (e) => { if (moving) { e.preventDefault(); moving = false; draw(); } });
-  dialog.addEventListener("close", () => { if (sheet.open) sheet.close(); open = ""; moving = false; undo = null; desk.closed(); });
+  dialog.addEventListener("close", () => { carried?.(); if (sheet.open) sheet.close(); open = ""; moving = false; undo = null; hint = landed = ""; desk.closed(); });
   desk.onChange(draw);
   setInterval(() => { if (dialog.open && !document.hidden) void desk.open().then(() => { if (!sheet.open) draw(); }); }, 60_000);
   return {
@@ -316,7 +415,7 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     reset(): void {
       dialog.close();
       chosen = open = words.value = other.value = said.textContent = "";
-      needs = moving = false;
+      needs = moving = picked = false;
       stage = "Requested";
       all.clear();
       chips.replaceChildren();

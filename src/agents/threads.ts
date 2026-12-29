@@ -395,7 +395,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     },
     people: () => backlog.people(),
     projects: () => [...new Set(agents.computers().flatMap((v) => (v.state?.sessions ?? []).map((s) => s.folder.split(/[\\/]/).pop() ?? "")))].filter((n) => /^[A-Za-z0-9][\w .+-]{0,39}$/.test(n)).slice(0, 40),
-    on: () => agents.computers().some((v) => v.host.owner === owner && !!v.state && !v.silent && !v.trouble),
+    on: (name) => agents.computers().some((v) => v.host.owner === owner && !!v.state && !v.silent && !v.trouble && (!name || name === v.state.host || name === v.host.name)),
   }, root);
   const backlog = backlogView(agents, () => owner, root, async (link, handover) => {
     const account = owner;

@@ -28,12 +28,12 @@ export interface KeptEntry extends Entry {
   /** Refused for good, in the computer's words: it stays here to be read. */
   why?: string;
 }
-/** `draft`: words typed as a new request and not added yet. */
-export interface BoardKept { entries: KeptEntry[]; draft?: string }
+/** `draft`: words typed as a new request and not added yet. `project`: the one chosen last for a new request. */
+export interface BoardKept { entries: KeptEntry[]; draft?: string; project?: string }
 const str = (v: unknown, n: number): string => (typeof v === "string" ? v.slice(0, n) : "");
 export function readKeptBoard(raw: unknown): BoardKept {
-  const all = (raw as { entries?: unknown } | null)?.entries, draft = str((raw as { draft?: unknown } | null)?.draft, 20_000);
-  return { ...(draft ? { draft } : {}), entries: (Array.isArray(all) ? all : []).flatMap((v): KeptEntry[] => {
+  const all = (raw as { entries?: unknown } | null)?.entries, draft = str((raw as { draft?: unknown } | null)?.draft, 20_000), project = str((raw as { project?: unknown } | null)?.project, 40);
+  return { ...(draft ? { draft } : {}), ...(project ? { project } : {}), entries: (Array.isArray(all) ? all : []).flatMap((v): KeptEntry[] => {
     const e = v as KeptEntry | null;
     if (!e || !isEntryId(e.entry) || !Number.isSafeInteger(e.at) || !["add", "proposed", "ready", "done"].includes(e.op) || !/^[0-9a-f]{12}$/.test(e.id)) return [];
     if (e.op === "add" && !(e.item && typeof e.item.title === "string" && typeof e.item.said === "string")) return [];
@@ -65,7 +65,7 @@ export function boardDesk(o: BoardDeskOptions) {
   const fns = new Set<() => void>();
   let of: string | null = null, epoch = 0, box: ReturnType<BoardDeskOptions["box"]> | null = null;
   let board: Board | null = null, copyId = "", entries: KeptEntry[] = [], kept = true, loaded = false, looked = 0, answered = false;
-  let draft = "", loading: Promise<void> | null = null;
+  let draft = "", project = "", loading: Promise<void> | null = null;
   let sending: Promise<void> | null = null, timer: ReturnType<typeof setTimeout> | undefined;
   const failed = new Map<string, number>();
   const changed = (): void => { for (const fn of [...fns]) fn(); };
@@ -81,7 +81,7 @@ export function boardDesk(o: BoardDeskOptions) {
     board = null;
     copyId = "";
     entries = [];
-    draft = "";
+    draft = project = "";
     loading = null;
     failed.clear();
     loaded = answered = false;
@@ -138,6 +138,7 @@ export function boardDesk(o: BoardDeskOptions) {
     if (at !== epoch || !got) return;
     loaded = true;
     draft ||= got.draft ?? "";
+    project ||= got.project ?? "";
     entries = [...got.entries, ...entries.filter((e) => !got.entries.some((x) => x.entry === e.entry))];
     // Added before it could be opened: put with the rest now.
     if (!kept) await change((list) => list);
@@ -257,6 +258,15 @@ export function boardDesk(o: BoardDeskOptions) {
       const at = epoch;
       await load();
       if (at === epoch && loaded && draft === text) await box!.use(of!, (k) => { if (text) k.draft = text; else delete k.draft; });
+    },
+    project: (): string => project,
+    /** The project chosen for a new request: the next one begins with it. */
+    async choose(name: string): Promise<void> {
+      if (name === project || !who()) return;
+      const at = epoch;
+      await load();
+      project = name;
+      if (at === epoch && loaded) await box!.use(of!, (k) => { if (name) k.project = name; else delete k.project; });
     },
     /** A computer's word on one entry (nswp-agents D440). Without `never` it is tried again there, or sent again from here. */
     async heard(content: Record<string, unknown>): Promise<void> {

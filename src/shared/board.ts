@@ -193,13 +193,14 @@ export const projectsOf = (cards: readonly Card[]): string[] => [...new Set(card
 
 const clock = (at: number): string => new Date(at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const dayOf = (at: number): string => new Date(at * 1000).toDateString();
-/** "15:49" today, "yesterday 15:49", else "24 December". */
+/** "15:49" today, "yesterday 15:49", else "December 24". */
 export function when(at: number, now: number): string {
   if (dayOf(at) === dayOf(now)) return clock(at);
   if (dayOf(at) === dayOf(now - 86400)) return `yesterday ${clock(at)}`;
-  return new Date(at * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+  return new Date(at * 1000).toLocaleDateString("en-US", { day: "numeric", month: "long" });
 }
-const today = (at: number, now: number): string => (dayOf(at) === dayOf(now) ? `today ${clock(at)}` : when(at, now));
+/** With its day, today too: "today 15:49". */
+export const today = (at: number, now: number): string => (dayOf(at) === dayOf(now) ? `today ${clock(at)}` : when(at, now));
 const since = (at: number, now: number): string => {
   const min = Math.max(0, Math.round((now - at) / 60));
   return min < 1 ? "just now" : min < 60 ? `${min} min ago` : min < 24 * 60 ? `${Math.floor(min / 60)} h ago` : when(at, now);
@@ -211,8 +212,18 @@ const agentWords = (c: NonNullable<Card["claim"]>): string => {
   return c.machine ? `${who} on ${c.machine}` : who;
 };
 
-/** The one line of state on a card. */
-export function stateLine(c: Card, now: number, refs: ReadonlyMap<string, Card> = new Map()): string {
+/** What to try, in the sentence its agent finished with, and the address in it, if there is one. */
+export function toTry(c: Card): { says: string; url: string } | null {
+  if (c.stage !== "Testing" || c.waits !== "adam" || c.asks) return null;
+  const found = /https:\/\/[^\s<>"]+/.exec(c.progress)?.[0].replace(/[).,;:!?]+$/, "") ?? "", url = https(found);
+  const says = (url ? c.progress.replace(found, "").replace(/\(\s*\)/g, "").replace(/[\s:]+([.,;!?])/g, "$1").replace(/\s+/g, " ").replace(/[\s:,(-]+$/, "").trim() : c.progress) || c.checks[0] || "";
+  return { says, url };
+}
+/**
+ * The one line of state on a card. `on`: the computer its chat is on answers just now. Where it doesn't, the last news
+ * has its time as the copy had it: how long ago it was says nothing about now.
+ */
+export function stateLine(c: Card, now: number, refs: ReadonlyMap<string, Card> = new Map(), on = true): string {
   const open = c.waitsFor.map((id) => refs.get(id)).filter((x): x is Card => !!x && x.stage !== "Live");
   const waiting = open.length ? `Waits for ${open.map((x) => x.ref || x.title).join(", ")}` : "";
   if (c.stage === "Live") {
@@ -223,10 +234,10 @@ export function stateLine(c: Card, now: number, refs: ReadonlyMap<string, Card> 
   if (c.stage === "Working") {
     const who = c.claim ? agentWords(c.claim) : "An agent";
     const still = c.waits === "tests" ? "waits for tests" : c.waits === "release" ? "waits for a release" : c.waits === "answer" ? "waits for another chat" : "";
-    return `${who}, ${still || `last news ${since(c.at, now)}`}`;
+    return `${who}, ${still || `last news ${on ? since(c.at, now) : when(c.at, now)}`}`;
   }
   if (waiting) return waiting;
-  if (c.stopped) return "Stopped without a word. Its branch is kept.";
+  if (c.stopped) return "It stopped without saying why. Its work is kept.";
   if (c.by) return `Proposed by ${agentName(c.by)}, ${today(c.created, now)}`;
   return `Asked by you, ${today(c.created, now)}`;
 }
@@ -235,23 +246,23 @@ export function dueLine(c: Card, now: number): { text: string; late: boolean } |
   if (!c.due || c.stage === "Live") return null;
   const [y, m, d] = c.due.split("-").map(Number), end = new Date(y!, m! - 1, d!, 23, 59, 59).getTime() / 1000;
   if (end - now > 7 * 86400) return null;
-  const day = new Date(y!, m! - 1, d!).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+  const day = new Date(y!, m! - 1, d!).toLocaleDateString("en-US", { day: "numeric", month: "long" });
   return { text: end < now ? `Was due ${day}` : dayOf(end) === dayOf(now) ? "Due today" : `Due ${day}`, late: end < now };
 }
 export const dueWords = (due: string): string => {
   const [y, m, d] = due.split("-").map(Number);
-  return new Date(y!, m! - 1, d!).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  return new Date(y!, m! - 1, d!).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" });
 };
 export const chatWords = (c: Card): string => (c.claim ? agentWords(c.claim) : "");
 
-/** Where a card may go by their press, and in words why not where it can't. Stopping a chat at work is a press of its own. */
-export function moves(c: Card): { stage: Stage; op: Move | null; why: string }[] {
-  return STAGES.map((stage) => {
-    if (stage === c.stage) return { stage, op: null, why: "It is here now." };
-    if (stage === "Working") return { stage, op: null, why: "An agent takes it from Next by itself." };
-    if (stage === "Testing") return { stage, op: null, why: "Comes by itself once it is built." };
-    return { stage, op: stage === "Requested" ? "proposed" : stage === "Next" ? "ready" : "done", why: stage === "Next" ? "The next free agent may take it." : stage === "Requested" ? "Nobody starts it yet." : "Done. No agent works on it any more." };
-  });
-}
+const MOVES: { stage: Stage; op: Move; why: string }[] = [
+  { stage: "Requested", op: "proposed", why: "Nobody starts it yet." },
+  { stage: "Next", op: "ready", why: "The next free agent may take it." },
+  { stage: "Live", op: "done", why: "Done. No agent works on it anymore." },
+];
+/** Where a card may go by their press; nowhere while an agent is on it. Stopping a chat at work is a press of its own. */
+export const moves = (c: Card): { stage: Stage; op: Move; why: string }[] => (heldBy(c) ? [] : MOVES.filter((m) => m.stage !== c.stage));
+/** The stages no press leads to, in one line. */
+export const byThemselves = (c: Card): string => (c.stage === "Working" ? "Testing comes by itself." : c.stage === "Testing" ? "Working comes by itself." : "Working and Testing come by themselves.");
 /** An agent is on it: moving it now would leave that one at work beside the next. */
 export const heldBy = (c: Card): string => (c.stage === "Working" && c.claim ? agentWords(c.claim) : "");

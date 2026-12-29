@@ -18,7 +18,7 @@ export function boardHere(agents: Agents, me: () => string | null, vault: typeof
   const desk = boardDesk({
     me, vault, storage, signedOut: signedOutHere,
     // One for each account, and never gone by itself: what is in it may be all there is of a request.
-    box: (account) => sealedBox({ key: `bitportal:agents-board:${account.slice(0, 16)}`, vault, mayKeep: (a) => !visitOnly(a), storage, keptMs: Infinity }, readKeptBoard, (k) => !k.entries.length && !k.draft),
+    box: (account) => sealedBox({ key: `bitportal:agents-board:${account.slice(0, 16)}`, vault, mayKeep: (a) => !visitOnly(a), storage, keptMs: Infinity }, readKeptBoard, (k) => !k.entries.length && !k.draft && !k.project),
     computers: () => agents.computers().filter((v) => v.host.owner === me()).map((v) => v.host.pubkey),
     leave: (content) => agents.leaveEntry?.(content) ?? Promise.resolve(false),
     async fetch(account, computers) {
