@@ -872,9 +872,17 @@ async function deliveryTrial(panel = false) {
     const db=new DatabaseSync(path.join(codexHome,"state_5.sqlite"));
     try {db.prepare("update threads set updated_at=? where id=?").run(nowS(),ids.cx);} finally {db.close();}
     const page=await profile.newPage();
+    // The thread last in front opens by itself, and a phone shows it in the list's place: the row is pressed only where it didn't.
+    const inFront=async()=>await page.locator("#draft").isVisible() && (await page.locator("#title").innerText()).startsWith(titles.cx.slice(0,20));
     const open=async()=>{
       await page.goto(PORTAL+"/agents/");
-      await page.locator("button:visible").filter({hasText:titles.cx}).first().click({timeout:20000});
+      const listed=page.locator("button:visible").filter({hasText:titles.cx}).first();
+      for (let i=0;i<8 && !await inFront();i++) {
+        await until(async()=>await inFront() || await listed.isVisible(),5000);
+        if (!await inFront()) await listed.click({timeout:1500}).catch(()=>{});
+        await until(inFront,1500);
+      }
+      if (!await inFront()) throw Error("the thread didn't open: "+(await page.locator("#threads").innerText().catch(()=>"")).slice(0,200));
     };
     await open();
     const control=page.locator("#steer"), draft=page.locator("#draft"), send=page.locator("#send");
@@ -1267,7 +1275,10 @@ async function runningTurn() {
   await phone.goto(PORTAL + "/agents/");
   for (const when of ["on another device", "there after a reload"]) {
     const theirs = phone.locator("#threads button[data-thread]:visible,#threads button[data-shortcut]:visible").filter({ hasText: titles.saved }).first();
-    if (await until(() => theirs.isVisible(), 20000)) await press(theirs);
+    // After the reload it stands in front by itself.
+    const inFront = () => phone.locator("#threads #draft").isVisible();
+    if (when === "there after a reload") await until(inFront, 20000);
+    else if (await until(() => theirs.isVisible(), 20000)) await press(theirs);
     await inOrder(`running: the same ${when}`, phone.locator("#threads #lines"), ["Build the long wall", ...WAITING]);
     if (when === "on another device") await phone.reload();
   }
@@ -4330,7 +4341,8 @@ async function whoPage(size) {
   const choose = async (name) => { await press(page.locator("#who-answers")); await press(page.locator("dialog.who-sheet .who-row").filter({ hasText: name })); };
   const turns = () => calls().filter((c) => c.step === "turn" || c.step === "thread/start").length;
   const openChat = async (title) => {
-    if (phone && await page.locator("#who-answers").isVisible().catch(() => false)) { await page.goto(PORTAL + "/agents/"); }
+    // Back to the list, as a person does it: loaded again, the page would bring this thread back.
+    if (phone && await page.locator("#who-answers").isVisible().catch(() => false)) await press(page.locator("#toggle"));
     const row = page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: title }).first(), search = page.locator("#search"), open = async () => (await page.locator("#title").innerText({ timeout: 1000 }).catch(() => "")).includes(title);
     // Looked for by its name, as only the five latest stand above the folders.
     await until(() => search.isVisible(), 30000);
