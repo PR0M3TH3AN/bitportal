@@ -116,7 +116,7 @@ import { accessOf, askAccess, denyRead, denyUnread, itemsRefused, keepAccess, li
 const LISTS_REFRESH_S = 300;
 const LISTS_UNREAD_WORDS = "This copy's block list couldn't be read from any relay, so worlds from people you don't follow aren't shown. The starter set and your saved doors are here as always.";
 import { loadTastes } from "../shared/tastes.js";
-import { currentDoors, FURTHER_PAGES, furtherFilter, furtherPage, loadPool, POOL_FILTER, POOL_MOST, POOL_RETRY_MS, poolAnswered, poolFull, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
+import { currentDoors, FURTHER_PAGES, furtherFilter, furtherPage, loadPool, POOL_FILTER, POOL_MOST, POOL_RETRY_MS, poolAnswered, poolFull, poolStale, savedDoors, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
 import { searchFromHash } from "../shared/search-arrival.js";
 import { DOOR_SURFACE, drawnSmall, keepDoorLook } from "./door-look.js";
 import type { Cyberspace } from "./cyberspace.js";
@@ -3767,9 +3767,10 @@ async function start(): Promise<void> {
   // stands there that they didn't put there themselves (the owner, 2026-12-07: "the saved doors comes prepopulated.
   // These should be empty until the user actualy saves some doors"). The starter set is the Feed's.
   const cyberSaved = (): { stretches: { title: string; entries: Entry[] }[]; hint: string } => {
-    const byId = new Map(poolWorlds().known.map((e) => [e.id, e]));
+    const { known } = poolWorlds();
+    const byId = new Map(known.map((e) => [e.id, e]));
     const entriesOf = (ids: string[]) => ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
-    const mine = entriesOf(savedEntries(saved, catalog).map((s) => s.id));
+    const mine = savedDoors(savedEntries(saved, catalog), known, catalog, poolCatalog!);
     const followedLists = catalog.lists.filter((l) => !l.starter && !l.operator);
     const stretches = [
       ...(mine.length ? [{ title: "Your saved places", entries: mine }] : []),

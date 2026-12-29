@@ -1013,7 +1013,8 @@ first step (with `--list-only` too) also writes it to be signed once more, with
 the status `retired`, and the second keeps what was signed in
 `src/starter/retired/`. Publish it as below, after the version with the new list
 is live. BitPortal then shows it nowhere, except to somebody who saved its door:
-in their room it keeps its picture, and the Airlock says "No longer listed". Three technical
+in their room and in Saved Doors it stays, with its picture, and the Airlock
+says "No longer listed". Three technical
 samples (A-Frame's, the Immersive Web's and three.js's) were taken off this way;
 the Forge's Dev Worlds has doors to them.
 

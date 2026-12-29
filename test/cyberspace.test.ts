@@ -4,7 +4,7 @@ import { buildCatalog, type StarterBundle, type Entry } from "../src/shared/cata
 import bundle from "../src/starter/starter-set.json";
 import forge from "../src/starter/announcements/forge.event.json";
 import { hallPicture } from "../src/shared/preview.js";
-import { currentDoors, FURTHER_PAGES, furtherFilter, furtherPage, pagesOf, POOL_FILTER, POOL_FRESH_MS, POOL_MOST, poolFull, poolStale, search, tidyPool } from "../src/shared/cyberspace.js";
+import { currentDoors, savedDoors, FURTHER_PAGES, furtherFilter, furtherPage, pagesOf, POOL_FILTER, POOL_FRESH_MS, POOL_MOST, poolFull, poolStale, search, tidyPool } from "../src/shared/cyberspace.js";
 
 const key = (n: number) => new Uint8Array(32).fill(n);
 const ALICE = key(1);
@@ -41,6 +41,20 @@ describe("current signed doors", () => {
       expect(currentDoors([first], room, catalog(e))).toEqual([]);
       expect(currentDoors([first], catalog(e), room)).toEqual([]);
     }
+  });
+
+  it("a saved door that is no longer listed stays among the saved ones, in its place, and in nothing else", () => {
+    const retired = world("hill", ALICE, { status: "retired" }, T + 1), room = catalog(old);
+    for (const [here, pool] of [[room, catalog(retired)], [catalog(retired), room]] as const) {
+      const known = currentDoors([first, other], here, pool);
+      expect(known).toEqual([other]);
+      expect(savedDoors([first, other], known, here, pool).map((e) => [e.id, e.world.status])).toEqual([[first.id, "retired"], [other.id, "live"]]);
+    }
+    // Known here only from their own saved copy, which has the newer announcement already.
+    expect(savedDoors([entry(retired)], [], room, room).map((e) => e.event.id)).toEqual([retired.id]);
+    // One that turned out to be for adults isn't brought back.
+    const adult = catalog(world("hill", ALICE, { audience: "adult", status: "retired" }, T + 1));
+    expect(savedDoors([first], [], room, adult)).toEqual([]);
   });
 
   it("the offline Forge door uses the publisher's current full and soft mirrors", () => {
