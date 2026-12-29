@@ -14,11 +14,15 @@
 //   npm run build && SLOW=4 GPU=vulkan ROUNDS=3 npm run trial -- trials/phone-arrival-time.mjs
 //   SHOTS=<folder> also keeps what the screen shows each second, in one more visit whose times aren't used.
 //
+// To compare two builds (never merged; for PR 866), one run for each, in the order A B B A:
+//   LINE="slow 4G"  only this line ("fast" is there too)   HEADSET=1  a desk-sized page with the kit's made-up headset, links only
+//   OUT=<file.json>  every visit's figures, for trials/arrival-compare.mjs
+//
 // Two trials of a mend, made by this trial's own serving, with the build as it is:
 //   EARLY=1    a small script first in the room's and Cyberspace's page sends a link into the page that keeps the screen before
 //              the place's code is asked for (the choices of `shellWanted`, but for ?plain=0 and the move's switch).
 //   LETTERS=free  the letters' files cost the line nothing: the most that not waiting for them could give.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -33,7 +37,10 @@ if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first:
 const portal = servedFrom(DIST);
 const drawing = process.env.GPU ? ["--ignore-gpu-blocklist", "--enable-gpu", ...(process.env.GPU === "vulkan" ? ["--use-angle=vulkan", "--enable-features=Vulkan"] : [])] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 /** Milliseconds before a file starts, and megabits a second for all of them together. */
-const LINES = { "4G": { wait: 100, mbps: 9 }, "slow 4G": { wait: 150, mbps: 1.6 } };
+const LINES = { "4G": { wait: 100, mbps: 9 }, "slow 4G": { wait: 150, mbps: 1.6 }, fast: { wait: 20, mbps: 60 } };
+const ONLY = process.env.LINE ? [process.env.LINE] : ["4G", "slow 4G"];
+if (!ONLY.every((line) => LINES[line])) throw new Error(`LINE is one of: ${Object.keys(LINES).join(", ")}`);
+const HEADSET = process.env.HEADSET === "1";
 const SLOW = Number(process.env.SLOW ?? 4);
 const ROUNDS = Number(process.env.ROUNDS ?? 1);
 const SILENT = process.env.RELAYS === "silent";
@@ -44,7 +51,7 @@ const DECIDES = `(() => { try {
   if (new URLSearchParams(location.search).get("plain") === "1" || sessionStorage.getItem("bitportal:plain") === "1") return;
   location.replace("/shell/#to=" + encodeURIComponent(location.pathname + location.search + location.hash));
 } catch {} })();`;
-const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
+const PHONE = HEADSET ? { viewport: { width: 1280, height: 800 } } : { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
 setTimeout(() => { console.log("FAIL not over in twenty minutes"); process.exit(1); }, 1_200_000).unref();
 
 const sizes = new Map();
@@ -62,7 +69,11 @@ const watch = () => {
     if (e.data?.nswp === "outcome" && e.data.name === "arrive") globalThis.__counted = e.data;
   }, true);
   // When the page itself first shows anything (its words or a picture; the 3D canvas is told apart, as "drawn").
-  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.name === "first-contentful-paint") globalThis.__firstSeen = performance.timeOrigin + e.startTime; }).observe({ type: "paint", buffered: true }); } catch { /* not told */ }
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.name === "first-contentful-paint") {
+    globalThis.__firstSeen = performance.timeOrigin + e.startTime;
+    // The first words of the whole trip: a link's first page may show them before the page that keeps the screen does.
+    if (window.top === window && location.pathname !== "/") sessionStorage.setItem("trial:first-words", String(Math.min(Number(sessionStorage.getItem("trial:first-words") ?? Infinity), globalThis.__firstSeen)));
+  } }).observe({ type: "paint", buffered: true }); } catch { /* not told */ }
   if (!location.pathname.startsWith("/walk/")) return;
   const seen = (globalThis.__phoneTimes = { busy: [] });
   const once = (name) => { seen[name] ??= now(); };
@@ -173,7 +184,7 @@ try {
         await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
       } else {
         opened = Date.now();
-        await page.goto(`${PORTAL}${cyber ? "/walk/cyberspace/" : "/walk/"}`, { timeout: 60000, waitUntil: "commit" });
+        await page.goto(`${PORTAL}${cyber ? "/walk/cyberspace/" : "/walk/"}${HEADSET ? "?xr=emulate" : ""}`, { timeout: 60000, waitUntil: "commit" });
       }
       const room = () => page.frames().find((f) => { try { return f !== page.mainFrame() && new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
       let t = null;
@@ -188,17 +199,17 @@ try {
       if (shots) { await page.close(); continue; }
       await page.waitForTimeout(500);
       const counted = await page.evaluate(() => globalThis.__counted ?? null).catch(() => null);
-      const [keeper, firstSeen] = await page.evaluate(() => [location.pathname.startsWith("/shell") ? performance.timeOrigin : null, globalThis.__firstSeen ?? null]).catch(() => [null, null]);
+      const [keeper, firstSeen, words] = await page.evaluate(() => [location.pathname.startsWith("/shell") ? performance.timeOrigin : null, globalThis.__firstSeen ?? null, Number(sessionStorage.getItem("trial:first-words")) || null]).catch(() => [null, null, null]);
       if (keeper === null) { failed++; console.log(`FAIL ${name}: not inside the page that keeps the screen (${page.url()})`); await page.close(); continue; }
       const code = Math.max(t.start, ...asked.filter((a) => a.path.endsWith(".js") && a.at <= t.canvas).map((a) => a.at));
       const end = t.place ?? t.ready;
       const marks = [["before the page that keeps the screen", opened, keeper], ["that page, to the place's own", keeper, t.start], ["place's code comes", t.start, code], ["code starts, letters", code, t.canvas], ["room built", t.canvas, t.program ?? t.ready], ["room's programs, to ready", t.program ?? t.ready, t.ready], ...(cyber ? [["Cyberspace built and shown", t.ready, end]] : []), ["then until they walk", end, t.walks]];
       const busy = (from, to) => t.busy.reduce((k, [at, ms]) => k + Math.max(0, Math.min(to, at + ms) - Math.max(from, at)), 0);
       const kb = Math.round(asked.filter((a) => a.at <= t.walks).reduce((k, a) => k + a.bytes, 0) / 1024);
-      const row = { walks: t.walks - opened, counted: counted?.ms ?? null, firstSeen: firstSeen ? firstSeen - opened : null, stages: marks.map(([words, a, b]) => [words, b - a, busy(a, b)]) };
+      const row = { walks: t.walks - opened, counted: counted?.ms ?? null, firstSeen: firstSeen ? firstSeen - opened : null, words: words ? words - opened : null, kb, stages: marks.map(([words, a, b]) => [words, b - a, busy(a, b)]) };
       if (!all.has(name)) all.set(name, []);
       all.get(name).push(row);
-      console.log(`ok   ${name}: walks at ${s(row.walks)} s; counted as ${row.counted === null ? "NOT HEARD" : s(row.counted)}; ${kb} KB; first drawn at ${t.drawn ? s(t.drawn - opened) : "?"}; the page that keeps the screen first shows something at ${firstSeen ? s(firstSeen - opened) : "?"}; doors sorted in ${t.sortTo ? s(t.sortTo - t.sortFrom) : "?"}`);
+      console.log(`ok   ${name}: walks at ${s(row.walks)} s; counted as ${row.counted === null ? "NOT HEARD" : s(row.counted)}; ${kb} KB; first drawn at ${t.drawn ? s(t.drawn - opened) : "?"}; the page that keeps the screen first shows something at ${firstSeen ? s(firstSeen - opened) : "?"}; first words at ${words ? s(words - opened) : "?"}; doors sorted in ${t.sortTo ? s(t.sortTo - t.sortFrom) : "?"}`);
       console.log(`       ${row.stages.map(([words, ms, work]) => `${words} ${s(ms)} (busy ${s(work)})`).join(" | ")}`);
       if (visit === "first") {
         const mine = asked.filter((a) => a.at <= t.walks && a.bytes);
@@ -211,7 +222,7 @@ try {
     }
     await ctx.close();
   };
-  for (let n = 0; n < ROUNDS; n++) for (const line of Object.keys(LINES)) for (const place of ["Cyberspace by a link", "Cyberspace from the front page", "the room by a link"]) await visits(place, line);
+  for (let n = 0; n < ROUNDS; n++) for (const line of ONLY) for (const place of ["Cyberspace by a link", ...(HEADSET ? [] : ["Cyberspace from the front page"]), "the room by a link"]) await visits(place, line);
   if (process.env.SHOTS) for (const place of ["Cyberspace by a link", "Cyberspace from the front page"]) await visits(place, "4G", { shots: true });
 } finally {
   await browser.close();
@@ -220,5 +231,6 @@ for (const [name, rows] of all) {
   const counted = rows.map((r) => r.counted).filter((x) => x !== null);
   console.log(`MEASURED ${name}, middle of ${rows.length}: walks ${s(middle(rows.map((r) => r.walks)))}, counted ${counted.length ? s(middle(counted)) : "?"}, first seen ${s(middle(rows.map((r) => r.firstSeen ?? 0)))} | ${rows[0].stages.map(([words], i) => `${words} ${s(middle(rows.map((r) => r.stages[i][1])))} (busy ${s(middle(rows.map((r) => r.stages[i][2])))})`).join(" | ")}`);
 }
+if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify({ dist: DIST, headset: HEADSET, slow: SLOW, failed, visits: Object.fromEntries(all) }, null, 1));
 console.log(failed ? `${failed} never got there` : "every visit got there");
 process.exit(failed ? 1 : 0);
