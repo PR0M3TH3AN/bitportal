@@ -8,6 +8,7 @@
 // - An upright phone, a door that goes straight through: Back, and they are by it; Forward, and they are in the world; loaded
 //   again in the world, they are still in it, and Back leads to that door as before.
 // - A first door, whose card is read and pressed. A world that says nothing of being framed (no manifest), by the whole tab.
+// - A world with a manifest that refuses the frame, and one too slow to answer: both end in the whole tab.
 // - A computer, and a computer with the screen filled: the screen stays filled.
 // - A shared link, opened from a page of somebody else's: Back leads to that page, and not into the world again.
 // - From one world by its door into the next: Back, the first world; Back again, Cyberspace.
@@ -50,12 +51,12 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 
 const PHONE = { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true }, DESK = { viewport: { width: 1280, height: 800 } };
 /** `noted`: they have seen the first door's note, so a door that checks out goes straight through. `slow`: what keeps them waiting. */
-async function visitor(name, { device = PHONE, noted = true, manifest = true } = {}) {
+async function visitor(name, { device = PHONE, noted = true, manifest = true, refuses = false } = {}) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...device });
   const v = { name, ctx, went: [], next: null, slow: { manifest: 0, world: 0 } };
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { try { const m = JSON.parse(String(raw)); if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); else if (m[0] === "EVENT") ws.send(JSON.stringify(["OK", m[1].id, true, ""])); } catch { /* not words of a relay's */ } }));
   await ctx.route("**/*", async (route) => {
-    const req = route.request(), u = new URL(req.url()), html = (body) => route.fulfill({ status: 200, contentType: "text/html", body }).catch(() => {});
+    const req = route.request(), u = new URL(req.url()), html = (body, headers = {}) => route.fulfill({ status: 200, contentType: "text/html", headers, body }).catch(() => {});
     if (u.protocol === "data:" || u.protocol === "blob:") return route.continue();
     if (u.origin === PORTAL) return portal(route, u.pathname);
     if (u.origin === SIGN_IN_ORIGIN) return html("<!doctype html>");
@@ -71,7 +72,7 @@ async function visitor(name, { device = PHONE, noted = true, manifest = true } =
     }
     if (worlds.length && req.resourceType() === "document") {
       if (v.slow.world) await wait(v.slow.world);
-      return html(world(v.next && v.next.from === u.origin ? v.next.to : null));
+      return html(world(v.next && v.next.from === u.origin ? v.next.to : null), refuses ? { "content-security-policy": "frame-ancestors 'none'" } : {});
     }
     return route.abort().catch(() => {});
   });
@@ -157,6 +158,25 @@ const CASES = {
     const v = await visitor("the whole tab", { manifest: false });
     await v.arrive(); await v.through(); await v.card(); await v.inWorld();
     check("the whole tab: the world is the whole page", worldsAt(new URL(v.page.url()).origin).length > 0, v.page.url());
+    await v.turn("back"); await v.byTheDoor("Back"); await v.shot("back");
+    await v.over();
+  },
+  async refused() {
+    const v = await visitor("a world that refuses the frame", { refuses: true });
+    await v.arrive(); await v.through(); await v.inWorld();
+    check("a world that refuses the frame: it is the whole page", worldsAt(new URL(v.page.url()).origin).length > 0, v.page.url());
+    await v.turn("back"); await v.byTheDoor("Back"); await v.shot("back");
+    await v.over();
+  },
+  async slow() {
+    // Longer than the page that keeps the screen waits for it (AT_MOST_MS): given up on while the Airlock is in the frame.
+    const v = await visitor("a world given up on as too slow");
+    await v.arrive();
+    v.slow = { manifest: 0, world: 17000 };
+    await v.through();
+    check("a world given up on as too slow: it is the whole page in the end", !!(await until(() => worldsAt(new URL(v.page.url()).origin).length > 0, 45000)), v.went);
+    v.slow = { manifest: 0, world: 0 };
+    await wait(2000);
     await v.turn("back"); await v.byTheDoor("Back"); await v.shot("back");
     await v.over();
   },

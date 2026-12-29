@@ -172,8 +172,16 @@ const leave = (to: string, why = "asked", replace = false): void => {
   // Said on the console, so a visitor's own log says why the page that keeps the screen was left.
   console.info(`[bitportal] shell: the whole tab goes to ${to} (${why})`);
   shellMenu?.leaving();
-  if (replace) location.replace(to);
-  else location.assign(to);
+  if (!replace) return location.assign(to);
+  // Back leads past what is replaced, to the last place that came up here: it is shown when this page is opened by it.
+  if (strangersSite(to)) {
+    try {
+      sessionStorage.setItem(AT_KEY, lastProven);
+    } catch {
+      /* the room, then */
+    }
+  }
+  location.replace(to);
 };
 const giveUp = (why: string): void => {
   const to = awaited?.to ?? ROOM_PLAIN;
@@ -197,7 +205,9 @@ const giveUp = (why: string): void => {
   } catch {
     /* it goes all the same */
   }
-  leave(to, why);
+  // What stands in the frame is the refusal, or the Airlock that sent them: neither is a place to come Back to, since each
+  // would send them on into that world again. The page of a place they were leaving is one, and keeps its step.
+  leave(to, why, !slow || atAirlock());
 };
 /** The site of a place they went back from while it was opening: what it says after that is too late, and not heard. */
 let givenUp: string | null = null;
@@ -242,6 +252,14 @@ const leavingStill = (): boolean => {
   try {
     const now = view.contentDocument?.URL;
     return !!awaited && !!now && now !== "about:blank" && new URL(now).pathname !== new URL(awaited.at).pathname;
+  } catch {
+    return false;
+  }
+};
+/** Whether the Airlock's page is in the frame. */
+const atAirlock = (): boolean => {
+  try {
+    return !!view.contentWindow?.location.pathname.startsWith("/go/");
   } catch {
     return false;
   }
