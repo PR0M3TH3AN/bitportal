@@ -7,7 +7,7 @@
 //   - Go: the world is asked for while the session is still presenting, at an arrival address that says it comes
 //     from a headset, by the page's own move (BitBrowser carries it), never by BitBrowser's own Airlock;
 //   - one Back from the world leads to the world they came from, never to `/go/`, which would send them on again; and
-//     so does BitBrowser's Go back while the world is still on its way (stood in: `window.stop()`);
+//     so does BitBrowser's Go back while the world is still on its way (stood in: Chrome's own Stop);
 //   - a known world goes straight through, with only Stop;
 //   - "Look around on this screen" instead: the flat Airlock, as it always was;
 //   - from a desk (no `xr=1`), `/go/` loads none of the headset's scene;
@@ -264,7 +264,8 @@ try {
   const launchedThird = await pressOffer("#nswp-enter-vr");
   const onItsWay = await leftFor(n3, r3);
   const waiting = page.url();
-  await ev(() => { window.stop(); }).catch(() => {});
+  // The browser's own Stop: while the move is pending, nothing run in the page from here is answered, `window.stop()` neither.
+  await (await ctx.newCDPSession(page)).send("Page.stopLoading");
   await until(() => page.url() === address, 15000);
   await wait(3000);
   check("stopped while the world is on its way: the world they came from, and they stay there", launchedThird && !!onItsWay && !holdWorld && waiting.startsWith(`${PORTAL}/go/`) && page.url() === address && goAsked.length === g3, { waiting: waiting.replace(/#.*/, "#…"), to: page.url(), go: goAsked.length - g3 });
