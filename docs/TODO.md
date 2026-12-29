@@ -194,6 +194,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
   2. The room's VR path: the top page moved while the session is held. It waits for the kit's chamber card.
   3. "More about this place" and Change, drawn in the chamber.
   4. `/go/` drawn in VR, for a world's own doors.
+- [x] No test in the menus: "Lobby performance" is gone from the lobby's Settings, with its own code and its sending. Tests and demos get one menu, in the Forge.
 
 ## On hold: the move to bitportal.network
 
