@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BEFORE_DOOR, besideDoor, forgetBack, keepBack, parseBack, passBack, staysTheirs, takeBack, type Back } from "../src/shared/cyber-back.js";
+import { BEFORE_DOOR, besideDoor, facingBeside, forgetBack, keepBack, parseBack, passBack, staysTheirs, takeBack, type Back } from "../src/shared/cyber-back.js";
 
 const store = () => {
   const m = new Map<string, string>();
@@ -106,6 +106,25 @@ describe("standing by the door they left through", () => {
       }
       expect(Math.sign(seen(p, side * 2.2, 25.5))).toBe(side);
     }
+  });
+
+  it("faces that door as it stands in the Feed, and is told so in a turn that can be kept for a page loaded again", () => {
+    // The Feed runs along +x: a door to the left of its middle is at a smaller z.
+    const feed = -Math.PI / 2;
+    for (const side of [-1, 1]) {
+      const p = besideDoor(side * 2.2, 3, PHONE);
+      const yaw = facingBeside(feed, p.turn);
+      for (const edge of [-0.95, 0.95]) {
+        const [dx, dz] = [3 + edge - p.along, side * 2.2 - p.x];
+        // Degrees between the way they face and the door's edge.
+        const off = Math.acos((dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / Math.hypot(dx, dz)) * (180 / Math.PI);
+        expect(off).toBeLessThan(PHONE);
+      }
+      const s = store();
+      keepBack({ ...back, by: "here", yaw }, ADA, s, NOW);
+      expect(takeBack(ADA, s, NOW)?.yaw).toBeCloseTo(yaw);
+    }
+    expect(facingBeside(feed, 0)).toBe(feed);
   });
 
   it("looks down the hall where the picture is wide enough, and stands inside it at the first door", () => {

@@ -129,3 +129,6 @@ export function besideDoor(x: number, along: number, half: number): { x: number;
   const edge = (Math.atan2(Math.abs(x) + ACROSS, along - HALF_DOOR - at) * 180) / Math.PI;
   return { x: -side * ACROSS, along: at, turn: side * Math.max(0, edge + 1 - half) };
 }
+
+/** Which way they face there, in radians about y as a hall's own turn is, `degrees` to the right of looking down it. */
+export const facingBeside = (hallTurn: number, degrees: number): number => hallTurn - (degrees * Math.PI) / 180;

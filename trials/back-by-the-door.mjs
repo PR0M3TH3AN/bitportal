@@ -30,6 +30,8 @@ const DIST = process.env.DIST ?? join(dirname(fileURLToPath(import.meta.url)), "
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const portal = servedFrom(DIST);
+/** A page of its own behind a door. It says where it is, as the Airlock does, or the page around clears it after four seconds. */
+const AWAY = `<!doctype html><title>away</title>Away<script>if (parent !== self) parent.postMessage({ nswp: "here", at: location.pathname }, "*");</script>`;
 /** "On my own", as src/shared/shared-halls.ts keeps it. */
 const ALONE_KEY = "bitportal:search-alone";
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
@@ -70,7 +72,7 @@ async function visitor(w, h, { touch = true, path = "/walk/cyberspace/", note = 
     if (u.origin === ICE_FROM) return iceStandIn(route);
     if (u.origin !== PORTAL) return route.abort();
     // Where a door leads: a page of its own, as another world is.
-    if (u.pathname.startsWith("/go/")) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>away</title>Away" });
+    if (u.pathname.startsWith("/go/")) return route.fulfill({ status: 200, contentType: "text/html", body: AWAY });
     return portal(route, u.pathname);
   });
   await ctx.addInitScript((portal) => { try { if (location.origin === portal) for (const [k, v] of [["bitportal:told-prototype", String(Date.now())], ["bitpulse.usage.v1", "off"], ["bitpulse.usage.words", "3"]]) localStorage.setItem(k, v); } catch { /* a locked box */ } }, PORTAL);
@@ -90,6 +92,8 @@ document.addEventListener("DOMContentLoaded", () => navigator.xr.dispatchEvent(n
   const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
   const ev = async (fn, a) => (await until(room, 20000)).evaluate(fn, a);
   const v = { ctx, page, ev, w, h };
+  /** Whether a door's page is what they see, in the frame or as the whole page. */
+  v.away = () => page.frames().some((f) => { try { return new URL(f.url()).pathname.startsWith("/go/"); } catch { return false; } });
   v.at = () => ev(() => window.__bitportalTest.where());
   v.doors = () => ev(() => window.__bitportalTest.cyberspace().doorsAt.filter((d) => d.title));
   v.screenAt = (x, y, z) => ev(([x, y, z]) => window.__bitportalTest.screenAt(x, y, z), [x, y, z]);
@@ -117,12 +121,12 @@ const whole = (v, e) => !!e && Math.min(...e) >= 0 && Math.max(...e) <= v.w;
 /** Tapped, and tapped again as they get there, until the page has gone to where it leads. */
 async function through(v, d) {
   for (let i = 0; i < 6; i++) {
-    if (v.page.url().includes("/go/") || v.page.frames().some((f) => f.url().includes("/go/"))) return true;
+    if (v.away()) return true;
     const at = await v.screenAt(d.x, 1.2, d.z).catch(() => null);
     if (at && at[0] > 0 && at[0] < v.w) await v.tap(at[0], at[1]).catch(() => {});
-    await until(() => v.page.url().includes("/go/"), 5000);
+    await until(v.away, 5000);
   }
-  return v.page.url().includes("/go/");
+  return v.away();
 }
 /** Come back by `d`: near it, not at the start, it whole at one side, another ahead of it in the picture, and in time. */
 async function byDoor(name, v, d) {
@@ -172,7 +176,9 @@ try {
     await byDoor("a phone, the last door", v, last);
     await v.shot("last-door");
     check("a phone: through that door again", await through(v, last), v.page.url());
-    await v.page.goBack({ timeout: 60000 });
+    // The door's page is in the frame: the tab's Back takes the frame back, and the page around stays.
+    await v.page.evaluate(() => history.back());
+    check("the browser's Back leaves the door's page", await until(() => !v.away(), 20000), v.page.frames().map((f) => f.url()));
     await v.ready();
     check("the browser's Back: near that door too", apart(await v.at(), [last.x, last.z]) < 4.2, await v.at());
     await v.ctx.close();

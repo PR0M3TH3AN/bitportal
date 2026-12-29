@@ -32,7 +32,7 @@ import { STRANGER_CHECKS_PAGE, STRANGER_CHECKS_VISIT } from "../shared/verify.js
 // Where each arm's hall begins, and which arm a point is in: one with the place a visitor is said to be (cyberspace-place.ts).
 import { armAt, HALL_FROM, type Arm as PlaceArm } from "../shared/cyberspace-place.js";
 import { cyberCity } from "./cyber-city.js";
-import { BEFORE_DOOR, besideDoor, type Back } from "../shared/cyber-back.js";
+import { BEFORE_DOOR, besideDoor, facingBeside, type Back } from "../shared/cyber-back.js";
 
 /** Where Cyberspace is, far from the room, so the two are never seen together. */
 export const ORIGIN = new THREE.Vector3(0, 0, 600);
@@ -1838,7 +1838,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       if (!info.doors) return null;
       const place = (x: number, along: number, turn: number, sure: boolean, rest: boolean) => {
         const at = hall.group.localToWorld(new THREE.Vector3(x, 0, -along));
-        return canStand(at.x, at.z) ? { x: at.x, z: at.z, yaw: hall.group.rotation.y - turn * DEG, sure, rest } : null;
+        return canStand(at.x, at.z) ? { x: at.x, z: at.z, yaw: facingBeside(hall.group.rotation.y, turn), sure, rest } : null;
       };
       const gate = index >= 0 ? hall.gates().find((g) => g.group.visible && entryOf(back.arm!, g)?.id === back.id) : undefined;
       if (gate) {
