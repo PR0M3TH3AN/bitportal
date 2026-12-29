@@ -169,7 +169,7 @@ export async function crossInHeadset(o: {
         // They went back while the world was still on its way: back to the world they came from, as at the card's Back.
         hooks.state.outcome = { back: true };
         history.back();
-      }),
+      }, true),
     });
   } catch {
     return end({ flat: "failed" });

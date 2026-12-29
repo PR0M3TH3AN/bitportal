@@ -1,15 +1,17 @@
 import {
   LENT,
   createLentTab
-} from "./shared_QB3P6VJR.js";
+} from "./shared_MTJTBMD6.js";
 import {
   visitorsOwnRow
-} from "./shared_7NMDORBC.js";
-import "./shared_FGVFL5CN.js";
+} from "./shared_UV6MAILZ.js";
+import "./shared_DZTGJ7A6.js";
 import {
   barWheel,
+  coverMayHaveChanged,
+  onCoverChange,
   overWorld
-} from "./shared_X3WIPHPS.js";
+} from "./shared_MB43EVBN.js";
 import {
   isSummons
 } from "./shared_AU6HJ4RZ.js";
@@ -23,11 +25,12 @@ import {
   helpWords,
   loadPicture,
   plainPress
-} from "./shared_HACYA4NO.js";
+} from "./shared_RNP6YJ24.js";
 import {
   changeSettings,
   currentSettings,
   framed,
+  hearClientAsk,
   hearClientMenu,
   heardClientHas,
   heardClientLog,
@@ -37,7 +40,7 @@ import {
   sinceHere,
   speakMenu,
   startingForm
-} from "./shared_D6MN77KM.js";
+} from "./shared_KC445JCP.js";
 import "./shared_2V4GSS33.js";
 
 // packages/sdk/src/menu-above.ts
@@ -82,6 +85,7 @@ function keepMenu(controls, above, mount) {
         if (gone || above.has || own) menu.remove();
         else {
           own = menu;
+          onCoverChange(menu, tellCover);
           if (hidden) menu.setHidden(true);
         }
         return settle();
@@ -119,6 +123,7 @@ function keepMenu(controls, above, mount) {
   const stopSignals = controls.onSignal((name) => {
     if ((name === "chatOpen" || name === "feedOpen") && above.has && above.menu.open) above.menu.setOpen(false);
   });
+  const stopCovers = onCoverChange(above.menu, tellCover);
   const stopChange = above.onChange(() => {
     void settle().then(tellCover);
     tellCover();
@@ -158,6 +163,7 @@ function keepMenu(controls, above, mount) {
       stopView();
       stopSignals();
       stopChange();
+      stopCovers();
       own?.remove();
       chatPane?.remove();
       own = null;
@@ -280,7 +286,7 @@ var rowsOf = (world) => new Map(
   [...world.sections.flatMap((s) => s.rows), ...world.hand ?? []].map((r) => [r.id, { kind: r.kind, accept: r.accept ?? [] }])
 );
 function portAbove(controls, opts = {}) {
-  const above = opts.above ?? { framed, sinceHere, say: sayToClient, hear: hearClientMenu };
+  const above = opts.above ?? { framed, sinceHere, say: sayToClient, hear: hearClientMenu, asked: hearClientAsk };
   const keys = opts.keys ?? (typeof window === "undefined" ? null : window);
   const watchers = /* @__PURE__ */ new Set();
   let has = false;
@@ -480,6 +486,7 @@ function portAbove(controls, opts = {}) {
   let open = false;
   const lent = createLentTab(controls, (word) => has && above.say(word));
   let covers = null;
+  let coversOf = null;
   const viewSize = () => opts.view?.() ?? { w: typeof innerWidth === "number" ? innerWidth : 0, h: typeof innerHeight === "number" ? innerHeight : 0 };
   above.hear((data) => {
     const word = readMenuWordDown(data);
@@ -494,7 +501,10 @@ function portAbove(controls, opts = {}) {
     if (!has) return;
     if (word.what === "settings") return void takeSettings(word.settings);
     if (word.what === "playing") return void hearPlaying(word.playing);
-    if (word.what === "covers") return void (covers = word.covers);
+    if (word.what === "covers") {
+      covers = word.covers;
+      return coverMayHaveChanged(coversOf);
+    }
     if (word.what === "mic") return void heardClientMic(word.mic);
     if (word.what === "log") return void heardClientLog(word.log);
     if (word.what === "clientTab") return void lent.take(word.tab);
@@ -525,6 +535,13 @@ function portAbove(controls, opts = {}) {
       opts.home?.();
       leaving = setTimeout(() => leaving = null, LEAVE_MS);
     }
+  });
+  above.asked?.(() => {
+    if (!has) return;
+    if (waiting) clearTimeout(waiting);
+    last = "";
+    said.clear();
+    describe();
   });
   const tell = (key) => above.say({ key });
   const typing = (e) => {
@@ -637,6 +654,7 @@ function portAbove(controls, opts = {}) {
       stopAsking();
       stopSay();
       above.hear(null);
+      above.asked?.(null);
       setSaver(null);
       hearPlaying(false);
       keys?.removeEventListener("wheel", wheel);
@@ -652,6 +670,7 @@ function portAbove(controls, opts = {}) {
     }
   };
   const stopCover = addViewCover(() => made.menu.bounds(), "bar");
+  coversOf = made.menu;
   return made;
 }
 export {

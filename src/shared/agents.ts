@@ -20,13 +20,14 @@ import { choices, sameChoice, resetWords, type Reader, type ReaderChoice, type R
 import { interruptedSends, type DeliveryStore } from "./agents-interrupted.js";
 import { fileReceipt } from "./agents-file-receipt.js";
 import { joinPages, olderThan, trimPages, type Page } from "./agents-record.js";
+import { cutNote, restOf, withoutNote, type LineRest } from "./agents-rest.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
-import { peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, AGENTS_TITLE_CHARS, plainWords, isSessionId, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
+import { resumeWords, type ResumeLimits, peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, AGENTS_TITLE_CHARS, plainWords, isSessionId, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, wentIn, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
 import { openingPace } from "./opening-pace.js";
 import { cleanHostName, cleanHostRelays, type AgentHost } from "./agent-hosts.js";
 import { ago } from "./agent-time.js";
 import { readBeforeStart, type BeforeStart } from "./agents-before-start.js";
-import { quietWords, REFUSED } from "./agent-delivery.js";
+import { LOOK, quietWords, REFUSED, STEP } from "./agent-delivery.js";
 import { readJobs, readResources, readRun, type JobInfo, type Resources, type RunView } from "./agent-compute.js";
 
 /** The NIP-32 namespace every agent wrap carries outside (nswp-agents D345): BitRelay's category for it. */
@@ -125,6 +126,8 @@ export interface SendResult {
   line?: string;
   /** Nothing went: it failed here, or the computer isn't answering. Left out where the visitor has something to put right. */
   step?: "failed" | "silent";
+  /** What they couldn't see before it went: how this chat is held, where it wasn't open. */
+  about?: string;
 }
 
 /** A line of a session's conversation, as Agents shows it. */
@@ -160,6 +163,8 @@ export interface AgentLine {
   mine?: string;
   /** A "delivered" message with a reply of the session's after it. */
   replied?: boolean;
+  /** It was cut, and its computer can say the rest (`showRest`). `text` ends with how much is missing. */
+  rest?: LineRest;
   /** Still in its computer's queue, which gives it back: which one there (`takeBack`). */
   back?: string;
   /** What has to happen on its computer before it goes on. */
@@ -167,6 +172,8 @@ export interface AgentLine {
   /** Only the runner's receipt or a provider-labelled transcript can confirm a route. */
   via?: "queued" | "steered";
   steering?: boolean;
+  /** Theirs, not in the record yet: whether it left this device. Not set while it is on its way out. */
+  out?: "sent" | "unsure" | "not";
   /** Latest already visible occurrence of the same words when Send was pressed. */
   priorAt?: number;
   priorCount?: number;
@@ -256,6 +263,8 @@ export interface Agents {
   earlier(host: string, session: string): boolean;
   /** The page of its record just before what is shown. */
   showEarlier(host: string, session: string): Promise<void>;
+  /** The rest of a message that was cut (`AgentLine.rest`), from its computer. It comes into the line itself. */
+  showRest?(host: string, session: string, line: AgentLine): Promise<void>;
   /** What the session waits on the visitor for, by its record: a question and its choices, or a plan. */
   asks(host: string, session: string): AgentAsks | null;
   /** How many sessions are waiting on the visitor, over every computer. */
@@ -360,6 +369,10 @@ export function oneRowEach(st: HostState): HostState {
 
 /** How long a session's record is followed for (`open`), and how often it is asked again while shown. */
 const OPEN_S = 300;
+/** How long a message waits for a closed chat's limits. Without them nothing goes. */
+const LIMITS_MS = 8_000;
+/** And for its turn to end, where it is at work; then for a list that lets it be sent to again. */
+const WORKS_MS = 20_000, FRESH_MS = 5_000;
 const REOPEN_MS = 240_000;
 // Live updates are primary. Check the open chat on the visible page once a
 // minute and coalesce foreground, online and restored-page notifications.
@@ -389,7 +402,7 @@ const SEEN_KEY = "bitportal:agent-hosts-seen";
 const WENT = "the relay went";
 /** How long the same message can go again, in ms: a host takes none older than two minutes, and runs each id once. */
 const SAME_MS = 100_000;
-const LOOK_FIRST = "It may have arrived. Look at the session before you send it again.";
+const LOOK_FIRST = `${STEP.unsure}. ${LOOK}`;
 const seenAll = (): Record<string, number> => {
   try {
     const v = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}") as unknown;
@@ -643,6 +656,13 @@ export function createAgents(o: AgentsOptions): Agents {
         answered(reply.answers,{missing:readResult(reply.content).why.startsWith("no such session on ")});
       return;
     }
+    // What a chat that isn't open may do, asked before a message goes to it. Its record is kept as any other.
+    if (ours && reply.answers && sent.get(reply.answers)?.line==="limits-lookup") {
+      const m = reply.verb==="messages" ? readMessages(reply.content) : null;
+      // Only what it says: at work it says nothing of them, and says them as soon as the turn is over.
+      answered(reply.answers,m && m.session===sent.get(reply.answers)?.session ? {limits:m.resumeLimits, working:m.state!=="idle"} : {});
+      if (!m) return;
+    }
     if (reply.verb === "result" && reply.answers && sent.get(reply.answers)?.host === reply.from && answered(reply.answers ?? undefined, reply.content)) return;
     if (!ours) {
       if (reply.verb !== "state") return;
@@ -738,6 +758,8 @@ export function createAgents(o: AgentsOptions): Agents {
       }
       if (asked.note) unpush(host, asked.session, asked.note), (asked.note = undefined);
       const its = states.get(host)?.state.sessions.find(x => x.id === asked.session);
+      const own = asked.line && lineMap.get(keyOf(host, asked.session))?.find((l) => l.key === asked.line && l.who === "you");
+      if (own) own.out = wentIn(r) ? "sent" : "not";
       if (asked.verb !== "open") push(host, asked.session, { who: "note", text: deliveryWords(r, its?.state, its?.kind), at: reply.at, delivery: r.delivery === "unknown" ? "unknown" : !r.ok ? "failed" : r.delivery || "accepted", ...(asked.line ? { of: asked.line } : {}) }, reply.id);
       else if (!r.ok && asked.line === "page") push(host, asked.session, { who: "note", text: `Earlier entries can't be shown just now${r.why ? `: ${r.why}` : "."}`, at: reply.at }, reply.id);
       else if (!r.ok) {
@@ -770,7 +792,7 @@ export function createAgents(o: AgentsOptions): Agents {
             ...(t.pictures ? { pictures: t.pictures } : {}), ...(t.morePictures ? { morePictures: t.morePictures } : {}) };
           lines.push({ key: `${id}-steps`, who: "note", ...worked, text: stepsText(worked), ...when });
         }
-        if (t.words) lines.push({ key: id, who: t.who, ...(t.via ? {via:t.via} : {}), ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, ...when, ...(t.command ? { command: true } : {}), ...(t.who === "user" && t.pictures ? { pictures: t.pictures } : {}) });
+        if (t.words) lines.push({ key: id, who: t.who, ...(t.via ? {via:t.via} : {}), ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: cutNote(t.words, t.cut), ...(t.rest ? { rest: { ...t.rest, left: t.cut } } : {}), ...when, ...(t.command ? { command: true } : {}), ...(t.who === "user" && t.pictures ? { pictures: t.pictures } : {}) });
         for (const [j, step] of t.steps.entries()) if (step.startsWith(SUBAGENT)) lines.push({ key: `${id}-s${j}`, who: "note", text: step, ...when });
         if (t.interrupted) lines.push({ key: `${id}-stopped`, who: "note", text: "Stopped here.", ...when });
         if (t.asks && i === m.turns.length - 1) asks = t.asks;
@@ -788,7 +810,7 @@ export function createAgents(o: AgentsOptions): Agents {
       messagesAt.set(k, stamp);
       const pending: AgentLine[] = (m.pending ?? []).map(p => ({
         key: k + "-queue-" + p.id, at:p.at, who:"user", sent:p.steered ? "steered" : p.receipt ? "accepted" : "queued",
-        text:p.cut ? p.words + " (" + p.cut + " more characters on the computer)" : p.words,
+        text:cutNote(p.words, p.cut),
         ...(p.back && !p.cut ? {back:p.id} : {}), ...(p.waits ? {waitsFor:p.waits} : {}),
       }));
       if (m.queueIncomplete) pending.push({key:k+"-queue-more", who:"note", at,
@@ -842,7 +864,7 @@ export function createAgents(o: AgentsOptions): Agents {
         // directory from the computer can restore Send after a queue or writer change.
         const drained = !!was?.pending.length && !pending.length && !m.why;
         const settled = s0 && s0.state !== m.state && (s0.state === "unknown" || s0.state === "working");
-        if (following?.key === k && s0 && !s0.can.includes("send") && (drained || settled) &&
+        if (following?.key === k && s0 && (!s0.can.includes("send") || s0.where === "runner") && (drained || settled) &&
             (m.state === "idle" || m.state === "stopped")) void list(host);
       }
     }
@@ -1315,7 +1337,7 @@ export function createAgents(o: AgentsOptions): Agents {
     const l = r?.latest.filter((x) => x.who === "agent").at(-1);
     return r ? `${l?.at ?? ""} ${l?.text ?? ""}` : null;
   };
-  const ask = async (host: AgentHost, verb: AskVerb | "answer" | "stop" | "seen" | "helper", content: Record<string, unknown>, ms = 10_000, current?:()=>boolean, ticket?:(id:string)=>void): Promise<HostAnswer> => {
+  const ask = async (host: AgentHost, verb: AskVerb | "answer" | "stop" | "seen" | "helper" | "open", content: Record<string, unknown>, ms = 10_000, current?:()=>boolean, ticket?:(id:string)=>void): Promise<HostAnswer> => {
     // What a key that isn't theirs yet says is opened only while they look: they are, now.
     lookedAt = now();
     const theirs = hostKeys().has(host.pubkey);
@@ -1341,6 +1363,10 @@ export function createAgents(o: AgentsOptions): Agents {
       if (!theirs) asking.delete(host.pubkey), sync();
     }
   };
+  const rests = restOf({ changed, ask: async (host, session, rest) => {
+    const h = hostBy(host);
+    return h ? ask(h, "open", { session, rest }, 20_000, () => hostBy(host)?.addedAt === h.addedAt) : { answered: false, ok: false, why: "That computer isn't one of yours here any more.", content: {} };
+  } });
   /** Ask a computer's host what it is, once a page: a host older than `status` answers its list and not this. */
   const askStatus = (h: AgentHost, again = false): void => {
     if ((statusOf.has(h.pubkey) && !unsaid.has(h.pubkey) && !again) || awaitingStatus.has(h.pubkey)) return;
@@ -1445,6 +1471,30 @@ export function createAgents(o: AgentsOptions): Agents {
     const seen = lastAnswer(h.pubkey);
     return `Nothing was sent: ${states.get(h.pubkey)?.state.host || h.name} isn't answering. ${seen ? `It last answered ${ago(seen, sec())}.` : "It hasn't answered here yet."}`;
   };
+  /**
+   * A saved Codex chat's limits as its computer says them now, without opening it here, or why nothing may go to it. The
+   * page only repeats them: its computer reads them again as the message comes, and refuses it where they differ. A chat
+   * that is at work, on the comment before this one say, is waited for a little: they are known once it has finished.
+   */
+  const limitsOf = async (h: AgentHost, session: string): Promise<{ limits: ResumeLimits } | { said: string }> => {
+    let ticket = "", timer: ReturnType<typeof setTimeout> | undefined, works = false, finish!: (limits?: ResumeLimits) => void;
+    const answer = new Promise<ResumeLimits | undefined>((done) => { finish = done; });
+    const wait = (ms: number) => { clearTimeout(timer); timer = setTimeout(() => finish(), ms); };
+    const hear = (said: Record<string, unknown>) => {
+      if (said.limits) return finish(said.limits as ResumeLimits);
+      if (said.working === undefined) return finish();
+      if (said.working && !works) wait(WORKS_MS);
+      works = !!said.working;
+    };
+    try {
+      // For as long as an open chat is followed: a shorter one would end what another page of theirs follows.
+      const r = await command(h, "open", { session, for: OPEN_S }, session, "limits-lookup", (id) => { ticket = id; streaming.add(id); awaited.set(id, hear); });
+      if (!r.ok) return { said: r.said };
+      if (!works) wait(LIMITS_MS);
+      const limits = await answer;
+      return limits ? { limits } : { said: works ? "Codex is still at work in this chat. Send it again when it has finished." : "Its computer didn’t say what Codex may do in this chat. Try again, or open the chat in BitAgents and send it there." };
+    } finally { clearTimeout(timer); streaming.delete(ticket); awaited.delete(ticket); }
+  };
   const open = async (host: string, session: string) => {
     const h = hostBy(host);
     if (!h) return;
@@ -1525,7 +1575,7 @@ export function createAgents(o: AgentsOptions): Agents {
         const file = tail.startsWith('{"bitagentsFile":') ? tail : "";
         const same = (l:AgentLine) => {
           if (l.who !== "user" || l.command || l.at < mine.at - 300) return false;
-          const kept = l.text.replace(/ \(\d+ more characters on the computer\)$/, "");
+          const kept = withoutNote(l.text);
           const received = file ? fileReceipt(l.text) : undefined;
           return file ? !!received && file.includes('"id":"' + received.id + '"') :
             l.text === mine.text || (kept !== l.text && mine.text.startsWith(kept));
@@ -1562,7 +1612,7 @@ export function createAgents(o: AgentsOptions): Agents {
       const rest = local.filter((l) => !done.has(l.key) && !(l.of && done.has(l.of))).map((l) => (l.who === "you" ? { ...l, sent: "waiting" as const } : l));
       for (const line of rest) if (line.who==="you") {
         line.via=confirmed.get(line.key);
-        if (!line.via) line.delivery=rest.filter(n=>n.who==="note" && n.of===line.key && n.delivery).at(-1)?.delivery;
+        line.delivery=rest.filter(n=>n.who==="note" && n.of===line.key && n.delivery).at(-1)?.delivery;
       }
       const waitingSends = new Set(rest.filter((l) => l.who === "you").map((l) => l.key));
       const loose = rest.filter((l) => !waitingSends.has(l.key) && !(l.of && waitingSends.has(l.of)));
@@ -1589,7 +1639,18 @@ export function createAgents(o: AgentsOptions): Agents {
         // From before the oldest turn shown: it comes with that part of the record.
         else if (l.at >= start) placed.push({ at: l.at, lines: [{ ...l, sent: "delivered" }] });
       }
+      // One whose turn has begun, and that isn't in the record yet, was written before what waits behind it.
+      const behind = new Set(queued.map((q) => q.key)), begun = new Set<string>();
       for (const l of pending) {
+        if (l.of && begun.has(l.of)) continue;
+        if (l.who === "you" && (l.delivery === "started" || l.delivery === "completed")) {
+          const next = last.findIndex((x) => behind.has(x.key) && !l.priorQueue?.includes(x.key));
+          if (next >= 0) {
+            last.splice(next, 0, l, ...pending.filter((n) => n.who === "note" && n.of === l.key));
+            begun.add(l.key);
+            continue;
+          }
+        }
         if (l.who !== "you") {
           if (!(inbox && confirmed.get(l.of ?? "") === "queued")) last.push(l);
           continue;
@@ -1612,7 +1673,7 @@ export function createAgents(o: AgentsOptions): Agents {
         else if (l.sent === "delivered" && replied) out[i] = { ...l, replied };
       }
       out.push(...last);
-      return foldSteps(r?.waiting ? [...out, r.waiting] : out);
+      return foldSteps(r?.waiting ? [...out, r.waiting] : out).map((l) => rests.dress(host, session, l));
     },
     earlier: (host, session) => {
       const r = record.get(keyOf(host, session));
@@ -1633,6 +1694,7 @@ export function createAgents(o: AgentsOptions): Agents {
       changed();
       await asked;
     },
+    showRest: (host, session, line) => rests.show(host, session, line),
     asks: (host, session) => record.get(keyOf(host, session))?.asks ?? null,
     menuSession: (owner, host, session) => {
       const st = states.get(host);
@@ -1830,7 +1892,24 @@ export function createAgents(o: AgentsOptions): Agents {
       const off = states.get(host)?.state.sessions.find((x) => x.id === session)?.can.includes("send") ? await notThere(h) : "";
       if (off) return { ok: false, said: off, step: "silent" };
       if (started !== generation || h.owner !== o.me() || hostBy(host)?.addedAt !== h.addedAt) return { ok: false, said: "Account or computer changed. Nothing sent." };
-      const s = states.get(host)?.state.sessions.find((x) => x.id === session);
+      const its = () => states.get(host)?.state.sessions.find((x) => x.id === session);
+      const closed = (x?: AgentSession) => x?.kind === "codex" && x.where === "saved" && x.can.includes("send") && following?.key !== keyOf(host, session) && !details.get(keyOf(host, session))?.resumeLimits;
+      // Nobody has seen how far this chat may go: its computer is asked first. It goes on with just what it had, or not at all.
+      const looked = closed(its()) ? await limitsOf(h, session) : undefined;
+      if (started !== generation || h.owner !== o.me() || hostBy(host)?.addedAt !== h.addedAt) return { ok: false, said: "Account or computer changed. Nothing sent." };
+      const limits = looked && "limits" in looked ? looked.limits : undefined, no = looked && "said" in looked ? looked.said :
+        limits === "unavailable" ? "Its computer can’t check what Codex may do in this chat. Go on with it in Codex on that computer." :
+        // Its extra folders would be gone from then on: theirs to decide, in the chat, which says so over the message box.
+        limits === "folder" || limits === "both" ? "This chat has extra folders, and Codex would go on without them. Open the chat in BitAgents to send it all the same, or go on in Codex on that computer." : "";
+      if (no) return { ok: false, said: no, step: "failed" };
+      const about = resumeWords(limits);
+      // It was at work a moment ago, and the list may still say so: only a fresh one brings Send back.
+      if (limits && !its()?.can.includes("send")) {
+        await list(h.pubkey);
+        for (const end = now() + FRESH_MS; now() < end && started === generation && !its()?.can.includes("send");) await new Promise((r) => setTimeout(r, 100));
+        if (started !== generation || h.owner !== o.me() || hostBy(host)?.addedAt !== h.addedAt) return { ok: false, said: "Account or computer changed. Nothing sent." };
+      }
+      const s = its();
       if (!s || !s.can.includes("send")) return { ok: false, said: "It can't be sent to from here just now: its computer says why under its name." };
       if (model !== undefined && !details.get(keyOf(host, session))?.models?.includes(model))
         return { ok: false, said: "That model is no longer available. Choose a model again." };
@@ -1838,7 +1917,7 @@ export function createAgents(o: AgentsOptions): Agents {
           details.get(keyOf(host,session))?.steerTurn !== steerTurn))
         return {ok:false,said:"That turn changed. Nothing queued. Review before sending."};
       const key=keyOf(host,session);
-      const resumeLimits=s.kind==="codex" && s.where==="saved" ? details.get(key)?.resumeLimits ?? "normal" : undefined;
+      const resumeLimits=s.kind==="codex" && s.where==="saved" ? limits ?? details.get(key)?.resumeLimits ?? "normal" : undefined;
       if (resumeLimits==="unavailable" || resumeLimits && following?.key===key && following.waiting && !details.has(key))
         return {ok:false,said:"Check the chat’s permissions before sending. Your draft stays here."};
       const same = JSON.stringify([h.owner, host, session, words, model ?? "", steerTurn ?? ""]);
@@ -1859,14 +1938,17 @@ export function createAgents(o: AgentsOptions): Agents {
       const priorQueue = current?.pending.filter(l=>l.text===words).map(l=>l.key);
       if (kept) unpush(host, session, kept.note);
       else push(host, session, { who: "you", text: words, at: sec(), of: line, ...(steerTurn ? {steering:true} : {}), ...(priorAt ? {priorAt,priorCount} : {}), ...(priorQueue?.length ? {priorQueue} : {}) }, line);
+      const goes = (out: AgentLine["out"]) => { const l = lineMap.get(keyOf(host, session))?.find((x) => x.key === line); if (l && (!out || !l.out)) l.out = out; };
+      goes(undefined);
       changed();
       const r = await command(h, steerTurn ? "steer" : "send", { session, text: words, ...(resumeLimits ? {resumeLimits} : {}), ...(steerTurn ? {turn:steerTurn} : {}), ...(model ? { model } : {}), ...(s.remote ? { remote: s.remote } : {}) }, session, line, undefined, undefined, kept);
       if (h.owner !== o.me()) return { ok: r.ok, said: r.said };
-      if (r.ok) maybe.delete(same);
+      if (r.ok) maybe.delete(same), goes("sent");
       else {
         const m = r.unsure ?? kept, note = `unsent-${++sends}`, asked = m && sent.get(m.id);
         // Its computer may have answered while this was waiting: then it arrived, whatever the relay left unsaid.
-        if (asked?.heard) return maybe.delete(same), changed(), { ok: true, said: "Your computer has it.", line };
+        if (asked?.heard) return maybe.delete(same), goes("sent"), changed(), { ok: true, said: "Your computer has it.", line };
+        goes(m ? "unsure" : "not");
         const left = m ? m.at + SAME_MS - now() : 0;
         push(host, session, { who: "note", text: !m ? `Not sent: ${r.said}` : left > 0 ? `${r.said} You can send it again now: it won't run twice.` : LOOK_FIRST, delivery:"unknown", at: sec(), of: line }, note);
         if (m) {
@@ -1882,7 +1964,7 @@ export function createAgents(o: AgentsOptions): Agents {
         return m ? { ok: false, said: `${r.said} The note in the conversation says whether to send it again.`, line } : { ok: false, said: r.said, line, step: "failed" };
       }
       changed();
-      return { ok: true, said: "Sent to the relay. Waiting for your computer.", line };
+      return { ok: true, said: "Sent. Your computer hasn’t said yet that it has it.", line, ...(about ? { about } : {}) };
     },
     wake: async (host, session) => {
       const h = hostBy(host);
@@ -2025,7 +2107,7 @@ export function createAgents(o: AgentsOptions): Agents {
         states.clear(); recovered.clear(); stopping.clear(); reading.clear();
         history.clear();
         lineMap.clear();
-        record.clear();
+        record.clear(); rests.clear();
         messagesAt.clear();
         details.clear();
         begunWith.clear();
@@ -2089,7 +2171,7 @@ export function createAgents(o: AgentsOptions): Agents {
       states.clear(); recovered.clear(); stopping.clear(); reading.clear();
       history.clear();
       lineMap.clear();
-      record.clear();
+      record.clear(); rests.clear();
       messagesAt.clear();
       details.clear();
       begunWith.clear();

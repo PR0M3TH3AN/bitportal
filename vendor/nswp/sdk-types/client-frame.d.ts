@@ -184,6 +184,8 @@ export declare const sinceHere: () => number | null;
  * One listener, the world's end of the port. It is given at once whatever came before it listened.
  */
 export declare function hearClientMenu(fn: ((word: unknown) => void) | null): void;
+/** Be told, after this page's `here` has gone again, that the page above asked for it: one listener, as above. */
+export declare function hearClientAsk(fn: (() => void) | null): void;
 /** Say one of the menu's words to the page above. Nothing about the visitor is ever in one. */
 export declare function sayToClient(word: Record<string, unknown>): void;
 /** Say that this page is about to be left by one of the kit's ways out, or that the visitor is still here after all. */

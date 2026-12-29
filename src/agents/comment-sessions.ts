@@ -12,7 +12,7 @@ import { CHOOSE as W, wentTo } from "../shared/comment-choice-words.js";
 
 /** A press this soon after what stands there changed was meant for what stood there before. */
 export const SETTLE_MS = 600;
-const GONE_MS = 1_600;
+const GONE_MS = 1_600, READ_MS = 5_000;
 
 export interface Destination { key: string; host: string; session: string; title: string; about: string }
 /** The sessions that take a message now, by what they read last on this account, then by what moved last. */
@@ -81,7 +81,7 @@ export function commentSessions(here: CommentsHere, list: () => Destination[], t
       put(state, wentTo(said, sentTo));
       body.hidden = more.hidden = rows.hidden = next.hidden = none.hidden = stays.hidden = step.hidden = true;
       clearTimeout(going);
-      going = setTimeout(() => { if (all.length) show(all[0]!.id); else element.close(); }, GONE_MS);
+      going = setTimeout(() => { if (all.length) show(all[0]!.id); else element.close(); }, said.startsWith("Sent. ") ? READ_MS : GONE_MS);
       return;
     }
     if (!shown) return;

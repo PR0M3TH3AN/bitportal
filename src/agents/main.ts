@@ -17,7 +17,9 @@ import { answerHolds } from "./holds.js";
 import { keepAgain, keptAgain, pressToLoad, theirs } from "./open-again.js";
 import { detectTier } from "../shared/device.js";
 import { loadNewer, NEWER } from "../shared/newer.js";
-import { agentsMe, homeAgents } from "../shared/agents-home.js";
+import { homeAgents } from "../shared/agents-home.js";
+import { agentsMe } from "../shared/agents-me.js";
+import { HAVE_IT } from "../shared/agents-controls.js";
 import { goesAsGuest } from "../shared/look.js";
 import { onSignedInChange, readSignedIn, signIn, signInHost } from "../shared/session.js";
 import { loadSettings } from "../shared/settings.js";
@@ -89,7 +91,8 @@ const home = homeAgents({
   me,
   signIn: signInHere,
   // The tab's own "Sign in" row: BitPortal's own client of the sign-in address, the one Agents signs with.
-  signInRow: { label: () => "Sign in with BitLogin", press: () => void signInHere() },
+  // By the link their own computer opened, they have the program: then it is only a sign-in.
+  signInRow: { label: () => pairing ? "Sign in with BitLogin" : HAVE_IT, press: () => void signInHere() },
   relays: () => loadSettings().relays,
   presenting: () => false,
   pairing: () => pairing,

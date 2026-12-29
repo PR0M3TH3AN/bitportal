@@ -1,5 +1,5 @@
 import { recentText } from "./continuation.js";
-import { newThread } from "./new-thread.js";
+import { newThread, NEW_WORDS } from "./new-thread.js";
 import { voiceNote } from "./voice-note.js";
 import { interactionPanel } from "../shared/agent-interaction.js";
 import { threadChoices } from "./thread-choices.js";
@@ -48,7 +48,8 @@ import { before as cameOf, givenBack, goesOnAt, olderIn, wholeChat } from "../sh
 import { besidesSent, endedWords, outWords, renameText, stepWords, stillInBox, waitsForBox, switchLabels as ANSWERS } from "../shared/agents-switch-words.js";
 import { whoAnswers } from "./who-answers.js";
 import { heldWords } from "./held-words.js";
-import { cantReply, steerUnavailable, activeSteer, deliveryLabel, takenBack, typedIn, waitsFor } from "../shared/agent-delivery.js";
+import { withoutNote } from "../shared/agents-rest.js";
+import { ANSWER_THERE, askedThere, cantReply, activeSteer, deliveryLabel, deliveryStep, overField, STEP, takenBack, typedIn, waitsFor } from "../shared/agent-delivery.js";
 import type { Sent } from "./endings.js";
 import { stepsLabel, type AgentLine, type Agents, type SendResult } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
@@ -112,6 +113,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
   };
   let turn = "";
+  /** The chat whose "After this step / Right now" they were shown. */
+  let choosing = "";
+  /** The message whose exact state they opened. */
+  let exactOpen = "";
   let receipt = "";
   let fileId = "";
   let uploading: { files:File[]; text:string; stage:string; at:number } | undefined;
@@ -161,6 +166,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     panel.classList.add("menus");
     fingerSized(panel, inBitBrowser());
   }
+  /** A link to a message is made from its words as they first came: with the rest of them it is still the same one. */
+  const asCame = (line: AgentLine) => ({ ...line, text: line.rest?.first ?? line.text });
   /** What each message drawn says, as it was written: for its menu. */
   const messageWords = new WeakMap<HTMLElement, string>();
   /** A short word on what a menu just did. It goes by itself, and what stood there ("Not sent…", "Sending…") is back. */
@@ -201,7 +208,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     previousList = "";
     if (pressed()) pressed.acted();
     else list();
-  }, x => choose(x.host,x.s),copyThreadId,root,menus,say);
+  }, x => choose(x.host,x.s),copyThreadId,root,menus,say,(host,id,event)=>agents.noticeSeen?.(host,id,event));
   const pending = new Set<string>();
   const used = new Map<string, string>();
   const model = el<HTMLSelectElement>("model");
@@ -304,7 +311,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   let stepRows = new Map<string, HTMLElement>();
   let stepsMade = 0;
   let documents = new Map<string, HTMLElement[]>();
-  let hint = "";
+  let hint = "", tookBack = "";
   let loading = false;
   let generation = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -331,11 +338,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     launch={host,id,until:Date.now()+45_000};
     launchStatus.textContent="Started · waiting for the thread to sync…";
     draw();
-  });
+  },{get:key=>drafts.get(key),set:(key,text)=>void(text ? drafts.set(key,text) : drafts.delete(key))});
   button("new-thread").onclick=button("start-here").onclick=()=>{
     stopAudio();
-    create.show(machine || selected?.host || "",filter==="all" && selected ?
-      agents.session(selected.host,selected.id)?.kind ?? "" : filter);
+    create.show(machine || selected?.host || "",filter==="all" ? "" : filter,undefined,machine ? {only:machine} : {});
   };
   const continueIn = button("continue-in");
   const original = button("return-source");
@@ -1012,6 +1018,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     button("recheck").hidden = button("copy-draft").hidden = can || !!other || moving;
     status.textContent = other || moving ? "" : !can
       ? selected.remote !== s.remote ? "Connection changed. Reopen this thread to verify the destination."
+        : askedThere(s) ? `Needs you. ${ANSWER_THERE} Your draft stays here.`
         : `Can’t reply here: ${cantReply(s) || "its connection is changing"}. Your draft stays here.`
       : hint || (computer?.silent && !computer.trouble ? "This computer isn’t answering. Send asks it again first, and keeps your draft if it doesn’t." : "");
     const listening = voice?.state === "listening";
@@ -1077,20 +1084,28 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const report = budget.querySelector("span")!;
     if (report.textContent !== budgetText) report.textContent = budgetText;
     const active = activeSteer(s,info.steerTurn);
-    delivery.hidden = !!other || moving || !can && !turn;
+    // The two show where both are possible. Once there they stay while somebody writes: they don't go from under a finger.
+    const possible = !!active || !!turn;
+    if (possible && can) choosing = key;
+    else if (choosing !== key || !draft.value) choosing = "";
+    const two = possible || choosing === key;
+    queue.hidden = steerButton.hidden = !two;
     const stale = invalidSteer();
     queue.disabled = pending.has(key);
     steerButton.disabled = pending.has(key) || !active || picked.some(key) || !!nextModel();
     queue.setAttribute("aria-pressed",String(!turn));
     steerButton.setAttribute("aria-pressed",String(!!turn));
     send.classList.toggle("steering",!!turn);
+    // Without the two, only when it goes in, where that isn't at once.
+    const after = !can || s.state !== "working" ? "" : s.where === "app" ? "It reads this after its current step." : `It goes in when ${provider(s)} has finished.`;
     const limits=s.kind==="codex" && s.state==="idle" ? resumeWords(info.resumeLimits) : "";
-    const help = limits || (stale ? "Turn changed. Choose again." :
-      turn ? "Guide the current turn." : picked.some(key) ? "Files use Queue." :
-      nextModel() ? "Model changes use Queue." : s.kind==="claude" ? "Claude can’t steer here." :
-      active ? "Send after this turn." : steerUnavailable(s));
+    const help = limits || (!two ? after : stale ? "That step has ended. Choose again." :
+      turn ? "Goes into the step it is on." : picked.some(key) ? "Files go in after this step." :
+      nextModel() ? "Another model starts after this step." :
+      active ? "It finishes this step first." : "That step has ended.");
+    delivery.hidden = !!other || moving || !two && !help;
     if (modeHelp.textContent!==help) modeHelp.textContent=help;
-    if (stale) status.textContent = "Steer unavailable. Review the draft and select Queue or the new turn.";
+    if (stale) status.textContent = "That step has ended. Your words are still here: choose when they go in.";
     const lines = wholeChat(agents, host, id);
     if ((receipt || fileId) && !turn && can && !pending.has(key)) {
       const i = lines.map(l => {
@@ -1098,16 +1113,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         if (l.who === "user") return fileReceipt(l.text)?.id === fileId;
         return l.who === "you" && l.text.endsWith(receipt);
       }).lastIndexOf(true);
-      if (i >= 0) {
-        const note = lines.slice(i+1).reverse().find(l => l.who === "note" && l.of && l.of === lines[i].of);
-        if (lines[i].sent === "steered" || lines[i].via==="steered") status.textContent = "Steered · accepted in the active turn.";
-        else if (lines[i].sent === "here") status.textContent = "Delivered · confirmed in the conversation.";
-        else if (lines[i].sent === "delivered") status.textContent = lines[i].replied ? "Delivered." : "Delivered to its inbox.";
-        else if (lines[i].sent === "queued") status.textContent = lines[i].waitsFor ? "" : "Queued on your computer."; // What it waits for stands at the message.
-        else if (lines[i].sent === "accepted" && s.kind === "claude" && s.where === "app") status.textContent = note?.text || "Delivered to its inbox.";
-        else if (lines[i].sent === "accepted") status.textContent = "Queue accepted · waiting for the conversation.";
-        else if (note) status.textContent = note.text;
-      }
+      if (i >= 0) status.textContent = overField(lines, i);
     }
     if (info.model) el("detail").textContent += " · " + info.model;
     const source = originals.get(key);
@@ -1251,12 +1257,14 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (line.replyMs) row.dataset.reply = String(line.replyMs);
       const author = document.createElement("b");
       const route = deliveryLabel(line);
-      if (route) row.dataset.route = line.via==="steered" || line.sent==="steered" || line.steering ? "steered" : "queued";
+      const step = deliveryStep(line);
+      if (step) row.dataset.step = step.step;
       author.textContent = route || (line.who === "agent" ? name : line.who === "note" ? "Computer" :
-        line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" || line.sent === "delivered" ? "You" : line.command ? "Command" : typedIn(line, agents.session(host, from)));
+        line.sent === "delivered" ? "You" : line.command ? "Command" : typedIn(line, agents.session(host, from)));
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
       if (line.starter) author.textContent = "Turn";
-      const {text: said, seal} = splitFile(line.text);
+      const words = line.rest ? withoutNote(line.text) : line.text;
+      const {text: said, seal} = splitFile(words);
       // An agent's request (nswp-agents D346): its own words, shown as a request that does nothing until Approve.
       const asked = line.who === "agent" && !seal ? readRequest(said) : null;
       const text = asked ? asked.text : said;
@@ -1271,6 +1279,20 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (!route && seal && line.who === "you") author.textContent = "You";
       const heading = messageHeading(author, line.undated ? 0 : line.at);
       row.append(heading);
+      // What is known, to the letter, behind a press on where it is.
+      if (step) {
+        const open = document.createElement("button"), exact = document.createElement("small");
+        open.type = "button";
+        open.className = "message-step"; // "step" alone is a numbered part of a page (bitportal.css)
+        open.textContent = author.textContent;
+        author.replaceChildren(open);
+        exact.className = "exact";
+        exact.textContent = step.exact;
+        const unfold = (on: boolean) => { exact.hidden = !on; open.setAttribute("aria-expanded", String(on)); };
+        unfold(exactOpen === line.key);
+        open.onclick = () => { unfold(!!exact.hidden); exactOpen = exact.hidden ? "" : line.key; };
+        heading.after(exact);
+      }
       const tools = document.createElement("div");
       tools.className = "reply-tools";
       if (line.who === "note" || line.command) row.append(display);
@@ -1315,7 +1337,20 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       } else if (received || (seal && seal.pubkey === owner && line.who === "you")) {
         cards.render(row,lineKey,received?.id ?? seal!.id,received,outcome,put,line.sent==="queued" || line.sent==="accepted");
       } else if (seal) row.append(" [Encrypted attachment]");
-      const tail = line.text.split("\n").at(-1);
+      if (line.rest?.left && agents.showRest) {
+        const foot = document.createElement("p"), more = document.createElement("button"), size = document.createElement("span");
+        foot.className = "show-rest";
+        more.type = "button";
+        more.disabled = !!line.rest.asking;
+        more.textContent = line.rest.asking ? "Getting the rest…" : line.rest.why ? "Try again" : "Show the rest";
+        // It comes in below what they are reading: they stay there, also where the chat was following its end.
+        more.onclick = () => { place.stay(); void agents.showRest!(host, from, line); };
+        size.textContent = line.rest.why || `${line.rest.left.toLocaleString()} more characters`;
+        size.setAttribute("role", "status");
+        foot.append(more, size);
+        row.append(foot);
+      }
+      const tail = words.split("\n").at(-1);
       if (tail?.startsWith('{"type":"forge-review"')) try {
         const drawing = readDrawing(tail);
         const raw = document.createElement("details");
@@ -1367,7 +1402,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
           add.textContent = "Add to backlog";
           add.onclick = async () => {
             const link = taskLink({provider:line.by ?? s.kind, thread:from, machine:computer?.state?.host || computer?.host.name,
-              repo:s.folder.split(/[\\/]/).pop(), message:await messageLocator(line), computer:await locator(host)});
+              repo:s.folder.split(/[\\/]/).pop(), message:await messageLocator(asCame(line)), computer:await locator(host)});
             if (link && row.isConnected && !panel.hidden && selected === selection && owner === accountForFiles) backlog.fromMessage(link);
           };
           tools.append(add);
@@ -1413,7 +1448,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
               draft.dispatchEvent(new Event("input"));
               if (!received && !seal) where = had ? "Its words are under your draft." : "Its words are in the field.";
             }
-            status.textContent = hint = takenBack(got, where);
+            status.textContent = hint = tookBack = takenBack(got, where);
           };
           foot.append(back);
         }
@@ -1432,7 +1467,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const { key: _, at, ...said } = line;
       const { seal } = splitFile(line.text);
       const carded = !!seal || !!fileReceipt(line.text);
-      return { key: line.key, news: line.who === "agent" ? line.text : undefined, make: () => make(line),
+      return { key: line.key, news: line.who === "agent" ? asCame(line).text : undefined, make: () => make(line),
         same: JSON.stringify([said, line.undated ? 0 : at, outcomes.get(line.key)?.text, outcomes.get(line.key)?.delivery, carded && cardVersion, !!line.pictures && !!picturesOf(line), s.remote]) };
     });
     if (uploading) {
@@ -1443,7 +1478,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         previews.set(row, put);
         row.className = "you";
         const heading = document.createElement("b");
-        heading.textContent = "You · sending";
+        heading.textContent = "You · " + STEP.sending;
         const box = document.createElement("section");
         box.className = "attachment file-card";
         const stage = document.createElement("span");
@@ -1470,7 +1505,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const rows = Array.from(el("lines").querySelectorAll<HTMLElement>(":scope > article"));
       void Promise.all(lines.map(async (line,i) => {
         if (line.who !== "agent" && (line.who !== "user" || line.sent && line.sent !== "here")) return;
-        return (await messageLocator(line)) === digest ? rows[i] : undefined;
+        return (await messageLocator(asCame(line))) === digest ? rows[i] : undefined;
       })).then(found => {
         if (selection !== selected || owner !== accountForFiles || digest !== wantedMessage || panel.hidden ||
             (rows.length && !rows[0]?.isConnected)) return;
@@ -1685,6 +1720,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   button("accept").onclick = () => { if (useSuggestion() && !slash(draft.value)) send.click(); };
   agentDraft(draft, send, useSuggestion);
   draft.oninput = () => {
+    // They have seen where its words went once they write on.
+    if (tookBack && hint === tookBack) hint = status.textContent = "";
+    tookBack = "";
     noticeCommand.textContent="";
     updateInk();
     fileId = receipt = "";
@@ -1757,7 +1795,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         return;
       }
     }
-    hint = steer ? "Steering…" : "Sending…";
+    hint = "Sending…";
     const items = picked.files(key), several = items.length > 1;
     if (!items.length) hidePicked(); // only a note on why pictures can’t go
     let sealed = "", envelope = "";
@@ -1832,7 +1870,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (result.ok) { fileId = sealed; receipt = envelope; }
       else {
         outgoing.hidden = false;
-        notice.textContent = confirm ? "Send unconfirmed · check before retrying" : several ? "Not sent · files kept for retry" : "Not sent · attachment kept for retry";
+        notice.textContent = confirm ? "Not sure it arrived. Look before you send it again." : several ? "Not sent · files kept for retry" : "Not sent · attachment kept for retry";
       }
     }
     if (result.ok) {
@@ -2093,7 +2131,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const linked = new Set(agents.computers().filter(v => v.host.owner === owner).map(v => v.host.pubkey));
       models.keep(key => linked.has(key.slice(0, key.indexOf("/"))));
       for (const map of [drafts, picked, unsent]) {
-        for (const key of map.keys()) if (!linked.has(key.slice(0, key.indexOf("/")))) map.delete(key);
+        for (const key of map.keys()) if (!key.startsWith(NEW_WORDS) && !linked.has(key.slice(0, key.indexOf("/")))) map.delete(key);
       }
       if (selected && !linked.has(selected.host)) { clear(); expand(false); }
     }

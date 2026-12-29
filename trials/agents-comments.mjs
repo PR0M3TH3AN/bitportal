@@ -53,7 +53,7 @@ async function putAway(page, menu) {
   await page.waitForTimeout(600);
 }
 
-export async function comments({ contextWith, check, press, until, wait, core, PORTAL, RELAY, OWNER_KEY, seed, titles, ids, turns, goAgents }) {
+export async function comments({ contextWith, check, press, until, wait, core, PORTAL, RELAY, OWNER_KEY, seed, titles, ids, turns, calls, goAgents }) {
   const out = path.join(process.env.TMPDIR ?? "/tmp", `spatial-comment-${process.pid}.mjs`);
   await build({ entryPoints: [path.join(ROOT, "src/shared/spatial-comment.ts")], bundle: true, format: "esm", platform: "neutral", outfile: out, alias: { "@nswp/core": path.join(ROOT, "vendor/nswp/nswp-core.js") }, logLevel: "error" });
   const form = await import(out);
@@ -202,8 +202,13 @@ export async function comments({ contextWith, check, press, until, wait, core, P
   check(n("nothing goes by opening it"), turns().length === had);
   const exactly = await choice.locator("pre").textContent();
   await press(pick(choice, titles.cx));
+  // That chat isn't open here, and its Codex may only read: said as it goes, as nobody could see it before.
+  check(n("it says that Codex will only read there"), await until(async () => (await choice.innerText()).includes("Codex will only read in this chat."), 30000), await choice.innerText().catch(() => ""));
   const there = await until(() => turns().slice(had).find((c) => c.prompt === exactly), 30000);
   check(n("one press on a session sends it there, once, and not to the open one"), !!there && turns().length === had + 1 && there.id === ids.cx, turns().slice(had).map((c) => [c.id, c.prompt?.slice(0, 80)]));
+  // A closed read-only chat goes on read-only: what the helper told Codex, not what the page says of it.
+  const resumed = calls().filter((c) => c.step === "thread/resume" && c.id === ids.cx).map((c) => [c.params?.sandbox, c.params?.approvalPolicy]);
+  check(n("and that chat went on with just what it had: reading only"), resumed.length > 0 && resumed.every(([box, asks]) => box === "read-only" && asks === "never"), resumed);
   check(n("it says so, closes, and the line goes"), await until(async () => !(await choice.isVisible()) && !(await line.isVisible()), 20000), await choice.innerText().catch(() => ""));
   check(n("the open chat stayed as it was"), (await hud.locator("#title").innerText()).includes(titles.saved));
 

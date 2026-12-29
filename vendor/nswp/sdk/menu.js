@@ -13,16 +13,16 @@ import {
   setDrawnAtOwnSize,
   sizeSwitch,
   soundNoteAbove
-} from "./shared_BELSVZBY.js";
+} from "./shared_MOI5PR25.js";
 import "./shared_7YLG773I.js";
 import "./shared_FYINY5NL.js";
 import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared_XH5BU72C.js";
-import "./shared_FYTWASNC.js";
-import "./shared_TTY2TISZ.js";
+} from "./shared_2B2HM3EH.js";
+import "./shared_4HNWKOUD.js";
+import "./shared_4QKFJ262.js";
 import {
   VISITOR_SWITCHES,
   addDeskControls,
@@ -34,14 +34,16 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared_7NMDORBC.js";
-import "./shared_FGVFL5CN.js";
-import "./shared_X3WIPHPS.js";
+} from "./shared_UV6MAILZ.js";
+import "./shared_DZTGJ7A6.js";
+import {
+  onCoverChange
+} from "./shared_MB43EVBN.js";
 import "./shared_AU6HJ4RZ.js";
 import {
   addViewCover
 } from "./shared_5WQJYRBA.js";
-import "./shared_5KWI3X6X.js";
+import "./shared_GTUV7KI5.js";
 import "./shared_CJDMDG76.js";
 import {
   BAR_FIRST,
@@ -52,7 +54,7 @@ import {
   helpWords,
   mixHex,
   standardTab
-} from "./shared_HACYA4NO.js";
+} from "./shared_RNP6YJ24.js";
 import "./shared_RQ4ZPILV.js";
 import {
   arriveWith,
@@ -60,7 +62,7 @@ import {
   currentSettings,
   fullscreenAction,
   watchEscape
-} from "./shared_D6MN77KM.js";
+} from "./shared_KC445JCP.js";
 import "./shared_2V4GSS33.js";
 
 // packages/sdk/src/ui/port-below.ts
@@ -572,6 +574,8 @@ function portBelow(frame, opts) {
       return x1 > x0 && y1 > y0 ? [{ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }] : [];
     });
   }, "buttons");
+  let stopMenuCover = () => {
+  };
   const onResize = () => coversMayHaveChanged();
   if (typeof addEventListener === "function") addEventListener("resize", onResize);
   const watchFrame = typeof ResizeObserver === "function" && typeof frame.getBoundingClientRect === "function" ? new ResizeObserver(onResize) : null;
@@ -670,6 +674,10 @@ function portBelow(frame, opts) {
     }
     awaiting = true;
     drop();
+    try {
+      frame.contentWindow?.postMessage({ nswp: "here", ask: true }, "*");
+    } catch {
+    }
   };
   frame.addEventListener("load", onLoad);
   const onMessage = (e) => {
@@ -686,25 +694,28 @@ function portBelow(frame, opts) {
       return;
     }
     if (data.nswp === "here") {
-      coloursMayGo();
-      menuOf = "kit";
-      worldAccent = void 0;
-      if (awaiting) awaiting = false;
-      else early = true;
-      world = null;
-      worldText = "";
-      forget();
-      saidPlaying = false;
-      pictures.clear();
-      lending.drop();
-      logRows?.close();
-      origin = typeof e.origin === "string" ? e.origin : "";
-      speaks = menuVersionOf(data) > 0 && !!origin && origin !== "null";
+      const again = data.again === true && speaks && !awaiting && e.origin === origin && menuVersionOf(data) > 0;
+      if (!again) {
+        coloursMayGo();
+        menuOf = "kit";
+        worldAccent = void 0;
+        if (awaiting) awaiting = false;
+        else early = true;
+        world = null;
+        worldText = "";
+        forget();
+        saidPlaying = false;
+        pictures.clear();
+        lending.drop();
+        logRows?.close();
+        origin = typeof e.origin === "string" ? e.origin : "";
+        speaks = menuVersionOf(data) > 0 && !!origin && origin !== "null";
+      }
       if (speaks) {
         const settings = settingsNow();
         saidSettings = JSON.stringify(settings);
-        const held = heldAsTheyLeft;
-        heldAsTheyLeft = void 0;
+        const held = again ? void 0 : heldAsTheyLeft;
+        if (!again) heldAsTheyLeft = void 0;
         const place = { origin, path: typeof data.at === "string" ? data.at ?? "" : "" };
         let room = null;
         try {
@@ -946,6 +957,8 @@ function portBelow(frame, opts) {
     },
     attach(next) {
       menu = next;
+      stopMenuCover();
+      stopMenuCover = onCoverChange(next, coversMayHaveChanged);
       coversMayHaveChanged();
     },
     leave() {
@@ -995,6 +1008,7 @@ function portBelow(frame, opts) {
       if (coversTimer) clearTimeout(coversTimer);
       if (typeof removeEventListener === "function") removeEventListener("resize", onResize);
       watchFrame?.disconnect();
+      stopMenuCover();
       stopButtons();
       watchers.clear();
       viewers.clear();

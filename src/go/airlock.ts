@@ -722,7 +722,7 @@ async function render(): Promise<void> {
       // Said on the console with why: its manifest couldn't be read (a redirect, no CORS, no answer at all).
       console.info(`[bitportal] airlock: ${new URL(target).origin} has no readable NSWP manifest (${a.warnings.map((w) => w.code).join(", ") || "no reason given"}): gone to by the whole tab`);
       doorWas("page", "whole-tab");
-      goFrom(await toLocal(target), { real: "about:blank" });
+      goFrom(await toLocal(target), { real: "about:blank", replace: true });
       return true;
     }
     // What goes with the visitor is what they chose on this screen. The choice is remembered for next time.
@@ -788,7 +788,9 @@ async function render(): Promise<void> {
     // `real` is where it really leads: a local copy's address stands for its world's (the kit's `fromLocal`), which is
     // what says whether it is shown in the frame (on a development server, the door to a named world left the page
     // that keeps the screen: runner job 27b, 2026-12-16).
-    goFrom(await toLocal(arrivalOf(target, { entry, airlock: await selfForWorlds(), signer: INSTANCE.signer, look, pass, immersive: !!req.immersive, carry })), { real: await fromLocal(target), title: w?.title });
+    // In this page's own place in the tab's history: this door is known from now on, and would send whoever comes Back to
+    // it straight on into the world again.
+    goFrom(await toLocal(arrivalOf(target, { entry, airlock: await selfForWorlds(), signer: INSTANCE.signer, look, pass, immersive: !!req.immersive, carry })), { real: await fromLocal(target), title: w?.title, replace: true });
     return true;
   };
   go.addEventListener("click", () => void leave());

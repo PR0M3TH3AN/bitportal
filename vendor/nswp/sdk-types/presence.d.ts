@@ -43,6 +43,12 @@ export interface PresenceOptions {
      */
     seatAt?: (x: number, z: number) => number | null;
     /**
+     * The height of the floor everyone here stands on. The room is told only where a head is, so somebody crouched at a
+     * desk is a head lower down: their figure is kept with its feet on this floor, not sunk into it. Left out, a figure
+     * stands its eyes' height under the head, wherever that is. Not for a headset, whose hands say where the body is.
+     */
+    floor?: () => number;
+    /**
      * The world's own rules for its rooms (protocol/10-identity.md, "A world's own lists"), as its gate last read
      * them: the identity keys its owner keeps out, and whether its rooms show only named people. Asked each time a
      * room is joined, and again when `rulesChanged()` is called. Left out, the page's own gate's (`pageRules` in
@@ -331,6 +337,12 @@ export interface OwnHold {
 }
 export interface Presence {
     readonly session: RoomSession | null;
+    /**
+     * Whether a join is on its way with nobody in the room yet, whoever asked for it: true from `join` until the room is
+     * joined, the join is refused, or `leave`. Going from one room to another counts: the room's keys keep their places on
+     * the bar meanwhile (room-controls.ts).
+     */
+    readonly joining: boolean;
     /** Whether the visitor is in a headset now. */
     readonly presenting: boolean;
     /** The room's name where it was joined by one (a private room, or an open room by name), or null in a world's open room. */
