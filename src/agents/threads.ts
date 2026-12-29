@@ -49,7 +49,7 @@ import { besidesSent, endedWords, outWords, renameText, stepWords, stillInBox, w
 import { whoAnswers } from "./who-answers.js";
 import { heldWords } from "./held-words.js";
 import { withoutNote } from "../shared/agents-rest.js";
-import { ANSWER_THERE, askedThere, cantReply, activeSteer, deliveryLabel, deliveryStep, STEP, takenBack, typedIn, waitsFor } from "../shared/agent-delivery.js";
+import { ANSWER_THERE, askedThere, cantReply, activeSteer, deliveryLabel, deliveryStep, overField, STEP, takenBack, typedIn, waitsFor } from "../shared/agent-delivery.js";
 import type { Sent } from "./endings.js";
 import { stepsLabel, type AgentLine, type Agents, type SendResult } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
@@ -1078,15 +1078,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         if (l.who === "user") return fileReceipt(l.text)?.id === fileId;
         return l.who === "you" && l.text.endsWith(receipt);
       }).lastIndexOf(true);
-      if (i >= 0) {
-        const note = lines.slice(i+1).reverse().find(l => l.who === "note" && l.of && l.of === lines[i].of);
-        const at = deliveryStep(lines[i]);
-        // What it waits for stands at the message. The computer's own line says more: why it didn't go in, say. Once it
-        // was read, that is old.
-        if (lines[i].waitsFor) status.textContent = "";
-        else if (note && at?.step !== "read") status.textContent = note.text;
-        else status.textContent = at ? STEP[at.step] + (at.step === "read" || at.step === "sending" ? "" : ". " + at.exact) : "";
-      }
+      if (i >= 0) status.textContent = overField(lines, i);
     }
     if (info.model) el("detail").textContent += " · " + info.model;
     const source = originals.get(key);
