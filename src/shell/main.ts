@@ -736,8 +736,8 @@ const keepComment = async (said: unknown, origin: string): Promise<void> => {
 };
 
 addEventListener("message", (sent: MessageEvent) => {
+  if (sent.source !== view.contentWindow && !lastWord(sent)) return;
   const e = believed(sent, sent.source === view.contentWindow && sent.origin === location.origin && whose.stays());
-  if (e.source !== view.contentWindow && !lastWord(e)) return;
   // They went back from it while it was opening: whatever it says now is too late.
   if (givenUp && e.origin === givenUp) return;
   const said = e.data as { nswp?: unknown; fill?: unknown; at?: unknown; to?: unknown } | null;

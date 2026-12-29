@@ -93,9 +93,9 @@ describe("the frame is on its way before the menu is loaded", () => {
     expect(shell).toContain("    lastHere = e;\n    unheardWords = [];\n    // Answered from here, always");
     expect(shell).toContain("if (said !== lastHere || said.source !== view.contentWindow || !menuHears.has(fn)) return;\n        fn(said);\n        for (const word of after) fn(word);");
     // Only words from the frame are ever handed on.
-    const handler = shell.slice(shell.indexOf('addEventListener("message", (e: MessageEvent) => {'));
+    const handler = shell.slice(shell.indexOf('addEventListener("message", (sent: MessageEvent) => {'));
     const heard = handler.indexOf("for (const fn of [...menuHears]) {");
-    const guard = handler.indexOf("if (e.source !== view.contentWindow && !lastWord(e)) return;");
+    const guard = handler.indexOf("if (sent.source !== view.contentWindow && !lastWord(sent)) return;");
     expect(guard).toBeGreaterThan(-1);
     expect(guard).toBeLessThan(heard);
     // The last word of a page that has gone gets past that for the count, and no further.
