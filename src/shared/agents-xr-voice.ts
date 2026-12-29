@@ -9,6 +9,7 @@ import { quietVault } from "./session.js";
 import { mayShareFiles } from "./agents-allow.js";
 import { slash } from "./agent-commands.js";
 import { switchLabels } from "./agents-switch-words.js";
+import { LOOK, STEP } from "./agent-delivery.js";
 
 interface Options {
   agents: Agents;
@@ -153,10 +154,10 @@ export function xrVoice(o:Options) {
         }
         if (!current()) return;
         const result=await t.conversation.send(body);
-        if (current()) finish(result.said || (result.ok ? "Sent. Waiting for computer." : "Check delivery before retrying."));
-      } catch { if(current()) finish("Delivery unconfirmed. Check the conversation before retrying."); }
+        if (current()) finish(result.said || (result.ok ? STEP.sent : `${STEP.unsure}. ${LOOK}`));
+      } catch { if(current()) finish(`${STEP.unsure}. ${LOOK}`); }
     };
-    add("send",clip ? "Share voice note via BitLogin" : steer ? "Steer with transcript" : "Queue transcript",send);
+    add("send",clip ? "Share voice note via BitLogin" : steer ? "Send right now" : "Send the words",send);
     if (wait) add("send-anyway",switchLabels.anyway,()=>{ t.anyway?.(); return send(); });
     return items;
   }

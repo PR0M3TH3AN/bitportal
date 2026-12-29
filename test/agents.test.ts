@@ -123,7 +123,7 @@ describe("the messages, as nswp-agents writes them (its own message(), at e1cf7d
     expect(readSession({ ...inbox, can: [] })?.can).toEqual([]);
     for (const change of [{ kind: "codex" }, { where: "terminal" }, { state: "stopped" }, { state: "unknown" }])
       expect(readSession({ ...app, ...change })?.remote).toBeUndefined();
-    expect(deliveryWords({ ok: false, how: "claude-cloud", delivery: "unknown", why: "" })).toMatch(/uncertain/);
+    expect(deliveryWords({ ok: false, how: "claude-cloud", delivery: "unknown", why: "" })).toMatch(/^Not sure it arrived/);
   });
   it("reads a session's record as the hosts send it: what was sent in, replies with their steps, and what it asks", () => {
     const m = readMessages({
@@ -151,10 +151,11 @@ describe("the messages, as nswp-agents writes them (its own message(), at e1cf7d
     expect(readMessages({ session: "x", turns: [] })).toBeNull();
   });
   it("says each delivery step in words", () => {
-    expect(deliveryWords({ ok: true, how: "queue", delivery: "queued", why: "" })).toBe("Waiting in its queue.");
-    expect(deliveryWords({ ok: true, how: "inbox", delivery: "queued", why: "" }, "working")).toBe("Delivered. It will read this when its current step ends.");
-    expect(deliveryWords({ ok: true, how: "inbox", delivery: "queued", why: "" }, "idle")).toBe("Delivered to its inbox.");
-    expect(deliveryWords({ ok: true, how: "inbox", delivery: "queued", why: "" })).toBe("Delivered to its inbox.");
+    expect(deliveryWords({ ok: true, how: "queue", delivery: "queued", why: "" }, "working")).toBe("On your computer. It goes in after this step.");
+    expect(deliveryWords({ ok: true, how: "queue", delivery: "queued", why: "" })).toBe("On your computer. It waits its turn there.");
+    expect(deliveryWords({ ok: true, how: "inbox", delivery: "queued", why: "" }, "working")).toBe("On your computer. It will read this when its current step ends.");
+    expect(deliveryWords({ ok: true, how: "inbox", delivery: "queued", why: "" }, "idle")).toBe("On your computer.");
+    expect(deliveryWords({ ok: true, how: "inbox", delivery: "queued", why: "" })).toBe("On your computer.");
     expect(deliveryWords({ ok: true, how: "resume", delivery: "completed", why: "" })).toBe("It has finished its turn.");
     expect(deliveryWords({ ok: false, how: "", delivery: "", why: "held by the Claude app" })).toBe("Not sent: held by the Claude app");
     // Claude refused for want of allowance, for one: the message had gone in, and nobody answered it.
@@ -1163,11 +1164,35 @@ describe("a whole exchange with a computer, sealed for real", () => {
       await vi.advanceTimersByTimeAsync(80_000);
       expect(notes()).toEqual([expect.stringContaining("it won't run twice")]);
       await vi.advanceTimersByTimeAsync(6_000);
-      expect(notes()).toEqual(["It may have arrived. Look at the session before you send it again."]);
+      expect(notes()).toEqual(["Not sure it arrived. Look before you send it again."]);
       // Its computer's word, however late, takes the note away.
       await s.reply(OWNER, "result", { ok: true, how: "resume", delivery: "started" }, s.sends[0]);
       await vi.advanceTimersByTimeAsync(500);
       expect(notes()).toEqual([]);
+      agents.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("says where a message is as its computer answers, and never that a refused one is there", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const s = standIns({ deferSend: true }), agents = await openTo(dropping(s, { cuts: 0, takes: true }));
+      const where = (words: string) => deliveryLabel(agents.lines(HOST, codex).find((l) => l.who === "you" && l.text === words)!);
+      const answers: [string, object[], string][] = [
+        ["A wall", [{ ok: true, how: "queue", delivery: "queued" }, { ok: false, how: "exec", delivery: "failed", why: "the turn ended with 1" }], "You · On your computer"],
+        ["A gate", [{ ok: false, how: "queue", delivery: "failed", why: "the chat is gone" }], "You · Not sent"],
+        ["A roof", [{ ok: true, how: "queue", delivery: "queued" }, { ok: false, how: "queue", delivery: "failed", why: "the chat is gone" }], "You · Not sent"],
+        ["A moat", [{ ok: false, how: "claude -p", delivery: "unknown" }], "You · Not sure it arrived"],
+      ];
+      for (const [words, said, then] of answers) {
+        const sending = agents.send(HOST, codex, words);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(await sending).toMatchObject({ ok: true });
+        expect(where(words)).toBe("You · Sent");
+        for (const one of said) await s.reply(OWNER, "result", one, s.sends.at(-1)), await vi.advanceTimersByTimeAsync(300);
+        expect(where(words), words).toBe(then);
+      }
       agents.stop();
     } finally {
       vi.useRealTimers();
@@ -1240,12 +1265,12 @@ describe("a whole exchange with a computer, sealed for real", () => {
       await second.list();
       expect(await until(()=>!!second.session(HOST,SESSION))).toBe(true);
       await second.open(HOST,SESSION);
-      expect(await until(()=>recovered().some(l=>l.text.includes("Queue accepted")))).toBe(true);
-      expect(recovered().filter(l=>l.text.includes("uncertain"))).toHaveLength(1);
+      expect(await until(()=>recovered().some(l=>l.text.includes("On your computer")))).toBe(true);
+      expect(recovered().filter(l=>l.text.includes("Not sure it arrived"))).toHaveLength(1);
       expect(second.lines(HOST,codex).some(l=>l.key.startsWith("interrupted-"))).toBe(false);
       expect(tickets.size).toBe(1);
       await s.reply(OWNER,"result",{ok:true,delivery:"completed"},s.sends[0]);
-      expect(await until(()=>recovered().some(l=>l.text.includes("Turn completed")))).toBe(true);
+      expect(await until(()=>recovered().some(l=>l.text.includes("The agent has finished with it")))).toBe(true);
       expect(recovered()).toHaveLength(2);
       expect(tickets.size).toBe(0);
       expect(s.sends).toHaveLength(2);
@@ -1341,7 +1366,7 @@ describe("a whole exchange with a computer, sealed for real", () => {
     expect(agents.asking()).toBe(1);
     expect(sessionWords(v.state!.sessions[0]!, false)).toBe("Saved: the menu text, Claude Code, stopped");
 
-    expect(await agents.send(HOST, SESSION, "Run the gate, please.")).toEqual({ ok: true, line: expect.any(String), said: "Sent to the relay. Waiting for your computer." });
+    expect(await agents.send(HOST, SESSION, "Run the gate, please.")).toEqual({ ok: true, line: expect.any(String), said: "Sent. Your computer hasn’t said yet that it has it." });
     expect(s.heard.find((h) => h.verb === "send")?.content).toEqual({ session: SESSION, text: "Run the gate, please." });
     expect(s.stored.some(e => e.tags.some(t => t[0] === "p" && t[1] === HOST) && e.tags.some(t => t[0] === "l" && t[1] === "message" && t[2] === "bitblocks.agents"))).toBe(true);
     expect(await until(() => agents.lines(HOST, SESSION).some((l) => l.text === "It has finished its turn."))).toBe(true);
@@ -1612,7 +1637,7 @@ describe("a session's record, in step with its app (D337)", () => {
       await agents.send(HOST,SESSION,first);
       await update([before],[inbox("a",first,at)]);
       await until(()=>seen().length===2 && seen()[1]![1]!=="");
-      expect(seen()).toEqual([["Earlier work.",""],[first,"Delivered to its inbox"]]);
+      expect(seen()).toEqual([["Earlier work.",""],[first,"You · On your computer"]]);
       // Its reply comes. The host never names the message as read: the receipt stays, as the older ones keep it.
       await update([before,agent("Yes, merged.",at+4)],[inbox("a",first,at)]);
       await until(()=>seen().length===3);
@@ -1628,7 +1653,7 @@ describe("a session's record, in step with its app (D337)", () => {
       // when the computer took it.
       await update([agent("Yes, merged.",at+4)],[inbox("b",second,at+30)]);
       await until(()=>seen().at(-1)![1]!=="");
-      expect(seen()).toEqual([[first,""],["Yes, merged.",""],[second,"Delivered to its inbox"]]);
+      expect(seen()).toEqual([[first,""],["Yes, merged.",""],[second,"On your computer"]]);
       // From before the oldest turn shown, it waits for that part of the record.
       await s.reply(OWNER,"messages",{session:SESSION,at,snapshotMs:at*1000+ ++n,state:"idle",older:500,
         turns:[agent("The door too.",at+34)],pending:[inbox("a",first,at),inbox("c","An older one.",at-90)]});
@@ -1655,6 +1680,20 @@ describe("a session's record, in step with its app (D337)", () => {
       await update(2,[]);
       await new Promise(r=>setTimeout(r,80));
       expect(statuses()).toEqual([undefined,"here","queued"]);
+    } finally { agents.stop(); }
+  });
+
+  it("shows a message whose turn has begun over those that wait behind it, before its record has it", async () => {
+    const {s,agents} = await ready();
+    try {
+      await agents.send(HOST,SESSION,"Build the long wall");
+      const at = now()+1, wait = (id:string,words:string)=>({id,at:at*1000,words});
+      await s.reply(OWNER,"messages",{session:SESSION,at,state:"working",snapshotMs:at*1000,turns:[],pending:[wait("a","Then the gate"),wait("b","And a moat")]});
+      const seen = ()=>agents.lines(HOST,SESSION).filter(l=>l.who!=="note").map(l=>l.text);
+      await until(()=>seen().includes("And a moat"));
+      expect(seen().filter(t=>/wall|gate|moat/.test(t))).toEqual(["Build the long wall","Then the gate","And a moat"]);
+      const lines = agents.lines(HOST,SESSION), own = lines.findIndex(l=>l.text==="Build the long wall");
+      expect(lines[own+1]).toMatchObject({who:"note",of:lines[own]!.key});
     } finally { agents.stop(); }
   });
 
