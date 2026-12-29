@@ -11,11 +11,15 @@
 // All of it with relays that answer at once, and with relays that answer after 5 s. And a link with a room of its own in it
 // (`#room=`): they are asked, the bar has all its places before Join, and the room holds in Cyberspace, at Home and over a
 // refresh; until "Join everyone here", in the Room tab, and from then on it is the open room, over the same.
+//   - walked: from Cyberspace to the room and back, no page is loaded, and in every frame of it each key that both places
+//     have is where it was, and the bar is never gone. While the old bar still stands (the new place's words are held
+//     back for that), a press on the key only the old place has does nothing, begun there and ended on what came in its
+//     place neither, and one on Chat opens Chat where they are. Then a page that says nothing has no key of the room's.
 //
 // What is real: a build under its built rules (trials/served.mjs), the kit, the mouse and the keys. Made up: the relays
 // (say yes, keep nothing), BitLogin (blank pages: a guest) and the headset (iwer). Nothing reaches the network.
 //
-//   npm run build && npm run trial -- trials/cyberspace-bar-still.mjs        (DIST= another build, SHOTS= pictures)
+//   npm run build && npm run trial -- trials/cyberspace-bar-still.mjs        (DIST= another build, SHOTS= pictures, ONLY=walk)
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,9 +42,9 @@ const check = (name, ok, got) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 1500)}`}`);
 };
 setTimeout(() => {
-  console.error("cyberspace-bar-still: over twenty minutes, stopped: something waited with no end");
+  console.error("cyberspace-bar-still: over thirty minutes, stopped: something waited with no end");
   process.exit(2);
-}, 20 * 60 * 1000).unref();
+}, 30 * 60 * 1000).unref();
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 
@@ -73,10 +77,27 @@ const watchAsks = () => {
   m.getUserMedia = (...a) => { window.__media++; return own(...a); };
 };
 
+/** In the page that draws the bar: with `__hold` set, what the place says of its rows waits until `__letGo`. */
+const holdWords = () => {
+  if (window.top !== window) return;
+  const held = [];
+  addEventListener("message", (e) => {
+    if (!window.__hold || e.data?.nswp !== "menu" || e.data.world === undefined) return;
+    e.stopImmediatePropagation();
+    held.push(e);
+  });
+  window.__letGo = () => {
+    window.__hold = false;
+    for (const e of held.splice(0)) dispatchEvent(new MessageEvent("message", { data: e.data, origin: e.origin, source: e.source }));
+  };
+};
+const SILENT = "https://silent.example";
+
 async function open(answerAfter, { hash = "", phone = false } = {}) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1100, height: 700 } }) });
   await ctx.addInitScript(watchBar);
   await ctx.addInitScript(watchAsks);
+  await ctx.addInitScript(holdWords);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
     let m;
     try { m = JSON.parse(String(raw)); } catch { return; }
@@ -89,6 +110,7 @@ async function open(answerAfter, { hash = "", phone = false } = {}) {
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if (url.origin === ICE_FROM) return iceStandIn(route);
+    if (url.origin === SILENT) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>says nothing</title>" });
     if (url.origin !== PORTAL) return route.abort();
     return portal(route, url.pathname);
   });
@@ -109,6 +131,7 @@ async function open(answerAfter, { hash = "", phone = false } = {}) {
 }
 
 try {
+  if (process.env.ONLY !== "walk") {
   for (const [relays, answerAfter, delays] of [["relays that answer", 0, [0, 150, 400, 800, 1500, 3000]], ["slow relays", 5000, [0, 800, 3000]]]) {
     for (const phone of [false, true]) {
       const n = `${relays}, ${phone ? "a phone" : "a desk with a headset"}`;
@@ -238,6 +261,92 @@ try {
     check(`${n}: and after a refresh, the open room`, isOpen(afresh), afresh);
     check(`${n}: no error on the page`, v.errors.length === 0, v.errors);
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `bar-link-${phone ? "phone" : "desk"}.png`) }).catch(() => {});
+    await v.ctx.close();
+  }
+  }
+
+  // From Cyberspace to the room and back, on foot as it were: no page is loaded.
+  for (const phone of [false, true]) {
+    const n = `walked, ${phone ? "a phone" : "a desk with a headset"}`;
+    const v = await open(0, { phone });
+    const { page } = v;
+    const place = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
+    const now = () => place().evaluate(() => { const h = window.__bitportalTest; return { place: h.state.place ?? null, crossing: h.crossing(), room: h.state.room?.name ?? null }; });
+    const stands = (where) => v.until(async () => { const s = await now(); return s.place === where && s.crossing === "none" && s.room !== null; }, 60000);
+    const key = async (label) => (await v.bar()).find((k) => label.test(k.label)) ?? null;
+    // The desk's room holds the mouse, so its keys are pressed by their numbers.
+    const press = async (k) => { if (k) await (phone ? page.touchscreen.tap(k.x, k.y) : page.keyboard.press(k.number)); return !!k; };
+    /** The keys both places have, by what they are and not by what they say now. */
+    const ids = [["room", /(the room|room…)$/], ["mic", /microphone/i], ["chat", /^Chat/], ["vr", /VR/], ["jump", /^Jump/]];
+    const kept = (s) => Object.fromEntries(ids.map(([id, label]) => [id, s.keys.find((k) => label.test(k.label))]).filter(([, k]) => k).map(([id, k]) => [id, `${k.number} ${k.x}`]));
+    const walk = async (to, label) => {
+      await page.waitForTimeout(3000);
+      const from = await page.evaluate(() => window.__bar.length - 1);
+      const loads = await place().evaluate(() => performance.timeOrigin);
+      const pressed = await press(await v.until(() => key(label), 15000));
+      const there = await stands(to);
+      await page.waitForTimeout(3000);
+      const seen = (await page.evaluate(() => window.__bar)).slice(from);
+      const first = kept(seen[0]), last = kept(seen.at(-1));
+      const both = Object.keys(first).filter((id) => id in last);
+      const moved = seen.filter((s) => { const k = kept(s); return both.some((id) => k[id] !== first[id]); });
+      const came = seen.map((s) => ({ ms: s.ms, keys: s.keys.map((k) => `${k.number} ${k.label} ${k.x}`) }));
+      check(`${n}, to ${to}: they come there, and no page is loaded`, pressed && !!there && loads === (await place().evaluate(() => performance.timeOrigin)), await now());
+      check(`${n}, to ${to}: the room's keys, Chat and the microphone are in both`, ["room", "mic", "chat"].every((id) => both.includes(id)), came);
+      check(`${n}, to ${to}: every key both places have stays where it is, and the bar is never gone`, moved.length === 0, came);
+      console.log(`     ${n}, to ${to}: the bar as it came ${JSON.stringify(came).slice(0, 1200)}`);
+    };
+    await stands("cyberspace");
+    if (!phone) await v.until(v.vr, 30000);
+    await walk("room", /^Home/);
+    await walk("cyberspace", /^Go to Cyberspace/);
+
+    // The old bar, held: they stand in Cyberspace, and it still shows the room's.
+    await press(await key(/^Home/));
+    await stands("room");
+    await page.waitForTimeout(3000);
+    const old = await key(/^Go to Cyberspace/);
+    await page.evaluate(() => { window.__hold = true; });
+    await press(old);
+    await stands("cyberspace");
+    const still = await key(/^Go to Cyberspace/);
+    check(`${n}, the old bar held: it stands in Cyberspace too`, !!still && still.x === old?.x, await v.bar());
+    const walks = () => place().evaluate(() => { window.__went = []; const look = () => { const h = window.__bitportalTest, s = `${h.state.place} ${h.crossing()}`; if (window.__went.at(-1) !== s) window.__went.push(s); requestAnimationFrame(look); }; look(); });
+    const went = () => place().evaluate(() => window.__went);
+    await walks();
+    if (still) await press(still);
+    await page.waitForTimeout(2500);
+    check(`${n}, the old bar held: a press on the key only the room has does nothing`, !!still && JSON.stringify(await went()) === JSON.stringify(["cyberspace none"]), await went());
+    if (phone) {
+      // Begun on the old key, ended on the one that came in its place.
+      const cdp = await v.ctx.newCDPSession(page);
+      if (still) await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: still.x, y: still.y }] });
+      await page.evaluate(() => window.__letGo());
+      const next = await v.until(() => key(/^Home/), 10000);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.waitForTimeout(2500);
+      check(`${n}: a press begun on the old key and ended on the one that came there does nothing`, !!still && !!next && Math.abs(next.x - still.x) < 30 && JSON.stringify(await went()) === JSON.stringify(["cyberspace none"]), { still, next, went: await went() });
+      await press(next);
+      await stands("room");
+      await page.waitForTimeout(3000);
+      await page.evaluate(() => { window.__hold = true; });
+      await press(await key(/^Go to Cyberspace/));
+      await stands("cyberspace");
+    }
+    const chat = await key(/^Chat/);
+    const closed = (await v.others()).chat;
+    await press(chat);
+    await page.waitForTimeout(500);
+    await page.evaluate(() => window.__letGo());
+    const opened = await v.until(async () => (await v.others()).chat === "open", 10000);
+    check(`${n}, the old bar held: Chat opens Chat, in Cyberspace`, !!chat && closed !== "open" && !!opened && (await now()).place === "cyberspace", { closed, ...(await v.others()), ...(await now()) });
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `bar-walked-${phone ? "phone" : "desk"}.png`) }).catch(() => {});
+
+    // A page that never says a word, put in the frame as a door would: nothing of the room's menu over it.
+    await page.evaluate((to) => { document.getElementById("view").src = to; }, SILENT);
+    const gone = await v.until(async () => !(await v.bar()).some((k) => ids.slice(0, 3).some(([, label]) => label.test(k.label))), 10000);
+    check(`${n}: over a page that says nothing, none of the room's keys stay`, page.frames().some((f) => f.url().startsWith(SILENT)) && !!gone, await v.bar());
+    check(`${n}: no error on the page`, v.errors.length === 0, v.errors);
     await v.ctx.close();
   }
 } finally {
