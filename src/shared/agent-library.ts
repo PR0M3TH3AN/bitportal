@@ -1,4 +1,5 @@
-import { isSessionId, plainWords, type AgentSession } from "./agents-format.js";
+import { isSessionId, plainWords } from "./agent-fields.js";
+import type { AgentSession } from "./agents-format.js";
 import type { HostView } from "./agents.js";
 import type { Section, Shelf, Vault } from "./sync.js";
 

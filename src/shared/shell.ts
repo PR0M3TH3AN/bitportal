@@ -13,11 +13,11 @@
  * leaving this page; and the page that keeps the screen proves what is in its frame by the browser's word, clearing
  * anything else (src/shell/main.ts).
  */
-import { keepSince, pageBegan, type OpeningWindow } from "../opening/words.js";
+export { enterShell } from "./enter-shell.js";
 import { MENU_VERSION } from "@nswp/core";
 import worlds from "./shell-worlds.json";
 
-import { SHELL_PATH, shellWanted } from "./shell-way.js";
+import { SHELL_PATH } from "./shell-way.js";
 // The page's address and whether a page goes into it, in a module of their own that needs nothing else: the front page
 // asks them, and loads no more than that (src/landing/main.ts).
 export { inBitBrowser, PLAIN_KEY, SHELL_PATH, shellWanted } from "./shell-way.js";
@@ -161,19 +161,6 @@ export function leaveWhole(address: string): void {
   // no right to): it asks the page above, which goes only where the frame is this site's own page.
   if (window.top === window) return void location.assign(to);
   window.parent.postMessage({ nswp: "whole", to }, location.origin);
-}
-
-/**
- * Called first thing by the room and the Airlock: opened as a page of its own where the other way is wanted, it
- * is opened again inside the page that keeps the screen, at the same address, and this page does nothing more.
- * Returns whether it is going.
- */
-export function enterShell(): boolean {
-  if (!shellWanted()) return false;
-  // What stood here while it opened goes on there, its seconds too (src/opening/opening.ts).
-  keepSince((window as OpeningWindow).__bitportalOpening ?? { at: pageBegan(), said: false });
-  location.replace(`${SHELL_PATH}#to=${encodeURIComponent(`${location.pathname}${location.search}${location.hash}`)}`);
-  return true;
 }
 
 const say = (words: Record<string, unknown>): void => {

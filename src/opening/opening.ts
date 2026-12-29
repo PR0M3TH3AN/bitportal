@@ -5,6 +5,7 @@
  *
  * Without it the page still shows its sign and its lines: they are the page's own and its style's.
  */
+import { enterShellEarly } from "../shared/enter-shell.js";
 import { failedWords, openingOf, openingWords, pageBegan, takeSince, type Failed, type Opening, type OpeningWindow, type Since } from "./words.js";
 
 const box = document.getElementById("opening");
@@ -35,6 +36,9 @@ function begin(box: HTMLElement): void {
   box.classList.toggle("theirs", !opening.own);
   if (/OculusBrowser|PicoBrowser/i.test(navigator.userAgent)) box.classList.add("in-headset");
   else if (casual()) box.classList.add("casual");
+
+  // Pass the clock on before scheduling speech. The shell will announce the place once it arrives.
+  if (enterShellEarly()) return;
 
   // Heard once: the first page says it, and those after it don't say it again.
   if (!since.said && opening.name) {
