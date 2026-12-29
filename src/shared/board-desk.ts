@@ -28,11 +28,12 @@ export interface KeptEntry extends Entry {
   /** Refused for good, in the computer's words: it stays here to be read. */
   why?: string;
 }
-export interface BoardKept { entries: KeptEntry[] }
+/** `draft`: words typed as a new request and not added yet. */
+export interface BoardKept { entries: KeptEntry[]; draft?: string }
 const str = (v: unknown, n: number): string => (typeof v === "string" ? v.slice(0, n) : "");
 export function readKeptBoard(raw: unknown): BoardKept {
-  const all = (raw as { entries?: unknown } | null)?.entries;
-  return { entries: (Array.isArray(all) ? all : []).flatMap((v): KeptEntry[] => {
+  const all = (raw as { entries?: unknown } | null)?.entries, draft = str((raw as { draft?: unknown } | null)?.draft, 20_000);
+  return { ...(draft ? { draft } : {}), entries: (Array.isArray(all) ? all : []).flatMap((v): KeptEntry[] => {
     const e = v as KeptEntry | null;
     if (!e || !isEntryId(e.entry) || !Number.isSafeInteger(e.at) || !["add", "proposed", "ready", "done"].includes(e.op) || !/^[0-9a-f]{12}$/.test(e.id)) return [];
     if (e.op === "add" && !(e.item && typeof e.item.title === "string" && typeof e.item.said === "string")) return [];
@@ -50,6 +51,8 @@ export interface BoardDeskOptions {
   computers(): string[];
   /** Leaves an entry for each of them. True once a relay has one. */
   leave(content: Record<string, unknown>): Promise<boolean>;
+  /** They pressed "Sign out": the copy leaves this device. What only this device has stays, sealed. */
+  signedOut?(): boolean;
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   now?(): number;
 }
@@ -62,12 +65,14 @@ export function boardDesk(o: BoardDeskOptions) {
   const fns = new Set<() => void>();
   let of: string | null = null, epoch = 0, box: ReturnType<BoardDeskOptions["box"]> | null = null;
   let board: Board | null = null, copyId = "", entries: KeptEntry[] = [], kept = true, loaded = false, looked = 0, answered = false;
+  let draft = "", loading: Promise<void> | null = null;
   let sending: Promise<void> | null = null, timer: ReturnType<typeof setTimeout> | undefined;
   const failed = new Map<string, number>();
   const changed = (): void => { for (const fn of [...fns]) fn(); };
 
   function who(): boolean {
     const me = o.me();
+    if (!me && o.signedOut?.()) storage.removeItem(COPY_KEY);
     if (me === of) return !!me;
     epoch++;
     of = me;
@@ -76,6 +81,8 @@ export function boardDesk(o: BoardDeskOptions) {
     board = null;
     copyId = "";
     entries = [];
+    draft = "";
+    loading = null;
     failed.clear();
     loaded = answered = false;
     kept = true;
@@ -83,7 +90,12 @@ export function boardDesk(o: BoardDeskOptions) {
     clearTimeout(timer);
     return !!me;
   }
-  const settled = (list: KeptEntry[]): KeptEntry[] => list.filter((e) => !board?.taken.has(e.entry) && !(e.how && sec() - (e.sent ?? e.at) > DONE_S));
+  /** What the copy says was taken is done with here. One that came too late is still said for a day. */
+  const settled = (list: KeptEntry[]): KeptEntry[] => list.flatMap((e) => {
+    const how = board?.taken.get(e.entry) ?? e.how, age = sec() - (e.sent ?? e.at);
+    if (how === "late") return age > DAY ? [] : [{ ...e, how }];
+    return board?.taken.has(e.entry) || (e.how && age > DONE_S) ? [] : [e];
+  });
   /** Changes what is on this device and what this page knows with it. Where it can't be put there, this page remembers. */
   async function change(fn: (list: KeptEntry[]) => KeptEntry[]): Promise<void> {
     const at = epoch;
@@ -115,17 +127,20 @@ export function boardDesk(o: BoardDeskOptions) {
     board = got;
     copyId = note.id;
     if (keep) try { storage.setItem(COPY_KEY, JSON.stringify({ owner: of, note })); } catch { /* read again from the relay */ }
-    if (settled(entries).length !== entries.length) await change(settled);
+    if (JSON.stringify(settled(entries)) !== JSON.stringify(entries)) await change(settled);
     changed();
   }
-  /** What this device has, at once; then the newest copy. */
-  async function load(): Promise<void> {
-    if (!who() || loaded) return;
-    loaded = true;
+  /** What this device has, once. Where it can't be opened just now it is tried again at the next look. */
+  const load = (): Promise<void> => (!who() || loaded ? Promise.resolve() : (loading ??= read().finally(() => { loading = null; })));
+  async function read(): Promise<void> {
     const at = epoch, me = of!;
     const got = await box!.use(me);
-    if (at !== epoch) return;
-    if (got) entries = [...got.entries, ...entries.filter((e) => !got.entries.some((x) => x.entry === e.entry))];
+    if (at !== epoch || !got) return;
+    loaded = true;
+    draft ||= got.draft ?? "";
+    entries = [...got.entries, ...entries.filter((e) => !got.entries.some((x) => x.entry === e.entry))];
+    // Added before it could be opened: put with the rest now.
+    if (!kept) await change((list) => list);
     changed();
     try {
       const was = JSON.parse(storage.getItem(COPY_KEY) ?? "null") as { owner?: string; note?: NostrEvent } | null;
@@ -181,13 +196,14 @@ export function boardDesk(o: BoardDeskOptions) {
     undoMs: UNDO_MS,
     onChange: (fn: () => void): void => void fns.add(fn),
     board: (): Board | null => board,
-    cards: (): Card[] => withMine(board, entries.filter((e) => !e.why || e.op === "add").filter((e) => e.how !== "late" && e.how !== "gone")),
+    cards: (): Card[] => withMine(board, entries.filter((e) => (!e.why || e.op === "add") && e.how !== "late" && e.how !== "gone")),
     /** What this device has and what the relay has are both known: an empty board is an empty one. */
     ready: (): boolean => loaded && (!!board || answered || !o.computers().length),
     /** How a card stands that has something of theirs in it no computer has confirmed. "" where one has. */
     said(id: string): string {
       const mine = entries.filter((e) => e.id === id), why = mine.find((e) => e.why)?.why;
       if (why) return `Not taken: ${why}`;
+      if (mine.at(-1)?.how === "late") return "The card had gone on already, so your move wasn't made";
       const open = mine.filter((e) => !e.how);
       if (!open.length) return "";
       if (open.some((e) => !e.sent && !((e.hold ?? 0) > now()) && failed.has(e.entry))) return "Not sent yet. Goes out by itself.";
@@ -217,7 +233,7 @@ export function boardDesk(o: BoardDeskOptions) {
     async move(card: Card, op: Move): Promise<string | null> {
       if (!who()) return null;
       // One that hasn't gone yet is replaced, and not followed.
-      const mine = entries.filter((e) => e.id === card.id && !e.why), held = mine.find((e) => e.hold && !e.sent), before = mine.filter((e) => e !== held && !e.how).at(-1);
+      const mine = entries.filter((e) => e.id === card.id && !e.why), held = mine.find((e) => e.hold && !e.sent), before = mine.filter((e) => e !== held && e.how !== "late" && e.how !== "gone").at(-1);
       const entry = newEntry(), e: KeptEntry = { entry, at: after(), op, id: card.id, since: held?.since ?? before?.entry ?? card.since, hold: now() + UNDO_MS };
       await change((list) => [...list.filter((x) => x.entry !== held?.entry), e]);
       plan();
@@ -229,6 +245,18 @@ export function boardDesk(o: BoardDeskOptions) {
       if (!e?.hold || e.sent || e.hold <= now()) return false;
       await change((list) => list.filter((x) => x.entry !== entry));
       return true;
+    },
+    /** Refused for good: they have read it, and it goes. */
+    refused: (id: string): boolean => entries.some((e) => e.id === id && !!e.why),
+    drop: (id: string): Promise<void> => change((list) => list.filter((e) => e.id !== id || !e.why)),
+    draft: (): string => draft,
+    /** Words typed and not added yet, kept as they are typed. */
+    async write(text: string): Promise<void> {
+      if (text === draft || !who()) return;
+      draft = text;
+      const at = epoch;
+      await load();
+      if (at === epoch && loaded && draft === text) await box!.use(of!, (k) => { if (text) k.draft = text; else delete k.draft; });
     },
     /** A computer's word on one entry (nswp-agents D440). Without `never` it is tried again there, or sent again from here. */
     async heard(content: Record<string, unknown>): Promise<void> {

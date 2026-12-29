@@ -3,7 +3,7 @@
  * one stage at a time on a phone. A card opens in full with their own words on top. New requests and moves stand at once
  * and wait on this device until a computer has them (shared/board-desk.ts); nothing here starts work by itself.
  */
-import { STAGES, MOST_WORDS, chatWords, dueLine, dueWords, heldBy, inStage, moves, needsYou, projectsOf, stateLine, when, type Card, type Stage } from "../shared/board.js";
+import { STAGES, MOST_WORDS, agentName, chatWords, dueLine, dueWords, heldBy, inStage, moves, needsYou, projectsOf, stateLine, when, type Card, type Stage } from "../shared/board.js";
 import type { BoardDesk } from "../shared/board-desk.js";
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = ""): HTMLElementTagNameMap[K] => {
@@ -39,13 +39,16 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
   const now = (): number => Date.now() / 1000;
   let chosen = "", needs = false, stage: Stage = "Requested", open = "", moving = false, asking = false;
   const all = new Set<Stage>();
-  let undo: { entry: string; until: number; text: string } | null = null, timer: ReturnType<typeof setTimeout> | undefined;
+  let undo: { entry: string; until: number; text: string } | null = null, timer: ReturnType<typeof setTimeout> | undefined, writing: ReturnType<typeof setTimeout> | undefined;
 
   const back = button("", () => dialog.close(), "back");
   back.setAttribute("aria-label", "Back to chats");
   back.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
   const title = make("h2", "Board");
   title.id = "board-title";
+  // The page opens at its name, not with a frame around its first button.
+  title.tabIndex = -1;
+  title.autofocus = true;
   const named = make("div");
   named.append(title, asOf);
   head.append(back, named, button("Who takes part", () => place.people(), "people"));
@@ -70,6 +73,12 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
   const pressed = (b: HTMLButtonElement, on: boolean): HTMLButtonElement => (b.setAttribute("aria-pressed", String(on)), b);
   const shown = (cards: Card[]): Card[] => cards.filter((c) => (!chosen || c.project === chosen) && (!needs || needsYou(c)));
 
+  function stateOf(tag: "p" | "span", c: Card, refs: ReadonlyMap<string, Card>): HTMLElement {
+    const mine = desk.said(c.id), line = make(tag, mine || stateLine(c, now(), refs), "state");
+    if (!mine && c.stage === "Working" && !c.asks) line.classList.add("at-work");
+    if (!mine && !c.asks && needsYou(c)) line.classList.add("wants-you");
+    return line;
+  }
   function small(c: Card, refs: ReadonlyMap<string, Card>): HTMLElement {
     const b = button("", () => { open = c.id; moving = false; draw(); }, "board-card");
     b.dataset.card = c.id;
@@ -78,8 +87,7 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     top.append(make("span", c.project || "No project"));
     const due = dueLine(c, now());
     if (due) top.append(make("span", due.text, due.late ? "due late" : "due"));
-    const line = make("span", c.mine ? desk.said(c.id) || stateLine(c, now(), refs) : stateLine(c, now(), refs), "state");
-    if (c.stage === "Working" && !c.asks) line.classList.add("at-work");
+    const line = stateOf("span", c, refs);
     b.append(top, make("strong", c.title), line);
     if (c.asks) b.append(make("span", c.asks.says, "asks"));
     if (c.ref) b.append(make("span", c.ref, "ref"));
@@ -112,8 +120,9 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     top.append(of, close);
     const h = make("h3", c.title);
     h.id = "board-card-title";
-    const main = make("div", "", "whole"), line = make("p", c.mine ? desk.said(c.id) || stateLine(c, now(), refs) : stateLine(c, now(), refs), "state");
-    if (c.stage === "Working" && !c.asks) line.classList.add("at-work");
+    h.tabIndex = -1;
+    h.autofocus = true;
+    const main = make("div", "", "whole"), line = stateOf("p", c, refs);
     main.append(h, line);
     if (c.live?.url) {
       const a = make("a", "Open ↗");
@@ -124,11 +133,11 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     }
     if (c.asks) {
       const box = make("section", "", "asks");
-      box.append(make("h4", `${c.asks.by || "The agent"} asks`), make("p", c.asks.says));
+      box.append(make("h4", `${agentName(c.asks.by) || "The agent"} asks`), make("p", c.asks.says));
       main.append(box);
     }
     if (c.said) main.append(part("You said", make("p", c.said, "own-words")));
-    if (c.body && c.body !== c.said) main.append(part(c.by && !c.said ? `${c.by} proposes` : "What will be done", make("p", c.body)));
+    if (c.body && c.body !== c.said) main.append(part(c.by && !c.said ? `${agentName(c.by)} proposes` : "What will be done", make("p", c.body)));
     if (c.checks.length) {
       const ul = make("ul");
       for (const x of c.checks) ul.append(make("li", x));
@@ -136,7 +145,7 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     }
     const facts = make("dl");
     const fact = (name: string, value: string): void => { if (value) facts.append(make("dt", name), make("dd", value)); };
-    fact("Asked by", `${c.by || "You"}, ${when(c.created, now())}`);
+    if (!/^(Asked|Proposed) by/.test(line.textContent!)) fact(c.by ? "Proposed by" : "Asked by", `${agentName(c.by) || "You"}, ${when(c.created, now())}`);
     fact("Worked on by", c.claim ? chatWords(c) : "");
     fact("Due", c.due ? dueWords(c.due) : "");
     fact("Waits for", c.waitsFor.map((id) => refs.get(id)).filter((x): x is Card => !!x && x.stage !== "Live").map((x) => (x.ref ? `${x.ref}, ${x.title}` : x.title)).join("\n"));
@@ -144,7 +153,7 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     fact("Version", c.live?.version ?? "");
     fact("Proof", c.live?.proof ?? "");
     fact("Branch", c.branch);
-    main.append(part("Details", facts));
+    if (facts.childElementCount) main.append(part("Details", facts));
     if (c.pr) {
       const a = make("a", "Pull request ↗");
       a.href = c.pr;
@@ -168,7 +177,8 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
       }
       foot.append(rows, button("Back", () => { moving = false; draw(); }));
     } else {
-      if (held) foot.append(make("p", `${held.replace(/ on .*/, "")} is working on this. Stop it in its chat before you move the card.`, "quiet"));
+      if (desk.refused(c.id)) foot.append(button(c.mine === "new" ? "Remove" : "I have read it", () => { open = ""; void desk.drop(c.id); }));
+      else if (held) foot.append(make("p", `${held.replace(/ on .*/, "")} is working on this. Stop it in its chat before you move the card.`, "quiet"));
       else foot.append(button("Move", () => { moving = true; draw(); }, "main"));
       if (c.claim?.chat) foot.append(button("Open the chat", () => {
         if (place.chat(c.claim!.chat, c.claim!.provider)) return dialog.close();
@@ -195,6 +205,8 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     if (chosen && !projects.includes(chosen)) chosen = "";
     asOf.textContent = desk.asOf(place.on());
     const waiting = cards.filter(needsYou).length;
+    // Drawn anew, and what was in hand stays in hand.
+    const inHand = { ...((dialog.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement | null)?.dataset };
     chips.replaceChildren(
       ...(waiting || needs ? [pressed(button(`Needs you ${waiting}`, () => { needs = !needs; draw(); }, "needs"), needs)] : []),
       pressed(button("All projects", () => { chosen = ""; draw(); }), !chosen),
@@ -210,6 +222,7 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     const scrolls = new Map([...body.querySelectorAll<HTMLElement>("[data-column]")].map((s) => [s.dataset.column, s.scrollTop]));
     body.replaceChildren(...(first ? [welcome()] : STAGES.map((s) => column(s, list, refs))));
     for (const s of body.querySelectorAll<HTMLElement>("[data-column]")) s.scrollTop = scrolls.get(s.dataset.column) ?? 0;
+    for (const [k, v] of Object.entries(inHand)) if (["card", "stage", "project"].includes(k) && !sheet.open) dialog.querySelector<HTMLElement>(`button[data-${k}="${CSS.escape(v!)}"]`)?.focus({ preventScroll: true });
     const last = desk.board()?.left;
     if (last && !first) body.querySelector('[data-column="Live"]')?.append(make("p", `${last} older ones aren't in this copy.`, "none"));
     toast.replaceChildren();
@@ -261,6 +274,8 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     grow();
     const over = words.value.trim().length - MOST_WORDS;
     said.textContent = over > 0 ? `${over} characters too long for one request.` : "";
+    clearTimeout(writing);
+    writing = setTimeout(() => void desk.write(words.value.trim() && words.value), 600);
   };
   words.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer: fine)").matches) { e.preventDefault(); form.requestSubmit(); } };
   form.onsubmit = async (e) => {
@@ -273,6 +288,8 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     const ok = await desk.add(text, name).finally(() => { asking = add.disabled = false; });
     if (!ok) return void (said.textContent = "Not added: sign in first. Your words are still here.");
     words.value = said.textContent = "";
+    clearTimeout(writing);
+    void desk.write("");
     if (other.value) other.value = "";
     needs = false;
     stage = "Requested";
@@ -286,12 +303,15 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
   sheet.addEventListener("cancel", (e) => { if (moving) { e.preventDefault(); moving = false; draw(); } });
   dialog.addEventListener("close", () => { if (sheet.open) sheet.close(); open = ""; moving = false; undo = null; desk.closed(); });
   desk.onChange(draw);
-  setInterval(() => { if (dialog.open && !document.hidden && !sheet.open) draw(); }, 60_000);
+  setInterval(() => { if (dialog.open && !document.hidden) void desk.open().then(() => { if (!sheet.open) draw(); }); }, 60_000);
   return {
     open(): void {
       if (!dialog.open) dialog.showModal();
       draw();
-      void desk.open().then(draw);
+      void desk.open().then(() => {
+        if (!words.value && desk.draft()) words.value = desk.draft(), grow();
+        draw();
+      });
     },
     reset(): void {
       dialog.close();

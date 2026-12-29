@@ -1680,6 +1680,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   button("computers").onclick = settings;
   button("hardware").onclick = () => { stopAudio(); hw.open(); };
   button("board-open").hidden = !kanban;
+  // Where there is no board yet (a world's menu, a headset) the plain list stays.
+  button("backlog-open").hidden = !!kanban;
+  button("backlog-open").onclick = () => { stopAudio(); backlog.open(); };
   button("board-open").onclick = () => { stopAudio(); kanban?.open(); };
   button("earlier").onclick = () => { if (selected) void agents.showEarlier(selected.host, olderIn(agents, selected.host, selected.id) || selected.id); };
   for (const b of filters) b.onclick = () => {
@@ -2138,7 +2141,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   const busy = (): boolean => board.busy() || !!launch || !!uploading || pending.size > 0 || comment.busy() || picked.making() || note.busy() || local.busy() ||
     !!voice && voice.state !== "idle";
   /** What can't be brought back once the page has loaded again, as words after "You have"; "" for nothing. */
-  const losing = (): string => board.unsaved() ? "an unsent request" : picked.any() ? "a file that isn’t sent" :
+  const losing = (): string => board.unsaved() || desk?.holds() ? "an unsent request" : picked.any() ? "a file that isn’t sent" :
     !el("exchange").hidden && el("exchange").querySelector("button")!.textContent === "Cancel return" ? "an answer still to be sent back to another thread" : "";
   return Object.assign(render, {
     /** Nothing typed, chosen, spoken or on its way, no answer being written, and the newest message in view: the page can load again and nobody notices. */

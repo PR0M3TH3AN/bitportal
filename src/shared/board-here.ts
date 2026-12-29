@@ -5,7 +5,7 @@ import { boardDesk, readKeptBoard, type BoardDesk } from "./board-desk.js";
 import { BOARD_D, BOARD_KIND } from "./board.js";
 import { relaySignIn } from "./relay-sign-in.js";
 import { sealedBox } from "./sealed-box.js";
-import { quietVault, visitOnly } from "./session.js";
+import { quietVault, signedOutHere, visitOnly } from "./session.js";
 import type { Agents } from "./agents.js";
 
 /** The browser's storage, or none: then what is added stays in this page, and the board says so. */
@@ -16,9 +16,9 @@ const storage = {
 };
 export function boardHere(agents: Agents, me: () => string | null, vault: typeof quietVault = quietVault): BoardDesk {
   const desk = boardDesk({
-    me, vault, storage,
+    me, vault, storage, signedOut: signedOutHere,
     // One for each account, and never gone by itself: what is in it may be all there is of a request.
-    box: (account) => sealedBox({ key: `bitportal:agents-board:${account.slice(0, 16)}`, vault, mayKeep: (a) => !visitOnly(a), storage, keptMs: Infinity }, readKeptBoard, (k) => !k.entries.length),
+    box: (account) => sealedBox({ key: `bitportal:agents-board:${account.slice(0, 16)}`, vault, mayKeep: (a) => !visitOnly(a), storage, keptMs: Infinity }, readKeptBoard, (k) => !k.entries.length && !k.draft),
     computers: () => agents.computers().filter((v) => v.host.owner === me()).map((v) => v.host.pubkey),
     leave: (content) => agents.leaveEntry?.(content) ?? Promise.resolve(false),
     async fetch(account, computers) {

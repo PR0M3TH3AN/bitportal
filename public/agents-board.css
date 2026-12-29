@@ -7,7 +7,7 @@
 #threads #board h2 { margin: 0; font-size: 25px; line-height: 1.2; }
 #threads #board .as-of { margin: 2px 0 0; font-size: 17px; color: var(--quiet); }
 #threads #board .people { margin-left: auto; flex: none; color: var(--quiet); font-size: 17px; }
-#board .chips { display: flex; gap: 10px; padding: 6px 18px 14px; overflow-x: auto; scrollbar-width: none; }
+#board .chips { display: flex; flex-wrap: nowrap; gap: 10px; margin: 0; padding: 6px 18px 14px; overflow-x: auto; scrollbar-width: none; }
 #threads #board .chips button { flex: none; min-height: 50px; padding: 4px 19px; border: 1px solid var(--hairline); border-radius: 25px; font-size: 18px; background: none; }
 #threads #board .chips button[aria-pressed=true] { border-color: var(--lit); color: var(--lit); }
 #threads #board .chips .needs { color: #f0cb89; border-color: #6a5326; }
@@ -27,6 +27,8 @@
 #board .board-card strong { font-size: 20px; line-height: 1.32; font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 #board .state { font-size: 17px; color: var(--quiet); }
 #board .state.at-work::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; background: var(--lit); }
+#board .state.wants-you { color: #f0cb89; }
+#board :is(h2, h3):focus { outline: none; }
 #board .due { color: #f0cb89; }
 #board .due.late { color: #ff9d8a; }
 #board .board-card .asks { padding: 9px 12px; border-radius: 8px; font-size: 18px; line-height: 1.36; background: #33270f; color: #f0cb89; }

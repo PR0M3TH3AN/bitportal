@@ -5,7 +5,7 @@
  * Read here field by field, and what they wrote since laid over it (`withMine`), so that a request or a move stands at
  * once and still does after a reload. Nothing here sends anything (board-desk.ts does).
  */
-import { linkLabel, readItem, taskLink, type BacklogItem } from "./agent-backlog.js";
+import { readItem, taskLink, type BacklogItem } from "./agent-backlog.js";
 
 export const BOARD_KIND = 30078, BOARD_D = "bitportal/board";
 export const STAGES = ["Requested", "Next", "Working", "Testing", "Live"] as const;
@@ -204,8 +204,10 @@ const since = (at: number, now: number): string => {
   const min = Math.max(0, Math.round((now - at) / 60));
   return min < 1 ? "just now" : min < 60 ? `${min} min ago` : min < 24 * 60 ? `${Math.floor(min / 60)} h ago` : when(at, now);
 };
+/** An agent by its company, where its name says one: "claude-laptop" is a name for computers. */
+export const agentName = (name: string): string => (/^claude\b/i.test(name) ? "Claude" : /^codex\b/i.test(name) ? "Codex" : name);
 const agentWords = (c: NonNullable<Card["claim"]>): string => {
-  const who = c.provider === "codex" ? "Codex" : c.provider === "claude" ? "Claude" : c.who === "owner" ? "An agent" : c.who;
+  const who = c.provider === "codex" ? "Codex" : c.provider === "claude" ? "Claude" : c.who === "owner" ? "An agent" : agentName(c.who);
   return c.machine ? `${who} on ${c.machine}` : who;
 };
 
@@ -225,7 +227,7 @@ export function stateLine(c: Card, now: number, refs: ReadonlyMap<string, Card> 
   }
   if (waiting) return waiting;
   if (c.stopped) return "Stopped without a word. Its branch is kept.";
-  if (c.by) return `Proposed by ${c.by}, ${today(c.created, now)}`;
+  if (c.by) return `Proposed by ${agentName(c.by)}, ${today(c.created, now)}`;
   return `Asked by you, ${today(c.created, now)}`;
 }
 /** Due only when it is within a week, or late. */
@@ -240,7 +242,7 @@ export const dueWords = (due: string): string => {
   const [y, m, d] = due.split("-").map(Number);
   return new Date(y!, m! - 1, d!).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 };
-export const chatWords = (c: Card): string => (c.claim ? agentWords(c.claim) : linkLabel(undefined));
+export const chatWords = (c: Card): string => (c.claim ? agentWords(c.claim) : "");
 
 /** Where a card may go by their press, and in words why not where it can't. Stopping a chat at work is a press of its own. */
 export function moves(c: Card): { stage: Stage; op: Move | null; why: string }[] {
