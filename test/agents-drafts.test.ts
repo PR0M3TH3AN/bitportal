@@ -126,9 +126,12 @@ it("says so where they aren't kept, and never writes over what it can't open", a
 });
 
 it("keeps the thread in front beside the words, sealed, and neither takes the other along", async () => {
-  const d = device(), a = d.page(me), open: Open = { host: "laptop", id: "one", wide: false, mark: { line: "k3", at: 1700, path: [1, 2], by: -0.25 } };
+  const d = device(), a = d.page(me), open: Open = { host: "laptop", id: "one", wide: false, mark: { line: "the-marked-line", at: 1700, path: [1, 2], by: -0.25 } };
   await a.keepPlace(me.pubkey, open);
-  expect(d.kept.get(DRAFTS_KEY)).not.toMatch(/laptop|one"|k3|1700/);
+  // Long enough never to stand in the sealed letters by chance, as two of them did.
+  const readable = /laptop|"one"|the-marked-line/;
+  expect(JSON.stringify(open)).toMatch(readable);
+  expect(d.kept.get(DRAFTS_KEY)).not.toMatch(readable);
   expect(await d.page(me).load(me.pubkey)).toBeUndefined(); // no words, and the place stays
   expect(await d.page(me).place(me.pubkey)).toEqual(open);
   await a.save(me.pubkey, words(["laptop/one", "Words"]));
