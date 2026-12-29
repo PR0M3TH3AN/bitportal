@@ -1609,7 +1609,8 @@ async function commentsPage() {
 /** The menu over the room, at a desk: its Agents tab counts as the page around, and no other tab does. */
 async function countMenu() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
-  const ctx = await contextWith({ ...SIGNED_IN, ...TOLD, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true", "trial:kept": "true", "bitportal:fps": "0" }, { width: 1440, height: 900 });
+  // This browser says no script drives it, so a room tells it about the early prototype first, over everything.
+  const ctx = await contextWith({ ...SIGNED_IN, ...TOLD, "bitportal:told-prototype": String(Date.now()), "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true", "trial:kept": "true", "bitportal:fps": "0" }, { width: 1440, height: 900 });
   const { sent, of } = await counted(ctx);
   const page = await ctx.newPage(), hud = page.locator(".shell-menu"), chat = hud.locator(".agent-workspace #threads");
   const tabNow = () => hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 1500 }).then((t) => t.trim()).catch(() => "");
@@ -1617,7 +1618,8 @@ async function countMenu() {
   await until(() => page.frames().find((f) => f.url().includes("/walk/"))?.evaluate(() => window.__bitportalTest?.state?.ready === true), 90000);
   await press(hud.getByRole("button", { name: /^Menu/ }));
   await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
-  check("count, menu: another tab opened and pressed is no use of BitAgents", !/^BitAgents/.test(await tabNow()) && of("used-today").length === 0, [await tabNow(), sent]);
+  const tab = await until(tabNow, 5000);
+  check("count, menu: another tab opened and pressed is no use of BitAgents", !!tab && !/^BitAgents/.test(tab) && of("used-today").length === 0, [tab, sent]);
   for (let i = 0; i < 30 && !/^BitAgents/.test(await tabNow()); i++) { await page.keyboard.press("ArrowRight"); await wait(400); }
   const row = chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.cx });
   const up = await until(() => row.first().isVisible(), 40000);
