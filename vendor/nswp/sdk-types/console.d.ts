@@ -18,6 +18,9 @@
  *  - No controller button opens it: every face button is the world's. Where no
  *    hand or controller is tracked at all (gaze and pinch), a small arch floats
  *    low in front instead, as it did before: nothing else opens it there.
+ *  - What a page opens ("show:<section>") while no wrist is up waits at the wrist, with a line that says so, and is there
+ *    as one comes up (`ON_THE_WRIST`). With a wrist up it is on that arm at once.
+ *  - While the other hand holds its trigger on the menu, the menu stands still, a second at the most.
  *
  * Hands are never covered: the menu is drawn before them (`MENU_ORDER`). A
  * world can't cover or take the arch. The first time in a headset, a line says
@@ -54,7 +57,13 @@ export interface XrConsole {
     readonly section: string;
     /** Which menu is up, BitPortal's or the world's, on which section, and which question of BitLogin's; "" while it is put away (menu-aim.ts). */
     readonly onPage: string;
-    setOpen(open: boolean): void;
+    /**
+     * Opened, it is on the arm that is up, or waits at the wrist for one (`ON_THE_WRIST`). With `"here"` it opens in front of
+     * the eyes where no arm is up: for a trial, or a world that means that. It stays there until it is put away or a wrist is
+     * turned up for it (a bare hand's with its palm: one that points shows its back). A section that stays on an arm up or down
+     * (`keepWrist`, as the Forge's tools do) is on the arm either way, `"here"` or not.
+     */
+    setOpen(open: boolean, where?: "here"): void;
     /** What this ray points at on the console: a name to hand to aim() and press(), or null. */
     pick(raycaster: THREE.Raycaster): string | null;
     /**

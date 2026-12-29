@@ -98,7 +98,7 @@ import {
   watchFresh,
   whenSessionGranted,
   wrapWhole
-} from "./shared_BQUEZLIU.js";
+} from "./shared_AFFTB5NO.js";
 import {
   OFFER_ICONS,
   addDoorControls,
@@ -134,7 +134,7 @@ import {
   setKeptElsewhere,
   sizeSwitch,
   stepsHeard
-} from "./shared_BELSVZBY.js";
+} from "./shared_MOI5PR25.js";
 import {
   DebugLog
 } from "./shared_FYINY5NL.js";
@@ -142,14 +142,15 @@ import {
   MARK,
   paintMark,
   readersOf
-} from "./shared_FYTWASNC.js";
+} from "./shared_4HNWKOUD.js";
 import {
   tabLent
-} from "./shared_QB3P6VJR.js";
+} from "./shared_MTJTBMD6.js";
 import {
   RUN,
   addDeskControls,
   arrivesUnseen,
+  briskPress,
   chatSwitch,
   dotsBetween,
   hasMouse,
@@ -164,7 +165,7 @@ import {
   tellReplies,
   unseenSwitch,
   watchFov
-} from "./shared_7NMDORBC.js";
+} from "./shared_UV6MAILZ.js";
 import {
   createHeldButton,
   headsetBrowser
@@ -186,7 +187,7 @@ import {
   mayWear,
   scriptAllowed,
   showsItems
-} from "./shared_GZDX66X5.js";
+} from "./shared_CM4YYME3.js";
 import {
   SIGN_IN_WISH_MS,
   accountAction,
@@ -234,7 +235,7 @@ import {
   wishOnceSignedIn,
   worldPeople,
   worldSigner
-} from "./shared_5KWI3X6X.js";
+} from "./shared_GTUV7KI5.js";
 import {
   markComingBack,
   stayedAfterAll,
@@ -244,6 +245,7 @@ import {
   CHECKING_PAID,
   FEED_LIMITS,
   ICONS,
+  KIT_QUESTION_TABS,
   MEAN_REACH,
   NOT_PAID,
   PAY_UNHEARD,
@@ -294,7 +296,7 @@ import {
   valueName,
   valueWord,
   wrapWords
-} from "./shared_HACYA4NO.js";
+} from "./shared_RNP6YJ24.js";
 import {
   arrivedSettings,
   askClientForLog,
@@ -312,7 +314,7 @@ import {
   sayToClient,
   screenNotHere,
   sent
-} from "./shared_D6MN77KM.js";
+} from "./shared_KC445JCP.js";
 
 // packages/sdk/src/home.ts
 import * as THREE46 from "three";
@@ -2577,6 +2579,7 @@ var ARM_UP = {
 };
 var ARM_TILE = { width: 0.031, gap: 0.01, press: 0.045 };
 var ARM_MENU = { scale: 0.26, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 };
+var ON_THE_WRIST = { line: "It's on your wrist.", sayAfterS: 0.6, forS: 20, stillS: 1 };
 var FOREARM = {
   /** The wrist from the grip, in the grip's own space: toward the back of the hand (against `palm`), along y, along z. */
   wrist: { back: 0.021, y: 0.0335, z: 0.0335 },
@@ -2659,6 +2662,22 @@ function armPlace(grip, side, head2, was, bar) {
   const foot = armOff(armOff(armOff(wrist, elbow, aside ? a.end - aside / 2 : m.along), round2.b, aside ? m.edge + a.out : m.edge), round2.a, m.lift);
   return { wrist, elbow, top, seen, out, edge: edge2, aside, tiles: tiles2, world, arch: flat, menu: { foot, right, up: tipped.a, face: tipped.b } };
 }
+var WRIST_JOINT = { up: 56e-4, back: 0, thumb: 0 };
+function armGripFromWrist(wrist, side) {
+  const elbow = armNorm(wrist.z, [0, 0, 1]);
+  const back3 = armAcross(wrist.y, elbow, [0, 1, 0]);
+  const x = armCross(back3, elbow);
+  const thumb = side === "left" ? x : [-x[0], -x[1], -x[2]];
+  const e = FOREARM.elbow;
+  const whole2 = hypot3(e.back, e.y, e.z);
+  const [eb, ey, ez] = [e.back / whole2, e.y / whole2, e.z / whole2];
+  const b = Math.sqrt(1 - eb * eb);
+  const inRoom = (gb, gy, gz) => armOff(armOff(armOff([0, 0, 0], elbow, gb * eb + gy * ey + gz * ez), back3, gb * b - (gy * ey + gz * ez) * eb / b), thumb, (gy * ez - gz * ey) / b);
+  const o = WRIST_JOINT;
+  const from = armOff(armOff(armOff(wrist.at, elbow, o.up), back3, o.back), thumb, o.thumb);
+  const w = FOREARM.wrist;
+  return { at: armOff(from, inRoom(w.back, w.y, w.z), -1), palm: inRoom(-1, 0, 0), z: inRoom(0, 0, 1) };
+}
 var FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
 var FOUND_ARM = "nswp.console.found-arm";
 function palmUpNow(hands, head2, facing2, arm) {
@@ -2732,6 +2751,10 @@ function createArmKeeper() {
         dropped = true;
       }
       return { arm, dropped };
+    },
+    /** This arm at once, with no moment to wait: for a menu that stays on an arm whether or not it is up. */
+    take(side) {
+      arm = side;
     },
     /** No arm now (its hand is gone, or the session ended), the timers left as they are. */
     drop() {
@@ -3026,19 +3049,64 @@ function createConsole(controls, opts) {
     paintWorldTile(worldCanvas.getContext("2d"), worldCanvas.width, worldCanvas.height, { theme, world: w }, hot);
     worldTile.texture.needsUpdate = true;
   };
+  let still = null;
+  const onMenuAt = { left: -9, right: -9 };
+  let frameNo2 = 0;
+  const holdStill = (by) => {
+    if (!by || by === arm || !open || !placed || mount !== "wrist" || sm.writing || frameNo2 - onMenuAt[by] > 1) return;
+    opts.rig.updateWorldMatrix(true, false);
+    const from = opts.rig.getWorldQuaternion(new THREE7.Quaternion()).invert();
+    still = { by, s: 0, at: opts.rig.worldToLocal(group.position.clone()), turn: from.multiply(group.quaternion) };
+  };
   const grips = [0, 1].map((i) => {
     const grip = opts.renderer.xr.getControllerGrip(i);
-    const info = { grip, hand: "" };
+    const bare = new THREE7.Object3D();
+    bare.name = "nswp-bare-forearm";
+    bare.visible = false;
+    const info = { held: grip, bare, wrist: null, hand: "" };
     grip.addEventListener("connected", ((e) => {
       const h = e.data?.handedness;
       info.hand = h === "left" || h === "right" ? h : "";
+      info.wrist = e.data?.hand?.get?.("wrist") ?? null;
+      info.held = info.wrist ? bare : grip;
+      bare.visible = false;
     }));
     grip.addEventListener("disconnected", (() => {
+      if (still?.by === info.hand) still = null;
       info.hand = "";
+      info.wrist = null;
+      info.held = grip;
+      bare.visible = false;
     }));
-    opts.rig.add(grip);
+    grip.addEventListener("selectstart", (() => holdStill(info.hand)));
+    grip.addEventListener("selectend", (() => {
+      if (still?.by === info.hand) still = null;
+    }));
+    opts.rig.add(grip, bare);
     return info;
   });
+  const bareGrips = () => {
+    const frame3 = opts.renderer.xr.getFrame?.() ?? null;
+    const space = opts.renderer.xr.getReferenceSpace?.() ?? null;
+    for (const g of grips) {
+      if (!g.wrist) continue;
+      let pose;
+      try {
+        pose = frame3 && space && g.hand ? frame3.getJointPose?.(g.wrist, space) : void 0;
+      } catch {
+        pose = void 0;
+      }
+      g.bare.visible = !!pose;
+      if (!pose || !g.hand) continue;
+      const m = pose.transform.matrix;
+      const own2 = armGripFromWrist({ at: [m[12], m[13], m[14]], y: [m[4], m[5], m[6]], z: [m[8], m[9], m[10]] }, g.hand);
+      gripZ.set(...own2.z);
+      palm.set(...own2.palm).multiplyScalar(g.hand === "left" ? 1 : -1);
+      g.bare.position.set(...own2.at);
+      g.bare.quaternion.setFromRotationMatrix(basis.makeBasis(palm, across.crossVectors(gripZ, palm), gripZ));
+      g.bare.updateMatrixWorld(true);
+    }
+  };
   const head2 = new THREE7.Vector3();
   const facing2 = new THREE7.Vector3();
   const want = new THREE7.Vector3();
@@ -3128,15 +3196,19 @@ function createConsole(controls, opts) {
   };
   const pointedBy = (raycaster) => {
     const o = raycaster.ray.origin;
-    const hands = grips.filter((g) => g.hand && g.grip.visible).map((g) => ({ side: g.hand, at: g.grip.getWorldPosition(rayGrip).toArray() }));
+    const hands = grips.filter((g) => g.hand && g.held.visible).map((g) => ({ side: g.hand, at: g.held.getWorldPosition(rayGrip).toArray() }));
     return rayHand([o.x, o.y, o.z], hands);
   };
   controls.onSignal((name) => {
     if (name.startsWith("hide:")) {
+      if (panelWaits?.section === name.slice(5)) panelAtWrist(null);
       if (open && sm.section === name.slice(5)) setOpen(false, mount);
       return;
     }
-    if (name === "closeMenu") return void (open && setOpen(false, mount));
+    if (name === "closeMenu") {
+      panelAtWrist(null);
+      return void (open && setOpen(false, mount));
+    }
     if (name === `away:${VR_ASKS_TAB}`) {
       asksAtWrist(false);
       const by = cameBy;
@@ -3157,18 +3229,41 @@ function createConsole(controls, opts) {
         return;
       }
     }
-    const tab = controls.view().sections.find((x) => x.id === name.slice(5));
-    controls.menuOf = tab?.world ? "world" : "kit";
-    sm.section = name.slice(5);
+    const section = name.slice(5);
+    const of = controls.view().sections.find((x) => x.id === section)?.world ? "world" : "kit";
+    controls.menuOf = of;
+    if (!open && waitsForArm(section)) return;
+    sm.section = section;
     setOpen(true, arm ? "wrist" : "floating");
   });
   let cameBy = null;
   let askWaits = false;
   const asksAtWrist = (next) => {
+    if (next) panelAtWrist(null);
     askWaits = next;
     if (controls.rowsNow) controls.rowsNow.waits = next ? "BitLogin is asking. Look at your wrist." : "";
   };
+  let panelWaits = null;
+  const panelAtWrist = (next) => {
+    if (panelWaits && controls.rowsNow?.waits === ON_THE_WRIST.line) controls.rowsNow.waits = "";
+    panelWaits = next;
+  };
+  let lostFor = 0;
+  let bareHands = false;
+  const wristNear = () => controls.theme.wrist !== "off" && controls.presence !== "hidden" && controls.hud !== "own" && handsCame && (bareHands || lostFor < ARM_MENU.waitS);
+  const waitsForArm = (section) => {
+    if (arm || !wristNear() || KIT_QUESTION_TABS.includes(section) || opts.keepWrist?.(section)) return false;
+    if (askWaits) cameBy = { open: true, section, at: 0 };
+    else panelAtWrist({ section, of: controls.menuOf, s: 0 });
+    return true;
+  };
   const toWhatWaits = () => {
+    if (!askWaits && panelWaits) {
+      const { section, of } = panelWaits;
+      controls.menuOf = of;
+      sm.section = section;
+      return true;
+    }
     if (!askWaits) return false;
     asksAtWrist(false);
     controls.menuOf = "kit";
@@ -3183,7 +3278,9 @@ function createConsole(controls, opts) {
     setOpen(false, mount);
   };
   const setOpen = (next, where = "floating") => {
+    panelAtWrist(null);
     if (open === next && mount === where) return;
+    still = null;
     if (!next) sm.away();
     if (open !== next) controls.signal(next ? "menuOpen" : "menuClose");
     open = next;
@@ -3310,8 +3407,8 @@ function createConsole(controls, opts) {
         return sm.state;
       }
     },
-    setOpen(next) {
-      if (next && !open) toWhatWaits();
+    setOpen(next, where) {
+      if (next && !open && !(askWaits && toWhatWaits()) && where !== "here" && waitsForArm(sm.section)) return;
       setOpen(next, arm ? "wrist" : "floating");
     },
     pick(raycaster) {
@@ -3319,13 +3416,14 @@ function createConsole(controls, opts) {
       if (hit && hit !== SAID_MORE) {
         const side = pointedBy(raycaster);
         if (side) inUse.use(side);
+        if (side && open && hit !== "open" && hit !== "world") onMenuAt[side] = frameNo2;
       }
       return hit;
     },
     pointedBeside(raycaster) {
       const side = open ? pointedBy(raycaster) : "";
       if (!side || !inUse.busy(side)) return;
-      const grip = grips.find((g) => g.hand === side)?.grip;
+      const grip = grips.find((g) => g.hand === side)?.held;
       if (grip && palmOf(grip, side, palm).y <= ARM_UP.up) inUse.use(side);
     },
     aim(hit) {
@@ -3358,7 +3456,11 @@ function createConsole(controls, opts) {
     },
     update(dt, camera, presenting) {
       inUse.frame(dt);
+      frameNo2++;
       if (!presenting) {
+        panelAtWrist(null);
+        still = null;
+        lostFor = 0;
         said.update(dt, head2, facing2, group, false);
         armHint.away();
         readBoard = lineBy = null;
@@ -3369,7 +3471,7 @@ function createConsole(controls, opts) {
           setOpen(false);
         }
         presentFor = 0;
-        handsCame = false;
+        handsCame = bareHands = false;
         return;
       }
       presentFor += dt;
@@ -3380,16 +3482,21 @@ function createConsole(controls, opts) {
       const presence = controls.presence;
       const own2 = controls.hud === "own";
       const armsOn = t.wrist !== "off" && presence !== "hidden" && !own2;
-      const tracked = grips.filter((g) => g.hand && g.grip.visible);
+      bareGrips();
+      const tracked = grips.filter((g) => g.hand && g.held.visible);
+      if (tracked.length) bareHands = tracked.some((g) => g.wrist);
       if (grips.some((g) => g.hand)) handsCame = true;
+      lostFor = tracked.length ? 0 : lostFor + dt;
       armVisitor = armsOn && (handsCame || presentFor < ARM_MENU.waitS);
       let nowUp = "";
       if (armsOn) {
+        const inFrontOfThem = open && mount === "floating";
         const seen = tracked.map((g) => {
           const side = g.hand;
-          g.grip.getWorldPosition(hand);
-          palmOf(g.grip, side, palm);
-          return { side, at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], busy: handBusy(side) };
+          g.held.getWorldPosition(hand);
+          palmOf(g.held, side, palm);
+          const points = inFrontOfThem && !!g.wrist && palm.y <= ARM_UP.up;
+          return { side, at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], busy: handBusy(side) || points };
         });
         nowUp = palmUpNow(seen, [head2.x, head2.y, head2.z], [facing2.x, facing2.y, facing2.z], arm);
       }
@@ -3400,17 +3507,23 @@ function createConsole(controls, opts) {
       }
       const step = armKeeper.frame(dt, nowUp);
       arm = step.arm;
+      if (pinned && nowUp && !arm) {
+        armKeeper.take(nowUp);
+        arm = nowUp;
+      }
       if (step.dropped && open && mount === "wrist" && !sm.writing) {
         if (sm.section === VR_ASKS_TAB && !pinned) asksAtWrist(true);
         setOpen(!!pinned, pinned ? "floating" : "wrist");
       }
-      const armGrip = arm ? tracked.find((g) => g.hand === arm)?.grip : void 0;
-      if (arm && !armGrip) {
+      const armGrip = arm ? tracked.find((g) => g.hand === arm)?.held : void 0;
+      const session = opts.renderer.xr.getSession();
+      const armLost = !!arm && !armGrip && open && placed && mount === "wrist" && !pinned && !sm.writing && (session?.visibilityState ?? "visible") === "visible";
+      if (arm && !armGrip && !armLost) {
         if (pinned && !sm.writing) setOpen(true, "floating");
         armKeeper.drop();
         arm = "";
       }
-      const floats = tracked.length === 0 && presence !== "hidden" && !own2;
+      const floats = tracked.length === 0 && !bareHands && presence !== "hidden" && !own2;
       const showTiles = !!armGrip || floats && !open;
       arch.mesh.visible = showTiles;
       const tile = controls.worldTile;
@@ -3419,6 +3532,16 @@ function createConsole(controls, opts) {
       const onForearm = armGrip ? placeOnArm(armGrip, arm) : null;
       gameAnchor.visible = !!onForearm && !open;
       if (onForearm && !open && toWhatWaits()) setOpen(true, "wrist");
+      if (panelWaits) {
+        panelWaits.s += dt;
+        const { section, of, s } = panelWaits;
+        if (!wristNear()) {
+          controls.menuOf = of;
+          sm.section = section;
+          setOpen(true, "floating");
+        } else if (s > ON_THE_WRIST.forS) panelAtWrist(null);
+        else if (s > ON_THE_WRIST.sayAfterS && controls.rowsNow && !controls.rowsNow.waits) controls.rowsNow.waits = ON_THE_WRIST.line;
+      }
       const typing = open && sm.writing;
       if (open && mount === "floating" && armVisitor && onForearm && !typing) setOpen(true, "wrist");
       if (typing !== inFront2) {
@@ -3438,15 +3561,20 @@ function createConsole(controls, opts) {
         want.set(...m.foot).addScaledVector(menuUp, -menuFoot() * ARM_MENU.scale);
         basis.makeBasis(new THREE7.Vector3(...m.right), menuUp, new THREE7.Vector3(...m.face));
         menuTurn.setFromRotationMatrix(basis);
+        if (still && (still.s += dt) > ON_THE_WRIST.stillS) still = null;
         if (!placed) {
           group.position.copy(want);
           group.quaternion.copy(menuTurn);
+        } else if (still) {
+          group.position.copy(opts.rig.localToWorld(want.copy(still.at)));
+          opts.rig.getWorldQuaternion(group.quaternion).multiply(still.turn);
         } else {
           group.position.lerp(want, Math.min(1, dt * 14));
           group.quaternion.slerp(menuTurn, Math.min(1, dt * 14));
         }
         placed = true;
         group.scale.setScalar(ARM_MENU.scale);
+      } else if (armLost) {
       } else if (!open && armGrip) {
         armGrip.getWorldPosition(hand);
         group.position.copy(hand);
@@ -3504,6 +3632,7 @@ function createConsole(controls, opts) {
         arch.mesh.position.set(0, 0, 0);
       }
       if (open && !armGrip) arch.mesh.visible = false;
+      if (!group.visible) sinceRead = 1;
       group.visible = true;
       said.update(dt, head2, facing2, group, true, besideMenu(onForearm) ?? besideBoard());
       if (open) {
@@ -10976,6 +11105,8 @@ function createPresence(d) {
         if (!a.target) continue;
         const snap = a.placed ? k : 1;
         apply(a.head, a.target.head, snap);
+        if (d.floor && (a.model || isDocent(a.figure)) && !a.target.left && !a.target.right && !a.member.size && (d.seatAt?.(a.head.position.x, a.head.position.z) ?? null) === null)
+          a.head.position.y = Math.max(a.head.position.y, d.floor() + STANDING_EYES);
         a.placed = true;
         const fade = arrivalOpacity(a, clock, hiddenAll, fadeIn);
         const near2 = fade * THREE23.MathUtils.clamp((a.head.position.distanceTo(v) - FADE_END) / (FADE_START - FADE_END), 0, 1);
@@ -17696,6 +17827,7 @@ function createJump(o = {}) {
 }
 function addJump(controls, o) {
   const jump = createJump({ onJump: () => o.sounds?.jumped ? o.sounds.jumped() : o.sounds?.play("step"), onLand: () => o.sounds?.landed ? o.sounds.landed() : o.sounds?.play("land") });
+  const go = () => (o.brisk?.() ?? jump).jump();
   const typing = (e) => {
     const t = e.composedPath?.()[0] ?? e.target;
     return !!t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
@@ -17704,13 +17836,13 @@ function addJump(controls, o) {
     const keys = controls.view().keys;
     return keys.menu === null && !keys.hotbar;
   };
-  const ours = (e) => e.code === "Space" && plainPress(e) && !typing(e) && !o.hud?.open && !o.presenting() && o.enabled?.() !== false && !o.busy?.() && !claimed();
+  const ours = (e) => e.code === "Space" && (o.brisk?.() ? briskPress(e) : plainPress(e)) && !typing(e) && !o.hud?.open && !o.presenting() && o.enabled?.() !== false && !o.busy?.() && !claimed();
   const onKey = (e) => {
     if (!ours(e)) return;
     e.preventDefault();
     const active = document.activeElement;
     if (active && active !== document.body && (active.tagName === "BUTTON" || active.shadowRoot)) active.blur();
-    if (!e.repeat) jump.jump();
+    if (!e.repeat) go();
   };
   const onKeyUp = (e) => {
     if (ours(e)) e.preventDefault();
@@ -17727,7 +17859,7 @@ function addJump(controls, o) {
     hotbar: !hasMouse(),
     hidden: () => o.presenting() || o.enabled?.() === false,
     act: () => {
-      if (o.enabled?.() !== false) jump.jump();
+      if (o.enabled?.() !== false) go();
     }
   });
   const dispose = jump.dispose;

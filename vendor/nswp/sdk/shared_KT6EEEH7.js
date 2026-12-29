@@ -16,12 +16,12 @@ import {
   onKitFront,
   runningBuild,
   runsFor
-} from "./shared_BQUEZLIU.js";
+} from "./shared_AFFTB5NO.js";
 import "./shared_DBCC6XTV.js";
-import "./shared_TTY2TISZ.js";
+import "./shared_4QKFJ262.js";
 import {
   freeMouseForTool
-} from "./shared_FGVFL5CN.js";
+} from "./shared_DZTGJ7A6.js";
 import {
   addViewCover
 } from "./shared_5WQJYRBA.js";
@@ -31,7 +31,7 @@ import {
   refusedWords,
   windowsShownInVr,
   worldSigner
-} from "./shared_5KWI3X6X.js";
+} from "./shared_GTUV7KI5.js";
 import "./shared_CJDMDG76.js";
 import {
   ICONS,
@@ -39,13 +39,13 @@ import {
   askOwn,
   clientBelieved,
   learnFrom
-} from "./shared_HACYA4NO.js";
+} from "./shared_RNP6YJ24.js";
 import "./shared_RQ4ZPILV.js";
 import {
   CLIENT_WORD_MS,
   clientMouse,
   framed
-} from "./shared_D6MN77KM.js";
+} from "./shared_KC445JCP.js";
 import "./shared_2V4GSS33.js";
 
 // packages/sdk/src/comment-tool.ts

@@ -18,6 +18,9 @@
  * And More gives way to a door or a button behind it, which is what they came for (`SAID_MORE`, menu-aim.ts): just
  * arrived, a near door's middle is behind this line, and a press meant for it read out the rest (BitPortal, 2026-12-24).
  *
+ * One line comes before what is being said: where to look for what they just opened (`rowsNow.waits`, "It's on your
+ * wrist."). What it takes the place of is said on afterwards, for the time it had left.
+ *
  * The console owns it (console.ts), so every world with the kit's console has it, with nothing for the world to do.
  */
 import * as THREE from "three";
@@ -39,6 +42,9 @@ export declare const SAID_LINE: {
     readonly fadeOut: 0.3;
     /** How far, in metres, where it would be now is from where it is before it moves there. */
     readonly settle: 0.35;
+    /** What a line that waits took the place of comes back within so many seconds, and with so many left at least. */
+    readonly keeps: 10;
+    readonly worth: 1;
     /** Drawn after the menu (30) and before the hands (40). */
     readonly order: 35;
 };
