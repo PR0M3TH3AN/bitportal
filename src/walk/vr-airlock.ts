@@ -432,6 +432,8 @@ export async function moveWhileHeld(
   session: () => XRSession | null | undefined,
   said?: (m: HeldMove) => void,
   stopped?: () => void,
+  /** From the Airlock's own page: the world takes its place in the tab's history (`goFrom`). Never from the room. */
+  replace = false,
 ): Promise<void> {
   const there = await toLocal(arrival);
   if (a.onList || a.verification?.verified) markShown(real);
@@ -446,6 +448,6 @@ export async function moveWhileHeld(
   } catch {
     /* already ended */
   }
-  goFrom(there, { real, title: a.world?.title });
+  goFrom(there, { real, title: a.world?.title, replace });
 }
 

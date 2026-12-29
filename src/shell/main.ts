@@ -168,11 +168,20 @@ let awaited: { to: string; at: string; name: string; since: number; until: numbe
  * site's own page asking for the whole tab). Not asked about, though a world below had said a round was being played.
  * (Before the menu has loaded, nothing is being played, and nothing is asked.)
  */
-const leave = (to: string, why = "asked"): void => {
+const leave = (to: string, why = "asked", replace = false): void => {
   // Said on the console, so a visitor's own log says why the page that keeps the screen was left.
   console.info(`[bitportal] shell: the whole tab goes to ${to} (${why})`);
   shellMenu?.leaving();
-  location.assign(to);
+  if (!replace) return location.assign(to);
+  // Back leads past what is replaced, to the last place that came up here: it is shown when this page is opened by it.
+  if (strangersSite(to)) {
+    try {
+      sessionStorage.setItem(AT_KEY, lastProven);
+    } catch {
+      /* the room, then */
+    }
+  }
+  location.replace(to);
 };
 const giveUp = (why: string): void => {
   const to = awaited?.to ?? ROOM_PLAIN;
@@ -196,7 +205,9 @@ const giveUp = (why: string): void => {
   } catch {
     /* it goes all the same */
   }
-  leave(to, why);
+  // What stands in the frame is the refusal, or the Airlock that sent them: neither is a place to come Back to, since each
+  // would send them on into that world again. The page of a place they were leaving is one, and keeps its step.
+  leave(to, why, !slow || atAirlock());
 };
 /** The site of a place they went back from while it was opening: what it says after that is too late, and not heard. */
 let givenUp: string | null = null;
@@ -241,6 +252,14 @@ const leavingStill = (): boolean => {
   try {
     const now = view.contentDocument?.URL;
     return !!awaited && !!now && now !== "about:blank" && new URL(now).pathname !== new URL(awaited.at).pathname;
+  } catch {
+    return false;
+  }
+};
+/** Whether the Airlock's page is in the frame. */
+const atAirlock = (): boolean => {
+  try {
+    return !!view.contentWindow?.location.pathname.startsWith("/go/");
   } catch {
     return false;
   }
@@ -840,7 +859,7 @@ addEventListener("message", (e: MessageEvent) => {
       if (!may) {
         log.add("place", { what: kindOf(real), result: "whole-tab" });
         countPlace(kindOf(real), "whole-tab");
-        return leave(to, "not one this page shows");
+        return leave(to, "not one this page shows", replace);
       }
       await_(to, real, (said as { title?: unknown }).title);
       sendFrame(to, replace);
@@ -856,7 +875,7 @@ addEventListener("message", (e: MessageEvent) => {
   } else if (said.nswp === "whole" && e.origin === location.origin && typeof said.to === "string") {
     // This site's own page asking for the whole tab to go somewhere the frame can't show (the front page, the lobby).
     const to = webAddress(said.to);
-    if (to) leave(to, "this site's own page asked for the whole tab");
+    if (to) leave(to, "this site's own page asked for the whole tab", (said as { replace?: unknown }).replace === true);
   } else if (said.nswp === "going" && e.origin === location.origin && typeof said.to === "string") {
     // This site's own Airlock is sending the frame on: if the place doesn't come up here, it is gone to whole.
     // Only ever to a web address: what is kept here is what this whole page may be sent to.
