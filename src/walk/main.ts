@@ -1468,7 +1468,8 @@ async function start(): Promise<void> {
       b.near.position.y = pose.near.y;
       (b.near.material as THREE.MeshBasicMaterial).opacity = k;
     }
-    state.blankNear = blanks[0]?.k ?? null;
+    // For trials: the first blank frame's, which is made again, and so stands last here, once it is known who they are.
+    state.blankNear = blanks.find((b) => b.group === firstBlank?.group)?.k ?? null;
   };
 
   /** A place on the visitor's wall with no door yet. It says what will go there: a blank one in words read from afar. */
