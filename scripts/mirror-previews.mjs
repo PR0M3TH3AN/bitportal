@@ -2,6 +2,11 @@
 //
 //   npm run previews          copy and check every preview the starter set names
 //   npm run previews:check    verify the mirrored files still match their hashes
+//   npm run previews -- --prune   the first, and delete the copies that nothing kept here names any more
+//
+// Nothing is deleted without `--prune`: a copy that no announcement kept here names may still be somebody's door. A saved
+// door keeps the announcement it was saved with until a newer one reaches it, and a world's own newest announcement may be
+// on the relays and not yet here. Those copies are named instead, so whoever runs this can look before pruning.
 //
 // A lobby must not fetch a preview from the world's own server while the world
 // is merely listed (§5.7), so BitPortal serves a copy itself, named by its
@@ -22,7 +27,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = join(root, "public", "previews");
 const indexPath = join(root, "src", "starter", "previews.json");
 const sibling = join(root, "..", "Nostr-Spatial-Web-Protocol--NSWP-", "sites", "previews");
-const check = process.argv.includes("--check");
+const check = process.argv.includes("--check"), prune = process.argv.includes("--prune");
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 /** Only formats a browser can draw from a blob. The first bytes decide, not the address. */
@@ -62,6 +67,7 @@ const kept = JSON.parse(readFileSync(join(root, "src", "starter", "listings.json
   .referenceWorlds.filter((r) => typeof r === "object" && r.event)
   .map((r) => JSON.parse(readFileSync(join(root, r.event), "utf8")));
 mkdirSync(outDir, { recursive: true });
+const before = existsSync(indexPath) ? JSON.parse(readFileSync(indexPath, "utf8")) : {};
 const index = {};
 for (const event of [...bundle.worlds, ...kept.filter((k) => !bundle.worlds.some((w) => w.id === k.id))]) {
   if (!verifyEvent(event)) throw new Error(`bad signature on ${event.id}`);
@@ -100,6 +106,22 @@ for (const event of [...bundle.worlds, ...kept.filter((k) => !bundle.worlds.some
     console.log(`mirrored ${world.title}: ${preview.type}, ${bytes.length} bytes`);
   }
 }
-for (const f of readdirSync(outDir)) if (!Object.values(index).some((e) => e.file === f)) rmSync(join(outDir, f));
-writeFileSync(indexPath, `${JSON.stringify(index, null, 2)}\n`);
+const named = new Set(Object.values(index).map((e) => e.file));
+for (const f of readdirSync(outDir)) {
+  if (named.has(f)) continue;
+  const hash = Object.keys(before).find((h) => before[h].file === f);
+  const whose = hash ? before[hash].world : "in no index";
+  if (prune) {
+    rmSync(join(outDir, f));
+    console.log(`deleted ${f} (${whose})`);
+  } else if (hash && sha256(readFileSync(join(outDir, f))) === hash) {
+    index[hash] = before[hash];
+    console.log(`kept ${f} (${whose}): no announcement kept here names it; --prune deletes it`);
+  } else {
+    console.warn(`  left alone, not in the index: public/previews/${f} (${hash ? "its content isn't what its name says" : whose})`);
+  }
+}
+// In the order it had, so that a run that changes nothing changes nothing in the file.
+const inOrder = Object.fromEntries([...Object.keys(before).filter((h) => index[h]), ...Object.keys(index)].map((h) => [h, index[h]]));
+writeFileSync(indexPath, `${JSON.stringify(inOrder, null, 2)}\n`);
 console.log(`${Object.keys(index).length} previews mirrored to public/previews/`);
