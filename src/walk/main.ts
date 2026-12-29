@@ -46,6 +46,7 @@ import { keepPress } from "../shared/door-press.js";
 import { crossInVr, moveWhileHeld, onThisDevice, ownDoor, type OwnPlace } from "./vr-airlock.js";
 import { whenStopped } from "../shared/stopped.js";
 import { isMenuKey } from "../shared/menu-keys.js";
+import { barKeyAt } from "../shared/bar-meaning.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createEnvironment, createHome, createPortalGate, type Alloy, type DoorOffers, type Environment, type PortalGate } from "nswp-sdk/home";
@@ -2554,12 +2555,16 @@ async function start(): Promise<void> {
 
   const controllers: THREE.Group[] = [];
   let rigSpeed = 0;
+  // The bar's key each trigger went down on, and what it did then: one that has come to mean something else by the time
+  // the trigger is let go isn't pressed. One that wasn't there yet isn't either, by the kit's own rule (`handAim.up`).
+  const barDown: ({ id: string; means: string } | null)[] = [null, null];
+  const onBar = (on: MenuOn | null) => barKeyAt(on, controls.view().hotbar);
   for (let i = 0; i < 2; i++) {
     const c = renderer.xr.getController(i);
     // A key of the keyboard is typed as the trigger goes down, and that press is nobody else's.
     c.addEventListener("selectstart", () => {
       rayFrom(c);
-      handAim.down(raycaster, i);
+      barDown[i] = handAim.down(raycaster, i) ? null : onBar(handAim.pick(raycaster));
     });
     c.addEventListener("selectend", () => handAim.drop(i));
     c.addEventListener("select", () => {
@@ -2568,6 +2573,8 @@ async function start(): Promise<void> {
       // The kit's menus first, by the same rule that lights them: a press just beside a button is that button's.
       const on = handAim.pick(raycaster);
       if (on) {
+        const began = barDown[i], now = onBar(on);
+        if (began && now && began.id === now.id && began.means !== now.means) return;
         handAim.press(on);
         if (on.button) xrInput.pulse(i, 0.5, 30);
         return;
@@ -2733,10 +2740,10 @@ async function start(): Promise<void> {
   // Cyberspace's own address is on the way there until it stands, or didn't come. A join with no name is for its room then.
   let towardsCyber = startsInCyberspace;
   const leftBehind = givenUp(() => location.hash);
-  const rooms = oneRoom(presence, () => (cyber || towardsCyber ? { name: CYBER_ROOM, options: CYBER_OPEN } : null), leftBehind.is);
-  const inCyberRoom = (): boolean => rooms.going() === CYBER_ROOM || (!!presence.session && presence.roomName === CYBER_ROOM);
+  oneRoom(presence, () => (cyber || towardsCyber ? { name: CYBER_ROOM, options: CYBER_OPEN } : null), leftBehind.is);
+  const inCyberRoom = (): boolean => (presence.joining || !!presence.session) && presence.roomName === CYBER_ROOM;
   // A room of their own holds in both places here: neither puts them in its open room over it.
-  const ownRoom = (): boolean => isOwnRoom({ going: rooms.going(), open: CYBER_ROOM, joined: !!presence.session, private: presence.roomPrivate, hash: location.hash });
+  const ownRoom = (): boolean => isOwnRoom({ going: presence.joining ? presence.roomName : undefined, open: CYBER_ROOM, joined: !!presence.session, private: presence.roomPrivate, hash: location.hash });
   const inOwnRoom = (): boolean => !!presence.session && presence.roomPrivate;
   const STILL_PRIVATE = "You're still in your private room. Only people with its link are here.";
   // Nobody is put in the room before they can see it: the kit's join on arrival, below, waits for the first picture.

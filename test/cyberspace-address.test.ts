@@ -33,7 +33,7 @@ describe("Cyberspace's own address", () => {
     expect(room).toContain('history.replaceState(history.state, "", `/walk/${location.search}${roomPart(location.hash)}`);');
     expect(room.split("hereAgain();").length - 1).toBe(2);
     const shell = await read("src/shared/shell.ts");
-    expect(shell).toContain('say({ nswp: "here", at: at.slice(0, 300), menu: MENU_VERSION });');
+    expect(shell).toContain('say({ nswp: "here", at: at.slice(0, 300), menu: MENU_VERSION, again: true });');
   });
 
   // The bar is centred, so a key that comes late moves every other one (trials/cyberspace-bar-still.mjs, 2026-12-28).

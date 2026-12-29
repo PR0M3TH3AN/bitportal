@@ -13,6 +13,7 @@ export function whoseWord(page: () => unknown) {
   let awaiting = false;
   let early = false;
   let loaded: unknown = null;
+  let spoke: unknown = null;
   return {
     /** The frame's page has loaded. */
     load(): void {
@@ -20,8 +21,16 @@ export function whoseWord(page: () => unknown) {
       early = false;
       loaded = page();
     },
+    /**
+     * The page in the frame says it is still the same one, somewhere else (`again`): whether that is so. Only where its
+     * document shows it, the very one that spoke last. No load is to come for that word, so nothing here changes.
+     */
+    stays(): boolean {
+      return spoke !== null && page() === spoke;
+    },
     /** The page in the frame said `here`: whether the menu must hear it twice. */
     here(): boolean {
+      spoke = page();
       const twice = awaiting && page() !== loaded;
       early = !awaiting || twice;
       awaiting = false;
@@ -32,4 +41,17 @@ export function whoseWord(page: () => unknown) {
       return early;
     },
   };
+}
+
+/**
+ * A page's word as this page and the menu take it. `again` (the same page, somewhere else: the room's, between the room
+ * and Cyberspace) stands only where it `isSo`: a page of ours whose document is the very one that spoke last. Of any
+ * other it is taken out, and the word is a new page's.
+ */
+export function believed(e: MessageEvent, isSo: boolean): MessageEvent {
+  const said = e.data as { nswp?: unknown; again?: unknown } | null;
+  if (!said || typeof said !== "object" || said.nswp !== "here" || said.again === undefined) return e;
+  if (said.again === true && isSo) return e;
+  const { again: _, ...rest } = said;
+  return new MessageEvent("message", { data: rest, origin: e.origin, source: e.source });
 }

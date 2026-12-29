@@ -28,17 +28,15 @@ const watched = (p: Promise<unknown>) => {
 describe("Cyberspace's room is joined once", () => {
   it("takes the arrival's join straight to Cyberspace's room, and Cyberspace's own ask is the same join", async () => {
     const { room, asked, last } = roomOf();
-    const rooms = oneRoom(room, () => CYBER);
+    oneRoom(room, () => CYBER);
     const kit = watched(room.join(null));
     const ours = watched(room.join("cyberspace", { open: true }));
     await soon();
     expect(asked).toEqual([["cyberspace", { open: true }]]);
-    expect(rooms.going()).toBe("cyberspace");
     expect([kit.over, ours.over]).toEqual([false, false]);
     last().done();
     await soon();
     expect([kit.over, ours.over]).toEqual([true, true]);
-    expect(rooms.going()).toBeUndefined();
   });
 
   it("does so where the join waits for the first picture", async () => {
@@ -102,23 +100,21 @@ describe("Cyberspace's room is joined once", () => {
     const { room, asked } = roomOf();
     let left = 0;
     const whole = { ...room, leave: () => void left++ };
-    const rooms = oneRoom<Open, void>(whole, () => CYBER);
+    oneRoom<Open, void>(whole, () => CYBER);
     void whole.join(null);
     whole.leave();
-    expect([left, rooms.going()]).toEqual([1, undefined]);
+    expect(left).toBe(1);
     void whole.join(null);
     expect(asked).toHaveLength(2);
-    expect(rooms.going()).toBe("cyberspace");
   });
 
   it("tells whoever asked that it failed, and joins afresh the next time", async () => {
     const { room, asked, last } = roomOf();
-    const rooms = oneRoom(room, () => CYBER);
+    oneRoom(room, () => CYBER);
     const kit = watched(room.join(null));
     last().fail(new Error("full"));
     await soon();
     expect(kit.error).toBe("full");
-    expect(rooms.going()).toBeUndefined();
     void room.join(null);
     expect(asked).toHaveLength(2);
   });

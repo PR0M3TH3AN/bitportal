@@ -40,8 +40,9 @@ describe("the shell's menu is the kit's, from this site's own copy, and nothing 
     // ../shared/agents-me.js: one function, whose agents they are.
     // ../shared/newer-said.js: one line, once, that a newer version is ready; it loads nothing again (2026-12-23).
     // ../shared/usage-words.js: the counting switch's name, one constant for every place it stands (2026-12-23).
-    expect(from.sort()).toEqual(["../shared/usage-words.js", "../shared/agents-home.js", "../shared/agents-later.js", "../shared/agents-me.js", "../shared/computers.js", "../shared/debug/switch.js", "./computers-window.js", "./conversation.js", "./fault-log.js", "../shared/shell.js", "../shared/look.js", "../shared/main-place.js", "../shared/menu-keys.js", "../shared/newer-said.js", "../shared/one-line.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./settings.js", "@nswp/core", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"].sort());
+    expect(from.sort()).toEqual(["../shared/usage-words.js", "../shared/agents-home.js", "../shared/agents-later.js", "../shared/agents-me.js", "../shared/computers.js", "../shared/debug/switch.js", "./computers-window.js", "./conversation.js", "./fault-log.js", "../shared/shell.js", "../shared/look.js", "../shared/main-place.js", "../shared/menu-keys.js", "../shared/newer-said.js", "../shared/one-line.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./same-key.js", "./settings.js", "@nswp/core", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"].sort());
     // ./fault-log.js: this page's own fault log, as the kit's rows take it (kit 0.174.0); it sends nothing itself.
+    // ./same-key.js: a press held on the bar is for the key it began on (2026-12-29); it loads nothing.
     // ../shared/shell.js: which sites are this site's own, for the log in a headset.
     // The panel's code stays apart: the menu knows its modes by name, as a type, and asks this page to show it.
     expect(menu).toContain('import type { PanelMode } from "./panel.js";');
@@ -93,9 +94,9 @@ describe("the frame is on its way before the menu is loaded", () => {
     expect(shell).toContain("    lastHere = e;\n    unheardWords = [];\n    // Answered from here, always");
     expect(shell).toContain("if (said !== lastHere || said.source !== view.contentWindow || !menuHears.has(fn)) return;\n        fn(said);\n        for (const word of after) fn(word);");
     // Only words from the frame are ever handed on.
-    const handler = shell.slice(shell.indexOf('addEventListener("message", (e: MessageEvent) => {'));
+    const handler = shell.slice(shell.indexOf('addEventListener("message", (sent: MessageEvent) => {'));
     const heard = handler.indexOf("for (const fn of [...menuHears]) {");
-    const guard = handler.indexOf("if (e.source !== view.contentWindow && !lastWord(e)) return;");
+    const guard = handler.indexOf("if (sent.source !== view.contentWindow && !lastWord(sent)) return;");
     expect(guard).toBeGreaterThan(-1);
     expect(guard).toBeLessThan(heard);
     // The last word of a page that has gone gets past that for the count, and no further.
@@ -286,7 +287,7 @@ describe("the Airlock is under the visitor's menu too", () => {
     // Said in one other place, and only by the room's page as it moves between its two places without loading (the
     // room and Cyberspace, `hereAgain`): never by the Airlock, which doesn't call it.
     expect(shell.split('nswp: "here"').length - 1).toBe(2);
-    expect(shell).toContain('say({ nswp: "here", at: at.slice(0, 300), menu: MENU_VERSION });');
+    expect(shell).toContain('say({ nswp: "here", at: at.slice(0, 300), menu: MENU_VERSION, again: true });');
     expect(airlock).not.toContain("hereAgain");
   });
 
