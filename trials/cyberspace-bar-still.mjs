@@ -234,6 +234,9 @@ try {
     await chosen.click({ timeout: 10000 }).catch(() => {});
     const tab = () => chosen.innerText({ timeout: 3000 }).then((x) => x.trim(), () => "");
     for (let i = 0; i < 24 && (await tab()) !== "Room"; i++) { await page.keyboard.press("ArrowRight"); await page.waitForTimeout(300); }
+    // The room's line stays about five seconds, less than the way to this tab may take: said again, so that it is up here.
+    await place().evaluate(() => window.__bitportalTest.controls.say("You're still in your private room. Only people with its link are here."));
+    await page.waitForTimeout(300);
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `bar-link-${phone ? "phone" : "desk"}-room-tab.png`) }).catch(() => {});
     // Right after Leave, the microphone and Chat, which the kit puts first, and in sight as the tab opens: nothing of the row is under the menu's edge or under the note.
     const sight = await hud.getByRole("button", { name: "Join everyone here" }).first().evaluate((el) => {
@@ -288,6 +291,8 @@ try {
     const walk = async (to, label) => {
       await page.waitForTimeout(3000);
       const from = await page.evaluate(() => window.__bar.length - 1);
+      const colour = () => page.evaluate(() => { const hud = document.querySelector(".shell-menu nswp-hud"); return hud ? getComputedStyle(hud).getPropertyValue("--accent").trim() : ""; });
+      const before = await colour();
       const loads = await place().evaluate(() => performance.timeOrigin);
       const pressed = await press(await v.until(() => key(label), 15000));
       const there = await stands(to);
@@ -300,6 +305,8 @@ try {
       check(`${n}, to ${to}: they come there, and no page is loaded`, pressed && !!there && loads === (await place().evaluate(() => performance.timeOrigin)), await now());
       check(`${n}, to ${to}: the room's keys, Chat and the microphone are in both`, ["room", "mic", "chat"].every((id) => both.includes(id)), came);
       check(`${n}, to ${to}: every key both places have stays where it is, and the bar is never gone`, moved.length === 0, came);
+      const after = await colour();
+      check(`${n}, to ${to}: the menu keeps the room's colour`, before !== "" && after === before, { before, after });
       console.log(`     ${n}, to ${to}: the bar as it came ${JSON.stringify(came).slice(0, 1200)}`);
     };
     await stands("cyberspace");

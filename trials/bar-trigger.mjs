@@ -1,0 +1,127 @@
+// A key of the menu's bar pressed with the trigger in a made-up headset, by the rule the flat bar has (2026-12-29,
+// src/shell/same-key.ts and the controllers in src/walk/main.ts): it counts where the key still means the same.
+//   - down and up on "Leave the room": they leave;
+//   - down on "Join the room", and by the time it is let go the same key says "Leave the room": nothing, they stay;
+//   - and the next pull, down and up on it as it now is, leaves.
+// While the trigger is down in the second, the room is joined by the page itself, as a join under way would come through.
+//
+// What is real: a build under its built rules (trials/served.mjs), the kit, its menu on the arm, the hand's ray and the
+// trigger. Made up: the headset (iwer), the relays (say yes, keep nothing), BitLogin (blank pages: a guest).
+//
+//   npm run build && npm run trial -- trials/bar-trigger.mjs        (DIST= another build, SHOTS= pictures)
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { ICE_FROM, iceStandIn, servedFrom, SIGN_IN_ORIGIN } from "./served.mjs";
+import { SEALED } from "./sealed.mjs";
+import { openArmMenu, pointRight, whereIs } from "./arm-menu.mjs";
+
+const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const PORTAL = "https://portal.bitblocks.network";
+const DIST = process.env.DIST ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
+const portal = servedFrom(DIST);
+setTimeout(() => { console.error("bar-trigger: over six minutes, stopped: something waited with no end"); process.exit(2); }, 360000).unref();
+
+const fail = [];
+let total = 0;
+const check = (name, ok, got) => {
+  total++;
+  if (!ok) fail.push(name);
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 900)}`}`);
+};
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+try {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
+    let m;
+    try { m = JSON.parse(String(raw)); } catch { return; }
+    if (m[0] === "EVENT") ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
+    else if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]]));
+  }));
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    if (url.origin === ICE_FROM) return iceStandIn(route);
+    if (url.origin !== PORTAL) return route.abort();
+    return portal(route, url.pathname);
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  const wait = (ms) => page.waitForTimeout(ms);
+  const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(100); } };
+  const place = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
+  const ev = (fn, a) => place().evaluate(fn, a);
+  await page.goto(`${PORTAL}/walk/cyberspace/?xr=emulate`, { timeout: 120000 });
+  check("they come to be in the room", !!(await until(() => ev(() => window.__bitportalTest?.state?.ready === true && !!window.__bitportalTest.state.room?.name), 120000)));
+
+  const enter = async () => {
+    for (const f of page.frames()) for (const b of [f.getByRole("button", { name: /Enter VR/ }).first(), f.locator("#nswp-enter-vr")]) {
+      const box = (await b.isVisible().catch(() => false)) ? await b.boundingBox() : null;
+      if (box) { await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); return true; }
+    }
+    return false;
+  };
+  await until(enter, 30000);
+  check("a real press on Enter VR starts a session", !!(await until(() => ev(() => window.__bitportalTest.state.xr === "presenting"), 30000)));
+  await wait(1500);
+  const opened = await openArmMenu(ev, wait, until);
+  check("the Menu on the arm, pressed, opens", !!opened && !!(await until(() => ev(() => window.__bitportalTest.console.open), 8000)));
+  await wait(1000);
+
+  const KEY = "bar:act:room-join";
+  const says = () => ev(() => window.__bitportalTest.controls.view().hotbar.find((k) => k.id === "room-join")?.label ?? null);
+  const joined = () => ev(() => !!window.__bitportalTest.state.room?.name);
+  /** What the hand lights, by the menu's own name for it. */
+  const lit = () => ev(() => window.__bitportalTest.pointing?.().on ?? null);
+  const pull = (v) => ev((v) => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", v), v);
+  /** The hand on the key, where it stands now, and the key lit. */
+  const onKey = async () => {
+    for (let i = 0; i < 4; i++) {
+      const at = await until(async () => { for (const l of ["bar:Leave room", "bar:Join room", "bar:Leave the room", "bar:Join the room"]) { const p = await whereIs(ev, l); if (p) return p; } return null; }, 8000);
+      if (!at) return null;
+      await pointRight(ev, at, [0.15, -0.25]);
+      await wait(500);
+      if ((await lit()) === KEY) return KEY;
+    }
+    return lit();
+  };
+  const shot = (name) => process.env.SHOTS ? page.screenshot({ path: join(process.env.SHOTS, `bar-trigger-${name}.png`) }).catch(() => {}) : null;
+
+  const first = { on: await onKey(), says: await says(), joined: await joined() };
+  await shot("on-the-key");
+  await pull(1);
+  await wait(200);
+  await pull(0);
+  const left = await until(async () => !(await joined()) && /^Join the room/.test((await says()) ?? ""), 10000);
+  check('down and up on "Leave the room": they leave', first.on === KEY && /^Leave the room/.test(first.says ?? "") && first.joined && !!left, { first, says: await says(), joined: await joined() });
+
+  await wait(800);
+  const second = { on: await onKey(), says: await says() };
+  await pull(1);
+  await wait(200);
+  await ev(() => void window.__bitportalTest.controls.run("room-join"));
+  const changed = await until(async () => (await joined()) && /^Leave the room/.test((await says()) ?? ""), 20000);
+  await wait(800);
+  // Still on that key: let go beside it, nothing would be pressed anyway.
+  const held = { on: await lit(), says: await says(), down: await ev(() => window.__bitportalTest.device.controllers.right.getButtonValue?.("trigger") ?? null) };
+  await shot("held");
+  await pull(0);
+  await wait(2500);
+  check("down on \"Join the room\", let go as the same key says \"Leave the room\": nothing, they stay", second.on === KEY && /^Join the room/.test(second.says ?? "") && !!changed && held.on === KEY && (await joined()), { second, held, says: await says(), joined: await joined() });
+
+  const third = { on: await onKey(), says: await says() };
+  await pull(1);
+  await wait(200);
+  await pull(0);
+  check("and the next pull, down and up on it as it is now, leaves", third.on === KEY && /^Leave the room/.test(third.says ?? "") && !!(await until(async () => !(await joined()), 10000)), { third, says: await says(), joined: await joined() });
+  check("still in the headset, and no error on the page", (await ev(() => window.__bitportalTest.state.xr)) === "presenting" && errors.length === 0, errors);
+} finally {
+  await browser.close();
+}
+console.log(fail.length ? `\n${fail.length} of ${total} checks failed: ${fail.join("; ")}` : `\nall ${total} checks passed`);
+process.exit(fail.length ? 1 : 0);

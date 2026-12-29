@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { barMeaning } from "../src/shared/bar-meaning";
+import { barKeyAt, barMeaning } from "../src/shared/bar-meaning";
 import { keyPress, sameKeyOnly, type PressedOn } from "../src/shell/same-key";
 
 const on = (key: string, means = key): PressedOn => ({ key, means });
@@ -52,6 +52,23 @@ describe("a press on the bar goes down and comes up on the same key, meaning the
     expect(barMeaning("Leave the room")).not.toBe(barMeaning("Join the room"));
     expect(barMeaning("Turn microphone on")).not.toBe(barMeaning("Turn microphone off"));
     expect(barMeaning("3D")).toBe("3D");
+  });
+});
+
+describe("in a headset", () => {
+  it("knows the bar's key by the name the kit's menu gives it there, and nothing else", () => {
+    const bar = [{ id: "room-join", label: "Leave the room" }, { id: "room-chat", label: "Chat: 2 new" }];
+    expect(barKeyAt({ of: "menu", id: "bar:act:room-join" }, bar)).toEqual({ id: "room-join", means: "Leave the room" });
+    expect(barKeyAt({ of: "menu", id: "bar:act:room-chat" }, bar)).toEqual({ id: "room-chat", means: "Chat" });
+    for (const on of [null, { of: "menu", id: "sheet:act:room-join" }, { of: "menu", id: "bar:tab:room" }, { of: "panel", id: "bar:act:room-join" }]) expect(barKeyAt(on, bar)).toBeNull();
+  });
+  it("and that is the name", async () => {
+    const { readFile } = await import(/* @vite-ignore */ ["node", "fs/promises"].join(":")) as { readFile(p: string, how: string): Promise<string> };
+    const { readdir } = await import(/* @vite-ignore */ ["node", "fs/promises"].join(":")) as { readdir(p: string): Promise<string[]> };
+    const files = (await readdir("vendor/nswp/sdk")).filter((f) => f.endsWith(".js"));
+    const all = await Promise.all(files.map((f) => readFile(`vendor/nswp/sdk/${f}`, "utf8")));
+    expect(all.some((x) => x.includes('return id ? `bar:${id}` : "pane"'))).toBe(true);
+    expect(all.some((x) => x.includes("view.hotbar.map((h) => ({ id: `act:${h.id}`"))).toBe(true);
   });
 });
 
