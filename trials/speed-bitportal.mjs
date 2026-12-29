@@ -23,7 +23,7 @@ let browser;
 try {
   const sdk = process.env.NSWP ?? process.env.HOME + "/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-";
   const { chromium } = await import(sdk + "/node_modules/playwright-core/index.mjs");
-  browser = await chromium.launch({ channel:"chrome", headless:true, args:[...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+  browser = await chromium.launch({ channel:"chrome", headless:true, args:[...SEALED(), ...(process.env.GPU ? ["--ignore-gpu-blocklist", "--enable-gpu", ...(process.env.GPU === "vulkan" ? ["--use-angle=vulkan", "--enable-features=Vulkan"] : [])] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])] });
   const ctx = await browser.newContext({viewport:{width:1280,height:800}, ignoreHTTPSErrors:true});
   await ctx.routeWebSocket(/^wss?:/, ws => ws.onMessage(raw => {
     const msg = JSON.parse(raw);
@@ -43,6 +43,15 @@ try {
     localStorage.setItem("bitportal:fps","0");
     const gaps = window.speedGaps = [];
     let last;
+    // How long the page's own code works in each frame, whatever the drawing then takes: every callback of a frame, summed.
+    const work = window.speedWork = [];
+    const real = window.requestAnimationFrame.bind(window);
+    let frameAt = null, sum = 0;
+    window.requestAnimationFrame = fn => real(t => {
+      if (t !== frameAt) { if (frameAt !== null) work.push(sum); frameAt = t; sum = 0; }
+      const from = performance.now();
+      try { return fn(t); } finally { sum += performance.now()-from; }
+    });
     requestAnimationFrame(function frame(t) {
       if (last && t > last) gaps.push(t-last);
       last = t;
@@ -108,8 +117,8 @@ try {
   if (mode === "desk") { await page.mouse.down(); await page.mouse.up(); }
   else await trigger(ev,wait);
   await until("Search response", () => ev(n => window.__bitportalTest.cyberspace().searched > n,before));
-  await ev(() => { window.speedGaps.length = 0; });
-  await wait(4000);
+  await ev(() => { window.speedGaps.length = 0; window.speedWork.length = 0; });
+  await wait(20000);
   result.standing = await ev(() => {
     const h = window.__bitportalTest;
     let scene = h.console.group;
@@ -119,7 +128,8 @@ try {
     let fixed = 0;
     board.traverse(o => { if (!o.matrixAutoUpdate) fixed++; });
     const gaps = window.speedGaps.slice().sort((a,b) => a-b);
-    return {fixedLecternNodes:fixed, frames:gaps.length, p95:gaps[Math.floor(.95*gaps.length)], worst:gaps.at(-1),
+    const work = window.speedWork.slice().sort((a,b) => a-b), at = q => Math.round(work[Math.floor(q*work.length)]*1000)/1000;
+    return {work:{frames:work.length, p50:at(.5), p75:at(.75), p95:at(.95)}, fixedLecternNodes:fixed, frames:gaps.length, p95:gaps[Math.floor(.95*gaps.length)], worst:gaps.at(-1),
       above50:gaps.filter(ms => ms>50).length, presses:h.pressables().length, renderer:h.renderInfo(), xr:h.state.xr};
   });
   await shot("search");
