@@ -3,10 +3,28 @@ import { marked, type Token, type Tokens } from "marked";
 // Use only the lexer. No Markdown-produced HTML is ever injected into this origin.
 // Bound expensive parsing and nesting for transcripts supplied by another computer.
 export function markdown(text: string): Token[] {
-  if (text.length <= 64_000) {
+  // A message brought whole ("Show the rest") may be longer: read in pieces, each within the same bound.
+  if (text.length > PIECE && text.length <= 10 * PIECE) return pieces(text).flatMap(markdown);
+  if (text.length <= PIECE) {
     try { return marked.lexer(text, { gfm: true }); } catch { /* Display unusual input literally. */ }
   }
   return [{ type: "code", lang: "text", text, raw: text }];
+}
+const PIECE = 64_000;
+/** Cut at empty lines outside code blocks, and only where one is longer by itself, inside it. */
+function pieces(text: string): string[] {
+  const out: string[] = [];
+  let from = 0, cut = 0, at = 0, fence = "";
+  for (const line of text.split("\n")) {
+    const mark = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (mark && (!fence || (mark[0] === fence[0] && mark.length >= fence.length))) fence = fence ? "" : mark;
+    const end = Math.min(text.length, at + line.length + 1);
+    if (end - from > PIECE && cut > from) out.push(text.slice(from, cut)), (from = cut);
+    if (!fence && !line.trim()) cut = end;
+    at = end;
+  }
+  out.push(text.slice(from));
+  return out.flatMap((p) => (p.length > PIECE ? p.match(/[^]{1,64000}/g)! : [p]));
 }
 
 // Markdown text tokens retain named entities. Decode once into text, never markup.

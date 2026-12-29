@@ -20,6 +20,7 @@ import { LOG_SWITCH } from "../shared/debug/switch.js";
 import { faultLog } from "./fault-log.js";
 import { SHELL_WORLDS } from "../shared/shell.js";
 import { addDeskControls, addSoundControls, addWavlakeControls, arriveWith, askDeskMoving, changeSettings, chatSwitch, unseenSwitch, createSounds, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, signInRows, watchEscape, type MenuBelow, type Sounds, type TravelSettings } from "nswp-sdk/menu";
+import { sameKeyOnly } from "./same-key.js";
 import type { MenuRoomWord } from "@nswp/core";
 import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { isMenuKey } from "../shared/menu-keys.js";
@@ -37,11 +38,18 @@ import { keepReport, keptReport, shellSettings, storage } from "./settings.js";
 import { asOurOwn, inOurOwnWords } from "./own-labels.js";
 import { computersOf, loadComputers } from "../shared/computers.js";
 import { createComputersWindow } from "./computers-window.js";
-import { agentsMe, homeAgents, type HomeAgentsOptions } from "../shared/agents-home.js";
+import type { HomeAgentsOptions } from "../shared/agents-home.js";
+import { laterAgents } from "../shared/agents-later.js";
+import { agentsMe } from "../shared/agents-me.js";
 import type { PanelMode } from "./panel.js";
 import { oneLine } from "../shared/one-line.js";
 
+/** Seconds a place stands in sight before BitAgents is fetched for somebody who hasn't asked for it. */
+const STANDS_AFTER = 3;
+
 export interface ShellMenuOptions {
+  /** Whether a place is in sight in the frame, with nothing over it that says it is opening. */
+  standing(): boolean;
   bindUsage?(input: HTMLInputElement, note?: HTMLElement): (() => void) | undefined;
   /**
    * They have opened the menu, or switched counting on in it, by a press of their own, at a desk or on a phone: what is counted may be told now, with
@@ -142,7 +150,9 @@ export interface ShellMenu {
   opening(place: { name: string; address: string } | null): void;
   readonly below: MenuBelow;
   /** Their agents, as the menu's tab has them, and the menu's element, whose colours are the menu's: for the window over a world (comment-window.ts). */
-  readonly agents: ReturnType<typeof homeAgents>["agents"];
+  readonly agents: ReturnType<typeof laterAgents>["agents"];
+  /** Fetch them now, where they haven't come yet: whether they are here. */
+  agentsCome(): Promise<boolean>;
   readonly look: Element;
   /** A headset is presenting: the world draws all there is. */
   headset(): boolean;
@@ -453,7 +463,8 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
 
   // Agents: every Claude Code and Codex session on the visitor's computers, over every world (agents-home.ts). This
   // page's alone: no world sees it. In a headset this menu isn't drawn in the world's view, so it says where it is.
-  const agentsHere = homeAgents({
+  // The tab alone is there as the menu starts; the rest comes when it is opened, or once a place stands (agents-later.ts).
+  const agentsHere = laterAgents({
     controls,
     me: () => agentsMe(goesAsGuest()),
     relays: () => loadSettings().relays,
@@ -491,7 +502,11 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // (`arrived`): over it, "You are in the room" would be BitPortal speaking of that world.
   const roomLines = new Set<HTMLElement>();
   const port = Object.create(below.port, {
-    signal: { value: conversation.signal },
+    signal: { value: (name: string) => {
+      conversation.signal(name);
+      // Their press on the tab: the rest of BitAgents is fetched at once.
+      if (name === "menuTab") queueMicrotask(() => { if (menu.tab === "agents") void agentsHere.want(); });
+    } },
     view: { value: () => titled(shown(below.port.view(), below.origin, below.world ? below.world.title : null), openingNow) },
     onSay: {
       value: (fn: Parameters<typeof below.port.onSay>[0]) => {
@@ -518,13 +533,22 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     else if (type !== "pointerdown" && document.querySelector(".choose-session")) e.stopImmediatePropagation();
   }, true);
   const menu = mountMenu(port, { parent: place });
+  sameKeyOnly(menu.element.shadowRoot ?? menu.element);
   agentsHere.tab.mount(menu);
-  let threadWasOpen = agentsHere.tab.staying()?.wasOpen === true;
+  let threadWasOpen = false;
+  agentsHere.ready(() => {
+    threadWasOpen = agentsHere.tab.staying()?.wasOpen === true;
+    if (threadWasOpen) show();
+  });
+  let stood = 0;
   sheetOpen = () => menu.open;
   setInterval(() => {
     // Losing the last thread on sign-out can dismiss chat without a close button press.
     conversation.settle();
-    if (!document.hidden && !presenting() && menu.tab === "agents") agentsHere.agents.looking();
+    if (!document.hidden && !presenting() && menu.tab === "agents") agentsHere.looking();
+    // A place has been in sight for a few seconds, so its own files have come first.
+    stood = o.standing() ? stood + 1 : 0;
+    if (stood === STANDS_AFTER) agentsHere.quietly();
   }, 1000);
   below.attach(menu);
 
@@ -708,7 +732,8 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       return true;
     },
     below,
-    agents: agentsHere.agents,
+    get agents() { return agentsHere.agents; },
+    agentsCome: async () => !!(await agentsHere.want()),
     look: menu.element,
     headset: presenting,
     busy: () => presenting() || beforeAsks !== undefined || computersWindow.open || noteOpen() || !!document.querySelector("dialog[open]"),

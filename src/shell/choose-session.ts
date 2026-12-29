@@ -9,7 +9,7 @@
 import { chatTarget } from "../agents/comment-card.js";
 import { commentSessions, destinations } from "../agents/comment-sessions.js";
 import type { Agents } from "../shared/agents.js";
-import { agentsMe } from "../shared/agents-home.js";
+import { agentsMe } from "../shared/agents-me.js";
 import { getSeen } from "../shared/agent-library.js";
 import { CHOOSE, noneWords } from "../shared/comment-choice-words.js";
 import { commentsHere } from "../shared/comments-here.js";

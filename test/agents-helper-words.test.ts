@@ -9,7 +9,7 @@ it("a row says one thing: what the helper did while the chat rests, else the cha
   expect(row("stopped")).toBe("stopped");
   expect(row("stopped", "expired")).toBe("No answer");
   expect(row("idle", "finished")).toBe("Helper answered");
-  expect(row("asks", "finished")).toBe("asks you");
+  expect(row("asks", "finished")).toBe("needs you");
   expect(row("working", "started")).toBe("working");
   // The headset's row has room for about 17 letters after "Claude · " (seen cut there on 2026-12-27).
   for (const phase of ["proposal", "asked", "started", "stopping", "uncertain", "finished", "failed", "busy", "stopped", "expired", "released"] as const)

@@ -137,7 +137,7 @@ try {
       h.controls.add({ id, section: "trial", kind: "field", about: "the trial", label, act: (typed) => void window.__wrote.push([id, typed ?? null]) });
     h.controls.add({ id: "trial-number", section: "trial", kind: "field", fits: "number", holds: () => "12", label: "A number", act: (typed) => void window.__wrote.push(["trial-number", typed ?? null]) });
     h.teleport(0, 0);
-    h.console.setOpen(true);
+    h.console.setOpen(true, "here");
     h.controls.signal("show:trial");
   });
   await v.wait(900);

@@ -4,6 +4,7 @@ import type { Agents, HostView } from "./agents.js";
 import { AGENTS_MOST_TEXT } from "./agents-format.js";
 import { slash } from "./agent-commands.js";
 import { backAbove, switchLabels } from "./agents-switch-words.js";
+import { LOOK, STEP } from "./agent-delivery.js";
 
 interface Draft {
   host: string;
@@ -83,10 +84,10 @@ export function xrDrafts(a: Agents, refresh: () => void, say: (message:string) =
         refresh();
         try {
           const result = await target.conversation.send(draft.text);
-          if (live()) say(result.said || (result.ok ? "Sent" : "Check delivery before retrying."));
+          if (live()) say(result.said || (result.ok ? "Sent" : `${STEP.unsure}. ${LOOK}`));
           if (result.ok && drafts.get(key)===draft) drafts.delete(key);
         } catch {
-          if (live()) say("Delivery unconfirmed. Check the conversation before retrying.");
+          if (live()) say(`${STEP.unsure}. ${LOOK}`);
         } finally {
           draft.sending=false;
           refresh();
@@ -95,7 +96,7 @@ export function xrDrafts(a: Agents, refresh: () => void, say: (message:string) =
     actions.push({id:id+"-discard",icon:"close",label:"Discard draft",act:()=>{
       if (live() && !draft.sending) { drafts.delete(key); refresh(); }
     }}, {id:id+"-send",icon:"chat",tone:"primary",
-      label:slash(draft.text) ? "Run command" : steer ? "Steer with draft" : "Send draft",act:send});
+      label:slash(draft.text) ? "Run command" : steer ? "Send right now" : "Send draft",act:send});
     // The first press was held (agents-hold.ts): the second one is another row, never the same.
     if (target.holding?.()) actions.push({id:id+"-send-anyway",icon:"chat",label:switchLabels.anyway,act:()=>{
       if (!live() || draft.sending) return;
