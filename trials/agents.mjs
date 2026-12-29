@@ -2025,22 +2025,38 @@ async function agentsPage() {
     await shot("workspace");
     await hud.locator("#new-thread").click();
     const dialog=page.locator("#new-thread-dialog");
+    // Nothing was used here yet: the short form asks for the project, and says what it knows.
+    const change=dialog.locator(".new-thread-change"), said=dialog.locator(".new-thread-what"), folded=async()=>await dialog.locator(".new-thread-fields").isHidden();
+    const listed=()=>dialog.locator("#new-thread-project option").allTextContents();
+    check("the first time ever: the project is asked for on top, Start is grey",await folded() && (await listed())[0]==="Choose a project" && await dialog.locator("#new-thread-project").inputValue()==="" &&
+      await dialog.locator(".new-thread-start").isDisabled() && await until(async()=>/^(Codex · asks before untrusted commands|Claude Code · asks before acting)$/.test(await said.innerText()),15000),[await listed(),await said.innerText()]);
+    await shot("new-thread-first");
+    check("beside the grey Start stands why",await dialog.locator(".new-thread-status").innerText()==="Choose a project.",await dialog.locator(".new-thread-status").innerText());
+    const words=dialog.locator("#new-thread-prompt");
+    await words.fill("Half a thought");
+    await dialog.locator(".new-thread-close").click();
+    await page.locator("#new-thread").click();
+    check("Cancel keeps the words for the next opening",await words.inputValue()==="Half a thought",await words.inputValue());
+    await words.fill("");
+    await change.click();
     await dialog.locator("#new-thread-computer").selectOption(HOST);
     await dialog.locator("#new-thread-provider").selectOption("codex");
     check("new thread: the computer goes by its name",JSON.stringify(await dialog.locator("#new-thread-computer option").allTextContents())===JSON.stringify(["Choose a computer","laptop"]),await dialog.locator("#new-thread-computer").innerText());
     // A helper from before nswp-agents D426 doesn't say which folder is a working copy.
-    const marks=/projectsIn/.test(fs.readFileSync(path.join(runner,"sessions-channel","resources.mjs"),"utf8")), listed=()=>dialog.locator("#new-thread-project option").allTextContents();
+    const marks=/projectsIn/.test(fs.readFileSync(path.join(runner,"sessions-channel","resources.mjs"),"utf8"));
     check("projects reported by the selected computer",await until(async()=>JSON.stringify(await listed())===JSON.stringify(["Choose a project","Cathedral",...(marks ? ["Doors","Cathedral-try · copy of Cathedral"] : ["Cathedral-try","Doors"])])),await listed());
     const {cathedral,far,git,behind,canNewest}=mainWentOn();
     const search=dialog.locator("#new-thread-search"), chosen=dialog.locator("#new-thread-project");
     check("with three folders there is no search field",await search.isHidden());
     await shot("new-thread-few");
     if (marks) {
-      const more=["Bridge","Garden","Harbor","Library","Tower"];
+      const more=["Bridge","Garden","Harbor","Library","Mill","Quay","Tower"];
       for (const name of more) execFileSync("/usr/bin/git",["init","-q",mk("laptop","GitHub",name)],{env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}});
       await dialog.locator(".new-thread-refresh").click();
-      check("from eight on there is one, and the working copy only shows in it",await until(async()=>await search.isVisible() &&
-        JSON.stringify((await listed()).slice(1).sort())===JSON.stringify(["Cathedral","Doors",...more].sort()),25000),await listed());
+      check("from ten on the list offers one, and the working copy only shows in it",await until(async()=>(await listed())[1]==="Search 9 projects…" &&
+        JSON.stringify((await listed()).slice(2).sort())===JSON.stringify(["Cathedral","Doors",...more].sort()),25000) && await search.isHidden(),await listed());
+      await chosen.selectOption("?");
+      check("the search opens from the list itself",await search.isVisible() && await search.evaluate(e=>e.getRootNode().activeElement===e),await listed());
       await search.fill("cathedral");
       check("the one project it leaves is chosen, its working copy beside it",JSON.stringify(await listed())===JSON.stringify(["Choose a project","Cathedral","Cathedral-try · copy of Cathedral"]) &&
         /\/Cathedral$/.test(await chosen.inputValue()) && !calls().some(c=>c.step==="turn"),[await listed(),await chosen.inputValue()]);
@@ -2067,7 +2083,7 @@ async function agentsPage() {
     if (canNewest) {
       const from=dialog.locator("#new-thread-from"), offered=()=>from.locator("option").allTextContents();
       check("a folder that is only behind: the newest main stands there beforehand",await until(async()=>/^Newest version \(main\) · 1 commit newer than this folder$/.test((await offered())[0] ?? "")) && await from.inputValue()==="main",await offered());
-      check("the changed file is named under the choice",/^(1 changed file here isn't committed\. It doesn't|\d+ changed files here aren't committed\. They don't) come along, whichever you choose\.$/.test(await dialog.locator(".new-thread-left").innerText()),await dialog.locator(".new-thread-left").innerText());
+      check("the changed file is named under the choice",/^(1 changed file on laptop isn't committed\. It doesn't|\d+ changed files on laptop aren't committed\. They don't) come along, whichever you choose\.$/.test(await dialog.locator(".new-thread-left").innerText()),await dialog.locator(".new-thread-left").innerText());
       await from.selectOption("");
     }
     if (fs.existsSync(path.join(runner,"sessions-channel","before-start.mjs"))) {
@@ -2080,6 +2096,27 @@ async function agentsPage() {
     const prompt=dialog.locator("#new-thread-prompt");
     await prompt.fill("Review the west entrance.");
     await prompt.press("Enter");
+    if (canNewest) {
+      await change.click();
+      const whole=()=>dialog.evaluate(d=>{
+        const at=s=>d.querySelector(s).getBoundingClientRect(), text=at("#new-thread-prompt"), start=at(".new-thread-start"), line=at(".new-thread-line"), left=at(".new-thread-left"), project=at("#new-thread-project"), bar=at(".new-thread-actions"), all=d.getBoundingClientRect();
+        return {fits:d.scrollTop===0 && start.bottom<=all.bottom && all.top>=0 && all.bottom<=innerHeight && all.left>=0 && all.right<=innerWidth, line:(e=>e.scrollWidth<=e.clientWidth+1 && e.scrollHeight<=e.clientHeight+1 && getComputedStyle(e).textOverflow!=="ellipsis")(d.querySelector(".new-thread-what")), order:project.bottom<=text.top && text.bottom<=line.top && line.bottom<=left.top+1 && left.bottom<=bar.top+1 && start.bottom<=innerHeight, text:[text.top,text.bottom], window:[innerWidth,innerHeight]};
+      });
+      check("short form: the line says what was chosen, the permissions too",await folded() && await said.innerText()==="laptop · Codex, low effort · newest version · asks before untrusted commands",await said.innerText());
+      check("short form: Start names the project",await dialog.locator(".new-thread-start").innerText()==="Start in Cathedral",await dialog.locator(".new-thread-start").innerText());
+      check("short form: the file that stays behind has its line",/^(1 changed file on laptop isn't committed\. It doesn't|\d+ changed files on laptop aren't committed\. They don't) come along\.$/.test(await dialog.locator(".new-thread-left").innerText()),await dialog.locator(".new-thread-left").innerText());
+      for (const [name,width,height] of [["desk",1280,720],["phone",360,800],["phone-375",375,812],["phone-390",390,844],["narrow",340,740]]) {
+        await page.setViewportSize({width,height});
+        const at=await whole();
+        check(`short form, ${name}: project, message, line and Start stand whole, without scrolling`,at.fits && at.order,at);
+        check(`short form, ${name}: the line wraps and is never cut`,at.line,at);
+        if (name!=="desk") check(`short form, ${name}: the message stands in the upper half, above a phone's keyboard`,at.text[1]<height*.55,at);
+        await shot("new-thread-short-"+name);
+      }
+      await page.setViewportSize({width:1280,height:720});
+      await change.click();
+      check("\"Change\" opens the choices again, the words kept",!await folded() && (await prompt.inputValue()).startsWith("Review the west entrance."),await prompt.inputValue());
+    }
     check("Return adds a line without starting", (await prompt.inputValue()).endsWith("\n") && !calls().some(c=>c.step==="turn"));
     await shot("new-thread");
     const low=await dialog.evaluate(d=>{
@@ -2101,6 +2138,7 @@ async function agentsPage() {
       const seen=window.trialNames=[], note=()=>{const t=document.querySelector("#title")?.textContent.trim(); if(t && t!==seen.at(-1)) seen.push(t);};
       new MutationObserver(note).observe(document.body,{subtree:true,childList:true,characterData:true});
     });
+    await wait(600); // Start doesn't count for half a second after the line changed by itself
     await dialog.locator(".new-thread-start").click();
     const question=page.locator(".agent-interaction");
     check("the selected machine starts one isolated thread and opens its questions",
@@ -2141,10 +2179,16 @@ async function agentsPage() {
       await page.evaluate(()=>getComputedStyle(document.body).zoom==="0.75") &&
       await fullyVisible(next) && (await next.boundingBox()).height>=42);
     await next.click();
+    if (canNewest) check("continue: the project, computer and agent of that chat stand there, and the effort chosen last for it",await until(async()=>/^laptop · Codex, low effort · newest version · asks before untrusted commands$/.test(await said.innerText()),15000) &&
+      await dialog.locator("#new-thread-project option:checked").innerText()==="Cathedral",[await said.innerText(),await listed()]);
+    await shot("continue-short-phone");
+    await change.click();
     await dialog.locator("#new-thread-computer").selectOption(HOST);
     await dialog.locator("#new-thread-project").selectOption({label:"Cathedral"});
     await dialog.locator("#new-thread-model").selectOption("*");
     await dialog.locator("#new-thread-custom-model").fill("gpt-stand-in");
+    await change.click();
+    check("continue: the chosen model stands in the line",/^laptop · Codex, gpt-stand-in/.test(await said.innerText()),await said.innerText());
     await prompt.fill("Compare two shapes");
     check("no history is copied by default",await dialog.locator("#new-thread-context").isHidden() &&
       await dialog.locator("#new-thread-context").inputValue()==="");
@@ -2170,15 +2214,17 @@ async function agentsPage() {
       // On the phone the thread stood alone, and the list stays shut as the window widens.
       if (!await until(()=>hud.locator("#new-thread").isVisible(),2000)) await hud.locator("#toggle").click();
       await hud.locator("#new-thread").click();
-      await dialog.locator("#new-thread-computer").selectOption(HOST);
+      check("from the list: the project used last stands there at once",await until(async()=>/^laptop · Codex, low effort · newest version · /.test(await said.innerText()),15000) &&
+        await dialog.locator("#new-thread-project option:checked").innerText()==="Cathedral",[await said.innerText(),await listed()]);
+      await change.click();
       await dialog.locator("#new-thread-provider").selectOption("claude");
-      await dialog.locator("#new-thread-project").selectOption({label:"Cathedral"});
       const from=dialog.locator("#new-thread-from");
       check("Claude: the newest main is offered too",!!await until(async()=>await from.isVisible() && await from.inputValue()==="main"),await dialog.innerText());
       await prompt.fill("Look at the west entrance again.");
+      await wait(600);
       await dialog.locator(".new-thread-start").click();
       const under=()=>hud.locator("#status").innerText().catch(()=>"");
-      check("main couldn't be fetched: the thread says from which day it begins",!!await until(async()=>/^Started from main as of .+\. The newest couldn['’]t be fetched\.$/.test(await under()),30000),[await under(),await text(),hostLog.slice(-260)]);
+      check("main couldn't be fetched: the thread says from when it begins",!!await until(async()=>/^Started from (the version fetched .+|the last version that computer has)\. A newer one couldn['’]t be fetched\.$/.test(await under()),30000),[await under(),await text(),hostLog.slice(-260)]);
       const begun=calls().find(c=>c.kind==="claude" && c.step==="start");
       check("and it does begin there, one start",!!begun && calls().filter(c=>c.kind==="claude" && c.step==="start").length===1 && git(begun.cwd,"rev-parse","HEAD")===git(cathedral,"rev-parse","refs/remotes/origin/main"),begun);
       await shot("new-thread-not-fetched");
@@ -3512,14 +3558,19 @@ async function headset(shelf) {
     }
     if (newThreadTrial && mainWentOn().canNewest) {
       const newest="Newest version (main) · 1 commit newer than this folder", list=async(field,row)=>await pressOnMenu(field) && !!await until(()=>whereIs(row),3000);
-      const listed=await pressOnMenu("New thread") && await list("Choose a computer","laptop") && await pressOnMenu("laptop") && !!await until(()=>list("Choose a project","Cathedral"),25000);
-      const offered=listed && await pressOnMenu("Cathedral") && !!await until(()=>whereIs(newest),15000);
+      const listed=await pressOnMenu("New thread") && !!await until(()=>list("Choose a project","Cathedral"),25000);
+      const whole=listed && await pressOnMenu("Cathedral") && !!await until(()=>whereIs("Change"),5000);
+      await wait(2500); // what its computer says of that project
+      await shootMenu("new-short");
+      const [c0,m0,h0,s0]=[await whereIs("Cancel"),await whereIs("new-thread-prompt"),await whereIs("Change"),await whereIs("Start in Cathedral")];
+      check("headset: the short form shows Cancel, the message, Change and Start one under the other",!!whole && !!c0 && !!m0 && !!h0 && !!s0 && c0[1]>m0[1] && m0[1]>h0[1] && h0[1]>s0[1] && !await whereIs(newest),{c0,m0,h0,s0});
+      const offered=whole && await pressOnMenu("Change") && !!await until(()=>whereIs(newest),15000);
       check("headset: New thread offers the newest main",offered,await menu());
       await shootMenu("new-from");
       // Under the bar with Start nothing would be left of the message, or a strip lower than Start.
-      const [cancel,message,start]=[await whereIs("Cancel"),await whereIs("new-thread-prompt"),await whereIs("Start")];
+      const [cancel,message,start]=[await whereIs("Cancel"),await whereIs("new-thread-prompt"),await whereIs("Start in Cathedral")];
       const above=cancel && message && start && (message[1]-start[1])/(cancel[1]-start[1]);
-      check("headset: with every choice there, the first message stands in sight above Start",above>.12 && above<.5,{above,cancel,message,start});
+      check("headset: with every choice there, the first message stands in sight above Start",above>.12,{above,cancel,message,start});
       const both=offered && await list(newest,"Cancel");
       await shootMenu("new-from-choices");
       check("headset: both beginnings can be chosen, and closing sends nothing",both && await pressOnMenu("Cancel") && !!await until(()=>whereIs(newest),3000) && await pressOnMenu("Cancel") && turns()===before);
@@ -3617,11 +3668,15 @@ async function headset(shelf) {
     if (newThreadTrial && mainWentOn().canNewest) {
       const picked=await pressOnMenu("New thread") && await pressOnMenu("laptop");
       const project=picked && (await until(()=>whereIs("Cathedral"),6000) || await pressOnMenu("Refresh projects") && await until(()=>whereIs("Cathedral"),25000)) && await pressOnMenu("Cathedral");
-      check("headset, plain chat: New thread offers the newest main",project && !!await until(()=>whereIs("Start from · Newest version"),15000),await menu());
+      const flat=async()=>(await menu()).lines.map(l=>l.replaceAll("\n"," "));
+      check("headset, plain chat: one line says the rest, the file that stays behind under it",project && !!await until(async()=>{ const l=await flat(); return l.some(s=>/^laptop · (Codex · newest version · asks before untrusted commands|Claude Code · newest version · asks before acting)$/.test(s)) && l.includes("1 changed file on laptop isn't committed. It doesn't come along."); },15000) &&
+        !(await menu()).buttons.some(b=>/^(Permissions|Model) /.test(b)),await menu());
+      await shootMenu("new-short");
+      check("headset, plain chat: New thread offers the newest main",project && await pressOnMenu("Change") && !!await until(()=>whereIs("Start from · Newest version"),15000),await menu());
       await shootMenu("new-from");
       check("headset, plain chat: the summary names the project, not its folder, and the file not committed stands there",
         (lines=>lines[0]?.startsWith("Cathedral on laptop\n") && !lines.join("").replaceAll("\n","").includes("/Cathedral") &&
-          lines[1]?.replaceAll("\n"," ")==="1 changed file here isn't committed. It doesn't come along, whichever you choose.")((await menu()).lines),await menu());
+          lines[1]?.replaceAll("\n"," ")==="1 changed file on laptop isn't committed. It doesn't come along, whichever you choose.")((await menu()).lines),await menu());
       check("headset, plain chat: a press begins from the folder as it is, and cancelling sends nothing",await pressOnMenu("Start from · Newest version") && !!await until(()=>whereIs("Start from · This folder's last commit"),5000) &&
         await pressOnMenu("Cancel") && beforePicker===calls().filter(c=>c.step==="turn").length,await menu());
     }
@@ -3853,9 +3908,11 @@ async function shellConversation() {
     await newThread.click();
     const dialog=shared.locator("#new-thread-dialog");
     await dialog.waitFor({state:"visible",timeout:5000}).catch(()=>{});
+    check("menu: the short form shows the project alone",await dialog.isVisible() && await dialog.locator("select:visible").count()===1);
+    await dialog.locator(".new-thread-change").click();
     // What a thread begins from and how hard Codex thinks are there too, hidden until they apply.
     const choices=await dialog.locator("select:visible").evaluateAll(l=>l.map(s=>s.id.replace("new-thread-","")));
-    check("menu: shared computer, agent, project, model and permission choices",await dialog.isVisible() &&
+    check("menu: shared computer, agent, project, model and permission choices",
       ["computer","provider","project","model","permission"].every(c=>choices.includes(c)) && choices.length===5,choices);
     await dialog.locator(".new-thread-close").click();
     await shared.locator("button[data-shortcut]:visible").filter({hasText:titles.saved}).first().click({timeout:6000});

@@ -1,5 +1,5 @@
 import { recentText } from "./continuation.js";
-import { newThread } from "./new-thread.js";
+import { newThread, NEW_WORDS } from "./new-thread.js";
 import { voiceNote } from "./voice-note.js";
 import { interactionPanel } from "../shared/agent-interaction.js";
 import { threadChoices } from "./thread-choices.js";
@@ -338,11 +338,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     launch={host,id,until:Date.now()+45_000};
     launchStatus.textContent="Started · waiting for the thread to sync…";
     draw();
-  });
+  },{get:key=>drafts.get(key),set:(key,text)=>void(text ? drafts.set(key,text) : drafts.delete(key))});
   button("new-thread").onclick=button("start-here").onclick=()=>{
     stopAudio();
-    create.show(machine || selected?.host || "",filter==="all" && selected ?
-      agents.session(selected.host,selected.id)?.kind ?? "" : filter);
+    create.show(machine || selected?.host || "",filter==="all" ? "" : filter,undefined,machine ? {only:machine} : {});
   };
   const continueIn = button("continue-in");
   const original = button("return-source");
@@ -2091,7 +2090,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const linked = new Set(agents.computers().filter(v => v.host.owner === owner).map(v => v.host.pubkey));
       models.keep(key => linked.has(key.slice(0, key.indexOf("/"))));
       for (const map of [drafts, picked, unsent]) {
-        for (const key of map.keys()) if (!linked.has(key.slice(0, key.indexOf("/")))) map.delete(key);
+        for (const key of map.keys()) if (!key.startsWith(NEW_WORDS) && !linked.has(key.slice(0, key.indexOf("/")))) map.delete(key);
       }
       if (selected && !linked.has(selected.host)) { clear(); expand(false); }
     }
