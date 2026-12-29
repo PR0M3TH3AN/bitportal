@@ -90,6 +90,17 @@ export function deliveryStep(line: AgentLine): { step: Step; exact: string } | n
   return line.out === "sent" ? { step: "sent", exact: "It has left here. Your computer hasn’t said yet that it has it." } : { step: "sending", exact: "It is on its way out of this device." };
 }
 
+/** Over the field, about the message just sent there, `lines[i]`: where it is by now. */
+export function overField(lines: readonly AgentLine[], i: number): string {
+  const line = lines[i]!, at = deliveryStep(line);
+  const note = lines.slice(i + 1).reverse().find((l) => l.who === "note" && l.of && l.of === line.of);
+  // What it waits for stands at the message. The computer's own line says more: why it didn't go in, say. Once it was
+  // read, that is old.
+  if (line.waitsFor) return "";
+  if (note && at?.step !== "read") return note.text;
+  return at ? STEP[at.step] + (at.step === "read" || at.step === "sending" ? "" : ". " + at.exact) : "";
+}
+
 /** Over a message of theirs: "You · Sent". One that waits on the computer and wasn't sent from here has no name: it may be another agent's. */
 export function deliveryLabel(line: AgentLine): string {
   const at = deliveryStep(line);

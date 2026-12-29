@@ -10,7 +10,7 @@ import { allowance, type Usage } from "./agent-usage.js";
 import { switchLabels as ANSWERS } from "./agents-switch-words.js";
 import type { Controls, Hud, UiAction } from "nswp-sdk/ui";
 import type { AgentSession } from "./agents-format.js";
-import type { Agents } from "./agents.js";
+import type { Agents, SendResult } from "./agents.js";
 import type { Follow } from "../agents/endings.js";
 import { cardIn } from "../agents/comment-card.js";
 
@@ -34,6 +34,8 @@ export interface Selection {
   session: string;
   remote?: string;
   conversation: Conversation;
+  /** Where the message it just sent is by now (`SendResult.line`). */
+  sentNow(line: string): string;
   paneLines(): { key:string; at:number; undated?:boolean; who:string; text:string; agent:boolean; format:boolean; outgoing:boolean;
     /** It was cut: what its button says, and what brings the rest. */ more?:string; showMore?:()=>void; asking?:boolean }[];
 }
@@ -119,6 +121,8 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
   const used = new Map<string,string>();
   const pending = new Map<string,Selection>();
   const notices = new Map<string,string>();
+  /** The message a thread's notice is about: from then on it says where that is, as the Agents page does. */
+  const sentLines = new Map<string,string>();
   const choices: [Filter,string][] = [["all","All"],["codex","Codex"],["claude","Claude"],["asks","Waiting on you"],["working","Working"]];
   const buttons = choices.map(([value,label],i) => {
     const b = el("button");
@@ -133,6 +137,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
     if (!target || !visible() || pending.has(thread)) return;
     const result = target.execute(query);
     notices.set(thread,result.said);
+    sentLines.delete(thread);
     if (result.ok && slash(draft.value)) {
       draft.value="";
       drafts.delete(thread);
@@ -186,7 +191,8 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
     picker.reset();
     const words = draft.value;
     const prior = target.conversation.suggestion?.();
-    if (!slash(words) && target.holds?.(words)) { notices.delete(key); return draw(); }
+    if (!slash(words) && target.holds?.(words)) { notices.delete(key); sentLines.delete(key); return draw(); }
+    sentLines.delete(key);
     if (prior) used.set(key,prior);
     pending.set(key,target);
     notices.set(key,"Sending…");
@@ -196,6 +202,8 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
     pending.delete(key);
     if (result.ok && drafts.get(key) === words) drafts.delete(key);
     notices.set(key,result.said);
+    const line = (result as SendResult).line;
+    if (result.ok && line) sentLines.set(key,line);
     if (thread === key) draft.value = drafts.get(key) ?? "";
     draw();
   };
@@ -273,7 +281,8 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
     // Held (agents-hold.ts): it says so as long as that holds, not a moment longer.
     const wait = draft.value.trim() && !pending.has(key) ? selected.holding?.() ?? "" : "";
     anyway.hidden = !wait;
-    status.textContent = session.remote !== selected.remote ? "Destination changed. Reopen the thread." : wait || (notices.get(key) ?? "");
+    const sent = sentLines.get(key);
+    status.textContent = session.remote !== selected.remote ? "Destination changed. Reopen the thread." : wait || (sent ? selected.sentNow(sent) : notices.get(key) ?? "");
     edit();
     const lines = selected.paneLines();
     const stamp = JSON.stringify(lines);
@@ -327,7 +336,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
         shownReview = undefined;
         owner = next?.owner ?? "";
         picker.reset();
-        drafts.clear(); pending.clear(); notices.clear(); used.clear();
+        drafts.clear(); pending.clear(); notices.clear(); sentLines.clear(); used.clear();
         thread = last = search.value = draft.value = title.textContent = lead.textContent = status.textContent = "";
         draft.placeholder = "Message";
         actions.replaceChildren();

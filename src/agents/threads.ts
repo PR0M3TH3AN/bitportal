@@ -1,5 +1,5 @@
 import { recentText } from "./continuation.js";
-import { newThread } from "./new-thread.js";
+import { newThread, NEW_WORDS } from "./new-thread.js";
 import { voiceNote } from "./voice-note.js";
 import { interactionPanel } from "../shared/agent-interaction.js";
 import { threadChoices } from "./thread-choices.js";
@@ -51,7 +51,7 @@ import { besidesSent, endedWords, outWords, renameText, stepWords, stillInBox, w
 import { whoAnswers } from "./who-answers.js";
 import { heldWords } from "./held-words.js";
 import { withoutNote } from "../shared/agents-rest.js";
-import { ANSWER_THERE, askedThere, cantReply, activeSteer, deliveryLabel, deliveryStep, STEP, takenBack, typedIn, waitsFor } from "../shared/agent-delivery.js";
+import { ANSWER_THERE, askedThere, cantReply, activeSteer, deliveryLabel, deliveryStep, overField, STEP, takenBack, typedIn, waitsFor } from "../shared/agent-delivery.js";
 import type { Sent } from "./endings.js";
 import { stepsLabel, type AgentLine, type Agents, type SendResult } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
@@ -342,11 +342,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     launch={host,id,until:Date.now()+45_000};
     launchStatus.textContent="Started · waiting for the thread to sync…";
     draw();
-  });
+  },{get:key=>drafts.get(key),set:(key,text)=>void(text ? drafts.set(key,text) : drafts.delete(key))});
   button("new-thread").onclick=button("start-here").onclick=()=>{
     stopAudio();
-    create.show(machine || selected?.host || "",filter==="all" && selected ?
-      agents.session(selected.host,selected.id)?.kind ?? "" : filter);
+    create.show(machine || selected?.host || "",filter==="all" ? "" : filter,undefined,machine ? {only:machine} : {});
   };
   const continueIn = button("continue-in");
   const original = button("return-source");
@@ -1099,15 +1098,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         if (l.who === "user") return fileReceipt(l.text)?.id === fileId;
         return l.who === "you" && l.text.endsWith(receipt);
       }).lastIndexOf(true);
-      if (i >= 0) {
-        const note = lines.slice(i+1).reverse().find(l => l.who === "note" && l.of && l.of === lines[i].of);
-        const at = deliveryStep(lines[i]);
-        // What it waits for stands at the message. The computer's own line says more: why it didn't go in, say. Once it
-        // was read, that is old.
-        if (lines[i].waitsFor) status.textContent = "";
-        else if (note && at?.step !== "read") status.textContent = note.text;
-        else status.textContent = at ? STEP[at.step] + (at.step === "read" || at.step === "sending" ? "" : ". " + at.exact) : "";
-      }
+      if (i >= 0) status.textContent = overField(lines, i);
     }
     if (info.model) el("detail").textContent += " · " + info.model;
     const source = originals.get(key);
@@ -2125,7 +2116,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const linked = new Set(agents.computers().filter(v => v.host.owner === owner).map(v => v.host.pubkey));
       models.keep(key => linked.has(key.slice(0, key.indexOf("/"))));
       for (const map of [drafts, picked, unsent]) {
-        for (const key of map.keys()) if (!linked.has(key.slice(0, key.indexOf("/")))) map.delete(key);
+        for (const key of map.keys()) if (!key.startsWith(NEW_WORDS) && !linked.has(key.slice(0, key.indexOf("/")))) map.delete(key);
       }
       if (selected && !linked.has(selected.host)) { clear(); expand(false); }
     }
