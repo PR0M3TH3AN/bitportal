@@ -38,7 +38,7 @@ const kit = (await build({
     import { createControls } from "nswp-sdk/ui";
     import { portAbove } from "nswp-sdk/menu-above";
     const controls = createControls({ title: "Moss Hollow" });
-    for (const [i, name] of ["Light the lamp", "Ring the bell", "Open the gate"].entries()) controls.add({ id: "moss-" + i, section: "main", icon: "door", label: name, bar: true, act: () => {} });
+    for (const [i, name] of ["Light the lamp", "Ring the bell", "Open the gate"].entries()) controls.add({ id: "moss-" + i, section: "main", icon: "door", label: name, hotbar: true, act: () => {} });
     window.__vr = location.hash === "#vr";
     window.__above = portAbove(controls, { state: () => ({ headset: { supported: true, presenting: window.__vr } }) });` },
   bundle: true, write: false, format: "esm", target: "es2022",
