@@ -145,7 +145,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
 - [x] In Cyberspace a tap walks round a corner that isn't floor, and a tap on a far door goes all the way to it (`src/walk/round-corners.ts`, `trials/round-the-corner.mjs`). It stopped there for good before, and with it many people's first visit on a phone.
 - [x] From a page's first moment until the room or Cyberspace is drawn, say what is opening: one sign through all three pages of an arrival (`scripts/opening.mjs`, `src/opening/`, `trials/first-moment.mjs`). A link's first visit on a slow phone line was black for 9.7 of 10.3 seconds. The Airlock keeps its own look for now.
 - [x] On an upright phone, arrive in Cyberspace with the Feed's first two doors in the picture, and end a walk to a door facing it (`src/walk/arrival-turn.ts`, `trials/facing-the-doors.mjs`).
-- [ ] Come back from a world to Cyberspace by the door one left, in every screen shape and in a headset; and in a headset, count on no particular way their head is turned as they arrive.
+- [x] Come back from a world to Cyberspace by the door one left, and stand where one stood when the page is loaded again; and in a headset, look the right way however the head is turned on arriving (`src/shared/cyber-back.ts`, `trials/back-by-the-door.mjs`). Not tried in a real headset.
 - [x] In a headset, "Chat" and "Post" on the menu's bar open from the BitAgents tab too: the menu goes to its Room tab with the chat beside it. A link in the chat is pressed at a desk (`trials/chat-link.mjs`) and in a headset (`trials/back-keeps-vr.mjs`). (2026-12-26)
 - [x] `src/walk/chat-beside-tab.ts` is gone: the kit does this itself (NSWP 2580, in the kit since 0.185.0), and `trials/chat-link.mjs` and `trials/back-keeps-vr.mjs` are green without it. (2026-12-28)
 - [x] BitAgents is fetched after the first step into a place, not before it: its tab is there from the start, and the rest comes when the tab is opened, or by itself once the place is in sight (`src/shared/agents-later.ts`, `trials/agents-later.mjs`). The code before the first step went from 1,076 to 976 KB. (2026-12-28)
@@ -196,6 +196,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
   2. The room's VR path: the top page moved while the session is held. It waits for the kit's chamber card.
   3. "More about this place" and Change, drawn in the chamber.
   4. `/go/` drawn in VR, for a world's own doors.
+- [ ] With no connection, at a door whose next place doesn't come: stay in the room they are leaving and say it in one line. Today that room is cleared after 15 seconds and "didn't load" is said (`offlineAt`, src/shell/main.ts).
 
 ## On hold: the move to bitportal.network
 
