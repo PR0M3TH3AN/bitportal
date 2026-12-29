@@ -484,8 +484,8 @@ body.shell { overflow: hidden; background: var(--bitportal-paper); min-height: 1
 .counting-place { margin-top: 1rem; }
 .counting-place .shell-counting { position: static; transform: none; width: 100%; }
 @media (prefers-reduced-motion: reduce) { .shell-counting { animation: none; } }
-/* Someone else's world, the first time: a passing line, never in the way of a press. */
-.shell-line { position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%); z-index: 2; max-width: min(90vw, 34rem); margin: 0; padding: 0.6rem 1rem; border-radius: 0.6rem; background: rgba(10, 14, 20, 0.85); color: #fff; pointer-events: none; text-align: center; }
+/* Someone else's world, the first time: a passing line, never in the way of a press, nor over the bar's keys (src/shell/passing-line.ts). */
+.shell-line { position: fixed; left: 50%; top: 5rem; transform: translateX(-50%); z-index: 2; box-sizing: border-box; width: max-content; max-width: min(90vw, 34rem); margin: 0; padding: 0.6rem 1rem; border-radius: 0.6rem; background: rgba(10, 14, 20, 0.85); color: #fff; pointer-events: none; text-align: center; }
 .shell-line[hidden] { display: none; }
 /* The visitor's menu (src/shell/menu.ts): a place of its own above the frame, and under the panel. The kit's menu
    puts itself above everything in the place it is given; this keeps that inside, so the panel is always on top. */
