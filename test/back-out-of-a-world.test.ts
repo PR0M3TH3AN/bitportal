@@ -45,13 +45,31 @@ describe("going on in this page's own place in the tab's history", () => {
   it("gone to another site by the whole tab, the last place that came up is kept, one of BitPortal's own worlds or not", () => {
     const shell = readFileSync(new URL("../src/shell/main.ts", import.meta.url), "utf8");
     const leave = shell.slice(shell.indexOf("const leave = ("), shell.indexOf("const giveUp = ("));
-    expect(leave).toContain("if (new URL(to, location.href).origin !== location.origin) {");
-    expect(leave).not.toContain("strangersSite");
-    expect(leave.indexOf("sessionStorage.setItem(AT_KEY, lastProven);")).toBeGreaterThan(leave.indexOf("leftWhole = true;"));
-    expect(leave.indexOf("sessionStorage.setItem(AT_KEY, lastProven);")).toBeLessThan(leave.indexOf("location.assign(to)"));
-    // A world too slow to wait for, coming up while the tab already leaves, isn't where they are: asked after the wait.
-    const remember = shell.slice(shell.indexOf("const remember = async"), shell.indexOf("const fillAtFirstPress"));
-    expect(remember).toContain("if (!(await mayShow(where)) || leftWhole) return;");
+    expect(leave).toContain("if (new URL(to, location.href).origin !== location.origin) whereNow.leaves(lastProven);");
+    expect(leave.indexOf("whereNow.leaves(")).toBeLessThan(leave.indexOf("location.assign(to)"));
+    // Every place the frame is sent to is waited for (`await_`), and counts again from then on.
+    const sent = shell.slice(shell.indexOf("const await_ = ("), shell.indexOf("awaited = {"));
+    expect(sent).toContain("whereNow.stays();");
+  });
+
+  it("a world coming up while the tab already leaves isn't where they are; if the tab stays, the next place is", async () => {
+    const { whereTheyAre } = await import("../src/shell/where-they-are.js");
+    const kept = new Map<string, string>();
+    const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+    const where = whereTheyAre("at", async (w) => w !== "https://not-shown.example/", () => store);
+    await where.remember("/walk/cyberspace/");
+    await where.remember("https://not-shown.example/");
+    expect(kept.get("at")).toBe("/walk/cyberspace/");
+    // Said just before the tab leaves, and known to be one that may be shown just after.
+    const late = where.remember("https://slow.example/");
+    where.leaves("/walk/cyberspace/");
+    await late;
+    await where.remember("https://slow.example/");
+    expect(kept.get("at")).toBe("/walk/cyberspace/");
+    // The tab didn't leave after all, and they go on through another door.
+    where.stays();
+    await where.remember("https://next.example/");
+    expect(kept.get("at")).toBe("https://next.example/");
   });
 
   it("come back to by Back or Forward, Cyberspace is no fresh arrival; opened by a link, it is", async () => {
