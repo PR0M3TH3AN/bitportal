@@ -332,7 +332,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       const speaker = agent ? aiName(l.by ?? a.session(host,session)?.kind ?? "claude") : who;
       const label = clock ? clock + " · " + speaker : who;
       return { key:l.key, mine:false, who:label, text, at:l.at, undated:l.undated, agent, format, outgoing:l.who === "user" || l.who === "you",
-        ...(l.rest?.left && a.showRest ? { more: l.rest.asking ? "Getting the rest…" : "Show the rest", showMore: () => void a.showRest!(host,l.session ?? session,l) } : {}) };
+        ...(l.rest?.left && a.showRest ? { more: l.rest.asking ? "Getting the rest…" : l.rest.why ? l.rest.why + " Try again" : "Show the rest",
+          asking: !!l.rest.asking, showMore: () => void a.showRest!(host,l.session ?? session,l) } : {}) };
     });
     function commandMenu() {
       const target = open;

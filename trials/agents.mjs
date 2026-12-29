@@ -4023,6 +4023,29 @@ async function shellConversation() {
   await page.keyboard.press("Escape");
   await wait(400);
 
+  // ---- A message too long for its page: the rest comes at a press, and what they read stays where it was.
+  if (runner && fs.existsSync(path.join(runner, "sessions-channel", "rest.test.mjs"))) {
+    fs.appendFileSync(SAVED, line({ type: "assistant", timestamp: iso(Date.now()), message: { role: "assistant", model: "small", stop_reason: "end_turn", content: [{ type: "text",
+      text: Array.from({ length: 150 }, (_, i) => `## Part ${i + 1}\n\n` + "The long wall keeps its oak frame, and the iron hinges stay as they are. ".repeat(3).trim()).join("\n\n") + "\n\nThis is the very end." }] } }));
+    await goTab(/^BitAgents/);
+    await press(row(new RegExp(`^${titles.saved}`)));
+    const pane = hud.locator(".agent-history"), more = pane.getByRole("button", { name: "Show the rest", exact: true });
+    const offered = await until(() => more.isVisible(), 20000);
+    check("menu: a long message offers its rest", offered);
+    if (offered) {
+      const part = pane.locator("h3,h4,h5").filter({ hasText: /^Part \d+$/ }), had = await part.count(), mark = part.nth(had - 1);
+      const top = async () => Math.round((await mark.boundingBox()).y);
+      await more.scrollIntoViewIfNeeded();
+      const stood = await top();
+      await press(more);
+      check("menu: a press brings all of it", await until(async () => await part.count() === 150 && await more.count() === 0 && /This is the very end\./.test(await pane.innerText()), 30000), [had, await part.count()]);
+      check("menu: what they were reading stands where it stood", Math.abs(await top() - stood) <= 2, [stood, await top()]);
+      if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "show-rest-menu-after.png") });
+    }
+    await page.keyboard.press("Escape");
+    await wait(400);
+  }
+
   // ---- Forget.
   await goTab(/^BitAgents/);
   await press(row(/^Forget laptop on synced devices/));
