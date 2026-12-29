@@ -1313,7 +1313,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         more.type = "button";
         more.disabled = !!line.rest.asking;
         more.textContent = line.rest.asking ? "Getting the rest…" : line.rest.why ? "Try again" : "Show the rest";
-        more.onclick = () => void agents.showRest!(host, from, line);
+        // It comes in below what they are reading: they stay there, also where the chat was following its end.
+        more.onclick = () => { place.stay(); void agents.showRest!(host, from, line); };
         size.textContent = line.rest.why || `${line.rest.left.toLocaleString()} more characters`;
         size.setAttribute("role", "status");
         foot.append(more, size);
