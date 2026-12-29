@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ICE_FROM, iceStandIn, servedFrom, SIGN_IN_ORIGIN } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
-import { openArmMenu, pointRight, whereIs } from "./arm-menu.mjs";
+import { whereIs } from "./arm-menu.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -69,8 +69,83 @@ try {
   await until(enter, 30000);
   check("a real press on Enter VR starts a session", !!(await until(() => ev(() => window.__bitportalTest.state.xr === "presenting"), 30000)));
   await wait(1500);
-  const opened = await openArmMenu(ev, wait, until);
-  check("the Menu on the arm, pressed, opens", !!opened && !!(await until(() => ev(() => window.__bitportalTest.console.open), 8000)));
+  /** The made-up hands (trials/arrive-in-vr.mjs's): the left palm up before the eyes; the right pointed at a place. */
+  const placeHands = async (at) => {
+    await ev((at) => {
+      const h = window.__bitportalTest;
+      let top = h.console.group;
+      while (top.parent) top = top.parent;
+      let cam = null;
+      top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; });
+      const rig = cam.parent;
+      rig.updateMatrixWorld(true);
+      const eyes = cam.getWorldPosition(cam.position.clone());
+      const ahead = cam.getWorldDirection(cam.position.clone()).setY(0).normalize();
+      const left = h.device.controllers.left;
+      const l = rig.worldToLocal(eyes.clone().addScaledVector(ahead, 0.35).setY(eyes.y - 0.18));
+      left.position.x = l.x; left.position.y = l.y; left.position.z = l.z;
+      left.quaternion.x = 0; left.quaternion.y = 0; left.quaternion.z = Math.SQRT1_2; left.quaternion.w = Math.SQRT1_2;
+      if (!at) return;
+      const right = h.device.controllers.right;
+      const target = eyes.clone().set(at[0], at[1], at[2]);
+      let face = null;
+      for (const name of ["nswp-menu-sheet", "nswp-arch"]) {
+        let o = null;
+        h.console.group.traverse((n) => { if (n.name === name && n.visible) o = n; });
+        if (!o || o.getWorldPosition(eyes.clone()).distanceTo(target) > 0.4) continue;
+        face = eyes.clone().set(0, 0, 1).applyQuaternion(o.getWorldQuaternion(top.quaternion.clone())).normalize();
+        if (face.dot(eyes.clone().sub(target)) < 0) face.negate();
+        break;
+      }
+      const a = rig.worldToLocal(face ? target.clone().addScaledVector(face, 0.3) : eyes.clone().set(eyes.x + 0.15, eyes.y - 0.2, eyes.z));
+      const b = rig.worldToLocal(target.clone());
+      const v = b.clone().sub(a).normalize();
+      const vq = { x: v.y, y: -v.x, z: 0 };
+      const w = 1 - v.z;
+      const len = Math.hypot(vq.x, vq.y, vq.z, w) || 1;
+      right.position.x = a.x; right.position.y = a.y; right.position.z = a.z;
+      right.quaternion.x = vq.x / len; right.quaternion.y = vq.y / len; right.quaternion.z = vq.z / len; right.quaternion.w = w / len;
+    }, at ?? null);
+  };
+  const frames = (n) => ev((n) => new Promise((done) => { const next = (k) => (k ? requestAnimationFrame(() => next(k - 1)) : done(true)); next(n); }), n);
+  const menu = () => ev(() => window.__bitportalTest.console.describe());
+  const pull = (v) => ev((v) => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", v), v);
+  const pointAndPress = async (at) => {
+    await placeHands(at);
+    await wait(400);
+    await frames(2);
+    await pull(1);
+    await wait(150);
+    await frames(2);
+    await pull(0);
+    await frames(2);
+    await wait(400);
+  };
+  const archAt = () => ev(() => {
+    let top = window.__bitportalTest.console.group;
+    while (top.parent) top = top.parent;
+    const arch = top.getObjectByName("nswp-arch");
+    let shown = !!arch;
+    for (let o = arch; o && shown; o = o.parent) shown = o.visible;
+    if (!shown) return null;
+    const p = arch.getWorldPosition(arch.position.clone());
+    return [p.x, p.y, p.z];
+  });
+  /**
+   * The menu, up: it is as they arrive, and it is put away once the arm that wears it is turned from them (to point at
+   * the card, say). Then the arch on the wrist brings it back. A menu that is away still says where its rows would be.
+   */
+  const menuUp = async () => {
+    await placeHands(null);
+    for (let tries = 0; tries < 3; tries++) {
+      if (await until(async () => (await menu()).open, tries ? 4000 : 1500)) return true;
+      let was = "";
+      const at = await until(async () => { const got = await archAt(); const here = got ? got.map((v) => v.toFixed(3)).join(",") : ""; const still = !!got && here === was; was = here; return still ? got : null; }, 8000);
+      if (at) await pointAndPress(at);
+    }
+    return !!(await menu()).open;
+  };
+  check("the Menu on the arm, pressed, opens", await menuUp(), await menu().catch(() => null));
   await wait(1000);
 
   const KEY = "bar:act:room-join";
@@ -78,14 +153,23 @@ try {
   const joined = () => ev(() => !!window.__bitportalTest.state.room?.name);
   /** What the hand lights, by the menu's own name for it. */
   const lit = () => ev(() => window.__bitportalTest.pointing?.().on ?? null);
-  const pull = (v) => ev((v) => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", v), v);
-  /** The hand on the key, where it stands now, and the key lit. */
+  /** The hand on the key, from in front of the menu's own face as trials/back-keeps-vr.mjs has it, and the key lit. */
   const onKey = async () => {
+    if (!(await menuUp())) return "the menu is away";
     for (let i = 0; i < 4; i++) {
-      const at = await until(async () => { for (const l of ["bar:Leave room", "bar:Join room", "bar:Leave the room", "bar:Join the room"]) { const p = await whereIs(ev, l); if (p) return p; } return null; }, 8000);
-      if (!at) return null;
-      await pointRight(ev, at, [0.15, -0.25]);
-      await wait(500);
+      let was = "";
+      const at = await until(async () => {
+        let here = null;
+        for (const l of ["bar:Leave room", "bar:Join room"]) here ??= await whereIs(ev, l);
+        const now = here ? here.map((v) => v.toFixed(3)).join(",") : "";
+        const still = !!here && now === was;
+        was = now;
+        return still ? here : null;
+      }, 8000);
+      if (!at) return "no such key on the bar";
+      await placeHands(at);
+      await wait(400);
+      await frames(6);
       if ((await lit()) === KEY) return KEY;
     }
     return lit();
@@ -96,6 +180,7 @@ try {
   await shot("on-the-key");
   await pull(1);
   await wait(200);
+  await frames(3);
   await pull(0);
   const left = await until(async () => !(await joined()) && /^Join the room/.test((await says()) ?? ""), 10000);
   check('down and up on "Leave the room": they leave', first.on === KEY && /^Leave the room/.test(first.says ?? "") && first.joined && !!left, { first, says: await says(), joined: await joined() });
@@ -104,6 +189,7 @@ try {
   const second = { on: await onKey(), says: await says() };
   await pull(1);
   await wait(200);
+  await frames(3);
   await ev(() => void window.__bitportalTest.controls.run("room-join"));
   const changed = await until(async () => (await joined()) && /^Leave the room/.test((await says()) ?? ""), 20000);
   await wait(800);
@@ -117,6 +203,7 @@ try {
   const third = { on: await onKey(), says: await says() };
   await pull(1);
   await wait(200);
+  await frames(3);
   await pull(0);
   check("and the next pull, down and up on it as it is now, leaves", third.on === KEY && /^Leave the room/.test(third.says ?? "") && !!(await until(async () => !(await joined()), 10000)), { third, says: await says(), joined: await joined() });
   check("still in the headset, and no error on the page", (await ev(() => window.__bitportalTest.state.xr)) === "presenting" && errors.length === 0, errors);
