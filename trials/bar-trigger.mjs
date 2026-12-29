@@ -1,9 +1,11 @@
 // A key of the menu's bar pressed with the trigger in a made-up headset, by the rule the flat bar has (2026-12-29,
 // src/shell/same-key.ts and the controllers in src/walk/main.ts): it counts where the key still means the same.
 //   - down and up on "Leave the room": they leave;
-//   - down on "Join the room", and by the time it is let go the same key says "Leave the room": nothing, they stay;
-//   - and the next pull, down and up on it as it now is, leaves.
-// While the trigger is down in the second, the room is joined by the page itself, as a join under way would come through.
+//   - down on "Join the room", and by the time it is let go they are in it, and the bar, longer now, has the microphone's
+//     key under the hand: nothing (the kit's own rule: a key that wasn't there when the trigger went down);
+//   - the same, with the hand kept on the key as it moves, which now says "Leave the room": nothing, they stay (ours);
+//   - and after each, the next pull, down and up on "Leave the room", leaves.
+// While the trigger is held the room is joined by the page itself, as a join under way would come through.
 //
 // What is real: a build under its built rules (trials/served.mjs), the kit, its menu on the arm, the hand's ray and the
 // trigger. Made up: the headset (iwer), the relays (say yes, keep nothing), BitLogin (blank pages: a guest).
@@ -156,6 +158,10 @@ try {
   /** The hand on the key, from in front of the menu's own face as trials/back-keeps-vr.mjs has it, and the key lit. */
   const onKey = async () => {
     if (!(await menuUp())) return "the menu is away";
+    return follow();
+  };
+  /** The hand moved to where the key is now, whatever its trigger does meanwhile. */
+  const follow = async () => {
     for (let i = 0; i < 4; i++) {
       let was = "";
       const at = await until(async () => {
@@ -186,26 +192,45 @@ try {
   check('down and up on "Leave the room": they leave', first.on === KEY && /^Leave the room/.test(first.says ?? "") && first.joined && !!left, { first, says: await says(), joined: await joined() });
 
   await wait(800);
-  const second = { on: await onKey(), says: await says() };
-  await pull(1);
-  await wait(200);
-  await frames(3);
-  await ev(() => void window.__bitportalTest.controls.run("room-join"));
-  const changed = await until(async () => (await joined()) && /^Leave the room/.test((await says()) ?? ""), 20000);
-  await wait(800);
-  // Still on that key: let go beside it, nothing would be pressed anyway.
-  const held = { on: await lit(), says: await says(), down: await ev(() => window.__bitportalTest.device.controllers.right.getButtonValue?.("trigger") ?? null) };
-  await shot("held");
-  await pull(0);
-  await wait(2500);
-  check("down on \"Join the room\", let go as the same key says \"Leave the room\": nothing, they stay", second.on === KEY && /^Join the room/.test(second.says ?? "") && !!changed && held.on === KEY && (await joined()), { second, held, says: await says(), joined: await joined() });
+  // Joined, the bar has two keys more, and stands in the middle: another key comes under a hand that stays where it was.
+  const said = () => ev(() => window.__said);
+  await ev(() => { window.__said = []; window.__bitportalTest.controls.onSay((text) => window.__said.push(text)); });
+  /** The trigger goes down on "Join the room", and the page itself joins while it is held. */
+  const joinHeld = async () => {
+    const began = { on: await onKey(), says: await says() };
+    await pull(1);
+    await wait(200);
+    await frames(3);
+    await ev(() => void window.__bitportalTest.controls.run("room-join"));
+    const changed = await until(async () => (await joined()) && /^Leave the room/.test((await says()) ?? ""), 20000);
+    await wait(800);
+    return { ok: began.on === KEY && /^Join the room/.test(began.says ?? "") && !!changed, began };
+  };
+  const letGo = async () => { const n = (await said()).length; await pull(0); await wait(2500); await frames(3); return { joined: await joined(), says: await says(), said: (await said()).slice(n) }; };
 
+  const second = await joinHeld();
+  second.held = await lit();
+  await shot("another-key");
+  second.after = await letGo();
+  // The microphone's key, pressed, asks for it or says why it stays off.
+  check("down on \"Join the room\", let go where the microphone's key has come: nothing", second.ok && second.held === "bar:act:room-mic" && second.after.joined && /^Leave the room/.test(second.after.says ?? "") && !second.after.said.some((x) => /microphone/i.test(x)), second);
+
+  const pullOnce = async () => { await pull(1); await wait(200); await frames(3); await pull(0); };
   const third = { on: await onKey(), says: await says() };
-  await pull(1);
-  await wait(200);
-  await frames(3);
-  await pull(0);
-  check("and the next pull, down and up on it as it is now, leaves", third.on === KEY && /^Leave the room/.test(third.says ?? "") && !!(await until(async () => !(await joined()), 10000)), { third, says: await says(), joined: await joined() });
+  await pullOnce();
+  check("the next pull, down and up on \"Leave the room\", leaves", third.on === KEY && /^Leave the room/.test(third.says ?? "") && !!(await until(async () => !(await joined()), 10000)), { third, says: await says(), joined: await joined() });
+
+  await wait(800);
+  const fourth = await joinHeld();
+  fourth.held = await follow();
+  fourth.saysThen = await says();
+  await shot("the-same-key");
+  fourth.after = await letGo();
+  check("down on \"Join the room\", the hand kept on it, let go as it says \"Leave the room\": nothing, they stay", fourth.ok && fourth.held === KEY && /^Leave the room/.test(fourth.saysThen ?? "") && fourth.after.joined, fourth);
+
+  const last = { on: await onKey(), says: await says() };
+  await pullOnce();
+  check("and the pull after that leaves", last.on === KEY && /^Leave the room/.test(last.says ?? "") && !!(await until(async () => !(await joined()), 10000)), { last, says: await says(), joined: await joined() });
   check("still in the headset, and no error on the page", (await ev(() => window.__bitportalTest.state.xr)) === "presenting" && errors.length === 0, errors);
 } finally {
   await browser.close();
