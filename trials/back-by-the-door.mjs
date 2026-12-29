@@ -128,15 +128,15 @@ async function through(v, d) {
   }
   return v.away();
 }
-/** Come back by `d`: near it, not at the start, it whole at one side, another ahead of it in the picture, and in time. */
-async function byDoor(name, v, d) {
+/** Come back by `d`: near it, not at the start, it whole at one side, another ahead of it in the picture (`more`: none is, by the last one), and in time. */
+async function byDoor(name, v, d, more = true) {
   const at = await v.at(), back = await v.back(), again = (await v.doors()).filter((x) => x.title === d.title).sort((a, b) => apart([a.x, a.z], at) - apart([b.x, b.z], at))[0];
   const e = again && (await across(v, again));
   const others = [];
   for (const x of await v.doors()) if (x.arm === d.arm && x.title !== d.title && whole(v, await across(v, x))) others.push(x.title);
   console.log(`     ${name}: ${d.title} at ${d.x.toFixed(1)}, ${d.z.toFixed(1)}; stood at ${JSON.stringify(at)}, the door at ${JSON.stringify(e)}, ${others.length} more whole, ${JSON.stringify(back)}`);
   check(`${name}: they stand by the door they left through`, !!again && apart(at, [again.x, again.z]) < 4.2, { at, again });
-  check(`${name}: it is whole in the picture, and so is another further on`, whole(v, e) && others.length >= 1, { e, others });
+  check(`${name}: it is whole in the picture${more ? ", and so is another further on" : ""}`, whole(v, e) && (!more || others.length >= 1), { e, others });
   check(`${name}: the stars waited a second for it at most`, back?.to === "door" && back.ms <= 1300, back);
 }
 
@@ -173,7 +173,7 @@ try {
     await wait(1200);
     check("a phone: through the last door by taps", await through(v, last), v.page.url());
     await v.go("/walk/cyberspace/?last=1");
-    await byDoor("a phone, the last door", v, last);
+    await byDoor("a phone, the last door", v, last, false);
     await v.shot("last-door");
     check("a phone: through that door again", await through(v, last), v.page.url());
     // The door's page is in the frame: the tab's Back takes the frame back, and the page around stays.
