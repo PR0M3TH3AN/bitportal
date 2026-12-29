@@ -51,7 +51,7 @@ describe("a way home that can't be read still goes home", () => {
 describe("a refresh comes back to where they are, or to the room, never to an older place", () => {
   it("at the Airlock, the place to come back to is the room", async () => {
     const shell = await read("src/shell/main.ts");
-    expect(shell).toMatch(/at\.startsWith\("\/go\/"\)\) void remember\("\/walk\/"\);/);
+    expect(shell).toMatch(/at\.startsWith\("\/go\/"\)\) void whereNow\.remember\("\/walk\/"\);/);
   });
 
   it("a page in the frame that never says where it is (a browser's refusal) forgets the place kept", async () => {
