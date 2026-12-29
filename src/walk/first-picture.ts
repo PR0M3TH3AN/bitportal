@@ -11,6 +11,8 @@ export const PICTURE_WITHIN_MS = 6000;
 export interface FirstPicture {
   /** Said after each frame is drawn: whether the place was in it, and not the crossing or a hidden canvas. */
   drew(shown: boolean): void;
+  /** Once the wait has ended, either way. */
+  readonly seen: Promise<void>;
   /** How it went, for trials: when the picture came and when the wait ended, by the page's own clock; and by which. */
   readonly info: { picture: number | null; opened: number | null; by: "picture" | "time" | null };
 }
@@ -39,6 +41,7 @@ export function joinOnceSeen<A extends unknown[], R>(room: { join(...args: A): P
   };
   return {
     info,
+    seen,
     drew(shown) {
       if (!shown) return;
       if (info.picture === null) info.picture = now();

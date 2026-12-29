@@ -25,7 +25,7 @@ export interface Hud {
     setChatOpen(open: boolean, tab?: "room" | "feed" | "letters"): void;
     /**
      * How much of each edge of the window the HUD covers, in pixels. For placing a scene's picture clear of it.
-     * Nothing when it is quiet or hidden. This menu has nothing at a side, so left and right are 0; they are said so
+     * Nothing when it is quiet or hidden, and nothing for a part that isn't laid out yet. This menu has nothing at a side, so left and right are 0; they are said so
      * that a world reads the same four whoever draws its menu (`KeptMenu.cover`).
      */
     cover(): {

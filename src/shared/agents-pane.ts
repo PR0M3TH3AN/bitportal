@@ -34,7 +34,8 @@ export interface Selection {
   session: string;
   remote?: string;
   conversation: Conversation;
-  paneLines(): { key:string; at:number; undated?:boolean; who:string; text:string; agent:boolean; format:boolean; outgoing:boolean }[];
+  paneLines(): { key:string; at:number; undated?:boolean; who:string; text:string; agent:boolean; format:boolean; outgoing:boolean;
+    /** It was cut: what its button says, and what brings the rest. */ more?:string; showMore?:()=>void; asking?:boolean }[];
 }
 interface View {
   owner: string;
@@ -110,6 +111,8 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
   let thread = "";
   let owner = "";
   let last = "";
+  // The rest of a long message is on its way: it comes in below what they are reading, so the end isn't followed.
+  let stays = false;
   let rendered = new Map<string,{text:string; node:HTMLElement}>();
   let reading = false;
   const drafts = new Map<string,string>();
@@ -275,7 +278,9 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
     const lines = selected.paneLines();
     const stamp = JSON.stringify(lines);
     if (last !== stamp) {
-      const atEnd = changed || history.scrollHeight - history.scrollTop - history.clientHeight < 32;
+      const asking = lines.some(l => l.asking);
+      stays = !changed && (stays || asking);
+      const atEnd = changed || !stays && history.scrollHeight - history.scrollTop - history.clientHeight < 32;
       const before = history.scrollHeight;
       const first = history.firstElementChild?.getAttribute("data-key");
       const top = history.scrollTop;
@@ -288,6 +293,13 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
         if (l.format) next.set(l.key,{text:l.text,node:content});
         const author = el("b","",l.agent ? (session.kind === "codex" ? "Codex" : "Claude") : l.who);
         item.append(messageHeading(author,l.undated ? 0 : l.at),content);
+        if (l.showMore) {
+          const more = el("button","",l.more);
+          more.type = "button";
+          more.disabled = !!l.asking;
+          more.onclick = l.showMore;
+          item.append(more);
+        }
         if (l.text) item.append(copyMessage(l.text));
         return item;
       }));
@@ -295,7 +307,9 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
       rendered = next;
       last = stamp;
       if (atEnd) history.scrollTop = history.scrollHeight;
+      else if (stays) history.scrollTop = top;
       else if (first && lines[0]?.key !== first) history.scrollTop = top + history.scrollHeight - before;
+      stays = asking;
       requestAnimationFrame(seen);
     }
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrivalTurn, DOOR_CLEAR, DOOR_HALF, doorEdges, hidesDoor, nearestViewFirst, phoneLanding, TURN_MOST, turnToShow, turnTowards } from "../src/walk/arrival-turn.js";
+import { arrivalTurn, BEFORE_TAPPED, DOOR_CLEAR, DOOR_HALF, doorEdges, hidesDoor, nearestViewFirst, ownTurn, phoneLanding, TURN_MOST, turnToShow, turnTowards } from "../src/walk/arrival-turn.js";
 import { wallPlace } from "../src/shared/wall.js";
 import { FIRST_DOORS } from "../src/walk/cyberspace.js";
 
@@ -122,5 +122,36 @@ describe("facing the door at the end of a walk", () => {
     const turned = turnTowards(0, [0, 0], [-1, 0], 1 / 60, 2.8, false);
     expect(turned.done).toBe(true);
     expect(turned.yaw).toBeCloseTo(Math.PI / 2);
+  });
+});
+
+describe("where a tap on a door from afar leads", () => {
+  // The kit's DOOR_REACH and its sign over a doorway (gate-size.ts, `createPortalGate`): 2.2 m wide, four lines at most.
+  const REACH = 3.05, SIGN_HALF = 1.1, SIGN_TOP = 3.2;
+  it("shows an upright phone the whole door and its whole sign", () => {
+    for (const [w, h] of [[375, 812], [390, 844], [360, 800], [412, 915], [360, 640], [320, 568]] as const) {
+      // An upright phone's picture is 90 degrees tall (`fit`, main.ts), eye level in the middle of what the bar leaves free.
+      expect((BEFORE_TAPPED * w) / h, `${w}x${h}`).toBeGreaterThan(SIGN_HALF);
+      expect((BEFORE_TAPPED * (h - 120)) / h, `${w}x${h}`).toBeGreaterThan(SIGN_TOP - 1.6);
+    }
+  });
+  it("is within reach, and never nothing: a press under 0.3 m off is no walk", () => {
+    expect(BEFORE_TAPPED).toBeLessThan(REACH - 0.3);
+  });
+});
+
+describe("which way round a headset says the head is", () => {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  /** Turned `yaw` to the left, then looking `pitch` up: as a head does. */
+  const head = (yaw: number, pitch: number) => {
+    const [sy, cy, sp, cp] = [Math.sin(rad(yaw) / 2), Math.cos(rad(yaw) / 2), Math.sin(rad(pitch) / 2), Math.cos(rad(pitch) / 2)];
+    return { x: cy * sp, y: sy * cp, z: -sy * sp, w: cy * cp };
+  };
+  it("the turn alone, however far they look up or down", () => {
+    for (const yaw of [-170, -100, -30, 0, 45, 100, 179]) for (const pitch of [-60, 0, 30, 60]) expect(ownTurn(head(yaw, pitch))).toBeCloseTo(rad(yaw), 6);
+  });
+  it("straight up or down there is none: they are asked again", () => {
+    for (const pitch of [90, -90, 80, -80]) expect(ownTurn(head(100, pitch))).toBeNull();
+    expect(ownTurn(head(100, 65))).not.toBeNull();
   });
 });

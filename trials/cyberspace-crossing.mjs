@@ -6,7 +6,8 @@
 //   - from where they arrive and from the box, the search arm's first found door is on the screen and nothing of the
 //     box covers the middle of its doorway;
 //   - each hall's title lies on the floor at its mouth, read the right way up walking in, and none is overhead;
-//   - a real press on the box still takes the keys, and Enter searches.
+//   - a real press on the box still takes the keys, and Enter searches: at a desk both ways, as it starts (the mouse turns
+//     the view, no cursor shows, and a click goes to the dot in the middle) and the casual way (the cursor on the box).
 // CROSSING_DIST: another build to picture (e.g. main's, for the "before"), checks skipped where it has no lectern.
 //
 // What is real: the build under its built rules (trials/served.mjs), the kit in it, every press and key. Made up: the
@@ -75,6 +76,29 @@ try {
       await page.screenshot({ path: file });
       seen[`${device}, ${searchFor ? "searched" : "empty"}, ${what}`] = file;
     };
+    /**
+     * Point at the box as somebody with a mouse does. As a desk starts, moving the mouse turns the view until the dot in the
+     * middle is on the box: its place on the screen is read again at each step, since it moves. The casual way: the cursor there.
+     */
+    const pointAtBox = async () => {
+      const on = () => ev(() => window.__bitportalTest.screenOf?.("cyberspace-box") ?? null);
+      if (!(await ev(() => !!window.__bitportalTest.fps?.enabled))) { const at = await on(); if (at) await page.mouse.move(at[0], at[1], { steps: 3 }); return at; }
+      const { width, height } = options.viewport;
+      let [x, y] = [width / 2, height / 2];
+      await page.mouse.move(x, y);
+      for (let i = 0; i < 80; i++) {
+        await page.waitForTimeout(60);
+        const at = await on();
+        if (!at) return null;
+        const [dx, dy] = [at[0] - width / 2, at[1] - height / 2];
+        if (Math.hypot(dx, dy) < 6) return at;
+        const step = (d) => Math.max(-14, Math.min(14, d * 0.35));
+        x = Math.min(width - 20, Math.max(20, x + step(dx)));
+        y = Math.min(height - 20, Math.max(20, y + step(dy)));
+        await page.mouse.move(x, y);
+      }
+      return null;
+    };
     const lectern = await ev(() => window.__bitportalTest.thing?.("cyberspace-lectern")?.world ?? null);
     // The search, made as a visitor makes it: a real press (a tap on a phone) on the box, then the keys, then Enter. In
     // the headset it is made before entering, at the desk the emulator stands in for.
@@ -82,7 +106,7 @@ try {
       const box = await until(async () => { await ev(([x, z]) => { window.__bitportalTest.teleport(x, z); window.__bitportalTest.face(0); }, [0, 602.4]); await page.waitForTimeout(400); return ev(() => window.__bitportalTest.screenOf?.("cyberspace-box") ?? null); }, 10000);
       if (box) {
         if (options.hasTouch) await page.touchscreen.tap(box[0], box[1]);
-        else { await page.mouse.move(box[0], box[1], { steps: 3 }); await page.mouse.down(); await page.mouse.up(); }
+        else { await pointAtBox(); await page.mouse.down(); await page.mouse.up(); }
       }
       await page.waitForTimeout(300);
       await page.keyboard.type(searchFor);
@@ -161,20 +185,22 @@ try {
       });
       check("the box stands at the middle of the crossing", Math.hypot(placed.c[0], placed.c[2] - 600) < 0.01, placed.c);
       check("each hall's title lies on the floor (below 5 cm), none overhead", placed.titles.every((t) => t.at && t.at[1] < 0.05), placed.titles);
-      // A real press on the box, then keys: it still takes them.
-      await stand(0, 600 + 2.4);
-      const at = await ev(() => window.__bitportalTest.screenOf?.("cyberspace-box") ?? null);
-      if (at) {
-        await page.mouse.move(at[0], at[1], { steps: 3 });
-        await until(() => ev(() => /search for/i.test(String(window.__bitportalTest.state.pointed ?? ""))), 5000);
+      // A real press on the box, then keys: it still takes them. As a desk starts, then the casual way, by the room's own row.
+      for (const [way, word] of [["as a desk starts, the dot on the box", "grove"], ["the casual way, the cursor on it", "tour"]]) {
+        if (word === "tour") await ev(() => window.__bitportalTest.fps.setEnabled(false));
+        await stand(0, 600 + 2.4);
+        const intense = await ev(() => !!window.__bitportalTest.fps?.enabled), at = await pointAtBox();
+        const pointed = await until(() => ev(() => { const p = String(window.__bitportalTest.state.pointed ?? ""); return /search for/i.test(p) && p; }), 5000);
         await page.mouse.down();
         await page.mouse.up();
+        await page.waitForTimeout(300);
+        await page.keyboard.press("End");
+        for (let i = 0; i < 8; i++) await page.keyboard.press("Backspace");
+        await page.keyboard.type(word);
+        await page.keyboard.press("Enter");
+        const searched = await until(async () => ((await ev(() => window.__bitportalTest.cyberspace()))?.query === word ? true : null), 8000);
+        check(`${way}: a real press on the box takes the keys, and Enter searches`, intense === (word === "grove") && !!at && !!pointed && !!searched, { intense, at, pointed, query: (await ev(() => window.__bitportalTest.cyberspace()))?.query });
       }
-      await page.waitForTimeout(300);
-      await page.keyboard.type("grove");
-      await page.keyboard.press("Enter");
-      const searched = await until(async () => ((await ev(() => window.__bitportalTest.cyberspace()))?.query === "grove" ? true : null), 8000);
-      check("a real press on the box takes the keys, and Enter searches", !!at && !!searched, { at, query: (await ev(() => window.__bitportalTest.cyberspace()))?.query });
     }
     check(`${device}: no page errors`, errors.length === 0, errors);
     await ctx.close();

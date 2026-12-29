@@ -9,7 +9,7 @@
 
 /** On BitAgents' own page, which the headset draws (src/walk/agents-surface.ts). */
 export const BESIDE = [
-  "[data-thread]", "[data-shortcut]", "[data-kind]", ".entry > .options", ".message-more", "button.more", "summary",
+  "[data-thread]", "[data-shortcut]", "[data-kind]", ".entry > .options", ".message-more", "button.more", ".show-rest > button", "summary",
   "#toggle", "#new-thread", "#start-here", "#computers", "#hardware", "#backlog-open", "#continue-in", "#return-source", "#who-answers", "#goes-more", ".new-thread-change",
   "#refresh-groups", "#refresh-chat", "#refresh-usage", "#compute-refresh", "#backlog-refresh", "#recheck", "#earlier", "#new-messages",
   // A field opens the keyboard and a list opens its choices; what is chosen there is careful again.
@@ -20,8 +20,8 @@ export const carefulButton = (el: Element): boolean => !el.matches(beside);
 
 /** Rows of the menu's own tab, by what follows the tab's id (agents-controls.ts, agents-xr-launch.ts). */
 const BESIDE_ROW = new RegExp("^(?:" + [
-  "s-.*", "threads", "computers", "refresh", "reload", "return-thread", "again", "machine-.*", "show-.*", "provider-.*", "category-.*",
-  "status", "search", "clear", "more", "top", "commands", "models", "answers-more", "history(?:-.*)?", "earlier-.*", "hardware", "new", "continue-in", "legacy",
+  "s-.*", "threads", "computers", "refresh", "reload", "return-thread", "again", "machine-.*", "show-.*", "rest-.*", "provider-.*", "category-.*",
+  "status", "search", "clear", "more", "top", "commands", "models", "answers-more", "history(?:-.*)?", "earlier-.*", "hardware", "new", "continue-in", "legacy", "ways",
   "launch-(?:computer|project|model)(?:-.*)?", "launch-(?:change|back|previous|next|filter|refresh|sync|edit|prompt|review|open)",
 ].join("|") + ")$");
 export const carefulRowId = (row: string): boolean => !BESIDE_ROW.test(row);

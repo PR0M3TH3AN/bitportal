@@ -1,4 +1,5 @@
 import { mediaType, previewFile, WEEK } from "./attachments.js";
+import { LOOK, STEP } from "../shared/agent-delivery.js";
 import type { AgentLine } from "../shared/agents.js";
 
 import type { FileReceipt } from "../shared/agents-file-receipt.js";
@@ -25,10 +26,10 @@ export function previewFiles(box:HTMLElement, files:File[]) {
 // A relay acknowledgement, an accepted send on the paired host, and the
 // transcript containing this exact attachment are three different milestones.
 export function progress(note: AgentLine | undefined, state: string) {
-  if (note?.delivery === "failed") return "Delivery failed · check the computer’s message";
-  if (note?.delivery === "unknown") return "Delivery uncertain · check before retrying";
-  if (note?.delivery === "queued") return "Received by computer · queued";
-  if (note?.delivery) return "Received by computer · awaiting thread confirmation";
+  // Its own line says whether it never went in, or went in and its turn broke off.
+  if (note?.delivery === "failed") return note.text || STEP.not;
+  if (note?.delivery === "unknown") return `${STEP.unsure}. ${LOOK}`;
+  if (note?.delivery) return STEP.there;
   return state;
 }
 
@@ -45,11 +46,11 @@ export function fileCards(redraw: () => void) {
     clear() { for (const id of kept.keys()) forget(id); },
     remember(id:string, key:string, files:File[], expires:number) {
       if (kept.size >= 12) forget(kept.keys().next().value!);
-      const item:Local = { key, files, expires, state:"Uploaded · sending to relay…",
+      const item:Local = { key, files, expires, state:STEP.sending,
         timer:setTimeout(()=>{forget(id); redraw();},Math.max(0,expires-Date.now())) };
       kept.set(id,item);
       return (ok:boolean) => {
-        item.state = ok ? "Sent to relay · waiting for computer" : "Send unconfirmed · check before retrying";
+        item.state = ok ? STEP.sent : `${STEP.unsure}. ${LOOK}`;
         redraw();
       };
     },
@@ -72,7 +73,7 @@ export function fileCards(redraw: () => void) {
         one ? label + " attachment" + (mimes[0] ? " · "+mimes[0] : "") : label;
       const state = document.createElement("span");
       state.setAttribute("role","status");
-      state.textContent = queued ? "Queued" : receipt ? "In conversation" : progress(note,local?.state ?? "Awaiting computer confirmation");
+      state.textContent = queued ? STEP.there : receipt ? STEP.read : progress(note,local?.state ?? STEP.sent);
       box.append(caption,state);
       if (expires) {
         const time = document.createElement("small");

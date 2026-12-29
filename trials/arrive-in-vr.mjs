@@ -28,7 +28,7 @@ const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spa
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const PORTAL = "https://portal.bitblocks.network";
 const SIGN_IN = SIGN_IN_ORIGIN;
-const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+const DIST = process.env.DIST ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
@@ -88,6 +88,12 @@ ${early || !grant ? "" : 'document.addEventListener("DOMContentLoaded", () => na
   // listener as served, with the grant after it (a route of the trial's own, over the site's).
   if (early) await ctx.route(`${PORTAL}/early.js`, (route) => route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: `${readFileSync(join(DIST, "early.js"), "utf8")}\nnavigator.xr.dispatchEvent(new Event("sessiongranted"));\n` }));
   const page = await ctx.newPage();
+  // What the page is loading at any moment, for the press on Enter VR below.
+  const loading = new Map();
+  page.on("request", (q) => loading.set(q, Date.now()));
+  for (const over of ["requestfinished", "requestfailed"]) page.on(over, (q) => loading.delete(q));
+  const moved = [];
+  page.on("framenavigated", (f) => moved.push({ to: f.url().slice(0, 120), at: Date.now() }));
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const wait = (ms) => page.waitForTimeout(ms);
@@ -155,8 +161,47 @@ ${early || !grant ? "" : 'document.addEventListener("DOMContentLoaded", () => na
     return false;
   };
     await ev(() => window.__bitportalTest.hud?.setOpen?.(true, "view"));
-    await until(() => pressEnter(), 15000);
-    check(n("a real press on Enter VR starts a session"), await until(presenting, 30000), await ev(() => window.__bitportalTest.state.xr));
+    // A press that starts nothing says why (one did on the desktop, 2026-12-28, and the log only had "idle"): what the
+    // press landed on, whether it still counted as a press, each ask with its answer, and what the page was busy with.
+    // Watched only: nothing is changed in what the page does. Written down on a green run too, to compare.
+    const watch = () => {
+      if (window.__pressLog) return;
+      const log = (window.__pressLog = []);
+      const t0 = performance.now();
+      const put = (o) => void log.push({ ms: Math.round(performance.now() - t0), counts: navigator.userActivation?.isActive ?? null, ...o });
+      for (const t of ["pointerdown", "click"]) addEventListener(t, (e) => {
+        const el = e.composedPath()[0];
+        put({ what: t, late: Math.round(performance.now() - e.timeStamp), on: `${el?.tagName ?? "?"}#${el?.id ?? ""} ${(el?.getAttribute?.("aria-label") ?? el?.textContent ?? "").trim().slice(0, 40)}` });
+      }, true);
+      try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.duration > 300) put({ what: "busy", for: Math.round(e.duration), since: Math.round(e.startTime - t0) }); }).observe({ entryTypes: ["longtask"] }); } catch { /* not told here */ }
+      const xr = navigator.xr;
+      const ask = xr?.requestSession;
+      if (!ask) return;
+      xr.requestSession = function (...a) {
+        put({ what: "asked" });
+        const answer = ask.apply(this, a);
+        answer.then(() => put({ what: "given" }), (e) => put({ what: "refused", error: `${e?.name}: ${e?.message}`.slice(0, 200) }));
+        return answer;
+      };
+    };
+    for (const f of new Set([page.mainFrame(), room()])) await f.evaluate(watch);
+    const pressed = await until(() => pressEnter(), 15000);
+    const pressedAt = Date.now();
+    const loadingThen = [...loading].map(([q, since]) => `${q.url().slice(0, 100)} for ${pressedAt - since} ms`);
+    const started = await until(presenting, 30000);
+    const why = { pressed: !!pressed, xr: await ev(() => window.__bitportalTest.state.xr).catch(String), loadingThen: loadingThen.slice(0, 12), moved: moved.filter((m) => m.at >= pressedAt - 1000).map((m) => ({ to: m.to, ms: m.at - pressedAt })) };
+    for (const f of new Set([page.mainFrame(), room()])) {
+      const seen = await f.evaluate(() => ({
+        log: window.__pressLog ?? "a new page since the press",
+        // The kit's own sheet: "Launch VR in ..." is what a press that no longer counts brings up instead of a session.
+        sheet: document.getElementById("nswp-enter")?.getAttribute("aria-label") ?? null,
+        visible: document.visibilityState, focused: document.hasFocus(), loaded: document.readyState,
+      })).catch(String);
+      why[f === page.mainFrame() ? "page" : "room"] = seen;
+    }
+    console.log(`     ${n("the press on Enter VR")} ${JSON.stringify(why)}`);
+    if (!started && process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `no-session-${name.replace(/\W+/g, "-")}.png`) }).catch(() => {});
+    check(n("a real press on Enter VR starts a session"), started, why.xr);
     await pressesReachThree();
   }
   /**
@@ -285,12 +330,17 @@ async function carriedIn({ name = "room carried in with a grant", hash = "#back"
       const listen = xr.addEventListener.bind(xr);
       xr.addEventListener = (type, ...rest) => {
         listen(type, ...rest);
-        if (type === "sessiongranted" && granted) setTimeout(() => xr.dispatchEvent(new Event("sessiongranted")), 0);
+        // Whether it is still unused is looked at when the telling comes, as there (its `DispatchSessionGranted`): one
+        // queued before the first ask, and come to after it, tells nothing.
+        if (type === "sessiongranted" && granted) setTimeout(() => { if (granted) xr.dispatchEvent(new Event("sessiongranted")); else window.__trialSaw("a used grant, not told again"); }, 0);
       };
       xr.isSessionSupported = async () => true;
       let asked = 0;
       xr.requestSession = async (mode) => {
         window.__trialSaw(`session ${mode}`);
+        // The grant is used up by the first ask, as in BitBrowser (its patch 0001, `session_granted_`): a page that
+        // begins to listen after that isn't told again.
+        granted = false;
         // Granted only after the first ask (the arrival's), and refused: what the kit does with a grant that comes then.
         if (grant === "after" && ++asked === 1 && location.pathname.startsWith("/walk/")) setTimeout(() => { granted = true; window.__trialSaw("grant"); xr.dispatchEvent(new Event("sessiongranted")); }, 50);
         // A session that ends at once: what is checked is when, and how often, it was asked for.

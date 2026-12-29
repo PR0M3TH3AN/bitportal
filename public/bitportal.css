@@ -416,8 +416,9 @@ body.shell { overflow: hidden; background: var(--bitportal-paper); min-height: 1
 .opening-notes { order: 6; flex: none; display: grid; min-height: 2.9rem; max-width: 24rem; margin-top: 0.6rem; }
 .opening-notes p { grid-area: 1 / 1; }
 .opening-do { order: 7; position: relative; flex: none; display: flex; min-height: 46px; margin-top: 0.6rem !important; }
-/* With Back there, "Try again" comes under it: Back stands in the middle from the start, and nothing moves. */
-.opening-do button:not([hidden]) + .opening-again { position: absolute; top: calc(100% + 0.7rem); left: 50%; translate: -50%; white-space: nowrap; }
+/* With Back there, "Try again" comes under it: Back stands in the middle from the start, and nothing moves.
+   Far enough that a thumb meets only one, with the ring round Back when it has the keys. */
+.opening-do button:not([hidden]) + .opening-again { position: absolute; top: calc(100% + 1.2rem); left: 50%; translate: -50%; white-space: nowrap; }
 /* Which place it is, where only the page's own script can tell: held back until it has said so, and not for long. */
 .opening-name.unsure { animation: opening-comes 0.01s 0.8s both; }
 /* When each comes, counted from when they set out: how one moves after 3 s, "still loading" after 10, a slow line after 25. */
@@ -453,7 +454,7 @@ body.shell { overflow: hidden; background: var(--bitportal-paper); min-height: 1
   .opening-door i { border-radius: 1.4rem 1.4rem 0 0; }
   .opening-at, .opening-lead, .opening-how { max-width: none; min-height: 1.5rem; }
   .opening-how { margin-top: 0.3rem !important; }
-  .opening-do button:not([hidden]) + .opening-again { top: 0; left: calc(100% + 0.7rem); translate: none; }
+  .opening-do button:not([hidden]) + .opening-again { top: 0; left: calc(100% + 1.2rem); translate: none; }
   .opening-notes { max-width: none; min-height: 1.5rem; margin-top: 0.3rem; }
 }
 /* No scripts at all: nothing is on its way, and the page says so in its own words. */
