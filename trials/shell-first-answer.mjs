@@ -2,7 +2,8 @@
 // menu says so from its first script, before it loads anything else"), tried with the menu's own file held back.
 //
 //   npm run build                            the site, with the menu on
-//   npm run trial -- trials/shell-first-answer.mjs (BASE, the shell's local address; WORLD, a kit world's, for "the two answers differ")
+//   npm run trial -- trials/shell-first-answer.mjs (BASE, the shell's local address; WORLD, a kit world's by
+//                                                  https, for "the two answers differ")
 //
 // The place is the room: a page of this site's own, which starts fast. The menu's file (`/shell/menu.js`) is held
 // back on purpose, by this script standing between the page and its server: until this script lets it go, for
@@ -256,6 +257,11 @@ const answerMs = async (v) => { const heard = await v.shell(() => window.__heard
 two: {
   const section = "the two answers differ";
   // Only a world of another origin shows this (the room reads the shell's own store), and this script serves none.
+  // And the shell opens a world by https alone: asked for a plain http one, it opens the room.
+  if (!/^https:/.test(GROVE)) {
+    skip(section, "the shell opens a world only by https, and WORLD is none", { world: GROVE });
+    break two;
+  }
   const asks = await pw.request.newContext({ ignoreHTTPSErrors: true });
   const served = await asks.get(`${GROVE}/`, { timeout: 5000 }).then((r) => r.ok()).catch(() => false);
   await asks.dispose();
