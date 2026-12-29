@@ -331,7 +331,9 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       const clock = !flat && !l.undated && messageClock(l.at);
       const speaker = agent ? aiName(l.by ?? a.session(host,session)?.kind ?? "claude") : who;
       const label = clock ? clock + " · " + speaker : who;
-      return { key:l.key, mine:false, who:label, text, at:l.at, undated:l.undated, agent, format, outgoing:l.who === "user" || l.who === "you" };
+      return { key:l.key, mine:false, who:label, text, at:l.at, undated:l.undated, agent, format, outgoing:l.who === "user" || l.who === "you",
+        ...(l.rest?.left && a.showRest ? { more: l.rest.asking ? "Getting the rest…" : l.rest.why ? l.rest.why + " Try again" : "Show the rest",
+          asking: !!l.rest.asking, showMore: () => void a.showRest!(host,l.session ?? session,l) } : {}) };
     });
     function commandMenu() {
       const target = open;
@@ -998,6 +1000,9 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         if (waits?.kind === "plan") add({ id: `${id}-ask-${key}-${s.id}-plan`, icon: "help", label: "Approve its plan", short: "Approve", act: elsewhere });
         // More of its record, before what is shown (the host's `older`): a page at a time, as he scrolls back in the app.
         if (isOpen && olderIn(a, v.host.pubkey, s.id)) tools({ id: `${id}-earlier-${s.id.slice(0, 8)}`, icon: "list", label: "Show earlier", short: "Earlier", act: () => void a.showEarlier(v.host.pubkey, olderIn(a, v.host.pubkey, s.id) || s.id) });
+        // Of the newest message that is too long for its page. Any other has it where it is read (agents-xr-history.ts).
+        const long = isOpen && !review ? open?.paneLines().filter(l => l.showMore).at(-1) : undefined;
+        if (long) tools({ id: `${id}-rest-${s.id.slice(0, 8)}`, icon: "list", label: long.more === "Show the rest" ? "Show the rest of the long message" : long.more!, short: "Rest", act: long.showMore! });
         if (isOpen && s.can.includes("wake")) tools({ id: `${id}-wake-${s.id.slice(0, 8)}`, icon: "turn", label: split ? "Wake" : `Wake ${s.title || "it"}: it reads its messages`, short: "Wake", act: async () => controls.say((await a.wake(v.host.pubkey, s.id)).said || "Sent.") });
     }
     if (toolsVisible && open) {

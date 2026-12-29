@@ -209,7 +209,7 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { reader?:object; noLimits?: "silent"|"refused"|"wordless"|"works"; worksFirst?: () => Promise<void>; resumeLimits?: string; stop?: "ok"|"silent"|"wrong"; starts?: string; deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; takes?: (content: Record<string, unknown>, answer: (c: unknown) => Promise<void>) => Promise<void>; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean; gone?: Set<string>; hostOn?: Set<string>; says?: () => Record<string, unknown> | null; move?: { to?: string[]; shut: Set<string> } } = {}) {
+function standIns(o: { rest?: (rest: Record<string, number>) => object; reader?:object; noLimits?: "silent"|"refused"|"wordless"|"works"; worksFirst?: () => Promise<void>; resumeLimits?: string; stop?: "ok"|"silent"|"wrong"; starts?: string; deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; takes?: (content: Record<string, unknown>, answer: (c: unknown) => Promise<void>) => Promise<void>; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean; desktop?: boolean; gone?: Set<string>; hostOn?: Set<string>; says?: () => Record<string, unknown> | null; move?: { to?: string[]; shut: Set<string> } } = {}) {
   const urls = new Set<string>();
   const stored: core.NostrEvent[] = [];
   const lists: string[] = [];
@@ -255,6 +255,7 @@ function standIns(o: { reader?:object; noLimits?: "silent"|"refused"|"wordless"|
     if (verb === "takeover") await o.takes?.(content, (c) => reply(rumor.pubkey, "result", c, rumor.id));
     if (verb === "answer") await reply(rumor.pubkey,"result",{ok:true},rumor.id);
     if (verb==="helper") await reply(rumor.pubkey,"result",{ok:true},rumor.id);
+    if (verb==="open" && content.rest && o.rest) return void await reply(rumor.pubkey,"result",o.rest(content.rest),rumor.id);
     if (verb==="open" && o.reader) {
       await reply(rumor.pubkey,"messages",{session:content.session,state:"idle",at:now(),turns:[],helper:o.reader},rumor.id);
       return;
@@ -1580,6 +1581,24 @@ describe("a session's record, in step with its app (D337)", () => {
       await update(5,[],[first,first]);
       await until(()=>agents.lines(HOST,SESSION).filter(l=>l.sent==="here").length===2);
       expect(shown(agents)).toEqual([["here","Again."],["here","Again."]]);
+    } finally { agents.stop(); }
+  });
+
+  it("the rest of a cut message comes from its computer into its own line, and stays through newer pages (nswp-agents D443)", async () => {
+    const { s, agents } = await ready({ rest: (r) => ({ ok:true, rest:{ ...r, words:"\n\nand its end.", next:r.from!+14, left:0 } }) });
+    try {
+      const at = now()+2, turn = {who:"agent",words:"The beginning",cut:14,rest:{at:0,from:13},at:iso(at)};
+      const update = (n:number, turns:unknown[]) => s.reply(OWNER,"messages",{session:SESSION,at,snapshotMs:at*1000+n,state:"idle",turns});
+      const long = () => agents.lines(HOST,SESSION).find(l=>l.text.startsWith("The beginning"));
+      await update(1,[turn]);
+      await until(()=>!!long());
+      expect(long()!.text).toBe("The beginning (14 more characters on the computer)");
+      await agents.showRest!(HOST,SESSION,long()!);
+      expect(long()!.text).toBe("The beginning\n\nand its end.");
+      expect(s.heard.at(-1)).toEqual({verb:"open",content:{session:SESSION,rest:{at:0,from:13}}});
+      await update(2,[turn,{who:"user",words:"Thank you",at:iso(at+1)}]);
+      await until(()=>agents.lines(HOST,SESSION).some(l=>l.text==="Thank you"));
+      expect(long()!.text).toBe("The beginning\n\nand its end.");
     } finally { agents.stop(); }
   });
 
