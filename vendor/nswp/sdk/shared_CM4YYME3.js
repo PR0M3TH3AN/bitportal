@@ -3,7 +3,7 @@ import {
   refusedWords,
   rowHere,
   worldSigner
-} from "./shared_5KWI3X6X.js";
+} from "./shared_GTUV7KI5.js";
 import {
   CHECKING_PAID,
   NOT_PAID,
@@ -27,12 +27,12 @@ import {
   sendWell,
   setOwnHostsOnly,
   sha256
-} from "./shared_HACYA4NO.js";
+} from "./shared_RNP6YJ24.js";
 import {
   arrivedSettings,
   copiedRefused,
   reportSettings
-} from "./shared_D6MN77KM.js";
+} from "./shared_KC445JCP.js";
 
 // packages/sdk/src/item-keep.ts
 import { ITEM_KIND, parseItem, verifyEvent } from "@nswp/core";

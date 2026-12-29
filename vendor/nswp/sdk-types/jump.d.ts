@@ -1,3 +1,4 @@
+import { type Brisk } from "./brisk.js";
 import type { Controls } from "./ui/model.js";
 /** How high a jump lifts a visitor, in metres. */
 export declare const JUMP_HEIGHT = 0.45;
@@ -42,6 +43,8 @@ export interface AddJumpOptions {
     busy?(): boolean;
     /** Worlds can reserve jump for play mode. */
     enabled?(): boolean;
+    /** The livelier way of moving, while a world asks for it (brisk.ts): the jump is its own. */
+    brisk?(): Pick<Brisk, "jump"> | null;
 }
 /**
  * A jump, with the two ways of asking for it that a page has: Space, and a

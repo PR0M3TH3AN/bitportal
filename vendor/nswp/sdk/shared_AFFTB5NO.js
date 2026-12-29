@@ -17,14 +17,14 @@ import {
   tabMovedAway,
   wholeTabShown,
   wholeTabsBand
-} from "./shared_TTY2TISZ.js";
+} from "./shared_4QKFJ262.js";
 import {
   PAYMENT_FIRST,
   outOfVr,
   refusedWords,
   whenScreenGone,
   worldSigner
-} from "./shared_5KWI3X6X.js";
+} from "./shared_GTUV7KI5.js";
 import {
   DEFAULT_THEME,
   FAINT_KEY,
@@ -43,12 +43,12 @@ import {
   sayStays,
   sayWhole,
   scrollMore
-} from "./shared_HACYA4NO.js";
+} from "./shared_RNP6YJ24.js";
 import {
   copiedRefused,
   holdFullscreen,
   leavingOnPurpose
-} from "./shared_D6MN77KM.js";
+} from "./shared_KC445JCP.js";
 
 // packages/sdk/src/press-boxes.ts
 var PRESS_BESIDE = `
@@ -296,6 +296,9 @@ var SAID_LINE = {
   fadeOut: 0.3,
   /** How far, in metres, where it would be now is from where it is before it moves there. */
   settle: 0.35,
+  /** What a line that waits took the place of comes back within so many seconds, and with so many left at least. */
+  keeps: 10,
+  worth: 1,
   /** Drawn after the menu (30) and before the hands (40). */
   order: 35
 };
@@ -419,6 +422,8 @@ function createSaidLine(controls) {
     if (!words) placed = false;
     if (!words || next !== words) since = now();
     asks = false;
+    aside = null;
+    before = controls.rowsNow?.waits ?? "";
     words = next;
     more = String(rest ?? "").trim();
     opened = false;
@@ -437,6 +442,8 @@ function createSaidLine(controls) {
     const now2 = controls.rowsNow?.asks();
     return now2?.is === "asking" ? `${now2.words}.` : controls.rowsNow?.waits ?? "";
   };
+  let aside = null;
+  let before = "";
   const hits3 = [];
   return {
     object,
@@ -456,13 +463,28 @@ function createSaidLine(controls) {
     },
     board: () => more && !opened && words && object.visible ? { surface: object, width: 1, height: 1, boxes: [{ id: SAID_MORE, ...moreAt, careful: true }], areas: [moreAt], menu: false } : null,
     update(dt, head, facing, parent, presenting, beside) {
+      const waits = presenting ? controls.rowsNow?.waits ?? "" : "";
+      if (waits !== before) {
+        before = "";
+        if (waits && words && !asks) {
+          aside = { words, more, opened, left: until - now(), at: now() };
+          words = "";
+        }
+      }
       const stands = presenting && (asks || !words) ? asking2() : "";
       if (asks && !stands) {
         words = "";
         asks = false;
-      } else if (stands && !words) {
+        if (aside && aside.left > SAID_LINE.worth && now() - aside.at < SAID_LINE.keeps) {
+          ({ words, more, opened } = aside);
+          since = now();
+          until = since + aside.left;
+          paint();
+        }
+        aside = null;
+      } else if (stands && stands !== words && (!words || stands === waits)) {
         asks = true;
-        placed = false;
+        if (!aside && !words) placed = false;
         words = stands;
         more = "";
         since = now();
@@ -475,6 +497,7 @@ function createSaidLine(controls) {
         if (!presenting) {
           words = "";
           asks = false;
+          aside = null;
         }
         return;
       }
@@ -5560,7 +5583,7 @@ function commentRows(o) {
   ];
 }
 function addCommentRows(controls, o, late = {}) {
-  const load = late.load ?? askAgain(() => import("./shared_CWXVJVYB.js"), import.meta.url);
+  const load = late.load ?? askAgain(() => import("./shared_KT6EEEH7.js"), import.meta.url);
   const S2 = COMMENT_ROW_SAYS;
   let tool = null;
   let coming = null;

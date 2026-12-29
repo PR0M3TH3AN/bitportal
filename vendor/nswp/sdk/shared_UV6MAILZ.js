@@ -1,18 +1,20 @@
 import {
   clientFreesMouse,
   onClientFreesMouse
-} from "./shared_FGVFL5CN.js";
+} from "./shared_DZTGJ7A6.js";
 import {
   headsetBrowser
 } from "./shared_AU6HJ4RZ.js";
 import {
+  crouchOnCtrl,
   heldMeaning,
   plainPress,
   setShowsChat,
   setShowsPictures,
   showsChat,
-  showsPictures
-} from "./shared_HACYA4NO.js";
+  showsPictures,
+  walkOnAlt
+} from "./shared_RNP6YJ24.js";
 import {
   arrivedSettings,
   clientPanelOpen,
@@ -20,7 +22,7 @@ import {
   onClientSignIn,
   reportSettings,
   startingForm
-} from "./shared_D6MN77KM.js";
+} from "./shared_KC445JCP.js";
 
 // packages/sdk/src/desk.ts
 import { FOV_RANGE, LOOK_RANGE } from "@nswp/core";
@@ -135,6 +137,461 @@ function watchFov(camera, o = {}) {
   return apply;
 }
 
+// packages/sdk/src/brisk.ts
+var BRISK = {
+  walk: 3.6,
+  /** Shift held. */
+  sprint: 6.5,
+  /** Alt held. */
+  slow: 2.4,
+  crouched: 1.2,
+  /** Swimming, whatever else is held. */
+  swim: 2.4,
+  /** How quickly the pace changes on the ground, and in the air, in metres a second each second: a tenth of a second or so. */
+  grip: 50,
+  airGrip: 20,
+  /** In water: whoever comes in at a sprint is down to a swimmer's pace in half a second. */
+  waterGrip: 8,
+  /** The eye over the feet while crouched, and how long going down and getting up take. */
+  crouchEye: 0.75,
+  crouchDown: 0.4,
+  crouchUp: 0.2,
+  /** How high a jump goes, and how hard it is pulled back. */
+  jump: 0.75,
+  gravity: 15.2,
+  /** How far crouching in the air pulls the feet up, and how long that takes. */
+  tuck: 0.65,
+  tuckTime: 0.2,
+  /** The most a fall speeds up to. */
+  fall: 40,
+  /** Ground this far below the feet is fallen to; nearer, it is walked down to. */
+  ledge: 0.5,
+  /** How many times closer the closer look is, and how long it takes to come and go. */
+  zoom: 3.5,
+  zoomIn: 0.4,
+  zoomOut: 0.2,
+  /** The longest step made without asking whether one may stand there. */
+  part: 0.1,
+  /** A page with Ctrl shortcuts of its own: Ctrl alone crouches after this long, so a quick shortcut never dips the view. */
+  ctrlWait: 0.35
+};
+var smooth = (x) => x * x * (3 - 2 * x);
+var clean = (dt) => Number.isFinite(dt) ? Math.max(0, dt) : 0;
+var FLAT = { floor: () => 0, fits: () => true, land() {
+} };
+function createBriskBody(o) {
+  const ground = () => o.ground?.() ?? FLAT;
+  let at = 0;
+  let speed = 0;
+  let airborne = false;
+  let low = 0;
+  let tuck = 0;
+  let down = false;
+  let arrived = true;
+  let least = 0;
+  const feet = () => at + BRISK.tuck * smooth(tuck);
+  const legs = () => o.eye - (o.eye - BRISK.crouchEye) * smooth(low);
+  const tall = () => Math.max(legs(), least);
+  const toward = (v, to, by) => v < to ? Math.min(to, v + by) : Math.max(to, v - by);
+  const land = (height) => {
+    at = speed = tuck = 0;
+    airborne = false;
+    ground().land(height);
+  };
+  const inAir = (h, crouch) => {
+    const g = ground();
+    const was = feet();
+    const eyeWas = was + tall();
+    const tuckWas = tuck;
+    down = crouch || (tuck > 0 || low > 0) && !g.fits(Math.max(at, g.floor(was)), o.eye);
+    if (crouch || !down) tuck = toward(tuck, crouch ? 1 : 0, h / BRISK.tuckTime);
+    low = toward(low, down ? 1 : 0, h / BRISK.tuckTime);
+    const next = Math.max(-BRISK.fall, speed - BRISK.gravity * h);
+    const before = at;
+    at += (speed + next) / 2 * h;
+    speed = next;
+    if (feet() + tall() > eyeWas && !g.fits(feet(), tall())) {
+      at = before;
+      tuck = Math.min(tuck, tuckWas);
+      speed = Math.min(0, speed);
+    }
+    const now = feet();
+    if (now >= was) return;
+    const floor = g.floor(was);
+    if (floor >= now) {
+      land(Math.max(now, Math.min(floor, was)));
+      return o.onLand?.();
+    }
+    if (!g.holds?.(now) || g.holds(was)) return;
+    let over = was;
+    let under = now;
+    for (let i = 0; i < 8; i++) {
+      const mid = (over + under) / 2;
+      if (g.holds(mid)) under = mid;
+      else over = mid;
+    }
+    land(over);
+    o.onLand?.();
+  };
+  const wade = (dt) => {
+    if (!low) return void (least = 0);
+    let most = airborne ? 0 : Math.min(o.eye, ground().lowest?.() ?? 0);
+    if (most > legs() && !ground().fits(0, most)) most = 0;
+    if (most > tall()) least = Math.min(most, tall() + 4 * dt);
+    else least = Math.max(most, least - 4 * dt);
+  };
+  return {
+    jump() {
+      if (airborne) return false;
+      airborne = true;
+      at = tuck = 0;
+      speed = Math.sqrt(2 * BRISK.gravity * BRISK.jump);
+      o.onJump?.();
+      return true;
+    },
+    step(dt, crouch, afloat = false) {
+      if (afloat && airborne) land(feet());
+      if (afloat) crouch = false;
+      if (!afloat && !airborne && ground().floor(0) < -BRISK.ledge) {
+        airborne = true;
+        at = speed = tuck = 0;
+      }
+      if (arrived && !airborne && low === 0 && !ground().fits(0, o.eye) && ground().fits(0, BRISK.crouchEye)) low = 1;
+      arrived = false;
+      for (let left = clean(dt); left > 1e-9; ) {
+        const h = Math.min(left, 1 / 60);
+        left -= h;
+        if (airborne) inAir(h, crouch);
+        else {
+          down = crouch || low > 0 && !ground().fits(0, o.eye);
+          low = toward(low, down ? 1 : 0, h / (down ? BRISK.crouchDown : BRISK.crouchUp));
+        }
+      }
+      if (!afloat || !low) wade(clean(dt));
+    },
+    plant() {
+      const height = feet();
+      const was = airborne;
+      land(height);
+      if (!was) low = least = 0;
+      down = false;
+      arrived = true;
+    },
+    get feet() {
+      return feet();
+    },
+    get tall() {
+      return tall();
+    },
+    get raised() {
+      return feet() + tall() - o.eye;
+    },
+    get down() {
+      return down && least < o.eye;
+    },
+    get airborne() {
+      return airborne;
+    },
+    get speed() {
+      return airborne ? speed : 0;
+    }
+  };
+}
+var briskPace = (held, down, airborne = false) => down && !airborne ? BRISK.crouched : held.sprint ? BRISK.sprint : held.slow ? BRISK.slow : BRISK.walk;
+function createBriskWalk() {
+  let vx = 0;
+  let vz = 0;
+  return {
+    step(dt, x, z, airborne, afloat = false) {
+      const t = clean(dt);
+      const off = Math.hypot(x - vx, z - vz);
+      const needs = off / (afloat ? BRISK.waterGrip : airborne ? BRISK.airGrip : BRISK.grip);
+      const part = needs > t ? t / needs : 1;
+      const easing = Math.min(needs, t);
+      const [wx, wz] = [vx, vz];
+      vx += (x - vx) * part;
+      vz += (z - vz) * part;
+      return [(wx + vx) / 2 * easing + x * (t - easing), (wz + vz) / 2 * easing + z * (t - easing)];
+    },
+    stop() {
+      vx = vz = 0;
+    }
+  };
+}
+function briskWant(held, yaw, pace) {
+  const f = (held.forward ? 1 : 0) - (held.back ? 1 : 0);
+  const s = (held.right ? 1 : 0) - (held.left ? 1 : 0);
+  if (!f && !s) return [0, 0];
+  const k = pace / Math.hypot(f, s);
+  const sin = Math.sin(yaw);
+  const cos = Math.cos(yaw);
+  return [(s * cos - f * sin) * k, (-s * sin - f * cos) * k];
+}
+function moveInParts(o, dx, dz) {
+  const far = Math.hypot(dx, dz);
+  if (!(far > 0) || !Number.isFinite(far)) return true;
+  const parts = Math.ceil(far / BRISK.part - 1e-9);
+  const px = dx / parts;
+  const pz = dz / parts;
+  let [x, z] = o.where();
+  let sx = 0;
+  let sz = 0;
+  for (let i = 0; i < parts; i++) {
+    let mx = 0;
+    let mz = 0;
+    if (o.canStand(x + px, z + pz)) [mx, mz] = [px, pz];
+    else if (px && o.canStand(x + px, z)) mx = px;
+    else if (pz && o.canStand(x, z + pz)) mz = pz;
+    else break;
+    x += mx;
+    z += mz;
+    sx += mx;
+    sz += mz;
+  }
+  if (!sx && !sz) return false;
+  o.move(sx, sz);
+  return true;
+}
+var closerFov = (fov, times) => Math.atan(Math.tan(fov * Math.PI / 360) / times) * 360 / Math.PI;
+function createBriskZoom() {
+  const held = /* @__PURE__ */ new Set();
+  let along = 0;
+  const times = () => Math.pow(BRISK.zoom, smooth(along));
+  return {
+    hold(by, on) {
+      if (on) held.add(by);
+      else held.delete(by);
+    },
+    release: () => held.clear(),
+    step(dt, allowed) {
+      if (!allowed) {
+        held.clear();
+        along = 0;
+      } else if (held.size) along = Math.min(1, along + clean(dt) / BRISK.zoomIn);
+      else along = Math.max(0, along - clean(dt) / BRISK.zoomOut);
+      return times();
+    },
+    get times() {
+      return times();
+    },
+    get held() {
+      return held.size > 0;
+    }
+  };
+}
+var briskPress = (e) => plainPress({ ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: false });
+var ALT_KEYS = /* @__PURE__ */ new Set(["KeyW", "KeyA", "KeyS", "KeyD", "KeyE", "KeyF", "KeyC", "KeyZ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
+var WALKING = /* @__PURE__ */ new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
+var WITH_CROUCH = /* @__PURE__ */ new Set(["ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight", "AltLeft", "Space", "KeyE", "KeyF", "KeyC"]);
+var CTRL_W_WORDS = "C also crouches. Ctrl+W would close this tab.";
+var CTRL_W_KEY = "nswp:ctrl-w-told";
+function tellOfCtrlW(say) {
+  try {
+    if (document.fullscreenElement || globalThis.matchMedia?.("(display-mode: fullscreen)").matches || /Mac/.test(globalThis.navigator?.platform ?? "")) return;
+    if (localStorage.getItem(CTRL_W_KEY)) return;
+    localStorage.setItem(CTRL_W_KEY, "1");
+  } catch {
+    return;
+  }
+  say(CTRL_W_WORDS);
+}
+function createBrisk(o) {
+  const body = createBriskBody({ eye: o.eye, ground: () => o.ground?.(), ...o.onJump ? { onJump: o.onJump } : {}, ...o.onLand ? { onLand: o.onLand } : {} });
+  const pace = createBriskWalk();
+  const zoom = createBriskZoom();
+  let on = false;
+  let means = null;
+  let slow = false;
+  let walking = false;
+  let ctrlFor = 0;
+  let shortcut = false;
+  let ctrlWalking = false;
+  let ctrlCrouched = false;
+  let stoop = 0;
+  let afloat = false;
+  let fresh = false;
+  let dives = false;
+  let base = o.camera.fov;
+  let set = o.camera.fov;
+  const typing = (e) => {
+    const at = e.composedPath?.()[0] ?? e.target;
+    return !!at && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName ?? ""));
+  };
+  const show = (times) => {
+    if (o.camera.fov !== set) base = o.camera.fov;
+    const fov = times === 1 ? base : closerFov(base, times);
+    set = fov;
+    if (o.camera.fov === fov) return;
+    o.camera.fov = fov;
+    o.camera.updateProjectionMatrix();
+  };
+  const walkSlowly = (now) => {
+    slow = now;
+    walkOnAlt(pace, now);
+  };
+  const letGo = () => {
+    zoom.release();
+    walkSlowly(false);
+    ctrlFor = 0;
+    shortcut = false;
+  };
+  const crouching = (dt) => {
+    if (!crouchOnCtrl()) {
+      ctrlCrouched = false;
+      ctrlFor = 0;
+      shortcut = false;
+      return heldMeaning(o.controls, "crouch");
+    }
+    ctrlFor += dt;
+    if (o.shortcuts?.() ? shortcut || waiting() : !heldMeaning(o.controls, "crouch")) return false;
+    if (!ctrlCrouched) o.onCtrlCrouch?.();
+    ctrlCrouched = true;
+    return true;
+  };
+  const waiting = () => !!o.shortcuts?.() && crouchOnCtrl() && !body.airborne && !body.down && ctrlFor < BRISK.ctrlWait;
+  const onKey = (e) => {
+    if (!on || typing(e)) return;
+    if (e.code === "AltLeft") {
+      walkSlowly(true);
+      return e.preventDefault();
+    }
+    if (e.altKey && !e.ctrlKey && !e.metaKey && ALT_KEYS.has(e.code)) e.preventDefault();
+    if ((e.code === "ControlLeft" || e.code === "ControlRight") && !e.repeat) ctrlWalking = walking;
+    if ((e.ctrlKey || e.metaKey) && !WALKING.has(e.code) && !WITH_CROUCH.has(e.code)) shortcut = true;
+    if (e.code === "KeyZ" && !e.repeat && !e.ctrlKey && !e.metaKey && !o.covered()) zoom.hold("key", true);
+  };
+  const onKeyUp = (e) => {
+    if (e.code === "AltLeft") {
+      walkSlowly(false);
+      if (on && !typing(e)) e.preventDefault();
+    }
+    if (e.code === "KeyZ") zoom.hold("key", false);
+    if (e.code === "ControlLeft" || e.code === "ControlRight") {
+      ctrlFor = 0;
+      shortcut = false;
+    }
+  };
+  const onDown = (e) => {
+    if (on && e.button === 2 && !o.covered() && !o.sight().button) zoom.hold("right", true);
+  };
+  const onUp = (e) => {
+    if (e.button === 2) zoom.hold("right", false);
+    if (e.button === 0) zoom.hold("left", false);
+  };
+  const onMove = (e) => {
+    if (!zoom.held) return;
+    if (!(e.buttons & 2)) zoom.hold("right", false);
+    if (!(e.buttons & 1)) zoom.hold("left", false);
+  };
+  const onMenu = (e) => {
+    if (on) e.preventDefault();
+  };
+  const onLock = () => {
+    if (!document.pointerLockElement) zoom.release();
+  };
+  addEventListener("keydown", onKey, true);
+  addEventListener("keyup", onKeyUp, true);
+  addEventListener("blur", letGo);
+  addEventListener("mouseup", onUp, true);
+  addEventListener("mousemove", onMove, true);
+  o.dom.addEventListener("mousedown", onDown);
+  o.dom.addEventListener("contextmenu", onMenu);
+  document.addEventListener("pointerlockchange", onLock);
+  document.addEventListener("visibilitychange", letGo);
+  const setOn = (now) => {
+    if (now === on) return;
+    on = now;
+    pace.stop();
+    letGo();
+    stoop = 0;
+    afloat = dives = fresh = false;
+    if (on) {
+      means = o.controls.means([{ meaning: "crouch" }]);
+      return;
+    }
+    means?.done();
+    means = null;
+    show(zoom.step(0, false));
+    const low = body.airborne ? 0 : o.eye - body.tall;
+    body.plant();
+    if (low > 0 && !roomToStand()) stoop = low;
+  };
+  const roomToStand = () => !!o.above?.() || (o.ground?.()?.fits(0, o.eye) ?? true);
+  return {
+    get on() {
+      return on;
+    },
+    update(dt) {
+      setOn(o.asked());
+      if (!on) {
+        if (stoop && roomToStand()) stoop = o.above?.() ? 0 : Math.max(0, stoop - (o.eye - BRISK.crouchEye) * clean(dt) / BRISK.crouchUp);
+        return null;
+      }
+      const covered = o.covered();
+      if (covered) {
+        pace.stop();
+        zoom.release();
+        walkSlowly(false);
+      }
+      const low = !covered && crouching(dt);
+      afloat = !!o.swims?.();
+      if (!afloat || !low) fresh = afloat;
+      dives = afloat && low && fresh;
+      body.step(dt, low && !afloat, afloat);
+      if (zoom.held || zoom.times !== 1) show(zoom.step(dt, !o.sight().up));
+      return body.raised;
+    },
+    walk(dt, held, yaw) {
+      walking = !!(held.forward || held.back || held.left || held.right);
+      const now = { ...waiting() && !ctrlWalking ? {} : held, slow };
+      const [x, z] = briskWant(now, yaw, afloat ? BRISK.swim : briskPace(now, body.down, body.airborne));
+      const [dx, dz] = pace.step(dt, x, z, body.airborne, afloat);
+      if (!moveInParts(o, dx, dz) && walking) o.onBlocked?.();
+    },
+    halt() {
+      walking = false;
+      pace.stop();
+    },
+    jump: () => on && !afloat && body.jump(),
+    plant: () => body.plant(),
+    left() {
+      if (on && !o.covered() && !o.sight().button) zoom.hold("left", true);
+    },
+    endZoom: () => show(zoom.step(0, false)),
+    get look() {
+      return 1 / zoom.times;
+    },
+    get zoom() {
+      return zoom.times;
+    },
+    get slow() {
+      return slow;
+    },
+    get afloat() {
+      return on && afloat;
+    },
+    get dives() {
+      return on && dives;
+    },
+    body,
+    get stoop() {
+      return stoop;
+    },
+    dispose() {
+      setOn(false);
+      removeEventListener("keydown", onKey, true);
+      removeEventListener("keyup", onKeyUp, true);
+      removeEventListener("blur", letGo);
+      removeEventListener("mouseup", onUp, true);
+      removeEventListener("mousemove", onMove, true);
+      o.dom.removeEventListener("mousedown", onDown);
+      o.dom.removeEventListener("contextmenu", onMenu);
+      document.removeEventListener("pointerlockchange", onLock);
+      document.removeEventListener("visibilitychange", letGo);
+    }
+  };
+}
+
 // packages/sdk/src/replies-up.ts
 var talksWithReplies = /* @__PURE__ */ new Map();
 function tellReplies(talk, byClick) {
@@ -150,7 +607,7 @@ var repliesUp = () => {
 var CROUCH_DROP = 0.45;
 var CROUCH_PACE = 0.5;
 var CROUCH_EASE_S = 0.15;
-var smooth = (x) => x * x * (3 - 2 * x);
+var smooth2 = (x) => x * x * (3 - 2 * x);
 function createCrouch(controls) {
   let down = false;
   let along = 0;
@@ -159,13 +616,13 @@ function createCrouch(controls) {
       down = notInHeadset && heldMeaning(controls, "crouch");
       const step = Math.max(0, Number.isFinite(dt) ? dt : 0) / CROUCH_EASE_S;
       along = down ? Math.min(1, along + step) : Math.max(0, along - step);
-      return CROUCH_DROP * smooth(along);
+      return CROUCH_DROP * smooth2(along);
     },
     get down() {
       return down;
     },
     get drop() {
-      return CROUCH_DROP * smooth(along);
+      return CROUCH_DROP * smooth2(along);
     }
   };
 }
@@ -184,9 +641,9 @@ var DRAG_LOOK = 5e-3;
 var TILT_LIMIT = 60 * Math.PI / 180;
 var LEVEL_RATE = 1.6;
 function dragTurn(yaw, pitch, dx, dy, speed = DRAG_LOOK) {
-  const clean = (v) => Number.isFinite(v) ? v : 0;
-  const most = Math.max(TILT_LIMIT, Math.abs(clean(pitch)));
-  return { yaw: yaw + clean(dx) * speed, pitch: Math.min(most, Math.max(-most, clean(pitch) + clean(dy) * speed)) };
+  const clean2 = (v) => Number.isFinite(v) ? v : 0;
+  const most = Math.max(TILT_LIMIT, Math.abs(clean2(pitch)));
+  return { yaw: yaw + clean2(dx) * speed, pitch: Math.min(most, Math.max(-most, clean2(pitch) + clean2(dy) * speed)) };
 }
 function levelled(pitch, dt, rate = LEVEL_RATE) {
   const step = Math.max(0, dt) * rate;
@@ -503,7 +960,7 @@ function createStroll(o) {
       aim(x, z, next[0], next[1]);
       const crouched = o.crouched?.() ?? false;
       if (crouched) running = false;
-      const step = Math.min(far, speed * (crouched ? CROUCH_PACE : running ? RUN : 1) * Math.min(Math.max(dt, 0), 0.1));
+      const step = Math.min(far, (o.pace?.(running) ?? speed * (crouched ? CROUCH_PACE : running ? RUN : 1)) * Math.min(Math.max(dt, 0), 0.1));
       const arrived = () => {
         path.shift();
         if (path.length === 0) return halt();
@@ -532,7 +989,9 @@ function createStroll(o) {
       if (about) return lookAbout();
       const straight = Math.atan2(dx, dz);
       const go = (turn, by) => {
-        if (!(by > 0) || !o.canStand(x + Math.sin(turn) * by, z + Math.cos(turn) * by)) return false;
+        if (!(by > 0)) return false;
+        for (let d = o.part ?? by; d < by; d += o.part) if (!o.canStand(x + Math.sin(turn) * d, z + Math.cos(turn) * d)) return false;
+        if (!o.canStand(x + Math.sin(turn) * by, z + Math.cos(turn) * by)) return false;
         o.move(Math.sin(turn) * by, Math.cos(turn) * by);
         return true;
       };
@@ -623,8 +1082,8 @@ var LOOK_SPEED = 22e-4;
 var PITCH_LIMIT = 85 * Math.PI / 180;
 var SPRINT = RUN;
 function lookAfter(yaw, pitch, dx, dy, speed = LOOK_SPEED) {
-  const clean = (n) => Number.isFinite(n) ? n : 0;
-  return { yaw: yaw - clean(dx) * speed, pitch: Math.min(PITCH_LIMIT, Math.max(-PITCH_LIMIT, pitch - clean(dy) * speed)) };
+  const clean2 = (n) => Number.isFinite(n) ? n : 0;
+  return { yaw: yaw - clean2(dx) * speed, pitch: Math.min(PITCH_LIMIT, Math.max(-PITCH_LIMIT, pitch - clean2(dy) * speed)) };
 }
 function strideOf(held, yaw, speed, dt, sprint = SPRINT) {
   const f = (held.forward ? 1 : 0) - (held.back ? 1 : 0);
@@ -662,6 +1121,10 @@ var DESK_WORDS = {
   casual: "Desk controls: casual",
   nowIntense: "Intense: the mouse looks round. W, A, S, D walk, Shift runs, Space jumps, F uses what is in front of you, and Escape brings up this menu.",
   nowCasual: "Casual: click where you want to stand, twice to run there, and drag to look round. W, A, S, D walk, Shift runs and Space jumps."
+};
+var BRISK_WORDS = {
+  nowIntense: "Intense: the mouse looks round. W, A, S, D walk, Shift sprints, Alt walks slowly. Space jumps, Ctrl or C crouches: do both to climb onto things. E or F uses what is in front of you. Hold the right mouse button or Z to look closer. Escape brings up this menu.",
+  nowCasual: "Casual: click where you want to stand, twice to run there, and drag to look round. W, A, S, D walk, Shift sprints, Alt walks slowly. Space jumps, Ctrl or C crouches: do both to climb onto things. Hold the right mouse button or Z to look closer."
 };
 var hasMouse = () => startingForm() === "desk" && !headsetBrowser();
 function startsIntense(arrived, key = DESK_KEY) {
@@ -766,19 +1229,19 @@ function createFps(o) {
   const free = (e) => !looking() && !o.hud?.open && !panelUp() && e.target === o.dom && e.buttons === 0;
   const onMove = (e) => {
     if (!active() || panelUp() || !(looking() || free(e) && !repliesUp())) return;
-    const next = lookAfter(o.rig.rotation.y, pitch, e.movementX, e.movementY, LOOK_SPEED * lookScale() * aimScale());
+    const next = lookAfter(o.rig.rotation.y, pitch, e.movementX, e.movementY, LOOK_SPEED * lookScale() * aimScale() * (o.brisk?.()?.look ?? 1));
     o.rig.rotation.y = next.yaw;
     pitch = next.pitch;
     o.camera.rotation.x = pitch;
   };
   const onDown = (e) => {
     if (!active() || e.button !== 0 || panelUp()) return;
-    if (looking()) return repliesUp() ? void 0 : o.onUse();
+    if (looking()) return repliesUp() ? void 0 : o.onUse("click");
     if (!gameMenu() && !o.hud?.open) {
       mouseClick = !clicked;
       clicked = true;
       try {
-        if (!repliesUp()) o.onUse();
+        if (!repliesUp()) o.onUse("click");
       } finally {
         mouseClick = false;
       }
@@ -828,7 +1291,8 @@ function createFps(o) {
       if (e.code.startsWith("Arrow")) e.preventDefault();
       return;
     }
-    if (e.code === "KeyF" && !e.repeat && plainPress(e)) o.onUse();
+    const brisk = !!o.brisk?.();
+    if ((e.code === "KeyF" || brisk && e.code === "KeyE") && !e.repeat && (brisk ? briskPress(e) : plainPress(e))) o.onUse("key");
   };
   const onKeyUp = (e) => {
     const which = heldKey(e.code);
@@ -895,6 +1359,10 @@ function createFps(o) {
       o.dom.style.cursor = "";
     }
   };
+  const wordsNow = (intense) => {
+    const words = o.brisk?.() ? BRISK_WORDS : DESK_WORDS;
+    return intense ? words.nowIntense : words.nowCasual;
+  };
   o.controls.add({
     id: "fps",
     section: "moving",
@@ -906,7 +1374,7 @@ function createFps(o) {
     act: () => {
       setEnabled(!enabled);
       if (enabled) noteTold();
-      o.controls.say(enabled ? DESK_WORDS.nowIntense : DESK_WORDS.nowCasual);
+      o.controls.say(wordsNow(enabled));
     }
   });
   let asking = false;
@@ -914,7 +1382,7 @@ function createFps(o) {
     asking = false;
     setEnabled(intense);
     if (intense) noteTold();
-    o.controls.say(intense ? DESK_WORDS.nowIntense : DESK_WORDS.nowCasual);
+    o.controls.say(wordsNow(intense));
   };
   o.controls.addSection({ id: "how-you-move-desk", label: "How you move", icon: "step", note: () => asking ? "You can change this whenever you like, in Moving." : "" });
   o.controls.add(
@@ -959,6 +1427,11 @@ function createFps(o) {
       }
       o.dom.style.cursor = aiming ? "none" : "";
       if (o.hud?.open) return true;
+      const brisk = o.brisk?.();
+      if (brisk) {
+        brisk.walk(dt, held, o.rig.rotation.y);
+        return true;
+      }
       const crouched = o.crouched?.() ?? false;
       const [dx, dz] = strideOf(crouched ? { ...held, sprint: false } : held, o.rig.rotation.y, (o.speed ?? 2.4) * (crouched ? CROUCH_PACE : 1), dt);
       if (!dx && !dz) return true;
@@ -1236,6 +1709,18 @@ export {
   showsModels,
   onModelsChange,
   mayAskHowTheyMove,
+  BRISK,
+  createBriskBody,
+  briskPace,
+  createBriskWalk,
+  briskWant,
+  moveInParts,
+  closerFov,
+  createBriskZoom,
+  briskPress,
+  CTRL_W_WORDS,
+  tellOfCtrlW,
+  createBrisk,
   tellReplies,
   repliesUp,
   CROUCH_DROP,
