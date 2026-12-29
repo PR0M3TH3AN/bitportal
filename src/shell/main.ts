@@ -26,7 +26,7 @@ import { micMayTravel } from "../shared/travel.js";
 import { switchFor, WORDS_FOR_ROOM, type ShellWindow } from "../shared/usage-words.js";
 import { bindUsage, countOutcome, countUsage, deviceWord, publicWorld, timeWord, usageWords, waitWord } from "../shared/usage.js";
 import { lastWord, readOutcome } from "../shared/tell-outcome.js";
-import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
+import { isCyberspace, MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { INSTANCE } from "../shared/instance.js";
 import { markRefuses, PLAIN_KEY, showsInShell, strangersSite } from "../shared/shell.js";
 import { isMenuKey } from "../shared/menu-keys.js";
@@ -40,6 +40,7 @@ import { DebugLog } from "nswp-sdk/debug-log";
 import { bitportal } from "../shared/debug/bitportal.js";
 import { followSwitch, LOG_SWITCH } from "../shared/debug/switch.js";
 import { madeHere } from "../shared/debug/device.js";
+import { restoreOpening } from "./restore-opening.js";
 import { failedWords, keepSince, openingOf, openingWords, type Failed, type Opening, type OpeningWindow } from "../opening/words.js";
 import { SIGN_IN_PRESS_MS, signInPressedAt } from "../shared/sign-in-press.js";
 import { commentWindow } from "./comment-window.js";
@@ -220,7 +221,8 @@ const await_ = (to: string, at = to, title?: unknown): void => {
   };
   shellMenu?.opening({ name: awaited.name, address: hostOf(place) });
   // For the place's own page, whose sign goes on from this one's (src/opening/opening.ts). The first place's seconds run already.
-  if (!firstPlace || !opened.__bitportalOpening) opened.__bitportalOpening = { at: now, said: true };
+  if (!firstPlace) opened.__bitportalOpening = { at: now, said: false, shellOnly: true };
+  else if (!opened.__bitportalOpening) opened.__bitportalOpening = restoreOpening(place, cover, coverAloud);
   firstPlace = false;
 };
 const cameUp = (): void => {
@@ -249,7 +251,7 @@ const leavingStill = (): boolean => {
 const nameOf = (at: string): string => {
   const u = new URL(at, location.href);
   if (u.origin !== location.origin) return u.host;
-  return u.pathname === MAIN_PLACE_PATH ? MAIN_PLACE_TITLE : u.pathname === "/walk/" ? "Your room" : "BitPortal";
+  return isCyberspace(u) ? MAIN_PLACE_TITLE : u.pathname === "/walk/" ? "Your room" : "BitPortal";
 };
 /**
  * Where Back goes from a place that is still opening: the last one that came up, or the room. Null where there is
@@ -413,7 +415,10 @@ const covered = (words: string, back: boolean, o: { line?: boolean; address?: st
   if (whole) cover.classList.remove("failed");
   if (whole && awaited) cover.style.setProperty("--since", `${Math.min(0, (opened.__bitportalOpening?.at ?? awaited.since) - Date.now())}ms`);
   const heard = o.opening ? words.replace("…", "") : words;
-  if (coverAloud.textContent !== heard && !(o.opening && !lastHere)) coverAloud.textContent = heard;
+  if (coverAloud.textContent !== heard && !(o.opening && !lastHere)) {
+    coverAloud.textContent = heard;
+    if (o.opening && opened.__bitportalOpening) opened.__bitportalOpening.said = true;
+  }
   // Back is new here where the page itself began covered, too.
   const backComes = back && !o.line && (whole || coverBack.hidden);
   coverBack.hidden = !back;
@@ -483,7 +488,7 @@ const loadedItselfAgain = (page: Document): void => {
   }, AT_MOST_MS);
   // Its own sign has run since it was asked for: this one goes on from there.
   const began = page.defaultView?.performance.timeOrigin;
-  if (began) opened.__bitportalOpening = { at: began, said: true };
+  if (began && opened.__bitportalOpening) opened.__bitportalOpening.at = began;
   sayOpening();
 };
 /** "Try again": the same place, asked for again. What had come of it is still kept by the browser. */

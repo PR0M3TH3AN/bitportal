@@ -22,7 +22,7 @@ describe("Cyberspace's own address", () => {
 
   it("opens straight into Cyberspace, titled so from the start, the room never drawn first", async () => {
     const room = await read("src/walk/main.ts");
-    expect(room).toContain('const startsInCyberspace = /^\\/walk\\/cyberspace\\/?$/.test(location.pathname) || location.hash.replace(/^#/, "").split("&").includes("cyberspace");');
+    expect(room).toContain("const startsInCyberspace = isCyberspace(location);");
     expect(room).toContain('if (startsInCyberspace) {\n    renderer.domElement.style.visibility = "hidden";');
     expect(room).toContain('title: startsInCyberspace ? "Cyberspace" : "Your room"');
   });

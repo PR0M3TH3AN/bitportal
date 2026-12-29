@@ -46,7 +46,8 @@ import { keepPress } from "../shared/door-press.js";
 import { crossInVr, moveWhileHeld, onThisDevice, ownDoor, type OwnPlace } from "./vr-airlock.js";
 import { whenStopped } from "../shared/stopped.js";
 import { isMenuKey } from "../shared/menu-keys.js";
-import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
+import { onArrival, supportsVr } from "./arrival-loads.js";
+import { isCyberspace, MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createEnvironment, createHome, createPortalGate, type Alloy, type DoorOffers, type Environment, type PortalGate } from "nswp-sdk/home";
 import { MOUSE_REFUSED, mouseHold } from "./mouse-hold.js";
@@ -550,7 +551,7 @@ async function start(): Promise<void> {
   const fromHeadset = cameFromHeadset(location.hash);
   const mode = new URLSearchParams(location.search).get("crossing");
   const wormhole = mode !== "legacy";
-  arriveImmersive({ title: /^\/walk\/cyberspace\/?$/.test(location.pathname) || location.hash.replace(/^#/, "").split("&").includes("cyberspace") ? "Cyberspace" : "Your room", accent: `#${ACCENT.toString(16).padStart(6, "0")}`, style: wormhole ? "wormhole" : undefined, immersive: fromHeadset });
+  arriveImmersive({ title: isCyberspace(location) ? "Cyberspace" : "Your room", accent: `#${ACCENT.toString(16).padStart(6, "0")}`, style: wormhole ? "wormhole" : undefined, immersive: fromHeadset });
   fillAtPressWhenAsked();
   const settings = loadSettings();
   const params = new URLSearchParams(location.search);
@@ -572,15 +573,11 @@ async function start(): Promise<void> {
     hooks.device = xrDevice;
   }
 
+  const vrReady = supportsVr();
   // The plates are drawn on canvases, so the fonts have to be ready first.
   await Promise.all([document.fonts.load('700 76px "Ubuntu Sans V"'), document.fonts.load('400 50px "Ubuntu Sans Mono V"')]).catch(() => {});
 
-  let vr = false;
-  try {
-    vr = navigator.xr ? await navigator.xr.isSessionSupported("immersive-vr") : false;
-  } catch {
-    /* stays false */
-  }
+  const vr = await vrReady;
   const device: Device = { vr, tier: detectTier(navigator.userAgent, (navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData?.mobile) };
 
   // ------------------------------------------------------------- scene
@@ -589,9 +586,9 @@ async function start(): Promise<void> {
     renderer = new THREE.WebGLRenderer({ antialias: true });
   } catch (e) {
     console.warn("BitPortal: the browser wouldn't start 3D; the doors are offered as a list", e);
-    tellArrival(/^\/walk\/cyberspace\/?$/.test(location.pathname) ? "cyberspace" : "room", false);
+    tellArrival(isCyberspace(location) ? "cyberspace" : "room", false);
     openingDone();
-    return sayNoGraphics(/^\/walk\/cyberspace\/?$/.test(location.pathname) ? MAIN_PLACE_TITLE : "Your room");
+    return sayNoGraphics(isCyberspace(location) ? MAIN_PLACE_TITLE : "Your room");
   }
   watchGraphics(renderer.domElement, () => (state.place === "cyberspace" ? MAIN_PLACE_TITLE : "your room"));
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -601,7 +598,8 @@ async function start(): Promise<void> {
   $("stage").append(renderer.domElement);
   // Cyberspace's own address (`/walk/cyberspace/`, or `#cyberspace`): the page opens straight into it, so the room is
   // never drawn first. The view stays dark until Cyberspace stands.
-  const startsInCyberspace = /^\/walk\/cyberspace\/?$/.test(location.pathname) || location.hash.replace(/^#/, "").split("&").includes("cyberspace");
+  const startsInCyberspace = isCyberspace(location);
+  const cyberspaceFile = onArrival(startsInCyberspace, askAgain(() => import("./cyberspace.js"), import.meta.url));
   // Something to search for, from the link they came by (`#q=`, src/shared/search-arrival.ts): only text for the search
   // box, and only on arriving in Cyberspace. Taken off the address at once, as an arrival is, so loading the page again
   // or passing the address on doesn't search again unasked.
@@ -3992,7 +3990,6 @@ async function start(): Promise<void> {
     camera.getWorldPosition(headNow);
     if (Math.hypot(headNow.x - cyberTurn.x, headNow.z - cyberTurn.z) > 0.3) turnToDoors(cyber);
   };
-  const cyberspaceFile = askAgain(() => import("./cyberspace.js"), import.meta.url);
   /** This page came up because it was loaded again: for the first way into Cyberspace only. */
   let refreshed = startsInCyberspace && kitThree.wasRefreshed();
   const enterCyber = async (side?: number) => {
