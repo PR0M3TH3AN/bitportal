@@ -96,7 +96,7 @@ import { decidePreview, hallPicture, loadPreview, pickPreview } from "../shared/
 import { loadRoom } from "../shared/room.js";
 import { addSaved, isSaved, loadSaved, readLeft, refreshSaved, rememberLeft, takeOff, restoreSaved, savedEntries, storeSaved, WALL_DOORS, type SavedPlace, leftOffWords } from "../shared/saved.js";
 import { morePlace, ROOM_RADIUS, wallPlace } from "../shared/wall.js";
-import { type Blank, blankFrames, DOORS_ELSEWHERE, SAVE_ONE } from "./blank-frames.js";
+import { type Blank, BLANK_WORDS, blankFrames, blankPose, nearness } from "./blank-frames.js";
 import { followedAuthors, loadFollowed, refreshFollowed, storeFollowed } from "../shared/lists.js";
 import { loadSettings, saveSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
@@ -429,6 +429,27 @@ function pillTexture(text: string): THREE.CanvasTexture {
     g.textBaseline = "middle";
     g.fillText(text, 320, 100, 560);
   });
+}
+
+/** A blank frame's words, `em` metres high: no plate, and a dark edge that holds them off the sky and the city behind. */
+const BLANK_W = 1.36;
+function blankWords(lines: readonly string[], em: number, color: string): { map: THREE.CanvasTexture; geo: THREE.PlaneGeometry } {
+  const PX = 480, line = em * 1.08, h = line * lines.length + em * 0.3;
+  const map = canvasTexture(Math.round(BLANK_W * PX), Math.round(h * PX), (g) => {
+    g.font = `700 ${em * PX}px "Ubuntu Sans V", system-ui, sans-serif`;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.lineJoin = "round";
+    g.lineWidth = em * PX * 0.2;
+    g.strokeStyle = "rgba(6,9,14,0.92)";
+    g.fillStyle = color;
+    lines.forEach((text, i) => {
+      const at: [string, number, number, number] = [text, (BLANK_W / 2) * PX, (em * 0.15 + line * (i + 0.5)) * PX, (BLANK_W - em * 0.2) * PX];
+      g.strokeText(...at);
+      g.fillText(...at);
+    });
+  });
+  return { map, geo: new THREE.PlaneGeometry(BLANK_W, h) };
 }
 
 function infoLines(entry: Entry, why: string, vr: boolean, rated: string = ""): string {
@@ -1270,7 +1291,12 @@ async function start(): Promise<void> {
   const perWall = Math.max(1, Math.min(WALL_DOORS, Number(params.get("wall")) || WALL_DOORS));
   const archMask = archMaskTexture();
   const pillMaps = { save: pillTexture("Save"), remove: pillTexture("Remove"), back: pillTexture("Put it back"), list: pillTexture("See the list"), there: pillTexture("Go there"), signIn: pillTexture("Sign in") };
-  const shared = new Set<THREE.Texture>([archMask, ...Object.values(pillMaps)]);
+  // Drawn once each: four blank frames beside one another say the same.
+  const blankSigns = {
+    "sign-in": { far: blankWords(BLANK_WORDS["sign-in"].far, 0.28, INK), near: blankWords(BLANK_WORDS["sign-in"].near, 0.12, INK) },
+    save: { far: blankWords(BLANK_WORDS.save.far, 0.32, "#c4cad6"), near: blankWords(BLANK_WORDS.save.near, 0.12, "#c4cad6") },
+  };
+  const shared = new Set<THREE.Texture>([archMask, ...Object.values(pillMaps), ...Object.values(blankSigns).flatMap((s) => [s.far.map, s.near.map])]);
   const doorGeo = new THREE.PlaneGeometry(DOOR_W, DOOR_H);
   const plateH = PLATE_W * (420 / 1024);
   const plateGeo = new THREE.PlaneGeometry(PLATE_W, plateH);
@@ -1418,15 +1444,49 @@ async function start(): Promise<void> {
     return door;
   };
 
-  /** A place on the visitor's wall with no door yet. It says what will go there. */
-  const makeEmpty = (slot: number, text: string, button?: { map: THREE.Texture; say: string; act: () => void }): THREE.Group => {
+  /** The blank frames' words, and how far each has gone over from the large ones to the whole sentence. */
+  let blanks: { group: THREE.Group; far: THREE.Mesh; near: THREE.Mesh; k: number | null }[] = [];
+  const blankWord = (sign: { map: THREE.Texture; geo: THREE.BufferGeometry }) => {
+    const mesh = new THREE.Mesh(sign.geo, new THREE.MeshBasicMaterial({ map: sign.map, transparent: true, depthWrite: false }));
+    mesh.position.z = 0.05;
+    return mesh;
+  };
+  const poseBlanks = (eye: THREE.Vector3, dt: number): void => {
+    const motion = controls.theme.motion;
+    for (const b of blanks) {
+      b.group.getWorldPosition(signAt);
+      const want = nearness(Math.hypot(signAt.x - eye.x, signAt.z - eye.z), motion);
+      // A step in a headset is a jump: the words follow it in a moment, and don't jump with it.
+      const k = b.k === null || !motion || Math.abs(want - b.k) < 0.002 ? want : b.k + (want - b.k) * Math.min(1, dt * 7);
+      if (k === b.k) continue;
+      b.k = k;
+      const pose = blankPose(k);
+      b.far.scale.setScalar(pose.far.size);
+      b.far.position.y = pose.far.y;
+      b.near.visible = k > 0.02;
+      b.near.scale.setScalar(Math.max(0.001, pose.near.size));
+      b.near.position.y = pose.near.y;
+      (b.near.material as THREE.MeshBasicMaterial).opacity = k;
+    }
+    state.blankNear = blanks[0]?.k ?? null;
+  };
+
+  /** A place on the visitor's wall with no door yet. It says what will go there: a blank one in words read from afar. */
+  const makeEmpty = (slot: number, text: string | { blank: Blank }, button?: { map: THREE.Texture; say: string; act: () => void }): THREE.Group => {
     const group = new THREE.Group();
     place(group, slot);
     const { frame, metal } = doorFrame(new THREE.Color(ACCENT).multiplyScalar(0.3), { still: true });
     emptyMetals.push(metal);
-    const label = textSprite(text, "#aab0bd", 1.3);
-    label.position.set(0, 1.25, 0.05);
-    group.add(frame, label);
+    if (typeof text === "string") {
+      const label = textSprite(text, "#aab0bd", 1.3);
+      label.position.set(0, 1.25, 0.05);
+      group.add(frame, label);
+    } else {
+      const far = blankWord(blankSigns[text.blank].far), near = blankWord(blankSigns[text.blank].near);
+      near.visible = false;
+      group.add(frame, far, near);
+      blanks.push({ group, far, near, k: null });
+    }
     if (button) {
       const b = pill(button.map, widePillGeo);
       b.position.set(0, 0.62, 0.05);
@@ -1443,7 +1503,7 @@ async function start(): Promise<void> {
   const signedOut = (): boolean => whoKnown && !signedInKey && !knownSignedIn();
   const makeFirstBlank = (slot: number, count: number) => {
     const says = blankFrames(count, signedOut())[0]!;
-    const group = says === "sign-in" ? makeEmpty(slot, DOORS_ELSEWHERE, { map: pillMaps.signIn, say: "Sign in, and the doors you saved come here.", act: () => void signInHere() }) : makeEmpty(slot, SAVE_ONE);
+    const group = says === "sign-in" ? makeEmpty(slot, { blank: says }, { map: pillMaps.signIn, say: "Sign in, and the doors you saved come here.", act: () => void signInHere() }) : makeEmpty(slot, { blank: says });
     group.name = `first-blank-${says}`;
     if (says === "sign-in") group.children.at(-1)!.name = "first-blank-press";
     firstBlank = { slot, count, says, group };
@@ -1456,6 +1516,7 @@ async function start(): Promise<void> {
     const { slot, count, group } = firstBlank;
     const its = new Set<THREE.Object3D>(group.children);
     clickables = clickables.filter((c) => !c.mesh || !its.has(c.mesh));
+    blanks = blanks.filter((b) => b.group !== group);
     emptyWall(group);
     group.removeFromParent();
     makeFirstBlank(slot, count);
@@ -1494,6 +1555,7 @@ async function start(): Promise<void> {
     const vouched = await strangersThrough(known.map((entry) => ({ id: entry.id, adult: audienceOf(entry.world) === "adult", entry })), roomAccess());
     const ordered = [...listedOrder, ...vouched.map(({ entry }) => ({ entry, why: "From someone you don't follow. Its own site vouches for it." }))];
     emptyWall(walls.shortcuts);
+    blanks = [];
     for (const d of doors) walkDoors.drop(d.group);
     doors = [];
     clickables = [...standing];
@@ -1519,7 +1581,7 @@ async function start(): Promise<void> {
     firstBlank = null;
     state.firstBlank = null;
     if (blank > 0) makeFirstBlank(frame++, blank);
-    while (frame < FRAMES) makeEmpty(frame++, SAVE_ONE);
+    while (frame < FRAMES) makeEmpty(frame++, { blank: "save" });
     // For trials: what fills each frame now.
     state.frames = { count: FRAMES, cyberspace: 1, home: ownHome ? ownHome.title || ownHome.url : null, saved: shown.map((e) => e.world.title), removed: lastRemoved?.title ?? null, blank, beyond };
     if (beyond > 0) makeMore(FRAMES, beyond);
@@ -4427,6 +4489,7 @@ async function start(): Promise<void> {
         nearest = d;
       }
     }
+    if (!cyber) poseBlanks(eyeAt, dt);
     // In Cyberspace the doorways are the halls': the nearest within a few steps is what the bar's Save is about.
     const nearHall = cyber?.nearDoor(eyeAt) ?? null;
     const standingAt: AtDoor | null = cyber ? (nearHall ? { entry: nearHall, wall: isSaved(saved, nearHall.id) ? "shortcuts" : "suggested" } : null) : nearest;

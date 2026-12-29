@@ -120,9 +120,23 @@ async function open(who, options, path = "/walk/") {
     await page.waitForTimeout(700);
   };
   const { width, height } = options.viewport;
+  /** How tall the large words' letters are from here (0.28 m of them): in degrees, and in the picture's own points. */
+  const letters = (name) => ev((name) => {
+    const h = window.__bitportalTest, at = h.thing(name)?.world, [x, z] = h.where();
+    if (!at) return null;
+    const away = Math.hypot(at[0] - x, at[2] - z), a = h.screenAt(at[0], 1.22, at[2]), b = h.screenAt(at[0], 1.5, at[2]);
+    return { away: Math.round(away * 10) / 10, degrees: Math.round((Math.atan(0.28 / away) * 1800) / Math.PI) / 10, points: a && b ? Math.round(Math.abs(a[1] - b[1]) * 10) / 10 : null, near: h.state.blankNear ?? null };
+  }, name);
+  /** The words' way from the large ones to the whole sentence, drawn picture by drawn picture, as somebody steps up to the frame. */
+  const stepUp = (name, far) => ev(async ([name, far]) => {
+    const h = window.__bitportalTest, at = h.thing(name).world, seen = [];
+    h.teleport(at[0] * far, at[2] * far);
+    for (const end = performance.now() + 1500; performance.now() < end; await new Promise((r) => setTimeout(r, 16))) { const k = h.state.blankNear ?? null; if (k !== seen.at(-1)) seen.push(k); }
+    return seen;
+  }, [name, far]);
   const onScreen = async (name) => { const at = await ev((n) => window.__bitportalTest.screenOf?.(n) ?? null, name); return at && at[0] > 0 && at[0] < width && at[1] > 0 && at[1] < height ? at : null; };
   const as = async (next) => { for (const f of page.frames()) if (f.url().startsWith(`${SIGN_IN_ORIGIN}/signer/`)) await f.evaluate((n) => window.as(n), next); };
-  return { ctx, page, errors, popups, until, ev, wall, says, panelAsked, standBy, onScreen, as };
+  return { ctx, page, errors, popups, until, ev, wall, says, panelAsked, standBy, onScreen, letters, stepUp, as };
 }
 
 try {
@@ -132,6 +146,11 @@ try {
   check("nobody signed in: the first blank frame says where doors saved on another device are, and four more stand beside it", !!first && first.blank === 5, await d.wall());
   await d.page.waitForTimeout(800);
   await d.page.screenshot({ path: join(SHOTS, "doors-elsewhere-desk-arriving.png") });
+  const deskFar = await d.letters(FRAME);
+  console.log(`     MEASURED at a desk, arriving: ${JSON.stringify(deskFar)}`);
+  check("at a desk, arriving: only the large words, their letters 14 points or more", deskFar?.near === 0 && deskFar.points >= 14, deskFar);
+  const way = await d.stepUp(FRAME, 0.66);
+  check("stepped up to it, the sentence grows in and doesn't jump", way.at(-1) === 1 && way.filter((k) => k > 0 && k < 1).length >= 3 && way.every((k, i) => !i || k >= way[i - 1]), way);
   await d.standBy(FRAME, 0.66);
   await d.page.screenshot({ path: join(SHOTS, "doors-elsewhere-desk.png") });
   const at = await d.until(() => d.onScreen(BUTTON), 5000);
@@ -171,6 +190,9 @@ try {
   await p.says("sign-in", 20000);
   await p.page.waitForTimeout(800);
   await p.page.screenshot({ path: join(SHOTS, "doors-elsewhere-phone-arriving.png") });
+  const phoneFar = await p.letters(FRAME);
+  console.log(`     MEASURED on a phone, arriving: ${JSON.stringify(phoneFar)}`);
+  check("on a phone, arriving: only the large words, their letters 11 points or more", phoneFar?.near === 0 && phoneFar.points >= 11, phoneFar);
   await p.standBy(FRAME, 0.66);
   await p.page.screenshot({ path: join(SHOTS, "doors-elsewhere-phone.png") });
   const spot = await p.until(() => p.onScreen(BUTTON), 5000);
@@ -196,6 +218,9 @@ try {
   // From where they arrive, before a step is taken: whether the words can be read from there.
   await h.page.waitForTimeout(800);
   await h.page.screenshot({ path: join(SHOTS, "doors-elsewhere-headset-arriving.png") });
+  const vrFar = await h.letters(FRAME);
+  console.log(`     MEASURED in the headset, arriving: ${JSON.stringify(vrFar)}`);
+  check("in the headset, arriving: only the large words, their letters over 1.2 degrees tall", vrFar?.near === 0 && vrFar.degrees >= 1.2, vrFar);
   await h.standBy(FRAME, 0.66);
   await h.page.screenshot({ path: join(SHOTS, "doors-elsewhere-headset.png") });
   // Pointed at from just below and beside the eyes, and the trigger held through two drawn frames.

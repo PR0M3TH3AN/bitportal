@@ -146,9 +146,11 @@ Choose **Discard** to keep the result off the network. **Send to BitPulse** send
   (the kit's door to the main place: taller, warm neon round it, hyperspace
   inside that turns as you walk round it); then your saved doors, in your own order;
   the rest blank, "Save a door and it goes here". Not signed in, the first
-  blank one says "Saved doors on another device? Sign in to see them here.",
+  blank one says "Doors on another device? Sign in to see them here.",
   with a Sign in button, as long as two or more are blank
-  (`src/walk/blank-frames.ts`, `trials/doors-elsewhere.mjs`). Save a door anywhere
+  (`src/walk/blank-frames.ts`, `trials/doors-elsewhere.mjs`). From afar a blank
+  frame says only its first words, large enough to read from where you arrive;
+  the rest grows in as you come near. Save a door anywhere
   (a Cyberspace hall's door, the list of every door) and it takes the next
   frame; Remove, at the door in your room, empties it. Saved doors past the
   last frame are on the list and in Cyberspace's Saved Doors. An upright phone
