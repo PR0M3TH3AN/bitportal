@@ -2,7 +2,7 @@ import {
   LOOK_CONTRAST,
   readableOn,
   rgb
-} from "./shared_HACYA4NO.js";
+} from "./shared_RNP6YJ24.js";
 
 // packages/sdk/src/ui/tabs-whole.ts
 function wholeTabsBand(tabs, scroll, width, more, arrow) {

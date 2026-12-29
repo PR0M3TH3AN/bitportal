@@ -28,7 +28,7 @@ import {
   showsPictures,
   signerRetry,
   surelyNone
-} from "./shared_HACYA4NO.js";
+} from "./shared_RNP6YJ24.js";
 import {
   askClientForSignIn,
   beforeLeaving,
@@ -38,7 +38,7 @@ import {
   leavingOnPurpose,
   onClientScreen,
   onClientSignIn
-} from "./shared_D6MN77KM.js";
+} from "./shared_KC445JCP.js";
 
 // packages/sdk/src/in-vr.ts
 var vrNow = () => false;

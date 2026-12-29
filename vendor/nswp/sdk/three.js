@@ -197,7 +197,7 @@ import {
   worldLog,
   worldPersonLines,
   worldPlay
-} from "./shared_EHYOVJFD.js";
+} from "./shared_B7TCMPB2.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -259,7 +259,7 @@ import {
   toPcm16,
   watchFresh,
   whenSessionGranted
-} from "./shared_BQUEZLIU.js";
+} from "./shared_AFFTB5NO.js";
 import {
   addDoorControls,
   vouchedWords
@@ -283,7 +283,7 @@ import {
   searchWavlake,
   wavlakeMatch,
   wavlakeSong
-} from "./shared_BELSVZBY.js";
+} from "./shared_MOI5PR25.js";
 import "./shared_7YLG773I.js";
 import {
   DebugLog,
@@ -293,13 +293,15 @@ import {
   forgetKept,
   readKept
 } from "./shared_FYINY5NL.js";
-import "./shared_FYTWASNC.js";
-import "./shared_TTY2TISZ.js";
-import "./shared_QB3P6VJR.js";
+import "./shared_4HNWKOUD.js";
+import "./shared_4QKFJ262.js";
+import "./shared_MTJTBMD6.js";
 import {
+  BRISK,
   CROUCH_DROP,
   CROUCH_EASE_S,
   CROUCH_PACE,
+  CTRL_W_WORDS,
   DOUBLE_TAP,
   DRAG_LOOK,
   FACE_RATE,
@@ -317,6 +319,14 @@ import {
   TOP_SPEED,
   WALK_SPEED,
   addDeskControls,
+  briskPace,
+  briskPress,
+  briskWant,
+  closerFov,
+  createBrisk,
+  createBriskBody,
+  createBriskWalk,
+  createBriskZoom,
   createCrouch,
   createDragLook,
   createFps,
@@ -328,6 +338,7 @@ import {
   levelled,
   lookAfter,
   lookScale,
+  moveInParts,
   onDeskChange,
   reachOf,
   repliesUp,
@@ -336,13 +347,14 @@ import {
   stepAlong,
   strideOf,
   takingMouse,
+  tellOfCtrlW,
   visitorFov,
   watchFov
-} from "./shared_7NMDORBC.js";
+} from "./shared_UV6MAILZ.js";
 import {
   clientFreesMouse,
   onClientFreesMouse
-} from "./shared_FGVFL5CN.js";
+} from "./shared_DZTGJ7A6.js";
 import "./shared_AU6HJ4RZ.js";
 import {
   addViewCover,
@@ -370,7 +382,7 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared_GZDX66X5.js";
+} from "./shared_CM4YYME3.js";
 import {
   BAG_ADD_WAIT_MS,
   FROM_YOUR_PHONE,
@@ -420,7 +432,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared_5KWI3X6X.js";
+} from "./shared_GTUV7KI5.js";
 import {
   STAY_BACK_SEC,
   createStay,
@@ -455,7 +467,7 @@ import {
   sendWell,
   setShowsPictures,
   showsPictures
-} from "./shared_HACYA4NO.js";
+} from "./shared_RNP6YJ24.js";
 import {
   markReloaded
 } from "./shared_RQ4ZPILV.js";
@@ -477,7 +489,7 @@ import {
   resumeFullscreen,
   startingForm,
   usedForm
-} from "./shared_D6MN77KM.js";
+} from "./shared_KC445JCP.js";
 import "./shared_2V4GSS33.js";
 export {
   ADD_REFUSED,
@@ -487,6 +499,7 @@ export {
   ATLAS_PAGE,
   AtlasLabel,
   BAG_ADD_WAIT_MS,
+  BRISK,
   CANCELLED_FRESH_SECONDS,
   CANCELLED_RETRY_SEC,
   CARD,
@@ -497,6 +510,7 @@ export {
   CROUCH_DROP,
   CROUCH_EASE_S,
   CROUCH_PACE,
+  CTRL_W_WORDS,
   CUES,
   DEFAULT_COMFORT,
   DETAILS,
@@ -639,6 +653,9 @@ export {
   askWell,
   besideButton,
   boardPoint,
+  briskPace,
+  briskPress,
+  briskWant,
   browserVoice,
   byName,
   canRecord,
@@ -655,10 +672,15 @@ export {
   clientPanelOpen,
   clientSignsInAt,
   clipListener,
+  closerFov,
   computerVoice,
   costWords,
   createAchievements,
   createBag,
+  createBrisk,
+  createBriskBody,
+  createBriskWalk,
+  createBriskZoom,
   createCancelled,
   createChamber,
   createChimera,
@@ -798,6 +820,7 @@ export {
   markdownToText,
   mayHold,
   mirroredGrip,
+  moveInParts,
   noteHit,
   noteWorld,
   offEdge,
@@ -888,6 +911,7 @@ export {
   takingMouse,
   talkHeardFrom,
   talkLines,
+  tellOfCtrlW,
   textSprite,
   toPcm16,
   turnAbout,

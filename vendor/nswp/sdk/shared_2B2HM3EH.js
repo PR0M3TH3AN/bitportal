@@ -2,7 +2,7 @@ import {
   MARK,
   createChatBox,
   readersOf
-} from "./shared_FYTWASNC.js";
+} from "./shared_4HNWKOUD.js";
 import {
   PIECE_SELECTORS,
   skinCss,
@@ -10,7 +10,7 @@ import {
   tabMovedAway,
   wholeTabShown,
   wholeTabsBand
-} from "./shared_TTY2TISZ.js";
+} from "./shared_4QKFJ262.js";
 import {
   barWheel,
   edgesCovered,
@@ -28,7 +28,7 @@ import {
 } from "./shared_5WQJYRBA.js";
 import {
   signerKeyNow
-} from "./shared_5KWI3X6X.js";
+} from "./shared_GTUV7KI5.js";
 import {
   FAINT_KEY,
   ICONS,
@@ -46,7 +46,7 @@ import {
   sayStays,
   sayWhole,
   scrollMore
-} from "./shared_HACYA4NO.js";
+} from "./shared_RNP6YJ24.js";
 import {
   escapeDoes,
   escapeHeld,
@@ -57,7 +57,7 @@ import {
   onClientSignIn,
   setMenuPlace,
   startingForm
-} from "./shared_D6MN77KM.js";
+} from "./shared_KC445JCP.js";
 
 // packages/sdk/src/ui/port.ts
 function portHere(controls) {
