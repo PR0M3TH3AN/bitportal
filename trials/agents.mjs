@@ -1357,6 +1357,9 @@ async function codexAnswers(hud, ask, answer) {
   fs.appendFileSync(rollout, given(ask) + item("AgentMessage", answer));
   return until(async () => (await hud.locator("#lines").innerText()).includes(answer), 20000);
 }
+/** What the page says about the last Send: over the field, and at the end of the chat. */
+const sendSays = async (hud) => [await hud.locator("#status").textContent({ timeout: 2000 }).catch(() => null),
+  await hud.locator("#lines").innerText({ timeout: 2000 }).then((t) => t.slice(-160)).catch(() => null)];
 /** What a page asks as it goes may never reach the trial's own routes: each page writes down what it asked, for the next. */
 async function askedOn(ctx) {
   await ctx.addInitScript(() => {
@@ -1401,10 +1404,15 @@ async function countOffPage() {
   await press(hud.locator("#send"));
   const went = await until(() => calls().some((c) => c.step === "turn" && c.prompt === "Left, and not counted either"), 15000);
   await until(async () => await hud.locator("#draft").inputValue() === "", 10000);
+  const said = await sendSays(hud);
   await page.reload();
   await row.waitFor({ timeout: 20000 });
   await wait(2500);
-  check("count, off: nor does one still open as the page goes, nor the page after it", went && sent.length === before && (await asked(page)).length === was, sent);
+  // Each by itself: a message that never went says nothing about counting.
+  const now = await asked(page);
+  check("count, off: one more message is on its way to Codex as the page goes", went, said);
+  check("count, off: nor does one still open as the page goes, nor the page after it", sent.length === before, sent.slice(before));
+  check("count, off: and neither page so much as asked to", now.length === was, { before: was, after: now.length, new: now.slice(was) });
   check("count, off: and nobody is told again", await told.count() === 0);
   // Answered after all, so that the thread is free for the next part.
   fs.appendFileSync(rollout, given("Left, and not counted either") + item("AgentMessage", "Answered to nobody."));
@@ -1545,10 +1553,11 @@ async function countPage() {
   await hud.locator("#draft").fill("Left before any answer");
   await until(() => hud.locator("#send").isEnabled(), 10000);
   await press(hud.locator("#send"));
-  await until(() => calls().some((c) => c.step === "turn" && c.prompt === "Left before any answer"), 15000);
+  const left = await until(() => calls().some((c) => c.step === "turn" && c.prompt === "Left before any answer"), 15000);
   const open = of("message").length;
   // Its Send has been answered by the relay: from here on the page knows how far it came.
   await until(async () => await hud.locator("#draft").inputValue() === "", 10000);
+  check("count: one more message is on its way to Codex as the page goes", left, await sendSays(hud));
   await page.reload();
   const asked = (await askedBy(page)).filter((b) => b.count === "message" || b.count === "answer-time");
   const last = asked.filter((b) => b.count === "message");

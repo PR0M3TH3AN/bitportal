@@ -2,7 +2,7 @@
 // menu says so from its first script, before it loads anything else"), tried with the menu's own file held back.
 //
 //   npm run build                            the site, with the menu on
-//   npm run trial -- trials/shell-first-answer.mjs (BASE, the shell's local address)
+//   npm run trial -- trials/shell-first-answer.mjs (BASE, the shell's local address; WORLD, a kit world's, for "the two answers differ")
 //
 // The place is the room: a page of this site's own, which starts fast. The menu's file (`/shell/menu.js`) is held
 // back on purpose, by this script standing between the page and its server: until this script lets it go, for
@@ -117,9 +117,9 @@ const visit = async (hold, to = "/walk/") => {
   const room = () => page.frames().find((f) => f !== page.mainFrame() && (to.startsWith("/") ? f.url().includes(to) : f.url().startsWith(to)));
   const toldPlace = () => room().evaluate(() => window.__told);
   await page.goto(`${BASE}/shell/#to=${encodeURIComponent(to.startsWith("/") ? to : `${to}/`)}`);
-  await until(async () => !!room() && (await toldPlace()).some((t) => "has" in t.word), 30000);
+  const up = await until(async () => !!room() && (await toldPlace()).some((t) => "has" in t.word), 30000);
   return {
-    ctx, page, faults, wait, until, room, told: toldPlace, hud: page.locator(".shell-menu"), fileAt: () => fileAt, shell: (read, arg) => page.evaluate(read, arg),
+    up, ctx, page, faults, wait, until, room, told: toldPlace, hud: page.locator(".shell-menu"), fileAt: () => fileAt, shell: (read, arg) => page.evaluate(read, arg),
     /** Lets a file held "told" go, and says how long after it was asked for that was. */
     letGo: () => { letGo(); return Date.now() - askedAt; },
     /** How long ago the shell asked for the menu's file. */
@@ -253,9 +253,22 @@ const answerMs = async (v) => { const heard = await v.shell(() => window.__heard
 
 // ---- if the two differ, the later (the menu's own) holds, and the place changes once
 // The file is held until the setting has been changed, and let go then.
-{
+two: {
   const section = "the two answers differ";
+  // Only a world of another origin shows this (the room reads the shell's own store), and this script serves none.
+  const asks = await pw.request.newContext({ ignoreHTTPSErrors: true });
+  const served = await asks.get(`${GROVE}/`, { timeout: 5000 }).then((r) => r.ok()).catch(() => false);
+  await asks.dispose();
+  if (!served) {
+    skip(section, "no world is served there: give WORLD the address of a local build of one (NSWP's Grove, say)", { world: GROVE });
+    break two;
+  }
   const v = await visit("told", GROVE);
+  if (!v.up) {
+    check("the world comes up in the shell's frame, and is answered", false, { world: GROVE, frames: v.page.frames().map((f) => f.url()), heldMs: v.heldMs() });
+    await v.ctx.close();
+    break two;
+  }
   const first = (await v.told()).find((t) => "has" in t.word);
   // A setting changed between the two answers: stood in for by writing where the menu's own controls write it.
   // (With the menu's file not yet come there is no control to press.) How fast the view turns: 1 becomes 0.5.
