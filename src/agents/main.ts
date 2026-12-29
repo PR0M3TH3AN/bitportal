@@ -18,6 +18,7 @@ import { keepAgain, keptAgain, pressToLoad, theirs } from "./open-again.js";
 import { detectTier } from "../shared/device.js";
 import { loadNewer, NEWER } from "../shared/newer.js";
 import { homeAgents } from "../shared/agents-home.js";
+import { boardHere } from "../shared/board-here.js";
 import { agentsMe } from "../shared/agents-me.js";
 import { HAVE_IT } from "../shared/agents-controls.js";
 import { goesAsGuest } from "../shared/look.js";
@@ -154,7 +155,8 @@ const tell = async (): Promise<void> => {
   const { usageNotice } = await import("../shared/notice.js");
   if (toTell && !words.waiting() && !signing && !pairing && render.quiet() && usageNotice(toTell, { large: headset, short: true, box: share, manage: "You can switch this off here, or later under Computers." })) toTell = null;
 };
-const render = threads(home.agents, () => { managing = true; up(); }, document, undefined, home.follow?.sent);
+const board = boardHere(home.agents, me);
+const render = threads(home.agents, () => { managing = true; up(); }, document, undefined, home.follow?.sent, board);
 home.follow?.watch((host, session) => render.watching(host, session));
 for (const press of ["pointerdown", "keydown"]) addEventListener(press, () => home.follow?.used(), { capture: true, passive: true });
 /** Words not sent stay on this device, sealed, whatever closes the page, with what was open as it loaded a newer version (drafts.ts). */
@@ -203,6 +205,9 @@ const up = (): void => {
   if (show && (!totals || toTell)) void tell();
 };
 home.agents.onChange(up);
+// What they wrote on the board goes out by itself, whether or not it is open.
+home.agents.onChange(() => board.tick());
+for (const gone of ["pagehide", "visibilitychange"]) addEventListener(gone, () => { if (gone === "pagehide" || document.hidden) board.hurry(); }, true);
 onSignedInChange(up);
 // Wait for BitLogin's first answer instead of flashing a sign-in button during restore.
 // Setup remains available if the signer is unreachable.

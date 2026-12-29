@@ -30,6 +30,8 @@ import { hardware, requestBox } from "./compute.js";
 import { locator, messageLocator, taskLink } from "../shared/agent-backlog.js";
 import { myRequests } from "./my-requests.js";
 import { backlogView } from "./backlog.js";
+import { boardView } from "./board.js";
+import type { BoardDesk } from "../shared/board-desk.js";
 import { contextMenus, fingerSized, quoted, type MenuItem } from "./menu.js";
 import { readRequest } from "../shared/agent-compute.js";
 import { pullRefresh } from "./refresh.js";
@@ -71,7 +73,9 @@ const MAYBE_SENT = "This was being sent when the page closed. Check above whethe
 export function threads(agents: Agents, settings: () => void, root: Document | ShadowRoot = document,
   xr?:{ capture():{label:string;text:string}; selection(value:unknown):void },
   /** Told of each message they pressed Send on, once it went or couldn't (endings.ts). */
-  onSent?: (m: Sent) => void) {
+  onSent?: (m: Sent) => void,
+  /** The board as this device has it (shared/board-here.ts). Without one there is no board here. */
+  desk?: BoardDesk) {
   const embedded = root !== document;
   const el = <T extends HTMLElement = HTMLElement>(id: string) => root.getElementById(id) as T;
   const button = (id: string) => el<HTMLButtonElement>(id);
@@ -376,6 +380,23 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (selected?.key!==host+"/"+s.id) choose(host,s);
     else void agents.open(host,s.id);
   },()=>{ previousList=""; list(); });
+  const kanban = desk && boardView(desk, {
+    chat(session, provider) {
+      for (const v of agents.computers()) {
+        const s = v.host.owner === owner ? agents.session(v.host.pubkey, session) : null;
+        if (!s || s.unavailable || (provider && s.kind !== provider)) continue;
+        machine = machines.value = search.value = "";
+        filter = "all";
+        for (const b of filters) b.setAttribute("aria-pressed", String(b.dataset.kind === filter));
+        choose(v.host.pubkey, s);
+        return true;
+      }
+      return false;
+    },
+    people: () => backlog.people(),
+    projects: () => [...new Set(agents.computers().flatMap((v) => (v.state?.sessions ?? []).map((s) => s.folder.split(/[\\/]/).pop() ?? "")))].filter((n) => /^[A-Za-z0-9][\w .+-]{0,39}$/.test(n)).slice(0, 40),
+    on: () => agents.computers().some((v) => v.host.owner === owner && !!v.state && !v.silent && !v.trouble),
+  }, root);
   const backlog = backlogView(agents, () => owner, root, async (link, handover) => {
     const account = owner;
     const epoch = generation;
@@ -1658,7 +1679,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   };
   button("computers").onclick = settings;
   button("hardware").onclick = () => { stopAudio(); hw.open(); };
-  button("backlog-open").onclick = () => { stopAudio(); backlog.open(); };
+  button("board-open").hidden = !kanban;
+  button("board-open").onclick = () => { stopAudio(); kanban?.open(); };
   button("earlier").onclick = () => { if (selected) void agents.showEarlier(selected.host, olderIn(agents, selected.host, selected.id) || selected.id); };
   for (const b of filters) b.onclick = () => {
     filter = b.dataset.kind!;
@@ -2067,6 +2089,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       owner = account;
       used.clear();
       backlog.reset();
+      kanban?.reset();
       remaining.clear();
       holds.clear();
       refreshing.clear();
