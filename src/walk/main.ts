@@ -2733,10 +2733,10 @@ async function start(): Promise<void> {
   // Cyberspace's own address is on the way there until it stands, or didn't come. A join with no name is for its room then.
   let towardsCyber = startsInCyberspace;
   const leftBehind = givenUp(() => location.hash);
-  const rooms = oneRoom(presence, () => (cyber || towardsCyber ? { name: CYBER_ROOM, options: CYBER_OPEN } : null), leftBehind.is);
-  const inCyberRoom = (): boolean => rooms.going() === CYBER_ROOM || (!!presence.session && presence.roomName === CYBER_ROOM);
+  oneRoom(presence, () => (cyber || towardsCyber ? { name: CYBER_ROOM, options: CYBER_OPEN } : null), leftBehind.is);
+  const inCyberRoom = (): boolean => (presence.joining || !!presence.session) && presence.roomName === CYBER_ROOM;
   // A room of their own holds in both places here: neither puts them in its open room over it.
-  const ownRoom = (): boolean => isOwnRoom({ going: rooms.going(), open: CYBER_ROOM, joined: !!presence.session, private: presence.roomPrivate, hash: location.hash });
+  const ownRoom = (): boolean => isOwnRoom({ going: presence.joining ? presence.roomName : undefined, open: CYBER_ROOM, joined: !!presence.session, private: presence.roomPrivate, hash: location.hash });
   const inOwnRoom = (): boolean => !!presence.session && presence.roomPrivate;
   const STILL_PRIVATE = "You're still in your private room. Only people with its link are here.";
   // Nobody is put in the room before they can see it: the kit's join on arrival, below, waits for the first picture.
