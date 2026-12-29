@@ -3,7 +3,7 @@
   "set": {
     "d": "bitportal-starter-test",
     "title": "BitPortal's starter set",
-    "description": "The first doors in BitPortal's room: twelve worlds made for it, each for a reason, and four existing WebXR sites."
+    "description": "The first doors in BitPortal's room: twelve worlds made for it, each for a reason, and one existing WebXR site."
   },
   "referenceWorlds": [
     "tour",
@@ -27,10 +27,42 @@
   ],
   "listings": [
     {
+      "d": "moon-rider",
+      "title": "Moon Rider",
+      "url": "https://moonrider.xyz/",
+      "summary": "A music and rhythm game that runs in the browser.",
+      "modes": [
+        "immersive-vr",
+        "inline-3d"
+      ],
+      "capabilities": [
+        "webxr"
+      ],
+      "topics": [
+        "game",
+        "music"
+      ],
+      "languages": [
+        "en"
+      ],
+      "audience": "general",
+      "previews": [
+        {
+          "url": "https://portal.bitblocks.network/previews/b59fb0484afb160cf3b0d5f2d9fff7e56d2148e5a50877fab9b0b48f2bbf52fd.webp",
+          "type": "pano",
+          "sha256": "b59fb0484afb160cf3b0d5f2d9fff7e56d2148e5a50877fab9b0b48f2bbf52fd",
+          "width": 2048,
+          "height": 1024
+        }
+      ]
+    }
+  ],
+  "retired": [
+    {
       "d": "aframe-hello-world",
       "title": "A-Frame: Hello, World!",
       "url": "https://aframe.io/aframe/examples/boilerplate/hello-world/",
-      "summary": "The classic A-Frame starter scene: a box, a sphere and a cylinder on a plane.",
+      "summary": "Taken off BitPortal's own list. That doesn't mean the site has closed.",
       "modes": [
         "immersive-vr",
         "inline-3d"
@@ -64,7 +96,7 @@
       "d": "immersive-web-vr-session",
       "title": "Immersive Web sample: VR session",
       "url": "https://immersive-web.github.io/webxr-samples/immersive-vr-session.html",
-      "summary": "A minimal sample from the Immersive Web working group that starts a basic VR session.",
+      "summary": "Taken off BitPortal's own list. That doesn't mean the site has closed.",
       "modes": [
         "immersive-vr"
       ],
@@ -97,7 +129,7 @@
       "d": "threejs-roller-coaster",
       "title": "three.js: roller coaster",
       "url": "https://threejs.org/examples/webxr_vr_rollercoaster.html",
-      "summary": "A roller-coaster ride from the three.js examples. You are moved along the track.",
+      "summary": "Taken off BitPortal's own list. That doesn't mean the site has closed.",
       "modes": [
         "immersive-vr"
       ],
@@ -122,36 +154,6 @@
           "url": "https://portal.bitblocks.network/previews/532236952da18819e54a809a014d12d913eb12fe0bceffd3dc48750a2071a98b.webp",
           "type": "pano",
           "sha256": "532236952da18819e54a809a014d12d913eb12fe0bceffd3dc48750a2071a98b",
-          "width": 2048,
-          "height": 1024
-        }
-      ]
-    },
-    {
-      "d": "moon-rider",
-      "title": "Moon Rider",
-      "url": "https://moonrider.xyz/",
-      "summary": "A music and rhythm game that runs in the browser.",
-      "modes": [
-        "immersive-vr",
-        "inline-3d"
-      ],
-      "capabilities": [
-        "webxr"
-      ],
-      "topics": [
-        "game",
-        "music"
-      ],
-      "languages": [
-        "en"
-      ],
-      "audience": "general",
-      "previews": [
-        {
-          "url": "https://portal.bitblocks.network/previews/b59fb0484afb160cf3b0d5f2d9fff7e56d2148e5a50877fab9b0b48f2bbf52fd.webp",
-          "type": "pano",
-          "sha256": "b59fb0484afb160cf3b0d5f2d9fff7e56d2148e5a50877fab9b0b48f2bbf52fd",
           "width": 2048,
           "height": 1024
         }

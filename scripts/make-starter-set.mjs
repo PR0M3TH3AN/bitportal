@@ -21,6 +21,11 @@
 //   node scripts/make-starter-set.mjs --reference-only
 //       takes the reference worlds' newest announcements and changes nothing else.
 //
+// A listing taken off the list moves to listings.json's `retired`, with a summary that says so: `--inputs` writes it to be
+// signed once more, with the status `retired` (left off the list alone, its old announcement would still stand on the
+// relays, as a world like any other), and `--from-signed` checks it and keeps it in src/starter/retired/. It is never in
+// the bundle. It keeps its picture, for whoever saved its door (scripts/mirror-previews.mjs).
+//
 // A reference world in listings.json is either a name, whose announcement is read from NSWP's sites/announcements
 // (NSWP_ANNOUNCEMENTS, or, left out, the NSWP checkout beside this one), or { "event": "<path in this repo>" }: its
 // signed announcement, kept here as it was published (src/starter/announcements/, for a world made elsewhere).
@@ -78,6 +83,13 @@ function listingIsAsListed(event, l) {
 /** The listing as the curator signs it: one rule for its description and date, kept from when this script signed. */
 const listingInput = (l, createdAt) => ({ ...l, createdAt, description: `${l.summary} Listed by the BitPortal starter set; this site has not announced itself.` });
 
+/** A listing taken off the list, as the curator signs it for the last time. */
+const retiredInput = (l, createdAt) => ({ ...l, status: "retired", createdAt, description: l.summary });
+const retiredPath = (l) => join(root, "src/starter/retired", `${l.d}.event.json`);
+/** Those still to be signed. */
+const toRetire = (input.retired ?? []).filter((l) => !existsSync(retiredPath(l)));
+for (const l of input.retired ?? []) if (input.listings.some((x) => x.d === l.d)) fail(`${l.d} is both listed and retired in listings.json`);
+
 if (args.includes("--reference-only")) {
   // The curator's list and listings stay exactly as signed.
   const bundle = readJson(bundlePath);
@@ -108,10 +120,12 @@ if (args.includes("--reference-only")) {
       if (!signed || !listingIsAsListed(signed, l)) fail(`${l.d}: the bundle's signed listing isn't what listings.json says; sign it anew (leave out --list-only)`);
     }
   } else for (const l of input.listings) writeFileSync(join(dir, `${l.d}.world-input.json`), `${JSON.stringify(listingInput(l, now), null, 2)}\n`);
+  for (const l of toRetire) writeFileSync(join(dir, `${l.d}.world-input.json`), `${JSON.stringify(retiredInput(l, now), null, 2)}\n`);
   const worlds = [...referenceWorlds({ unsigned: true }).map((e) => worldCoordinate(e.pubkey, dOf(e))), ...input.listings.map((l) => worldCoordinate(curator, l.d))];
   writeFileSync(join(dir, "set.list-input.json"), `${JSON.stringify({ ...input.set, worlds, createdAt: now }, null, 2)}\n`);
   console.log(`ready to sign, in ${dir}:`);
   if (!listOnly) for (const l of input.listings) console.log(`  ${l.d}.world-input.json  →  sign-world, --out ${l.d}.world.event.json`);
+  for (const l of toRetire) console.log(`  ${l.d}.world-input.json  →  sign-world, --out ${l.d}.world.event.json  (retired)`);
   console.log(`  set.list-input.json  →  sign-list, --out set.list.event.json  (${worlds.length} worlds, ${input.listings.length} under ${curator.slice(0, 12)}…)`);
 } else if (flag("--from-signed")) {
   const dir = resolve(flag("--from-signed"));
@@ -149,6 +163,20 @@ if (args.includes("--reference-only")) {
     listings.push(event);
   }
 
+  // Those taken off the list: each signed as retired, by the same key, newer than the announcement it takes the place of.
+  const retired = toRetire.map((l) => {
+    const at = join(dir, `${l.d}.world.event.json`);
+    if (!existsSync(at)) fail(`${l.d}.world.event.json is missing (retired)`);
+    const event = readJson(at);
+    if (!verifyEvent(event) || event.kind !== WORLD_KIND || event.pubkey !== curator) fail(`${l.d}: not signed by the list's key`);
+    const want = readJson(join(dir, `${l.d}.world-input.json`));
+    const parsed = parseWorldEvent(event, { requireSigned: true });
+    if (!parsed.ok || parsed.value.status !== "retired" || parsed.value.createdAt !== want.createdAt || !listingIsAsListed(event, l)) fail(`${l.d}: the signed event isn't its input as written`);
+    const was = before.worlds.find((w) => w.pubkey === curator && dOf(w) === l.d);
+    if (was && event.created_at <= was.created_at) fail(`${l.d}: not newer than the announcement it takes the place of`);
+    return { l, event };
+  });
+
   // The list's worlds: exactly the input's, in its order, with the listings under the key that signed it.
   const order = [...reference.map((e) => worldCoordinate(e.pubkey, dOf(e))), ...input.listings.map((l) => worldCoordinate(curator, l.d))];
   const named = set.tags.filter((t) => t[0] === "a").map((t) => t[1]);
@@ -163,6 +191,8 @@ if (args.includes("--reference-only")) {
 
   const bundle = { curator, set, worlds: [...reference, ...listings], listings: listings.map((e) => worldCoordinate(curator, dOf(e))) };
   writeFileSync(bundlePath, `${JSON.stringify(bundle, null, 2)}\n`);
+  if (retired.length) mkdirSync(join(root, "src/starter/retired"), { recursive: true });
+  for (const { l, event } of retired) writeFileSync(retiredPath(l), `${JSON.stringify(event, null, 2)}\n`);
   console.log(`starter set assembled: signed by ${curator.slice(0, 12)}…, ${bundle.worlds.length} worlds, ${listings.length} of them listings`);
 } else {
   fail("say --inputs <dir> --curator <hex>, --from-signed <dir>, or --reference-only (see the top of this file)");

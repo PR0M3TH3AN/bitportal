@@ -40,6 +40,25 @@ export function currentDoors(entries: readonly Entry[], room: Catalog, pool: Cat
   return result;
 }
 
+/**
+ * Somebody's own saved doors, for the Saved Doors hall, in the order given: each as `known` has it now. One that is no longer
+ * listed (`retired`) stands on no shelf and in no Feed, but here it stays, as it does in their room: they put it there, and
+ * the Airlock says so. Nothing else that is left out comes back this way (one for adults, or not on this copy's list).
+ */
+export function savedDoors(saved: readonly Entry[], known: readonly Entry[], room: Catalog, pool: Catalog): Entry[] {
+  const there = new Map(known.map((e) => [e.id, e]));
+  return saved.flatMap((mine) => {
+    const now = there.get(mine.id);
+    if (now) return [now];
+    let latest = mine;
+    for (const source of [room, pool]) {
+      const revision = source.revision(mine.id);
+      if (revision && revision.event.created_at > latest.event.created_at) latest = { ...mine, ...revision };
+    }
+    return latest.world.status === "retired" && room.permits(mine.id, latest.world) ? [latest] : [];
+  });
+}
+
 /** How many announcements the pool keeps: the newest, one per world. */
 export const POOL_MOST = 500;
 /** How long the pool is used before the broad question is asked again. */

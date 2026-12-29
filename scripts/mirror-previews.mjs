@@ -61,6 +61,9 @@ const bundle = JSON.parse(readFileSync(join(root, "src", "starter", "starter-set
 const kept = JSON.parse(readFileSync(join(root, "src", "starter", "listings.json"), "utf8"))
   .referenceWorlds.filter((r) => typeof r === "object" && r.event)
   .map((r) => JSON.parse(readFileSync(join(root, r.event), "utf8")));
+// And of the listings taken off the list: whoever saved one keeps its door, and the door its picture.
+const retiredDir = join(root, "src", "starter", "retired");
+if (existsSync(retiredDir)) for (const f of readdirSync(retiredDir).sort()) kept.push(JSON.parse(readFileSync(join(retiredDir, f), "utf8")));
 mkdirSync(outDir, { recursive: true });
 const index = {};
 for (const event of [...bundle.worlds, ...kept.filter((k) => !bundle.worlds.some((w) => w.id === k.id))]) {
