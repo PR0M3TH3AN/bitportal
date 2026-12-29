@@ -31,7 +31,7 @@ import { INSTANCE } from "../shared/instance.js";
 import { markRefuses, placeStands, PLAIN_KEY, showsInShell, strangersSite } from "../shared/shell.js";
 import { isMenuKey } from "../shared/menu-keys.js";
 import { whereTheyAre } from "./where-they-are.js";
-import { believed, whoseWord } from "./whose-word.js";
+import { believed, isUp, whoseWord } from "./whose-word.js";
 import type { ShellMenu } from "./menu.js";
 // The settings reader, in a build with the menu on; a stand-in that reads nothing, in a build with it off
 // (scripts/build.mjs chooses): so an ordinary build's first file loads nothing for a menu it hasn't got.
@@ -737,13 +737,13 @@ const keepComment = async (said: unknown, origin: string): Promise<void> => {
 
 addEventListener("message", (sent: MessageEvent) => {
   if (sent.source !== view.contentWindow && !lastWord(sent)) return;
-  const e = believed(sent, sent.source === view.contentWindow && sent.origin === location.origin && whose.stays());
+  const e = believed(sent, sent.source === view.contentWindow && isUp({ ours: sent.origin === location.origin, stays: whose.stays(), sameSite: lastHere?.origin === sent.origin, awaited: !!awaited, unproven: !!unheard }));
   // They went back from it while it was opening: whatever it says now is too late.
   if (givenUp && e.origin === givenUp) return;
   const said = e.data as { nswp?: unknown; fill?: unknown; at?: unknown; to?: unknown } | null;
   if (!said || typeof said !== "object") return;
   let twice = false;
-  /** The same page, at its other place: no load is to come for this word. */
+  /** The page that is up says where it is: no load is to come for this word, and its visit is counted already. */
   const stays = said.nswp === "here" && (said as { again?: unknown }).again === true;
   // Refresh pressed in our own room or Cyberspace: this page is loaded again, and the room with it (shared/renew.ts).
   if ((said as { bitportal?: unknown }).bitportal === "renew") {
@@ -757,7 +757,8 @@ addEventListener("message", (sent: MessageEvent) => {
     // The same place again (a reload, or its own page's `here` said twice) is no arrival: the room it showed isn't
     // carried into itself. The world's own storage keeps what the visitor pressed there.
     const samePlace = !!lastHere && lastHere.origin === e.origin && (lastHere.data as { at?: unknown }).at === said.at;
-    if (!stays) twice = whose.here();
+    if (stays) whose.again();
+    else twice = whose.here();
     lastHere = e;
     unheardWords = [];
     // Answered from here, always, and before anything else is done about the new place: this is a few lines,
@@ -789,7 +790,7 @@ addEventListener("message", (sent: MessageEvent) => {
   }
   if (said.nswp === "here") {
     // Proven by the browser's word for where it came from: a world BitPortal shows stays, anything else is cleared.
-    leaveUsage();
+    if (!stays) leaveUsage();
     const epoch = usageEpoch;
     const fromOrigin = e.origin;
     // Counted once it is known that the place may be shown: until then it only says it came up.
@@ -801,9 +802,9 @@ addEventListener("message", (sent: MessageEvent) => {
       if (came) countPlace(came.what, "came-up", came.ms);
       uncover();
       if (strangersSite(fromOrigin)) sayStrangerLineOnce();
-      if (epoch === usageEpoch && lastHere === e && publicWorld(fromOrigin, said.at)) {
+      if (!stays && epoch === usageEpoch && publicWorld(fromOrigin, said.at)) {
         // Before they have been shown what is counted (notice.ts), the script sends no view.
-        usage = countUsage("world", () => lastHere === e && cover.hidden && !panel?.open && !shellMenu?.open);
+        usage = countUsage("world", () => epoch === usageEpoch && cover.hidden && !panel?.open && !shellMenu?.open);
       }
     });
     placeWas("came-up");
