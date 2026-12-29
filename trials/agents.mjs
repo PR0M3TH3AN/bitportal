@@ -1243,13 +1243,35 @@ async function runningTurn() {
   await say("Then the gate");
   const waits = await until(async () => await said("Then the gate").getByRole("button", { name: "Take back" }).count() === 1, 15000);
   check("running: a second message is taken, and waits with Take back at it", waits && !turnsNow().includes("Then the gate"), [turnsNow(), await hud.locator("#lines").innerText()]);
-  const where = said("Then the gate").locator(".message-heading .step");
+  const where = said("Then the gate").locator(".message-heading .message-step");
   check("running: over it stands where it is", await until(async () => /On your computer$/.test(await where.innerText()), 10000), await said("Then the gate").innerText());
   await press(where);
   check("running: a press on that says what is known", await said("Then the gate").locator(".exact").innerText() === "It waits its turn there.");
+  // Two at once, in the same second where the computer is quick enough: their order is the one they were sent in.
   await say("And a moat");
-  await until(async () => await said("And a moat").getByRole("button", { name: "Take back" }).count() === 1, 15000);
+  await say("And a bridge");
+  for (const w of ["And a moat", "And a bridge"]) await until(async () => await said(w).getByRole("button", { name: "Take back" }).count() === 1, 15000);
+  const WAITING = ["Then the gate", "And a moat", "And a bridge"];
+  const stands = async (lines, words) => { const all = await lines.innerText(), at = words.map((w) => all.lastIndexOf(w)); return at.every((n, i) => n > (at[i - 1] ?? -1)) || at; };
+  const inOrder = async (what, lines, words) => check(what, await until(async () => await stands(lines, words) === true, 15000), await stands(lines, words));
+  await inOrder("running: the one being worked on stands first, its word under it, then those that wait, as they were sent", hud.locator("#lines"), ["Build the long wall", "It has started on it.", ...WAITING]);
+  check("running: the name stands at the top of its bubble, as in any other", await where.evaluate((e) => getComputedStyle(e, "::before").content === "none" && e.getBoundingClientRect().height < 30), await where.evaluate((e) => [getComputedStyle(e, "::before").content, e.getBoundingClientRect().height]));
   await shoot(page, "running-turn-waits");
+  // Claude Code writes the words of a turn into its record as it begins; the stand-in leaves that to the trial.
+  fs.appendFileSync(SAVED, line({ type: "user", timestamp: iso(Date.now()), message: { role: "user", content: "Build the long wall" } }));
+  await inOrder("running: the same once Claude has written the first one down", hud.locator("#lines"), ["Build the long wall", ...WAITING]);
+  const other = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 390, height: 844 });
+  const phone = await other.newPage();
+  await phone.goto(PORTAL + "/agents/");
+  for (const when of ["on another device", "there after a reload"]) {
+    const theirs = phone.locator("#threads button[data-thread]:visible,#threads button[data-shortcut]:visible").filter({ hasText: titles.saved }).first();
+    if (await until(() => theirs.isVisible(), 20000)) await press(theirs);
+    await inOrder(`running: the same ${when}`, phone.locator("#threads #lines"), ["Build the long wall", ...WAITING]);
+    if (when === "on another device") await phone.reload();
+  }
+  await other.close();
+  await press(said("And a bridge").getByRole("button", { name: "Take back" }));
+  await until(async () => await said("And a bridge").getByRole("button", { name: "Take back" }).count() === 0, 20000);
   await press(said("And a moat").getByRole("button", { name: "Take back" }));
   check("running: Take back takes it out again", await until(async () => await said("And a moat").getByRole("button", { name: "Take back" }).count() === 0, 20000));
   // Another chat in front, so that nothing in this one is read by being open.
@@ -1257,7 +1279,7 @@ async function runningTurn() {
   await press(hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.app }).first());
   fs.rmSync(hang);
   check("running: once the turn is over the waiting one goes, once, and the one taken back never", await until(() => turnsNow().includes("Then the gate"), 30000) &&
-    (await wait(3000), turnsNow().filter((t) => t === "Then the gate").length === 1 && !turnsNow().includes("And a moat")), turnsNow());
+    (await wait(3000), turnsNow().filter((t) => t === "Then the gate").length === 1 && !turnsNow().some((t) => /moat|bridge/.test(t))), turnsNow());
   const finished = hud.locator("button").filter({ hasText: "Finished · " + titles.saved });
   fs.appendFileSync(SAVED, line({ type: "assistant", timestamp: iso(Date.now()), message: { role: "assistant", model: "small", content: [{ type: "text", text: "The gate stands." }] } }));
   const stood = await until(() => finished.first().isVisible(), 45000);

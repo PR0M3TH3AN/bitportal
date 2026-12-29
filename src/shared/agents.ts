@@ -1630,7 +1630,18 @@ export function createAgents(o: AgentsOptions): Agents {
         // From before the oldest turn shown: it comes with that part of the record.
         else if (l.at >= start) placed.push({ at: l.at, lines: [{ ...l, sent: "delivered" }] });
       }
+      // One whose turn has begun, and that isn't in the record yet, was written before what waits behind it.
+      const behind = new Set(queued.map((q) => q.key)), begun = new Set<string>();
       for (const l of pending) {
+        if (l.of && begun.has(l.of)) continue;
+        if (l.who === "you" && (l.delivery === "started" || l.delivery === "completed")) {
+          const next = last.findIndex((x) => behind.has(x.key) && !l.priorQueue?.includes(x.key));
+          if (next >= 0) {
+            last.splice(next, 0, l, ...pending.filter((n) => n.who === "note" && n.of === l.key));
+            begun.add(l.key);
+            continue;
+          }
+        }
         if (l.who !== "you") {
           if (!(inbox && confirmed.get(l.of ?? "") === "queued")) last.push(l);
           continue;

@@ -1249,7 +1249,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (step) {
         const open = document.createElement("button"), exact = document.createElement("small");
         open.type = "button";
-        open.className = "step";
+        open.className = "message-step"; // "step" alone is a numbered part of a page (bitportal.css)
         open.textContent = author.textContent;
         author.replaceChildren(open);
         exact.className = "exact";

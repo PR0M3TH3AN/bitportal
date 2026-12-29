@@ -1683,6 +1683,20 @@ describe("a session's record, in step with its app (D337)", () => {
     } finally { agents.stop(); }
   });
 
+  it("shows a message whose turn has begun over those that wait behind it, before its record has it", async () => {
+    const {s,agents} = await ready();
+    try {
+      await agents.send(HOST,SESSION,"Build the long wall");
+      const at = now()+1, wait = (id:string,words:string)=>({id,at:at*1000,words});
+      await s.reply(OWNER,"messages",{session:SESSION,at,state:"working",snapshotMs:at*1000,turns:[],pending:[wait("a","Then the gate"),wait("b","And a moat")]});
+      const seen = ()=>agents.lines(HOST,SESSION).filter(l=>l.who!=="note").map(l=>l.text);
+      await until(()=>seen().includes("And a moat"));
+      expect(seen().filter(t=>/wall|gate|moat/.test(t))).toEqual(["Build the long wall","Then the gate","And a moat"]);
+      const lines = agents.lines(HOST,SESSION), own = lines.findIndex(l=>l.text==="Build the long wall");
+      expect(lines[own+1]).toMatchObject({who:"note",of:lines[own]!.key});
+    } finally { agents.stop(); }
+  });
+
   it("a steer can overtake an identical queued send without duplicating either",async()=>{
     const {s,agents}=await ready();
     try {

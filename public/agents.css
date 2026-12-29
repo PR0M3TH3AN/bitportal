@@ -438,7 +438,7 @@ body.agents-page #threads .attachment li:has(audio,video) button { margin-top:0;
 #threads #delivery svg { width:18px; height:18px }
 #threads #delivery-help { flex:1; margin:0 4px 0 6px; line-height:1.25; font-size:14px }
 #lines article:is([data-step=unsure],[data-step=not]) .message-heading b { color:#f0cb89 }
-#threads #lines .message-heading button.step { min-height:0; padding:0; border:0; background:none; font:inherit; color:inherit; text-align:inherit; text-decoration:underline dotted; text-underline-offset:3px }
+#threads #lines .message-heading button.message-step { min-height:0; padding:0; border:0; background:none; font:inherit; color:inherit; text-align:inherit; text-decoration:underline dotted; text-underline-offset:3px }
 #lines .exact { display:block; margin:0 0 4px; color:var(--quiet); font-size:14px }
 #lines .exact[hidden] { display:none }
 #threads #send.steering { background:#b4ccff; color:#0b1a31 }
