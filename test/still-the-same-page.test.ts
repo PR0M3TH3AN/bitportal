@@ -130,7 +130,7 @@ it("a press on the old bar goes to the page as the key it was, never as what sta
 });
 
 /**
- * A kit to come (NSWP 2711) asks whoever is in the frame, after a load at which it let go of the place: `here` with `ask`.
+ * The kit (0.187.0) asks whoever is in the frame, after a load at which it let go of the place: `here` with `ask`.
  * The page says `here` again, with `again`, and describes itself whole. Of our own page the word is passed on as it is,
  * to a port that has forgotten its rows: it must take it as a new place's. Said once here, not twice, so that it lets go.
  */

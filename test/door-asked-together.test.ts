@@ -92,7 +92,7 @@ describe("a door's three questions", () => {
     siteMs = lists.ms = 400;
     const { a, ms } = await door(here);
     expect(a.verification?.verified).toBe(true);
-    expect(sites[0]!.at).toBeLessThan(200);
+    expect(sites[0]!.at).toBeLessThan(350); // each question takes 400: not after one of them
     expect(ms).toBeLessThan(800); // one after another they are 1,200
   });
 

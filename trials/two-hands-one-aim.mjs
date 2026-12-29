@@ -118,7 +118,7 @@ try {
   let openedBy = "a trigger at its Menu";
   if (!(await until(async () => (await describe()).open, opener ? 6000 : 10))) {
     openedBy = "the kit's test aid (setup; the Menu is on a forearm)";
-    await ev(() => window.__bitportalTest.console.setOpen(true));
+    await ev(() => window.__bitportalTest.console.setOpen(true, "here"));
   }
   const open = await until(async () => (await describe()).open && (await describe()).sections.length > 1, 8000);
   check(`the menu open, by ${openedBy}`, !!open, { opener, d: await describe() });
