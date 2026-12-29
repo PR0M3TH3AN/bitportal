@@ -125,6 +125,7 @@ import { createWorkerFeed } from "bitfeed";
 import { composeShelves, shelfCandidates } from "../shared/rank.js";
 import { handOver } from "../shared/moved.js";
 import { openingDone, openingFault } from "../opening/done.js";
+import { onceMore } from "../opening/once-more.js";
 import { askViewer, mutedWorld, type Viewer } from "../shared/viewer.js";
 import { wordsOf, type RoomWords } from "../shared/room-words.js";
 import { searchesAlone, setSearchesAlone } from "../shared/shared-halls.js";
@@ -3993,6 +3994,12 @@ async function start(): Promise<void> {
     if (Math.hypot(headNow.x - cyberTurn.x, headNow.z - cyberTurn.z) > 0.3) turnToDoors(cyber);
   };
   const cyberspaceFile = askAgain(() => import("./cyberspace.js"), import.meta.url);
+  /** Still arriving there, under the sign, and its file is gone: the page loads itself again, once. Later it never does by itself. */
+  const goneOnArriving = async (fault: unknown): Promise<never> => {
+    const sign = document.getElementById("opening");
+    if (startsInCyberspace && sign && !sign.classList.contains("gone") && !renderer.xr.isPresenting && (await onceMore())) return new Promise<never>(() => {});
+    throw fault;
+  };
   /** This page came up because it was loaded again, or by Back or Forward: for the first way into Cyberspace only. */
   let refreshed = startsInCyberspace && (kitThree.wasRefreshed() || cameByHistory());
   const enterCyber = async (side?: number) => {
@@ -4018,7 +4025,7 @@ async function start(): Promise<void> {
     });
     if (!trip) return;
     try {
-      const [{ createCyberspace }, kept] = await Promise.all([cyberspaceFile(), loadPool()]);
+      const [{ createCyberspace }, kept] = await Promise.all([cyberspaceFile().catch(goneOnArriving), loadPool()]);
       if (!trip.current()) return;
       cyberPool = kept.events;
       // By the door they left through; or, this page loaded again or come back to by Back or Forward, where they stood. Come to search for something, neither.
