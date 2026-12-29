@@ -948,14 +948,14 @@ A signed-out visitor sees a **starter set**: a hand-picked list signed by
 BitPortal's official key (`npub123he77g6hgycgams28vnvpdkd6ruurwg37cq20a7s367asv65qxqlm2xat`),
 bundled in `src/starter/starter-set.json`. It currently holds the twelve worlds made for
 BitPortal (the Agent Playground since 2026-12-03, The Cathedral since
-2026-12-04, and The Forge since 2026-12-14) and four existing WebXR sites.
+2026-12-04, and The Forge since 2026-12-14) and one existing WebXR site, Moon Rider.
 The Forge is Astra's, announced by its own key (`1ebcbe55…`), which the set
-names (the owner, 2026-12-14: "Keep Astra's Alpha"). The four are described by the
+names (the owner, 2026-12-14: "Keep Astra's Alpha"). Moon Rider is described by the
 curator (the same key) and always shown as "listed by", never as verified: the
-bundle names them in `listings`, because the key that signs the set also
+bundle names such listings in `listings`, because the key that signs the set also
 announces eleven of the twelve worlds as their own.
 
-Every door must show a 360° picture (NSWP-04), the four listings' too. BitPortal
+Every door must show a 360° picture (NSWP-04), a listing's too. BitPortal
 takes each from the site's own scene, where a visitor arrives, by script, and
 hosts it in `public/previews/`, named by its SHA-256. It writes the picture into
 the listing's `previews` in `src/starter/listings.json`. Each site's licence is
@@ -983,7 +983,7 @@ the same folder as `<d>.world.event.json` and `set.list.event.json`. Then:
 NSWP_ANNOUNCEMENTS=<NSWP>/sites/announcements npm run starter-set -- --from-signed <folder>
 ```
 
-It checks every signature, that the five share one key, that each listing is
+It checks every signature, that the list and its listings share one key, that each listing is
 its input as written and that the list names the reference worlds then the
 listings in order, and writes the bundle. `NSWP_ANNOUNCEMENTS` is where the
 reference worlds' own announcements are read from (left out, the NSWP checkout
@@ -991,7 +991,7 @@ beside this one); take them from a pinned commit.
 
 When only the list changes (a world added to it, or its order), add
 `--list-only` to the first step: it writes `set.list-input.json` alone, and the
-four listings stay exactly as signed, as long as each still says what
+listings stay exactly as signed, as long as each still says what
 `listings.json` says of it. A world of ours made outside NSWP is kept here as its
 signed announcement, as published, in `src/starter/announcements/`, and named in
 `listings.json`'s `referenceWorlds` as `{ "event": "<path>" }` (the Agent
@@ -1005,6 +1005,17 @@ be named in the list before it is signed:
 the first step takes its coordinate (key and `d`) from the unsigned
 announcement and says so. `--from-signed` checks every signature, so the
 bundle is never written until it is signed.
+
+A listing is taken off by moving it in `listings.json` from `listings` to
+`retired`, with a summary that says so. Left off the list alone, its old
+announcement would still stand on the relays, as a world like any other. So the
+first step (with `--list-only` too) also writes it to be signed once more, with
+the status `retired`, and the second keeps what was signed in
+`src/starter/retired/`. Publish it as below, after the version with the new list
+is live. BitPortal then shows it nowhere, except to somebody who saved its door:
+in their room it keeps its picture, and the Airlock says "No longer listed". Three technical
+samples (A-Frame's, the Immersive Web's and three.js's) were taken off this way;
+the Forge's Dev Worlds has doors to them.
 
 Until 2026-12-03 the set and its listings were signed by a separate curator key
 (`4bf82a93…`). Its events stay on the relays; nothing here reads them any more.
@@ -1024,7 +1035,7 @@ npm run previews         # copy each preview into public/previews/, checked agai
 npm run previews:check   # the mirrored files still match
 ```
 
-The set and the curator's four listings are also **published to public Nostr
+The set and the curator's listings are also **published to public Nostr
 relays**, so any NSWP client can read them. The lobby starts from the bundled
 copy and takes a newer one from relays if the same key has signed it (the
 bundle's `curator`, so it follows the key the bundle was signed by). After

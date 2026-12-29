@@ -4,7 +4,7 @@ import bundle from "../src/starter/starter-set.json";
 import { buildCatalog, type StarterBundle } from "../src/shared/catalog.js";
 import { detectTier, deviceFit } from "../src/shared/device.js";
 import { doorArt } from "../src/shared/door.js";
-import { placeKind, plateMarks } from "../src/shared/plate.js";
+import { placeKind, plateMarks, listingStatus } from "../src/shared/plate.js";
 import { decidePreview, hallPicture, pickPreview, sniffImage } from "../src/shared/preview.js";
 import { buildWorldEvent, finalizeEvent, getPublicKey, parseManifest, parseWorldEvent, verifyEvent, verifyOrigin, type NostrEvent } from "@nswp/core";
 import { changedEvent, filledFrom, formToEvent, manifestFor, manifestLocation, slugify, validateForm, worldToForm, writeRelays, type WorldForm } from "../src/shared/publishing.js";
@@ -21,14 +21,14 @@ describe("catalogue", () => {
   it("builds from the bundled starter set, in the curator's order", () => {
     const c = buildCatalog(starter);
     // Twelve worlds made for BitPortal (the nine, the Agent Playground since 2026-12-03, The Cathedral since 2026-12-04
-    // and The Forge since 2026-12-14, Astra's, announced by its own key) and four existing sites the curator lists.
-    expect(c.entries.length).toBe(16);
-    expect(c.entries.map((e) => e.rank)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    // and The Forge since 2026-12-14, Astra's, announced by its own key) and Moon Rider, an existing site the curator lists.
+    expect(c.entries.length).toBe(13);
+    expect(c.entries.map((e) => e.rank)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     expect(c.entries[8]!.world.title).toBe("The Forge · Alpha");
     expect(c.entries[8]!.event.pubkey).toBe("1ebcbe55ca4870feb5a864fa57d041b4e2980c927771c70d9e8cffbaa91f1396");
     expect(c.entries[0]!.world.title).toBe("The Tour");
     expect(c.curator.title).toContain("starter set");
-    expect(c.entries.filter((e) => e.curatorListing).length).toBe(4);
+    expect(c.entries.filter((e) => e.curatorListing).length).toBe(1);
     expect(c.unlisted).toEqual([]);
   });
 
@@ -39,14 +39,33 @@ describe("catalogue", () => {
 
   it("drops tampered world events and keeps the rest", () => {
     const worlds = starter.worlds.map((w, i) => (i === 0 ? { ...w, content: "changed" } : w));
-    expect(buildCatalog({ ...starter, worlds }).entries.length).toBe(15);
+    expect(buildCatalog({ ...starter, worlds }).entries.length).toBe(12);
   });
 
   it("ignores a relay 'set' signed by anyone but the curator, and separates unlisted worlds", () => {
     const stranger = starter.worlds[0]!; // a valid event by another key, wrong kind for a set
     const c = buildCatalog(starter, [stranger, { kind: 30004, tags: [], content: "", pubkey: "f".repeat(64), id: "0".repeat(64), sig: "0".repeat(128), created_at: 9e9 }]);
-    expect(c.entries.length).toBe(16);
+    expect(c.entries.length).toBe(13);
     expect(c.curator.updatedAt).toBe(starter.set.created_at);
+  });
+});
+
+describe("a listing taken off the list", () => {
+  it("is said to be no longer listed, never that the site has closed", () => {
+    expect(listingStatus("retired")).toBe("No longer listed");
+    expect(listingStatus("beta")).toBe("Status: beta");
+  });
+
+  it("saved by somebody, its door stays in their room; it stands on no shelf and in no hall", () => {
+    const secret = new Uint8Array(32).fill(7), at = 1_790_000_000;
+    const note = (status: "live" | "retired", createdAt: number): NostrEvent => finalizeEvent(buildWorldEvent({ d: "sample", title: "A sample", url: "https://sample.example/", summary: status === "retired" ? "Taken off the list." : "A sample.", modes: ["immersive-vr"], status, createdAt }), secret);
+    const old = note("live", at), last = note("retired", at + 1), id = `37300:${getPublicKey(secret)}:sample`;
+    const saved = addSaved([], { id, event: old }, at);
+    const c = buildCatalog(starter, [old, last]);
+    expect([...c.entries, ...c.unlisted].some((e) => e.id === id)).toBe(false);
+    // Before the newer announcement is kept with the door, and after.
+    expect(savedEntries(saved, c).map((e) => e.world.status)).toEqual(["live"]);
+    expect(savedEntries(refreshSaved(saved, [old, last]), c).map((e) => e.world.summary)).toEqual(["Taken off the list."]);
   });
 });
 

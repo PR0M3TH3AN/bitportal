@@ -21,7 +21,7 @@ import { detectTier, deviceFit, type Device } from "../shared/device.js";
 import { doorArt } from "../shared/door.js";
 import { commonTopics, isFinding, matches, type Find } from "../shared/find.js";
 import { findList, follow, followedAuthors, FOLLOW_LIMIT, isFollowed, loadFollowed, readListAddress, refreshFollowed, storeFollowed, unfollow, type FollowedList } from "../shared/lists.js";
-import { plateMarks } from "../shared/plate.js";
+import { listingStatus, plateMarks } from "../shared/plate.js";
 import { decidePreview, loadedPreview, loadPreview, type PreviewDecision } from "../shared/preview.js";
 import { attachJumpList } from "../shared/jump.js";
 import { saveRoomText, storedRoomText } from "../shared/room.js";
@@ -729,7 +729,7 @@ function openDetail(entry: Entry, why: string): void {
   if (w.comfort.locomotion) chips.append(chip(`Movement: ${w.comfort.locomotion}`));
   if (w.comfort.seated) chips.append(chip(`Seated: ${w.comfort.seated}`));
   if (w.capabilities.includes("rooms")) chips.append(chip("Shared rooms"));
-  if (w.status !== "live") chips.append(chip(`Status: ${w.status}`));
+  if (w.status !== "live") chips.append(chip(listingStatus(w.status)));
   if (w.contentWarning !== undefined) chips.append(chip(`Content warning${w.contentWarning ? `: ${w.contentWarning}` : ""}`, "chip-warn"));
   // Its hashtags: pressing one shows every world here that carries it.
   const tags = el("p", { class: "tags", id: "detail-tags" });

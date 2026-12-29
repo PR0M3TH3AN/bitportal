@@ -69,3 +69,6 @@ export function plateMarks(world: Pick<World, "modes" | "comfort" | "contentWarn
   else if (world.audience === "adult") marks.push({ text: "Adults only", tone: "warn" });
   return marks;
 }
+
+/** What an announcement says of a world that isn't simply live. Retired is said of the listing: the site may well stand. */
+export const listingStatus = (status: string): string => (status === "retired" ? "No longer listed" : `Status: ${status}`);

@@ -1,6 +1,8 @@
 # The starter set's listings: their door pictures
 
-BitPortal's starter set lists four existing WebXR sites that haven't announced themselves (`src/starter/listings.json`).
+BitPortal's starter set lists existing WebXR sites that haven't announced themselves (`src/starter/listings.json`): today
+Moon Rider. The other three below were taken off the list; whoever saved one keeps its door and picture, so their notices
+stay.
 A door must show a 360° picture of where a visitor arrives (NSWP-04, the owner's rule of 2026-11-20). BitPortal takes
 each picture itself, from the site's own scene, by script (`scripts/capture-panos.mjs`), and hosts it, named by its
 SHA-256, in `public/previews/`. The picture is shown as that site's door, with the site named and "listed by" BitPortal's
