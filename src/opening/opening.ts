@@ -41,10 +41,16 @@ function begin(box: HTMLElement): void {
   if (enterShellEarly()) return;
 
   // Heard once: the first page says it, and those after it don't say it again.
-  if (!since.said && opening.name) {
-    since.said = true;
+  if (!since.shellOnly && !since.said && opening.name) {
     const aloud = document.getElementById("opening-aloud");
-    if (aloud) setTimeout(() => { if (!box.classList.contains("failed")) aloud.textContent = openingWords(opening).replace("…", ""); }, 100);
+    const owner = top ? window as OpeningWindow : above;
+    if (aloud) setTimeout(() => {
+      // The frame and shell share this clock. A replacement can also win the race with this timer.
+      if (since.said || owner?.__bitportalEntering || box.classList.contains("failed")) return;
+      if (owner?.__bitportalOpening && owner.__bitportalOpening !== since) return;
+      aloud.textContent = openingWords(opening).replace("…", "");
+      since.said = true;
+    }, 100);
   }
 
   const failed = (how: Failed): void => {

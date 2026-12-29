@@ -7,3 +7,9 @@
 export const MAIN_PLACE_TITLE = "Cyberspace";
 /** Its path on this site; its address is this site's own (the kit believes a main place only on the Airlock's site). */
 export const MAIN_PLACE_PATH = "/walk/cyberspace/";
+
+/** The old link names the place with an exact fragment part, never with a search or room value. */
+export function isCyberspace({ pathname, hash }: Pick<Location, "pathname" | "hash">): boolean {
+  return /^\/walk\/cyberspace\/?$/.test(pathname)
+    || (/^\/walk(?:\/|$)/.test(pathname) && hash.replace(/^#/, "").split("&").includes("cyberspace"));
+}

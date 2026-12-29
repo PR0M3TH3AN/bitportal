@@ -3,6 +3,8 @@
  * goes through: the place's own, the one that keeps the screen, and the place inside it.
  */
 
+import { isCyberspace } from "../shared/main-place.js";
+
 /** A place on its way: its name in a sentence, its address where it is someone else's world, and whether it is ours. */
 export interface Opening {
   name: string;
@@ -31,7 +33,7 @@ export function openingOf(at: string, base: string, title = ""): Opening {
     // Its address is never the name: a long one would be cut there, and its end is the part that says whose it is.
     return { name: name && name !== oneLine(to.host) ? name : "a world", address: to.host, own: false };
   }
-  if (/^\/walk\/cyberspace\/?$/.test(to.pathname)) return { name: "Cyberspace", address: "", own: true };
+  if (isCyberspace(to)) return { name: "Cyberspace", address: "", own: true };
   if (/^\/walk\/?$/.test(to.pathname)) return { name: roomInLink(to.hash) ? "the room" : "your room", address: "", own: true };
   return { name: "", address: "", own: false };
 }
@@ -45,9 +47,14 @@ export const failedWords = (o: Pick<Opening, "name">, how: Failed = "load"): str
 // ---------------------------------------------------------------- the seconds, from page to page
 
 /** Since when somebody has been waiting (`Date.now()`), and whether a screen reader was told what is opening. */
-export interface Since { at: number; said: boolean }
+export interface Since {
+  at: number;
+  said: boolean;
+  /** After the first place the shell alone announces transitions, even when a child page arrives first. */
+  shellOnly?: boolean;
+}
 /** On the page that keeps the screen, for the place in its frame. */
-export type OpeningWindow = Window & { __bitportalOpening?: Since | null };
+export type OpeningWindow = Window & { __bitportalOpening?: Since | null; __bitportalEntering?: boolean };
 
 const KEPT = "bitportal:opening";
 /** Older than this it is another visit's. */

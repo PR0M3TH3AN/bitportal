@@ -9,7 +9,9 @@ import { PORTAL, room } from "./room-checks.mjs";
 const [dist, out, mode] = process.argv.slice(2);
 if (!dist || !out || !["desk", "headset"].includes(mode)) throw Error("Expected <dist> <out> desk|headset");
 mkdirSync(out, { recursive: true });
-const result = { mode, visits: [], errors: [] };
+// SPEED_MENDS=1 exercises the plain reset and the old hash link with an absent shell opening script.
+const mends = process.env.SPEED_MENDS === "1";
+const result = { mode, mends, visits: [], errors: [] };
 const save = () => writeFileSync(join(out, "arrival-" + mode + ".json"), JSON.stringify(result, null, 2));
 const timer = setTimeout(() => {
   result.errors.push("Trial exceeded 185 seconds");
@@ -29,11 +31,16 @@ try {
       if (msg[0] === "REQ") ws.send(JSON.stringify(["EOSE", msg[1]]));
       if (msg[0] === "EVENT") ws.send(JSON.stringify(["OK", msg[1].id, true, ""]));
     }));
+    let omitted = false;
     await ctx.route("**/*", route => {
       const url = new URL(route.request().url());
       if (["data:", "blob:"].includes(url.protocol)) return route.continue();
       if (url.origin === ICE_FROM) return iceStandIn(route);
       if (url.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Offline</title>" });
+      if (mends && place === "cyberspace" && url.href === PORTAL + "/opening.js" && route.request().frame().url().startsWith(PORTAL + "/shell/")) {
+        omitted = true;
+        return route.fulfill({ status: 200, contentType: "text/javascript", body: "" });
+      }
       if (url.origin === PORTAL) return serve(route, url.pathname);
       return route.abort();
     });
@@ -41,6 +48,18 @@ try {
       if (location.origin !== origin) return;
       if (top === window && location.pathname.startsWith("/walk/")) sessionStorage.setItem("trial-start", String(performance.timeOrigin));
       performance.setResourceTimingBufferSize(1500);
+    }, PORTAL);
+    if (mends) await ctx.addInitScript(origin => {
+      if (location.origin !== origin) return;
+      if (window === top && location.pathname === "/walk/" && location.search.includes("plain=0")) sessionStorage.setItem("bitportal:plain", "1");
+      new MutationObserver(changes => {
+        for (const change of changes) {
+          if (change.target.id !== "opening-aloud" || !change.target.textContent) continue;
+          const writes = JSON.parse(sessionStorage.getItem("trial-status") ?? "[]");
+          writes.push(change.target.textContent);
+          sessionStorage.setItem("trial-status", JSON.stringify(writes));
+        }
+      }).observe(document, { childList: true, subtree: true });
     }, PORTAL);
     const page = await ctx.newPage();
     page.setDefaultTimeout(12000);
@@ -60,8 +79,12 @@ try {
     page.on("requestfinished", req => {
       if (visit.shellRequestMs == null && new URL(req.url()).pathname.endsWith(".js")) visit.finishedBeforeShell++;
     });
-    const path = place === "room" ? "/walk/" : "/walk/cyberspace/";
-    await page.goto(PORTAL + path + (mode === "headset" ? "?xr=emulate" : ""), { waitUntil: "commit" });
+    const path = place === "room" || mends ? "/walk/" : "/walk/cyberspace/";
+    const entry = new URL(path, PORTAL);
+    if (mode === "headset") entry.searchParams.set("xr", "emulate");
+    if (mends && place === "room") entry.searchParams.set("plain", "0");
+    if (mends && place === "cyberspace") entry.hash = "cyberspace&q=old+dog";
+    await page.goto(entry.href, { waitUntil: "commit" });
     await page.waitForURL(PORTAL + "/shell/**", { waitUntil: "commit", timeout: 30000 });
     const frame = room(page) === page.mainFrame() ? await page.waitForEvent("framenavigated", {
       predicate: f => f.url().startsWith(PORTAL + path), timeout: 30000,
@@ -80,6 +103,12 @@ try {
         requests: scripts.map(r => ({ path: new URL(r.name).pathname, start: r.startTime, end: r.responseEnd })),
       };
     }));
+    if (mends) {
+      await page.waitForTimeout(200);
+      visit.status = await page.evaluate(() => JSON.parse(sessionStorage.getItem("trial-status") ?? "[]"));
+      const expected = place === "room" ? "Opening your room" : "Opening Cyberspace";
+      if (omitted !== (place === "cyberspace") || visit.status.length !== 1 || visit.status[0] !== expected) throw Error("Wrong opening announcement");
+    }
     const cyber = visit.requests.find(r => r.path.startsWith("/chunks/cyberspace-"));
     if (!visit.pressables || !!cyber !== (place === "cyberspace")) throw Error("Unexpected first picture or module");
     const menu = page.locator(".shell-menu");
