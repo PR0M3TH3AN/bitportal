@@ -9,9 +9,10 @@
 //     committed.
 //
 // What is real: this checkout's build under its built rules, the kit in it, every press. Made up: the relays (the
-// operators' real lists from trials/fixtures, nothing else), BitLogin (blank pages: a guest), the headset (iwer).
+// operators' real lists from trials/fixtures, nothing else), BitLogin (its signer answers that nobody
+// is signed in; its other pages are blank), the headset (iwer).
 //
-//   npm run build && npm run trial -- trials/room-frames.mjs
+//   npm run build && npm run trial -- trials/room-frames.mjs     (DIST=<another build's dist>: the same on that build)
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,7 +25,7 @@ const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spa
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const PORTAL = "https://portal.bitblocks.network";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const DIST = join(HERE, "..", "dist");
+const DIST = process.env.DIST ?? join(HERE, "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
 const SHOTS = process.env.SHOTS ?? "/tmp";
@@ -40,6 +41,21 @@ const check = (name, ok, got) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 700)}`}`);
 };
 const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f["#d"] || f["#d"].includes(e.tags.find((t) => t[0] === "d")?.[1]));
+
+/**
+ * BitLogin's hidden signer, stood in: nobody is signed in, and it says so at once. A page that never answers is another case:
+ * the room then waits some twenty seconds before it takes it that nobody is, and says nothing of signing in meanwhile.
+ */
+const signerPage = `<!doctype html><meta charset="utf-8"><script>
+const SITE = ${JSON.stringify(PORTAL)};
+const say = (m) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...m }, SITE);
+addEventListener("message", (e) => {
+  const d = e.data;
+  if (e.origin !== SITE || !d || d.nswp !== "nswp-signer") return;
+  say({ t: "state", ...(d.id ? { id: d.id } : {}), taken: true, unlocked: false });
+});
+say({ t: "ready" });
+</script>`;
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 async function open(options, path = "/walk/") {
@@ -60,6 +76,7 @@ async function open(options, path = "/walk/") {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin === SIGN_IN_ORIGIN && url.pathname === "/signer/") return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: signerPage });
     if ((url.origin === SIGN_IN_ORIGIN || url.origin === "https://login.bitportal.network")) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if (url.origin !== PORTAL) return route.abort();
     return portal(route, url.pathname);
