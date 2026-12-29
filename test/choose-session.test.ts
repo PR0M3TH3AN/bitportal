@@ -251,5 +251,6 @@ it("the words of an empty list name the nearest reason", () => {
   expect(noneWords({ signedIn: true, allowed: true, computers: [] })).toBe(CHOOSE.noComputer);
   expect(noneWords({ signedIn: true, allowed: true, computers: [{ answered: false, silent: false }, pc] })).toBe(CHOOSE.asking);
   expect(noneWords({ signedIn: true, allowed: true, computers: [pc, { answered: false, silent: true }] })).toBe(CHOOSE.none);
+  expect(wentTo("Sent. Codex will only read in this chat.", "Lamps")).toBe("Sent to Lamps. Codex will only read in this chat.");
   expect([wentTo("Waiting its turn", "Lamps"), wentTo("", "Lamps"), wentTo("Already removed on another page or device", "x")]).toEqual(["Waiting its turn in Lamps", CHOOSE.gone, "Already removed on another page or device"]);
 });

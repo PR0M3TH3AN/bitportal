@@ -80,7 +80,10 @@ it("recognizes a final file receipt without displaying the private path", () => 
   expect(fileReceipt(raw+" more")).toBeUndefined();
   expect(fileLabel("image/png")).toBe("Image");
   expect(progress(undefined,"Waiting")).toBe("Waiting");
-  expect(progress({key:"x",who:"note",text:"",at:1,delivery:"failed"},"Waiting")).toContain("failed");
+  const note = (delivery:string,text="") => progress({key:"x",who:"note",text,at:1,delivery},"Waiting");
+  expect(note("failed")).toBe("Not sent");
+  expect(note("failed","Its turn failed: it ended with 1")).toBe("Its turn failed: it ended with 1");
+  expect([note("queued"),note("unknown")]).toEqual(["On your computer","Not sure it arrived. Look before you send it again."]);
 });
 
 /** A file host that keeps what it is given, for as long as each was signed for. */

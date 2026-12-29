@@ -8,6 +8,9 @@
 // visitor: what the late one does is what is right, so nothing here has to be told what a press means (at a desk a door this
 // far off is walked to and not clicked; a tap opens Cyberspace's from anywhere). The tap on that door is held to more: it goes in.
 //
+// On a phone the tap in the middle is asked for at 0, 100 and 200 ms after the first picture: it did nothing for a moment
+// while the picture had yet to make way for the menu's bar, and the middle of the view was still level (2026-12-28).
+//
 // Said for each: what the press landed on, in the page and in the room, so a cover left over a room in sight shows.
 //
 // What is real: this checkout's build under its own rules, every press. Made up: the relays (empty), BitLogin (a guest).
@@ -25,7 +28,7 @@ const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
 const ROUNDS = Number(process.env.ROUNDS ?? 2);
-setTimeout(() => { console.log("FAIL not over in nine minutes"); process.exit(1); }, 540_000).unref();
+setTimeout(() => { console.log("FAIL not over in twelve minutes"); process.exit(1); }, 720_000).unref();
 
 const fail = [];
 let count = 0;
@@ -62,6 +65,14 @@ const watch = ({ late, on }) => {
     addEventListener("pointerup", () => setTimeout(() => { seen.stood = window.__bitportalTest?.where?.() ?? null; }, 0), { once: true });
   }, { capture: true });
   if (window.top === window || !location.pathname.startsWith("/walk/")) return;
+  // How far up the picture stands, clear of the menu's bar: each change, by this page's clock.
+  const shifts = (seen.shifts = []);
+  const eachFrame = () => {
+    const now = window.__bitportalTest?.state?.shift;
+    if (typeof now === "number" && shifts.at(-1)?.[1] !== now) shifts.push([Math.round(performance.now()), now]);
+    requestAnimationFrame(eachFrame);
+  };
+  requestAnimationFrame(eachFrame);
   const look = setInterval(() => {
     const h = window.__bitportalTest;
     const picture = h?.state?.firstPicture?.picture;
@@ -156,10 +167,20 @@ try {
       const name = `${c.name}, round ${n}${slow > 1 ? `, slowed ${slow} times` : ""}`;
       const say = (v) => (v.does ? `${Object.keys(v.does).filter((k) => v.does[k]).join("+") || "nothing"}; ${v.room.at - v.room.picture} ms after the first picture; landed on ${v.top?.landed ?? "nothing in the page"} and ${v.room.landed ?? "nothing in the room"}, the crossing "${v.room.crossing}"${v.top?.cover ? `, ${v.top.cover} up` : ""}` : v.how);
       console.log(`     ${name}\n       early: ${say(early)}\n       late:  ${say(late)}`);
+      console.log(`       the picture's shift, early: ${JSON.stringify(early.room?.shifts)}, first seen at ${early.room?.picture}; late: ${JSON.stringify(late.room?.shifts)}, first seen at ${late.room?.picture}`);
+      check(`${name}: the picture never leaps out of the menu's way`, [early, late].every((v) => (v.room?.shifts ?? [[0, 999]]).every(([, up]) => up < 80)), [early.room?.shifts, late.room?.shifts]);
       if (early.room?.at) soon[c.device].push(early.room.at - early.room.picture);
       check(`${name}: pressed as soon as it can be seen, it lands in the room, under no cover`, early.how === "pressed" && early.room?.landed?.startsWith("CANVAS"), early);
       check(`${name}: and does what the same press does later`, !!early.does && !!late.does && JSON.stringify(early.does) === JSON.stringify(late.does), { early, late });
       if (c.device === "phone" && c.on === "door") check(`${name}: it takes them in`, early.does?.went === true, early);
+      if (c.device === "phone" && c.on === "middle") {
+        for (const after of [100, 200]) {
+          const tap = await visit({ ...c, late: after, slow });
+          console.log(`       ${after} ms: ${say(tap)}`);
+          check(`${name}: a tap asked for ${after} ms after the first picture does the same`, !!tap.does && JSON.stringify(tap.does) === JSON.stringify(late.does) && !tap.errors.length, { tap, late });
+        }
+        check(`${name}: and that is to walk`, early.does?.walked === true && late.does?.walked === true, { early, late });
+      }
       check(`${name}: no page errors`, !early.errors.length && !late.errors.length, [early.errors, late.errors]);
     }
   }

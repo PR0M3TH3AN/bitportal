@@ -1,13 +1,13 @@
 import type { AgentLine } from "./agents.js";
+import { withoutNote } from "./agents-rest.js";
 
 /** Part of a thread's record above its newest page: its lines, and the place its computer pages back from next. */
 export interface Page { from: number; lines: AgentLine[] }
 
 const said = (l: AgentLine) => l.who === "user" || l.who === "agent";
-const whole = (text: string) => text.replace(/ \(\d+ more characters on the computer\)$/, "");
 const same = (a: AgentLine, b: AgentLine) => a.who === b.who && a.text === b.text && (a.undated ? !!b.undated : a.at === b.at && !b.undated);
 /** The newest reply of a session at work: it grows, and its time with it. */
-const grew = (a: AgentLine, b: AgentLine) => a.who === "agent" && b.who === "agent" && b.at >= a.at && whole(b.text).startsWith(whole(a.text));
+const grew = (a: AgentLine, b: AgentLine) => a.who === "agent" && b.who === "agent" && b.at >= a.at && withoutNote(b.text).startsWith(withoutNote(a.text));
 
 /** What stands above a newer snapshot of the same thread. A busy session's newest page starts later each time: what it
  *  left behind is kept, so nothing goes from under a reader's eye. The two are joined where the old lines, to their

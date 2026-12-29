@@ -24,12 +24,6 @@ The official homepage, lobby and approved public world visits count 10 and 30 vi
 
 On the BitAgents page, over a world and in the room, the same totals say how a message to one of your agents ended (sent, confirmed, read, answered, failed or silent), how long the first words of an answer took when somebody waited for them, in steps, whether it was Claude or Codex, and once a day for each open page that BitAgents was used on it, from which of those places and on which kind of device: never the words, their length, the thread, the computer or the account (`src/agents/endings.ts`). The room tells the page above it in those listed words alone (`src/shared/tell-outcome.ts`). The BitAgents page shows what is counted once somebody has their threads there, with the switch beside it; afterwards the switch is under **Computers**.
 
-## Optional lobby performance check
-
-On the official lobby page at `/doors/`, open Settings and choose **Run check**. Keep the tab visible for ten seconds. The result shows browser callback cadence, the longest gap and how many gaps exceeded 50 milliseconds. This measures the lobby on this device. It cannot establish headset or world frame rates.
-
-Choose **Discard** to keep the result off the network. **Send to BitPulse** sends only those three numbers and a random receipt for this run to the BitPulse diagnostics service over HTTPS. BitPulse's operator and the operator's own AI assistants can read it. Cloudflare sees the connection's IP address. Encrypted reports expire within seven days with up to 30 additional days in backups. There is no background reporting or relay publication. The control is unavailable in plain mode, when using custom relay lists, in frames, under browser privacy opt-outs and on other copies of the site.
-
 ## What it does
 
 - **The front page** (`/`, `src/landing/`) is about Cyberspace first (the owner,
@@ -145,7 +139,12 @@ Choose **Discard** to keep the result off the network. **Send to BitPulse** send
   the first is Cyberspace, always, through the door every world shows for it
   (the kit's door to the main place: taller, warm neon round it, hyperspace
   inside that turns as you walk round it); then your saved doors, in your own order;
-  the rest blank, "Save a door and it goes here". Save a door anywhere
+  the rest blank, "Save a door and it goes here". Not signed in, the first
+  blank one says "Doors on another device? Sign in to see them here.",
+  with a Sign in button, as long as two or more are blank
+  (`src/walk/blank-frames.ts`, `trials/doors-elsewhere.mjs`). From afar a blank
+  frame says only its first words, large enough to read from where you arrive;
+  the rest grows in as you come near. Save a door anywhere
   (a Cyberspace hall's door, the list of every door) and it takes the next
   frame; Remove, at the door in your room, empties it. Saved doors past the
   last frame are on the list and in Cyberspace's Saved Doors. An upright phone
@@ -1019,6 +1018,9 @@ npm run previews         # copy each preview into public/previews/, checked agai
 npm run previews:check   # the mirrored files still match
 ```
 
+A copy that no announcement kept here names any more is kept, and named: it may
+still be somebody's saved door. `npm run previews -- --prune` deletes those.
+
 The set and the curator's four listings are also **published to public Nostr
 relays**, so any NSWP client can read them. The lobby starts from the bundled
 copy and takes a newer one from relays if the same key has signed it (the
@@ -1147,8 +1149,10 @@ A computer shows here once it runs BitAgents (nswp-agents, `sessions-channel/hos
   BitAgents program, or "I have the nswp-agents repo" for the clone command); a computer that doesn't answer in 10 s
   ("no answer… it last answered 2 h ago"); computers added as another key (which key to sign in as); a host older than
   `status` ("its host is out of date"); a relay that can't be reached or won't let you in (its own words).
-- **Your computers.** Add one by pasting the npub its host prints when it starts, then the relays it listens on, in
-  the box at the bottom of the tab. They are kept on this device, for whoever is signed in. Nothing is added by a message alone:
+- **Before you sign in,** the page shows three made-up chats, what BitAgents is for, and that it needs a small program
+  on your computer, which isn't out yet. The link that program opens says only "Sign in", as whoever has it knows the rest.
+- **Your computers.** Under **Other ways**, add one by pasting the npub its host prints when it starts, then the relays
+  it listens on. They are kept on this device, for whoever is signed in. Nothing is added by a message alone:
   a computer that writes to say it is yours is shown as a question, Add or Ignore.
 - **Its sessions,** grouped under it: those waiting on you first, then those working, then the rest. Each says which
   it is (Claude Code or Codex) and what it is doing. All, Waiting on you and Working pick which are shown. A session
@@ -1167,9 +1171,10 @@ A computer shows here once it runs BitAgents (nswp-agents, `sessions-channel/hos
   A computer with nswp-agents D403 also sends you, once for each such file, a message sealed to you alone with what
   opens it, the conversation's name and each picture's file name, so that your files on BitRelay can show the picture and
   where it's from. That message ends when the picture does.
-- **What you send.** Your words go to that session as you typed them, shown "Sent from here · waiting for its
-  record" with how it went (waiting, started, finished, or why not). Once the session's record has them, they are
-  shown once, in their place, "Sent from here", and the notes of how it went give way to the record. Wake starts an
+- **What you send.** Your words go to that session as you typed them, with one of
+  three words for where they are: **Sent** once a relay has them, **On your computer** once your computer says so, and
+  **Read** only once the conversation there has them. In doubt it says "Not sure it arrived. Look before you send it
+  again." On the page a press on the word says exactly what is known. Read, they are shown once, in their place. Wake starts an
   idle session's turn with the hosts' fixed prompt, which has none of your words.
 - **In step.** A session's state comes with its record and with each change its computer sends (it pushes changes
   while you look), so a question answered in the app stops counting on the tab at once.
@@ -1185,7 +1190,8 @@ A computer shows here once it runs BitAgents (nswp-agents, `sessions-channel/hos
   The Airlock reads `who=agents` itself until its core does (`withAgents`, src/shared/who.ts).
 - **When it asks you.** A session waiting on your answer (a Claude Code question, or a plan to approve) is listed first
   and counted on the tab ("BitAgents · 1 needs you"). Opened, its question is in the conversation and each choice is a
-  row; answering from here comes later, so for now a choice says to answer on the computer.
+  row; answering from here comes later, so for now a choice says to answer on the computer. In the page's list such a
+  row says "needs you" and "Answer it at the computer.", and nothing else about replying.
 - **Sealed.** Everything you send is sealed by your sign-in address to that computer alone, and only you can open what
   it sends back. The relays see that a message reached it, never what it says, and BitPortal holds no key. The first
   time, your sign-in address asks whether BitPortal may send private messages (the same permission as Messages).

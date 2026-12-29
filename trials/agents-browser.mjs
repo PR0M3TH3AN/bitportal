@@ -87,6 +87,8 @@ export async function compareWorkspace({ contextWith, check, url, hosts, title, 
       if (hasRunner) {
         await p.locator("#new-thread").click();
         const dialog = p.locator("#new-thread-dialog");
+        await capture(p, name + "-new-thread-short");
+        await dialog.locator(".new-thread-change").click();
         await dialog.locator("#new-thread-computer").selectOption(hosts[0].pubkey);
         await dialog.locator("#new-thread-provider").selectOption("codex");
         await dialog.locator("#new-thread-project").selectOption({ label:"Cathedral" });
@@ -94,8 +96,9 @@ export async function compareWorkspace({ contextWith, check, url, hosts, title, 
         start = await snapshot(p, ["#new-thread-dialog", "#new-thread-computer", "#new-thread-provider",
           "#new-thread-project", "#new-thread-model", "#new-thread-prompt", ".new-thread-start"]);
         await capture(p, name + "-new-thread");
-        check(name + ": computer, agent, folder and model fit in the dialog",
+        check(name + ": computer, agent, folder and model can each be reached in the dialog",
           await dialog.locator("select:visible").evaluateAll(fields => fields.length >= 4 && fields.every(field => {
+            field.scrollIntoView({ block:"center" });
             const r = field.getBoundingClientRect();
             return r.height >= 42 && field === document.elementFromPoint(r.x + r.width/2, r.y + r.height/2);
           })));

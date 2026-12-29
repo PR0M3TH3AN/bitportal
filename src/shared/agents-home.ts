@@ -2,7 +2,7 @@
  * Agents, given BitPortal's own hand (agents.ts, agents-controls.ts): the visitor's computers from this device
  * (agent-hosts.ts), their signer through the "messages" permission BitLogin asks about once (session.ts, `askFor`),
  * and their relays. Used by the shell's menu, over every world at a desk, and by the room and Cyberspace, in a
- * headset too.
+ * headset too. Those two start without it (agents-later.ts); the Agents page starts with it.
  */
 import { computerSync } from "./agent-sync.js";
 import { runSync } from "./sync-run.js";
@@ -17,7 +17,7 @@ import { addAgentsControls, type AgentsTab, type PairOffer } from "./agents-cont
 import { follow, type Counts, type Follow } from "../agents/endings.js";
 import { chatNotifications } from "./chat-notifications.js";
 import { createAgents, type Agents } from "./agents.js";
-import { askFor, asks, knownSignedIn, messagesHeld, messagesReady, needsAllow, onSignedInChange, quietVault, readSignedIn, signIn, signInHost, stillOpenWords } from "./session.js";
+import { askFor, asks, messagesHeld, messagesReady, needsAllow, onSignedInChange, quietVault, readSignedIn, signIn, signInHost, stillOpenWords } from "./session.js";
 
 export interface HomeAgentsOptions {
   controls: Controls;
@@ -49,13 +49,6 @@ export interface HomeAgentsOptions {
   /** Where the daily totals of how messages end go from this page (endings.ts). */
   counts?: Counts;
 }
-
-/**
- * Who Agents is for: whoever BitPortal's own client of the sign-in address last said was signed in (session.ts,
- * `knownSignedIn`), never a guest and never someone going about as one. One reading for the shell, the room,
- * Cyberspace and the Agents page, so they never disagree, and the one key Agents seals and signs with.
- */
-export const agentsMe = (asGuest: boolean): string | null => (asGuest ? null : (knownSignedIn()?.pubkey ?? null));
 
 export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsTab; follow?: Follow; allowed(): boolean; again(): void } {
   // Let, and not held for less than BitPortal now asks (a sign-in address asking them to allow the grown set again).

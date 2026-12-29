@@ -28,6 +28,8 @@ const session = (): Store | null => {
 
 /** Whether this page came up because it was loaded again, by the browser's own reload or by `location.reload()`. */
 export const loadedAgain = (): boolean => (performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload";
+/** Whether this page came up by the browser's own Back or Forward. */
+export const cameByHistory = (): boolean => (performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "back_forward";
 
 /** Leave the mark for the place about to be loaded in the frame, where it is a room of this site's: `at`, its address here. */
 export function markRoom(at: string, storage: Store | null = session(), now = Math.floor(Date.now() / 1000)): void {

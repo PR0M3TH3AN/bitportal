@@ -1,12 +1,11 @@
 import { expect, it } from "vitest";
 
 /**
- * The most code the room's page (Cyberspace's too) may ask for as it starts, in packed KB. Weighed on 2026-12-27: 1074.
- * It was 1034 on 2026-12-25; the kit since 0.184.0 brought about 21 KB of the difference, the BitAgents tab about 17.
- * This isn't the new normal: 95 KB of it are the BitAgents tab, which nobody needs for the first step. Once that is loaded
- * when it is first used, this goes back to 1040 or below. Lower it with every change that makes it less.
+ * The most code the room's page (Cyberspace's too) may ask for as it starts, in packed KB. Weighed on 2026-12-28: 976.
+ * It was 1076 before BitAgents' tab came to be fetched later (src/shared/agents-later.ts). Lower it with every change
+ * that makes it less.
  */
-const MOST_KB = 1080;
+const MOST_KB = 990;
 
 it(`the room and Cyberspace ask for at most ${MOST_KB} KB of code before the first step`, async () => {
   const { execFileSync } = (await import(/* @vite-ignore */ ["node", "child_process"].join(":"))) as { execFileSync(file: string, args: string[], o: { encoding: string }): string };

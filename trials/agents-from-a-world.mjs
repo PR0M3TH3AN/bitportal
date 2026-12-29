@@ -214,7 +214,7 @@ window.__xr.installRuntime({ forceInstall: true });
   await placeHands(null);
   const onAgents = await until(async () => { const m = await menu(); return m.open && m.section === "agents" ? m : null; }, 20000);
   check("the room's menu is up on Agents, with nothing pressed", !!onAgents, await menu());
-  check("Agents says what it is for, for nobody signed in", /Sign in to see the Claude Code and Codex sessions on your computers/.test(onAgents?.note ?? ""), onAgents);
+  check("Agents says what it is for, for nobody signed in", /Talk to Claude Code and Codex on your own computer/.test(onAgents?.note ?? ""), onAgents);
 
   // ---- Back to the world: the bar's key, pointed at and pressed with the trigger.
   const host = new URL(WORLD_URL).host;

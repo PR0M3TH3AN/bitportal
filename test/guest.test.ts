@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { getPublicKey } from "@nswp/core";
 import { guestOf, heldForLess, knownGuest } from "../src/shared/session.js";
+import { HAVE_IT } from "../src/shared/agents-controls.js";
 import { homeBag, startGuestBag } from "../src/shared/bag.js";
 import { guestName as ours, SECURE, SECURE_FIRST, guestNote, isBrave } from "../src/shared/guest.js";
 import { issueGuestPass } from "../src/shared/pass.js";
@@ -36,7 +37,8 @@ describe("which guest this browser is", () => {
     expect(heldForLess({ signedIn: true, pubkey: someone })).toBe(false);
     expect(heldForLess(undefined)).toBe(false);
     // The Agents page's own row is a sign-in for a guest as well: its press never secured the guest account.
-    expect(await read("src/agents/main.ts")).toContain('signInRow: { label: () => "Sign in with BitLogin", press: () => void signInHere() },');
+    expect(await read("src/agents/main.ts")).toContain('signInRow: { label: () => pairing ? "Sign in with BitLogin" : HAVE_IT, press: () => void signInHere() },');
+    expect(HAVE_IT).toContain("sign in");
   });
 
   describe("from this browser's own note of it, for the page that keeps the screen", () => {
