@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { noteHit } from "nswp-sdk/three";
 import { createHandAim, type AimedMenus } from "../src/shared/hand-pointer";
+import { aimTargets } from "../src/walk/aim-targets";
 
 // Read as the other tests read sources: node's fs, out of the browser's types.
 const read = async (path: string): Promise<string> => {
@@ -160,9 +161,23 @@ describe("a hand at a menu", () => {
 
 describe("what the pages do with it", () => {
   it("finds nothing in what is hidden by the group it is in", async () => {
-    const src = await read("src/walk/main.ts");
-    expect(src).toContain("if (m && inSight(m)) showing.push(m)");
-    expect(src).toContain("for (let at: THREE.Object3D | null = o; at; at = at.parent) if (!at.visible) return false;");
+    // The room points at what this gives, asked anew each time.
+    expect(await read("src/walk/main.ts")).toContain("const aimable = () => collect(clickables);");
+    const { collect } = aimTargets<{ mesh: THREE.Object3D | null }>();
+    const [room, board, other] = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
+    const [one, two, three] = [new THREE.Mesh(), new THREE.Mesh(), new THREE.Mesh()];
+    room.add(board, other);
+    board.add(one, two);
+    other.add(three);
+    const all = [{ mesh: one }, { mesh: two }, { mesh: null }, { mesh: three }];
+    expect(collect(all)).toEqual([one, two, three]);
+    board.visible = false;
+    expect(collect(all)).toEqual([three]);
+    board.visible = true;
+    two.visible = false;
+    expect(collect(all)).toEqual([one, three]);
+    room.visible = false;
+    expect(collect(all)).toEqual([]);
   });
 });
 
