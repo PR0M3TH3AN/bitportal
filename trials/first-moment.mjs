@@ -86,6 +86,8 @@ async function visit(name, path, { line = null, hold = () => false, how = {}, wo
     window.__hold = late;
     window.__loads = [];
     let kept = [];
+    window.__heard = [];
+    addEventListener("message", (e) => window.__heard.push([Math.round(performance.now()), e.origin, e.source === document.querySelector("iframe")?.contentWindow, JSON.stringify(e.data)?.slice(0, 120)]));
     const frame = () => document.querySelector("iframe");
     // On the document: a frame's "load" goes no higher than that, so a listener on the window never hears it.
     document.addEventListener("load", (e) => {
@@ -132,6 +134,8 @@ async function visit(name, path, { line = null, hold = () => false, how = {}, wo
   v.page.on("pageerror", (e) => v.errors.push(String(e).slice(0, 200)));
   v.page.on("console", (m) => { const t = m.text(); if (t.startsWith("[trial] ")) v.told.push(JSON.parse(t.slice(8))); if (t.includes("the whole tab goes to")) v.leaves.push({ at: Date.now(), said: t }); });
   v.leaves = [];
+  v.said = [];
+  v.page.on("console", (m) => { if (!m.text().startsWith("[trial]")) v.said.push([Date.now() - v.t0, m.type(), m.text().slice(0, 200), m.location().url?.slice(-60)]); });
   v.asked = [];
   v.framed = [];
   for (const what of ["request", "requestfinished", "requestfailed"]) v.page.on(what, (q) => { if (q.isNavigationRequest() && q.frame() !== v.page.mainFrame() && q.url().startsWith(PORTAL)) v.framed.push([Date.now() - v.t0, what, q.url().slice(PORTAL.length)]); });
@@ -291,6 +295,14 @@ const cases = {
     await top.locator(".shell-cover .opening-again").tap({ timeout: 3000 });
     const pressed = Date.now() - loaded;
     const state = [];
+    // What the page inside does after the press: is its code there, did it run, whom does it take for the page around?
+    for (const wait of [1500, 4000]) {
+      await sleep(wait);
+      const f = inFrame(v);
+      console.log(`     LOOK inside, ${Date.now() - v.t0} ms: ${JSON.stringify(await Promise.race([sleep(3000).then(() => "no answer in 3 s"), f ? f.evaluate(() => ({ at: location.href, origin: self.origin, readyState: document.readyState, framed: parent !== self, sees: (() => { try { return top.location.href; } catch (e) { return String(e); } })(), sandboxed: (() => { try { sessionStorage.getItem("x"); return false; } catch (e) { return String(e); } })(), sign: document.getElementById("opening")?.className, ready: window.__bitportalTest?.state?.ready, scripts: [...document.scripts].map((e) => [e.src, e.type]), files: performance.getEntriesByType("resource").map((e) => [e.name.slice(-60), Math.round(e.startTime), Math.round(e.duration), e.responseStatus]) })).catch((e) => String(e).slice(0, 300)) : "no page of ours in the frame"]))}`);
+      console.log(`     LOOK heard by the page around: ${JSON.stringify(await top.evaluate(() => window.__heard))}`);
+    }
+    console.log(`     LOOK console: ${JSON.stringify(v.said)}`);
     for (let i = 0; i < 24; i++) { state.push([Date.now() - v.t0, await top.evaluate(() => [document.querySelector(".shell-cover")?.className, window.__loads?.length, document.querySelector("iframe")?.getAttribute("src")]).catch((e) => String(e).slice(0, 80)), v.page.frames().map((f) => f.url().slice(0, 70))]); await sleep(250); }
     check(`${name}: pressed within the four seconds`, !!loaded && pressed < 3500, { loaded, pressed });
     const up = await v.until(async () => { const l = await v.look(); return l.ready && !l.seen && !(await words(v)); }, 90_000);
