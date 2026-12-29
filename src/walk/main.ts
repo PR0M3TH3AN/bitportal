@@ -1293,7 +1293,7 @@ async function start(): Promise<void> {
   const pillMaps = { save: pillTexture("Save"), remove: pillTexture("Remove"), back: pillTexture("Put it back"), list: pillTexture("See the list"), there: pillTexture("Go there"), signIn: pillTexture("Sign in") };
   // Drawn once each: four blank frames beside one another say the same.
   const blankSigns = {
-    "sign-in": { far: blankWords(BLANK_WORDS["sign-in"].far, 0.28, INK), near: blankWords(BLANK_WORDS["sign-in"].near, 0.12, INK) },
+    "sign-in": { far: blankWords(BLANK_WORDS["sign-in"].far, 0.26, INK), near: blankWords(BLANK_WORDS["sign-in"].near, 0.12, INK) },
     save: { far: blankWords(BLANK_WORDS.save.far, 0.32, "#c4cad6"), near: blankWords(BLANK_WORDS.save.near, 0.12, "#c4cad6") },
   };
   const shared = new Set<THREE.Texture>([archMask, ...Object.values(pillMaps), ...Object.values(blankSigns).flatMap((s) => [s.far.map, s.near.map])]);
@@ -1445,7 +1445,7 @@ async function start(): Promise<void> {
   };
 
   /** The blank frames' words, and how far each has gone over from the large ones to the whole sentence. */
-  let blanks: { group: THREE.Group; far: THREE.Mesh; near: THREE.Mesh; k: number | null }[] = [];
+  let blanks: { group: THREE.Group; far: THREE.Mesh; near: THREE.Mesh; says: Blank; k: number | null }[] = [];
   const blankWord = (sign: { map: THREE.Texture; geo: THREE.BufferGeometry }) => {
     const mesh = new THREE.Mesh(sign.geo, new THREE.MeshBasicMaterial({ map: sign.map, transparent: true, depthWrite: false }));
     mesh.position.z = 0.05;
@@ -1460,7 +1460,7 @@ async function start(): Promise<void> {
       const k = b.k === null || !motion || Math.abs(want - b.k) < 0.002 ? want : b.k + (want - b.k) * Math.min(1, dt * 7);
       if (k === b.k) continue;
       b.k = k;
-      const pose = blankPose(k);
+      const pose = blankPose(k, b.says);
       b.far.scale.setScalar(pose.far.size);
       b.far.position.y = pose.far.y;
       b.near.visible = k > 0.02;
@@ -1486,7 +1486,7 @@ async function start(): Promise<void> {
       const far = blankWord(blankSigns[text.blank].far), near = blankWord(blankSigns[text.blank].near);
       near.visible = false;
       group.add(frame, far, near);
-      blanks.push({ group, far, near, k: null });
+      blanks.push({ group, far, near, says: text.blank, k: null });
     }
     if (button) {
       const b = pill(button.map, widePillGeo);

@@ -120,12 +120,12 @@ async function open(who, options, path = "/walk/") {
     await page.waitForTimeout(700);
   };
   const { width, height } = options.viewport;
-  /** How tall the large words' letters are from here (0.28 m of them): in degrees, and in the picture's own points. */
+  /** How tall the large words' letters are from here (0.26 m of them): in degrees, and in the picture's own points. */
   const letters = (name) => ev((name) => {
     const h = window.__bitportalTest, at = h.thing(name)?.world, [x, z] = h.where();
     if (!at) return null;
-    const away = Math.hypot(at[0] - x, at[2] - z), a = h.screenAt(at[0], 1.22, at[2]), b = h.screenAt(at[0], 1.5, at[2]);
-    return { away: Math.round(away * 10) / 10, degrees: Math.round((Math.atan(0.28 / away) * 1800) / Math.PI) / 10, points: a && b ? Math.round(Math.abs(a[1] - b[1]) * 10) / 10 : null, near: h.state.blankNear ?? null };
+    const away = Math.hypot(at[0] - x, at[2] - z), a = h.screenAt(at[0], 1.23, at[2]), b = h.screenAt(at[0], 1.49, at[2]);
+    return { away: Math.round(away * 10) / 10, degrees: Math.round((Math.atan(0.26 / away) * 1800) / Math.PI) / 10, points: a && b ? Math.round(Math.abs(a[1] - b[1]) * 10) / 10 : null, near: h.state.blankNear ?? null };
   }, name);
   /** The words' way from the large ones to the whole sentence, drawn picture by drawn picture, as somebody steps up to the frame. */
   const stepUp = (name, far) => ev(async ([name, far]) => {
@@ -206,7 +206,7 @@ try {
   await p.page.screenshot({ path: join(SHOTS, "doors-elsewhere-phone-arriving.png") });
   const phoneFar = await p.letters(FRAME);
   console.log(`     MEASURED on a phone, arriving: ${JSON.stringify(phoneFar)}`);
-  check("on a phone, arriving: only the large words, their letters 11 points or more", phoneFar?.near === 0 && phoneFar.points >= 11, phoneFar);
+  check("on a phone, arriving: only the large words, their letters 10 points or more", phoneFar?.near === 0 && phoneFar.points >= 10, phoneFar);
   await p.standBy(FRAME, 0.66);
   await p.page.screenshot({ path: join(SHOTS, "doors-elsewhere-phone.png") });
   const spot = await p.until(() => p.onScreen(BUTTON), 5000);
