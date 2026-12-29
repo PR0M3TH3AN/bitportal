@@ -1456,7 +1456,7 @@ const TOLD = { "bitpulse.usage.words": "3" };
 /** Comments made in worlds, on their card (trials/agents-comments.mjs). */
 async function commentsPage() {
   const { comments } = await import("./agents-comments.mjs");
-  await comments({ contextWith, check, press, until, wait, core, PORTAL, RELAY, OWNER_KEY, titles, ids, turns: () => calls().filter((c) => c.step === "turn"),
+  await comments({ contextWith, check, press, until, wait, core, PORTAL, RELAY, OWNER_KEY, titles, ids, calls, turns: () => calls().filter((c) => c.step === "turn"),
     seed: { ...SIGNED_IN, ...TOLD, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "trial:kept": "true",
       "bitportal:agent-hosts": JSON.stringify([{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }]) },
     goAgents: async (page) => {

@@ -21,7 +21,7 @@ import { interruptedSends, type DeliveryStore } from "./agents-interrupted.js";
 import { fileReceipt } from "./agents-file-receipt.js";
 import { joinPages, olderThan, trimPages, type Page } from "./agents-record.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
-import { peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, AGENTS_TITLE_CHARS, plainWords, isSessionId, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
+import { resumeWords, type ResumeLimits, peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, AGENTS_TITLE_CHARS, plainWords, isSessionId, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
 import { openingPace } from "./opening-pace.js";
 import { cleanHostName, cleanHostRelays, type AgentHost } from "./agent-hosts.js";
 import { ago } from "./agent-time.js";
@@ -125,6 +125,8 @@ export interface SendResult {
   line?: string;
   /** Nothing went: it failed here, or the computer isn't answering. Left out where the visitor has something to put right. */
   step?: "failed" | "silent";
+  /** What they couldn't see before it went: how this chat is held, where it wasn't open. */
+  about?: string;
 }
 
 /** A line of a session's conversation, as Agents shows it. */
@@ -360,6 +362,10 @@ export function oneRowEach(st: HostState): HostState {
 
 /** How long a session's record is followed for (`open`), and how often it is asked again while shown. */
 const OPEN_S = 300;
+/** How long a message waits for a closed chat's limits. Without them nothing goes. */
+const LIMITS_MS = 8_000;
+/** And for its turn to end, where it is at work; then for a list that lets it be sent to again. */
+const WORKS_MS = 20_000, FRESH_MS = 5_000;
 const REOPEN_MS = 240_000;
 // Live updates are primary. Check the open chat on the visible page once a
 // minute and coalesce foreground, online and restored-page notifications.
@@ -642,6 +648,13 @@ export function createAgents(o: AgentsOptions): Agents {
       else if (reply.verb==="result" && reply.content.ok===false)
         answered(reply.answers,{missing:readResult(reply.content).why.startsWith("no such session on ")});
       return;
+    }
+    // What a chat that isn't open may do, asked before a message goes to it. Its record is kept as any other.
+    if (ours && reply.answers && sent.get(reply.answers)?.line==="limits-lookup") {
+      const m = reply.verb==="messages" ? readMessages(reply.content) : null;
+      // Only what it says: at work it says nothing of them, and says them as soon as the turn is over.
+      answered(reply.answers,m && m.session===sent.get(reply.answers)?.session ? {limits:m.resumeLimits, working:m.state!=="idle"} : {});
+      if (!m) return;
     }
     if (reply.verb === "result" && reply.answers && sent.get(reply.answers)?.host === reply.from && answered(reply.answers ?? undefined, reply.content)) return;
     if (!ours) {
@@ -1445,6 +1458,30 @@ export function createAgents(o: AgentsOptions): Agents {
     const seen = lastAnswer(h.pubkey);
     return `Nothing was sent: ${states.get(h.pubkey)?.state.host || h.name} isn't answering. ${seen ? `It last answered ${ago(seen, sec())}.` : "It hasn't answered here yet."}`;
   };
+  /**
+   * A saved Codex chat's limits as its computer says them now, without opening it here, or why nothing may go to it. The
+   * page only repeats them: its computer reads them again as the message comes, and refuses it where they differ. A chat
+   * that is at work, on the comment before this one say, is waited for a little: they are known once it has finished.
+   */
+  const limitsOf = async (h: AgentHost, session: string): Promise<{ limits: ResumeLimits } | { said: string }> => {
+    let ticket = "", timer: ReturnType<typeof setTimeout> | undefined, works = false, finish!: (limits?: ResumeLimits) => void;
+    const answer = new Promise<ResumeLimits | undefined>((done) => { finish = done; });
+    const wait = (ms: number) => { clearTimeout(timer); timer = setTimeout(() => finish(), ms); };
+    const hear = (said: Record<string, unknown>) => {
+      if (said.limits) return finish(said.limits as ResumeLimits);
+      if (said.working === undefined) return finish();
+      if (said.working && !works) wait(WORKS_MS);
+      works = !!said.working;
+    };
+    try {
+      // For as long as an open chat is followed: a shorter one would end what another page of theirs follows.
+      const r = await command(h, "open", { session, for: OPEN_S }, session, "limits-lookup", (id) => { ticket = id; streaming.add(id); awaited.set(id, hear); });
+      if (!r.ok) return { said: r.said };
+      if (!works) wait(LIMITS_MS);
+      const limits = await answer;
+      return limits ? { limits } : { said: works ? "Codex is still at work in this chat. Send it again when it has finished." : "Its computer didn’t say what Codex may do in this chat. Try again, or open the chat in BitAgents and send it there." };
+    } finally { clearTimeout(timer); streaming.delete(ticket); awaited.delete(ticket); }
+  };
   const open = async (host: string, session: string) => {
     const h = hostBy(host);
     if (!h) return;
@@ -1830,7 +1867,24 @@ export function createAgents(o: AgentsOptions): Agents {
       const off = states.get(host)?.state.sessions.find((x) => x.id === session)?.can.includes("send") ? await notThere(h) : "";
       if (off) return { ok: false, said: off, step: "silent" };
       if (started !== generation || h.owner !== o.me() || hostBy(host)?.addedAt !== h.addedAt) return { ok: false, said: "Account or computer changed. Nothing sent." };
-      const s = states.get(host)?.state.sessions.find((x) => x.id === session);
+      const its = () => states.get(host)?.state.sessions.find((x) => x.id === session);
+      const closed = (x?: AgentSession) => x?.kind === "codex" && x.where === "saved" && x.can.includes("send") && following?.key !== keyOf(host, session) && !details.get(keyOf(host, session))?.resumeLimits;
+      // Nobody has seen how far this chat may go: its computer is asked first. It goes on with just what it had, or not at all.
+      const looked = closed(its()) ? await limitsOf(h, session) : undefined;
+      if (started !== generation || h.owner !== o.me() || hostBy(host)?.addedAt !== h.addedAt) return { ok: false, said: "Account or computer changed. Nothing sent." };
+      const limits = looked && "limits" in looked ? looked.limits : undefined, no = looked && "said" in looked ? looked.said :
+        limits === "unavailable" ? "Its computer can’t check what Codex may do in this chat. Go on with it in Codex on that computer." :
+        // Its extra folders would be gone from then on: theirs to decide, in the chat, which says so over the message box.
+        limits === "folder" || limits === "both" ? "This chat has extra folders, and Codex would go on without them. Open the chat in BitAgents to send it all the same, or go on in Codex on that computer." : "";
+      if (no) return { ok: false, said: no, step: "failed" };
+      const about = resumeWords(limits);
+      // It was at work a moment ago, and the list may still say so: only a fresh one brings Send back.
+      if (limits && !its()?.can.includes("send")) {
+        await list(h.pubkey);
+        for (const end = now() + FRESH_MS; now() < end && started === generation && !its()?.can.includes("send");) await new Promise((r) => setTimeout(r, 100));
+        if (started !== generation || h.owner !== o.me() || hostBy(host)?.addedAt !== h.addedAt) return { ok: false, said: "Account or computer changed. Nothing sent." };
+      }
+      const s = its();
       if (!s || !s.can.includes("send")) return { ok: false, said: "It can't be sent to from here just now: its computer says why under its name." };
       if (model !== undefined && !details.get(keyOf(host, session))?.models?.includes(model))
         return { ok: false, said: "That model is no longer available. Choose a model again." };
@@ -1838,7 +1892,7 @@ export function createAgents(o: AgentsOptions): Agents {
           details.get(keyOf(host,session))?.steerTurn !== steerTurn))
         return {ok:false,said:"That turn changed. Nothing queued. Review before sending."};
       const key=keyOf(host,session);
-      const resumeLimits=s.kind==="codex" && s.where==="saved" ? details.get(key)?.resumeLimits ?? "normal" : undefined;
+      const resumeLimits=s.kind==="codex" && s.where==="saved" ? limits ?? details.get(key)?.resumeLimits ?? "normal" : undefined;
       if (resumeLimits==="unavailable" || resumeLimits && following?.key===key && following.waiting && !details.has(key))
         return {ok:false,said:"Check the chat’s permissions before sending. Your draft stays here."};
       const same = JSON.stringify([h.owner, host, session, words, model ?? "", steerTurn ?? ""]);
@@ -1882,7 +1936,7 @@ export function createAgents(o: AgentsOptions): Agents {
         return m ? { ok: false, said: `${r.said} The note in the conversation says whether to send it again.`, line } : { ok: false, said: r.said, line, step: "failed" };
       }
       changed();
-      return { ok: true, said: "Sent to the relay. Waiting for your computer.", line };
+      return { ok: true, said: "Sent to the relay. Waiting for your computer.", line, ...(about ? { about } : {}) };
     },
     wake: async (host, session) => {
       const h = hostBy(host);

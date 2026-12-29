@@ -275,12 +275,12 @@ export function commentsDesk(o: CommentsDeskOptions) {
     stand(id, said);
   }
   /** Follows it until the computer says it has it. */
-  function watch(id: string, line: string, target: CommentTarget, sure: boolean): void {
+  function watch(id: string, line: string, target: CommentTarget, sure: boolean, about = ""): void {
     let off = () => {}, late: ReturnType<typeof setTimeout> | undefined;
     const stop = () => { off(); clearTimeout(late); watches.delete(stop); };
     const look = () => {
       const step = target.step(line);
-      if (step === "has" || step === "turn") stop(), settle(id, "sent", step === "turn" ? "Waiting its turn" : "Sent");
+      if (step === "has" || step === "turn") stop(), settle(id, "sent", step === "turn" ? "Waiting its turn" : about ? `Sent. ${about}` : "Sent");
       else if (step === "failed") stop(), unsent(id, "Not sent. The note in the chat says why.");
       else if (step === null) stop(), stand(id, UNSURE);
     };
@@ -361,7 +361,7 @@ export function commentsDesk(o: CommentsDeskOptions) {
         if (result.ok && !result.line) settle(id, "sent", "Sent");
         else if (result.line && result.step !== "failed" && result.step !== "silent") {
           if (!result.ok) stand(id, UNSURE);
-          watch(id, result.line, target, result.ok);
+          watch(id, result.line, target, result.ok, result.about);
         } else if (!result.ok && !result.said) stand(id, UNSURE);
         else unsent(id, `Not sent. ${result.said}`);
         return true;
