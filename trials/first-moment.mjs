@@ -80,6 +80,15 @@ async function visit(name, path, { line = null, hold = () => false, how = {}, wo
   // The place's own building meets a fault, once: something it asks of the browser throws.
   if (breaks) await ctx.addInitScript(() => { try { if (window === window.top || !location.pathname.startsWith("/walk/") || sessionStorage.getItem("trial:broke")) return; sessionStorage.setItem("trial:broke", "1"); document.fonts.load = () => { throw new Error("a fault of the trial's own"); }; } catch { /* a page with no storage */ } });
   await ctx.addInitScript(watch);
+  // Only watched: each time the page in the frame reaches for the page around it (to say `here`, or to ask whether it is framed), and from where in its code.
+  await ctx.addInitScript(() => {
+    if (window === window.top || !location.pathname.startsWith("/walk/")) return;
+    const real = window.parent;
+    window.__reached = [["init", Math.round(performance.timeOrigin), real !== window]];
+    try {
+      Object.defineProperty(window, "parent", { configurable: true, get() { if (window.__reached.length < 60) window.__reached.push([Math.round(performance.now()), document.readyState, (new Error().stack ?? "").split("\n").slice(2, 5).map((l) => l.trim().slice(-90)).join(" < ")]); return real; } });
+    } catch (e) { window.__reached.push(["can't be watched", String(e)]); }
+  });
   // Made up: what the place in the frame says is heard only so long after its page has loaded (`__hold`, in ms).
   await ctx.addInitScript((late) => {
     if (window !== window.top) return;
@@ -299,7 +308,7 @@ const cases = {
     for (const wait of [1500, 4000]) {
       await sleep(wait);
       const f = inFrame(v);
-      console.log(`     LOOK inside, ${Date.now() - v.t0} ms: ${JSON.stringify(await Promise.race([sleep(3000).then(() => "no answer in 3 s"), f ? f.evaluate(() => ({ at: location.href, origin: self.origin, readyState: document.readyState, framed: parent !== self, sees: (() => { try { return top.location.href; } catch (e) { return String(e); } })(), sandboxed: (() => { try { sessionStorage.getItem("x"); return false; } catch (e) { return String(e); } })(), sign: document.getElementById("opening")?.className, ready: window.__bitportalTest?.state?.ready, scripts: [...document.scripts].map((e) => [e.src, e.type]), files: performance.getEntriesByType("resource").map((e) => [e.name.slice(-60), Math.round(e.startTime), Math.round(e.duration), e.responseStatus]) })).catch((e) => String(e).slice(0, 300)) : "no page of ours in the frame"]))}`);
+      console.log(`     LOOK inside, ${Date.now() - v.t0} ms: ${JSON.stringify(await Promise.race([sleep(3000).then(() => "no answer in 3 s"), f ? f.evaluate(() => ({ at: location.href, reached: window.__reached, origin: self.origin, readyState: document.readyState, framed: parent !== self, sees: (() => { try { return top.location.href; } catch (e) { return String(e); } })(), sandboxed: (() => { try { sessionStorage.getItem("x"); return false; } catch (e) { return String(e); } })(), sign: document.getElementById("opening")?.className, ready: window.__bitportalTest?.state?.ready, scripts: [...document.scripts].map((e) => [e.src, e.type]), files: performance.getEntriesByType("resource").map((e) => [e.name.slice(-60), Math.round(e.startTime), Math.round(e.duration), e.responseStatus]) })).catch((e) => String(e).slice(0, 300)) : "no page of ours in the frame"]))}`);
       console.log(`     LOOK heard by the page around: ${JSON.stringify(await top.evaluate(() => window.__heard))}`);
     }
     console.log(`     LOOK console: ${JSON.stringify(v.said)}`);
