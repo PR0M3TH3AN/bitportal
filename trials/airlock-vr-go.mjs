@@ -5,7 +5,9 @@
 //     the real address whole, and nothing of the flat Airlock is decided underneath;
 //   - Back on the card goes back to the world they came from;
 //   - Go: the world is asked for while the session is still presenting, at an arrival address that says it comes
-//     from a headset, by `location.assign` (BitBrowser carries it), never by BitBrowser's own Airlock;
+//     from a headset, by the page's own move (BitBrowser carries it), never by BitBrowser's own Airlock;
+//   - one Back from the world leads to the world they came from, never to `/go/`, which would send them on again; and
+//     so does BitBrowser's Go back while the world is still on its way (stood in: `window.stop()`);
 //   - a known world goes straight through, with only Stop;
 //   - "Look around on this screen" instead: the flat Airlock, as it always was;
 //   - from a desk (no `xr=1`), `/go/` loads none of the headset's scene;
@@ -78,6 +80,7 @@ try {
   /** Every page of the Airlock asked for, every world page asked for, and the world's answer held until let go. */
   const goAsked = [];
   const worldAsked = [];
+  let holdWorld = false;
   await ctx.route("**/*", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -97,6 +100,8 @@ try {
     }
     if (worlds.length && req.resourceType() === "document") {
       worldAsked.push({ url: req.url(), top: req.frame() === req.frame().page().mainFrame() });
+      // Held: this one world page never answers, until the page stops asking.
+      if (holdWorld) { holdWorld = false; return; }
       return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in world</title><h1>A stand-in world</h1>" });
     }
     if (worlds.length) return route.fulfill({ status: 404, body: "" });
@@ -218,6 +223,17 @@ try {
   check("Go: the page moves to the world while still presenting", goPressed && went?.xr === "presenting" && went?.moved?.presenting === true && went?.moved?.carried === true, went);
   check("to its arrival address, told it comes from a headset, never by BitBrowser's own Airlock", !!said && said.immersive === true && new URL(went.moved.to).origin === new URL(address).origin && went.navigated.length === 0, { said: said && { immersive: said.immersive }, navigated: went?.navigated });
   await page.waitForURL((u) => u.origin === new URL(address).origin, { timeout: 30000 }).catch(() => {});
+  /** One Back, as the browser's own: where it leads, and whether the Airlock was on the way. */
+  const oneBack = async () => {
+    const from = page.url(), asked = goAsked.length;
+    await ev(() => { history.back(); }).catch(() => {});
+    await until(() => page.url() !== from, 15000);
+    await wait(3000);
+    return { from: from.replace(/#.*/, "#…"), to: page.url(), go: goAsked.length - asked };
+  };
+  const cameFrom = (b) => b.to === address && b.go === 0;
+  const back1 = await oneBack();
+  check("one Back from the world: the world they came from, not the Airlock", new URL(back1.from).origin === new URL(address).origin && cameFrom(back1), back1);
 
   // ---- A known world: straight through, with only Stop. The doors set straight through again (the kit's default), as
   // a visitor who never turned "Ask at each door" on has them.
@@ -235,6 +251,24 @@ try {
   check("again, a known world: presenting", launchedAgain && straight?.xr === "presenting", straight);
   check("a known world goes straight through: no card, only Stop, while presenting", straight?.moved?.presenting === true && straight?.card?.stop === "Stop" && !straight?.card?.title, straight);
   await page.waitForURL((u) => u.origin === new URL(address).origin, { timeout: 30000 }).catch(() => {});
+  const back2 = await oneBack();
+  check("the same after a known world, gone straight through to", new URL(back2.from).origin === new URL(address).origin && cameFrom(back2), back2);
+
+  // ---- Stopped while the world is still on its way (BitBrowser's Go back): the world they came from.
+  await page.goto(address, { timeout: 60000 });
+  await page.goto(airlockFromHeadset, { timeout: 60000 });
+  await page.locator("#nswp-enter-vr").waitFor({ state: "visible", timeout: 30000 });
+  await watchMove();
+  const n3 = worldAsked.length, r3 = reports.length, g3 = goAsked.length;
+  holdWorld = true;
+  const launchedThird = await pressOffer("#nswp-enter-vr");
+  const onItsWay = await leftFor(n3, r3);
+  const waiting = page.url();
+  await ev(() => { window.stop(); }).catch(() => {});
+  await until(() => page.url() === address, 15000);
+  await wait(3000);
+  check("stopped while the world is on its way: the world they came from, and they stay there", launchedThird && !!onItsWay && !holdWorld && waiting.startsWith(`${PORTAL}/go/`) && page.url() === address && goAsked.length === g3, { waiting: waiting.replace(/#.*/, "#…"), to: page.url(), go: goAsked.length - g3 });
+  holdWorld = false;
 
   // ---- "Look around on this screen": the flat Airlock, as it always was (a first visit again, so it asks).
   await page.goto(`${PORTAL}/go/`, { timeout: 60000 });
