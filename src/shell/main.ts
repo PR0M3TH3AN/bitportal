@@ -31,6 +31,7 @@ import { INSTANCE } from "../shared/instance.js";
 import { markRefuses, placeStands, PLAIN_KEY, showsInShell, strangersSite } from "../shared/shell.js";
 import { isMenuKey } from "../shared/menu-keys.js";
 import { whereTheyAre } from "./where-they-are.js";
+import { whoseWord } from "./whose-word.js";
 import type { ShellMenu } from "./menu.js";
 // The settings reader, in a build with the menu on; a stand-in that reads nothing, in a build with it off
 // (scripts/build.mjs chooses): so an ordinary build's first file loads nothing for a menu it hasn't got.
@@ -740,7 +741,7 @@ addEventListener("message", (e: MessageEvent) => {
   if (givenUp && e.origin === givenUp) return;
   const said = e.data as { nswp?: unknown; fill?: unknown; at?: unknown; to?: unknown } | null;
   if (!said || typeof said !== "object") return;
-  let ofNext = false;
+  let twice = false;
   // Refresh pressed in our own room or Cyberspace: this page is loaded again, and the room with it (shared/renew.ts).
   if ((said as { bitportal?: unknown }).bitportal === "renew") {
     if (e.origin === location.origin) renewBoth();
@@ -753,9 +754,7 @@ addEventListener("message", (e: MessageEvent) => {
     // The same place again (a reload, or its own page's `here` said twice) is no arrival: the room it showed isn't
     // carried into itself. The world's own storage keeps what the visitor pressed there.
     const samePlace = !!lastHere && lastHere.origin === e.origin && (lastHere.data as { at?: unknown }).at === said.at;
-    // Said for the page that has just loaded (late), or for the one about to (a place says it as its script starts,
-    // before its page has finished loading).
-    ofNext = !unheard && (!ownLate || ownLate !== ownInFrame());
+    twice = whose.here();
     lastHere = e;
     unheardWords = [];
     // Answered from here, always, and before anything else is done about the new place: this is a few lines,
@@ -782,12 +781,10 @@ addEventListener("message", (e: MessageEvent) => {
   // A page's last word (`lastWord`) is only counted: the menu hears the frame alone.
   if (e.source === view.contentWindow) for (const fn of [...menuHears]) {
     fn(e);
-    // The kit's end takes a first `here` for the page that loaded without one, and would drop this place, its menu with
-    // it, as its own load comes. Said once more, it is the coming load's.
-    if (ofNext && loadedUnsaid) fn(e);
+    // The page before it loaded without a word: said once, the menu would drop this place at its own load (whose-word.ts).
+    if (twice) fn(e);
   }
   if (said.nswp === "here") {
-    loadedUnsaid = false;
     // Proven by the browser's word for where it came from: a world BitPortal shows stays, anything else is cleared.
     leaveUsage();
     const epoch = usageEpoch;
@@ -825,10 +822,12 @@ addEventListener("message", (e: MessageEvent) => {
         if (may) lastProven = where;
       });
     }
+    // Said for the page that has just loaded (late), or for the one about to (a place says it as its script starts,
+    // before its page has finished loading).
     if (unheard) {
       clearTimeout(unheard);
       unheard = null;
-    } else if (ofNext) heard = true;
+    } else if (!ownLate || ownLate !== ownInFrame()) heard = true;
     ownLate = null;
     tell();
   } else if (said.nswp === "comment" && e.source === view.contentWindow && lastHere?.origin === e.origin) {
@@ -901,13 +900,19 @@ document.addEventListener("fullscreenchange", () => {
 });
 /** Whether the page coming into the frame has said where it is, before its page finished loading. */
 let heard = false;
-/** The last page to load hasn't said where it is, nor any since: its files didn't come, or the frame was cleared. */
-let loadedUnsaid = false;
+/** The same as the menu has to hear it (whose-word.ts). Another site's page shows no document: null. */
+const whose = whoseWord(() => {
+  try {
+    return view.contentDocument;
+  } catch {
+    return null;
+  }
+});
 /** Waiting, after a page loaded without saying, for it to say so late. */
 let unheard: ReturnType<typeof setTimeout> | null = null;
 view.addEventListener("load", () => {
   viewLoaded = true;
-  loadedUnsaid = !heard;
+  whose.load();
   // A panel that was up was for the place that has gone. Its frame is kept, hidden, until this place says whose it
   // is ("here"); a place that never says is never shown the panel at all.
   panel?.close();
@@ -1091,7 +1096,7 @@ void begin().then((first) => {
           },
           hear: heardByMenu,
           // Not where the place that is up has said so and its own load is still to come.
-          loaded: viewLoaded && !heard,
+          loaded: viewLoaded && !whose.early,
           signInHost: host,
           openPanel,
           panelOpen: () => !!panel?.open,
