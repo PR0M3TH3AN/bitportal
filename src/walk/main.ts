@@ -37,7 +37,7 @@ import { hashAfterRefresh, isOwnRoom, givenUp, keepRoomInLink, placeFromStart, r
 import { sayNoGraphics, watchGraphics } from "./no-graphics.js";
 import { signInCard } from "./sign-in-card.js";
 import { refusedEnd, tellAnswerTime, tellArrival, tellCrossing, tellDoorTime, tellMessage, tellUsed } from "../shared/tell-outcome.js";
-import { askAround, isRenewing } from "../shared/renew.js";
+import { askAround, cameByHistory, isRenewing } from "../shared/renew.js";
 import { leavingOnPurpose } from "nswp-sdk/keep-open";
 import { enterShell, goFrom, hereAgain, inShell, linksLeaveWhole, markShown } from "../shared/shell.js";
 import { linesAsOne, oneLine } from "../shared/one-line.js";
@@ -53,7 +53,8 @@ import { MOUSE_REFUSED, mouseHold } from "./mouse-hold.js";
 import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, wasRefreshed, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { createPlaceChange } from "./place-change.js";
 import { askAgain } from "../shared/ask-again.js";
-import { arrivalTurn, doorEdges, nearestViewFirst, phoneLanding, turnToShow, turnTowards } from "./arrival-turn.js";
+import { forgetBack, keepBack, staysTheirs, takeBack, type Back } from "../shared/cyber-back.js";
+import { ownTurn, arrivalTurn, BEFORE_TAPPED, doorEdges, nearestViewFirst, phoneLanding, turnToShow, turnTowards } from "./arrival-turn.js";
 import { createDoorWalk } from "./door-walk.js";
 import { createCornerWalk, reachOf, type Spot } from "./round-corners.js";
 import { keepTipLine } from "./tip-line.js";
@@ -83,7 +84,7 @@ import { agentsMe } from "../shared/agents-me.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
-import { keptSignIn, stillOpenWords, tipOpen, askSignInAfresh, signInFree, signInSilent, whyUnsigned, knownSignedIn, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, signInHeldBack, usePanel } from "../shared/session.js";
+import { keptSignIn, stillOpenWords, tipOpen, askSignInAfresh, signInFree, signInSilent, whyUnsigned, knownSignedIn, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, signInHeldBack, onSignedInChange, whoIsHere, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
 import { askPastSilence, createPassAgain, passWaitWords, seenByName } from "./pass-again.js";
@@ -96,6 +97,7 @@ import { decidePreview, hallPicture, loadPreview, pickPreview } from "../shared/
 import { loadRoom } from "../shared/room.js";
 import { addSaved, isSaved, loadSaved, readLeft, refreshSaved, rememberLeft, takeOff, restoreSaved, savedEntries, storeSaved, WALL_DOORS, type SavedPlace, leftOffWords } from "../shared/saved.js";
 import { morePlace, ROOM_RADIUS, wallPlace } from "../shared/wall.js";
+import { type Blank, BLANK_WORDS, blankFrames, blankPose, nearness } from "./blank-frames.js";
 import { followedAuthors, loadFollowed, refreshFollowed, storeFollowed } from "../shared/lists.js";
 import { loadSettings, saveSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
@@ -123,6 +125,7 @@ import { createWorkerFeed } from "bitfeed";
 import { composeShelves, shelfCandidates } from "../shared/rank.js";
 import { handOver } from "../shared/moved.js";
 import { openingDone, openingFault } from "../opening/done.js";
+import { onceMore } from "../opening/once-more.js";
 import { askViewer, mutedWorld, type Viewer } from "../shared/viewer.js";
 import { wordsOf, type RoomWords } from "../shared/room-words.js";
 import { searchesAlone, setSearchesAlone } from "../shared/shared-halls.js";
@@ -275,6 +278,8 @@ interface TestHooks {
   itemUse?: () => void;
   itemSecond?: () => void;
   teleport(x: number, z: number): void;
+  /** Which way they look over the ground, their own head's turn in a headset too: degrees, to the left positive. */
+  looks?: () => number;
   /** Cyberspace, while the visitor is in it: what its panel says and what its arm shows. */
   cyberspace?: () => unknown;
   /** Cyberspace's halls made again with their full pictures near or never (the owner's pictures of both). */
@@ -430,6 +435,27 @@ function pillTexture(text: string): THREE.CanvasTexture {
   });
 }
 
+/** A blank frame's words, `em` metres high: no plate, and a dark edge that holds them off the sky and the city behind. */
+const BLANK_W = 1.36;
+function blankWords(lines: readonly string[], em: number, color: string): { map: THREE.CanvasTexture; geo: THREE.PlaneGeometry } {
+  const PX = 480, line = em * 1.08, h = line * lines.length + em * 0.3;
+  const map = canvasTexture(Math.round(BLANK_W * PX), Math.round(h * PX), (g) => {
+    g.font = `700 ${em * PX}px "Ubuntu Sans V", system-ui, sans-serif`;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.lineJoin = "round";
+    g.lineWidth = em * PX * 0.2;
+    g.strokeStyle = "rgba(6,9,14,0.92)";
+    g.fillStyle = color;
+    lines.forEach((text, i) => {
+      const at: [string, number, number, number] = [text, (BLANK_W / 2) * PX, (em * 0.15 + line * (i + 0.5)) * PX, (BLANK_W - em * 0.2) * PX];
+      g.strokeText(...at);
+      g.fillText(...at);
+    });
+  });
+  return { map, geo: new THREE.PlaneGeometry(BLANK_W, h) };
+}
+
 function infoLines(entry: Entry, why: string, vr: boolean, rated: string = ""): string {
   const host = hostParts(entry.world.url);
   const g = document.createElement("canvas").getContext("2d")!;
@@ -583,8 +609,8 @@ async function start(): Promise<void> {
   const arrivedSearching = searchFromHash(location.hash);
   if (location.hash.replace(/^#/, "").split("&").some((p) => p === "q" || p.startsWith("q="))) history.replaceState(history.state, "", `${location.pathname}${location.search}${arrivedSearching.rest}`);
   // Their own room, named in the link, is still theirs after a refresh (link-room.ts). Coming home from a world is none.
-  const refreshed = wasRefreshed() && !location.hash.replace(/^#/, "").split("&").includes("back") ? hashAfterRefresh(location.hash) : null;
-  if (refreshed) history.replaceState(history.state, "", `${location.pathname}${location.search}${refreshed}`);
+  const withRoom = wasRefreshed() && !location.hash.replace(/^#/, "").split("&").includes("back") ? hashAfterRefresh(location.hash) : null;
+  if (withRoom) history.replaceState(history.state, "", `${location.pathname}${location.search}${withRoom}`);
   let searchOnArrival = startsInCyberspace ? arrivedSearching.text : null;
   if (startsInCyberspace) {
     renderer.domElement.style.visibility = "hidden";
@@ -724,6 +750,8 @@ async function start(): Promise<void> {
   let guestKey: string | null = null;
   /** Whether it is known yet who this visitor is here: someone signed in, this browser's guest, or nobody. */
   let whoKnown = false;
+  /** The wall's first blank frame says what is true for whoever is here now (`blankFrames`): set once the walls are built. */
+  let whoOnWall: () => void = () => {};
   /** Known by the kit's world signer, and not yet by BitPortal's own client: BitPortal's Allow is one press away. */
   let knownByWorldOnly = false;
   facts.named = () => !!signedInKey && !goesAsGuest();
@@ -932,6 +960,7 @@ async function start(): Promise<void> {
     chosen = `${who ? "a" : "g"}:${key}`;
     if (same) {
       refreshFollowing();
+      whoOnWall();
       return;
     }
     const first = !whoKnown;
@@ -942,6 +971,7 @@ async function start(): Promise<void> {
     roomIdentity = undefined;
     whoKnown = true;
     refreshFollowing();
+    whoOnWall();
     // Settings kept with their profile: fetched behind the room, which has already started from this browser's own.
     if (first) startSync();
     controls.setTarget("");
@@ -1264,8 +1294,13 @@ async function start(): Promise<void> {
   // ?wall=2 shows two doors a wall: a test aid for what happens when a wall is full.
   const perWall = Math.max(1, Math.min(WALL_DOORS, Number(params.get("wall")) || WALL_DOORS));
   const archMask = archMaskTexture();
-  const pillMaps = { save: pillTexture("Save"), remove: pillTexture("Remove"), back: pillTexture("Put it back"), list: pillTexture("See the list"), there: pillTexture("Go there") };
-  const shared = new Set<THREE.Texture>([archMask, ...Object.values(pillMaps)]);
+  const pillMaps = { save: pillTexture("Save"), remove: pillTexture("Remove"), back: pillTexture("Put it back"), list: pillTexture("See the list"), there: pillTexture("Go there"), signIn: pillTexture("Sign in") };
+  // Drawn once each: four blank frames beside one another say the same.
+  const blankSigns = {
+    "sign-in": { far: blankWords(BLANK_WORDS["sign-in"].far, 0.28, INK), near: blankWords(BLANK_WORDS["sign-in"].near, 0.12, INK) },
+    save: { far: blankWords(BLANK_WORDS.save.far, 0.32, "#c4cad6"), near: blankWords(BLANK_WORDS.save.near, 0.12, "#c4cad6") },
+  };
+  const shared = new Set<THREE.Texture>([archMask, ...Object.values(pillMaps), ...Object.values(blankSigns).flatMap((s) => [s.far.map, s.near.map])]);
   const doorGeo = new THREE.PlaneGeometry(DOOR_W, DOOR_H);
   const plateH = PLATE_W * (420 / 1024);
   const plateGeo = new THREE.PlaneGeometry(PLATE_W, plateH);
@@ -1413,15 +1448,50 @@ async function start(): Promise<void> {
     return door;
   };
 
-  /** A place on the visitor's wall with no door yet. It says what will go there. */
-  const makeEmpty = (slot: number, text: string, button?: { map: THREE.Texture; say: string; act: () => void }) => {
+  /** The blank frames' words, and how far each has gone over from the large ones to the whole sentence. */
+  let blanks: { group: THREE.Group; far: THREE.Mesh; near: THREE.Mesh; k: number | null }[] = [];
+  const blankWord = (sign: { map: THREE.Texture; geo: THREE.BufferGeometry }) => {
+    const mesh = new THREE.Mesh(sign.geo, new THREE.MeshBasicMaterial({ map: sign.map, transparent: true, depthWrite: false }));
+    mesh.position.z = 0.05;
+    return mesh;
+  };
+  const poseBlanks = (eye: THREE.Vector3, dt: number): void => {
+    const motion = controls.theme.motion;
+    for (const b of blanks) {
+      b.group.getWorldPosition(signAt);
+      const want = nearness(Math.hypot(signAt.x - eye.x, signAt.z - eye.z), motion);
+      // A step in a headset is a jump: the words follow it in a moment, and don't jump with it.
+      const k = b.k === null || !motion || Math.abs(want - b.k) < 0.002 ? want : b.k + (want - b.k) * Math.min(1, dt * 7);
+      if (k === b.k) continue;
+      b.k = k;
+      const pose = blankPose(k);
+      b.far.scale.setScalar(pose.far.size);
+      b.far.position.y = pose.far.y;
+      b.near.visible = k > 0.02;
+      b.near.scale.setScalar(Math.max(0.001, pose.near.size));
+      b.near.position.y = pose.near.y;
+      (b.near.material as THREE.MeshBasicMaterial).opacity = k;
+    }
+    // For trials: the first blank frame's, which is made again, and so stands last here, once it is known who they are.
+    state.blankNear = blanks.find((b) => b.group === firstBlank?.group)?.k ?? null;
+  };
+
+  /** A place on the visitor's wall with no door yet. It says what will go there: a blank one in words read from afar. */
+  const makeEmpty = (slot: number, text: string | { blank: Blank }, button?: { map: THREE.Texture; say: string; act: () => void }): THREE.Group => {
     const group = new THREE.Group();
     place(group, slot);
     const { frame, metal } = doorFrame(new THREE.Color(ACCENT).multiplyScalar(0.3), { still: true });
     emptyMetals.push(metal);
-    const label = textSprite(text, "#aab0bd", 1.3);
-    label.position.set(0, 1.25, 0.05);
-    group.add(frame, label);
+    if (typeof text === "string") {
+      const label = textSprite(text, "#aab0bd", 1.3);
+      label.position.set(0, 1.25, 0.05);
+      group.add(frame, label);
+    } else {
+      const far = blankWord(blankSigns[text.blank].far), near = blankWord(blankSigns[text.blank].near);
+      near.visible = false;
+      group.add(frame, far, near);
+      blanks.push({ group, far, near, k: null });
+    }
     if (button) {
       const b = pill(button.map, widePillGeo);
       b.position.set(0, 0.62, 0.05);
@@ -1429,6 +1499,32 @@ async function start(): Promise<void> {
       clickables.push({ mesh: b, say: button.say, act: button.act });
     }
     walls.shortcuts.add(group);
+    return group;
+  };
+
+  /** The first blank frame, by its place, with how many there are: the one that may ask somebody not signed in to. */
+  let firstBlank: { slot: number; count: number; says: Blank; group: THREE.Group } | null = null;
+  /** Not signed in, and known to be so: an account that hasn't answered yet is not "signed out". */
+  const signedOut = (): boolean => whoKnown && !signedInKey && !knownSignedIn();
+  const makeFirstBlank = (slot: number, count: number) => {
+    const says = blankFrames(count, signedOut())[0]!;
+    const group = says === "sign-in" ? makeEmpty(slot, { blank: says }, { map: pillMaps.signIn, say: "Sign in, and the doors you saved come here.", act: () => void signInHere() }) : makeEmpty(slot, { blank: says });
+    group.name = `first-blank-${says}`;
+    if (says === "sign-in") group.children.at(-1)!.name = "first-blank-press";
+    firstBlank = { slot, count, says, group };
+    state.firstBlank = says;
+  };
+  // Who they are is known a moment after the wall stands, and changes when they sign in or out. Only that one frame is
+  // made again for it, never the wall: the doors beside it, and their pictures, stay.
+  whoOnWall = () => {
+    if (!firstBlank || blankFrames(firstBlank.count, signedOut())[0] === firstBlank.says) return;
+    const { slot, count, group } = firstBlank;
+    const its = new Set<THREE.Object3D>(group.children);
+    clickables = clickables.filter((c) => !c.mesh || !its.has(c.mesh));
+    blanks = blanks.filter((b) => b.group !== group);
+    emptyWall(group);
+    group.removeFromParent();
+    makeFirstBlank(slot, count);
   };
 
   /** A sign past the last door of a full wall, leading to everything as a list. */
@@ -1464,6 +1560,7 @@ async function start(): Promise<void> {
     const vouched = await strangersThrough(known.map((entry) => ({ id: entry.id, adult: audienceOf(entry.world) === "adult", entry })), roomAccess());
     const ordered = [...listedOrder, ...vouched.map(({ entry }) => ({ entry, why: "From someone you don't follow. Its own site vouches for it." }))];
     emptyWall(walls.shortcuts);
+    blanks = [];
     for (const d of doors) walkDoors.drop(d.group);
     doors = [];
     clickables = [...standing];
@@ -1486,7 +1583,10 @@ async function start(): Promise<void> {
       makeEmpty(frame++, `Removed\n${removed.title}`, { map: pillMaps.back, say: `Put ${removed.title} back in its frame.`, act: () => void putBack() });
     }
     const blank = FRAMES - frame;
-    while (frame < FRAMES) makeEmpty(frame++, "Save a door\nand it goes here");
+    firstBlank = null;
+    state.firstBlank = null;
+    if (blank > 0) makeFirstBlank(frame++, blank);
+    while (frame < FRAMES) makeEmpty(frame++, { blank: "save" });
     // For trials: what fills each frame now.
     state.frames = { count: FRAMES, cyberspace: 1, home: ownHome ? ownHome.title || ownHome.url : null, saved: shown.map((e) => e.world.title), removed: lastRemoved?.title ?? null, blank, beyond };
     if (beyond > 0) makeMore(FRAMES, beyond);
@@ -1772,6 +1872,8 @@ async function start(): Promise<void> {
     state.left = how;
     everyDoor?.close();
     rememberLeft({ id: entry.id, from: "walk" });
+    if (cyber) keepWhere(entry.id);
+    else forgetBack();
     try {
       localStorage.setItem(USED_A_DOOR, "1"); // they know how a door works now
     } catch {
@@ -2274,7 +2376,7 @@ async function start(): Promise<void> {
       if (!doorLit(far) && found.reach) {
         farDoorAt = [doorSpot.x, doorSpot.z];
         facingNow.set(0, 0, 1).applyQuaternion(found.reach.getWorldQuaternion(new THREE.Quaternion()));
-        farDoorStop = doorSpot.clone().addScaledVector(facingNow, 1.6);
+        farDoorStop = doorSpot.clone().addScaledVector(facingNow, renderer.xr.isPresenting ? 1.6 : BEFORE_TAPPED);
       }
       return { hit: { door: { door: clickables.indexOf(found), far }, floor: true }, thing: null, door: found };
     }
@@ -2394,6 +2496,9 @@ async function start(): Promise<void> {
     raycaster.setFromCamera(ndc, camera);
     panelDrag = !renderer.xr.isPresenting && !!panels?.pointer("down", raycaster);
     dragging = !panelDrag;
+    // A touch while the view turns to the door they walked to ends the turn. On the way there it doesn't: tapping on is
+    // still wanting that door.
+    if (!stroll.going) faceAtEnd = null;
     lastX = e.clientX;
     lastY = e.clientY;
     moved = 0;
@@ -2604,7 +2709,10 @@ async function start(): Promise<void> {
     return phoneLanded ? nearestViewFirst(places, doorEdges(doorway.position, doorway.rotation.y), halfAcross()) : places;
   };
   /** Cyberspace's own places round its arrival, for whoever comes while somebody stands there: never the room's, 600 m off. */
-  const cyberPlaces = (at: Cyberspace) => entryPlaces({ position: [at.spawn.x, 0, at.spawn.z], yaw: 0 }, ENTRY_PLACES_ROOMS);
+  const cyberPlaces = (at: Cyberspace) => {
+    const { x, z, yaw } = cyberAt ?? { ...at.spawn, yaw: 0 };
+    return entryPlaces({ position: [x, 0, z], yaw: THREE.MathUtils.radToDeg(yaw) }, ENTRY_PLACES_ROOMS);
+  };
   hooks.entryPlaces = () => arrivalPlaces().map((p) => ({ at: [p.position[0], p.position[2]], ok: Math.hypot(p.position[0], p.position[2]) <= RADIUS }));
   /** Cyberspace's own room on this site (the kit's rooms, 8 a lobby): the room named `cyberspace`. */
   const CYBER_ROOM = "cyberspace";
@@ -3305,6 +3413,8 @@ async function start(): Promise<void> {
   // A refresh is not an arrival. Whoever was here is put back where they stood (further down), and if the refresh
   // ended a headset session, the way back into one is offered first, as it is to someone coming home.
   const stay = createStay();
+  // This page is two places 600 m apart, and a refresh reads by its address: each place's is kept under its own.
+  const stayInTheOther = createStay({ name: startsInCyberspace ? "/walk/" : MAIN_PLACE_PATH, refreshed: false });
   const stood = cameBack ? null : stay.before;
   const backToHeadset = fromHeadset || !!stood?.headset;
   let offered = backToHeadset;
@@ -3439,6 +3549,10 @@ async function start(): Promise<void> {
     rig.position.x += x - headNow.x;
     rig.position.z += z - headNow.z;
     walkDoors.reset();
+  };
+  hooks.looks = () => {
+    const d = camera.getWorldDirection(new THREE.Vector3());
+    return Math.round(THREE.MathUtils.radToDeg(Math.atan2(-d.x, -d.z)) * 10) / 10;
   };
   hooks.face = (degrees) => (rig.rotation.y = THREE.MathUtils.degToRad(degrees));
 
@@ -3765,6 +3879,91 @@ async function start(): Promise<void> {
   let cyberTurn: { x: number; z: number } | null = null;
   /** That way, kept past their first touch: a press on Enter VR is one too. */
   let cyberYaw: number | null = null;
+  /** Where they came back to, if they did: whoever stands there already, the next free place is beside it. */
+  let cyberAt: { x: number; z: number; yaw: number } | null = null;
+  const looking = new THREE.Vector3();
+  /** Where they are in Cyberspace, kept for this tab: by the door of `id` as they go through it, else for a page loaded again. */
+  const keepWhere = (id?: string): void => {
+    if (!cyber) return;
+    camera.getWorldPosition(headNow);
+    // In a headset, which way they look is their head's, not the rig's.
+    camera.getWorldDirection(looking);
+    const yaw = renderer.xr.isPresenting && Math.hypot(looking.x, looking.z) >= 0.3 ? Math.atan2(-looking.x, -looking.z) : rig.rotation.y;
+    keepBack({ by: id ? "door" : "here", ...cyber.whereIs(headNow, id), x: headNow.x, z: headNow.z, yaw, query: cyber.state.query, topic: cyber.state.topic }, whoIsHere());
+  };
+  // Somebody else is here now, however that came: what was searched for goes from the panel too.
+  let whoWas = whoIsHere();
+  onSignedInChange(() => {
+    const who = whoIsHere();
+    if (!staysTheirs(whoWas, who)) cyber?.clearSearch();
+    whoWas = who;
+  });
+  const keepHere = (): void => {
+    if (!places.pending && !leaving) keepWhere();
+  };
+  addEventListener("pagehide", keepHere);
+  setInterval(keepHere, 1000);
+  /** How long the stars wait for the door they left by, and for one that isn't among its hall's any more. */
+  const BACK_WITHIN_MS = 1000;
+  const GONE_AFTER_MS = 400;
+  /** Stood back where `back` says, under the stars. False where there is nowhere of the kind: they arrive as anyone does. */
+  const standBack = async (at: Cyberspace, back: Back, current: () => boolean): Promise<boolean> => {
+    const since = performance.now();
+    for (;;) {
+      const place = at.standBy(back, renderer.xr.isPresenting ? 45 : halfAcross());
+      const took = performance.now() - since;
+      if (place) {
+        cyberAt = { x: place.x, z: place.z, yaw: place.yaw };
+        rig.rotation.y = place.yaw;
+        hooks.teleport(place.x, place.z);
+      }
+      if (place?.sure || (place?.rest && took > GONE_AFTER_MS) || took > BACK_WITHIN_MS) {
+        state.cameBack = { to: !place ? "start" : !place.sure ? "place" : back.id ? "door" : "as before", ms: Math.round(took) };
+        if (!place) cyberAt = null;
+        return !!place;
+      }
+      await pause(25);
+      if (!current()) return false;
+    }
+  };
+  /**
+   * In a headset, turned so that whichever way their own head is, they look `yaw`: under the stars, once, before anything
+   * is seen. Somebody who came out of a door looking aside arrived looking at a wall.
+   * A session that has only just begun doesn't know yet which way that is. The camera then still stands as it stood
+   * before, and turned by it they looked aside (the desktop, 2026-12-28). So the headset itself is asked, each frame,
+   * until it gives a pose with a way round: one way for arriving in a session and for a session begun here.
+   */
+  let aimAt: number | null = null;
+  /** The way they were turned to, while the stars are up: the headset may still put its own middle elsewhere. */
+  let aimedAt: number | null = null;
+  const aimUnderStars = (frame: XRFrame | undefined): void => {
+    if (aimAt === null && aimedAt === null) return;
+    // Whoever sees the place is never turned.
+    if (!cyber || !renderer.xr.isPresenting || crossing.frameMode() !== "cover") return void (aimAt = aimedAt = null);
+    const space = renderer.xr.getReferenceSpace();
+    const pose = aimAt === null || !space ? null : frame?.getViewerPose(space);
+    const own = pose ? ownTurn(pose.transform.orientation) : null;
+    if (aimAt === null || !pose || own === null) return;
+    camera.getWorldPosition(headNow);
+    const { x, z } = headNow;
+    // The camera is given this pose with the next picture only: taken now, so that they stand where they should.
+    const { position: p, orientation: o } = pose.transform;
+    camera.position.set(p.x, p.y, p.z);
+    camera.quaternion.set(o.x, o.y, o.z, o.w);
+    rig.rotation.y = aimAt - own;
+    hooks.teleport(x, z);
+    aimedAt = aimAt;
+    aimAt = null;
+    state.headAimed = { times: ((state.headAimed as { times: number } | undefined)?.times ?? 0) + 1, under: crossing.frameMode() };
+  };
+  /** The longest the stars wait for a headset's word on which way the head is. It comes with its first frames. */
+  const HEAD_WITHIN_MS = 2000;
+  /** Turned to look `yaw`, or waited for long enough: then they are let in, and turned only if the stars are still up. */
+  const headAimed = async (yaw: number, current: () => boolean): Promise<void> => {
+    const until = performance.now() + HEAD_WITHIN_MS;
+    aimAt = yaw;
+    while (aimAt !== null && performance.now() < until && current()) await pause(4);
+  };
   /** Turned just far enough that the Feed's first two doors are whole in the picture (arrival-turn.ts), before it is seen. */
   const turnToDoors = (at: Cyberspace): void => {
     camera.getWorldPosition(headNow);
@@ -3782,6 +3981,10 @@ async function start(): Promise<void> {
     if (cyber && rig.rotation.y === cyberYaw) rig.rotation.y = cyber.spawn.facing;
     cyberTurn = cyberYaw = null;
     faceAtEnd = null;
+    aimAt = cyber ? rig.rotation.y : null;
+    aimedAt = null;
+    // The headset's own middle set anew: what was read before it no longer holds, and the next pose is by the new one.
+    renderer.xr.getReferenceSpace()?.addEventListener("reset", () => (aimAt ??= aimedAt));
   });
   /** Stepped aside for somebody who stands there already (the kit's presence): turned again for where they are now. */
   const keepCyberTurn = (): void => {
@@ -3791,6 +3994,14 @@ async function start(): Promise<void> {
     if (Math.hypot(headNow.x - cyberTurn.x, headNow.z - cyberTurn.z) > 0.3) turnToDoors(cyber);
   };
   const cyberspaceFile = askAgain(() => import("./cyberspace.js"), import.meta.url);
+  /** Still arriving there, under the sign, and its file is gone: the page loads itself again, once. Later it never does by itself. */
+  const goneOnArriving = async (fault: unknown): Promise<never> => {
+    const sign = document.getElementById("opening");
+    if (startsInCyberspace && sign && !sign.classList.contains("gone") && !renderer.xr.isPresenting && (await onceMore())) return new Promise<never>(() => {});
+    throw fault;
+  };
+  /** This page came up because it was loaded again, or by Back or Forward: for the first way into Cyberspace only. */
+  let refreshed = startsInCyberspace && (kitThree.wasRefreshed() || cameByHistory());
   const enterCyber = async (side?: number) => {
     if (cyber || travelHeld()) return;
     const restore = sourcePose();
@@ -3814,9 +4025,13 @@ async function start(): Promise<void> {
     });
     if (!trip) return;
     try {
-      const [{ createCyberspace }, kept] = await Promise.all([cyberspaceFile(), loadPool()]);
+      const [{ createCyberspace }, kept] = await Promise.all([cyberspaceFile().catch(goneOnArriving), loadPool()]);
       if (!trip.current()) return;
       cyberPool = kept.events;
+      // By the door they left through; or, this page loaded again or come back to by Back or Forward, where they stood. Come to search for something, neither.
+      const kept0 = takeBack(whoIsHere());
+      const back = kept0 && !searchOnArrival && (kept0.by === "door" || refreshed) ? kept0 : null;
+      refreshed = false;
       poolCatalog = null;
       for (const o of roomThings()) if (o) o.visible = false;
       roomLook = { fog: scene.fog, background: scene.background };
@@ -3829,7 +4044,8 @@ async function start(): Promise<void> {
         camera,
         controls,
         // Searched for on arriving, once: going in again later starts with nothing searched, as ever.
-        searching: searchOnArrival ?? "",
+        searching: searchOnArrival ?? back?.query ?? "",
+        searchingTopic: back?.topic ?? "",
         hallDoor: (entry, why, stranger) => hallDoorOf(entry, why, stranger),
         addGate: (gate, entry, ask) => {
           const to = hostParts(entry.world.url);
@@ -3921,7 +4137,15 @@ async function start(): Promise<void> {
       hooks.teleport(target.spawn.x, target.spawn.z);
       cyberTurn = cyberYaw = null;
       // Come with something searched for, the search hall ahead is what they want to see.
-      if (!searched && !renderer.xr.isPresenting) turnToDoors(target);
+      cyberAt = null;
+      const stoodBack = back ? await standBack(target, back, trip.current) : false;
+      if (!trip.current()) return;
+      if (!stoodBack && !searched && !renderer.xr.isPresenting) turnToDoors(target);
+      if (renderer.xr.isPresenting) {
+        // By where they stand, not by how the rig is turned: a session begun on the way may have been turned already.
+        await headAimed((cyberAt as { yaw: number } | null)?.yaw ?? target.spawn.facing, trip.current);
+        if (!trip.current()) return;
+      }
       trip.ready(() => {
         if (location.pathname !== "/walk/cyberspace/") history.replaceState(history.state, "", `/walk/cyberspace/${location.search}${roomPart(location.hash)}`);
         controls.setTitle("Cyberspace");
@@ -3981,9 +4205,14 @@ async function start(): Promise<void> {
       if (!standable(out.x, out.z)) throw new Error("No safe Room spawn");
       rig.rotation.y = Math.atan2(out.x, out.z);
       hooks.teleport(out.x, out.z);
+      // Joining the room from here on, it is round this spot that they are stepped aside.
+      arrivedAt = { x: out.x, z: out.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y) };
+      phoneLanded = false;
       trip.ready(() => {
         if (location.pathname !== "/walk/") history.replaceState(history.state, "", `/walk/${location.search}${roomPart(location.hash)}`);
         releaseCyber(was);
+        // Gone out by its own door: the next time in is from the start.
+        forgetBack();
         roomLook = null;
         controls.setTitle("Your room");
         document.title = "Your room · BitPortal";
@@ -4040,7 +4269,7 @@ async function start(): Promise<void> {
     const { known, strangers } = cyberWorlds();
     return [...known.map((e) => ({ id: e.id, title: e.world.title, stranger: false })), ...strangers.map((e) => ({ id: e.id, title: e.world.title, stranger: true }))];
   };
-  hooks.cyberspace = () => (cyber && !places.pending ? { inside: true, ...cyber.state, halls: cyber.halls(), walls: cyber.walls(), doorsAt: cyber.doorsAt(), searchEnd: cyber.endOf("search") } : { inside: false });
+  hooks.cyberspace = () => (cyber && !places.pending ? { inside: true, ...cyber.state, halls: cyber.halls(), walls: cyber.walls(), doorsAt: cyber.doorsAt(), searchEnd: cyber.endOf("search") } : { inside: false, built: !!cyber });
   // For trials: what drawing a frame costs now (the kit's hall trial reads the same numbers).
   hooks.renderInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures });
   // For trials: whether the room's sky, ground and city stand, and with `whole`, a sum over every number they are made of.
@@ -4116,7 +4345,8 @@ async function start(): Promise<void> {
     state.facing = "door";
   } else state.facing = "shortcuts";
 
-  if (stood) {
+  // Loaded again in Cyberspace, they are put back there once it stands (`standBack`); and never outside the room here.
+  if (stood && !startsInCyberspace && Math.hypot(stood.x, stood.z) <= RADIUS + 0.5) {
     rig.position.x = stood.x;
     rig.position.z = stood.z;
     rig.rotation.y = THREE.MathUtils.degToRad(stood.yaw);
@@ -4132,7 +4362,7 @@ async function start(): Promise<void> {
   }
   // Where they arrived, for the places they may be stepped to if they join inside someone.
   arrivedAt = { x: rig.position.x, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y) };
-  const keepPlace = () => stay.keep({ x: rig.position.x, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y), headset: renderer.xr.isPresenting });
+  const keepPlace = () => void (!places.pending && (!!cyber === startsInCyberspace ? stay : stayInTheOther).keep({ x: rig.position.x, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y), headset: renderer.xr.isPresenting }));
   addEventListener("pagehide", keepPlace);
   setInterval(keepPlace, 1000);
 
@@ -4228,7 +4458,7 @@ async function start(): Promise<void> {
     if (places.pending) places.fail();
     else if (leaving) stayed();
   });
-  renderer.setAnimationLoop(() => {
+  renderer.setAnimationLoop((_time, frame) => {
     frameCount++;
     // How the visitor plays, said to the controls each frame, as the kit's own page and the template say it: what the
     // kit reads from it (the look editor leaves its card's small view out in a headset, where the body stands beside the
@@ -4264,6 +4494,7 @@ async function start(): Promise<void> {
     presence.update(dt);
     keepPhoneTurn();
     keepCyberTurn();
+    aimUnderStars(frame);
     let pointed: Clickable | null = null;
     let hover: Spot | null = null;
     let going: readonly (readonly [number, number])[] | null = null;
@@ -4394,6 +4625,7 @@ async function start(): Promise<void> {
         nearest = d;
       }
     }
+    if (!cyber) poseBlanks(eyeAt, dt);
     // In Cyberspace the doorways are the halls': the nearest within a few steps is what the bar's Save is about.
     const nearHall = cyber?.nearDoor(eyeAt) ?? null;
     const standingAt: AtDoor | null = cyber ? (nearHall ? { entry: nearHall, wall: isSaved(saved, nearHall.id) ? "shortcuts" : "suggested" } : null) : nearest;

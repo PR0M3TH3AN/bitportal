@@ -117,12 +117,13 @@ export function showsInShell(address: string, here: string = location.origin): b
  * Go to an address from a page that may be in the frame. `real` is where it really leads, which is what says
  * whether it can be shown there (on a development server `address` is a local copy of it). A place that can't be
  * framed is gone to by the whole page, the ordinary way. `title` is the world's name as its door had it, for the page
- * that keeps the screen to say while it opens.
+ * that keeps the screen to say while it opens. `replace`: the place takes this page's own place in the tab's history,
+ * so the browser's Back leads past it (the Airlock, which would only send them straight on again).
  */
 export function goFrom(address: string, o: { real?: string; replace?: boolean; title?: string } = {}): void {
   const whole = inShell() && !showsInShell(o.real ?? address);
   // The whole tab, by asking the page that keeps the screen: a frame may be sandboxed with no way to move the tab itself.
-  if (whole) return leaveWhole(address);
+  if (whole) return leaveWhole(address, !!o.replace);
   // In the frame, the page that keeps the screen sends it: it sets what the frame is handed for where it is going (its
   // `allow`, and a sandbox for someone else's world) before it goes, which only the one who sends it can do; and if
   // the place doesn't come up there, it is gone to the ordinary way instead.
@@ -155,12 +156,12 @@ export function linksLeaveWhole(): void {
 // ---------------------------------------------------------------- every way in goes through it
 
 /** Go to an address by the whole tab, from a page in the frame: asked of the page that keeps the screen, which goes. */
-export function leaveWhole(address: string): void {
+export function leaveWhole(address: string, replace = false): void {
   const to = new URL(address, location.href).href;
   // A page of its own goes itself. A page in a frame never moves the whole tab itself (its frame may be sandboxed, with
   // no right to): it asks the page above, which goes only where the frame is this site's own page.
-  if (window.top === window) return void location.assign(to);
-  window.parent.postMessage({ nswp: "whole", to }, location.origin);
+  if (window.top === window) return void (replace ? location.replace(to) : location.assign(to));
+  window.parent.postMessage({ nswp: "whole", to, replace }, location.origin);
 }
 
 /**
@@ -228,4 +229,13 @@ export function helloShell(o: { saidByKit?: boolean } = {}): void {
     say({ nswp: "screen", fill: true });
   };
   for (const type of ["keydown", "pointerup", "touchend"] as const) addEventListener(type, onPress, true);
+}
+
+/**
+ * Whether one of our own pages in the frame has its place up. The room marks its body at its first picture
+ * (walk/main.ts); while a page is only beginning, its document can be there before its body is.
+ */
+export function placeStands(doc: Document | null): boolean {
+  if (!doc) return false;
+  return !doc.location.pathname.startsWith("/walk/") || doc.body?.dataset.inSight !== undefined;
 }

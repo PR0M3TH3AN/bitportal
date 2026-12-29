@@ -139,7 +139,12 @@ On the BitAgents page, over a world and in the room, the same totals say how a m
   the first is Cyberspace, always, through the door every world shows for it
   (the kit's door to the main place: taller, warm neon round it, hyperspace
   inside that turns as you walk round it); then your saved doors, in your own order;
-  the rest blank, "Save a door and it goes here". Save a door anywhere
+  the rest blank, "Save a door and it goes here". Not signed in, the first
+  blank one says "Doors on another device? Sign in to see them here.",
+  with a Sign in button, as long as two or more are blank
+  (`src/walk/blank-frames.ts`, `trials/doors-elsewhere.mjs`). From afar a blank
+  frame says only its first words, large enough to read from where you arrive;
+  the rest grows in as you come near. Save a door anywhere
   (a Cyberspace hall's door, the list of every door) and it takes the next
   frame; Remove, at the door in your room, empties it. Saved doors past the
   last frame are on the list and in Cyberspace's Saved Doors. An upright phone
@@ -1012,6 +1017,9 @@ soft picture (`pano-soft`) beside its full one where it announces one:
 npm run previews         # copy each preview into public/previews/, checked against its hash
 npm run previews:check   # the mirrored files still match
 ```
+
+A copy that no announcement kept here names any more is kept, and named: it may
+still be somebody's saved door. `npm run previews -- --prune` deletes those.
 
 The set and the curator's four listings are also **published to public Nostr
 relays**, so any NSWP client can read them. The lobby starts from the bundled

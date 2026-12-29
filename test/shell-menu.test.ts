@@ -94,7 +94,7 @@ describe("the frame is on its way before the menu is loaded", () => {
     expect(shell).toContain("if (said !== lastHere || said.source !== view.contentWindow || !menuHears.has(fn)) return;\n        fn(said);\n        for (const word of after) fn(word);");
     // Only words from the frame are ever handed on.
     const handler = shell.slice(shell.indexOf('addEventListener("message", (e: MessageEvent) => {'));
-    const heard = handler.indexOf("for (const fn of [...menuHears]) fn(e);");
+    const heard = handler.indexOf("for (const fn of [...menuHears]) {");
     const guard = handler.indexOf("if (e.source !== view.contentWindow && !lastWord(e)) return;");
     expect(guard).toBeGreaterThan(-1);
     expect(guard).toBeLessThan(heard);
@@ -300,7 +300,7 @@ describe("the Airlock is under the visitor's menu too", () => {
     const shell = await read("src/shell/main.ts");
     const heard = shell.slice(shell.indexOf("    lastHere = e;\n    unheardWords = [];\n    // Answered from here, always"));
     expect(heard.indexOf("shellMenu?.arrived(e.origin);")).toBeGreaterThan(0);
-    expect(heard.indexOf("shellMenu?.arrived(e.origin);")).toBeLessThan(heard.indexOf("for (const fn of [...menuHears]) fn(e);"));
+    expect(heard.indexOf("shellMenu?.arrived(e.origin);")).toBeLessThan(heard.indexOf("for (const fn of [...menuHears]) {"));
     // And a page that finishes loading late doesn't take the keys from under an open sheet.
     // (Nor from Back, where the view is covered while a slow place opens.)
     expect(shell.split("if (!shellMenu?.open) view.focus();").length - 1).toBe(1);
@@ -498,7 +498,7 @@ describe("a place is answered from the shell's first file, at once", () => {
     const heard = shell.slice(shell.indexOf("    lastHere = e;\n    unheardWords = [];"));
     expect(heard.indexOf("answerPlace();")).toBeGreaterThan(0);
     expect(heard.indexOf("answerPlace();")).toBeLessThan(heard.indexOf("shellMenu?.arrived(e.origin);"));
-    expect(heard.indexOf("answerPlace();")).toBeLessThan(heard.indexOf("for (const fn of [...menuHears]) fn(e);"));
+    expect(heard.indexOf("answerPlace();")).toBeLessThan(heard.indexOf("for (const fn of [...menuHears]) {"));
   });
 
   it("says the same settings as the menu's own file will: one reader, used by both", async () => {

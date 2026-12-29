@@ -28,8 +28,10 @@ import { bindUsage, countOutcome, countUsage, deviceWord, publicWorld, timeWord,
 import { lastWord, readOutcome } from "../shared/tell-outcome.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { INSTANCE } from "../shared/instance.js";
-import { markRefuses, PLAIN_KEY, showsInShell, strangersSite } from "../shared/shell.js";
+import { markRefuses, placeStands, PLAIN_KEY, showsInShell, strangersSite } from "../shared/shell.js";
 import { isMenuKey } from "../shared/menu-keys.js";
+import { whereTheyAre } from "./where-they-are.js";
+import { whoseWord } from "./whose-word.js";
 import type { ShellMenu } from "./menu.js";
 // The settings reader, in a build with the menu on; a stand-in that reads nothing, in a build with it off
 // (scripts/build.mjs chooses): so an ordinary build's first file loads nothing for a menu it hasn't got.
@@ -163,16 +165,25 @@ const ROOM_PLAIN = "/walk/?plain=1";
 /** What the frame was last sent to, if it has yet to say it came up: gone to as a page of its own if it never does. */
 // (`failed`: said so, with "Try again". `again`: this site's own page, loaded again by itself in the frame: `loadedItselfAgain`.)
 let awaited: { to: string; at: string; name: string; since: number; until: number; failed?: boolean; again?: boolean; timer: ReturnType<typeof setTimeout>; slow: ReturnType<typeof setTimeout> } | null = null;
+const whereNow = whereTheyAre(AT_KEY, (where) => mayShow(where));
+// Kept whole by the browser and shown again: they are here.
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) whereNow.stays();
+});
 /**
  * The whole tab, somewhere the frame can't show: this page's one way out (a place that didn't come up here, or this
  * site's own page asking for the whole tab). Not asked about, though a world below had said a round was being played.
  * (Before the menu has loaded, nothing is being played, and nothing is asked.)
  */
-const leave = (to: string, why = "asked"): void => {
+const leave = (to: string, why = "asked", replace = false): void => {
   // Said on the console, so a visitor's own log says why the page that keeps the screen was left.
   console.info(`[bitportal] shell: the whole tab goes to ${to} (${why})`);
   shellMenu?.leaving();
-  location.assign(to);
+  // Another site by the whole tab, one of BitPortal's own worlds too: Back opens this page anew, at the last place that came
+  // up here.
+  if (new URL(to, location.href).origin !== location.origin) whereNow.leaves(lastProven);
+  if (!replace) return location.assign(to);
+  location.replace(to);
 };
 const giveUp = (why: string): void => {
   const to = awaited?.to ?? ROOM_PLAIN;
@@ -196,7 +207,9 @@ const giveUp = (why: string): void => {
   } catch {
     /* it goes all the same */
   }
-  leave(to, why);
+  // What stands in the frame is the refusal, or the Airlock that sent them: neither is a place to come Back to, since each
+  // would send them on into that world again. The page of a place they were leaving is one, and keeps its step.
+  leave(to, why, !slow || atAirlock());
 };
 /** The site of a place they went back from while it was opening: what it says after that is too late, and not heard. */
 let givenUp: string | null = null;
@@ -207,6 +220,7 @@ let givenUp: string | null = null;
 const await_ = (to: string, at = to, title?: unknown): void => {
   cameUp();
   givenUp = null;
+  whereNow.stays();
   const place = new URL(at, location.href).href;
   const now = Date.now();
   awaited = {
@@ -241,6 +255,14 @@ const leavingStill = (): boolean => {
   try {
     const now = view.contentDocument?.URL;
     return !!awaited && !!now && now !== "about:blank" && new URL(now).pathname !== new URL(awaited.at).pathname;
+  } catch {
+    return false;
+  }
+};
+/** Whether the Airlock's page is in the frame. */
+const atAirlock = (): boolean => {
+  try {
+    return !!view.contentWindow?.location.pathname.startsWith("/go/");
   } catch {
     return false;
   }
@@ -719,6 +741,7 @@ addEventListener("message", (e: MessageEvent) => {
   if (givenUp && e.origin === givenUp) return;
   const said = e.data as { nswp?: unknown; fill?: unknown; at?: unknown; to?: unknown } | null;
   if (!said || typeof said !== "object") return;
+  let twice = false;
   // Refresh pressed in our own room or Cyberspace: this page is loaded again, and the room with it (shared/renew.ts).
   if ((said as { bitportal?: unknown }).bitportal === "renew") {
     if (e.origin === location.origin) renewBoth();
@@ -731,6 +754,7 @@ addEventListener("message", (e: MessageEvent) => {
     // The same place again (a reload, or its own page's `here` said twice) is no arrival: the room it showed isn't
     // carried into itself. The world's own storage keeps what the visitor pressed there.
     const samePlace = !!lastHere && lastHere.origin === e.origin && (lastHere.data as { at?: unknown }).at === said.at;
+    twice = whose.here();
     lastHere = e;
     unheardWords = [];
     // Answered from here, always, and before anything else is done about the new place: this is a few lines,
@@ -755,7 +779,11 @@ addEventListener("message", (e: MessageEvent) => {
     if (unheardWords.length > KEPT_WORDS) unheardWords.shift();
   }
   // A page's last word (`lastWord`) is only counted: the menu hears the frame alone.
-  if (e.source === view.contentWindow) for (const fn of [...menuHears]) fn(e);
+  if (e.source === view.contentWindow) for (const fn of [...menuHears]) {
+    fn(e);
+    // The page before it loaded without a word: said once, the menu would drop this place at its own load (whose-word.ts).
+    if (twice) fn(e);
+  }
   if (said.nswp === "here") {
     // Proven by the browser's word for where it came from: a world BitPortal shows stays, anything else is cleared.
     leaveUsage();
@@ -787,9 +815,9 @@ addEventListener("message", (e: MessageEvent) => {
     const where = e.origin === location.origin ? at : `${e.origin}${at}`;
     // At the Airlock they are between places, and if they stay there (a door that won't open, a way home it
     // couldn't read) the place to come back to is the room: never the world they were in before it.
-    if (e.origin === location.origin && at.startsWith("/go/")) void remember("/walk/");
+    if (e.origin === location.origin && at.startsWith("/go/")) void whereNow.remember("/walk/");
     else {
-      void remember(where);
+      void whereNow.remember(where);
       void mayShow(where).then((may) => {
         if (may) lastProven = where;
       });
@@ -840,7 +868,7 @@ addEventListener("message", (e: MessageEvent) => {
       if (!may) {
         log.add("place", { what: kindOf(real), result: "whole-tab" });
         countPlace(kindOf(real), "whole-tab");
-        return leave(to, "not one this page shows");
+        return leave(to, "not one this page shows", replace);
       }
       await_(to, real, (said as { title?: unknown }).title);
       sendFrame(to, replace);
@@ -856,7 +884,7 @@ addEventListener("message", (e: MessageEvent) => {
   } else if (said.nswp === "whole" && e.origin === location.origin && typeof said.to === "string") {
     // This site's own page asking for the whole tab to go somewhere the frame can't show (the front page, the lobby).
     const to = webAddress(said.to);
-    if (to) leave(to, "this site's own page asked for the whole tab");
+    if (to) leave(to, "this site's own page asked for the whole tab", (said as { replace?: unknown }).replace === true);
   } else if (said.nswp === "going" && e.origin === location.origin && typeof said.to === "string") {
     // This site's own Airlock is sending the frame on: if the place doesn't come up here, it is gone to whole.
     // Only ever to a web address: what is kept here is what this whole page may be sent to.
@@ -872,10 +900,19 @@ document.addEventListener("fullscreenchange", () => {
 });
 /** Whether the page coming into the frame has said where it is, before its page finished loading. */
 let heard = false;
+/** The same as the menu has to hear it (whose-word.ts). Another site's page shows no document: null. */
+const whose = whoseWord(() => {
+  try {
+    return view.contentDocument;
+  } catch {
+    return null;
+  }
+});
 /** Waiting, after a page loaded without saying, for it to say so late. */
 let unheard: ReturnType<typeof setTimeout> | null = null;
 view.addEventListener("load", () => {
   viewLoaded = true;
+  whose.load();
   // A panel that was up was for the place that has gone. Its frame is kept, hidden, until this place says whose it
   // is ("here"); a place that never says is never shown the panel at all.
   panel?.close();
@@ -946,15 +983,6 @@ const forgetWhere = (): void => {
     /* nothing kept */
   }
 };
-const remember = async (where: string): Promise<void> => {
-  if (!(await mayShow(where))) return;
-  try {
-    sessionStorage.setItem(AT_KEY, where);
-  } catch {
-    /* it begins at the room next time */
-  }
-};
-
 /**
  * Asked to fill the screen (the front page's "Enter Cyberspace", the owner's "the selling point entry into BitPortal"):
  * a browser fills a screen only at a press, so it is filled at the visitor's first press. On this page itself, here;
@@ -1064,11 +1092,11 @@ void begin().then((first) => {
           standing: () => {
             if (!lastHere || !cover.hidden || lastHere.origin !== location.origin) return !!lastHere && cover.hidden === true;
             // Null while the frame is on its way to somebody else's place.
-            const own = view.contentDocument;
-            return !!own && (!own.location.pathname.startsWith("/walk/") || own.body.dataset.inSight !== undefined);
+            return placeStands(view.contentDocument);
           },
           hear: heardByMenu,
-          loaded: viewLoaded,
+          // Not where the place that is up has said so and its own load is still to come.
+          loaded: viewLoaded && !whose.early,
           signInHost: host,
           openPanel,
           panelOpen: () => !!panel?.open,
