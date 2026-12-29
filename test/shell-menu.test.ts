@@ -286,7 +286,7 @@ describe("the Airlock is under the visitor's menu too", () => {
     // Said in one other place, and only by the room's page as it moves between its two places without loading (the
     // room and Cyberspace, `hereAgain`): never by the Airlock, which doesn't call it.
     expect(shell.split('nswp: "here"').length - 1).toBe(2);
-    expect(shell).toContain('say({ nswp: "here", at: at.slice(0, 300), menu: MENU_VERSION });');
+    expect(shell).toContain('say({ nswp: "here", at: at.slice(0, 300), menu: MENU_VERSION, again: true });');
     expect(airlock).not.toContain("hereAgain");
   });
 

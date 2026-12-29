@@ -192,13 +192,16 @@ let saidAt = typeof location === "undefined" ? "" : `${location.pathname}${locat
  * The room's page has moved between its two places (the room, and Cyberspace at `/walk/cyberspace/`) without loading:
  * say where it is now, in the kit's own word and as the kit says it (`here`, with the menu's words it speaks), so the
  * page that keeps the screen keeps the new place for a refresh. Only a page made with the kit that speaks the menu.
+ *
+ * `again`: it is still the same page, so its menu and its bar stay as they are until it describes itself anew (kit
+ * 0.186.0). Never in a page's first word.
  */
 export function hereAgain(at: string = `${location.pathname}${location.search}`): void {
   // The same place as was said already is nothing new: told twice, the page above lets go of this page's menu until it
   // is described again, and the bar is gone from the screen for that moment.
   if (at === saidAt) return;
   saidAt = at;
-  say({ nswp: "here", at: at.slice(0, 300), menu: MENU_VERSION });
+  say({ nswp: "here", at: at.slice(0, 300), menu: MENU_VERSION, again: true });
 }
 
 /**

@@ -203,6 +203,7 @@ Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-works
   2. The room's VR path: the top page moved while the session is held. It waits for the kit's chamber card.
   3. "More about this place" and Change, drawn in the chamber.
   4. `/go/` drawn in VR, for a world's own doors.
+- [x] Between the room and Cyberspace the bar's keys stay where they are: the page says it is still the same one (`again`), and the page around believes it only of the very document that spoke last (`src/shell/whose-word.ts`).
 - [x] No test in the menus: "Lobby performance" is gone from the lobby's Settings, with its own code and its sending. Tests and demos get one menu, in the Forge.
 - [ ] With no connection, at a door whose next place doesn't come: stay in the room they are leaving and say it in one line. Today that room is cleared after 15 seconds and "didn't load" is said (`offlineAt`, src/shell/main.ts).
 
