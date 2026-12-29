@@ -1,56 +1,81 @@
 /**
- * A press on the bar is for the key it began on. The kit holds the bar still under a finger for 1.2 s; held longer, the
- * bar is drawn as it now is, and a touch that ends then is given to whatever key has come there: a finger put down on
- * "Go to Cyberspace" pressed "Home" (2026-12-29, trials/cyberspace-bar-still.mjs). Such a press does nothing here. The
- * kit keeps a key's element for as long as the key is on the bar, so a key that stayed is pressed however long it is held.
+ * A press on the bar counts where it goes down and comes up on the same key, and the key still means the same. The kit
+ * holds the bar still under a finger for 1.2 s; held longer, the bar is drawn as it now is, and a touch that ends then
+ * is given to whatever has come there: a finger put down on "Go to Cyberspace" pressed "Home" (2026-12-29,
+ * trials/cyberspace-bar-still.mjs). The kit keeps a key's element for as long as the key is on the bar, its words
+ * changed in place, so both are compared. A key that is held down (Enter, a number) presses once, not at each repeat.
  */
-export interface KeyPress<K> {
-  began(key: K | null): void;
-  ended(now: number): void;
-  dropped(): void;
-  /** Whether a click on this key is the press that began on it. One with no press before it (a script, a screen reader) is. */
-  meant(key: K | null, now: number): boolean;
+import { barMeaning } from "../shared/bar-meaning.js";
+
+export interface PressedOn {
+  key: unknown;
+  means: string;
 }
 
-/** A click comes at once after its finger lifts. */
+export interface KeyPress {
+  /** Went down: on this key of the bar, or on none of them (null). */
+  began(on: PressedOn | null): void;
+  ended(now: number): void;
+  dropped(): void;
+  /** Whether a click there is that press. One that no press came before (a script, a screen reader) is let through. */
+  meant(on: PressedOn | null, now: number): boolean;
+}
+
+/** A click comes at once after its press ends. */
 const CLICK_WITHIN_MS = 1000;
 
-export function keyPress<K>(): KeyPress<K> {
-  let on: K | null = null;
-  let endedAt: number | null = null;
+export function keyPress(): KeyPress {
+  let from: PressedOn | null | undefined;
+  let endedAt = Infinity;
   const dropped = (): void => {
-    on = null;
-    endedAt = null;
+    from = undefined;
+    endedAt = Infinity;
   };
   return {
-    began(key) {
-      on = key;
-      endedAt = null;
+    began(on) {
+      from = on;
+      endedAt = Infinity;
     },
     ended(now) {
       endedAt = now;
     },
     dropped,
-    meant(key, now) {
-      const from = endedAt !== null && now - endedAt > CLICK_WITHIN_MS ? null : on;
+    meant(on, now) {
+      const was = now - endedAt > CLICK_WITHIN_MS ? undefined : from;
       dropped();
-      return from === null || key === null || from === key;
+      return was === undefined || (was?.key === on?.key && was?.means === on?.means);
     },
   };
 }
 
-/** Ends a click on the bar that began on another of its keys, before the kit hears it. `root` is where the bar is drawn. */
+const onBar = (e: Event): PressedOn | null => {
+  const key = e.composedPath().find((n): n is Element => n instanceof Element && n.matches(".hotbar button"));
+  return key ? { key, means: barMeaning(key.getAttribute("aria-label") ?? "") } : null;
+};
+const typedIn = (e: Event): boolean => {
+  const at = e.composedPath()[0];
+  return at instanceof HTMLElement && (at.matches("input, textarea, select") || at.isContentEditable);
+};
+
+/** Ends what is no press on the bar before the kit hears it. `root` is where the bar is drawn. */
 export function sameKeyOnly(root: ShadowRoot | HTMLElement): void {
-  const press = keyPress<Element>();
-  const keyOf = (e: Event): Element | null => (e.target instanceof Element ? e.target.closest(".hotbar button") : null);
-  root.addEventListener("pointerdown", (e) => press.began(keyOf(e)), true);
-  // The finger may lift, or be taken by a scroll, outside the menu.
-  addEventListener("pointerup", () => press.ended(performance.now()), true);
-  addEventListener("pointercancel", () => press.dropped(), true);
-  root.addEventListener("click", (e) => {
-    // Pressed from the keyboard, a button's click counts no presses.
-    if ((e as MouseEvent).detail === 0 || press.meant(keyOf(e), performance.now())) return;
+  const pointer = keyPress();
+  const space = keyPress();
+  const stop = (e: Event): void => {
     e.preventDefault();
     e.stopImmediatePropagation();
+  };
+  window.addEventListener("pointerdown", (e) => e.isPrimary && pointer.began(onBar(e)), true);
+  window.addEventListener("pointerup", (e) => e.isPrimary && pointer.ended(performance.now()), true);
+  window.addEventListener("pointercancel", (e) => e.isPrimary && pointer.dropped(), true);
+  window.addEventListener("keydown", (e) => {
+    if (e.key === " " && !e.repeat) space.began(onBar(e));
+    // The kit presses a number's key at each repeat, and the browser a button's at each repeat of Enter.
+    else if (e.repeat && ((/^[1-9]$/.test(e.key) && !typedIn(e)) || (e.key === "Enter" && onBar(e)))) stop(e);
+  }, true);
+  window.addEventListener("keyup", (e) => e.key === " " && space.ended(performance.now()), true);
+  root.addEventListener("click", (e) => {
+    // Pressed from the keyboard, a button's click counts no presses.
+    if (!((e as MouseEvent).detail === 0 ? space : pointer).meant(onBar(e), performance.now())) stop(e);
   }, true);
 }

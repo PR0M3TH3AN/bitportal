@@ -91,6 +91,10 @@ const holdWords = () => {
     for (const e of held.splice(0)) dispatchEvent(new MessageEvent("message", { data: e.data, origin: e.origin, source: e.source }));
   };
 };
+/** In the page that draws the bar: how often a held key was heard there again. */
+const countRepeats = () => {
+  if (window.top === window) addEventListener("keydown", (e) => { if (e.repeat) window.__repeats = (window.__repeats ?? 0) + 1; }, true);
+};
 const SILENT = "https://silent.example";
 
 async function open(answerAfter, { hash = "", phone = false } = {}) {
@@ -98,6 +102,7 @@ async function open(answerAfter, { hash = "", phone = false } = {}) {
   await ctx.addInitScript(watchBar);
   await ctx.addInitScript(watchAsks);
   await ctx.addInitScript(holdWords);
+  await ctx.addInitScript(countRepeats);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
     let m;
     try { m = JSON.parse(String(raw)); } catch { return; }
@@ -318,7 +323,29 @@ try {
     if (still) await press(still);
     await page.waitForTimeout(2500);
     check(`${n}, the old bar held: a press on the key only the room has does nothing`, !!still && JSON.stringify(await went()) === JSON.stringify(["cyberspace none"]), await went());
-    if (phone) {
+    const holdAgain = async (next) => {
+      await press(next);
+      await stands("room");
+      await page.waitForTimeout(3000);
+      await page.evaluate(() => { window.__hold = true; });
+      await press(await key(/^Go to Cyberspace/));
+      await stands("cyberspace");
+    };
+    if (!phone) {
+      // Its number held down in the page that draws the bar, over the change: it repeats, and the new key has that number.
+      const focus = (label) => page.evaluate((l) => { const hud = document.querySelector(".shell-menu nswp-hud"); [...(hud?.shadowRoot ?? hud).querySelectorAll(".hotbar button")].find((b) => b.getAttribute("aria-label")?.startsWith(l))?.focus(); }, label);
+      await page.evaluate(() => { window.__repeats = 0; });
+      await focus("Go to Cyberspace");
+      if (still) await page.keyboard.down(still.number);
+      await page.evaluate(() => window.__letGo());
+      const next = await v.until(() => key(/^Home/), 10000);
+      await focus("Home");
+      if (still) { await page.keyboard.down(still.number); await page.keyboard.up(still.number); }
+      await page.waitForTimeout(2500);
+      const repeats = await page.evaluate(() => window.__repeats);
+      check(`${n}: a number key held from the old key to the one that came there does nothing`, !!still && next?.number === still.number && repeats === 1 && JSON.stringify(await went()) === JSON.stringify(["cyberspace none"]), { still, next, repeats, went: await went() });
+      await holdAgain(next);
+    } else {
       // Begun on the old key, ended on the one that came in its place.
       const cdp = await v.ctx.newCDPSession(page);
       if (still) await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: still.x, y: still.y }] });
@@ -327,12 +354,7 @@ try {
       if (still) await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       await page.waitForTimeout(2500);
       check(`${n}: a press begun on the old key and ended on the one that came there does nothing`, !!still && !!next && Math.abs(next.x - still.x) < 30 && JSON.stringify(await went()) === JSON.stringify(["cyberspace none"]), { still, next, went: await went() });
-      await press(next);
-      await stands("room");
-      await page.waitForTimeout(3000);
-      await page.evaluate(() => { window.__hold = true; });
-      await press(await key(/^Go to Cyberspace/));
-      await stands("cyberspace");
+      await holdAgain(next);
     }
     const chat = await key(/^Chat/);
     const closed = (await v.others()).chat;
