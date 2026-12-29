@@ -168,6 +168,20 @@ try {
   const signedIn = await d.says("save", 15000);
   check("once signed in, that frame says how a door is saved, as the others do", !!signedIn && signedIn.blank === 5, await d.wall());
   check("and the wall wasn't laid out again for it", signedIn?.laid === before.laid, { before, signedIn });
+  // Out and in, three times over: the one frame is made again each time, on the words the others stand on too.
+  const turns = [];
+  for (let i = 0; i < 3; i++) {
+    await d.as("nobody");
+    turns.push((await d.says("sign-in", 20000))?.says ?? null);
+    if (i === 2) break;
+    await d.as("ada");
+    turns.push((await d.says("save", 15000))?.says ?? null);
+  }
+  await d.standBy(FRAME, 0.66);
+  await d.page.waitForTimeout(900);
+  await d.page.screenshot({ path: join(SHOTS, "doors-elsewhere-desk-after-in-and-out.png") });
+  const lastly = await d.letters(FRAME);
+  check("signed out and in three times over, the frame has the right words each time, and all of them at the end", turns.join() === "sign-in,save,sign-in,save,sign-in" && lastly?.near === 1, { turns, lastly });
   check("no page errors at a desk", d.errors.length === 0, d.errors);
   await d.ctx.close();
 
