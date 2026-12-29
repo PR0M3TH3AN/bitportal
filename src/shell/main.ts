@@ -28,7 +28,7 @@ import { bindUsage, countOutcome, countUsage, deviceWord, publicWorld, timeWord,
 import { lastWord, readOutcome } from "../shared/tell-outcome.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { INSTANCE } from "../shared/instance.js";
-import { markRefuses, PLAIN_KEY, showsInShell, strangersSite } from "../shared/shell.js";
+import { markRefuses, placeStands, PLAIN_KEY, showsInShell, strangersSite } from "../shared/shell.js";
 import { isMenuKey } from "../shared/menu-keys.js";
 import type { ShellMenu } from "./menu.js";
 // The settings reader, in a build with the menu on; a stand-in that reads nothing, in a build with it off
@@ -1064,8 +1064,7 @@ void begin().then((first) => {
           standing: () => {
             if (!lastHere || !cover.hidden || lastHere.origin !== location.origin) return !!lastHere && cover.hidden === true;
             // Null while the frame is on its way to somebody else's place.
-            const own = view.contentDocument;
-            return !!own && (!own.location.pathname.startsWith("/walk/") || own.body.dataset.inSight !== undefined);
+            return placeStands(view.contentDocument);
           },
           hear: heardByMenu,
           loaded: viewLoaded,

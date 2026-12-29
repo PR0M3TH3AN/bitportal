@@ -229,3 +229,12 @@ export function helloShell(o: { saidByKit?: boolean } = {}): void {
   };
   for (const type of ["keydown", "pointerup", "touchend"] as const) addEventListener(type, onPress, true);
 }
+
+/**
+ * Whether one of our own pages in the frame has its place up. The room marks its body at its first picture
+ * (walk/main.ts); while a page is only beginning, its document can be there before its body is.
+ */
+export function placeStands(doc: Document | null): boolean {
+  if (!doc) return false;
+  return !doc.location.pathname.startsWith("/walk/") || doc.body?.dataset.inSight !== undefined;
+}
