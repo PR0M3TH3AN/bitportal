@@ -153,6 +153,22 @@ it("sends nothing it can't write down first, nor what another device sent or is 
   expect(c.sent).toHaveLength(1);
 });
 
+it("stops quietly where somebody else is signed in while it is written down as on its way", async () => {
+  const d = device(), a = await opened(d), c = chat();
+  await a.lay(comment());
+  await settle();
+  const [w] = a.waiting(), write = d.kept.set.bind(d.kept);
+  let changed = 0;
+  d.kept.set = (k, v) => {
+    write(k, v);
+    if (!changed++) { d.at.me = other.pubkey; a.who(); }
+    return d.kept;
+  };
+  const went = a.send(w!.id, w!.message, c.target).then(() => "quiet", String);
+  await settle();
+  expect({ went: await went, changed: changed > 0, sent: c.sent, puts: d.s.at.puts, theirs: a.waiting() }).toEqual({ went: "quiet", changed: true, sent: [], puts: 0, theirs: [] });
+});
+
 it("never sends anything but what the card showed", async () => {
   const a = await opened(device()), c = chat();
   await a.lay(comment());
