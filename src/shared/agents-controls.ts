@@ -22,7 +22,7 @@ import { holdBack } from "./agents-hold.js";
 import { switcher } from "./agents-switch.js";
 import { nameOf as aiName, outWords, renameText, shortLines, stepWords, stillInBox, waitsForBox, switchLabels as ANSWERS } from "./agents-switch-words.js";
 import { before as cameOf, givenBack, goesOnAt, olderIn, wholeChat } from "./agents-one-chat.js";
-import { ANSWER_THERE, askedThere, cantReply, activeSteer, deliveryLabel, STEP, takenBack, typedIn, waitsFor } from "./agent-delivery.js";
+import { ANSWER_THERE, askedThere, cantReply, activeSteer, deliveryLabel, overField, STEP, takenBack, typedIn, waitsFor } from "./agent-delivery.js";
 import { fileReceipt, filesLabel } from "./agents-file-receipt.js";
 import { commentInShort } from "./comment-message.js";
 import { workspace, type Staying } from "./agents-workspace.js";
@@ -476,7 +476,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const accountForFiles = o.pubkey();
     const files = exportActions(a,accountForFiles ?? "",host,session,
       ()=>open?.conversation===conversation && accountForFiles===o.pubkey() && o.allowed() && !quiet(),refresh);
-    open = {host,session,remote,conversation,commandMenu,execute,files,holds,holding,anyway:()=>hold.pass(about,usageNow()), paneLines:()=>messages(true)};
+    open = {host,session,remote,conversation,commandMenu,execute,files,holds,holding,anyway:()=>hold.pass(about,usageNow()), paneLines:()=>messages(true),
+      sentNow:line=>{ const lines=wholeChat(a,host,session), i=lines.findIndex(l=>l.key===line || l.mine===line); return i<0 ? "" : overField(lines,i); }};
     o.follow?.used();
     if (pane?.visible() && !o.presenting()) { releaseLetters(); pane.select(); }
     else {

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { activeSteer, askedThere, cantReply, closedToReplies, deliveryLabel, deliveryStep, takenBack, typedBy, waitsFor } from "../src/shared/agent-delivery.js";
+import { activeSteer, askedThere, cantReply, closedToReplies, deliveryLabel, deliveryStep, overField, takenBack, typedBy, waitsFor } from "../src/shared/agent-delivery.js";
 import { readSession, readMessages } from "../src/shared/agents-format.js";
 const session="a4444444-4444-4444-8444-444444444444";
 
@@ -98,4 +98,18 @@ it("shows a command whole, or no request at all",()=>{
     questions:[{text,options:["Allow once","Deny"],free:false}]}})!.interaction;
   expect(read(text)?.questions[0]?.text).toBe(text);
   expect(read(text+"x".repeat(200))).toBeUndefined();
+});
+
+it("says over the field where the message just sent is by now, and nothing old", () => {
+  const mine = { who: "you" as const, key: "send-1", text: "Run the gate", at: 1, of: "a", sent: "waiting" as const, out: "sent" as const };
+  const note = { who: "note" as const, key: "n", text: "It couldn't go in: the chat is open elsewhere.", at: 2, of: "a" };
+  const says = (...lines: object[]) => overField(lines as never, 0);
+  expect(says({ ...mine, out: undefined })).toBe("Sending…");
+  expect(says(mine)).toBe("Sent. It has left here. Your computer hasn’t said yet that it has it.");
+  expect(says({ ...mine, sent: "queued" })).toBe("On your computer. It waits its turn there.");
+  expect(says({ ...mine, sent: "queued", waitsFor: "allowance" })).toBe("");
+  expect(says(mine, { ...note, of: "b" }, note)).toBe(note.text);
+  // Read: neither the old word nor the computer's line about it stays.
+  expect(says({ ...mine, sent: "here" }, note)).toBe("Read");
+  expect(says({ ...mine, sent: "delivered", replied: true })).toBe("");
 });

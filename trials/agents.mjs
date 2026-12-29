@@ -3980,6 +3980,7 @@ async function shellConversation() {
     await until(async () => { const t = await menuText(); return t.includes(`You · Read ${WORDS}`) && t.split(WORDS).length === 2 && t.indexOf(WORDS) < t.indexOf("The gate passed.") && !/finished its turn/.test(t) ? t : null; }, 30000),
     (await menuText()).slice(-1200),
   );
+  check("menu: over the field it says so too, and no longer that the computer hasn't said", await until(async () => await hud.locator(".agent-chat form [role=status]").innerText() === "Read", 5000), await hud.locator(".agent-chat form [role=status]").innerText());
   const kinds = (await signer()).slice(signedBefore);
   // Two records of their own, each sealed to the person's own key and signed once: their computers (computers-record.ts)
   // and what they typed and didn't send (drafts.ts).
