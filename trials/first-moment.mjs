@@ -17,7 +17,10 @@
 //   - less motion: nothing grows, and the lines still come; a screen reader is told once.
 // Real: the pages, their rules, a phone's size, real taps. Made up: the line (a wait for each file and one shared speed).
 // Run: npm run build && SHOTS=<folder> npm run trial -- trials/first-moment.mjs
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:https";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -30,7 +33,22 @@ const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const PORTAL = "https://portal.bitblocks.network";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "opening.js"))) throw new Error("Build first: npm run build");
-const portal = servedFrom(DIST);
+// SERVER=1: the build comes from a real server on this machine, and the browser's own name lookup leads there. A file a
+// route doesn't catch then arrives as it would live, instead of meeting a closed lookup.
+const viaServer = process.env.SERVER === "1" ? await (async () => {
+  const dir = mkdtempSync(join(tmpdir(), "first-moment-"));
+  execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=portal.bitblocks.network", "-keyout", join(dir, "k.pem"), "-out", join(dir, "c.pem")], { stdio: "ignore" });
+  const from = servedFrom(DIST), got = [];
+  const server = createServer({ key: readFileSync(join(dir, "k.pem")), cert: readFileSync(join(dir, "c.pem")) }, (req, res) => {
+    const path = new URL(req.url, "https://x").pathname;
+    got.push([Date.now(), path]);
+    from({ fulfill: ({ status, contentType, headers = {}, body }) => { res.writeHead(status, { "content-type": contentType, ...headers }); res.end(body); } }, path);
+  });
+  await new Promise((up) => server.listen(0, "127.0.0.1", up));
+  rmSync(dir, { recursive: true, force: true });
+  return { port: server.address().port, got, close: () => server.close() };
+})() : null;
+const portal = viaServer ? (route) => route.continue() : servedFrom(DIST);
 setTimeout(() => { console.log("FAIL the trial took more than fifteen minutes"); process.exit(1); }, 900_000).unref();
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -42,7 +60,7 @@ const check = (name, ok, got) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 6000)}`}`);
 };
 const drawing = process.env.GPU ? ["--ignore-gpu-blocklist", "--enable-gpu", ...(process.env.GPU === "vulkan" ? ["--use-angle=vulkan", "--enable-features=Vulkan"] : [])] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...drawing] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED().map((a) => (viaServer ? a.replace("--host-resolver-rules=", `--host-resolver-rules=MAP portal.bitblocks.network 127.0.0.1:${viaServer.port}, `) : a)), ...drawing] });
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 };
 const SLOW_4G = { wait: 150, mbps: 1.6 };
 const sizeOf = (path) => { const on = join(DIST, path.endsWith("/") ? `${path}index.html` : path); return existsSync(on) ? gzipSync(readFileSync(on)).length : 300; };
@@ -312,6 +330,7 @@ const cases = {
       console.log(`     LOOK heard by the page around: ${JSON.stringify(await top.evaluate(() => window.__heard))}`);
     }
     console.log(`     LOOK console: ${JSON.stringify(v.said)}`);
+    if (viaServer) console.log(`     LOOK served: ${viaServer.got.length} files, ${viaServer.got.filter(([at]) => at >= v.t0).length} of them in this visit`);
     for (let i = 0; i < 24; i++) { state.push([Date.now() - v.t0, await top.evaluate(() => [document.querySelector(".shell-cover")?.className, window.__loads?.length, document.querySelector("iframe")?.getAttribute("src")]).catch((e) => String(e).slice(0, 80)), v.page.frames().map((f) => f.url().slice(0, 70))]); await sleep(250); }
     check(`${name}: pressed within the four seconds`, !!loaded && pressed < 3500, { loaded, pressed });
     const up = await v.until(async () => { const l = await v.look(); return l.ready && !l.seen && !(await words(v)); }, 90_000);
