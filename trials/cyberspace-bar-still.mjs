@@ -170,8 +170,10 @@ try {
         if (at && how === "the mouse") await p.page.mouse.click(at.x, at.y);
         else if (at) await p.page.keyboard.press(at.number);
         const started = await p.until(async () => (await p.state()).xr === "presenting", 15000);
+        // At its first sight of the key the room may not have drawn its chat yet (null). It has by now: waited for, so that "closed" is read and not guessed.
+        await p.until(async () => (await p.others()).chat !== null, 10000);
         const after = await p.others().catch(() => null);
-        check(`${n}: VR starts, and nothing else is done`, !!at && !!started && JSON.stringify(before) === JSON.stringify(after), { at, before, after, xr: (await p.state()).xr, bar: await p.bar() });
+        check(`${n}: VR starts, and nothing else is done`, !!at && !!started && !!before && !!after && before.chat !== "open" && after.chat === "closed" && before.media === after.media, { at, before, after, xr: (await p.state()).xr, bar: await p.bar() });
         if (!started && process.env.SHOTS) await p.page.screenshot({ path: join(process.env.SHOTS, `bar-${n.replace(/\W+/g, "-")}.png`) }).catch(() => {});
         await p.ctx.close();
       }
