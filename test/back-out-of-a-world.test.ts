@@ -41,4 +41,28 @@ describe("going on in this page's own place in the tab's history", () => {
     const move = room.slice(room.indexOf("await moveWhileHeld("));
     expect(move.slice(0, move.indexOf(");\n") + 2)).not.toContain("}, true)");
   });
+
+  it("gone to another site by the whole tab, the last place that came up is kept, one of BitPortal's own worlds or not", () => {
+    const shell = readFileSync(new URL("../src/shell/main.ts", import.meta.url), "utf8");
+    const leave = shell.slice(shell.indexOf("const leave = ("), shell.indexOf("const giveUp = ("));
+    expect(leave).toContain("if (new URL(to, location.href).origin !== location.origin) {");
+    expect(leave).not.toContain("strangersSite");
+    expect(leave.indexOf("sessionStorage.setItem(AT_KEY, lastProven);")).toBeGreaterThan(leave.indexOf("leftWhole = true;"));
+    expect(leave.indexOf("sessionStorage.setItem(AT_KEY, lastProven);")).toBeLessThan(leave.indexOf("location.assign(to)"));
+    // A world too slow to wait for, coming up while the tab already leaves, isn't where they are: asked after the wait.
+    const remember = shell.slice(shell.indexOf("const remember = async"), shell.indexOf("const fillAtFirstPress"));
+    expect(remember).toContain("if (!(await mayShow(where)) || leftWhole) return;");
+  });
+
+  it("come back to by Back or Forward, Cyberspace is no fresh arrival; opened by a link, it is", async () => {
+    const { cameByHistory } = await import("../src/shared/renew.js");
+    const by = (type: string) => vi.stubGlobal("performance", { getEntriesByType: () => [{ type }] });
+    by("back_forward");
+    expect(cameByHistory()).toBe(true);
+    for (const type of ["navigate", "reload"]) {
+      by(type);
+      expect(cameByHistory()).toBe(false);
+    }
+    expect(readFileSync(new URL("../src/walk/main.ts", import.meta.url), "utf8")).toContain("(kitThree.wasRefreshed() || cameByHistory())");
+  });
 });

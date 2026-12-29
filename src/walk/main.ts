@@ -37,7 +37,7 @@ import { hashAfterRefresh, isOwnRoom, givenUp, keepRoomInLink, placeFromStart, r
 import { sayNoGraphics, watchGraphics } from "./no-graphics.js";
 import { signInCard } from "./sign-in-card.js";
 import { refusedEnd, tellAnswerTime, tellArrival, tellCrossing, tellDoorTime, tellMessage, tellUsed } from "../shared/tell-outcome.js";
-import { askAround, isRenewing } from "../shared/renew.js";
+import { askAround, cameByHistory, isRenewing } from "../shared/renew.js";
 import { leavingOnPurpose } from "nswp-sdk/keep-open";
 import { enterShell, goFrom, hereAgain, inShell, linksLeaveWhole, markShown } from "../shared/shell.js";
 import { linesAsOne, oneLine } from "../shared/one-line.js";
@@ -3993,8 +3993,8 @@ async function start(): Promise<void> {
     if (Math.hypot(headNow.x - cyberTurn.x, headNow.z - cyberTurn.z) > 0.3) turnToDoors(cyber);
   };
   const cyberspaceFile = askAgain(() => import("./cyberspace.js"), import.meta.url);
-  /** This page came up because it was loaded again: for the first way into Cyberspace only. */
-  let refreshed = startsInCyberspace && kitThree.wasRefreshed();
+  /** This page came up because it was loaded again, or by Back or Forward: for the first way into Cyberspace only. */
+  let refreshed = startsInCyberspace && (kitThree.wasRefreshed() || cameByHistory());
   const enterCyber = async (side?: number) => {
     if (cyber || travelHeld()) return;
     const restore = sourcePose();
@@ -4021,7 +4021,7 @@ async function start(): Promise<void> {
       const [{ createCyberspace }, kept] = await Promise.all([cyberspaceFile(), loadPool()]);
       if (!trip.current()) return;
       cyberPool = kept.events;
-      // By the door they left through; or, this page loaded again, where they stood. Come to search for something, neither.
+      // By the door they left through; or, this page loaded again or come back to by Back or Forward, where they stood. Come to search for something, neither.
       const kept0 = takeBack(whoIsHere());
       const back = kept0 && !searchOnArrival && (kept0.by === "door" || refreshed) ? kept0 : null;
       refreshed = false;

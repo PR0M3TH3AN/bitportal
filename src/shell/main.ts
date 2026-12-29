@@ -163,6 +163,12 @@ const ROOM_PLAIN = "/walk/?plain=1";
 /** What the frame was last sent to, if it has yet to say it came up: gone to as a page of its own if it never does. */
 // (`failed`: said so, with "Try again". `again`: this site's own page, loaded again by itself in the frame: `loadedItselfAgain`.)
 let awaited: { to: string; at: string; name: string; since: number; until: number; failed?: boolean; again?: boolean; timer: ReturnType<typeof setTimeout>; slow: ReturnType<typeof setTimeout> } | null = null;
+/** The tab is on its way to another site: what the frame says from then on isn't where they are. */
+let leftWhole = false;
+// Kept whole by the browser and shown again: they are here, and what the frame says counts again.
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) leftWhole = false;
+});
 /**
  * The whole tab, somewhere the frame can't show: this page's one way out (a place that didn't come up here, or this
  * site's own page asking for the whole tab). Not asked about, though a world below had said a round was being played.
@@ -172,15 +178,17 @@ const leave = (to: string, why = "asked", replace = false): void => {
   // Said on the console, so a visitor's own log says why the page that keeps the screen was left.
   console.info(`[bitportal] shell: the whole tab goes to ${to} (${why})`);
   shellMenu?.leaving();
-  if (!replace) return location.assign(to);
-  // Back leads past what is replaced, to the last place that came up here: it is shown when this page is opened by it.
-  if (strangersSite(to)) {
+  // Another site by the whole tab, one of BitPortal's own worlds too: Back opens this page anew, at the last place that came
+  // up here. Kept before it goes, and nothing the frame still says is kept after it (a slow world coming up too late).
+  if (new URL(to, location.href).origin !== location.origin) {
+    leftWhole = true;
     try {
       sessionStorage.setItem(AT_KEY, lastProven);
     } catch {
       /* the room, then */
     }
   }
+  if (!replace) return location.assign(to);
   location.replace(to);
 };
 const giveUp = (why: string): void => {
@@ -966,7 +974,7 @@ const forgetWhere = (): void => {
   }
 };
 const remember = async (where: string): Promise<void> => {
-  if (!(await mayShow(where))) return;
+  if (!(await mayShow(where)) || leftWhole) return;
   try {
     sessionStorage.setItem(AT_KEY, where);
   } catch {
