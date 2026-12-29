@@ -1024,6 +1024,9 @@ npm run previews         # copy each preview into public/previews/, checked agai
 npm run previews:check   # the mirrored files still match
 ```
 
+A copy that no announcement kept here names any more is kept, and named: it may
+still be somebody's saved door. `npm run previews -- --prune` deletes those.
+
 The set and the curator's four listings are also **published to public Nostr
 relays**, so any NSWP client can read them. The lobby starts from the bundled
 copy and takes a newer one from relays if the same key has signed it (the
