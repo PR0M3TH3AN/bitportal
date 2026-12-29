@@ -123,7 +123,8 @@ async function open(answerAfter, { hash = "", phone = false } = {}) {
   const vr = async () => (await bar()).find((k) => /^(Enter VR|VR)/.test(k.label)) ?? null;
   const state = () => room().evaluate(() => { const s = window.__bitportalTest?.state; return { xr: s?.xr ?? null, room: s?.room ?? null, media: window.__media }; });
   const others = async () => ({
-    chat: await page.evaluate(() => { const hud = document.querySelector(".shell-menu nswp-hud"); return (hud?.shadowRoot ?? hud)?.querySelector(".chat")?.getAttribute("data-state") ?? null; }),
+    // The room draws its own chat, in the frame, over which this page has only the bar.
+    chat: await room().evaluate(() => [...document.querySelectorAll("nswp-hud")].map((hud) => (hud.shadowRoot ?? hud).querySelector(".chat")?.getAttribute("data-state")).find((x) => x) ?? null),
     media: (await state()).media,
   });
   await page.goto(`${PORTAL}/walk/cyberspace/${phone ? "" : "?xr=emulate"}${hash}`, { timeout: 120000 });
@@ -323,7 +324,7 @@ try {
       if (still) await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: still.x, y: still.y }] });
       await page.evaluate(() => window.__letGo());
       const next = await v.until(() => key(/^Home/), 10000);
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      if (still) await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       await page.waitForTimeout(2500);
       check(`${n}: a press begun on the old key and ended on the one that came there does nothing`, !!still && !!next && Math.abs(next.x - still.x) < 30 && JSON.stringify(await went()) === JSON.stringify(["cyberspace none"]), { still, next, went: await went() });
       await press(next);
@@ -339,7 +340,7 @@ try {
     await page.waitForTimeout(500);
     await page.evaluate(() => window.__letGo());
     const opened = await v.until(async () => (await v.others()).chat === "open", 10000);
-    check(`${n}, the old bar held: Chat opens Chat, in Cyberspace`, !!chat && closed !== "open" && !!opened && (await now()).place === "cyberspace", { closed, ...(await v.others()), ...(await now()) });
+    check(`${n}, the old bar held: Chat opens Chat, in Cyberspace`, !!chat && closed === "closed" && !!opened && (await now()).place === "cyberspace", { closed, ...(await v.others()), ...(await now()) });
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `bar-walked-${phone ? "phone" : "desk"}.png`) }).catch(() => {});
 
     // A page that never says a word, put in the frame as a door would: nothing of the room's menu over it.
