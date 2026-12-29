@@ -103,6 +103,16 @@ const ended = async (what) => {
 };
 /** Head to door over the floor, as near as a press goes through it: the kit's DOOR_REACH. */
 const REACH = 3.05;
+/** How far before a door a tap on it leads (`BEFORE_TAPPED`, src/walk/arrival-turn.ts); 1.6 on builds before it. */
+const STEP = Number(process.env.STEP ?? 2.7);
+
+/** Where the tapped door stands on the screen once the view has turned to it, from side to side: it is to be the one before them, not its neighbour (807's pictures, 2026-12-25). */
+const before = async (what, d) => {
+  let was = null, now = null;
+  await until(async () => { now = await ev(([x, z]) => window.__bitportalTest.screenAt(x, 1.2, z), [d.x, d.z]); const same = !!now && !!was && now[0] === was[0]; was = now; return same; }, 6000);
+  console.log(`     ${what}: ${d.title} stands at ${now ? `${now[0]} of ${W}` : "a place behind them"}`);
+  check(`${what}: the tapped door is the one in the middle`, !!now && Math.abs(now[0] - W / 2) < W * 0.1, { now, door: d.title });
+};
 
 try {
   await arrive();
@@ -125,8 +135,8 @@ try {
       if (!p) { console.log(`     ${place}: ${d.title} isn't on the screen, at ${JSON.stringify([d.x, d.z])}, listed at ${JSON.stringify([was.x, was.z])}, from ${JSON.stringify(await at())}`); continue; }
       await tap(...p);
       const led = await until(() => ev(() => window.__bitportalTest.path().at(-1) ?? null), 1500);
-      // What stood under the finger: the door meant, or one before it. Its step is 1.6 m out from it.
-      const hit = led && (await doors()).find((o) => apart(led, [o.x + o.fx * 1.6, o.z + o.fz * 1.6]) < 0.25);
+      // What stood under the finger: the door meant, or one before it. Its step is STEP out from it.
+      const hit = led && (await doors()).find((o) => apart(led, [o.x + o.fx * STEP, o.z + o.fz * STEP]) < 0.25);
       // Between doors, or on a wall: a press on the floor, tried further down.
       if (led && !hit && process.env.DIST === undefined) { console.log(`     ${place}: no door under the finger at ${d.title}, the way led to ${JSON.stringify(led)}`); await still(); await ended(place); continue; }
       const meant = hit ?? d;
@@ -135,7 +145,8 @@ try {
       await still();
       const end = await ended(`${place}, tapped ${meant.title}`);
       check(`from ${place}, one tap on ${meant.title}: there`, apart(end, [meant.x, meant.z]) <= REACH, { end, door: [meant.x, meant.z], led });
-      if (tapped <= 3 || Math.min(apart(end, [meant.x, meant.z]), 99) > REACH) await shot(`door-${tapped}`);
+      await before(`from ${place}, one tap on ${meant.title}`, meant);
+      if (tapped <= 3 || Math.min(apart(end, [meant.x, meant.z]), 99) > REACH) await shot(`door-${tapped}-tapped-${meant.title.replace(/\W+/g, "-").toLowerCase()}`);
     }
   }
   console.log(`     doors in sight and tapped: ${JSON.stringify(seenFrom)}`);
@@ -181,11 +192,12 @@ try {
     const p = await onScreen(first);
     await tap(...p);
     const led = await until(() => ev(() => window.__bitportalTest.path().at(-1) ?? null), 1500);
-    const meant = led && (await doors()).find((o) => apart(led, [o.x + o.fx * 1.6, o.z + o.fz * 1.6]) < 0.25);
+    const meant = led && (await doors()).find((o) => apart(led, [o.x + o.fx * STEP, o.z + o.fz * STEP]) < 0.25);
     for (let i = 0; i < 6; i++) { await wait(gap); await tap(...p); }
     await still();
     const end = await ended(`impatient, ${how}, tapped ${meant?.title}`);
     check(`impatient, ${how}: they are at the door they tapped`, !!meant && apart(end, [meant.x, meant.z]) <= REACH, { end, led, meant });
+    if (meant) await before(`impatient, ${how}`, meant);
   }
   await stand(...arrival, first.x, first.z);
   let chased = 0;
@@ -195,7 +207,7 @@ try {
   check("impatient, after the door as it moves: they are at it", apart(await at(), [first.x, first.z]) <= REACH, { at: await at(), chased, first });
 
   // A better door seen half a second after the first was tapped: there, and not by the first.
-  const stopOf = (d) => [d.x + d.fx * 1.6, d.z + d.fz * 1.6];
+  const stopOf = (d) => [d.x + d.fx * STEP, d.z + d.fz * STEP];
   const ledTo = async (not) => until(async () => { const led = await ev(() => window.__bitportalTest.path().at(-1) ?? null); return (led && (await doors()).find((o) => o.title !== not && apart(led, stopOf(o)) < 0.25)) || null; }, 700);
   // From the far side of the crossing, where the doors along the hall stand well apart on a phone's screen.
   const seat = async () => { const there = (await doors()).filter((d) => d.arm === "feed"); const m = there.reduce((a, d) => [a[0] + d.x / there.length, a[1] + d.z / there.length], [0, 0]); await stand(-3, 601.5, Math.min(m[0], 10), m[1]); };

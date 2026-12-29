@@ -24,12 +24,6 @@ The official homepage, lobby and approved public world visits count 10 and 30 vi
 
 On the BitAgents page, over a world and in the room, the same totals say how a message to one of your agents ended (sent, confirmed, read, answered, failed or silent), how long the first words of an answer took when somebody waited for them, in steps, whether it was Claude or Codex, and once a day for each open page that BitAgents was used on it, from which of those places and on which kind of device: never the words, their length, the thread, the computer or the account (`src/agents/endings.ts`). The room tells the page above it in those listed words alone (`src/shared/tell-outcome.ts`). The BitAgents page shows what is counted once somebody has their threads there, with the switch beside it; afterwards the switch is under **Computers**.
 
-## Optional lobby performance check
-
-On the official lobby page at `/doors/`, open Settings and choose **Run check**. Keep the tab visible for ten seconds. The result shows browser callback cadence, the longest gap and how many gaps exceeded 50 milliseconds. This measures the lobby on this device. It cannot establish headset or world frame rates.
-
-Choose **Discard** to keep the result off the network. **Send to BitPulse** sends only those three numbers and a random receipt for this run to the BitPulse diagnostics service over HTTPS. BitPulse's operator and the operator's own AI assistants can read it. Cloudflare sees the connection's IP address. Encrypted reports expire within seven days with up to 30 additional days in backups. There is no background reporting or relay publication. The control is unavailable in plain mode, when using custom relay lists, in frames, under browser privacy opt-outs and on other copies of the site.
-
 ## What it does
 
 - **The front page** (`/`, `src/landing/`) is about Cyberspace first (the owner,
@@ -1023,6 +1017,9 @@ soft picture (`pano-soft`) beside its full one where it announces one:
 npm run previews         # copy each preview into public/previews/, checked against its hash
 npm run previews:check   # the mirrored files still match
 ```
+
+A copy that no announcement kept here names any more is kept, and named: it may
+still be somebody's saved door. `npm run previews -- --prune` deletes those.
 
 The set and the curator's four listings are also **published to public Nostr
 relays**, so any NSWP client can read them. The lobby starts from the bundled

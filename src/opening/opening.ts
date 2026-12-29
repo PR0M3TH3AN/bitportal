@@ -5,7 +5,8 @@
  *
  * Without it the page still shows its sign and its lines: they are the page's own and its style's.
  */
-import { failedWords, openingOf, openingWords, pageBegan, takeSince, type Failed, type Opening, type OpeningWindow, type Since } from "./words.js";
+import { onceMore } from "./once-more.js";
+import { failedWords, keepSince, openingOf, openingWords, pageBegan, takeSince, type Failed, type Opening, type OpeningWindow, type Since } from "./words.js";
 
 const box = document.getElementById("opening");
 if (box) begin(box);
@@ -56,7 +57,8 @@ function begin(box: HTMLElement): void {
   addEventListener("load", (e) => { if (isCode(e.target)) ran = true; }, true);
   addEventListener("error", (e) => {
     // Only the page's own code: a file asked for ahead of time that fails is asked for again by it.
-    if (isCode(e.target)) failed("load");
+    // A file of it is gone or didn't come: loaded again once by itself where it may be, and otherwise said.
+    if (isCode(e.target)) void onceMore().then((goes) => (goes ? top && keepSince(since) : failed("load")));
     else if (!ran && e instanceof ErrorEvent && e.filename.startsWith(location.origin)) failed("fault");
   }, true);
   // And what the place says itself, met while it was being built (src/opening/done.ts).

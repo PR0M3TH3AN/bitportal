@@ -217,7 +217,8 @@ mkdirSync(join(out, "shell"), { recursive: true });
 writeFileSync(join(out, "shell/index.html"), withOpening(readFileSync(join(root, "src/shell/index.html"), "utf8"), "Opening…"));
 // What those pages show while a place opens, told which place it is (src/opening/opening.ts): one small plain file at the
 // root, no module, so it runs as the page is read and waits for none of the page's code. Asked for each time, as the pages are.
-await build({ entryPoints: { opening: join(root, "src/opening/opening.ts") }, bundle: true, format: "iife", target: "es2022", minify: process.env.BITPORTAL_MINIFY !== "0", outdir: out, logLevel: "warning" });
+// And the one for the Airlock, which has no such sign: only that a page whose files are gone loads itself again, once.
+await build({ entryPoints: { opening: join(root, "src/opening/opening.ts"), "page-again": join(root, "src/opening/page-again.ts") }, bundle: true, format: "iife", target: "es2022", minify: process.env.BITPORTAL_MINIFY !== "0", outdir: out, logLevel: "warning" });
 
 if (shellMenu) {
   mkdirSync(join(out, "shell/pictures"), { recursive: true });

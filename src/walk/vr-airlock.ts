@@ -432,6 +432,8 @@ export async function moveWhileHeld(
   session: () => XRSession | null | undefined,
   said?: (m: HeldMove) => void,
   stopped?: () => void,
+  /** From the Airlock's own page: the world takes its place in the tab's history (`goFrom`), in BitBrowser too. Never from the room. */
+  replace = false,
 ): Promise<void> {
   const there = await toLocal(arrival);
   if (a.onList || a.verification?.verified) markShown(real);
@@ -439,13 +441,13 @@ export async function moveWhileHeld(
   if (inBitBrowser()) {
     const tab = inShell() ? window.top! : window;
     if (stopped) whenStopped(stopped, tab, session);
-    return void tab.location.assign(there);
+    return void (replace ? tab.location.replace(there) : tab.location.assign(there));
   }
   try {
     await session()?.end();
   } catch {
     /* already ended */
   }
-  goFrom(there, { real, title: a.world?.title });
+  goFrom(there, { real, title: a.world?.title, replace });
 }
 
