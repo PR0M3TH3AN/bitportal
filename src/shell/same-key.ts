@@ -65,17 +65,29 @@ export function sameKeyOnly(root: ShadowRoot | HTMLElement): void {
     e.preventDefault();
     e.stopImmediatePropagation();
   };
-  window.addEventListener("pointerdown", (e) => e.isPrimary && pointer.began(onBar(e)), true);
-  window.addEventListener("pointerup", (e) => e.isPrimary && pointer.ended(performance.now()), true);
-  window.addEventListener("pointercancel", (e) => e.isPrimary && pointer.dropped(), true);
+  // The press that began last, by whichever finger. A click that says it is another's is let through.
+  let finger = -1;
+  window.addEventListener("pointerdown", (e) => {
+    finger = e.pointerId;
+    pointer.began(onBar(e));
+  }, true);
+  window.addEventListener("pointerup", (e) => e.pointerId === finger && pointer.ended(performance.now()), true);
+  window.addEventListener("pointercancel", (e) => e.pointerId === finger && pointer.dropped(), true);
   window.addEventListener("keydown", (e) => {
-    if (e.key === " " && !e.repeat) space.began(onBar(e));
+    if (e.key === " " && !e.repeat) {
+      // Off the bar it is a jump, and no click comes of it: one that comes meanwhile is another key's, or the wheel's.
+      const on = onBar(e);
+      if (on) space.began(on);
+      else space.dropped();
+    }
     // The kit presses a number's key at each repeat, and the browser a button's at each repeat of Enter.
     else if (e.repeat && ((/^[1-9]$/.test(e.key) && !typedIn(e)) || (e.key === "Enter" && onBar(e)))) stop(e);
   }, true);
   window.addEventListener("keyup", (e) => e.key === " " && space.ended(performance.now()), true);
   root.addEventListener("click", (e) => {
     // Pressed from the keyboard, a button's click counts no presses.
-    if (!((e as MouseEvent).detail === 0 ? space : pointer).meant(onBar(e), performance.now())) stop(e);
+    const { detail, pointerId } = e as PointerEvent;
+    if (detail !== 0 && pointerId !== undefined && pointerId !== finger) return;
+    if (!(detail === 0 ? space : pointer).meant(onBar(e), performance.now())) stop(e);
   }, true);
 }
