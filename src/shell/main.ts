@@ -181,6 +181,8 @@ const giveUp = (why: string): void => {
   const slow = leavingStill();
   placeWas("never-said");
   if (awaited) countPlace(kindOf(awaited.at), "never-said");
+  // With no connection, a page of its own would be the browser's own error. Ours is said here instead, and asked for again here.
+  if (awaited && offlineAt(awaited.at)) return;
   // This site's own page says it is opening too: its seconds go on there.
   if (opened.__bitportalOpening && !strangersSite(to) && new URL(to, location.href).origin === location.origin) keepSince(opened.__bitportalOpening);
   cameUp();
@@ -446,7 +448,21 @@ const ownInFrame = (): Document | null => {
     return null;
   }
 };
-/** The page `loadedItselfAgain` waits for: its `here`, however late, is this page's and not the next one's. */
+/**
+ * The browser itself says that there is no connection, and the place asked for is this site's own: that is why it didn't
+ * come. The frame is cleared as ever (what is in it can't be told from somebody else's page); only the words and the
+ * button are the ones of a place that didn't load. False, and nothing done, anywhere else.
+ */
+const offlineAt = (at: string): boolean => {
+  const place = new URL(at, location.href);
+  if (navigator.onLine !== false || place.origin !== location.origin || !place.pathname.startsWith("/walk/")) return false;
+  cleared = true;
+  sendFrame("about:blank");
+  await_(ROOM_PLAIN, place.href);
+  openingFailed("load");
+  return true;
+};
+/** The page of ours that has loaded and hasn't said that it is up yet: its `here`, however late, is this page's and not the next one's. */
 let ownLate: Document | null = null;
 /**
  * This site's own page loaded itself again in the frame ("Try again" on its own sign or on the card without graphics,
@@ -870,12 +886,17 @@ view.addEventListener("load", () => {
   ownLate = null;
   // What loaded itself again has been loaded once more, or has gone somewhere else: looked at afresh.
   if (awaited?.again) cameUp();
-  const own = heard || awaited ? null : ownInFrame();
+  const own = ownInFrame();
   if (heard) heard = false;
   else if (cleared && view.getAttribute("src") === "about:blank") {
     // The frame, cleared by this page: nothing to prove.
-  } else if (own) {
+  } else if (own && !awaited) {
     loadedItselfAgain(own);
+  } else if (own) {
+    // This site's own page, for the first time or asked for again: it keeps the whole time it was given (`AT_MOST_MS`).
+    if (awaited?.failed) return;
+    ownLate = own;
+    sayOpening();
   } else {
     // Not yet proven: covered until it says where it is.
     if (awaited?.failed) return;
@@ -888,15 +909,19 @@ view.addEventListener("load", () => {
       forgetWhere();
       // Never said where it is, and not a crossing this page is waiting on (that one is gone to whole, below): it
       // is not a world BitPortal shows.
-      if (!awaited) notShown();
+      if (awaited) return;
+      // The place that was there was this site's own, and the connection is gone: that is what is said.
+      const at = lastHere?.origin === location.origin ? (lastHere.data as { at?: unknown }).at : null;
+      if (typeof at !== "string" || !offlineAt(at)) notShown();
     }, HELLO_MS);
   }
   // Each place that comes into the frame is given the keys as it arrives: a visitor walks on with no press. Not
   // from under the menu's sheet: a page can finish loading long after it came up, and by then the visitor may have
   // the sheet open, which has the keys while it is up; nor from Back, where the view is covered.
   if (!shellMenu?.open && document.activeElement !== coverBack) view.focus();
-  // Its page has loaded, so it has had its chance to say so: a little longer, and then the ordinary way.
-  if (awaited && !awaited.again) {
+  // Its page has loaded, so it has had its chance to say so: a little longer, and then the ordinary way. A page of this
+  // site's own isn't hurried: on a slow phone its code can need longer than that after the load.
+  if (awaited && !own && !awaited.failed) {
     clearTimeout(awaited.timer);
     awaited.timer = setTimeout(() => giveUp(`its page loaded and didn't say it came up within ${HELLO_MS / 1000} s`), HELLO_MS);
   }

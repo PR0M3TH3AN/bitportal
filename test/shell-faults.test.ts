@@ -57,7 +57,7 @@ describe("a refresh comes back to where they are, or to the room, never to an ol
   it("a page in the frame that never says where it is (a browser's refusal) forgets the place kept", async () => {
     const shell = await read("src/shell/main.ts");
     const onLoad = shell.slice(shell.indexOf('view.addEventListener("load"'));
-    expect(onLoad.slice(0, 1700)).toMatch(/unheard = setTimeout\(\(\) => \{\s*unheard = null;\s*forgetWhere\(\);/);
+    expect(onLoad.slice(0, 2100)).toMatch(/unheard = setTimeout\(\(\) => \{\s*unheard = null;\s*forgetWhere\(\);/);
     expect(shell).toMatch(/sessionStorage\.removeItem\(AT_KEY\)/);
   });
 
@@ -65,11 +65,20 @@ describe("a refresh comes back to where they are, or to the room, never to an ol
   it("this site's own page, loaded again in the frame, is told from another site's by the browser and has the whole time", async () => {
     const shell = await read("src/shell/main.ts");
     const onLoad = shell.slice(shell.indexOf('view.addEventListener("load"'));
-    expect(onLoad.slice(0, 1700)).toMatch(/else if \(own\) \{\s*loadedItselfAgain\(own\);\s*\} else \{/);
+    expect(onLoad.slice(0, 1700)).toMatch(/else if \(own && !awaited\) \{\s*loadedItselfAgain\(own\);\s*\} else if \(own\) \{/);
+    // Only somebody else's page is hurried once it has loaded.
+    expect(onLoad).toMatch(/if \(awaited && !own && !awaited\.failed\) \{\s*clearTimeout\(awaited\.timer\);/);
     const own = shell.slice(shell.indexOf("const ownInFrame ="), shell.indexOf('/** "Try again": the same place'));
     expect(own).toContain("view.contentDocument");
     expect(own).toContain("page.URL.startsWith(`${location.origin}/`)");
     expect(own).toMatch(/openingFailed\("load"\);\s*\}, AT_MOST_MS\);/);
     expect(own).not.toContain("notShown(");
+  });
+
+  it("with no connection our own place is said not to have loaded; the frame is cleared all the same", async () => {
+    const shell = await read("src/shell/main.ts");
+    const offline = shell.slice(shell.indexOf("const offlineAt ="), shell.indexOf("let ownLate"));
+    expect(offline).toMatch(/if \(navigator\.onLine !== false \|\| place\.origin !== location\.origin \|\| .*return false;\s*cleared = true;\s*sendFrame\("about:blank"\);/);
+    expect(shell).toContain('if (typeof at !== "string" || !offlineAt(at)) notShown();');
   });
 });
