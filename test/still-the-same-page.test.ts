@@ -12,7 +12,7 @@ const OURS = "https://ours.example";
 const row = (id: string, label: string) => ({ id, label, section: "travel", hotbar: true });
 const world = (...rows: object[]) => ({ nswp: "menu", world: { title: "A place", sections: [{ id: "travel", title: "Travel", rows }], bar: [], state: {} } });
 
-const around = () => {
+const around = (mended = true) => {
   const loads = new Set<Fn>(), hears = new Set<Fn>(), told: Record<string, unknown>[] = [];
   // A port, since Node's own event takes nothing else for its source.
   const contentWindow = Object.assign(new MessageChannel().port1, { postMessage: (word: Record<string, unknown>) => void told.push(word) });
@@ -25,7 +25,7 @@ const around = () => {
     const said = data as { nswp?: string };
     const e = believed(sent, origin === OURS && whose.stays());
     const stays = (e.data as { again?: unknown }).again === true;
-    const twice = said.nswp === "here" && !stays && whose.here();
+    const twice = said.nswp === "here" && !stays && whose.here() && mended;
     for (const fn of hears) { fn(e); if (twice) fn(e); }
   };
   return {
@@ -93,4 +93,28 @@ it("a press on the old bar goes to the page as the key it was, never as what sta
   controls.add({ id: "main", section: "travel", icon: "door", label: "Go to Cyberspace", hidden: () => true, act: () => void went++ });
   expect(controls.run("main")).toBe(false);
   expect(went).toBe(0);
+});
+
+/**
+ * A kit to come (NSWP 2711) asks whoever is in the frame, after a load at which it let go of the place: `here` with `ask`.
+ * The page says `here` again, with `again`, and describes itself whole. Of our own page the word is passed on as it is,
+ * to a port that has forgotten its rows: it must take it as a new place's. Said once here, not twice, so that it lets go.
+ */
+it("a page of ours that answers when it is asked again gets its bar back whole, and leaves nothing over the next", () => {
+  const rows = world(row("home", "Home"), row("room-chat", "Chat"));
+  const f = around(false);
+  f.page(OURS); f.load();
+  f.page(OURS); f.here("/walk/cyberspace/"); f.pass(rows);
+  expect(f.rows).toEqual(["Home", "Chat"]);
+  f.load();
+  expect([f.below.speaks, f.rows]).toEqual([false, []]);
+  // The answer: believed of us, since it is the document that spoke last.
+  expect(f.whose.stays()).toBe(true);
+  f.here("/walk/cyberspace/", true); f.pass(rows);
+  expect([f.below.speaks, f.rows]).toEqual([true, ["Home", "Chat"]]);
+  // Then as ever: to the room with the bar still, and nothing of it over a silent page.
+  f.here("/walk/", true);
+  expect(f.rows).toEqual(["Home", "Chat"]);
+  f.page("https://silent.example"); f.load();
+  expect([f.below.speaks, f.rows]).toEqual([false, []]);
 });
