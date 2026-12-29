@@ -21,6 +21,8 @@
 //   --add-only: pairing and the first screen with a silent computer.
 //   --off-only alone: a computer that is off, and one whose only kept relay is gone.
 //   With AGENTS_CHECKOUT set, --running-turn alone: a message written while Claude is at work, and Archive after it.
+//   With AGENTS_CHECKOUT set, --show-rest alone: a message too long for its page, brought whole at a press (nswp-agents
+//     D443), at a desk and on a phone; with a helper from before it, that nothing is offered.
 //   --refresh-only alone: Refresh in the room under words not sent yet, by somebody signed in
 //     (with AGENTS_CHECKOUT also with a model chosen, which that runner offers).
 //   With AGENTS_CHECKOUT set, --who-answers alone: another AI goes on with a chat and back, on the page (desk and phone)
@@ -1273,6 +1275,11 @@ async function runningTurn() {
   await press(said("And a bridge").getByRole("button", { name: "Take back" }));
   await until(async () => await said("And a bridge").getByRole("button", { name: "Take back" }).count() === 0, 20000);
   await press(said("And a moat").getByRole("button", { name: "Take back" }));
+  const told = () => hud.locator("#status").innerText();
+  check("running: it says where the words went", await until(async () => /^Taken back\./.test(await told()), 5000), await told());
+  await draft.press("End");
+  await draft.pressSequentially("!");
+  check("running: and that goes once they write on", await until(async () => !/Taken back/.test(await told()), 3000), await told());
   check("running: Take back takes it out again", await until(async () => await said("And a moat").getByRole("button", { name: "Take back" }).count() === 0, 20000));
   // Another chat in front, so that nothing in this one is read by being open.
   await draft.fill("");
@@ -1291,6 +1298,53 @@ async function runningTurn() {
   check("archive: Archived counts it, and calls nothing new", await until(async () => /1$/.test((await archived.locator("summary").innerText()).trim()), 5000), await archived.locator("summary").innerText().catch(() => ""));
   await shoot(page, "running-turn-archived");
   await ctx.close();
+}
+
+/** A reply of about 30,000 characters: the page has the first 8,000, and a press brings the rest from the computer. */
+async function showRest() {
+  const able = fs.existsSync(path.join(runner, "sessions-channel", "rest.test.mjs"));
+  const LONG = Array.from({ length: 150 }, (_, i) => `## Part ${i + 1}\n\n` + "The long wall keeps its oak frame, and the iron hinges stay as they are. ".repeat(3).trim()).join("\n\n") + "\n\nThis is the very end.";
+  fs.appendFileSync(SAVED, line({ type: "user", cwd: proj, timestamp: iso(Date.now() - 60e3), origin: { kind: "human" }, message: { role: "user", content: "Tell me all of it" } }) +
+    line({ type: "assistant", timestamp: iso(Date.now() - 50e3), message: { role: "assistant", model: "small", stop_reason: "end_turn", content: [{ type: "text", text: LONG }] } }));
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  for (const [where, width, height] of [["desk", 1280, 800], ["phone", 390, 844]]) {
+    const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width, height });
+    const page = await ctx.newPage(), hud = page.locator("#threads"), lines = hud.locator("#lines");
+    await page.goto(PORTAL + "/agents/");
+    const row = hud.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.saved }).first();
+    await row.waitFor({ timeout: 20000 });
+    await press(row);
+    const reply = lines.locator("article").filter({ hasText: "Part 1" }).last(), foot = reply.locator(".show-rest");
+    await reply.waitFor({ timeout: 20000 });
+    if (!able) {
+      check(`rest, ${where}: a helper from before it offers nothing, and the page says how much is missing`, await foot.count() === 0 && /more characters on the computer\)/.test(await reply.innerText()));
+      await ctx.close();
+      continue;
+    }
+    const button = foot.getByRole("button", { name: "Show the rest" });
+    check(`rest, ${where}: under the words stands what brings the rest, and how much it is`, await button.isVisible() && /^[\d.,\s]+ more characters$/.test((await foot.getByRole("status").innerText()).trim()) &&
+      !/on the computer\)/.test(await reply.innerText()), await foot.innerText());
+    await button.scrollIntoViewIfNeeded();
+    const box = await button.boundingBox();
+    check(`rest, ${where}: a finger finds it`, box.height >= 40 && box.x >= 0 && box.x + box.width <= width, box);
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `show-rest-${where}-before.png`) });
+    // The last words before the button stay where they are: nobody loses their place by pressing it.
+    const lastPart = () => reply.evaluate((e) => { const all = [...e.querySelectorAll("h1,h2,h3,h4,h5,h6")].filter((h) => /^Part \d+$/.test(h.textContent.trim())); return all.length; });
+    const had = await lastPart(), mark = reply.locator("h1,h2,h3,h4,h5,h6").filter({ hasText: new RegExp(`^Part ${had}$`) });
+    const top = async () => Math.round((await mark.boundingBox()).y), stood = await top();
+    const started = Date.now();
+    await press(button);
+    const came = await until(async () => await foot.count() === 0 && /This is the very end\./.test(await reply.innerText()), 30000);
+    check(`rest, ${where}: a press brings all of it (${Date.now() - started} ms)`, came && await lastPart() === 150, [had, await lastPart(), await foot.innerText().catch(() => "")]);
+    check(`rest, ${where}: what they were reading stands where it stood`, Math.abs(await top() - stood) <= 2, [stood, await top()]);
+    check(`rest, ${where}: every part once, in order`, await reply.evaluate((e) => [...e.querySelectorAll("h1,h2,h3,h4,h5,h6")].map((h) => h.textContent.trim()).filter((t) => /^Part \d+$/.test(t)).every((t, i) => t === `Part ${i + 1}`)));
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `show-rest-${where}-after.png`) });
+    // Something new in the chat: it stays whole.
+    fs.appendFileSync(SAVED, line({ type: "user", cwd: proj, timestamp: iso(Date.now()), origin: { kind: "human" }, message: { role: "user", content: `Thank you, from the ${where}` } }));
+    await until(async () => (await lines.innerText()).includes(`Thank you, from the ${where}`), 20000);
+    check(`rest, ${where}: it stays whole when something new comes`, /This is the very end\./.test(await reply.innerText()) && await foot.count() === 0);
+    await ctx.close();
+  }
 }
 
 /** A question to the Codex thread that is open in `hud`, and its answer in the thread's own record. True once it shows. */
@@ -4296,6 +4350,10 @@ async function standardTrials() {
     console.log("Focused trial of a message written while Claude is at work only.");
     await ctx.close();
     await part(runningTurn);
+  } else if (runner && process.argv.includes("--show-rest")) {
+    console.log("Focused trial of the rest of a long message only.");
+    await ctx.close();
+    await part(showRest);
   } else if (process.argv.includes("--refresh-only")) {
     console.log("Focused trial of Refresh under unsent words only.");
     await ctx.close();

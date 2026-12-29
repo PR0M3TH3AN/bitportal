@@ -34,7 +34,8 @@ export interface Selection {
   session: string;
   remote?: string;
   conversation: Conversation;
-  paneLines(): { key:string; at:number; undated?:boolean; who:string; text:string; agent:boolean; format:boolean; outgoing:boolean }[];
+  paneLines(): { key:string; at:number; undated?:boolean; who:string; text:string; agent:boolean; format:boolean; outgoing:boolean;
+    /** It was cut: what its button says, and what brings the rest. */ more?:string; showMore?:()=>void }[];
 }
 interface View {
   owner: string;
@@ -288,6 +289,13 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
         if (l.format) next.set(l.key,{text:l.text,node:content});
         const author = el("b","",l.agent ? (session.kind === "codex" ? "Codex" : "Claude") : l.who);
         item.append(messageHeading(author,l.undated ? 0 : l.at),content);
+        if (l.showMore) {
+          const more = el("button","",l.more);
+          more.type = "button";
+          more.disabled = l.more !== "Show the rest";
+          more.onclick = l.showMore;
+          item.append(more);
+        }
         if (l.text) item.append(copyMessage(l.text));
         return item;
       }));

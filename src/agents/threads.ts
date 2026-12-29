@@ -48,6 +48,7 @@ import { before as cameOf, givenBack, goesOnAt, olderIn, wholeChat } from "../sh
 import { besidesSent, endedWords, outWords, renameText, stepWords, stillInBox, waitsForBox, switchLabels as ANSWERS } from "../shared/agents-switch-words.js";
 import { whoAnswers } from "./who-answers.js";
 import { heldWords } from "./held-words.js";
+import { withoutNote } from "../shared/agents-rest.js";
 import { ANSWER_THERE, askedThere, cantReply, activeSteer, deliveryLabel, deliveryStep, STEP, takenBack, typedIn, waitsFor } from "../shared/agent-delivery.js";
 import type { Sent } from "./endings.js";
 import { stepsLabel, type AgentLine, type Agents, type SendResult } from "../shared/agents.js";
@@ -165,6 +166,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     panel.classList.add("menus");
     fingerSized(panel, inBitBrowser());
   }
+  /** A link to a message is made from its words as they first came: with the rest of them it is still the same one. */
+  const asCame = (line: AgentLine) => ({ ...line, text: line.rest?.first ?? line.text });
   /** What each message drawn says, as it was written: for its menu. */
   const messageWords = new WeakMap<HTMLElement, string>();
   /** A short word on what a menu just did. It goes by itself, and what stood there ("Not sent…", "Sending…") is back. */
@@ -308,7 +311,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   let stepRows = new Map<string, HTMLElement>();
   let stepsMade = 0;
   let documents = new Map<string, HTMLElement[]>();
-  let hint = "";
+  let hint = "", tookBack = "";
   let loading = false;
   let generation = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1230,7 +1233,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         line.sent === "delivered" ? "You" : line.command ? "Command" : typedIn(line, agents.session(host, from)));
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
       if (line.starter) author.textContent = "Turn";
-      const {text: said, seal} = splitFile(line.text);
+      const words = line.rest ? withoutNote(line.text) : line.text;
+      const {text: said, seal} = splitFile(words);
       // An agent's request (nswp-agents D346): its own words, shown as a request that does nothing until Approve.
       const asked = line.who === "agent" && !seal ? readRequest(said) : null;
       const text = asked ? asked.text : said;
@@ -1303,7 +1307,19 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       } else if (received || (seal && seal.pubkey === owner && line.who === "you")) {
         cards.render(row,lineKey,received?.id ?? seal!.id,received,outcome,put,line.sent==="queued" || line.sent==="accepted");
       } else if (seal) row.append(" [Encrypted attachment]");
-      const tail = line.text.split("\n").at(-1);
+      if (line.rest?.left && agents.showRest) {
+        const foot = document.createElement("p"), more = document.createElement("button"), size = document.createElement("span");
+        foot.className = "show-rest";
+        more.type = "button";
+        more.disabled = !!line.rest.asking;
+        more.textContent = line.rest.asking ? "Getting the rest…" : line.rest.why ? "Try again" : "Show the rest";
+        more.onclick = () => void agents.showRest!(host, from, line);
+        size.textContent = line.rest.why || `${line.rest.left.toLocaleString()} more characters`;
+        size.setAttribute("role", "status");
+        foot.append(more, size);
+        row.append(foot);
+      }
+      const tail = words.split("\n").at(-1);
       if (tail?.startsWith('{"type":"forge-review"')) try {
         const drawing = readDrawing(tail);
         const raw = document.createElement("details");
@@ -1355,7 +1371,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
           add.textContent = "Add to backlog";
           add.onclick = async () => {
             const link = taskLink({provider:line.by ?? s.kind, thread:from, machine:computer?.state?.host || computer?.host.name,
-              repo:s.folder.split(/[\\/]/).pop(), message:await messageLocator(line), computer:await locator(host)});
+              repo:s.folder.split(/[\\/]/).pop(), message:await messageLocator(asCame(line)), computer:await locator(host)});
             if (link && row.isConnected && !panel.hidden && selected === selection && owner === accountForFiles) backlog.fromMessage(link);
           };
           tools.append(add);
@@ -1401,7 +1417,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
               draft.dispatchEvent(new Event("input"));
               if (!received && !seal) where = had ? "Its words are under your draft." : "Its words are in the field.";
             }
-            status.textContent = hint = takenBack(got, where);
+            status.textContent = hint = tookBack = takenBack(got, where);
           };
           foot.append(back);
         }
@@ -1420,7 +1436,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const { key: _, at, ...said } = line;
       const { seal } = splitFile(line.text);
       const carded = !!seal || !!fileReceipt(line.text);
-      return { key: line.key, news: line.who === "agent" ? line.text : undefined, make: () => make(line),
+      return { key: line.key, news: line.who === "agent" ? asCame(line).text : undefined, make: () => make(line),
         same: JSON.stringify([said, line.undated ? 0 : at, outcomes.get(line.key)?.text, outcomes.get(line.key)?.delivery, carded && cardVersion, !!line.pictures && !!picturesOf(line), s.remote]) };
     });
     if (uploading) {
@@ -1457,7 +1473,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const rows = Array.from(el("lines").querySelectorAll<HTMLElement>(":scope > article"));
       void Promise.all(lines.map(async (line,i) => {
         if (line.who !== "agent" && (line.who !== "user" || line.sent && line.sent !== "here")) return;
-        return (await messageLocator(line)) === digest ? rows[i] : undefined;
+        return (await messageLocator(asCame(line))) === digest ? rows[i] : undefined;
       })).then(found => {
         if (selection !== selected || owner !== accountForFiles || digest !== wantedMessage || panel.hidden ||
             (rows.length && !rows[0]?.isConnected)) return;
@@ -1671,6 +1687,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   button("accept").onclick = () => { if (useSuggestion() && !slash(draft.value)) send.click(); };
   agentDraft(draft, send, useSuggestion);
   draft.oninput = () => {
+    // They have seen where its words went once they write on.
+    if (tookBack && hint === tookBack) hint = status.textContent = "";
+    tookBack = "";
     noticeCommand.textContent="";
     updateInk();
     fileId = receipt = "";

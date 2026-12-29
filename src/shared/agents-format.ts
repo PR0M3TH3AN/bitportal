@@ -114,6 +114,8 @@ export interface AgentTurn {
   words: string;
   /** Characters the host left off words over 8,000. */
   cut: number;
+  /** Where the rest of them begins, for `open` (nswp-agents D443). */
+  rest?: { at: number; from: number };
   steps: string[];
   /** Pictures it looked at in those steps (nswp-agents D393), by the name its computer knows each one by. */
   pictures?: { id: string; name: string }[];
@@ -403,7 +405,13 @@ export function readResult(c: Record<string, unknown>): HostResult {
 }
 
 /** A session's latest turns, read. Null where it isn't for a session. */
-const count = (v: unknown, most: number): number => (typeof v === "number" && Number.isInteger(v) && v > 0 ? Math.min(v, most) : 0);
+/** `rest` of a cut entry, where its computer says one: an older one doesn't, and nothing is offered then. */
+export function readPlace(v: unknown): { at: number; from: number } | undefined {
+  const r = v as { at?: unknown; from?: unknown } | null | undefined;
+  return r && Number.isSafeInteger(r.at) && Number(r.at) >= 0 && Number.isSafeInteger(r.from) && Number(r.from) > 0 ? { at: Number(r.at), from: Number(r.from) } : undefined;
+}
+
+export const count = (v: unknown, most: number): number => (typeof v === "number" && Number.isInteger(v) && v > 0 ? Math.min(v, most) : 0);
 function readAsks(v: unknown): AgentAsks | null {
   const a = v as Record<string, unknown> | null | undefined;
   if (!a || typeof a !== "object") return null;
@@ -448,7 +456,7 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     const when = Number.isFinite(ms) ? ms : askedAt;
     if (words || steps.length || asks)
       turns.push({ who: t.who,
-        ...(t.who==="user" && !t.command && (t.via==="queued" || t.via==="steered") ? {via:t.via} : {}), ...(t.who === "agent" && words && ms > 0 ? { replyMs: ms } : {}), at: Number.isFinite(when) ? Math.floor(when / 1000) : 0, words, cut: count(t.cut, 1e9), steps, ...(pictures.length ? { pictures, ...(count(t.morePictures, 1e6) ? { morePictures: count(t.morePictures, 1e6) } : {}) } : {}), asks, command: t.who === "user" && t.command === true, interrupted: t.who === "agent" && t.interrupted === true,
+        ...(t.who==="user" && !t.command && (t.via==="queued" || t.via==="steered") ? {via:t.via} : {}), ...(t.who === "agent" && words && ms > 0 ? { replyMs: ms } : {}), at: Number.isFinite(when) ? Math.floor(when / 1000) : 0, words, cut: count(t.cut, 1e9), ...(count(t.cut, 1e9) && readPlace(t.rest) ? { rest: readPlace(t.rest) } : {}), steps, ...(pictures.length ? { pictures, ...(count(t.morePictures, 1e6) ? { morePictures: count(t.morePictures, 1e6) } : {}) } : {}), asks, command: t.who === "user" && t.command === true, interrupted: t.who === "agent" && t.interrupted === true,
         ...(t.who === "agent" && readStarter(t.by) ? { by: readStarter(t.by) } : {}) });
   }
   const state = c.state === "working" || c.state === "asks" || c.state === "idle" || c.state === "stopped" || c.state === "unknown" ? c.state : null;

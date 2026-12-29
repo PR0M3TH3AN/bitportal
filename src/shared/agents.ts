@@ -20,6 +20,7 @@ import { choices, sameChoice, resetWords, type Reader, type ReaderChoice, type R
 import { interruptedSends, type DeliveryStore } from "./agents-interrupted.js";
 import { fileReceipt } from "./agents-file-receipt.js";
 import { joinPages, olderThan, trimPages, type Page } from "./agents-record.js";
+import { cutNote, restOf, withoutNote, type LineRest } from "./agents-rest.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
 import { resumeWords, type ResumeLimits, peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, AGENTS_TITLE_CHARS, plainWords, isSessionId, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, wentIn, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
 import { openingPace } from "./opening-pace.js";
@@ -162,6 +163,8 @@ export interface AgentLine {
   mine?: string;
   /** A "delivered" message with a reply of the session's after it. */
   replied?: boolean;
+  /** It was cut, and its computer can say the rest (`showRest`). `text` ends with how much is missing. */
+  rest?: LineRest;
   /** Still in its computer's queue, which gives it back: which one there (`takeBack`). */
   back?: string;
   /** What has to happen on its computer before it goes on. */
@@ -260,6 +263,8 @@ export interface Agents {
   earlier(host: string, session: string): boolean;
   /** The page of its record just before what is shown. */
   showEarlier(host: string, session: string): Promise<void>;
+  /** The rest of a message that was cut (`AgentLine.rest`), from its computer. It comes into the line itself. */
+  showRest?(host: string, session: string, line: AgentLine): Promise<void>;
   /** What the session waits on the visitor for, by its record: a question and its choices, or a plan. */
   asks(host: string, session: string): AgentAsks | null;
   /** How many sessions are waiting on the visitor, over every computer. */
@@ -787,7 +792,7 @@ export function createAgents(o: AgentsOptions): Agents {
             ...(t.pictures ? { pictures: t.pictures } : {}), ...(t.morePictures ? { morePictures: t.morePictures } : {}) };
           lines.push({ key: `${id}-steps`, who: "note", ...worked, text: stepsText(worked), ...when });
         }
-        if (t.words) lines.push({ key: id, who: t.who, ...(t.via ? {via:t.via} : {}), ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, ...when, ...(t.command ? { command: true } : {}), ...(t.who === "user" && t.pictures ? { pictures: t.pictures } : {}) });
+        if (t.words) lines.push({ key: id, who: t.who, ...(t.via ? {via:t.via} : {}), ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: cutNote(t.words, t.cut), ...(t.rest ? { rest: { ...t.rest, left: t.cut } } : {}), ...when, ...(t.command ? { command: true } : {}), ...(t.who === "user" && t.pictures ? { pictures: t.pictures } : {}) });
         for (const [j, step] of t.steps.entries()) if (step.startsWith(SUBAGENT)) lines.push({ key: `${id}-s${j}`, who: "note", text: step, ...when });
         if (t.interrupted) lines.push({ key: `${id}-stopped`, who: "note", text: "Stopped here.", ...when });
         if (t.asks && i === m.turns.length - 1) asks = t.asks;
@@ -805,7 +810,7 @@ export function createAgents(o: AgentsOptions): Agents {
       messagesAt.set(k, stamp);
       const pending: AgentLine[] = (m.pending ?? []).map(p => ({
         key: k + "-queue-" + p.id, at:p.at, who:"user", sent:p.steered ? "steered" : p.receipt ? "accepted" : "queued",
-        text:p.cut ? p.words + " (" + p.cut + " more characters on the computer)" : p.words,
+        text:cutNote(p.words, p.cut),
         ...(p.back && !p.cut ? {back:p.id} : {}), ...(p.waits ? {waitsFor:p.waits} : {}),
       }));
       if (m.queueIncomplete) pending.push({key:k+"-queue-more", who:"note", at,
@@ -1332,7 +1337,7 @@ export function createAgents(o: AgentsOptions): Agents {
     const l = r?.latest.filter((x) => x.who === "agent").at(-1);
     return r ? `${l?.at ?? ""} ${l?.text ?? ""}` : null;
   };
-  const ask = async (host: AgentHost, verb: AskVerb | "answer" | "stop" | "seen" | "helper", content: Record<string, unknown>, ms = 10_000, current?:()=>boolean, ticket?:(id:string)=>void): Promise<HostAnswer> => {
+  const ask = async (host: AgentHost, verb: AskVerb | "answer" | "stop" | "seen" | "helper" | "open", content: Record<string, unknown>, ms = 10_000, current?:()=>boolean, ticket?:(id:string)=>void): Promise<HostAnswer> => {
     // What a key that isn't theirs yet says is opened only while they look: they are, now.
     lookedAt = now();
     const theirs = hostKeys().has(host.pubkey);
@@ -1358,6 +1363,10 @@ export function createAgents(o: AgentsOptions): Agents {
       if (!theirs) asking.delete(host.pubkey), sync();
     }
   };
+  const rests = restOf({ changed, ask: async (host, session, rest) => {
+    const h = hostBy(host);
+    return h ? ask(h, "open", { session, rest }, 20_000, () => hostBy(host)?.addedAt === h.addedAt) : { answered: false, ok: false, why: "That computer isn't one of yours here any more.", content: {} };
+  } });
   /** Ask a computer's host what it is, once a page: a host older than `status` answers its list and not this. */
   const askStatus = (h: AgentHost, again = false): void => {
     if ((statusOf.has(h.pubkey) && !unsaid.has(h.pubkey) && !again) || awaitingStatus.has(h.pubkey)) return;
@@ -1566,7 +1575,7 @@ export function createAgents(o: AgentsOptions): Agents {
         const file = tail.startsWith('{"bitagentsFile":') ? tail : "";
         const same = (l:AgentLine) => {
           if (l.who !== "user" || l.command || l.at < mine.at - 300) return false;
-          const kept = l.text.replace(/ \(\d+ more characters on the computer\)$/, "");
+          const kept = withoutNote(l.text);
           const received = file ? fileReceipt(l.text) : undefined;
           return file ? !!received && file.includes('"id":"' + received.id + '"') :
             l.text === mine.text || (kept !== l.text && mine.text.startsWith(kept));
@@ -1664,7 +1673,7 @@ export function createAgents(o: AgentsOptions): Agents {
         else if (l.sent === "delivered" && replied) out[i] = { ...l, replied };
       }
       out.push(...last);
-      return foldSteps(r?.waiting ? [...out, r.waiting] : out);
+      return foldSteps(r?.waiting ? [...out, r.waiting] : out).map((l) => rests.dress(host, session, l));
     },
     earlier: (host, session) => {
       const r = record.get(keyOf(host, session));
@@ -1685,6 +1694,7 @@ export function createAgents(o: AgentsOptions): Agents {
       changed();
       await asked;
     },
+    showRest: (host, session, line) => rests.show(host, session, line),
     asks: (host, session) => record.get(keyOf(host, session))?.asks ?? null,
     menuSession: (owner, host, session) => {
       const st = states.get(host);
@@ -2097,7 +2107,7 @@ export function createAgents(o: AgentsOptions): Agents {
         states.clear(); recovered.clear(); stopping.clear(); reading.clear();
         history.clear();
         lineMap.clear();
-        record.clear();
+        record.clear(); rests.clear();
         messagesAt.clear();
         details.clear();
         begunWith.clear();
@@ -2161,7 +2171,7 @@ export function createAgents(o: AgentsOptions): Agents {
       states.clear(); recovered.clear(); stopping.clear(); reading.clear();
       history.clear();
       lineMap.clear();
-      record.clear();
+      record.clear(); rests.clear();
       messagesAt.clear();
       details.clear();
       begunWith.clear();
