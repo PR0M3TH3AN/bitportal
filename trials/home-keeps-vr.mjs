@@ -279,7 +279,8 @@ window.__xr.installRuntime({ forceInstall: true });
     await until(() => ev(() => window.__bitportalTest.console.sheet?.whereIs("Menu") ?? null), 15000);
     await pressOnMenu("Menu").catch(() => false);
     // The menu opened on the tab, as a row elsewhere opens it (`controls.signal`): which tab shows is not what is tried here.
-    await ev(() => window.__bitportalTest.controls.signal("show:panels"));
+    // In front of them: with the hands down it would wait at the wrist (kit 0.187.0).
+    await ev(() => { window.__bitportalTest.console.setOpen(true, "here"); window.__bitportalTest.controls.signal("show:panels"); });
     await wait(600);
     for (let n = 0; n < 25; n++) {
       const at = await ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label);

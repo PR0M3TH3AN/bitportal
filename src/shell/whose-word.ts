@@ -28,6 +28,10 @@ export function whoseWord(page: () => unknown) {
     stays(): boolean {
       return spoke !== null && page() === spoke;
     },
+    /** That word, believed: no load is to come for it. Where the kit had let go of the place at its load, it is that load's. */
+    again(): void {
+      awaiting = false;
+    },
     /** The page in the frame said `here`: whether the menu must hear it twice. */
     here(): boolean {
       spoke = page();
@@ -44,9 +48,9 @@ export function whoseWord(page: () => unknown) {
 }
 
 /**
- * A page's word as this page and the menu take it. `again` (the same page, somewhere else: the room's, between the room
- * and Cyberspace) stands only where it `isSo`: a page of ours whose document is the very one that spoke last. Of any
- * other it is taken out, and the word is a new page's.
+ * A page's word as this page and the menu take it. `again` always means "the page that is up says where it is" (NSWP-02):
+ * the room's, between the room and Cyberspace, and any page's answer to a client that asked after a load at which it let
+ * go. It stands only where it `isSo` (`isUp`). Of any other it is taken out, and the word is a new page's.
  */
 export function believed(e: MessageEvent, isSo: boolean): MessageEvent {
   const said = e.data as { nswp?: unknown; again?: unknown } | null;
@@ -55,3 +59,11 @@ export function believed(e: MessageEvent, isSo: boolean): MessageEvent {
   const { again: _, ...rest } = said;
   return new MessageEvent("message", { data: rest, origin: e.origin, source: e.source });
 }
+
+/**
+ * Whether a page that says `again` is the one that is up. Of a page of ours its document shows it. Another site's can't be
+ * seen: there it is the site that spoke last, with no page on its way (`awaited`) and none loaded without its word
+ * (`unproven`). If another page of that same site says it, it only does itself harm: its own load is then without a word.
+ */
+export const isUp = (o: { ours: boolean; stays: boolean; sameSite: boolean; awaited: boolean; unproven: boolean }): boolean =>
+  o.ours ? o.stays : o.sameSite && !o.awaited && !o.unproven;
