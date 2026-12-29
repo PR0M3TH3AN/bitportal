@@ -3784,6 +3784,7 @@ async function start(): Promise<void> {
   let cyberYaw: number | null = null;
   /** Where they came back to, if they did: whoever stands there already, the next free place is beside it. */
   let cyberAt: { x: number; z: number; yaw: number } | null = null;
+  const looking = new THREE.Vector3();
   /** Where they are in Cyberspace, kept for this tab: by the door of `id` as they go through it, else for a page loaded again. */
   const keepWhere = (id?: string): void => {
     if (!cyber) return;
