@@ -19,6 +19,7 @@ import { inBitBrowser, SHELL_PATH, shellWanted } from "../shared/shell-way.js";
 import { oldLinkTarget } from "./forward.js";
 import { handOver } from "../shared/moved.js";
 import { noteSignInPress } from "../shared/sign-in-press.js";
+import { forgetBack } from "../shared/cyber-back.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -45,6 +46,8 @@ function start(): void {
   // Into Cyberspace straight in the page that keeps the screen. Where the plain way is wanted, the link as written.
   const enter = $<HTMLAnchorElement>("walk-in");
   if (shellWanted()) enter.href = ENTER_CYBERSPACE;
+  // Entered from here is always from the start, whatever door this tab last left by.
+  enter.addEventListener("click", () => forgetBack());
   addLoop();
   // The room it opens brings BitLogin up by itself.
   noteSignInPress($("account-link"));
