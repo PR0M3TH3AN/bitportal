@@ -3,7 +3,7 @@
  * one stage at a time on a phone. A card opens in full with their own words on top. New requests and moves stand at once
  * and wait on this device until a computer has them (shared/board-desk.ts); nothing here starts work by itself.
  */
-import { STAGES, MOST_WORDS, agentName, byThemselves, chatWords, dueLine, dueWords, findIn, heldBy, inStage, moves, needsYou, projectsOf, stateLine, toTry, today, type Card, type Move, type Stage } from "../shared/board.js";
+import { STAGES, MOST_WORDS, agentName, byThemselves, chatWords, dueLine, dueWords, findIn, heldBy, inStage, moves, needsYou, onHold, projectsOf, stateLine, toTry, today, type Card, type Move, type Stage } from "../shared/board.js";
 import type { BoardDesk } from "../shared/board-desk.js";
 import { bringView, type BringPlace } from "./bring.js";
 
@@ -41,7 +41,7 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
   const toast = make("div", "", "toast"), form = make("form", "", "ask"), words = make("textarea"), project = make("select"), other = make("input"), add = make("button", "Add"), said = make("p", "", "said");
   const sheet = make("dialog", "", "card-sheet");
   const now = (): number => Date.now() / 1000;
-  let picked = false, chosen = "", needs = false, stage: Stage = "Requested", open = "", moving = false, asking = false;
+  let picked = false, chosen = "", needs = false, resting = false, stage: Stage = "Requested", open = "", moving = false, asking = false;
   /** How many of a column are drawn: fifteen, and a hundred more with each press. */
   const most = new Map<Stage, number>();
   /** Cards whose other words were asked for from a computer: under way, or not to be had. */
@@ -94,7 +94,10 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
   dialog.replaceChildren(head, filters, tabs, body, toast, form, sheet, ...(bring ? [bring.sheet] : []));
 
   const pressed = (b: HTMLButtonElement, on: boolean): HTMLButtonElement => (b.setAttribute("aria-pressed", String(on)), b);
-  const shown = (cards: Card[]): Card[] => findIn(cards, find.value).filter((c) => (!chosen || c.project === chosen) && (!needs || needsYou(c)));
+  const count = (n: number): string => n.toLocaleString("en-US");
+  const among = (cards: Card[]): Card[] => findIn(cards, find.value).filter((c) => !chosen || c.project === chosen);
+  /** What is on hold stays away until they ask for it, by its button; then it stands alone. */
+  const shown = (cards: Card[]): Card[] => among(cards).filter((c) => (needs ? needsYou(c) : onHold(c) === resting));
 
   /** The computer its chat is on answers just now: then it is at work, and not only was. */
   const there = (c: Card): boolean => place.on(c.claim?.machine || undefined);
@@ -136,15 +139,15 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     const list = inStage(cards, name), section = make("section"), h = make("h3", name);
     section.dataset.column = name;
     section.classList.toggle("chosen", name === stage);
-    h.append(make("span", String(list.length), "count"));
+    h.append(make("span", count(list.length), "count"));
     section.append(h);
     // One they just moved is never behind the button for the rest.
     const at = list.findIndex((c) => c.id === landed);
     if (at >= (most.get(name) ?? FIRST)) most.set(name, at + 1);
     const n = most.get(name) ?? FIRST, left = list.length - n;
     for (const c of list.slice(0, n)) section.append(small(c, refs));
-    if (left > 0) section.append(button(left > STEP ? `${STEP} more of ${left.toLocaleString("en-US")}` : `${left} more`, () => { most.set(name, n + STEP); draw(); }, "more"));
-    if (!list.length) section.append(make("p", find.value.trim() ? "Nothing found here." : needs ? "Nothing here needs you." : EMPTY[name], "none"));
+    if (left > 0) section.append(button(left > STEP ? `${STEP} more of ${count(left)}` : `${left} more`, () => { most.set(name, n + STEP); draw(); }, "more"));
+    if (!list.length) section.append(make("p", find.value.trim() ? "Nothing found here." : needs ? "Nothing here needs you." : resting ? "Nothing on hold here." : EMPTY[name], "none"));
     return section;
   }
 
@@ -251,21 +254,26 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
 
   function draw(): void {
     if (!dialog.open || carried) return;
-    const cards = desk.cards(), refs = new Map(cards.map((c) => [c.id, c])), list = shown(cards), projects = projectsOf(cards);
+    const cards = desk.cards(), refs = new Map(cards.map((c) => [c.id, c])), projects = projectsOf(cards);
     if (chosen && !projects.includes(chosen)) chosen = "";
+    const some = cards.some(onHold);
+    if (!some) resting = false;
+    const list = shown(cards);
     asOf.textContent = desk.asOf(place.on());
     bringIn.hidden = !place.bring?.can();
     const waiting = cards.filter(needsYou).length;
     // Drawn anew, and what was in hand stays in hand.
     const inHand = { ...((dialog.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement | null)?.dataset };
     chips.replaceChildren(
-      ...(waiting || needs ? [pressed(button(`Needs you ${waiting}`, () => { needs = !needs; draw(); }, "needs"), needs)] : []),
+      ...(waiting || needs ? [pressed(button(`Needs you ${count(waiting)}`, () => { needs = !needs; resting = false; draw(); }, "needs"), needs)] : []),
+      // How many of them are among what they look for: a search says so without mixing them in.
+      ...(some ? [pressed(button(`On hold ${count(among(cards).filter(onHold).length)}`, () => { resting = !resting; needs = false; most.clear(); if (resting) stage = "Requested"; draw(); }, "resting"), resting)] : []),
       pressed(button("All projects", () => { chosen = ""; draw(); }), !chosen),
       ...projects.map((p) => { const b = pressed(button(p, () => { chosen = p; draw(); }), chosen === p); b.dataset.project = p; return b; }));
     tabs.replaceChildren(...STAGES.map((s) => {
       const b = pressed(button("", () => { stage = s; draw(); }), s === stage), n = inStage(list, s);
       b.dataset.stage = s;
-      b.append(make("span", String(n.length), n.some(needsYou) ? "count needs" : "count"), make("span", s));
+      b.append(make("span", count(n.length), n.some(needsYou) ? "count needs" : "count"), make("span", s));
       return b;
     }));
     const first = !cards.length && desk.ready();
@@ -275,7 +283,7 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     for (const s of body.querySelectorAll<HTMLElement>("[data-column]")) s.scrollTop = scrolls.get(s.dataset.column) ?? 0;
     for (const [k, v] of Object.entries(inHand)) if (["card", "stage", "project"].includes(k) && !sheet.open) dialog.querySelector<HTMLElement>(`button[data-${k}="${CSS.escape(v!)}"]`)?.focus({ preventScroll: true });
     const last = desk.board()?.left;
-    if (last && !first) body.querySelector('[data-column="Live"]')?.append(make("p", `${last} older ones aren't in this copy.`, "none"));
+    if (last && !first) body.querySelector('[data-column="Live"]')?.append(make("p", `${count(last)} older ones aren't in this copy.`, "none"));
     toast.replaceChildren();
     if (undo) toast.append(make("span", undo.text), button("Undo", async () => {
       const u = undo!;

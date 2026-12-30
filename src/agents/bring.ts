@@ -93,8 +93,9 @@ export function bringView(place: BringPlace) {
   function ready(owner: string, roster: NostrEvent, run: Run, items: BringItem[], of: number, before: Node[] = []): void {
     const there = of - items.length;
     if (!items.length) return draw([...before, el("p", `All ${requests(of)} are on your board.`)], [button("Done", () => sheet.close(), "main")]);
+    const rest = items.filter((i) => i.priority === 3).length;
     draw([...before, ...(there ? [el("p", `${requests(there)} from this file ${there === 1 ? "is" : "are"} on your board already.`)] : []),
-      el("p", `${requests(items.length)} ${items.length === 1 ? "comes" : "come"} in${there ? " now" : ""}:`), projects(items),
+      el("p", `${requests(items.length)} ${items.length === 1 ? "comes" : "come"} in${there ? " now" : ""}:`), projects(items), ...(rest ? [el("p", `${rest === 1 ? "One of them is" : `${n(rest)} of them are`} on hold. The board keeps those behind the button "On hold".`, "quiet")] : []),
       el("p", "BitLogin shows you all of them and asks once. Only you and those who take part in your board can read them.", "quiet")],
     [button(before.length ? "Go on in BitLogin" : "Review in BitLogin", () => go(owner, roster, run, items, of, before), "main")]);
   }

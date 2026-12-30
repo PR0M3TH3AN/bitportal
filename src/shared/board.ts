@@ -276,9 +276,12 @@ export function stateLine(c: Card, now: number, refs: ReadonlyMap<string, Card> 
   }
   if (waiting) return waiting;
   if (c.stopped) return "It stopped without saying why. Its work is kept.";
+  if (onHold(c)) return "On hold";
   if (c.by) return `Proposed by ${agentName(c.by)}, ${today(c.created, now)}`;
   return `Asked by you, ${today(c.created, now)}`;
 }
+/** Written down, and not wanted for now: a request of the last priority. The board keeps these behind a button. */
+export const onHold = (c: Card): boolean => c.stage === "Requested" && c.priority === 3 && !needsYou(c);
 /** Due only when it is within a week, or late. */
 export function dueLine(c: Card, now: number): { text: string; late: boolean } | null {
   if (!c.due || c.stage === "Live") return null;

@@ -67,7 +67,7 @@ function begin({ taken, roster }) {
 }
 
 const PROJECTS = ["Garden", "Lantern", "Museum", "Harbor", "Ice Rink"];
-const items = process.env.LIST ? JSON.parse(fs.readFileSync(process.env.LIST, "utf8")).items : Array.from({ length: 1500 }, (_, i) => ({ title: `Old request ${i + 1}`, area: PROJECTS[i % 5], priority: 2, body: `Written down long ago, number ${i + 1}.` }));
+const items = process.env.LIST ? JSON.parse(fs.readFileSync(process.env.LIST, "utf8")).items : Array.from({ length: 1500 }, (_, i) => ({ title: `Old request ${i + 1}`, area: PROJECTS[i % 5], priority: i % 6 === 5 ? 3 : 2, body: `Written down long ago, number ${i + 1}.` }));
 const count = items.length.toLocaleString("en-US");
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: SEALED() });
 try {
@@ -118,12 +118,12 @@ try {
   assert.deepEqual([one.items, two.items, two.run, two.at], [items.length, items.length - 600, one.run, one.at], "the rest, in the same run");
   assert.equal(await v.page.evaluate(() => published.length), items.length - 1);
   await v.press("Done");
-  await v.page.locator('[data-column="Requested"] h3 .count', { hasText: String(items.length - 1) }).waitFor();
+  await v.page.locator('[data-column="Requested"] h3 .count', { hasText: (items.slice(0, -1).filter((i) => i.priority !== 3).length).toLocaleString("en-US") }).waitFor();
   await v.shot("bring-6-board");
 
   // The page loaded again and the same file taken once more: only the one that is missing, still the same run.
   await v.load();
-  await v.page.locator('[data-column="Requested"] h3 .count', { hasText: String(items.length - 1) }).waitFor();
+  await v.page.locator('[data-column="Requested"] h3 .count', { hasText: (items.slice(0, -1).filter((i) => i.priority !== 3).length).toLocaleString("en-US") }).waitFor();
   await v.begin();
   await v.choose(items);
   await says("1 request comes in now:");

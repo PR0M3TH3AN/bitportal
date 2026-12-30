@@ -2,7 +2,7 @@
 import { deflateRawSync } from "node:zlib";
 import { expect, it, vi } from "vitest";
 import type { NostrEvent } from "@nswp/core";
-import { byThemselves, cardOf, dueLine, findIn, heldBy, inStage, moves, readCopy, stateLine, titleOf, toTry, withMine, type Entry } from "../src/shared/board.js";
+import { byThemselves, cardOf, dueLine, findIn, heldBy, inStage, moves, onHold, readCopy, stateLine, titleOf, toTry, withMine, type Entry } from "../src/shared/board.js";
 import { boardDesk, readKeptBoard, UNDO_MS, type BoardKept } from "../src/shared/board-desk.js";
 
 const NOW = Math.floor(new Date(2026, 11, 29, 16, 40).getTime() / 1000), ME = "1".repeat(64), PC = "2".repeat(64);
@@ -305,6 +305,12 @@ it("fetches the words a copy had no room for, and forgets them when the card cha
   expect(asked[0]).toEqual({ op: "get", id: A });
   expect(desk.whole(c)).toMatchObject({ body: "The beginning and the end", cut: false });
   expect(desk.whole({ ...c, updated: c.updated + 1 })).toMatchObject({ body: "The begin…", cut: true });
+});
+
+it("keeps what is on hold apart, only while it is a request with nothing open", async () => {
+  const { cards } = await readCopy(text([raw(A, { priority: 3 }), raw(B), raw("c1b2c3d4e5f6", { priority: 3, status: "ready" }), raw("d1b2c3d4e5f6", { priority: 3, asks: { id: "x", says: "Left?", by: "claude", choices: [] } })]));
+  expect(cards.map(onHold)).toEqual([true, false, false, false]);
+  expect(stateLine(cards[0]!, NOW)).toBe("On hold");
 });
 
 it("finds cards by all the words, wherever they stand", async () => {
