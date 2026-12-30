@@ -49,6 +49,13 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
     await page.locator("#who-answers").waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
     return page;
   };
+  /** Loaded again. A phone goes straight back to the conversation that was open; beside its list, it is pressed. */
+  const again = async (page) => {
+    await page.reload();
+    const row = page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: "Garden wall" }).first();
+    await row.or(page.locator("#draft:visible")).first().waitFor();
+    if (await row.isVisible()) await row.click();
+  };
   const shot = async (page, name) => { await page.waitForTimeout(250); if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `who-${name}-${size}.png`) }); };
   const said = (page) => page.locator("#goes-next:visible").innerText({ timeout: 1000 }).then((t) => t.replace(/\s+/g, " ").trim()).catch(() => "");
   const chat = (page) => page.locator("#lines").innerText().then((t) => t.replace(/\s+/g, " "));
@@ -240,19 +247,16 @@ for (const [size, options] of [["desk", { viewport: { width: 1104, height: 608 }
   const l = await asked(page);
   check("and it asks with the same id, without the words", l.length >= 2 && l.every((c) => c.id === l[0].id) && l.slice(1).every((c) => c.text === undefined), l);
   await shot(page, "14-looking");
-  await page.reload();
-  await page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: "Garden wall" }).first().click();
+  await again(page);
   await page.waitForTimeout(500);
   check("opened again, it still looks after the same press", /Checking whether/.test(await said(page)) && (await asked(page)).every((c) => c.id === l[0].id && c.text === undefined), [await said(page), await asked(page)]);
   check("opened again, the words stand where they were, and Send stays shut while it isn't known", await page.locator("#draft").inputValue() === WORDS && await page.locator("#send").isDisabled(), await page.locator("#draft").inputValue());
   // Closed once more, and it fails with nothing changed: the words are there on the page opened after that.
-  await page.reload();
-  await page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: "Garden wall" }).first().click();
+  await again(page);
   await page.waitForTimeout(500);
   await tell(page, "say", { ok: false, kind: "codex", delivery: "failed", why: "no-allowance", free: true });
   await page.waitForTimeout(700);
-  await page.reload();
-  await page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: "Garden wall" }).first().click();
+  await again(page);
   await page.waitForTimeout(500);
   check("pressed, closed, failed, opened again: the words are there", await page.locator("#draft").inputValue() === WORDS, await page.locator("#draft").inputValue());
   await shot(page, "15-words-back");

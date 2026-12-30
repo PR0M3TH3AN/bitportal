@@ -2,7 +2,7 @@
  * What a computer says of one project before a thread is started there (nswp-agents D427): the commit it begins from, and with
  * how much effort Codex works there. A computer with an older BitAgents says nothing of it, and then nothing is shown.
  */
-import { ago, dayOf } from "./agent-time.js";
+import { ago, dayOf, messageClock } from "./agent-time.js";
 import type { Choice } from "./agents-launch-options.js";
 
 export interface BeforeStart {
@@ -42,10 +42,11 @@ export function beginsFrom(before: BeforeStart | null | undefined, now = Date.no
   return said.join(" ");
 }
 
-/** What the person has there that no new thread sees. `choice`: there are two beginnings, and neither brings it along. */
-export function leftBehind(before: BeforeStart | null | undefined, choice: boolean): string {
-  const n = before?.from?.left;
-  if (n && choice) return n === 1 ? "1 changed file here isn't committed. It doesn't come along, whichever you choose." : n.toLocaleString() + " changed files here aren't committed. They don't come along, whichever you choose.";
+/** What the person has there that no new thread sees. `choice`: there are two beginnings, and neither brings it along. `brief`: under the one line, where no choice is in sight. */
+export function leftBehind(before: BeforeStart | null | undefined, choice: boolean, machine: string, brief = false): string {
+  const n = before?.from?.left, on = " on " + machine;
+  if (n && brief) return n === 1 ? "1 changed file" + on + " isn't committed. It doesn't come along." : n.toLocaleString() + " changed files" + on + " aren't committed. They don't come along.";
+  if (n && choice) return n === 1 ? "1 changed file" + on + " isn't committed. It doesn't come along, whichever you choose." : n.toLocaleString() + " changed files" + on + " aren't committed. They don't come along, whichever you choose.";
   return !n ? "" : n === 1 ? "1 changed file in this folder isn't committed. This chat won't see it." : n.toLocaleString() + " changed files in this folder aren't committed. This chat won't see them.";
 }
 
@@ -71,9 +72,11 @@ export function lastFetched(before: BeforeStart | null | undefined, now = Date.n
   return !m || !longAgo(m.fetched, now) ? "" : (m.fetched ? `Last fetched ${ago(m.fetched, now)}. ` : "") + "There may be newer work.";
 }
 /** Said in the thread where the newest main was wanted and couldn't be fetched; else "". */
-export function startedFrom(content: Bag): string {
-  const b = bag(content.begins), was = dayOf(count(b.fetched) || count(b.at));
-  return b.newest === false && name(b.name) && was ? `Started from ${name(b.name)} as of ${was}. The newest couldn't be fetched.` : "";
+export function startedFrom(content: Bag, now = Date.now() / 1000): string {
+  const b = bag(content.begins), at = count(b.fetched), time = messageClock(at);
+  if (b.newest !== false || !name(b.name)) return "";
+  const today = new Date(at * 1000).toDateString() === new Date(now * 1000).toDateString();
+  return (time ? `Started from the version fetched ${today ? "today" : "on " + dayOf(at)} at ${time}.` : "Started from the last version that computer has.") + " A newer one couldn't be fetched.";
 }
 
 const WORDS: Record<string, string> = { xhigh: "Extra high" };

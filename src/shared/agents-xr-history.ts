@@ -32,6 +32,7 @@ export function xrHistory(a: Agents, refresh: () => void) {
     if (after) result.push({id:id+"-next",icon:"list",label:"Next message",act:()=>read(after.key)});
     if (page>0) result.push({id:id+"-up",icon:"list",label:"Previous page",act:()=>read(line.key,page-1)});
     if (page+1<pages) result.push({id:id+"-down",icon:"list",label:"Next page",act:()=>read(line.key,page+1)});
+    if (line.showMore && page+1===pages) result.push({id:id+"-rest",icon:"list",label:line.more!,act:line.showMore});
     result.push({id:id+"-who",kind:"line",label:line.who+(pages>1 ? " · "+(page+1)+" / "+pages : ""),act:()=>{}},
       {id:id+"-text",kind:"line",label:chars.slice(page*size,(page+1)*size).join(""),act:()=>{}});
     return result;

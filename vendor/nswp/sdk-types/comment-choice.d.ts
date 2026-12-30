@@ -28,6 +28,8 @@ export declare const COMMENT_CHOICE_SAYS: {
     /** In a headset where no page of BitLogin's can be shown. */
     readonly onPhone: (site: string) => string;
     readonly notYes: "Not allowed yet, so nothing went. Press again to be asked.";
+    /** The question wasn't put to them: their sign-in puts only so many in a minute, and pressing again at once brings none up. */
+    readonly tooSoon: "You were asked a moment ago, so nothing went. Try again in a minute.";
     readonly off: "Your computer is off. It gets there when it's back on.";
     readonly quiet: "Sent. Your computer hasn't answered yet.";
     readonly unsure: "Not confirmed. Look at the chat before you send it again.";
@@ -78,6 +80,8 @@ export declare const COMMENT_CHOICE_SAYS: {
     /** The button beside `notProven` (`CommentChoice.look` with `check`). */
     readonly tryAgain: "Try again";
 };
+/** What a press that asked for their yes is told where none came (`CommentChoice.allow`): what to do about it is true, also where they weren't asked at all. */
+export declare const commentNotYes: () => string;
 /**
  * An hour still to come, as the person's own clock has it, with the day where that isn't today: `until` for "until …", `at` for
  * "again …". Both "" where it isn't known, or has passed. `now` in seconds.

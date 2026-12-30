@@ -449,3 +449,23 @@ describe("a world the visitor is building, from a headset", () => {
     expect([await said("held"), await said("blocked")]).toEqual(["open", "blocked"]);
   });
 });
+
+describe("moving on in BitBrowser, the headset session still held", () => {
+  it("from the Airlock's own page the world takes its place in the tab's history; from the room it is a step of its own", async () => {
+    const { moveWhileHeld } = await import("../src/walk/vr-airlock.js");
+    const went: string[] = [], ended = vi.fn();
+    const w = { nswp: { navigate: vi.fn() }, location: { assign: (to: string) => void went.push(`assign ${to}`), replace: (to: string) => void went.push(`replace ${to}`) } };
+    vi.stubGlobal("window", Object.assign(w, { top: w, parent: w }));
+    const session = () => ({ end: ended }) as unknown as XRSession;
+    const known = { onList: true, verification: { verified: true } };
+    try {
+      await moveWhileHeld("https://world.example/", "https://world.example/", known, session, undefined, undefined, true);
+      await moveWhileHeld("https://world.example/", "https://world.example/", known, session);
+    } finally {
+      vi.stubGlobal("window", undefined);
+    }
+    expect(went).toEqual(["replace https://world.example/", "assign https://world.example/"]);
+    expect(ended, "the session is carried, never ended").not.toHaveBeenCalled();
+    expect(w.nswp.navigate).not.toHaveBeenCalled();
+  });
+});

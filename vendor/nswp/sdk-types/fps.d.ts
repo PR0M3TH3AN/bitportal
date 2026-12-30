@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import { type Brisk } from "./brisk.js";
 import type { Controls } from "./ui/model.js";
 /** Radians of turn for each pixel the mouse moves. */
 export declare const LOOK_SPEED = 0.0022;
@@ -34,6 +35,11 @@ export declare const DESK_WORDS: {
     readonly casual: "Desk controls: casual";
     readonly nowIntense: "Intense: the mouse looks round. W, A, S, D walk, Shift runs, Space jumps, F uses what is in front of you, and Escape brings up this menu.";
     readonly nowCasual: "Casual: click where you want to stand, twice to run there, and drag to look round. W, A, S, D walk, Shift runs and Space jumps.";
+};
+/** The same two, in a brisk world (brisk.ts), whose keys do more. */
+export declare const BRISK_WORDS: {
+    readonly nowIntense: "Intense: the mouse looks round. W, A, S, D walk, Shift sprints, Alt walks slowly. Space jumps, Ctrl or C crouches: do both to climb onto things. E or F uses what is in front of you. Hold the right mouse button or Z to look closer. Escape brings up this menu.";
+    readonly nowCasual: "Casual: click where you want to stand, twice to run there, and drag to look round. W, A, S, D walk, Shift sprints, Alt walks slowly. Space jumps, Ctrl or C crouches: do both to climb onto things. Hold the right mouse button or Z to look closer.";
 };
 /**
  * A way of moving that needs a mouse is not offered where there isn't one, or to a visitor who arrived using
@@ -88,7 +94,9 @@ export interface FpsOptions {
      * F, or a click: use what the middle of the view points at. The click that takes the mouse is one too, so a press is
      * never lost; what must be meant (spending, signing, leaving) asks `takingMouse()` and waits for the next click.
      */
-    onUse(): void;
+    onUse(by: "click" | "key"): void;
+    /** The livelier way of moving, while a world asks for it (brisk.ts): it walks them, and slows the mouse as they look closer. */
+    brisk?(): Pick<Brisk, "look" | "walk"> | null;
     /** Walking pace, in metres a second. */
     speed?: number;
     /** Crouched now (crouch.ts): walking goes at `CROUCH_PACE` of a walk, with no run. */

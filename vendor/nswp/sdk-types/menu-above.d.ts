@@ -94,6 +94,7 @@ export interface MenuAboveOptions {
         sinceHere(): number | null;
         say(word: Record<string, unknown>): void;
         hear(fn: ((word: unknown) => void) | null): void;
+        asked?(fn: (() => void) | null): void;
     };
     /** For tests: the size of this page's view, in pixels. By default the window's own. */
     view?: () => {

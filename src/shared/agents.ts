@@ -20,19 +20,20 @@ import { choices, sameChoice, resetWords, type Reader, type ReaderChoice, type R
 import { interruptedSends, type DeliveryStore } from "./agents-interrupted.js";
 import { fileReceipt } from "./agents-file-receipt.js";
 import { joinPages, olderThan, trimPages, type Page } from "./agents-record.js";
+import { cutNote, restOf, withoutNote, type LineRest } from "./agents-rest.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
-import { resumeWords, type ResumeLimits, peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, AGENTS_TITLE_CHARS, plainWords, isSessionId, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
+import { resumeWords, type ResumeLimits, peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, AGENTS_TITLE_CHARS, plainWords, isSessionId, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, wentIn, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
 import { openingPace } from "./opening-pace.js";
 import { cleanHostName, cleanHostRelays, type AgentHost } from "./agent-hosts.js";
 import { ago } from "./agent-time.js";
 import { readBeforeStart, type BeforeStart } from "./agents-before-start.js";
-import { quietWords, REFUSED } from "./agent-delivery.js";
+import { LOOK, quietWords, REFUSED, STEP } from "./agent-delivery.js";
 import { readJobs, readResources, readRun, type JobInfo, type Resources, type RunView } from "./agent-compute.js";
 
 /** The NIP-32 namespace every agent wrap carries outside (nswp-agents D345): BitRelay's category for it. */
 export const AGENTS_LABEL = "bitblocks.agents";
 /** Commands that carry the visitor's words or answers are messages; every other command is status (D345). */
-const MESSAGE_VERBS: ReadonlySet<AgentVerb> = new Set<AgentVerb>(["send", "steer", "start", "answer", "dictate", "takeover"]);
+const MESSAGE_VERBS: ReadonlySet<AgentVerb> = new Set<AgentVerb>(["send", "steer", "start", "answer", "dictate", "takeover", "board"]);
 export const wrapCategory = (verb: AgentVerb): "message" | "status" => (MESSAGE_VERBS.has(verb) ? "message" : "status");
 
 /** What signs, seals and opens for the visitor: `quietVault`'s. */
@@ -162,6 +163,8 @@ export interface AgentLine {
   mine?: string;
   /** A "delivered" message with a reply of the session's after it. */
   replied?: boolean;
+  /** It was cut, and its computer can say the rest (`showRest`). `text` ends with how much is missing. */
+  rest?: LineRest;
   /** Still in its computer's queue, which gives it back: which one there (`takeBack`). */
   back?: string;
   /** What has to happen on its computer before it goes on. */
@@ -169,6 +172,8 @@ export interface AgentLine {
   /** Only the runner's receipt or a provider-labelled transcript can confirm a route. */
   via?: "queued" | "steered";
   steering?: boolean;
+  /** Theirs, not in the record yet: whether it left this device. Not set while it is on its way out. */
+  out?: "sent" | "unsure" | "not";
   /** Latest already visible occurrence of the same words when Send was pressed. */
   priorAt?: number;
   priorCount?: number;
@@ -258,6 +263,8 @@ export interface Agents {
   earlier(host: string, session: string): boolean;
   /** The page of its record just before what is shown. */
   showEarlier(host: string, session: string): Promise<void>;
+  /** The rest of a message that was cut (`AgentLine.rest`), from its computer. It comes into the line itself. */
+  showRest?(host: string, session: string, line: AgentLine): Promise<void>;
   /** What the session waits on the visitor for, by its record: a question and its choices, or a plan. */
   asks(host: string, session: string): AgentAsks | null;
   /** How many sessions are waiting on the visitor, over every computer. */
@@ -301,6 +308,10 @@ export interface Agents {
   glance?(host: string, session: string): void;
   /** One backlog command through a computer his roster names a runner (nswp-agents D348); a roster through a selected computer. */
   backlog?(content: Record<string, unknown>, selectedRunner?: string): Promise<HostAnswer>;
+  /** Leaves one entry of theirs from the board for each computer that may take it, for up to seven days (nswp-agents D440). */
+  leaveEntry?(content: Record<string, unknown>): Promise<boolean>;
+  /** Hears a computer's word on such an entry, also days later. */
+  onEntry?(fn: (content: Record<string, unknown>) => void): void;
   /** Ask each computer (or one) for its list, with changes to follow while the visitor looks. */
   list(host?: string): Promise<void>;
   /** Follow a session's record: now, and as it changes, while it is shown. */
@@ -319,8 +330,8 @@ export interface Agents {
   send(host: string, session: string, text: string, model?: string, steerTurn?: string): Promise<SendResult>;
   /** Start an idle session's turn, with the waker's fixed line. */
   wake(host: string, session: string): Promise<{ ok: boolean; said: string }>;
-  /** The visitor is looking at Agents now: lists are kept fresh while they do. */
-  looking(reason?: "resume" | "check"): void;
+  /** The visitor is looking at Agents now: lists are kept fresh while they do. `glance`: they looked away only for a moment. */
+  looking(reason?: "resume" | "glance" | "check"): void;
   onChange(fn: () => void): () => void;
   /** Connect to every relay needed, where someone is signed in. Again whenever their computers change. */
   start(): void;
@@ -360,6 +371,8 @@ export function oneRowEach(st: HostState): HostState {
   return one;
 }
 
+/** How long an entry of the board waits on the relay for a computer. */
+const ENTRY_S = 7 * 86400;
 /** How long a session's record is followed for (`open`), and how often it is asked again while shown. */
 const OPEN_S = 300;
 /** How long a message waits for a closed chat's limits. Without them nothing goes. */
@@ -395,7 +408,7 @@ const SEEN_KEY = "bitportal:agent-hosts-seen";
 const WENT = "the relay went";
 /** How long the same message can go again, in ms: a host takes none older than two minutes, and runs each id once. */
 const SAME_MS = 100_000;
-const LOOK_FIRST = "It may have arrived. Look at the session before you send it again.";
+const LOOK_FIRST = `${STEP.unsure}. ${LOOK}`;
 const seenAll = (): Record<string, number> => {
   try {
     const v = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}") as unknown;
@@ -516,7 +529,7 @@ export function createAgents(o: AgentsOptions): Agents {
   const asking = new Map<string, AgentHost>();
   /** Per host: when it was first asked on this page, and what `status` said (null: not yet; false: nothing in time). */
   const firstAsked = new Map<string, number>();
-  const statusOf = new Map<string, { version: string; temporaryFiles: boolean; files?: unknown; dictation:boolean; codexUsage:boolean; switches:boolean; readers:boolean; compute:boolean; backlog?: HostView["backlog"] } | false>();
+  const statusOf = new Map<string, { version: string; temporaryFiles: boolean; files?: unknown; dictation:boolean; codexUsage:boolean; switches:boolean; readers:boolean; compute:boolean; board:boolean; backlog?: HostView["backlog"] } | false>();
   /** Commands whose answers keep coming (a run's lines, then its end): their callback stays until it says it's done. */
   const streaming = new Set<string>();
   const answered = (id: string | undefined, content: Record<string, unknown>): boolean => {
@@ -731,6 +744,8 @@ export function createAgents(o: AgentsOptions): Agents {
       // A result from a previous page can only update a local recovery note,
       // never an active callback, pending approval, transcript or send route.
       const r = readResult(reply.content);
+      // Known by the entry it names, so also one sent before this page was loaded, from any of their devices.
+      if (typeof reply.content.entry === "string") return entryFns.forEach((fn) => fn(reply.content));
       if (!asked) {
         const h = hostBy(host);
         if (h && h.owner === o.me() && reply.answers && typeof reply.content.ok === "boolean" &&
@@ -751,6 +766,8 @@ export function createAgents(o: AgentsOptions): Agents {
       }
       if (asked.note) unpush(host, asked.session, asked.note), (asked.note = undefined);
       const its = states.get(host)?.state.sessions.find(x => x.id === asked.session);
+      const own = asked.line && lineMap.get(keyOf(host, asked.session))?.find((l) => l.key === asked.line && l.who === "you");
+      if (own) own.out = wentIn(r) ? "sent" : "not";
       if (asked.verb !== "open") push(host, asked.session, { who: "note", text: deliveryWords(r, its?.state, its?.kind), at: reply.at, delivery: r.delivery === "unknown" ? "unknown" : !r.ok ? "failed" : r.delivery || "accepted", ...(asked.line ? { of: asked.line } : {}) }, reply.id);
       else if (!r.ok && asked.line === "page") push(host, asked.session, { who: "note", text: `Earlier entries can't be shown just now${r.why ? `: ${r.why}` : "."}`, at: reply.at }, reply.id);
       else if (!r.ok) {
@@ -783,7 +800,7 @@ export function createAgents(o: AgentsOptions): Agents {
             ...(t.pictures ? { pictures: t.pictures } : {}), ...(t.morePictures ? { morePictures: t.morePictures } : {}) };
           lines.push({ key: `${id}-steps`, who: "note", ...worked, text: stepsText(worked), ...when });
         }
-        if (t.words) lines.push({ key: id, who: t.who, ...(t.via ? {via:t.via} : {}), ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, ...when, ...(t.command ? { command: true } : {}), ...(t.who === "user" && t.pictures ? { pictures: t.pictures } : {}) });
+        if (t.words) lines.push({ key: id, who: t.who, ...(t.via ? {via:t.via} : {}), ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: cutNote(t.words, t.cut), ...(t.rest ? { rest: { ...t.rest, left: t.cut } } : {}), ...when, ...(t.command ? { command: true } : {}), ...(t.who === "user" && t.pictures ? { pictures: t.pictures } : {}) });
         for (const [j, step] of t.steps.entries()) if (step.startsWith(SUBAGENT)) lines.push({ key: `${id}-s${j}`, who: "note", text: step, ...when });
         if (t.interrupted) lines.push({ key: `${id}-stopped`, who: "note", text: "Stopped here.", ...when });
         if (t.asks && i === m.turns.length - 1) asks = t.asks;
@@ -801,7 +818,7 @@ export function createAgents(o: AgentsOptions): Agents {
       messagesAt.set(k, stamp);
       const pending: AgentLine[] = (m.pending ?? []).map(p => ({
         key: k + "-queue-" + p.id, at:p.at, who:"user", sent:p.steered ? "steered" : p.receipt ? "accepted" : "queued",
-        text:p.cut ? p.words + " (" + p.cut + " more characters on the computer)" : p.words,
+        text:cutNote(p.words, p.cut),
         ...(p.back && !p.cut ? {back:p.id} : {}), ...(p.waits ? {waitsFor:p.waits} : {}),
       }));
       if (m.queueIncomplete) pending.push({key:k+"-queue-more", who:"note", at,
@@ -855,7 +872,7 @@ export function createAgents(o: AgentsOptions): Agents {
         // directory from the computer can restore Send after a queue or writer change.
         const drained = !!was?.pending.length && !pending.length && !m.why;
         const settled = s0 && s0.state !== m.state && (s0.state === "unknown" || s0.state === "working");
-        if (following?.key === k && s0 && !s0.can.includes("send") && (drained || settled) &&
+        if (following?.key === k && s0 && (!s0.can.includes("send") || s0.where === "runner") && (drained || settled) &&
             (m.state === "idle" || m.state === "stopped")) void list(host);
       }
     }
@@ -1266,7 +1283,7 @@ export function createAgents(o: AgentsOptions): Agents {
   // ---- Commands ----
   /** A message as it was made: its own id, and the wrap it goes in. */
   interface Made { id: string; wrap: NostrEvent; at: number }
-  const command = async (host: AgentHost, verb: AgentVerb, content: Record<string, unknown>, session: string | null, line?: string, onId?: (id: string) => void, stillPending?:()=>boolean, kept?: Made): Promise<{ ok: boolean; said: string; unsure?: Made }> => {
+  const command = async (host: AgentHost, verb: AgentVerb, content: Record<string, unknown>, session: string | null, line?: string, onId?: (id: string) => void, stillPending?:()=>boolean, kept?: Made, lastsS = 300): Promise<{ ok: boolean; said: string; unsure?: Made }> => {
     const me = o.me();
     if (!me || me !== host.owner) return { ok: false, said: "Sign in first." };
     // A signer can complete after sign-out and a return to the same account.
@@ -1298,7 +1315,7 @@ export function createAgents(o: AgentsOptions): Agents {
       try {
         const envelope = wrapSeal(seal, host.pubkey, { now: sec(), secretKey: once });
         wrap = envelope && finalizeEvent({ kind: envelope.kind, created_at: envelope.created_at, content: envelope.content,
-          tags: [...envelope.tags, ["expiration", String(sec() + 300)], ["L", AGENTS_LABEL], ["l", wrapCategory(verb), AGENTS_LABEL]] }, once);
+          tags: [...envelope.tags, ["expiration", String(sec() + lastsS)], ["L", AGENTS_LABEL], ["l", wrapCategory(verb), AGENTS_LABEL]] }, once);
       } finally { once.fill(0); }
     } catch {
       return { ok: false, said: "Your sign-in address wouldn't send it." };
@@ -1328,7 +1345,7 @@ export function createAgents(o: AgentsOptions): Agents {
     const l = r?.latest.filter((x) => x.who === "agent").at(-1);
     return r ? `${l?.at ?? ""} ${l?.text ?? ""}` : null;
   };
-  const ask = async (host: AgentHost, verb: AskVerb | "answer" | "stop" | "seen" | "helper", content: Record<string, unknown>, ms = 10_000, current?:()=>boolean, ticket?:(id:string)=>void): Promise<HostAnswer> => {
+  const ask = async (host: AgentHost, verb: AskVerb | "answer" | "stop" | "seen" | "helper" | "open", content: Record<string, unknown>, ms = 10_000, current?:()=>boolean, ticket?:(id:string)=>void): Promise<HostAnswer> => {
     // What a key that isn't theirs yet says is opened only while they look: they are, now.
     lookedAt = now();
     const theirs = hostKeys().has(host.pubkey);
@@ -1354,6 +1371,10 @@ export function createAgents(o: AgentsOptions): Agents {
       if (!theirs) asking.delete(host.pubkey), sync();
     }
   };
+  const rests = restOf({ changed, ask: async (host, session, rest) => {
+    const h = hostBy(host);
+    return h ? ask(h, "open", { session, rest }, 20_000, () => hostBy(host)?.addedAt === h.addedAt) : { answered: false, ok: false, why: "That computer isn't one of yours here any more.", content: {} };
+  } });
   /** Ask a computer's host what it is, once a page: a host older than `status` answers its list and not this. */
   const askStatus = (h: AgentHost, again = false): void => {
     if ((statusOf.has(h.pubkey) && !unsaid.has(h.pubkey) && !again) || awaitingStatus.has(h.pubkey)) return;
@@ -1367,7 +1388,7 @@ export function createAgents(o: AgentsOptions): Agents {
         unsaid.add(h.pubkey);
         if (statusOf.get(h.pubkey) || r.why || waiting.has(h.pubkey)) return changed();
       }
-      statusOf.set(h.pubkey, r.answered && r.ok ? { compute:typeof r.content.protocol === "number" && r.content.protocol >= 4, codexUsage:r.content.codexUsage === 1, switches:r.content.switches === 1, readers:r.content.readers===1, dictation:r.content.dictation === 1, temporaryFiles: r.content.temporaryFiles === 1, files: r.content.files, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "", backlog: readBacklogPart(r.content.backlog) } : false);
+      statusOf.set(h.pubkey, r.answered && r.ok ? { compute:typeof r.content.protocol === "number" && r.content.protocol >= 4, codexUsage:r.content.codexUsage === 1, switches:r.content.switches === 1, readers:r.content.readers===1, board:r.content.board === 1, dictation:r.content.dictation === 1, temporaryFiles: r.content.temporaryFiles === 1, files: r.content.files, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "", backlog: readBacklogPart(r.content.backlog) } : false);
       const mine = hostBy(h.pubkey);
       if (r.answered && r.ok && running && mine) hearMove(mine, r.content.moveTo ?? r.content.relays);
       if (running && hostBy(h.pubkey)) void askCompute(h);
@@ -1375,6 +1396,7 @@ export function createAgents(o: AgentsOptions): Agents {
     });
   };
   const awaitingStatus = new Set<string>();
+  const entryFns = new Set<(content: Record<string, unknown>) => void>();
   /** Those whose last `status` brought no answer. */
   const unsaid = new Set<string>();
 
@@ -1562,7 +1584,7 @@ export function createAgents(o: AgentsOptions): Agents {
         const file = tail.startsWith('{"bitagentsFile":') ? tail : "";
         const same = (l:AgentLine) => {
           if (l.who !== "user" || l.command || l.at < mine.at - 300) return false;
-          const kept = l.text.replace(/ \(\d+ more characters on the computer\)$/, "");
+          const kept = withoutNote(l.text);
           const received = file ? fileReceipt(l.text) : undefined;
           return file ? !!received && file.includes('"id":"' + received.id + '"') :
             l.text === mine.text || (kept !== l.text && mine.text.startsWith(kept));
@@ -1599,7 +1621,7 @@ export function createAgents(o: AgentsOptions): Agents {
       const rest = local.filter((l) => !done.has(l.key) && !(l.of && done.has(l.of))).map((l) => (l.who === "you" ? { ...l, sent: "waiting" as const } : l));
       for (const line of rest) if (line.who==="you") {
         line.via=confirmed.get(line.key);
-        if (!line.via) line.delivery=rest.filter(n=>n.who==="note" && n.of===line.key && n.delivery).at(-1)?.delivery;
+        line.delivery=rest.filter(n=>n.who==="note" && n.of===line.key && n.delivery).at(-1)?.delivery;
       }
       const waitingSends = new Set(rest.filter((l) => l.who === "you").map((l) => l.key));
       const loose = rest.filter((l) => !waitingSends.has(l.key) && !(l.of && waitingSends.has(l.of)));
@@ -1626,7 +1648,18 @@ export function createAgents(o: AgentsOptions): Agents {
         // From before the oldest turn shown: it comes with that part of the record.
         else if (l.at >= start) placed.push({ at: l.at, lines: [{ ...l, sent: "delivered" }] });
       }
+      // One whose turn has begun, and that isn't in the record yet, was written before what waits behind it.
+      const behind = new Set(queued.map((q) => q.key)), begun = new Set<string>();
       for (const l of pending) {
+        if (l.of && begun.has(l.of)) continue;
+        if (l.who === "you" && (l.delivery === "started" || l.delivery === "completed")) {
+          const next = last.findIndex((x) => behind.has(x.key) && !l.priorQueue?.includes(x.key));
+          if (next >= 0) {
+            last.splice(next, 0, l, ...pending.filter((n) => n.who === "note" && n.of === l.key));
+            begun.add(l.key);
+            continue;
+          }
+        }
         if (l.who !== "you") {
           if (!(inbox && confirmed.get(l.of ?? "") === "queued")) last.push(l);
           continue;
@@ -1649,7 +1682,7 @@ export function createAgents(o: AgentsOptions): Agents {
         else if (l.sent === "delivered" && replied) out[i] = { ...l, replied };
       }
       out.push(...last);
-      return foldSteps(r?.waiting ? [...out, r.waiting] : out);
+      return foldSteps(r?.waiting ? [...out, r.waiting] : out).map((l) => rests.dress(host, session, l));
     },
     earlier: (host, session) => {
       const r = record.get(keyOf(host, session));
@@ -1670,6 +1703,7 @@ export function createAgents(o: AgentsOptions): Agents {
       changed();
       await asked;
     },
+    showRest: (host, session, line) => rests.show(host, session, line),
     asks: (host, session) => record.get(keyOf(host, session))?.asks ?? null,
     menuSession: (owner, host, session) => {
       const st = states.get(host);
@@ -1913,14 +1947,17 @@ export function createAgents(o: AgentsOptions): Agents {
       const priorQueue = current?.pending.filter(l=>l.text===words).map(l=>l.key);
       if (kept) unpush(host, session, kept.note);
       else push(host, session, { who: "you", text: words, at: sec(), of: line, ...(steerTurn ? {steering:true} : {}), ...(priorAt ? {priorAt,priorCount} : {}), ...(priorQueue?.length ? {priorQueue} : {}) }, line);
+      const goes = (out: AgentLine["out"]) => { const l = lineMap.get(keyOf(host, session))?.find((x) => x.key === line); if (l && (!out || !l.out)) l.out = out; };
+      goes(undefined);
       changed();
       const r = await command(h, steerTurn ? "steer" : "send", { session, text: words, ...(resumeLimits ? {resumeLimits} : {}), ...(steerTurn ? {turn:steerTurn} : {}), ...(model ? { model } : {}), ...(s.remote ? { remote: s.remote } : {}) }, session, line, undefined, undefined, kept);
       if (h.owner !== o.me()) return { ok: r.ok, said: r.said };
-      if (r.ok) maybe.delete(same);
+      if (r.ok) maybe.delete(same), goes("sent");
       else {
         const m = r.unsure ?? kept, note = `unsent-${++sends}`, asked = m && sent.get(m.id);
         // Its computer may have answered while this was waiting: then it arrived, whatever the relay left unsaid.
-        if (asked?.heard) return maybe.delete(same), changed(), { ok: true, said: "Your computer has it.", line };
+        if (asked?.heard) return maybe.delete(same), goes("sent"), changed(), { ok: true, said: "Your computer has it.", line };
+        goes(m ? "unsure" : "not");
         const left = m ? m.at + SAME_MS - now() : 0;
         push(host, session, { who: "note", text: !m ? `Not sent: ${r.said}` : left > 0 ? `${r.said} You can send it again now: it won't run twice.` : LOOK_FIRST, delivery:"unknown", at: sec(), of: line }, note);
         if (m) {
@@ -1936,7 +1973,7 @@ export function createAgents(o: AgentsOptions): Agents {
         return m ? { ok: false, said: `${r.said} The note in the conversation says whether to send it again.`, line } : { ok: false, said: r.said, line, step: "failed" };
       }
       changed();
-      return { ok: true, said: "Sent to the relay. Waiting for your computer.", line, ...(about ? { about } : {}) };
+      return { ok: true, said: "Sent. Your computer hasn’t said yet that it has it.", line, ...(about ? { about } : {}) };
     },
     wake: async (host, session) => {
       const h = hostBy(host);
@@ -2007,6 +2044,13 @@ export function createAgents(o: AgentsOptions): Agents {
       }
       return r;
     },
+    leaveEntry: async (content) => {
+      // One that is known not to take them (an older program) isn't sent any. One that is off may.
+      const to = o.hosts().filter((h) => { const st = statusOf.get(h.pubkey); return !st || st.board; });
+      const got = await Promise.all(to.map((h) => command(h, "board", content, null, undefined, undefined, undefined, undefined, ENTRY_S)));
+      return got.some((r) => r.ok);
+    },
+    onEntry: (fn) => void entryFns.add(fn),
     startedSession(host,ticket,kind) {
       const hit=startedSessions.get(ticket), h=hostBy(host);
       if (h && h.owner===o.me() && hit?.host===host && hit.paired===h.addedAt && hit.kind===kind) return hit.session;
@@ -2052,7 +2096,10 @@ export function createAgents(o: AgentsOptions): Agents {
       if (!running || !(o.ready?.() ?? true)) return;
       const was = lookedAt;
       lookedAt = now();
-      const resume = reason === "resume" || now() - was > LOOKING_MS;
+      // After a moment away no list is asked for: what changed was told meanwhile, and the round below goes on. Not
+      // where a connection went; one that has failed again and again is no reason.
+      const all = [...conns.values()], here = all.some((c) => c.open) && all.every((c) => c.open || c.tries > 3);
+      const resume = reason === "resume" || (reason === "glance" && !here) || now() - was > LOOKING_MS;
       if (resume) {
         sync(true);
         stillThere();
@@ -2079,7 +2126,7 @@ export function createAgents(o: AgentsOptions): Agents {
         states.clear(); recovered.clear(); stopping.clear(); reading.clear();
         history.clear();
         lineMap.clear();
-        record.clear();
+        record.clear(); rests.clear();
         messagesAt.clear();
         details.clear();
         begunWith.clear();
@@ -2143,7 +2190,7 @@ export function createAgents(o: AgentsOptions): Agents {
       states.clear(); recovered.clear(); stopping.clear(); reading.clear();
       history.clear();
       lineMap.clear();
-      record.clear();
+      record.clear(); rests.clear();
       messagesAt.clear();
       details.clear();
       begunWith.clear();

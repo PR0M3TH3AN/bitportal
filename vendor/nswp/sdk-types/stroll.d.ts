@@ -194,6 +194,10 @@ export declare function createStroll(o: {
     move(dx: number, dz: number): void;
     /** Metres a second. */
     speed?: number;
+    /** A pace of the page's own now, in metres a second, in place of `speed` (brisk.ts); undefined for the usual one. */
+    pace?: (running: boolean) => number | undefined;
+    /** The longest step made without asking on the way (brisk.ts). Left out, a frame's step is asked about whole. */
+    part?: number;
     /** Crouched now (crouch.ts): the walk goes at `CROUCH_PACE` of a walk, and a run stops. */
     crouched?: () => boolean;
     /** How far one press reaches, in metres. `TAP_REACH` when left out. */

@@ -552,7 +552,7 @@ try {
     }
   };
   if (ONLY.includes("menu")) {
-    await at(() => { window.__bitportalTest.teleport(0, 0); window.__bitportalTest.console.setOpen(true); });
+    await at(() => { window.__bitportalTest.teleport(0, 0); window.__bitportalTest.console.setOpen(true, "here"); });
     await wait(900);
     // The hand held out in front, as a visitor holds it: elsewhere here it is beside the eyes, and the line out of view.
     const you = await tabAt("You");
@@ -581,7 +581,7 @@ try {
     const menuAfresh = async () => {
       await at(() => window.__bitportalTest.console.setOpen(false));
       await wait(500);
-      await at(() => { window.__bitportalTest.teleport(0, 0); window.__bitportalTest.console.setOpen(true); });
+      await at(() => { window.__bitportalTest.teleport(0, 0); window.__bitportalTest.console.setOpen(true, "here"); });
       await wait(900);
     };
     for (const side of ["right", "left"]) {
@@ -865,7 +865,7 @@ try {
   }
   if (ONLY.includes("computers")) {
     check("the computers' page, in the made-up headset", await intoVr(`${PORTAL}/computers/?xr=emulate`));
-    await at(() => window.__bitportalTest.console.setOpen(true));
+    await at(() => window.__bitportalTest.console.setOpen(true, "here"));
     await wait(900);
     await everyRow("the computers' page");
   }
