@@ -41,6 +41,9 @@ const OUT = fs.mkdtempSync(path.join(os.tmpdir(), "bring-with-bitlogin-")), mk =
 closers.push(() => fs.rmSync(OUT, { recursive: true, force: true }));
 const relay = await relayHere({ WebSocketServer, verify: core.verifyEvent });
 closers.push(() => relay.close());
+// BitLogin makes an account only once two relays have kept its recovery copy. Everything else is read from the first.
+const second = await relayHere({ WebSocketServer, verify: core.verifyEvent }), RELAYS = `${relay.url},${second.url}`;
+closers.push(() => second.close());
 
 // ---- The list: as many as the real one, and as long; one in six on hold ----
 const AREAS = ["The Forge", "BitPortal", "BitLogin", "BitBrowser", "NSWP", "BitRoad", ""], TOTAL = 1419;
@@ -54,17 +57,17 @@ const live = JSON.parse(fs.readFileSync(path.join(BITLOGIN, "vercel.json"), "utf
 const theirRules = (at) => {
   const out = {};
   for (const r of live) if (r.fits.test(at)) for (const { key, value } of r.headers) out[key] = value;
-  if (out["Content-Security-Policy"]) out["Content-Security-Policy"] = out["Content-Security-Policy"].replace(/;?\s*upgrade-insecure-requests/, "").replace(/\bwss:/, `wss: ${relay.url}`);
+  if (out["Content-Security-Policy"]) out["Content-Security-Policy"] = out["Content-Security-Policy"].replace(/;?\s*upgrade-insecure-requests/, "").replace(/\bwss:/, `wss: ${relay.url} ${second.url}`);
   return out;
 };
-const OWN = `<!doctype html><meta charset="utf-8"><title>BitLogin's own widget</title><bitlogin-auth vault-relays="${relay.url}" discovery-relays="${relay.url}"></bitlogin-auth><script type="module" src="/vendor/bitlogin/bitlogin.js"></script>`;
+const OWN = `<!doctype html><meta charset="utf-8"><title>BitLogin's own widget</title><bitlogin-auth vault-relays="${RELAYS}" discovery-relays="${RELAYS}"></bitlogin-auth><script type="module" src="/vendor/bitlogin/bitlogin.js"></script>`;
 const site = http.createServer((req, res) => {
   const at = new URL(req.url ?? "/", "http://x").pathname, name = at.endsWith("/") ? `${at}index.html` : at;
   if (at === "/connect/widget-test.html") return void res.writeHead(200, { "Content-Type": TYPES[".html"] }).end(OWN);
   const file = path.join(THEIRS, path.normalize(name));
   if (!file.startsWith(THEIRS) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return void res.writeHead(404).end();
   let body = fs.readFileSync(file);
-  if (name.endsWith(".html")) body = body.toString("utf8").replace('<html lang="en">', `<html lang="en" data-vault-relays="${relay.url}" data-discovery-relays="${relay.url}">`);
+  if (name.endsWith(".html")) body = body.toString("utf8").replace('<html lang="en">', `<html lang="en" data-vault-relays="${RELAYS}" data-discovery-relays="${RELAYS}">`);
   res.writeHead(200, { ...theirRules(at), "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream", "Cache-Control": "no-store" }).end(body);
 });
 await new Promise((ok) => site.listen(0, "127.0.0.1", ok));
@@ -77,7 +80,7 @@ closers.push(() => browser.close());
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 } }), errors = [];
 context.on("page", (p) => p.on("pageerror", (e) => errors.push(`${p.url().slice(0, 60)} ${String(e).slice(0, 300)}`)));
 await context.routeWebSocket(/^wss?:\/\//, (ws) => {
-  if (ws.url().startsWith(relay.url)) return void ws.connectToServer();
+  if ([relay, second].some((r) => ws.url().startsWith(r.url))) return void ws.connectToServer();
   if (!ws.url().startsWith(BITRELAY)) return void ws.onMessage((raw) => { // Any other relay has nothing.
     const m = JSON.parse(String(raw));
     if (m[0] === "EVENT") ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
@@ -122,7 +125,7 @@ async function everything() {
   await until(() => w.locator("#generatedPassword").inputValue(), 30_000, "a password was made");
   await w.locator("#saved-check").check();
   await w.locator('form[data-form="create-credential"] button[type="submit"]').click();
-  await w.locator(".phrase-word").first().waitFor({ timeout: 120_000 });
+  await w.locator(".phrase-word").first().waitFor({ timeout: 120_000 }).catch(async () => assert.fail(`the account was made\n${await w.evaluate((e) => (e.shadowRoot ?? e).textContent.slice(-1500))}\n${errors.join("\n")}`));
   const phrase = (await w.locator(".phrase-word").allTextContents()).map((c) => c.replace(/^\s*\d+\.\s*/u, "").trim());
   await w.locator('[data-action="goto-verify-phrase"]').click();
   const asked = w.locator('form[data-form="verify-phrase"] input');
