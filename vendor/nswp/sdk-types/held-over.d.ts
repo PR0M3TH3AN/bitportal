@@ -24,3 +24,9 @@ export declare const isDrawnOver: (m: THREE.Material) => boolean;
  * copy of its own; points, lines and sprites are left as they are.
  */
 export declare function drawnOver(root: THREE.Object3D, drawOver: boolean): void;
+/**
+ * Draw a held thing at this share of itself, 0 to 1, so that what is behind it can be read; 1 is as it was. Over the world
+ * or at true depth, as it is. Asked each frame it is less than 1, after `drawnOver`. Its copies are kept for the next time:
+ * `null` lets them go.
+ */
+export declare function drawnFaint(root: THREE.Object3D, share: number | null): void;

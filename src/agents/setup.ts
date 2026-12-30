@@ -1,4 +1,5 @@
 import type { Controls } from "nswp-sdk/ui";
+import { WAY_IN } from "../shared/agents-controls.js";
 import type { HostView } from "../shared/agents.js";
 
 /** On a first visit without a list, keep the computer's explanation in view.
@@ -21,6 +22,8 @@ export function headingOf(rows: string[]): string {
 export function setup(controls: Controls) {
   const root = document.getElementById("setup")!;
   const note = document.getElementById("intro")!;
+  /** What one gets, with made-up chats, for somebody who has never seen it. */
+  const example = document.getElementById("example")!;
   const actions = document.getElementById("actions")!;
   const feedback = document.getElementById("feedback")!;
   const title = document.getElementById("heading")!;
@@ -51,7 +54,12 @@ export function setup(controls: Controls) {
   /** What a row says now. Written only where it changed. */
   const fill = (node: HTMLElement, row: Row) => {
     if (row.kind === "field") { node.querySelector("input")!.setAttribute("aria-label", row.label); return; }
-    if (node.textContent !== row.label) node.textContent = row.label;
+    // The few words under its name, where it has them.
+    const detail = row.detail ?? "";
+    if (node.textContent !== row.label + detail) {
+      node.textContent = row.label;
+      if (detail) node.append(Object.assign(document.createElement("small"), { textContent: detail }));
+    }
     if (row.kind === "line") return;
     node.dataset.action = row.id;
     if (typeof row.on === "boolean") node.setAttribute("aria-pressed", String(row.on));
@@ -68,6 +76,7 @@ export function setup(controls: Controls) {
     last = key;
     title.textContent = headingOf(rows.map(row => row.id));
     note.textContent = section.note;
+    example.hidden = section.note !== WAY_IN;
     // Each row keeps its element while it stays: a field rebuilt under someone loses their place in it, and what a
     // phone's keyboard is composing; and a press that began on a button that is gone does nothing.
     const kept = new Map([...actions.children].map(node => [(node as HTMLElement).dataset.row!, node as HTMLElement]));

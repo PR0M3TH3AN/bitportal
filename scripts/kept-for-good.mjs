@@ -26,7 +26,10 @@ const SOURCE_MOST = 1000;
  */
 export function keepForGood(dir, folder, which = () => true) {
   const at = join(dir, folder);
-  const names = existsSync(at) ? files(at).map((f) => relative(at, f).split("\\").join("/")).filter(which).sort() : [];
+  return rulesNaming(folder, existsSync(at) ? files(at).map((f) => relative(at, f).split("\\").join("/")).filter(which).sort() : [], KEPT_FOR_GOOD);
+}
+/** The caching rules that name exactly these files of a folder. */
+export function rulesNaming(folder, names, cache) {
   const sources = [];
   let some = [];
   const write = () => { if (some.length) sources.push(`/${folder}/(${some.join("|")})`); some = []; };
@@ -36,10 +39,10 @@ export function keepForGood(dir, folder, which = () => true) {
     some.push(plain);
   }
   write();
-  return sources.map((source) => ({ source, headers: [{ key: "Cache-Control", value: KEPT_FOR_GOOD }] }));
+  return sources.map((source) => ({ source, headers: [{ key: "Cache-Control", value: cache }] }));
 }
 /** A name esbuild gave: `<name>-<8 characters of hash>.js`. */
-const HASHED = /^\/chunks\/[A-Za-z0-9_]+-[A-Z0-9]{8}\.js$/;
+export const HASHED = /^\/chunks\/[A-Za-z0-9_]+-[A-Z0-9]{8}\.js$/;
 /**
  * What a fault says a name kept for good must be, so a name that only looks hashed is plain (the orchestrator,
  * 2026-12-08, on 413: an entry named with a hyphen would stop the build with a confusing error).

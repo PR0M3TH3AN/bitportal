@@ -23,13 +23,19 @@ export declare const CROSSING_SIGN: {
     readonly most: 1100;
     readonly title: readonly [64, 56, 50];
     readonly address: readonly [56, 50, 44];
-    readonly note: 44;
     readonly ground: "#101e34";
     readonly edge: "#6784a5";
     readonly soft: "#b2c7df";
     readonly corner: 66;
     readonly line: 4;
 };
+/** The words of the button that leads back to where they came from: whole in the headset's menu, short on the bar of a screen. */
+export declare const HOME_ROW: {
+    readonly label: "Go home";
+    readonly short: "Home";
+};
+/** The sign over a place that can't be opened. `homeRow`: what that button is called where they are now, if there is one. */
+export declare const unableToOpen: (homeRow?: string) => string[];
 export interface CrossingSignRow {
     text: string;
     px: number;

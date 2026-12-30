@@ -21,6 +21,7 @@ export interface OwnGripsOptions {
             getControllerGrip?(i: number): THREE.Object3D;
             getFrame?(): XRFrame | null;
             getReferenceSpace?(): XRReferenceSpace | null;
+            getSession?(): XRSession | null;
         };
     };
     /** The controllers' target rays (`renderer.xr.getController(i)`): one slot each. */
@@ -31,6 +32,14 @@ export interface OwnGripsOptions {
     grips?: readonly THREE.Object3D[];
 }
 export interface OwnGrips {
+    /**
+     * What a controller's slot (three's, and the page's `controllers`) carries now. Never read by its place in the session's
+     * own list: a controller put down and taken up again comes back at the end of that list, and in the slot it had.
+     * A slot that hasn't been told what it carries takes what no other slot has, in the list's order.
+     */
+    source(slot: number): XRInputSource | undefined;
+    /** The slot of the hand on this side, or -1. */
+    slot(side: "left" | "right"): number;
     /** A hand's grip, where it is tracked: in the world, as an object to read its place and turn from. Null where not. */
     of(side: "left" | "right"): THREE.Object3D | null;
     /** Each frame in a headset, from inside the frame's own drawing: a tracked hand's grip read afresh. */

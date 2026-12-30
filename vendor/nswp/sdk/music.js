@@ -9,7 +9,7 @@ import {
   docentFileNow,
   docentPlan,
   torsoAt
-} from "./shared_7FBMTXAF.js";
+} from "./shared_Z7VQNATT.js";
 import {
   LATENCY_MOST_S,
   heardLatency,
@@ -17,7 +17,7 @@ import {
   setSoundNudge,
   soundNudge
 } from "./shared_7YLG773I.js";
-import "./shared_2V4GSS33.js";
+import "./shared_QDREWCLE.js";
 
 // packages/sdk/src/music-performance.ts
 function lastAtOrBefore(items, start, t) {

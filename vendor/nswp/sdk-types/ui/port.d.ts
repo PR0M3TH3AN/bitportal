@@ -38,6 +38,8 @@ export interface WorldPort {
     say(text: string, more?: string): void;
     /** Words to show for a moment, from the world or the menu: the line, and the rest behind More where there is one. */
     onSay(fn: (text: string, more?: string) => void): () => void;
+    /** Words shown a moment ago that no longer hold: taken away if they are still up. */
+    onUnsay?(fn: (text: string) => void): () => void;
     /** The menu says something happened: it came up or went (`menuOpen`, `menuClose`), the chat did, a press was made. */
     signal(name: string): void;
     /** The world asks something of the menu by name (to open on a tab, to look again). */

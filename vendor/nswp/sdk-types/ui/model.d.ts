@@ -186,8 +186,46 @@ export interface UiCard {
 /** Optional local canvas layout for a world's own XR tools. Never sent over the menu bridge. */
 /** Local client code only. Never part of a section sent over a bridge. */
 export interface ConsolePanel extends WorldSheet {
-    press(id: string): void;
+    /** `kit.ask`: words for a field of the panel's own, written on this very sheet. Not there where the page has no keyboard. */
+    press(id: string, kit?: PanelKit): void;
+    /**
+     * The field and its keys have come up over the panel's lower part, or a line more is written, or they have gone: the
+     * height still in sight above them, in the panel's own units; null as all of it is there again.
+     */
+    room?(height: number | null): void;
     scroll(x: number, y: number, delta: number): void;
+}
+export interface PanelKit {
+    ask(o: PanelAsk): Promise<PanelAnswer | null>;
+}
+/** Words asked for in the menu itself (`ConsolePanel.press`, `XrConsole.ask`). */
+export interface PanelAsk {
+    /** What is being asked for, shown over the words. */
+    title: string;
+    value?: string;
+    /** More than one line: enter starts a new one, and `does` ends. */
+    multiline?: boolean;
+    maxLength?: number;
+    /** Which keys it takes: a number, a color, or something written as it is (an address, a search). */
+    fits?: FieldFits;
+    /** What the key that ends it says: "Send", "Search". "Done" where it isn't said. */
+    does?: string;
+    /** Which field this is, and which thing it is about (`UiAction.about`): with both, what isn't sent is kept for the next time. */
+    id?: string;
+    about?: string;
+    /** The words so far, each time they change: whatever ends the writing, the last ones have been here. */
+    onText?(text: string): void;
+    /** Aborted by the page, the writing is over, with the words so far (`by: "left"`). */
+    until?: AbortSignal;
+}
+/**
+ * The words, and what ended the writing. `"done"`: the key that says so (`does`). `"left"`: anything else, and they may be half a
+ * sentence: another thing pressed, another tab, the menu closed, the headset taken off. Only `"done"` may ever send them.
+ * Null in its place: given up on purpose (Escape).
+ */
+export interface PanelAnswer {
+    text: string;
+    by: "done" | "left";
 }
 export interface WorldSheet {
     key: string;
@@ -442,6 +480,8 @@ export interface UiView {
     level: Presence;
     /** A round is being played (`setPlaying`). */
     playing: boolean;
+    /** In a client's menu: the world below holds the mouse (core `MenuWorld.mouse`). A page's own menu asks the page itself. */
+    mouse?: boolean;
     /**
      * How the client's HUD is drawn now (protocol/11-the-visitors-console.md, "A world's skin"): the world's `ui.hud`,
      * but "restyled" while a HUD of its own means no action (core `uiHudNow`). At "own" the HUD is drawn as the quiet
@@ -538,6 +578,11 @@ export interface Controls {
      */
     say(text: string, more?: string): void;
     /**
+     * Take back a line said a moment ago that no longer holds (`text`, as it was said): it goes at once wherever it is
+     * still up, and nothing happens where it has gone. "Look in your wallet…" must not stand beside the next tip's answer.
+     */
+    unsay(text: string): void;
+    /**
      * The world is still loading, though the visitor is in it: a slim line in the HUD and the headset console says so,
      * in the world's own words (plain text, at most 80 characters) and with how far along it is (0 to 1) where it can
      * say. Nothing is held up by it: the console, the way home and everything else work throughout. Null ends it.
@@ -622,6 +667,8 @@ export interface Controls {
     subscribe(fn: () => void): () => void;
     /** Be told when there is something to say: the line, and the rest behind More where there is one. */
     onSay(fn: (text: string, more?: string) => void): () => void;
+    /** Be told when a line that was said is taken back (`unsay`): its words, as they were said. */
+    onUnsay(fn: (text: string) => void): () => void;
     /**
      * Say that something happened, by a short name: a control was pressed
      * (`press`, which `run` says itself), the menu opened, a room was joined.

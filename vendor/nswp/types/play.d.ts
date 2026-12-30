@@ -38,16 +38,52 @@ export interface Shot {
     velocity: [number, number, number];
     /** How long it stays where it lands, in seconds. */
     stick: number;
+    /**
+     * How much the air slows it, where its item says it is a bullet (`ItemSend.bullet`). Never said to a room: whoever
+     * draws it takes it from the item (`flownAs`). Left out, nothing slows it.
+     */
+    slows?: number;
 }
+/**
+ * What a bullet may be (`ItemSend.bullet`; protocol/17-items.md, "A bullet"): how fast, how much the air slows it, and
+ * when it is gone, in seconds and in metres of its way. How often one may be sent is as for anything else (`PLAY_LIMITS`).
+ */
+export declare const BULLET_LIMITS: {
+    readonly speed: 1000;
+    readonly slows: readonly [0.001, 1];
+    readonly life: 2;
+    readonly way: 800;
+};
 /**
  * A thing sent out, as it is said to a room. Null if it couldn't be: no name, a place or a speed that isn't a
  * number. Speed and stick are brought within their ceilings here, and again by whoever reads it.
  */
 export declare function buildShot(o: Shot): string | null;
-/** Read what a member said they sent out. Null for anything that isn't one. */
-export declare function parseShot(text: unknown): Shot | null;
-/** Where a thing is, `t` seconds after it was sent out: straight on, and falling. */
-export declare function shotAt(shot: Pick<Shot, "from" | "velocity">, t: number): [number, number, number];
+/**
+ * Read what a member said they sent out. Null for anything that isn't one. `most`: the fastest it may be, where the
+ * reader looks at the item afterwards (`flownAs`); left out, the fastest anything but a bullet may be.
+ */
+export declare function parseShot(text: unknown, most?: number): Shot | null;
+/** A thing sent as its own item lets it fly: a bullet up to its own speed, slowed by the air; anything else as ever. */
+export declare function flownAs(shot: Shot, bullet?: {
+    speed: number;
+    slows: number;
+}): Shot;
+/**
+ * How far a bullet has flown along the way it was sent, how far it has fallen below it, and how fast it still goes,
+ * `t` seconds after it was sent at `speed`. The air slows it by `slows` times its speed to the power 1.5, which is near
+ * enough to what is measured from 900 to 300 metres a second, and has an answer in one step: so everyone gets the same,
+ * however often they draw. With u = 1 / √speed, u grows evenly with time.
+ */
+export declare function bulletAt(speed: number, slows: number, t: number): {
+    way: number;
+    fall: number;
+    speed: number;
+};
+/** How long a bullet takes to fly so many metres of its way: endless where the air stops it before that. */
+export declare function bulletTakes(speed: number, slows: number, way: number): number;
+/** Where a thing is, `t` seconds after it was sent out: straight on, and falling; a bullet slower as it goes. */
+export declare function shotAt(shot: Pick<Shot, "from" | "velocity" | "slows">, t: number): [number, number, number];
 /** Someone saying a thing reached them: whose it was, which, and where on them (from their feet, in metres). */
 export interface Hit {
     /** Who sent it out. */
@@ -90,6 +126,15 @@ export declare function cleanTints(item: {
 export declare function buildTints(chosen: Record<string, string>): string;
 /** Read them. Null for anything that isn't that; an empty choice is "as its maker made it". */
 export declare function parseTints(text: unknown): Record<string, string> | null;
+/** What is on, of a held thing's own lamp and laser (protocol/17-items.md, "A lamp and a laser"). */
+export interface Lit {
+    lamp: boolean;
+    laser: boolean;
+}
+/** As its holder says it to a room: "lit:lamp,laser", "lit:lamp", "lit:laser", and "lit:" for both off. */
+export declare function buildLit(lit: Lit): string;
+/** Read it. Null for anything that isn't one of those four. */
+export declare function parseLit(text: unknown): Lit | null;
 /**
  * What someone wears on their head, as they say it to a room (protocol/17-items.md, "Worn things"): the hat's
  * coordinate and the colours they chose for it, as a held thing's are said: "wear:37303:<maker>:party

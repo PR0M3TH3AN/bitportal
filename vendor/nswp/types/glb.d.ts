@@ -26,6 +26,12 @@ export declare const MODEL_BUDGET: {
     /** The longest side of any picture a model's surfaces may use, in pixels. */
     readonly texture: 1024;
 };
+/**
+ * The most of a carried model's own animations that are kept, the first in its file: enough for a pose for each number
+ * left in something that holds thirty, beside a shot's and a reload's. A kit from before this kept eight, so a maker
+ * whose item should still move in an older world puts the ones that matter most first.
+ */
+export declare const MODEL_CLIPS = 40;
 /** A budget a model is read against: an item's (`MODEL_BUDGET`) or a look's (`LOOK_BUDGET`, look-model.ts). */
 export interface ModelBudget {
     bytes: number;

@@ -265,6 +265,8 @@ export interface MenuWorld {
     /** A round is being played: the bar and the title step aside until it ends (protocol/02-doors.md). */
     playing?: true;
     corner?: "top-left" | "top-right" | "bottom-left" | "bottom-right";
+    /** The world's page holds the mouse just now: there is no pointer to press the client's menu with, so its button names its key. */
+    mouse?: true;
     /** False while the world has taken every key. */
     keys: boolean;
     state: MenuState;
@@ -572,6 +574,11 @@ export type MenuWordUp = {
     what: "say";
     say: string;
     more?: string;
+}
+/** A line it said that no longer holds: taken away if it is still up. */
+ | {
+    what: "unsay";
+    unsay: string;
 } | {
     what: "settings";
     settings: TravelSettings;
@@ -617,7 +624,7 @@ export type MenuWordUp = {
 export declare function readMenuWordDown(data: unknown): MenuWordDown | null;
 /**
  * A word from the page in the frame, as a client reads it, or null if it is none of these words. One word says one
- * thing: the first of `world`, `key`, `say`, `settings`, `picture`, `save`, `making`, `show`, `mic`, `log` that is there. A word with anything in
+ * thing: the first of `world`, `key`, `say`, `unsay`, `settings`, `picture`, `save`, `making`, `show`, `mic`, `log` that is there. A word with anything in
  * it that only a client says is not read at all. Never throws.
  *
  * A `save` is read here for what it is (a picture or a clip, within the limit, for a row by id). Whether it is the

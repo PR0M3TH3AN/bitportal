@@ -19,6 +19,8 @@ export const BESIDE: readonly string[] = [
   // How it looks and moves, for them alone.
   "look-size", "look-motion", "look-own", "look-speed", "look-wrist", "fov", "fps", "turn", "turn-mode", "jump", "vr-performance",
   "how-casual", "how-intense", "desk-casual", "desk-intense", "move-fade", "move-hand", "move-mode", "move-narrow", "move-style", "item-thumbs", "item-swap-hands",
+  // The lamp and the laser of what they hold: the same press puts it back.
+  "item-lamp", "item-laser",
   // Trying a look on: nothing is kept until "Keep this look".
   "your-look-back", "your-look-done", "your-look-part-*", "your-look-part-hat", "your-look-finish-*", "your-look-top-*",
   // What they hear.

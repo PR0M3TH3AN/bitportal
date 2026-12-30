@@ -18,6 +18,7 @@ export declare const worldEvents: {
             readonly width: 8192;
             readonly height: 8192;
             readonly samples: 16;
+            readonly depth: 32;
             readonly hz: 500;
         };
         readonly headset: {

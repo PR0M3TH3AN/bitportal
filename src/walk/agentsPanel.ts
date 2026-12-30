@@ -48,16 +48,17 @@ export function agentsPanel(o:Options) {
     #threads #chat footer {grid-row:5}
     #threads dialog[open] {position:fixed;left:-20000px;top:0;margin:0;max-height:650px!important;
       width:700px!important;max-width:1040px;overflow:auto}
-    /* New thread as wide as the panel, its choices three or four in a row: the first message stands in sight above Start,
-       also with a finger's larger rows. */
-    #threads #new-thread-dialog[open] {width:1000px!important;max-height:680px!important;padding:16px 20px}
-    #threads #new-thread-dialog .new-thread-fields {display:flex;flex-wrap:wrap}
+    /* New thread as wide as the panel. With "Change" open its choices stand three or four in a row under the message. */
+    #threads #new-thread-dialog[open] {margin:0;width:1000px!important;max-height:680px!important;padding:16px 20px}
+    #threads #new-thread-dialog .new-thread-fields:not([hidden]) {display:flex;flex-wrap:wrap}
     #threads #new-thread-dialog .new-thread-fields > label {flex:1 1 200px}
-    #threads #new-thread-dialog .new-thread-fields > :is(.new-thread-about,.new-thread-more-copies,.new-thread-from,.new-thread-left) {flex:1 0 100%}
+    #threads #new-thread-dialog .new-thread-fields > .new-thread-from {flex:1 0 100%}
     #threads #new-thread-dialog #new-thread-prompt {height:88px}
+    #threads #new-thread-dialog:has(> .new-thread-fields[hidden]) #new-thread-prompt {height:200px}
     #threads #new-thread-dialog .new-thread-actions {flex-wrap:nowrap;gap:20px;bottom:-17px;margin-bottom:-16px;padding-bottom:22px} /* whatever the mirror window's width */
     #threads #new-thread-dialog .new-thread-status {flex:1 1 0;order:1}
-    #threads #new-thread-dialog .new-thread-start {order:2}
+    #threads #new-thread-dialog .new-thread-actions > .new-thread-refresh {flex:none;order:1}
+    #threads #new-thread-dialog .new-thread-start {flex:0 1 auto;order:2;max-width:45%}
     dialog::backdrop {background:transparent}
     #threads #xr-options button {display:block;width:100%;text-align:left}
     #xr-settings {height:100%;overflow:auto;padding:20px 150px}
@@ -134,9 +135,13 @@ export function agentsPanel(o:Options) {
   }
   function hide() {
     if (!mounted && owner===account()) return;
-    mounted=false; epoch++; managing=false; owner=account();
+    const next=account(), same=owner===next;
+    mounted=false; epoch++; managing=false; owner=next;
     painted=-1;
-    words.draw(owner,false);
+    // Clear the pixels now. Keep the original selection until the last audio chunk is staged.
+    const at=epoch;
+    const finish=()=>{ if (!mounted && epoch===at) words.draw(owner,false); };
+    if (!same || !document.hidden || !render.afterLeave(finish)) finish();
     targets=[];regions=[];settings.replaceChildren();previous="";
     g.clearRect(0,0,width,height);
     refresh=dirty=true;
@@ -218,10 +223,17 @@ export function agentsPanel(o:Options) {
       || el instanceof HTMLTextAreaElement) {
       const at=epoch, selected=selection, value=el.value;
       if (el.readOnly) return;
+      const box=render.boxOf(el), who=owner;
       const title=el.id==="draft" ? "Message · "+shadow.getElementById("title")!.textContent :
         el.getAttribute("aria-label") || el.placeholder || "Type";
       const answer=await o.ask({title,value,multiline:el instanceof HTMLTextAreaElement,maxLength:el.maxLength>0?el.maxLength:4000});
-      if (answer===null || at!==epoch || selected!==selection || !o.visible() || owner!==account() ||
+      if (answer===null) return;
+      // Words of a chat or a new thread go back to it, whatever is in front by now: they are never thrown away.
+      if (box && who) {
+        if (answer!==value && o.account()===who && render.land(who,box,value,answer)) void words.save();
+        return invalidate();
+      }
+      if (at!==epoch || selected!==selection || !o.visible() || owner!==account() ||
           !el.isConnected || !el.getClientRects().length || el.disabled || el.value!==value) return;
       el.value=answer;
       for (const name of ["input","change"]) el.dispatchEvent(new Event(name,{bubbles:true}));

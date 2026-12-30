@@ -18,7 +18,11 @@
  * turned palm up, near and in view, held a moment, whose forearm the arch and the world's tile go on, or "" (arm-up.ts,
  * the same test as the kit's own worlds). `armDropped` is true the frame it went: a menu opened there is put away. A
  * pad with `pointing: true` has its ray on the menu, the arch or the world's tile: that hand, and one that pressed, for
- * a second after (`ARM_UP.heldAfter`), doesn't take the menu to its own arm. Such
+ * a second after (`ARM_UP.heldAfter`), doesn't take the menu to its own arm. A pad may also say its `ray` (`{ at, toward }`:
+ * where it starts and the way it goes) and `holds: true` while that hand holds something of the world's (what the kit put
+ * in a hand it knows): then a hand that reaches for the other's wrist finds the arch there, however that arm is turned
+ * (engine script 34; `createPointedArm`), `armPointed` says so, and the menu opened there stays while that arm is near and
+ * in view. Such
  * an engine opens the menu from the arch, never from a button: `menu` is then the world's. One that gives no grips is
  * answered without `arm`, and opens the menu on `menu` (B or Y) as it always has.
  *
@@ -31,6 +35,7 @@ import type { Controls } from "./ui/model.js";
 import { type ArmPlace } from "./arm-up.js";
 /** Said by the engine's console (engine-console.ts) each time it answers. */
 export declare const sayArmBar: (wide: number | undefined) => void;
+export declare const sayHeldRig: (rig: object) => void;
 /**
  * Keep how the visitor moves in a headset, with the rows in Moving that change it, for this world's controls. Called
  * once, as the engine script makes its menu. Without it `hands()` still answers, by what was kept and carried.
@@ -55,6 +60,8 @@ export interface HandsAnswer extends Intent {
     stepping: boolean;
     /** Given grips: the hand whose forearm the arch is on, or "". Absent where no grip was given. */
     arm?: "left" | "right" | "";
+    /** Given a `ray` with the grips (engine script 34): the other hand reaches for that arm now. Show it the way to the arch. */
+    armPointed?: boolean;
     /** Given grips: the arch went this frame, and a menu opened on that arm is put away. */
     armDropped?: boolean;
     /**

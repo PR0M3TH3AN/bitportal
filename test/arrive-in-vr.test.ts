@@ -70,7 +70,8 @@ describe("/go/ arriving from a headset", () => {
     expect(go.indexOf("const arriving =")).toBeGreaterThan(go.indexOf('await moveOnCarried(`/walk/#back${xr1 ? "&xr=1" : ""}`'));
     // From the chunk the chamber is drawn with: one held session for both, and none of it for a desk or phone.
     const arrive = await read("src/go/arrive.ts");
-    expect(arrive).toContain('import("nswp-sdk/three")');
+    expect(arrive).toContain('import("../shared/kitArrive.js")');
+    expect(await read("src/shared/kitArrive.ts")).toContain('export { arriveImmersive, sessionInit, takeArrival } from "nswp-sdk/three";');
     expect(arrive).not.toMatch(/^import (?!type)[^\n]*nswp-sdk\/three/m);
   });
 });

@@ -1,6 +1,6 @@
 import { it, expect, vi } from "vitest";
 import type { HostView } from "../src/shared/agents.js";
-import { archiveAction, setArchived, saveArchive, getLibrary, reopenActive, library, organize, unread, toggleRef, mergeSeen, type Entry } from "../src/shared/agent-library.js";
+import { archiveAction, readOnArchive, getSeen, setArchived, saveArchive, getLibrary, reopenActive, library, organize, unread, toggleRef, mergeSeen, type Entry } from "../src/shared/agent-library.js";
 import { readSession } from "../src/shared/agents-format.js";
 
 const id = "ffab1122-1111-4111-8111-123456789abc";
@@ -124,4 +124,21 @@ it("archives a lead and its reader only after both finish",()=>{
   x.s.helper={id,busy:false,phase:"finished"};
   expect(setArchived(data,x,"Archive")).toBe(true);
   expect(setArchived(data,x,"Bring back")).toBe(true);
+});
+
+it("a chat archived by hand counts as read, and its Finished line goes; a question stays", () => {
+  const kept = new Map<string,string>();
+  vi.stubGlobal("localStorage",{getItem:(k:string)=>kept.get(k)??null,setItem:(k:string,v:string)=>void kept.set(k,v),removeItem:(k:string)=>void kept.delete(k)});
+  try {
+    const me = "f".repeat(64), event = "0123456789abcdef".repeat(2), seen = vi.fn();
+    const done: Entry = {...a,s:{...a.s,notice:{id:event,kind:"done"}}};
+    expect(unread(done,getSeen(me))).toBe(true);
+    readOnArchive(me,done,seen);
+    expect(unread(done,getSeen(me))).toBe(false);
+    expect(seen.mock.calls).toEqual([[a.host,id,event]]);
+    readOnArchive(me,{...a,s:{...a.s,notice:{id:event,kind:"asks"}}},seen);
+    expect(seen).toHaveBeenCalledTimes(1);
+    // A later reply is new again.
+    expect(unread({...done,s:{...done.s,lastReply:12346}},getSeen(me))).toBe(true);
+  } finally { vi.unstubAllGlobals(); }
 });

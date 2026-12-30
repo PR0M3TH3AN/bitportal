@@ -321,7 +321,8 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
     lease.name = "lease";
     lease.setAttribute("aria-label", "Lease");
     lease.append(...[15, 30, 60, 120].map((m) => new Option(`A claim lasts ${m} minutes without a heartbeat`, String(m))));
-    lease.value = "30";
+    // Half the heartbeats of 30: BitRelay takes only so many records a day from a computer.
+    lease.value = "60";
     const claims = make("select");
     claims.name = "claims";
     claims.setAttribute("aria-label", "Items each agent may hold");
@@ -419,6 +420,15 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
     },
     open() {
       say("");
+      dialog.classList.remove("people-only");
+      dialog.showModal();
+      void load();
+    },
+    /** Who takes part, by itself: from the board, which has the requests. */
+    people() {
+      say("");
+      dialog.classList.add("people-only");
+      roster.open = true;
       dialog.showModal();
       void load();
     },

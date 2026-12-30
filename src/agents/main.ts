@@ -18,13 +18,17 @@ import { keepAgain, keptAgain, pressToLoad, theirs } from "./open-again.js";
 import { detectTier } from "../shared/device.js";
 import { loadNewer, NEWER } from "../shared/newer.js";
 import { homeAgents } from "../shared/agents-home.js";
+import { boardHere } from "../shared/board-here.js";
 import { agentsMe } from "../shared/agents-me.js";
+import { HAVE_IT } from "../shared/agents-controls.js";
 import { goesAsGuest } from "../shared/look.js";
 import { onSignedInChange, readSignedIn, signIn, signInHost } from "../shared/session.js";
 import { loadSettings } from "../shared/settings.js";
 import { readAddLink, type AddLink } from "../shared/agent-hosts.js";
 import { startSync } from "../shared/sync-run.js";
-import { followSwitch, SHARE, type UsageWords } from "../shared/usage-words.js";
+import type { UsageWords } from "../shared/usage-words.js";
+import { usageSwitch } from "./usage-switch.js";
+import { unseen } from "./unseen.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 
 // Presentation only. The same page, pairing, controls and permission checks run in either browser.
@@ -60,8 +64,11 @@ try {
 const me = (): string | null => agentsMe(goesAsGuest());
 // The window's title says whether they are signed in (BitBrowser's ask, 2026-12-16: its Agents tab logs the title, so a
 // headset's log shows whether the tab opened signed in under the browser's storage partitioning). Kept up to date.
+// In front of the name, how many chats have something new since they last looked: only the number (unseen.ts).
+let news = 0;
 const titled = (): void => {
-  document.title = me() ? "BitAgents" : "BitAgents · Sign in";
+  const title = me() ? (news ? `(${news}) ` : "") + "BitAgents" : "BitAgents · Sign in";
+  if (document.title !== title) document.title = title;
 };
 titled();
 onSignedInChange(titled);
@@ -90,7 +97,8 @@ const home = homeAgents({
   me,
   signIn: signInHere,
   // The tab's own "Sign in" row: BitPortal's own client of the sign-in address, the one Agents signs with.
-  signInRow: { label: () => "Sign in with BitLogin", press: () => void signInHere() },
+  // By the link their own computer opened, they have the program: then it is only a sign-in.
+  signInRow: { label: () => pairing ? "Sign in with BitLogin" : HAVE_IT, press: () => void signInHere() },
   relays: () => loadSettings().relays,
   presenting: () => false,
   pairing: () => pairing,
@@ -125,7 +133,7 @@ interface Totals { usage: typeof import("../shared/usage.js"); words: UsageWords
 let totals: Promise<Totals | null> | undefined, here: Totals | null = null;
 let toTell: UsageWords | null = null;
 const counting = () => totals ??= Promise.all([import("../shared/usage.js"), import("../shared/debug/device.js")]).then(([usage, { madeHere }]) => {
-  offerSwitch(usage.bindUsage);
+  offerSwitch(usage);
   return here = { usage, words: toTell = usage.usageWords("agents"), device: usage.deviceWord(madeHere().ran.device) };
 }, () => null);
 /** At once where the script is here already: a page that is going has no later. */
@@ -133,26 +141,23 @@ const total = (count: (t: Totals) => void): void => here ? count(here) : void co
 /** The switch for it, the same choice as in BitPortal's Settings: in what is said first, and under Computers afterwards. */
 const share = document.createElement("input");
 share.type = "checkbox";
-const offerSwitch = (bind: typeof import("../shared/usage.js").bindUsage): void => {
-  if (!bind(share)) return;
-  followSwitch(share, () => controls.add());
-  controls.add({
-    id: "agents-usage-totals", section: SECTION, label: () => `${SHARE}: ${share.checked ? "on" : "off"}`, on: () => share.checked, hidden: () => !managing,
-    act: () => {
-      if (share.disabled) return controls.say("Your browser blocks usage sharing.");
-      share.checked = !share.checked;
-      share.dispatchEvent(new Event("change"));
-    },
-  });
+const offerSwitch = (usage: Totals["usage"]): void => usageSwitch({
+  controls, section: SECTION, box: share, bind: usage.bindUsage, hidden: () => !managing,
+  // At this press, over Computers. Where another sheet is open it comes later in this visit, over their threads.
+  pressed: () => { if (toTell = usage.usageWords("agents")) void notice(); },
+});
+/** What is counted is said once, before any of it is sent. */
+const notice = async (may = () => true): Promise<void> => {
+  const { usageNotice } = await import("../shared/notice.js");
+  if (toTell && may() && usageNotice(toTell, { large: headset, short: true, box: share, manage: "You can switch this off here, or later under Computers." })) toTell = null;
 };
-/** What is counted is said once, before any of it is sent, and never over something they are doing. */
+/** By itself it never comes over something they are doing. */
 const tell = async (): Promise<void> => {
   await counting();
-  if (!toTell) return;
-  const { usageNotice } = await import("../shared/notice.js");
-  if (toTell && !words.waiting() && !signing && !pairing && render.quiet() && usageNotice(toTell, { large: headset, short: true, box: share, manage: "You can switch this off here, or later under Computers." })) toTell = null;
+  if (toTell) await notice(() => !words.waiting() && !signing && !pairing && render.quiet());
 };
-const render = threads(home.agents, () => { managing = true; up(); }, document, undefined, home.follow?.sent);
+const board = boardHere(home.agents, me);
+const render = threads(home.agents, () => { managing = true; up(); }, document, undefined, home.follow?.sent, board);
 home.follow?.watch((host, session) => render.watching(host, session));
 for (const press of ["pointerdown", "keydown"]) addEventListener(press, () => home.follow?.used(), { capture: true, passive: true });
 /** Words not sent stay on this device, sealed, whatever closes the page, with what was open as it loaded a newer version (drafts.ts). */
@@ -201,6 +206,17 @@ const up = (): void => {
   if (show && (!totals || toTell)) void tell();
 };
 home.agents.onChange(up);
+// Only in a window of its own: a page that opened this one, or would hold it, gets no number.
+if (window.top === window && !window.opener) {
+  const { look } = unseen({ me, views: () => home.agents.computers(), hidden: () => document.hidden, mayKeep: account => !visitOnly(account), show: n => { news = n; titled(); }, storage: localStorage });
+  home.agents.onChange(look);
+  onSignedInChange(look);
+  document.addEventListener("visibilitychange", look);
+  look();
+}
+// What they wrote on the board goes out by itself, whether or not it is open.
+home.agents.onChange(() => board.tick());
+for (const gone of ["pagehide", "visibilitychange"]) addEventListener(gone, () => { if (gone === "pagehide" || document.hidden) board.hurry(); }, true);
 onSignedInChange(up);
 // Wait for BitLogin's first answer instead of flashing a sign-in button during restore.
 // Setup remains available if the signer is unreachable.
@@ -218,12 +234,14 @@ onSignedInChange(() => home.agents.looking());
 setInterval(() => {
   if (!document.hidden) home.agents.looking("check");
 }, 30_000);
+let leftAt = 0;
+document.addEventListener("visibilitychange", () => { if (document.hidden) leftAt = Date.now(); });
 const resume = () => {
   // The browser can report offline even with a working relay connection.
   if (!document.hidden && hooks.state.ready) {
     // The account or grants may have changed while this panel was inactive.
     up();
-    home.agents.looking("resume");
+    home.agents.looking(Date.now() - leftAt < 60_000 ? "glance" : "resume");
   }
 };
 const reload = document.getElementById("new-version") as HTMLButtonElement;
@@ -261,5 +279,5 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) void
 window.addEventListener("pageshow", event => { if (event.persisted) void version.back(); });
 setInterval(() => { if (!document.hidden) void version.stay(); }, 60_000);
 document.addEventListener("visibilitychange", resume);
-window.addEventListener("online", resume);
-window.addEventListener("pageshow", event => { if (event.persisted) resume(); });
+window.addEventListener("online", () => { leftAt = 0; resume(); });
+window.addEventListener("pageshow", event => { if (event.persisted) { leftAt = 0; resume(); } });

@@ -25,7 +25,7 @@
  */
 import * as THREE from "three";
 import type { XrInput } from "./input.js";
-import { type Keyboard } from "./keyboard.js";
+import type { Keyboard } from "./keyboard.js";
 import { type Library } from "./library.js";
 import type { Controls } from "./ui/model.js";
 import { type PanelLook, type PanelPlace, type PanelSource, type V3 } from "./panel-store.js";

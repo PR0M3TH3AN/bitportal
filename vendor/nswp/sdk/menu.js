@@ -13,16 +13,16 @@ import {
   setDrawnAtOwnSize,
   sizeSwitch,
   soundNoteAbove
-} from "./shared_BELSVZBY.js";
+} from "./shared_63LJEBB3.js";
 import "./shared_7YLG773I.js";
 import "./shared_FYINY5NL.js";
 import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared_OFWCMCT7.js";
-import "./shared_FYTWASNC.js";
-import "./shared_TTY2TISZ.js";
+} from "./shared_N55BH5UN.js";
+import "./shared_HA4CJN3T.js";
+import "./shared_7AIE7N3L.js";
 import {
   VISITOR_SWITCHES,
   addDeskControls,
@@ -34,17 +34,19 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared_7NMDORBC.js";
-import "./shared_FGVFL5CN.js";
+} from "./shared_ZSFWSLWF.js";
+import "./shared_PHZUXQL2.js";
 import {
   onCoverChange
-} from "./shared_MB43EVBN.js";
+} from "./shared_KRSKEGKP.js";
 import "./shared_AU6HJ4RZ.js";
 import {
   addViewCover
 } from "./shared_5WQJYRBA.js";
-import "./shared_5KWI3X6X.js";
+import "./shared_CYB66FR6.js";
+import "./shared_VE3CIOSI.js";
 import "./shared_CJDMDG76.js";
+import "./shared_WKX4CVEF.js";
 import {
   BAR_FIRST,
   ICONS,
@@ -54,16 +56,18 @@ import {
   helpWords,
   mixHex,
   standardTab
-} from "./shared_HACYA4NO.js";
+} from "./shared_YB3HQIRI.js";
+import "./shared_GIGW6D57.js";
 import "./shared_RQ4ZPILV.js";
+import "./shared_VSBXP4I7.js";
 import {
   arriveWith,
   changeSettings,
   currentSettings,
   fullscreenAction,
   watchEscape
-} from "./shared_D6MN77KM.js";
-import "./shared_2V4GSS33.js";
+} from "./shared_SVWJED46.js";
+import "./shared_QDREWCLE.js";
 
 // packages/sdk/src/ui/port-below.ts
 import { cleanMenuSettings, cleanUi, UI_SKIN, LEAVE_MS, MENU_CARD_PICTURE, menuFileKind, menuFileName, MENU_LIMITS as MENU_LIMITS2, MENU_MAKING_MS, MENU_SAVE_MS, menuVersionOf, readMenuWordUp } from "@nswp/core";
@@ -399,6 +403,7 @@ function mergeView(base, world, from) {
     presence: world.level === "hidden" ? "hidden" : world.playing ? "quiet" : "full",
     level: world.level,
     playing: world.playing === true,
+    mouse: world.mouse === true,
     // Held in the world's left, drawn low on the left of its view: this page's lines stand on the right (ui/hud.ts).
     heldSide: world.state.heldSide === "left" ? "left" : base.heldSide,
     corner: world.corner ?? base.corner,
@@ -482,6 +487,7 @@ function portBelow(frame, opts) {
   const watchers = /* @__PURE__ */ new Set();
   const viewers = /* @__PURE__ */ new Set();
   const sayers = /* @__PURE__ */ new Set();
+  const unsayers = /* @__PURE__ */ new Set();
   let origin = "";
   let speaks = false;
   let world = null;
@@ -674,6 +680,10 @@ function portBelow(frame, opts) {
     }
     awaiting = true;
     drop();
+    try {
+      frame.contentWindow?.postMessage({ nswp: "here", ask: true }, "*");
+    } catch {
+    }
   };
   frame.addEventListener("load", onLoad);
   const onMessage = (e) => {
@@ -760,9 +770,15 @@ function portBelow(frame, opts) {
       });
       return;
     }
+    const under = (words) => `${world?.title || new URL(origin).host}: ${words}`;
     if (word.what === "say") {
-      const text = `${world?.title || new URL(origin).host}: ${word.say}`;
+      const text = under(word.say);
       for (const fn of [...sayers]) fn(text, word.more);
+      return;
+    }
+    if (word.what === "unsay") {
+      const text = under(word.unsay);
+      for (const fn of [...unsayers]) fn(text);
       return;
     }
     if (word.what === "settings") {
@@ -908,6 +924,14 @@ function portBelow(frame, opts) {
         stop();
       };
     },
+    onUnsay(fn) {
+      unsayers.add(fn);
+      const stop = controls.onUnsay(fn);
+      return () => {
+        unsayers.delete(fn);
+        stop();
+      };
+    },
     signal(name) {
       controls.signal(name);
       if (name === "menuTab") return void (open && say({ open: true, ...tabNow() }));
@@ -1009,6 +1033,7 @@ function portBelow(frame, opts) {
       watchers.clear();
       viewers.clear();
       sayers.clear();
+      unsayers.clear();
       menu = null;
     }
   };

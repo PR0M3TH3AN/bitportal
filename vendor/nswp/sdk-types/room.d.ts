@@ -228,6 +228,10 @@ export interface SaidLine {
     /** When it was read here, in milliseconds. A line carries no time of its own. */
     at: number;
 }
+export declare const PLAY_SAID: {
+    readonly burst: 40;
+    readonly perSecond: 30;
+};
 export declare const JUKE_SAID: {
     readonly burst: 8;
     readonly perSecond: 1;
@@ -358,6 +362,8 @@ export declare class RoomSession {
     private handsAgain;
     /** The colours this visitor chose for what they hold, as they are said ("tint:…"), or "". */
     private tints;
+    /** What is on of the thing they hold, its lamp and its laser, as it is said ("lit:…"), or "". */
+    private heldLit;
     private passUntil;
     private recordingTimer;
     /** This visitor's shared screen, while they share one. */
