@@ -179,6 +179,26 @@ it("says so when a move came too late, and keeps what was refused to be read", a
   expect(desk.cards().some((c) => c.id === card)).toBe(false);
 });
 
+it("says on the card why it waits and until when, sends nothing meanwhile, and is done once a computer took it", async () => {
+  const { desk, w } = made();
+  await desk.open();
+  await desk.add("Something", "");
+  await settle();
+  const own = w.sent[0]!, card = await cardOf(own.entry as string), waits = { ok: false, entry: own.entry, why: "x", waits: true };
+  await desk.heard({ ...waits, until: NOW + 3 * 3600 });
+  expect(desk.said(card)).toBe("Waits until 19:40: BitRelay takes no more from your computer today");
+  await desk.heard({ ...waits, until: NOW + 10 * 3600 });
+  expect(desk.said(card)).toBe("Waits until tomorrow at 02:40: BitRelay takes no more from your computer today");
+  w.now += 5 * 60_000;
+  desk.tick();
+  await settle();
+  expect(w.sent).toHaveLength(1);
+  w.now += 11 * 3600_000;
+  expect(desk.said(card)).toBe("Waits for a computer to take it");
+  await desk.heard({ ok: true, entry: own.entry, how: "done" });
+  expect(desk.said(card)).toBe("");
+});
+
 it("without a yes from the sign-in it says that words stay only in this page, and puts them down once it can", async () => {
   const { w, desk } = made({ opens: false });
   w.relay = false;

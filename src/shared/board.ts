@@ -234,6 +234,8 @@ export function when(at: number, now: number): string {
   if (dayOf(at) === dayOf(now - 86400)) return `yesterday ${clock(at)}`;
   return new Date(at * 1000).toLocaleDateString("en-US", { day: "numeric", month: "long" });
 }
+/** A time ahead: "19:00", "tomorrow at 19:00". */
+export const till = (at: number, now: number): string => (dayOf(at) === dayOf(now + 86400) ? `tomorrow at ${clock(at)}` : when(at, now));
 /** With its day, today too: "today 15:49". */
 export const today = (at: number, now: number): string => (dayOf(at) === dayOf(now) ? `today ${clock(at)}` : when(at, now));
 const since = (at: number, now: number): string => {
