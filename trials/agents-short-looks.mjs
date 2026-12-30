@@ -1,6 +1,7 @@
 // A window that is hidden and shown again many times a minute (a phone's lock, another tab, a window carried on the arm)
-// loses nothing: the place in the thread, unsent words, a voice note being recorded, why a message wasn't sent, and
-// words meant for another agent. The real chat in a real browser, with a made-up computer and Chrome's made-up microphone.
+// loses nothing: the place in the thread, unsent words and where the cursor stood in them, a voice note being recorded,
+// why a message wasn't sent, and words meant for another agent. With a keyboard in the lower part of the window the box
+// stays at the foot, and the last lines above it. The real chat in a real browser, with a made-up computer and Chrome's made-up microphone.
 //
 //   SHOTS=<folder> npm run trial -- trials/agents-short-looks.mjs
 import assert from "node:assert/strict";
@@ -22,9 +23,9 @@ const { chromium } = await import(`${NSWP}/node_modules/playwright-core/index.mj
 setTimeout(() => { console.error("agents-short-looks: over two minutes, stopped"); process.exit(2); }, 120_000).unref();
 const browser = await chromium.launch({ channel: "chrome", args: [...SEALED(), "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
 try {
-  const page = await browser.newPage({ viewport: { width: 700, height: 760 } }), errors = [];
+  const context = await browser.newContext({ viewport: { width: 700, height: 760 } }), page = await context.newPage(), errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.addInitScript(() => {
+  await context.addInitScript(() => {
     let away = false;
     Object.defineProperty(document, "hidden", { get: () => away });
     Object.defineProperty(document, "visibilityState", { get: () => away ? "hidden" : "visible" });
@@ -34,7 +35,7 @@ try {
     const get = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia = async (o) => { const s = await get(o); window.mics.push(s); return s; };
   });
-  await page.route("**/*", (route) => {
+  await context.route("**/*", (route) => {
     const at = new URL(route.request().url()).pathname;
     return at === "/" ? route.fulfill({ contentType: "text/html", body: html }) :
       at === "/page.js" ? route.fulfill({ contentType: "text/javascript", body: made.outputFiles[0].text }) : route.abort();
@@ -113,6 +114,73 @@ try {
   assert.equal(await sheet.locator("textarea").inputValue(), "Does the hinge hold oak?");
   assert.notEqual(await sheet.locator("select").inputValue(), "");
   await shot("another-agent");
+  await page.close();
+
+  // On a computer they write on where they were; where they weren't writing, nothing takes the keys.
+  const cursor = (p) => p.locator("#draft").evaluate((e) => e === document.activeElement ? [e.selectionStart, e.selectionEnd] : null);
+  const open = async (init) => {
+    const p = await context.newPage();
+    p.on("pageerror", (e) => errors.push(String(e)));
+    await p.setViewportSize({ width: 1104, height: 620 });
+    if (init) await p.addInitScript(init);
+    await p.goto("http://short-looks.localhost/");
+    if (init) await p.evaluate(() => { document.body.dataset.agentsSurface = "bitbrowser"; });
+    await p.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: "Garden wall" }).first().click();
+    for (let i = 0; i < 9; i++) await p.evaluate((i) => window.who.answers(`Paragraph ${i}. ` + "The slope drops and the wall takes it in level rises. ".repeat(4 + i)), i);
+    await p.locator("#draft").fill("Move the bench");
+    await p.waitForTimeout(300);
+    return p;
+  };
+  const away = async (p, first = [], then = []) => {
+    for (const h of first) { await p.setViewportSize({ width: 1104, height: h }); await p.waitForTimeout(60); }
+    await p.evaluate(() => window.shown(false));
+    for (const h of then) { await p.waitForTimeout(60); await p.setViewportSize({ width: 1104, height: h }); }
+    await p.waitForTimeout(200);
+    assert.equal(await cursor(p), null, "out of sight the box lets go");
+    await p.evaluate(() => window.shown(true));
+    await p.waitForTimeout(100);
+  };
+  const desk = await open();
+  await desk.locator("#draft").evaluate((e) => e.setSelectionRange(5, 8));
+  await away(desk);
+  assert.deepEqual(await cursor(desk), [5, 8], "where they were");
+  await desk.locator("#draft").evaluate((e) => e.blur());
+  await away(desk);
+  assert.equal(await cursor(desk), null);
+  await desk.close();
+
+  // BitBrowser: with its keyboard before the eyes nothing comes up by itself; with the keys in the window it goes on.
+  const arm = await open(() => { window.nswp = { navigate() {} }; });
+  await away(arm);
+  assert.equal(await cursor(arm), null, "no keyboard at a look");
+  const foot = () => arm.evaluate(() => { const r = document.getElementById("record"), box = (id) => document.getElementById(id).getBoundingClientRect(), last = [...document.querySelectorAll("#lines article:last-child .prose")].at(-1).getBoundingClientRect(), at = r.getBoundingClientRect();
+    return { top: Math.round(r.scrollTop), end: Math.round(r.scrollHeight - r.scrollTop - r.clientHeight), send: box("send").bottom <= innerHeight, draft: box("draft").bottom <= innerHeight && box("draft").height > 35, lines: Math.round(Math.min(last.bottom, at.bottom) - Math.max(last.top, at.top)) }; });
+  for (const [first, then] of [[[620], []], [[], [620]]]) {
+    await arm.setViewportSize({ width: 1104, height: 620 });
+    await arm.locator("#draft").click();
+    await arm.locator("#draft").evaluate((e) => e.setSelectionRange(5, 5));
+    await arm.setViewportSize({ width: 1104, height: 280 });
+    await arm.waitForTimeout(200);
+    const low = await foot();
+    assert.ok(low.send && low.draft && low.end < 3 && low.lines >= 75, "low: the box at the foot, the last lines above it: " + JSON.stringify(low));
+    if (then.length) await arm.locator("#draft").fill("Line one\nLine two\nLine three\nLine four"), await arm.locator("#draft").evaluate((e) => e.setSelectionRange(5, 5));
+    if (SHOTS) await arm.screenshot({ path: path.join(SHOTS, `short-looks-keys-${then.length ? "long" : "short"}.png`) });
+    for (let i = 0; i < 3; i++) {
+      await away(arm, first, then);
+      assert.deepEqual(await cursor(arm), [5, 5], "writes on, the window whole again " + (first.length ? "before" : "after") + " it was hidden");
+      assert.ok((await foot()).end < 3, "still at the end");
+      await arm.setViewportSize({ width: 1104, height: 280 });
+      await arm.waitForTimeout(60);
+    }
+  }
+  // Reading further up while the keys come and go: the same place each time.
+  await arm.setViewportSize({ width: 1104, height: 620 });
+  const at2 = await arm.locator("#record").boundingBox();
+  await arm.mouse.move(at2.x + 200, at2.y + 100);
+  await arm.mouse.wheel(0, -500);
+  await arm.waitForTimeout(400);
+  const place = (await foot()).top;
+  for (const [first, then] of [[[280, 620], []], [[280], [620]]]) { await away(arm, first, then); assert.equal((await foot()).top, place, "the same place"); }
   assert.deepEqual(errors, []);
-  console.log("Short looks: the place, the words, a voice note, why it wasn't sent and words for another agent all stay.");
+  console.log("Short looks: the place, the words, a voice note, why it wasn't sent and words for another agent all stay; writing goes on where it was, with the keys in the window too.");
 } finally { await browser.close(); }

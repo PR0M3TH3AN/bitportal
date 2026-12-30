@@ -31,6 +31,7 @@ const known: Record<string, unknown> = {
   computers: () => [computer], session: (h: string, id: string) => h === HOST ? sessions.find((s) => s.id === id) ?? null : null,
   lines: (_: string, id: string) => lines[id] ?? [], detail: () => ({ usage }), earlier: () => false, copies: () => [],
   historyStatus: () => ({ text: "", loading: false, retry: false }),
+  stopStatus: () => "",
   ask: async (_h: string, verb: string) => verb !== "leaves" ? { answered: true, ok: true, why: "", content: {} } :
     leaves ? { answered: true, ok: true, why: "", content: leaves } : { answered: false, ok: false, why: "", content: {} },
   takeover: async (_h: string, c: Content, on: typeof heard) => { asked.push(c); heard = on; return { ok: true, said: "" }; },
