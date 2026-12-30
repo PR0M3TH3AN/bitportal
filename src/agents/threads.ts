@@ -1,6 +1,6 @@
 import { recentText } from "./continuation.js";
 import { newThread, NEW_WORDS } from "./new-thread.js";
-import { BOTH_EDITS, landWords } from "./land-words.js";
+import { BOTH_EDITS, liveWords } from "./land-words.js";
 import { voiceNote } from "./voice-note.js";
 import { keepCursor } from "./keep-cursor.js";
 import { interactionPanel } from "../shared/agent-interaction.js";
@@ -73,7 +73,7 @@ export const WORDS_MOVED = "agents-words-moved";
 const MAYBE_SENT = "This was being sent when the page closed. Check above whether it arrived before you send it again.";
 
 /** The box a headset's keys were opened for; `at`: the project of a first message; `sent`: its words have gone meanwhile. */
-interface Typing { key: string; sent: boolean; at?: { host: string; folder: string } }
+interface Typing { merge: ReturnType<typeof liveWords>; key: string; sent: boolean; at?: { host: string; folder: string } }
 /** BitBrowser's private panel. Only the host/session pair identifies a thread. Never use its title or folder. */
 export function threads(agents: Agents, settings: () => void, root: Document | ShadowRoot = document,
   xr?:{ capture():{label:string;text:string}; selection(value:unknown):void },
@@ -2256,27 +2256,32 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (was.models && selected) draw();
       return true;
     },
+    // On the wrist, focusing the hidden textarea would summon a separate system keyboard.
+    wristField(pressed: HTMLElement) {
+      if (pressed !== mic || !keyboardMic()) return pressed;
+      speech.stop();
+      return draft;
+    },
     /** Only message boxes keep their destination while the keys are up. */
     boxOf(field: Element) {
       const first = field === create.prompt, key = first ? create.key() : field === draft ? selected?.key : "";
       if (!key) return;
-      typing = { key, sent: false, ...(first ? { at: create.begin() } : {}) };
+      typing = { merge: liveWords(), key, sent: false, ...(first ? { at: create.begin() } : {}) };
       return typing;
     },
     /**
      * What they wrote for that box on a headset's keys, whatever is in front by now, in sight or not (land-words.ts).
      * False: somebody else is signed in here, and nothing of it is kept.
      */
-    land(who: string, target: Typing, was: string, text: string): boolean {
+    land(who: string, target: Typing, was: string, text: string, cancel = false): boolean {
       if (owner !== who) return false;
-      if (typing === target) typing = undefined;
       const { key, sent } = target;
       if (target.at) {
-        create.land(key, target.at, was, text);
+        create.land(key, target.at, was, text, target.merge, cancel);
         return true;
       }
       const front = selected?.key === key;
-      const got = landWords(front ? draft.value : drafts.get(key) ?? "", was, text, sent);
+      const got = target.merge(front ? draft.value : drafts.get(key) ?? "", was, text, sent, cancel);
       if (got.words) drafts.set(key, got.words);
       else drafts.delete(key);
       if (got.both || got.notice) unsent.set(key, got.notice ?? BOTH_EDITS);
@@ -2289,6 +2294,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       }
       return true;
     },
+    finished(target: Typing) { if (typing === target) typing = undefined; },
     /** Words another place of theirs on this device wrote, sent or cleared (drafts.ts). Never over what is written here. */
     takeWords(news: News[]): void {
       for (const { key, was, text, sending, sent } of news) {

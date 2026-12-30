@@ -13,7 +13,7 @@ import { openings } from "./opening-pace.js";
 import { BITRELAY } from "./agents-inbox.js";
 import type { Controls } from "nswp-sdk/ui";
 import { addAgentHost, hostsOf, loadAgentHosts, storeAgentHosts, withLegacyRelays } from "./agent-hosts.js";
-import { addAgentsControls, type AgentsTab, type PairOffer } from "./agents-controls.js";
+import { addAgentsControls, type AgentsTab, type AgentsTabOptions, type PairOffer } from "./agents-controls.js";
 import { follow, type Counts, type Follow } from "../agents/endings.js";
 import { chatNotifications } from "./chat-notifications.js";
 import { createAgents, type Agents } from "./agents.js";
@@ -33,7 +33,7 @@ export interface HomeAgentsOptions {
   presenting(): boolean;
   xrAgentsVisible?(): boolean;
   /** Where the menu has no box to type in (a headset): ask for words the room's own way. */
-  ask?(title: string, value: string, draftLimit?: number): Promise<string | null>;
+  ask?: AgentsTabOptions["ask"];
   /** Where this menu isn't drawn in a headset (the shell's, over a world): what it says there instead. */
   elsewhere?: string;
   /** Whether another menu shows Agents here just now (the room's, under the shell's at a desk): nothing then. */

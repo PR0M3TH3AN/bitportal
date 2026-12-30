@@ -1747,7 +1747,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
         entered[into].open();
       }
       const pointed = deps.pointedMesh();
-      for (const arm of ARM_LIST) halls[arm]?.hall.update(dt, eye);
+      for (const arm of ARM_LIST) halls[arm]?.hall.update(dt, eye, deps.camera);
       // Every door alike (./door-look.ts): a full picture come to a doorway is drawn as a soft one is, under the water.
       if (DOOR_LOOK === "water") for (const arm of ARM_LIST) for (const g of halls[arm]?.hall.gates() ?? []) for (const w of windowsHere(g)) keepDoorLook(w, drawn);
       // A door taken out of the Feed stays hidden however the hall poses it.

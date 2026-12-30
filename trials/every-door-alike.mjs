@@ -130,13 +130,7 @@ try {
       if (SHOTS) await page.screenshot({ path: join(SHOTS, `${device}-${title.replace(/[^A-Za-z]+/g, "-").replace(/-+$/, "")}.png`) });
       const own = title === SOFT_OWN;
       const feedNow = (await cyber())?.halls?.feed ?? null;
-      // The kit's, not the look's: on a phone (four full pictures at most) pictures held for doors a little further off
-      // can keep the nearest one's from coming at all (NSWP door-hall.ts, the hold kept before the nearest is filled;
-      // sent to the builder). Then nothing shows plainly either: said here, and not counted.
-      if (!look && at && at.full < 0.01 && at.soft < 0.01 && device === "phone" && feedNow?.pictures === 4) {
-        console.log(`known (kit) ${device}: ${title}: no picture came, four held for doors further off ${JSON.stringify({ look: at, feed: feedNow })}`);
-        continue;
-      }
+      // Four pictures already held offscreen must still make way for this one on a phone.
       check(`${device}: ${title}, seen near, shows its full picture as it is${own ? " (its own soft picture only a stand-in)" : " (it gives no soft picture)"}`, !!look && shownPlain(at), { look: at, feed: feedNow });
     }
 

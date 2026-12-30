@@ -87,3 +87,14 @@ describe("every door alike", () => {
     expect(main).toContain('if (keepDoorLook(door.water, roomDrawn) && picture === "pano") map.dispose();');
   });
 });
+
+it("passes the room camera with its view offset to every live hall and leaves standBy independent of sight", async () => {
+  const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
+  const cyber = readFileSync(new URL("../src/walk/cyberspace.ts", import.meta.url), "utf8");
+  const main = readFileSync(new URL("../src/walk/main.ts", import.meta.url), "utf8");
+  expect(main).toMatch(/createCyberspace\(\{\s*scene,\s*camera,/);
+  expect(cyber.match(/hall\.update\(.*\);/g)).toEqual([
+    "hall.update(dt, eye, deps.camera);",
+    "hall.update(1, hall.group.localToWorld(new THREE.Vector3(0, 1.6, -want)));",
+  ]);
+});

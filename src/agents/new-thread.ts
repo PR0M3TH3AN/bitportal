@@ -1,4 +1,4 @@
-import { BOTH_EDITS, landWords } from "./land-words.js";
+import { BOTH_EDITS, liveWords } from "./land-words.js";
 import { firstMessage, modelName, type Continuation } from "./continuation.js";
 import { COPIES_SHOWN, copiesLast, matching, nameOf, NO_PROJECT, notAnswering, onlyOne, projects, PROJECTS_FIRST, SEARCH_FROM, usedAt, providers, permissions, recentModels, unavailable,
   type Choice, type Permission, type Provider } from "../shared/agents-launch-options.js";
@@ -570,8 +570,8 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
      * The first message from a headset's keys, begun as `was` for the project `at`. It stands in the one box there is for
      * it, never out of sight; where another project is chosen by now, that is said, as Start would go there.
      */
-    land(key: string, at: For, was: string, text: string): void {
-      const here = dialog.open && wordsKey() === key, got = landWords(written.get(key) ?? (here ? source?.draft : "") ?? "", was, text);
+    land(key: string, at: For, was: string, text: string, merge = liveWords(), cancel = false): void {
+      const here = dialog.open && wordsKey() === key, got = merge(written.get(key) ?? (here ? source?.draft : "") ?? "", was, text, false, cancel);
       written.set(key, got.words);
       const other = here && at.folder && (at.host !== host || at.folder !== folder);
       const said = [other ? "You wrote this for “" + (at.folder.split("/").filter(Boolean).pop() ?? at.folder) + "”. Check the project first." : "", got.both ? BOTH_EDITS : got.notice ?? ""].filter(Boolean).join(" ");
