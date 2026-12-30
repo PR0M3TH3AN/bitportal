@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -15,8 +16,22 @@ describe("the water over a door", () => {
     const room = await read("src/walk/main.ts");
     expect(room).toContain('createPortalWindow(doorGeo, map, { mask: archMask, picture, surface: DOOR_SURFACE, motion: () => controls.theme.motion });');
     expect(room).toContain('const water = waterOver((view.material as THREE.MeshBasicMaterial).map!, "flat");');
+    // The face behind it isn't drawn: 4 mm behind, it flickered through the picture in a headset (2026-12-30).
+    expect(room).toContain("(view.material as THREE.Material).visible = false;");
     expect(room).toContain('if (decision.preview.type === "pano") setWater(door, panoramaTexture(image), "pano");');
     expect(room).toContain('setWater(door, material.map, "flat");');
+  });
+  it("a face that isn't drawn is still pressed, and its window still drawn", () => {
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.1), new THREE.MeshBasicMaterial({ visible: false }));
+    const pane = new THREE.Mesh(face.geometry, new THREE.MeshBasicMaterial());
+    pane.position.z = 0.004;
+    face.add(pane);
+    face.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster(new THREE.Vector3(0.3, 0.2, 2), new THREE.Vector3(0, 0, -1));
+    expect(ray.intersectObject(face, false).map((h) => h.object)).toEqual([face]);
+    const seen: THREE.Object3D[] = [];
+    face.traverseVisible((o) => void seen.push(o));
+    expect(seen).toContain(pane);
   });
   it("ripples from the visitor's own point as they go through, and a walker sees it go out first", async () => {
     const room = await read("src/walk/main.ts");

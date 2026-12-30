@@ -1414,6 +1414,9 @@ async function start(): Promise<void> {
     view.position.y = DOOR_H / 2;
     const water = waterOver((view.material as THREE.MeshBasicMaterial).map!, "flat");
     view.add(water);
+    // The face itself is pressed and never drawn: the window over it covers all of it, 4 mm in front, and with few depth
+    // bits the two took turns as the head moved (the owner, 2026-12-30: the pictures "flicker"). Its material keeps the art.
+    (view.material as THREE.Material).visible = false;
     const { frame, metal } = doorFrame(ACCENT);
     const plate = new THREE.Mesh(plateGeo, new THREE.MeshBasicMaterial({ map: plateTexture(entry, device, ratingMark(tallies.get(entry.id))), transparent: true }));
     plate.position.set(0, DOOR_H + 0.74 + plateH / 2, 0);
