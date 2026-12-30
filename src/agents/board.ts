@@ -5,6 +5,7 @@
  */
 import { STAGES, MOST_WORDS, agentName, byThemselves, chatWords, dueLine, dueWords, findIn, heldBy, inStage, moves, needsYou, projectsOf, stateLine, toTry, today, type Card, type Move, type Stage } from "../shared/board.js";
 import type { BoardDesk } from "../shared/board-desk.js";
+import { bringView, type BringPlace } from "./bring.js";
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = ""): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -29,6 +30,8 @@ export interface BoardPlace {
   projects(): string[];
   /** Whether a computer of theirs answers just now; with a name, that one. */
   on(name?: string): boolean;
+  /** Bringing in a file of requests, where this page can. */
+  bring?: Pick<BringPlace, "can" | "me" | "roster" | "review">;
 }
 
 export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | ShadowRoot = document) {
@@ -58,7 +61,9 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
   title.autofocus = true;
   const named = make("div");
   named.append(title, asOf);
-  head.append(back, named, button("Who takes part", () => place.people(), "people"));
+  const bring = place.bring && bringView({ ...place.bring, people: () => place.people(), cards: () => desk.cards(), known: () => desk.ready() && !desk.missing(), came: () => void desk.fresh() });
+  const bringIn = button("Bring in a list", () => bring?.open(), "people bring-in");
+  head.append(back, named, bringIn, button("Who takes part", () => place.people(), "people"));
   asOf.setAttribute("role", "status");
   chips.setAttribute("role", "group");
   chips.setAttribute("aria-label", "Project");
@@ -86,7 +91,7 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
   other.setAttribute("aria-label", "Name of the project");
   add.type = "submit";
   form.append(words, project, other, add, said);
-  dialog.replaceChildren(head, filters, tabs, body, toast, form, sheet);
+  dialog.replaceChildren(head, filters, tabs, body, toast, form, sheet, ...(bring ? [bring.sheet] : []));
 
   const pressed = (b: HTMLButtonElement, on: boolean): HTMLButtonElement => (b.setAttribute("aria-pressed", String(on)), b);
   const shown = (cards: Card[]): Card[] => findIn(cards, find.value).filter((c) => (!chosen || c.project === chosen) && (!needs || needsYou(c)));
@@ -249,6 +254,7 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     const cards = desk.cards(), refs = new Map(cards.map((c) => [c.id, c])), list = shown(cards), projects = projectsOf(cards);
     if (chosen && !projects.includes(chosen)) chosen = "";
     asOf.textContent = desk.asOf(place.on());
+    bringIn.hidden = !place.bring?.can();
     const waiting = cards.filter(needsYou).length;
     // Drawn anew, and what was in hand stays in hand.
     const inHand = { ...((dialog.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement | null)?.dataset };
@@ -428,7 +434,7 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
   sheet.addEventListener("close", () => { if (open && dialog.open) { open = ""; moving = false; draw(); } });
   sheet.onclick = (e) => { if (e.target === sheet) sheet.close(); };
   sheet.addEventListener("cancel", (e) => { if (moving) { e.preventDefault(); moving = false; draw(); } });
-  dialog.addEventListener("close", () => { carried?.(); if (sheet.open) sheet.close(); open = ""; moving = false; undo = null; hint = landed = ""; desk.closed(); });
+  dialog.addEventListener("close", () => { carried?.(); if (sheet.open) sheet.close(); bring?.close(); open = ""; moving = false; undo = null; hint = landed = ""; desk.closed(); });
   desk.onChange(draw);
   setInterval(() => { if (dialog.open && !document.hidden) void desk.open().then(() => { if (!sheet.open) draw(); }); }, 60_000);
   return {

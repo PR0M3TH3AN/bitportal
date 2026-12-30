@@ -267,6 +267,10 @@ export function boardDesk(o: BoardDeskOptions) {
       await load();
       if (now() - looked > 5_000) await look();
     },
+    /** Many came at once: asks a computer for the board as it stands now, and reads it. */
+    async fresh(): Promise<void> {
+      if (who() && (await o.ask?.({ op: "board" }).catch(() => null))?.ok) await look();
+    },
     closed: hurry,
     /** Their words as a new request: on this device first. False where nobody is signed in. */
     async add(said: string, project: string): Promise<boolean> {

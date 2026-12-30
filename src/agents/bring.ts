@@ -1,0 +1,106 @@
+/** "Bring in a list": a file of requests, what is in it, and one approval in BitLogin (shared/board-bring.ts). */
+import type { NostrEvent } from "@nswp/core";
+import type { Card } from "../shared/board.js";
+import { byProject, notThere, readBrought, readList, runFor, type BringItem, type BringRequest, type Run } from "../shared/board-bring.js";
+
+export interface BringPlace {
+  /** Whether this BitLogin can do it, for who is signed in now. */
+  can(): boolean;
+  me(): string | null;
+  roster(owner: string): Promise<NostrEvent | null>;
+  review(request: BringRequest): Promise<unknown>;
+  cards(): Card[];
+  /** Whether all that is on the board is known here just now. */
+  known(): boolean;
+  /** They are in: asks a computer for the board as it stands now. */
+  came(): void;
+  people(): void;
+  storage?: Pick<Storage, "getItem" | "setItem">;
+}
+const n = (k: number): string => k.toLocaleString("en-US"), requests = (k: number): string => `${n(k)} ${k === 1 ? "request" : "requests"}`;
+
+export function bringView(place: BringPlace) {
+  const sheet = document.createElement("dialog"), file = document.createElement("input");
+  sheet.className = "card-sheet bring-sheet";
+  sheet.setAttribute("aria-labelledby", "bring-title");
+  file.type = "file";
+  file.accept = ".json,application/json";
+  file.hidden = true;
+  let at = 0;
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = ""): HTMLElementTagNameMap[K] => {
+    const e = document.createElement(tag);
+    e.textContent = text;
+    e.className = cls;
+    return e;
+  };
+  const button = (text: string, act: () => unknown, cls = ""): HTMLButtonElement => {
+    const b = el("button", text, cls);
+    b.type = "button";
+    b.onclick = () => void act();
+    return b;
+  };
+  function draw(content: Node[], foot: Node[]): void {
+    const head = el("header"), title = el("h3", "Bring in a list"), whole = el("div", "", "whole"), footer = el("footer");
+    title.id = "bring-title";
+    title.tabIndex = -1;
+    title.autofocus = true;
+    head.append(el("p", "", "of"), button("Close", () => sheet.close()));
+    whole.setAttribute("aria-live", "polite");
+    whole.append(title, ...content);
+    footer.append(...foot);
+    sheet.replaceChildren(head, whole, ...(foot.length ? [footer] : []), file);
+  }
+  const first = (why = ""): void => draw(
+    [...(why ? [el("p", why, "wrong")] : []), el("p", "Requests you kept somewhere else come onto your board, each as a card of its own. They all begin under Requested; nothing starts by itself.")],
+    [button("Choose the file", () => file.click(), "main")]);
+  const projects = (items: BringItem[]): HTMLElement => {
+    const dl = el("dl");
+    for (const [name, count] of byProject(items)) dl.append(el("dt", n(count)), el("dd", name || "No project"));
+    return dl;
+  };
+
+  async function take(raw: string): Promise<void> {
+    const mine = ++at, owner = place.me();
+    let all: BringItem[];
+    try { all = readList(raw); } catch (e) { return first((e as Error).message); }
+    draw([el("p", "Looking at your board…", "quiet")], []);
+    const roster = owner ? await place.roster(owner).catch(() => undefined) : undefined;
+    if (mine !== at || !sheet.open) return;
+    if (roster === undefined) return first(owner ? "BitRelay didn't answer just now. Choose the file again in a moment." : "Sign in first.");
+    if (!place.known()) return first("Your board isn't all here yet, so this page can't tell what is on it already. Choose the file again in a moment.");
+    if (!roster) return draw([el("p", "First choose which of your computers keep the board. They have to be able to read the cards that come in.")], [button("Who takes part", () => { sheet.close(); place.people(); }, "main")]);
+    const run = await runFor(owner!, all, roster.created_at, place.storage ?? localStorage, Math.floor(Date.now() / 1000));
+    if (mine !== at || !sheet.open) return;
+    ready(owner!, roster, run, notThere(all, place.cards()), all.length);
+  }
+  function ready(owner: string, roster: NostrEvent, run: Run, items: BringItem[], of: number, before: Node[] = []): void {
+    const there = of - items.length;
+    if (!items.length) return draw([...before, el("p", `All ${requests(of)} are on your board.`)], [button("Done", () => sheet.close(), "main")]);
+    draw([...before, ...(there ? [el("p", `${requests(there)} from this file ${there === 1 ? "is" : "are"} on your board already.`)] : []),
+      el("p", `${requests(items.length)} ${items.length === 1 ? "comes" : "come"} in${there ? " now" : ""}:`), projects(items),
+      el("p", "BitLogin shows you all of them and asks once. Only you and those who take part in your board can read them.", "quiet")],
+    [button(before.length ? "Go on in BitLogin" : "Review in BitLogin", () => go(owner, roster, run, items, of), "main")]);
+  }
+  async function go(owner: string, roster: NostrEvent, run: Run, items: BringItem[], of: number): Promise<void> {
+    const mine = ++at;
+    draw([el("p", "BitLogin has your list. It asks you there, and counts them as they go in. Leave this page open until it's done.")], []);
+    const got = readBrought(items, place.me() === owner ? await place.review({ op: "bring", owner, roster, run: run.run, at: run.at, items }).catch(() => null) : null);
+    if (got.done) place.came();
+    if (mine !== at || !sheet.open) return;
+    const not = got.refused.length ? [el("p", `BitRelay refused ${requests(got.refused.length)}:`, "wrong"), ...got.refused.slice(0, 10).map((i) => el("p", i.title)), ...(got.refused.length > 10 ? [el("p", `and ${n(got.refused.length - 10)} more`)] : [])] : [];
+    if (got.left.length) return ready(owner, roster, run, got.left, of, [el("p", got.why, "wrong"), ...not]);
+    draw([el("p", `${requests(of - got.refused.length)} ${of - got.refused.length === 1 ? "is" : "are"} on your board.`), ...not, el("p", "They show here as soon as one of your computers has put the board together, in a minute or two.", "quiet")], [button("Done", () => sheet.close(), "main")]);
+  }
+  file.onchange = async () => {
+    const f = file.files?.[0];
+    file.value = "";
+    if (!f) return;
+    if (f.size > 12 * 1024 * 1024) return first("This file is too large: at most 6 MB of requests.");
+    await take(await f.text().catch(() => ""));
+  };
+  return {
+    sheet,
+    open(): void { at++; first(); sheet.showModal(); },
+    close(): void { at++; if (sheet.open) sheet.close(); },
+  };
+}

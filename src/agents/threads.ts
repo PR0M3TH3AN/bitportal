@@ -18,7 +18,8 @@ import { computerMic } from "./dictate.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { richText } from "./rich.js";
 import { shortNpub } from "@nswp/core";
-import { canShareAgentFiles, filesHeld, quietVault, onSignedInChange, needsAllow, asks } from "../shared/session.js";
+import { asks, canBring, canShareAgentFiles, filesHeld, needsAllow, onSignedInChange, quietVault, reviewRoster } from "../shared/session.js";
+import { readRoster } from "../shared/agent-roster.js";
 import { mayShareFiles } from "../shared/agents-allow.js";
 import { DAY, MOST_FILE, MOST_FILES, WEEK, WEEK_WORDS, download, mediaType, previewFile, sealedLength, signUpload, splitFile, uploadAll } from "./attachments.js";
 import { isPicture, photoToSend } from "./photo.js";
@@ -427,6 +428,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       return false;
     },
     people: () => backlog.people(),
+    bring: { can: () => !!owner && canBring(owner), me: () => owner, roster: readRoster, review: reviewRoster },
     projects: () => [...new Set(agents.computers().flatMap((v) => (v.state?.sessions ?? []).map((s) => s.folder.split(/[\\/]/).pop() ?? "")))].filter((n) => /^[A-Za-z0-9][\w .+-]{0,39}$/.test(n)).slice(0, 40),
     on: (name) => agents.computers().some((v) => v.host.owner === owner && !!v.state && !v.silent && !v.trouble && (!name || name === v.state.host || name === v.host.name)),
   }, root);
