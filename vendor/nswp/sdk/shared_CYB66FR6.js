@@ -1,7 +1,15 @@
 import {
+  pageInVr,
+  sayWhetherInVr,
+  windowsShownInVr
+} from "./shared_VE3CIOSI.js";
+import {
   markComingBack,
   stayedAfterAll
 } from "./shared_CJDMDG76.js";
+import {
+  showsPictures
+} from "./shared_WKX4CVEF.js";
 import {
   CHECKING_PAID,
   NOT_PAID,
@@ -9,48 +17,39 @@ import {
   NO_RECEIPT_YET,
   ROW_GUARD_MS,
   VR_ASKS_TAB,
-  arrival,
   askAnswerFirst,
-  askOwn,
-  askSoon,
-  askWell,
   askWindowHeld,
   askWindowOpened,
   askedName,
   closedWord,
   controlsOf,
+  paymentClosed
+} from "./shared_YB3HQIRI.js";
+import {
+  arrival,
+  askOwn,
+  askSoon,
+  askWell,
   createNoAnswer,
   namedHere,
-  paymentClosed,
   portal,
   relaysOf,
   sendWell,
-  showsPictures,
   signerRetry,
   surelyNone
-} from "./shared_DTEHATQB.js";
+} from "./shared_GIGW6D57.js";
+import {
+  beforeLeaving,
+  leavingOnPurpose
+} from "./shared_VSBXP4I7.js";
 import {
   askClientForSignIn,
-  beforeLeaving,
   clientPanelOpen,
   clientSignsInAt,
   copiedRefused,
-  leavingOnPurpose,
   onClientScreen,
   onClientSignIn
-} from "./shared_KC445JCP.js";
-
-// packages/sdk/src/in-vr.ts
-var vrNow = () => false;
-var sayWhetherInVr = (fn) => void (vrNow = fn);
-var pageInVr = () => vrNow();
-function windowsShownInVr() {
-  try {
-    return globalThis.nswp?.can?.("windows") === true;
-  } catch {
-    return false;
-  }
-}
+} from "./shared_SVWJED46.js";
 
 // packages/sdk/src/window-gone.ts
 var LOOK_EVERY_MS = 400;
@@ -5158,7 +5157,6 @@ function vrWayActions(controls, opts = {}) {
 }
 
 export {
-  windowsShownInVr,
   hostVrAside,
   outOfVr,
   whenWindowGone,

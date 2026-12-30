@@ -14,7 +14,7 @@ var VISITOR_DEFAULTS = Object.freeze({
   notificationSounds: false
 });
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.188.0";
+var KIT_VERSION = "0.189.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -5181,6 +5181,7 @@ var MODEL_BUDGET = {
   /** The longest side of any picture a model's surfaces may use, in pixels. */
   texture: 1024
 };
+var MODEL_CLIPS = 40;
 var glbU32 = (b, at) => (b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24) >>> 0;
 function pictureSize(b) {
   if (b.length >= 24 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) {
@@ -5342,7 +5343,7 @@ function readGlb(bytes, budget = MODEL_BUDGET) {
     meshes: parts2,
     materials: materials.length,
     texture,
-    animations: list("animations").map((a) => typeof a.name === "string" ? a.name : "").filter(Boolean).slice(0, 8),
+    animations: list("animations").map((a) => typeof a.name === "string" ? a.name : "").filter(Boolean).slice(0, MODEL_CLIPS),
     materialNames: materials.map((m) => typeof m.name === "string" ? m.name : ""),
     joints: joints.size,
     morphs
@@ -9894,6 +9895,22 @@ var ROUNDS_LIMITS = { count: 99, reload: [0.1, 10], every: [0.05, 5] };
 var SEND_FLIGHT_LIMITS = { speed: 40, stick: 10, spread: 0.1, lift: 0.5 };
 var flightOk = (key, n) => typeof n === "number" && Number.isFinite(n) && (key === "speed" ? n > 0 && n <= SEND_FLIGHT_LIMITS.speed : key === "lift" ? Math.abs(n) <= SEND_FLIGHT_LIMITS.lift : n >= 0 && n <= SEND_FLIGHT_LIMITS[key]);
 var FLIGHT_KEYS = ["speed", "stick", "spread", "lift"];
+var SEND_BULLET_LIMITS = { speed: 1e3, slows: [1e-3, 1], lift: 0.05, spread: 0.1 };
+var BULLET_KEYS = ["speed", "slows", "lift", "spread"];
+var bulletOk = (b) => {
+  if (!b || typeof b !== "object" || Array.isArray(b)) return false;
+  const n = b;
+  if (!BULLET_KEYS.every((k) => typeof n[k] === "number" && Number.isFinite(n[k]))) return false;
+  const { speed, slows, lift, spread } = b;
+  const most = SEND_BULLET_LIMITS;
+  return speed > 0 && speed <= most.speed && slows >= most.slows[0] && slows <= most.slows[1] && Math.abs(lift) <= most.lift && spread >= 0 && spread <= most.spread;
+};
+var saidBullet = (b) => BULLET_KEYS.map((k) => String(Math.round(b[k] * 1e5) / 1e5)).join(",");
+var readBullet = (text3) => {
+  const [speed, slows, lift, spread, ...more] = text3.split(",").map((x) => x === "" ? NaN : Number(x));
+  const b = { speed, slows, lift, spread };
+  return !more.length && bulletOk(b) ? b : null;
+};
 var roundsInRange = (n, [lo, hi]) => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
 var roundsOk = (r) => Number.isInteger(r.count) && r.count >= 1 && r.count <= ROUNDS_LIMITS.count && (r.reload === void 0 || roundsInRange(r.reload, ROUNDS_LIMITS.reload)) && (r.every === void 0 || roundsInRange(r.every, ROUNDS_LIMITS.every));
 var NAME2 = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -10011,6 +10028,8 @@ function readSend(t) {
     }
     const key = FLIGHT_KEYS.find((k) => k === moment);
     if (key && sound !== void 0 && sound !== "" && flightOk(key, Number(sound))) send[key] = Number(sound);
+    const bullet = moment === "bullet" && sound ? readBullet(sound) : null;
+    if (bullet) send.bullet = bullet;
   }
   return send;
 }
@@ -10118,6 +10137,7 @@ function itemProblems(input) {
     for (const m of SEND_MOMENTS) if (x[m] !== void 0 && (typeof x[m] !== "string" || !PLAIN.test(x[m]))) bad(`${at}.${m}`, "plain-name", "names one of its own sounds by its plain word");
     if (x.trail !== void 0 && !(typeof x.trail === "number" && x.trail > 0 && x.trail <= ITEM_LIMITS.trail)) bad(`${at}.trail`, "range", `is seconds of its flight, more than 0 and at most ${ITEM_LIMITS.trail}`);
     for (const k of FLIGHT_KEYS) if (x[k] !== void 0 && !flightOk(k, x[k])) bad(`${at}.${k}`, "range", k === "speed" ? `is metres a second, more than 0 and at most ${SEND_FLIGHT_LIMITS.speed}` : k === "lift" ? `is radians, from -${SEND_FLIGHT_LIMITS.lift} to ${SEND_FLIGHT_LIMITS.lift}` : `is from 0 to ${SEND_FLIGHT_LIMITS[k]}`);
+    if (x.bullet !== void 0 && !bulletOk(x.bullet)) bad(`${at}.bullet`, "bullet", `is { speed: up to ${SEND_BULLET_LIMITS.speed} m/s, slows: ${SEND_BULLET_LIMITS.slows[0]} to ${SEND_BULLET_LIMITS.slows[1]}, lift: -${SEND_BULLET_LIMITS.lift} to ${SEND_BULLET_LIMITS.lift} radians, spread: 0 to ${SEND_BULLET_LIMITS.spread} radians }, all four`);
   });
   const sentNames = new Set(Array.isArray(o.sends) ? o.sends.map((x) => isObject(x) ? x.name : void 0) : []);
   const roundsOf = /* @__PURE__ */ new Set();
@@ -10220,7 +10240,8 @@ function buildItem(o) {
     if (when.some((m) => !PLAIN.test(s[m]))) return null;
     if (s.trail !== void 0 && !(typeof s.trail === "number" && s.trail > 0 && s.trail <= ITEM_LIMITS.trail)) return null;
     if (FLIGHT_KEYS.some((k) => s[k] !== void 0 && !flightOk(k, s[k]))) return null;
-    tags.push(["sends", s.name, model2.url, "glb", model2.sha256, said(s.size), ...when.map((m) => `${m}=${s[m]}`), ...s.trail === void 0 ? [] : [`trail=${said([s.trail])}`], ...FLIGHT_KEYS.filter((k) => s[k] !== void 0).map((k) => `${k}=${said([s[k]])}`)]);
+    if (s.bullet !== void 0 && !bulletOk(s.bullet)) return null;
+    tags.push(["sends", s.name, model2.url, "glb", model2.sha256, said(s.size), ...when.map((m) => `${m}=${s[m]}`), ...s.trail === void 0 ? [] : [`trail=${said([s.trail])}`], ...FLIGHT_KEYS.filter((k) => s[k] !== void 0).map((k) => `${k}=${said([s[k]])}`), ...s.bullet === void 0 ? [] : [`bullet=${saidBullet(s.bullet)}`]]);
   }
   const sentNames = new Set((o.sends ?? []).map((x) => x.name));
   const roundsOf = /* @__PURE__ */ new Set();
@@ -10434,28 +10455,52 @@ var PLAY_LIMITS = {
 var NAME3 = /^[a-z][a-z0-9-]{0,23}$/;
 var num3 = (x) => String(Math.round(x * 1e3) / 1e3);
 var finite2 = (xs, most) => xs.every((x) => Number.isFinite(x) && Math.abs(x) <= most);
+var BULLET_LIMITS = { speed: 1e3, slows: [1e-3, 1], life: 2, way: 800 };
 function buildShot(o) {
-  const shot = cleanShot(o);
+  const shot = cleanShot(o, o?.slows ? BULLET_LIMITS.speed : PLAY_LIMITS.speed);
   return shot ? `shot:${shot.id},${shot.name},${[...shot.from, ...shot.velocity, shot.stick].map(num3).join(",")}` : null;
 }
-function cleanShot(o) {
+function cleanShot(o, most) {
   if (!o || !Number.isInteger(o.id) || o.id < 0 || o.id > 4294967295 || typeof o.name !== "string" || !NAME3.test(o.name)) return null;
   if (!Array.isArray(o.from) || o.from.length !== 3 || !finite2(o.from, PLAY_LIMITS.far)) return null;
   if (!Array.isArray(o.velocity) || o.velocity.length !== 3 || !finite2(o.velocity, 1e6)) return null;
   const speed = hypot3(o.velocity[0], o.velocity[1], o.velocity[2]);
   if (speed < 0.01) return null;
-  const k = Math.min(1, PLAY_LIMITS.speed / speed);
+  const k = Math.min(1, most / speed);
   const stick = Number.isFinite(o.stick) ? Math.min(PLAY_LIMITS.stick, Math.max(0, o.stick)) : 0;
   return { id: o.id, name: o.name, from: [...o.from], velocity: o.velocity.map((v) => v * k), stick };
 }
-function parseShot(text3) {
+function parseShot(text3, most = PLAY_LIMITS.speed) {
   if (typeof text3 !== "string" || !text3.startsWith("shot:") || text3.length > 200) return null;
   const parts2 = text3.slice(5).split(",");
   if (parts2.length !== 9) return null;
   const n = parts2.slice(2).map(Number);
-  return cleanShot({ id: Number(parts2[0]), name: parts2[1], from: [n[0], n[1], n[2]], velocity: [n[3], n[4], n[5]], stick: n[6] });
+  return cleanShot({ id: Number(parts2[0]), name: parts2[1], from: [n[0], n[1], n[2]], velocity: [n[3], n[4], n[5]], stick: n[6] }, most);
+}
+function flownAs(shot, bullet) {
+  const flown = cleanShot(shot, bullet ? Math.min(bullet.speed, BULLET_LIMITS.speed) : PLAY_LIMITS.speed) ?? shot;
+  return bullet ? { ...flown, slows: bullet.slows } : flown;
+}
+function bulletAt(speed, slows, t) {
+  const u0 = 1 / Math.sqrt(speed);
+  const u = u0 + slows * t / 2;
+  return {
+    way: 2 / slows * (1 / u0 - 1 / u),
+    fall: 4 * GRAVITY / (3 * slows * slows) * ((u * u - u0 * u0) / 2 + u0 * u0 * u0 / u - u0 * u0),
+    speed: 1 / (u * u)
+  };
+}
+function bulletTakes(speed, slows, way) {
+  const left = Math.sqrt(speed) - way * slows / 2;
+  return left > 0 ? 2 / slows * (1 / left - 1 / Math.sqrt(speed)) : Infinity;
 }
 function shotAt(shot, t) {
+  if (shot.slows) {
+    const speed = hypot3(shot.velocity[0], shot.velocity[1], shot.velocity[2]);
+    const { way, fall } = bulletAt(speed, shot.slows, t);
+    const k = way / speed;
+    return [shot.from[0] + shot.velocity[0] * k, shot.from[1] + shot.velocity[1] * k - fall, shot.from[2] + shot.velocity[2] * k];
+  }
   return [shot.from[0] + shot.velocity[0] * t, shot.from[1] + shot.velocity[1] * t - 0.5 * GRAVITY * t * t, shot.from[2] + shot.velocity[2] * t];
 }
 function buildHit(o) {
@@ -10519,6 +10564,14 @@ function parseTints(text3) {
   }
   return out;
 }
+function buildLit(lit) {
+  return `lit:${[lit?.lamp ? "lamp" : "", lit?.laser ? "laser" : ""].filter(Boolean).join(",")}`;
+}
+function parseLit(text3) {
+  if (typeof text3 !== "string" || !/^lit:(lamp|laser|lamp,laser)?$/.test(text3)) return null;
+  const on = text3.slice(4).split(",");
+  return { lamp: on.includes("lamp"), laser: on.includes("laser") };
+}
 function buildWear(item, tints = {}) {
   const coordinate2 = itemCoordinate(item);
   if (!coordinate2) return "wear:";
@@ -10565,8 +10618,16 @@ function meetsPerson(a, b, feet, height, radius) {
   const hi = Math.max(lo, feet[1] + height - radius);
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
   let best = null;
-  const steps = Math.max(1, Math.ceil(hypot3(d[0], d[1], d[2]) / (radius / 2)));
-  for (let i = 0; i <= steps; i++) {
+  const flat = d[0] * d[0] + d[2] * d[2];
+  const [ex, ez] = [feet[0] - a[0], feet[2] - a[2]];
+  const near2 = flat > 0 ? Math.min(1, Math.max(0, (ex * d[0] + ez * d[2]) / flat)) : 0;
+  if ((ex - d[0] * near2) ** 2 + (ez - d[2] * near2) ** 2 > radius * radius * 1.000001) return null;
+  const length = hypot3(d[0], d[1], d[2]);
+  if (!Number.isFinite(length)) return null;
+  const steps = Math.max(1, Math.ceil(length / (radius / 2)));
+  const beside = flat > 0 ? radius * 1.001 / Math.sqrt(flat) : 1;
+  const last = Math.min(steps, Math.ceil((near2 + beside) * steps));
+  for (let i = Math.max(0, Math.floor((near2 - beside) * steps)); i <= last; i++) {
     const t = i / steps;
     const p = [a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t];
     const y = Math.min(hi, Math.max(lo, p[1]));
@@ -15348,6 +15409,7 @@ export {
   BRIDGE_LIMITS,
   BRIDGE_WORLD_GRANT_KIND,
   BUILTIN_ITEMS,
+  BULLET_LIMITS,
   CANCELLED_KIND,
   CANCELLED_LIMITS,
   CANCELLED_NAME,
@@ -15518,6 +15580,7 @@ export {
   METER_FORMAT,
   METER_VISIT_FORMAT,
   MODEL_BUDGET,
+  MODEL_CLIPS,
   MODES,
   MORE_OFFERS,
   MeterCount,
@@ -15589,6 +15652,7 @@ export {
   SCRIPT_LIMITS,
   SEAL_KIND,
   SELLING_OPEN,
+  SEND_BULLET_LIMITS,
   SEND_FLIGHT_LIMITS,
   SESSION_KINDS,
   SESSION_KIND_NAMES,
@@ -15662,6 +15726,7 @@ export {
   buildItem,
   buildLayoutEvent,
   buildListEvent,
+  buildLit,
   buildLookNote,
   buildMessage,
   buildMessageRelays,
@@ -15679,6 +15744,8 @@ export {
   buildWorldEvent,
   buildWorldGrant,
   builtMark,
+  bulletAt,
+  bulletTakes,
   canBeWorn,
   cancelledAnswer,
   cancelledMark,
@@ -15804,6 +15871,7 @@ export {
   findable,
   fitsInSave,
   floorFar,
+  flownAs,
   followForWorld,
   followsIn,
   fragmentSaysImmersive,
@@ -15969,6 +16037,7 @@ export {
   parseKitVersion,
   parseLayoutEvent,
   parseListEvent,
+  parseLit,
   parseMadeParts,
   parseManifest,
   parsePerformance,

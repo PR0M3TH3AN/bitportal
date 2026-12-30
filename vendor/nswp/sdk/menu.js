@@ -13,16 +13,16 @@ import {
   setDrawnAtOwnSize,
   sizeSwitch,
   soundNoteAbove
-} from "./shared_MOI5PR25.js";
+} from "./shared_63LJEBB3.js";
 import "./shared_7YLG773I.js";
 import "./shared_FYINY5NL.js";
 import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared_2RPTTCHU.js";
-import "./shared_XU2NNW7N.js";
-import "./shared_DSK6ISAW.js";
+} from "./shared_N55BH5UN.js";
+import "./shared_HA4CJN3T.js";
+import "./shared_7AIE7N3L.js";
 import {
   VISITOR_SWITCHES,
   addDeskControls,
@@ -34,8 +34,8 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared_S2MWKELY.js";
-import "./shared_JF3KHC23.js";
+} from "./shared_ZSFWSLWF.js";
+import "./shared_PHZUXQL2.js";
 import {
   onCoverChange
 } from "./shared_KRSKEGKP.js";
@@ -43,8 +43,10 @@ import "./shared_AU6HJ4RZ.js";
 import {
   addViewCover
 } from "./shared_5WQJYRBA.js";
-import "./shared_H45I4FTA.js";
+import "./shared_CYB66FR6.js";
+import "./shared_VE3CIOSI.js";
 import "./shared_CJDMDG76.js";
+import "./shared_WKX4CVEF.js";
 import {
   BAR_FIRST,
   ICONS,
@@ -54,16 +56,18 @@ import {
   helpWords,
   mixHex,
   standardTab
-} from "./shared_DTEHATQB.js";
+} from "./shared_YB3HQIRI.js";
+import "./shared_GIGW6D57.js";
 import "./shared_RQ4ZPILV.js";
+import "./shared_VSBXP4I7.js";
 import {
   arriveWith,
   changeSettings,
   currentSettings,
   fullscreenAction,
   watchEscape
-} from "./shared_KC445JCP.js";
-import "./shared_2V4GSS33.js";
+} from "./shared_SVWJED46.js";
+import "./shared_QDREWCLE.js";
 
 // packages/sdk/src/ui/port-below.ts
 import { cleanMenuSettings, cleanUi, UI_SKIN, LEAVE_MS, MENU_CARD_PICTURE, menuFileKind, menuFileName, MENU_LIMITS as MENU_LIMITS2, MENU_MAKING_MS, MENU_SAVE_MS, menuVersionOf, readMenuWordUp } from "@nswp/core";

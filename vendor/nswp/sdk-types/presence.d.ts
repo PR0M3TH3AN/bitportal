@@ -1,3 +1,4 @@
+import { type HeldLamps, type Lit } from "./held-lamp.js";
 import * as THREE from "three";
 import { type ItemLists, type EntryPlace, type Pose } from "@nswp/core";
 import { type Figure, type FigureStyle } from "./figure.js";
@@ -7,7 +8,7 @@ import { type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
 import { type JoinOptions, type Member, type RoomSession } from "./room.js";
 import type { DoorSurface } from "./portal-threshold.js";
 import { type Items } from "./items.js";
-import { type Play, type PlayOptions } from "./play.js";
+import type { Play, PlayOptions } from "./play.js";
 import type { PlayerSize } from "@nswp/core";
 import type { ItemBoxOptions } from "./item-box.js";
 import type { FileFault } from "./file-hosts.js";
@@ -21,6 +22,8 @@ import { type LabelOptions } from "./label-atlas.js";
  * where it pinches (between the thumb's and index's tips).
  */
 export declare const SWAP_REACH = 0.06;
+/** How near the front grip of what the other hand holds a free hand is on it, in metres: its trigger is the lamp's then. */
+export declare const FRONT_REACH = 0.16;
 export interface PresenceOptions {
     /**
      * Where the visitor arrived, for stepping them aside if they join and find themselves inside someone (protocol/
@@ -94,6 +97,8 @@ export interface PresenceOptions {
      * (protocol/17-items.md). Left out, nothing anyone holds is drawn.
      */
     items?: Items | null;
+    /** The lamps and lasers on held things (held-lamp.ts), where the page made the list itself; left out, it is made here. */
+    lamps?: HeldLamps;
     /**
      * What this world does with items: "none", "allowed" or "play". Asked each time. Left out, allowed, as a world
      * that says nothing is. With no `items` to fetch them with, it is always none: nothing could be drawn.
@@ -145,6 +150,8 @@ export interface PresenceOptions {
     onStruck?: PlayOptions["onStruck"];
     /** Be told of every thing sent that comes to rest, on anything, and where on a person (`Landed`). */
     onLanded?: PlayOptions["onLanded"];
+    /** Which bullets glow as they fly here: every one, every fourth and a magazine's last three (left out), or none. */
+    tracers?: PlayOptions["tracers"];
     /** The world's own colour and whether things may move for the visitor, for what is drawn of how they are. */
     theme?: PlayOptions["theme"];
     /**
@@ -411,6 +418,16 @@ export interface Presence {
     setTints(tints: Record<string, string>): void;
     /** The colours chosen for what is in hand now. */
     readonly tints: Record<string, string>;
+    /** The lamps and the lasers on what anyone here holds, kept in step each frame: whoever makes their light reads this. */
+    readonly lamps: HeldLamps;
+    /**
+     * Turn the lamp or the laser of what is in hand on or off (protocol/17-items.md, "A lamp and a laser"). The room is
+     * told. What the thing hasn't got stays off; each thing begins with both off, and once put away and taken up again
+     * in this visit it has on what it had.
+     */
+    setLit(lit: Partial<Lit>): void;
+    /** Whether that controller is the free hand's, on the front grip of what the other hand holds, in a headset. */
+    onFront(hand: number): boolean;
     /** The hat this visitor wears on their head, by its coordinate, or "". */
     readonly wearing: string;
     /**
@@ -735,7 +752,7 @@ export declare function speechSprite(text: string, width?: number, opts?: LabelO
 /**
  * The parts of a held thing that matter to whoever holds it, in its own space as the kit draws it (stood on the middle
  * of its base): the eye of its sight, its muzzle, and its counter's card above it. Kept clear of the bar and the thumb
- * buttons (held-view.ts, `clearParts`). A thing with none of them keeps its middle top clear.
+ * buttons (held-view.ts, `clearParts`). `aspect`: of the view, where it is held at the shoulder. A thing with none of them keeps its middle top clear.
  */
 export declare function heldParts(described: {
     aim?: {
@@ -748,12 +765,12 @@ export declare function heldParts(described: {
     script?: unknown;
 } | null, size: {
     tall: number;
-}): HeldPart[];
+}, aspect?: number | null): HeldPart[];
 /**
  * Where the visitor's held thing sits in a flat screen's view, by the kit's one rule, in the camera's own space (x right,
  * y up, -z ahead): its base (`base`: a model stands on the middle of its base), its turn, how far off it is, and the hold
  * it came from. The hold is the kit's, by the form it knows: `HELD_HOLD_TOUCH` on a touch screen held upright (this
- * page's own size, which is a frame's under a client), else `HELD_HOLD`. Only what matters on the thing (its sight, its
+ * page's own size, which is a frame's under a client), `HELD_HOLD_SHOULDER` for a long gun, else `HELD_HOLD`. Only what matters on the thing (its sight, its
  * muzzle, its counter) is kept clear of what covers the view (`viewCovers`); a grip may run behind the bar (the owner,
  * 2026-12-03: "like cyberspace for the gun position"). `over` is a trial's alone.
  */

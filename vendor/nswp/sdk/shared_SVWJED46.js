@@ -1,48 +1,3 @@
-// packages/sdk/src/settings.ts
-import { cleanMenuSettings, cleanSettings } from "@nswp/core";
-var arrived = {};
-var parts = /* @__PURE__ */ new Map();
-var takers = /* @__PURE__ */ new Map();
-function arriveWith(settings) {
-  arrived = cleanSettings(settings);
-}
-function arrivedSettings() {
-  return arrived;
-}
-function reportSettings(part, now, take) {
-  parts.set(part, now);
-  if (take) takers.set(part, take);
-  else takers.delete(part);
-  return () => {
-    if (parts.get(part) !== now) return;
-    parts.delete(part);
-    takers.delete(part);
-  };
-}
-function changeSettings(settings) {
-  const changed = cleanMenuSettings(settings);
-  arrived = { ...arrived, ...changed, ...changed.sound || arrived.sound ? { sound: { ...arrived.sound, ...changed.sound } } : {} };
-  for (const take of [...takers.values()]) {
-    try {
-      take(changed);
-    } catch {
-    }
-  }
-  return changed;
-}
-function currentSettings() {
-  let out = cleanSettings(arrived);
-  for (const now of parts.values()) {
-    let said = {};
-    try {
-      said = cleanSettings(now());
-    } catch {
-    }
-    out = { ...out, ...said, ...said.sound || out.sound ? { sound: { ...out.sound, ...said.sound } } : {} };
-  }
-  return cleanSettings(out);
-}
-
 // packages/sdk/src/client-frame.ts
 var framed = () => {
   try {
@@ -373,15 +328,15 @@ function formFor(said, device) {
   if (said === "desk" && device.mouse) return "desk";
   return device.main;
 }
-var arrived2;
+var arrived;
 var used;
 var watching = false;
 function arriveAs(form) {
-  arrived2 = form;
+  arrived = form;
   watch();
 }
 function startingForm() {
-  return formFor(arrived2, deviceForms());
+  return formFor(arrived, deviceForms());
 }
 function currentForm() {
   watch();
@@ -402,6 +357,51 @@ function watch() {
     },
     { capture: true, passive: true }
   );
+}
+
+// packages/sdk/src/settings.ts
+import { cleanMenuSettings, cleanSettings } from "@nswp/core";
+var arrived2 = {};
+var parts = /* @__PURE__ */ new Map();
+var takers = /* @__PURE__ */ new Map();
+function arriveWith(settings) {
+  arrived2 = cleanSettings(settings);
+}
+function arrivedSettings() {
+  return arrived2;
+}
+function reportSettings(part, now, take) {
+  parts.set(part, now);
+  if (take) takers.set(part, take);
+  else takers.delete(part);
+  return () => {
+    if (parts.get(part) !== now) return;
+    parts.delete(part);
+    takers.delete(part);
+  };
+}
+function changeSettings(settings) {
+  const changed = cleanMenuSettings(settings);
+  arrived2 = { ...arrived2, ...changed, ...changed.sound || arrived2.sound ? { sound: { ...arrived2.sound, ...changed.sound } } : {} };
+  for (const take of [...takers.values()]) {
+    try {
+      take(changed);
+    } catch {
+    }
+  }
+  return changed;
+}
+function currentSettings() {
+  let out = cleanSettings(arrived2);
+  for (const now of parts.values()) {
+    let said = {};
+    try {
+      said = cleanSettings(now());
+    } catch {
+    }
+    out = { ...out, ...said, ...said.sound || out.sound ? { sound: { ...out.sound, ...said.sound } } : {} };
+  }
+  return cleanSettings(out);
 }
 
 // packages/sdk/src/ui/fullscreen.ts
@@ -639,35 +639,7 @@ var fullscreenButton = {
   }
 };
 
-// packages/sdk/src/leaving.ts
-var onPurposeUntil = 0;
-var LAST_WORDS_MS = 1e3;
-var lastWords = /* @__PURE__ */ new Set();
-function beforeLeaving(send) {
-  lastWords.add(send);
-  return () => void lastWords.delete(send);
-}
-function sendLastWords() {
-  if (!lastWords.size) return null;
-  return new Promise((done) => {
-    const timer = setTimeout(done, LAST_WORDS_MS);
-    void Promise.allSettled([...lastWords].map(async (send) => send())).then(() => {
-      clearTimeout(timer);
-      done();
-    });
-  });
-}
-function leavingOnPurpose() {
-  onPurposeUntil = Date.now() + 5e3;
-}
-var leftOnPurpose = () => Date.now() < onPurposeUntil;
-
 export {
-  arriveWith,
-  arrivedSettings,
-  reportSettings,
-  changeSettings,
-  currentSettings,
   framed,
   copiedRefused,
   mayShareScreen,
@@ -709,6 +681,11 @@ export {
   startingForm,
   currentForm,
   usedForm,
+  arriveWith,
+  arrivedSettings,
+  reportSettings,
+  changeSettings,
+  currentSettings,
   prefersFullscreen,
   holdFullscreen,
   resumeFullscreen,
@@ -723,9 +700,5 @@ export {
   escapeDoes,
   leaveFullscreen,
   fullPlace,
-  fullscreenButton,
-  beforeLeaving,
-  sendLastWords,
-  leavingOnPurpose,
-  leftOnPurpose
+  fullscreenButton
 };

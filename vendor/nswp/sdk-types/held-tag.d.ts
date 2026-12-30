@@ -70,6 +70,8 @@ export interface HeldTag {
         camera: THREE.Camera;
         accent?: string;
     }): void;
+    /** Puts it over the hand again, as that is now: right before a picture, when whatever carries the hand has moved on. */
+    place(): void;
     /** What it shows now, for tests: its lines, the hand, and how far it has come in (0 away, 1 shown). */
     readonly shown: {
         lines: [string, string][];

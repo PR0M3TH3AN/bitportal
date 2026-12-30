@@ -103,6 +103,8 @@ export interface FpsOptions {
     crouched?(): boolean;
     /** They walked into something. */
     onBlocked?(): void;
+    /** Whether the white dot in the middle of the view is wanted now (middle-dot.ts), asked each frame it would show. Left out, it always is. */
+    middleDot?(): boolean;
     /** Start in it: their own client says they were moving this way where they came from. */
     arrived?: boolean;
     /** Keep the choice under this name, for this site. */

@@ -12,7 +12,7 @@ import {
   arrivedSettings,
   handUp,
   reportSettings
-} from "./shared_KC445JCP.js";
+} from "./shared_SVWJED46.js";
 
 // packages/sdk/src/save-file.ts
 function download(blob, name) {
@@ -689,6 +689,8 @@ function createRoomBus(ctx, reverb = null) {
 }
 
 // packages/sdk/src/sound.ts
+var CROWD = 12;
+var CROWD_CEILING = { at: 0.45, most: 4 };
 var KIT_LIMITER = { threshold: -14, knee: 10, ratio: 12, attack: 3e-3, release: 0.25 };
 var FOREIGN_SOUND = { seconds: 4, peak: 0.7, fades: 25, gone: 45 };
 function signalCue(name) {
@@ -893,7 +895,7 @@ function createSounds(o = {}) {
   const last = /* @__PURE__ */ new Map();
   const lastVariant = /* @__PURE__ */ new Map();
   let foot = 0;
-  const shaped = (shape) => {
+  const shaped = (shape, into = effects) => {
     const soft = ctx.createBiquadFilter();
     soft.type = "lowpass";
     soft.frequency.value = shape.cutoff;
@@ -905,11 +907,27 @@ function createSounds(o = {}) {
       const side = ctx.createStereoPanner();
       side.pan.value = shape.pan;
       level.connect(side);
-      side.connect(effects);
-    } else level.connect(effects);
+      side.connect(into);
+    } else level.connect(into);
     return soft;
   };
   let foreignPlayed = 0;
+  let crowdBus = null;
+  const crowdIn = () => {
+    if (crowdBus || typeof ctx.createWaveShaper !== "function") return crowdBus ?? effects;
+    const into = ctx.createGain();
+    into.gain.value = 1 / CROWD_CEILING.most;
+    const ceiling = ctx.createWaveShaper();
+    ceiling.curve = Float32Array.from({ length: 4097 }, (_, i) => {
+      const x = (i / 2048 - 1) * CROWD_CEILING.most;
+      const [a, k] = [Math.abs(x), CROWD_CEILING.at * 0.66];
+      return Math.sign(x) * (a < k ? a : k + (CROWD_CEILING.at - k) * Math.tanh((a - k) / (CROWD_CEILING.at - k)));
+    });
+    into.connect(ceiling);
+    ceiling.connect(effects);
+    return crowdBus = into;
+  };
+  const crowd = /* @__PURE__ */ new Set();
   const play = (cue, from) => {
     if (!VISITOR_DEFAULTS.notificationSounds && (cue === "arrive" || cue === "leave" || cue === "chat")) return;
     if (disposed || levels.off || levels.effects <= 0 || ctx.state !== "running") return;
@@ -1428,18 +1446,36 @@ function createSounds(o = {}) {
         return null;
       }
     },
-    playForeign(sound2, from) {
+    playForeign(sound2, from, how2) {
       if (disposed || levels.off || levels.effects <= 0 || ctx.state !== "running") return;
       const far = from && Number.isFinite(from.distance) ? Math.max(0, from.distance) : 0;
-      const reach = far <= FOREIGN_SOUND.fades ? 1 : Math.max(0, 1 - (far - FOREIGN_SOUND.fades) / (FOREIGN_SOUND.gone - FOREIGN_SOUND.fades));
+      const reach = how2?.gain !== void 0 ? how2.gain : far <= FOREIGN_SOUND.fades ? 1 : Math.max(0, 1 - (far - FOREIGN_SOUND.fades) / (FOREIGN_SOUND.gone - FOREIGN_SOUND.fades));
       if (reach <= 0) return;
       const src = ctx.createBufferSource();
       src.buffer = sound2.buffer;
       const level = ctx.createGain();
       level.gain.value = sound2.gain * reach;
       src.connect(level);
-      level.connect(from ? shaped(heardFrom(from)) : effects);
-      src.start();
+      const placed = from ? heardFrom(from) : null;
+      const shape = how2 && (from || how2.cutoff) ? { gain: how2.gain === void 0 ? placed?.gain ?? 1 : 1, cutoff: how2.cutoff ?? placed?.cutoff ?? 2e4, pan: placed?.pan ?? 0, rate: 1 } : placed;
+      const into = how2?.crowd ? crowdIn() : effects;
+      level.connect(shape ? shaped(shape, into) : into);
+      if (how2?.rate) src.playbackRate.value = how2.rate;
+      const starts = ctx.currentTime + Math.max(0, how2?.after ?? 0);
+      if (how2?.crowd) {
+        const one = { src, level, loud: sound2.gain * reach * (shape?.gain ?? 1), starts };
+        crowd.add(one);
+        src.onended = () => void crowd.delete(one);
+        const left = (x) => x.loud * Math.exp(-2.8 * Math.max(0, ctx.currentTime - x.starts));
+        while (crowd.size > CROWD) {
+          const least = [...crowd].reduce((a, b) => left(b) < left(a) ? b : a);
+          crowd.delete(least);
+          if (least === one) return void level.disconnect();
+          least.level.gain.setTargetAtTime(0, ctx.currentTime, 4e-3);
+          least.src.stop(ctx.currentTime + 0.03);
+        }
+      }
+      src.start(starts);
       foreignPlayed++;
     },
     get foreignPlayed() {

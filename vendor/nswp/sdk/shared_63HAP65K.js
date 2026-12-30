@@ -7,21 +7,22 @@ import {
   commentPlace,
   commentRows,
   commentShelf,
-  createKeyboard,
   createMenuAim,
-  createVoice,
   holdHands,
-  kitBoard,
-  noteHit,
-  onKitFront,
   runningBuild,
   runsFor
-} from "./shared_W22VOFKJ.js";
-import "./shared_DBCC6XTV.js";
-import "./shared_DSK6ISAW.js";
+} from "./shared_TQFQSTLU.js";
+import {
+  createKeyboard,
+  createVoice,
+  kitBoard,
+  noteHit,
+  onKitFront
+} from "./shared_WWDKFZVK.js";
+import "./shared_OVPR3JCM.js";
 import {
   freeMouseForTool
-} from "./shared_JF3KHC23.js";
+} from "./shared_PHZUXQL2.js";
 import {
   addViewCover
 } from "./shared_5WQJYRBA.js";
@@ -29,24 +30,30 @@ import {
   outOfVr,
   refusedForNow,
   refusedWords,
-  windowsShownInVr,
   worldSigner
-} from "./shared_H45I4FTA.js";
+} from "./shared_CYB66FR6.js";
+import {
+  windowsShownInVr
+} from "./shared_VE3CIOSI.js";
 import "./shared_CJDMDG76.js";
+import "./shared_WKX4CVEF.js";
 import {
   ICONS,
-  SHEET_LOOK,
+  SHEET_LOOK
+} from "./shared_YB3HQIRI.js";
+import {
   askOwn,
   clientBelieved,
   learnFrom
-} from "./shared_DTEHATQB.js";
+} from "./shared_GIGW6D57.js";
 import "./shared_RQ4ZPILV.js";
+import "./shared_VSBXP4I7.js";
 import {
   CLIENT_WORD_MS,
   clientMouse,
   framed
-} from "./shared_KC445JCP.js";
-import "./shared_2V4GSS33.js";
+} from "./shared_SVWJED46.js";
+import "./shared_QDREWCLE.js";
 
 // packages/sdk/src/comment-tool.ts
 import * as THREE4 from "three";

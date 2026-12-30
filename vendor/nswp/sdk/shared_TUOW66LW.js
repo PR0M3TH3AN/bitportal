@@ -1,0 +1,1980 @@
+import {
+  pressMeans,
+  skinOf,
+  tabMovedAway,
+  wholeTabShown,
+  wholeTabsBand
+} from "./shared_7AIE7N3L.js";
+import {
+  FAINT_KEY,
+  ICONS,
+  SHEET_LOOK,
+  chatParts,
+  createListHold,
+  litProgress,
+  rgb,
+  sayStays,
+  sayWhole,
+  scrollMore
+} from "./shared_YB3HQIRI.js";
+
+// packages/sdk/src/in-front.ts
+import * as THREE from "three";
+var IN_FRONT = {
+  /** Metres from the eyes, and how far under straight ahead, in degrees: where the field meets the keys. */
+  away: 0.66,
+  below: 14,
+  /** Turned this far from it, in degrees, or this many metres off its distance, it comes after them, until so near its place. */
+  turned: 40,
+  off: 0.3,
+  there: 0.02,
+  /** Seconds it takes to come forward. */
+  comes: 0.3
+};
+function createInFront() {
+  const eye = new THREE.Vector3();
+  const ahead = new THREE.Vector3();
+  const want = new THREE.Vector3();
+  const lies = new THREE.Quaternion();
+  const turn = new THREE.Matrix4();
+  const moved = new THREE.Quaternion();
+  const was = new THREE.Matrix4();
+  const UP = new THREE.Vector3(0, 1, 0);
+  const down = IN_FRONT.below * Math.PI / 180;
+  let coming = Infinity;
+  let known = false;
+  let after = false;
+  let atOnce = true;
+  return {
+    begin(eased) {
+      atOnce = !eased;
+      coming = 0;
+      known = after = false;
+    },
+    update(dt, camera, thing) {
+      const body = camera.parent;
+      if (body) {
+        body.updateWorldMatrix(true, false);
+        if (known && !was.equals(body.matrixWorld)) {
+          turn.copy(body.matrixWorld).multiply(was.invert());
+          thing.position.applyMatrix4(turn);
+          thing.quaternion.premultiply(moved.setFromRotationMatrix(turn));
+        }
+        was.copy(body.matrixWorld);
+        known = true;
+      }
+      camera.getWorldPosition(eye);
+      camera.getWorldDirection(ahead);
+      ahead.y = 0;
+      if (ahead.lengthSq() < 1e-6) ahead.set(0, 0, -1);
+      ahead.normalize();
+      want.copy(eye).addScaledVector(ahead, Math.cos(down) * IN_FRONT.away);
+      want.y = Math.max(0.45, eye.y - Math.sin(down) * IN_FRONT.away);
+      lies.setFromRotationMatrix(turn.lookAt(eye, want, UP));
+      coming += dt;
+      if (!atOnce && coming >= IN_FRONT.comes && !after) {
+        const x = thing.position.x - eye.x;
+        const z = thing.position.z - eye.z;
+        const far = Math.sqrt(x * x + z * z) || 1;
+        const cos = (x * ahead.x + z * ahead.z) / far;
+        after = cos < Math.cos(IN_FRONT.turned * Math.PI / 180) || Math.abs(far - Math.cos(down) * IN_FRONT.away) > IN_FRONT.off || Math.abs(thing.position.y - want.y) > IN_FRONT.off;
+        if (!after) return;
+      }
+      const share = atOnce ? 1 : 1 - Math.exp(-dt * 14);
+      atOnce = false;
+      thing.position.lerp(want, share);
+      thing.quaternion.slerp(lies, share);
+      if (after && thing.position.distanceTo(want) < IN_FRONT.there) after = false;
+    }
+  };
+}
+
+// packages/sdk/src/press-boxes.ts
+var PRESS_BESIDE = `
+  bag-again bag-look bag-more bag-nohold bag-taking door-back door-detail:# files-# files-back files-refresh wallet-back
+  wallet-copy-invoice wallet-refresh figure following-& following-again following-more messages-& messages-look
+  messages-requests sessions-again person-& room-chat log-copy log-read refresh-later desk-casual desk-intense how-casual
+  how-intense fov fps jump turn turn-mode vr-performance look-motion look-own look-size look-speed look-wrist move-fade
+  move-hand move-mode move-narrow move-style item-swap-hands item-thumbs item-lamp item-laser seat-sit seat-stand your-look-back your-look-done
+  your-look-part-hat panel-hide panel-library panel-note sound-all sound-delay sound-echo sound-effects sound-hear sound-hum
+  bag-check-again sound-music sound-nudge sound-piece sound-shared sound-voices sound-words juke-back juke-bar juke-forward juke-next
+  juke-place juke-play juke-previous juke-repeat juke-shuffle wavlake-after wavlake-all wavlake-back wavlake-next
+  wavlake-playing wavlake-release-# wavlake-search wavlake-track-#`;
+var PRESS_EXACT = `
+  bitlogin-asks-* bitlogin-asks-yes bitlogin-asks-no bitlogin-asks-more bitlogin-asks-close bitlogin-asks-again bitlogin-own-page vr-way *-tip *-tip-* gate-buy gate-buy-* bag-buy your-look-hat-buy
+  wallet-receive wallet-send wallet-take following-let following-key following-toggle following-write person-follow person-write
+  messages-let messages-setup scores-post-* achievements-show feed *-ask-* camera-picture camera-selfie camera-clip camera-save
+  room-mic room-screen room-invite room-join room-everyone sound-share juke-add juke-remove wavlake-whole panel-file
+  person-block person-mute person-mute-items person-music person-simple person-watch unblock-* guests-allow-* guests-block-* guests-copied
+  bag-items bag-items-on bag-shows-bought bag-files-makers files-own-hosts people-models people-pictures room-chat-show room-arrive-unseen
+  bag-*-* bag-kept-*-* bag-try-* bag-offer-*-* bag-tint-* bag-add bag-away bag-hold bag-keep bag-off bag-remove bag-take bag-wear
+  your-look-hat-* your-look-hat-offered-* your-look-hat-none your-look-keep look-reset log-clear log-on item-use item-second
+  identity signer sign-in-* sign-in-other sessions-sign-in keep-guest switch-account other-save-* world-sign-in world-sign-out world-secure
+  account agents files library wallet fresh refresh-world fullscreen home main vr door-travel hall-see-* hall-check-* brought-terminal
+  offer-*-show offer-*-not-now lent:*`;
+var pressRows = () => ({ beside: PRESS_BESIDE.trim().split(/\s+/), exact: PRESS_EXACT.trim().split(/\s+/) });
+var pressFits = (ids, filled) => {
+  const some = ids.filter((id) => /[#&*]/.test(id) === filled).map((id) => id.replace(/[#&*]/g, (c) => c === "#" ? "\\d+" : c === "&" ? "[0-9a-f]{8,}" : ".+"));
+  return new RegExp(`^(?:${some.join("|")})$`);
+};
+var pressListsNow = () => {
+  const { beside, exact } = pressRows();
+  return { exact: [pressFits(exact, false), pressFits(exact, true)], beside: [pressFits(beside, false), pressFits(beside, true)] };
+};
+var pressLists = null;
+function exactById(id) {
+  const L = pressLists ??= pressListsNow();
+  for (const n of [0, 1]) {
+    if (L.exact[n].test(id)) return true;
+    if (L.beside[n].test(id)) return false;
+  }
+  return null;
+}
+function carefulRow(item) {
+  if (!item) return false;
+  if (item.careful !== void 0) return item.careful;
+  if (item.tone === "warn") return true;
+  return (item.id ? exactById(item.id) : null) ?? item.kind !== "slider";
+}
+
+// packages/sdk/src/menu-drawing.ts
+var typing = null;
+function writeWith(how) {
+  typing = how;
+}
+var menuWriting = () => typing;
+var S = SHEET_LOOK.text.size;
+var LH = SHEET_LOOK.text.line;
+var skinNow = { roundness: 1, font: SHEET_LOOK.text.family, iconWeight: 1, size: 1, typed: false };
+function useSkin(view, piece) {
+  const v = view.looks ? skinOf(view.looks, piece, view.theme) : { colours: {} };
+  skinNow = { roundness: v.roundness ?? 1, font: v.font ?? SHEET_LOOK.text.family, iconWeight: v.iconWeight ?? 1, size: v.size ?? 1, typed: v.font !== void 0 };
+  return { accent: v.colours.accent ?? view.theme.accent, ink: v.colours.ink ?? view.theme.ink, glass: v.colours.glass ?? view.theme.glass, warn: v.colours.warn ?? view.theme.warn };
+}
+var font = (scale, size = 1, weight = 500, mono = false) => `${skinNow.typed && !mono ? Math.max(weight, 600) : weight} ${size * S * scale}px ${mono ? SHEET_LOOK.text.mono : skinNow.font}`;
+function wrapWords(measure, text, f, width) {
+  const out = [];
+  for (const para of String(text).split("\n")) {
+    let line = "";
+    for (const word of para.split(/ +/)) {
+      const next = line ? `${line} ${word}` : word;
+      if (!line || measure(next, f) <= width + 0.01) line = next;
+      else {
+        out.push(line);
+        line = word;
+      }
+    }
+    out.push(line);
+  }
+  return out;
+}
+var unreachable = (kind) => {
+  throw new Error(`the headset's menu doesn't draw a row of kind ${String(kind)}`);
+};
+function kindLaid(item) {
+  switch (item.kind) {
+    case "button":
+    case "copy":
+    case "save":
+      return item.tone === "primary" ? "full" : "half";
+    case "swatch":
+    case "tile":
+      return "run";
+    case "line":
+    case "field":
+    case "file":
+    case "slider":
+      return "full";
+    default:
+      return unreachable(item.kind);
+  }
+}
+var SAYS_MOST_LINES = 4;
+function rowParts(measure, scale, item, w) {
+  const P = SHEET_LOOK.row;
+  const icon = item.icon ? SHEET_LOOK.text.icon * S * scale : 0;
+  const state = item.on === null ? 0 : measure(item.on ? "On" : "Off", font(scale, P.state));
+  const key = item.key ? Math.max(1.6 * 0.82 * S * scale, measure(item.key, font(scale, 0.82, 400, true)) + 10) : 0;
+  const room = w - 2 - 2 * P.pad[1] - (icon ? icon + P.gap : 0) - (state ? state + P.gap : 0) - (key ? key + P.gap : 0);
+  const lines = wrapWords(measure, item.label, item.tone === "primary" ? font(scale, 1, P.primaryWeight) : font(scale), room);
+  const detail = item.detail ? wrapWords(measure, item.detail, font(scale, P.detail), room) : [];
+  const h = Math.max(P.height, 2 + 2 * P.pad[0] + Math.max(icon, lines.length * S * scale * LH + (detail.length ? P.detailAt : 0) + detail.length * P.detail * S * scale * LH));
+  return { lines, detail, h, icon, state, key };
+}
+function nowKeys(measure, scale, now) {
+  const B = SHEET_LOOK.now.button;
+  const wide = now.buttons.map((b) => 2 + 2 * B.padX + measure(b.label, font(scale, 1, b.main && now.is !== "asking" ? SHEET_LOOK.row.primaryWeight : 400)));
+  return { wide, all: wide.reduce((a, b) => a + b + B.gap, -B.gap), h: Math.max(B.height, 2 + S * scale * LH) };
+}
+function nowParts(measure, scale, item, now, w) {
+  const N = SHEET_LOOK.now;
+  const keys = nowKeys(measure, scale, now);
+  const icon = SHEET_LOOK.text.icon * S * scale;
+  const inside = w - 2 - 2 * SHEET_LOOK.row.pad[1] - icon - SHEET_LOOK.row.gap;
+  const beside = inside - (now.buttons.length ? keys.all + SHEET_LOOK.row.gap : 0);
+  const under = now.buttons.length > 0 && beside < N.words * scale;
+  const room = under ? inside : beside;
+  const lines = wrapWords(measure, now.words, font(scale, 1, now.small ? N.weight : 400), room);
+  const detail = now.small ? wrapWords(measure, now.small, font(scale, SHEET_LOOK.row.detail), room) : [];
+  const words = Math.max(icon, lines.length * S * scale * LH + detail.length * SHEET_LOOK.row.detail * S * scale * LH);
+  const was = item.kind === "field" ? 2 + 2 * SHEET_LOOK.field.pad[0] + SHEET_LOOK.field.box : rowParts(measure, scale, { ...item, label: now.was, now: void 0 }, w).h;
+  const h = Math.max(was, SHEET_LOOK.row.height, 2 + 2 * N.pad + (under ? words + N.button.under + keys.h : Math.max(words, now.buttons.length ? keys.h : 0)));
+  return { lines, detail, h, words, under };
+}
+function nowBoxes(measure, scale, b) {
+  const now = b.item.now;
+  const keys = nowKeys(measure, scale, now);
+  const { under } = nowParts(measure, scale, b.item, now, b.w);
+  let x = b.x + b.w - 1 - SHEET_LOOK.row.pad[1] - keys.all;
+  return now.buttons.map((button, n) => {
+    const box = { id: `now:${b.item.id}:${n}`, kind: "nowkey", item: b.item, x, y: under ? b.y + b.h - 1 - SHEET_LOOK.now.pad - keys.h : b.y + (b.h - keys.h) / 2, w: keys.wide[n], h: keys.h, lines: [button.label], careful: true, ...now.ready ? {} : { off: true } };
+    x += keys.wide[n] + SHEET_LOOK.now.button.gap;
+    return box;
+  });
+}
+var takesPress = (b) => !!b.item && b.kind !== "line" && b.kind !== "now";
+function layRows(o, s, scale, inner) {
+  const m = o.measure;
+  const two = (o.width ?? SHEET_LOOK.sheet.wide) >= SHEET_LOOK.sheet.wide;
+  const gap = SHEET_LOOK.rows.gap;
+  if (s.world && s.toolRail && inner >= 444 && scale <= 1.25) {
+    const tools = s.items.filter((i) => i.kind === "tile");
+    const fields = s.items.filter((i) => i.kind !== "tile");
+    if (tools.length && fields.some((i) => i.kind === "slider")) {
+      const rail = tools.length > 4 || inner >= 600 ? 216 : 110;
+      const column = (items, width) => layRows({ ...o, width }, { ...s, items, toolRail: false }, scale, width);
+      const left = column(tools, rail);
+      const right = column(fields, inner - rail - gap);
+      for (const b of right.boxes) b.x += rail + gap;
+      return { boxes: [...left.boxes, ...right.boxes], height: Math.max(left.height, right.height) };
+    }
+  }
+  const colW = two ? (inner - gap) / 2 : inner;
+  const boxes = [];
+  let y = 0;
+  let open = [];
+  const close = () => {
+    if (!open.length) return;
+    const h = Math.max(...open.map((b) => b.h));
+    for (const b of open) b.h = h;
+    y += h + gap;
+    open = [];
+  };
+  const full = (b) => {
+    close();
+    const box = { ...b, x: 0, y, w: inner };
+    boxes.push(box);
+    open = [box];
+    close();
+    return box;
+  };
+  const half = (b) => {
+    if (!two) return full(b);
+    const box = { ...b, x: open.length ? colW + gap : 0, y, w: colW };
+    boxes.push(box);
+    open.push(box);
+    if (open.length === 2) close();
+    return box;
+  };
+  if (s.card) full(layCard(m, scale, s.card, inner, two));
+  let whose = "";
+  let run = null;
+  const flushRun = () => {
+    if (!run) return;
+    const r = run;
+    run = null;
+    if (r.kind === "swatch") {
+      const W = SHEET_LOOK.swatch;
+      const pad = SHEET_LOOK.swatches.pad;
+      const per = Math.max(1, Math.floor((inner - pad[1] * 2 + SHEET_LOOK.swatches.gap[1]) / (W.width + SHEET_LOOK.swatches.gap[1])));
+      const each = W.arch[1] + W.gap + Math.max(0, W.sill[1] + W.sillAt) + W.gap + W.text * S * scale * LH;
+      const rows = Math.ceil(r.items.length / per);
+      const box = full({ id: `swatches:${r.items[0].id}`, kind: "swatches", h: pad[0] + rows * each + (rows - 1) * SHEET_LOOK.swatches.gap[0] + pad[2] });
+      r.items.forEach((item, i) => boxes.push({ id: `act:${item.id}`, kind: "swatch", item, x: box.x + pad[1] + i % per * (W.width + SHEET_LOOK.swatches.gap[1]), y: box.y + pad[0] + Math.floor(i / per) * (each + SHEET_LOOK.swatches.gap[0]), w: W.width, h: each, lines: [item.label] }));
+    } else {
+      const T = SHEET_LOOK.tile;
+      const min = two ? SHEET_LOOK.tiles.min : SHEET_LOOK.tiles.narrowMin;
+      const per = Math.max(1, Math.floor((inner + SHEET_LOOK.tiles.gap) / (min + SHEET_LOOK.tiles.gap)));
+      const tw = (inner - (per - 1) * SHEET_LOOK.tiles.gap) / per;
+      const words = (item) => wrapWords(m, item.label, font(scale, T.text), tw - 2 - 2 * T.pad[1]);
+      const pic = tw - 2 - 2 * T.pad[1];
+      const heights = r.items.map((item) => 2 + T.pad[0] + T.pad[2] + pic + T.gap + words(item).length * T.text * S * scale * T.line);
+      const rows = Math.ceil(r.items.length / per);
+      const rowH = Array.from({ length: rows }, (_, k) => Math.max(...heights.slice(k * per, k * per + per)));
+      const box = full({ id: `tiles:${r.items[0].id}`, kind: "tiles", h: SHEET_LOOK.tiles.pad[0] + rowH.reduce((a, b) => a + b, 0) + (rows - 1) * SHEET_LOOK.tiles.gap + SHEET_LOOK.tiles.pad[2] });
+      let ty = box.y + SHEET_LOOK.tiles.pad[0];
+      for (let k = 0; k < rows; k++) {
+        r.items.slice(k * per, k * per + per).forEach((item, i) => boxes.push({ id: `act:${item.id}`, kind: "tile", item, x: i * (tw + SHEET_LOOK.tiles.gap), y: ty, w: tw, h: rowH[k], lines: words(item) }));
+        ty += rowH[k] + SHEET_LOOK.tiles.gap;
+      }
+    }
+  };
+  for (const item of s.items) {
+    if ((item.from ?? "") !== whose) {
+      flushRun();
+      whose = item.from ?? "";
+      if (whose) full({ id: `from:${whose}`, kind: "from", h: SHEET_LOOK.from.top + SHEET_LOOK.from.text * S * scale * LH, lines: [whose.toUpperCase()] });
+    }
+    const laid = kindLaid(item);
+    if (laid === "run") {
+      if (run && run.kind !== item.kind) flushRun();
+      run ??= { kind: item.kind, items: [] };
+      run.items.push(item);
+      continue;
+    }
+    flushRun();
+    if (item.now && item.kind !== "slider" && item.kind !== "line") {
+      const parts = nowParts(m, scale, item, item.now, laid === "full" ? inner : colW);
+      (laid === "full" ? full : half)({ id: `act:${item.id}`, kind: "now", item, lines: parts.lines, detail: parts.detail, h: parts.h });
+    } else if (item.kind === "line") {
+      const icon = item.icon ? SHEET_LOOK.text.icon * S * scale : 0;
+      const lines = wrapWords(m, item.label, font(scale), inner - 2 * SHEET_LOOK.line.pad[1] - (icon ? icon + SHEET_LOOK.line.gap : 0));
+      full({ id: `line:${item.id}`, kind: "line", item, lines, h: 2 * SHEET_LOOK.line.pad[0] + Math.max(lines.length * S * scale * LH, icon ? SHEET_LOOK.line.iconAt + icon : 0) + (item.progress !== void 0 ? SHEET_LOOK.far.gap + SHEET_LOOK.far.bar : 0) });
+    } else if (item.kind === "field" && o.writing?.id === `act:${item.id}`) {
+      const F = SHEET_LOOK.field;
+      full({ id: `act:${item.id}`, kind: "field", item, h: 2 + 2 * F.pad[0] + SHEET_LOOK.writing.head + SHEET_LOOK.writing.gap + typing.writingBox(m, scale, inner - 2 - 2 * F.pad[1], o.writing).h });
+    } else if (item.kind === "field") {
+      const F = SHEET_LOOK.field;
+      const to = o.title ? [`What you type here goes to ${o.title}.`] : [];
+      full({ id: `act:${item.id}`, kind: "field", item, lines: to, h: 2 + 2 * F.pad[0] + F.box + (to.length ? F.gap[0] + F.to * S * scale * LH : 0) });
+    } else if (item.kind === "slider") {
+      const D = SHEET_LOOK.slide;
+      full({ id: `act:${item.id}`, kind: "slider", item, h: 2 + 2 * D.pad[0] + Math.max(SHEET_LOOK.text.icon * S * scale, S * scale * LH) + D.gap[0] + D.bar });
+    } else if (item.kind === "file") {
+      const parts = rowParts(m, scale, item, inner);
+      const to = o.title ? [`The file you choose goes to ${o.title}.`] : [];
+      full({ id: `act:${item.id}`, kind: "file", item, lines: parts.lines, h: parts.h + (to.length ? SHEET_LOOK.takes.gap + SHEET_LOOK.takes.to * S * scale * LH : 0) });
+    } else {
+      const parts = rowParts(m, scale, item, laid === "full" ? inner : colW);
+      (laid === "full" ? full : half)({ id: `act:${item.id}`, kind: "row", item, lines: parts.lines, ...parts.detail.length ? { detail: parts.detail } : {}, h: parts.h });
+    }
+  }
+  flushRun();
+  close();
+  boxes.push(...boxes.filter((b) => b.kind === "now").flatMap((b) => nowBoxes(m, scale, b)));
+  return { boxes, height: Math.max(0, y - gap) };
+}
+function layCard(m, scale, card, inner, two) {
+  const C = SHEET_LOOK.card;
+  const line = S * scale * LH;
+  const head = C.title * S * scale * LH;
+  const keyline = Math.max(C.keyline * S * scale * LH, card.copy ? 2 + 4 + C.keyline * S * scale * LH : 0);
+  const content = inner - 2 - 2 * C.pad;
+  if (card.draw) {
+    const face = two ? C.thing : Math.max(112, content * 0.3);
+    const words = content - face - 14;
+    const text2 = card.text ? wrapWords(m, card.text, font(scale), words - 12) : [];
+    const about = head + 5 + keyline + (text2.length ? 5 + 3 + 2 + text2.length * line : 0) + (card.now.length ? 5 + 5 + 0.9 * S * scale * LH : 0);
+    const h = two ? Math.max(face, about + 10) : Math.max(face, about) + 10;
+    return { id: "card", kind: "card", card, h: 2 + 2 * C.pad + h, lines: text2 };
+  }
+  const text = card.text ? wrapWords(m, card.text, font(scale), content - 12) : [];
+  const top = Math.max(C.face, head + C.gap[0] + keyline);
+  const quote = text.length ? C.gap[0] + C.quote + 2 + text.length * line : 0;
+  const now = card.now.length ? C.gap[0] + 5 + 0.9 * S * scale * LH : 0;
+  return { id: "card", kind: "card", card, h: 2 + 2 * C.pad + top + quote + now, lines: text };
+}
+var SAY_PAD = [8, 12];
+var SAY_EDGE = 2;
+function laySheet(view, sectionId, o) {
+  useSkin(view, "console");
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const m = o.measure;
+  const width = o.width ?? SHEET_LOOK.sheet.wide;
+  const section = view.sections.find((x) => x.id === sectionId) ?? view.sections[0] ?? null;
+  const inner = width - 2 - 2 * SHEET_LOOK.rows.pad;
+  const T = SHEET_LOOK.tabs.tab;
+  const icon = SHEET_LOOK.text.icon * S * scale;
+  const tabH = T.pad[0] + Math.max(icon, S * scale * LH) + T.pad[2] + T.under;
+  const tabs = [];
+  let tx = 1 + SHEET_LOOK.tabs.pad[1];
+  for (const t of view.sections) {
+    const w = T.pad[1] + (t.icon ? icon + T.gap : 0) + m(t.label, font(scale)) + T.pad[1];
+    tabs.push({ id: `tab:${t.id}`, kind: "tab", x: tx, y: 1 + SHEET_LOOK.tabs.pad[0], w, h: tabH, lines: [t.label] });
+    tx += w + SHEET_LOOK.tabs.gap;
+  }
+  const stripEnd = tx - SHEET_LOOK.tabs.gap + SHEET_LOOK.tabs.pad[1];
+  const over = stripEnd > width - 2;
+  const chosen = tabs.find((t) => t.id === `tab:${section?.id}`);
+  let tabsScroll = 0;
+  if (over) {
+    const most = stripEnd - (width - 2);
+    tabsScroll = o.tabsScroll ?? 0;
+    if ((o.bring ?? true) && chosen) {
+      const clear = SHEET_LOOK.tabs.clear;
+      const left = chosen.x - 1 - clear;
+      const right = chosen.x - 1 + chosen.w + clear - (width - 2);
+      if (tabsScroll > left) tabsScroll = Math.max(0, left);
+      else if (tabsScroll < right) tabsScroll = right;
+    }
+    tabsScroll = Math.max(0, Math.min(most, tabsScroll));
+  }
+  const more = { left: over && tabsScroll > 0.5, right: over && tabsScroll < stripEnd - (width - 2) - 0.5 };
+  const stripBottom = 1 + SHEET_LOOK.tabs.pad[0] + tabH;
+  const noteW = width - 2 - SHEET_LOOK.note.inset;
+  const noteText = noteW - 2 - SHEET_LOOK.note.pad[1] - SHEET_LOOK.note.pad[3];
+  const noteLines = (s) => s.note ? wrapWords(m, s.note, font(scale, SHEET_LOOK.note.text), noteText) : [];
+  const noteH = (lines) => lines.length ? SHEET_LOOK.note.pad[0] + lines.length * SHEET_LOOK.note.text * S * scale * LH : 0;
+  const saidLines = (s) => s.said ? wrapWords(m, `${s.said.from} ${s.said.note}`, font(scale, SHEET_LOOK.note.text), noteText) : [];
+  const needs = (s) => {
+    const r = layRows(o, s, scale, inner);
+    return { r, h: 1 + 2 * SHEET_LOOK.rows.pad + r.height + noteH(noteLines(s)) + noteH(saidLines(s)) };
+  };
+  const saysH = S * scale * LH + SHEET_LOOK.says.pad;
+  const saysW = width - 2 - 2 * SHEET_LOOK.rows.pad;
+  const sayRoom = saysW - 2 * SAY_PAD[1] - SAY_EDGE;
+  const saysLines = o.says ? wrapWords(m, o.says, font(scale), sayRoom).slice(0, SAYS_MOST_LINES) : [];
+  const moreW = m(" ", font(scale)) + 0.85 * S * scale + m("More", font(scale, 1, 600));
+  const moreLine = !!o.saysMore && saysLines.length > 0 && saysLines.length < SAYS_MOST_LINES && m(saysLines[saysLines.length - 1], font(scale)) + moreW > sayRoom;
+  const saysNow = Math.max(saysH, 2 * SAY_PAD[0] + (saysLines.length + (moreLine ? 1 : 0)) * S * scale * LH);
+  const footH = Math.max(SHEET_LOOK.foot.close.height, 2 + 2 * SHEET_LOOK.foot.pin.pad[0] + Math.max(SHEET_LOOK.foot.pin.icon, SHEET_LOOK.foot.pin.text * S * scale * LH)) + SHEET_LOOK.foot.pad[2];
+  const around = stripBottom + SHEET_LOOK.says.before + saysH + SHEET_LOOK.says.after + footH + 1;
+  const tallest = Math.max(0, ...view.sections.map((s) => needs(s).h));
+  const height = Math.min(o.most ?? SHEET_LOOK.sheet.tall.desk, Math.ceil(around + tallest));
+  const written = o.writing && section ? layRows(o, section, scale, inner) : null;
+  const field = written?.boxes.find((b) => b.id === o.writing.id);
+  if (o.writing && written && field && section) {
+    const content = 1 + 2 * SHEET_LOOK.rows.pad + field.y + field.h;
+    const { height: keysH } = typing.layKeys(width, 0, o.writing);
+    const rowsH2 = Math.min(content, Math.max(field.h + 2 * SHEET_LOOK.rows.pad, (o.most ?? SHEET_LOOK.sheet.tall.narrow) - stripBottom - keysH - 2));
+    const top = stripBottom + rowsH2;
+    const slid = content - rowsH2;
+    const rows2 = written.boxes.slice(0, written.boxes.indexOf(field) + 1).map((b) => ({ ...b, x: b.x + 1 + SHEET_LOOK.rows.pad, y: b.y + stripBottom + 1 + SHEET_LOOK.rows.pad }));
+    const at = rows2.at(-1);
+    const none = (id) => ({ id, kind: id, x: 0, y: top, w: 0, h: 0 });
+    return {
+      width,
+      height: Math.ceil(top + keysH + 1),
+      section,
+      tabs,
+      tabsScroll,
+      more,
+      rowsAt: { y: stripBottom, h: rowsH2 },
+      rowsContent: content,
+      rows: rows2,
+      note: null,
+      said: null,
+      says: none("says"),
+      pin: null,
+      close: none("close"),
+      writing: typing.writingPlaces(m, scale, typing.layKeys(width, top, o.writing).keys, { x: at.x, y: at.y - slid, w: at.w, h: at.h }, at.x + 1 + SHEET_LOOK.field.pad[1], at.y - slid + 1 + SHEET_LOOK.field.pad[0], at.w - 2 - 2 * SHEET_LOOK.field.pad[1], o.writing)
+    };
+  }
+  const here = section ? needs(section) : { r: { boxes: [], height: 0 }, h: 0 };
+  const nLines = section ? noteLines(section) : [];
+  const sLines = section ? saidLines(section) : [];
+  const footTop = height - 1 - footH;
+  const saysTop = footTop - SHEET_LOOK.says.after - saysNow;
+  const room = saysTop - SHEET_LOOK.says.before - stripBottom - noteH(nLines) - noteH(sLines);
+  const rowsH = Math.max(0, Math.min(1 + 2 * SHEET_LOOK.rows.pad + here.r.height, room));
+  const rowsAt = { y: stripBottom, h: rowsH };
+  const rows = here.r.boxes.map((b) => ({ ...b, x: b.x + 1 + SHEET_LOOK.rows.pad, y: b.y + stripBottom + 1 + SHEET_LOOK.rows.pad }));
+  let y = stripBottom + rowsH;
+  const noteX = 1 + SHEET_LOOK.note.inset;
+  const note = nLines.length ? { id: "note", kind: "note", x: noteX, y, w: noteW, h: noteH(nLines), lines: nLines } : null;
+  if (note) y += note.h;
+  const said = sLines.length ? { id: "said", kind: "said", x: noteX, y, w: noteW, h: noteH(sLines), lines: sLines } : null;
+  const F = SHEET_LOOK.foot;
+  const pinWords = section?.pinned ? "On your bar. Take it off" : view.pinsFull ? "Your bar is full" : "Keep this tab on your bar";
+  const pinH = 2 + 2 * F.pin.pad[0] + Math.max(F.pin.icon, F.pin.text * S * scale * LH);
+  const pinW = 2 + 2 * F.pin.pad[1] + F.pin.icon + F.pin.gap + m(pinWords, font(scale, F.pin.text));
+  const closeW = 2 + 2 * F.close.padX + m("Close", font(scale));
+  const footRow = footH - F.pad[2];
+  const pin = section && (o.bar ?? view.presence === "full") ? { id: "pin", kind: "pin", x: 1 + F.pad[1], y: footTop + (footRow - pinH) / 2, w: pinW, h: pinH, lines: [pinWords] } : null;
+  const close = { id: "close", kind: "close", x: width - 1 - F.pad[1] - closeW, y: footTop + (footRow - F.close.height) / 2, w: closeW, h: F.close.height, lines: ["Close"] };
+  return {
+    width,
+    height,
+    section,
+    tabs,
+    tabsScroll,
+    more,
+    rowsAt,
+    rowsContent: 1 + 2 * SHEET_LOOK.rows.pad + here.r.height,
+    rows,
+    note,
+    said,
+    says: { id: o.saysMore && saysLines.length ? "says-more" : "says", kind: "says", x: 1 + SHEET_LOOK.rows.pad, y: saysTop, w: saysW, h: saysNow, ...saysLines.length ? { lines: saysLines } : {} },
+    pin,
+    close
+  };
+}
+function headsetBar(view) {
+  if (!view.hotbar.some((h) => h.lead)) return view;
+  const hotbar = [...view.hotbar.filter((h) => h.lead), ...view.hotbar.filter((h) => !h.lead)].map((h) => ({ ...h, key: "" }));
+  return { ...view, hotbar, pins: view.pins.map((p) => ({ ...p, key: "" })) };
+}
+function layBar(view, o) {
+  useSkin(view, "bar");
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const B = SHEET_LOOK.bar;
+  const K = SHEET_LOOK.key;
+  const keys = [];
+  let x = B.pad[1];
+  const name = font(scale, K.name);
+  const wide = (words) => Math.max(K.width, K.arch[0], K.sill[0], ...words.split(/\s+/).map((w) => o.measure(w, name)));
+  const all = [...view.hotbar.map((h) => ({ id: `act:${h.id}`, words: h.short || h.label, item: h })), ...view.pins.map((p) => ({ id: `tab:${p.id}`, words: p.label, item: void 0 }))];
+  let theirs = null;
+  all.forEach((k, i) => {
+    if (i === view.hotbar.length && view.hotbar.length && view.pins.length) {
+      theirs = x + 2;
+      x += 1 + 4 + B.gap;
+    }
+    const w = wide(k.words);
+    const l = wrapWords(o.measure, k.words, name, w);
+    keys.push({ id: k.id, kind: "key", x, y: B.pad[0], w, h: K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + l.length * K.name * S * scale * K.line, lines: l, ...k.item ? { item: k.item } : {} });
+    x += w + B.gap;
+  });
+  const width = x - B.gap + B.pad[1];
+  const height = B.pad[0] + Math.max(0, ...keys.map((k) => k.h)) + B.pad[2];
+  return { width: Math.max(width, 2 * B.pad[1]), height, keys, theirs };
+}
+function tabsBand(L) {
+  return wholeTabsBand(L.tabs, L.tabsScroll, L.width, L.more, 1 + SHEET_LOOK.tabs.more.width);
+}
+function openTabStands(L) {
+  const t = L.tabs.find((x) => x.id === `tab:${L.section?.id}`);
+  return t ? { id: t.id, x: t.x, w: t.w, wide: L.width, at: L.tabsScroll, end: !L.more.right, seen: wholeTabShown(t, L.tabsScroll, tabsBand(L)) } : null;
+}
+function boxAt(L, id, rowsScroll) {
+  const tab = L.tabs.find((t) => t.id === id);
+  if (tab) {
+    const x = tab.x - L.tabsScroll;
+    if (x < 1 - 0.5 || x + tab.w > L.width - 1 + 0.5 || !wholeTabShown(tab, L.tabsScroll, tabsBand(L))) return null;
+    return { ...tab, x };
+  }
+  if (id === "tabs-left" || id === "tabs-right") {
+    const side = id === "tabs-left" ? "left" : "right";
+    if (!L.more[side]) return null;
+    const M = SHEET_LOOK.tabs.more;
+    const t0 = L.tabs[0];
+    return { id, kind: "more", x: side === "left" ? 1 : L.width - 1 - M.width, y: t0?.y ?? 13, w: M.width, h: t0?.h ?? 39 };
+  }
+  if (L.pin?.id === id) return L.pin;
+  if (L.close.id === id) return L.close;
+  if (id === "says-more" && L.says.id === id) return L.says;
+  const row = L.rows.find((b) => b.id === id && b.kind !== "line");
+  if (!row || !L.rowsAt) return null;
+  const scroll = Math.max(0, Math.min(rowsScroll, L.rowsContent - L.rowsAt.h));
+  const y = row.y - scroll;
+  if (y + row.h < L.rowsAt.y + 1 || y > L.rowsAt.y + L.rowsAt.h) return null;
+  return { ...row, y };
+}
+var inPart = (o, b, dx = 0, dy = 0) => !o.part || b.x + dx - 8 < o.part.x + o.part.w && b.x + dx + b.w + 8 > o.part.x && b.y + dy - 8 < o.part.y + o.part.h && b.y + dy + b.h + 8 > o.part.y;
+function iconAt(g, name, x, y, size, color) {
+  if (!name || !ICONS[name]) return;
+  g.save();
+  g.translate(x, y);
+  g.scale(size / 24, size / 24);
+  g.lineWidth = SHEET_LOOK.text.iconLine * skinNow.iconWeight;
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  g.strokeStyle = color;
+  g.stroke(new Path2D(ICONS[name]));
+  g.restore();
+}
+var corners = (r) => (typeof r === "number" ? [r, r, r, r] : [...r]).map((n) => n * skinNow.roundness);
+function lightAimed(g, box, ink, b, r, fill = SHEET_LOOK.aimed.fill) {
+  const A = SHEET_LOOK.aimed;
+  box(b.x, b.y, b.w, b.h, r);
+  g.fillStyle = ink(fill);
+  g.fill();
+  const inset = (A.line - 1) / 2;
+  box(b.x + inset, b.y + inset, b.w - 2 * inset, b.h - 2 * inset, r);
+  g.lineWidth = A.line;
+  g.strokeStyle = ink(A.edge);
+  g.stroke();
+  g.lineWidth = 1;
+}
+var groundOf = (o) => o.writing ? 1 : o.glass ?? 0.95;
+function layClock(view, says, measure) {
+  useSkin(view, "console");
+  const C = SHEET_LOOK.clock;
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const across = 1 + C.pad[1];
+  const day = measure(says.day, font(scale, C.day));
+  const time = measure(says.time, font(scale, C.time, C.weight));
+  return {
+    width: Math.ceil(2 * across + day + C.between + time),
+    height: Math.ceil(2 + 2 * C.pad[0] + C.time * S * scale * C.line),
+    day: { words: says.day, font: C.day, x: across },
+    time: { words: says.time, font: C.time, x: across + day + C.between }
+  };
+}
+function drawClock(g, view, L, o) {
+  const C0 = useSkin(view, "console");
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const C = SHEET_LOOK.clock;
+  g.setTransform(o.scale, 0, 0, o.scale, o.at?.[0] ?? 0, o.at?.[1] ?? 0);
+  g.clearRect(0, 0, L.width, L.height);
+  g.beginPath();
+  g.roundRect(0.5, 0.5, L.width - 1, L.height - 1, corners(C.corners));
+  g.fillStyle = `rgba(${rgb(C0.glass)}, ${groundOf(o)})`;
+  g.fill();
+  g.lineWidth = 1;
+  g.strokeStyle = `rgba(${rgb(C0.accent)}, ${SHEET_LOOK.glass.edge})`;
+  g.stroke();
+  g.textAlign = "left";
+  g.textBaseline = "alphabetic";
+  const base = L.height / 2 + C.time * S * scale * 0.36;
+  g.font = font(scale, C.day);
+  g.fillStyle = `rgba(${rgb(C0.ink)}, ${C.dayInk})`;
+  g.fillText(L.day.words, L.day.x, base);
+  g.font = font(scale, C.time, C.weight);
+  g.fillStyle = `rgba(${rgb(C0.ink)}, 1)`;
+  g.fillText(L.time.words, L.time.x, base);
+}
+function drawSheet(g, view, L, o) {
+  const C0 = useSkin(view, "console");
+  const k = o.scale;
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const A = rgb(C0.accent);
+  const I = rgb(C0.ink);
+  const Gl = rgb(C0.glass);
+  const Wn = rgb(C0.warn);
+  const acc = (a) => `rgba(${A}, ${a})`;
+  const ink = (a) => `rgba(${I}, ${a})`;
+  const glass = (a) => `rgba(${Gl}, ${a})`;
+  const box = (x, y, w, h, r) => {
+    g.beginPath();
+    g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, corners(r));
+  };
+  g.setTransform(k, 0, 0, k, -(o.part?.x ?? 0) * k, -(o.part?.y ?? 0) * k);
+  g.clearRect(0, 0, L.width, L.height);
+  g.textAlign = "left";
+  box(0, 0, L.width, L.height, SHEET_LOOK.sheet.corners);
+  g.fillStyle = glass(groundOf(o));
+  g.fill();
+  g.lineWidth = 1;
+  g.strokeStyle = acc(SHEET_LOOK.glass.edge);
+  g.stroke();
+  const top = g.createLinearGradient(0, 0, L.width, 0);
+  top.addColorStop(0, acc(0));
+  top.addColorStop(0.5, acc(1));
+  top.addColorStop(1, acc(0));
+  g.save();
+  g.shadowColor = acc(1);
+  g.shadowBlur = SHEET_LOOK.sheet.top.glow * k;
+  g.fillStyle = top;
+  g.fillRect(SHEET_LOOK.sheet.corners[0], 0, L.width - 2 * SHEET_LOOK.sheet.corners[0], SHEET_LOOK.sheet.top.line);
+  g.restore();
+  const textAt = (words, x, y, f, color, middle = true) => {
+    g.font = f;
+    g.fillStyle = color;
+    g.textBaseline = middle ? "middle" : "top";
+    g.fillText(words, x, y);
+  };
+  const icon = SHEET_LOOK.text.icon * S * scale;
+  const stripBottom = L.tabs[0] ? L.tabs[0].y + L.tabs[0].h : 1 + SHEET_LOOK.tabs.pad[0];
+  g.save();
+  g.beginPath();
+  g.rect(1, 1, L.width - 2, stripBottom - 1);
+  g.clip();
+  const band = tabsBand(L);
+  g.save();
+  g.beginPath();
+  g.rect(band.from, 1, Math.max(0, band.to - band.from), stripBottom - 1);
+  g.clip();
+  for (const t of L.tabs) {
+    if (o.hollow === t.id || !inPart(o, t, -L.tabsScroll)) continue;
+    const x = t.x - L.tabsScroll;
+    const on = t.id === `tab:${L.section?.id}`;
+    const hot = o.hot === t.id;
+    const T = SHEET_LOOK.tabs.tab;
+    if (on) {
+      box(x, t.y, t.w, t.h, [T.corners, T.corners, 0, 0]);
+      g.fillStyle = acc(T.on);
+      g.fill();
+    }
+    if (hot) lightAimed(g, box, ink, { ...t, x }, [T.corners, T.corners, 0, 0]);
+    if (on) {
+      g.fillStyle = acc(1);
+      g.fillRect(x, t.y + t.h - T.under, t.w, T.under);
+    }
+    const color = on ? acc(1) : hot ? ink(1) : ink(T.ink);
+    const sec = view.sections.find((s) => `tab:${s.id}` === t.id);
+    const mid = t.y + T.pad[0] + (t.h - T.pad[0] - T.pad[2] - T.under) / 2;
+    let left = x + T.pad[1];
+    if (sec?.icon) {
+      iconAt(g, sec.icon, left, mid - icon / 2, icon, color);
+      left += icon + T.gap;
+    }
+    textAt(t.lines?.[0] ?? "", left, mid, font(scale), color);
+  }
+  g.restore();
+  for (const side of ["left", "right"]) {
+    if (!L.more[side]) continue;
+    const M = SHEET_LOOK.tabs.more;
+    const x = side === "left" ? 1 : L.width - 1 - M.width;
+    const fade = g.createLinearGradient(x, 0, x + M.width, 0);
+    const solid = glass(1);
+    const clear = glass(0);
+    if (side === "left") {
+      fade.addColorStop(0, solid);
+      fade.addColorStop(M.fade / 100, solid);
+      fade.addColorStop(1, clear);
+    } else {
+      fade.addColorStop(0, clear);
+      fade.addColorStop(1 - M.fade / 100, solid);
+      fade.addColorStop(1, solid);
+    }
+    g.fillStyle = fade;
+    g.fillRect(x, 1 + 2, M.width, stripBottom - 3);
+    if (o.hollow === `tabs-${side}`) continue;
+    const key = o.hot === `tabs-${side}` ? boxAt(L, `tabs-${side}`, 0) : null;
+    if (key) lightAimed(g, box, ink, key, SHEET_LOOK.tabs.tab.corners);
+    g.textAlign = side === "left" ? "left" : "right";
+    textAt(side === "left" ? "\u2039" : "\u203A", side === "left" ? x + M.inset : x + M.width - M.inset, (1 + 2 + stripBottom) / 2, font(scale, SHEET_LOOK.text.icon), o.hot === `tabs-${side}` ? ink(1) : acc(1));
+    g.textAlign = "left";
+  }
+  g.restore();
+  if (L.rowsAt) {
+    g.fillStyle = acc(SHEET_LOOK.rows.line);
+    g.fillRect(1, L.rowsAt.y, L.width - 2, 1);
+    const scroll = Math.max(0, Math.min(o.rowsScroll ?? 0, L.rowsContent - L.rowsAt.h));
+    g.save();
+    g.beginPath();
+    g.rect(1, L.rowsAt.y + 1, L.width - 2, L.rowsAt.h - 1);
+    g.clip();
+    g.translate(0, -scroll);
+    for (const b of L.rows) if (inPart(o, b, 0, -scroll)) drawBox(g, view, b, o, { acc, ink, glass, warn: (a) => `rgba(${Wn}, ${a})`, box, textAt, scale });
+    g.restore();
+    const more = scrollMore(scroll, L.rowsAt.h, L.rowsContent);
+    const F = Math.min(SHEET_LOOK.rows.fade, (L.rowsAt.h - 1) / 2);
+    for (const edge of ["above", "below"]) {
+      if (!more[edge]) continue;
+      const y0 = edge === "above" ? L.rowsAt.y + 1 : L.rowsAt.y + L.rowsAt.h - F;
+      const fade = g.createLinearGradient(0, y0, 0, y0 + F);
+      fade.addColorStop(0, glass(edge === "above" ? 1 : 0));
+      fade.addColorStop(1, glass(edge === "above" ? 0 : 1));
+      g.fillStyle = fade;
+      g.fillRect(1, y0, L.width - 2, F);
+    }
+    if (L.rowsContent > L.rowsAt.h + 0.5) {
+      const room = L.rowsAt.h - 2;
+      const bh = Math.max(24, room * room / L.rowsContent);
+      const by = L.rowsAt.y + 1 + scroll / (L.rowsContent - L.rowsAt.h) * (room - bh);
+      box(L.width - 7, by, 4, bh, 2);
+      g.fillStyle = acc(0.5);
+      g.fill();
+    }
+  }
+  if (L.writing && o.writing) {
+    typing.drawKeys(g, L.writing, o, { acc, ink, glass, warn: (a) => `rgba(${Wn}, ${a})`, box, textAt, scale }, L.width);
+    return;
+  }
+  for (const n of [L.note, L.said]) {
+    if (!n?.lines) continue;
+    const said = n.kind === "said";
+    g.fillStyle = said ? ink(0.3) : acc(SHEET_LOOK.note.edge);
+    g.fillRect(n.x, n.y, 2, n.h);
+    n.lines.forEach((line, i) => textAt(line, n.x + 2 + SHEET_LOOK.note.pad[3], n.y + SHEET_LOOK.note.pad[0] + i * SHEET_LOOK.note.text * S * scale * LH, font(scale, SHEET_LOOK.note.text), ink(SHEET_LOOK.note.ink), false));
+  }
+  const P = SHEET_LOOK.foot.pin;
+  if (L.pin && o.hollow !== "pin") {
+    const on = !!L.section?.pinned;
+    const hot = o.hot === "pin";
+    box(L.pin.x, L.pin.y, L.pin.w, L.pin.h, P.corners);
+    if (on) {
+      g.fillStyle = acc(0.12);
+      g.fill();
+    }
+    g.lineWidth = 1;
+    g.strokeStyle = on ? acc(0.8) : ink(P.edge);
+    g.stroke();
+    if (hot) lightAimed(g, box, ink, L.pin, P.corners);
+    const color = on ? acc(1) : ink(hot ? 1 : P.ink);
+    iconAt(g, "pin", L.pin.x + 1 + P.pad[1], L.pin.y + (L.pin.h - P.icon) / 2, P.icon, color);
+    textAt(L.pin.lines?.[0] ?? "", L.pin.x + 1 + P.pad[1] + P.icon + P.gap, L.pin.y + L.pin.h / 2, font(scale, P.text), color);
+  }
+  if (o.hollow === "close") return;
+  const C = SHEET_LOOK.foot.close;
+  box(L.close.x, L.close.y, L.close.w, L.close.h, C.corners);
+  g.strokeStyle = ink(C.edge);
+  g.stroke();
+  if (o.hot === "close") lightAimed(g, box, ink, L.close, C.corners);
+  textAt("Close", L.close.x + 1 + C.padX, L.close.y + L.close.h / 2, font(scale), ink(1));
+}
+var hexOf = (n) => Math.round(Math.max(0, Math.min(1, n)) * 255).toString(16).padStart(2, "0");
+var signEdge = (is, p) => (n) => is === "done" ? `${SHEET_LOOK.now.done}${hexOf(n)}` : is === "unknown" ? `${SHEET_LOOK.now.unknown}${hexOf(n)}` : is === "failed" ? p.warn(n) : p.acc(n);
+function drawSign(g, is, own, x, y, size, p) {
+  if (is === "held" || is === "no") return iconAt(g, own, x, y, size, p.ink(1));
+  const waits = is === "asking" || is === "working";
+  const [cx, cy, r] = [x + size / 2, y + size / 2, size / 2 - 1.5];
+  g.save();
+  g.lineWidth = 2;
+  g.lineCap = "round";
+  g.beginPath();
+  g.arc(cx, cy, r, 0, Math.PI * 2);
+  g.strokeStyle = waits ? p.ink(0.25) : p.edge(1);
+  g.fillStyle = p.edge(1);
+  if (is === "done") g.fill();
+  g.stroke();
+  if (waits) {
+    g.beginPath();
+    g.arc(cx, cy, r, -Math.PI / 2, Math.PI / 4);
+    g.strokeStyle = p.edge(1);
+    g.stroke();
+  }
+  g.restore();
+  if (is === "done") iconAt(g, "check", cx - size * 0.32, cy - size * 0.32, size * 0.64, p.glass(1));
+  if (is !== "failed" && is !== "unknown") return;
+  g.save();
+  g.textAlign = "center";
+  p.textAt(is === "failed" ? "!" : "?", cx, cy + 0.5, font(p.scale, 1, 800), p.edge(1));
+  g.restore();
+}
+function drawBox(g, view, b, o, p) {
+  const { acc, ink, glass, box, textAt, scale } = p;
+  const R = SHEET_LOOK.row;
+  const icon = SHEET_LOOK.text.icon * S * scale;
+  const hot = o.hot === b.id;
+  const slot = (h, r) => {
+    box(b.x, b.y, b.w, h, r);
+    g.fillStyle = glass(0.6);
+    g.fill();
+    g.setLineDash([4, 4]);
+    g.strokeStyle = acc(0.35);
+    g.lineWidth = 1;
+    g.stroke();
+    g.setLineDash([]);
+  };
+  const row = (item, h) => {
+    const primary = item.tone === "primary";
+    if (item.waits) g.globalAlpha = SHEET_LOOK.now.off;
+    box(b.x, b.y, b.w, h, R.corners);
+    g.fillStyle = primary ? acc(R.primaryFill) : ink(R.fill);
+    g.fill();
+    g.lineWidth = 1;
+    g.strokeStyle = primary ? acc(R.primaryEdge) : item.on ? acc(R.onEdge) : ink(R.edge);
+    g.stroke();
+    if (hot && !item.waits) lightAimed(g, box, ink, { ...b, h }, R.corners);
+    const color = item.tone === "warn" ? p.warn(1) : ink(1);
+    const parts = { lines: b.lines ?? [item.label], detail: b.detail ?? [] };
+    const detailLH = R.detail * S * scale * LH;
+    const detailAt = parts.detail.length ? R.detailAt : 0;
+    const textH = parts.lines.length * S * scale * LH + detailAt + parts.detail.length * detailLH;
+    const mid = b.y + h / 2;
+    let left = b.x + 1 + R.pad[1];
+    if (item.icon) {
+      iconAt(g, item.icon, left, mid - icon / 2, icon, color);
+      left += icon + R.gap;
+    }
+    let right = b.x + b.w - 1 - R.pad[1];
+    if (item.key) {
+      const f = font(scale, 0.82, 400, true);
+      g.font = f;
+      const kw = Math.max(1.6 * 0.82 * S * scale, g.measureText(item.key).width + 10);
+      right -= kw;
+      box(right, mid - 10, kw, 20, 5);
+      g.strokeStyle = ink(0.3);
+      g.stroke();
+      g.textAlign = "center";
+      textAt(item.key, right + kw / 2, mid + 0.5, f, ink(0.8));
+      g.textAlign = "left";
+      right -= R.gap;
+    }
+    if (item.on !== null) {
+      const f = font(scale, R.state);
+      g.font = f;
+      const word = item.on ? "On" : "Off";
+      const ww = g.measureText(word).width;
+      textAt(word, right - ww, mid + 0.5, f, item.on ? acc(1) : ink(R.stateInk));
+    }
+    parts.lines.forEach((line, i) => textAt(line, left, mid - textH / 2 + (i + 0.5) * S * scale * LH, primary ? font(scale, 1, R.primaryWeight) : font(scale), color));
+    const under = mid - textH / 2 + parts.lines.length * S * scale * LH + detailAt;
+    parts.detail.forEach((line, i) => textAt(line, left, under + (i + 0.5) * detailLH, font(scale, R.detail), ink(R.detailInk)));
+    g.globalAlpha = 1;
+  };
+  switch (b.kind) {
+    case "now": {
+      const now = b.item.now;
+      const N = SHEET_LOOK.now;
+      const edge = signEdge(now.is, p);
+      box(b.x, b.y, b.w, b.h, R.corners);
+      g.fillStyle = ink(R.fill);
+      g.fill();
+      g.lineWidth = 1;
+      g.strokeStyle = now.is === "working" || now.is === "no" ? ink(R.edge) : edge(R.hoverEdge);
+      g.stroke();
+      const lines = b.lines ?? [];
+      const detail = b.detail ?? [];
+      const wordsH = Math.max(icon, lines.length * S * scale * LH + detail.length * R.detail * S * scale * LH);
+      const g2 = (t, f) => (g.font = f, g.measureText(t).width);
+      const { under } = nowParts(g2, scale, b.item, now, b.w);
+      const top = under ? b.y + 1 + N.pad : b.y + (b.h - wordsH) / 2;
+      const left = b.x + 1 + R.pad[1];
+      drawSign(g, now.is, b.item.icon, left, top + (wordsH - icon) / 2, icon, { ink, edge, glass, textAt, scale });
+      const at = left + icon + R.gap;
+      let y = top + (wordsH - (lines.length * S * scale * LH + detail.length * R.detail * S * scale * LH)) / 2;
+      for (const line of lines) {
+        textAt(line, at, y + S * scale * LH / 2, font(scale, 1, now.small ? N.weight : 400), ink(1));
+        y += S * scale * LH;
+      }
+      for (const line of detail) {
+        textAt(line, at, y + R.detail * S * scale * LH / 2, font(scale, R.detail), ink(R.detailInk));
+        y += R.detail * S * scale * LH;
+      }
+      return;
+    }
+    case "nowkey": {
+      const now = b.item.now;
+      const button = now.buttons[Number(b.id.slice(b.id.lastIndexOf(":") + 1))];
+      if (!button) return;
+      if (o.hollow === b.id) return slot(b.h, SHEET_LOOK.now.button.corners);
+      const main = button.main && now.is !== "asking";
+      g.save();
+      if (!now.ready) g.globalAlpha *= SHEET_LOOK.now.off;
+      box(b.x, b.y, b.w, b.h, SHEET_LOOK.now.button.corners);
+      g.fillStyle = main ? acc(R.primaryFill) : ink(R.fill);
+      g.fill();
+      g.lineWidth = 1;
+      g.strokeStyle = main ? acc(R.primaryEdge) : ink(SHEET_LOOK.foot.close.edge);
+      g.stroke();
+      if (hot && now.ready) lightAimed(g, box, ink, b, SHEET_LOOK.now.button.corners);
+      textAt(button.label, b.x + 1 + SHEET_LOOK.now.button.padX, b.y + b.h / 2, font(scale, 1, main ? R.primaryWeight : 400), ink(1));
+      g.restore();
+      return;
+    }
+    case "row":
+      if (o.hollow === b.id) return slot(b.h, R.corners);
+      return row(b.item, b.h);
+    case "file": {
+      const rowH = b.h - SHEET_LOOK.takes.gap - SHEET_LOOK.takes.to * S * scale * LH;
+      if (o.hollow === b.id) slot(rowH, R.corners);
+      else row(b.item, rowH);
+      textAt(`The file you choose goes to ${view.title}.`, b.x + R.pad[1], b.y + rowH + SHEET_LOOK.takes.gap, font(scale, SHEET_LOOK.takes.to), ink(SHEET_LOOK.takes.toInk), false);
+      return;
+    }
+    case "line": {
+      const item = b.item;
+      const on = item.on === true;
+      const L = SHEET_LOOK.line;
+      const left = b.x + L.pad[1] + (item.icon ? icon + L.gap : 0);
+      if (item.icon) iconAt(g, item.icon, b.x + L.pad[1], b.y + L.pad[0] + L.iconAt, icon, on ? acc(1) : ink(L.iconDim * L.dim));
+      (b.lines ?? []).forEach((line, i) => textAt(line, left, b.y + L.pad[0] + i * S * scale * LH, font(scale), on ? ink(1) : ink(L.dim), false));
+      if (item.progress === void 0) return;
+      const wide = b.w - 2 * L.pad[1];
+      const y = b.y + b.h - L.pad[0] - SHEET_LOOK.far.bar;
+      box(b.x + L.pad[1], y, wide, SHEET_LOOK.far.bar, SHEET_LOOK.far.bar / 2);
+      g.fillStyle = ink(SHEET_LOOK.far.track);
+      g.fill();
+      const lit = litProgress(item.progress, view.theme.motion);
+      if (lit.to <= lit.from) return;
+      if (lit.dashed) {
+        const [dash, apart] = SHEET_LOOK.far.dash;
+        g.fillStyle = acc(lit.strength);
+        for (let x = 0; x < wide; x += dash + apart) g.fillRect(b.x + L.pad[1] + x, y, Math.min(dash, wide - x), SHEET_LOOK.far.bar);
+        return;
+      }
+      box(b.x + L.pad[1] + wide * lit.from, y, Math.max(SHEET_LOOK.far.bar, wide * (lit.to - lit.from)), SHEET_LOOK.far.bar, SHEET_LOOK.far.bar / 2);
+      g.fillStyle = acc(lit.strength);
+      g.fill();
+      return;
+    }
+    case "field": {
+      const F = SHEET_LOOK.field;
+      if (o.writing?.id === b.id) return typing.drawWriting(g, b.item.label, o.writing, { acc, ink, glass, warn: p.warn, box, textAt, scale }, b.x + 1 + F.pad[1], b.y + 1 + F.pad[0], b.w - 2 - 2 * F.pad[1]);
+      box(b.x, b.y, b.w, b.h, R.corners);
+      g.fillStyle = ink(R.fill);
+      g.fill();
+      g.strokeStyle = ink(R.edge);
+      g.stroke();
+      const f = font(scale);
+      g.font = f;
+      const bw = 2 + 2 * F.buttonPad[1] + g.measureText(b.item.label).width;
+      const inside = b.y + 1 + F.pad[0];
+      box(b.x + 1 + F.pad[1], inside, b.w - 2 - 2 * F.pad[1] - bw - F.gap[1], F.box, F.boxCorners);
+      g.fillStyle = glass(F.boxGlass);
+      g.fill();
+      g.strokeStyle = ink(F.boxEdge);
+      g.stroke();
+      textAt("Press to type", b.x + 1 + F.pad[1] + 1 + F.boxPad[1], inside + F.box / 2, f, ink(0.4));
+      const bx = b.x + b.w - 1 - F.pad[1] - bw;
+      box(bx, inside, bw, F.box, F.boxCorners);
+      g.fillStyle = acc(R.hoverFill);
+      g.fill();
+      g.strokeStyle = acc(R.hoverEdge);
+      g.stroke();
+      if (hot) lightAimed(g, box, ink, { x: bx, y: inside, w: bw, h: F.box }, F.boxCorners);
+      textAt(b.item.label, bx + 1 + F.buttonPad[1], inside + F.box / 2, f, ink(1));
+      if (b.lines?.[0]) textAt(b.lines[0], b.x + 1 + F.pad[1], inside + F.box + F.gap[0], font(scale, F.to), ink(F.toInk), false);
+      return;
+    }
+    case "slider": {
+      const D = SHEET_LOOK.slide;
+      const item = b.item;
+      box(b.x, b.y, b.w, b.h, R.corners);
+      g.fillStyle = ink(R.fill);
+      g.fill();
+      g.strokeStyle = item.on ? acc(D.onEdge) : ink(R.edge);
+      g.stroke();
+      if (hot) lightAimed(g, box, ink, b, R.corners);
+      const top = b.y + 1 + D.pad[0];
+      const rowH = Math.max(icon, S * scale * LH);
+      iconAt(g, item.icon, b.x + 1 + D.pad[1], top + (rowH - icon) / 2, icon, item.on ? acc(1) : ink(1));
+      textAt(item.label, b.x + 1 + D.pad[1] + icon + D.gap[1], top + rowH / 2, font(scale), ink(1));
+      const at = item.slider ? Math.max(0, Math.min(1, item.slider.value() / Math.max(1, item.slider.max()))) : 0;
+      const words = item.slider?.text?.() ?? "";
+      const tf = font(scale, D.time, 400, true);
+      g.font = tf;
+      const tw = g.measureText(words).width;
+      const left = b.x + 1 + D.pad[1];
+      const wide = b.w - 2 - 2 * D.pad[1] - tw - D.gap[1];
+      const ty = top + rowH + D.gap[0] + D.bar / 2;
+      box(left, ty - 2, wide, 4, 2);
+      g.fillStyle = ink(0.2);
+      g.fill();
+      box(left, ty - 2, Math.max(4, wide * at), 4, 2);
+      g.fillStyle = acc(1);
+      g.fill();
+      g.beginPath();
+      g.arc(left + wide * at, ty, hot ? 9 : 7, 0, Math.PI * 2);
+      g.fill();
+      textAt(words, left + wide + D.gap[1], ty, tf, ink(D.timeInk));
+      return;
+    }
+    case "swatch": {
+      const W = SHEET_LOOK.swatch;
+      const item = b.item;
+      if (o.hollow === b.id) return;
+      const color = item.color || "#888888";
+      const ax = b.x + (W.width - W.arch[0]) / 2;
+      const ay = b.y - (hot ? 2 : 0);
+      const fill = g.createLinearGradient(0, ay, 0, ay + W.arch[1]);
+      fill.addColorStop(0, color);
+      fill.addColorStop(1, `${color}4d`);
+      box(ax, ay, W.arch[0], W.arch[1], [W.corners[0], W.corners[0], W.corners[1], W.corners[1]]);
+      g.fillStyle = fill;
+      g.fill();
+      g.strokeStyle = color;
+      g.lineWidth = 1;
+      if (item.on) {
+        g.save();
+        g.shadowColor = color;
+        g.shadowBlur = 16 * o.scale;
+        g.stroke();
+        g.restore();
+      } else g.stroke();
+      if (hot) lightAimed(g, box, ink, { x: ax, y: ay, w: W.arch[0], h: W.arch[1] }, [W.corners[0], W.corners[0], W.corners[1], W.corners[1]], 0);
+      g.fillStyle = item.on ? color : ink(W.sillInk);
+      g.fillRect(b.x + (W.width - W.sill[0]) / 2, b.y + W.arch[1] + W.gap + W.sillAt, W.sill[0], W.sill[1]);
+      g.textAlign = "center";
+      textAt(item.label, b.x + W.width / 2, b.y + W.arch[1] + W.gap + Math.max(0, W.sill[1] + W.sillAt) + W.gap, font(scale, W.text), item.on ? ink(1) : ink(W.ink), false);
+      g.textAlign = "left";
+      return;
+    }
+    case "tile": {
+      const T = SHEET_LOOK.tile;
+      const item = b.item;
+      if (o.hollow === b.id) return slot(b.h, [T.corners[0], T.corners[0], T.corners[1], T.corners[1]]);
+      box(b.x, b.y, b.w, b.h, [T.corners[0], T.corners[0], T.corners[1], T.corners[1]]);
+      if (item.faint) g.fillStyle = ink(R.fill);
+      else {
+        const glow = g.createRadialGradient(b.x + b.w / 2, b.y + b.h, 0, b.x + b.w / 2, b.y + b.h, b.w * 1.2);
+        glow.addColorStop(0, acc(T.glow));
+        glow.addColorStop(0.7, ink(R.fill));
+        g.fillStyle = glow;
+      }
+      g.fill();
+      g.setLineDash(item.faint ? [5, 4] : []);
+      g.lineWidth = item.on ? 2 : 1;
+      g.strokeStyle = item.on ? acc(1) : ink(R.edge);
+      g.stroke();
+      g.setLineDash([]);
+      g.lineWidth = 1;
+      if (hot) lightAimed(g, box, ink, b, [T.corners[0], T.corners[0], T.corners[1], T.corners[1]]);
+      const pic = b.w - 2 - 2 * T.pad[1];
+      const px = b.x + 1 + T.pad[1];
+      const py = b.y + 1 + T.pad[0];
+      const shown = o.picture?.(item.id) ?? item.picture?.() ?? null;
+      if (shown) {
+        g.save();
+        if (item.faint) {
+          g.globalAlpha = 0.5;
+          g.filter = "grayscale(1)";
+        }
+        g.drawImage(shown, px, py, pic, pic);
+        g.restore();
+      } else {
+        g.textAlign = "center";
+        textAt([...item.short][0]?.toUpperCase() ?? "", px + pic / 2, py + pic / 2, font(scale, T.letter, 700), ink(0.35));
+        g.textAlign = "left";
+      }
+      const natural = 2 + T.pad[0] + T.pad[2] + pic + T.gap + (b.lines?.length ?? 0) * T.text * S * scale * T.line;
+      const extra = Math.max(0, b.h - natural);
+      g.textAlign = "center";
+      (b.lines ?? []).forEach((line, i) => textAt(line, b.x + b.w / 2, py + pic + extra + T.gap + i * T.text * S * scale * T.line, font(scale, T.text), item.faint ? ink(0.55) : ink(T.ink), false));
+      g.textAlign = "left";
+      if (item.mark) {
+        const M = T.mark;
+        const mx = b.x + b.w - 1 - M.inset - M.size;
+        const my = b.y + 1 + M.inset;
+        box(mx, my, M.size, M.size, M.corners);
+        g.fillStyle = glass(M.glass);
+        g.fill();
+        g.strokeStyle = acc(M.edge);
+        g.stroke();
+        iconAt(g, item.mark, mx + (M.size - M.icon) / 2, my + (M.size - M.icon) / 2, M.icon, acc(1));
+      }
+      return;
+    }
+    case "from":
+      textAt(b.lines?.[0] ?? "", b.x + SHEET_LOOK.from.padX, b.y + SHEET_LOOK.from.top, font(scale, SHEET_LOOK.from.text, 650), ink(SHEET_LOOK.from.ink), false);
+      return;
+    case "card":
+      return drawCard(g, view, b, o, p);
+    case "swatches":
+    case "tiles":
+      return;
+    default:
+      return;
+  }
+}
+function drawCard(g, view, b, o, p) {
+  const { acc, ink, glass, box, textAt, scale } = p;
+  const C = SHEET_LOOK.card;
+  const card = b.card;
+  if (!card) return;
+  box(b.x, b.y, b.w, b.h, [C.corners[0], C.corners[0], C.corners[1], C.corners[1]]);
+  g.fillStyle = acc(C.fill);
+  g.fill();
+  g.strokeStyle = acc(C.edge);
+  g.stroke();
+  const left = b.x + 1 + C.pad;
+  const top = b.y + 1 + C.pad;
+  let words = left + C.face + C.gap[1];
+  if (card.draw) {
+    const face = b.h - 2 - 2 * C.pad;
+    const size = Math.min(face, C.thing);
+    box(left, top, size, size, 14);
+    const glow = g.createRadialGradient(left + size / 2, top + size * 0.92, 0, left + size / 2, top + size * 0.92, size * 0.7);
+    glow.addColorStop(0, acc(0.3));
+    glow.addColorStop(1, ink(0.05));
+    g.fillStyle = glow;
+    g.fill();
+    const shown = o.picture?.("card") ?? card.draw();
+    if (shown) g.drawImage(shown, left + 8, top + 8, size - 16, size - 16);
+    words = left + size + 14;
+  } else if (card.sign) {
+    const edge = signEdge(card.sign, p);
+    g.beginPath();
+    g.arc(left + C.face / 2, top + C.face / 2, C.face / 2, 0, Math.PI * 2);
+    g.fillStyle = edge(0.16);
+    g.fill();
+    const size = C.face * 0.62;
+    const [sx, sy] = [left + (C.face - size) / 2, top + (C.face - size) / 2];
+    if (card.sign === "ask") iconAt(g, "key", sx, sy, size, edge(1));
+    else drawSign(g, card.sign, null, sx, sy, size, { ink, edge, glass, textAt, scale: scale * 1.4 });
+  } else {
+    g.beginPath();
+    g.arc(left + C.face / 2, top + C.face / 2, C.face / 2, 0, Math.PI * 2);
+    g.fillStyle = card.color || ink(0.2);
+    g.fill();
+    const face = o.picture?.("card") ?? card.face ?? null;
+    if (face) {
+      g.save();
+      g.clip();
+      g.drawImage(face, left, top, C.face, C.face);
+      g.restore();
+    } else {
+      g.textAlign = "center";
+      textAt([...card.title][0]?.toUpperCase() ?? "", left + C.face / 2, top + C.face / 2, font(scale, 1.5, 700), glass(1));
+      g.textAlign = "left";
+    }
+  }
+  const head = C.title * S * scale * LH;
+  const keylineH = Math.max(C.keyline * S * scale * LH, card.copy ? 2 + 4 + C.keyline * S * scale * LH : 0);
+  const over = card.draw ? 0 : Math.max(0, C.face - (head + C.gap[0] + keylineH)) / 2;
+  const tf = font(scale, C.title, 650);
+  g.font = tf;
+  const tw = g.measureText(card.title).width;
+  const nameMid = top + (head + over) / 2;
+  textAt(card.title, words, nameMid, tf, ink(1));
+  if (card.tag) {
+    const f = font(scale, C.tag);
+    g.font = f;
+    const w = g.measureText(card.tag).width + 16;
+    const h = C.tag * S * scale * LH + 2;
+    box(words + tw + 8, nameMid - h / 2, w, h, h / 2);
+    g.strokeStyle = card.proven ? acc(0.8) : ink(0.3);
+    g.stroke();
+    textAt(card.tag, words + tw + 16, nameMid, f, card.proven ? acc(1) : ink(0.75));
+  }
+  const subMid = card.draw ? top + head + 5 + keylineH / 2 : top + head + over + C.gap[0] + (keylineH + over) / 2;
+  textAt(card.sub, words, subMid, font(scale, C.keyline, card.copy ? 400 : 500, !!card.copy), ink(0.7));
+  const lines = b.lines ?? [];
+  if (lines.length) {
+    const keyline = Math.max(C.keyline * S * scale * LH, card.copy ? 2 + 4 + C.keyline * S * scale * LH : 0);
+    const qy = card.draw ? top + head + 5 + keyline + 5 + 3 : top + Math.max(C.face, head + C.gap[0] + keyline) + C.gap[0] + C.quote;
+    const qx = card.draw ? words : left;
+    g.fillStyle = acc(0.6);
+    g.fillRect(qx, qy, 2, lines.length * S * scale * LH + 2);
+    lines.forEach((line, i) => textAt(line, qx + 12, qy + 1 + i * S * scale * LH, font(scale), ink(0.95), false));
+  }
+}
+function drawBar(g, view, L, o) {
+  const C0 = useSkin(view, "bar");
+  const k = o.scale;
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const A = rgb(C0.accent);
+  const I = rgb(C0.ink);
+  const Gl = rgb(C0.glass);
+  const Wn = rgb(C0.warn);
+  const acc = (a) => `rgba(${A}, ${a})`;
+  const ink = (a) => `rgba(${I}, ${a})`;
+  const box = (x, y, w, h, r) => {
+    g.beginPath();
+    g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, corners(r));
+  };
+  const B = SHEET_LOOK.bar;
+  const K = SHEET_LOOK.key;
+  g.setTransform(k, 0, 0, k, -(o.part?.x ?? 0) * k, -(o.part?.y ?? 0) * k);
+  g.clearRect(0, 0, L.width, L.height);
+  box(0, 0, L.width, L.height, [B.corners[0], B.corners[0], B.corners[1], B.corners[1]]);
+  g.fillStyle = `rgba(${Gl}, ${groundOf(o)})`;
+  g.fill();
+  g.lineWidth = 1;
+  g.strokeStyle = acc(SHEET_LOOK.glass.edge);
+  g.stroke();
+  if (L.theirs !== null) {
+    g.fillStyle = ink(B.theirs);
+    g.fillRect(L.theirs, B.pad[0] + 2, 1, L.height - B.pad[0] - B.pad[2] - 10);
+  }
+  const icon = SHEET_LOOK.text.icon * S * scale;
+  for (const key of L.keys) {
+    if (o.hollow === key.id || !inPart(o, key)) continue;
+    const pin = key.id.startsWith("tab:");
+    const item = key.item;
+    g.globalAlpha = item?.faint ? FAINT_KEY : 1;
+    const on = pin ? o.open === key.id.slice(4) : item?.on === true;
+    const hot = o.hot === key.id;
+    const primary = item?.tone === "primary";
+    const warn = item?.tone === "warn";
+    const ax = key.x + (key.w - K.arch[0]) / 2;
+    const ay = key.y - (hot ? 2 : 0);
+    box(ax, ay, K.arch[0], K.arch[1], [K.corners[0], K.corners[0], K.corners[1], K.corners[1]]);
+    g.fillStyle = primary ? acc(1) : on ? acc(K.onFill) : warn ? `rgba(${Wn}, 0.08)` : acc(K.fill);
+    g.fill();
+    g.setLineDash(pin ? [4, 3] : []);
+    g.strokeStyle = primary || on ? acc(1) : warn ? `rgba(${Wn}, 0.7)` : acc(K.edge);
+    g.stroke();
+    g.setLineDash([]);
+    if (hot) lightAimed(g, box, ink, { x: ax, y: ay, w: K.arch[0], h: K.arch[1] }, [K.corners[0], K.corners[0], K.corners[1], K.corners[1]]);
+    const name = pin ? view.pins.find((p) => `tab:${p.id}` === key.id)?.icon ?? "menu" : item?.icon ?? null;
+    iconAt(g, name, ax + (K.arch[0] - icon) / 2, ay + (K.arch[1] - icon) / 2, icon, primary ? `rgba(${Gl}, 1)` : on ? acc(1) : warn ? `rgba(${Wn}, 1)` : ink(1));
+    g.fillStyle = on ? acc(1) : ink(hot ? 1 : K.sillInk);
+    g.fillRect(key.x + (key.w - K.sill[0]) / 2, key.y + K.arch[1] + K.gap + K.sillAt, K.sill[0], K.sill[1]);
+    g.textAlign = "center";
+    g.textBaseline = "top";
+    g.font = font(scale, K.name);
+    g.fillStyle = ink(K.ink);
+    (key.lines ?? []).forEach((line, i) => g.fillText(line, key.x + key.w / 2, key.y + K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + i * K.name * S * scale * K.line));
+    g.textAlign = "left";
+    const num = item?.key ?? view.pins.find((p) => `tab:${p.id}` === key.id)?.key ?? "";
+    if (num) {
+      const f = font(scale, 0.82, 400, true);
+      g.font = f;
+      const nw = Math.max(1.6 * 0.82 * S * scale, g.measureText(num).width + 10);
+      box(key.x + key.w + 2 - nw, key.y - 6, nw, 18, [5, 5, 5, 5]);
+      g.fillStyle = `rgba(${Gl}, 1)`;
+      g.fill();
+      g.strokeStyle = ink(0.3);
+      g.stroke();
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillStyle = ink(0.85);
+      g.fillText(num, key.x + key.w + 2 - nw / 2, key.y + 3 + 0.5);
+      g.textAlign = "left";
+    }
+  }
+  g.globalAlpha = 1;
+}
+function createMenuDrawing(controls, opts = {}) {
+  const sheet = document.createElement("canvas");
+  const bar = document.createElement("canvas");
+  const gs = sheet.getContext("2d");
+  const gb = bar.getContext("2d");
+  const measureG = document.createElement("canvas").getContext("2d");
+  const hold = createListHold();
+  let waitsFor = "[]";
+  let contentWas = 0;
+  let nowPressed = false;
+  const measure = (text, f) => {
+    measureG.font = f;
+    return measureG.measureText(text).width;
+  };
+  const k = opts.scale ?? 2;
+  let sheetDrawn = "";
+  let barDrawn = "";
+  let sheetLayout = null;
+  let shownTab = "";
+  let barLayout = null;
+  let says = "";
+  let saysUntil = 0;
+  let saysRest = "";
+  let saysOpened = false;
+  controls.onSay((text, rest) => {
+    says = String(text ?? "");
+    saysRest = String(rest ?? "").trim();
+    saysOpened = false;
+    saysUntil = performance.now() + sayStays(sayWhole(says, saysRest));
+  });
+  controls.onUnsay?.((text) => {
+    if (text === says) saysUntil = 0;
+  });
+  controls.onSignal((name) => {
+    if (name !== "said:more" || !saysRest || saysOpened || !saidNow()) return;
+    saysOpened = true;
+    saysUntil = performance.now() + sayStays(sayWhole(says, saysRest));
+  });
+  const saidNow = () => says && performance.now() < saysUntil ? saysOpened ? sayWhole(says, saysRest) : says : "";
+  const saysMore = () => !!saysRest && !saysOpened && !!saidNow();
+  let roomed = null;
+  const d = {
+    sheet,
+    bar,
+    section: "",
+    aimed: null,
+    hollow: null,
+    writing: null,
+    asked: null,
+    writtenMost: null,
+    barAimed: null,
+    barHollow: null,
+    rowsScroll: 0,
+    tabsScroll: 0,
+    get sheetLayout() {
+      return sheetLayout;
+    },
+    get barLayout() {
+      return barLayout;
+    },
+    paint() {
+      if (opts.shown && !opts.shown()) return false;
+      let view = headsetBar(controls.view());
+      if (!view.sections.some((s) => s.id === d.section)) d.section = view.sections[0]?.id ?? "";
+      const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i.progress === null ? { ...i, at: litProgress(null, view.theme.motion).from } : i) });
+      const now = saidNow();
+      let section = view.sections.find((s) => s.id === d.section);
+      const w = d.writing;
+      const local = (!w || d.asked !== null) && opts.workspace && section && !section.world ? opts.localPanel?.(section.id) : void 0;
+      if (w && d.asked !== null && !local && section) {
+        const row = { icon: null, on: null, tone: "normal", key: "", short: "", color: "", mark: null, faint: false };
+        const items = [{ ...row, id: "nswp-asks", label: d.asked, kind: "line" }, { ...row, id: ASKED_ID, label: "", kind: "field" }];
+        section = { ...section, items: [...section.items, ...items] };
+        view = { ...view, sections: view.sections.map((s) => s.id === d.section ? section : s) };
+      }
+      const typed = w;
+      const asks = local && w ? typing.layAsks(view, local, d.asked ?? "", w, measure) : void 0;
+      const free = asks ? asks.y : null;
+      if (roomed && (free === null || roomed.section !== d.section)) {
+        roomed.of.room?.(null);
+        roomed = null;
+      }
+      if (local && free !== null && roomed?.height !== free) {
+        roomed = { of: local, section: d.section, height: free };
+        local.room?.(free);
+      }
+      const desk = local ?? (!w && opts.workspace && section?.world && view.theme.scale <= 1 ? section.workspace?.() : void 0);
+      const [hot, hollow] = opts.aimedApart && !(desk && section) ? [null, null] : [d.aimed, d.hollow];
+      const [barHot, barHollow] = opts.aimedApart ? [null, null] : [d.barAimed, d.barHollow];
+      const look = { aimed: hot, hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
+      const sig = JSON.stringify([desk?.key, view.title, view.theme, view.looks, view.pins, view.pinsFull, (desk && section ? [section] : view.sections).map(slid), look, desk ? null : now, w && [w.id, w.does, w.layer, w.pad, w.shift, w.byHand, w.lines, w.listening, w.deaf, w.paste, w.system, !!w.says, typing.writingTall(measure, view, (opts.width ?? SHEET_LOOK.sheet.wide) - 2 - 2 * SHEET_LOOK.rows.pad - 2 - 2 * SHEET_LOOK.field.pad[1], w), d.asked, d.writtenMost, free]]);
+      let drew = false;
+      if (sig !== sheetDrawn) {
+        sheetDrawn = sig;
+        if (desk && section) {
+          const { width, height } = desk;
+          const ratio = Math.min(k, 1536 / width, 1536 / height);
+          const w2 = Math.round(width * ratio), h = Math.round(height * ratio);
+          if (sheet.width !== w2) sheet.width = w2;
+          if (sheet.height !== h) sheet.height = h;
+          gs.save();
+          gs.setTransform(w2 / width, 0, 0, h / height, 0, 0);
+          gs.clearRect(0, 0, width, height);
+          useSkin(view, "console");
+          const out = desk.draw(gs, section, d.aimed, d.rowsScroll, (box2, text) => sliderTrack(box2, text, measure, view.theme.scale || 1));
+          gs.restore();
+          if (asks && typed) typing.drawAsk(gs, view, asks.L, { scale: sheet.width / width * asks.by, writing: typed, joined: true, part: { x: 0, y: -asks.y / asks.by, w: asks.L.width, h: height / asks.by } });
+          const seen = (list) => asks ? list.filter((b) => b.y + b.h <= asks.y) : [...list];
+          const items = new Map(section.items.map((i) => ["act:" + i.id, i]));
+          const box = (b) => {
+            const item = items.get(b.id);
+            return { ...b, item, kind: item?.kind ?? "tab", lines: b.label ? [b.label] : [] };
+          };
+          const fixed = seen(out.fixed).map(box);
+          const blank = { id: "", kind: "line", x: 0, y: 0, w: 0, h: 0 };
+          sheetLayout = {
+            workspace: true,
+            ...local && { local },
+            workspacePanels: asks && out.panels ? [...out.panels, { x: 0, y: asks.y, w: width, h: height - asks.y }] : out.panels,
+            width,
+            height,
+            section,
+            tabs: fixed,
+            tabsScroll: 0,
+            more: { left: false, right: false },
+            ...asks && { asks, writing: typing.placesOn(asks) },
+            rowsAt: asks ? { y: out.viewport.y, h: Math.max(0, Math.min(out.viewport.h, asks.y - out.viewport.y)) } : out.viewport,
+            rowsContent: out.content,
+            rows: out.rows.map(box),
+            note: null,
+            said: null,
+            says: blank,
+            pin: null,
+            close: fixed.find((b) => b.id === "close") ?? blank
+          };
+          if (!asks) d.rowsScroll = Math.max(0, Math.min(d.rowsScroll, out.content - out.viewport.h));
+          shownTab = d.section;
+        } else {
+          const lay = (bring) => laySheet(view, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: w && d.writtenMost || (opts.most ?? SHEET_LOOK.sheet.tall.desk), title: view.title, tabsScroll: d.tabsScroll, bring, ...w ? { writing: w } : {}, ...now ? { says: now, ...saysMore() ? { saysMore: true } : {} } : {} });
+          const stood = shownTab === d.section && sheetLayout && !sheetLayout.workspace ? openTabStands(sheetLayout) : null;
+          sheetLayout = lay(d.section !== shownTab);
+          const stands = openTabStands(sheetLayout);
+          if (stands && tabMovedAway(stood, stands)) sheetLayout = lay(true);
+          const waits = JSON.stringify((section?.items ?? []).flatMap((i) => i.now ? [i.id, i.now.is] : []));
+          if (waits !== waitsFor && d.section === shownTab && !nowPressed && Math.abs(sheetLayout.rowsContent - contentWas) > 1) hold.moved();
+          if (waits !== waitsFor) nowPressed = false;
+          waitsFor = waits;
+          contentWas = sheetLayout.rowsContent;
+          shownTab = d.section;
+          d.tabsScroll = sheetLayout.tabsScroll;
+          if (sheetLayout.writing) d.rowsScroll = sheetLayout.rowsContent - sheetLayout.rowsAt.h;
+          sheet.width = Math.round(sheetLayout.width * k);
+          sheet.height = Math.round(sheetLayout.height * k);
+          drawSheet(gs, view, sheetLayout, { scale: k, glass: opts.glass ?? 0.95, hot, hollow, rowsScroll: d.rowsScroll, ...w ? { writing: w } : {} });
+        }
+        opts.painted?.("sheet");
+        drew = true;
+      }
+      const barSig = JSON.stringify([view.theme, view.looks, view.hotbar, view.pins, d.section, barHot, barHollow]);
+      if (barSig !== barDrawn) {
+        barDrawn = barSig;
+        barLayout = layBar(view, { measure });
+        bar.width = Math.max(1, Math.round(barLayout.width * k));
+        bar.height = Math.max(1, Math.round(barLayout.height * k));
+        drawBar(gb, view, barLayout, { scale: k, glass: opts.glass ?? 0.95, hot: barHot, hollow: barHollow, open: d.section });
+        opts.painted?.("bar");
+        drew = true;
+      }
+      return drew;
+    },
+    again() {
+      sheetDrawn = "";
+      barDrawn = "";
+    },
+    openOn(section) {
+      d.section = section;
+      d.rowsScroll = d.tabsScroll = 0;
+      shownTab = "";
+    },
+    sheetAt(x, y) {
+      const L = sheetLayout;
+      if (!L) return null;
+      const within = (b, dx = 0, dy = 0) => x >= b.x - dx && x < b.x - dx + b.w && y >= b.y - dy && y < b.y - dy + b.h;
+      for (const side of ["left", "right"]) {
+        const M = SHEET_LOOK.tabs.more;
+        if (L.more[side] && y < (L.tabs[0]?.y ?? 0) + (L.tabs[0]?.h ?? 0) && (side === "left" ? x < 1 + M.width : x >= L.width - 1 - M.width)) return `tabs-${side}`;
+      }
+      const band = tabsBand(L);
+      for (const t of L.tabs) if (within(t, L.tabsScroll) && (L.local || wholeTabShown(t, L.tabsScroll, band))) return t.id;
+      if (L.rowsAt && y >= L.rowsAt.y + 1 && y < L.rowsAt.y + L.rowsAt.h) {
+        const scroll = Math.max(0, Math.min(d.rowsScroll, L.rowsContent - L.rowsAt.h));
+        for (const b of L.rows) if (takesPress(b) && within(b, 0, scroll)) return b.id;
+        return null;
+      }
+      for (const b of [L.pin, L.close]) if (b && within(b)) return b.id;
+      if (L.says.id === "says-more" && within(L.says)) return L.says.id;
+      return null;
+    },
+    get held() {
+      return hold.held;
+    },
+    pressedNow() {
+      nowPressed = true;
+    },
+    barAt(x, y) {
+      for (const key of barLayout?.keys ?? []) if (x >= key.x && x < key.x + key.w && y >= key.y - 6 && y < key.y + key.h) return key.id;
+      return null;
+    }
+  };
+  return d;
+}
+var ASKED_ID = "nswp-asked";
+var ASKED_BOX = `act:${ASKED_ID}`;
+var keyRound = (view) => (useSkin(view, "console"), SHEET_LOOK.keys.corners * skinNow.roundness);
+var CHAT_LOOK = { width: 340, header: { pad: [9, 8, 8, 14], tab: 30, gap: 8 }, list: { pad: [10, 14], gap: 7 }, form: { pad: 8, gap: 6, box: 16 * 1.35 + 16 + 2 }, corners: [14, 6, 6, 14], edge: 2 };
+var ago = (at) => {
+  if (!Number.isFinite(at) || at <= 0) return "";
+  const s = Math.max(0, Date.now() / 1e3 - at);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return `${Math.floor(s / 86400)} d ago`;
+};
+function wrapRuns(m, text, f, first, width, urls) {
+  const words = [[]];
+  for (const p of chatParts(text)) {
+    const link = p.link !== void 0 ? urls.push(p.link) - 1 : void 0;
+    p.text.split(/( +)/).forEach((bit, i) => {
+      if (i % 2) words.push([]);
+      else if (bit) words.at(-1).push(link !== void 0 ? { text: bit, link } : { text: bit });
+    });
+  }
+  const rows = [];
+  let row = [];
+  const said = (runs) => runs.map((r) => r.text).join("");
+  const room = () => rows.length ? width : first;
+  for (const word of words.filter((w) => w.length)) {
+    const tried = row.length ? [...row, { text: " " }, ...word] : word;
+    if (m(said(tried), f) <= room() + 0.01) row = tried;
+    else {
+      if (row.length) rows.push(row);
+      row = [];
+      if (m(said(word), f) <= room() + 0.01) row = [...word];
+      else
+        for (const run of word)
+          for (const ch of [...run.text]) {
+            const last = row.at(-1);
+            const next = last && last.link === run.link ? [...row.slice(0, -1), { ...last, text: last.text + ch }] : [...row, { ...run, text: ch }];
+            if (row.length && m(said(next), f) > room() + 0.01) {
+              rows.push(row);
+              row = [{ ...run, text: ch }];
+            } else row = next;
+          }
+    }
+  }
+  if (row.length || !rows.length) rows.push(row);
+  return rows;
+}
+function chatSides(view) {
+  return ["room", "letters", "feed"].filter((s) => s === "room" ? view.chat.ready : s === "feed" ? view.feed.ready : view.letters.ready);
+}
+function layChat(view, side, o) {
+  useSkin(view, "panels");
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const m = o.measure;
+  const C = CHAT_LOOK;
+  const width = o.width ?? C.width;
+  const H = C.header;
+  const headH = H.pad[0] + H.tab + H.pad[2] + 1;
+  const sides = chatSides(view);
+  const tabs = [];
+  const bold = font(scale, 1, 650);
+  const names = { room: view.chat.unread && side !== "room" ? `Room chat: ${view.chat.unread} new` : "Room chat", letters: view.letters.title, feed: "My public feed" };
+  let tx = 1 + H.pad[3];
+  const close = { id: "chat-close", kind: "close", x: width - 2 - H.pad[1] - 30, y: H.pad[0], w: 30, h: 30 };
+  const fitted = (words, f, room) => {
+    if (m(words, f) <= room) return words;
+    const chars = [...words];
+    let lo = 0, hi = chars.length;
+    while (lo < hi) {
+      const n = Math.ceil((lo + hi) / 2);
+      if (m(chars.slice(0, n).join("") + "\u2026", f) <= room) lo = n;
+      else hi = n - 1;
+    }
+    return chars.slice(0, lo).join("").trimEnd() + "\u2026";
+  };
+  const title = fitted(
+    side === "feed" ? view.feed.title : side === "letters" ? view.letters.title : view.chat.title,
+    bold,
+    close.x - tx - 4
+  );
+  if (sides.length > 1) {
+    const widths = sides.map((s) => 20 + m(names[s], bold));
+    let room = close.x - tx - 4 * sides.length;
+    const shortest = widths.map((_, i) => i).sort((a, b) => widths[a] - widths[b]);
+    shortest.forEach((i, n) => {
+      widths[i] = Math.min(widths[i], room / (sides.length - n));
+      room -= widths[i];
+    });
+    sides.forEach((s, i) => {
+      const w = widths[i];
+      tabs.push({ id: `chat-tab:${s}`, kind: "tab", x: tx, y: H.pad[0], w, h: H.tab, lines: [fitted(names[s], bold, w - 20)] });
+      tx += w + 4;
+    });
+  }
+  const inner = width - 2 - 2 * C.list.pad[1];
+  const small = font(scale, 0.9);
+  const lead = side !== "room" ? wrapWords(m, side === "feed" ? view.feed.lead : view.letters.lead, small, width - 2 - 28).filter(Boolean) : [];
+  const saidText = side === "feed" ? view.feed.said : side === "letters" ? view.letters.said : "";
+  const said = saidText ? wrapWords(m, saidText, small, width - 2 - 24) : [];
+  const leadH = lead.length ? 8 + lead.length * 0.9 * S * scale * LH : 0;
+  const saidH = said.length ? said.length * 0.9 * S * scale * LH + 8 : 0;
+  const typed = o.writing ? typing.writingBox(m, scale, width - 2 - 2 * C.form.pad, o.writing) : null;
+  const keysH = o.writing ? typing.layKeys(width, 0, o.writing).height : 0;
+  const formH = 2 * C.form.pad + (typed ? SHEET_LOOK.writing.head + SHEET_LOOK.writing.gap + typed.h : C.form.box) + 1;
+  const feed = side === "feed";
+  const suggestion = side === "letters" ? view.letters.suggestion : "";
+  const sendWords = feed ? "Send out a post" : suggestion ? "Send it" : "Send";
+  const sendW = 26 + m(sendWords, font(scale, 1, feed ? 650 : 500)) + 2;
+  const formY = feed && !typed ? headH + leadH : o.height - 1 - formH - keysH;
+  const writeW = width - 2 - 2 * C.form.pad - C.form.gap - sendW;
+  const placeholder = feed ? "Write a post" : suggestion ? suggestion.replace(/\s+/g, " ") : side === "letters" ? `Write to ${view.letters.with}, privately` : "Write to the room";
+  const writeLabel = fitted(placeholder, font(scale, 16 / (S * scale) * scale), writeW - 22);
+  const write = {
+    id: "chat-write",
+    kind: "field",
+    x: 1 + C.form.pad,
+    y: formY + 1 + C.form.pad,
+    w: writeW,
+    h: C.form.box,
+    lines: [suggestion ? writeLabel : placeholder]
+  };
+  const send = { id: suggestion ? "chat-suggestion" : "chat-write", kind: "row", x: write.x + write.w + C.form.gap, y: write.y, w: sendW, h: C.form.box, lines: [sendWords] };
+  const listTop = feed ? formY + formH + saidH : headH + leadH;
+  const listBottom = feed ? o.height - 1 : formY - saidH;
+  const LHpx = S * scale * LH;
+  const raw = side === "room" ? view.chat.lines.map((l) => ({ who: l.note ? "" : l.who, text: l.text, small: "", mine: l.mine, note: l.note, color: l.color, faint: false })) : side === "feed" ? [...view.feed.posts].map((p) => ({ who: "", text: p.text, small: p.state === "sending" ? "Sending\u2026" : p.state === "failed" ? "Not sent" : p.state === "removing" ? "Taking it back\u2026" : ago(p.at), mine: true, note: false, color: "", faint: p.state !== "out" })) : view.letters.lines.map((l) => ({ who: l.mine ? "" : l.who, text: l.text, small: l.state === "sending" ? "Sending\u2026" : l.state === "failed" ? "Not sent" : ago(l.at), mine: l.mine, note: false, color: "", faint: l.state === "sending" }));
+  const urls = [];
+  const laid = raw.map((r) => {
+    const f = r.note ? font(scale, 0.93) : font(scale);
+    const nameW = r.who ? m(r.who, bold) + 0.45 * S * scale : 0;
+    if (side === "room" && !r.note && chatParts(r.text).some((p) => p.link)) {
+      const parts = wrapRuns(m, r.text, f, inner - nameW, inner, urls);
+      const text2 = parts.map((row) => row.map((run) => run.text).join(""));
+      const h2 = text2.length * LHpx + (r.small ? 3 + 0.86 * S * scale * LH : 0);
+      return { ...r, text: text2, parts, h: h2 };
+    }
+    const words = wrapWords(m, `${"\u2007".repeat(0)}${r.text}`, f, inner - nameW);
+    const rest = words.length > 1 ? wrapWords(m, words.slice(1).join(" "), f, inner) : [];
+    const text = words.length ? [words[0], ...rest] : [""];
+    const h = text.length * (r.note ? 0.93 : 1) * LHpx + (r.small ? 3 + 0.86 * S * scale * LH : 0) + (feed ? 20 : 0);
+    return { ...r, text, h };
+  });
+  const lines = [];
+  const gap = feed ? 0 : C.list.gap;
+  if (feed) {
+    let y = listTop + 1;
+    for (const l of [...laid].reverse()) {
+      if (y + l.h > listBottom) break;
+      lines.push({ ...l, y: y + 10 });
+      y += l.h + gap;
+    }
+  } else {
+    let y = listBottom - C.list.pad[0];
+    for (const l of [...laid].reverse()) {
+      if (y - l.h < listTop + C.list.pad[0]) break;
+      y -= l.h;
+      lines.unshift({ ...l, y });
+      y -= gap;
+    }
+  }
+  const links = [];
+  if (view.chat.follows)
+    for (const l of lines) {
+      if (!l.parts) continue;
+      const f = font(scale);
+      l.parts.forEach((row, i) => {
+        let x = 1 + C.list.pad[1] + (i === 0 && l.who ? m(l.who, bold) + 0.45 * S * scale : 0);
+        for (const run of row) {
+          const w = m(run.text, f);
+          if (run.link !== void 0) links.push({ box: { id: `chat-link:${links.length}`, kind: "row", x, y: l.y + i * LHpx, w, h: LHpx }, url: urls[run.link] });
+          x += w;
+        }
+      });
+    }
+  const emptyWords = side === "room" ? "Nobody has written anything yet. What is written here goes to the people in this room, and is kept nowhere." : side === "feed" ? view.feed.loading ? "Finding your posts." : "You haven't sent out a post yet." : "Nothing written yet.";
+  const empty = raw.length ? [] : wrapWords(m, emptyWords, font(scale), width - 2 - 28);
+  const across = width - 2 - 2 * C.form.pad;
+  const writing = o.writing ? typing.writingPlaces(m, scale, typing.layKeys(width, o.height - 1 - keysH, o.writing).keys, { x: write.x, y: write.y, w: across, h: SHEET_LOOK.writing.head + SHEET_LOOK.writing.gap + typed.h }, write.x, write.y, across, o.writing) : void 0;
+  return { ...writing ? { writing } : {}, width, height: o.height, side, tabs, title, close, write, writeLabel, send, suggested: !!suggestion, lead, said, lines, links, empty };
+}
+function drawChat(g, view, L, o) {
+  const C0 = useSkin(view, "panels");
+  const k = o.scale;
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const A = rgb(C0.accent);
+  const I = rgb(C0.ink);
+  const Gl = rgb(C0.glass);
+  const acc = (a) => `rgba(${A}, ${a})`;
+  const ink = (a) => `rgba(${I}, ${a})`;
+  const C = CHAT_LOOK;
+  const box = (x, y, w, h, r) => {
+    g.beginPath();
+    g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, corners(r));
+  };
+  const text = (words, x, y, f, color) => {
+    g.font = f;
+    g.fillStyle = color;
+    g.textBaseline = "top";
+    g.fillText(words, x, y);
+  };
+  const LHpx = S * scale * LH;
+  g.setTransform(k, 0, 0, k, -(o.part?.x ?? 0) * k, -(o.part?.y ?? 0) * k);
+  g.clearRect(0, 0, L.width, L.height);
+  box(0, 0, L.width, L.height, o.writing ? SHEET_LOOK.sheet.corners : C.corners);
+  g.fillStyle = `rgba(${Gl}, ${groundOf(o)})`;
+  g.fill();
+  g.lineWidth = 1;
+  g.strokeStyle = acc(SHEET_LOOK.glass.edge);
+  g.stroke();
+  g.fillStyle = acc(o.writing ? 0 : 1);
+  g.fillRect(L.width - C.edge, C.corners[1], C.edge, L.height - C.corners[1] - C.corners[2]);
+  const H = C.header;
+  const headH = H.pad[0] + H.tab + H.pad[2];
+  const bold = font(scale, 1, 650);
+  if (L.tabs.length) {
+    for (const t of L.tabs) {
+      const on = t.id === `chat-tab:${L.side}`;
+      if (o.hot === t.id) lightAimed(g, box, ink, t, [8, 8, 0, 0]);
+      if (on) {
+        g.fillStyle = acc(1);
+        g.fillRect(t.x, t.y + t.h - 2, t.w, 2);
+      }
+      g.textBaseline = "middle";
+      g.font = bold;
+      g.fillStyle = on ? ink(1) : ink(0.75);
+      g.fillText(t.lines?.[0] ?? "", t.x + 10, t.y + t.h / 2);
+    }
+  } else {
+    g.textBaseline = "middle";
+    g.font = bold;
+    g.fillStyle = ink(1);
+    g.fillText(L.title, 1 + H.pad[3], H.pad[0] + H.tab / 2);
+  }
+  if (o.hot === L.close.id) lightAimed(g, box, ink, L.close, 8);
+  iconAt(g, "close", L.close.x + (30 - 1.2 * S * scale) / 2, L.close.y + (30 - 1.2 * S * scale) / 2, 1.2 * S * scale, o.hot === L.close.id ? ink(1) : ink(0.7));
+  g.fillStyle = acc(SHEET_LOOK.rows.line);
+  g.fillRect(1, headH, L.width - 2, 1);
+  const small = font(scale, 0.9);
+  L.lead.forEach((line, i) => text(line, 1 + 14, headH + 1 + 8 + i * 0.9 * LHpx, small, ink(0.7)));
+  if (L.writing && o.writing) {
+    const middle = (words, x, y, f, color, mid = true) => {
+      g.font = f;
+      g.fillStyle = color;
+      g.textBaseline = mid ? "middle" : "top";
+      g.fillText(words, x, y);
+    };
+    const glass = (a) => `rgba(${Gl}, ${a})`;
+    const p = { acc, ink, glass, warn: acc, box, textAt: middle, scale };
+    typing.drawWriting(g, L.write.lines?.[0] ?? "", o.writing, p, L.write.x, L.write.y, L.width - 2 - 2 * C.form.pad);
+    typing.drawKeys(g, L.writing, o, p, L.width);
+  } else {
+    box(L.write.x, L.write.y, L.write.w, L.write.h, 9);
+    g.fillStyle = ink(0.07);
+    g.fill();
+    g.strokeStyle = ink(0.22);
+    g.stroke();
+    if (o.hot === L.write.id) lightAimed(g, box, ink, L.write, 9);
+    g.textBaseline = "middle";
+    g.font = font(scale, 16 / (S * scale) * scale);
+    g.fillStyle = ink(0.5);
+    g.fillText(L.writeLabel, L.write.x + 11, L.write.y + L.write.h / 2, L.write.w - 22);
+    box(L.send.x, L.send.y, L.send.w, L.send.h, 9);
+    g.fillStyle = acc(0.18);
+    g.fill();
+    g.strokeStyle = acc(0.7);
+    g.stroke();
+    if (o.hot === L.send.id) lightAimed(g, box, ink, L.send, 9);
+    g.font = font(scale, 1, L.side === "feed" ? 650 : 500);
+    g.fillStyle = ink(1);
+    g.fillText(L.send.lines?.[0] ?? "", L.send.x + 13, L.send.y + L.send.h / 2);
+  }
+  const formTop = L.write.y - 1 - C.form.pad;
+  g.fillStyle = acc(SHEET_LOOK.rows.line);
+  if (L.side === "feed") g.fillRect(1, L.write.y + L.write.h + C.form.pad, L.width - 2, 1);
+  else g.fillRect(1, formTop, L.width - 2, 1);
+  const saidTop = L.side === "feed" ? L.write.y + L.write.h + C.form.pad + 1 : formTop - L.said.length * 0.9 * LHpx - 8;
+  L.said.forEach((line, i) => text(line, 1 + 12, saidTop + i * 0.9 * LHpx, small, ink(0.7)));
+  const x0 = 1 + C.list.pad[1];
+  for (const l of L.lines) {
+    g.globalAlpha = l.faint ? 0.65 : 1;
+    let y = l.y;
+    l.text.forEach((line, i) => {
+      let x = x0;
+      if (i === 0 && l.who) {
+        g.font = bold;
+        g.fillStyle = l.mine ? ink(0.62) : l.color || acc(1);
+        g.textBaseline = "top";
+        g.fillText(l.who, x, y);
+        x += g.measureText(l.who).width + 0.45 * S * scale;
+      }
+      const runs = l.parts?.[i];
+      if (runs) {
+        g.font = font(scale);
+        for (const run of runs) {
+          const w = g.measureText(run.text).width;
+          if (run.link !== void 0) {
+            const hot = L.links.some((k2) => k2.box.id === o.hot && Math.abs(k2.box.x - x) < 0.5 && Math.abs(k2.box.y - y) < 0.5);
+            if (hot) {
+              box(x - 2, y - 1, w + 4, LHpx, 4);
+              g.fillStyle = acc(0.18);
+              g.fill();
+            }
+            text(run.text, x, y, font(scale), acc(1));
+            g.fillStyle = acc(0.8);
+            g.fillRect(x, y + S * scale * 1.12, w, 1);
+          } else text(run.text, x, y, font(scale), ink(1));
+          x += w;
+        }
+      } else text(line, x, y, l.note ? font(scale, 0.93) : font(scale), l.note ? ink(0.6) : ink(1));
+      y += (l.note ? 0.93 : 1) * LHpx;
+    });
+    if (l.small) text(l.small, x0, y + 3, font(scale, 0.86), ink(0.55));
+    g.globalAlpha = 1;
+    if (L.side === "feed") {
+      g.fillStyle = ink(0.12);
+      g.fillRect(x0, l.y + (l.text.length * LHpx + (l.small ? 3 + 0.86 * LHpx : 0)) + 10, L.width - 2 - 2 * C.list.pad[1], 1);
+    }
+  }
+  if (L.empty.length) {
+    const top = L.side === "feed" ? L.write.y + L.write.h + C.form.pad + 14 : headH + 1 + 14 + L.lead.length * 0.9 * LHpx;
+    L.empty.forEach((line, i) => text(line, 1 + 14, top + i * LHpx, font(scale), ink(0.7)));
+  }
+}
+function sliderTrack(b, words, measure, scale) {
+  const D = SHEET_LOOK.slide;
+  const tw = measure(words, font(scale, D.time, 400, true));
+  return { left: b.x + 1 + D.pad[1], wide: b.w - 2 - 2 * D.pad[1] - tw - D.gap[1] };
+}
+var meansOf = (b) => {
+  const words = b.kind === "nowkey" ? b.lines?.[0] : b.item?.label;
+  return words ? { means: pressMeans(words) } : {};
+};
+function sheetPresses(L, rowsScroll) {
+  const out = [];
+  const plain = (id) => ["close", "pin", "tabs-left", "tabs-right"].includes(id) || id.startsWith("tab:");
+  const careful = (b) => b.careful ?? (b.item ? carefulRow(b.item) : !!L.workspace && !plain(b.id));
+  const add = (b) => {
+    if (b && b.w > 0 && b.h > 0) out.push({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...careful(b) ? { careful: true } : {}, ...b.off ? { off: true } : {}, ...meansOf(b) });
+  };
+  for (const t of L.tabs) add(L.local ? { ...t, x: t.x - L.tabsScroll } : boxAt(L, t.id, rowsScroll));
+  for (const id of ["tabs-left", "tabs-right"]) add(boxAt(L, id, rowsScroll));
+  if (L.rowsAt) {
+    const [top, foot] = [L.rowsAt.y + 1, L.rowsAt.y + L.rowsAt.h];
+    const scroll = Math.max(0, Math.min(rowsScroll, L.rowsContent - L.rowsAt.h));
+    for (const b of L.rows) {
+      if (!takesPress(b)) continue;
+      const y = Math.max(top, b.y - scroll);
+      const h = Math.min(foot, b.y - scroll + b.h) - y;
+      if (h > 0) add({ ...b, y, h });
+    }
+  }
+  add(L.pin);
+  add(L.close);
+  if (L.says.id === "says-more") add(L.says);
+  return out;
+}
+var barPresses = (B) => B.keys.map((k) => ({ id: k.id, x: k.x, y: k.y - 6, w: k.w, h: k.h + 6, ...carefulRow(k.item) ? { careful: true } : {}, ...meansOf(k) }));
+var chatPresses = (L) => {
+  const links = L.links.map((k) => k.box);
+  return [...L.tabs, L.close, L.write, L.send, ...links].map((b) => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...b.id === "chat-suggestion" || links.includes(b) ? { careful: true } : {} }));
+};
+function chatAt(L, x, y) {
+  for (const b of [...L.tabs, L.close, L.write, L.send, ...L.links.map((k) => k.box)]) if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return b.id;
+  return null;
+}
+
+// packages/sdk/src/key-sheet.ts
+var pageLook = null;
+function setKeyLookOfPage(look) {
+  pageLook = look;
+}
+var keyLookOfPage = () => pageLook?.() ?? null;
+var KEY_SHEET = {
+  /** The flat menu's pixels across, and metres to each: 0.65 m wide. */
+  width: 480,
+  perPx: 135e-5
+};
+var KEY_SHEET_SCALE = 2;
+function fieldPart(field) {
+  const x = Math.floor(field.x * KEY_SHEET_SCALE) / KEY_SHEET_SCALE;
+  const y = Math.floor(field.y * KEY_SHEET_SCALE) / KEY_SHEET_SCALE;
+  return { x, y, w: Math.ceil(field.w * KEY_SHEET_SCALE) / KEY_SHEET_SCALE, h: Math.ceil(field.h * KEY_SHEET_SCALE) / KEY_SHEET_SCALE };
+}
+
+// packages/sdk/src/sheet-place.ts
+import * as THREE2 from "three";
+function canvasTexture(had, canvas) {
+  if (had && had.image === canvas && had.userData.w === canvas.width && had.userData.h === canvas.height) {
+    had.needsUpdate = true;
+    return had;
+  }
+  had?.dispose();
+  const texture = new THREE2.CanvasTexture(canvas);
+  texture.colorSpace = THREE2.SRGBColorSpace;
+  texture.anisotropy = 8;
+  texture.userData = { w: canvas.width, h: canvas.height };
+  return texture;
+}
+function paintOn(mesh, canvas) {
+  const material = mesh.material;
+  const had = material.map;
+  material.map = canvasTexture(had, canvas);
+  if (!had) material.needsUpdate = true;
+}
+function sheetPlaces(mesh) {
+  const at = [new THREE2.Vector4(), new THREE2.Vector4()];
+  const maps = [{ value: null }, { value: null }];
+  mesh.material.onBeforeCompile = (shader) => {
+    at.forEach((value, i) => {
+      shader.uniforms[`nswpPlaceAt${i}`] = { value };
+      shader.uniforms[`nswpPlace${i}`] = maps[i];
+    });
+    const each = (i) => `
+  if (all(greaterThan(vMapUv, nswpPlaceAt${i}.xy)) && all(lessThan(vMapUv, nswpPlaceAt${i}.zw))) {
+    vec2 nswpSize = nswpPlaceAt${i}.zw - nswpPlaceAt${i}.xy;
+    diffuseColor = vec4(diffuse, opacity) * textureGrad(nswpPlace${i}, (vMapUv - nswpPlaceAt${i}.xy) / nswpSize, nswpDx / nswpSize, nswpDy / nswpSize);
+  }`;
+    shader.fragmentShader = `uniform vec4 nswpPlaceAt0, nswpPlaceAt1;
+uniform sampler2D nswpPlace0, nswpPlace1;
+${shader.fragmentShader}`.replace("#include <map_fragment>", `#include <map_fragment>
+#ifdef USE_MAP
+  vec2 nswpDx = dFdx(vMapUv), nswpDy = dFdy(vMapUv);${each(0)}${each(1)}
+#endif`);
+  };
+  mesh.material.customProgramCacheKey = () => "nswp-sheet-places";
+  const place = (i) => ({
+    show(canvas, p, of) {
+      maps[i].value = canvasTexture(maps[i].value, canvas);
+      at[i].set(p.x / of.width, 1 - (p.y + p.h) / of.height, (p.x + p.w) / of.width, 1 - p.y / of.height);
+    },
+    clear: () => void at[i].set(0, 0, 0, 0)
+  });
+  return [place(0), place(1)];
+}
+
+export {
+  createInFront,
+  setKeyLookOfPage,
+  keyLookOfPage,
+  KEY_SHEET,
+  KEY_SHEET_SCALE,
+  fieldPart,
+  carefulRow,
+  writeWith,
+  menuWriting,
+  S,
+  LH,
+  skinNow,
+  useSkin,
+  font,
+  wrapWords,
+  kindLaid,
+  headsetBar,
+  boxAt,
+  inPart,
+  iconAt,
+  corners,
+  lightAimed,
+  groundOf,
+  layClock,
+  drawClock,
+  drawSheet,
+  drawBar,
+  createMenuDrawing,
+  ASKED_BOX,
+  keyRound,
+  chatSides,
+  layChat,
+  drawChat,
+  sliderTrack,
+  sheetPresses,
+  barPresses,
+  chatPresses,
+  chatAt,
+  paintOn,
+  sheetPlaces
+};
