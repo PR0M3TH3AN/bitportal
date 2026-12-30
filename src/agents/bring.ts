@@ -1,7 +1,7 @@
 /** "Bring in a list": a file of requests, what is in it, and one approval in BitLogin (shared/board-bring.ts). */
 import type { NostrEvent } from "@nswp/core";
 import type { Card } from "../shared/board.js";
-import { byProject, keepRun, notThere, readBrought, readList, runFor, waitFor, type BringItem, type BringRequest, type Run } from "../shared/board-bring.js";
+import { byProject, keepRun, notThere, readBrought, readersLine, readList, runFor, waitFor, type BringItem, type BringRequest, type Run } from "../shared/board-bring.js";
 
 export interface BringPlace {
   /** Whether this BitLogin can do it, for who is signed in now. */
@@ -96,7 +96,7 @@ export function bringView(place: BringPlace) {
     const rest = items.filter((i) => i.priority === 3).length;
     draw([...before, ...(there ? [el("p", `${requests(there)} from this file ${there === 1 ? "is" : "are"} on your board already.`)] : []),
       el("p", `${requests(items.length)} ${items.length === 1 ? "comes" : "come"} in${there ? " now" : ""}:`), projects(items), ...(rest ? [el("p", `${rest === 1 ? "One of them is" : `${n(rest)} of them are`} on hold. The board keeps those behind the button "On hold".`, "quiet")] : []),
-      el("p", "BitLogin shows you all of them and asks once. Only you and those who take part in your board can read them.", "quiet")],
+      el("p", `BitLogin shows you all of them and asks once. ${readersLine(roster)}`, "quiet")],
     [button(before.length ? "Go on in BitLogin" : "Review in BitLogin", () => go(owner, roster, run, items, of, before), "main")]);
   }
   async function go(owner: string, roster: NostrEvent, run: Run, items: BringItem[], of: number, before: Node[]): Promise<void> {
@@ -115,7 +115,12 @@ export function bringView(place: BringPlace) {
     }
     const not = got.refused.length ? [el("p", `BitRelay refused ${requests(got.refused.length)}:`, "wrong"), ...got.refused.slice(0, 10).map((i) => el("p", i.title)), ...(got.refused.length > 10 ? [el("p", `and ${n(got.refused.length - 10)} more`)] : [])] : [];
     if (got.left.length) return ready(owner, roster, run, got.left, of, [el("p", got.why, "wrong"), ...not]);
-    draw([el("p", `${requests(of - got.refused.length)} ${of - got.refused.length === 1 ? "is" : "are"} on your board.`), ...not, el("p", "They show here as soon as one of your computers has put the board together, in a minute or two.", "quiet")], [button("Done", () => sheet.close(), "main")]);
+    const wait = el("p", "They show here as soon as one of your computers has put the board together, in a minute or two.", "quiet");
+    draw([el("p", `${requests(of - got.refused.length)} ${of - got.refused.length === 1 ? "is" : "are"} on your board.`), ...not, wait], [button("Done", () => sheet.close(), "main")]);
+    // Said only until the board behind this window has them all.
+    const came = items.filter((i) => !got.refused.includes(i));
+    const look = (): void => { if (mine !== at || !sheet.open) return; if (notThere(came, place.cards()).length) setTimeout(look, 2000); else wait.remove(); };
+    look();
   }
   file.onchange = async () => {
     const f = file.files?.[0];

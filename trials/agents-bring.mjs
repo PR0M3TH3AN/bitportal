@@ -41,7 +41,7 @@ function begin({ taken, roster }) {
   window.board = app.boardView(desk, {
     chat: () => false, people: () => { window.people = true; }, projects: () => [], on: () => true,
     bring: {
-      can: () => true, me: () => ME, roster: async () => (roster ? { created_at: window.rosterAt ?? began } : null),
+      can: () => true, me: () => ME, roster: async () => (roster ? { created_at: window.rosterAt ?? began, tags: [["p", "2".repeat(64), "runner"]] } : null),
       review: async (r) => {
         requests.push({ ...r, items: r.items.length });
         const how = plan.shift() ?? {};
@@ -98,6 +98,7 @@ try {
   await says("This file isn't a list of requests.");
   await v.choose(items);
   await says(`${count} requests come in:`);
+  await says("You and the computer you chose can read them. An agent working on it could read them too.");
   await v.shot("bring-2-what-comes");
   assert.equal(await v.page.evaluate(() => requests.length), 0, "nothing is asked before the press");
 
@@ -113,6 +114,8 @@ try {
   await v.press("Go on in BitLogin");
   await says("BitRelay refused 1 request:");
   await says(`${(items.length - 1).toLocaleString("en-US")} requests are on your board.`);
+  // "In a minute or two" is said only until the board behind has them all.
+  await v.sheet.getByText("They show here as soon as").waitFor({ state: "detached" });
   await v.shot("bring-5-done");
   const [one, two] = await v.page.evaluate(() => requests);
   assert.deepEqual([one.items, two.items, two.run, two.at], [items.length, items.length - 600, one.run, one.at], "the rest, in the same run");

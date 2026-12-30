@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { byProject, keepRun, notThere, readBrought, readList, runFor, waitFor, type BringItem } from "../src/shared/board-bring.js";
+import { byProject, keepRun, notThere, readBrought, readersLine, readList, runFor, waitFor, type BringItem } from "../src/shared/board-bring.js";
 import type { Card } from "../src/shared/board.js";
 
 const file = (items: unknown) => JSON.stringify({ v: 1, items }), ME = "1".repeat(64);
@@ -53,6 +53,13 @@ it("begins anew after a run that was begun only once the board shows what that o
   const lost = await begun();
   expect(await runFor(ME, items, NOW - 60, lost, later, NOW + 2400), "nobody heard how it ended: BitLogin may have gone on").toBeNull();
   expect(await runFor(ME, items, NOW - 60, lost, later, NOW + 2406)).not.toBeNull();
+});
+
+it("says who can read them: the computers and agents they chose, and who works there", () => {
+  const line = (...roles: string[]) => readersLine({ tags: [["d", "x"], ...roles.map((r, i) => ["p", String(i).repeat(64), r])] });
+  expect(line("runner")).toBe("You and the computer you chose can read them. An agent working on it could read them too.");
+  expect(line("runner", "runner")).toBe("You and the computers you chose can read them. An agent working on one of them could read them too.");
+  expect(line("runner", "runner", "agent")).toBe("You, the computers and the agent you chose can read them. Other agents working on one of those computers could read them too.");
 });
 
 it("waits until the list of computers is a minute old", () => {
