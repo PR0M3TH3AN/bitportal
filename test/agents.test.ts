@@ -424,6 +424,22 @@ describe("a whole exchange with a computer, sealed for real", () => {
       expect(JSON.stringify(s.stored)).not.toContain("Run npm test?");
     } finally { a.stop(); }
   });
+  it("asks for no list after a moment away, unless a connection went", async () => {
+    const s = standIns(), open: AgentsSocket[] = [];
+    let ahead = 0;
+    const a = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], now: () => Date.now() + ahead,
+      socket: (url) => { const ws = s.socket(url); open.push(ws); return ws; } });
+    a.start();
+    try {
+      a.looking();
+      expect(await until(() => !!a.computers()[0]?.state)).toBe(true);
+      const asked = s.lists.length, back = async (how: "glance" | "resume") => { ahead += 6000; a.looking(how); await new Promise((r) => setTimeout(r, 150)); return s.lists.length - asked; };
+      for (let i = 0; i < 5; i++) expect(await back("glance")).toBe(0);
+      expect(await back("resume")).toBe(1);
+      open.at(-1)!.onclose?.();
+      expect(await back("glance")).toBe(2);
+    } finally { a.stop(); }
+  });
   it("drops a command approval when the user switches threads during signing",async()=>{
     const s=standIns({questionTTL:120});
     const signer=vaultOf(OWNER_SK);

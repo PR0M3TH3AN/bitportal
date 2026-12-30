@@ -57,6 +57,9 @@ draw();
 (window as unknown as { who: unknown }).who = {
   asked, sent, taken, draw,
   leaves(c: Content | null) { leaves = c; },
+  /** This computer takes files, and a message it is sent doesn't arrive. */
+  files() { Object.assign(computer, { temporaryFiles: true }); sessions = sessions.map((s) => ({ ...s, files: true }) as AgentSession); draw(); },
+  refuses(why: string) { known.send = async () => ({ ok: false, said: why }); },
   /** Claude's allowance is used up, until then (seconds; 0: nobody said when). */
   out(until: number) { usage = { at: now(), windows: [], exhausted: true, ...(until ? { reset: until } : {}) }; draw(); },
   /** Whether this computer lets another AI go on at all: most don't at first. */

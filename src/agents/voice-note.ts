@@ -3,12 +3,12 @@
 export function voiceNote(button:HTMLButtonElement, discard:HTMLButtonElement,
   ready:(file:File)=>void, say:(message:string)=>void, redraw:()=>void) {
   let recorder:MediaRecorder|undefined, stream:MediaStream|undefined;
-  let generation=0, busy=false, timer:ReturnType<typeof setInterval>|undefined;
+  let generation=0, busy=false, kept=false, timer:ReturnType<typeof setInterval>|undefined;
   const supported=!!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder!=="undefined" &&
     MediaRecorder.isTypeSupported?.("audio/webm;codecs=opus") === true;
   function cancel(){
     generation++;
-    busy=false;
+    busy=kept=false;
     clearInterval(timer);
     if(recorder?.state==="recording") recorder.stop();
     stream?.getTracks().forEach(t=>t.stop());
@@ -47,9 +47,10 @@ export function voiceNote(button:HTMLButtonElement, discard:HTMLButtonElement,
       capture.onerror=()=>fail("Couldn’t record audio. Try attaching a file.");
       capture.onstop=()=>{
         if(token!==generation) return;
-        if(!size || document.hidden) return fail("No voice note saved.");
+        if(!size) return fail("No voice note saved.");
+        const early=kept;
         cancel();
-        say("Voice note ready. Listen before sending.");
+        say(early ? "The recording stopped as this went out of sight. What you said until then is here." : "Voice note ready. Listen before sending.");
         ready(new File(parts,"Voice-note.webm",{type:"audio/webm"}));
         redraw();
       };
@@ -67,5 +68,12 @@ export function voiceNote(button:HTMLButtonElement, discard:HTMLButtonElement,
       tick();
     } catch {fail("Couldn’t record. Check microphone access or attach an audio file.");}
   }
-  return {cancel,press,supported,busy:()=>busy};
+  /** The page goes out of sight: nobody is recorded there, so the microphone is off at once. What they said so far stays. */
+  function leave(){
+    if(recorder?.state!=="recording") return cancel();
+    kept=true;
+    recorder.stop();
+    stream?.getTracks().forEach(t=>t.stop());
+  }
+  return {cancel,leave,press,supported,busy:()=>busy};
 }
