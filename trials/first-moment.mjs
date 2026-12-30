@@ -336,6 +336,8 @@ const cases = {
     await top.locator(".shell-cover .opening-again").tap();
     const up = await v.until(async () => { const l = await v.look(); return l.ready && !l.seen && !(await words(v)); }, 90_000);
     check(`${name}: connected again, "Try again" opens it`, up === true, { look: await v.look(), words: await words(v) });
+    const menu = await v.until(() => top.evaluate(() => [...(document.querySelector(".shell-menu nswp-hud")?.shadowRoot?.querySelectorAll("button") ?? [])].map((b) => { const r = b.getBoundingClientRect(); return r.width && r.top >= 0 && r.bottom <= innerHeight && b.checkVisibility() ? (b.getAttribute("aria-label") || b.textContent).trim() : ""; }).filter((t) => /^(Menu|Home)/.test(t)).length >= 2), 8000);
+    check(`${name}: and the menu and its bar are there`, menu === true);
     await v.shot("there");
     v.errors = v.errors.filter((e) => !e.includes("the trial's own"));
     await over(name, v);

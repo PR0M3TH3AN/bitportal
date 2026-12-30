@@ -155,8 +155,9 @@ export interface MenuAim {
     down(raycaster: THREE.Raycaster, hand: number): boolean;
     /**
      * It was let go, as a press. True where that press is nobody else's: it began on the keyboard, or it is let go on what
-     * wasn't there as it began (a menu since opened, another page of it, a row or a panel that came). Where it began
-     * otherwise doesn't matter, nor that a row's words have changed since.
+     * wasn't there as it began (a menu since opened, another page of it, a row or a panel that came), or on what has come to
+     * mean something else since (`PressBox.means`: "Join them", now "Leave"). Where it began otherwise doesn't matter, nor a
+     * count that has changed in its words.
      */
     up(raycaster: THREE.Raycaster, hand: number): boolean;
     /** It ended, with or without a press. */

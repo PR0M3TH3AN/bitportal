@@ -79,6 +79,18 @@ export declare const ARM_MENU: {
     readonly waitS: 4;
 };
 /**
+ * The menu stays with the arm (the owner, 2026-12-28: "i like when the large panel is open connected to the arm and not
+ * floating in space"). Something that opens it while no wrist is up waits there for one: `line` says so once it has waited
+ * `sayAfterS`, so never to somebody whose arm is just coming up, and after `forS` seconds nothing waits any more. On the
+ * arm, the menu stands still from the pull of the other hand's trigger to its release, `stillS` at the most.
+ */
+export declare const ON_THE_WRIST: {
+    readonly line: "It's on your wrist.";
+    readonly sayAfterS: 0.6;
+    readonly forS: 20;
+    readonly stillS: 1;
+};
+/**
  * The forearm, from a hand's grip (docs/backlog/headset-menu-on-the-arm.md, "Where it sits, from the owner's Quest").
  * In WebXR's grip space, which the artist's hands are authored in (packages/sdk/assets/hands): x runs across the palm,
  * out of the left palm and into the right; the fingers close round z, and -z is the way the thumb points, as a sword
@@ -214,6 +226,34 @@ export interface ArmPlace {
  * aside, and for how wide a bar, is settled as it opens or changes sides, and kept: it never slides under a press.
  */
 export declare function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?: ArmKept, bar?: number): ArmPlace;
+/**
+ * A bare hand's wrist, as WebXR's hand tracking gives it (the joint `wrist`): where it is, and its own y and z axes (unit).
+ * Its z points up the forearm, away from the fingers; its y out of the back of the hand; its x toward the thumb on a left
+ * hand, and away from it on a right one.
+ */
+export interface ArmWrist {
+    at: Vec3;
+    y: Vec3;
+    z: Vec3;
+}
+/**
+ * From a bare hand's wrist joint to the point on the forearm's middle that `armPlace` measures from: metres up the forearm,
+ * toward the back of the hand, and toward the thumb. COMPUTED, NOT MEASURED, and to be set on a headset. The joint is the
+ * middle of the wrist, so nothing to either side; and that point is 5.6 mm farther up the forearm than the wrist of the
+ * artist's hand on a controller (`FOREARM`: both in the grip's own space, their distance along `elbow`).
+ */
+export declare const WRIST_JOINT: {
+    readonly up: 0.0056;
+    readonly back: 0;
+    readonly thumb: 0;
+};
+/**
+ * The grip a controller would have on the forearm of this bare hand, for `armPlace` and `palmUpNow`. A bare hand's own grip
+ * won't do: a controller's is turned 45° from the forearm it is held by, and a bare hand's isn't (iwer's hands, recorded on
+ * a Quest: placed by it, everything on the arm is 45° off the forearm, toward the little finger). The joint turns with the
+ * hand, so a bent wrist turns what is on the arm a little too, as it does with a controller.
+ */
+export declare function armGripFromWrist(wrist: ArmWrist, side: "left" | "right"): ArmGrip;
 /** The line said once, the first time a visitor is in a headset: how to find the menu. */
 export declare const FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
 /** Where it is kept that it was said, so it is said once. */
@@ -249,6 +289,7 @@ export declare function createArmKeeper(): {
         dropped: boolean;
     };
     readonly arm: "left" | "right" | "";
+    take(side: "left" | "right"): void;
     drop(): void;
     reset(): void;
 };

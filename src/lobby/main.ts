@@ -8,7 +8,6 @@
 import { switchFor } from "../shared/usage-words.js";
 import { bindUsage, countOutcome, countUsage, usageAbout, usageWords } from "../shared/usage.js";
 import { shelfCounts } from "../shared/shelf-counts.js";
-import { performanceCheck } from "./performance.js";
 import { startSync } from "../shared/sync-run.js";
 import { prototypeNotice, usageNotice } from "../shared/notice.js";
 import { ASK_AT_EACH_DOOR, audienceOf, buildAirlockUrl, categoryWords, checkDestination, CURATION_SET_KIND, encodeNaddr, encodeNpub, shortNpub, WORLD_KIND, type Tally } from "@nswp/core";
@@ -1039,11 +1038,6 @@ function openSettings(): void {
     el("p", { class: "small" }, "Two things make a world yours. Its site admits the key you sign in with: in a world from the NSWP template, that is your npub as \"owner\" in world.json. And you announce its address with that key, on ", el("a", { href: "/publish/" }, "Announce a world"), "."),
     homeChecks,
     el("div", { class: "actions" }, homeCheck, homeUse),
-    performanceCheck(dialog, () => {
-      const kept = loadSettings();
-      const expected = DEFAULTS.relays.join("\n");
-      return rankBox.checked && kept.ranking && relays.value === expected && kept.relays.join("\n") === expected;
-    }),
     el("div", { class: "actions" }, cancel, save),
   );
   form.addEventListener("submit", (e) => {

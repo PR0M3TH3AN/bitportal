@@ -1,17 +1,18 @@
 import {
   LENT,
   createLentTab
-} from "./shared_QB3P6VJR.js";
+} from "./shared_ADRX2VQ3.js";
 import {
   visitorsOwnRow
-} from "./shared_7NMDORBC.js";
-import "./shared_FGVFL5CN.js";
+} from "./shared_S2MWKELY.js";
+import "./shared_JF3KHC23.js";
 import {
   barWheel,
   coverMayHaveChanged,
   onCoverChange,
-  overWorld
-} from "./shared_MB43EVBN.js";
+  overWorld,
+  pageHoldsMouse
+} from "./shared_KRSKEGKP.js";
 import {
   isSummons
 } from "./shared_AU6HJ4RZ.js";
@@ -25,11 +26,12 @@ import {
   helpWords,
   loadPicture,
   plainPress
-} from "./shared_HACYA4NO.js";
+} from "./shared_DTEHATQB.js";
 import {
   changeSettings,
   currentSettings,
   framed,
+  hearClientAsk,
   hearClientMenu,
   heardClientHas,
   heardClientLog,
@@ -39,7 +41,7 @@ import {
   sinceHere,
   speakMenu,
   startingForm
-} from "./shared_D6MN77KM.js";
+} from "./shared_KC445JCP.js";
 import "./shared_2V4GSS33.js";
 
 // packages/sdk/src/menu-above.ts
@@ -285,7 +287,7 @@ var rowsOf = (world) => new Map(
   [...world.sections.flatMap((s) => s.rows), ...world.hand ?? []].map((r) => [r.id, { kind: r.kind, accept: r.accept ?? [] }])
 );
 function portAbove(controls, opts = {}) {
-  const above = opts.above ?? { framed, sinceHere, say: sayToClient, hear: hearClientMenu };
+  const above = opts.above ?? { framed, sinceHere, say: sayToClient, hear: hearClientMenu, asked: hearClientAsk };
   const keys = opts.keys ?? (typeof window === "undefined" ? null : window);
   const watchers = /* @__PURE__ */ new Set();
   let has = false;
@@ -353,7 +355,7 @@ function portAbove(controls, opts = {}) {
     waiting = null;
     if (!has) return;
     const view = controls.view();
-    const world = { ...describeWorld(view, stateNow(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView() };
+    const world = { ...describeWorld(view, stateNow(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView(), ...pageHoldsMouse() ? { mouse: true } : {} };
     const text = JSON.stringify(world);
     if (text !== last) {
       last = text;
@@ -398,12 +400,16 @@ function portAbove(controls, opts = {}) {
     reported = comfortNow();
   };
   const stopView = controls.subscribe(changed);
+  if (typeof document !== "undefined") document.addEventListener?.("pointerlockchange", changed);
   const stopAsking = controls.onSignal((name) => {
     if (has && name.startsWith("show:")) above.say({ show: name.slice(5) });
   });
   const tick = setInterval(changed, 400);
   const stopSay = controls.onSay((text, more) => {
     if (has && text) above.say({ say: text.slice(0, MENU_LIMITS.say), ...more ? { more: more.slice(0, MENU_LIMITS.sayMore) } : {} });
+  });
+  const stopUnsay = controls.onUnsay?.((text) => {
+    if (has) above.say({ unsay: text.slice(0, MENU_LIMITS.say) });
   });
   const setHas = (next) => {
     if (next === has) return know();
@@ -535,6 +541,13 @@ function portAbove(controls, opts = {}) {
       leaving = setTimeout(() => leaving = null, LEAVE_MS);
     }
   });
+  above.asked?.(() => {
+    if (!has) return;
+    if (waiting) clearTimeout(waiting);
+    last = "";
+    said.clear();
+    describe();
+  });
   const tell = (key) => above.say({ key });
   const typing = (e) => {
     const at = e.composedPath?.()[0];
@@ -643,9 +656,12 @@ function portAbove(controls, opts = {}) {
       turnStop();
       if (leaving) clearTimeout(leaving);
       stopView();
+      if (typeof document !== "undefined") document.removeEventListener?.("pointerlockchange", changed);
       stopAsking();
       stopSay();
+      stopUnsay?.();
       above.hear(null);
+      above.asked?.(null);
       setSaver(null);
       hearPlaying(false);
       keys?.removeEventListener("wheel", wheel);

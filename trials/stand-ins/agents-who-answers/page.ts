@@ -31,6 +31,7 @@ const known: Record<string, unknown> = {
   computers: () => [computer], session: (h: string, id: string) => h === HOST ? sessions.find((s) => s.id === id) ?? null : null,
   lines: (_: string, id: string) => lines[id] ?? [], detail: () => ({ usage }), earlier: () => false, copies: () => [],
   historyStatus: () => ({ text: "", loading: false, retry: false }),
+  stopStatus: () => "",
   ask: async (_h: string, verb: string) => verb !== "leaves" ? { answered: true, ok: true, why: "", content: {} } :
     leaves ? { answered: true, ok: true, why: "", content: leaves } : { answered: false, ok: false, why: "", content: {} },
   takeover: async (_h: string, c: Content, on: typeof heard) => { asked.push(c); heard = on; return { ok: true, said: "" }; },
@@ -57,6 +58,9 @@ draw();
 (window as unknown as { who: unknown }).who = {
   asked, sent, taken, draw,
   leaves(c: Content | null) { leaves = c; },
+  /** This computer takes files, and a message it is sent doesn't arrive. */
+  files() { Object.assign(computer, { temporaryFiles: true }); sessions = sessions.map((s) => ({ ...s, files: true }) as AgentSession); draw(); },
+  refuses(why: string) { known.send = async () => ({ ok: false, said: why }); },
   /** Claude's allowance is used up, until then (seconds; 0: nobody said when). */
   out(until: number) { usage = { at: now(), windows: [], exhausted: true, ...(until ? { reset: until } : {}) }; draw(); },
   /** Whether this computer lets another AI go on at all: most don't at first. */

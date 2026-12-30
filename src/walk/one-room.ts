@@ -8,14 +8,9 @@
  * waits for the other, so the kit keeps its keys where they are until somebody is in a room. Leaving gives up a join on
  * its way: the next one asked for is a new one. A name they gave up (`gaveUp`) is no name.
  */
-export interface OneRoom {
-  /** The room a join is on its way to: its name (null for the site's own), or undefined while none is. */
-  going(): string | null | undefined;
-}
-
 type Join<O, R> = (name: string | null, options?: O) => Promise<R>;
 
-export function oneRoom<O, R>(room: { join: Join<O, R>; leave?: () => void }, here: () => { name: string; options: O } | null, gaveUp: (name: string) => boolean = () => false): OneRoom {
+export function oneRoom<O, R>(room: { join: Join<O, R>; leave?: () => void }, here: () => { name: string; options: O } | null, gaveUp: (name: string) => boolean = () => false): void {
   const join = room.join;
   let under: { name: string | null; done: Promise<R> } | null = null;
   room.join = (asked, given) => {
@@ -44,5 +39,4 @@ export function oneRoom<O, R>(room: { join: Join<O, R>; leave?: () => void }, he
       under = null;
       leave();
     };
-  return { going: () => under?.name };
 }
