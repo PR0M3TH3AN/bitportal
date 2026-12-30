@@ -60,7 +60,7 @@ it("stages one audio file for review only after stopping", async () => {
   expect(stopped).toHaveBeenCalledOnce();
   expect(note.busy()).toBe(false);
 });
-it("discards late permission, cancelled audio, oversized files and hidden recordings", async () => {
+it("discards late permission, cancelled audio, oversized files and a microphone given while the page is hidden", async () => {
   const { note, ready, stopped, chunk } = mic();
   const pending = note.press();
   note.cancel();
@@ -70,12 +70,34 @@ it("discards late permission, cancelled audio, oversized files and hidden record
   note.cancel();
   await note.press();
   chunk(1_999_973);
+  vi.stubGlobal("document", { hidden: true });
+  await note.press();
+  chunk();
+  expect(ready).not.toHaveBeenCalled();
+  expect(stopped).toHaveBeenCalledTimes(4);
+  expect(note.busy()).toBe(false);
+});
+it("turns the mic off as the page is hidden, and keeps what was said until then for review", async () => {
+  const { note, ready, stopped, say, chunk } = mic();
   await note.press();
   chunk();
   vi.stubGlobal("document", { hidden: true });
-  await note.press();
+  note.leave();
+  expect(stopped).toHaveBeenCalled();
+  expect(note.busy()).toBe(false);
+  expect(ready).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "audio/webm", size: 8 }));
+  expect(say).toHaveBeenLastCalledWith(expect.stringMatching(/stopped as this went out of sight/));
+  // Nothing more is recorded.
+  chunk();
+  vi.advanceTimersByTime(120000);
+  expect(ready).toHaveBeenCalledOnce();
+});
+it("a microphone still asked for as the page is hidden is let go", async () => {
+  const { note, ready, stopped } = mic(), pending = note.press();
+  note.leave();
+  await pending;
+  expect(stopped).toHaveBeenCalledOnce();
   expect(ready).not.toHaveBeenCalled();
-  expect(stopped).toHaveBeenCalledTimes(4);
   expect(note.busy()).toBe(false);
 });
 it("stops the mic at the two minute cap", async () => {
