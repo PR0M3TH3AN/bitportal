@@ -12,7 +12,7 @@ import type { Card } from "./board.js";
 export interface BringItem { title: string; area?: string; priority?: number; body?: string; checks?: string[] }
 export interface BringRequest { op: "bring"; owner: string; roster: NostrEvent; run: string; at: number; items: BringItem[] }
 export const MOST_BROUGHT = 2000;
-const MOST_BYTES = 6 * 1024 * 1024, WEEK_S = 7 * 86400;
+const MOST_BYTES = 6_000_000, WEEK_S = 7 * 86400;
 
 const line = (v: unknown, n: number): string => (typeof v === "string" ? v.replace(/[\p{Cf}\p{Cs}]/gu, "").replace(/[\s\p{Cc}]+/gu, " ").trim().slice(0, n).trim() : "");
 const text = (v: unknown): string => (typeof v === "string" ? v.replace(/[\p{Cf}\p{Cs}]/gu, "").replace(/[^\P{Cc}\n\r\t]/gu, "").trim() : "");
@@ -102,7 +102,7 @@ export interface Brought {
 const WHY: Record<string, string> = {
   room: "Your space on BitRelay is full.",
   today: "BitRelay takes no more from you today. Go on tomorrow.",
-  closed: "You stopped it.",
+  closed: "It was stopped, or the time ran out.",
   refused: "BitRelay didn't take them.",
 };
 const BROKE = "It broke off, or BitLogin wasn't answered. Go on whenever you like: nothing comes twice.";
