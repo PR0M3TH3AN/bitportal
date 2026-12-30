@@ -265,7 +265,9 @@ export function boardDesk(o: BoardDeskOptions) {
       const off = on ? "" : " No computer is on.", mem = kept ? "" : " What you add stays only while this page is open.";
       if (!board) return `${answered || !o.computers().length ? (on ? "Your computers haven't put their board here yet." : "No computer is on.") : "Looking for your board…"}${mem}`;
       const away = this.missing();
-      return `As of ${when(board.at, sec())}.${away ? ` ${away.toLocaleString("en-US")} more ${away === 1 ? "is" : "are"} on the way.` : ""}${off}${mem}`;
+      // Their computer has written all that BitRelay takes from it for now, and said so with this one.
+      const later = board.full > sec() ? ` It stays as it is until ${till(board.full, sec())}: BitRelay takes no more from your computer before then.` : "";
+      return `As of ${when(board.at, sec())}.${later}${away ? ` ${away.toLocaleString("en-US")} more ${away === 1 ? "is" : "are"} on the way.` : ""}${off}${mem}`;
     },
     async open(): Promise<void> {
       await load();

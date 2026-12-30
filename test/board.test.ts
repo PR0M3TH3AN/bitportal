@@ -26,6 +26,8 @@ it("says in one line how a card stands", async () => {
   expect(await say({ requester: "agent claude-laptop" })).toBe("Proposed by Claude, today 14:40");
   expect(await say({ status: "in progress", claim, at: NOW - 240 })).toBe("Codex on Laptop, last news 4 min ago");
   expect(await say({ status: "in progress", claim, waits: "tests" })).toBe("Codex on Laptop, waits for tests");
+  const silent = { ...claim, until: NOW - 3600, quiet: NOW + 7200 };
+  expect(await say({ status: "in progress", claim: silent, at: NOW - 9000 })).toBe("No word from Codex on Laptop since 15:40. No other agent takes it before 18:40");
   expect(await say({ status: "review", waits: "adam" })).toBe("Try it");
   expect(await say({ status: "done", live: { at: NOW - 3600, version: "1.2" } })).toBe("Live since 15:40");
   expect(await say({ status: "done", live: { at: NOW - 3600 } })).toBe("Done today 15:40");
@@ -63,6 +65,9 @@ it("puts what needs them first, and doesn't offer to move a card from under an a
   const [busy] = (await readCopy(text([raw(A, { status: "claimed", claim: { holder: "claude", machine: "Desktop", at: NOW, until: NOW + 9 } })]))).cards;
   expect(heldBy(busy!)).toBe("Claude on Desktop");
   expect(moves(busy!)).toEqual([]);
+  // Its computer is silent: only they can tell whether it is still at work, so they may move it.
+  const [silent] = (await readCopy(text([raw(A, { status: "in progress", claim: { holder: "claude", machine: "Desktop", at: NOW - 9000, until: NOW - 60, quiet: NOW + 9000 } })]))).cards;
+  expect(moves(silent!).map((m) => m.stage)).toEqual(["Requested", "Next", "Live"]);
 });
 
 it("makes a title of their words without changing them", () => {
@@ -264,6 +269,17 @@ it("puts a large board together from its shelves, the board's own copy first, an
   const again = await many(() => null, store);
   await again.open();
   expect(again.cards()).toHaveLength(3);
+});
+
+it("says until when no newer board comes, where BitRelay takes no more from their computer", async () => {
+  let notes = [noteOf("bitportal/board", text([raw(A)], { full: NOW + 7200 }))];
+  const desk = await many(() => notes, new Map());
+  await desk.open();
+  expect(desk.asOf(true)).toMatch(/^As of \d\d:\d\d\. It stays as it is until \d\d:\d\d: BitRelay takes no more from your computer before then\.$/);
+  notes = [noteOf("bitportal/board", text([raw(A)], {}, NOW + 9), NOW + 9)];
+  const next = await many(() => notes, new Map());
+  await next.open();
+  expect(next.asOf(true)).toMatch(/^As of \d\d:\d\d\.$/);
 });
 
 it("says how many are on the way where a shelf didn't come, and leaves old shelves alone once the board fits again", async () => {

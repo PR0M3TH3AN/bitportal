@@ -74,7 +74,7 @@ const LONG = "The lighthouse stairs should turn the other way because everybody 
 const many = [
   ...Array.from({ length: 60 }, (_, i) => card(PROJECTS[i % 10], i % 7 === 1 ? LONG.slice(0, 160) : i % 11 === 3 ? "https://example.com/a-very-long-address-without-any-place-to-break-it-that-somebody-pasted" : `Request number ${i + 1}, of the usual length`, "proposed", { said: "As written." })),
   ...Array.from({ length: 21 }, (_, i) => card(PROJECTS[i % 10], i % 5 === 2 ? LONG.slice(0, 160) : `Something for later, ${i + 1}`, "ready")),
-  card("Ice Rink", LONG.slice(0, 160), "in progress", held("codex", "Laptop", 3)),
+  card("Ice Rink", LONG.slice(0, 160), "in progress", { claim: { ...held("codex", "Laptop", 3).claim, until: sec - 5 * hour, quiet: sec + 9 * hour }, at: sec - 6 * hour }),
   card("Cathedral", LONG.slice(0, 160), "review", { ...held("claude", "Desktop", 30), waits: "adam", progress: "Walk up to the third landing with the box in both arms, turn at the lamp and come down again: https://lighthouse.example/stairs/third-landing?with=box" }),
   ...Array.from({ length: 30 }, (_, i) => card(PROJECTS[i % 10], `Finished, ${i + 1}`, "done", { live: { at: sec - i * 9 * hour, version: `1.${30 - i}.0` } })),
 ];

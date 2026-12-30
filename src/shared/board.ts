@@ -53,7 +53,7 @@ export interface Card {
   due: string;
   waitsFor: string[];
   asks: { id: string; says: string; by: string; choices: string[] } | null;
-  claim: { who: string; machine: string; chat: string; provider: "" | "claude" | "codex" } | null;
+  claim: { who: string; machine: string; chat: string; provider: "" | "claude" | "codex"; /** Its computer is silent since then, and it keeps the card until then. */ quiet?: { since: number; until: number } } | null;
   /** In Testing, or while its chat stands still: "tests", "release", "adam", "answer". */
   waits: string;
   live: { at: number; version: string; url: string; proof: string } | null;
@@ -115,7 +115,7 @@ export function readCard(v: unknown): Card | null {
     due: typeof r.due === "string" && /^\d{4}-\d\d-\d\d$/.test(r.due) ? r.due : "",
     waitsFor: list(r.waitsFor).filter((x): x is string => typeof x === "string" && ID.test(x)).slice(0, 8),
     asks: says && typeof a.id === "string" ? { id: a.id, says, by: words(a.by, 40), choices: list(a.choices).map((x) => words(x, 40)).filter(Boolean).slice(0, 4) } : null,
-    claim: it.claim ? { who: it.claim.holder, machine: it.claim.machine, chat: chat?.thread ?? "", provider: chat?.provider ?? "" } : null,
+    claim: it.claim ? { who: it.claim.holder, machine: it.claim.machine, chat: chat?.thread ?? "", provider: chat?.provider ?? "", ...(time(c.quiet) ? { quiet: { since: time(c.until), until: time(c.quiet) } } : {}) } : null,
     waits: ["tests", "release", "adam", "answer"].includes(String(r.waits)) ? String(r.waits) : "",
     live: time(l.at) ? { at: time(l.at), version: words(l.version, 80), url: https(l.url), proof: words(l.proof, 300) } : null,
     stopped: r.stopped === true,
@@ -269,7 +269,8 @@ export function stateLine(c: Card, now: number, refs: ReadonlyMap<string, Card> 
   }
   if (c.stage === "Testing") return c.waits === "tests" ? "Tests running" : c.waits === "release" ? "Goes live with the next release" : c.waits === "adam" ? "Try it" : "Built, not live yet";
   if (c.stage === "Working") {
-    const who = c.claim ? agentWords(c.claim) : "An agent";
+    const who = c.claim ? agentWords(c.claim) : "An agent", quiet = c.claim?.quiet;
+    if (quiet && quiet.until > now) return `No word from ${who} since ${when(quiet.since, now)}. No other agent takes it before ${till(quiet.until, now)}`;
     const still = c.waits === "tests" ? "waits for tests" : c.waits === "release" ? "waits for a release" : c.waits === "answer" ? "waits for another chat" : "";
     return `${who}, ${still || `last news ${on ? since(c.at, now) : when(c.at, now)}`}`;
   }
@@ -301,5 +302,5 @@ const MOVES: { stage: Stage; op: Move; why: string }[] = [
 export const moves = (c: Card): { stage: Stage; op: Move; why: string }[] => (heldBy(c) ? [] : MOVES.filter((m) => m.stage !== c.stage));
 /** The stages no press leads to, in one line. */
 export const byThemselves = (c: Card): string => (c.stage === "Working" ? "Testing comes by itself." : c.stage === "Testing" ? "Working comes by itself." : "Working and Testing come by themselves.");
-/** An agent is on it: moving it now would leave that one at work beside the next. */
-export const heldBy = (c: Card): string => (c.stage === "Working" && c.claim ? agentWords(c.claim) : "");
+/** An agent is on it: moving it now would leave that one at work beside the next. One that is silent may have gone: they decide. */
+export const heldBy = (c: Card): string => (c.stage === "Working" && c.claim && !c.claim.quiet ? agentWords(c.claim) : "");
