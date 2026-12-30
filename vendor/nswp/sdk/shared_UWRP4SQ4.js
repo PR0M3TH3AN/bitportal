@@ -23938,6 +23938,7 @@ function covered(veil, scene, camera) {
     if (w.geometry !== veil.geometry || !windowDrawnNow(w, scene)) continue;
     const { position: p, quaternion: q, scale: s } = w;
     if (p.x || p.y || p.z <= 0 || p.z > COVERS_WITHIN || Math.abs(q.w) < 1 || s.x !== 1 || s.y !== 1) continue;
+    if (!(w.material.uniforms.flatPicture.value > 0.5)) return true;
     ahead.setFromMatrixColumn(w.matrixWorld, 2);
     if (eye2.setFromMatrixPosition(camera.matrixWorld).sub(at.setFromMatrixPosition(w.matrixWorld)).dot(ahead) > 0) return true;
   }

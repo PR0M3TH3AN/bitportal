@@ -57,7 +57,7 @@ import {
   taken,
   throughDoorway,
   wireFrameGeometry
-} from "./shared_2QC646PJ.js";
+} from "./shared_UWRP4SQ4.js";
 import {
   BENCH_LENGTH,
   BENCH_LONGEST,
