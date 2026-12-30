@@ -29,9 +29,9 @@ export function nearness(metres: number, motion = true): number {
   return k * k * (3 - 2 * k);
 }
 
-/** Where the two parts stand at `k`: the size of each (1: as drawn), and how high its middle is, in metres. */
-export function blankPose(k: number): { far: { size: number; y: number }; near: { size: number; y: number } } {
-  return { far: { size: 1 - 0.45 * k, y: 1.36 + 0.14 * k }, near: { size: k, y: 1.02 } };
+/** Where the two parts stand at `k`: the size of each (1: as drawn), and how high its middle is, in metres. The rest follows close under its heading, which is a line shorter where a door is saved. */
+export function blankPose(k: number, says: Blank = "sign-in"): { far: { size: number; y: number }; near: { size: number; y: number } } {
+  return { far: { size: 1 - 0.45 * k, y: 1.36 + 0.14 * k }, near: { size: k, y: says === "save" ? 1.14 : 1.02 } };
 }
 
 /** What each of `count` blank frames is for, in their order. `signedOut` only once that is known. */

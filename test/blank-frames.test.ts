@@ -38,10 +38,10 @@ describe("the blank frames on the room's wall", () => {
     expect(nearness(3, false)).toBe(1);
   });
   it("the two parts never lie over one another, nor over the button under them", () => {
-    // As drawn in main.ts: three lines of 0.28 m, and two of 0.12 m; the button's top is at 0.77 m.
-    const farHalf = (0.28 * 1.08 * 3) / 2, nearHalf = (0.12 * 1.08 * 2) / 2;
-    for (let k = 0; k <= 1; k += 0.05) {
-      const p = blankPose(k);
+    // As drawn in main.ts: three lines of 0.26 m, or two of 0.32 m, and up to two of 0.12 m; the button's top is at 0.77 m.
+    for (const [says, em, lines, under] of [["sign-in", 0.26, 3, 2], ["save", 0.32, 2, 1]] as const) for (let k = 0; k <= 1; k += 0.05) {
+      const farHalf = (em * 1.08 * lines) / 2, nearHalf = (0.12 * 1.08 * under) / 2;
+      const p = blankPose(k, says);
       expect(p.far.y - farHalf * p.far.size).toBeGreaterThan(0.77);
       expect(p.near.y - nearHalf * p.near.size).toBeGreaterThan(0.77);
       if (k > 0.95) expect(p.far.y - farHalf * p.far.size).toBeGreaterThan(p.near.y + nearHalf * p.near.size);

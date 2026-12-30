@@ -120,13 +120,39 @@ async function open(who, options, path = "/walk/") {
     await page.waitForTimeout(700);
   };
   const { width, height } = options.viewport;
-  /** How tall the large words' letters are from here (0.28 m of them): in degrees, and in the picture's own points. */
-  const letters = (name) => ev((name) => {
-    const h = window.__bitportalTest, at = h.thing(name)?.world, [x, z] = h.where();
-    if (!at) return null;
-    const away = Math.hypot(at[0] - x, at[2] - z), a = h.screenAt(at[0], 1.22, at[2]), b = h.screenAt(at[0], 1.5, at[2]);
-    return { away: Math.round(away * 10) / 10, degrees: Math.round((Math.atan(0.28 / away) * 1800) / Math.PI) / 10, points: a && b ? Math.round(Math.abs(a[1] - b[1]) * 10) / 10 : null, near: h.state.blankNear ?? null };
-  }, name);
+  /**
+   * How tall the first line of the frame's words is as it is drawn, from here: read off the picture the words are on (its
+   * light rows, from the top of a capital down) and the size it stands at, never from the size it is meant to have. In
+   * degrees, and in the picture's own points. Null where the frame's words aren't pictures of their own (before PR 861).
+   * `drawnAt` draws them at that much of their size first, to try the measure itself; the next step to or from the frame undoes it.
+   */
+  const letters = (name, drawnAt = 1) => ev(([name, drawnAt]) => {
+    const h = window.__bitportalTest;
+    let top = h.console.group;
+    while (top.parent) top = top.parent;
+    const group = top.getObjectByName(name), at = h.thing(name)?.world, [x, z] = h.where();
+    if (!group || !at) return null;
+    const seen = [];
+    if (drawnAt !== 1) for (const o of group.children) if (!o.name && o.material?.map?.image instanceof HTMLCanvasElement) { o.scale.setScalar(drawnAt); o.updateMatrixWorld(true); }
+    for (const o of group.children) {
+      const c = o.material?.map?.image;
+      // The button has a name of its own, and the frame no picture.
+      if (!o.visible || o.name || o.isSprite || !(c instanceof HTMLCanvasElement)) continue;
+      const { data } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+      const light = (y) => { let n = 0; for (let i = y * c.width * 4, end = i + c.width * 4; i < end; i += 4) if (data[i + 3] > 200 && data[i] + data[i + 1] + data[i + 2] > 360) n++; return n > 2; };
+      let from = 0;
+      while (from < c.height && !light(from)) from++;
+      let to = from;
+      while (to < c.height && light(to)) to++;
+      const size = o.geometry.parameters.height, scale = o.getWorldScale(o.position.clone()).y;
+      const middle = o.getWorldPosition(o.position.clone()).y, up = (row) => middle + (0.5 - row / c.height) * size * scale;
+      seen.push({ high: up(from) - up(to), top: up(from), foot: up(to) });
+    }
+    const first = seen.sort((a, b) => b.top - a.top)[0];
+    if (!first) return null;
+    const away = Math.hypot(at[0] - x, at[2] - z), a = h.screenAt(at[0], first.top, at[2]), b = h.screenAt(at[0], first.foot, at[2]);
+    return { away: Math.round(away * 10) / 10, metres: Math.round(first.high * 1000) / 1000, degrees: Math.round((Math.atan(first.high / away) * 18000) / Math.PI) / 100, points: a && b ? Math.round(Math.abs(a[1] - b[1]) * 10) / 10 : null, near: h.state.blankNear ?? null };
+  }, [name, drawnAt]);
   /** The words' way from the large ones to the whole sentence, drawn picture by drawn picture, as somebody steps up to the frame. */
   const stepUp = (name, far) => ev(async ([name, far]) => {
     const h = window.__bitportalTest, at = h.thing(name).world, seen = [];
@@ -148,7 +174,9 @@ try {
   await d.page.screenshot({ path: join(SHOTS, "doors-elsewhere-desk-arriving.png") });
   const deskFar = await d.letters(FRAME);
   console.log(`     MEASURED at a desk, arriving: ${JSON.stringify(deskFar)}`);
-  check("at a desk, arriving: only the large words, their letters 14 points or more", deskFar?.near === 0 && deskFar.points >= 14, deskFar);
+  check("at a desk, arriving: only the large words, their first line drawn 11 points tall or more", deskFar?.near === 0 && deskFar.points >= 11, deskFar);
+  const third = await d.letters(FRAME, 1 / 3);
+  check("the measure is of the words as they are drawn: at a third of their size it says a third", !!third && Math.abs(third.metres / deskFar.metres - 1 / 3) < 0.03, { deskFar, third });
   const way = await d.stepUp(FRAME, 0.66);
   check("stepped up to it, the sentence grows in and doesn't jump", way.at(-1) === 1 && way.filter((k) => k > 0 && k < 1).length >= 3 && way.every((k, i) => !i || k >= way[i - 1]), way);
   await d.standBy(FRAME, 0.66);
@@ -206,7 +234,7 @@ try {
   await p.page.screenshot({ path: join(SHOTS, "doors-elsewhere-phone-arriving.png") });
   const phoneFar = await p.letters(FRAME);
   console.log(`     MEASURED on a phone, arriving: ${JSON.stringify(phoneFar)}`);
-  check("on a phone, arriving: only the large words, their letters 11 points or more", phoneFar?.near === 0 && phoneFar.points >= 11, phoneFar);
+  check("on a phone, arriving: only the large words, their first line drawn 6 points tall or more", phoneFar?.near === 0 && phoneFar.points >= 6, phoneFar);
   await p.standBy(FRAME, 0.66);
   await p.page.screenshot({ path: join(SHOTS, "doors-elsewhere-phone.png") });
   const spot = await p.until(() => p.onScreen(BUTTON), 5000);
@@ -234,7 +262,7 @@ try {
   await h.page.screenshot({ path: join(SHOTS, "doors-elsewhere-headset-arriving.png") });
   const vrFar = await h.letters(FRAME);
   console.log(`     MEASURED in the headset, arriving: ${JSON.stringify(vrFar)}`);
-  check("in the headset, arriving: only the large words, their letters over 1.2 degrees tall", vrFar?.near === 0 && vrFar.degrees >= 1.2, vrFar);
+  check("in the headset, arriving: only the large words, their first line drawn over 0.9 degrees tall", vrFar?.near === 0 && vrFar.degrees >= 0.9, vrFar);
   await h.standBy(FRAME, 0.66);
   await h.page.screenshot({ path: join(SHOTS, "doors-elsewhere-headset.png") });
   // Pointed at from just below and beside the eyes, and the trigger held through two drawn frames.
