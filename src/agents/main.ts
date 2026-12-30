@@ -28,6 +28,7 @@ import { readAddLink, type AddLink } from "../shared/agent-hosts.js";
 import { startSync } from "../shared/sync-run.js";
 import type { UsageWords } from "../shared/usage-words.js";
 import { usageSwitch } from "./usage-switch.js";
+import { unseen } from "./unseen.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 
 // Presentation only. The same page, pairing, controls and permission checks run in either browser.
@@ -63,8 +64,11 @@ try {
 const me = (): string | null => agentsMe(goesAsGuest());
 // The window's title says whether they are signed in (BitBrowser's ask, 2026-12-16: its Agents tab logs the title, so a
 // headset's log shows whether the tab opened signed in under the browser's storage partitioning). Kept up to date.
+// In front of the name, how many chats have something new since they last looked: only the number (unseen.ts).
+let news = 0;
 const titled = (): void => {
-  document.title = me() ? "BitAgents" : "BitAgents · Sign in";
+  const title = me() ? (news ? `(${news}) ` : "") + "BitAgents" : "BitAgents · Sign in";
+  if (document.title !== title) document.title = title;
 };
 titled();
 onSignedInChange(titled);
@@ -202,6 +206,14 @@ const up = (): void => {
   if (show && (!totals || toTell)) void tell();
 };
 home.agents.onChange(up);
+// Only in a window of its own: a page that opened this one, or would hold it, gets no number.
+if (window.top === window && !window.opener) {
+  const { look } = unseen({ me, views: () => home.agents.computers(), hidden: () => document.hidden, mayKeep: account => !visitOnly(account), show: n => { news = n; titled(); }, storage: localStorage });
+  home.agents.onChange(look);
+  onSignedInChange(look);
+  document.addEventListener("visibilitychange", look);
+  look();
+}
 // What they wrote on the board goes out by itself, whether or not it is open.
 home.agents.onChange(() => board.tick());
 for (const gone of ["pagehide", "visibilitychange"]) addEventListener(gone, () => { if (gone === "pagehide" || document.hidden) board.hurry(); }, true);

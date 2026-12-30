@@ -4282,6 +4282,26 @@ async function panelResume() {
     check("no draft in navigation or web storage", await p.evaluate(words =>
       ![location.href, JSON.stringify(localStorage), JSON.stringify(sessionStorage)].some(s => s.includes(words)), words));
 
+    // An answer as nobody looks: its number in the page's title, there for the next look, and gone after it.
+    await until(async () => await p.title() === "BitAgents", 15000);
+    await p.waitForTimeout(11000);
+    await p.evaluate(() => {
+      window.titles = [document.title];
+      new MutationObserver(() => window.titles.push(document.title)).observe(document.querySelector("title"), { childList: true });
+    });
+    await hidden(true);
+    fs.appendFileSync(SAVED, line({ type: "assistant", timestamp: iso(), message: { role: "assistant", model: "small", content: [{ type: "text", text: "The lanterns hang." }] } }));
+    await until(async () => await p.title() === "(1) BitAgents", 20000);
+    await p.waitForTimeout(4000);
+    const stood = await p.title();
+    await hidden(false);
+    await p.waitForTimeout(1500);
+    const seen = await p.title();
+    await until(async () => await p.title() === "BitAgents", 6000);
+    const names = await p.evaluate(() => window.titles);
+    check("an answer out of sight: its number stands in the title until they have looked, and it changes twice in all",
+      stood === "(1) BitAgents" && seen === stood && JSON.stringify(names) === JSON.stringify(["BitAgents", "(1) BitAgents", "BitAgents"]), { stood, seen, names });
+
     const sync = list => p.evaluate(list => {
       localStorage.setItem("bitportal:agent-hosts", JSON.stringify(list));
       dispatchEvent(new CustomEvent("bitportal:synced", { detail: { took: ["agent-hosts"] } }));
