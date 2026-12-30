@@ -103,9 +103,9 @@ export function bringView(place: BringPlace) {
     draw([el("p", "BitLogin has your list. It asks you there, and counts them as they go in. Leave this page open until it's done.")], []);
     const { over: _, ...begun } = run;
     keepRun({ ...begun, asked: sec() }, storage);
-    const got = readBrought(items, place.me() === owner ? await place.review({ op: "bring", owner, roster, run: run.run, at: run.at, items }).catch(() => null) : null);
-    // Asked too early nothing went out: the run is as it was.
-    keepRun(got.early ? run : { ...begun, asked: sec(), over: sec() }, storage);
+    const answer = place.me() === owner ? await place.review({ op: "bring", owner, roster, run: run.run, at: run.at, items }).catch(() => null) : null, got = readBrought(items, answer);
+    // Asked too early nothing went out: the run is as it was. Where no answer came, a last batch may still be on its way.
+    keepRun(got.early ? run : { ...begun, asked: sec(), over: sec() + (answer ? 0 : 60) }, storage);
     if (got.done) coming = place.came().catch(() => undefined);
     if (mine !== at || !sheet.open) return;
     if (got.early) {

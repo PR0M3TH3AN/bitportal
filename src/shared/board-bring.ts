@@ -51,7 +51,7 @@ export function byProject(items: readonly BringItem[]): [string, number][] {
 
 /** `asked`: when BitLogin was last asked with it; `over`: when that ended, where this page was still there to hear it. */
 export interface Run { owner: string; file: string; run: string; at: number; asked?: number; over?: number }
-const RUN_KEY = "bitportal:agents-board-bring", ROSTER_S = 60, WINDOW_S = 1800;
+const RUN_KEY = "bitportal:agents-board-bring", ROSTER_S = 60, WINDOW_S = 2400;
 type Store = Pick<Storage, "getItem" | "setItem">;
 const hex = (b: Uint8Array): string => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
 function runsOf(owner: string, storage: Store): Run[] {
@@ -76,7 +76,7 @@ export async function runFor(owner: string, items: readonly BringItem[], rosterA
   // An hour less than BitLogin allows: it may stay open for a while.
   const same = runs.find((r) => r.file === file && r.at >= rosterAt + ROSTER_S && r.at <= now && now - r.at < WEEK_S - 3600);
   if (same) return same;
-  // Where this page wasn't there at the end, it may have gone on for as long as BitLogin's window stays open.
+  // Where this page wasn't there at the end, BitLogin may have begun a batch up to 35 minutes after it was asked.
   if (runs.some((r) => r.asked && boardAt <= (r.over ?? r.asked + WINDOW_S))) return null;
   return { owner, file, run: hex(crypto.getRandomValues(new Uint8Array(16))), at: now };
 }

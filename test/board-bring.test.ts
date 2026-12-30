@@ -51,8 +51,8 @@ it("begins anew after a run that was begun only once the board shows what that o
     expect((await runFor(ME, list, roster, s, now, NOW + 91))!.at).toBe(now);
   }
   const lost = await begun();
-  expect(await runFor(ME, items, NOW - 60, lost, later, NOW + 1000), "nobody heard how it ended: BitLogin may have gone on").toBeNull();
-  expect(await runFor(ME, items, NOW - 60, lost, later, NOW + 1806)).not.toBeNull();
+  expect(await runFor(ME, items, NOW - 60, lost, later, NOW + 2400), "nobody heard how it ended: BitLogin may have gone on").toBeNull();
+  expect(await runFor(ME, items, NOW - 60, lost, later, NOW + 2406)).not.toBeNull();
 });
 
 it("waits until the list of computers is a minute old", () => {

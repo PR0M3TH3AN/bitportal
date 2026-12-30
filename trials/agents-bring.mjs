@@ -161,6 +161,11 @@ try {
   await anew.begin();
   await anew.choose(items.slice(0, 40));
   await anew.sheet.getByText(/You chose your computers just now/).waitFor();
+  await anew.sheet.getByText(/^Part of a list may have come in before/).waitFor();
+  assert.equal(await anew.page.evaluate(() => requests.length), 1, "a last batch may still land: nothing is asked for a minute");
+  // That minute later.
+  await anew.page.evaluate(() => { const k = "bitportal:agents-board-bring"; localStorage.setItem(k, JSON.stringify(JSON.parse(localStorage.getItem(k)).map((r) => ({ ...r, over: r.over - 70 })))); });
+  await anew.choose(items.slice(0, 40));
   await anew.sheet.getByText("15 requests come in now:").waitFor();
   await anew.press("Review in BitLogin");
   await anew.sheet.getByText("40 requests are on your board.").waitFor();
