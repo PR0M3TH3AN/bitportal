@@ -384,7 +384,10 @@ try {
   // frame. Nothing may change in a door that faces us; one seen from behind shows its veil, and does change.
   const without = await go("start, still, the veils left out", "hold", 60, { judged: false, veilsOut: true });
   check("a door that faces us shows its picture, not its veil", Object.keys(without.doors ?? {}).some((d) => !d.endsWith("(from behind)")) && !without.blinks.some((b) => b.faces), without.blinks.filter((b) => b.faces).slice(0, 4));
-  check("and a veil left out is seen, in a door from behind", without.blinks.some((b) => !b.faces), without.doors);
+  // Until the kit shows the picture from behind too, such a door shows its veil: BEHIND=picture asks for the picture there.
+  const backs = Object.keys(without.doors ?? {}).filter((d) => d.endsWith("(from behind)"));
+  if (process.env.BEHIND === "picture") check("seen from behind: the picture, not the veil", backs.length >= 2 && !without.blinks.some((b) => !b.faces), { backs, blinks: without.blinks.slice(0, 4) });
+  else check("and a veil left out is seen, in a door from behind", without.blinks.some((b) => !b.faces), without.doors);
   // Into the Feed, between its first doors, facing along it.
   const along = await ev(() => {
     const doors = window.__bitportalTest.cyberspace().doorsAt.filter((d) => d.arm === "feed");
