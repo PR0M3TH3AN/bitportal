@@ -29,7 +29,7 @@ it("keeps choices and custom answers separate for multipart questions", () => {
 });
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
-function mic() {
+function mic(delayed = false) {
   vi.useFakeTimers();
   const ready = vi.fn(), stopped = vi.fn(), say = vi.fn();
   const stream = { getTracks: () => [{ stop: stopped }] };
@@ -42,13 +42,13 @@ function mic() {
     onstop = () => {};
     constructor() { recorder = this; }
     start() { this.state = "recording"; }
-    stop() { this.state = "inactive"; this.onstop(); }
+    stop() { this.state = "inactive"; if (!delayed) this.onstop(); }
   }
   vi.stubGlobal("document", { hidden: false });
   vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: async () => stream } });
   vi.stubGlobal("MediaRecorder", Recorder);
   const note = voiceNote(button, {} as HTMLButtonElement, ready, say, vi.fn());
-  return { note, ready, stopped, say, chunk: (size = 8) => recorder.ondataavailable({ data: new Blob([new Uint8Array(size)]) }) };
+  return { note, ready, stopped, say, finish: () => recorder.onstop(), chunk: (size = 8) => recorder.ondataavailable({ data: new Blob([new Uint8Array(size)]) }) };
 }
 it("stages one audio file for review only after stopping", async () => {
   const { note, ready, stopped, chunk } = mic();
@@ -60,7 +60,7 @@ it("stages one audio file for review only after stopping", async () => {
   expect(stopped).toHaveBeenCalledOnce();
   expect(note.busy()).toBe(false);
 });
-it("discards late permission, cancelled audio, oversized files and hidden recordings", async () => {
+it("discards late permission, cancelled audio, oversized files and a microphone given while the page is hidden", async () => {
   const { note, ready, stopped, chunk } = mic();
   const pending = note.press();
   note.cancel();
@@ -70,12 +70,34 @@ it("discards late permission, cancelled audio, oversized files and hidden record
   note.cancel();
   await note.press();
   chunk(1_999_973);
+  vi.stubGlobal("document", { hidden: true });
+  await note.press();
+  chunk();
+  expect(ready).not.toHaveBeenCalled();
+  expect(stopped).toHaveBeenCalledTimes(4);
+  expect(note.busy()).toBe(false);
+});
+it("turns the mic off as the page is hidden, and keeps what was said until then for review", async () => {
+  const { note, ready, stopped, say, chunk } = mic();
   await note.press();
   chunk();
   vi.stubGlobal("document", { hidden: true });
-  await note.press();
+  note.leave();
+  expect(stopped).toHaveBeenCalled();
+  expect(note.busy()).toBe(false);
+  expect(ready).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "audio/webm", size: 8 }));
+  expect(say).toHaveBeenLastCalledWith(expect.stringMatching(/stopped as this went out of sight/));
+  // Nothing more is recorded.
+  chunk();
+  vi.advanceTimersByTime(120000);
+  expect(ready).toHaveBeenCalledOnce();
+});
+it("a microphone still asked for as the page is hidden is let go", async () => {
+  const { note, ready, stopped } = mic(), pending = note.press();
+  note.leave();
+  await pending;
+  expect(stopped).toHaveBeenCalledOnce();
   expect(ready).not.toHaveBeenCalled();
-  expect(stopped).toHaveBeenCalledTimes(4);
   expect(note.busy()).toBe(false);
 });
 it("stops the mic at the two minute cap", async () => {
@@ -85,4 +107,36 @@ it("stops the mic at the two minute cap", async () => {
   vi.advanceTimersByTime(120000);
   expect(stopped).toHaveBeenCalledOnce();
   expect(ready).toHaveBeenCalledOnce();
+});
+
+it("a browser that never says the recording has stopped: what came until then is kept after three seconds", async () => {
+  const { note, ready, stopped, chunk } = mic(true);
+  await note.press();
+  chunk(12);
+  vi.stubGlobal("document", { hidden: true });
+  note.leave();
+  expect(stopped).toHaveBeenCalledOnce();
+  const hide = vi.fn();
+  expect(note.afterLeave(hide)).toBe(true);
+  vi.advanceTimersByTime(3000);
+  await Promise.resolve();
+  expect(ready).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ size: 12 }));
+  expect(hide).toHaveBeenCalledOnce();
+  expect(note.busy()).toBe(false);
+});
+it("lets the room panel clear the selection only after a hidden recording's final data and stop", async () => {
+  const { note, ready, stopped, chunk, finish } = mic(true);
+  await note.press();
+  vi.stubGlobal("document", { hidden: true });
+  note.leave();
+  const hide = vi.fn(() => note.cancel());
+  if (!note.afterLeave?.(hide)) hide();
+  expect(stopped).toHaveBeenCalledOnce();
+  expect(hide).not.toHaveBeenCalled();
+  chunk(12);
+  finish();
+  await Promise.resolve();
+  expect(ready).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({size:12}));
+  expect(hide).toHaveBeenCalledOnce();
+  expect(ready.mock.invocationCallOrder[0]).toBeLessThan(hide.mock.invocationCallOrder[0]);
 });

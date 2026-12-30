@@ -506,3 +506,18 @@ describe("the same words in every place on this device", () => {
     expect(a.boxes.get("h/1")).toBe("Only here");
   });
 });
+
+it("distinguishes a completed send seen in another tab from just clearing its words", async () => {
+  const d = device(), a = d.page(me), b = d.page(me);
+  const start = words(["h/1", "Move"], ["h/2", "Unsure"]);
+  await a.save(me.pubkey, start);
+  await b.load(me.pubkey);
+  await b.save(me.pubkey, { ...start, sending: ["h/1"] });
+  const news: News[] = [];
+  const look = () => a.news(me.pubkey, () => start, list => news.push(...list));
+  await look();
+  expect(news).toEqual([]);
+  await b.save(me.pubkey, words());
+  await look();
+  expect(news.map(n => [n.key, !!n.sent])).toEqual([["h/1", true], ["h/2", false]]);
+});

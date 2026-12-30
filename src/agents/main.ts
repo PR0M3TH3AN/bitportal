@@ -222,12 +222,14 @@ onSignedInChange(() => home.agents.looking());
 setInterval(() => {
   if (!document.hidden) home.agents.looking("check");
 }, 30_000);
+let leftAt = 0;
+document.addEventListener("visibilitychange", () => { if (document.hidden) leftAt = Date.now(); });
 const resume = () => {
   // The browser can report offline even with a working relay connection.
   if (!document.hidden && hooks.state.ready) {
     // The account or grants may have changed while this panel was inactive.
     up();
-    home.agents.looking("resume");
+    home.agents.looking(Date.now() - leftAt < 60_000 ? "glance" : "resume");
   }
 };
 const reload = document.getElementById("new-version") as HTMLButtonElement;
@@ -265,5 +267,5 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) void
 window.addEventListener("pageshow", event => { if (event.persisted) void version.back(); });
 setInterval(() => { if (!document.hidden) void version.stay(); }, 60_000);
 document.addEventListener("visibilitychange", resume);
-window.addEventListener("online", resume);
-window.addEventListener("pageshow", event => { if (event.persisted) resume(); });
+window.addEventListener("online", () => { leftAt = 0; resume(); });
+window.addEventListener("pageshow", event => { if (event.persisted) { leftAt = 0; resume(); } });

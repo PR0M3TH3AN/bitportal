@@ -1,3 +1,4 @@
+import { BOTH_EDITS, landWords } from "./land-words.js";
 import { firstMessage, modelName, type Continuation } from "./continuation.js";
 import { COPIES_SHOWN, copiesLast, matching, nameOf, NO_PROJECT, notAnswering, onlyOne, projects, PROJECTS_FIRST, SEARCH_FROM, usedAt, providers, permissions, recentModels, unavailable,
   type Choice, type Permission, type Provider } from "../shared/agents-launch-options.js";
@@ -52,6 +53,7 @@ function choices(input: HTMLSelectElement, rows: Choice[], selected: string) {
 const FIND = "?";
 /** Where the words of a new thread are kept until it has started; those of "Continue in…" by the chat they come from. */
 export const NEW_WORDS = "new/";
+interface For { host: string; folder: string }
 interface Words { get(key: string): string | undefined; set(key: string, text: string): void }
 const inThisPage = (): Words => { const all = new Map<string, string>(); return { get: (key) => all.get(key), set: (key, text) => void all.set(key, text) }; };
 
@@ -61,7 +63,7 @@ const inThisPage = (): Words => { const all = new Map<string, string>(); return 
  *
  * No launch on mount, Return, or a changing computer list. Only a press of Start can submit.
  */
-export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (host: string, id: string, source?: Continuation, note?: string) => void, written: Words = inThisPage()) {
+export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (host: string, id: string, source?: Continuation, note?: string) => void, written: Words = inThisPage(), notices = new Map<string, string>()) {
   const head = element("div", "", "head");
   const title = element("h2", "New thread");
   title.id = "new-thread-title";
@@ -539,6 +541,8 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
         summary.textContent = "From “" + from.title + "”. Starts a new thread. Only the text below goes with it. Files, permissions and unsent changes stay here.";
         arrange(true);
       }
+      note = notices.get(wordsKey()) ?? "";
+      notices.delete(wordsKey());
       const words = written.get(wordsKey());
       prompt.value = (words && words !== going.get(wordsKey()) ? words : "") || (from?.draft ?? "");
       choices(provider, providers, preferredKind === "claude" ? "claude" : "codex");
@@ -552,5 +556,32 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     },
     refresh,
     reset,
+    /** Where the words in its box are kept just now; "" while it is closed. */
+    key: (): string => dialog.open ? wordsKey() : "",
+    /** Which project its message is being written for now, while a headset's keys are up. */
+    begin: (): For => ({ host, folder }),
+    /** Another place's words for the message in front, on this device. */
+    takeWords(key: string, text: string): void {
+      if (!dialog.open || wordsKey() !== key || busy === "starting") return;
+      prompt.value = text;
+      refresh();
+    },
+    /**
+     * The first message from a headset's keys, begun as `was` for the project `at`. It stands in the one box there is for
+     * it, never out of sight; where another project is chosen by now, that is said, as Start would go there.
+     */
+    land(key: string, at: For, was: string, text: string): void {
+      const here = dialog.open && wordsKey() === key, got = landWords(written.get(key) ?? (here ? source?.draft : "") ?? "", was, text);
+      written.set(key, got.words);
+      const other = here && at.folder && (at.host !== host || at.folder !== folder);
+      const said = [other ? "You wrote this for “" + (at.folder.split("/").filter(Boolean).pop() ?? at.folder) + "”. Check the project first." : "", got.both ? BOTH_EDITS : got.notice ?? ""].filter(Boolean).join(" ");
+      if (!here) return void (said && notices.set(key, said));
+      if (busy !== "starting") prompt.value = got.words;
+      touched = true;
+      retry = false;
+      note = said;
+      refresh();
+    },
+    prompt,
   };
 }
