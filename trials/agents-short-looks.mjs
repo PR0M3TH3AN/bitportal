@@ -18,14 +18,13 @@ const made = await build({ entryPoints: [path.join(ROOT, "trials/stand-ins/agent
 const css = ["bitportal.css", "agents.css", "agents-browser.css"].map((f) => read("public/" + f)).join("\n");
 const html = read("src/agents/index.html").replace(/<link[^>]*>/g, "").replace(/<script[^>]*><\/script>/g, "")
   .replace("</head>", () => `<style>${css}</style></head>`).replace("</body>", () => `<script src="/page.js"></script></body>`);
+/** As high as BitBrowser's window on the arm leaves the page while its keys are up. */
+const LOW = 268;
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const { chromium } = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 setTimeout(() => { console.error("agents-short-looks: over two minutes, stopped"); process.exit(2); }, 120_000).unref();
-const browser = await chromium.launch({ channel: "chrome", args: [...SEALED(), "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
-try {
-  const context = await browser.newContext({ viewport: { width: 700, height: 760 } }), page = await context.newPage(), errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
-  await context.addInitScript(() => {
+async function prepare(one) {
+  await one.addInitScript(() => {
     let away = false;
     Object.defineProperty(document, "hidden", { get: () => away });
     Object.defineProperty(document, "visibilityState", { get: () => away ? "hidden" : "visible" });
@@ -35,11 +34,19 @@ try {
     const get = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia = async (o) => { const s = await get(o); window.mics.push(s); return s; };
   });
-  await context.route("**/*", (route) => {
+  await one.route("**/*", (route) => {
     const at = new URL(route.request().url()).pathname;
     return at === "/" ? route.fulfill({ contentType: "text/html", body: html }) :
       at === "/page.js" ? route.fulfill({ contentType: "text/javascript", body: made.outputFiles[0].text }) : route.abort();
   });
+}
+const browser = await chromium.launch({ channel: "chrome", args: [...SEALED(), "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+try {
+  // The second is as a headset has it: its pointer is coarse, so the type and the presses are larger.
+  const context = await browser.newContext({ viewport: { width: 700, height: 760 } }), headset = await browser.newContext({ hasTouch: true }), errors = [];
+  for (const one of [context, headset]) await prepare(one);
+  const page = await context.newPage();
+  page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto("http://short-looks.localhost/");
   const does = (what, ...a) => page.evaluate(([what, a]) => window.who[what](...a), [what, a]);
   const shown = (on) => page.evaluate((on) => window.shown(on), on);
@@ -118,8 +125,8 @@ try {
 
   // On a computer they write on where they were; where they weren't writing, nothing takes the keys.
   const cursor = (p) => p.locator("#draft").evaluate((e) => e === document.activeElement ? [e.selectionStart, e.selectionEnd] : null);
-  const open = async (init) => {
-    const p = await context.newPage();
+  const open = async (init, where = context) => {
+    const p = await where.newPage();
     p.on("pageerror", (e) => errors.push(String(e)));
     await p.setViewportSize({ width: 1104, height: 620 });
     if (init) await p.addInitScript(init);
@@ -150,29 +157,35 @@ try {
   await desk.close();
 
   // BitBrowser: with its keyboard before the eyes nothing comes up by itself; with the keys in the window it goes on.
-  const arm = await open(() => { window.nswp = { navigate() {} }; });
+  const arm = await open(() => { window.nswp = { navigate() {} }; }, headset);
   await away(arm);
   assert.equal(await cursor(arm), null, "no keyboard at a look");
   const foot = () => arm.evaluate(() => { const r = document.getElementById("record"), box = (id) => document.getElementById(id).getBoundingClientRect(), last = [...document.querySelectorAll("#lines article:last-child .prose")].at(-1).getBoundingClientRect(), at = r.getBoundingClientRect();
-    return { top: Math.round(r.scrollTop), end: Math.round(r.scrollHeight - r.scrollTop - r.clientHeight), send: box("send").bottom <= innerHeight, draft: box("draft").bottom <= innerHeight && box("draft").height > 35, lines: Math.round(Math.min(last.bottom, at.bottom) - Math.max(last.top, at.top)) }; });
+    return { top: Math.round(r.scrollTop), end: Math.round(r.scrollHeight - r.scrollTop - r.clientHeight), send: box("send").bottom <= innerHeight, draft: box("draft").bottom <= innerHeight && box("draft").height > 35, lines: Math.round(Math.min(last.bottom, at.bottom) - Math.max(last.top, at.top)), field: +((document.getElementById("draft").clientHeight - 10) / parseFloat(getComputedStyle(document.getElementById("draft")).lineHeight)).toFixed(1),
+      coarse: matchMedia("(pointer: coarse)").matches }; });
   for (const [first, then] of [[[620], []], [[], [620]]]) {
     await arm.setViewportSize({ width: 1104, height: 620 });
     await arm.locator("#draft").click();
     await arm.locator("#draft").evaluate((e) => e.setSelectionRange(5, 5));
-    await arm.setViewportSize({ width: 1104, height: 280 });
+    await arm.setViewportSize({ width: 1104, height: LOW });
     await arm.waitForTimeout(200);
     const low = await foot();
-    assert.ok(low.send && low.draft && low.end < 3 && low.lines >= 75, "low: the box at the foot, the last lines above it: " + JSON.stringify(low));
+    assert.ok(low.send && low.draft && low.end < 3 && low.lines >= 90 && low.field === 2 && low.coarse, "low: the box at the foot, the last lines above it: " + JSON.stringify(low));
     if (then.length) await arm.locator("#draft").fill("Line one\nLine two\nLine three\nLine four"), await arm.locator("#draft").evaluate((e) => e.setSelectionRange(5, 5));
     if (SHOTS) await arm.screenshot({ path: path.join(SHOTS, `short-looks-keys-${then.length ? "long" : "short"}.png`) });
     for (let i = 0; i < 3; i++) {
       await away(arm, first, then);
       assert.deepEqual(await cursor(arm), [5, 5], "writes on, the window whole again " + (first.length ? "before" : "after") + " it was hidden");
       assert.ok((await foot()).end < 3, "still at the end");
-      await arm.setViewportSize({ width: 1104, height: 280 });
+      await arm.setViewportSize({ width: 1104, height: LOW });
       await arm.waitForTimeout(60);
     }
   }
+  // Keys that take more of it (Thai): the same, with less of the answer.
+  await arm.setViewportSize({ width: 1104, height: 220 });
+  await arm.waitForTimeout(200);
+  const lower = await foot();
+  assert.ok(lower.send && lower.draft && lower.end < 3 && lower.lines >= 40 && lower.field === 2, "lower still: " + JSON.stringify(lower));
   // Reading further up while the keys come and go: the same place each time.
   await arm.setViewportSize({ width: 1104, height: 620 });
   const at2 = await arm.locator("#record").boundingBox();
@@ -180,7 +193,7 @@ try {
   await arm.mouse.wheel(0, -500);
   await arm.waitForTimeout(400);
   const place = (await foot()).top;
-  for (const [first, then] of [[[280, 620], []], [[280], [620]]]) { await away(arm, first, then); assert.equal((await foot()).top, place, "the same place"); }
+  for (const [first, then] of [[[LOW, 620], []], [[LOW], [620]]]) { await away(arm, first, then); assert.equal((await foot()).top, place, "the same place"); }
   assert.deepEqual(errors, []);
   console.log("Short looks: the place, the words, a voice note, why it wasn't sent and words for another agent all stay; writing goes on where it was, with the keys in the window too.");
 } finally { await browser.close(); }

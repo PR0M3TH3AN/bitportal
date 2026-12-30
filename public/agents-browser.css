@@ -29,11 +29,14 @@
   #threads #allowance { display: none }
   #threads #chat header { min-height: 0; padding-block: 2px }
   #threads #record { padding-block: 6px }
-  #threads #lines article:last-child { margin-bottom: 0 }
+  #threads #record #lines article:last-child { margin-bottom: 0 }
   #threads #lines article:last-child > .reply-tools { display: none }
   #threads #chat footer { padding-block: 4px 8px }
   #threads #chat form:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px }
   #threads #chat form > * { flex: 1 0 100%; box-sizing: border-box; min-width: 0 }
+  #threads #chat form > :is(small, #draft) { margin: 0 }
+  /* Two lines, then it scrolls: a third would cost one of the answer's. */
+  #threads #chat #draft { height: calc(2lh + 10px); min-height: 0; max-height: none; padding-block: 5px; resize: none }
   #threads #chat form > .compose-settings { flex: 0 1 auto; border-top: 0; padding-top: 0 }
   #threads #chat form > .compose-actions { flex: 1 1 auto; margin-top: 0 }
 }
