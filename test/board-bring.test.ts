@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { byProject, notThere, readBrought, readList, runFor, type BringItem } from "../src/shared/board-bring.js";
+import { byProject, keepRun, notThere, readBrought, readList, runFor, waitFor, type BringItem } from "../src/shared/board-bring.js";
 import type { Card } from "../src/shared/board.js";
 
 const file = (items: unknown) => JSON.stringify({ v: 1, items }), ME = "1".repeat(64);
@@ -30,15 +30,33 @@ it("leaves out what the board has, and counts by project", () => {
 
 it("goes on with the same run for the same file, and only while BitLogin still takes it", async () => {
   const s = memory(), items: BringItem[] = [{ title: "A" }], NOW = 1_800_000_000, DAY = 86400;
-  const one = await runFor(ME, items, NOW - 50, s, NOW);
+  const one = (await runFor(ME, items, NOW - 60, s, NOW, 0))!;
   expect(one).toMatchObject({ owner: ME, at: NOW });
   expect(one.run).toMatch(/^[0-9a-f]{32}$/);
-  expect(await runFor(ME, items, NOW - 50, s, NOW + 6 * DAY)).toEqual(one);
-  for (const other of [await runFor(ME, [{ title: "B" }], NOW - 50, memory(), NOW), await runFor("2".repeat(64), items, NOW - 50, s, NOW)]) expect(other.run).not.toBe(one.run);
-  const late = memory(), first = await runFor(ME, items, 0, late, NOW);
-  expect((await runFor(ME, items, 0, late, NOW + 7 * DAY)).run).not.toBe(first.run);
-  const signed = memory(), before = await runFor(ME, items, 0, signed, NOW);
-  expect((await runFor(ME, items, NOW + 60, signed, NOW + 90)).run, "a roster signed since: older cards would be refused").not.toBe(before.run);
+  expect((await runFor(ME, items, NOW - 60, s, NOW, 0))!.run, "nothing went out with it: it needn't be kept").not.toBe(one.run);
+  keepRun({ ...one, asked: NOW + 5 }, s);
+  expect(await runFor(ME, items, NOW - 60, s, NOW + 6 * DAY, 0)).toMatchObject({ run: one.run, at: one.at });
+  expect((await runFor("2".repeat(64), items, NOW - 60, s, NOW, 0))!.run).not.toBe(one.run);
+});
+
+it("begins anew after a run that was begun only once the board shows what that one wrote", async () => {
+  const items: BringItem[] = [{ title: "A" }], NOW = 1_800_000_000, DAY = 86400;
+  const begun = async (over?: number) => { const s = memory(), r = (await runFor(ME, items, NOW - 60, s, NOW, 0))!; keepRun({ ...r, asked: NOW + 5, ...(over ? { over } : {}) }, s); return s; };
+  const later = NOW + 7 * DAY;
+  // The seven days are over; a roster signed since; or the file has changed: each would give the cards new addresses.
+  for (const [list, roster, now] of [[items, NOW - 60, later], [items, NOW + 100, NOW + 4000], [[...items, { title: "B" }], NOW - 60, NOW + 4000]] as const) {
+    const s = await begun(NOW + 90);
+    expect(await runFor(ME, list, roster, s, now, 0)).toBeNull();
+    expect(await runFor(ME, list, roster, s, now, NOW + 90)).toBeNull();
+    expect((await runFor(ME, list, roster, s, now, NOW + 91))!.at).toBe(now);
+  }
+  const lost = await begun();
+  expect(await runFor(ME, items, NOW - 60, lost, later, NOW + 1000), "nobody heard how it ended: BitLogin may have gone on").toBeNull();
+  expect(await runFor(ME, items, NOW - 60, lost, later, NOW + 1806)).not.toBeNull();
+});
+
+it("waits until the list of computers is a minute old", () => {
+  expect([waitFor(1000, 1000), waitFor(1000, 1059), waitFor(1000, 1060), waitFor(1000, 9000)]).toEqual([60, 1, 0, 0]);
 });
 
 it("reads the answer: what is in, what still has to go, what was refused, and why it stopped", () => {
@@ -46,6 +64,7 @@ it("reads the answer: what is in, what still has to go, what was refused, and wh
   expect(readBrought(sent, answer(["stored", "there", "removed", "stored", "stored", "stored"]))).toEqual({ done: 6, left: [], refused: [], why: "" });
   const cut = readBrought(sent, answer(["stored", "stored", "rejected", "unknown", "not-tried", "not-tried"], "room"));
   expect([cut.done, cut.refused.map((i) => i.title), cut.left.map((i) => i.title), cut.why]).toEqual([2, ["C"], ["D", "E", "F"], "Your space on BitRelay is full."]);
+  expect(readBrought(sent, { results: [], stopped: "roster" })).toEqual({ done: 0, left: sent, refused: [], why: "", early: true });
   for (const none of [null, undefined, {}, answer(["stored"])]) expect(readBrought(sent, none)).toMatchObject({ done: 0, left: sent });
   expect(readBrought(sent, answer(["stored", "stored", "stored", "stored", "stored", "nonsense"])).left).toHaveLength(1);
   expect(readBrought(sent, answer(Array(6).fill("not-tried"), "never heard of")).why).toContain("nothing comes twice");

@@ -24,12 +24,14 @@ function begin({ taken, roster }) {
   window.published = JSON.parse(localStorage.getItem("trial-published") ?? "[]");
   window.requests = [];
   window.plan = [];
-  let made = published.length ? now() : 0;
+  const began = now() - 3600;
+  // A copy is always later than the one before, as the helper's are, over a reload too.
+  let made = published.length ? Math.max(now(), Number(localStorage.getItem("trial-made")) + 1) : 0;
   const desk = window.desk = app.boardDesk({
     me: () => ME, computers: () => [PC], leave: async () => true, storage: localStorage,
     vault: async () => ({ pubkey: ME, open: async (n) => n.content }),
     box: () => { let k = { entries: [] }; return { lock() {}, use: async (_, fn) => (fn?.(k), k) }; },
-    ask: async (c) => { if (c.op !== "board") return null; made = Math.max(now(), made + 1); return { ok: true }; },
+    ask: async (c) => { if (c.op !== "board") return null; made = Math.max(now(), made + 1); localStorage.setItem("trial-made", made); return { ok: true }; },
     fetch: async () => {
       if (!made) return [];
       const all = published.map((p) => p.item).map(card), shelves = Array.from({ length: 8 }, (_, k) => all.filter((_, i) => i % 8 === k)), note = async (d, v) => ({ id: `${d}${made}`.padEnd(64, "0"), pubkey: PC, kind: 30078, created_at: made, tags: [["d", d]], content: JSON.stringify({ v: 1, at: made, z: await packed(v) }) });
@@ -39,12 +41,12 @@ function begin({ taken, roster }) {
   window.board = app.boardView(desk, {
     chat: () => false, people: () => { window.people = true; }, projects: () => [], on: () => true,
     bring: {
-      can: () => true, me: () => ME, roster: async () => (roster ? { created_at: now() - 60 } : null),
+      can: () => true, me: () => ME, roster: async () => (roster ? { created_at: window.rosterAt ?? began } : null),
       review: async (r) => {
         requests.push({ ...r, items: r.items.length });
         const how = plan.shift() ?? {};
         if (how.wait) await new Promise((ok) => { window.press = ok; });
-        const results = r.items.map((item, i) => {
+        const results = how.early ? [] : r.items.map((item, i) => {
           if (i >= (how.after ?? Infinity)) return { id: "", status: "not-tried" };
           if (item.title === how.refuse) return { id: "", status: "rejected" };
           // As BitLogin does: the same card of the same run is the same card.
@@ -54,6 +56,7 @@ function begin({ taken, roster }) {
           return { id, status: "stored" };
         });
         localStorage.setItem("trial-published", JSON.stringify(published));
+        if (how.early) return { results: [], stopped: "roster" };
         if (how.lost) return null;
         return { results, ...(how.stopped ? { stopped: how.stopped } : {}) };
       },
@@ -145,6 +148,24 @@ try {
   await lost.sheet.getByText("40 requests are on your board.").waitFor();
   assert.equal(await lost.page.evaluate(() => published.length), 40);
   await lost.close();
+
+  // Broken off, and the computers signed anew since: what went in stays away, though a new run gives new addresses.
+  const anew = await visit({ width: 1280, height: 800 });
+  await anew.begin();
+  await anew.choose(items.slice(0, 40));
+  await anew.page.evaluate(() => { plan = [{ after: 25, lost: true }]; });
+  await anew.press("Review in BitLogin");
+  await anew.sheet.getByText(/It broke off/).waitFor();
+  await anew.press("Close");
+  await anew.page.evaluate(() => { window.rosterAt = Math.floor(Date.now() / 1000) - 55; });
+  await anew.begin();
+  await anew.choose(items.slice(0, 40));
+  await anew.sheet.getByText(/You chose your computers just now/).waitFor();
+  await anew.sheet.getByText("15 requests come in now:").waitFor();
+  await anew.press("Review in BitLogin");
+  await anew.sheet.getByText("40 requests are on your board.").waitFor();
+  assert.deepEqual(await anew.page.evaluate(() => [published.length, requests[1].items, requests[0].run === requests[1].run]), [40, 15, false]);
+  await anew.close();
 
   // Nobody keeps the board yet: that comes first, and nothing is asked in BitLogin.
   const none = await visit({ width: 1280, height: 800 }, { roster: false });

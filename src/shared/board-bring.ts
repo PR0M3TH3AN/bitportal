@@ -3,7 +3,8 @@
  * with one approval on BitLogin's page (its `bring`). Every card comes in as a request; nothing starts by itself.
  *
  * Nothing comes twice. A run has a number and a time, kept on this device with the file's fingerprint: the same file taken
- * again goes on with the same run, and BitLogin gives the same card the same id. What is on the board already stays away.
+ * again goes on with the same run, and BitLogin gives the same card the same address. What is on the board already stays
+ * away, and a new run after one that was begun waits until the board shows what that one wrote.
  */
 import type { NostrEvent } from "@nswp/core";
 import type { Card } from "./board.js";
@@ -48,21 +49,36 @@ export function byProject(items: readonly BringItem[]): [string, number][] {
   return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
-export interface Run { owner: string; file: string; run: string; at: number }
-const RUN_KEY = "bitportal:agents-board-bring";
+/** `asked`: when BitLogin was last asked with it; `over`: when that ended, where this page was still there to hear it. */
+export interface Run { owner: string; file: string; run: string; at: number; asked?: number; over?: number }
+const RUN_KEY = "bitportal:agents-board-bring", ROSTER_S = 60, WINDOW_S = 1800;
+type Store = Pick<Storage, "getItem" | "setItem">;
 const hex = (b: Uint8Array): string => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
-/** This file's run on this device: the one begun before, as long as it may still go on, or a new one. */
-export async function runFor(owner: string, items: readonly BringItem[], rosterAt: number, storage: Pick<Storage, "getItem" | "setItem">, now: number): Promise<Run> {
-  const file = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(items)))));
+function runsOf(owner: string, storage: Store): Run[] {
   try {
-    const was = JSON.parse(storage.getItem(RUN_KEY) ?? "null") as Run | null;
-    // An hour less than BitLogin allows: it may stay open for a while.
-    if (was && was.owner === owner && was.file === file && /^[0-9a-f]{32}$/.test(was.run) && Number.isSafeInteger(was.at) && was.at >= rosterAt && was.at <= now && now - was.at < WEEK_S - 3600) return was;
-  } catch { /* a new one */ }
-  const run: Run = { owner, file, run: hex(crypto.getRandomValues(new Uint8Array(16))), at: Math.max(now, rosterAt) };
-  // Without it a second try in this page still knows its run. After a reload the board itself says what is there.
-  try { storage.setItem(RUN_KEY, JSON.stringify(run)); } catch { /* as said */ }
-  return run;
+    const all = JSON.parse(storage.getItem(RUN_KEY) ?? "[]") as unknown;
+    return (Array.isArray(all) ? all as Run[] : []).filter((r) => r?.owner === owner && /^[0-9a-f]{32}$/.test(r.run) && Number.isSafeInteger(r.at));
+  } catch { return []; }
+}
+/** Notes a run as it stands now, before anything goes out with it. */
+export function keepRun(run: Run, storage: Store): void {
+  try { storage.setItem(RUN_KEY, JSON.stringify([run, ...runsOf(run.owner, storage).filter((r) => r.run !== run.run)].slice(0, 5))); } catch { /* this page still knows it */ }
+}
+/** How long until a list may come in, in seconds: a card is dated up to a minute back, and never before the roster. */
+export const waitFor = (rosterAt: number, now: number): number => Math.max(0, rosterAt + ROSTER_S - now);
+/**
+ * This file's run: the one begun before, as long as it may still go on, or a new one. A new one gives every card a new
+ * address. So after a run that may have written something, the board has to be read as it stood when that was over
+ * (`boardAt`: when it was put together), and what is on it stays away. null: it isn't that far yet.
+ */
+export async function runFor(owner: string, items: readonly BringItem[], rosterAt: number, storage: Store, now: number, boardAt: number): Promise<Run | null> {
+  const file = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(items))))), runs = runsOf(owner, storage);
+  // An hour less than BitLogin allows: it may stay open for a while.
+  const same = runs.find((r) => r.file === file && r.at >= rosterAt + ROSTER_S && r.at <= now && now - r.at < WEEK_S - 3600);
+  if (same) return same;
+  // Where this page wasn't there at the end, it may have gone on for as long as BitLogin's window stays open.
+  if (runs.some((r) => r.asked && boardAt <= (r.over ?? r.asked + WINDOW_S))) return null;
+  return { owner, file, run: hex(crypto.getRandomValues(new Uint8Array(16))), at: now };
 }
 
 export interface Brought {
@@ -73,6 +89,8 @@ export interface Brought {
   refused: BringItem[];
   /** How it ended, in words. "" where all went through. */
   why: string;
+  /** Asked too early: nothing was signed or sent. */
+  early?: true;
 }
 const WHY: Record<string, string> = {
   room: "Your space on BitRelay is full.",
@@ -84,6 +102,7 @@ const BROKE = "It broke off, or BitLogin wasn't answered. Go on whenever you lik
 /** BitLogin's answer to one press, read against what was sent. An answer that doesn't fit counts as none. */
 export function readBrought(sent: readonly BringItem[], answer: unknown): Brought {
   const a = answer as { results?: unknown; stopped?: unknown } | null, results = a?.results;
+  if (a?.stopped === "roster") return { done: 0, left: [...sent], refused: [], why: "", early: true };
   if (!Array.isArray(results) || results.length !== sent.length) return { done: 0, left: [...sent], refused: [], why: BROKE };
   const how = results.map((r) => String((r as { status?: unknown } | null)?.status)), of = (...names: string[]): BringItem[] => sent.filter((_, i) => names.includes(how[i]!));
   const done = of("stored", "there", "removed").length, refused = of("rejected"), left = sent.filter((_, i) => !["stored", "there", "removed", "rejected"].includes(how[i]!));

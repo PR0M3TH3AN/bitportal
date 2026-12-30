@@ -61,7 +61,7 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
   title.autofocus = true;
   const named = make("div");
   named.append(title, asOf);
-  const bring = place.bring && bringView({ ...place.bring, people: () => place.people(), cards: () => desk.cards(), known: () => desk.ready() && !desk.missing(), came: () => void desk.fresh() });
+  const bring = place.bring && bringView({ ...place.bring, people: () => place.people(), cards: () => desk.cards(), known: () => desk.ready() && !desk.missing(), boardAt: () => desk.board()?.at ?? 0, came: () => desk.fresh() });
   const bringIn = button("Bring in a list", () => bring?.open(), "people bring-in");
   head.append(back, named, bringIn, button("Who takes part", () => place.people(), "people"));
   asOf.setAttribute("role", "status");
