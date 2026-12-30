@@ -18,6 +18,13 @@ const line = (v: unknown, n: number): string => (typeof v === "string" ? v.repla
 const text = (v: unknown): string => (typeof v === "string" ? v.replace(/[\p{Cf}\p{Cs}]/gu, "").replace(/[^\P{Cc}\n\r\t]/gu, "").trim() : "");
 const keyOf = (area: string | undefined, title: string): string => `${area || "general"}\n${title.toLowerCase()}`;
 
+/** Who can read what comes in, by the roster it is sealed for. */
+export function readersLine(roster: { tags: string[][] }): string {
+  const of = (role: string): number => roster.tags.filter((t) => t[0] === "p" && t[2] === role).length, some = of("runner") !== 1;
+  if (of("agent")) return `You, the ${some ? "computers" : "computer"} and the ${of("agent") === 1 ? "agent" : "agents"} you chose can read them. Other agents working on ${some ? "one of those computers" : "that computer"} could read them too.`;
+  return `You and the ${some ? "computers" : "computer"} you chose can read them. An agent working on ${some ? "one of them" : "it"} could read them too.`;
+}
+
 /** A file's requests: `{items: [{title, area, priority, body, checks}]}`. Throws, in words for them, where it can't be used. */
 export function readList(raw: string): BringItem[] {
   let all: unknown;
