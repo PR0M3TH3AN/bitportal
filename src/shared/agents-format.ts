@@ -1,5 +1,6 @@
 import { helperLabel, plainAsk, readerSummary, readReader, type Reader, type ReaderSummary } from "./agent-helper.js";
 import { readUsage, type Usage } from "./agent-usage.js";
+import { isSessionId, plainWords } from "./agent-words.js";
 import { refusedWords } from "./agents-switch-words.js";
 /**
  * BitPortal Agents: the messages between the visitor's panel and the host on each of their computers (NSWP
@@ -14,6 +15,8 @@ import { refusedWords } from "./agents-switch-words.js";
  * This belongs in the kit beside its sessions (`@nswp/core`), so every client reads hosts alike: the builder's to move.
  */
 import { getEventHash, isHex64, type UnsignedEvent } from "@nswp/core";
+
+export { isSessionId, plainWords } from "./agent-words.js";
 
 export const AGENTS_KIND = 24140;
 /** What the panel asks of a host. `open` is a session's live words (phase 3 on the hosts' list, brought forward). */
@@ -232,17 +235,6 @@ export interface HostMessages extends ThreadDetail {
   why: string;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-/** A session's id as a host names one: Claude's session id or Codex's thread id. */
-export const isSessionId = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
-
-/** Words from a host, shown as words: one line, nothing invisible, at most `chars`. */
-export function plainWords(v: unknown, chars: number): string {
-  if (typeof v !== "string") return "";
-  // eslint-disable-next-line no-control-regex
-  const flat = v.replace(/[\u0000-\u0008\u000b-\u001f\u007f​-‏‪-‮⁦-⁩﻿]/g, "").replace(/\s+/g, " ").trim();
-  return flat.length > chars ? `${flat.slice(0, chars - 1)}…` : flat;
-}
 /** Words that may run over lines (an agent's reply): new lines kept, two together at most. */
 export function plainText(v: unknown, chars: number): string {
   if (typeof v !== "string") return "";
