@@ -2,6 +2,7 @@ import { recentText } from "./continuation.js";
 import { newThread, NEW_WORDS } from "./new-thread.js";
 import { BOTH_EDITS, landWords } from "./land-words.js";
 import { voiceNote } from "./voice-note.js";
+import { keepCursor } from "./keep-cursor.js";
 import { interactionPanel } from "../shared/agent-interaction.js";
 import { threadChoices } from "./thread-choices.js";
 import { pageActions } from "./page-actions.js";
@@ -2110,7 +2111,18 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       offerKeyboard("Couldn’t start dictation.");
     }
   };
+  const cursor = keepCursor(draft, {
+    chat: () => selected && !panel.hidden && !form.hidden && !draft.disabled ? selected.key : "",
+    writing: () => root.activeElement === draft,
+    free: () => (!document.activeElement || document.activeElement === document.body) && !root.querySelector("dialog[open]"),
+    mouse: () => !!globalThis.matchMedia?.("(hover: hover) and (pointer: fine)").matches,
+    bitbrowser: () => inBitBrowser(),
+  });
+  const sized = () => cursor.size(innerWidth, innerHeight);
+  sized();
+  window.addEventListener("resize", sized);
   const pause = (leaving: boolean) => {
+    if (leaving) cursor.leave();
     releaseEditor();
     cancelChat();
     cancelGroups();
@@ -2120,7 +2132,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     stopAudio(leaving);
     draw();
   };
-  document.addEventListener("visibilitychange", () => { if (document.hidden) pause(true); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) pause(true); else cursor.back(); });
   window.addEventListener("pagehide", () => pause(false));
   const render: { (account: string | null, visible: boolean): void; placed?: () => void } = (account, visible) => {
     if (owner!==account || !visible) {
