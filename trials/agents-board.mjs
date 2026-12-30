@@ -164,6 +164,17 @@ try {
   assert.match(await lit.page.locator(".at-work").textContent(), /^Codex on Laptop, last news \d+ min ago$/);
   await lit.close();
 
+  // In BitBrowser's panel: everything large enough for a finger or a controller, the way in as well.
+  const panel = await visit({ width: 1104, height: 608 }, { on: true, cards });
+  await panel.page.evaluate(() => { document.body.dataset.agentsSurface = "bitbrowser"; });
+  const small = (where) => panel.page.locator(where).locator("button:visible, select:visible, textarea:visible").evaluateAll((all) => all.map((e) => [e.textContent.trim().slice(0, 20), e.getBoundingClientRect()]).filter(([, b]) => b.width < 42 || b.height < 42).map(([says, b]) => `${says} ${b.width}x${b.height}`));
+  assert.ok((await panel.page.locator("#board-open").boundingBox()).height >= 42, "the way to the board");
+  await panel.board();
+  await panel.page.locator(".board-card").first().waitFor();
+  assert.deepEqual(await small("#board"), []);
+  await panel.shot("board-panel");
+  await panel.close();
+
   // A lot of it: sixty in one column, long titles, ten projects.
   for (const [name, size] of [["computer", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }], ["small-phone", { width: 375, height: 667 }]]) {
     const v = await visit(size, { on: false, cards: many });
