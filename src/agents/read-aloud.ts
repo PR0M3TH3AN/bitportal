@@ -85,7 +85,7 @@ export function reader(say: (message: string) => void) {
       // Resume in the press handler, before the lazy import on phones.
       const ctx = audio = new AudioContext();
       await ctx.resume();
-      const { createChimera } = await import("nswp-sdk/three");
+      const { createChimera } = await import("../shared/kitReadAloud.js");
       if (job !== generation) return;
       const channel = player = createChimera({
         context: ctx, voices: ctx.destination, audible: () => job === generation && !document.hidden,
