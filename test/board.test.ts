@@ -2,7 +2,7 @@
 import { deflateRawSync } from "node:zlib";
 import { expect, it, vi } from "vitest";
 import type { NostrEvent } from "@nswp/core";
-import { byThemselves, cardOf, dueLine, findIn, heldBy, inStage, moves, readCopy, stateLine, titleOf, toTry, withMine, type Entry } from "../src/shared/board.js";
+import { byThemselves, cardOf, dueLine, findIn, heldBy, inStage, moves, onHold, readCopy, stateLine, titleOf, toTry, withMine, type Entry } from "../src/shared/board.js";
 import { boardDesk, readKeptBoard, UNDO_MS, type BoardKept } from "../src/shared/board-desk.js";
 
 const NOW = Math.floor(new Date(2026, 11, 29, 16, 40).getTime() / 1000), ME = "1".repeat(64), PC = "2".repeat(64);
@@ -26,6 +26,8 @@ it("says in one line how a card stands", async () => {
   expect(await say({ requester: "agent claude-laptop" })).toBe("Proposed by Claude, today 14:40");
   expect(await say({ status: "in progress", claim, at: NOW - 240 })).toBe("Codex on Laptop, last news 4 min ago");
   expect(await say({ status: "in progress", claim, waits: "tests" })).toBe("Codex on Laptop, waits for tests");
+  const silent = { ...claim, until: NOW - 3600, quiet: NOW + 7200 };
+  expect(await say({ status: "in progress", claim: silent, at: NOW - 9000 })).toBe("No word from Codex on Laptop since 15:40. No other agent takes it before 18:40");
   expect(await say({ status: "review", waits: "adam" })).toBe("Try it");
   expect(await say({ status: "done", live: { at: NOW - 3600, version: "1.2" } })).toBe("Live since 15:40");
   expect(await say({ status: "done", live: { at: NOW - 3600 } })).toBe("Done today 15:40");
@@ -63,6 +65,9 @@ it("puts what needs them first, and doesn't offer to move a card from under an a
   const [busy] = (await readCopy(text([raw(A, { status: "claimed", claim: { holder: "claude", machine: "Desktop", at: NOW, until: NOW + 9 } })]))).cards;
   expect(heldBy(busy!)).toBe("Claude on Desktop");
   expect(moves(busy!)).toEqual([]);
+  // Its computer is silent: only they can tell whether it is still at work, so they may move it.
+  const [silent] = (await readCopy(text([raw(A, { status: "in progress", claim: { holder: "claude", machine: "Desktop", at: NOW - 9000, until: NOW - 60, quiet: NOW + 9000 } })]))).cards;
+  expect(moves(silent!).map((m) => m.stage)).toEqual(["Requested", "Next", "Live"]);
 });
 
 it("makes a title of their words without changing them", () => {
@@ -179,6 +184,26 @@ it("says so when a move came too late, and keeps what was refused to be read", a
   expect(desk.cards().some((c) => c.id === card)).toBe(false);
 });
 
+it("says on the card why it waits and until when, sends nothing meanwhile, and is done once a computer took it", async () => {
+  const { desk, w } = made();
+  await desk.open();
+  await desk.add("Something", "");
+  await settle();
+  const own = w.sent[0]!, card = await cardOf(own.entry as string), waits = { ok: false, entry: own.entry, why: "x", waits: true };
+  await desk.heard({ ...waits, until: NOW + 3 * 3600 });
+  expect(desk.said(card)).toBe("Waits until 19:40: BitRelay takes no more from your computer today");
+  await desk.heard({ ...waits, until: NOW + 10 * 3600 });
+  expect(desk.said(card)).toBe("Waits until tomorrow at 02:40: BitRelay takes no more from your computer today");
+  w.now += 5 * 60_000;
+  desk.tick();
+  await settle();
+  expect(w.sent).toHaveLength(1);
+  w.now += 11 * 3600_000;
+  expect(desk.said(card)).toBe("Waits for a computer to take it");
+  await desk.heard({ ok: true, entry: own.entry, how: "done" });
+  expect(desk.said(card)).toBe("");
+});
+
 it("without a yes from the sign-in it says that words stay only in this page, and puts them down once it can", async () => {
   const { w, desk } = made({ opens: false });
   w.relay = false;
@@ -246,6 +271,17 @@ it("puts a large board together from its shelves, the board's own copy first, an
   expect(again.cards()).toHaveLength(3);
 });
 
+it("says until when no newer board comes, where BitRelay takes no more from their computer", async () => {
+  let notes = [noteOf("bitportal/board", text([raw(A)], { full: NOW + 7200 }))];
+  const desk = await many(() => notes, new Map());
+  await desk.open();
+  expect(desk.asOf(true)).toMatch(/^As of \d\d:\d\d\. It stays as it is until \d\d:\d\d: BitRelay takes no more from your computer before then\.$/);
+  notes = [noteOf("bitportal/board", text([raw(A)], {}, NOW + 9), NOW + 9)];
+  const next = await many(() => notes, new Map());
+  await next.open();
+  expect(next.asOf(true)).toMatch(/^As of \d\d:\d\d\.$/);
+});
+
 it("says how many are on the way where a shelf didn't come, and leaves old shelves alone once the board fits again", async () => {
   let notes = [noteOf("bitportal/board", text([], { shelved: 3 })), noteOf("bitportal/board/3", shelfText(3, [raw(B)]))];
   const store = new Map<string, string>(), desk = await many(() => notes, store);
@@ -269,6 +305,12 @@ it("fetches the words a copy had no room for, and forgets them when the card cha
   expect(asked[0]).toEqual({ op: "get", id: A });
   expect(desk.whole(c)).toMatchObject({ body: "The beginning and the end", cut: false });
   expect(desk.whole({ ...c, updated: c.updated + 1 })).toMatchObject({ body: "The begin…", cut: true });
+});
+
+it("keeps what is on hold apart, only while it is a request with nothing open", async () => {
+  const { cards } = await readCopy(text([raw(A, { priority: 3 }), raw(B), raw("c1b2c3d4e5f6", { priority: 3, status: "ready" }), raw("d1b2c3d4e5f6", { priority: 3, asks: { id: "x", says: "Left?", by: "claude", choices: [] } })]));
+  expect(cards.map(onHold)).toEqual([true, false, false, false]);
+  expect(stateLine(cards[0]!, NOW)).toBe("On hold");
 });
 
 it("finds cards by all the words, wherever they stand", async () => {

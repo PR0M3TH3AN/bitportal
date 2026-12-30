@@ -9,7 +9,7 @@
 import type { NostrEvent } from "@nswp/core";
 import type { Vault } from "./sync.js";
 import type { sealedBox } from "./sealed-box.js";
-import { BOARD_D, BOARD_KIND, SHELF_DS, cardOf, isEntryId, newEntry, readCard, readCopy, readShelf, titleOf, when, withMine, withShelves, type Board, type Shelf, type Card, type Entry, type Move } from "./board.js";
+import { BOARD_D, BOARD_KIND, SHELF_DS, cardOf, isEntryId, newEntry, readCard, readCopy, readShelf, titleOf, till, when, withMine, withShelves, type Board, type Shelf, type Card, type Entry, type Move } from "./board.js";
 
 const DAY = 86400;
 export const UNDO_MS = 10_000;
@@ -27,6 +27,8 @@ export interface KeptEntry extends Entry {
   how?: string;
   /** Refused for good, in the computer's words: it stays here to be read. */
   why?: string;
+  /** A computer has it and can't write it before then, in seconds: BitRelay's day is used up. */
+  later?: number;
 }
 /** `draft`: words typed as a new request and not added yet. `project`: the one chosen last for a new request. */
 export interface BoardKept { entries: KeptEntry[]; draft?: string; project?: string }
@@ -199,7 +201,7 @@ export function boardDesk(o: BoardDeskOptions) {
       for (;;) {
         const e = entries.filter(due).sort((a, b) => a.at - b.at)[0];
         if (!e || at !== epoch || !who()) break;
-        const { hold: _h, sent: _s, how: _w, why: _y, ...content } = e;
+        const { hold: _h, sent: _s, how: _w, why: _y, later: _l, ...content } = e;
         const ok = await o.leave(content.op === "add" ? { ...content, id: undefined } : { ...content }).catch(() => false);
         if (at !== epoch) break;
         if (ok) await change((list) => list.map((x) => (x.entry === e.entry ? { ...x, sent: sec() } : x)));
@@ -254,6 +256,8 @@ export function boardDesk(o: BoardDeskOptions) {
       const open = mine.filter((e) => !e.how);
       if (!open.length) return "";
       if (open.some((e) => !e.sent && !((e.hold ?? 0) > now()) && failed.has(e.entry))) return "Not sent yet. Goes out by itself.";
+      const later = Math.max(0, ...open.map((e) => e.later ?? 0));
+      if (later > sec()) return `Waits until ${till(later, sec())}: BitRelay takes no more from your computer today`;
       return open.some((e) => e.sent) ? "Waits for a computer to take it" : "On its way";
     },
     asOf(on: boolean): string {
@@ -261,11 +265,17 @@ export function boardDesk(o: BoardDeskOptions) {
       const off = on ? "" : " No computer is on.", mem = kept ? "" : " What you add stays only while this page is open.";
       if (!board) return `${answered || !o.computers().length ? (on ? "Your computers haven't put their board here yet." : "No computer is on.") : "Looking for your board…"}${mem}`;
       const away = this.missing();
-      return `As of ${when(board.at, sec())}.${away ? ` ${away.toLocaleString("en-US")} more ${away === 1 ? "is" : "are"} on the way.` : ""}${off}${mem}`;
+      // Their computer has written all that BitRelay takes from it for now, and said so with this one.
+      const later = board.full > sec() ? ` It stays as it is until ${till(board.full, sec())}: BitRelay takes no more from your computer before then.` : "";
+      return `As of ${when(board.at, sec())}.${later}${away ? ` ${away.toLocaleString("en-US")} more ${away === 1 ? "is" : "are"} on the way.` : ""}${off}${mem}`;
     },
     async open(): Promise<void> {
       await load();
       if (now() - looked > 5_000) await look();
+    },
+    /** Many came at once: asks a computer for the board as it stands now, and reads it. */
+    async fresh(): Promise<void> {
+      if (who() && (await o.ask?.({ op: "board" }).catch(() => null))?.ok) await look();
     },
     closed: hurry,
     /** Their words as a new request: on this device first. False where nobody is signed in. */
@@ -321,6 +331,12 @@ export function boardDesk(o: BoardDeskOptions) {
       if (!isEntryId(entry) || !who()) return;
       await load();
       if (!entries.some((e) => e.entry === entry && !e.how)) return;
+      // It has it, and tries again by itself: nothing goes from here until then.
+      if (content.waits === true) {
+        const until = Number(content.until);
+        if (Number.isSafeInteger(until) && until < sec() + 2 * DAY) await change((list) => list.map((e) => (e.entry === entry ? { ...e, later: until } : e)));
+        return;
+      }
       await change((list) => list.map((e) => (e.entry !== entry ? e
         : ok === true ? { ...e, how: ["late", "gone"].includes(String(how)) ? String(how) : "done", why: undefined }
         : never === true ? { ...e, why: str(why, 200) || "no reason given" } : { ...e, sent: undefined })));

@@ -74,7 +74,7 @@ const LONG = "The lighthouse stairs should turn the other way because everybody 
 const many = [
   ...Array.from({ length: 60 }, (_, i) => card(PROJECTS[i % 10], i % 7 === 1 ? LONG.slice(0, 160) : i % 11 === 3 ? "https://example.com/a-very-long-address-without-any-place-to-break-it-that-somebody-pasted" : `Request number ${i + 1}, of the usual length`, "proposed", { said: "As written." })),
   ...Array.from({ length: 21 }, (_, i) => card(PROJECTS[i % 10], i % 5 === 2 ? LONG.slice(0, 160) : `Something for later, ${i + 1}`, "ready")),
-  card("Ice Rink", LONG.slice(0, 160), "in progress", held("codex", "Laptop", 3)),
+  card("Ice Rink", LONG.slice(0, 160), "in progress", { claim: { ...held("codex", "Laptop", 3).claim, until: sec - 5 * hour, quiet: sec + 9 * hour }, at: sec - 6 * hour }),
   card("Cathedral", LONG.slice(0, 160), "review", { ...held("claude", "Desktop", 30), waits: "adam", progress: "Walk up to the third landing with the box in both arms, turn at the lamp and come down again: https://lighthouse.example/stairs/third-landing?with=box" }),
   ...Array.from({ length: 30 }, (_, i) => card(PROJECTS[i % 10], `Finished, ${i + 1}`, "done", { live: { at: sec - i * 9 * hour, version: `1.${30 - i}.0` } })),
 ];
@@ -207,7 +207,7 @@ try {
   }
 
   // Everything there ever was: 1,500 requests on eight shelves, found by a word, and the whole of a card from a computer.
-  const shelves = Array.from({ length: 8 }, (_, k) => Array.from({ length: 188 }, (_, i) => card(PROJECTS[(i + k) % 10], i === 90 ? `The heron number ${k}` : `Old request ${k * 188 + i + 1}`, "proposed", { body: "It begins like this…", cut: true })));
+  const shelves = Array.from({ length: 8 }, (_, k) => Array.from({ length: 188 }, (_, i) => card(PROJECTS[(i + k) % 10], i === 90 ? `The heron number ${k}` : `Old request ${k * 188 + i + 1}`, "proposed", { body: "It begins like this…", cut: true, ...(i % 6 === 5 ? { priority: 3 } : {}) })));
   for (const [name, size] of [["computer", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }], ["small-phone", { width: 375, height: 667 }]]) {
     const v = await visit(size, { on: true, cards, shelves }), b = v.page.locator("#board"), requested = b.locator('[data-column="Requested"] .board-card');
     const began = Date.now();
@@ -216,7 +216,15 @@ try {
     console.log(`1,504 requests on a ${name}: ${Date.now() - began} ms until they stand`);
     assert.ok(!/on the way/.test(await b.locator(".as-of").textContent()), "none is missing");
     await v.shot(`board-everything-${name}`);
-    await v.press("100 more of 1,492");
+    // What is on hold stays away until its button is pressed, and stands alone then.
+    const count = b.locator(name === "computer" ? '[data-column="Requested"] h3 .count' : '.stages [data-stage="Requested"] .count'), onHold = b.getByRole("button", { name: /^On hold/ });
+    assert.deepEqual([await count.textContent(), await onHold.textContent(), await onHold.getAttribute("aria-pressed")], ["1,259", "On hold 248", "false"]);
+    await onHold.click();
+    assert.equal(await count.textContent(), "248");
+    assert.equal(await b.locator('[data-column="Requested"] .board-card .state').first().textContent(), "On hold");
+    await v.shot(`board-everything-${name}-on-hold`);
+    await onHold.click();
+    await v.press("100 more of 1,244");
     assert.equal(await requested.count(), 115);
     const find = b.getByLabel("Search the board");
     await find.click();

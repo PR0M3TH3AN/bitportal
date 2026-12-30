@@ -13,6 +13,7 @@
 import { accountWho, guestWho, passBack, type Who } from "./cyber-back.js";
 import { BAG_KIND, checkDestination, cleanName, cleanTip, FOLLOWS_KIND, isHex64, MESSAGE_RELAYS_KIND, RATING_KIND, SEAL_KIND, SITE_MARKS, toLocal, verifyEvent, WRAP_KIND, type EventTemplate, type NostrEvent } from "@nswp/core";
 import type { RosterReview } from "./agent-roster.js";
+import type { BringRequest } from "./board-bring.js";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { INSTANCE } from "./instance.js";
@@ -215,7 +216,9 @@ export interface SignInState {
 
 /** BitLogin's client for an application (`bitlogin-client.js`), as far as BitPortal uses it. */
 interface SignInClient {
-  reviewBacklog?(request: RosterReview, options: { show: () => boolean }): Promise<unknown>;
+  reviewBacklog?(request: RosterReview | BringRequest, options: { show: () => boolean }): Promise<unknown>;
+  /** One approval signs and publishes a whole list of new requests. */
+  readonly supportsBacklogBring?: boolean;
   ready(): Promise<SignInState>;
   state(): SignInState;
   onChange(listener: (state: SignInState) => void): () => void;
@@ -1111,7 +1114,10 @@ export function canReviewRoster(owner: string): boolean {
     typeof made?.reviewBacklog === "function";
 }
 
-export async function reviewRoster(request: RosterReview): Promise<unknown> {
+/** The same for a list of new requests (board-bring.ts), where this BitLogin knows how. */
+export const canBring = (owner: string): boolean => canReviewRoster(owner) && made?.supportsBacklogBring === true;
+
+export async function reviewRoster(request: RosterReview | BringRequest): Promise<unknown> {
   const client = made;
   if (!client?.reviewBacklog || !canReviewRoster(request.owner)) return null;
   try {

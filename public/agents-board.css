@@ -10,7 +10,8 @@
 #threads #board .back { flex: none; width: 58px; min-height: 58px; color: var(--quiet); }
 #threads #board h2 { margin: 0; font-size: 25px; line-height: 1.2; }
 #threads #board .as-of { margin: 2px 0 0; font-size: 17px; color: var(--quiet); }
-#threads #board .people { margin-left: auto; flex: none; color: var(--quiet); font-size: 17px; }
+#threads #board .people { flex: none; color: var(--quiet); font-size: 17px; }
+#threads #board > header > div { margin-right: auto; }
 #board .filters { display: flex; align-items: flex-start; min-width: 0; }
 #threads #board .filters input { flex: none; box-sizing: border-box; width: 270px; min-height: 50px; margin: 6px 0 14px 18px; padding: 4px 19px; border: 1px solid var(--hairline); border-radius: 25px; font-size: 18px; color: inherit; background: none; }
 #threads #board .filters input:focus-visible { border-color: var(--lit); outline: none; }
@@ -137,6 +138,11 @@
   #board .ask { padding-top: 4px; row-gap: 4px; }
   #threads #board .card-sheet { width: 100%; border: 0; }
 }
+
+/* A list brought in: how many of each project, the numbers under each other. */
+#board .bring-sheet dl { grid-template-columns: auto minmax(0, 1fr); gap: 5px 18px; margin: 10px 0 20px; font-size: 20px; }
+#board .bring-sheet dt { text-align: right; color: inherit; font-variant-numeric: tabular-nums; }
+#board .bring-sheet .wrong { color: #f0cb89; }
 
 /* Who takes part, opened from the board: the old list has no place there. */
 #backlog.people-only :is(.compute-intro, .backlog-filters, #backlog-body, #backlog-new, #backlog-title) { display: none; }
