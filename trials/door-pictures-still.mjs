@@ -7,6 +7,9 @@
 //   - a BLINK is a door most of whose points change and are back a frame or two later (a picture not drawn, or drawn
 //     behind its veil); the four frames round the first ones are kept as pictures (SHOTS);
 //   - a SPECKLE is one point alone doing that: two surfaces fighting, but also a door's frame passing. Counted, not judged;
+//   - with STEREO=1, EYES APART is a door whose two eyes don't show the same picture at the depth the kit means (1.5 m
+//     behind the opening): one eye's picture missing, or at a wrong depth. Read by taking each point of the left eye's
+//     picture to where the right eye should see the same part of it. Counted; also how many would agree were it painted flat;
 //   - a STEP is a door that changes and stays so (a picture coming, going or sharpening). Counted, with what its window
 //     showed before and after.
 // Last, the watcher is watched: with every 37th frame drawn without its pictures, it must see them blink.
@@ -43,7 +46,7 @@ const check = (name, ok, got) => { if (!ok) failed++; console.log(`${ok ? "ok  "
 /** In the page, before anything of it: the drawing's context kept, its picture programs known, and each frame watched. */
 const watcher = () => {
   if (!location.pathname.startsWith("/walk/")) return;
-  const W = (window.__still = { gl: null, on: null, skipEvery: 0, frame: 0, result: null, noDraw: false });
+  const W = (window.__still = { gl: null, on: null, noDraw: false, right: false });
   const getContext = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
     const gl = getContext.call(this, kind, ...rest);
@@ -54,11 +57,12 @@ const watcher = () => {
     const own = (name, make) => { const was = gl[name].bind(gl); gl[name] = make(was); };
     own("shaderSource", (was) => (s, text) => { sources.set(s, text); was(s, text); });
     own("attachShader", (was) => (p, s) => { if (/softAmount|aState/.test(sources.get(s) ?? "")) pictures.add(p); was(p, s); });
+    own("viewport", (was) => (x, ...a) => { W.right = x > 0; was(x, ...a); });
     own("useProgram", (was) => (p) => { using = p; was(p); });
     for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"])
       own(name, (was) => (...a) => {
         W.gl = gl; // the one that draws last in a frame is the room's
-        if (using && pictures.has(using)) { W.pictureDraws = (W.pictureDraws ?? 0) + 1; if (W.noDraw) return; }
+        if (using && pictures.has(using)) { W.pictureDraws = (W.pictureDraws ?? 0) + 1; if (W.noDraw === "both" || (W.noDraw === "right" && W.right)) return; }
         was(...a);
       });
     return gl;
@@ -77,7 +81,7 @@ const watcher = () => {
 };
 
 /** In the page: `frames` frames of `path`, each door's opening read after each. */
-const run = async ({ path, frames, skipEvery, keep }) => {
+const run = async ({ path, frames, skipEvery, skips, keep }) => {
   const h = window.__bitportalTest, W = window.__still;
   let { rig, camera } = h.view ?? {};
   if (!camera || !rig) {
@@ -110,7 +114,7 @@ const run = async ({ path, frames, skipEvery, keep }) => {
     d.position.x = x; d.position.y = y; d.position.z = z;
     d.quaternion.x = Math.cos(a) * Math.sin(b); d.quaternion.y = Math.sin(a) * Math.cos(b); d.quaternion.z = -Math.sin(a) * Math.sin(b); d.quaternion.w = Math.cos(a) * Math.cos(b);
   };
-  const out = { path, frames: 0, ms: 0, read: 0, doorsSeen: 0, blinks: [], steps: [], speckles: 0, points: 0, noPicture: 0, pictures: [], shared: {} };
+  const out = { path, frames: 0, ms: 0, read: 0, doorsSeen: 0, blinks: [], steps: [], speckles: 0, points: 0, noPicture: 0, eyes: { read: 0, agree: 0, flat: 0, apart: [] }, pictures: [], shared: {} };
   const seen = new Set(), past = new Map(), ring = [];
   let pixels = null, n = 0, started = performance.now();
   const T = 40;
@@ -118,7 +122,7 @@ const run = async ({ path, frames, skipEvery, keep }) => {
   const heights = [0.6, 0.85, 1.1, 1.35, 1.6], sides = [-0.3, 0, 0.3];
   return new Promise((done, fail) => {
     const tick = {
-      before: () => { pose(n); W.noDraw = !!skipEvery && n > 5 && n % skipEvery === 0; W.pictureDraws = 0; },
+      before: () => { pose(n); W.noDraw = !!skipEvery && n > 5 && n % skipEvery === 0 && (skips ?? "both"); W.pictureDraws = 0; },
       after: () => {
         try {
           const gl = W.gl;
@@ -185,6 +189,48 @@ const run = async ({ path, frames, skipEvery, keep }) => {
               if (step > valid / 2) out.steps.push(what);
             }
           }
+          if (views.left && views.right && ports.right?.[2]) {
+            // Each eye in the world, and where the kit reads the picture from for it (three.ts, WINDOW_BODY): a point
+            // between the opening's middle and the eye, `REACH` from the middle at most.
+            const REACH = 1.5, MIDDLE = 1.05;
+            const world = rig.matrixWorld.elements;
+            const eyeOf = (v) => { const m = v.m, t = [m[12], m[13], m[14]]; return mul(world, [0, 1, 2].map((c) => -(m[4 * c] * t[0] + m[4 * c + 1] * t[1] + m[4 * c + 2] * t[2])).concat(1)); };
+            const eyes = { left: eyeOf(views.left), right: eyeOf(views.right) };
+            const read = (eye, at) => {
+              const c = mul(views[eye].p, mul(views[eye].m, mul(toRig, [...at, 1])));
+              const [px, py] = [c[0] / c[3], c[1] / c[3]];
+              if (!(c[3] > 0.2) || Math.abs(px) > 0.96 || Math.abs(py) > 0.96) return null;
+              const port = ports[eye], i = 4 * (Math.floor(port[1] + (py * 0.5 + 0.5) * port[3]) * w + Math.floor(port[0] + (px * 0.5 + 0.5) * port[2]));
+              return [pixels[i], pixels[i + 1], pixels[i + 2]];
+            };
+            for (const door of h.cyberspace().doorsAt) {
+              // Only a full picture come to rest: water bends the others.
+              if (!door.look || door.look.full < 0.99) continue;
+              const f = [door.fx, 0, door.fz], mid = [door.x + 0.004 * f[0], MIDDLE, door.z + 0.004 * f[2]];
+              const from = (e) => { const away = [0, 1, 2].map((k) => e[k] - mid[k]); const len = Math.hypot(...away); return away.map((x, k) => mid[k] + (x * REACH) / (len + REACH)); };
+              const [L, R] = [from(eyes.left), from(eyes.right)];
+              if ((eyes.left[0] - mid[0]) * f[0] + (eyes.left[2] - mid[2]) * f[2] < 0.5) continue;
+              let both = 0, agree = 0, flat = 0;
+              for (const up of heights) for (const side of sides) {
+                const at = [mid[0] + door.fz * side, up, mid[2] - door.fx * side];
+                const dir = at.map((x, k) => x - L[k]);
+                const down = dir[0] * f[0] + dir[2] * f[2];
+                if (down > -0.05) continue;
+                const s = ((mid[0] - R[0]) * f[0] + (mid[2] - R[2]) * f[2]) / down;
+                const there = R.map((x, k) => x + dir[k] * s);
+                const a = read("left", at), b = read("right", there), c = read("right", at);
+                if (!a || !b || !c) continue;
+                both++;
+                if (far(a, b) < T) agree++;
+                if (far(a, c) < T) flat++;
+              }
+              if (both < 8) continue;
+              out.eyes.read++;
+              out.eyes.agree += agree / both;
+              out.eyes.flat += flat / both;
+              if (agree < both / 2) out.eyes.apart.push({ frame: n, door: door.title, of: `${agree}/${both}`, far: Math.round(Math.hypot(eyes.left[0] - mid[0], eyes.left[2] - mid[2]) * 10) / 10 });
+            }
+          }
           scene.traverse((o) => { if (o.name === "nswp portal windows") { const s = `${o.visible ? "drawn" : "not"} ${o.count}`; out.shared[s] = (out.shared[s] ?? 0) + 1; } });
           n++;
           if (n >= frames) { W.on = null; W.noDraw = false; pose(0); out.frames = n; out.ms = Math.round(performance.now() - started); out.doorsSeen = seen.size; done(out); }
@@ -228,9 +274,14 @@ try {
   }, 30000);
   check("a real press on Enter VR starts a session", !!(await until(() => ev(() => window.__bitportalTest.state.xr === "presenting"), 30000)));
 
-  const go = async (name, path, frames, { judged = true, skipEvery = 0 } = {}) => {
-    const r = await ev(run, { path, frames: Math.max(40, Math.round(frames * share)), skipEvery, keep: !!SHOTS });
-    const { pictures, blinks, steps, ...rest } = r;
+  const go = async (name, path, frames, { judged = true, skipEvery = 0, skips = "both" } = {}) => {
+    const r = await ev(run, { path, frames: Math.max(40, Math.round(frames * share)), skipEvery, skips, keep: !!SHOTS });
+    const { pictures, blinks, steps, eyes, ...rest } = r;
+    if (STEREO) {
+      const share = (x) => (eyes.read ? Math.round((x / eyes.read) * 1000) / 10 : null);
+      console.log(`EYES ${JSON.stringify({ name, doorsRead: eyes.read, agreeAtItsDepth: share(eyes.agree), agreeIfFlat: share(eyes.flat), apart: eyes.apart.length })}`);
+      for (const e of eyes.apart.slice(0, 12)) console.log(`     apart ${JSON.stringify(e)}`);
+    }
     console.log(`MEASURED ${JSON.stringify({ name, ...rest, blinks: blinks.length, steps: steps.length, fps: Math.round((r.frames / r.ms) * 10000) / 10 })}`);
     for (const b of blinks.slice(0, 12)) console.log(`     blink ${JSON.stringify(b)}`);
     for (const s of steps.slice(0, 12)) console.log(`     step  ${JSON.stringify(s)}`);
@@ -280,6 +331,11 @@ try {
     await page.waitForTimeout(3000);
     const broken = await go("the watcher watched: pictures left out", "lean", 160, { judged: false, skipEvery: 37 });
     check("a picture left out for one frame is seen as a blink", broken.blinks.length >= 1, { drawn: broken.drawn, shared: broken.shared });
+    if (STEREO) {
+      const one = await go("the watcher watched: left out for the right eye", "lean", 160, { judged: false, skipEvery: 37, skips: "right" });
+      check("a picture left out for one eye is seen as eyes apart", one.eyes.apart.some((e) => e.frame % 37 === 0 && e.frame > 5), one.eyes.apart.slice(0, 4));
+      check("and as a blink of that eye alone", one.blinks.length >= 1 && one.blinks.every((b) => b.eye === "right"), one.blinks.slice(0, 4));
+    }
   }
   check("no page error", errors.length === 0, errors);
 } finally {
