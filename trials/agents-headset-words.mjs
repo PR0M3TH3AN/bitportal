@@ -18,7 +18,7 @@ const workspace = /<main id="threads"[\s\S]*?<\/main>/.exec(read("src/agents/ind
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const { chromium } = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 setTimeout(() => { console.error("agents-headset-words: over two minutes, stopped"); process.exit(2); }, 120_000).unref();
-const browser = await chromium.launch({ channel: "chrome", args: SEALED() });
+const browser = await chromium.launch({ channel: "chrome", args: [...SEALED(), "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
 try {
   const page = await browser.newPage({ viewport: { width: 1120, height: 738 } }), errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -81,6 +81,19 @@ try {
   await until("prompt", "Paint the gate");
   await does("newThread", false);
 
+  // A voice note as the headset goes to sleep: the microphone off at once, and what was said is there, once and not sent.
+  await press("Record a voice note");
+  for (let i = 0; !/Recording voice note · 0:02/.test(await does("text")); i++) { assert.ok(i < 100, await does("text")); await page.waitForTimeout(50); }
+  assert.equal(await does("mics"), 1);
+  await does("sleeps", true);
+  assert.equal(await does("mics"), 0, "off at once");
+  await page.waitForTimeout(300);
+  await does("sleeps", false);
+  await chat(WALL);
+  for (let i = 0; !/Voice-note/.test(await does("text")); i++) { assert.ok(i < 60, `the recording is there: ${await does("text")}`); await page.waitForTimeout(50); }
+  assert.equal(await does("draft"), "Only this");
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "headset-words-voice-note.png") });
+
   // Somebody else is signed in by then: nothing of it is shown to them.
   await begin("Only this");
   await does("account", "other");
@@ -88,7 +101,7 @@ try {
   assert.ok(!(await does("text")).includes("secret") && !(await does("draft")).includes("secret"));
   await does("account", "me");
   assert.deepEqual(errors, []);
-  console.log("Words written in a headset: always back in their own box, with another chat in front, other words come in, the menu put away or the form closed, and never shown to somebody else.");
+  console.log("Words written in a headset: always back in their own box, with another chat in front, other words come in, the menu put away or the form closed, and never shown to somebody else; a voice note outlives the look away.");
 } finally {
   await browser.close();
 }

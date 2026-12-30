@@ -5,10 +5,10 @@ import { oneRowEach, type Agents } from "../../../src/shared/agents.js";
 import type { AgentSession } from "../../../src/shared/agents-format.js";
 
 const HOST = "a".repeat(64), ME = "b".repeat(64), now = Math.floor(Date.now() / 1000);
-const row = (id: string, title: string, updated: number) => ({ id, kind: "claude", where: "app", title, folder: "/made-up/garden", state: "idle", updated, can: ["send"], preview: "" }) as unknown as AgentSession;
+const row = (id: string, title: string, updated: number) => ({ id, kind: "claude", where: "app", title, folder: "/made-up/garden", state: "idle", updated, can: ["send"], files: true, preview: "" }) as unknown as AgentSession;
 const sessions = [row("a1111111-1111-4111-8111-111111111111", "Garden wall", now - 60), row("a3333333-3333-4333-8333-333333333333", "The gate's hinges", now - 900)];
 const list = { host: "Workshop", sessions } as never;
-const computer = { host: { pubkey: HOST, owner: ME, name: "Workshop", relays: [], addedAt: 0 }, state: oneRowEach(list), heardAt: Date.now(), trouble: "", silent: false, seenAt: now, outdated: false, version: "", kinds: ["claude", "codex"] };
+const computer = { host: { pubkey: HOST, owner: ME, name: "Workshop", relays: [], addedAt: 0 }, state: oneRowEach(list), heardAt: Date.now(), trouble: "", silent: false, temporaryFiles: true, seenAt: now, outdated: false, version: "", kinds: ["claude", "codex"] };
 const known: Record<string, unknown> = {
   computers: () => [computer], session: (h: string, id: string) => (h === HOST ? sessions.find((s) => s.id === id) ?? null : null),
   lines: () => [], detail: () => ({}), earlier: () => false, copies: () => [], historyStatus: () => ({ text: "", loading: false, retry: false }), onChange: () => {},
@@ -20,6 +20,10 @@ const agents = new Proxy(known, { get: (o, k) => (k in o ? o[k as string] : asyn
 let root: ShadowRoot;
 const attach = Element.prototype.attachShadow;
 Element.prototype.attachShadow = function (o) { const r = attach.call(this, o); if (this.getAttribute("aria-hidden") === "true") root = r; return r; };
+
+// Every microphone the panel was given, to see that none is left on.
+const mics: MediaStream[] = [], hear = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+navigator.mediaDevices.getUserMedia = async (o) => { const s = await hear(o); mics.push(s); return s; };
 
 let visible = true, me: string | null = ME, answer: ((text: string | null) => void) | undefined, asked = { title: "", value: "" };
 const panel = agentsPanel({
@@ -44,6 +48,14 @@ setInterval(draw, 50);
   done(text: string | null) { answer?.(text); answer = undefined; },
   /** The menu is put away, or up again. */
   menu(up: boolean) { visible = up; draw(); },
+  /** The headset goes to sleep, or is put on again: the page out of sight, and with it the sheet. */
+  sleeps(on: boolean) {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => on });
+    if (!on) visible = true;
+    document.dispatchEvent(new Event("visibilitychange"));
+    if (on) visible = false;
+    draw();
+  },
   account(to: "me" | "other" | null) { me = to === "me" ? ME : to && "d".repeat(64); if (to === "other") computer.host.owner = "d".repeat(64); else computer.host.owner = ME; },
   open(title: string) { [...root.querySelectorAll<HTMLButtonElement>("button[data-thread],button[data-shortcut]")].find((b) => b.textContent!.includes(title))!.click(); },
   title: () => root.getElementById("title")!.textContent,
@@ -53,4 +65,5 @@ setInterval(draw, 50);
   /** Words of another device come into the box in front. */
   elsewhere(text: string) { const b = root.querySelector<HTMLTextAreaElement>("#draft")!; b.value = text; b.dispatchEvent(new Event("input", { bubbles: true })); },
   text: () => root.getElementById("chat")!.innerText,
+  mics: () => mics.filter((s) => s.getTracks().some((t) => t.readyState === "live")).length,
 };
