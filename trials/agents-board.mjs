@@ -17,7 +17,7 @@ const bundle = await build({
 const code = bundle.outputFiles[0].text;
 
 /** In the page: made-up computers, a sign-in that seals nothing, and a copy in the helper's own form (nswp-agents D440). */
-async function begin({ on, cards }) {
+async function begin({ on, cards, shelves }) {
   const owner = "1".repeat(64), key = "2".repeat(64), now = Math.floor(Date.now() / 1000);
   const chat = { id: "a0000000-aaaa-4bbb-8ccc-123456789abc", kind: "codex", title: "Lantern light", folder: "/home/me/Lantern", can: ["send"], updated: now, state: "waiting" };
   const view = { host: { pubkey: key, owner, name: "Laptop", addedAt: 1 }, silent: !on, trouble: "", state: { host: "Laptop", sessions: [chat] }, backlog: { runner: true, agents: [] } };
@@ -26,9 +26,10 @@ async function begin({ on, cards }) {
     return btoa(String.fromCharCode(...new Uint8Array(await new Response(s).arrayBuffer())));
   };
   window.sent = JSON.parse(localStorage.getItem("trial-sent") ?? "[]");
-  window.copy = async (list, taken = {}, at = now) => ({ id: String(at).padStart(64, "0"), pubkey: key, kind: 30078, created_at: at, tags: [["d", "bitportal/board"]], content: JSON.stringify({ v: 1, at, z: await packed({ cards: list, taken }) }) });
+  window.copy = async (list, taken = {}, at = now, shelved = undefined) => ({ id: String(at).padStart(64, "0"), pubkey: key, kind: 30078, created_at: at, tags: [["d", "bitportal/board"]], content: JSON.stringify({ v: 1, at, z: await packed({ cards: list, taken, ...(shelved ? { shelved } : {}) }) }) });
   const vault = window.vault = async () => ({ pubkey: owner, sign: async (t) => ({ ...t, id: "e".repeat(64), pubkey: owner, sig: "" }), seal: async (t) => t, open: async (n) => n.content });
-  window.note = cards && await copy(cards, {}, now - 47 * 60);
+  window.note = cards && await copy(cards, {}, now - 47 * 60, shelves && shelves.reduce((n, s) => n + s.length, 0));
+  window.shelfNotes = await Promise.all((shelves ?? []).map(async (list, k) => ({ id: `5${k}`.padEnd(64, "0"), pubkey: key, kind: 30078, created_at: now - 47 * 60, tags: [["d", `bitportal/board/${k}`]], content: JSON.stringify({ v: 1, at: now - 47 * 60, z: await packed({ shelf: k, cards: list }) }) })));
   window.relay = true;
   const agents = {
     onChange: () => () => {}, computers: () => [view], session: (_, id) => view.state.sessions.find((t) => t.id === id) ?? null, lines: () => [], open: async () => {}, close() {}, earlier: () => false,
@@ -36,7 +37,8 @@ async function begin({ on, cards }) {
     backlog: async () => ({ ok: true, answered: true, content: { ok: true, items: [], enough: true } }),
   };
   window.desk = app.boardDesk({
-    me: () => window.who, vault, storage: localStorage, computers: () => [key], fetch: async () => (window.relay ? (note ? [note] : []) : null),
+    me: () => window.who, vault, storage: localStorage, computers: () => [key], fetch: async () => (window.relay ? [...shelfNotes, ...(note ? [note] : [])] : null),
+    ask: async (c) => { (window.asked ??= []).push(c); const it = (shelves ?? []).flat().find((x) => x.id === c.id); return it ? { ok: true, item: { ...it, body: `${it.body.replace("…", "")} and here is the end.`, cut: undefined } } : null; },
     box: () => app.sealedBox({ key: "bitportal:agents-board:trial", vault, mayKeep: () => true, keptMs: Infinity }, app.readKeptBoard, (k) => !k.entries.length && !k.project),
     leave: async (c) => { if (!window.relay) return false; sent.push(c); localStorage.setItem("trial-sent", JSON.stringify(sent)); return true; },
   });
@@ -167,7 +169,7 @@ try {
   // In BitBrowser's panel: everything large enough for a finger or a controller, the way in as well.
   const panel = await visit({ width: 1104, height: 608 }, { on: true, cards });
   await panel.page.evaluate(() => { document.body.dataset.agentsSurface = "bitbrowser"; });
-  const small = (where) => panel.page.locator(where).locator("button:visible, select:visible, textarea:visible").evaluateAll((all) => all.map((e) => [e.textContent.trim().slice(0, 20), e.getBoundingClientRect()]).filter(([, b]) => b.width < 42 || b.height < 42).map(([says, b]) => `${says} ${b.width}x${b.height}`));
+  const small = (where) => panel.page.locator(where).locator("button:visible, select:visible, textarea:visible, input:visible").evaluateAll((all) => all.map((e) => [e.textContent.trim().slice(0, 20), e.getBoundingClientRect()]).filter(([, b]) => b.width < 42 || b.height < 42).map(([says, b]) => `${says} ${b.width}x${b.height}`));
   assert.ok((await panel.page.locator("#board-open").boundingBox()).height >= 42, "the way to the board");
   await panel.board();
   await panel.page.locator(".board-card").first().waitFor();
@@ -201,6 +203,37 @@ try {
       await v.press(/^1\s*Testing/);
       await v.shot(`board-many-${name}-testing`);
     }
+    await v.close();
+  }
+
+  // Everything there ever was: 1,500 requests on eight shelves, found by a word, and the whole of a card from a computer.
+  const shelves = Array.from({ length: 8 }, (_, k) => Array.from({ length: 188 }, (_, i) => card(PROJECTS[(i + k) % 10], i === 90 ? `The heron number ${k}` : `Old request ${k * 188 + i + 1}`, "proposed", { body: "It begins like this…", cut: true })));
+  for (const [name, size] of [["computer", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }], ["small-phone", { width: 375, height: 667 }]]) {
+    const v = await visit(size, { on: true, cards, shelves }), b = v.page.locator("#board"), requested = b.locator('[data-column="Requested"] .board-card');
+    const began = Date.now();
+    await v.board();
+    await requested.first().waitFor();
+    console.log(`1,504 requests on a ${name}: ${Date.now() - began} ms until they stand`);
+    assert.ok(!/on the way/.test(await b.locator(".as-of").textContent()), "none is missing");
+    await v.shot(`board-everything-${name}`);
+    await v.press("100 more of 1,492");
+    assert.equal(await requested.count(), 115);
+    const find = b.getByLabel("Search the board");
+    await find.click();
+    await v.page.keyboard.type("heron");
+    await v.page.waitForFunction(() => document.querySelectorAll('[data-column="Requested"] .board-card').length === 8);
+    assert.equal(await find.inputValue(), "heron", "the field keeps its place while the board is drawn anew");
+    const field = await find.boundingBox();
+    assert.ok(field.x >= 0 && field.x + field.width <= size.width && (name === "computer" || field.height >= 42), "the field is on the screen, on a phone large enough for a finger");
+    assert.ok((await requested.first().boundingBox()).y > field.y + field.height, "what was found begins at the top");
+    await v.shot(`board-everything-${name}-found`);
+    await v.press(/The heron number 3/);
+    await b.locator(".whole", { hasText: "It begins like this and here is the end." }).waitFor();
+    assert.equal(await v.page.evaluate(() => asked.filter((c) => c.op === "get").length), 1, "asked for once");
+    await v.press("Close");
+    await find.press("Escape");
+    assert.equal(await b.evaluate((e) => e.open), true, "Escape empties the field and the board stays");
+    assert.equal(await requested.count(), 15);
     await v.close();
   }
 

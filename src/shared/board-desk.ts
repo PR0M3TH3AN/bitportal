@@ -9,7 +9,7 @@
 import type { NostrEvent } from "@nswp/core";
 import type { Vault } from "./sync.js";
 import type { sealedBox } from "./sealed-box.js";
-import { BOARD_D, BOARD_KIND, cardOf, isEntryId, newEntry, readCopy, titleOf, when, withMine, type Board, type Card, type Entry, type Move } from "./board.js";
+import { BOARD_D, BOARD_KIND, SHELF_DS, cardOf, isEntryId, newEntry, readCard, readCopy, readShelf, titleOf, when, withMine, withShelves, type Board, type Shelf, type Card, type Entry, type Move } from "./board.js";
 
 const DAY = 86400;
 export const UNDO_MS = 10_000;
@@ -49,6 +49,8 @@ export interface BoardDeskOptions {
   fetch(me: string, computers: string[]): Promise<NostrEvent[] | null>;
   /** Their computers' keys: nobody else's copy is read. */
   computers(): string[];
+  /** Asks a computer that is on: a card's whole words, or the board as it stands now. null where none answered. */
+  ask?(content: Record<string, unknown>): Promise<Record<string, unknown> | null>;
   /** Leaves an entry for each of them. True once a relay has one. */
   leave(content: Record<string, unknown>): Promise<boolean>;
   /** They pressed "Sign out": the copy leaves this device. What only this device has stays, sealed. */
@@ -64,22 +66,28 @@ export function boardDesk(o: BoardDeskOptions) {
   const storage = o.storage ?? localStorage;
   const fns = new Set<() => void>();
   let of: string | null = null, epoch = 0, box: ReturnType<BoardDeskOptions["box"]> | null = null;
-  let board: Board | null = null, copyId = "", entries: KeptEntry[] = [], kept = true, loaded = false, looked = 0, answered = false;
+  let own: Board | null = null, board: Board | null = null, copyId = "", entries: KeptEntry[] = [], kept = true, loaded = false, looked = 0, answered = false;
   let draft = "", project = "", loading: Promise<void> | null = null;
   let sending: Promise<void> | null = null, timer: ReturnType<typeof setTimeout> | undefined;
   const failed = new Map<string, number>();
+  /** The shelves of a large board, by number, and which note each came from. */
+  const shelves = new Map<number, Shelf & { note: string }>();
+  /** Whole words fetched from a computer, by card, for the card as it stood then. */
+  const wholes = new Map<string, { updated: number; body: string; said: string; checks: string[] }>();
   const changed = (): void => { for (const fn of [...fns]) fn(); };
 
   function who(): boolean {
     const me = o.me();
-    if (!me && o.signedOut?.()) storage.removeItem(COPY_KEY);
+    if (!me && o.signedOut?.()) for (const key of [COPY_KEY, ...SHELF_DS.map((_, k) => `${COPY_KEY}/${k}`)]) storage.removeItem(key);
     if (me === of) return !!me;
     epoch++;
     of = me;
     box?.lock();
     box = me ? o.box(me) : null;
-    board = null;
+    own = board = null;
     copyId = "";
+    shelves.clear();
+    wholes.clear();
     entries = [];
     draft = project = "";
     loading = null;
@@ -118,13 +126,26 @@ export function boardDesk(o: BoardDeskOptions) {
     if (!vault || at !== epoch) return null;
     try { return await readCopy(await vault.open(note)); } catch { return null; }
   }
-  const ours = (e: NostrEvent): boolean => e.kind === BOARD_KIND && o.computers().includes(e.pubkey) && e.tags.some((t) => t[0] === "d" && t[1] === BOARD_D);
+  const dOf = (e: NostrEvent): string => e.tags.find((t) => t[0] === "d")?.[1] ?? "";
+  const theirs = (e: NostrEvent): boolean => e.kind === BOARD_KIND && o.computers().includes(e.pubkey);
+  const ours = (e: NostrEvent): boolean => theirs(e) && dOf(e) === BOARD_D;
+  /** One shelf's note. Read before the board's own copy, so that no card is away in between. */
+  async function shelve(note: NostrEvent, keep: boolean): Promise<void> {
+    const k = SHELF_DS.indexOf(dOf(note)), at = epoch, vault = of && k >= 0 && theirs(note) && shelves.get(k)?.note !== note.id ? await o.vault(of) : null;
+    if (!vault || at !== epoch) return;
+    const got = await vault.open(note).then((text) => readShelf(text, k)).catch(() => null);
+    if (!got || at !== epoch || got.at > sec() + 600 || got.at <= (shelves.get(k)?.at ?? 0)) return;
+    shelves.set(k, { ...got, note: note.id });
+    if (own) board = withShelves(own, shelves);
+    if (keep) try { storage.setItem(`${COPY_KEY}/${k}`, JSON.stringify({ owner: of, note })); } catch { /* read again from the relay */ }
+  }
   async function take(note: NostrEvent, keep: boolean): Promise<void> {
     if (note.id === copyId || !ours(note)) return;
     const at = epoch, got = await open(note);
     // A copy from the future would stand for ever.
-    if (!got || at !== epoch || got.at > sec() + 600 || (board && got.at <= board.at)) return;
-    board = got;
+    if (!got || at !== epoch || got.at > sec() + 600 || (own && got.at <= own.at)) return;
+    own = got;
+    board = withShelves(own, shelves);
     copyId = note.id;
     if (keep) try { storage.setItem(COPY_KEY, JSON.stringify({ owner: of, note })); } catch { /* read again from the relay */ }
     if (JSON.stringify(settled(entries)) !== JSON.stringify(entries)) await change(settled);
@@ -143,10 +164,17 @@ export function boardDesk(o: BoardDeskOptions) {
     // Added before it could be opened: put with the rest now.
     if (!kept) await change((list) => list);
     changed();
-    try {
-      const was = JSON.parse(storage.getItem(COPY_KEY) ?? "null") as { owner?: string; note?: NostrEvent } | null;
-      if (was?.owner === me && was.note) await take(was.note, false);
-    } catch { /* none here */ }
+    const was = (key: string): NostrEvent | null => {
+      try {
+        const v = JSON.parse(storage.getItem(key) ?? "null") as { owner?: string; note?: NostrEvent } | null;
+        return v?.owner === me && v.note ? v.note : null;
+      } catch { return null; }
+    };
+    const kept_ = was(COPY_KEY);
+    if (kept_) {
+      await Promise.all(SHELF_DS.map((_, k) => was(`${COPY_KEY}/${k}`)).map((n) => n && shelve(n, false)));
+      await take(kept_, false).catch(() => {});
+    }
     void send();
   }
   async function look(): Promise<void> {
@@ -156,6 +184,9 @@ export function boardDesk(o: BoardDeskOptions) {
     const notes = computers.length ? await o.fetch(of!, computers).catch(() => null) : [];
     if (at !== epoch) return;
     if (notes) answered = true;
+    // The newest of each shelf, whichever computer wrote it.
+    await Promise.all(SHELF_DS.map((d) => (notes ?? []).filter((e) => theirs(e) && dOf(e) === d).sort((a, b) => b.created_at - a.created_at)[0]).map((n) => n && shelve(n, true)));
+    if (at !== epoch) return;
     for (const note of (notes ?? []).filter(ours).sort((a, b) => b.created_at - a.created_at).slice(0, 2)) await take(note, true);
     changed();
   }
@@ -198,6 +229,21 @@ export function boardDesk(o: BoardDeskOptions) {
     onChange: (fn: () => void): void => void fns.add(fn),
     board: (): Board | null => board,
     cards: (): Card[] => withMine(board, entries.filter((e) => (!e.why || e.op === "add") && e.how !== "late" && e.how !== "gone")),
+    /** How many requests of a large board this device doesn't have yet: a shelf didn't come. */
+    missing: (): number => (own?.shelved ? Math.max(0, own.shelved - [...shelves.values()].reduce((n, s) => n + s.cards.filter((c) => !own!.cards.some((x) => x.id === c.id)).length, 0)) : 0),
+    /** A card with all its words, where a computer gave them. */
+    whole(c: Card): Card {
+      const w = wholes.get(c.id);
+      return c.cut && w && w.updated === c.updated ? { ...c, body: w.body, said: w.said, checks: w.checks, cut: false } : c;
+    },
+    /** Fetches the rest of a card's words from a computer that is on. False where none gave them. */
+    async rest(c: Card): Promise<boolean> {
+      const at = epoch, got = await o.ask?.({ op: "get", id: c.id }).catch(() => null), it = got?.ok === true ? readCard(got.item) : null;
+      if (at !== epoch || it?.id !== c.id) return false;
+      wholes.set(c.id, { updated: c.updated, body: it.body, said: it.said, checks: it.checks });
+      changed();
+      return true;
+    },
     /** What this device has and what the relay has are both known: an empty board is an empty one. */
     ready: (): boolean => loaded && (!!board || answered || !o.computers().length),
     /** How a card stands that has something of theirs in it no computer has confirmed. "" where one has. */
@@ -214,7 +260,8 @@ export function boardDesk(o: BoardDeskOptions) {
       if (!of) return "";
       const off = on ? "" : " No computer is on.", mem = kept ? "" : " What you add stays only while this page is open.";
       if (!board) return `${answered || !o.computers().length ? (on ? "Your computers haven't put their board here yet." : "No computer is on.") : "Looking for your board…"}${mem}`;
-      return `As of ${when(board.at, sec())}.${off}${mem}`;
+      const away = this.missing();
+      return `As of ${when(board.at, sec())}.${away ? ` ${away.toLocaleString("en-US")} more ${away === 1 ? "is" : "are"} on the way.` : ""}${off}${mem}`;
     },
     async open(): Promise<void> {
       await load();

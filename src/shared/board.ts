@@ -8,6 +8,9 @@
 import { readItem, taskLink, type BacklogItem } from "./agent-backlog.js";
 
 export const BOARD_KIND = 30078, BOARD_D = "bitportal/board";
+/** A large board's shelves, `bitportal/board/0` to `/7`. */
+export const SHELVES = 8;
+export const SHELF_DS: readonly string[] = Array.from({ length: SHELVES }, (_, k) => `${BOARD_D}/${k}`);
 export const STAGES = ["Requested", "Next", "Working", "Testing", "Live"] as const;
 export type Stage = (typeof STAGES)[number];
 const STAGE_OF: Record<BacklogItem["status"], Stage> = { proposed: "Requested", ready: "Next", claimed: "Working", "in progress": "Working", review: "Testing", done: "Live" };
@@ -61,6 +64,8 @@ export interface Card {
   progress: string;
   branch: string;
   pr: string;
+  /** Its words go on: this copy has only their beginning. */
+  cut?: boolean;
   /** Something of theirs that no computer has confirmed yet. */
   mine?: "new" | "moved";
 }
@@ -74,7 +79,11 @@ export interface Board {
   left: number;
   /** No other copy comes before then (seconds); 0 for none. */
   full: number;
+  /** How many waiting requests stand on shelves, notes of their own; 0 where this copy has everything. */
+  shelved: number;
 }
+/** A shelf: some of the waiting requests of a board too large for one note (nswp-agents D444). */
+export interface Shelf { at: number; cards: Card[]; left: number }
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
@@ -113,7 +122,7 @@ export function readCard(v: unknown): Card | null {
     tried: list(r.tried).map((x) => words(obj(x).says, 300)).filter(Boolean).slice(-5),
     heard: list(r.heard).map(obj).map((h) => ({ at: time(h.at), says: words(h.says, 12000), late: h.late === true })).filter((h) => h.says),
     answer: words(an.says, 2000) ? { to: words(an.to, 200), says: words(an.says, 2000) } : null,
-    progress: it.progress ?? "", branch: it.branch, pr: it.pr,
+    progress: it.progress ?? "", branch: it.branch, pr: it.pr, ...(r.cut === true ? { cut: true } : {}),
   };
 }
 
@@ -131,8 +140,7 @@ async function unpack(z: string): Promise<string> {
   }
   return new Blob(parts).text();
 }
-/** A copy's opened text (`{v: 1, at, z}`), read. Throws on one that isn't of this kind. */
-export async function readCopy(text: string): Promise<Board> {
+async function opened(text: string): Promise<{ at: number; b: Obj; cards: Card[] }> {
   const c = obj(JSON.parse(text));
   if (c.v !== 1 || !time(c.at) || typeof c.z !== "string") throw new Error("another version");
   const b = obj(JSON.parse(await unpack(c.z)));
@@ -141,8 +149,26 @@ export async function readCopy(text: string): Promise<Board> {
     const card = readCard(v);
     if (card) cards.set(card.id, card);
   }
+  return { at: time(c.at), b, cards: [...cards.values()] };
+}
+/** The opened text of shelf `k`, read. Throws on one that isn't of this kind, or is another shelf. */
+export async function readShelf(text: string, k: number): Promise<Shelf> {
+  const { at, b, cards } = await opened(text);
+  if (b.shelf !== k) throw new Error("another shelf");
+  return { at, cards, left: time(b.left) };
+}
+/** The board with its shelves. What the board's own copy has counts before a shelf, which may be older. */
+export function withShelves(board: Board, shelves: ReadonlyMap<number, Shelf>): Board {
+  if (!board.shelved) return board;
+  const cards = new Map([...shelves.values()].flatMap((s) => s.cards).map((c) => [c.id, c]));
+  for (const c of board.cards) cards.set(c.id, c);
+  return { ...board, cards: [...cards.values()] };
+}
+/** A copy's opened text (`{v: 1, at, z}`), read. Throws on one that isn't of this kind. */
+export async function readCopy(text: string): Promise<Board> {
+  const { at, b, cards } = await opened(text);
   return {
-    at: time(c.at), cards: [...cards.values()], left: time(b.left), full: time(b.full),
+    at, cards, left: time(b.left), full: time(b.full), shelved: time(b.shelved),
     taken: new Map(Object.entries(obj(b.taken)).filter((e): e is [string, string] => ENTRY.test(e[0]) && typeof e[1] === "string")),
   };
 }
@@ -188,6 +214,15 @@ const EMPTY: Omit<Card, "id" | "title" | "said" | "project" | "created" | "updat
 /** What needs them first, then their own order; finished ones by when. */
 export const inStage = (cards: readonly Card[], stage: Stage): Card[] => cards.filter((c) => c.stage === stage).sort((a, b) =>
   Number(needsYou(b)) - Number(needsYou(a)) || (stage === "Live" ? b.at - a.at : a.priority - b.priority || (stage === "Requested" ? b.created - a.created : a.created - b.created)) || (a.id < b.id ? -1 : 1));
+/** The cards with all of these words in them, in any order: in the title, what was said, the project or the reference. */
+export function findIn(cards: readonly Card[], text: string): Card[] {
+  const wants = text.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!wants.length) return [...cards];
+  return cards.filter((c) => {
+    const all = `${c.ref} ${c.project} ${c.title}\n${c.said}\n${c.body}`.toLowerCase();
+    return wants.every((w) => all.includes(w));
+  });
+}
 export const needsYou = (c: Card): boolean => !!c.asks || (c.stage === "Testing" && c.waits === "adam");
 export const projectsOf = (cards: readonly Card[]): string[] => [...new Set(cards.map((c) => c.project).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 

@@ -3,7 +3,7 @@
  * one stage at a time on a phone. A card opens in full with their own words on top. New requests and moves stand at once
  * and wait on this device until a computer has them (shared/board-desk.ts); nothing here starts work by itself.
  */
-import { STAGES, MOST_WORDS, agentName, byThemselves, chatWords, dueLine, dueWords, heldBy, inStage, moves, needsYou, projectsOf, stateLine, toTry, today, type Card, type Move, type Stage } from "../shared/board.js";
+import { STAGES, MOST_WORDS, agentName, byThemselves, chatWords, dueLine, dueWords, findIn, heldBy, inStage, moves, needsYou, projectsOf, stateLine, toTry, today, type Card, type Move, type Stage } from "../shared/board.js";
 import type { BoardDesk } from "../shared/board-desk.js";
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = ""): HTMLElementTagNameMap[K] => {
@@ -18,7 +18,7 @@ const button = (text: string, act: () => unknown, cls = ""): HTMLButtonElement =
   b.onclick = () => void act();
   return b;
 };
-const FIRST = 15, OTHER = "\u0000other";
+const FIRST = 15, STEP = 100, OTHER = "\u0000other";
 
 export interface BoardPlace {
   /** Opens the chat a card is worked on in; false where it isn't to be had just now. */
@@ -34,11 +34,15 @@ export interface BoardPlace {
 export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | ShadowRoot = document) {
   const dialog = root.getElementById("board") as HTMLDialogElement;
   const head = make("header"), asOf = make("p", "", "as-of"), chips = make("div", "", "chips"), tabs = make("div", "", "stages"), body = make("div", "", "columns");
+  const filters = make("div", "", "filters"), find = make("input");
   const toast = make("div", "", "toast"), form = make("form", "", "ask"), words = make("textarea"), project = make("select"), other = make("input"), add = make("button", "Add"), said = make("p", "", "said");
   const sheet = make("dialog", "", "card-sheet");
   const now = (): number => Date.now() / 1000;
   let picked = false, chosen = "", needs = false, stage: Stage = "Requested", open = "", moving = false, asking = false;
-  const all = new Set<Stage>();
+  /** How many of a column are drawn: fifteen, and a hundred more with each press. */
+  const most = new Map<Stage, number>();
+  /** Cards whose other words were asked for from a computer: under way, or not to be had. */
+  const rest = new Map<string, "asked" | "none">();
   let seen = "", carried: (() => void) | null = null;
   /** A press or a drop just now, to be seen where it went: the card, brought into view once. */
   let landed = "";
@@ -58,6 +62,17 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
   asOf.setAttribute("role", "status");
   chips.setAttribute("role", "group");
   chips.setAttribute("aria-label", "Project");
+  find.type = "search";
+  find.placeholder = "Search";
+  find.setAttribute("aria-label", "Search the board");
+  find.oninput = () => {
+    most.clear();
+    draw();
+    for (const e of [body, ...body.children]) e.scrollTop = 0;
+  };
+  // Escape empties the field first, and closes the board only where it is empty.
+  find.onkeydown = (e) => { if (e.key === "Escape" && find.value) { e.preventDefault(); e.stopPropagation(); find.value = ""; draw(); } };
+  filters.append(find, chips);
   tabs.setAttribute("role", "group");
   tabs.setAttribute("aria-label", "Stage");
   toast.setAttribute("role", "status");
@@ -71,10 +86,10 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
   other.setAttribute("aria-label", "Name of the project");
   add.type = "submit";
   form.append(words, project, other, add, said);
-  dialog.replaceChildren(head, chips, tabs, body, toast, form, sheet);
+  dialog.replaceChildren(head, filters, tabs, body, toast, form, sheet);
 
   const pressed = (b: HTMLButtonElement, on: boolean): HTMLButtonElement => (b.setAttribute("aria-pressed", String(on)), b);
-  const shown = (cards: Card[]): Card[] => cards.filter((c) => (!chosen || c.project === chosen) && (!needs || needsYou(c)));
+  const shown = (cards: Card[]): Card[] => findIn(cards, find.value).filter((c) => (!chosen || c.project === chosen) && (!needs || needsYou(c)));
 
   /** The computer its chat is on answers just now: then it is at work, and not only was. */
   const there = (c: Card): boolean => place.on(c.claim?.machine || undefined);
@@ -119,11 +134,12 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     h.append(make("span", String(list.length), "count"));
     section.append(h);
     // One they just moved is never behind the button for the rest.
-    if (list.findIndex((c) => c.id === landed) >= FIRST) all.add(name);
-    const most = all.has(name) ? list.length : FIRST;
-    for (const c of list.slice(0, most)) section.append(small(c, refs));
-    if (list.length > most) section.append(button(`${list.length - most} more`, () => { all.add(name); draw(); }, "more"));
-    if (!list.length) section.append(make("p", needs ? "Nothing here needs you." : EMPTY[name], "none"));
+    const at = list.findIndex((c) => c.id === landed);
+    if (at >= (most.get(name) ?? FIRST)) most.set(name, at + 1);
+    const n = most.get(name) ?? FIRST, left = list.length - n;
+    for (const c of list.slice(0, n)) section.append(small(c, refs));
+    if (left > 0) section.append(button(left > STEP ? `${STEP} more of ${left.toLocaleString("en-US")}` : `${left} more`, () => { most.set(name, n + STEP); draw(); }, "more"));
+    if (!list.length) section.append(make("p", find.value.trim() ? "Nothing found here." : needs ? "Nothing here needs you." : EMPTY[name], "none"));
     return section;
   }
 
@@ -132,11 +148,21 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     s.append(make("h4", name), ...content);
     return s;
   };
-  function full(c: Card, refs: ReadonlyMap<string, Card>): HTMLElement[] {
+  /** The words a copy had no room for, asked for once when a card is opened. */
+  function others(c: Card): string {
+    if (!c.cut) return "";
+    if (!rest.has(c.id) && place.on()) {
+      rest.set(c.id, "asked");
+      void desk.rest(c).then((ok) => { if (ok) rest.delete(c.id); else rest.set(c.id, "none"); draw(); });
+    }
+    return rest.get(c.id) === "asked" ? "Getting the rest from your computer…" : place.on() ? "Your computer didn't give the rest just now." : "The rest shows as soon as one of your computers is on.";
+  }
+  function full(short: Card, refs: ReadonlyMap<string, Card>): HTMLElement[] {
+    const c = desk.whole(short), more = others(c);
     const top = make("header"), of = make("p", "", "of");
     of.append(make("span", c.stage, "stage"), make("span", c.project || "No project"));
     if (c.ref) of.append(make("span", c.ref, "ref"));
-    const close = button("Close", () => { open = ""; draw(); });
+    const close = button("Close", () => { open = ""; rest.clear(); draw(); });
     top.append(of, close);
     const h = make("h3", c.title);
     h.id = "board-card-title";
@@ -158,6 +184,7 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     }
     if (c.said) main.append(part("You said", make("p", c.said, "own-words")));
     if (c.body && c.body !== c.said) main.append(part(c.by && !c.said ? `${agentName(c.by)} proposes` : "What will be done", make("p", c.body)));
+    if (more) main.append(make("p", more, "quiet"));
     if (c.checks.length) {
       const ul = make("ul");
       for (const x of c.checks) ul.append(make("li", x));
@@ -321,6 +348,7 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
     needs = false;
     stage = "Requested";
     if (chosen && chosen !== name) chosen = "";
+    find.value = "";
     grow();
     draw();
   };
@@ -417,7 +445,9 @@ export function boardView(desk: BoardDesk, place: BoardPlace, root: Document | S
       chosen = open = words.value = other.value = said.textContent = "";
       needs = moving = picked = false;
       stage = "Requested";
-      all.clear();
+      find.value = "";
+      most.clear();
+      rest.clear();
       chips.replaceChildren();
       body.replaceChildren();
       sheet.replaceChildren();
