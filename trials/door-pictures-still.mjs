@@ -12,13 +12,17 @@
 //     picture to where the right eye should see the same part of it. Counted; also how many would agree were it painted flat;
 //   - a STEP is a door that changes and stays so (a picture coming, going or sharpening). Counted, with what its window
 //     showed before and after.
+// With OWN=1 the headset has a drawing target of its own, as a real one has; without it iwer's frames go to the page's
+// canvas, where a frame sent to the page by mistake still looks right. Then a frame whose target was left EMPTY is found
+// (the NSWP builder, 2026-12-30: three unbinds the target after copying a picture inside a frame; NSWP PR 2748).
+//
 // Last, the watcher is watched: with every 37th frame drawn without its pictures, it must see them blink.
 //
 // What is real: the build under its built rules, the kit, the starter set's pictures. Made up: the headset, the relays
 // (only empty answers), BitLogin (blank). A real headset's speed, its way of joining the two eyes and its own depth are
 // not tried here; the depth this browser gives is printed.
 //
-//   npm run build && npm run trial -- trials/door-pictures-still.mjs      (DIST=, SHOTS=, STEREO=1 for both eyes, FRAMES=0.3 for a short try)
+//   npm run build && npm run trial -- trials/door-pictures-still.mjs      (DIST=, SHOTS=, STEREO=1 for both eyes, OWN=1, FRAMES=0.3 for a short try)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,6 +39,7 @@ const portal = servedFrom(DIST);
 const SHOTS = process.env.SHOTS ?? null;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const STEREO = !!process.env.STEREO;
+const OWN = !!process.env.OWN;
 const share = Number(process.env.FRAMES ?? 1);
 const STARTER = JSON.parse(readFileSync(join(HERE, "..", "src", "starter", "starter-set.json"), "utf8")).worlds;
 const SAVED = STARTER.map((event, slot) => ({ id: `${event.kind}:${event.pubkey}:${event.tags.find((t) => t[0] === "d")?.[1] ?? ""}`, event, savedAt: 1, slot }));
@@ -57,6 +62,7 @@ const watcher = () => {
     const own = (name, make) => { const was = gl[name].bind(gl); gl[name] = make(was); };
     own("shaderSource", (was) => (s, text) => { sources.set(s, text); was(s, text); });
     own("attachShader", (was) => (p, s) => { if (/softAmount|aState/.test(sources.get(s) ?? "")) pictures.add(p); was(p, s); });
+    own("copyTexSubImage3D", (was) => (...a) => { W.copies = (W.copies ?? 0) + 1; was(...a); });
     own("viewport", (was) => (x, ...a) => { W.right = x > 0; was(x, ...a); });
     own("useProgram", (was) => (p) => { using = p; was(p); });
     for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"])
@@ -104,6 +110,7 @@ const run = async ({ path, frames, skipEvery, skips, keep }) => {
   W.port = (eye, p) => (ports[eye] = [p.x, p.y, p.width, p.height]);
   const mul = (m, v) => [0, 1, 2, 3].map((r) => m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r] * v[3]);
   const d = h.device;
+  const copiesBefore = W.copies ?? 0;
   const pose = (n) => {
     const s = n / frames;
     let yaw = 0, pitch = 0, x = 0, y = 1.6, z = 0;
@@ -114,7 +121,7 @@ const run = async ({ path, frames, skipEvery, skips, keep }) => {
     d.position.x = x; d.position.y = y; d.position.z = z;
     d.quaternion.x = Math.cos(a) * Math.sin(b); d.quaternion.y = Math.sin(a) * Math.cos(b); d.quaternion.z = -Math.sin(a) * Math.sin(b); d.quaternion.w = Math.cos(a) * Math.cos(b);
   };
-  const out = { path, frames: 0, ms: 0, read: 0, doorsSeen: 0, blinks: [], steps: [], speckles: 0, points: 0, noPicture: 0, eyes: { read: 0, agree: 0, flat: 0, apart: [] }, pictures: [], shared: {} };
+  const out = { path, frames: 0, ms: 0, read: 0, doorsSeen: 0, blinks: [], steps: [], speckles: 0, points: 0, noPicture: 0, empty: 0, emptyAt: [], eyes: { read: 0, agree: 0, flat: 0, apart: [] }, pictures: [], shared: {} };
   const seen = new Set(), past = new Map(), ring = [];
   let pixels = null, n = 0, started = performance.now();
   const T = 40;
@@ -129,20 +136,28 @@ const run = async ({ path, frames, skipEvery, skips, keep }) => {
           if (!gl) return;
           const [w, hh] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
           const fb = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), pack = gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING);
-          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, W.target?.fb ?? null);
           gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
           if (!pixels || pixels.length !== w * hh * 4) pixels = new Uint8Array(w * hh * 4);
           gl.readPixels(0, 0, w, hh, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
           gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
           gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack);
           out.depthBits = gl.getParameter(gl.DEPTH_BITS);
+          // Nothing drawn at all: its cleared, see-through black over the whole of it.
+          let bare = true;
+          for (let i = 3; bare && i < pixels.length; i += 4 * 997) bare = pixels[i] === 0;
+          if (bare) { out.empty++; if (out.emptyAt.length < 20) out.emptyAt.push(n); }
+          out.copies = (W.copies ?? 0) - copiesBefore;
           out.size = [w, hh];
           out.drawn = Math.max(out.drawn ?? 0, W.pictureDraws);
           if (!W.pictureDraws) out.noPicture++;
           if (keep) {
             const c = ring.length < 4 ? document.createElement("canvas") : ring.shift();
             c.width = w; c.height = hh;
-            c.getContext("2d").drawImage(gl.canvas, 0, 0);
+            const image = new ImageData(w, hh);
+            for (let y = 0; y < hh; y++) image.data.set(pixels.subarray((hh - 1 - y) * w * 4, (hh - y) * w * 4), y * w * 4);
+            for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255;
+            c.getContext("2d").putImageData(image, 0, 0);
             ring.push(c);
           }
           const toRig = rig.matrixWorld.clone().invert().elements;
@@ -265,6 +280,33 @@ try {
   await page.goto(`${PORTAL}/walk/cyberspace/?xr=emulate`, { timeout: 120000 });
   check("Cyberspace stands", !!(await until(() => ev(() => window.__bitportalTest?.state?.ready === true && window.__bitportalTest.cyberspace?.()?.inside === true), 120000)));
   if (STEREO) await ev(() => void (window.__bitportalTest.device.stereoEnabled = true));
+  if (OWN)
+    await ev(() => {
+      const W = window.__still;
+      // A target of the headset's own, cleared as each frame begins (three asks for it once a frame), as WebXR has it.
+      Object.defineProperty(XRWebGLLayer.prototype, "framebuffer", { configurable: true, get() {
+        const gl = this.context, [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+        const was = { read: gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), draw: gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), rb: gl.getParameter(gl.RENDERBUFFER_BINDING), color: gl.getParameter(gl.COLOR_WRITEMASK), depth: gl.getParameter(gl.DEPTH_WRITEMASK), stencil: gl.getParameter(gl.STENCIL_WRITEMASK), scissor: gl.isEnabled(gl.SCISSOR_TEST) };
+        if (!W.target || W.target.w !== w || W.target.h !== h) {
+          const fb = W.target?.fb ?? gl.createFramebuffer();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+          for (const [format, at] of [[gl.RGBA8, gl.COLOR_ATTACHMENT0], [gl.DEPTH24_STENCIL8, gl.DEPTH_STENCIL_ATTACHMENT]]) {
+            const rb = gl.createRenderbuffer();
+            gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+            gl.renderbufferStorage(gl.RENDERBUFFER, format, w, h);
+            gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, rb);
+          }
+          if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("the headset's own target isn't whole");
+          W.target = { fb, w, h };
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, W.target.fb);
+        gl.disable(gl.SCISSOR_TEST); gl.colorMask(true, true, true, true); gl.depthMask(true); gl.stencilMask(0xff);
+        gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfi(gl.DEPTH_STENCIL, 0, 1, 0);
+        gl.colorMask(...was.color); gl.depthMask(was.depth); gl.stencilMask(was.stencil); if (was.scissor) gl.enable(gl.SCISSOR_TEST);
+        gl.bindRenderbuffer(gl.RENDERBUFFER, was.rb); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was.read); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, was.draw);
+        return W.target.fb;
+      } });
+    });
   await until(async () => {
     for (const f of page.frames()) for (const b of [f.getByRole("button", { name: /Enter VR/ }).first(), f.locator("#nswp-enter-vr")]) {
       const box = (await b.isVisible().catch(() => false)) ? await b.boundingBox() : null;
@@ -288,6 +330,7 @@ try {
     for (const p of pictures) p.four.forEach((data, i) => writeFileSync(join(SHOTS, `${name.replace(/[^a-z]+/gi, "-")}-frame${p.frame}-${p.door.replace(/[^a-z]+/gi, "-").slice(0, 24)}-${i}.png`), Buffer.from(data.split(",")[1], "base64")));
     if (judged) {
       check(`${name}: doors were read (${r.doorsSeen} doors, ${r.read} readings)`, r.doorsSeen >= 2 && r.read > r.frames / 2, rest);
+      if (OWN) check(`${name}: no frame reaches the headset empty (${r.copies} pictures copied meanwhile)`, r.empty === 0, { empty: r.empty, at: r.emptyAt });
       check(`${name}: no door's picture blinks`, blinks.length === 0, blinks.slice(0, 4));
     }
     return r;
