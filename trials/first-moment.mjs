@@ -13,6 +13,7 @@
 //     the whole tab goes to the room as a page of its own, 15 s after it was asked for;
 //   - no connection at "Try again", and the browser says so: that it didn't load, as often as it is pressed, until it does;
 //     where the browser says it is connected, the same error is cleared as a page that isn't ours;
+//   - the browser's own error in the frame, and "Try again" pressed at once: the place that comes stays in sight;
 //   - less motion: nothing grows, and the lines still come; a screen reader is told once.
 // Real: the pages, their rules, a phone's size, real taps. Made up: the line (a wait for each file and one shared speed).
 // Run: npm run build && SHOTS=<folder> npm run trial -- trials/first-moment.mjs
@@ -20,16 +21,20 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { servedFrom, ICE_FROM, iceStandIn, SIGN_IN_ORIGIN } from "./served.mjs";
+import { ICE_FROM, iceStandIn, SIGN_IN_ORIGIN } from "./served.mjs";
+import { realServer } from "./real-server.mjs";
 import { SEALED } from "./sealed.mjs";
 import { film, litBox } from "./film.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const PORTAL = "https://portal.bitblocks.network";
-const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+const DIST = process.env.DIST ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "opening.js"))) throw new Error("Build first: npm run build");
-const portal = servedFrom(DIST);
+// The files come from a real server on this machine, and the routes only hold them back or let them on. Served by the routes
+// alone, a frame opened again right after the browser's own error page had its files asked for past them (2026-12-28).
+const real = await realServer(DIST, new URL(PORTAL).hostname);
+const portal = (route) => route.continue();
 setTimeout(() => { console.log("FAIL the trial took more than fifteen minutes"); process.exit(1); }, 900_000).unref();
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -41,7 +46,7 @@ const check = (name, ok, got) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 1600)}`}`);
 };
 const drawing = process.env.GPU ? ["--ignore-gpu-blocklist", "--enable-gpu", ...(process.env.GPU === "vulkan" ? ["--use-angle=vulkan", "--enable-features=Vulkan"] : [])] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...drawing] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...real.sealed(SEALED()), ...drawing] });
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 };
 const SLOW_4G = { wait: 150, mbps: 1.6 };
 const sizeOf = (path) => { const on = join(DIST, path.endsWith("/") ? `${path}index.html` : path); return existsSync(on) ? gzipSync(readFileSync(on)).length : 300; };
@@ -70,9 +75,11 @@ const sign = () => {
   return { up: true, ready, wide: innerWidth, scale: visualViewport.scale, line: box.classList.contains("line"), lines, back, arch: Math.round(box.querySelector(".opening-door").getBoundingClientRect().top), moves: getComputedStyle(box.querySelector(".opening-door i")).animationName };
 };
 
-async function visit(name, path, { line = null, hold = () => false, how = {}, world = null, says = null, late = 0, breaks = false, before = null } = {}) {
+async function visit(name, path, { line = null, hold = () => false, how = {}, world = null, says = null, late = 0, waited = 0, breaks = false, before = null } = {}) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...PHONE, ...how });
   await ctx.addInitScript(() => { try { localStorage.setItem("bitpulse.usage.v1", "off"); localStorage.setItem("bitpulse.usage.words", "3"); localStorage.setItem("bitportal:told-prototype", String(Date.now())); } catch { /* a page with no storage */ } });
+  // They have waited so long already, on the pages before (`keepSince`, src/opening/words.ts).
+  if (waited) await ctx.addInitScript((ms) => { try { if (window === window.top && !sessionStorage.getItem("trial:waited")) { sessionStorage.setItem("trial:waited", "1"); sessionStorage.setItem("bitportal:opening", JSON.stringify([Date.now() - ms, true])); } } catch { /* as above */ } }, waited);
   if (world) await ctx.addInitScript((o) => { try { sessionStorage.setItem("bitportal:shell-shown", JSON.stringify([o])); } catch { /* as above */ } }, world);
   // The place's own building meets a fault, once: something it asks of the browser throws.
   if (breaks) await ctx.addInitScript(() => { try { if (window === window.top || !location.pathname.startsWith("/walk/") || sessionStorage.getItem("trial:broke")) return; sessionStorage.setItem("trial:broke", "1"); document.fonts.load = () => { throw new Error("a fault of the trial's own"); }; } catch { /* a page with no storage */ } });
@@ -122,7 +129,7 @@ async function visit(name, path, { line = null, hold = () => false, how = {}, wo
       free = Math.max(free, now + line.wait) + (sizeOf(url.pathname) * 8) / (line.mbps * 1000);
       await sleep(free - now);
     }
-    return portal(route, url.pathname).catch(() => {});
+    return portal(route).catch(() => {});
   });
   v.page = await ctx.newPage();
   v.errors = [];
@@ -276,6 +283,23 @@ const cases = {
     const before = await top.evaluate(() => { window.__hold = 6000; return window.__loads.length; });
     await top.locator(".shell-cover .opening-again").tap();
     await comesUp(name, v, await v.until(() => top.evaluate((n) => window.__loads[n] ?? null, before), 60_000));
+  },
+  // "Try again" comes after 25 s of waiting, whatever has come: here just as the browser's own error stands in the frame.
+  "error-again-fast": async (name) => {
+    const v = await visit(name, "/shell/#to=%2Fwalk%2Fcyberspace%2F", { waited: 26_000, hold: (p, inFrame) => p === "/walk/cyberspace/" && inFrame && "offline" });
+    const top = v.page.mainFrame();
+    const loaded = await v.until(() => top.evaluate(() => window.__loads[0] ?? null), 20_000);
+    v.hold = () => false;
+    await top.locator(".shell-cover .opening-again").tap({ timeout: 3000 });
+    const pressed = Date.now() - loaded;
+    check(`${name}: pressed within the four seconds`, !!loaded && pressed < 3500, { loaded, pressed });
+    const up = await v.until(async () => { const l = await v.look(); return l.ready && !l.seen && !(await words(v)); }, 90_000);
+    check(`${name}: it opens`, up === true && (await top.evaluate(() => window.__loads.length)) >= 2, { look: await v.look(), words: await words(v) });
+    const over_ = [];
+    for (const end = Date.now() + 18_000; Date.now() < end; await sleep(200)) { const w = await words(v); if (w || new URL(v.page.url()).pathname !== "/shell/") over_.push(w || v.page.url()); }
+    check(`${name}: and nothing comes over it afterwards`, over_.length === 0, over_.slice(0, 2));
+    await v.shot("there");
+    await over(name, v);
   },
   "first-silent": async (name) => {
     const v = await visit(name, "/shell/#to=%2Fwalk%2Fcyberspace%2F", { late: 60_000 });
@@ -437,5 +461,6 @@ for (const [name, run] of Object.entries(cases)) {
   await run(name).catch((e) => check(`${name}: ran to its end`, false, String(e).slice(0, 1500)));
 }
 await browser.close();
+real.close();
 console.log(fail.length ? `\n${fail.length} of ${count} failed:\n  ${fail.join("\n  ")}` : `\nall ${count} passed`);
 process.exit(fail.length ? 1 : 0);
