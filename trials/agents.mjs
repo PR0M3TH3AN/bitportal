@@ -1279,10 +1279,14 @@ async function runningTurn() {
     const theirs = phone.locator("#threads button[data-thread]:visible,#threads button[data-shortcut]:visible").filter({ hasText: titles.saved }).first();
     // After the reload it stands in front by itself.
     const inFront = () => phone.locator("#threads #draft").isVisible();
-    if (when === "there after a reload") await until(inFront, 20000);
+    if (when === "there after a reload") check("running: after a reload it stands in front there by itself", !!await until(inFront, 20000), await phone.locator("#threads").innerText().then((t) => t.slice(0, 200)).catch(String));
     else if (await until(() => theirs.isVisible(), 20000)) await press(theirs);
     await inOrder(`running: the same ${when}`, phone.locator("#threads #lines"), ["Build the long wall", ...WAITING]);
-    if (when === "on another device") await phone.reload();
+    if (when === "on another device") {
+      // Which thread is in front is kept a moment after it was opened: whoever loads the page anew before that gets the list.
+      await until(() => phone.evaluate(() => !!JSON.parse(localStorage.getItem("bitportal:agents-drafts") ?? "null")?.place), 20000);
+      await phone.reload();
+    }
   }
   await other.close();
   await press(said("And a bridge").getByRole("button", { name: "Take back" }));
