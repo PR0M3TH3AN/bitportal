@@ -29,7 +29,7 @@ import { film, litBox } from "./film.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const PORTAL = "https://portal.bitblocks.network";
-const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+const DIST = process.env.DIST ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "opening.js"))) throw new Error("Build first: npm run build");
 // The files come from a real server on this machine, and the routes only hold them back or let them on. Served by the routes
 // alone, a frame opened again right after the browser's own error page had its files asked for past them (2026-12-28).
