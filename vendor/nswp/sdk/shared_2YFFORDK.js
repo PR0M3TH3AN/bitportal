@@ -1,4 +1,13 @@
 import {
+  HOLD_AGAIN,
+  allowScript,
+  onItemsChange,
+  pageItemKeep,
+  scriptAllowed,
+  setShowsItems,
+  showsItems
+} from "./shared_XI6EGEZE.js";
+import {
   BUY_TOO_OFTEN,
   dropReceipt,
   keepReceipt,
@@ -7,600 +16,37 @@ import {
   refusedWords,
   rowHere,
   worldSigner
-} from "./shared_H45I4FTA.js";
+} from "./shared_CYB66FR6.js";
 import {
   CHECKING_PAID,
   NOT_PAID,
   NOT_PAID_SOON,
-  NO_ANSWER_HOLD,
   NO_RECEIPT_YET,
-  arrival,
-  askOwn,
-  askWell,
   askedName,
-  bytesToHex,
   certain,
   closedWord,
-  createNoAnswer,
-  fetchAtByHash,
-  fetchByHashSaying,
+  paymentClosed
+} from "./shared_YB3HQIRI.js";
+import {
+  askOwn,
   fileFaultLine,
-  onFileHostsChange,
   ownHostsOnly,
-  paymentClosed,
   sendWell,
-  setOwnHostsOnly,
-  sha256
-} from "./shared_DTEHATQB.js";
+  setOwnHostsOnly
+} from "./shared_GIGW6D57.js";
 import {
   arrivedSettings,
   copiedRefused,
   reportSettings
-} from "./shared_KC445JCP.js";
-
-// packages/sdk/src/item-keep.ts
-import { ITEM_KIND, parseItem, verifyEvent } from "@nswp/core";
-var ITEM_KEEP_LIMITS = { notes: 600, stills: 400, files: 32e6 };
-function noteFor(coordinate, note) {
-  if (!note || typeof note !== "object" || !verifyEvent(note)) return false;
-  const e = note;
-  const [, maker, ...rest] = coordinate.split(":");
-  if (e.kind !== ITEM_KIND || e.pubkey !== maker) return false;
-  return parseItem(e)?.id === coordinate && e.tags.some((t) => t[0] === "d" && t[1] === rest.join(":"));
-}
-var keepInMemory = () => {
-  const stores = { notes: /* @__PURE__ */ new Map(), stills: /* @__PURE__ */ new Map(), files: /* @__PURE__ */ new Map() };
-  return {
-    get: async (store, key) => stores[store].get(key) ?? null,
-    put: async (store, entry) => void stores[store].set(entry.key, entry),
-    remove: async (store, keys) => keys.forEach((k) => stores[store].delete(k)),
-    list: async (store) => [...stores[store].values()].map(({ key, used, size }) => ({ key, used, size })),
-    count: async (store) => stores[store].size,
-    clear: async () => Object.values(stores).forEach((m) => m.clear())
-  };
-};
-var ITEM_KEEP_DB = "nswp-items";
-var ITEM_KEEP_FLAGS = { stills: "nswp-items:stills", files: "nswp-items:files" };
-var ITEM_KEEP_USE = "use";
-var ITEM_KEEP_FILE_TOUCH_MS = 10 * 6e4;
-var ITEM_KEEP_STORES = ["notes", "stills", "files"];
-var keepAsked = (req) => new Promise((ok, no) => (req.onsuccess = () => ok(req.result), req.onerror = () => no(req.error)));
-async function keepInIndexedDb(factory) {
-  if (!factory) return null;
-  let db;
-  try {
-    db = await new Promise((ok, no) => {
-      const req = factory.open(ITEM_KEEP_DB, 2);
-      req.onupgradeneeded = () => {
-        for (const name of ITEM_KEEP_STORES) {
-          const store = req.result.objectStoreNames.contains(name) ? req.transaction.objectStore(name) : req.result.createObjectStore(name, { keyPath: "key" });
-          if (!store.indexNames.contains(ITEM_KEEP_USE)) store.createIndex(ITEM_KEEP_USE, ["used", "size"]);
-        }
-      };
-      req.onsuccess = () => ok(req.result);
-      req.onerror = () => no(req.error);
-      req.onblocked = () => no(new Error("blocked"));
-    });
-  } catch {
-    return null;
-  }
-  const tx = (store, mode) => db.transaction(store, mode);
-  return {
-    get: async (store, key) => await keepAsked(tx(store, "readonly").objectStore(store).get(key)) ?? null,
-    put: async (store, entry) => void await keepAsked(tx(store, "readwrite").objectStore(store).put(entry)),
-    remove: async (store, keys) => {
-      const t = tx(store, "readwrite");
-      await Promise.all(keys.map((k) => keepAsked(t.objectStore(store).delete(k))));
-    },
-    // By the index's keys alone: no picture or file is read to be listed.
-    list: (store) => new Promise((ok, no) => {
-      const all = [];
-      const req = tx(store, "readonly").objectStore(store).index(ITEM_KEEP_USE).openKeyCursor();
-      req.onerror = () => no(req.error);
-      req.onsuccess = () => {
-        const at = req.result;
-        if (!at) return ok(all);
-        const [used, size] = at.key;
-        all.push({ key: at.primaryKey, used, size });
-        at.continue();
-      };
-    }),
-    count: async (store) => await keepAsked(tx(store, "readonly").objectStore(store).count()),
-    clear: async () => {
-      const t = tx(ITEM_KEEP_STORES, "readwrite");
-      await Promise.all(ITEM_KEEP_STORES.map((s) => keepAsked(t.objectStore(s).clear())));
-    }
-  };
-}
-function createItemKeep(o = {}) {
-  const allowed = o.allowed ?? (() => true);
-  const now = o.now ?? (() => Date.now());
-  const ready = o.memory ? Promise.resolve(keepInMemory()) : keepInIndexedDb(globalThis.indexedDB).catch(() => null);
-  const use = async (fn, otherwise) => {
-    if (!allowed()) return otherwise;
-    const b = await ready;
-    if (!b) return otherwise;
-    try {
-      return await fn(b);
-    } catch {
-      return otherwise;
-    }
-  };
-  const trim = async (b, store) => {
-    if (store !== "files" && await b.count(store) <= ITEM_KEEP_LIMITS[store]) return;
-    const all = (await b.list(store)).sort((x, y) => x.used - y.used);
-    const most = ITEM_KEEP_LIMITS[store];
-    const gone = [];
-    if (store === "files") {
-      let total = all.reduce((n, e) => n + e.size, 0);
-      for (const e of all) {
-        if (total <= most) break;
-        gone.push(e.key);
-        total -= e.size;
-      }
-    } else for (const e of all.slice(0, Math.max(0, all.length - most))) gone.push(e.key);
-    if (gone.length) await b.remove(store, gone);
-  };
-  const read = (store, key) => use(async (b) => {
-    const e = await b.get(store, key);
-    if (!e) return null;
-    if (store !== "files" || now() - e.used > ITEM_KEEP_FILE_TOUCH_MS) void b.put(store, { ...e, used: now() }).catch(() => {
-    });
-    return e.value;
-  }, null);
-  const write = (store, key, value, size) => use(async (b) => {
-    await b.put(store, { key, value, used: now(), size });
-    await trim(b, store);
-    return true;
-  }, false);
-  const flags = { stills: o.memory ? false : null, files: o.memory ? false : null };
-  const keptFlag = (store, to) => {
-    if (to !== void 0) flags[store] = to;
-    if (o.memory) return flags[store] === true;
-    const key = ITEM_KEEP_FLAGS[store];
-    try {
-      if (to === true) globalThis.localStorage?.setItem(key, "1");
-      else if (to === false) globalThis.localStorage?.removeItem(key);
-      else flags[store] ??= globalThis.localStorage ? globalThis.localStorage.getItem(key) === "1" : true;
-    } catch {
-      flags[store] ??= true;
-    }
-    return flags[store] !== false;
-  };
-  const stillKey = (model, tints) => `${model}|${Object.entries(tints ?? {}).sort(([a], [b]) => a < b ? -1 : 1).map(([slot, color]) => `${slot}=${color}`).join(",")}`;
-  return {
-    async note(coordinate) {
-      const kept = await read("notes", coordinate);
-      return noteFor(coordinate, kept) ? kept : null;
-    },
-    async keepNote(coordinate, note) {
-      if (note === null) return void await use((b) => b.remove("notes", [coordinate]), void 0);
-      if (!noteFor(coordinate, note)) return;
-      await write("notes", coordinate, note, 1);
-    },
-    async still(model, tints) {
-      const kept = await read("stills", stillKey(model, tints));
-      return typeof Blob !== "undefined" && kept instanceof Blob ? kept : null;
-    },
-    async keepStill(model, tints, picture) {
-      if (await write("stills", stillKey(model, tints), picture, 1)) keptFlag("stills", true);
-    },
-    mayHaveStills: () => allowed() && keptFlag("stills"),
-    async file(sha2562) {
-      const kept = await read("files", sha2562);
-      return kept instanceof Uint8Array ? kept : kept instanceof ArrayBuffer ? new Uint8Array(kept) : null;
-    },
-    async keepFile(sha2562, bytes) {
-      if (bytes.length > ITEM_KEEP_LIMITS.files) return;
-      if (await write("files", sha2562, bytes, bytes.length)) keptFlag("files", true);
-    },
-    mayHaveFiles: () => allowed() && keptFlag("files"),
-    async clear() {
-      keptFlag("stills", false);
-      keptFlag("files", false);
-      const b = await ready;
-      await b?.clear().catch(() => {
-      });
-    }
-  };
-}
-
-// packages/sdk/src/item-store.ts
-import { checkItemPicture, DEFAULT_RELAYS, ITEM_KIND as ITEM_KIND2, ITEM_THUMB_MOST, isTryingHost, isTryingItem, itemCoordinate, MODEL_BUDGET, parseItem as parseItem2, queryRelays, readGlb, SCRIPT_LIMITS, tryingItem, verifyEvent as verifyEvent2 } from "@nswp/core";
-var ITEM_BUDGET = {
-  ...MODEL_BUDGET,
-  /** The most one of an item's sounds may weigh, in bytes. */
-  sound: 15e4,
-  /** The most an item's own small picture (`thumb`) may weigh, in bytes: shown only until its model is drawn. */
-  thumb: ITEM_THUMB_MOST
-};
-var ITEMS_KEY = "nswp:items";
-var watchers = /* @__PURE__ */ new Set();
-var shown = null;
-var keep = (on) => {
-  try {
-    if (on) globalThis.localStorage?.removeItem(ITEMS_KEY);
-    else globalThis.localStorage?.setItem(ITEMS_KEY, "off");
-  } catch {
-  }
-};
-function showsItems() {
-  if (shown !== null) return shown;
-  const came = arrivedSettings().items;
-  let kept = null;
-  try {
-    kept = globalThis.localStorage?.getItem(ITEMS_KEY) ?? null;
-  } catch {
-  }
-  shown = came ?? kept !== "off";
-  if (came !== void 0) keep(shown);
-  reportSettings("items", () => ({ items: showsItems() }), (now) => void (now.items !== void 0 && now.items !== shown && setShowsItems(now.items)));
-  return shown;
-}
-function setShowsItems(on) {
-  showsItems();
-  shown = on;
-  keep(on);
-  for (const fn of watchers) fn();
-}
-function onItemsChange(fn) {
-  watchers.add(fn);
-  return () => void watchers.delete(fn);
-}
-var pageKeep = null;
-function pageItemKeep() {
-  if (!pageKeep) {
-    pageKeep = createItemKeep({ allowed: () => showsItems() });
-    onItemsChange(() => void (!showsItems() && pageKeep?.clear()));
-    if (!showsItems()) void pageKeep.clear();
-  }
-  return pageKeep;
-}
-var ITEM_ASK_AGAIN = { ms: 5e3, times: 2, hold: NO_ANSWER_HOLD };
-var AGAIN_MS = 4e3;
-var ITEM_ASK_TOGETHER = 8;
-var ITEM_ASK_WAIT_MS = 16;
-var KEPT_FILE_GRACE_MS = 1500;
-async function keptFileHash(bytes) {
-  try {
-    const subtle = globalThis.crypto?.subtle;
-    if (subtle) return bytesToHex(new Uint8Array(await subtle.digest("SHA-256", bytes)));
-  } catch {
-  }
-  return bytesToHex(sha256(bytes));
-}
-function createItemStore(opts = {}) {
-  const query = opts.query ?? queryRelays;
-  const now = opts.now ?? (() => Date.now());
-  const viewer = opts.viewer ?? (() => arrival.identity()?.pubkey ?? null);
-  const hosts = { ...opts.relays ? { relays: opts.relays } : {}, query, now };
-  const refused = /* @__PURE__ */ new Set();
-  const faults = /* @__PURE__ */ new Map();
-  const askedBy = /* @__PURE__ */ new Map();
-  const askedFor = (sha, coordinate) => {
-    if (!coordinate) return;
-    let by = askedBy.get(sha);
-    if (!by) askedBy.set(sha, by = /* @__PURE__ */ new Set());
-    by.add(coordinate);
-  };
-  const described = /* @__PURE__ */ new Map();
-  const settled = /* @__PURE__ */ new Map();
-  const usual = opts.relays ?? DEFAULT_RELAYS;
-  const isFor = (a, e) => e.kind === ITEM_KIND2 && e.pubkey === a.maker && e.tags.some((t) => t[0] === "d" && t[1] === a.d);
-  let asks = [];
-  const askTogether = () => {
-    const all = asks;
-    asks = [];
-    for (let i = 0; i < all.length; i += ITEM_ASK_TOGETHER) {
-      const group = all.slice(i, i + ITEM_ASK_TOGETHER);
-      const filters = group.map((a) => ({ kinds: [ITEM_KIND2], authors: [a.maker], "#d": [a.d], limit: 4 }));
-      askWell(filters.length === 1 ? filters[0] : filters, {
-        own: [],
-        usual,
-        query,
-        timeoutMs: 4e3,
-        now,
-        onEvent: (e) => {
-          for (const a of group) if (isFor(a, e)) a.heard(e);
-        }
-      }).then(
-        (got) => {
-          for (const a of group) a.ok({ events: got.events.filter((e) => isFor(a, e)), relays: got.relays });
-        },
-        (err) => {
-          for (const a of group) a.no(err);
-        }
-      );
-    }
-  };
-  const askItem = (maker, d, heard) => new Promise((ok, no) => {
-    asks.push({ maker, d, heard, ok, no });
-    if (asks.length === 1) setTimeout(askTogether, ITEM_ASK_WAIT_MS);
-  });
-  const keep2 = opts.keep === void 0 ? pageItemKeep() : opts.keep;
-  const host = opts.host ?? (() => typeof location === "undefined" ? "" : location.hostname);
-  const tried = /* @__PURE__ */ new Map();
-  if (opts.trying?.length && isTryingHost(host())) {
-    for (const input of opts.trying) {
-      const item = tryingItem(input);
-      if (item && !tried.has(item.id)) tried.set(item.id, item);
-    }
-  }
-  const ownFiles = /* @__PURE__ */ new Map();
-  for (const item of tried.values()) {
-    const named = [item.model, item.thumb, item.script, ...Object.values(item.sounds), ...item.sends.map((x) => x.model)];
-    for (const f of named) {
-      try {
-        const u = f && new URL(f.url);
-        if (f && u && u.hostname === host()) ownFiles.set(`${f.sha256} ${f.url}`, `${u.pathname}${u.search}`);
-      } catch {
-      }
-    }
-  }
-  const newest = /* @__PURE__ */ new Map();
-  const changes = /* @__PURE__ */ new Set();
-  const changed = (coordinate) => {
-    for (const fn of [...changes]) {
-      try {
-        fn(coordinate);
-      } catch {
-      }
-    }
-  };
-  const take = (coordinate, note, fromKeep = false) => {
-    if (!noteFor(coordinate, note)) return false;
-    const had = newest.get(coordinate);
-    if (had && (note.created_at < had.created_at || note.created_at === had.created_at && note.id >= had.id)) return false;
-    const item = parseItem2(note);
-    if (!item || item.id !== coordinate) return false;
-    newest.set(coordinate, note);
-    settled.set(coordinate, item);
-    if (!fromKeep) void keep2?.keepNote(coordinate, note);
-    return true;
-  };
-  const files = /* @__PURE__ */ new Map();
-  const models = /* @__PURE__ */ new Map();
-  const forgetSoon = (kept, key, asked) => {
-    setTimeout(() => {
-      if (kept.get(key) === asked) kept.delete(key);
-    }, AGAIN_MS);
-  };
-  const keptFile = async (sha, most) => {
-    if (!keep2 || !showsItems() || !keep2.mayHaveFiles()) return null;
-    let late;
-    const bytes = await Promise.race([keep2.file(sha).catch(() => null), new Promise((ok) => late = setTimeout(() => ok(null), KEPT_FILE_GRACE_MS))]);
-    clearTimeout(late);
-    return bytes && bytes.length <= most && await keptFileHash(bytes) === sha ? bytes : null;
-  };
-  const file = (named, most, coordinate) => {
-    askedFor(named.sha256, coordinate);
-    let got = files.get(named.sha256);
-    if (!got) {
-      const fetchBytes = opts.fetchBytes ? { fetchBytes: opts.fetchBytes } : {};
-      const ownAt = ownFiles.get(`${named.sha256} ${named.url}`);
-      const asking = (ownAt ? fetchAtByHash(named.sha256, ownAt, { most, ...fetchBytes }) : fetchByHashSaying(named.sha256, named.url, { most, viewer: viewer(), hosts, ...fetchBytes })).then(({ bytes, wrong, fault }) => {
-        if (bytes) {
-          refused.delete(named.sha256);
-          faults.delete(named.sha256);
-        } else {
-          if (fault) faults.set(named.sha256, fault);
-          if (fault?.cause === "elsewhere") refused.add(named.sha256);
-          else if (!wrong) forgetSoon(files, named.sha256, asking);
-        }
-        return bytes;
-      }).catch(() => (forgetSoon(files, named.sha256, asking), null));
-      got = asking;
-      files.set(named.sha256, got);
-    }
-    return got;
-  };
-  onFileHostsChange(() => {
-    const tell = /* @__PURE__ */ new Set();
-    for (const sha of refused) {
-      files.delete(sha);
-      models.delete(sha);
-      faults.delete(sha);
-      for (const c of askedBy.get(sha) ?? []) tell.add(c);
-    }
-    refused.clear();
-    for (const c of tell) changed(c);
-  });
-  const again = /* @__PURE__ */ new Map();
-  const notFound = createNoAnswer(now, ITEM_ASK_AGAIN.hold);
-  const askAgain = (coordinate) => {
-    const n = (again.get(coordinate) ?? 0) + 1;
-    if (n > ITEM_ASK_AGAIN.times) return;
-    again.set(coordinate, n);
-    setTimeout(() => {
-      if (settled.get(coordinate) || !showsItems()) return;
-      if (notFound.has(coordinate) && !notFound.asking(coordinate)) {
-        described.delete(coordinate);
-        notFound.ask(coordinate);
-      }
-      void self.describe(coordinate).then((found) => found && changed(coordinate));
-    }, ITEM_ASK_AGAIN.ms * n);
-  };
-  let self;
-  return self = {
-    describe(coordinateIn) {
-      const coordinate = itemCoordinate(coordinateIn);
-      if (!coordinate) return Promise.resolve(null);
-      if (isTryingItem(coordinate)) return Promise.resolve(tried.get(coordinate) ?? null);
-      if (notFound.due(coordinate)) {
-        described.delete(coordinate);
-        notFound.ask(coordinate);
-      }
-      let found = described.get(coordinate);
-      if (!found) {
-        const [, maker, ...rest] = coordinate.split(":");
-        found = (async () => {
-          let answered = false;
-          let first = () => {
-          };
-          const firstCame = new Promise((ok) => first = ok);
-          const heard = (e, fromKeep = false) => {
-            if (!take(coordinate, e, fromKeep)) return;
-            if (answered) changed(coordinate);
-            answered = true;
-            first(settled.get(coordinate) ?? null);
-          };
-          const kept = keep2 && showsItems() ? keep2.note(coordinate).then((note) => !!note && (heard(note, true), true), () => false) : Promise.resolve(false);
-          const asking = Promise.all([
-            // The first valid note is taken the moment it comes; the rest are heard out for a newer one.
-            askItem(maker, rest.join(":"), (e) => heard(e)),
-            // A kept note its maker has since deleted (kind 5 naming it) is dropped: asked only where one was kept.
-            kept.then((was) => was ? askWell({ kinds: [5], authors: [maker], "#a": [coordinate], limit: 4 }, { own: [], usual, query, timeoutMs: 4e3, now }).catch(() => null) : null)
-          ]).then(([got, deletions]) => {
-            for (const e of got.events) heard(e);
-            const note = newest.get(coordinate);
-            const gone = note && (deletions?.events ?? []).some((d) => d.kind === 5 && d.pubkey === maker && verifyEvent2(d) && d.created_at >= note.created_at && d.tags.some((t) => t[0] === "a" && t[1] === coordinate));
-            if (gone) {
-              newest.delete(coordinate);
-              settled.set(coordinate, null);
-              void keep2?.keepNote(coordinate, null);
-              changed(coordinate);
-            }
-            return settled.get(coordinate) ?? null;
-          }).catch(() => settled.get(coordinate) ?? null);
-          const item = await Promise.race([firstCame, asking]);
-          answered = true;
-          return item;
-        })().then((item) => {
-          if (!settled.has(coordinate)) settled.set(coordinate, item);
-          if (!item) {
-            notFound.noAnswer(coordinate);
-            askAgain(coordinate);
-          } else {
-            again.delete(coordinate);
-            notFound.forget(coordinate);
-          }
-          return item;
-        });
-        described.set(coordinate, found);
-      }
-      return found;
-    },
-    known: (coordinateIn) => {
-      const coordinate = itemCoordinate(coordinateIn);
-      return isTryingItem(coordinate) ? tried.get(coordinate) ?? null : settled.get(coordinate) ?? null;
-    },
-    note: (coordinateIn) => {
-      const coordinate = itemCoordinate(coordinateIn);
-      return isTryingItem(coordinate) ? null : newest.get(coordinate) ?? null;
-    },
-    trying: () => [...tried.values()],
-    lookAgain(coordinates) {
-      for (const c of coordinates) {
-        const coordinate = itemCoordinate(c);
-        if (!coordinate || !notFound.has(coordinate) || notFound.asking(coordinate)) continue;
-        if (!settled.get(coordinate)) described.delete(coordinate);
-        notFound.forget(coordinate);
-        again.delete(coordinate);
-        void self.describe(coordinate).then((found) => found && changed(coordinate));
-      }
-    },
-    onChange(fn) {
-      changes.add(fn);
-      return () => void changes.delete(fn);
-    },
-    modelBytes(named) {
-      if (!showsItems()) return Promise.resolve(null);
-      askedFor(named.model.sha256, named.id);
-      let got = models.get(named.model.sha256);
-      if (!got) {
-        const sha = named.model.sha256;
-        const coordinate = named.id;
-        const asking = keptFile(sha, ITEM_BUDGET.bytes).then(async (kept) => {
-          const bytes = kept ?? await file(named.model, ITEM_BUDGET.bytes, coordinate);
-          const read = bytes ? readGlb(bytes) : null;
-          if (!bytes && !refused.has(sha)) forgetSoon(models, sha, asking);
-          if (!bytes || !read?.ok) return null;
-          if (!kept) void keep2?.keepFile(sha, bytes).catch(() => {
-          });
-          return { bytes, count: read.count };
-        });
-        got = asking;
-        models.set(named.model.sha256, got);
-      }
-      return got;
-    },
-    async sound(item, name) {
-      const named = item.sounds[name];
-      return named && showsItems() ? file(named, ITEM_BUDGET.sound, item.id) : null;
-    },
-    async thumb(item) {
-      if (!item.thumb || !showsItems()) return null;
-      const bytes = await file(item.thumb, ITEM_BUDGET.thumb, item.id);
-      return bytes && checkItemPicture(bytes, item.thumb.sha256).ok ? bytes : null;
-    },
-    elsewhere: (item) => [item.model, item.script].some((f) => !!f && refused.has(f.sha256)),
-    fault: (item) => [item.model, item.script].map((f) => f ? faults.get(f.sha256) : void 0).find((f) => !!f) ?? null,
-    async script(item) {
-      if (!item.script || !showsItems()) return null;
-      const bytes = await file(item.script, SCRIPT_LIMITS.bytes, item.id);
-      try {
-        return bytes ? new TextDecoder("utf-8", { fatal: true }).decode(bytes) : null;
-      } catch {
-        return null;
-      }
-    }
-  };
-}
-
-// packages/sdk/src/hold.ts
-import { canBeWorn, cleanItemsRule, itemAllowed, ITEM_REFUSED_WORDS } from "@nswp/core";
-var SCRIPT_KEPT = "nswp:item-scripts";
-function scriptAllowed(sha2562) {
-  try {
-    return JSON.parse(globalThis.localStorage?.getItem(SCRIPT_KEPT) ?? "[]").includes(sha2562);
-  } catch {
-    return false;
-  }
-}
-function allowScript(sha2562) {
-  try {
-    const kept = JSON.parse(globalThis.localStorage?.getItem(SCRIPT_KEPT) ?? "[]").filter((x) => typeof x === "string" && x !== sha2562);
-    globalThis.localStorage?.setItem(SCRIPT_KEPT, JSON.stringify([...kept, sha2562].slice(-64)));
-  } catch {
-  }
-}
-function mayHold(described, o) {
-  if (cleanItemsRule(o.rule) === "none") return { ok: false, said: "Nothing carried is drawn or works in this place." };
-  if (!showsItems()) return { ok: false, said: "You have items turned off. Turn them on to hold one." };
-  if (!described) return { ok: false, said: "That item's description couldn't be found." };
-  if (!itemAllowed({ items: o.rule, ...o.lists }, described)) return { ok: false, said: `${described.title}: ${ITEM_REFUSED_WORDS}.` };
-  if (!(described.behaviors.includes("holdable") || described.fits.includes("hand-right") || described.fits.includes("hand-left"))) return { ok: false, said: `${described.title} isn't something to hold.` };
-  if (o.guest && o.guestItems === false) return { ok: false, said: "Guests can't use items in this world. Secure your account to use them here." };
-  if (o.guest && !described.guests) return { ok: false, said: `${described.title} isn't for guests. Secure your account to use it.` };
-  if (described.use === "granted") return { ok: false, said: `${described.title} has to be granted by its maker, which can't be checked here yet.` };
-  if (described.script && o.scripts && !scriptAllowed(described.script.sha256)) {
-    if (o.asked.sha !== described.script.sha256) {
-      o.asked.sha = described.script.sha256;
-      return { ok: false, said: `${described.title} does things of its own, with code written by its maker (${described.maker.slice(0, 8)}\u2026). It runs shut away on your device: it can't reach the network, your account or anything of this world. Press Hold again to let it.` };
-    }
-    allowScript(described.script.sha256);
-  }
-  return { ok: true };
-}
-function mayWear(described, o) {
-  if (cleanItemsRule(o.rule) === "none") return { ok: false, said: "Nothing carried is drawn or worn in this place." };
-  if (!showsItems()) return { ok: false, said: "You have items turned off. Turn them on to wear one." };
-  if (!described) return { ok: false, said: "That item's description couldn't be found." };
-  if (!itemAllowed({ items: o.rule, ...o.lists }, described)) return { ok: false, said: `${described.title}: ${ITEM_REFUSED_WORDS}.` };
-  if (!canBeWorn(described)) return { ok: false, said: `${described.title} isn't something to wear.` };
-  if (o.guest && o.guestItems === false) return { ok: false, said: "Guests can't use items in this world. Secure your account to use them here." };
-  if (o.guest && !described.guests) return { ok: false, said: `${described.title} isn't for guests. Secure your account to use it.` };
-  if (described.use === "granted") return { ok: false, said: `${described.title} has to be granted by its maker, which can't be checked here yet.` };
-  return { ok: true };
-}
+} from "./shared_SVWJED46.js";
 
 // packages/sdk/src/cancelled.ts
-import { CANCELLED_KIND, CANCELLED_NAME, CANCELLED_ROUTE, CANCELLED_SPLIT_CODE, cancelledAnswer, cleanMark, DEFAULT_RELAYS as DEFAULT_RELAYS2, queryRelays as queryRelays2, readCancelled, RECEIPT_ISSUERS } from "@nswp/core";
+import { CANCELLED_KIND, CANCELLED_NAME, CANCELLED_ROUTE, CANCELLED_SPLIT_CODE, cancelledAnswer, cleanMark, DEFAULT_RELAYS, queryRelays, readCancelled, RECEIPT_ISSUERS } from "@nswp/core";
 var CANCELLED_RETRY_SEC = 300;
 var CANCELLED_FRESH_SECONDS = 3600;
 var CANCELLED_KEPT = { key: "nswp:cancelled", chars: 6e5, most: 40 };
 var CANCELLED_SLOW_MS = 1500;
-var cancelledOnRelays = async (issuer, names) => (await queryRelays2([...DEFAULT_RELAYS2], { kinds: [CANCELLED_KIND], authors: [issuer.pubkey], "#d": [...names], limit: names.length })).events;
+var cancelledOnRelays = async (issuer, names) => (await queryRelays([...DEFAULT_RELAYS], { kinds: [CANCELLED_KIND], authors: [issuer.pubkey], "#d": [...names], limit: names.length })).events;
 async function fetchCancelled(issuer, part = null) {
   if (typeof fetch !== "function") return null;
   if (part !== null && !/^[0-9a-f]$/.test(part)) return null;
@@ -1036,12 +482,12 @@ function createSelling(o) {
       if (got?.is === "none") none.add(k);
       if (unfinished.get(k) !== mine || key(thing) !== k) return null;
       if (got?.is !== "yours" || !check(thing, got.event)) continue;
-      keep2(thing, k, got);
+      keep(thing, k, got);
       return `The receipt came: ${name} is yours, in every world.`;
     }
     return `No receipt for ${name} yet. Press Buy again to look for it: what you paid is looked for first, and you see what is left to pay before anything goes.`;
   };
-  const keep2 = (thing, k, got) => {
+  const keep = (thing, k, got) => {
     answered.set(k, { event: got.event, proof: got.proof ?? null });
     keepHere(thing, k, { event: got.event, proof: got.proof ?? null });
     unfinished.delete(k);
@@ -1053,7 +499,7 @@ function createSelling(o) {
   const lookNow = async (thing, k, name) => {
     const signer = o.signer();
     const got = signer ? await haveFrom(signer, thing) : { is: "unanswered" };
-    if (got.is === "yours" && key(thing) === k && check(thing, got.event)) keep2(thing, k, got);
+    if (got.is === "yours" && key(thing) === k && check(thing, got.event)) keep(thing, k, got);
     if (check(thing, answered.get(k)?.event ?? null)) return { ok: true, said: `${name} is yours, in every world.` };
     if (got.is === "unanswered") return { ok: false, said: NOT_LOOKED };
     if (unsure.has(k)) unsure.set(k, "looked");
@@ -1073,7 +519,7 @@ function createSelling(o) {
       void later.then((a) => {
         if (unfinished.get(k) !== mine || key(thing) !== k) return;
         if (a.is === "bought" && check(thing, a.event)) {
-          keep2(thing, k, a);
+          keep(thing, k, a);
           say(`${name} is yours, in every world.`);
         } else if (a.is === "bought" || a.is === "unconfirmed") {
           unsure.delete(k);
@@ -1135,7 +581,7 @@ function createSelling(o) {
         if (answer.is === "unanswered" && key(thing) === k) {
           const got = await haveFrom(signer, thing);
           if (key(thing) === k && got.is === "yours" && check(thing, got.event)) {
-            keep2(thing, k, got);
+            keep(thing, k, got);
             return { ok: true, said: `${sale.name} is yours, in every world.` };
           }
           answer = certain(heard) ?? answer;
@@ -1155,7 +601,7 @@ function createSelling(o) {
         if (answer.is === "refused") changed();
       }
       if (answer.is === "bought" && check(thing, answer.event)) {
-        keep2(thing, k, answer);
+        keep(thing, k, answer);
         return { ok: true, said: `${sale.name} is yours, in every world.` };
       }
       if (answer.is === "bought" || answer.is === "unconfirmed") return { ok: false, said: "Paid, but the receipt isn't here yet. Don't pay again: it is being looked for.", later: lookAgain(thing, k, sale.name) };
@@ -1171,7 +617,7 @@ function createSelling(o) {
 }
 
 // packages/sdk/src/bag.ts
-import { BAG_KIND, BAG_LIMITS, bagIn, bagTints, changeBag, tintBag, DEFAULT_RELAYS as DEFAULT_RELAYS3, itemCoordinate as itemCoordinate2, newestBag, publishEvent, queryRelays as queryRelays3, RELAY_PICK, SITE_MARKS, verifyEvent as verifyEvent3 } from "@nswp/core";
+import { BAG_KIND, BAG_LIMITS, bagIn, bagTints, changeBag, tintBag, DEFAULT_RELAYS as DEFAULT_RELAYS2, itemCoordinate, newestBag, publishEvent, queryRelays as queryRelays2, RELAY_PICK, SITE_MARKS, verifyEvent } from "@nswp/core";
 var FRESH_MS = 6e4;
 var ADD_REFUSED = {
   item: "This can't be added.",
@@ -1181,9 +627,9 @@ var ADD_REFUSED = {
 };
 function createBag(opts) {
   const now = opts.now ?? (() => Date.now());
-  const query = opts.query ?? queryRelays3;
+  const query = opts.query ?? queryRelays2;
   const publish = opts.publish ?? publishEvent;
-  const usual = () => opts.relays ?? DEFAULT_RELAYS3;
+  const usual = () => opts.relays ?? DEFAULT_RELAYS2;
   const store = (() => {
     if (opts.storage !== void 0) return opts.storage;
     try {
@@ -1192,20 +638,20 @@ function createBag(opts) {
       return null;
     }
   })();
-  const watchers3 = /* @__PURE__ */ new Set();
+  const watchers2 = /* @__PURE__ */ new Set();
   const changed = () => {
-    for (const fn of watchers3) fn();
+    for (const fn of watchers2) fn();
   };
   const keyFor = (who) => `nswp:bag:${who}`;
   const readKept = (who) => {
     try {
       const kept = JSON.parse(store?.getItem(keyFor(who)) ?? "null");
-      return verifyEvent3(kept) && kept.kind === BAG_KIND && kept.pubkey === who ? kept : null;
+      return verifyEvent(kept) && kept.kind === BAG_KIND && kept.pubkey === who ? kept : null;
     } catch {
       return null;
     }
   };
-  const keep2 = (bag) => {
+  const keep = (bag) => {
     try {
       store?.setItem(keyFor(bag.pubkey), JSON.stringify(bag));
     } catch {
@@ -1232,9 +678,9 @@ function createBag(opts) {
   const look = async (who) => {
     const kept = readKept(who);
     const onNewer = (later) => {
-      const newer = newestBag(later.events.filter((e) => verifyEvent3(e)), who);
+      const newer = newestBag(later.events.filter((e) => verifyEvent(e)), who);
       if (!newer || !known || known.who !== who || known.bag && newer.created_at <= known.bag.created_at) return;
-      keep2(newer);
+      keep(newer);
       known = { ...known, bag: newer, answered: true };
       changed();
     };
@@ -1246,11 +692,11 @@ function createBag(opts) {
     const got = await askOwn({ kinds: [BAG_KIND], authors: [who], limit: 4 }, who, { usual: usual(), mine: { kept }, query, publish, timeoutMs: 4e3, now, onNewer, onWave }).catch(() => null).finally(() => progress = null);
     const answered = !!got && got.state !== "unreached";
     const own = got?.own ?? [];
-    const found = newestBag((got?.events ?? []).filter((e) => verifyEvent3(e)), who);
+    const found = newestBag((got?.events ?? []).filter((e) => verifyEvent(e)), who);
     const bag = found && kept ? kept.created_at > found.created_at ? kept : found : found ?? kept;
     if (kept && bag === kept && (unsent(who) === kept.id || answered && (!found || found.id !== kept.id)))
       void sendWell(kept, { own, usual: usual(), publish, query, now }).then((sent) => markSent(kept, sent.took)).catch(() => null);
-    if (bag && bag !== kept) keep2(bag);
+    if (bag && bag !== kept) keep(bag);
     if (opts.me() !== who) return;
     known = { who, bag, answered, own, at: now(), none: !bag && got?.state === "none" };
     changed();
@@ -1276,7 +722,7 @@ function createBag(opts) {
   const change = async (itemIn2, adding, title) => {
     const who = opts.me();
     const it = title || "It";
-    const item = itemCoordinate2(itemIn2);
+    const item = itemCoordinate(itemIn2);
     if (!who) return { ok: false, why: "signed-out", said: "No bag is kept on this visit: nothing here holds a key of yours." };
     if (!opts.hand && adding && opts.addOne && (opts.mayAdd?.() ?? true) && item) return addOffered(who, item, it);
     if (!opts.hand) return { ok: false, why: "read-only", said: "Your bag is changed at your home, not from here." };
@@ -1294,9 +740,9 @@ function createBag(opts) {
     if (adding === has) return { ok: true, why: "already", said: adding ? `${it} is already in your bag.` : `${it} isn't in your bag.` };
     const made = changeBag(at.bag, { ...adding ? { add: item } : { remove: item }, now: now() / 1e3, fromNothing: at.bag === null });
     const signed = made ? await opts.hand.sign(made).catch(() => null) : null;
-    const same = signed && verifyEvent3(signed) && signed.pubkey === who && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
+    const same = signed && verifyEvent(signed) && signed.pubkey === who && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
     if (!signed || !same) return { ok: false, why: "refused", said: signed ? "It couldn't be signed. Your bag is as it was." : refusedWords("It couldn't be signed. Your bag is as it was.") };
-    keep2(signed);
+    keep(signed);
     known = { who, bag: signed, answered: true, own: at.own, at: now() };
     changed();
     const sent = await sendWell(signed, { own: at.own, usual: usual(), publish, query, now }).catch(() => null);
@@ -1312,7 +758,7 @@ function createBag(opts) {
     const got = await opts.addOne(item, found).catch(() => ({ refused: null }));
     if ("refused" in got) return { ok: false, why: "refused", said: got.refused ? ADD_REFUSED[got.refused] : "It wasn't put in your bag. Your bag is as it was." };
     if (got.event.pubkey !== who) return { ok: false, why: "refused", said: "It wasn't put in your bag. Your bag is as it was." };
-    keep2(got.event);
+    keep(got.event);
     known = { who, bag: got.event, answered: true, own: known?.own ?? [], at: now() };
     changed();
     if (got.had) return { ok: true, why: "already", said: `${it} is already in your bag.` };
@@ -1329,7 +775,7 @@ function createBag(opts) {
     if (!who) return { ok: false, why: "signed-out", said: "No bag is kept on this visit: nothing here holds a key of yours." };
     if (!opts.hand) return { ok: false, why: "read-only", said: "Your bag is changed at your home, not from here." };
     if (!opts.hand.ready()) return { ok: false, why: "not-allowed", said: "This place hasn't been let change your bag." };
-    const items = [...new Set(itemsIn.map((i) => itemCoordinate2(i)).filter(Boolean))].slice(0, BAG_LIMITS.items);
+    const items = [...new Set(itemsIn.map((i) => itemCoordinate(i)).filter(Boolean))].slice(0, BAG_LIMITS.items);
     if (!items.length) return { ok: false, why: "refused", said: "There was nothing to put in your bag." };
     await load(true);
     const at = known && known.who === who ? known : null;
@@ -1341,9 +787,9 @@ function createBag(opts) {
     if (!made) return { ok: false, why: "refused", said: "There was nothing to put in your bag." };
     made = { ...made, created_at: Math.floor(now() / 1e3) };
     const signed = await opts.hand.sign(made).catch(() => null);
-    const same = signed && verifyEvent3(signed) && signed.pubkey === who && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
+    const same = signed && verifyEvent(signed) && signed.pubkey === who && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
     if (!signed || !same) return { ok: false, why: "refused", said: signed ? "It couldn't be signed. No bag was started." : refusedWords("It couldn't be signed. No bag was started.") };
-    keep2(signed);
+    keep(signed);
     known = { who, bag: signed, answered: true, own: at.own, at: now() };
     changed();
     const sent = await sendWell(signed, { own: at.own, usual: usual(), publish, query, now }).catch(() => null);
@@ -1369,9 +815,9 @@ function createBag(opts) {
     const at = known && known.who === who ? known : null;
     const made = at?.bag ? tintBag(at.bag, { item, tints: keptTints()[item] ?? {}, now: now() / 1e3 }) : null;
     const signed = made ? await opts.hand.sign(made).catch(() => null) : null;
-    const same = signed && verifyEvent3(signed) && signed.pubkey === who && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
+    const same = signed && verifyEvent(signed) && signed.pubkey === who && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
     if (!signed || !same) return;
-    keep2(signed);
+    keep(signed);
     known = { who, bag: signed, answered: true, own: at?.own ?? [], at: now() };
     changed();
     const sent = await sendWell(signed, { own: at?.own ?? [], usual: usual(), publish, query, now }).catch(() => null);
@@ -1379,14 +825,14 @@ function createBag(opts) {
   };
   return {
     tints(itemIn2) {
-      const item = itemCoordinate2(itemIn2);
+      const item = itemCoordinate(itemIn2);
       const fromBag = known && known.who === opts.me() ? bagTints(known.bag)[item] ?? {} : {};
       const here = keptTints()[item];
       const clean = (o) => Object.fromEntries(Object.entries(o && typeof o === "object" ? o : {}).filter((e) => typeof e[1] === "string" && /^#[0-9a-f]{6}$/.test(e[1])));
       return { ...fromBag, ...clean(here) };
     },
     setTints(itemIn2, tints) {
-      const item = itemCoordinate2(itemIn2);
+      const item = itemCoordinate(itemIn2);
       if (!item) return;
       try {
         store?.setItem(TINTS_KEY, JSON.stringify({ ...keptTints(), [item]: tints }));
@@ -1417,8 +863,8 @@ function createBag(opts) {
       return run;
     },
     onChange(fn) {
-      watchers3.add(fn);
-      return () => void watchers3.delete(fn);
+      watchers2.add(fn);
+      return () => void watchers2.delete(fn);
     }
   };
 }
@@ -1456,15 +902,15 @@ var keptStillEncode = (still) => new Promise((done) => {
   }
 });
 function keptStills(inner, o = {}) {
-  const keep2 = o.keep === void 0 ? pageItemKeep() : o.keep;
+  const keep = o.keep === void 0 ? pageItemKeep() : o.keep;
   const grace = o.graceMs ?? KEPT_STILL_GRACE_MS;
   const now = () => typeof performance === "undefined" ? Date.now() : performance.now();
   const idle = o.idle ?? keptStillIdle;
   const decode = o.decode ?? keptStillDecode(o.size ?? 256);
   const encode = o.encode ?? keptStillEncode;
-  const watchers3 = /* @__PURE__ */ new Set();
+  const watchers2 = /* @__PURE__ */ new Set();
   const tell = () => {
-    for (const fn of [...watchers3]) fn();
+    for (const fn of [...watchers2]) fn();
   };
   const kept = /* @__PURE__ */ new Map();
   const looking = /* @__PURE__ */ new Map();
@@ -1494,11 +940,11 @@ function keptStills(inner, o = {}) {
     return null;
   };
   const keepDrawn = (key, item, tints, picture) => {
-    if (!keep2 || keeping.has(key)) return;
+    if (!keep || keeping.has(key)) return;
     keeping.add(key);
     kept.set(key, picture);
     idle(
-      () => void encode(picture).then((blob) => blob ? keep2.keepStill(item.model.sha256, tints ?? {}, blob) : void 0).catch(() => {
+      () => void encode(picture).then((blob) => blob ? keep.keepStill(item.model.sha256, tints ?? {}, blob) : void 0).catch(() => {
       })
     );
   };
@@ -1507,11 +953,11 @@ function keptStills(inner, o = {}) {
     const key = keyOf(item, tints);
     const had = kept.get(key);
     if (had) return had;
-    if (keep2 && had === void 0 && keep2.mayHaveStills() && !(looking.has(key) && now() - looking.get(key) > grace)) {
+    if (keep && had === void 0 && keep.mayHaveStills() && !(looking.has(key) && now() - looking.get(key) > grace)) {
       if (!looking.has(key)) {
         looking.set(key, now());
         if (grace > 0) setTimeout(() => looking.has(key) && tell(), grace + 1);
-        void keep2.still(item.model.sha256, tints ?? {}).then((blob) => blob ? decode(blob) : null).catch(() => null).then((canvas) => {
+        void keep.still(item.model.sha256, tints ?? {}).then((blob) => blob ? decode(blob) : null).catch(() => null).then((canvas) => {
           looking.delete(key);
           if (kept.get(key)) return;
           kept.set(key, canvas);
@@ -1532,7 +978,7 @@ function keptStills(inner, o = {}) {
     // The chosen thing turns, drawn from its model; until it can be, it is shown still, as kept.
     turning: (item, tints, moving) => showsItems() ? inner.turning(item, tints, moving) ?? still(item, tints) : null,
     onChange(fn) {
-      watchers3.add(fn);
+      watchers2.add(fn);
       inner.onChange(fn);
     }
   };
@@ -1540,28 +986,28 @@ function keptStills(inner, o = {}) {
 
 // packages/sdk/src/shows-bought.ts
 var KEY = "nswp:shows-bought";
-var watchers2 = /* @__PURE__ */ new Set();
-var shown2 = null;
+var watchers = /* @__PURE__ */ new Set();
+var shown = null;
 function showsBought() {
-  if (shown2 !== null) return shown2;
+  if (shown !== null) return shown;
   let kept = null;
   try {
     kept = globalThis.localStorage?.getItem(KEY) ?? null;
   } catch {
   }
-  shown2 = kept !== "off";
-  return shown2;
+  shown = kept !== "off";
+  return shown;
 }
 function setShowsBought(on) {
   showsBought();
-  if (shown2 === on) return;
-  shown2 = on;
+  if (shown === on) return;
+  shown = on;
   try {
     if (on) globalThis.localStorage?.removeItem(KEY);
     else globalThis.localStorage?.setItem(KEY, "off");
   } catch {
   }
-  for (const fn of [...watchers2]) {
+  for (const fn of [...watchers]) {
     try {
       fn();
     } catch {
@@ -1569,12 +1015,12 @@ function setShowsBought(on) {
   }
 }
 function onBoughtChange(fn) {
-  watchers2.add(fn);
-  return () => void watchers2.delete(fn);
+  watchers.add(fn);
+  return () => void watchers.delete(fn);
 }
 
 // packages/sdk/src/bagging.ts
-import { canBeWorn as canBeWorn2, cleanSettings, decodeNaddr, ITEM_KIND as ITEM_KIND3, isTryingItem as isTryingItem2, itemAllowed as itemAllowed2, itemCoordinate as itemCoordinate3, ITEM_REFUSED_WORDS as ITEM_REFUSED_WORDS2, PINNED_ITEMS_MOST, TINT_PALETTE } from "@nswp/core";
+import { canBeWorn, cleanSettings, decodeNaddr, ITEM_KIND, isTryingItem, itemAllowed, itemCoordinate as itemCoordinate2, ITEM_REFUSED_WORDS, PINNED_ITEMS_MOST, TINT_PALETTE } from "@nswp/core";
 var HELD_KEY = "nswp:holding";
 function keptHolding() {
   try {
@@ -1624,24 +1070,24 @@ var PAGE = 24;
 var TRYING_WORDS = "Not published: seen only by you, on this machine.";
 function itemIn(text) {
   if (typeof text !== "string") return "";
-  const plain = itemCoordinate3(/37303:[0-9a-f]{64}:[a-z0-9][a-z0-9-]{0,63}/.exec(text)?.[0]);
+  const plain = itemCoordinate2(/37303:[0-9a-f]{64}:[a-z0-9][a-z0-9-]{0,63}/.exec(text)?.[0]);
   if (plain) return plain;
   const address = /naddr1[02-9ac-hj-np-z]{20,400}/.exec(text)?.[0];
   if (!address) return "";
   try {
     const to = decodeNaddr(address);
-    return to.kind === ITEM_KIND3 ? itemCoordinate3(`${ITEM_KIND3}:${to.pubkey}:${to.identifier}`) : "";
+    return to.kind === ITEM_KIND ? itemCoordinate2(`${ITEM_KIND}:${to.pubkey}:${to.identifier}`) : "";
   } catch {
     return "";
   }
 }
 var forSaleWords = (sale) => sale.is === "not-here" ? ": for sale, not here yet" : sale.is === "for-sale" || sale.is === "not-known" ? `: for sale, ${salePrice(sale.thing)}` : sale.is === "yours" ? showsBought() ? ", yours" : ", yours, only you see it" : "";
 function addBagControls(controls, opts) {
-  const allowedHere = (item) => opts.rule() === "none" || itemAllowed2({ items: opts.rule(), ...opts.itemLists?.() }, item);
-  const refusedHere = (item) => allowedHere(item) ? "" : `: ${ITEM_REFUSED_WORDS2}`;
+  const allowedHere = (item) => opts.rule() === "none" || itemAllowed({ items: opts.rule(), ...opts.itemLists?.() }, item);
+  const refusedHere = (item) => allowedHere(item) ? "" : `: ${ITEM_REFUSED_WORDS}`;
   const { bag, items } = opts;
   const selling = opts.selling ?? (items.note ? createSelling({ note: (thing) => items.note(thing), signer: () => null, me: opts.me }) : void 0);
-  let shown3 = [];
+  let shown2 = [];
   let chosen = null;
   let pages = 1;
   let wasMe = null;
@@ -1673,7 +1119,7 @@ function addBagControls(controls, opts) {
   const wearing = () => opts.wearing?.() ?? "";
   const isHat = (item) => {
     const described = items.known(item);
-    return !!opts.wear && !!described && canBeWorn2(described);
+    return !!opts.wear && !!described && canBeWorn(described);
   };
   const inUse = (item) => opts.holding() === item || !!item && wearing() === item;
   const change = (item, adding) => {
@@ -1714,7 +1160,7 @@ function addBagControls(controls, opts) {
     await selling?.settled(item, true);
     return notTheirs(item);
   };
-  const holdIt = async (item) => {
+  const holdIt = async (item, again = HOLD_AGAIN) => {
     if (maybeSold(item)) {
       taking = item;
       refresh();
@@ -1734,7 +1180,8 @@ function addBagControls(controls, opts) {
       done = { ok: false, said: "That couldn't be taken in hand just now." };
     }
     taking = "";
-    asking = !done.ok && /Press Hold again/.test(done.said) ? item : "";
+    asking = !done.ok && done.said.includes(HOLD_AGAIN) ? item : "";
+    done = { ok: done.ok, said: done.said.replace(HOLD_AGAIN, again) };
     return { ok: done.ok, said: wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said };
   };
   const wearIt = async (item) => {
@@ -1764,6 +1211,14 @@ function addBagControls(controls, opts) {
     say((await opts.wear("")).said);
     refresh();
   };
+  let askedWords = "";
+  const saidUnkept = /* @__PURE__ */ new Set();
+  const bagQuietly = async (item, me) => {
+    if (!me || !bag.canAdd()) return saidUnkept.has(item) ? null : (saidUnkept.add(item), bagIt(item, me));
+    if (opts.allowed && !opts.allowed() && opts.ask) return bagIt(item, me);
+    const done = await bag.add(item, titleOf(item));
+    return done.ok ? null : done.said;
+  };
   const bagIt = async (item, me) => {
     if (!me) return "It isn't kept: no bag is kept on this visit.";
     if (!bag.canAdd()) return "Your bag isn't changed from here: it is kept by your own client.";
@@ -1773,7 +1228,7 @@ function addBagControls(controls, opts) {
     }
     return (await bag.add(item, titleOf(item))).said;
   };
-  const pressThing = (item) => async () => {
+  const pressThing = (item, again = "Press it again to take it.") => async () => {
     chosen = item;
     if (taking === item || puttingOn === item) return say("It is on its way: its files are being fetched and checked.");
     if (opts.wear && wearing() === item) return takeOffNow();
@@ -1788,13 +1243,18 @@ function addBagControls(controls, opts) {
     }
     if (!allowedHere(item)) {
       refresh();
-      return say(`${titleOf(item)}: ${ITEM_REFUSED_WORDS2}.`);
+      return say(`${titleOf(item)}: ${ITEM_REFUSED_WORDS}.`);
     }
     const me = opts.me();
     const inBag = !!me && (bag.items() ?? []).includes(item);
     if (opts.wear && !items.known(item)) await items.describe(item);
-    const [done, bagged] = await Promise.all([isHat(item) ? wearIt(item) : holdIt(item), inBag || isTryingItem2(item) ? Promise.resolve(null) : bagIt(item, me)]);
-    say(bagged ? `${done.said} ${bagged}` : done.said);
+    const own = !isHat(item) && !!items.known(item)?.does?.use;
+    const [done, bagged] = await Promise.all([isHat(item) ? wearIt(item) : holdIt(item, again), inBag || isTryingItem(item) ? Promise.resolve(null) : own ? bagQuietly(item, me) : bagIt(item, me)]);
+    if (askedWords) controls.signal(`hush:${askedWords}`);
+    askedWords = "";
+    const words = [done.ok && own ? "" : done.said, bagged ?? ""].filter(Boolean).join(" ");
+    if (words) say(words);
+    if (!done.ok) askedWords = words;
     refresh();
   };
   const fromCopy = async () => {
@@ -1847,7 +1307,7 @@ function addBagControls(controls, opts) {
     cameWearing = null;
     if (!came || !opts.wear || wearing() || opts.rule() === "none" || !showsItems() || !has.includes(came.item)) return;
     const described = await items.describe(came.item);
-    if (!described || !canBeWorn2(described) || wearing()) return;
+    if (!described || !canBeWorn(described) || wearing()) return;
     if (selling && !await selling.settled(came.item)) return void (cameWearing ??= came);
     if (notTheirs(came.item) || wearing()) return;
     puttingOn = came.item;
@@ -1894,8 +1354,8 @@ function addBagControls(controls, opts) {
     if (held !== void 0) keepHolding(held);
     const wornThrough = wornNow();
     if (wornThrough !== void 0 && opts.wear) keepWearing(wornThrough);
-    for (const id of shown3) controls.remove(id);
-    shown3 = [];
+    for (const id of shown2) controls.remove(id);
+    shown2 = [];
     const me = opts.me();
     if (me !== wasMe) {
       wasMe = me;
@@ -1907,9 +1367,9 @@ function addBagControls(controls, opts) {
     const rule = opts.rule();
     if (has && cameHolding) void carryOn(has);
     if (has && cameWearing) void wearOn(has);
-    const offers = () => [...new Set((opts.offered?.() ?? []).map((i) => itemCoordinate3(i)).filter((i) => i && !(has ?? []).includes(i)))].slice(0, 12);
+    const offers = () => [...new Set((opts.offered?.() ?? []).map((i) => itemCoordinate2(i)).filter((i) => i && !(has ?? []).includes(i)))].slice(0, 12);
     const add = (...actions) => {
-      for (const a of actions) shown3.push(a.id);
+      for (const a of actions) shown2.push(a.id);
       controls.add(...actions.map((a) => ({ section: "bag", ...a })));
     };
     for (const item of pinned ?? []) {
@@ -1949,9 +1409,9 @@ function addBagControls(controls, opts) {
         const tints = bag.tints(item.id);
         return {
           title: item.title,
-          tag: opts.holding() === item.id ? "In your hand" : wearing() === item.id ? "On your head" : !allowedHere(item.id) ? ITEM_REFUSED_WORDS2 : has?.includes(item.id) ? "In your bag" : isTryingItem2(item.id) ? "Trying" : "Offered here",
+          tag: opts.holding() === item.id ? "In your hand" : wearing() === item.id ? "On your head" : !allowedHere(item.id) ? ITEM_REFUSED_WORDS : has?.includes(item.id) ? "In your bag" : isTryingItem(item.id) ? "Trying" : "Offered here",
           proven: false,
-          sub: isTryingItem2(item.id) ? TRYING_WORDS : `Made by ${item.maker.slice(0, 8)}\u2026`,
+          sub: isTryingItem(item.id) ? TRYING_WORDS : `Made by ${item.maker.slice(0, 8)}\u2026`,
           copy: item.id,
           // Drawn as a plain box: why, by its cause (file-hosts.ts, `fileFaultLine`), after what its maker says of it.
           text: ((fault) => fault ? `${item.summary ? `${item.summary} ` : ""}${fileFaultLine(fault)}` : item.summary)(items.fault?.(item) ?? (items.elsewhere?.(item) ? { cause: "elsewhere", host: "" } : null)),
@@ -2093,7 +1553,7 @@ function addBagControls(controls, opts) {
       act: () => takeOffNow()
     });
     if (!showsItems()) itemsOn();
-    const firstOfTheirs = shown3.length;
+    const firstOfTheirs = shown2.length;
     if (chosen && has.includes(chosen)) {
       const item = chosen;
       const sale = saleOf(item);
@@ -2213,7 +1673,7 @@ function addBagControls(controls, opts) {
         }
       });
       if (bag.canChange()) add({ id: "bag-remove", icon: "close", label: `Take ${titleOf(item)} out of my bag`, act: () => change(item, false) });
-    } else if (chosen && isTryingItem2(chosen) && holding === chosen) {
+    } else if (chosen && isTryingItem(chosen) && holding === chosen) {
       add(away());
     } else if (chosen && offers().includes(chosen)) {
       const item = chosen;
@@ -2235,7 +1695,7 @@ function addBagControls(controls, opts) {
         }
       });
     }
-    cardActs = shown3.slice(firstOfTheirs);
+    cardActs = shown2.slice(firstOfTheirs);
     if (holding && holding !== chosen) add(away());
     if (worn && worn !== chosen) add(takeOff());
     const listed = has.slice(0, pages * PAGE);
@@ -2371,7 +1831,7 @@ function addBagControls(controls, opts) {
   watch.unref?.();
   return {
     refresh,
-    press: (item) => pressThing(item)(),
+    press: (item, again) => pressThing(item, again)(),
     hats() {
       if (!opts.wear || !opts.me()) return [];
       const out = [];
@@ -2426,18 +1886,6 @@ function addBagControls(controls, opts) {
 }
 
 export {
-  ITEM_KEEP_LIMITS,
-  createItemKeep,
-  ITEM_BUDGET,
-  showsItems,
-  setShowsItems,
-  onItemsChange,
-  pageItemKeep,
-  createItemStore,
-  scriptAllowed,
-  allowScript,
-  mayHold,
-  mayWear,
   CANCELLED_RETRY_SEC,
   CANCELLED_FRESH_SECONDS,
   fetchCancelled,

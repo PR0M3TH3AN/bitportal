@@ -69,6 +69,19 @@ export interface ItemSend {
     stick?: number;
     spread?: number;
     lift?: number;
+    /**
+     * It is a bullet: too fast to be seen as a thing, and slowed by the air (protocol/17-items.md, "A bullet"). Metres a
+     * second as it leaves, up to 1,000; how much the air slows it (`bulletAt` in play.ts); how far above the sight it is
+     * sent and how far its aim may be thrown off, in radians. All four, or it isn't one. A reader that doesn't know
+     * the word flies it by the numbers above.
+     */
+    bullet?: ItemBullet;
+}
+export interface ItemBullet {
+    speed: number;
+    slows: number;
+    lift: number;
+    spread: number;
 }
 /**
  * How many of a thing it sends an item holds, and how it is loaded (`rounds`): 1 to 99 of it; a reload of so many
@@ -185,6 +198,13 @@ export declare const SEND_FLIGHT_LIMITS: {
     readonly stick: 10;
     readonly spread: 0.1;
     readonly lift: 0.5;
+};
+/** What a bullet may say, said again here as the numbers above are: `BULLET_LIMITS` in play.ts, held the same by a test. */
+export declare const SEND_BULLET_LIMITS: {
+    readonly speed: 1000;
+    readonly slows: readonly [0.001, 1];
+    readonly lift: 0.05;
+    readonly spread: 0.1;
 };
 export type ItemCollider = {
     shape: "box";

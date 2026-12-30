@@ -4,7 +4,7 @@ import {
   createClock,
   onTheMinute,
   readersOf
-} from "./shared_XU2NNW7N.js";
+} from "./shared_HA4CJN3T.js";
 import {
   PIECE_SELECTORS,
   keepPresses,
@@ -13,7 +13,7 @@ import {
   tabMovedAway,
   wholeTabShown,
   wholeTabsBand
-} from "./shared_DSK6ISAW.js";
+} from "./shared_7AIE7N3L.js";
 import {
   barWheel,
   edgesCovered,
@@ -33,7 +33,10 @@ import {
 } from "./shared_5WQJYRBA.js";
 import {
   signerKeyNow
-} from "./shared_H45I4FTA.js";
+} from "./shared_CYB66FR6.js";
+import {
+  loadPicture
+} from "./shared_WKX4CVEF.js";
 import {
   FAINT_KEY,
   ICONS,
@@ -45,13 +48,12 @@ import {
   chatParts,
   createListHold,
   lengths,
-  loadPicture,
   plainPress,
   rgb,
   sayStays,
   sayWhole,
   scrollMore
-} from "./shared_DTEHATQB.js";
+} from "./shared_YB3HQIRI.js";
 import {
   escapeDoes,
   escapeHeld,
@@ -62,7 +64,7 @@ import {
   onClientSignIn,
   setMenuPlace,
   startingForm
-} from "./shared_KC445JCP.js";
+} from "./shared_SVWJED46.js";
 
 // packages/sdk/src/ui/port.ts
 function portHere(controls) {
@@ -2848,6 +2850,7 @@ function mountMenu(port, opts = {}) {
   };
   addEventListener("focus", onPageFocus);
   const stopAsking = controls.onSignal((name) => {
+    if (name.startsWith("hush:")) return saysUp.get(JSON.stringify([name.slice(5), ""]))?.away();
     if (name === `show:${VR_ASKS_TAB}` && !(open && section === VR_ASKS_TAB)) cameBy = { open, section, chose, at: rows.scrollTop };
     if (name === `away:${VR_ASKS_TAB}` && cameBy) {
       const by = cameBy;

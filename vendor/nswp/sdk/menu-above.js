@@ -1,11 +1,11 @@
 import {
   LENT,
   createLentTab
-} from "./shared_ADRX2VQ3.js";
+} from "./shared_SWWHQAOL.js";
 import {
   visitorsOwnRow
-} from "./shared_S2MWKELY.js";
-import "./shared_JF3KHC23.js";
+} from "./shared_ZSFWSLWF.js";
+import "./shared_PHZUXQL2.js";
 import {
   barWheel,
   coverMayHaveChanged,
@@ -21,12 +21,16 @@ import {
   viewCovers
 } from "./shared_5WQJYRBA.js";
 import {
+  loadPicture
+} from "./shared_WKX4CVEF.js";
+import {
   KIT_QUESTION_TABS,
   OFFER_ROW,
   helpWords,
-  loadPicture,
   plainPress
-} from "./shared_DTEHATQB.js";
+} from "./shared_YB3HQIRI.js";
+import "./shared_GIGW6D57.js";
+import "./shared_VSBXP4I7.js";
 import {
   changeSettings,
   currentSettings,
@@ -41,8 +45,8 @@ import {
   sinceHere,
   speakMenu,
   startingForm
-} from "./shared_KC445JCP.js";
-import "./shared_2V4GSS33.js";
+} from "./shared_SVWJED46.js";
+import "./shared_QDREWCLE.js";
 
 // packages/sdk/src/menu-above.ts
 import { LEAVE_MS, MENU_CARD_PICTURE, MENU_KEYS, MENU_TURNING_HZ, reportedSettings, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuSaveType, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, readMenuWordDown } from "@nswp/core";

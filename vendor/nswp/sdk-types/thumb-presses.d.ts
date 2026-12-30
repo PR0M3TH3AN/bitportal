@@ -27,6 +27,7 @@ export interface ThumbPresses {
     show(does: {
         use: string;
         second: string;
+        light?: string;
     } | null, side: ThumbSide, theme: UiTheme): void;
     /** What is showing, for tests: the two buttons' words and boxes, and whether the sight is up. */
     info(): {
@@ -45,4 +46,5 @@ export interface ThumbPresses {
 export declare function createThumbPresses(o: {
     use(): void;
     second(): void;
+    light?(): void;
 }): ThumbPresses;

@@ -21,16 +21,14 @@ import {
   HALL_WALLS_PAST_END,
   HALL_WALL_X,
   HALL_WORDS,
-  HELD_HOLD,
-  HELD_HOLD_TOUCH,
-  HELD_NUDGE_MOST,
+  HELD_LIGHT,
   HELD_OVER,
-  HELD_SMALLEST,
   HELD_TAG,
   INTENSE_COMFORT,
   JUMP_GRAVITY,
   JUMP_HEIGHT,
   JUMP_SPEED,
+  LAMP_PARTS,
   LIBRARY_LIMITS,
   LOOK_BESIDE_GAP,
   MAIN_DOOR_ROOM,
@@ -72,9 +70,9 @@ import {
   arrivalWaits,
   canRecord,
   capturePanorama,
+  castingBodies,
   centrepieceSetting,
   checkHallDoor,
-  clearParts,
   costWords,
   createAchievements,
   createChamber,
@@ -90,16 +88,19 @@ import {
   createFrameGuard,
   createGameHud,
   createGrabMark,
+  createHeldLamps,
+  createHeldLight,
   createHeldTag,
+  createItemLayer,
   createItemPreviews,
   createItems,
   createJump,
   createLibrary,
+  createLitReady,
   createLookPreview,
   createMessages,
   createPanels,
   createPerformanceMonitor,
-  createPlay,
   createPortalProbe,
   createPortalThreshold,
   createPortalWalk,
@@ -139,10 +140,14 @@ import {
   hyperspaceMaterial,
   isDrawnOver,
   isIntense,
+  isPhoto,
   isPortalWindow,
+  isSolid,
   keepHandsOff,
   keepStill,
   labelAtlas,
+  lampsOn,
+  latePlay,
   layDetails,
   laySign,
   leadsToMainPlace,
@@ -154,13 +159,13 @@ import {
   mainDoorSpot,
   mainDoorTries,
   markdownToText,
+  middleDotWanted,
+  nextLit,
   offerItemFor,
   onArrivalTimed,
   ordinal,
   overHatLimits,
-  paintHealth,
   panoramaTexture,
-  partOnView,
   pictureAverage,
   portalPictureShown,
   portalWindowNow,
@@ -171,7 +176,6 @@ import {
   readingPlace,
   recordClip,
   ripplePortal,
-  runInBox,
   setLabelText,
   setPortalPicture,
   skipWhileHidden,
@@ -198,7 +202,7 @@ import {
   worldLog,
   worldPersonLines,
   worldPlay
-} from "./shared_CTVH763O.js";
+} from "./shared_IEUVVBFR.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -226,41 +230,61 @@ import {
   shareSkeletons
 } from "./shared_Z7VQNATT.js";
 import {
+  carefulRow
+} from "./shared_TUOW66LW.js";
+import {
+  MENU_AIM,
+  SAID_MORE,
+  besideButton,
+  boardPoint,
+  createMenuAim,
+  floorIsClear,
+  offEdge,
+  runningBuild,
+  watchFresh
+} from "./shared_TQFQSTLU.js";
+import {
   ARRIVE_CARD,
   ARRIVE_SESSION_INIT,
-  MENU_AIM,
+  HOME_ROW,
   PASTE_SAID,
   PRESS_POINTER,
-  SAID_MORE,
   STARS_TURN,
   arrivalTimes,
   arriveImmersive,
-  besideButton,
-  boardPoint,
   browserVoice,
-  carefulRow,
   computerVoice,
   createKeyboard,
-  createMenuAim,
   createPressPointer,
   createVoice,
-  floorIsClear,
   lastHit,
   noteHit,
-  offEdge,
   pauseForStars,
   pointsTo,
   recordVoice,
-  runningBuild,
   sayInputSources,
   sessionFeatures,
   sessionInit,
   starsHeld,
   takeArrival,
   toPcm16,
-  watchFresh,
+  unableToOpen,
   whenSessionGranted
-} from "./shared_W22VOFKJ.js";
+} from "./shared_WWDKFZVK.js";
+import {
+  HELD_HOLD,
+  HELD_HOLD_SHOULDER,
+  HELD_HOLD_TOUCH,
+  HELD_NUDGE_MOST,
+  HELD_SMALLEST,
+  clearParts,
+  itemLight,
+  onSceneFrameEnd,
+  paintHealth,
+  partOnView,
+  runInBox,
+  takesItemLight
+} from "./shared_K6ECSQ7Q.js";
 import {
   addDoorControls,
   vouchedWords
@@ -268,7 +292,7 @@ import {
 import "./shared_OM4KGI65.js";
 import {
   clipListener
-} from "./shared_DBCC6XTV.js";
+} from "./shared_OVPR3JCM.js";
 import {
   CUES,
   WAVLAKE,
@@ -284,7 +308,7 @@ import {
   searchWavlake,
   wavlakeMatch,
   wavlakeSong
-} from "./shared_MOI5PR25.js";
+} from "./shared_63LJEBB3.js";
 import "./shared_7YLG773I.js";
 import {
   DebugLog,
@@ -294,11 +318,11 @@ import {
   forgetKept,
   readKept
 } from "./shared_FYINY5NL.js";
-import "./shared_XU2NNW7N.js";
+import "./shared_HA4CJN3T.js";
 import {
   pressMeans
-} from "./shared_DSK6ISAW.js";
-import "./shared_ADRX2VQ3.js";
+} from "./shared_7AIE7N3L.js";
+import "./shared_SWWHQAOL.js";
 import {
   BRISK,
   CROUCH_DROP,
@@ -353,11 +377,11 @@ import {
   tellOfCtrlW,
   visitorFov,
   watchFov
-} from "./shared_S2MWKELY.js";
+} from "./shared_ZSFWSLWF.js";
 import {
   clientFreesMouse,
   onClientFreesMouse
-} from "./shared_JF3KHC23.js";
+} from "./shared_PHZUXQL2.js";
 import "./shared_AU6HJ4RZ.js";
 import {
   addViewCover,
@@ -367,25 +391,27 @@ import {
   ADD_REFUSED,
   CANCELLED_FRESH_SECONDS,
   CANCELLED_RETRY_SEC,
-  ITEM_BUDGET,
   TRYING_WORDS,
-  allowScript,
   createBag,
   createCancelled,
   createPaidShown,
   createSelling,
   fetchCancelled,
   itemIn,
-  mayHold,
   onBoughtChange,
-  onItemsChange,
   salePrice,
-  scriptAllowed,
   setShowsBought,
+  showsBought
+} from "./shared_2YFFORDK.js";
+import {
+  ITEM_BUDGET,
+  allowScript,
+  mayHold,
+  onItemsChange,
+  scriptAllowed,
   setShowsItems,
-  showsBought,
   showsItems
-} from "./shared_LJDGOLHH.js";
+} from "./shared_XI6EGEZE.js";
 import {
   BAG_ADD_WAIT_MS,
   FROM_YOUR_PHONE,
@@ -437,7 +463,8 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared_H45I4FTA.js";
+} from "./shared_CYB66FR6.js";
+import "./shared_VE3CIOSI.js";
 import {
   STAY_BACK_SEC,
   createStay,
@@ -446,36 +473,41 @@ import {
   wasRefreshed
 } from "./shared_CJDMDG76.js";
 import {
+  PICTURE_LIMITS,
+  loadPicture,
+  loadPictureDots,
+  onPicturesChange,
+  setShowsPictures,
+  showsPictures
+} from "./shared_WKX4CVEF.js";
+import {
   CLICKED_MEANINGS,
-  LEAD_HAND,
   MEANT_THINGS_MOST,
   MEAN_REACH,
   OFFER_WORDS,
   PAY_UNHEARD,
-  PICTURE_LIMITS,
+  createControls,
+  padMeanings
+} from "./shared_YB3HQIRI.js";
+import {
+  LEAD_HAND,
   askOwn,
   askSoon,
   askWell,
-  createControls,
   createLeadHand,
   foundRelays,
   learnFrom,
-  loadPicture,
-  loadPictureDots,
   noteWorld,
-  onPicturesChange,
-  padMeanings,
   publishBacked,
   queryBacked,
   relayBackup,
   relaysWell,
-  sendWell,
-  setShowsPictures,
-  showsPictures
-} from "./shared_DTEHATQB.js";
+  sendWell
+} from "./shared_GIGW6D57.js";
 import {
   markReloaded
 } from "./shared_RQ4ZPILV.js";
+import "./shared_VSBXP4I7.js";
 import {
   arriveWith,
   arrivedSettings,
@@ -494,8 +526,8 @@ import {
   resumeFullscreen,
   startingForm,
   usedForm
-} from "./shared_KC445JCP.js";
-import "./shared_2V4GSS33.js";
+} from "./shared_SVWJED46.js";
+import "./shared_QDREWCLE.js";
 export {
   ADD_REFUSED,
   AGENTS_ROW,
@@ -547,18 +579,22 @@ export {
   HALL_WORDS,
   HELD_CLOSED,
   HELD_HOLD,
+  HELD_HOLD_SHOULDER,
   HELD_HOLD_TOUCH,
+  HELD_LIGHT,
   HELD_NUDGE_MOST,
   HELD_ONE_HAND,
   HELD_OVER,
   HELD_SMALLEST,
   HELD_TAG,
+  HOME_ROW,
   INTENSE_COMFORT,
   ITEM_BUDGET,
   JUMP_GRAVITY,
   JUMP_HEIGHT,
   JUMP_SPEED,
   KEY_TURN,
+  LAMP_PARTS,
   LEAD_HAND,
   LEVEL_RATE,
   LIBRARY_LIMITS,
@@ -666,6 +702,7 @@ export {
   canRecord,
   capturePanorama,
   carefulRow,
+  castingBodies,
   centrepieceSetting,
   checkHallDoor,
   checkReport,
@@ -705,13 +742,17 @@ export {
   createFrameGuard,
   createGameHud,
   createGrabMark,
+  createHeldLamps,
+  createHeldLight,
   createHeldTag,
+  createItemLayer,
   createItemPreviews,
   createItems,
   createJump,
   createKeyboard,
   createLeadHand,
   createLibrary,
+  createLitReady,
   createLookPreview,
   createMenuAim,
   createMessages,
@@ -720,7 +761,7 @@ export {
   createPanels,
   createPeople,
   createPerformanceMonitor,
-  createPlay,
+  latePlay as createPlay,
   createPortalProbe,
   createPortalThreshold,
   createPortalWalk,
@@ -799,12 +840,16 @@ export {
   identityWords,
   isDrawnOver,
   isIntense,
+  isPhoto,
   isPortalWindow,
+  isSolid,
   itemIn,
+  itemLight,
   keepHandsOff,
   keepStill,
   keyIn,
   labelAtlas,
+  lampsOn,
   lastHit,
   layDetails,
   laySign,
@@ -826,8 +871,10 @@ export {
   markReloaded,
   markdownToText,
   mayHold,
+  middleDotWanted,
   mirroredGrip,
   moveInParts,
+  nextLit,
   noteHit,
   noteWorld,
   offEdge,
@@ -840,6 +887,7 @@ export {
   onHereAs,
   onItemsChange,
   onPicturesChange,
+  onSceneFrameEnd,
   ordinal,
   outOfVr,
   overHatLimits,
@@ -917,6 +965,7 @@ export {
   takeArrival,
   takePicture,
   takeSelfie,
+  takesItemLight,
   takingMouse,
   talkHeardFrom,
   talkLines,
@@ -925,6 +974,7 @@ export {
   toPcm16,
   turnAbout,
   turnVisitor,
+  unableToOpen,
   useWorldSigner,
   usedForm,
   viewCovers,

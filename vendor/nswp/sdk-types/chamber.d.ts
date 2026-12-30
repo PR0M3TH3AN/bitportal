@@ -105,6 +105,8 @@ export interface CrossingOptions {
     keep?: THREE.Object3D[];
     /** Show the visitor's controls for an explicit prompt during a hold, never just to warm a scene. */
     showControls?: () => boolean;
+    /** What the button that leads home is called on the visitor's menu now (`HOME_ROW`), if there is one. The sign of a place that can't be opened names it. */
+    homeRow?: () => string | undefined;
     /** The card's colours, as the visitor's menu is drawn (`controls.theme`). Left out, the kit's own. */
     look?: () => {
         accent: string;
@@ -148,6 +150,8 @@ export interface Crossing {
     readonly state: CrossingState;
     /** Begin the visit inside the room. It opens when the world is ready, and then goes. */
     arrive(opts: ArriveOptions): void;
+    /** Other words on the sign of an arrival that still waits: where they are, its address, a note. The doors stay as they are. */
+    say(lines: string[]): void;
     /**
      * Bring the room up round the visitor, with where they are going over the
      * doors. Resolves when it is shut: leave then. The address shown is this

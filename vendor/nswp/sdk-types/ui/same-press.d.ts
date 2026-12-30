@@ -27,6 +27,10 @@ export interface PressKept {
     spaceDown(on: PressedThing | null): void;
     /** The space bar is up, and its click, if one came, is over. */
     spaceOver(): void;
+    /** Enter went down: the click it makes is its own, whatever a space before it, or one still held, is on. */
+    enterDown(): void;
+    /** Enter is up: a click it made has come. */
+    enterOver(): void;
     /**
      * Whether a click there is a press that began there. `pointer`: whose it is, null for a click from the keyboard or a
      * script, undefined where the browser doesn't say. One that no press came before (a script, a screen reader) is one.

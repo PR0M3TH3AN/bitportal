@@ -2,7 +2,7 @@ import {
   LOOK_CONTRAST,
   readableOn,
   rgb
-} from "./shared_DTEHATQB.js";
+} from "./shared_YB3HQIRI.js";
 
 // packages/sdk/src/ui/same-press.ts
 function pressMeans(label) {
@@ -19,6 +19,7 @@ function pressKept() {
   const from = /* @__PURE__ */ new Map();
   let last = null;
   let space = null;
+  let enter = false;
   const take = (pointer) => {
     const was = from.get(pointer);
     from.delete(pointer);
@@ -34,11 +35,20 @@ function pressKept() {
       if (from.has(pointer)) last = { pointer, at: now };
     },
     cancel: (pointer) => void from.delete(pointer),
-    spaceDown: (on) => void (space = { on }),
+    spaceDown(on) {
+      space = { on };
+      enter = false;
+    },
     spaceOver: () => void (space = null),
+    enterDown: () => void (enter = true),
+    enterOver: () => void (enter = false),
     meant(pointer, on, now) {
       let was;
       if (pointer === null) {
+        if (enter) {
+          enter = false;
+          return true;
+        }
         was = space?.on;
         space = null;
       } else if (pointer !== void 0) was = take(pointer);
@@ -51,6 +61,10 @@ var pressable = (e) => {
   const on = e.composedPath().find((n) => n.nodeType === 1 && n.matches("button, a, summary, [role=button]"));
   return on ? { on, id: on.dataset.press ?? null, label: on.dataset.means ?? on.getAttribute("aria-label") ?? on.textContent ?? "" } : null;
 };
+var written = (e) => {
+  const on = e.composedPath()[0];
+  return !!on && (on.tagName === "INPUT" || on.tagName === "TEXTAREA" || on.isContentEditable === true);
+};
 function keepPresses(root) {
   const kept = pressKept();
   const now = () => performance.now();
@@ -59,11 +73,16 @@ function keepPresses(root) {
     [globalThis, "pointerup", (e) => kept.up(e.pointerId, now())],
     [globalThis, "pointercancel", (e) => kept.cancel(e.pointerId)],
     [root, "keydown", (e) => {
-      if (e.key === " " && !e.repeat) kept.spaceDown(pressable(e));
-      else if (e.key === "Enter" && e.repeat && pressable(e)) e.preventDefault();
+      if (e.key === " " && !e.repeat && !written(e)) kept.spaceDown(pressable(e));
+      else if (e.key === "Enter" && !e.repeat) kept.enterDown();
+      else if (e.key === "Enter" && pressable(e)) e.preventDefault();
     }],
-    // The click comes with the key's coming up. Off a button, or where the key was somebody else's (a jump), none does.
-    [globalThis, "keyup", (e) => void (e.key === " " && setTimeout(kept.spaceOver, 0))],
+    // A space's click comes with the key's coming up. Off a button, or where the key was somebody else's (a jump), none
+    // does. Enter's comes as it goes down.
+    [globalThis, "keyup", (e) => {
+      if (e.key === " ") setTimeout(kept.spaceOver, 0);
+      else if (e.key === "Enter") kept.enterOver();
+    }],
     [root, "click", (e) => {
       if (kept.meant(e.detail === 0 ? null : e.pointerId, pressable(e), now())) return;
       e.preventDefault();

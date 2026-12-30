@@ -25,12 +25,17 @@
  *
  * Nothing is offered while the item in hand does nothing, or its logic isn't running.
  *
+ * **A thing with a lamp or a laser** (held-lamp.ts) has them on F and T at a desk, in either way of moving, and E uses
+ * things while such a thing is in hand, as F does with anything else; on a phone one button goes round them; in a headset
+ * the trigger of the hand on its front grip does (`lamps`, which the world calls from its own handling of a trigger).
+ *
  * And **"Swap hands"**, in the Bag tab while anything is held (`swap`): what is held goes into the other hand, nothing
  * dropped between. At a desk and on a phone it is drawn on the other side of the view; in a headset it is in the other
  * hand, as when the free hand grabs it (presence.ts, `SWAP_REACH`).
  */
 import type * as THREE from "three";
 import type { Play } from "./play.js";
+import { type Lit } from "./held-lamp.js";
 import type { Controls } from "./ui/model.js";
 import { createThumbPresses } from "./thumb-presses.js";
 export interface ItemControlsOptions {
@@ -53,9 +58,27 @@ export interface ItemControlsOptions {
         side(): "left" | "right";
         swap(): void;
     };
+    /**
+     * The lamp and the laser of what is in hand: which it has, what is on, and turning them (`presence.lamps`, `setLit`).
+     * While it has a flashlight F is that, and E does all that F does with anything else in hand (means.ts, `useOnE`).
+     * Left out, none are offered.
+     */
+    lamps?: {
+        has(): Lit;
+        lit(): Lit;
+        set(lit: Partial<Lit>): void;
+        /** Whether the lamp's light shows the moment it is turned on. Until it does, turning it on says so. Left out, it always does. */
+        ready?(): boolean;
+    };
+    /** The desk's keys are the page's own just now (a world being built, seen from above): the held thing's rest. */
+    keysAway?(): boolean;
 }
 /** A press shorter than this is a tap; one held longer is the visitor walking, as it always was. */
 export declare const TAP_MS: 320;
+/** How long the line that says how a thing is pressed stands, in milliseconds. */
+export declare const HINT_MS = 3000;
+/** What is said when a lamp is turned on whose light is still being made ready, and how long it stands at most, in milliseconds: some worlds never get that light. */
+export declare const LAMP_WARMING = "Flashlight warming up\u2026";
 export interface ItemControls {
     /** Call when what is held, or what it does, may have changed. */
     refresh(): void;
@@ -71,6 +94,10 @@ export interface ItemControls {
         origin: THREE.Vector3;
         direction: THREE.Vector3;
     }, heldMs: number, pointerType?: string): boolean;
+    /** The next of light, laser, both and off, for what is in hand: false where it has neither. */
+    lamps(): boolean;
+    /** What a phone's button for them says now, or "" where what is in hand has neither. */
+    lampWords(): string;
     /** What is under the thumb now, for tests. */
     thumbs(): ReturnType<ReturnType<typeof createThumbPresses>["info"]>;
     dispose(): void;

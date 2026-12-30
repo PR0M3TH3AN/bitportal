@@ -25,12 +25,39 @@ export interface ViewHold {
     tallest: number;
     /** Its turn, radians about x, y and z: in toward the middle (y), a little tipped (x) and canted (z). */
     turn: [number, number, number];
+    /**
+     * How far its near end may run past the eye and out of the picture, in metres, for a long thing at the shoulder. Then
+     * `widest` and `tallest` don't hold it off. Without it, all of its near end is kept in front of the eye.
+     */
+    past?: number;
 }
 /**
  * At the hip, from behind: low in the right-hand corner and near, turned in 0.07 of a radian so it points where the
  * sight in the middle does, its grip off the foot of the view (D178, measured in the playground's yard).
  */
 export declare const HELD_HOLD: ViewHold;
+/**
+ * A long gun at the shoulder (the owner, 2026-12-29: far too small, not placed right; after S.T.A.L.K.E.R., F.E.A.R. and
+ * Call of Duty 4). Its muzzle comes just below and right of the middle, its body is large beside it, and its stock runs
+ * past the eye, out at the foot and the right of the picture, where a shoulder has it. `HELD_HOLD` keeps the whole of a
+ * thing in front of the eye, which sets a rifle more than twice as far off as one is held.
+ */
+export declare const HELD_HOLD_SHOULDER: ViewHold;
+/** From how long a thing with a sight or a muzzle is held at the shoulder, in metres: a rifle, not a pistol. */
+export declare const SHOULDER_LONG = 0.6;
+/** Whether a described thing is held at the shoulder: long, and something to aim. */
+export declare const atShoulder: (described: {
+    size?: readonly number[];
+    aim?: unknown;
+    muzzle?: unknown;
+} | null | undefined) => boolean;
+/**
+ * The middle of its counter's card, in its own space. Over its top; of a gun at the shoulder that is right by the ring, so
+ * there it is out to the right of the gun and low, on a narrow view as far as that reaches (`aspect`: wide over tall).
+ */
+export declare const heldCounter: (size: {
+    tall: number;
+}, aspect?: number | null) => [number, number, number];
 /**
  * Held with a touch screen's stick and buttons up, the phone upright (docs/plans/intent-in-every-mode.md, section 5;
  * step 6's pictures, 2026-12-02): low and right of the middle, its grip off the foot of the view, no more than 0.38 of

@@ -176,6 +176,8 @@ export interface ArmKept {
     edge: ArmEdge;
     /** While the menu is open: how wide the bar is that it was slid aside for (`FOREARM.aside`), or 0 where it wasn't. */
     aside?: number | null;
+    /** Of an arm that may use all four sides (`allRound`): whether it was on one of the two narrow ones. */
+    sideways?: boolean;
 }
 /** Where the arch and the menu go on a forearm, in the room. Every way is a unit vector. */
 export interface ArmPlace {
@@ -190,6 +192,8 @@ export interface ArmPlace {
     edge: ArmEdge;
     /** As in `ArmKept`: null while no menu is open. */
     aside: number | null;
+    /** Given `allRound`: they are on a narrow side of the forearm, toward the thumb or the little finger (`top` says which way). */
+    sideways?: boolean;
     /** Where the arch goes, and where the world's tile goes beside it, toward the elbow. */
     tiles: Vec3;
     world: Vec3;
@@ -224,8 +228,12 @@ export interface ArmPlace {
  *
  * `bar`, while the menu is open, is how wide its bar is on the arm, in metres (0 without one). Whether the menu is slid
  * aside, and for how wide a bar, is settled as it opens or changes sides, and kept: it never slides under a press.
+ *
+ * `allRound`, for an arm the other hand reached for (`createPointedArm`): it may be held any way, so all four sides of the
+ * forearm count and not only its two broad ones, which both stand edge-on to the eyes with the thumb up. What is on it lies
+ * as flat on that side as it does on the broad ones.
  */
-export declare function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?: ArmKept, bar?: number): ArmPlace;
+export declare function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, before?: ArmKept, bar?: number, allRound?: boolean): ArmPlace;
 /**
  * A bare hand's wrist, as WebXR's hand tracking gives it (the joint `wrist`): where it is, and its own y and z axes (unit).
  * Its z points up the forearm, away from the fingers; its y out of the back of the hand; its x toward the thumb on a left
@@ -264,6 +272,57 @@ export declare const FOUND_ARM = "nswp.console.found-arm";
  */
 export declare function palmUpNow(hands: readonly ArmHand[], head: Vec3, facing: Vec3, arm: "left" | "right" | ""): "left" | "right" | "";
 /**
+ * When a hand reaches for the other's wrist (the owner, 2026-12-30: "if one arm gets close enough to activate the pointer
+ * for the other arms wrist arch, the arch should appear on the wrist. Regardless of if it was turned correctly"): this
+ * near to where the arch would be, in metres, and pointing within so many degrees of its edge, the same as the way to an
+ * open menu shows from (`MENU_AIM.near`). `keep`: held on to more loosely, so that nothing flickers at the edge. `afterS`:
+ * long enough that a hand passing by brings nothing, too short to be felt. `stick`: a hand pushing its stick further than
+ * this is walking or choosing where to step, and reaches for nothing.
+ */
+export declare const ARM_POINT: {
+    readonly near: 0.45;
+    readonly off: 15;
+    readonly afterS: 0.1;
+    readonly stick: 0.5;
+    readonly keep: {
+        readonly near: 0.6;
+        readonly off: 25;
+    };
+};
+/** A hand, as `createPointedArm` needs it. */
+export interface PointingArmHand extends ArmHand {
+    /** Its grip's own z axis, for `armPlace`; null where it isn't known: the grip stands for the wrist then. */
+    z: Vec3 | null;
+    /** Where its ray starts and the way it goes (unit), or null for a hand that points nowhere. */
+    ray: {
+        at: Vec3;
+        toward: Vec3;
+    } | null;
+    /** It holds something: it never brings the arch, nor gets it this way. */
+    holds: boolean;
+    /** It is pressing, or pushing its stick, now: nothing begins with it, and what is there stays. */
+    pressing: boolean;
+}
+/**
+ * The arm the arch is on because the other hand reaches for it, however it is turned. Asked before `palmUpNow` each frame;
+ * its answer goes to the arm's keeper with `atOnce`. `menu`: "away" also while it waits out of sight for an arm, "arm" on
+ * the arm, "front" where it stands before the eyes or keeps its own arm: nothing comes to a wrist then.
+ *
+ * `round`: the arm that has it (this frame's `arm`, or the one given) got it like this, so
+ * `armPlace` is asked with all four sides of the forearm for as long as that arm has it.
+ *
+ * It never takes the arch from an arm that has it. A menu opened on an arm that got the arch like this stays there while
+ * that arm is near and in view, turned or not (`stays`); opened on a wrist turned up, it goes by that rule as ever.
+ */
+export declare function createPointedArm(): {
+    frame(dt: number, hands: readonly PointingArmHand[], head: Vec3, facing: Vec3, arm: "left" | "right" | "", menu: "away" | "arm" | "front"): {
+        arm: "left" | "right" | "";
+        by: "left" | "right" | "";
+        round: boolean;
+    };
+    reset(): void;
+};
+/**
  * Which hands count as busy, kept a moment (`ARM_UP.heldAfter`) after they last pressed or pointed at the menu: a hand
  * that is using the menu never takes it to its own arm, though the menu's own arm keeps it as before (`palmUpNow`).
  * `frame` moves its clock on; `use` says a hand is pressing or pointing at it now.
@@ -282,9 +341,10 @@ export declare function rayHand(from: Vec3, hands: readonly {
 /**
  * The arch's arm from frame to frame: up a moment and it comes, to the other hand if that one is turned up a moment,
  * down a moment and it goes. `dropped` is true the frame it went: a menu opened on that arm is put away with it.
+ * `atOnce`: the arm is there without the moment's wait, where none is yet (`createPointedArm`, which has waited its own).
  */
 export declare function createArmKeeper(): {
-    frame(dt: number, nowUp: "left" | "right" | ""): {
+    frame(dt: number, nowUp: "left" | "right" | "", atOnce?: boolean): {
         arm: "left" | "right" | "";
         dropped: boolean;
     };

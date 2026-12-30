@@ -2,12 +2,14 @@ import {
   markReloaded
 } from "./shared_RQ4ZPILV.js";
 import {
-  canHoldKeys,
-  holdKeys,
   leavingOnPurpose,
   leftOnPurpose
-} from "./shared_KC445JCP.js";
-import "./shared_2V4GSS33.js";
+} from "./shared_VSBXP4I7.js";
+import {
+  canHoldKeys,
+  holdKeys
+} from "./shared_SVWJED46.js";
+import "./shared_QDREWCLE.js";
 
 // packages/sdk/src/keep-open.ts
 var GAME_KEYS = [

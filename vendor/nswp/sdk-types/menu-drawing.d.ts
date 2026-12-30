@@ -12,8 +12,9 @@
  * Lengths are the flat menu's CSS pixels. A caller draws them at any scale (`scale`): a headset's sheet is 1.0 m
  * for the flat menu's 780.
  */
-import { type Layer } from "./keys.js";
+import type { Layer } from "./keys.js";
 import { type PressBox } from "./press-boxes.js";
+import { type IconName } from "./ui/icons.js";
 import { type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
 import type { ClockSays } from "./ui/clock.js";
 import type { UiPiece } from "@nswp/core";
@@ -76,6 +77,12 @@ export interface SheetLayout {
     close: MenuBox;
     /** Being written in: the keys, where the foot was, and the two small buttons over the field. */
     writing?: WritingPlaces;
+    /** The field and its keys over the foot of a page's own panel: from where down, how many of its units one of theirs is, and what is there. */
+    asks?: {
+        y: number;
+        by: number;
+        L: AskLayout;
+    };
 }
 /** Where the parts of a field being written in are: the keys under it, the small ones over it, its words, and all of the field. */
 export interface WritingPlaces {
@@ -104,6 +111,8 @@ export interface Writing {
     system?: boolean;
     /** More than one line: a key for a new one. */
     lines?: boolean;
+    /** So many lines of it are shown at the most, and it scrolls from there. Left out, the menu's own four. */
+    most?: number;
     /** Somebody is speaking to it. */
     listening?: boolean;
     /** Nothing here can turn speech into words: Speak is dim, in its place, and says so when it is pressed. */
@@ -113,6 +122,35 @@ export interface Writing {
     /** The keys the hands are on. */
     aimed?: readonly string[];
 }
+export declare function writeWith(how: typeof import("./menu-writing.js")): void;
+/** The same, for whoever holds a field that is written in. */
+export declare const menuWriting: () => typeof import("./menu-writing.js");
+export declare const S: 13;
+export declare const LH: 1.35;
+/**
+ * The world's skin for the piece being laid out or drawn now (ui/skin.ts): how round, the type, how heavy the icons,
+ * and its size. Set at the start of each lay and draw (`useSkin`), as the flat HUD sets its variables.
+ */
+export declare let skinNow: {
+    roundness: number;
+    font: string;
+    iconWeight: number;
+    size: number;
+    typed: boolean;
+};
+/** Take a piece's skin from the view, and give its colours (each readable on its glass), the theme's where it has none. */
+export declare function useSkin(view: UiView, piece: UiPiece): {
+    accent: string;
+    ink: string;
+    glass: string;
+    warn: string;
+};
+/**
+ * A world's type is drawn at least semi-bold in a headset: the system's mono, narrow and serif faces are thinner than
+ * the kit's, and thin strokes on a canvas seen through a headset lose their contrast (measured on a pale console in
+ * the made-up Quest 3: 2.7 to 1 at the regular weight, against 8.7 for the kit's own type).
+ */
+export declare const font: (scale: number, size?: number, weight?: number, mono?: boolean) => string;
 /** Words wrapped into lines no wider than `width`, at spaces, as a browser does where nothing says otherwise. */
 export declare function wrapWords(measure: Measure, text: string, f: string, width: number): string[];
 /**
@@ -156,13 +194,6 @@ export interface LayOptions {
     /** One of this tab's fields is being written in: the list ends with it, and the keys take the foot's place. */
     writing?: Writing;
 }
-/** Where in the words a press on them lands, counted as a string is: between the two letters it is nearest to. */
-export declare function caretAt(view: UiView, piece: UiPiece, m: Measure, words: MenuPart, o: Writing, x: number, y: number): number;
-/** The keys on the sheet's lower part, from `top`: a number row, the letters or the signs, and Speak always in one place. */
-export declare function layKeys(width: number, top: number, o: Pick<Writing, "does" | "layer" | "pad" | "shift" | "byHand" | "lines">): {
-    keys: MenuBox[];
-    height: number;
-};
 /** The most lines a said line takes in the sheet's strip, as the flat strip's `line-clamp`. */
 export declare const SAYS_MOST_LINES = 4;
 export declare function laySheet(view: UiView, sectionId: string, o: LayOptions): SheetLayout;
@@ -224,7 +255,26 @@ export interface MenuPart {
     w: number;
     h: number;
 }
-type G = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+/** Whether a thing, or its light a little outside it, is in the part that is drawn. */
+export declare const inPart: (o: DrawOptions, b: MenuPart, dx?: number, dy?: number) => boolean;
+export type G = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+export declare function iconAt(g: G, name: IconName | null, x: number, y: number, size: number, color: string): void;
+export declare const corners: (r: number | readonly number[]) => number[];
+/**
+ * The light on what a hand points at (`LOOK.aimed`), over its own fill and edge and under its words. Its line keeps
+ * inside the thing: come forward, a thing is cut out along its edge (console-sheet.ts).
+ */
+export declare function lightAimed(g: G, box: Paint["box"], ink: Paint["ink"], b: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+}, r: number | readonly number[], fill?: number): void;
+/**
+ * How dense the ground under it all is. Written on, it lets nothing through: in a headset light is added up as light, and
+ * a twentieth of a white wall or a lit sign behind it is a grey one can read through the words.
+ */
+export declare const groundOf: (o: DrawOptions) => number;
 /** Paint a laid-out sheet onto `g`, at `o.scale`. The canvas is the layout's size times the scale. */
 /** The clock's plate (ui/clock.ts), in the flat menu's pixels. */
 export interface ClockLayout {
@@ -249,6 +299,15 @@ export declare function drawClock(g: G, view: UiView, L: ClockLayout, o: {
     at?: readonly [number, number];
 }): void;
 export declare function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): void;
+export interface Paint {
+    acc(a: number): string;
+    ink(a: number): string;
+    glass(a: number): string;
+    warn(a: number): string;
+    box(x: number, y: number, w: number, h: number, r: number | readonly number[]): void;
+    textAt(words: string, x: number, y: number, f: string, color: string, middle?: boolean): void;
+    scale: number;
+}
 /** Paint a laid-out bar onto `g`, at `o.scale`. */
 export declare function drawBar(g: G, view: UiView, L: ReturnType<typeof layBar>, o: DrawOptions & {
     open?: string | null;
@@ -287,6 +346,13 @@ export interface MenuDrawing {
     hollow: string | null;
     /** The field of this tab that is being written in, with the keys under it on the sheet, or null. */
     writing: Writing | null;
+    /**
+     * What is written in isn't a row of the tab but was asked for by the page, or by the panel a page draws itself (`PanelKit`):
+     * what is asked, or null. A panel keeps its place, with the field and its keys over its lower part.
+     */
+    asked: string | null;
+    /** How tall the sheet may be while a field of it is written in, where that isn't `most`. */
+    writtenMost: number | null;
     /** The same for the bar: what is pointed at on it, and what has come forward off it. */
     barAimed: string | null;
     barHollow: string | null;
@@ -327,15 +393,7 @@ export interface AskLayout {
     label: string;
     writing: WritingPlaces;
 }
-export declare function layAsk(view: UiView, o: {
-    measure: Measure;
-    width: number;
-    title: string;
-    writing: Writing;
-}): AskLayout;
-export declare function drawAsk(g: G, view: UiView, L: AskLayout, o: DrawOptions & {
-    writing: Writing;
-}): void;
+export declare const ASKED_BOX = "act:nswp-asked";
 /** How round a key is with this menu's look, in the flat menu's pixels. */
 export declare const keyRound: (view: UiView) => number;
 /** Which side of the panel is up: what the room writes, the visitor's own posts, or a private conversation. */
@@ -443,4 +501,3 @@ export declare const barPresses: (B: {
 export declare const chatPresses: (L: ChatLayout) => PressBox[];
 /** What is at a point of the panel: a tab, the press that puts it away, where to write, or a link in a line. */
 export declare function chatAt(L: ChatLayout, x: number, y: number): string | null;
-export {};
