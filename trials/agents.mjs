@@ -3653,6 +3653,8 @@ async function headset(shelf) {
     check("headset: cancelling search returns to the conversation",!!await whereIs("Wake") && await pressOnMenu("All"));
     check("headset: draft keyboard opens",await pressOnMenu("Message") && (await keyboard()).open);
     await shootKeys("vr-chat-keys");
+    const {wristKeys}=await import("./agents-wrist-keys.mjs");
+    await wristKeys({ev,page,key,keyboard,placeHands,pointAndPress,pressOnMenu,whereIs,until,shootMenu,turns,before});
     if ((await keyboard()).open) {await key("a");await key("done");}
     await shootMenu("draft");
     check("headset: Done retains an editable draft without a turn",await pressOnMenu("Message") &&

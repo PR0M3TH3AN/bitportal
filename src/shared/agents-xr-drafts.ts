@@ -1,4 +1,5 @@
 import type { UiAction } from "nswp-sdk/ui";
+import type { AgentsTabOptions } from "./agents-controls.js";
 import type { Selection } from "./agents-pane.js";
 import type { Agents, HostView } from "./agents.js";
 import { AGENTS_MOST_TEXT } from "./agents-format.js";
@@ -41,17 +42,18 @@ export function xrDrafts(a: Agents, refresh: () => void, say: (message:string) =
           session.remote !== d.remote) drafts.delete(key);
     }
   }
-  function rows(id: string, target: Selection, paired: number, current: () => boolean,
-                ask: (title:string,value:string,limit:number) => Promise<string|null>): UiAction[] {
+  function rows(id: string, target: Selection, paired: number, sameVisit: () => boolean,
+                current: () => boolean, ask: NonNullable<AgentsTabOptions["ask"]>): UiAction[] {
     const {host,session,remote} = target;
     const key = host+"/"+session;
     const draft = drafts.get(key);
     const s = a.session(host,session);
     if (!s?.can.includes("send") || s.remote !== remote || a.detail?.(host,session)?.interaction) return [];
-    const live = () => current() && drafts.get(key) === draft &&
+    const sameBox = () => sameVisit() && drafts.get(key) === draft &&
       a.computers().some(v=>v.host.pubkey===host && v.host.addedAt===paired) &&
       a.session(host,session)?.remote===remote && a.session(host,session)?.can.includes("send") &&
       !a.detail?.(host,session)?.interaction;
+    const live = () => current() && sameBox();
     if (draft?.sending) return [{id:id+"-sending",kind:"line",label:"Sending…",act:()=>{}}];
     const actions: UiAction[] = [{
       id:id+"-draft",icon:"chat",label:draft ? "Edit draft" : "Draft message",
@@ -59,11 +61,16 @@ export function xrDrafts(a: Agents, refresh: () => void, say: (message:string) =
       act:async()=>{
         if (!live()) return;
         if (!draft && drafts.size>=24) return say("Send or discard a draft to make room.");
-        const text = await ask("Draft · "+(s.title || "Untitled thread")+" · Done saves",draft?.text || "",AGENTS_MOST_TEXT);
-        if (!live() || text===null) return;
-        if (text.trim()) drafts.set(key,{host,session,remote,paired,text,sending:false});
-        else drafts.delete(key);
-        refresh();
+        // A tab change can hide this row before its last words arrive. Only
+        // the draft can still take them, never an action on the new tab.
+        const keep = (text:string) => {
+          if (!sameBox() || draft?.sending || (!draft && drafts.size>=24)) return;
+          if (text.trim()) drafts.set(key,{host,session,remote,paired,text,sending:false});
+          else drafts.delete(key);
+          refresh();
+        };
+        const text = await ask("Draft · "+(s.title || "Untitled thread")+" · Done saves",draft?.text || "",AGENTS_MOST_TEXT,keep);
+        if (text!==null && current()) keep(text);
       },
     }];
     if (!draft) {

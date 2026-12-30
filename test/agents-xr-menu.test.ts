@@ -5,7 +5,8 @@ import {createControls} from "nswp-sdk/ui";
 import type {Agents} from "../src/shared/agents.js";
 import type {Follow} from "../src/agents/endings.js";
 import {chatNotifications} from "../src/shared/chat-notifications.js";
-import {addAgentsControls} from "../src/shared/agents-controls.js";
+import {addAgentsControls, type AgentsTabOptions} from "../src/shared/agents-controls.js";
+import {askAgent} from "../src/walk/menu-ask.js";
 
 function fixture(follow?: Follow) {
   const controls = createControls({title:"Cyberspace"});
@@ -16,7 +17,7 @@ function fixture(follow?: Follow) {
     title:"Thread "+i, folder:"/Portal", state:i===0 ? "working" : "idle",updated:100-i,
     preview:i===0 ? "**Building** the map" : "Check the sky",
   }));
-  const ask=vi.fn<(title:string,value:string,limit?:number)=>Promise<string|null>>().mockResolvedValue(null);
+  const ask=vi.fn<NonNullable<AgentsTabOptions["ask"]>>().mockResolvedValue(null);
   const send=vi.fn().mockResolvedValue({ok:true,said:"Sent."});
   const open=vi.fn();
   const lines: {who:string; key:string; text:string; at:number}[]=[];
@@ -98,6 +99,31 @@ it("keeps the selected conversation, model and unsent text while browsing, then 
   await press("Send draft");
   expect(send).toHaveBeenCalledExactlyOnceWith(host,"f1111111-1111-4111-8111-111111111110","Review it","small",undefined);
   expect(find("Edit draft")).toBeUndefined();
+});
+
+it.each(["tab","account","unlink","permission"])("keeps a plain wrist draft on leaving only for its original account and computer (%s)",async change=>{
+  const {press,find,ask,send,state,tab}=fixture();
+  await press("Thread 0");
+  let leave!:()=>void;
+  const fallback=vi.fn(async()=>"floating");
+  ask.mockImplementationOnce((title,value,maxLength,onLeft)=>askAgent({
+    ask:()=>new Promise(resolve=>{ leave=()=>resolve({by:"left",text:"unfinished"}); }),
+  },fallback,{title,value,maxLength},onLeft));
+  await press("Draft message");
+  state.visible=false;
+  const me=state.owner;
+  if (change==="account") state.owner="c".repeat(64);
+  if (change==="unlink") state.addedAt++;
+  if (change==="permission") state.allowed=false;
+  tab.refresh();
+  state.owner=me; state.allowed=true; tab.refresh();
+  leave();
+  await Promise.resolve();
+  state.visible=true; tab.refresh();
+  if (find("Thread 0")) await press("Thread 0");
+  expect(find("Edit draft")?.detail).toBe(change==="tab" ? "unfinished" : undefined);
+  expect(fallback).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
 });
 
 it("keeps the draft on a stale turn, supports Queue and won't submit twice",async()=>{

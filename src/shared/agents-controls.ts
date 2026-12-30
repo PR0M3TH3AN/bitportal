@@ -62,7 +62,7 @@ export interface AgentsTabOptions {
   /** Ask for that permission; resolves to a few words for the visitor. */
   allow(): Promise<string> | string;
   /** Where the visitor can't type in the menu (a headset): ask for words their own way. Null for nothing typed. */
-  ask?(title: string, value: string, draftLimit?: number): Promise<string | null>;
+  ask?(title: string, value: string, draftLimit?: number, onLeft?: (words: string) => void): Promise<string | null>;
   /** In a headset now. */
   presenting(): boolean;
   xrAgentsVisible?(): boolean;
@@ -812,8 +812,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
             act:()=>{ if (live() && open===target) changing.choose(target.host,target.session,!chosen); }});
         }
         if (computer && o.ask && !review && !offer)
-          tools(...drafts.rows(id,target,computer.host.addedAt,
-            ()=>live() && open===target && page==="thread" && (o.xrAgentsVisible?.() ?? true),o.ask));
+          tools(...drafts.rows(id,target,computer.host.addedAt,live,
+            ()=>open===target && page==="thread" && (o.xrAgentsVisible?.() ?? true),o.ask));
         const replies = target.paneLines().filter(l=>l.agent && l.text.includes("agent-file:"));
         for (const [handle,file] of target.files.headset(replies.reverse().map(l=>l.text).join("\n"))) {
           tools({id:id+"-download-"+handle,icon:"list",label:file.label,act:file.press});

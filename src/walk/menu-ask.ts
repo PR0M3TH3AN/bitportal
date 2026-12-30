@@ -1,4 +1,4 @@
-import type { Panels } from "nswp-sdk/three";
+import type { Panels, XrConsole } from "nswp-sdk/three";
 
 type Keyboard = Pick<Panels["keyboard"], "open" | "ask">;
 
@@ -27,4 +27,18 @@ export function createMenuAsk(keyboard: () => Keyboard | undefined): { readonly 
       }
     },
   };
+}
+
+export function menuInUse(menu: Pick<XrConsole, "open" | "lowered">) {
+  return menu.open && !menu.lowered;
+}
+
+/** Only an immediate null means there is no menu. Leaving or cancelling
+ * an open question must never bring up another keyboard. */
+export async function askAgent(menu: Pick<XrConsole, "ask">, fallback: Keyboard["ask"], question: Parameters<Keyboard["ask"]>[0], onLeft?: (words: string) => void) {
+  const answer = menu.ask(question);
+  if (!answer) return fallback(question);
+  const result = await answer;
+  if (result?.by === "left") onLeft?.(result.text);
+  return result?.by === "done" ? result.text : null;
 }

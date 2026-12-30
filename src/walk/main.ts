@@ -104,7 +104,7 @@ import { loadSettings, saveSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
 import { createHandAim, pressedBy, tickBy, type MenuOn, type PointerSeen } from "../shared/hand-pointer.js";
 import { markExactRows } from "../shared/exact-press.js";
-import { createMenuAsk } from "./menu-ask.js";
+import { askAgent, createMenuAsk, menuInUse } from "./menu-ask.js";
 import { light } from "./lit-area.js";
 import { OWN_PAGE_WINDOWS, ownPageAt, windowsInVr, type OwnPage } from "./own-page.js";
 import { createOneButton } from "./one-button.js";
@@ -3177,7 +3177,7 @@ async function start(): Promise<void> {
     signIn: () => signInHere(),
     relays: () => settings.relays,
     presenting: () => renderer.xr.isPresenting,
-    ask: (title, value, draftLimit) => menuAsk.ask({ title, value, maxLength: draftLimit ?? 300, multiline: !!draftLimit }),
+    ask: (title, value, draftLimit, onLeft) => askAgent(xrConsole, menuAsk.ask, { title, value, maxLength: draftLimit ?? 300, multiline: !!draftLimit }, onLeft),
     xrAgentsVisible: () => renderer.xr.isPresenting && xrConsole.open && xrConsole.section === "agents",
     quiet: quietAgents,
     counts: { ended: tellMessage, answeredIn: tellAnswerTime, used: () => tellUsed(renderer.xr.isPresenting ? "vr" : "menu") },
@@ -4507,7 +4507,7 @@ async function start(): Promise<void> {
     let going: readonly (readonly [number, number])[] | null = null;
     if (renderer.xr.isPresenting) {
       dragLook.update(dt, { walking: false, active: false });
-      const menuOpen = xrConsole.open || panels!.keyboard.open || panels!.library.showing;
+      const menuOpen = menuInUse(xrConsole) || panels!.keyboard.open || panels!.library.showing;
       const inRoom: (Clickable | null)[] = [];
       let again = false;
       const seen = handAim.update(dt, camera, {

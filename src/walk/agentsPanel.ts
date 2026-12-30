@@ -1,4 +1,4 @@
-import type { Controls, WorldSheet, WorldButton, UiSectionView } from "nswp-sdk/ui";
+import type { Controls, ConsolePanel, PanelKit, WorldButton, UiSectionView } from "nswp-sdk/ui";
 import type { Agents } from "../shared/agents.js";
 import { askingForAgentFiles, onSignedInChange, quietVault, signedOutHere, visitOnly } from "../shared/session.js";
 import { projectAgents, type Target, type Region } from "./agents-surface.js";
@@ -7,7 +7,7 @@ import { threads, WORDS_MOVED } from "../agents/threads.js";
 import type { Follow } from "../agents/endings.js";
 
 const width=1120, height=738, top=48;
-type Panel=WorldSheet & { press(id:string):void; scroll(x:number,y:number,delta:number):void };
+
 type Options={
   agents:Agents; controls:Controls;
   account():string|null; allowed():boolean; visible():boolean;
@@ -15,6 +15,72 @@ type Options={
   capture():{text:string;label:string};
   follow?:Follow;
 };
+
+type Field={
+  question:Parameters<Options["ask"]>[0];
+  who:string|null;
+  land?(was:string,text:string,cancel:boolean):void;
+  finish?():void;
+  accept(text:string):void;
+};
+
+/** The kit normally waits for the first answer before forwarding another
+ * press. Keep that ordering for callers without a kit too. */
+export function panelFields(fallback:Options["ask"], account:Options["account"]) {
+  let pending:Promise<void>|undefined, active:AbortController|undefined;
+  async function edit(kit:PanelKit|undefined, begin:()=>Field|undefined) {
+    const field=begin();
+    if (!field) return;
+    const {question,who,land}=field;
+    const stop=active=new AbortController();
+    let was=question.value;
+    function keep(text:string,cancel=false) {
+      if (land && was!==text && account()===who) {
+        land(was,text,cancel);
+        was=text;
+      }
+    }
+    try {
+      if (kit?.ask) {
+        const answer=await kit.ask({...question,until:stop.signal,...(land?{onText:keep}:{})});
+        if (land) keep(answer?.text ?? question.value,answer===null);
+        else if (answer?.by==="done" && !stop.signal.aborted && account()===who) field.accept(answer.text);
+      } else {
+        const answer=await fallback(question);
+        if (answer===null) return;
+        if (land) keep(answer);
+        else if (account()===who) field.accept(answer);
+      }
+    } finally {
+      active=undefined;
+      field.finish?.();
+    }
+  }
+  return {
+    leave() { active?.abort(); },
+    write(kit:PanelKit|undefined, begin:()=>Field|undefined) {
+      active?.abort();
+      const task=pending ? pending.then(()=>edit(kit,begin)) : edit(kit,begin);
+      pending=task;
+      return task.finally(()=>{if(pending===task) pending=undefined;});
+    },
+  };
+}
+
+export function writingRoom(record:Pick<HTMLElement,"scrollTop"|"scrollHeight">, groups:Pick<HTMLElement,"scrollTop">,
+  resize:(available:number|null)=>void) {
+  let saved:{record:number;groups:number}|undefined;
+  return (available:number|null)=>{
+    if (available!==null) saved??={record:record.scrollTop,groups:groups.scrollTop};
+    resize(available);
+    if (available!==null) record.scrollTop=record.scrollHeight;
+    else if (saved) {
+      record.scrollTop=saved.record;
+      groups.scrollTop=saved.groups;
+      saved=undefined;
+    }
+  };
+}
 
 /** A single local menu texture. Keep the normal browser layout engine and the
  * same chat controller, even if the headset's mirror window is phone-sized. */
@@ -59,6 +125,10 @@ export function agentsPanel(o:Options) {
     #threads #new-thread-dialog .new-thread-status {flex:1 1 0;order:1}
     #threads #new-thread-dialog .new-thread-actions > .new-thread-refresh {flex:none;order:1}
     #threads #new-thread-dialog .new-thread-start {flex:0 1 auto;order:2;max-width:45%}
+    :host([writing]) #threads #chat > :is(header,#activity,#new-messages,footer) {display:none!important}
+    :host([writing]) #threads #chat {grid-template-rows:minmax(0,1fr)}
+    :host([writing]) #threads #record {grid-row:1}
+    :host([writing]) #threads dialog[open], :host([writing]) #threads #new-thread-dialog[open] {max-height:var(--room)!important}
     dialog::backdrop {background:transparent}
     #threads #xr-options button {display:block;width:100%;text-align:left}
     #xr-settings {height:100%;overflow:auto;padding:20px 150px}
@@ -133,8 +203,19 @@ export function agentsPanel(o:Options) {
     return me && (o.allowed() || (mounted && me===owner && askingForAgentFiles())) &&
       o.agents.computers().some(c=>c.host.owner===me) ? me : null;
   }
+  const fields=panelFields(o.ask,o.account);
+  let available=height;
+  const room=writingRoom(shadow.getElementById("record")!,shadow.getElementById("groups")!,h=>{
+    available=h ?? height;
+    host.toggleAttribute("writing",h!==null);
+    host.style.height=(available-top)+"px";
+    host.style.setProperty("--room",host.style.height);
+    invalidate();
+  });
   function hide() {
     if (!mounted && owner===account()) return;
+    fields.leave();
+    if (available!==height) room(null);
     const next=account(), same=owner===next;
     mounted=false; epoch++; managing=false; owner=next;
     painted=-1;
@@ -212,31 +293,47 @@ export function agentsPanel(o:Options) {
     choices.append(cancel);
     choices.showModal();
   }
-  async function press(id:string) {
-    const el=targets.find(t=>t.box.id===id)?.element;
-    if (!el || !mounted || !o.visible() || owner!==account() || !el.isConnected ||
-      el.matches(":disabled") || !el.getClientRects().length) return;
+  function press(id:string,kit?:PanelKit) {
+    const target=targets.find(t=>t.box.id===id)?.element;
+    if (!target || !mounted || !o.visible() || owner!==account() || !target.isConnected ||
+      target.matches(":disabled") || !target.getClientRects().length) return;
     const dialog=choices.open ? choices : shadow.querySelector("dialog[open]");
-    if (dialog && !dialog.contains(el)) return;
+    if (dialog && !dialog.contains(target)) return;
+    const el=render.wristField(target);
     if (el instanceof HTMLSelectElement) return options(el);
     if ((el instanceof HTMLInputElement && !["checkbox","radio","file","submit","button"].includes(el.type))
       || el instanceof HTMLTextAreaElement) {
-      const at=epoch, selected=selection, value=el.value;
-      if (el.readOnly) return;
-      const box=render.boxOf(el), who=owner;
-      const title=el.id==="draft" ? "Message · "+shadow.getElementById("title")!.textContent :
-        el.getAttribute("aria-label") || el.placeholder || "Type";
-      const answer=await o.ask({title,value,multiline:el instanceof HTMLTextAreaElement,maxLength:el.maxLength>0?el.maxLength:4000});
-      if (answer===null) return;
-      // Words of a chat or a new thread go back to it, whatever is in front by now: they are never thrown away.
-      if (box && who) {
-        if (answer!==value && o.account()===who && render.land(who,box,value,answer)) void words.save();
-        return invalidate();
-      }
-      if (at!==epoch || selected!==selection || !o.visible() || owner!==account() ||
-          !el.isConnected || !el.getClientRects().length || el.disabled || el.value!==value) return;
-      el.value=answer;
-      for (const name of ["input","change"]) el.dispatchEvent(new Event(name,{bubbles:true}));
+      const at=epoch, selected=selection, who=owner;
+      const current=()=>at===epoch && selected===selection && o.visible() && who===account() &&
+        el.isConnected && el.getClientRects().length && !el.matches(":disabled") && !el.readOnly;
+      return fields.write(kit,()=>{
+        if (!current()) return;
+        const box=render.boxOf(el), value=el.value;
+        const title=el.id==="draft" ? "Message · "+shadow.getElementById("title")!.textContent :
+          el.getAttribute("aria-label") || el.placeholder || "Type";
+        let changed=false;
+        return {
+          who,question:{title,value,multiline:el instanceof HTMLTextAreaElement,maxLength:el.maxLength>0?el.maxLength:4000},
+          // Only messages have a destination independent of the current view.
+          land:box && who ? (was,text,cancel)=>{
+            if (render.land(who,box,was,text,cancel)) {
+              changed=true;
+              words.wrote();
+              invalidate();
+            }
+          }:undefined,
+          finish(){
+            if (box) render.finished(box);
+            if (changed && o.account()===who) void words.save();
+          },
+          accept(text){
+            if (!current() || el.value!==value) return;
+            el.value=text;
+            for (const name of ["input","change"]) el.dispatchEvent(new Event(name,{bubbles:true}));
+            invalidate();
+          },
+        };
+      });
     } else el.click();
     invalidate();
   }
@@ -252,9 +349,10 @@ export function agentsPanel(o:Options) {
     }
     painted=-1;
   }
-  const sheet:Panel={
+  const sheet:ConsolePanel={
     width,height,get key(){return "agents/"+revision;},
-    press(id){o.follow?.used(); void press(id);},
+    room,
+    press(id,kit){o.follow?.used(); void press(id,kit);},
     scroll(x,y,delta) {
       if (!mounted || !o.visible()) return;
       const area=regions.slice().reverse().find(({box:b})=>x>=b.x && x<b.x+b.w && y>=b.y && y<b.y+b.h);
@@ -281,8 +379,8 @@ export function agentsPanel(o:Options) {
           g.fillText(failed?"BitAgents didn't load. Trying again…":"Opening BitAgents…",38,130);
         } else {
           const b=root.getBoundingClientRect();
-          const bounds=dialog ? {x:(width-b.width)/2,y:(height+top-b.height)/2,w:b.width,h:b.height}
-            : {x:0,y:top,w:width,h:height-top};
+          const bounds=dialog ? {x:(width-b.width)/2,y:(available+top-b.height)/2,w:b.width,h:b.height}
+            : {x:0,y:top,w:width,h:available-top};
           ({targets,regions}=projectAgents(g,root,bounds,identify));
         }
       }
@@ -295,7 +393,7 @@ export function agentsPanel(o:Options) {
         out.strokeStyle=o.controls.theme.accent;out.lineWidth=2;
         out.beginPath();out.roundRect(hover.x+1,hover.y+1,hover.w-2,hover.h-2,6);out.fill();out.stroke();
       }
-      return {fixed,rows:[],viewport:{y:top,h:height-top},content:height-top};
+      return {fixed,rows:[],viewport:{y:top,h:available-top},content:available-top};
     },
   };
   return {sheet,tick,hide};

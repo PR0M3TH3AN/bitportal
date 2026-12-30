@@ -22,6 +22,8 @@ const browser = await chromium.launch({ channel: "chrome", args: [...SEALED(), "
 try {
   const page = await browser.newPage({ viewport: { width: 1120, height: 738 } }), errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
+  // BitBrowser offers the microphone on its keyboard, without Web Speech.
+  await page.addInitScript(()=>{ delete window.SpeechRecognition; delete window.webkitSpeechRecognition; });
   await page.route("**/*", (route) => {
     const at = new URL(route.request().url()).pathname;
     if (at === "/") return route.fulfill({ contentType: "text/html", body: `<!doctype html><meta charset="utf-8"><body style="margin:0"><template id="agent-workspace">${workspace}</template><script src="/page.js"></script>` });
@@ -40,6 +42,10 @@ try {
 
   await start();
   await chat(WALL);
+  await press("Keyboard mic");
+  await until("typing",true);
+  assert.match((await does("asked")).title,/^Message/);
+  await end(null);
   await begin("");
   await end("Move the bench");
   assert.equal(await does("draft"), "Move the bench");

@@ -10,3 +10,16 @@ export function landWords(now: string, was: string, text: string, sent = false):
   return { words: now + "\n\n" + text, both: true };
 }
 export const BOTH_EDITS = "Other words came in while you wrote. Both are here.";
+
+/** One keyboard session. Once a second edit arrives, merge the next letter
+ * against that edit, never against the combination we just displayed. */
+export function liveWords() {
+  let displayed: string | undefined, other: string | undefined;
+  return (now: string, was: string, text: string, sent = false, cancel = false): ReturnType<typeof landWords> => {
+    if (now !== displayed && now !== was) other = now;
+    if (cancel) return { words: other ?? text, both: false };
+    const got = landWords(other ?? now, other ? "" : was, text, sent);
+    displayed = got.words;
+    return got;
+  };
+}
