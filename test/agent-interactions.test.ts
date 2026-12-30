@@ -109,6 +109,21 @@ it("stops the mic at the two minute cap", async () => {
   expect(ready).toHaveBeenCalledOnce();
 });
 
+it("a browser that never says the recording has stopped: what came until then is kept after three seconds", async () => {
+  const { note, ready, stopped, chunk } = mic(true);
+  await note.press();
+  chunk(12);
+  vi.stubGlobal("document", { hidden: true });
+  note.leave();
+  expect(stopped).toHaveBeenCalledOnce();
+  const hide = vi.fn();
+  expect(note.afterLeave(hide)).toBe(true);
+  vi.advanceTimersByTime(3000);
+  await Promise.resolve();
+  expect(ready).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ size: 12 }));
+  expect(hide).toHaveBeenCalledOnce();
+  expect(note.busy()).toBe(false);
+});
 it("lets the room panel clear the selection only after a hidden recording's final data and stop", async () => {
   const { note, ready, stopped, chunk, finish } = mic(true);
   await note.press();

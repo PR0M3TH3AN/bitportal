@@ -26,6 +26,6 @@ it("keeps both independent edits even when one is a substring, and respects a la
 it("keeps the edit with a warning after sending and distinguishes an unexplained clear", () => {
   const edit = "Move the arch east";
   expect(landWords("", "Move", edit, true)).toEqual({ words: edit, both: false, notice: "Already sent. Your edit is here." });
-  expect(landWords("", "Move", edit).notice).toMatch(/^Already sent\?/);
+  expect(landWords("", "Move", edit).notice).toMatch(/^What stood here was sent or cleared/);
   expect(landWords("", "", edit).notice).toBeUndefined();
 });

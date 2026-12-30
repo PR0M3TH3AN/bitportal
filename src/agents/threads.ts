@@ -71,6 +71,8 @@ export const WORDS_MOVED = "agents-words-moved";
 
 const MAYBE_SENT = "This was being sent when the page closed. Check above whether it arrived before you send it again.";
 
+/** The box a headset's keys were opened for; `at`: the project of a first message; `sent`: its words have gone meanwhile. */
+interface Typing { key: string; sent: boolean; at?: { host: string; folder: string } }
 /** BitBrowser's private panel. Only the host/session pair identifies a thread. Never use its title or folder. */
 export function threads(agents: Agents, settings: () => void, root: Document | ShadowRoot = document,
   xr?:{ capture():{label:string;text:string}; selection(value:unknown):void },
@@ -169,7 +171,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   /** Messages to show with the draft next time it comes into view. */
   const unsent = new Map<string,string>();
   // Only the active keyboard needs to remember an intervening Send.
-  let typing: { key: string; sent: boolean } | undefined;
+  let typing: Typing | undefined;
   // On the page and in the lobby's menu. In a world the panel is drawn on a sheet, where this isn't shown yet.
   const menus = xr ? undefined : contextMenus(panel, beside => place.wait(!!beside && record.contains(beside)));
   if (menus) {
@@ -2244,21 +2246,21 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     },
     /** Only message boxes keep their destination while the keys are up. */
     boxOf(field: Element) {
-      const key = field === draft ? selected?.key : field === create.prompt ? create.begin() : "";
+      const first = field === create.prompt, key = first ? create.key() : field === draft ? selected?.key : "";
       if (!key) return;
-      typing = { key, sent: false };
+      typing = { key, sent: false, ...(first ? { at: create.begin() } : {}) };
       return typing;
     },
     /**
      * What they wrote for that box on a headset's keys, whatever is in front by now, in sight or not (land-words.ts).
      * False: somebody else is signed in here, and nothing of it is kept.
      */
-    land(who: string, target: { key: string; sent: boolean }, was: string, text: string): boolean {
+    land(who: string, target: Typing, was: string, text: string): boolean {
       if (owner !== who) return false;
       if (typing === target) typing = undefined;
       const { key, sent } = target;
-      if (key.startsWith(NEW_WORDS)) {
-        create.land(key, was, text);
+      if (target.at) {
+        create.land(key, target.at, was, text);
         return true;
       }
       const front = selected?.key === key;

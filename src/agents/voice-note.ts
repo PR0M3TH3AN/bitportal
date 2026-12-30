@@ -75,11 +75,13 @@ export function voiceNote(button:HTMLButtonElement, discard:HTMLButtonElement,
   function leave(){
     if(!recorder) return cancel();
     kept=true;
-    const input=stream;
+    const input=stream, last=recorder, at=generation;
     stream=undefined;
     clearInterval(timer);
     if(recorder.state==="recording") recorder.stop();
     input?.getTracks().forEach(t=>t.stop());
+    // A browser that never says it has stopped: what came until then is kept all the same, and the button works again.
+    setTimeout(()=>{if(at===generation) last.onstop?.(new Event("stop"));},3000);
   }
   function afterLeave(done: () => void): boolean {
     if (!kept) return false;

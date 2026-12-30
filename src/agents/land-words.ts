@@ -3,7 +3,7 @@ export function landWords(now: string, was: string, text: string, sent = false):
   if (text === was || text === now) return { words: now, both: false };
   if (now === was || !now.trim()) {
     if (sent) return { words: text, both: false, notice: "Already sent. Your edit is here." };
-    if (!now && was.trim()) return { words: text, both: false, notice: "Already sent? Check the chat. Your edit is here." };
+    if (!now && was.trim()) return { words: text, both: false, notice: "What stood here was sent or cleared while you wrote. Your edit is here." };
     return { words: text, both: false };
   }
   if (!text.trim()) return { words: now, both: false };

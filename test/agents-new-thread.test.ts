@@ -173,12 +173,7 @@ it("blocks stale, busy and missing offers and refreshes only the paired target o
   x.ui.refresh();
   x.ui.show("","claude");
   expect([x.status.textContent,x.refresh.hidden]).toEqual(["Pair a computer to start a thread.",true]);
-  expect(x.prompt.value).toBe(""); // no computer or project chosen
-  x.views.push(machine());
-  x.ui.refresh();
-  x.computer.choose(laptop);
-  x.project.choose(folder);
-  expect(x.prompt.value).toBe("First line\nSecond line"); // still here for that project
+  expect(x.prompt.value).toBe("First line\nSecond line"); // never lost
   expect(x.launch).not.toHaveBeenCalled();
 });
 
@@ -778,38 +773,60 @@ it("a project without a chat gets the agent of their last chat anywhere; with no
 });
 
 it("merges headset typing with the latest saved first message, even while the field still shows the old one", () => {
-  const saved = new Map<string,string>();
-  const x = setup(saved);
+  const saved = new Map<string,string>(), x = setup(saved);
   x.ready();
-  const key = x.ui.begin(), was = x.prompt.value;
+  const key = x.ui.key(), at = x.ui.begin(), was = x.prompt.value;
   saved.set(key, "Other tab");
-  x.ui.land(key, was, "Headset");
+  x.ui.land(key, at, was, "Headset");
   expect(x.prompt.value).toBe("Other tab\n\nHeadset");
   expect(saved.get(key)).toBe(x.prompt.value);
-  expect(x.status.textContent).toMatch(/Both/);
+  expect(x.status.textContent).toMatch(/Both are here/);
+  // Another tab's words come into the open box by themselves.
+  x.ui.takeWords(key, "Written elsewhere");
+  expect(x.prompt.value).toBe("Written elsewhere");
   expect(x.launch).not.toHaveBeenCalled();
 });
-
-it("keeps a late first message for the original computer and folder only", () => {
+it("a late first message with another project in front says which one it was written for, and is never out of sight", async () => {
   const x = setup();
   x.views.push(machine(desktop));
   x.ui.show(laptop, "codex");
   x.computer.choose(laptop);
   x.project.choose(folder);
-  const key = x.ui.begin();
+  const key = x.ui.key(), at = x.ui.begin();
   x.dialog.close();
   x.ui.show(desktop, "codex");
   x.computer.choose(desktop);
+  x.project.choose(path);
+  x.ui.land(key, at, "", "Paint the gate");
+  expect(x.prompt.value).toBe("Paint the gate");
+  expect(x.status.textContent).toBe("You wrote this for “world”. Check the project first.");
   x.project.choose(folder);
-  expect(x.ui.key()).not.toBe(key);
-  x.ui.land(key, "", "Laptop only");
-  expect(x.prompt.value).toBe("");
+  expect([x.prompt.value, x.status.textContent!.includes("Check the project")]).toEqual(["Paint the gate", false]);
+  expect(x.launch).not.toHaveBeenCalled();
+});
+it("a first message is there at every opening: with no project then, another one now, or its folder gone", () => {
+  const x = setup();
+  x.ui.show(laptop, "codex");
+  x.ui.land(x.ui.key(), x.ui.begin(), "", "No project yet");
+  x.dialog.close();
+  x.ui.show(laptop, "codex");
+  x.computer.choose(laptop);
+  x.project.choose(folder);
+  expect(x.prompt.value).toBe("No project yet");
+  x.dialog.close();
+  x.views[0]!.resources!.repos = [{ name: "other", folder: path }];
+  x.ui.show(laptop, "codex");
   x.computer.choose(laptop);
   x.project.choose(path);
-  expect(x.prompt.value).toBe("");
-  x.project.choose(folder);
-  expect(x.prompt.value).toBe("Laptop only");
-  x.project.choose(path);
-  expect(x.prompt.value).toBe("");
-  expect(x.launch).not.toHaveBeenCalled();
+  expect(x.prompt.value).toBe("No project yet");
+});
+it("words that landed with the form closed, beside others, say so at the next opening", () => {
+  const saved = new Map<string,string>(), x = setup(saved);
+  x.ready();
+  const key = x.ui.key(), at = x.ui.begin(), was = x.prompt.value;
+  x.dialog.close();
+  saved.set(key, "Other tab");
+  x.ui.land(key, at, was, "Headset");
+  x.ui.show(laptop, "codex");
+  expect([x.prompt.value, x.status.textContent]).toEqual(["Other tab\n\nHeadset", "Other words came in while you wrote. Both are here."]);
 });
