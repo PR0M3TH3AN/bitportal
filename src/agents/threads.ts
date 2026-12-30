@@ -2065,7 +2065,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       loading = true;
       draw();
       try {
-        const { createVoice } = await import("nswp-sdk/three");
+        const { createVoice } = await import("../shared/kitVoice.js");
         if (current !== generation) return;
         const active = voice = createVoice({ storage: null });
         voice.subscribe(() => {
