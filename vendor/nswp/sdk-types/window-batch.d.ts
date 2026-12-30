@@ -11,7 +11,7 @@
  * material's `visible`) draws itself, as before. Nothing changes for a world.
  *
  * Its soft pictures are layers of one texture array, each copied on the graphics card from the picture three already
- * holds (`copyTextureToTexture`), once, the first time a shared draw shows it.
+ * holds (`copyInFrame`), once, the first time a shared draw shows it.
  */
 import * as THREE from "three";
 /** The size of a layer of the soft pictures' array: a hall's soft picture (`HALL_SOFT_SIZE`). */
@@ -19,6 +19,11 @@ export declare const WINDOW_SOFT_LAYER: {
     readonly width: 256;
     readonly height: 128;
 };
+/**
+ * Whether this window is drawn in the drawing now beginning, all of it solid: by its scene's shared draw, or by itself.
+ * Asked once the shared draw has chosen (`onSceneFrameLast`). Whether anything over it is hidden is the asker's to know.
+ */
+export declare function windowDrawnNow(window: THREE.Object3D, scene: THREE.Scene): boolean;
 /**
  * Turn the windows' shared draw on: done by the kit's doorways (home.ts) as each makes its window, with the arch it is
  * cut out with, whose shared material is made now (`materialFor`).

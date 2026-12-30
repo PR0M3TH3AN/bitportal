@@ -167,6 +167,8 @@ export interface Talk {
     press(hit: string): void;
     /** Its lines and where they are, for a hand's pointer (menu-aim.ts). Empty while it is closed. */
     boards(): PressBoard[];
+    /** Which step of the talk is up (menu-aim.ts, `Aimable.onPage`): a pull begun on another says no reply of this one. "" while it is closed. */
+    readonly onPage: string;
     describe(): TalkView;
     /** For tests: where a line is in the room (its middle), by its place or its words; null when not shown. */
     whereIs(line: number | string): [number, number, number] | null;

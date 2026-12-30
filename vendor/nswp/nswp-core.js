@@ -11804,6 +11804,7 @@ function cleanMenuWorld(input, opts = {}) {
   };
   if (CORNERS.includes(input.corner)) world.corner = input.corner;
   if (input.playing === true) world.playing = true;
+  if (input.mouse === true) world.mouse = true;
   if (Array.isArray(input.target)) {
     const lines = input.target.slice(0, 6).map((t) => line2(t, MENU_LIMITS.label));
     if (lines[0]) world.target = lines.filter((t) => !!t);
@@ -11997,7 +11998,7 @@ function cleanLogParts(input) {
 }
 var isMenu = (data) => isObject2(data) && data.nswp === "menu";
 var DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers", "room", "look", "avatar", "clientTab"];
-var UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show", "tabPress", "typed"];
+var UP_ONLY = ["world", "key", "say", "more", "unsay", "picture", "save", "id", "making", "show", "tabPress", "typed"];
 var hasAny = (data, names) => names.some((n) => data[n] !== void 0);
 function readMenuWordDown(data) {
   if (!isMenu(data) || hasAny(data, UP_ONLY)) return null;
@@ -12063,6 +12064,10 @@ function readMenuWordUp(data, opts = {}) {
     if (data.more === void 0) return { what: "say", say: text3 };
     const more = line2(data.more, MENU_LIMITS.sayMore);
     return more ? { what: "say", say: text3, more } : null;
+  }
+  if (data.unsay !== void 0) {
+    const text3 = line2(data.unsay, MENU_LIMITS.say);
+    return text3 ? { what: "unsay", unsay: text3 } : null;
   }
   if (data.settings !== void 0) return isObject2(data.settings) ? { what: "settings", settings: reportedSettings(data.settings) } : null;
   if (data.picture !== void 0) {
@@ -14147,7 +14152,10 @@ function unheardPerformers(perf) {
 }
 
 // packages/core/src/where-it-ran.ts
-var HEADSET_BROWSERS = /\b(?:BitBrowser|OculusBrowser|Wolvic|PicoBrowser|Quest|Mobile VR)\b/i;
+var HEADSET_BROWSERS = /\b(?:OculusBrowser|Wolvic|PicoBrowser|Quest|Mobile VR)\b/i;
+function whichBitBrowser(agent) {
+  return /\bBitBrowser\b/i.test(agent) ? /\bWolvic\b/i.test(agent) ? "headset" : "computer" : null;
+}
 function numbers3(said2) {
   const parts2 = [];
   for (const p of (said2 ?? "").split(".").slice(0, 4)) {
@@ -16113,6 +16121,7 @@ export {
   webmOpus,
   wellKnownUrl,
   whereItRan,
+  whichBitBrowser,
   withCarryTag,
   withoutRequired,
   worldCoordinate,

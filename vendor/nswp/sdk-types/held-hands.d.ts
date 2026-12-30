@@ -6,8 +6,8 @@
  * off".
  *
  * Carried with the kit and served by the world itself, beside the kit's sounds (`hands/kit/`), never fetched from
- * anyone else while someone plays. Fetched once, on the first controller that is a Quest's, so a visitor on a flat
- * screen fetches none of it.
+ * anyone else while someone plays. Fetched once: on the first controller that is a Quest's, or before it where somebody is
+ * known to wear a headset (`fetchHeldHands`), so a visitor on a flat screen fetches none of it.
  *
  * The hand's clips are moved as the artist named them: `hold`, `index-rest`/`index-pulled` by the trigger,
  * `fingers-open`/`fingers-squeezed` by the grip, and one of `thumb-lower`, `-upper`, `-stick`, `-rest` or `-up` by
@@ -64,6 +64,18 @@ type Loaded = {
     scene: THREE.Group;
     animations: THREE.AnimationClip[];
 };
+/**
+ * How long a controller whose hand is still under way is drawn as nothing, in ms: past it the kit's own drawing is
+ * shown until the hand is there. With the time a hand's programs may take (`WARM.handsWithinMs`), nobody holds
+ * nothing for more than a second.
+ */
+export declare const HAND_WAIT_MS: number;
+/**
+ * Fetch the files of both hands ahead, for somebody who wears a headset but whose controllers haven't been told of yet.
+ * The bytes alone, after everything the world itself is waiting for: nothing is made of them before `heldHand` asks, so
+ * no picture is held up by them. One that fails is asked for again then.
+ */
+export declare function fetchHeldHands(at: string): void;
 /**
  * The held hand and controller for `side`, from the world's `at` (where it serves the kit's hand files, for example
  * "/hands/kit/"). `finish` is given each mesh as it is made, so the kit draws it as it draws a hand (last, and not

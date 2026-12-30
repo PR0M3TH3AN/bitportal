@@ -681,7 +681,6 @@ export type ItemAsked = {
     unanswered?: true;
 };
 /**
-/**
  * What came of asking whether they hold something: "yours", with the receipt, checked here; "none", which their sign-in
  * address said, or a receipt that isn't one; "unanswered": nobody signed in, no answer in time, or a refusal.
  */

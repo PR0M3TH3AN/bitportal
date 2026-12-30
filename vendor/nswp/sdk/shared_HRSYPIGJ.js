@@ -1,7 +1,7 @@
 import {
   DEFAULT_THEME,
   rgb
-} from "./shared_RNP6YJ24.js";
+} from "./shared_545THXUH.js";
 
 // packages/sdk/src/ui/mark.ts
 var MARK = {

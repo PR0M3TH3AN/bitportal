@@ -2,21 +2,24 @@ import {
   MARK,
   createChatBox,
   readersOf
-} from "./shared_4HNWKOUD.js";
+} from "./shared_HRSYPIGJ.js";
 import {
   PIECE_SELECTORS,
+  keepPresses,
   skinCss,
   skinnable,
   tabMovedAway,
   wholeTabShown,
   wholeTabsBand
-} from "./shared_4QKFJ262.js";
+} from "./shared_XORZDKPT.js";
 import {
   barWheel,
   edgesCovered,
+  menuKeySaid,
   overWorld,
+  pageHoldsMouse,
   watchCover
-} from "./shared_MB43EVBN.js";
+} from "./shared_KRSKEGKP.js";
 import {
   createHoldWatch,
   headsetBrowser,
@@ -28,7 +31,7 @@ import {
 } from "./shared_5WQJYRBA.js";
 import {
   signerKeyNow
-} from "./shared_GTUV7KI5.js";
+} from "./shared_O4OATOK5.js";
 import {
   FAINT_KEY,
   ICONS,
@@ -46,7 +49,7 @@ import {
   sayStays,
   sayWhole,
   scrollMore
-} from "./shared_RNP6YJ24.js";
+} from "./shared_545THXUH.js";
 import {
   escapeDoes,
   escapeHeld,
@@ -67,6 +70,7 @@ function portHere(controls) {
     run: (id, typed, file) => controls.run(id, typed, file),
     say: (text, more) => controls.say(text, more),
     onSay: (fn) => controls.onSay(fn),
+    onUnsay: (fn) => controls.onUnsay(fn),
     signal: (name) => controls.signal(name),
     onSignal: (fn) => controls.onSignal(fn),
     setPinned: (tab, pinned) => controls.setPinned(tab, pinned),
@@ -338,6 +342,9 @@ svg { width: ${SHEET_LOOK.text.icon}em; height: ${SHEET_LOOK.text.icon}em; fill:
   padding: 4px 8px; border-radius: 7px; font-size: .82em; font-weight: 600; letter-spacing: .01em;
   background: rgba(var(--glass), .94); color: rgb(var(--ink)); border: 1px solid rgba(var(--ink), .14); }
 @media (hover: hover) and (pointer: fine) { :is(.menu, .quiet):hover .hint { display: block; } }
+/* Its key, while the page holds the mouse and nothing can be pointed at: on the corner, as the bar's keys have theirs. */
+:is(.menu, .quiet) .num { position: absolute; top: -6px; right: -2px; background: rgba(var(--glass), .94); pointer-events: none; }
+:is(.menu, .quiet) .num:empty { display: none; }
 :host([data-corner^="bottom"]) .quiet .hint { top: auto; bottom: calc(100% + 6px); }
 :host([data-corner$="left"]) .quiet .hint { right: auto; left: 0; }
 /* Fill the screen: small, top centre, on a desk while it isn't filled. */
@@ -362,6 +369,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .low { position: absolute; left: 0; right: 0; bottom: max(10px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 12px; }
 .target { max-width: min(92vw, 640px); padding: 6px 14px; border-radius: 999px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .target:empty { visibility: hidden; }
+.target[hidden] { display: none; }
 /* Still loading, though they are in (controls.setLoading): the world's words, how far, and a line that fills. Above
    what is pointed at, and pressing nothing. */
 .loading { position: relative; overflow: hidden; max-width: min(92vw, 520px); padding: 6px 16px 8px; border-radius: 999px;
@@ -877,6 +885,7 @@ function mountMenu(port, opts = {}) {
   const chatOnly = opts.only === "chat";
   if (chatOnly) host.classList.add("chat-only");
   const root = host.attachShadow({ mode: "open" });
+  const stopPresses = keepPresses(root);
   let style = "";
   let skinSheet = null;
   let skinStyle = null;
@@ -903,8 +912,9 @@ function mountMenu(port, opts = {}) {
   const barShown = (presence, pad = false) => !pad && presence === "full";
   const hint = () => el("span", { class: "hint", "aria-hidden": "true" }, "Menu, M");
   const backFace = () => el("span", { class: "back-face", "aria-hidden": "true" });
-  const menu = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint());
-  const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint());
+  const keyTag = () => el("kbd", { class: "num mono", "aria-hidden": "true" });
+  const menu = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint(), keyTag());
+  const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint(), keyTag());
   const worldFace = el("span", { class: "face", "aria-hidden": "true" });
   const worldHint = el("span", { class: "hint", "aria-hidden": "true" });
   const worldTile = el("button", { class: "world-tile glass", type: "button", "aria-haspopup": "dialog", "aria-expanded": "false", hidden: "" }, worldFace, worldHint);
@@ -1084,6 +1094,8 @@ function mountMenu(port, opts = {}) {
     if (!item && !pin) return;
     setAttr(b, "class", item ? `key ${item.tone}${item.kept ? " kept" : ""}${item.faint ? " faint" : ""}${item.world ? " world" : ""}` : "key pin normal");
     setAttr(b, "aria-label", item ? item.world ? `${item.label}, from ${item.world}` : item.label : `${pin.label}: a tab you keep on your bar`);
+    setAttr(b, "data-press", item ? item.id : `pin ${pin.id}`);
+    setAttr(b, "data-means", item ? item.label : pin.label);
     setAttr(b, "aria-pressed", item ? item.on === null ? null : String(item.on) : String(!!s.on));
     if (b.style.getPropertyValue("--i") !== String(s.at)) b.style.setProperty("--i", String(s.at));
     setText(b.querySelector(".name"), item ? item.short : pin.label);
@@ -2136,6 +2148,8 @@ function mountMenu(port, opts = {}) {
       const words = b.querySelector(".hint");
       if (!b.classList.contains("back") && words && words.textContent !== w) words.textContent = w;
     }
+    const byKey = menuKeySaid(view, { mouse: view.mouse === true || pageHoldsMouse(), open, up });
+    for (const [b, k] of [[menu, byKey.menu], [quiet, byKey.quiet]]) setText(b.querySelector(".num"), k);
     title.textContent = view.title;
     address.textContent = view.address;
     const you = whole.sections.find((section2) => section2.id === "you")?.card ?? null;
@@ -2154,6 +2168,7 @@ function mountMenu(port, opts = {}) {
       loadingLine.classList.toggle("unknown", loads.fraction === null);
       loadingFill.style.setProperty("--f", String(loads.fraction ?? 0));
     }
+    target.hidden = open;
     const shown = [view.target, ...view.detail].join("\n");
     if (target.dataset.shown !== shown) {
       target.dataset.shown = shown;
@@ -2221,7 +2236,7 @@ function mountMenu(port, opts = {}) {
     tabs.replaceChildren(
       ...switchTab(whole),
       ...view.sections.map((s) => {
-        return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
+        return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "data-press": `tab ${s.id}`, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
       })
     );
     const showing = open ? section : "";
@@ -2234,7 +2249,7 @@ function mountMenu(port, opts = {}) {
     });
     const current = view.sections.find((s) => s.id === section);
     const drawSwatch = (item) => {
-      const b = el("button", { class: `swatch${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) }, el("i"), el("u"), item.label);
+      const b = el("button", { "data-press": item.id, "data-means": item.label, class: `swatch${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) }, el("i"), el("u"), item.label);
       b.style.setProperty("--c", item.color);
       b.addEventListener("click", () => press(item));
       return b;
@@ -2250,7 +2265,7 @@ function mountMenu(port, opts = {}) {
       }
       const b = el(
         "button",
-        { class: `tile${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) },
+        { "data-press": item.id, "data-means": item.label, class: `tile${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) },
         shown2,
         el("span", {}, item.label),
         ...item.mark ? [el("i", { class: "corner-mark", "aria-hidden": "true" }, icon(item.mark))] : []
@@ -2270,7 +2285,7 @@ function mountMenu(port, opts = {}) {
       const b = el(
         "button",
         // A world's row says whose it is to someone who can't see its look.
-        { "data-row": item.id, class: `row ${item.tone}${item.waits ? " waits" : ""}${item.world ? " world" : ""}`, type: "button", ...item.waits ? { "aria-disabled": "true" } : {}, ...item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}, ...item.on === null ? {} : { "aria-pressed": String(item.on) } },
+        { "data-row": item.id, "data-press": item.id, "data-means": item.label, class: `row ${item.tone}${item.waits ? " waits" : ""}${item.world ? " world" : ""}`, type: "button", ...item.waits ? { "aria-disabled": "true" } : {}, ...item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}, ...item.on === null ? {} : { "aria-pressed": String(item.on) } },
         icon(item.icon),
         el("span", { class: "grow" }, item.label, item.detail ? el("small", { class: "detail" }, item.detail) : null),
         item.on !== null && el("span", { class: "state" }, item.on ? "On" : "Off"),
@@ -2567,6 +2582,7 @@ function mountMenu(port, opts = {}) {
     const pin = view.pins.find((p) => p.key && p.key === key);
     if (pin) openPin(pin.id);
   };
+  let escapeOurs = false;
   const onKey = (e) => {
     if (host.hidden || !plainPress(e)) return;
     const at = e.composedPath()[0];
@@ -2576,20 +2592,22 @@ function mountMenu(port, opts = {}) {
       return choose();
     }
     clearChoice();
+    if (e.repeat) return;
     if (e.key === "Escape" && !chatOnly && up && !open) {
       e.preventDefault();
+      escapeOurs = true;
       return stepOut();
     }
     if (e.key === "Escape" && !chatOnly) {
       const does = escapeDoes({ menuOpen: open, held: escapeHeld() });
-      if (does !== "nothing") e.preventDefault();
+      if (does !== "nothing") e.preventDefault(), escapeOurs = true;
       if (does === "close-menu") return setOpen(false);
       if (does === "open-menu") return setOpen(true);
       if (does === "leave-fullscreen") return void leaveFullscreen();
     }
     const view = controls.view();
     if (!chatOnly && view.keys.menu && e.key.toLowerCase() === view.keys.menu && view.presence !== "hidden") return setOpen(!open);
-    if (view.keys.chat && view.chat.ready && view.presence !== "hidden" && !open && !e.repeat && (e.key.toLowerCase() === view.keys.chat || e.key === "Enter" && at?.tagName !== "BUTTON" && at?.tagName !== "A")) {
+    if (view.keys.chat && view.chat.ready && view.presence !== "hidden" && !open && (e.key.toLowerCase() === view.keys.chat || e.key === "Enter" && at?.tagName !== "BUTTON" && at?.tagName !== "A")) {
       e.preventDefault();
       return setChatOpen(true);
     }
@@ -2601,12 +2619,19 @@ function mountMenu(port, opts = {}) {
   };
   addEventListener("keydown", onKey);
   const onEscapeFirst = (e) => {
-    if (e.key !== "Escape" || !open || chatOnly || host.hidden || !plainPress(e)) return;
+    if (e.key !== "Escape") return;
+    if (e.repeat) {
+      if (escapeOurs) e.preventDefault(), e.stopImmediatePropagation();
+      return;
+    }
+    escapeOurs = false;
+    if (!open || chatOnly || host.hidden || !plainPress(e)) return;
     const at = e.composedPath()[0];
     if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
     if (escapeDoes({ menuOpen: open, held: escapeHeld() }) !== "close-menu") return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    escapeOurs = true;
     setOpen(false);
   };
   addEventListener("keydown", onEscapeFirst, true);
@@ -2618,6 +2643,7 @@ function mountMenu(port, opts = {}) {
     draw();
   });
   document.addEventListener("fullscreenchange", draw);
+  document.addEventListener("pointerlockchange", draw);
   const onTabKey = (e) => {
     if (!open || host.hidden || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     const at = e.composedPath()[0];
@@ -2737,6 +2763,9 @@ function mountMenu(port, opts = {}) {
     keepSaysClear();
     stay(whole);
   });
+  const stopUnsay = controls.onUnsay?.((text) => {
+    for (const [key, up2] of [...saysUp]) if (JSON.parse(key)[0] === text) up2.away();
+  });
   let framed;
   let queued = false;
   const drawSoon = () => {
@@ -2833,6 +2862,7 @@ function mountMenu(port, opts = {}) {
       framed = void 0;
       queued = false;
       stopAsking();
+      stopPresses();
       removeEventListener("focus", onPageFocus);
       removeEventListener("resize", onWindowSize);
       topWatch?.disconnect();
@@ -2843,6 +2873,7 @@ function mountMenu(port, opts = {}) {
       for (const type of PRESS_ENDS) removeEventListener(type, pressOver, true);
       document.removeEventListener("visibilitychange", pressOver);
       stopSay();
+      stopUnsay?.();
       stopSeen?.();
       if (saysClear) clearInterval(saysClear);
       clearChoice();
@@ -2853,6 +2884,7 @@ function mountMenu(port, opts = {}) {
       removeEventListener("keydown", onEscapeFirst, true);
       stopLeft();
       document.removeEventListener("fullscreenchange", draw);
+      document.removeEventListener("pointerlockchange", draw);
       removeEventListener("keydown", onSummonKey, listening);
       removeEventListener("pointerdown", onGamePress, true);
       for (const type of PRESSES) removeEventListener(type, onAnyPress, true);

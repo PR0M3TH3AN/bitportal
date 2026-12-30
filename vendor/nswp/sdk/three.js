@@ -139,6 +139,7 @@ import {
   hyperspaceMaterial,
   isDrawnOver,
   isIntense,
+  isPortalWindow,
   keepHandsOff,
   keepStill,
   labelAtlas,
@@ -197,7 +198,7 @@ import {
   worldLog,
   worldPersonLines,
   worldPlay
-} from "./shared_B7TCMPB2.js";
+} from "./shared_UPTYDQLT.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -259,7 +260,7 @@ import {
   toPcm16,
   watchFresh,
   whenSessionGranted
-} from "./shared_AFFTB5NO.js";
+} from "./shared_BK4I2SR4.js";
 import {
   addDoorControls,
   vouchedWords
@@ -293,9 +294,11 @@ import {
   forgetKept,
   readKept
 } from "./shared_FYINY5NL.js";
-import "./shared_4HNWKOUD.js";
-import "./shared_4QKFJ262.js";
-import "./shared_MTJTBMD6.js";
+import "./shared_HRSYPIGJ.js";
+import {
+  pressMeans
+} from "./shared_XORZDKPT.js";
+import "./shared_OKC35QSL.js";
 import {
   BRISK,
   CROUCH_DROP,
@@ -350,11 +353,11 @@ import {
   tellOfCtrlW,
   visitorFov,
   watchFov
-} from "./shared_UV6MAILZ.js";
+} from "./shared_GUYMURSA.js";
 import {
   clientFreesMouse,
   onClientFreesMouse
-} from "./shared_DZTGJ7A6.js";
+} from "./shared_3JTI3NKD.js";
 import "./shared_AU6HJ4RZ.js";
 import {
   addViewCover,
@@ -382,7 +385,7 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared_CM4YYME3.js";
+} from "./shared_FB25QZ6O.js";
 import {
   BAG_ADD_WAIT_MS,
   FROM_YOUR_PHONE,
@@ -405,6 +408,7 @@ import {
   createSaves,
   createWorldSigner,
   figureAction,
+  forgetReceipts,
   handOverSaves,
   hereAs,
   identityAction,
@@ -424,6 +428,7 @@ import {
   seekPass,
   signerAction,
   signerNamed,
+  signerWho,
   useWorldSigner,
   whenWindowGone,
   worldGate,
@@ -432,7 +437,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared_GTUV7KI5.js";
+} from "./shared_O4OATOK5.js";
 import {
   STAY_BACK_SEC,
   createStay,
@@ -467,7 +472,7 @@ import {
   sendWell,
   setShowsPictures,
   showsPictures
-} from "./shared_RNP6YJ24.js";
+} from "./shared_545THXUH.js";
 import {
   markReloaded
 } from "./shared_RQ4ZPILV.js";
@@ -762,6 +767,7 @@ export {
   floorIsClear,
   followHall,
   forgetKept,
+  forgetReceipts,
   formFor,
   foundRelays,
   freshAction,
@@ -793,6 +799,7 @@ export {
   identityWords,
   isDrawnOver,
   isIntense,
+  isPortalWindow,
   itemIn,
   keepHandsOff,
   keepStill,
@@ -849,6 +856,7 @@ export {
   portalPictureShown,
   portalWindowNow,
   prefersFullscreen,
+  pressMeans,
   priceWords,
   publishBacked,
   publishItem,
@@ -896,6 +904,7 @@ export {
   showsPictures,
   signerAction,
   signerNamed,
+  signerWho,
   skipWhileHidden,
   someOf,
   speechSprite,

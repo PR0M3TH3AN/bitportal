@@ -1,7 +1,7 @@
 import {
   clientFreesMouse,
   onClientFreesMouse
-} from "./shared_DZTGJ7A6.js";
+} from "./shared_3JTI3NKD.js";
 import {
   headsetBrowser
 } from "./shared_AU6HJ4RZ.js";
@@ -14,7 +14,7 @@ import {
   showsChat,
   showsPictures,
   walkOnAlt
-} from "./shared_RNP6YJ24.js";
+} from "./shared_545THXUH.js";
 import {
   arrivedSettings,
   clientPanelOpen,

@@ -1264,7 +1264,7 @@ var standardTab = (id) => {
   const s = id === KEEPERS.id ? KEEPERS : STANDARD.find((x) => x.id === id);
   return s ? { label: s.label, icon: s.icon ?? null } : null;
 };
-var STANDARD_ORDER = ["back", "main", "home", "go-home", "doors", "list", "vr", "room-join", "room-mic", "room-chat", "jump"];
+var STANDARD_ORDER = ["back", "main", "home", "go-home", "doors", "list", "vr", "room-join", "room-everyone", "room-mic", "room-chat", "jump"];
 var rank = (id) => {
   const i = STANDARD_ORDER.indexOf(id);
   return i === -1 ? STANDARD_ORDER.length : i;
@@ -1325,6 +1325,7 @@ function createControls(opts) {
   const actions = [];
   const listeners = /* @__PURE__ */ new Set();
   const sayers = /* @__PURE__ */ new Set();
+  const unsayers = /* @__PURE__ */ new Set();
   const signals = /* @__PURE__ */ new Set();
   let covered = { top: 0, bottom: 0, left: 0, right: 0 };
   let movingAs = "casual";
@@ -1603,6 +1604,9 @@ function createControls(opts) {
       if (!text) return;
       for (const fn of sayers) fn(text, more || void 0);
     },
+    unsay(text) {
+      if (text) for (const fn of unsayers) fn(text);
+    },
     rowsNow,
     run(id, typed, file) {
       const a = actions.find((x) => x.id === id);
@@ -1780,6 +1784,10 @@ function createControls(opts) {
     onSay(fn) {
       sayers.add(fn);
       return () => sayers.delete(fn);
+    },
+    onUnsay(fn) {
+      unsayers.add(fn);
+      return () => unsayers.delete(fn);
     },
     chat,
     feed,
