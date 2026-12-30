@@ -349,6 +349,8 @@ export function commentsDesk(o: CommentsDeskOptions) {
         if (done?.[1] === "going" && !mine.has(id) && now() - done[2] * 1000 < THEIRS_MS) return going.delete(id), changed(), true;
         if (!heard) return stand(id, "Not sent. Whether it was sent before couldn’t be checked. Check your connection and try again."), true;
         await change(mark(id, "going"));
+        // Somebody else is signed in by now: nothing of this one is theirs.
+        if (at !== epoch) return true;
         mine.add(id);
         // Its own word, to be told from another device's.
         wrote.set(id, doneOf(id)![2]);
