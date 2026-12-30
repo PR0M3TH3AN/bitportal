@@ -129,6 +129,8 @@ const run = async ({ path, frames, skipEvery, skips, keep }) => {
   const seen = new Set(), past = new Map(), ring = [];
   let pixels = null, n = 0, started = performance.now();
   const T = 40;
+  /** The fewest pixels between an opening's outer points for it to be read: well over a neon line or two. */
+  const WIDE = 12;
   const far = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
   const heights = [0.6, 0.85, 1.1, 1.35, 1.6], sides = [-0.3, 0, 0.3];
   return new Promise((done, fail) => {
@@ -185,6 +187,13 @@ const run = async ({ path, frames, skipEvery, skips, keep }) => {
               if (list.length > 4) list.shift();
               past.set(key, list);
               if (now.filter(Boolean).length < 10) continue;
+              // Seen nearly edge-on or from far off, an opening is a few pixels wide, and the neon lines of the frames before it
+              // pass over every point as the head turns: that isn't its picture blinking. Only openings wide enough are read.
+              const across = [-0.3, 0.3].map((side) => {
+                const c = mul(v.p, mul(v.m, mul(toRig, [door.x + door.fz * side, 1.1, door.z - door.fx * side, 1])));
+                return (c[0] / c[3]) * 0.5 * port[2];
+              });
+              if (Math.abs(across[1] - across[0]) < WIDE) { out.narrow = (out.narrow ?? 0) + 1; past.delete(key); continue; }
               out.read++;
               seen.add(door.object);
               if (list.length < 4 || list[0].n !== n - 3) continue;
@@ -342,8 +351,17 @@ try {
   if (SHOTS) await page.screenshot({ path: join(SHOTS, "start.png") });
   // Where somebody stands on arriving, while the pictures still come.
   await go("start, pictures coming, turning", "turn", 200);
-  const settled = await until(() => ev(() => { const c = window.__bitportalTest.cyberspace(); const f = c.halls.feed; return f?.settled && f.pictures >= 3 && c.doorsAt.filter((d) => d.arm === "feed").every((d) => d.held || (d.look && (d.look.full > 0.99 || d.look.soft > 0.99))) ? f : null; }), 90000);
-  check("the Feed's doors all show a picture", !!settled, await ev(() => window.__bitportalTest.cyberspace().doorsAt.map((d) => [d.arm, d.title, d.look])));
+  // A headset holds four full pictures; a door further off whose world announces no soft one shows none, and is right to.
+  // So: at least three doors show one, and nothing has changed at any of them for five seconds.
+  const settled = await until(() => ev(() => {
+    const W = window.__still, c = window.__bitportalTest.cyberspace();
+    const doors = c.doorsAt.filter((d) => d.arm === "feed");
+    const now = doors.map((d) => `${d.title} ${d.look?.full} ${d.look?.soft}`).join();
+    if (now !== W.looks) (W.looks = now), (W.looksSince = performance.now());
+    const showing = doors.filter((d) => d.look && (d.look.full > 0.99 || d.look.soft > 0.99)).length;
+    return c.halls.feed?.settled && showing >= 3 && performance.now() - W.looksSince > 5000;
+  }), 90000);
+  check("the Feed's doors show their pictures, and no more are coming", !!settled, await ev(() => window.__bitportalTest.cyberspace().doorsAt.map((d) => [d.arm, d.title, d.look])));
   await page.waitForTimeout(2500);
   await go("start, turning", "turn", 300);
   await go("start, leaning", "lean", 200);
