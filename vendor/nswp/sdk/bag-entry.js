@@ -23,10 +23,12 @@ import {
   scriptAllowed,
   setShowsBought,
   showsBought
-} from "./shared_CM4YYME3.js";
-import "./shared_GTUV7KI5.js";
+} from "./shared_LJDGOLHH.js";
+import {
+  forgetReceipts
+} from "./shared_H45I4FTA.js";
 import "./shared_CJDMDG76.js";
-import "./shared_RNP6YJ24.js";
+import "./shared_DTEHATQB.js";
 import "./shared_RQ4ZPILV.js";
 import "./shared_KC445JCP.js";
 import "./shared_2V4GSS33.js";
@@ -45,6 +47,7 @@ export {
   createPaidShown,
   createSelling,
   fetchCancelled,
+  forgetReceipts,
   itemIn,
   keptStills,
   mayHold,

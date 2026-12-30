@@ -1,7 +1,7 @@
 import {
   DEFAULT_THEME,
   rgb
-} from "./shared_RNP6YJ24.js";
+} from "./shared_DTEHATQB.js";
 
 // packages/sdk/src/ui/mark.ts
 var MARK = {
@@ -94,6 +94,33 @@ function markSvg(o = {}) {
   ].join("");
 }
 
+// packages/sdk/src/ui/clock.ts
+function clockSays(now = /* @__PURE__ */ new Date(), locale) {
+  return {
+    day: now.toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric" }),
+    time: now.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })
+  };
+}
+var MINUTE_MS = 6e4;
+function createClock(now = Date.now) {
+  let minute = NaN;
+  let says = { day: "", time: "" };
+  return () => {
+    const at = now();
+    if (Math.floor(at / MINUTE_MS) !== minute) {
+      minute = Math.floor(at / MINUTE_MS);
+      says = clockSays(new Date(at));
+    }
+    return says;
+  };
+}
+function onTheMinute(tell) {
+  let timer;
+  const next = () => timer = setTimeout(() => (next(), tell()), MINUTE_MS - Date.now() % MINUTE_MS + 20);
+  next();
+  return () => clearTimeout(timer);
+}
+
 // packages/sdk/src/ui/chat-box.ts
 var readersOf = (controls, side) => `${side} ${side === "letters" ? controls.letters.about() : side === "feed" ? controls.feed.about() : controls.chat.about()}`;
 function createChatBox(typist, controls) {
@@ -126,6 +153,8 @@ function createChatBox(typist, controls) {
 }
 
 export {
+  createClock,
+  onTheMinute,
   readersOf,
   createChatBox,
   MARK,

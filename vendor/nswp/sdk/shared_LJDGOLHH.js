@@ -1,9 +1,13 @@
 import {
   BUY_TOO_OFTEN,
+  dropReceipt,
+  keepReceipt,
+  readKeptReceipt,
+  receiptStore,
   refusedWords,
   rowHere,
   worldSigner
-} from "./shared_GTUV7KI5.js";
+} from "./shared_H45I4FTA.js";
 import {
   CHECKING_PAID,
   NOT_PAID,
@@ -27,7 +31,7 @@ import {
   sendWell,
   setOwnHostsOnly,
   sha256
-} from "./shared_RNP6YJ24.js";
+} from "./shared_DTEHATQB.js";
 import {
   arrivedSettings,
   copiedRefused,
@@ -591,9 +595,12 @@ function mayWear(described, o) {
 }
 
 // packages/sdk/src/cancelled.ts
-import { CANCELLED_ROUTE, CANCELLED_SPLIT_CODE, cancelledAnswer, cleanMark, readCancelled, RECEIPT_ISSUERS } from "@nswp/core";
+import { CANCELLED_KIND, CANCELLED_NAME, CANCELLED_ROUTE, CANCELLED_SPLIT_CODE, cancelledAnswer, cleanMark, DEFAULT_RELAYS as DEFAULT_RELAYS2, queryRelays as queryRelays2, readCancelled, RECEIPT_ISSUERS } from "@nswp/core";
 var CANCELLED_RETRY_SEC = 300;
 var CANCELLED_FRESH_SECONDS = 3600;
+var CANCELLED_KEPT = { key: "nswp:cancelled", chars: 6e5, most: 40 };
+var CANCELLED_SLOW_MS = 1500;
+var cancelledOnRelays = async (issuer, names) => (await queryRelays2([...DEFAULT_RELAYS2], { kinds: [CANCELLED_KIND], authors: [issuer.pubkey], "#d": [...names], limit: names.length })).events;
 async function fetchCancelled(issuer, part = null) {
   if (typeof fetch !== "function") return null;
   if (part !== null && !/^[0-9a-f]$/.test(part)) return null;
@@ -615,11 +622,16 @@ async function fetchCancelled(issuer, part = null) {
 function createCancelled(o = {}) {
   const issuers = o.issuers ?? RECEIPT_ISSUERS;
   const source = o.source ?? fetchCancelled;
+  const relays = o.relays === void 0 ? o.source ? null : cancelledOnRelays : o.relays;
+  const store = o.storage === void 0 ? receiptStore() : o.storage;
   const now = o.now ?? (() => Math.floor(Date.now() / 1e3));
   const kept = /* @__PURE__ */ new Map();
   const nextTry = /* @__PURE__ */ new Map();
   const fetching = /* @__PURE__ */ new Map();
+  const asking = /* @__PURE__ */ new Map();
   const split = /* @__PURE__ */ new Set();
+  const silent = /* @__PURE__ */ new Set();
+  const again = /* @__PURE__ */ new Map();
   const listeners = /* @__PURE__ */ new Set();
   const changed = () => {
     for (const fn of [...listeners]) {
@@ -631,18 +643,61 @@ function createCancelled(o = {}) {
   };
   const said = (mark, issuer, at) => {
     const copies = [kept.get(`${issuer} *`), kept.get(`${issuer} ${mark[0]}`)].filter((c) => !!c);
-    const answers = copies.map((c) => cancelledAnswer(c, mark, at));
+    const newest = Math.max(...copies.map((c) => c.signedAt));
+    const answers = copies.filter((c) => c.signedAt === newest).map((c) => cancelledAnswer(c, mark, at));
     const issued = copies.length ? Math.max(...copies.map((c) => c.issuedAt)) : null;
     return { said: answers.includes("cancelled") ? "cancelled" : answers.includes("clear") ? "clear" : "unknown", issued };
   };
   const take = (event) => {
     const read = readCancelled(event, { issuers });
-    if (!read.ok) return false;
+    if (!read.ok) return null;
     const k = `${read.list.issuer.pubkey} ${read.list.part ?? "*"}`;
     const had = kept.get(k);
     if (had && had.signedAt >= read.list.signedAt) return false;
     kept.set(k, read.list);
     return true;
+  };
+  const readStored = () => {
+    try {
+      const text = store?.getItem(CANCELLED_KEPT.key);
+      const notes = text && text.length <= CANCELLED_KEPT.chars ? JSON.parse(text) : null;
+      if (!Array.isArray(notes)) return;
+      for (const note of notes.slice(0, CANCELLED_KEPT.most)) {
+        const read = readCancelled(note, { issuers });
+        if (read.ok && now() < read.list.validUntil) take(note);
+      }
+    } catch {
+    }
+  };
+  let looked = false;
+  const load = () => {
+    if (looked) return;
+    looked = true;
+    readStored();
+  };
+  const save = () => {
+    if (!store) return;
+    readStored();
+    const notes = [];
+    let room = CANCELLED_KEPT.chars - 2;
+    for (const c of [...kept.values()].filter((l) => now() < l.validUntil).sort((a, b) => b.signedAt - a.signedAt).slice(0, CANCELLED_KEPT.most)) {
+      const note = JSON.stringify(c.event);
+      if (note.length + 1 > room) continue;
+      room -= note.length + 1;
+      notes.push(note);
+    }
+    try {
+      store.setItem(CANCELLED_KEPT.key, `[${notes.join(",")}]`);
+    } catch {
+    }
+  };
+  const takeAll = (got) => {
+    const took = (Array.isArray(got) ? got.slice(0, CANCELLED_KEPT.most) : [got]).map(take);
+    if (took.includes(true)) {
+      save();
+      changed();
+    }
+    return took.some((t) => t !== null);
   };
   const fetchOne = (issuer, part) => {
     const key = `${issuer.pubkey} ${part ?? "*"}`;
@@ -657,37 +712,85 @@ function createCancelled(o = {}) {
       } catch {
         got = null;
       }
-      if (part === null && got === CANCELLED_SPLIT_CODE) return "split";
-      let any = false;
-      for (const copy of Array.isArray(got) ? got.slice(0, 16) : [got]) any = take(copy) || any;
+      if (part === null && got === CANCELLED_SPLIT_CODE) {
+        silent.delete(issuer.pubkey);
+        return "split";
+      }
+      const any = takeAll(got);
+      if (any) silent.delete(issuer.pubkey);
+      else silent.add(issuer.pubkey);
       if (part !== null && !any) split.delete(issuer.pubkey);
-      if (any) changed();
     })().finally(() => fetching.delete(key));
     fetching.set(key, going);
+    return going;
+  };
+  const fromRelays = (issuer, digit) => {
+    const key = `${issuer.pubkey} relays ${digit}`;
+    const under = asking.get(key);
+    if (under) return under;
+    if (!relays || now() < (nextTry.get(key) ?? 0)) return Promise.resolve();
+    nextTry.set(key, now() + CANCELLED_RETRY_SEC);
+    const going = (async () => {
+      try {
+        takeAll([...await relays(issuer, [CANCELLED_NAME, ...digit ? [`${CANCELLED_NAME}:${digit}`] : []])]);
+      } catch {
+      }
+    })().finally(() => asking.delete(key));
+    asking.set(key, going);
     return going;
   };
   const refresh = async (key, mark) => {
     const issuer = issuers.find((i) => i.pubkey === key);
     if (!issuer) return;
+    load();
     const m = mark === void 0 ? "" : cleanMark(mark);
+    const service = fromService(issuer, m);
+    if (relays) {
+      let slow;
+      const late = new Promise((done) => slow = setTimeout(() => done(true), CANCELLED_SLOW_MS));
+      const waited = silent.has(key) || await Promise.race([service.then(() => false), late]);
+      clearTimeout(slow);
+      if (waited || silent.has(key)) await fromRelays(issuer, m.slice(0, 1));
+    }
+    await service;
+  };
+  const fromService = async (issuer, m) => {
+    const key = issuer.pubkey;
     if (!split.has(key)) {
       if (await fetchOne(issuer, null) !== "split") return;
       split.add(key);
     }
     if (m) await fetchOne(issuer, m[0]);
   };
+  const answer = (mark, issuer) => {
+    const m = cleanMark(mark);
+    if (!m || !issuers.some((i) => i.pubkey === issuer)) return "unknown";
+    load();
+    const at = now();
+    const known = said(m, issuer, at);
+    if (known.said === "unknown" || known.issued === null || at - known.issued >= CANCELLED_FRESH_SECONDS) void refresh(issuer, m);
+    const k = `${issuer} ${m}`;
+    if (known.said === "cancelled" && !again.has(k)) {
+      const left = known.issued === null ? 0 : known.issued + CANCELLED_FRESH_SECONDS - at;
+      again.set(
+        k,
+        setTimeout(() => {
+          again.delete(k);
+          if (said(m, issuer, now()).said === "cancelled") answer(m, issuer);
+        }, Math.min(CANCELLED_FRESH_SECONDS, left > 0 ? left : CANCELLED_FRESH_SECONDS) * 1e3)
+      );
+    }
+    return known.said;
+  };
   return {
-    answer(mark, issuer) {
-      const m = cleanMark(mark);
-      if (!m || !issuers.some((i) => i.pubkey === issuer)) return "unknown";
-      const at = now();
-      const known = said(m, issuer, at);
-      if (known.said !== "cancelled" && (known.said === "unknown" || known.issued === null || at - known.issued >= CANCELLED_FRESH_SECONDS)) void refresh(issuer, m);
-      return known.said;
-    },
+    answer,
     take(event) {
-      const took = take(event);
-      if (took) changed();
+      load();
+      const took = take(event) === true;
+      if (took) {
+        save();
+        changed();
+      }
       return took;
     },
     refresh,
@@ -763,16 +866,16 @@ ${word}`;
 }
 
 // packages/sdk/src/selling.ts
-import { readReceipt, readThingForSale, saysForSale as saysForSale2, SELLING_OPEN } from "@nswp/core";
+import { cancelledMark, readReceipt, readThingForSale, saysForSale as saysForSale2, SELLING_OPEN } from "@nswp/core";
 var LOOK_AGAIN_MS = [4e3, 1e4, 2e4, 4e4, 9e4];
-var ASK_AGAIN_MS = [5e3, 15e3, 45e3, 12e4];
+var ASK_AGAIN_MS = [5e3, 15e3, 45e3, 12e4, 3e5];
+var askAgainAfter = (times) => ASK_AGAIN_MS[Math.min(times, ASK_AGAIN_MS.length) - 1];
 var UNSURE = "That didn't finish. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.";
 var NOT_SOLD_HERE = "This world can't sell this yet.";
 var NOT_LOOKED = `Couldn't look for it just now. Press "Look again" in a moment.`;
 var SALE_WAITS = {
   "sign-in": "This is for sale. Sign in if you have it already.",
-  again: "Couldn't check whether you have this. Trying again.",
-  press: "Couldn't check whether you have this. Press Check again."
+  again: "Can't check right now whether this is yours. It tries again by itself."
 };
 function salePrice(thing) {
   const sats = `${thing.sats.toLocaleString("en-US")} sat${thing.sats === 1 ? "" : "s"}`;
@@ -820,34 +923,101 @@ function createSelling(o) {
     return read.ok ? read.thing : null;
   };
   const sold = (thing) => saysForSale2(o.note(thing));
+  const store = o.storage === void 0 ? receiptStore() : o.storage;
+  let lists = null;
+  const cancelledLists = () => {
+    if (!lists) {
+      lists = o.cancelled ?? createCancelled({ now, ...o.issuers ? { issuers: o.issuers } : {} });
+      lists.onChange(changed);
+    }
+    return lists;
+  };
   const check = (thing, event) => {
     const me = o.me();
     if (!event || !me) return null;
     const r = readReceipt(event, { listing: thing, buyer: me, now: now(), ...o.issuers ? { issuers: o.issuers } : {} });
-    return r.ok ? { until: r.receipt.expiresAt } : null;
+    if (!r.ok) return null;
+    if (cancelledLists().answer(cancelledMark(r.receipt.fulfillment), r.receipt.issuer.pubkey) !== "cancelled") return { until: r.receipt.expiresAt };
+    dropReceipt(me, thing, event.id, store);
+    takenBack.add(key(thing));
+    return null;
+  };
+  const takenBack = /* @__PURE__ */ new Set();
+  const earlier = /* @__PURE__ */ new Map();
+  const theirs = (thing, k) => {
+    const me = o.me();
+    if (!me) return null;
+    if (!earlier.has(k)) earlier.set(k, readKeptReceipt(me, thing, store));
+    for (const got of [answered.get(k), earlier.get(k)]) {
+      const held = got ? check(thing, got.event) : null;
+      if (got && held) {
+        if (takenBack.delete(k)) keepReceipt(me, thing, got, store);
+        return { event: got.event, proof: got.proof, until: held.until };
+      }
+    }
+    return null;
+  };
+  const keepHere = (thing, k, got) => {
+    const me = o.me();
+    if (me && key(thing) === k && check(thing, got.event)) keepReceipt(me, thing, got, store);
   };
   const key = (thing) => `${o.me() ?? ""} ${thing}`;
   const waits = (k) => {
-    if (!o.me()) return "sign-in";
-    const s = silent.get(k);
-    return !s ? null : s.timer || asking.has(k) ? "again" : "press";
+    if (!o.me()) return !unheard() ? "sign-in" : justCome() ? null : "again";
+    return silent.has(k) ? "again" : null;
+  };
+  const unheard = () => !o.me() && !!o.who && !o.who.heard();
+  let listening = null;
+  const justCome = () => unheard() && (!listening || listening.times < 2);
+  let hearing = false;
+  const heardNow = () => {
+    if (!listening || unheard()) return;
+    clearTimeout(listening.timer);
+    listening = null;
+    changed();
+  };
+  const listen = (atOnce) => {
+    if (!unheard()) return;
+    if (!hearing) {
+      hearing = true;
+      o.who.onChange?.(heardNow);
+    }
+    if (atOnce) o.who.ask();
+    if (listening) return;
+    const next = (times) => {
+      const timer = setTimeout(() => {
+        if (!unheard()) return heardNow();
+        o.who.ask();
+        next(times + 1);
+        if (times === 1) changed();
+      }, askAgainAfter(times));
+      listening = { times, timer };
+    };
+    next(1);
   };
   const ask = (thing, atOnce = false) => {
+    if (!o.me()) return listen(atOnce);
     const signer = o.signer();
     const k = key(thing);
-    if (!signer || !o.me() || answered.get(k) || asking.has(k) || !atOnce && (answered.has(k) || silent.has(k))) return;
-    clearTimeout(silent.get(k)?.timer ?? void 0);
+    const before = silent.get(k);
+    if (!signer && before) return;
+    if (answered.get(k) || asking.has(k) || !atOnce && (answered.has(k) || before && before.asked)) return;
+    clearTimeout(before?.timer);
     asking.set(
       k,
-      haveFrom(signer, thing).then((r) => {
+      (signer ? haveFrom(signer, thing) : Promise.resolve({ is: "unanswered" })).then((r) => {
         asking.delete(k);
         if (r.is !== "unanswered" && !answered.get(k)) answered.set(k, r.is === "yours" ? { event: r.event, proof: r.proof } : null);
+        if (r.is === "yours") keepHere(thing, k, { event: r.event, proof: r.proof });
         if (answered.has(k)) silent.delete(k);
         else {
           const times = (silent.get(k)?.times ?? 0) + 1;
-          const wait = ASK_AGAIN_MS[times - 1];
-          const timer = wait === void 0 ? null : setTimeout(() => key(thing) === k ? ask(thing, true) : silent.delete(k), wait);
-          silent.set(k, { times, timer });
+          const again = () => {
+            if (key(thing) !== k) return void silent.delete(k);
+            if (o.signer()) return ask(thing, true);
+            silent.set(k, { times, timer: setTimeout(again, askAgainAfter(times)), asked: false });
+          };
+          silent.set(k, { times, timer: setTimeout(again, askAgainAfter(times)), asked: !!signer });
         }
         changed();
       })
@@ -866,23 +1036,24 @@ function createSelling(o) {
       if (got?.is === "none") none.add(k);
       if (unfinished.get(k) !== mine || key(thing) !== k) return null;
       if (got?.is !== "yours" || !check(thing, got.event)) continue;
-      keep2(k, got);
+      keep2(thing, k, got);
       return `The receipt came: ${name} is yours, in every world.`;
     }
     return `No receipt for ${name} yet. Press Buy again to look for it: what you paid is looked for first, and you see what is left to pay before anything goes.`;
   };
-  const keep2 = (k, got) => {
+  const keep2 = (thing, k, got) => {
     answered.set(k, { event: got.event, proof: got.proof ?? null });
+    keepHere(thing, k, { event: got.event, proof: got.proof ?? null });
     unfinished.delete(k);
     unsure.delete(k);
-    clearTimeout(silent.get(k)?.timer ?? void 0);
+    clearTimeout(silent.get(k)?.timer);
     silent.delete(k);
     changed();
   };
   const lookNow = async (thing, k, name) => {
     const signer = o.signer();
     const got = signer ? await haveFrom(signer, thing) : { is: "unanswered" };
-    if (got.is === "yours" && key(thing) === k && check(thing, got.event)) keep2(k, got);
+    if (got.is === "yours" && key(thing) === k && check(thing, got.event)) keep2(thing, k, got);
     if (check(thing, answered.get(k)?.event ?? null)) return { ok: true, said: `${name} is yours, in every world.` };
     if (got.is === "unanswered") return { ok: false, said: NOT_LOOKED };
     if (unsure.has(k)) unsure.set(k, "looked");
@@ -902,7 +1073,7 @@ function createSelling(o) {
       void later.then((a) => {
         if (unfinished.get(k) !== mine || key(thing) !== k) return;
         if (a.is === "bought" && check(thing, a.event)) {
-          keep2(k, a);
+          keep2(thing, k, a);
           say(`${name} is yours, in every world.`);
         } else if (a.is === "bought" || a.is === "unconfirmed") {
           unsure.delete(k);
@@ -921,6 +1092,7 @@ function createSelling(o) {
     async settled(thing, pressed = false) {
       if (!sold(thing)) return true;
       ask(thing, pressed);
+      if (theirs(thing, key(thing))) return true;
       await asking.get(key(thing));
       return answered.has(key(thing));
     },
@@ -929,13 +1101,12 @@ function createSelling(o) {
       const sale = forSale(thing);
       const k = key(thing);
       if (!answered.has(k)) ask(thing);
+      const held = theirs(thing, k);
+      if (held) return { is: "yours", thing: sale, until: held.until, receipt: held.event, proof: held.proof };
       if (!answered.has(k) && !(sale && (unfinished.has(k) || unsure.has(k)))) {
         const why = waits(k);
-        return { ...sale ? { is: "not-known", thing: sale } : { is: "not-here", asking: asking.has(k) }, ...why ? { waits: why } : {} };
+        return { ...sale ? { is: "not-known", thing: sale } : { is: "not-here", asking: asking.has(k) || justCome() }, ...why ? { waits: why } : {} };
       }
-      const got = answered.get(k) ?? null;
-      const held = check(thing, got?.event ?? null);
-      if (held && got) return { is: "yours", thing: sale, until: held.until, receipt: got.event, proof: got.proof };
       return sale ? { is: "for-sale", thing: sale, ...unfinished.has(k) ? { unfinished: true } : {}, ...unsure.has(k) ? { closed: unsure.get(k) } : {} } : { is: "not-here", asking: false };
     },
     own(thing) {
@@ -964,7 +1135,7 @@ function createSelling(o) {
         if (answer.is === "unanswered" && key(thing) === k) {
           const got = await haveFrom(signer, thing);
           if (key(thing) === k && got.is === "yours" && check(thing, got.event)) {
-            keep2(k, got);
+            keep2(thing, k, got);
             return { ok: true, said: `${sale.name} is yours, in every world.` };
           }
           answer = certain(heard) ?? answer;
@@ -984,7 +1155,7 @@ function createSelling(o) {
         if (answer.is === "refused") changed();
       }
       if (answer.is === "bought" && check(thing, answer.event)) {
-        keep2(k, answer);
+        keep2(thing, k, answer);
         return { ok: true, said: `${sale.name} is yours, in every world.` };
       }
       if (answer.is === "bought" || answer.is === "unconfirmed") return { ok: false, said: "Paid, but the receipt isn't here yet. Don't pay again: it is being looked for.", later: lookAgain(thing, k, sale.name) };
@@ -1000,7 +1171,7 @@ function createSelling(o) {
 }
 
 // packages/sdk/src/bag.ts
-import { BAG_KIND, BAG_LIMITS, bagIn, bagTints, changeBag, tintBag, DEFAULT_RELAYS as DEFAULT_RELAYS2, itemCoordinate as itemCoordinate2, newestBag, publishEvent, queryRelays as queryRelays2, RELAY_PICK, SITE_MARKS, verifyEvent as verifyEvent3 } from "@nswp/core";
+import { BAG_KIND, BAG_LIMITS, bagIn, bagTints, changeBag, tintBag, DEFAULT_RELAYS as DEFAULT_RELAYS3, itemCoordinate as itemCoordinate2, newestBag, publishEvent, queryRelays as queryRelays3, RELAY_PICK, SITE_MARKS, verifyEvent as verifyEvent3 } from "@nswp/core";
 var FRESH_MS = 6e4;
 var ADD_REFUSED = {
   item: "This can't be added.",
@@ -1010,9 +1181,9 @@ var ADD_REFUSED = {
 };
 function createBag(opts) {
   const now = opts.now ?? (() => Date.now());
-  const query = opts.query ?? queryRelays2;
+  const query = opts.query ?? queryRelays3;
   const publish = opts.publish ?? publishEvent;
-  const usual = () => opts.relays ?? DEFAULT_RELAYS2;
+  const usual = () => opts.relays ?? DEFAULT_RELAYS3;
   const store = (() => {
     if (opts.storage !== void 0) return opts.storage;
     try {

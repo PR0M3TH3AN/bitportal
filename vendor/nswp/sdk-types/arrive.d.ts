@@ -60,6 +60,8 @@ export interface ArrivalTimes {
  * Call it first thing, before the scene is built. Calling it again does nothing.
  */
 export declare function arriveImmersive(o?: ArriveImmersiveOptions): void;
+/** Whether a headset session has been asked for on arriving: whoever is here wears one, before a controller says so. */
+export declare const headsetComing: () => boolean;
 /**
  * The session asked for on arriving, for the world's renderer to take over (`renderer.xr.setSession`, then
  * `sayInputSources(session)`, so its controllers reach the world): null if none

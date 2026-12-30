@@ -25,7 +25,9 @@ export interface PresenceOptions {
     /**
      * Where the visitor arrived, for stepping them aside if they join and find themselves inside someone (protocol/
      * 01-worlds.md, "Places to arrive"): the places of the entry point they came by (`entryPlaces`), where they may
-     * stand, and whether they are stepping or turning now. Asked when they join. Only the one arriving is ever moved,
+     * stand, and whether they are stepping or turning now. Asked when they join, and again when they join another
+     * room than the last: somebody who walks from their own room into a place many are in arrives there too, where they
+     * stand at one of its places. Anywhere else in it they are left where they are. Only the one arriving is ever moved,
      * once, soon after they join, and never while they are stepping or turning; in a headset it is the same jump a
      * step is, never a slide, made through `jump` where it is given (the headset input's, which fades it for someone
      * whose `fade` is on). Left out, they are stepped a little way round their spot as before (`spawnOffset`).

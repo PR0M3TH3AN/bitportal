@@ -95,6 +95,7 @@ export interface XrConsole {
         };
         note: string;
         card: string;
+        clock: string;
         arm: "left" | "right" | "";
         menu: "world" | "kit";
     };

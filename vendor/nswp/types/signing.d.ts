@@ -802,9 +802,12 @@ export type SignerReply = {
  * wasn't sent. "unclaimed", their account has no larger room there; "not-ours", not a record signed for this page
  * lately; "limited", no more goes today (or the same record was asked more than three times); "offline", BitRelay couldn't
  * be reached; "full", their storage there has no room for a record that adds to it, `said` beside it where BitRelay said so.
+ * `room`, with an `ok`: about how full their room for worlds' records is by now, in percent and in steps of five, rounded
+ * down. Left out where the signer doesn't know, or doesn't say.
  */
 export interface RelayPublished {
     ok: boolean;
+    room?: number;
     said?: string;
     why?: (typeof RELAY_NOT_SENT)[number];
 }

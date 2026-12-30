@@ -1,22 +1,27 @@
 import {
   MARK,
   createChatBox,
+  createClock,
+  onTheMinute,
   readersOf
-} from "./shared_4HNWKOUD.js";
+} from "./shared_XU2NNW7N.js";
 import {
   PIECE_SELECTORS,
+  keepPresses,
   skinCss,
   skinnable,
   tabMovedAway,
   wholeTabShown,
   wholeTabsBand
-} from "./shared_4QKFJ262.js";
+} from "./shared_DSK6ISAW.js";
 import {
   barWheel,
   edgesCovered,
+  menuKeySaid,
   overWorld,
+  pageHoldsMouse,
   watchCover
-} from "./shared_MB43EVBN.js";
+} from "./shared_KRSKEGKP.js";
 import {
   createHoldWatch,
   headsetBrowser,
@@ -28,7 +33,7 @@ import {
 } from "./shared_5WQJYRBA.js";
 import {
   signerKeyNow
-} from "./shared_GTUV7KI5.js";
+} from "./shared_H45I4FTA.js";
 import {
   FAINT_KEY,
   ICONS,
@@ -46,7 +51,7 @@ import {
   sayStays,
   sayWhole,
   scrollMore
-} from "./shared_RNP6YJ24.js";
+} from "./shared_DTEHATQB.js";
 import {
   escapeDoes,
   escapeHeld,
@@ -67,6 +72,7 @@ function portHere(controls) {
     run: (id, typed, file) => controls.run(id, typed, file),
     say: (text, more) => controls.say(text, more),
     onSay: (fn) => controls.onSay(fn),
+    onUnsay: (fn) => controls.onUnsay(fn),
     signal: (name) => controls.signal(name),
     onSignal: (fn) => controls.onSignal(fn),
     setPinned: (tab, pinned) => controls.setPinned(tab, pinned),
@@ -338,6 +344,9 @@ svg { width: ${SHEET_LOOK.text.icon}em; height: ${SHEET_LOOK.text.icon}em; fill:
   padding: 4px 8px; border-radius: 7px; font-size: .82em; font-weight: 600; letter-spacing: .01em;
   background: rgba(var(--glass), .94); color: rgb(var(--ink)); border: 1px solid rgba(var(--ink), .14); }
 @media (hover: hover) and (pointer: fine) { :is(.menu, .quiet):hover .hint { display: block; } }
+/* Its key, while the page holds the mouse and nothing can be pointed at: on the corner, as the bar's keys have theirs. */
+:is(.menu, .quiet) .num { position: absolute; top: -6px; right: -2px; background: rgba(var(--glass), .94); pointer-events: none; }
+:is(.menu, .quiet) .num:empty { display: none; }
 :host([data-corner^="bottom"]) .quiet .hint { top: auto; bottom: calc(100% + 6px); }
 :host([data-corner$="left"]) .quiet .hint { right: auto; left: 0; }
 /* Fill the screen: small, top centre, on a desk while it isn't filled. */
@@ -362,6 +371,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .low { position: absolute; left: 0; right: 0; bottom: max(10px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 12px; }
 .target { max-width: min(92vw, 640px); padding: 6px 14px; border-radius: 999px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .target:empty { visibility: hidden; }
+.target[hidden] { display: none; }
 /* Still loading, though they are in (controls.setLoading): the world's words, how far, and a line that fills. Above
    what is pointed at, and pressing nothing. */
 .loading { position: relative; overflow: hidden; max-width: min(92vw, 520px); padding: 6px 16px 8px; border-radius: 999px;
@@ -617,7 +627,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .line.far.unknown .track i { width: 30%; animation: loading-run 4s ease-in-out infinite; }
 :host(:not(.moving)) .line.far.unknown .track i { width: 100%; border-radius: 0; opacity: ${SHEET_LOOK.far.still}; background: repeating-linear-gradient(90deg, rgb(var(--accent)) 0 ${SHEET_LOOK.far.dash[0]}px, transparent ${SHEET_LOOK.far.dash[0]}px ${SHEET_LOOK.far.dash[0] + SHEET_LOOK.far.dash[1]}px); }
 /* The chat's pane and nothing else, for a world whose client has the menu. */
-:host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
+:host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .clock, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
 .row .detail { display: block; margin-top: ${SHEET_LOOK.row.detailAt}px; font-size: ${alpha(SHEET_LOOK.row.detail)}em; line-height: ${SHEET_LOOK.text.line}; color: rgba(var(--ink), ${alpha(SHEET_LOOK.row.detailInk)}); }
 /* A row typed into: a box and its button, and under them where what is typed goes. */
@@ -725,6 +735,22 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .close { min-height: ${SHEET_LOOK.foot.close.height}px; padding: 0 ${SHEET_LOOK.foot.close.padX}px; border-radius: ${SHEET_LOOK.foot.close.corners}px; border: 1px solid rgba(var(--ink), ${alpha(SHEET_LOOK.foot.close.edge)}); }
 .close:hover { border-color: rgb(var(--ink)); }
 
+/* ---- the clock (ui/clock.ts): over the sheet's top right corner, or in its foot beside Close where nothing fits above.
+   Read, never pressed: a press on it is a press on what is behind it. */
+.clock { position: absolute; right: 0; bottom: 0; display: flex; align-items: baseline; gap: ${SHEET_LOOK.clock.between}px; padding: ${lengths(SHEET_LOOK.clock.pad)}; border-radius: ${SHEET_LOOK.clock.corners}px;
+  white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+.clock[hidden] { display: none; }
+.clock.no-room { visibility: hidden; }
+:is(.clock, .clock-in) span { font-size: ${alpha(SHEET_LOOK.clock.day)}em; color: rgba(var(--ink), ${alpha(SHEET_LOOK.clock.dayInk)}); }
+:is(.clock, .clock-in) b { font-size: ${alpha(SHEET_LOOK.clock.time)}em; line-height: ${SHEET_LOOK.clock.line}; font-weight: ${SHEET_LOOK.clock.weight}; }
+/* In the foot, the date goes to a second line, out of sight, where there is room for the time alone: the time is laid
+   first, at the right, and is never made narrower than it is. */
+.clock-in { flex: 0 1 auto; min-width: min-content; margin-left: auto; display: flex; flex-flow: row-reverse wrap; justify-content: flex-start; align-content: flex-start; align-items: baseline; column-gap: ${SHEET_LOOK.clock.between}px;
+  height: ${alpha(SHEET_LOOK.clock.inside * SHEET_LOOK.clock.line)}em; overflow: hidden; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+.clock-in[hidden] { display: none; }
+.clock-in b { order: -1; font-size: ${alpha(SHEET_LOOK.clock.inside)}em; }
+.clock-in:not([hidden]) + .close { margin-left: 0; }
+
 /* ---- the world's own tile, just left of the menu's (controls.worldMenu): the same glass tile, in the world's colour,
    whatever look the visitor chose. A picture of the world's own is drawn inside its frame, never in place of it; its
    place is the kit's, and no world moves it. */
@@ -737,7 +763,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .world-tile[hidden] { display: none; }
 .world-tile .hint { right: 0; }
 /* The world's own menu in the sheet: the same sheet in the same place, in the world's colour. */
-.sheet.world { --accent: var(--world); }
+:is(.sheet, .clock).world { --accent: var(--world); }
 /* The way to the other menu, at the head of the tabs: the arch in the world's menu, the world's tile in BitPortal's. */
 .tab.switch { gap: 8px; }
 .tab.switch .mark { width: ${Math.round(A.w * 0.62)}px; height: ${Math.round(A.h * 0.62)}px; border-radius: ${Math.round(A.top * 0.62)}px ${Math.round(A.top * 0.62)}px ${Math.round(A.bottom * 0.62)}px ${Math.round(A.bottom * 0.62)}px; }
@@ -823,7 +849,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 :host(.moving.arriving) .key { animation: rise .32s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i) * 45ms + 120ms); }
 :host(.moving.arriving) .id, :host(.moving.arriving) .menu { animation: rise .32s cubic-bezier(.2, .8, .2, 1) both; }
 :host(.moving) .sheet:not([hidden]) { animation: fill-in .16s ease-out both; }
-:host(.moving) .sheet:not([hidden]) > :not(.room) { animation: hold-in .16s ease-out both; }
+:host(.moving) :is(.sheet:not([hidden]) > :not(.room), .clock:not([hidden])) { animation: hold-in .16s ease-out both; }
 :host(.moving) .sheet:not([hidden])::after { content: ""; position: absolute; inset: 0; border: 1px solid rgba(var(--accent), .9); border-radius: inherit; pointer-events: none;
   animation: trace .14s ease-out both, trace-settle .3s ease-out .14s both; }
 /* Rows come in, when a tab is chosen or the menu comes up: by how they are seen, a few at a time, never where they are. */
@@ -877,6 +903,7 @@ function mountMenu(port, opts = {}) {
   const chatOnly = opts.only === "chat";
   if (chatOnly) host.classList.add("chat-only");
   const root = host.attachShadow({ mode: "open" });
+  const stopPresses = keepPresses(root);
   let style = "";
   let skinSheet = null;
   let skinStyle = null;
@@ -903,8 +930,9 @@ function mountMenu(port, opts = {}) {
   const barShown = (presence, pad = false) => !pad && presence === "full";
   const hint = () => el("span", { class: "hint", "aria-hidden": "true" }, "Menu, M");
   const backFace = () => el("span", { class: "back-face", "aria-hidden": "true" });
-  const menu = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint());
-  const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint());
+  const keyTag = () => el("kbd", { class: "num mono", "aria-hidden": "true" });
+  const menu = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint(), keyTag());
+  const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint(), keyTag());
   const worldFace = el("span", { class: "face", "aria-hidden": "true" });
   const worldHint = el("span", { class: "hint", "aria-hidden": "true" });
   const worldTile = el("button", { class: "world-tile glass", type: "button", "aria-haspopup": "dialog", "aria-expanded": "false", hidden: "" }, worldFace, worldHint);
@@ -1084,6 +1112,8 @@ function mountMenu(port, opts = {}) {
     if (!item && !pin) return;
     setAttr(b, "class", item ? `key ${item.tone}${item.kept ? " kept" : ""}${item.faint ? " faint" : ""}${item.world ? " world" : ""}` : "key pin normal");
     setAttr(b, "aria-label", item ? item.world ? `${item.label}, from ${item.world}` : item.label : `${pin.label}: a tab you keep on your bar`);
+    setAttr(b, "data-press", item ? item.id : `pin ${pin.id}`);
+    setAttr(b, "data-means", item ? item.label : pin.label);
     setAttr(b, "aria-pressed", item ? item.on === null ? null : String(item.on) : String(!!s.on));
     if (b.style.getPropertyValue("--i") !== String(s.at)) b.style.setProperty("--i", String(s.at));
     setText(b.querySelector(".name"), item ? item.short : pin.label);
@@ -1135,7 +1165,9 @@ function mountMenu(port, opts = {}) {
   const close = el("button", { class: "close", type: "button" }, "Close");
   const pinWords = el("span");
   const pinIt = el("button", { class: "pin-it", type: "button", "aria-pressed": "false" }, icon("pin"), pinWords);
-  const foot = el("div", { class: "foot" }, pinIt, close);
+  const clockPlate = el("div", { class: "clock glass", hidden: "" }, el("span"), el("b"));
+  const clockInFoot = el("div", { class: "clock-in", hidden: "" }, el("span"), el("b"));
+  const foot = el("div", { class: "foot" }, pinIt, clockInFoot, close);
   const room = el("div", { class: "room", "aria-hidden": "true" });
   const measure = el("div", { class: "measure", "aria-hidden": "true", inert: "" });
   const sheet = el("section", { class: "sheet glass", role: "dialog", "aria-label": "Menu", hidden: "" }, tabbar, rows, note, said, room, foot);
@@ -1161,7 +1193,7 @@ function mountMenu(port, opts = {}) {
   let rowsFor = "";
   let rowsOpen = false;
   let arrivingTimer = null;
-  root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id, worldTile, menu, quiet, asWho, full, says, chat, sheet, measure, el("div", { class: "low" }, loadingLine, target, bar));
+  root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id, worldTile, menu, quiet, asWho, full, says, chat, clockPlate, sheet, measure, el("div", { class: "low" }, loadingLine, target, bar));
   (opts.parent ?? document.body).append(host);
   let open = false;
   let section = "";
@@ -1960,6 +1992,39 @@ function mountMenu(port, opts = {}) {
     }
     return Math.min(ruled, Math.max(SHEET_LEAST, foot2 - all.top - TOP_GAP));
   };
+  const roomUnderClock = (across) => {
+    const all = host.getBoundingClientRect();
+    const foot2 = all.bottom - parseFloat(getComputedStyle(sheet).bottom);
+    const right = all.left + (all.width + across) / 2;
+    const left = right - clockPlate.offsetWidth;
+    let top = all.top + 4 - TOP_GAP;
+    for (const thing of [id, menu, worldTile, quiet, asWho, full]) {
+      const r = thing.getBoundingClientRect();
+      const low = thing === asWho ? r.bottom - asDown : r.bottom;
+      if (r.width > 0 && r.right + TOP_GAP > left && r.left - TOP_GAP < right && low < foot2) top = Math.max(top, low);
+    }
+    return foot2 - top - TOP_GAP - clockPlate.offsetHeight - SHEET_LOOK.clock.gap;
+  };
+  const standClock = () => {
+    if (sheet.hidden || !clockPlate.isConnected) return;
+    clockPlate.style.right = `${(host.clientWidth - sheet.offsetWidth) / 2}px`;
+    clockPlate.style.bottom = `${parseFloat(getComputedStyle(sheet).bottom) + sheet.offsetHeight + SHEET_LOOK.clock.gap}px`;
+  };
+  const clockWatch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(standClock);
+  clockWatch?.observe(sheet);
+  const clockNow = createClock();
+  const sayClock = () => {
+    const { day, time } = clockNow();
+    for (const [span, b] of [clockPlate.children, clockInFoot.children]) setText(span, day), setText(b, time);
+  };
+  let stopClock = null;
+  const tendClock = () => {
+    clockPlate.hidden = !open;
+    if (!open) return void (stopClock?.(), stopClock = null);
+    clockPlate.classList.toggle("world", controls.menuOf === "world");
+    sayClock();
+    stopClock ??= onTheMinute(sayClock);
+  };
   const sizeSheet = (view, layOut) => {
     lastView = view;
     lastLayOut = layOut;
@@ -1977,12 +2042,12 @@ function mountMenu(port, opts = {}) {
     const inSheet = says.parentElement === sheet;
     if (inSheet) says.classList.add("one");
     const across = sheet.getBoundingClientRect().width;
-    const tallest = roomFor(across);
+    let tallest = roomFor(across);
     sheet.style.maxHeight = "none";
     const wide = Math.round(across);
     measure.style.width = `${across}px`;
     const here = tallOf(rows, note, said);
-    const around = sheet.getBoundingClientRect().height - here;
+    let around = sheet.getBoundingClientRect().height - here;
     const at = placeOf(wide);
     let most = here;
     const still = /* @__PURE__ */ new Set();
@@ -2002,6 +2067,14 @@ function mountMenu(port, opts = {}) {
     }
     measure.replaceChildren();
     for (const key of [...measured.keys()]) if (!still.has(key)) measured.delete(key);
+    const under = tucked.size ? 0 : roomUnderClock(across);
+    const above = under >= Math.min(tallest, around + most, SHEET_LOOK.clock.keeps);
+    if (above) tallest = Math.min(tallest, under);
+    clockPlate.classList.toggle("no-room", !above);
+    if (clockInFoot.hidden !== above) {
+      clockInFoot.hidden = above;
+      around = sheet.getBoundingClientRect().height - here;
+    }
     sheet.style.maxHeight = `${tallest}px`;
     if (heldFor !== at) {
       heldFor = at;
@@ -2012,6 +2085,7 @@ function mountMenu(port, opts = {}) {
     if (inSheet) says.classList.remove("one");
     rows.scrollTop = scrolled;
     cue();
+    standClock();
   };
   let resized = null;
   const onWindowSize = () => {
@@ -2021,6 +2095,7 @@ function mountMenu(port, opts = {}) {
     untuck();
     heldFor = "";
     heldTall = 0;
+    standClock();
     if (resized) clearTimeout(resized);
     resized = setTimeout(() => {
       resized = null;
@@ -2136,8 +2211,10 @@ function mountMenu(port, opts = {}) {
       const words = b.querySelector(".hint");
       if (!b.classList.contains("back") && words && words.textContent !== w) words.textContent = w;
     }
-    title.textContent = view.title;
-    address.textContent = view.address;
+    const byKey = menuKeySaid(view, { mouse: view.mouse === true || pageHoldsMouse(), open, up });
+    for (const [b, k] of [[menu, byKey.menu], [quiet, byKey.quiet]]) setText(b.querySelector(".num"), k);
+    setText(title, view.title);
+    setText(address, view.address);
     const you = whole.sections.find((section2) => section2.id === "you")?.card ?? null;
     sayWho(you && you.copy && you.tag !== "Guest" ? you : null);
     const noFull = view.presence === "quiet" && !whole.world?.press && archSwaps(whole) || !fullscreenButton.shown() || view.presence === "hidden" || asWho.classList.contains("shown");
@@ -2154,6 +2231,7 @@ function mountMenu(port, opts = {}) {
       loadingLine.classList.toggle("unknown", loads.fraction === null);
       loadingFill.style.setProperty("--f", String(loads.fraction ?? 0));
     }
+    target.hidden = open;
     const shown = [view.target, ...view.detail].join("\n");
     if (target.dataset.shown !== shown) {
       target.dataset.shown = shown;
@@ -2221,7 +2299,7 @@ function mountMenu(port, opts = {}) {
     tabs.replaceChildren(
       ...switchTab(whole),
       ...view.sections.map((s) => {
-        return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
+        return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "data-press": `tab ${s.id}`, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
       })
     );
     const showing = open ? section : "";
@@ -2234,7 +2312,7 @@ function mountMenu(port, opts = {}) {
     });
     const current = view.sections.find((s) => s.id === section);
     const drawSwatch = (item) => {
-      const b = el("button", { class: `swatch${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) }, el("i"), el("u"), item.label);
+      const b = el("button", { "data-press": item.id, "data-means": item.label, class: `swatch${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) }, el("i"), el("u"), item.label);
       b.style.setProperty("--c", item.color);
       b.addEventListener("click", () => press(item));
       return b;
@@ -2250,7 +2328,7 @@ function mountMenu(port, opts = {}) {
       }
       const b = el(
         "button",
-        { class: `tile${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) },
+        { "data-press": item.id, "data-means": item.label, class: `tile${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) },
         shown2,
         el("span", {}, item.label),
         ...item.mark ? [el("i", { class: "corner-mark", "aria-hidden": "true" }, icon(item.mark))] : []
@@ -2270,7 +2348,7 @@ function mountMenu(port, opts = {}) {
       const b = el(
         "button",
         // A world's row says whose it is to someone who can't see its look.
-        { "data-row": item.id, class: `row ${item.tone}${item.waits ? " waits" : ""}${item.world ? " world" : ""}`, type: "button", ...item.waits ? { "aria-disabled": "true" } : {}, ...item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}, ...item.on === null ? {} : { "aria-pressed": String(item.on) } },
+        { "data-row": item.id, "data-press": item.id, "data-means": item.label, class: `row ${item.tone}${item.waits ? " waits" : ""}${item.world ? " world" : ""}`, type: "button", ...item.waits ? { "aria-disabled": "true" } : {}, ...item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}, ...item.on === null ? {} : { "aria-pressed": String(item.on) } },
         icon(item.icon),
         el("span", { class: "grow" }, item.label, item.detail ? el("small", { class: "detail" }, item.detail) : null),
         item.on !== null && el("span", { class: "state" }, item.on ? "On" : "Off"),
@@ -2387,6 +2465,7 @@ function mountMenu(port, opts = {}) {
     said.replaceChildren(...current?.said ? [el("b", {}, current.said.from), current.said.note] : []);
     sheet.hidden = !open;
     outside.hidden = !open;
+    tendClock();
     if (open ? says.parentElement !== sheet : says.parentElement === sheet) {
       for (const line of says.children) line.classList.remove("coming");
       if (open) sheet.insertBefore(says, foot);
@@ -2567,6 +2646,7 @@ function mountMenu(port, opts = {}) {
     const pin = view.pins.find((p) => p.key && p.key === key);
     if (pin) openPin(pin.id);
   };
+  let escapeOurs = false;
   const onKey = (e) => {
     if (host.hidden || !plainPress(e)) return;
     const at = e.composedPath()[0];
@@ -2576,20 +2656,22 @@ function mountMenu(port, opts = {}) {
       return choose();
     }
     clearChoice();
+    if (e.repeat) return;
     if (e.key === "Escape" && !chatOnly && up && !open) {
       e.preventDefault();
+      escapeOurs = true;
       return stepOut();
     }
     if (e.key === "Escape" && !chatOnly) {
       const does = escapeDoes({ menuOpen: open, held: escapeHeld() });
-      if (does !== "nothing") e.preventDefault();
+      if (does !== "nothing") e.preventDefault(), escapeOurs = true;
       if (does === "close-menu") return setOpen(false);
       if (does === "open-menu") return setOpen(true);
       if (does === "leave-fullscreen") return void leaveFullscreen();
     }
     const view = controls.view();
     if (!chatOnly && view.keys.menu && e.key.toLowerCase() === view.keys.menu && view.presence !== "hidden") return setOpen(!open);
-    if (view.keys.chat && view.chat.ready && view.presence !== "hidden" && !open && !e.repeat && (e.key.toLowerCase() === view.keys.chat || e.key === "Enter" && at?.tagName !== "BUTTON" && at?.tagName !== "A")) {
+    if (view.keys.chat && view.chat.ready && view.presence !== "hidden" && !open && (e.key.toLowerCase() === view.keys.chat || e.key === "Enter" && at?.tagName !== "BUTTON" && at?.tagName !== "A")) {
       e.preventDefault();
       return setChatOpen(true);
     }
@@ -2601,12 +2683,19 @@ function mountMenu(port, opts = {}) {
   };
   addEventListener("keydown", onKey);
   const onEscapeFirst = (e) => {
-    if (e.key !== "Escape" || !open || chatOnly || host.hidden || !plainPress(e)) return;
+    if (e.key !== "Escape") return;
+    if (e.repeat) {
+      if (escapeOurs) e.preventDefault(), e.stopImmediatePropagation();
+      return;
+    }
+    escapeOurs = false;
+    if (!open || chatOnly || host.hidden || !plainPress(e)) return;
     const at = e.composedPath()[0];
     if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
     if (escapeDoes({ menuOpen: open, held: escapeHeld() }) !== "close-menu") return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    escapeOurs = true;
     setOpen(false);
   };
   addEventListener("keydown", onEscapeFirst, true);
@@ -2618,6 +2707,7 @@ function mountMenu(port, opts = {}) {
     draw();
   });
   document.addEventListener("fullscreenchange", draw);
+  document.addEventListener("pointerlockchange", draw);
   const onTabKey = (e) => {
     if (!open || host.hidden || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     const at = e.composedPath()[0];
@@ -2737,6 +2827,9 @@ function mountMenu(port, opts = {}) {
     keepSaysClear();
     stay(whole);
   });
+  const stopUnsay = controls.onUnsay?.((text) => {
+    for (const [key, up2] of [...saysUp]) if (JSON.parse(key)[0] === text) up2.away();
+  });
   let framed;
   let queued = false;
   const drawSoon = () => {
@@ -2833,6 +2926,7 @@ function mountMenu(port, opts = {}) {
       framed = void 0;
       queued = false;
       stopAsking();
+      stopPresses();
       removeEventListener("focus", onPageFocus);
       removeEventListener("resize", onWindowSize);
       topWatch?.disconnect();
@@ -2843,6 +2937,7 @@ function mountMenu(port, opts = {}) {
       for (const type of PRESS_ENDS) removeEventListener(type, pressOver, true);
       document.removeEventListener("visibilitychange", pressOver);
       stopSay();
+      stopUnsay?.();
       stopSeen?.();
       if (saysClear) clearInterval(saysClear);
       clearChoice();
@@ -2853,12 +2948,15 @@ function mountMenu(port, opts = {}) {
       removeEventListener("keydown", onEscapeFirst, true);
       stopLeft();
       document.removeEventListener("fullscreenchange", draw);
+      document.removeEventListener("pointerlockchange", draw);
       removeEventListener("keydown", onSummonKey, listening);
       removeEventListener("pointerdown", onGamePress, true);
       for (const type of PRESSES) removeEventListener(type, onAnyPress, true);
       removeEventListener("pointermove", onPointerAt, true);
       cancelAnimationFrame(stayFrame);
       rowsSized?.disconnect();
+      clockWatch?.disconnect();
+      stopClock?.();
       removeEventListener("keydown", onTabKey, true);
       removeEventListener("keyup", swallow, listening);
       for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) removeEventListener(type, onTouch, watching);
