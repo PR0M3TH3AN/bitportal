@@ -20,9 +20,9 @@ import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared_2B2HM3EH.js";
-import "./shared_4HNWKOUD.js";
-import "./shared_4QKFJ262.js";
+} from "./shared_2RPTTCHU.js";
+import "./shared_XU2NNW7N.js";
+import "./shared_DSK6ISAW.js";
 import {
   VISITOR_SWITCHES,
   addDeskControls,
@@ -34,16 +34,16 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared_UV6MAILZ.js";
-import "./shared_DZTGJ7A6.js";
+} from "./shared_S2MWKELY.js";
+import "./shared_JF3KHC23.js";
 import {
   onCoverChange
-} from "./shared_MB43EVBN.js";
+} from "./shared_KRSKEGKP.js";
 import "./shared_AU6HJ4RZ.js";
 import {
   addViewCover
 } from "./shared_5WQJYRBA.js";
-import "./shared_GTUV7KI5.js";
+import "./shared_H45I4FTA.js";
 import "./shared_CJDMDG76.js";
 import {
   BAR_FIRST,
@@ -54,7 +54,7 @@ import {
   helpWords,
   mixHex,
   standardTab
-} from "./shared_RNP6YJ24.js";
+} from "./shared_DTEHATQB.js";
 import "./shared_RQ4ZPILV.js";
 import {
   arriveWith,
@@ -399,6 +399,7 @@ function mergeView(base, world, from) {
     presence: world.level === "hidden" ? "hidden" : world.playing ? "quiet" : "full",
     level: world.level,
     playing: world.playing === true,
+    mouse: world.mouse === true,
     // Held in the world's left, drawn low on the left of its view: this page's lines stand on the right (ui/hud.ts).
     heldSide: world.state.heldSide === "left" ? "left" : base.heldSide,
     corner: world.corner ?? base.corner,
@@ -482,6 +483,7 @@ function portBelow(frame, opts) {
   const watchers = /* @__PURE__ */ new Set();
   const viewers = /* @__PURE__ */ new Set();
   const sayers = /* @__PURE__ */ new Set();
+  const unsayers = /* @__PURE__ */ new Set();
   let origin = "";
   let speaks = false;
   let world = null;
@@ -764,9 +766,15 @@ function portBelow(frame, opts) {
       });
       return;
     }
+    const under = (words) => `${world?.title || new URL(origin).host}: ${words}`;
     if (word.what === "say") {
-      const text = `${world?.title || new URL(origin).host}: ${word.say}`;
+      const text = under(word.say);
       for (const fn of [...sayers]) fn(text, word.more);
+      return;
+    }
+    if (word.what === "unsay") {
+      const text = under(word.unsay);
+      for (const fn of [...unsayers]) fn(text);
       return;
     }
     if (word.what === "settings") {
@@ -912,6 +920,14 @@ function portBelow(frame, opts) {
         stop();
       };
     },
+    onUnsay(fn) {
+      unsayers.add(fn);
+      const stop = controls.onUnsay(fn);
+      return () => {
+        unsayers.delete(fn);
+        stop();
+      };
+    },
     signal(name) {
       controls.signal(name);
       if (name === "menuTab") return void (open && say({ open: true, ...tabNow() }));
@@ -1013,6 +1029,7 @@ function portBelow(frame, opts) {
       watchers.clear();
       viewers.clear();
       sayers.clear();
+      unsayers.clear();
       menu = null;
     }
   };

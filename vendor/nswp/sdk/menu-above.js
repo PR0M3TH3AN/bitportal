@@ -1,17 +1,18 @@
 import {
   LENT,
   createLentTab
-} from "./shared_MTJTBMD6.js";
+} from "./shared_ADRX2VQ3.js";
 import {
   visitorsOwnRow
-} from "./shared_UV6MAILZ.js";
-import "./shared_DZTGJ7A6.js";
+} from "./shared_S2MWKELY.js";
+import "./shared_JF3KHC23.js";
 import {
   barWheel,
   coverMayHaveChanged,
   onCoverChange,
-  overWorld
-} from "./shared_MB43EVBN.js";
+  overWorld,
+  pageHoldsMouse
+} from "./shared_KRSKEGKP.js";
 import {
   isSummons
 } from "./shared_AU6HJ4RZ.js";
@@ -25,7 +26,7 @@ import {
   helpWords,
   loadPicture,
   plainPress
-} from "./shared_RNP6YJ24.js";
+} from "./shared_DTEHATQB.js";
 import {
   changeSettings,
   currentSettings,
@@ -354,7 +355,7 @@ function portAbove(controls, opts = {}) {
     waiting = null;
     if (!has) return;
     const view = controls.view();
-    const world = { ...describeWorld(view, stateNow(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView() };
+    const world = { ...describeWorld(view, stateNow(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView(), ...pageHoldsMouse() ? { mouse: true } : {} };
     const text = JSON.stringify(world);
     if (text !== last) {
       last = text;
@@ -399,12 +400,16 @@ function portAbove(controls, opts = {}) {
     reported = comfortNow();
   };
   const stopView = controls.subscribe(changed);
+  if (typeof document !== "undefined") document.addEventListener?.("pointerlockchange", changed);
   const stopAsking = controls.onSignal((name) => {
     if (has && name.startsWith("show:")) above.say({ show: name.slice(5) });
   });
   const tick = setInterval(changed, 400);
   const stopSay = controls.onSay((text, more) => {
     if (has && text) above.say({ say: text.slice(0, MENU_LIMITS.say), ...more ? { more: more.slice(0, MENU_LIMITS.sayMore) } : {} });
+  });
+  const stopUnsay = controls.onUnsay?.((text) => {
+    if (has) above.say({ unsay: text.slice(0, MENU_LIMITS.say) });
   });
   const setHas = (next) => {
     if (next === has) return know();
@@ -651,8 +656,10 @@ function portAbove(controls, opts = {}) {
       turnStop();
       if (leaving) clearTimeout(leaving);
       stopView();
+      if (typeof document !== "undefined") document.removeEventListener?.("pointerlockchange", changed);
       stopAsking();
       stopSay();
+      stopUnsay?.();
       above.hear(null);
       above.asked?.(null);
       setSaver(null);

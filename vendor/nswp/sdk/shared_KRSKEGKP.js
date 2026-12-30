@@ -16,6 +16,15 @@ var overWorld = (e) => {
   return el?.tagName === "CANVAS" || el?.tagName === "BODY";
 };
 
+// packages/sdk/src/ui/menu-key.ts
+function menuKeySaid(view, now) {
+  if (!now.mouse || now.open) return { menu: "", quiet: "" };
+  const quiet = "~";
+  if (view.keys.menu) return { menu: view.keys.menu.toUpperCase(), quiet };
+  return { menu: !view.world?.toggle ? "Esc" : now.up ? "" : "~", quiet };
+}
+var pageHoldsMouse = () => typeof document !== "undefined" && !!document.pointerLockElement;
+
 // packages/sdk/src/ui/bar-cover.ts
 function edgesCovered(mark, bar, high) {
   const laidOut = (b) => b.width > 0 && b.height > 0;
@@ -47,6 +56,8 @@ function watchCover(menu, parts) {
 export {
   barWheel,
   overWorld,
+  menuKeySaid,
+  pageHoldsMouse,
   edgesCovered,
   onCoverChange,
   coverMayHaveChanged,

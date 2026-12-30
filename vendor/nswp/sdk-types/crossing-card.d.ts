@@ -156,6 +156,11 @@ export interface CardModel {
     readonly card: CrossingCard | null;
     readonly page: string | null;
     readonly stopLabel: string | null;
+    /**
+     * Which card is up, on which page, with which buttons: another text for each. What only says more of the same (a line,
+     * a switch, the countdown) leaves it as it is. "" with none up.
+     */
+    readonly onPage: string;
     /** Put a card up (or redraw the one up, as `update` does) and wait for a press. */
     ask(card: CrossingCard, now: number): Promise<CrossingAnswer>;
     /** Redraw what is up in place: lines, switches, choices, buttons, the countdown. Buttons changed start the guard again. */

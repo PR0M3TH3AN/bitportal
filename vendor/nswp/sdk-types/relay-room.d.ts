@@ -16,6 +16,7 @@
  * - A save that BitRelay hasn't said it has is remembered on the device, by its id, until it has. Where the page was
  *   closed halfway, the next visit finds it on the person's other relays and hands it over, a while after the world has
  *   loaded, saying nothing to anyone (`finishSaves`). `savesOwed` says which those are.
+ * - A page that stays open doesn't wait for a next visit: while something is owed, BitRelay is asked again (`AGAIN`).
  * - What was saved before any of this stands in no such note. A page that knows which records those are gives their ids
  *   (`handOverSaves`), and says before each whether it may go now.
  */
@@ -37,6 +38,17 @@ export interface RoomOptions {
 }
 /** So long after the page began to save, or after they signed in, before an earlier visit's saves are looked after. */
 export declare const FINISH_AFTER_MS = 15000;
+/**
+ * While a save is still owed and the page stays open: so long until BitRelay is asked again, twice as long after each time in
+ * vain, up to `mostMs`. Back in sight or online it is asked `soonMs` after that, though no sooner than `apartMs` after the last
+ * time. With a save on its way, or another tab at it, the look waits `apartMs` more.
+ */
+export declare const AGAIN: {
+    readonly firstMs: number;
+    readonly mostMs: number;
+    readonly soonMs: 5000;
+    readonly apartMs: 60000;
+};
 /** Before one of a page's older saves goes: now, not now (asked again in a while), or never (deleted meanwhile, say). */
 export type MayGo = boolean | "never";
 export interface HandedSaves {

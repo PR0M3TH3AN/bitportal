@@ -43,7 +43,7 @@ export interface WorldLogOptions {
     build?: string;
     clock?: () => number;
 }
-type LogRenderer = Pick<THREE.WebGLRenderer, "domElement" | "info" | "xr">;
+type LogRenderer = Pick<THREE.WebGLRenderer, "domElement" | "info" | "xr"> & Partial<Pick<THREE.WebGLRenderer, "getContext" | "getRenderTarget">>;
 export declare function createWorldLog(renderer: LogRenderer, opts?: WorldLogOptions): WorldLog;
 /** This page's log, or null before the world's view has been set up. */
 export declare const worldLog: () => WorldLog | null;

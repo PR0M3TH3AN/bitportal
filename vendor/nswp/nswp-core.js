@@ -14,7 +14,7 @@ var VISITOR_DEFAULTS = Object.freeze({
   notificationSounds: false
 });
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.187.0";
+var KIT_VERSION = "0.188.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -11555,7 +11555,8 @@ function readSignerReply(data) {
   if (d.t === "sessionsSealed" && d.message && typeof d.message === "object" && Array.isArray(d.seals) && d.seals.length === 2 && d.seals.every(hasEventShape)) return { t: "sessionsSealed", id: d.id, message: d.message, seals: d.seals };
   if (d.t === "sessionsMessage" && d.message && typeof d.message === "object") return { t: "sessionsMessage", id: d.id, message: d.message };
   if (d.t === "relayPublished" && typeof d.ok === "boolean") {
-    if (d.ok) return { t: "relayPublished", id: d.id, ok: true };
+    const room = typeof d.room === "number" && d.room >= 0 && d.room <= 100 ? Math.floor(d.room / 5) * 5 : void 0;
+    if (d.ok) return { t: "relayPublished", id: d.id, ok: true, ...room === void 0 ? {} : { room } };
     const said2 = cleanLine(d.said, RELAY_SAID);
     const why = RELAY_NOT_SENT.find((w) => w === d.why);
     return { t: "relayPublished", id: d.id, ok: false, ...said2 ? { said: said2 } : {}, ...why ? { why } : {} };
@@ -11804,6 +11805,7 @@ function cleanMenuWorld(input, opts = {}) {
   };
   if (CORNERS.includes(input.corner)) world.corner = input.corner;
   if (input.playing === true) world.playing = true;
+  if (input.mouse === true) world.mouse = true;
   if (Array.isArray(input.target)) {
     const lines = input.target.slice(0, 6).map((t) => line2(t, MENU_LIMITS.label));
     if (lines[0]) world.target = lines.filter((t) => !!t);
@@ -11997,7 +11999,7 @@ function cleanLogParts(input) {
 }
 var isMenu = (data) => isObject2(data) && data.nswp === "menu";
 var DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers", "room", "look", "avatar", "clientTab"];
-var UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show", "tabPress", "typed"];
+var UP_ONLY = ["world", "key", "say", "more", "unsay", "picture", "save", "id", "making", "show", "tabPress", "typed"];
 var hasAny = (data, names) => names.some((n) => data[n] !== void 0);
 function readMenuWordDown(data) {
   if (!isMenu(data) || hasAny(data, UP_ONLY)) return null;
@@ -12063,6 +12065,10 @@ function readMenuWordUp(data, opts = {}) {
     if (data.more === void 0) return { what: "say", say: text3 };
     const more = line2(data.more, MENU_LIMITS.sayMore);
     return more ? { what: "say", say: text3, more } : null;
+  }
+  if (data.unsay !== void 0) {
+    const text3 = line2(data.unsay, MENU_LIMITS.say);
+    return text3 ? { what: "unsay", unsay: text3 } : null;
   }
   if (data.settings !== void 0) return isObject2(data.settings) ? { what: "settings", settings: reportedSettings(data.settings) } : null;
   if (data.picture !== void 0) {
@@ -14147,7 +14153,10 @@ function unheardPerformers(perf) {
 }
 
 // packages/core/src/where-it-ran.ts
-var HEADSET_BROWSERS = /\b(?:BitBrowser|OculusBrowser|Wolvic|PicoBrowser|Quest|Mobile VR)\b/i;
+var HEADSET_BROWSERS = /\b(?:OculusBrowser|Wolvic|PicoBrowser|Quest|Mobile VR)\b/i;
+function whichBitBrowser(agent) {
+  return /\bBitBrowser\b/i.test(agent) ? /\bWolvic\b/i.test(agent) ? "headset" : "computer" : null;
+}
 function numbers3(said2) {
   const parts2 = [];
   for (const p of (said2 ?? "").split(".").slice(0, 4)) {
@@ -16113,6 +16122,7 @@ export {
   webmOpus,
   wellKnownUrl,
   whereItRan,
+  whichBitBrowser,
   withCarryTag,
   withoutRequired,
   worldCoordinate,

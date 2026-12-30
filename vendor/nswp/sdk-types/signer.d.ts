@@ -576,6 +576,11 @@ export interface WorldSigner {
      */
     relayPublish(event: NostrEvent): Promise<RelayPublished | null>;
     /**
+     * About how full the visitor's room for worlds' records at BitRelay is, in percent and in steps of five, as the sign-in
+     * address said with the last record it sent on. Null while it has said nothing of it for this account.
+     */
+    readonly relayRoom: number | null;
+    /**
      * Have the visitor's score signed (protocol/15-scores.md): for this world, on one of its boards. Any world its
      * visitor has unlocked may ask; a score is public, so ask only when the visitor has said to post it. What
      * comes back is for this page to send to relays. Null if it is locked, or it refused, or it is a signer that
@@ -680,7 +685,6 @@ export type ItemAsked = {
     refused: ItemRefusal | null;
     unanswered?: true;
 };
-/**
 /**
  * What came of asking whether they hold something: "yours", with the receipt, checked here; "none", which their sign-in
  * address said, or a receipt that isn't one; "unanswered": nobody signed in, no answer in time, or a refusal.

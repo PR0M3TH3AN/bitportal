@@ -13,11 +13,15 @@
  *   holder, not run out), until when it runs out.
  *
  * Whether they have it is asked of their own sign-in address (`have`), once per thing per visit, and never believed
- * without the receipt. No answer is never taken for "they don't": it is asked again by itself (`ASK_AGAIN_MS`), and at
- * once when they press for the thing. Buying is the sign-in address's own panel (`buy`): the world never presses it. Nothing here
+ * without the receipt. No answer is never taken for "they don't": it is asked again by itself until one comes (`ASK_AGAIN_MS`), and at
+ * once when they press for the thing. A receipt once checked is kept on the device (receipts-kept.ts): on their next visit
+ * the thing is theirs at once, whether or not anybody answers. Neither silence nor a "none" ends that, since their sign-in
+ * address may say "none" of something held until its page has been shown here. What ends it is the receipt itself: its
+ * last day, or the selling service's signed list of cancelled receipts (cancelled.ts). Buying is the sign-in address's own panel (`buy`): the world never presses it. Nothing here
  * moves money or holds a key.
  */
 import { type NostrEvent, type Receipt, type ReceiptIssuer, type ThingForSale } from "@nswp/core";
+import { type CancelledKeeper } from "./cancelled.js";
 import type { BuyAnswer, HaveAnswer } from "./signer.js";
 /**
  * What a visitor's sign-in address answers about purchases: the kit's own signer's `have`, `buy`, `buyAnswer` and
@@ -48,13 +52,16 @@ export interface Buying {
 }
 /** How long after a payment with no receipt it is looked for again, each after the last, in milliseconds. */
 export declare const LOOK_AGAIN_MS: readonly number[];
-/** Where no answer came to whether they have a thing: how long until it is asked again, each after the last, in milliseconds. */
+/**
+ * Where no answer came to whether they have a thing, or to who is there: how long until it is asked again, each after the
+ * last, in milliseconds. The last goes on for as long as the page is open.
+ */
 export declare const ASK_AGAIN_MS: readonly number[];
 /**
- * Why it isn't known whether they have a thing: `sign-in`, nobody is signed in; `again`, no answer came and it is asked
- * again by itself; `press`, none came each time, and it is asked again when they press.
+ * Why it isn't known whether they have a thing: `sign-in`, nobody is signed in; `again`, no answer came, to that or to who
+ * is there, and it is asked again by itself until one does.
  */
-export type SaleWaits = "sign-in" | "again" | "press";
+export type SaleWaits = "sign-in" | "again";
 type Closed = "checking" | "unknown" | "looked";
 export type SaleAnswer = {
     readonly is: "free";
@@ -94,6 +101,15 @@ export declare const NOT_SOLD_HERE = "This world can't sell this yet.";
 export declare const NOT_LOOKED = "Couldn't look for it just now. Press \"Look again\" in a moment.";
 /** What is said of a thing for sale while it isn't known whether they have it. */
 export declare const SALE_WAITS: Readonly<Record<SaleWaits, string>>;
+/** What a page knows of whether anybody is signed in at all, for telling "nobody" from "nothing heard yet". */
+export interface SellingWho {
+    /** Whether their sign-in address has said who is there, or that nobody is. True on a page with none. */
+    heard(): boolean;
+    /** Ask it again, where it is silent. Called by itself with growing gaps (`ASK_AGAIN_MS`), and at a press. */
+    ask(): void;
+    /** Told when that may have changed. */
+    onChange?(fn: () => void): () => void;
+}
 export interface SellingOptions {
     /** A thing's signed note, the newest known (the item store's `note`). */
     note(thing: string): NostrEvent | null;
@@ -101,6 +117,11 @@ export interface SellingOptions {
     signer(): SellingSigner | null;
     /** Who the visitor is: the key their receipts name. */
     me(): string | null;
+    /**
+     * Left out, no `me` means that nobody is signed in. A page whose sign-in address may be silent passes it, so that
+     * nobody is told to sign in only because nothing was heard. For the kit's own signer: `signerWho` (`nswp-sdk/three`).
+     */
+    who?: SellingWho;
     /** The services believed. For a trial against a sandbox; left out, the kit's own. */
     issuers?: readonly ReceiptIssuer[];
     /** The platform this kit sells through, where its note names several. Left out, the first it names. */
@@ -112,6 +133,10 @@ export interface SellingOptions {
      * thing for sale is `not-here`, or `yours` where they have it. Only a trial against a sandbox passes true.
      */
     open?: boolean;
+    /** The selling services' lists of receipts taken back. Left out, one of its own, first read when something is theirs. */
+    cancelled?: CancelledKeeper;
+    /** Where checked receipts are kept for their next visit. Left out, this device's `localStorage`; null keeps none. */
+    storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
 }
 export interface Selling {
     /** Whether this page sells at all (`SellingOptions.open`). */

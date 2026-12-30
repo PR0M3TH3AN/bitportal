@@ -849,6 +849,12 @@ var SHEET_LOOK = {
   says: { before: 6, pad: 18, after: 8 },
   /** The foot: keep this tab on the bar, and Close. */
   foot: { pad: [0, 12, 12], gap: 10, pin: { pad: [7, 12], corners: 10, text: 0.93, icon: 16, gap: 7, edge: 0.22, ink: 0.82 }, close: { height: 38, padX: 14, corners: 10, edge: 0.22 } },
+  /**
+   * The clock (ui/clock.ts): a plate `gap` over the sheet, its right edge the sheet's, with the date and the time
+   * `between` apart. A flat sheet gives it that room while `keeps` is left to it; with less, the clock stands in the
+   * foot beside Close, its time at `inside`.
+   */
+  clock: { gap: 8, pad: [6, 14], corners: 14, between: 10, day: 1.08, dayInk: 0.72, time: 1.7, weight: 700, line: 1.25, keeps: 330, inside: 1.38 },
   /** The bar of things at hand: its keys, each a small doorway on a sill. */
   bar: { corners: [20, 10], pad: [12, 14, 8], gap: 10, more: 30, theirs: 0.2 },
   key: { width: 62, gap: 7, arch: [52, 54], corners: [26, 7], sill: [60, 2], sillAt: -4, name: 0.84, line: 1.2, ink: 0.82, fill: 0.08, edge: 0.42, sillInk: 0.28, hoverFill: 0.2, onFill: 0.26 }
@@ -1264,7 +1270,7 @@ var standardTab = (id) => {
   const s = id === KEEPERS.id ? KEEPERS : STANDARD.find((x) => x.id === id);
   return s ? { label: s.label, icon: s.icon ?? null } : null;
 };
-var STANDARD_ORDER = ["back", "main", "home", "go-home", "doors", "list", "vr", "room-join", "room-mic", "room-chat", "jump"];
+var STANDARD_ORDER = ["back", "main", "home", "go-home", "doors", "list", "vr", "room-join", "room-everyone", "room-mic", "room-chat", "jump"];
 var rank = (id) => {
   const i = STANDARD_ORDER.indexOf(id);
   return i === -1 ? STANDARD_ORDER.length : i;
@@ -1325,6 +1331,7 @@ function createControls(opts) {
   const actions = [];
   const listeners = /* @__PURE__ */ new Set();
   const sayers = /* @__PURE__ */ new Set();
+  const unsayers = /* @__PURE__ */ new Set();
   const signals = /* @__PURE__ */ new Set();
   let covered = { top: 0, bottom: 0, left: 0, right: 0 };
   let movingAs = "casual";
@@ -1603,6 +1610,9 @@ function createControls(opts) {
       if (!text) return;
       for (const fn of sayers) fn(text, more || void 0);
     },
+    unsay(text) {
+      if (text) for (const fn of unsayers) fn(text);
+    },
     rowsNow,
     run(id, typed, file) {
       const a = actions.find((x) => x.id === id);
@@ -1780,6 +1790,10 @@ function createControls(opts) {
     onSay(fn) {
       sayers.add(fn);
       return () => sayers.delete(fn);
+    },
+    onUnsay(fn) {
+      unsayers.add(fn);
+      return () => unsayers.delete(fn);
     },
     chat,
     feed,
