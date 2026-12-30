@@ -43,7 +43,7 @@ import {
   palmOnGrip,
   shareSkeletons,
   watchDocentView
-} from "./shared_7FBMTXAF.js";
+} from "./shared_Z7VQNATT.js";
 import {
   CROSSING_SIGN,
   HYPERSPACE,
@@ -572,7 +572,7 @@ function createGround(glow, ground) {
     new THREE.PlaneGeometry(900, 900),
     new THREE.ShaderMaterial({
       uniforms: { uAccent: { value: glow }, uGround: { value: ground }, uTime: { value: 0 } },
-      vertexShader: "varying vec3 vWorld; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
+      vertexShader: "varying vec3 vWorld; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * (viewMatrix * w); }",
       fragmentShader: `uniform vec3 uAccent; uniform vec3 uGround; uniform float uTime; varying vec3 vWorld;
         ${SKY_GLSL}
         ${NOISE_GLSL}
@@ -1027,7 +1027,7 @@ function mainDoorMaterial(detail = "full") {
         vec3 mid = vec3(0.0, uH * 0.5, 0.0);
         vP = position - mid;
         vEye = (inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz - mid;
-        gl_Position = projectionMatrix * viewMatrix * w;
+        gl_Position = projectionMatrix * (viewMatrix * w);
       }`,
     fragmentShader: `${alloyBody}
       ${hyperBody}
@@ -20020,7 +20020,7 @@ function wormhole(scene, camera) {
         local = vec2(position.x * 2. * profile.x, (position.y + .5) * profile.y);
         vec4 p = modelMatrix * vec4(local, 0., 1.);
         ray = p.xyz - cameraPosition;
-        gl_Position = projectionMatrix * viewMatrix * p;
+        gl_Position = projectionMatrix * (viewMatrix * p);
       }`,
     fragmentShader
   });
@@ -23069,7 +23069,7 @@ function createPortalWindow(geometry, pano, opts = {}) {
       ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE45.Vector4(0, 0, -1e4, 0)) }
     },
     vertexShader: `varying vec3 vWorld; varying vec2 vUv;
-      void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * (viewMatrix * w); }`,
     fragmentShader: windowFragment(false),
     side: THREE45.DoubleSide
   });
@@ -23436,7 +23436,7 @@ var VERTEX2 = `attribute vec4 aLook; attribute vec4 aState; attribute vec3 aFiel
     vCenter = m[3].xyz;
     // Into the window's own space: the inverse of its turn (its size taken out), as its own material is given.
     vToLocal = transpose(mat3(normalize(m[0].xyz), normalize(m[1].xyz), normalize(m[2].xyz)));
-    gl_Position = projectionMatrix * viewMatrix * w;
+    gl_Position = projectionMatrix * (viewMatrix * w);
   }`;
 var Batch = class {
   constructor(mask, root) {
@@ -23719,7 +23719,7 @@ var shared = { time: { value: 0 } };
 var DRAWS_NOTHING = new THREE47.MeshBasicMaterial({ visible: false });
 var VEIL_SHADER = {
   vertexShader: `attribute vec3 aColor; attribute float aAim; varying vec2 vUv; varying vec3 vColor; varying float vAim;
-    void main(){ vUv = uv; vColor = aColor; vAim = aAim; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+    void main(){ vUv = uv; vColor = aColor; vAim = aAim; gl_Position = projectionMatrix * (modelViewMatrix * (instanceMatrix * vec4(position, 1.0))); }`,
   fragmentShader: `uniform float uTime; uniform vec2 uSize; uniform float uSpring; varying vec2 vUv; varying vec3 vColor; varying float vAim;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       // Distance to the nearest edge of a honeycomb, and which cell this is.
@@ -23759,7 +23759,7 @@ var VEIL_SHADER = {
 };
 var GLOW_SHADER = {
   vertexShader: `attribute float floor; attribute vec3 aColor; attribute float aAim; varying vec2 vAt; varying float vFloor; varying vec3 vColor; varying float vAim;
-    void main(){ vAt = position.xy; vFloor = floor; vColor = aColor; vAim = aAim; vec3 p = floor > 0.5 ? vec3(position.x, 0.014, position.y) : position; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0); }`,
+    void main(){ vAt = position.xy; vFloor = floor; vColor = aColor; vAim = aAim; vec3 p = floor > 0.5 ? vec3(position.x, 0.014, position.y) : position; gl_Position = projectionMatrix * (modelViewMatrix * (instanceMatrix * vec4(p, 1.0))); }`,
   fragmentShader: `uniform float uSpring; uniform float uRadius; uniform float uStrength; varying vec2 vAt; varying float vFloor; varying vec3 vColor; varying float vAim;
       void main(){
         float a;
@@ -23815,7 +23815,7 @@ var wireMaterial = null;
 function doorWireMaterial() {
   return wireMaterial ??= new THREE47.ShaderMaterial({
     name: "nswp door neon",
-    vertexShader: `attribute vec3 aColor; varying vec3 vColor; void main(){ vColor = aColor; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+    vertexShader: `attribute vec3 aColor; varying vec3 vColor; void main(){ vColor = aColor; gl_Position = projectionMatrix * (modelViewMatrix * (instanceMatrix * vec4(position, 1.0))); }`,
     fragmentShader: `varying vec3 vColor; void main(){ gl_FragColor = vec4(vColor, 1.0);
 #include <colorspace_fragment>
 }`
