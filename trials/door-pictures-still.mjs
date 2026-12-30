@@ -87,7 +87,7 @@ const watcher = () => {
 };
 
 /** In the page: `frames` frames of `path`, each door's opening read after each. */
-const run = async ({ path, frames, skipEvery, skips, keep }) => {
+const run = async ({ path, frames, skipEvery, skips, keep, veilsOut }) => {
   const h = window.__bitportalTest, W = window.__still;
   let { rig, camera } = h.view ?? {};
   if (!camera || !rig) {
@@ -126,6 +126,8 @@ const run = async ({ path, frames, skipEvery, skips, keep }) => {
     d.quaternion.x = Math.cos(a) * Math.sin(b); d.quaternion.y = Math.sin(a) * Math.cos(b); d.quaternion.z = -Math.sin(a) * Math.sin(b); d.quaternion.w = Math.cos(a) * Math.cos(b);
   };
   const out = { path, frames: 0, ms: 0, read: 0, doorsSeen: 0, blinks: [], steps: [], speckles: 0, points: 0, noPicture: 0, empty: 0, emptyAt: [], eyes: { read: 0, agree: 0, flat: 0, apart: [] }, pictures: [], shared: {} };
+  /** What draws the doors' veils (the kit's), the coloured surface behind every picture. */
+  const veils = () => { let m = null; scene.traverse((o) => { if (o.name === "nswp door veils") m = o.material; }); return m ?? {}; };
   const seen = new Set(), past = new Map(), ring = [];
   let pixels = null, n = 0, started = performance.now();
   const T = 40;
@@ -135,7 +137,7 @@ const run = async ({ path, frames, skipEvery, skips, keep }) => {
   const heights = [0.6, 0.85, 1.1, 1.35, 1.6], sides = [-0.3, 0, 0.3];
   return new Promise((done, fail) => {
     const tick = {
-      before: () => { pose(n); W.noDraw = !!skipEvery && n > 5 && n % skipEvery === 0 && (skips ?? "both"); W.pictureDraws = 0; },
+      before: () => { pose(n); if (veilsOut) veils().visible = n % 5 !== 2; W.noDraw = !!skipEvery && n > 5 && n % skipEvery === 0 && (skips ?? "both"); W.pictureDraws = 0; },
       after: () => {
         try {
           const gl = W.gl;
@@ -167,8 +169,18 @@ const run = async ({ path, frames, skipEvery, skips, keep }) => {
             ring.push(c);
           }
           const toRig = rig.matrixWorld.clone().invert().elements;
-          for (const door of h.cyberspace().doorsAt) {
+          const doors = h.cyberspace().doorsAt;
+          // Each doorway as each eye sees it, frame and all: how far off, and from where to where.
+          const spans = {};
+          for (const [eye, v] of Object.entries(views)) spans[eye] = doors.map((q) => {
+            const [a, b] = [-0.97, 0.97].map((side) => mul(v.p, mul(v.m, mul(toRig, [q.x + q.fz * side, 2.45, q.z - q.fx * side, 1]))));
+            if (!(a[3] > 0.2) || !(b[3] > 0.2)) return null;
+            return { object: q.object, off: Math.min(a[3], b[3]), from: Math.min(a[0] / a[3], b[0] / b[3]), to: Math.max(a[0] / a[3], b[0] / b[3]), top: Math.max(a[1] / a[3], b[1] / b[3]) };
+          }).filter(Boolean);
+          const eyeAt = rig.matrixWorld.elements;
+          for (const door of doors) {
             if (!door.look || door.held) continue;
+            const faces = door.fx * (eyeAt[12] - door.x) + door.fz * (eyeAt[14] - door.z) > 0;
             for (const [eye, v] of Object.entries(views)) {
               const port = ports[eye];
               if (!port || !port[2]) continue;
@@ -179,6 +191,8 @@ const run = async ({ path, frames, skipEvery, skips, keep }) => {
                 const c = mul(v.p, mul(v.m, at));
                 const [px, py] = [c[0] / c[3], c[1] / c[3]];
                 if (!(c[3] > 0.2) || Math.abs(px) > 0.96 || Math.abs(py) > 0.96) { now.push(null); continue; }
+                // A nearer doorway stands before it here: what is seen is that one's.
+                if (spans[eye].some((q) => q.object !== door.object && q.off < c[3] && px > q.from && px < q.to && py < q.top)) { now.push(null); continue; }
                 const i = 4 * (Math.floor(port[1] + (py * 0.5 + 0.5) * port[3]) * w + Math.floor(port[0] + (px * 0.5 + 0.5) * port[2]));
                 now.push([pixels[i], pixels[i + 1], pixels[i + 2]]);
               }
@@ -196,6 +210,7 @@ const run = async ({ path, frames, skipEvery, skips, keep }) => {
               if (Math.abs(across[1] - across[0]) < WIDE) { out.narrow = (out.narrow ?? 0) + 1; past.delete(key); continue; }
               out.read++;
               seen.add(door.object);
+              (out.doors ??= {})[door.title + (faces ? "" : " (from behind)")] = 1 + (out.doors[door.title + (faces ? "" : " (from behind)")] ?? 0);
               if (list.length < 4 || list[0].n !== n - 3) continue;
               let valid = 0, blink = 0, step = 0;
               for (let k = 0; k < now.length; k++) {
@@ -209,7 +224,7 @@ const run = async ({ path, frames, skipEvery, skips, keep }) => {
               }
               if (valid < 10) continue;
               out.points += valid;
-              const what = { frame: list[1].n, door: door.title, eye, of: `${Math.max(blink, step)}/${valid}`, look: list.map((x) => [Math.round(x.look.full * 100) / 100, Math.round(x.look.soft * 100) / 100]) };
+              const what = { frame: list[1].n, door: door.title, eye, faces, of: `${Math.max(blink, step)}/${valid}`, look: list.map((x) => [Math.round(x.look.full * 100) / 100, Math.round(x.look.soft * 100) / 100]) };
               if (blink > valid / 2) {
                 if (out.blinks.push(what) <= 400 && keep && out.pictures.length < 3 && !out.pictures.some((p) => Math.abs(p.frame - what.frame) < 6))
                   out.pictures.push({ frame: what.frame, door: door.title, four: ring.map((c) => c.toDataURL("image/png")) });
@@ -261,7 +276,7 @@ const run = async ({ path, frames, skipEvery, skips, keep }) => {
           }
           scene.traverse((o) => { if (o.name === "nswp portal windows") { const s = `${o.visible ? "drawn" : "not"} ${o.count}`; out.shared[s] = (out.shared[s] ?? 0) + 1; } });
           n++;
-          if (n >= frames) { W.on = null; W.noDraw = false; pose(0); out.frames = n; out.ms = Math.round(performance.now() - started); out.doorsSeen = seen.size; done(out); }
+          if (n >= frames) { W.on = null; if (veilsOut) veils().visible = true; W.noDraw = false; pose(0); out.frames = n; out.ms = Math.round(performance.now() - started); out.doorsSeen = seen.size; done(out); }
         } catch (e) { W.on = null; W.noDraw = false; fail(e); }
       },
     };
@@ -329,8 +344,8 @@ try {
   }, 30000);
   check("a real press on Enter VR starts a session", !!(await until(() => ev(() => window.__bitportalTest.state.xr === "presenting"), 30000)));
 
-  const go = async (name, path, frames, { judged = true, skipEvery = 0, skips = "both" } = {}) => {
-    const r = await ev(run, { path, frames: Math.max(40, Math.round(frames * share)), skipEvery, skips, keep: !!SHOTS });
+  const go = async (name, path, frames, { judged = true, skipEvery = 0, skips = "both", veilsOut = false } = {}) => {
+    const r = await ev(run, { path, frames: Math.max(40, Math.round(frames * share)), skipEvery, skips, veilsOut, keep: !!SHOTS });
     const { pictures, blinks, steps, eyes, ...rest } = r;
     if (STEREO) {
       const share = (x) => (eyes.read ? Math.round((x / eyes.read) * 1000) / 10 : null);
@@ -365,6 +380,11 @@ try {
   await page.waitForTimeout(2500);
   await go("start, turning", "turn", 300);
   await go("start, leaning", "lean", 200);
+  // A veil that stands before a picture all the time never blinks. So: the head still, and the veils left out every fifth
+  // frame. Nothing may change in a door that faces us; one seen from behind shows its veil, and does change.
+  const without = await go("start, still, the veils left out", "hold", 60, { judged: false, veilsOut: true });
+  check("a door that faces us shows its picture, not its veil", Object.keys(without.doors ?? {}).some((d) => !d.endsWith("(from behind)")) && !without.blinks.some((b) => b.faces), without.blinks.filter((b) => b.faces).slice(0, 4));
+  check("and a veil left out is seen, in a door from behind", without.blinks.some((b) => !b.faces), without.doors);
   // Into the Feed, between its first doors, facing along it.
   const along = await ev(() => {
     const doors = window.__bitportalTest.cyberspace().doorsAt.filter((d) => d.arm === "feed");
