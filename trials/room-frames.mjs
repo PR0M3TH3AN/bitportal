@@ -153,6 +153,9 @@ try {
   // With a door saved here they may still have others elsewhere: the first blank frame goes on saying where.
   const stillSaid = await d.until(async () => ((await d.ev(() => window.__bitportalTest.state.firstBlank)) === "sign-in" ? true : null), 10000);
   check("not signed in, the next blank frame still says where doors saved on another device are", !!stillSaid, await d.ev(() => window.__bitportalTest.state.firstBlank ?? null));
+  // The stars may still be up over the room: its picture is taken once they are gone.
+  await d.until(async () => (await d.ev(() => window.__bitportalTest.crossing())) === "none", 10000);
+  await d.page.waitForTimeout(300);
   await d.page.screenshot({ path: join(SHOTS, "room-desk-saved.png") });
   check("no page errors at a desk", d.errors.length === 0, d.errors);
   await d.ctx.close();

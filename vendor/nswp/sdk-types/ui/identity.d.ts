@@ -19,6 +19,7 @@ import { type People } from "../people.js";
 import { publishWithRoom } from "../relay-room.js";
 import { type Saves } from "../saves.js";
 import { type WorldSigner } from "../signer.js";
+import type { SellingWho } from "../selling.js";
 import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
 /**
  * Whether signing in here means unlocking a signer: the visitor's client named one
@@ -137,6 +138,11 @@ export declare const signerKeyNow: () => string | null;
 export declare const onSignerKey: (fn: () => void) => (() => void);
 /** This page's one signer, from the visitor's own client (signer.ts), or the one a place handed over. "none" when there is neither. */
 export declare function worldSigner(): WorldSigner;
+/**
+ * Whether the visitor's sign-in address has said who is there: for `createSelling`'s `who`, so that a silent one is asked
+ * again by itself, and nobody is told to sign in because of it. Never loaded again under somebody who is signing in.
+ */
+export declare const signerWho: SellingWho;
 /**
  * Hand the kit's menu this page's signer outright: for a place that is no world a client sent someone to, and so has
  * no signer named in an arrival or beside an Airlock (BitPortal's own room), which made one itself with

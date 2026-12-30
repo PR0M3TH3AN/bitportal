@@ -45,6 +45,14 @@ export declare const MEAN_REACH: 2;
  * of them: a few hundred is a lot, and a world with more names them a room at a time, with a `means` for each.
  */
 export declare const MEANT_THINGS_MOST = 200;
+/** Say that Alt is held to walk slowly with, or no longer. */
+export declare const walkOnAlt: (who: object, on: boolean) => void;
+/** Whether a press is plain for a held thing's keys: as `plainPress`, and Alt held to walk slowly with stops nothing. */
+export declare const plainAtAnyPace: (e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "altKey">) => boolean;
+/** Say that E uses things as F does, or no longer. */
+export declare const useOnE: (who: object, on: boolean) => void;
+/** Whether this key uses things now, moving the intense way. */
+export declare const usesThings: (code: string) => boolean;
 /** Whether crouch is held on a Ctrl key just now, somewhere on this page. */
 export declare const crouchOnCtrl: () => boolean;
 /**

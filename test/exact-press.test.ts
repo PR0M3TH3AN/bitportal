@@ -47,7 +47,7 @@ const decided = Object.values(EXACT).flat();
  * test before it is released: the row's id, and the first kit version that has it. From that version on the row must be
  * there. A line whose version is reached does nothing any more: take it out when you next touch this file.
  */
-const COMING: Record<string, string> = { "bitlogin-asks-more": "0.185.0", "bitlogin-asks-close": "0.185.0", "bitlogin-asks-again": "0.185.0" };
+const COMING: Record<string, string> = { "item-lamp": "0.189.0", "item-laser": "0.189.0" };
 const number = (version: string): number => version.split(".").reduce((n, part) => n * 1000 + Number(part), 0);
 /** The rows still allowed to be missing from a kit of this version. */
 const stillComing = (kitVersion: string, coming: Record<string, string>): string[] => Object.keys(coming).filter((id) => number(coming[id]!) > number(kitVersion));

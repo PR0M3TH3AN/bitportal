@@ -20,6 +20,7 @@ import { LOG_SWITCH } from "../shared/debug/switch.js";
 import { faultLog } from "./fault-log.js";
 import { SHELL_WORLDS } from "../shared/shell.js";
 import { addDeskControls, addSoundControls, addWavlakeControls, arriveWith, askDeskMoving, changeSettings, chatSwitch, unseenSwitch, createSounds, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, signInRows, watchEscape, type MenuBelow, type Sounds, type TravelSettings } from "nswp-sdk/menu";
+import { sameKeyOnly } from "./same-key.js";
 import type { MenuRoomWord } from "@nswp/core";
 import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { isMenuKey } from "../shared/menu-keys.js";
@@ -532,6 +533,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     else if (type !== "pointerdown" && document.querySelector(".choose-session")) e.stopImmediatePropagation();
   }, true);
   const menu = mountMenu(port, { parent: place });
+  sameKeyOnly(menu.element.shadowRoot ?? menu.element);
   agentsHere.tab.mount(menu);
   let threadWasOpen = false;
   agentsHere.ready(() => {

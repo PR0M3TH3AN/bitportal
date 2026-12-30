@@ -119,6 +119,8 @@ export interface ItemStore {
      * it. Returns how to stop.
      */
     onChange(fn: (coordinate: string) => void): () => void;
+    /** Be told of every item whose note this page has read, from anyone who asked, those before now too. Returns how to stop. */
+    onRead?(fn: (item: Item) => void): () => void;
     /** The unsigned items being tried here (`trying`), in the order given: empty anywhere but the builder's own machine. */
     trying(): Item[];
     /**

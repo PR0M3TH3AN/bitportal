@@ -1,6 +1,8 @@
 import { recentText } from "./continuation.js";
-import { newThread } from "./new-thread.js";
+import { newThread, NEW_WORDS } from "./new-thread.js";
+import { BOTH_EDITS, landWords } from "./land-words.js";
 import { voiceNote } from "./voice-note.js";
+import { keepCursor } from "./keep-cursor.js";
 import { interactionPanel } from "../shared/agent-interaction.js";
 import { threadChoices } from "./thread-choices.js";
 import { pageActions } from "./page-actions.js";
@@ -18,7 +20,8 @@ import { computerMic } from "./dictate.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { richText } from "./rich.js";
 import { shortNpub } from "@nswp/core";
-import { canShareAgentFiles, filesHeld, quietVault, onSignedInChange, needsAllow, asks } from "../shared/session.js";
+import { asks, canBring, canShareAgentFiles, filesHeld, needsAllow, onSignedInChange, quietVault, reviewRoster } from "../shared/session.js";
+import { readRoster } from "../shared/agent-roster.js";
 import { mayShareFiles } from "../shared/agents-allow.js";
 import { DAY, MOST_FILE, MOST_FILES, WEEK, WEEK_WORDS, download, mediaType, previewFile, sealedLength, signUpload, splitFile, uploadAll } from "./attachments.js";
 import { isPicture, photoToSend } from "./photo.js";
@@ -30,12 +33,14 @@ import { hardware, requestBox } from "./compute.js";
 import { locator, messageLocator, taskLink } from "../shared/agent-backlog.js";
 import { myRequests } from "./my-requests.js";
 import { backlogView } from "./backlog.js";
+import { boardView } from "./board.js";
+import type { BoardDesk } from "../shared/board-desk.js";
 import { contextMenus, fingerSized, quoted, type MenuItem } from "./menu.js";
 import { readRequest } from "../shared/agent-compute.js";
 import { pullRefresh } from "./refresh.js";
 import { sidebar } from "./library.js";
 import { keepPlace, type Row } from "./place.js";
-import { markSeen, type Entry } from "../shared/agent-library.js";
+import { getLibrary, markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { copySessionId } from "../shared/agent-session-id.js";
 import { helperCard } from "../shared/agent-helper.js";
@@ -48,11 +53,12 @@ import { before as cameOf, givenBack, goesOnAt, olderIn, wholeChat } from "../sh
 import { besidesSent, endedWords, outWords, renameText, stepWords, stillInBox, waitsForBox, switchLabels as ANSWERS } from "../shared/agents-switch-words.js";
 import { whoAnswers } from "./who-answers.js";
 import { heldWords } from "./held-words.js";
-import { cantReply, steerUnavailable, activeSteer, deliveryLabel, takenBack, typedIn, waitsFor } from "../shared/agent-delivery.js";
+import { withoutNote } from "../shared/agents-rest.js";
+import { ANSWER_THERE, askedThere, cantReply, activeSteer, deliveryLabel, deliveryStep, overField, STEP, takenBack, typedIn, waitsFor } from "../shared/agent-delivery.js";
 import type { Sent } from "./endings.js";
 import { stepsLabel, type AgentLine, type Agents, type SendResult } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
-import type { Again } from "./open-again.js";
+import { findMark, lineName, type Again, type Mark, type Open } from "./open-again.js";
 import type { News } from "./drafts.js";
 
 const provider = (s: AgentSession) => s.kind === "codex" ? "Codex" : "Claude";
@@ -66,11 +72,15 @@ export const WORDS_MOVED = "agents-words-moved";
 
 const MAYBE_SENT = "This was being sent when the page closed. Check above whether it arrived before you send it again.";
 
+/** The box a headset's keys were opened for; `at`: the project of a first message; `sent`: its words have gone meanwhile. */
+interface Typing { key: string; sent: boolean; at?: { host: string; folder: string } }
 /** BitBrowser's private panel. Only the host/session pair identifies a thread. Never use its title or folder. */
 export function threads(agents: Agents, settings: () => void, root: Document | ShadowRoot = document,
   xr?:{ capture():{label:string;text:string}; selection(value:unknown):void },
   /** Told of each message they pressed Send on, once it went or couldn't (endings.ts). */
-  onSent?: (m: Sent) => void) {
+  onSent?: (m: Sent) => void,
+  /** The board as this device has it (shared/board-here.ts). Without one there is no board here. */
+  desk?: BoardDesk) {
   const embedded = root !== document;
   const el = <T extends HTMLElement = HTMLElement>(id: string) => root.getElementById(id) as T;
   const button = (id: string) => el<HTMLButtonElement>(id);
@@ -112,6 +122,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
   };
   let turn = "";
+  /** The chat whose "After this step / Right now" they were shown. */
+  let choosing = "";
+  /** The message whose exact state they opened. */
+  let exactOpen = "";
   let receipt = "";
   let fileId = "";
   let uploading: { files:File[]; text:string; stage:string; at:number } | undefined;
@@ -155,12 +169,18 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   const remote = el<HTMLAnchorElement>("remote");
   const filters = panel.querySelectorAll<HTMLButtonElement>("nav button");
   const drafts = new Map<string, string>();
+  /** Messages to show with the draft next time it comes into view. */
+  const unsent = new Map<string,string>();
+  // Only the active keyboard needs to remember an intervening Send.
+  let typing: Typing | undefined;
   // On the page and in the lobby's menu. In a world the panel is drawn on a sheet, where this isn't shown yet.
   const menus = xr ? undefined : contextMenus(panel, beside => place.wait(!!beside && record.contains(beside)));
   if (menus) {
     panel.classList.add("menus");
     fingerSized(panel, inBitBrowser());
   }
+  /** A link to a message is made from its words as they first came: with the rest of them it is still the same one. */
+  const asCame = (line: AgentLine) => ({ ...line, text: line.rest?.first ?? line.text });
   /** What each message drawn says, as it was written: for its menu. */
   const messageWords = new WeakMap<HTMLElement, string>();
   /** A short word on what a menu just did. It goes by itself, and what stood there ("Not sent…", "Sending…") is back. */
@@ -201,7 +221,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     previousList = "";
     if (pressed()) pressed.acted();
     else list();
-  }, x => choose(x.host,x.s),copyThreadId,root,menus,say);
+  }, x => choose(x.host,x.s),copyThreadId,root,menus,say,(host,id,event)=>agents.noticeSeen?.(host,id,event));
   const pending = new Set<string>();
   const used = new Map<string, string>();
   const model = el<HTMLSelectElement>("model");
@@ -304,7 +324,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   let stepRows = new Map<string, HTMLElement>();
   let stepsMade = 0;
   let documents = new Map<string, HTMLElement[]>();
-  let hint = "";
+  let hint = "", tookBack = "";
   let loading = false;
   let generation = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -331,11 +351,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     launch={host,id,until:Date.now()+45_000};
     launchStatus.textContent="Started · waiting for the thread to sync…";
     draw();
-  });
+  },{get:key=>drafts.get(key),set:(key,text)=>void(text ? drafts.set(key,text) : drafts.delete(key))},unsent);
   button("new-thread").onclick=button("start-here").onclick=()=>{
     stopAudio();
-    create.show(machine || selected?.host || "",filter==="all" && selected ?
-      agents.session(selected.host,selected.id)?.kind ?? "" : filter);
+    create.show(machine || selected?.host || "",filter==="all" ? "" : filter,undefined,machine ? {only:machine} : {});
   };
   const continueIn = button("continue-in");
   const original = button("return-source");
@@ -362,6 +381,40 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     }
   };
   let wantedMessage: string | undefined;
+  /** Where they were reading this thread, until its messages are here to show it or they move themselves. */
+  let reading: { mark: Mark; until: number; pages: number } | undefined;
+  /** The message at the top, named once for as long as it stands there. */
+  let marked: { at: ReturnType<typeof place.at>; mark: Mark | undefined } | undefined;
+  function readingAt(): Mark | undefined {
+    if (reading) return reading.mark;
+    const at = place.at();
+    if (!at || !selected) return undefined;
+    if (marked?.at?.key !== at.key || marked.at.by !== at.by || marked.at.path !== at.path) {
+      const line = wholeChat(agents, selected.host, selected.id).find(l => l.key === at.key);
+      marked = { at, mark: line && { line: lineName(line), at: line.undated ? 0 : line.at, path: at.path, by: at.by } };
+    }
+    return marked.mark;
+  }
+  /** Back to it, once it is here: a few pages of older messages are asked for where it lies before them. */
+  function comeBack(lines: AgentLine[], loading: boolean): void {
+    if (!reading || !selected) return;
+    if (Date.now() > reading.until) return void (reading = undefined);
+    const { index, older, same } = findMark(reading.mark, lines), line = lines[index];
+    if (line && (same || !loading)) {
+      if (place.to(line.key, reading.mark.path, reading.mark.by)) reading = undefined;
+      return;
+    }
+    if (loading || !lines.length) return;
+    const { host, id } = selected, from = olderIn(agents, host, id);
+    if (!older || !from || reading.pages++ >= 4) return void (reading = undefined);
+    // Not from within the drawing that found out.
+    queueMicrotask(() => { if (reading && selected?.host === host && selected.id === id) void agents.showEarlier(host, from); });
+  }
+  /** They did something here since it was shown: nothing is opened or moved for them any more. */
+  let touched = false;
+  const touch = (e: Event) => { if (e.type !== "scroll" || !e.isTrusted) { touched = true; reading = undefined; } };
+  // A headset's panel presses with a bare click and says itself that it was scrolled (src/walk/agentsPanel.ts).
+  for (const kind of ["pointerdown", "touchstart", "wheel", "keydown", "click", "scroll"]) panel.addEventListener(kind, touch, { capture: true, passive: true });
   const board = myRequests(agents,root,(host,s)=>{
     machine=machines.value=search.value="";
     filter="all";
@@ -369,6 +422,24 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (selected?.key!==host+"/"+s.id) choose(host,s);
     else void agents.open(host,s.id);
   },()=>{ previousList=""; list(); });
+  const kanban = desk && boardView(desk, {
+    chat(session, provider) {
+      for (const v of agents.computers()) {
+        const s = v.host.owner === owner ? agents.session(v.host.pubkey, session) : null;
+        if (!s || s.unavailable || (provider && s.kind !== provider)) continue;
+        machine = machines.value = search.value = "";
+        filter = "all";
+        for (const b of filters) b.setAttribute("aria-pressed", String(b.dataset.kind === filter));
+        choose(v.host.pubkey, s);
+        return true;
+      }
+      return false;
+    },
+    people: () => backlog.people(),
+    bring: { can: () => !!owner && canBring(owner), me: () => owner, roster: readRoster, review: reviewRoster },
+    projects: () => [...new Set(agents.computers().flatMap((v) => (v.state?.sessions ?? []).map((s) => s.folder.split(/[\\/]/).pop() ?? "")))].filter((n) => /^[A-Za-z0-9][\w .+-]{0,39}$/.test(n)).slice(0, 40),
+    on: (name) => agents.computers().some((v) => v.host.owner === owner && !!v.state && !v.silent && !v.trouble && (!name || name === v.state.host || name === v.host.name)),
+  }, root);
   const backlog = backlogView(agents, () => owner, root, async (link, handover) => {
     const account = owner;
     const epoch = generation;
@@ -434,8 +505,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     stopAudio();
     void note.press();
   };
-  function stopAudio() {
-    note.cancel();
+  /** `leaving`: the page only goes out of sight, and may be back in a moment. */
+  function stopAudio(leaving = false) {
+    if (leaving) note.leave(); else note.cancel();
     local.cancel();
     keyboardReady = false;
     speech.stop();
@@ -498,7 +570,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       mobileChat = false;
       expand(false);
       // Beside the list the conversation is still there, on a tablet or a headset's wide panel: what runs in it goes on.
-      if (narrow()) pause();
+      if (narrow()) pause(false);
     }
   });
   // Beside its list a thread is in front as well: narrowed to one of the two, as a phone turned upright, it is the thread
@@ -529,8 +601,6 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       "Review your " + (picked.list(key).length > 1 ? "files" : "attachment") + " before sending.";
     draw();
   });
-  /** Why a message whose Send was pressed didn't go, for a thread left before it could. */
-  const unsent = new Map<string,string>();
   const notice = document.createElement("strong");
   notice.setAttribute("role","status");
   function removeButton(p: Picked, several: boolean) {
@@ -649,6 +719,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   function clear() {
     menus?.close();
     wantedMessage = undefined;
+    reading = marked = undefined;
     const hadSelection = !!selected;
     releaseEditor();
     hidePicked();
@@ -726,6 +797,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (old) agents.glance?.(host, old);
     draw();
     place.end();
+    render.placed?.();
   }
   // Native browser actions belong only to the dedicated trusted page.
   const revoke = embedded ? () => {} : pageActions(() => {
@@ -976,6 +1048,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     button("recheck").hidden = button("copy-draft").hidden = can || !!other || moving;
     status.textContent = other || moving ? "" : !can
       ? selected.remote !== s.remote ? "Connection changed. Reopen this thread to verify the destination."
+        : askedThere(s) ? `Needs you. ${ANSWER_THERE} Your draft stays here.`
         : `Can’t reply here: ${cantReply(s) || "its connection is changing"}. Your draft stays here.`
       : hint || (computer?.silent && !computer.trouble ? "This computer isn’t answering. Send asks it again first, and keeps your draft if it doesn’t." : "");
     const listening = voice?.state === "listening";
@@ -1041,20 +1114,28 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const report = budget.querySelector("span")!;
     if (report.textContent !== budgetText) report.textContent = budgetText;
     const active = activeSteer(s,info.steerTurn);
-    delivery.hidden = !!other || moving || !can && !turn;
+    // The two show where both are possible. Once there they stay while somebody writes: they don't go from under a finger.
+    const possible = !!active || !!turn;
+    if (possible && can) choosing = key;
+    else if (choosing !== key || !draft.value) choosing = "";
+    const two = possible || choosing === key;
+    queue.hidden = steerButton.hidden = !two;
     const stale = invalidSteer();
     queue.disabled = pending.has(key);
     steerButton.disabled = pending.has(key) || !active || picked.some(key) || !!nextModel();
     queue.setAttribute("aria-pressed",String(!turn));
     steerButton.setAttribute("aria-pressed",String(!!turn));
     send.classList.toggle("steering",!!turn);
+    // Without the two, only when it goes in, where that isn't at once.
+    const after = !can || s.state !== "working" ? "" : s.where === "app" ? "It reads this after its current step." : `It goes in when ${provider(s)} has finished.`;
     const limits=s.kind==="codex" && s.state==="idle" ? resumeWords(info.resumeLimits) : "";
-    const help = limits || (stale ? "Turn changed. Choose again." :
-      turn ? "Guide the current turn." : picked.some(key) ? "Files use Queue." :
-      nextModel() ? "Model changes use Queue." : s.kind==="claude" ? "Claude can’t steer here." :
-      active ? "Send after this turn." : steerUnavailable(s));
+    const help = limits || (!two ? after : stale ? "That step has ended. Choose again." :
+      turn ? "Goes into the step it is on." : picked.some(key) ? "Files go in after this step." :
+      nextModel() ? "Another model starts after this step." :
+      active ? "It finishes this step first." : "That step has ended.");
+    delivery.hidden = !!other || moving || !two && !help;
     if (modeHelp.textContent!==help) modeHelp.textContent=help;
-    if (stale) status.textContent = "Steer unavailable. Review the draft and select Queue or the new turn.";
+    if (stale) status.textContent = "That step has ended. Your words are still here: choose when they go in.";
     const lines = wholeChat(agents, host, id);
     if ((receipt || fileId) && !turn && can && !pending.has(key)) {
       const i = lines.map(l => {
@@ -1062,16 +1143,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         if (l.who === "user") return fileReceipt(l.text)?.id === fileId;
         return l.who === "you" && l.text.endsWith(receipt);
       }).lastIndexOf(true);
-      if (i >= 0) {
-        const note = lines.slice(i+1).reverse().find(l => l.who === "note" && l.of && l.of === lines[i].of);
-        if (lines[i].sent === "steered" || lines[i].via==="steered") status.textContent = "Steered · accepted in the active turn.";
-        else if (lines[i].sent === "here") status.textContent = "Delivered · confirmed in the conversation.";
-        else if (lines[i].sent === "delivered") status.textContent = lines[i].replied ? "Delivered." : "Delivered to its inbox.";
-        else if (lines[i].sent === "queued") status.textContent = lines[i].waitsFor ? "" : "Queued on your computer."; // What it waits for stands at the message.
-        else if (lines[i].sent === "accepted" && s.kind === "claude" && s.where === "app") status.textContent = note?.text || "Delivered to its inbox.";
-        else if (lines[i].sent === "accepted") status.textContent = "Queue accepted · waiting for the conversation.";
-        else if (note) status.textContent = note.text;
-      }
+      if (i >= 0) status.textContent = overField(lines, i);
     }
     if (info.model) el("detail").textContent += " · " + info.model;
     const source = originals.get(key);
@@ -1150,7 +1222,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     });
     requestAnimationFrame(readVisible);
     // Show earlier, above the messages, may just have come or gone.
-    if (signature === previousLines) return place.settle();
+    if (signature === previousLines) {
+      place.settle();
+      return comeBack(lines, !!history?.loading);
+    }
     if (!previousLines) place.end();
     previousLines = signature;
     const newest = lines.map(l => !!l.steps).lastIndexOf(true);
@@ -1212,12 +1287,14 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (line.replyMs) row.dataset.reply = String(line.replyMs);
       const author = document.createElement("b");
       const route = deliveryLabel(line);
-      if (route) row.dataset.route = line.via==="steered" || line.sent==="steered" || line.steering ? "steered" : "queued";
+      const step = deliveryStep(line);
+      if (step) row.dataset.step = step.step;
       author.textContent = route || (line.who === "agent" ? name : line.who === "note" ? "Computer" :
-        line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" || line.sent === "delivered" ? "You" : line.command ? "Command" : typedIn(line, agents.session(host, from)));
+        line.sent === "delivered" ? "You" : line.command ? "Command" : typedIn(line, agents.session(host, from)));
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
       if (line.starter) author.textContent = "Turn";
-      const {text: said, seal} = splitFile(line.text);
+      const words = line.rest ? withoutNote(line.text) : line.text;
+      const {text: said, seal} = splitFile(words);
       // An agent's request (nswp-agents D346): its own words, shown as a request that does nothing until Approve.
       const asked = line.who === "agent" && !seal ? readRequest(said) : null;
       const text = asked ? asked.text : said;
@@ -1232,6 +1309,20 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (!route && seal && line.who === "you") author.textContent = "You";
       const heading = messageHeading(author, line.undated ? 0 : line.at);
       row.append(heading);
+      // What is known, to the letter, behind a press on where it is.
+      if (step) {
+        const open = document.createElement("button"), exact = document.createElement("small");
+        open.type = "button";
+        open.className = "message-step"; // "step" alone is a numbered part of a page (bitportal.css)
+        open.textContent = author.textContent;
+        author.replaceChildren(open);
+        exact.className = "exact";
+        exact.textContent = step.exact;
+        const unfold = (on: boolean) => { exact.hidden = !on; open.setAttribute("aria-expanded", String(on)); };
+        unfold(exactOpen === line.key);
+        open.onclick = () => { unfold(!!exact.hidden); exactOpen = exact.hidden ? "" : line.key; };
+        heading.after(exact);
+      }
       const tools = document.createElement("div");
       tools.className = "reply-tools";
       if (line.who === "note" || line.command) row.append(display);
@@ -1276,7 +1367,20 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       } else if (received || (seal && seal.pubkey === owner && line.who === "you")) {
         cards.render(row,lineKey,received?.id ?? seal!.id,received,outcome,put,line.sent==="queued" || line.sent==="accepted");
       } else if (seal) row.append(" [Encrypted attachment]");
-      const tail = line.text.split("\n").at(-1);
+      if (line.rest?.left && agents.showRest) {
+        const foot = document.createElement("p"), more = document.createElement("button"), size = document.createElement("span");
+        foot.className = "show-rest";
+        more.type = "button";
+        more.disabled = !!line.rest.asking;
+        more.textContent = line.rest.asking ? "Getting the rest…" : line.rest.why ? "Try again" : "Show the rest";
+        // It comes in below what they are reading: they stay there, also where the chat was following its end.
+        more.onclick = () => { place.stay(); void agents.showRest!(host, from, line); };
+        size.textContent = line.rest.why || `${line.rest.left.toLocaleString()} more characters`;
+        size.setAttribute("role", "status");
+        foot.append(more, size);
+        row.append(foot);
+      }
+      const tail = words.split("\n").at(-1);
       if (tail?.startsWith('{"type":"forge-review"')) try {
         const drawing = readDrawing(tail);
         const raw = document.createElement("details");
@@ -1328,7 +1432,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
           add.textContent = "Add to backlog";
           add.onclick = async () => {
             const link = taskLink({provider:line.by ?? s.kind, thread:from, machine:computer?.state?.host || computer?.host.name,
-              repo:s.folder.split(/[\\/]/).pop(), message:await messageLocator(line), computer:await locator(host)});
+              repo:s.folder.split(/[\\/]/).pop(), message:await messageLocator(asCame(line)), computer:await locator(host)});
             if (link && row.isConnected && !panel.hidden && selected === selection && owner === accountForFiles) backlog.fromMessage(link);
           };
           tools.append(add);
@@ -1374,7 +1478,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
               draft.dispatchEvent(new Event("input"));
               if (!received && !seal) where = had ? "Its words are under your draft." : "Its words are in the field.";
             }
-            status.textContent = hint = takenBack(got, where);
+            status.textContent = hint = tookBack = takenBack(got, where);
           };
           foot.append(back);
         }
@@ -1393,7 +1497,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const { key: _, at, ...said } = line;
       const { seal } = splitFile(line.text);
       const carded = !!seal || !!fileReceipt(line.text);
-      return { key: line.key, news: line.who === "agent" ? line.text : undefined, make: () => make(line),
+      return { key: line.key, news: line.who === "agent" ? asCame(line).text : undefined, make: () => make(line),
         same: JSON.stringify([said, line.undated ? 0 : at, outcomes.get(line.key)?.text, outcomes.get(line.key)?.delivery, carded && cardVersion, !!line.pictures && !!picturesOf(line), s.remote]) };
     });
     if (uploading) {
@@ -1404,7 +1508,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         previews.set(row, put);
         row.className = "you";
         const heading = document.createElement("b");
-        heading.textContent = "You · sending";
+        heading.textContent = "You · " + STEP.sending;
         const box = document.createElement("section");
         box.className = "attachment file-card";
         const stage = document.createElement("span");
@@ -1425,12 +1529,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       for (const one of downloads.values()) one.restore(el("lines"));
       place.settle();
     }
+    comeBack(lines, !!history?.loading);
     if (wantedMessage && crypto.subtle) {
       const digest = wantedMessage;
       const rows = Array.from(el("lines").querySelectorAll<HTMLElement>(":scope > article"));
       void Promise.all(lines.map(async (line,i) => {
         if (line.who !== "agent" && (line.who !== "user" || line.sent && line.sent !== "here")) return;
-        return (await messageLocator(line)) === digest ? rows[i] : undefined;
+        return (await messageLocator(asCame(line))) === digest ? rows[i] : undefined;
       })).then(found => {
         if (selection !== selected || owner !== accountForFiles || digest !== wantedMessage || panel.hidden ||
             (rows.length && !rows[0]?.isConnected)) return;
@@ -1587,6 +1692,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (markSeen(owner,key,Number(latestReply.dataset.reply))) list();
   }
   record.addEventListener("scroll", readVisible);
+  record.addEventListener("scroll", () => render.placed?.());
   record.addEventListener("scroll", () => { for (const one of pictures.values()) one.look(); });
   document.addEventListener("visibilitychange", readVisible);
   window.addEventListener("bitportal:synced", draw);
@@ -1614,7 +1720,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   };
   button("computers").onclick = settings;
   button("hardware").onclick = () => { stopAudio(); hw.open(); };
+  button("board-open").hidden = !kanban;
+  // Where there is no board yet (a world's menu, a headset) the plain list stays.
+  button("backlog-open").hidden = !!kanban;
   button("backlog-open").onclick = () => { stopAudio(); backlog.open(); };
+  button("board-open").onclick = () => { stopAudio(); kanban?.open(); };
   button("earlier").onclick = () => { if (selected) void agents.showEarlier(selected.host, olderIn(agents, selected.host, selected.id) || selected.id); };
   for (const b of filters) b.onclick = () => {
     filter = b.dataset.kind!;
@@ -1644,6 +1754,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   button("accept").onclick = () => { if (useSuggestion() && !slash(draft.value)) send.click(); };
   agentDraft(draft, send, useSuggestion);
   draft.oninput = () => {
+    // They have seen where its words went once they write on.
+    if (tookBack && hint === tookBack) hint = status.textContent = "";
+    tookBack = "";
     noticeCommand.textContent="";
     updateInk();
     fileId = receipt = "";
@@ -1716,7 +1829,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         return;
       }
     }
-    hint = steer ? "Steering…" : "Sending…";
+    hint = "Sending…";
     const items = picked.files(key), several = items.length > 1;
     if (!items.length) hidePicked(); // only a note on why pictures can’t go
     let sealed = "", envelope = "";
@@ -1782,7 +1895,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     confirm?.(result.ok);
     const same = picked.same(key,items);
     if (result.ok && items.length && same) picked.delete(key);
-    if (result.ok && drafts.get(key) === value) drafts.delete(key);
+    if (result.ok && drafts.get(key) === value) {
+      drafts.delete(key);
+      if (typing?.key === key) typing.sent = true;
+    }
     if (result.ok) models.used(key, choice);
     if (selected?.key !== key) return wordsMoved();
     hint = result.said;
@@ -1791,7 +1907,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (result.ok) { fileId = sealed; receipt = envelope; }
       else {
         outgoing.hidden = false;
-        notice.textContent = confirm ? "Send unconfirmed · check before retrying" : several ? "Not sent · files kept for retry" : "Not sent · attachment kept for retry";
+        notice.textContent = confirm ? "Not sure it arrived. Look before you send it again." : several ? "Not sent · files kept for retry" : "Not sent · attachment kept for retry";
       }
     }
     if (result.ok) {
@@ -1949,7 +2065,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       loading = true;
       draw();
       try {
-        const { createVoice } = await import("nswp-sdk/three");
+        const { createVoice } = await import("../shared/kitVoice.js");
         if (current !== generation) return;
         const active = voice = createVoice({ storage: null });
         voice.subscribe(() => {
@@ -1995,18 +2111,30 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       offerKeyboard("Couldn’t start dictation.");
     }
   };
-  const pause = () => {
+  const cursor = keepCursor(draft, {
+    chat: () => selected && !panel.hidden && !form.hidden && !draft.disabled ? selected.key : "",
+    writing: () => root.activeElement === draft,
+    free: () => (!document.activeElement || document.activeElement === document.body) && !root.querySelector("dialog[open]"),
+    mouse: () => !!globalThis.matchMedia?.("(hover: hover) and (pointer: fine)").matches,
+    bitbrowser: () => inBitBrowser(),
+  });
+  const sized = () => cursor.size(innerWidth, innerHeight);
+  sized();
+  window.addEventListener("resize", sized);
+  const pause = (leaving: boolean) => {
+    if (leaving) cursor.leave();
     releaseEditor();
     cancelChat();
     cancelGroups();
     generation++;
-    stopAudio();
-    hint = "";
+    // What was said of listening is over; "Not sent" and the like stay until they are read.
+    if (voice || local.busy()) hint = "";
+    stopAudio(leaving);
     draw();
   };
-  document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
-  window.addEventListener("pagehide", pause);
-  const render = (account: string | null, visible: boolean) => {
+  document.addEventListener("visibilitychange", () => { if (document.hidden) pause(true); else cursor.back(); });
+  window.addEventListener("pagehide", () => pause(false));
+  const render: { (account: string | null, visible: boolean): void; placed?: () => void } = (account, visible) => {
     if (owner!==account || !visible) {
       for (const dialog of panel.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();
       create.reset();
@@ -2020,10 +2148,12 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       owner = account;
       used.clear();
       backlog.reset();
+      kanban?.reset();
       remaining.clear();
       holds.clear();
       refreshing.clear();
       failedUsage.clear();
+      typing = undefined;
       drafts.clear();
       models.clear();
       originals.clear();
@@ -2052,11 +2182,12 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       const linked = new Set(agents.computers().filter(v => v.host.owner === owner).map(v => v.host.pubkey));
       models.keep(key => linked.has(key.slice(0, key.indexOf("/"))));
       for (const map of [drafts, picked, unsent]) {
-        for (const key of map.keys()) if (!linked.has(key.slice(0, key.indexOf("/")))) map.delete(key);
+        for (const key of map.keys()) if (!key.startsWith(NEW_WORDS) && !linked.has(key.slice(0, key.indexOf("/")))) map.delete(key);
       }
       if (selected && !linked.has(selected.host)) { clear(); expand(false); }
     }
     if (!visible && !panel.hidden) { library.reset(); clear(); groups.replaceChildren(); previousList = ""; expand(false); }
+    if (visible && panel.hidden) touched = false;
     panel.hidden = !visible;
     board(visible ? account : null);
     changing.resume();
@@ -2067,8 +2198,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   /** Something of theirs is being sent, made ready or spoken. */
   const busy = (): boolean => board.busy() || !!launch || !!uploading || pending.size > 0 || comment.busy() || picked.making() || note.busy() || local.busy() ||
     !!voice && voice.state !== "idle";
+  /** The thread in front, for wherever it is opened next on this device. On a phone the threads may stand in its place. */
+  const front = (): Open => {
+    const small = !xr && narrow(), wide = panel.classList.contains("expanded"), mark = readingAt();
+    return { host: selected!.host, id: selected!.id, wide: wide && !small, ...(mark ? { mark } : {}), ...(small && !wide ? { list: true as const } : {}) };
+  };
   /** What can't be brought back once the page has loaded again, as words after "You have"; "" for nothing. */
-  const losing = (): string => board.unsaved() ? "an unsent request" : picked.any() ? "a file that isn’t sent" :
+  const losing = (): string => board.unsaved() || desk?.holds() ? "an unsent request" : picked.any() ? "a file that isn’t sent" :
     !el("exchange").hidden && el("exchange").querySelector("button")!.textContent === "Cancel return" ? "an answer still to be sent back to another thread" : "";
   return Object.assign(render, {
     /** Nothing typed, chosen, spoken or on its way, no answer being written, and the newest message in view: the page can load again and nobody notices. */
@@ -2076,7 +2212,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       !root.querySelector("dialog[open]") && !!getSelection()?.isCollapsed &&
       (!selected || agents.session(selected.host, selected.id)?.state !== "working" && !agents.lines(selected.host, selected.id).some(l => l.sent === "waiting") &&
         (!record.clientHeight || record.scrollHeight - record.scrollTop - record.clientHeight < 80)),
-    busy, losing,
+    busy, losing, afterLeave: note.afterLeave,
     safe(on: boolean): void {
       if (on === safe) return;
       safe = on;
@@ -2091,20 +2227,28 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     again: () => owner ? { owner, drafts: [...new Map([...drafts, ...(selected && draft.value ? [[selected.key, draft.value] as const] : [])])] as [string, string][],
       ...(pending.size ? { sending: [...pending] } : {}),
       ...(models.size ? { models: models.all() } : {}),
-      ...(selected ? { open: { host: selected.host, id: selected.id, wide: panel.classList.contains("expanded") } } : {}) } : undefined,
+      ...(selected ? { open: front() } : {}) } : undefined,
+    touched: () => touched,
+    archived: (was: Open) => !!owner && !!getLibrary(owner).archived?.[was.host + "/" + was.id],
     /** Puts them back. False while their computers aren't here yet. `open`: whether the thread is still to be opened. */
     openAgain(was: Again, open: boolean): boolean {
       if (owner !== was.owner || panel.hidden) return false;
-      const o = open && !selected ? was.open : undefined, s = o && agents.session(o.host, o.id);
+      const o = open && !selected && !was.open?.list ? was.open : undefined, s = o && agents.session(o.host, o.id);
       if (o && !s) return false;
       for (const [key, words] of was.drafts) if (!drafts.has(key)) {
         drafts.set(key, words);
+        if (key.startsWith(NEW_WORDS)) create.takeWords(key, words);
         if (was.sending?.includes(key)) unsent.set(key, MAYBE_SENT);
       }
       models.back(was.models);
       if (o && s) {
         choose(o.host, s);
         if (o.wide) expand(true);
+        if (o.mark) {
+          reading = { mark: o.mark, until: Date.now() + 30_000, pages: 0 };
+          previousLines = "";
+          draw();
+        }
       } else if (selected && !draft.value && drafts.has(selected.key)) {
         draft.value = drafts.get(selected.key)!;
         draft.dispatchEvent(new Event("input"));
@@ -2112,14 +2256,49 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (was.models && selected) draw();
       return true;
     },
+    /** Only message boxes keep their destination while the keys are up. */
+    boxOf(field: Element) {
+      const first = field === create.prompt, key = first ? create.key() : field === draft ? selected?.key : "";
+      if (!key) return;
+      typing = { key, sent: false, ...(first ? { at: create.begin() } : {}) };
+      return typing;
+    },
+    /**
+     * What they wrote for that box on a headset's keys, whatever is in front by now, in sight or not (land-words.ts).
+     * False: somebody else is signed in here, and nothing of it is kept.
+     */
+    land(who: string, target: Typing, was: string, text: string): boolean {
+      if (owner !== who) return false;
+      if (typing === target) typing = undefined;
+      const { key, sent } = target;
+      if (target.at) {
+        create.land(key, target.at, was, text);
+        return true;
+      }
+      const front = selected?.key === key;
+      const got = landWords(front ? draft.value : drafts.get(key) ?? "", was, text, sent);
+      if (got.words) drafts.set(key, got.words);
+      else drafts.delete(key);
+      if (got.both || got.notice) unsent.set(key, got.notice ?? BOTH_EDITS);
+      if (front) {
+        hint = unsent.get(key) ?? "";
+        unsent.delete(key);
+        draft.value = got.words;
+        draft.dispatchEvent(new Event("input", { bubbles: true }));
+        draw();
+      }
+      return true;
+    },
     /** Words another place of theirs on this device wrote, sent or cleared (drafts.ts). Never over what is written here. */
     takeWords(news: News[]): void {
-      for (const { key, was, text, sending } of news) {
+      for (const { key, was, text, sending, sent } of news) {
         const front = selected?.key === key;
         if (pending.has(key) || picked.preparing(key) || note.busy() || (front && !!voice && voice.state !== "idle") ||
           (front ? draft.value : drafts.get(key) ?? "") !== was) continue;
         if (text) drafts.set(key, text);
         else drafts.delete(key);
+        if (sent && typing?.key === key) typing.sent = true;
+        if (key.startsWith(NEW_WORDS)) create.takeWords(key, text);
         if (sending) unsent.set(key, MAYBE_SENT);
         if (!front) continue;
         hint = unsent.get(key) ?? "";

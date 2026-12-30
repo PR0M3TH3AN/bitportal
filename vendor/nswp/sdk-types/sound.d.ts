@@ -184,7 +184,7 @@ export interface Sounds {
      * Play one, at the visitor's own volume for effects. With `from` it is heard from where it happened: quieter
      * and duller the further off, to its side, and not at all beyond `FOREIGN_SOUND.gone` metres.
      */
-    playForeign(sound: ForeignSound, from?: SoundPlace): void;
+    playForeign(sound: ForeignSound, from?: SoundPlace, how?: ForeignHow): void;
     /** How many sounds that aren't the kit's have been played. For tests. */
     readonly foreignPlayed: number;
     dispose(): void;
@@ -195,6 +195,20 @@ export interface ForeignSound {
     /** What it is turned down by, so its loudest moment is no louder than a cue's. */
     gain: number;
 }
+/** How one is played, where its caller has reckoned it (bullet-heard.ts). Still at the visitor's own volume for effects. */
+export interface ForeignHow {
+    /** How fast it is played: above 1 is higher and shorter. */
+    rate?: number;
+    /** How loud and how bright, in place of what its distance would make it: a share of its own level, and a pitch in hertz. */
+    gain?: number;
+    cutoff?: number;
+    /** So many seconds from now: what is far off is heard late. */
+    after?: number;
+    /** One of a crowd of loud ones: at most `CROWD` sound at once, and the quietest and oldest gives way to a new one. */
+    crowd?: boolean;
+}
+/** The most loud sounds of things sent at once, however many people send them. */
+export declare const CROWD = 12;
 /** The one limiter everything passes on its way out (dB, ratio, seconds): a trial reads a mix through the same. */
 export declare const KIT_LIMITER: {
     readonly threshold: -14;

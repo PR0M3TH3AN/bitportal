@@ -5,7 +5,7 @@ import { AGENTS_MOST_TEXT, type AgentSession } from "../shared/agents-format.js"
 import { beginnings, startedFrom } from "../shared/agents-before-start.js";
 import { noAnswer } from "../shared/agent-time.js";
 import { permissions, projects, unavailable, type Permission } from "../shared/agents-launch-options.js";
-import { archiveAction, getLibrary, saveArchive } from "../shared/agent-library.js";
+import { archiveAction, getLibrary, readOnArchive, saveArchive } from "../shared/agent-library.js";
 import { interactionPanel } from "../shared/agent-interaction.js";
 import { relaySignIn } from "../shared/relay-sign-in.js";
 import { loadSettings } from "../shared/settings.js";
@@ -505,6 +505,7 @@ export function myRequests(a:Agents, root:Document|ShadowRoot, select:(host:stri
                 say("Couldn’t change this chat. Refresh the list or check storage.");
                 return;
               }
+              if (archive==="Archive") readOnArchive(owner,{key:t.host+"/"+id,s:latest},(h,s,e)=>a.noticeSeen?.(h,s,e));
               say(archive==="Archive" ? "Archived. Your work stays on the computer." : "Back in your threads.");
               libraryChanged();
               render();

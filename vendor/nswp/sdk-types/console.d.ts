@@ -18,6 +18,12 @@
  *  - No controller button opens it: every face button is the world's. Where no
  *    hand or controller is tracked at all (gaze and pinch), a small arch floats
  *    low in front instead, as it did before: nothing else opens it there.
+ *  - What a page opens ("show:<section>") while no wrist is up waits at the wrist, with a line that says so, and is there
+ *    as one comes up (`ON_THE_WRIST`). With a wrist up it is on that arm at once.
+ *  - While the other hand holds its trigger on the menu, the menu stands still, a second at the most.
+ *  - A field of it is written in where it is, on the arm, with the keys on its lower part (key-sheet.ts). The arm lowered, it
+ *    is out of sight and ends nothing: raised again, it goes on in the same place. Only where no arm wears it does it come
+ *    before the eyes for that.
  *
  * Hands are never covered: the menu is drawn before them (`MENU_ORDER`). A
  * world can't cover or take the arch. The first time in a headset, a line says
@@ -38,7 +44,7 @@
 import * as THREE from "three";
 import type { AskWords } from "./menu-press.js";
 import { type SheetMenu, type SliderGrab } from "./console-sheet.js";
-import { type Controls } from "./ui/model.js";
+import { type Controls, type PanelAnswer, type PanelAsk } from "./ui/model.js";
 import type { PressBoard } from "./press-boxes.js";
 export interface XrConsole {
     readonly gameAnchor?: THREE.Group;
@@ -49,12 +55,28 @@ export interface XrConsole {
     grabSlider?(hit: string): SliderGrab | null;
     /** Add this to the scene (not to the camera or the rig). */
     group: THREE.Group;
+    /** Also while it is out of sight with a lowered arm, a field of it being written in: there again as the arm comes up. */
     readonly open: boolean;
+    /** Whether it is out of sight like that now: it takes no press and no stick, and the hands are the world's. */
+    readonly lowered: boolean;
     /** The section it shows while open (its id: "your-look", say), or "" while it is put away. */
     readonly section: string;
     /** Which menu is up, BitPortal's or the world's, on which section, and which question of BitLogin's; "" while it is put away (menu-aim.ts). */
     readonly onPage: string;
-    setOpen(open: boolean): void;
+    /**
+     * Opened, it is on the arm that is up, or waits at the wrist for one (`ON_THE_WRIST`). With `"here"` it opens in front of
+     * the eyes where no arm is up: for a trial, or a world that means that. It stays there until it is put away or a wrist is
+     * turned up for it (a bare hand's with its palm: one that points shows its back). A section that stays on an arm up or down
+     * (`keepWrist`, as the Forge's tools do) is on the arm either way, `"here"` or not.
+     */
+    setOpen(open: boolean, where?: "here"): void;
+    /**
+     * Ask for words on the menu itself, while it is open: over the lower part of your own panel where the tab is one, else
+     * under the rows of the tab that is up. For a row whose press asks something. The menu stays on the arm that wears it, and
+     * the answer says what ended the writing (`PanelAnswer`). Null, not a promise, while the menu is put away or the page has no
+     * keyboard: ask with `panels.keyboard.ask` then, which stands in the room.
+     */
+    ask(o: PanelAsk): Promise<PanelAnswer | null> | null;
     /** What this ray points at on the console: a name to hand to aim() and press(), or null. */
     pick(raycaster: THREE.Raycaster): string | null;
     /**
@@ -86,6 +108,7 @@ export interface XrConsole {
         };
         note: string;
         card: string;
+        clock: string;
         arm: "left" | "right" | "";
         menu: "world" | "kit";
     };

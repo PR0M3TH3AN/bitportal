@@ -20,6 +20,8 @@ export type SceneFrame = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
  * XR loop asked for no other frame. COMBATRIG's, the worlds session, 2026-12-16.)
  */
 export declare function onSceneFrame(scene: THREE.Scene, run: SceneFrame): void;
+/** The same, after everything `onSceneFrame` runs: for what goes by what the others chose to draw. */
+export declare function onSceneFrameLast(scene: THREE.Scene, run: SceneFrame): void;
 /**
  * What the kit runs before and after `scene` is drawn, now: for making it all ready before its first frame (warm.ts).
  * Without what only wants to know of a drawing (`onSceneDrawn`): there is none then.

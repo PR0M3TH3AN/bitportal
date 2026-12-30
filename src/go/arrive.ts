@@ -7,8 +7,9 @@
  *   doesn't give up on it. No press needed. Anywhere else it is undefined, and nothing is called.
  * - **Asked for first thing** (the kit's `arriveImmersive`, kit 0.159.0): at the browser's grant the kit asks for
  *   the session at once and holds it, drawing its quiet room ("Arriving at The Airlock"), until the chamber's
- *   `addViewControls` takes it over. It comes from `nswp-sdk/three`, the same chunk the chamber (`go/vr.ts`) is drawn
- *   with, so the two share one held session. A desk or phone visitor never loads it.
+ *   `addViewControls` takes it over. It comes from the kit's own file the chamber (`go/vr.ts`) is drawn with
+ *   (`../shared/kitArrive.ts` names what is used of it), so the two share one held session. A desk or phone visitor
+ *   never loads it.
  */
 import type { ArriveImmersiveOptions } from "nswp-sdk/three";
 
@@ -50,7 +51,7 @@ export const ARRIVE_AS: ArriveImmersiveOptions = { title: "The Airlock", accent:
  */
 export function arriveFromHeadset(o: { w?: Window; load?: () => Promise<ArriveKit> } = {}): Promise<ArriveKit | null> {
   showArrivalNow(o.w);
-  const load = o.load ?? (() => import("nswp-sdk/three"));
+  const load = o.load ?? (() => import("../shared/kitArrive.js"));
   return load()
     .then((kit) => {
       // Only a headset visitor's /go/ gets here (the Airlock's own fragment says `immersive`): asked for at once, with

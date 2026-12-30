@@ -1,5 +1,6 @@
 import { helperLabel, plainAsk, readerSummary, readReader, type Reader, type ReaderSummary } from "./agent-helper.js";
 import { readUsage, type Usage } from "./agent-usage.js";
+import { isSessionId, plainWords } from "./agent-words.js";
 import { refusedWords } from "./agents-switch-words.js";
 /**
  * BitPortal Agents: the messages between the visitor's panel and the host on each of their computers (NSWP
@@ -15,9 +16,11 @@ import { refusedWords } from "./agents-switch-words.js";
  */
 import { getEventHash, isHex64, type UnsignedEvent } from "@nswp/core";
 
+export { isSessionId, plainWords } from "./agent-words.js";
+
 export const AGENTS_KIND = 24140;
 /** What the panel asks of a host. `open` is a session's live words (phase 3 on the hosts' list, brought forward). */
-export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download" | "pictures" | "answer" | "leaves" | "takeover" | "takeback" | "stop" | "seen" | "helper" | "reader-grant";
+export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download" | "pictures" | "answer" | "leaves" | "takeover" | "takeback" | "stop" | "seen" | "helper" | "reader-grant" | "board";
 /**
  * `pair` {code}: the one-time code a host with no owner showed, taken from any key while it lasts; the key that sends
  * a good one becomes its owner. `unpair` {}: the owner lets it go. `status` {}: its version, name and relays
@@ -27,7 +30,7 @@ export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | 
  * keeps it (nswp-agents D347, protocol 5; agent-backlog.ts reads the answers). `leaves` {}, `takeover` {id, kind, text}:
  * the other AI goes on with a chat (nswp-agents D415 to D417; agents-switch.ts).
  */
-export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download", "pictures", "answer", "leaves", "takeover", "takeback", "stop", "seen", "helper", "reader-grant"];
+export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download", "pictures", "answer", "leaves", "takeover", "takeback", "stop", "seen", "helper", "reader-grant", "board"];
 /** What a host says back. */
 export type ReplyVerb = "state" | "result" | "messages";
 const REPLY_VERBS: readonly ReplyVerb[] = ["state", "result", "messages"];
@@ -114,6 +117,8 @@ export interface AgentTurn {
   words: string;
   /** Characters the host left off words over 8,000. */
   cut: number;
+  /** Where the rest of them begins, for `open` (nswp-agents D443). */
+  rest?: { at: number; from: number };
   steps: string[];
   /** Pictures it looked at in those steps (nswp-agents D393), by the name its computer knows each one by. */
   pictures?: { id: string; name: string }[];
@@ -230,17 +235,6 @@ export interface HostMessages extends ThreadDetail {
   why: string;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-/** A session's id as a host names one: Claude's session id or Codex's thread id. */
-export const isSessionId = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
-
-/** Words from a host, shown as words: one line, nothing invisible, at most `chars`. */
-export function plainWords(v: unknown, chars: number): string {
-  if (typeof v !== "string") return "";
-  // eslint-disable-next-line no-control-regex
-  const flat = v.replace(/[\u0000-\u0008\u000b-\u001f\u007f​-‏‪-‮⁦-⁩﻿]/g, "").replace(/\s+/g, " ").trim();
-  return flat.length > chars ? `${flat.slice(0, chars - 1)}…` : flat;
-}
 /** Words that may run over lines (an agent's reply): new lines kept, two together at most. */
 export function plainText(v: unknown, chars: number): string {
   if (typeof v !== "string") return "";
@@ -403,7 +397,13 @@ export function readResult(c: Record<string, unknown>): HostResult {
 }
 
 /** A session's latest turns, read. Null where it isn't for a session. */
-const count = (v: unknown, most: number): number => (typeof v === "number" && Number.isInteger(v) && v > 0 ? Math.min(v, most) : 0);
+/** `rest` of a cut entry, where its computer says one: an older one doesn't, and nothing is offered then. */
+export function readPlace(v: unknown): { at: number; from: number } | undefined {
+  const r = v as { at?: unknown; from?: unknown } | null | undefined;
+  return r && Number.isSafeInteger(r.at) && Number(r.at) >= 0 && Number.isSafeInteger(r.from) && Number(r.from) > 0 ? { at: Number(r.at), from: Number(r.from) } : undefined;
+}
+
+export const count = (v: unknown, most: number): number => (typeof v === "number" && Number.isInteger(v) && v > 0 ? Math.min(v, most) : 0);
 function readAsks(v: unknown): AgentAsks | null {
   const a = v as Record<string, unknown> | null | undefined;
   if (!a || typeof a !== "object") return null;
@@ -448,7 +448,7 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     const when = Number.isFinite(ms) ? ms : askedAt;
     if (words || steps.length || asks)
       turns.push({ who: t.who,
-        ...(t.who==="user" && !t.command && (t.via==="queued" || t.via==="steered") ? {via:t.via} : {}), ...(t.who === "agent" && words && ms > 0 ? { replyMs: ms } : {}), at: Number.isFinite(when) ? Math.floor(when / 1000) : 0, words, cut: count(t.cut, 1e9), steps, ...(pictures.length ? { pictures, ...(count(t.morePictures, 1e6) ? { morePictures: count(t.morePictures, 1e6) } : {}) } : {}), asks, command: t.who === "user" && t.command === true, interrupted: t.who === "agent" && t.interrupted === true,
+        ...(t.who==="user" && !t.command && (t.via==="queued" || t.via==="steered") ? {via:t.via} : {}), ...(t.who === "agent" && words && ms > 0 ? { replyMs: ms } : {}), at: Number.isFinite(when) ? Math.floor(when / 1000) : 0, words, cut: count(t.cut, 1e9), ...(count(t.cut, 1e9) && readPlace(t.rest) ? { rest: readPlace(t.rest) } : {}), steps, ...(pictures.length ? { pictures, ...(count(t.morePictures, 1e6) ? { morePictures: count(t.morePictures, 1e6) } : {}) } : {}), asks, command: t.who === "user" && t.command === true, interrupted: t.who === "agent" && t.interrupted === true,
         ...(t.who === "agent" && readStarter(t.by) ? { by: readStarter(t.by) } : {}) });
   }
   const state = c.state === "working" || c.state === "asks" || c.state === "idle" || c.state === "stopped" || c.state === "unknown" ? c.state : null;
@@ -490,7 +490,7 @@ export function rowWords(s: AgentSession): string {
 
 /** How a state reads to a person. */
 export function stateWords(s: SessionState): string {
-  return s === "asks" ? "asks you" : s === "unknown" ? "can't tell" : s;
+  return s === "asks" ? "needs you" : s === "unknown" ? "can't tell" : s;
 }
 
 /** A session's kind as a person says it. */
@@ -498,20 +498,26 @@ export const kindWords = (k: AgentSession["kind"]): string => (k === "claude" ? 
 
 /** The ways a computer starts a turn of its own with a message. */
 const TURNS: ReadonlySet<string> = new Set(["resume", "exec", "claude -p", "app-server"]);
+/** It reached the session, whose turn then failed or was stopped, or got no answer for want of allowance: not the same as
+ *  never having gone in. */
+export const wentIn = (r: HostResult): boolean => r.ok || r.delivery === "unknown" ||
+  (r.spent ? r.spent.kept : r.delivery === "stopped" || (r.delivery === "failed" && TURNS.has(r.how)));
+
 /** How a delivery step reads, for the visitor's own words to a session. */
 export function deliveryWords(r: HostResult, state?: SessionState, kind?: AgentSession["kind"]): string {
+  const busy = state === "working" || state === "asks";
   if (!r.ok && r.spent && kind) return refusedWords(kind, r.spent.kept);
-  if (r.ok && r.delivery === "steered") return "Codex accepted the message in its active turn.";
-  if (!r.ok && r.delivery === "unknown") return "Delivery uncertain. Check the conversation before retrying.";
+  if (r.ok && r.delivery === "steered") return "On your computer. Codex took it into the step it is on.";
+  if (!r.ok && r.delivery === "unknown") return "Not sure it arrived. Look before you send it again.";
   // Its turn had begun, so the message had gone in: only how the turn ended is said. An exit code says nothing to a person.
   if (!r.ok && r.delivery === "stopped") return "Its turn was stopped.";
   if (!r.ok && r.delivery === "failed" && TURNS.has(r.how))
     return `Its turn ended early${r.why && !/^the turn ended\b/.test(r.why) ? `: ${r.why}` : ""}. It may not have answered.`;
   if (!r.ok) return r.why ? `Not sent: ${r.why}` : "Not sent.";
   if (r.how === "inbox" && r.delivery === "queued")
-    return (state === "working" || state === "asks" ? "Delivered. It will read this when its current step ends." : "Delivered to its inbox.") + (r.why ? " " + r.why : "");
+    return "On your computer." + (busy ? " It will read this when its current step ends." : "") + (r.why ? " " + r.why : "");
   const step =
-    r.delivery === "queued" ? "Waiting in its queue" : r.delivery === "started" ? "It has started on it" : r.delivery === "completed" ? "It has finished its turn" : r.delivery === "failed" ? "Its turn failed" : r.delivery === "stopped" ? "Its turn was stopped" : r.delivery === "unknown" ? "It may have been queued: the computer can't tell" : "Taken";
+    r.delivery === "queued" ? "On your computer. It " + (busy ? "goes in after this step" : "waits its turn there") : r.delivery === "started" ? "It has started on it" : r.delivery === "completed" ? "It has finished its turn" : r.delivery === "failed" ? "Its turn failed" : r.delivery === "stopped" ? "Its turn was stopped" : r.delivery === "unknown" ? "Not sure it arrived. Look before you send it again" : "Taken";
   return r.why ? `${step}. ${r.why}` : `${step}.`;
 }
 

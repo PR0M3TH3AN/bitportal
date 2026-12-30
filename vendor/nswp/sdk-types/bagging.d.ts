@@ -109,9 +109,10 @@ export interface Bagging {
     /**
      * One press on a thing, as on its tile: the thing held is put away, a thing in their bag is held, a thing offered
      * here is held and put in their bag in the same press where this page can. For a thing in the world a scene offers
-     * (`kit.offerItem`).
+     * (`kit.offerItem`). `again` is how that press is made once more, for a thing that asks first whether its code may run:
+     * "Press it again to take it." where left out.
      */
-    press(item: string): Promise<void>;
+    press(item: string, again?: string): Promise<void>;
     /**
      * The hats in their bag that can be put on here, in the bag's order, by coordinate and name: for "Your look"'s Hat
      * row (`addLookEditor`, `hats`). Empty where hats aren't worn here (no `wear`), for a guest, or with nothing that fits

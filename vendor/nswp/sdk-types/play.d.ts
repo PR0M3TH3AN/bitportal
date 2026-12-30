@@ -19,6 +19,8 @@
  */
 import { type Item, type ItemLists } from "@nswp/core";
 import * as THREE from "three";
+import type { HeldLamps } from "./held-lamp.js";
+import { type MadeOf, type Tracers } from "./bullets.js";
 import { allowScript, mayHold, scriptAllowed } from "./hold.js";
 import { type ItemBoxOptions } from "./item-box.js";
 import type { Items } from "./items.js";
@@ -139,6 +141,15 @@ export interface PlayOptions {
      * more than `PLAY_LIMITS.flownEach` (12) either way.
      */
     flownMost?: number;
+    /**
+     * Which bullets glow as they fly (`ItemSend.bullet`): every one, every fourth and the last three of a magazine (left
+     * out), or none. The others are seen by their flash and by what they strike.
+     */
+    tracers?: Tracers;
+    /** Where the card with its count is on what this visitor holds, in the thing's own space. Left out, over its top. */
+    counterAt?: () => [number, number, number];
+    /** The lamps and lasers on what is held here (held-lamp.ts): the lasers' dots and beams are drawn from it. */
+    lamps?: HeldLamps;
     /** Be told when this visitor's state changes, or what their item shows. */
     onChange?: () => void;
     /** Whether they are in a headset now: there, a thing goes where the hand points, and no ring is drawn. */
@@ -164,6 +175,14 @@ export interface PlayOptions {
     tintsOf?: (pubkey: string | null) => Record<string, string>;
 }
 export interface Play {
+    /**
+     * Resolves once items act here (true), or once that takes too long or fails (false): what runs them is a file of its
+     * own, fetched when it is first needed (play-late.ts). A thing that acts is waited for before it is in hand; with
+     * `item`, it is said where that takes a moment.
+     */
+    ready?(item?: Item): Promise<boolean>;
+    /** What is said while the thing in hand can't act, since that file hasn't come; null where it can. */
+    readonly notReady?: string | null;
     /** This visitor took an item in hand, with what is drawn for it; or put it away, with nulls. */
     held(item: Item | null, model: THREE.Object3D | null): Promise<void>;
     /**
@@ -191,6 +210,8 @@ export interface Play {
     update(dt: number): void;
     /** Be told of every thing sent that comes to rest (`Landed`), as `onLanded` is; returns a way to stop. */
     on(event: "landed", fn: (landed: Landed) => void): () => void;
+    /** An item is drawn here that somebody else holds, or that lies here to be taken: what its bullets sound like is made ahead. */
+    seen(item: Item): void;
     /**
      * A world's own body takes an item in hand, or puts it away with null (`PlayBody`): no script is run for it, ever (an
      * item's script runs only for the visitor carrying it); it fires by the item's note (`sendFor`). Each page runs the
@@ -220,6 +241,10 @@ export interface Play {
     } | null, body?: string): void;
     /** So many more carried (a pack picked up), up to the most; nothing where no supply was said. For a body, by its id. */
     refill(name: string, n: number, body?: string): void;
+    /** The switch of the lamp or the laser on what this visitor holds: heard by them. */
+    clicked(what: "switch" | "laser"): void;
+    /** Whether the dot of this visitor's own laser can be seen now: drawn, inside a flat screen's view, and with nothing before it. */
+    readonly laserDotSeen: boolean;
     /** How many things a member of the room has sent out since this page began: for a world that counts what it gave. */
     sentBy(pubkey: string): number;
     /** For tests: what is in the air, stuck and lying, and what has happened. */
@@ -295,6 +320,29 @@ export interface PlayInfo {
         muted: number;
         unknown: number;
     };
+    /** Marks left where bullets struck, bits thrown off, and what was struck last. Null before the first. */
+    strikes: {
+        marks: number;
+        bits: number;
+        last: MadeOf | null;
+    } | null;
+    /** The lasers that are on: whose, whether it meets anything, where its dot is and how wide. */
+    lasers: {
+        who: string;
+        lands: boolean;
+        at: [number, number, number];
+        wide: number;
+    }[];
+    /**
+     * Milliseconds one piece of a search for what a laser meets took, of the last thirty-one: the middle one, and the
+     * longest; one at most in a picture. And all that is done for lasers in a picture, of the last 240: the mean, and the longest.
+     */
+    lasersTake: {
+        usual: number;
+        most: number;
+    };
+    /** The last sounds played of bullets, the kit's by their names and an item's own as "shot". */
+    heard: string[];
 }
 /** What there is to draw, with nothing of any renderer in it. Distances are metres; a turn is x, y, z, w. */
 export interface PlaySnapshot {
@@ -359,12 +407,9 @@ export interface PlaySnapshot {
     }[];
 }
 export { allowScript, mayHold, scriptAllowed };
-export declare const paintHealth: (g: CanvasRenderingContext2D, w: number, h: number, o: {
-    value: number;
-    full: number;
-    accent: string;
-    growing?: number;
-    down?: boolean;
-    heart?: boolean;
-}) => void;
+/** How far the view climbs with a bullet's shot, in radians (0.6 degrees), and how soon it is back, in seconds. */
+export declare const BULLET_KICK: {
+    readonly climbs: 0.0105;
+    readonly seconds: 0.15;
+};
 export declare function createPlay(o: PlayOptions): Play;

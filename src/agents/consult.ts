@@ -67,7 +67,7 @@ export function consult(agents: Agents, getOwner: () => string | null, go: (host
     }).catch(() => { if (getOwner() === p.owner && !pending) end("Check the original thread before retrying."); });
   }
   agents.onChange(check);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) clear(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && pending) clear(); });
   dialog.onclose = () => { context.value = ""; targets.replaceChildren(); submit.onclick = null; };
   function ask(source: Address, text: string) {
     const owner = getOwner();

@@ -7,10 +7,10 @@
  *
  *   const hall = createDoorHall({ feed: async (cursor) => ({ doors, next }), device: () => "desk" });
  *   scene.add(hall.group);
- *   // each frame: hall.update(dt, head); and the page's own canStand asks hall.canStand(x, z)
+ *   // each frame: hall.update(dt, head, camera); and the page's own canStand asks hall.canStand(x, z)
  *   hall.onGates(() => …);   // doors come and go: the page takes them for walking into, aiming and its door list
  *
- * Pictures: only the nearest doors show where they lead (`HALL_PICTURES_MOST`), and a door whose picture its feeder
+ * Pictures: only a few doors show where they lead (`HALL_PICTURES_MOST`), those in sight first (`HALL_SIGHT`), and a door whose picture its feeder
  * hasn't cleared to load (`pictureNow` false: a stranger's server would see the visitor's address) shows none until
  * the visitor asks for that one (`seeWhereItLeads`). Its sign says so, in the kit's own words (`HALL_WORDS`).
  *
@@ -21,7 +21,7 @@
  * Every doorway is a window from its first frame (docs/plans/doors-come-to-be-seen.md, "Every door is water at once"):
  * the door's own colour, and its picture fading up when it comes. Clear glass since 2026-12-16 (the owner: "I decided
  * that i no longer like that shader over the door images"; docs/backlog/doors-clear-again.md): the soft picture a
- * stand-in, the nearest doors' full ones in its place (`sharpen`).
+ * stand-in, the full ones of the nearest doors in sight in its place (`sharpen`).
  *
  * Arriving (`arriving: true`, §5a): a page's doors appear nearest first, each drawing in and settling a little after
  * the one before, and the end arch travels back to its new end over the same time; a door can be pressed (it is among
@@ -30,6 +30,7 @@
  */
 import * as THREE from "three";
 import { type FoundThrough, type NostrEvent, type PortalDestination } from "@nswp/core";
+import { type FarNames } from "./far-names.js";
 import { type PortalGate } from "./home.js";
 import { type GlowWalls, type GlowWallsOptions } from "./glow-walls.js";
 /** One door a feeder hands the hall. The words on its sign beyond `label` and `why` are the kit's. */
@@ -162,6 +163,11 @@ export interface DoorHallOptions {
      */
     walls?: boolean | Pick<GlowWallsOptions, "color" | "height" | "density" | "fade" | "motes" | "moteColor">;
     /**
+     * Whether the nearest of its far doors show their name alone, large enough to read from where the visitor stands
+     * (far-names.ts). On, unless `false`.
+     */
+    farNames?: boolean;
+    /**
      * What feeds it, where it gathers worlds (`FoundThrough`, @nswp/core's discovery.ts): `"search"`, `"feed"`,
      * `"ranked"`, `"starter"`, `"shop"` or `{ list: <its signer> }`. A door whose own announcement says it is found only
      * through doors (`["discovery", "doors"]`) is then left out (`hallMayShow`). Left out, a hall of the world's own doors,
@@ -211,6 +217,15 @@ export declare const HALL_FETCHING: {
 };
 /** A full picture shown stays until its door is this much further off than the nearest few's furthest: a step back and forth changes nothing. */
 export declare const HALL_PICTURE_HOLD_M = 2;
+/**
+ * The few full pictures go to the doors somebody can see, nearest first, and then to the nearest of the others: doors stand
+ * at the sides, and on an upright phone the nearest few are all out of sight. A door counts as in or out of sight once it
+ * has been so for `steadyS`, so that a quick turn of the head fetches nothing; `unseenM` is how much further off one that is out of sight counts.
+ */
+export declare const HALL_SIGHT: {
+    readonly steadyS: 0.3;
+    readonly unseenM: 1000;
+};
 /** How doors arrive in a hall that says `arriving` (§5a): the gap between one door and the next, how long one takes to settle, how far above it starts. */
 export declare const HALL_ARRIVING: {
     readonly gapS: 0.15;
@@ -225,8 +240,11 @@ export interface DoorHall {
     canStand(x: number, z: number): boolean;
     /** For continuous travel only. Also allows the sill of a visible, settled doorway. */
     canStandThrough(x: number, z: number): boolean;
-    /** The frame's step, with where the visitor's head is in the world. */
-    update(dt: number, head: THREE.Vector3): void;
+    /**
+     * The frame's step, with where the visitor's head is in the world, and the camera they look through (the page's own, in a
+     * headset too): the doors in sight get the full pictures first. Without a camera, the nearest do.
+     */
+    update(dt: number, head: THREE.Vector3, camera?: THREE.Camera): void;
     /** The doorways standing now. */
     gates(): PortalGate[];
     /**
@@ -271,6 +289,8 @@ export interface DoorHall {
         };
         /** Its glowing walls (`walls`), or null where it has none. */
         walls: ReturnType<GlowWalls["info"]> | null;
+        /** Its far doors that show their name alone, or nothing (`farNames`). */
+        names: ReturnType<FarNames["info"]>;
         settled: boolean;
         /** The hall's own clock, in seconds: what its arriving is timed by, whatever the page's frame rate. For trials. */
         time: number;

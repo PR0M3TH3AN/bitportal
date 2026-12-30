@@ -34,6 +34,8 @@ export interface PadButtons {
     fire: string;
     reload: string;
     crouch: string;
+    /** What is on of the held thing's lamp and laser ("Light: on", "Laser: off"), where it has one. */
+    light?: string;
 }
 export interface TouchPad {
     /** Show it, with these buttons, in these colours; or put it away with null. */
@@ -51,7 +53,7 @@ export interface TouchPad {
         up: boolean;
         upright: boolean;
         parts: {
-            part: "stick" | "fire" | "reload" | "crouch";
+            part: "stick" | "fire" | "reload" | "crouch" | "light";
             label: string;
             x: number;
             y: number;
@@ -65,4 +67,5 @@ export declare function createTouchPad(o: {
     fire(down: boolean): void;
     reload(): void;
     crouch(down: boolean): void;
+    light?(): void;
 }): TouchPad;

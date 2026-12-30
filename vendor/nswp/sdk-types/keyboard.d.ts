@@ -26,7 +26,7 @@ import * as THREE from "three";
 import { type FieldFits } from "./keys.js";
 import { type Voice } from "./speech.js";
 import type { PressBoard } from "./press-boxes.js";
-import { type KeySheet } from "./key-sheet.js";
+import type { KeySheet } from "./key-sheet.js";
 export interface KeyboardOptions {
     scene: THREE.Scene;
     camera: THREE.Camera;
@@ -53,6 +53,8 @@ export interface AskOptions {
     /** Which thing the field is about (`UiAction.about`): what isn't sent is kept for it. Left out, nothing is kept. */
     about?: string;
     on?: KeySheet;
+    /** They gave it up on purpose (Escape): told before the answer, which is null for whatever else ends it too. */
+    gaveUp?(): void;
 }
 export interface LiveOptions {
     /** What the keys go to, shown over them. */
@@ -64,7 +66,7 @@ export interface LiveOptions {
 }
 export interface Keyboard {
     readonly group: THREE.Group;
-    /** Whether it is up. */
+    /** Whether it is up. Not while the menu it is part of is out of sight with a lowered arm: buttons are the world's then. */
     readonly open: boolean;
     /** Whether it is up for a terminal: every key sent as it is pressed. */
     readonly isLive: boolean;
@@ -123,16 +125,7 @@ export interface Keyboard {
     update(t: number): void;
     dispose(): void;
 }
-/**
- * What the keyboard says when Paste gets nothing, in the headset, in place of its title. Refused with no keyboard of
- * the headset's own to hand over to, it says what every row that reads what was copied says (`copiedRefused`,
- * client-frame.ts): in a world shown inside another page, why, and what does work.
- */
-export declare const PASTE_SAID: {
-    readonly empty: "Nothing to paste: the clipboard is empty.";
-    /** The browser refused, and the headset has its own keyboard: handed over to it. */
-    readonly toSystem: "This browser keeps its clipboard from the page. Paste with the headset's keyboard, open now.";
-    /** The browser refused, and there is no keyboard of the headset's own: `copiedRefused`'s words, for "the words". */
-    readonly refused: (inFrame?: boolean) => string;
-};
-export declare function createKeyboard(o: KeyboardOptions): Keyboard;
+/** The keyboard itself. A page makes it through `createKeyboard` (keyboard-late.ts), which fetches this file. */
+export declare function createKeys(o: KeyboardOptions & {
+    group?: THREE.Group;
+}): Keyboard;

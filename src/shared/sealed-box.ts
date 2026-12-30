@@ -19,6 +19,8 @@ export interface SealedBoxOptions {
   /** One page at a time reads and writes. */
   alone?<T>(work: () => Promise<T>): Promise<T>;
   now?(): number;
+  /** How long it stays after its last change while nobody is signed in: nine days, where nothing else is said. */
+  keptMs?: number;
 }
 const b64 = (bytes: Uint8Array): string => { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); };
 const unb64 = (text: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
@@ -91,7 +93,7 @@ export function sealedBox<T>(o: SealedBoxOptions, read: (raw: unknown) => T, emp
       epoch++;
       mine = null;
       const was = stored();
-      if (was && now() - was.at >= KEPT_MS) storage.removeItem(o.key);
+      if (was && now() - was.at >= (o.keptMs ?? KEPT_MS)) storage.removeItem(o.key);
     },
     /** They signed out here: all of it goes at once. */
     forget(): void {

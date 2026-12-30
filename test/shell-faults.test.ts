@@ -51,7 +51,7 @@ describe("a way home that can't be read still goes home", () => {
 describe("a refresh comes back to where they are, or to the room, never to an older place", () => {
   it("at the Airlock, the place to come back to is the room", async () => {
     const shell = await read("src/shell/main.ts");
-    expect(shell).toMatch(/at\.startsWith\("\/go\/"\)\) void remember\("\/walk\/"\);/);
+    expect(shell).toMatch(/at\.startsWith\("\/go\/"\)\) void whereNow\.remember\("\/walk\/"\);/);
   });
 
   it("a page in the frame that never says where it is (a browser's refusal) forgets the place kept", async () => {
@@ -73,6 +73,12 @@ describe("a refresh comes back to where they are, or to the room, never to an ol
     expect(own).toContain("page.URL.startsWith(`${location.origin}/`)");
     expect(own).toMatch(/openingFailed\("load"\);\s*\}, AT_MOST_MS\);/);
     expect(own).not.toContain("notShown(");
+  });
+
+  it("a place asked for afresh isn't answered for by the page before it", async () => {
+    const shell = await read("src/shell/main.ts");
+    const asks = shell.slice(shell.indexOf("const await_ ="), shell.indexOf("const cameUp ="));
+    expect(asks).toMatch(/if \(unheard\) clearTimeout\(unheard\);\s*unheard = null;/);
   });
 
   it("with no connection our own place is said not to have loaded; the frame is cleared all the same", async () => {

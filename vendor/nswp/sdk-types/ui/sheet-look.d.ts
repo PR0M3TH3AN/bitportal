@@ -293,6 +293,24 @@ export declare const SHEET_LOOK: {
             readonly edge: 0.22;
         };
     };
+    /**
+     * The clock (ui/clock.ts): a plate `gap` over the sheet, its right edge the sheet's, with the date and the time
+     * `between` apart. A flat sheet gives it that room while `keeps` is left to it; with less, the clock stands in the
+     * foot beside Close, its time at `inside`.
+     */
+    readonly clock: {
+        readonly gap: 8;
+        readonly pad: readonly [6, 14];
+        readonly corners: 14;
+        readonly between: 10;
+        readonly day: 1.08;
+        readonly dayInk: 0.72;
+        readonly time: 1.7;
+        readonly weight: 700;
+        readonly line: 1.25;
+        readonly keeps: 330;
+        readonly inside: 1.38;
+    };
     /** The bar of things at hand: its keys, each a small doorway on a sill. */
     readonly bar: {
         readonly corners: readonly [20, 10];

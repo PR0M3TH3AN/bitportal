@@ -3,8 +3,16 @@
  * debug log's first line, the meter and a world's own tests. Names and numbers from short lists only, never the
  * browser's whole text. What a browser doesn't say is null or "unspecified", never a guess.
  */
-/** Names only a headset's browser has. BitBrowser's text also says Wolvic and Chrome, and names no Quest. */
+/**
+ * Names only a headset's browser has. BitBrowser's own isn't one: it runs on computers too, and its text in a headset
+ * always says Wolvic as well (`whichBitBrowser`). It names no Quest.
+ */
 export declare const HEADSET_BROWSERS: RegExp;
+/**
+ * Which BitBrowser a browser's text names: one in a headset, whose text says Wolvic too (also when it asks for the
+ * desktop site and calls itself Linux, so the platform's word decides nothing), or one on a computer. Null for none.
+ */
+export declare function whichBitBrowser(agent: string): "headset" | "computer" | null;
 export type RanBrowser = "quest-browser" | "bitbrowser" | "chrome" | "brave" | "edge" | "firefox" | "safari" | "other";
 export type RanDevice = "quest_3s" | "quest_3" | "quest_pro" | "quest_2" | "phone" | "desktop" | "unspecified";
 /** What a test or a log ran in: these nine, in this order. */

@@ -24,6 +24,8 @@ export interface PictureOptions {
     /** JPEG quality, 0 to 1. Default 0.92. */
     quality?: number;
 }
+/** Whether this draws a picture somebody takes with the camera: seen as they see the world, though it goes into a file and not on the screen. */
+export declare const isPhoto: (camera: THREE.Camera) => boolean;
 /**
  * Draw the scene once from `camera` and return it as a JPEG. The camera's
  * own shape is left alone: a copy is fitted to the picture. Works during an
