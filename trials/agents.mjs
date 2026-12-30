@@ -872,9 +872,17 @@ async function deliveryTrial(panel = false) {
     const db=new DatabaseSync(path.join(codexHome,"state_5.sqlite"));
     try {db.prepare("update threads set updated_at=? where id=?").run(nowS(),ids.cx);} finally {db.close();}
     const page=await profile.newPage();
+    // The thread last in front opens by itself, and a phone shows it in the list's place: the row is pressed only where it didn't.
+    const inFront=async()=>await page.locator("#draft").isVisible() && (await page.locator("#title").innerText()).startsWith(titles.cx.slice(0,20));
     const open=async()=>{
       await page.goto(PORTAL+"/agents/");
-      await page.locator("button:visible").filter({hasText:titles.cx}).first().click({timeout:20000});
+      const listed=page.locator("button:visible").filter({hasText:titles.cx}).first();
+      for (let i=0;i<8 && !await inFront();i++) {
+        await until(async()=>await inFront() || await listed.isVisible(),5000);
+        if (!await inFront()) await listed.click({timeout:1500}).catch(()=>{});
+        await until(inFront,1500);
+      }
+      if (!await inFront()) throw Error("the thread didn't open: "+(await page.locator("#threads").innerText().catch(()=>"")).slice(0,200));
     };
     await open();
     const control=page.locator("#steer"), draft=page.locator("#draft"), send=page.locator("#send");
@@ -1116,10 +1124,12 @@ async function draftsPage() {
     await row.waitFor({ timeout: 20000 });
     await press(row);
     await until(async () => await hud.locator("#lines article").count() > 0, 15000);
-    return { page, threw, draft: hud.locator("#draft"), holds: () => page.evaluate(() => document.documentElement.dataset.holds ?? ""), stored: () => page.evaluate((k) => localStorage.getItem(k), KEPT) };
+    return { page, threw, draft: hud.locator("#draft"), holds: () => page.evaluate(() => document.documentElement.dataset.holds ?? ""), stored: () => page.evaluate((k) => localStorage.getItem(k), KEPT),
+      // The entry also keeps the thread last in front. Its box of words, sealed, has 12 bytes before and 16 after: an empty list is 30.
+      words: () => page.evaluate((k) => { const kept = localStorage.getItem(k); return kept ? atob(JSON.parse(kept).box).length - 30 : 0; }, KEPT) };
   };
   const a = await opened();
-  check("drafts: with nothing written the page may be closed, and nothing is kept", await until(async () => await a.holds() === "", 5000) && await a.stored() === null, [await a.holds(), await a.stored()]);
+  check("drafts: with nothing written the page may be closed, and no words are kept", await until(async () => await a.holds() === "", 5000) && await a.words() === 0, [await a.holds(), await a.words()]);
   const atOnce = await a.page.evaluate((words) => {
     const box = document.querySelector("#threads").shadowRoot?.querySelector("#draft") ?? document.querySelector("#draft");
     box.value = words;
@@ -1131,7 +1141,7 @@ async function draftsPage() {
   }, WORDS);
   check("drafts: the page says at once that it holds words, and no longer once they are kept", atOnce === "words" && await until(async () => await a.holds() === "", 10000), [atOnce, await a.holds()]);
   const sealed = await a.stored();
-  check("drafts: what is kept can't be read on the device", !!sealed && !sealed.includes("Half a thought"), sealed?.slice(0, 200));
+  check("drafts: what is kept can't be read on the device", !!sealed && await a.words() > WORDS.length && !sealed.includes("Half a thought"), [await a.words(), sealed?.slice(0, 200)]);
   await a.page.close();
   const b = await opened();
   check("drafts: a new page has them back", await until(async () => await b.draft.inputValue() === WORDS, 15000), await b.draft.inputValue());
@@ -1139,15 +1149,15 @@ async function draftsPage() {
   const beside = await ctx.newPage(), RECORD = "bitportal:signed-in";
   await beside.goto(PORTAL + "/nswp-build.json");
   const record = await beside.evaluate((k) => { const was = localStorage.getItem(k); localStorage.removeItem(k); return was; }, RECORD);
-  const gone = await until(async () => !await b.page.locator("#threads").isVisible(), 5000), still = await b.stored();
+  const gone = await until(async () => !await b.page.locator("#threads").isVisible(), 5000), still = await b.words() > WORDS.length;
   await beside.evaluate(([k, v]) => localStorage.setItem(k, v), [RECORD, record]);
   await beside.close();
   const again = b.page.locator("#threads").locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.saved }).first();
   await again.waitFor({ timeout: 20000 }).catch(() => {});
   if (await b.draft.inputValue() !== WORDS) await press(again);
-  check("drafts: a sign-in that is lost and comes back leaves them where they were", !!gone && !!still && await until(async () => await b.draft.inputValue() === WORDS, 15000), [gone, !!still, await b.draft.inputValue()]);
+  check("drafts: a sign-in that is lost and comes back leaves them where they were", !!gone && still && await until(async () => await b.draft.inputValue() === WORDS, 15000), [gone, still, await b.draft.inputValue()]);
   await b.draft.fill("");
-  check("drafts: cleared, they are gone from the device too", await until(async () => await b.stored() === null, 10000), (await b.stored())?.slice(0, 80));
+  check("drafts: cleared, they are gone from the device too", await until(async () => await b.words() === 0, 10000), await b.words());
   await b.page.close();
   const c = await opened();
   await wait(3000);
@@ -1155,10 +1165,10 @@ async function draftsPage() {
   await ctx.close();
 }
 
-/** The same unsent words on the page and in the menu over a world (trials/agents-same-words.mjs). */
+/** The same unsent words, open thread and reading place on the page and in the menu over a world (trials/agents-same-words.mjs). */
 async function wordsPage() {
   const { sameWords } = await import("./agents-same-words.mjs");
-  await sameWords({ contextWith, check, press, until, wait, PORTAL, title: titles.saved, turns: () => calls().filter((c) => c.id === ids.saved && c.step === "turn"),
+  await sameWords({ contextWith, check, press, until, wait, PORTAL, title: titles.saved, other: titles.app, turns: () => calls().filter((c) => c.id === ids.saved && c.step === "turn"),
     seed: { ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true",
       "bitportal:agent-hosts": JSON.stringify([{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }]) } });
 }
@@ -1267,9 +1277,16 @@ async function runningTurn() {
   await phone.goto(PORTAL + "/agents/");
   for (const when of ["on another device", "there after a reload"]) {
     const theirs = phone.locator("#threads button[data-thread]:visible,#threads button[data-shortcut]:visible").filter({ hasText: titles.saved }).first();
-    if (await until(() => theirs.isVisible(), 20000)) await press(theirs);
+    // After the reload it stands in front by itself.
+    const inFront = () => phone.locator("#threads #draft").isVisible();
+    if (when === "there after a reload") check("running: after a reload it stands in front there by itself", !!await until(inFront, 20000), await phone.locator("#threads").innerText().then((t) => t.slice(0, 200)).catch(String));
+    else if (await until(() => theirs.isVisible(), 20000)) await press(theirs);
     await inOrder(`running: the same ${when}`, phone.locator("#threads #lines"), ["Build the long wall", ...WAITING]);
-    if (when === "on another device") await phone.reload();
+    if (when === "on another device") {
+      // Which thread is in front is kept a moment after it was opened: whoever loads the page anew before that gets the list.
+      await until(() => phone.evaluate(() => !!JSON.parse(localStorage.getItem("bitportal:agents-drafts") ?? "null")?.place), 20000);
+      await phone.reload();
+    }
   }
   await other.close();
   await press(said("And a bridge").getByRole("button", { name: "Take back" }));
@@ -3642,7 +3659,9 @@ async function headset(shelf) {
     await flat.goto(PORTAL+"/agents/");
     const row=chat.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({hasText:titles.saved}).first();
     await row.waitFor({timeout:20000}).catch(()=>{});
-    for (let i=0;i<4 && !(await box.isVisible().catch(()=>false));i++) {await press(row);await wait(1500);}
+    check("headset: the thread last in front in the room opens by itself on the page",
+      !!await until(async()=>(await chat.locator("#title").innerText()).startsWith(titles.cx.slice(0,20)),15000),await chat.locator("#title").innerText().catch(()=>null));
+    for (let i=0;i<4 && !(await chat.locator("#title").innerText().catch(()=>"")).startsWith(titles.saved);i++) {await press(row);await wait(1500);}
     check("headset: words written in the room and not sent are on the page once the room is left",
       !!await until(async()=>(await box.inputValue()).toLowerCase()==="a",10000),await box.inputValue().catch(()=>null));
     if (runner && went) {
@@ -4294,7 +4313,8 @@ async function whoPage(size) {
   const choose = async (name) => { await press(page.locator("#who-answers")); await press(page.locator("dialog.who-sheet .who-row").filter({ hasText: name })); };
   const turns = () => calls().filter((c) => c.step === "turn" || c.step === "thread/start").length;
   const openChat = async (title) => {
-    if (phone && await page.locator("#who-answers").isVisible().catch(() => false)) { await page.goto(PORTAL + "/agents/"); }
+    // Back to the list, as a person does it: loaded again, the page would bring this thread back.
+    if (phone && await page.locator("#who-answers").isVisible().catch(() => false)) await press(page.locator("#toggle"));
     const row = page.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: title }).first(), search = page.locator("#search"), open = async () => (await page.locator("#title").innerText({ timeout: 1000 }).catch(() => "")).includes(title);
     // Looked for by its name, as only the five latest stand above the folders.
     await until(() => search.isVisible(), 30000);
