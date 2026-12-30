@@ -4,11 +4,14 @@ export function voiceNote(button:HTMLButtonElement, discard:HTMLButtonElement,
   ready:(file:File)=>void, say:(message:string)=>void, redraw:()=>void) {
   let recorder:MediaRecorder|undefined, stream:MediaStream|undefined;
   let generation=0, busy=false, kept=false, timer:ReturnType<typeof setInterval>|undefined;
+  let after: (() => void) | undefined;
   const supported=!!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder!=="undefined" &&
     MediaRecorder.isTypeSupported?.("audio/webm;codecs=opus") === true;
   function cancel(){
     generation++;
     busy=kept=false;
+    // onstop stages the file in this same turn. Only then may the panel forget the thread.
+    if (after) { queueMicrotask(after); after=undefined; }
     clearInterval(timer);
     if(recorder?.state==="recording") recorder.stop();
     stream?.getTracks().forEach(t=>t.stop());
@@ -70,10 +73,18 @@ export function voiceNote(button:HTMLButtonElement, discard:HTMLButtonElement,
   }
   /** The page goes out of sight: nobody is recorded there, so the microphone is off at once. What they said so far stays. */
   function leave(){
-    if(recorder?.state!=="recording") return cancel();
+    if(!recorder) return cancel();
     kept=true;
-    recorder.stop();
-    stream?.getTracks().forEach(t=>t.stop());
+    const input=stream;
+    stream=undefined;
+    clearInterval(timer);
+    if(recorder.state==="recording") recorder.stop();
+    input?.getTracks().forEach(t=>t.stop());
   }
-  return {cancel,leave,press,supported,busy:()=>busy};
+  function afterLeave(done: () => void): boolean {
+    if (!kept) return false;
+    after=done;
+    return true;
+  }
+  return {cancel,leave,afterLeave,press,supported,busy:()=>busy};
 }

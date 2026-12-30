@@ -55,7 +55,7 @@ function machine(pubkey = laptop): HostView {
   return host;
 }
 
-function setup() {
+function setup(saved?: Map<string,string>) {
   vi.useFakeTimers();
   const nodes:Control[] = [];
   vi.stubGlobal("document",{createElement:()=>{ const c=new Control(); nodes.push(c); return c; }});
@@ -67,7 +67,7 @@ function setup() {
   const before = vi.fn<NonNullable<Agents["beforeStart"]>>().mockResolvedValue(null);
   const build = newThread({computers:()=>views,startSession:launch,refreshCompute:reload,beforeStart:before,
     session:(host:string,key:string)=>views.find(v=>v.host.pubkey===host)?.state?.sessions.find(s=>s.id===key)} as unknown as Agents,
-    dialog as unknown as HTMLDialogElement, opened);
+    dialog as unknown as HTMLDialogElement, opened, saved);
   const field = (part:string) => nodes.find(n=>n.id==="new-thread-"+part)!;
   const button = (part:string) => nodes.find(n=>n.className==="new-thread-"+part)!;
   const computer=field("computer"), provider=field("provider"), project=field("project");
@@ -173,7 +173,12 @@ it("blocks stale, busy and missing offers and refreshes only the paired target o
   x.ui.refresh();
   x.ui.show("","claude");
   expect([x.status.textContent,x.refresh.hidden]).toEqual(["Pair a computer to start a thread.",true]);
-  expect(x.prompt.value).toBe("First line\nSecond line"); // never lost
+  expect(x.prompt.value).toBe(""); // no computer or project chosen
+  x.views.push(machine());
+  x.ui.refresh();
+  x.computer.choose(laptop);
+  x.project.choose(folder);
+  expect(x.prompt.value).toBe("First line\nSecond line"); // still here for that project
   expect(x.launch).not.toHaveBeenCalled();
 });
 
@@ -770,4 +775,41 @@ it("a project without a chat gets the agent of their last chat anywhere; with no
   x.change.onclick!();
   x.ui.refresh();
   expect(fields.hidden).toBe(true);
+});
+
+it("merges headset typing with the latest saved first message, even while the field still shows the old one", () => {
+  const saved = new Map<string,string>();
+  const x = setup(saved);
+  x.ready();
+  const key = x.ui.begin(), was = x.prompt.value;
+  saved.set(key, "Other tab");
+  x.ui.land(key, was, "Headset");
+  expect(x.prompt.value).toBe("Other tab\n\nHeadset");
+  expect(saved.get(key)).toBe(x.prompt.value);
+  expect(x.status.textContent).toMatch(/Both/);
+  expect(x.launch).not.toHaveBeenCalled();
+});
+
+it("keeps a late first message for the original computer and folder only", () => {
+  const x = setup();
+  x.views.push(machine(desktop));
+  x.ui.show(laptop, "codex");
+  x.computer.choose(laptop);
+  x.project.choose(folder);
+  const key = x.ui.begin();
+  x.dialog.close();
+  x.ui.show(desktop, "codex");
+  x.computer.choose(desktop);
+  x.project.choose(folder);
+  expect(x.ui.key()).not.toBe(key);
+  x.ui.land(key, "", "Laptop only");
+  expect(x.prompt.value).toBe("");
+  x.computer.choose(laptop);
+  x.project.choose(path);
+  expect(x.prompt.value).toBe("");
+  x.project.choose(folder);
+  expect(x.prompt.value).toBe("Laptop only");
+  x.project.choose(path);
+  expect(x.prompt.value).toBe("");
+  expect(x.launch).not.toHaveBeenCalled();
 });

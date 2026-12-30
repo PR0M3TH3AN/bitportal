@@ -29,7 +29,7 @@ it("keeps choices and custom answers separate for multipart questions", () => {
 });
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
-function mic() {
+function mic(delayed = false) {
   vi.useFakeTimers();
   const ready = vi.fn(), stopped = vi.fn(), say = vi.fn();
   const stream = { getTracks: () => [{ stop: stopped }] };
@@ -42,13 +42,13 @@ function mic() {
     onstop = () => {};
     constructor() { recorder = this; }
     start() { this.state = "recording"; }
-    stop() { this.state = "inactive"; this.onstop(); }
+    stop() { this.state = "inactive"; if (!delayed) this.onstop(); }
   }
   vi.stubGlobal("document", { hidden: false });
   vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: async () => stream } });
   vi.stubGlobal("MediaRecorder", Recorder);
   const note = voiceNote(button, {} as HTMLButtonElement, ready, say, vi.fn());
-  return { note, ready, stopped, say, chunk: (size = 8) => recorder.ondataavailable({ data: new Blob([new Uint8Array(size)]) }) };
+  return { note, ready, stopped, say, finish: () => recorder.onstop(), chunk: (size = 8) => recorder.ondataavailable({ data: new Blob([new Uint8Array(size)]) }) };
 }
 it("stages one audio file for review only after stopping", async () => {
   const { note, ready, stopped, chunk } = mic();
@@ -107,4 +107,21 @@ it("stops the mic at the two minute cap", async () => {
   vi.advanceTimersByTime(120000);
   expect(stopped).toHaveBeenCalledOnce();
   expect(ready).toHaveBeenCalledOnce();
+});
+
+it("lets the room panel clear the selection only after a hidden recording's final data and stop", async () => {
+  const { note, ready, stopped, chunk, finish } = mic(true);
+  await note.press();
+  vi.stubGlobal("document", { hidden: true });
+  note.leave();
+  const hide = vi.fn(() => note.cancel());
+  if (!note.afterLeave?.(hide)) hide();
+  expect(stopped).toHaveBeenCalledOnce();
+  expect(hide).not.toHaveBeenCalled();
+  chunk(12);
+  finish();
+  await Promise.resolve();
+  expect(ready).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({size:12}));
+  expect(hide).toHaveBeenCalledOnce();
+  expect(ready.mock.invocationCallOrder[0]).toBeLessThan(hide.mock.invocationCallOrder[0]);
 });

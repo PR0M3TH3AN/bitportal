@@ -1,10 +1,12 @@
-/**
- * What they wrote on a headset's keys, put into the box it was begun for. The box may have changed meanwhile: another
- * device sent or cleared its words, or wrote others. Neither side's words are ever lost: then both stand in it.
- * `was`: what stood there as they began.
- */
-export function landWords(now: string, was: string, text: string): { words: string; both: boolean } {
-  if (now === was || !now.trim() || text.includes(now)) return { words: text, both: false };
-  if (!text.trim() || now.includes(text)) return { words: now, both: false };
+/** Both edits began with `was`. Only unchanged or identical versions establish a clear winner. */
+export function landWords(now: string, was: string, text: string, sent = false): { words: string; both: boolean; notice?: string } {
+  if (text === was || text === now) return { words: now, both: false };
+  if (now === was || !now.trim()) {
+    if (sent) return { words: text, both: false, notice: "Already sent. Your edit is here." };
+    if (!now && was.trim()) return { words: text, both: false, notice: "Already sent? Check the chat. Your edit is here." };
+    return { words: text, both: false };
+  }
+  if (!text.trim()) return { words: now, both: false };
   return { words: now + "\n\n" + text, both: true };
 }
+export const BOTH_EDITS = "Other words came in while you wrote. Both are here.";

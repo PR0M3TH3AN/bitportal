@@ -1,6 +1,6 @@
 import { recentText } from "./continuation.js";
 import { newThread, NEW_WORDS } from "./new-thread.js";
-import { landWords } from "./land-words.js";
+import { BOTH_EDITS, landWords } from "./land-words.js";
 import { voiceNote } from "./voice-note.js";
 import { interactionPanel } from "../shared/agent-interaction.js";
 import { threadChoices } from "./thread-choices.js";
@@ -166,6 +166,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   const remote = el<HTMLAnchorElement>("remote");
   const filters = panel.querySelectorAll<HTMLButtonElement>("nav button");
   const drafts = new Map<string, string>();
+  /** Messages to show with the draft next time it comes into view. */
+  const unsent = new Map<string,string>();
+  // Only the active keyboard needs to remember an intervening Send.
+  let typing: { key: string; sent: boolean } | undefined;
   // On the page and in the lobby's menu. In a world the panel is drawn on a sheet, where this isn't shown yet.
   const menus = xr ? undefined : contextMenus(panel, beside => place.wait(!!beside && record.contains(beside)));
   if (menus) {
@@ -344,7 +348,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     launch={host,id,until:Date.now()+45_000};
     launchStatus.textContent="Started · waiting for the thread to sync…";
     draw();
-  },{get:key=>drafts.get(key),set:(key,text)=>void(text ? drafts.set(key,text) : drafts.delete(key))});
+  },{get:key=>drafts.get(key),set:(key,text)=>void(text ? drafts.set(key,text) : drafts.delete(key))},unsent);
   button("new-thread").onclick=button("start-here").onclick=()=>{
     stopAudio();
     create.show(machine || selected?.host || "",filter==="all" ? "" : filter,undefined,machine ? {only:machine} : {});
@@ -594,8 +598,6 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       "Review your " + (picked.list(key).length > 1 ? "files" : "attachment") + " before sending.";
     draw();
   });
-  /** Why a message whose Send was pressed didn't go, for a thread left before it could. */
-  const unsent = new Map<string,string>();
   const notice = document.createElement("strong");
   notice.setAttribute("role","status");
   function removeButton(p: Picked, several: boolean) {
@@ -1890,7 +1892,10 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     confirm?.(result.ok);
     const same = picked.same(key,items);
     if (result.ok && items.length && same) picked.delete(key);
-    if (result.ok && drafts.get(key) === value) drafts.delete(key);
+    if (result.ok && drafts.get(key) === value) {
+      drafts.delete(key);
+      if (typing?.key === key) typing.sent = true;
+    }
     if (result.ok) models.used(key, choice);
     if (selected?.key !== key) return wordsMoved();
     hint = result.said;
@@ -2134,6 +2139,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       holds.clear();
       refreshing.clear();
       failedUsage.clear();
+      typing = undefined;
       drafts.clear();
       models.clear();
       originals.clear();
@@ -2192,7 +2198,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       !root.querySelector("dialog[open]") && !!getSelection()?.isCollapsed &&
       (!selected || agents.session(selected.host, selected.id)?.state !== "working" && !agents.lines(selected.host, selected.id).some(l => l.sent === "waiting") &&
         (!record.clientHeight || record.scrollHeight - record.scrollTop - record.clientHeight < 80)),
-    busy, losing,
+    busy, losing, afterLeave: note.afterLeave,
     safe(on: boolean): void {
       if (on === safe) return;
       safe = on;
@@ -2217,6 +2223,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (o && !s) return false;
       for (const [key, words] of was.drafts) if (!drafts.has(key)) {
         drafts.set(key, words);
+        if (key.startsWith(NEW_WORDS)) create.takeWords(key, words);
         if (was.sending?.includes(key)) unsent.set(key, MAYBE_SENT);
       }
       models.back(was.models);
@@ -2235,35 +2242,49 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (was.models && selected) draw();
       return true;
     },
-    /** Under which name the words of this box are kept; "" for any other field. */
-    boxOf: (field: Element): string => field === draft ? selected?.key ?? "" : field === create.prompt ? create.key() : "",
+    /** Only message boxes keep their destination while the keys are up. */
+    boxOf(field: Element) {
+      const key = field === draft ? selected?.key : field === create.prompt ? create.begin() : "";
+      if (!key) return;
+      typing = { key, sent: false };
+      return typing;
+    },
     /**
      * What they wrote for that box on a headset's keys, whatever is in front by now, in sight or not (land-words.ts).
      * False: somebody else is signed in here, and nothing of it is kept.
      */
-    land(who: string, key: string, was: string, text: string): boolean {
-      if (!key || owner !== who) return false;
-      const box = selected?.key === key ? draft : create.key() === key && !create.prompt.disabled ? create.prompt : undefined;
-      const got = landWords(box ? box.value : drafts.get(key) ?? "", was, text);
+    land(who: string, target: { key: string; sent: boolean }, was: string, text: string): boolean {
+      if (owner !== who) return false;
+      if (typing === target) typing = undefined;
+      const { key, sent } = target;
+      if (key.startsWith(NEW_WORDS)) {
+        create.land(key, was, text);
+        return true;
+      }
+      const front = selected?.key === key;
+      const got = landWords(front ? draft.value : drafts.get(key) ?? "", was, text, sent);
       if (got.words) drafts.set(key, got.words);
       else drafts.delete(key);
-      if (got.both && !key.startsWith(NEW_WORDS)) unsent.set(key, "Other words came in while you wrote. Both are here.");
-      if (box) {
-        if (box === draft) hint = unsent.get(key) ?? "", unsent.delete(key);
-        box.value = got.words;
-        box.dispatchEvent(new Event("input", { bubbles: true }));
+      if (got.both || got.notice) unsent.set(key, got.notice ?? BOTH_EDITS);
+      if (front) {
+        hint = unsent.get(key) ?? "";
+        unsent.delete(key);
+        draft.value = got.words;
+        draft.dispatchEvent(new Event("input", { bubbles: true }));
         draw();
       }
       return true;
     },
     /** Words another place of theirs on this device wrote, sent or cleared (drafts.ts). Never over what is written here. */
     takeWords(news: News[]): void {
-      for (const { key, was, text, sending } of news) {
+      for (const { key, was, text, sending, sent } of news) {
         const front = selected?.key === key;
         if (pending.has(key) || picked.preparing(key) || note.busy() || (front && !!voice && voice.state !== "idle") ||
           (front ? draft.value : drafts.get(key) ?? "") !== was) continue;
         if (text) drafts.set(key, text);
         else drafts.delete(key);
+        if (sent && typing?.key === key) typing.sent = true;
+        if (key.startsWith(NEW_WORDS)) create.takeWords(key, text);
         if (sending) unsent.set(key, MAYBE_SENT);
         if (!front) continue;
         hint = unsent.get(key) ?? "";

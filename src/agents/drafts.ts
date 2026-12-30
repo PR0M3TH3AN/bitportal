@@ -15,7 +15,7 @@ const DAY = 86_400_000, KEPT_MS = 7 * DAY, MOST = 50, MOST_CHARS = 400_000, WAIT
 /** By "computer/session": the words, and which of them were on their way as the page went. */
 export interface Drafts { drafts: [string, string][]; sending: string[] }
 /** What another place of theirs on this device made of the words for a thread: "" where they are sent or cleared. */
-export interface News { key: string; was: string; text: string; sending: boolean }
+export interface News { key: string; was: string; text: string; sending: boolean; sent?: boolean }
 interface Entry { text: string; at: number; sending?: true }
 /** `lock` is this device's key, sealed by them to themselves in a note that is never sent; `box` holds the words, `place` the thread. */
 interface Stored { owner: string; at: number; lock: NostrEvent; box: string; place?: string }
@@ -45,6 +45,8 @@ export function keepDrafts(o: DraftsOptions) {
   let lastPlace = "", last = new Map<string, string>(), lastOwner = "", epoch = 0, locks = 0, saving = 0, told = 0;
   /** By thread: when another place's words for it were last taken in (`news`), counted by `told`. */
   const heard = new Map<string, number>();
+  // Only a transition we saw from sending these words to removing them can distinguish Send from Clear.
+  const inFlight = new Set<string>();
   const said = ({ drafts, sending }: Drafts) => new Map(drafts.filter(([, text]) => text).map(([key, text]) => [key, (sending.includes(key) ? ">" : "=") + text]));
   const changes = (owner: string, here: Drafts) => {
     const next = said(here), was = owner === lastOwner ? last : new Map<string, string>();
@@ -116,6 +118,7 @@ export function keepDrafts(o: DraftsOptions) {
         if (stored && !got) return null;
         const list = got ? [...await open(got.key, stored!.box)] : [];
         if (at !== epoch) return undefined;
+        inFlight.clear();
         if (lastOwner !== owner) (last = new Map()), (lastOwner = owner);
         if (got && !list.length && !await placeIn(got.key, stored!)) storage.removeItem(DRAFTS_KEY);
         if (!list.length) return undefined;
@@ -156,6 +159,7 @@ export function keepDrafts(o: DraftsOptions) {
         if (lastOwner !== owner) (last = new Map()), (lastOwner = owner);
         // Only what was written now: another place's words may have come in meanwhile (`news`).
         for (const key of list) {
+          inFlight.delete(key);
           const text = next.get(key);
           if (text) last.set(key, text);
           else last.delete(key);
@@ -179,10 +183,14 @@ export function keepDrafts(o: DraftsOptions) {
         const written = said(mine), news: News[] = [];
         for (const key of new Set([...last.keys(), ...all.keys()])) {
           const e = all.get(key), was = last.get(key), is = e && (e.sending ? ">" : "=") + e.text;
+          const sent = inFlight.delete(key) && !e;
           if (is === was || written.get(key) !== was || mine.sending.includes(key)) continue;
           // On its way from there just now: what becomes of it is told in a moment.
-          if (e?.sending && now() - e.at < 60_000) continue;
-          news.push({ key, was: was?.slice(1) ?? "", text: e?.text ?? "", sending: !!e?.sending });
+          if (e?.sending && now() - e.at < 60_000) {
+            if (e.text === was?.slice(1)) inFlight.add(key);
+            continue;
+          }
+          news.push({ key, was: was?.slice(1) ?? "", text: e?.text ?? "", sending: !!e?.sending, ...(sent ? { sent } : {}) });
           heard.set(key, told + 1);
           if (is) last.set(key, is);
           else last.delete(key);
@@ -225,6 +233,7 @@ export function keepDrafts(o: DraftsOptions) {
       locks++;
       mine = null;
       last = new Map();
+      inFlight.clear();
       lastOwner = lastPlace = "";
       storage.removeItem(DRAFTS_KEY);
     },

@@ -135,9 +135,13 @@ export function agentsPanel(o:Options) {
   }
   function hide() {
     if (!mounted && owner===account()) return;
-    mounted=false; epoch++; managing=false; owner=account();
+    const next=account(), same=owner===next;
+    mounted=false; epoch++; managing=false; owner=next;
     painted=-1;
-    words.draw(owner,false);
+    // Clear the pixels now. Keep the original selection until the last audio chunk is staged.
+    const at=epoch;
+    const finish=()=>{ if (!mounted && epoch===at) words.draw(owner,false); };
+    if (!same || !document.hidden || !render.afterLeave(finish)) finish();
     targets=[];regions=[];settings.replaceChildren();previous="";
     g.clearRect(0,0,width,height);
     refresh=dirty=true;

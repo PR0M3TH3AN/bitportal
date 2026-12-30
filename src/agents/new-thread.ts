@@ -1,3 +1,4 @@
+import { BOTH_EDITS, landWords } from "./land-words.js";
 import { firstMessage, modelName, type Continuation } from "./continuation.js";
 import { COPIES_SHOWN, copiesLast, matching, nameOf, NO_PROJECT, notAnswering, onlyOne, projects, PROJECTS_FIRST, SEARCH_FROM, usedAt, providers, permissions, recentModels, unavailable,
   type Choice, type Permission, type Provider } from "../shared/agents-launch-options.js";
@@ -61,7 +62,7 @@ const inThisPage = (): Words => { const all = new Map<string, string>(); return 
  *
  * No launch on mount, Return, or a changing computer list. Only a press of Start can submit.
  */
-export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (host: string, id: string, source?: Continuation, note?: string) => void, written: Words = inThisPage()) {
+export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (host: string, id: string, source?: Continuation, note?: string) => void, written: Words = inThisPage(), notices = new Map<string, string>()) {
   const head = element("div", "", "head");
   const title = element("h2", "New thread");
   title.id = "new-thread-title";
@@ -140,7 +141,31 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   let stood = "", movedAt = 0;
   /** Words on their way in a start that isn't answered yet: they don't stand in a form opened meanwhile. */
   const going = new Map<string, string>();
-  const wordsKey = () => NEW_WORDS + (source ? source.host + "/" + source.id : "");
+  const baseKey = () => NEW_WORDS + (source ? source.host + "/" + source.id : "");
+  const wordsKey = () => baseKey() + "/" + JSON.stringify([host, folder]);
+  let showing = "", carry = false;
+  // A deliberate project change can take freshly typed words along. A restored draft belongs to its project.
+  function showWords() {
+    const key = wordsKey();
+    if (key === showing) return;
+    const saved = written.get(key);
+    if (!saved && carry && prompt.value && written.get(showing) === prompt.value) {
+      written.set(showing, "");
+      written.set(key, prompt.value);
+    } else {
+      carry = false;
+      prompt.value = (saved && saved !== going.get(key) ? saved : "") || (source?.draft ?? "");
+      // First messages saved before project keys existed had no destination.
+      if (!showing && !saved && written.get(baseKey())) {
+        prompt.value = written.get(baseKey())!;
+        written.set(baseKey(), "");
+        written.set(key, prompt.value);
+      }
+    }
+    if (!host || !folder) carry = !!prompt.value && !source;
+    showing = key;
+    if (notices.has(key)) note = notices.get(key)!, notices.delete(key);
+  }
   /** The agent, or the model, is one they chose here themselves. */
   let agentPicked = false, modelPicked = false;
   /** What they last chose for this project on this device, until it stands in its fields. */
@@ -212,6 +237,8 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     clearTimeout(timeout);
     owner = preferred = host = folder = note = "";
     source = undefined;
+    showing = "";
+    carry = false;
     forget();
     only = looking = instead = stood = "";
     movedAt = 0;
@@ -333,6 +360,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
       !agents.startSession ? "This client can’t start threads. Update BitAgents." :
       v ? unavailable(v, now) || (!available.length ? "This computer has no projects available. Check its allowed folders." : "") :
       available.length ? "" : unavailable(views.find((w) => !w.silent && !w.trouble) ?? views[0]!, now) || "None of your computers has a project to start in. Check their allowed folders.";
+    showWords();
     const valid = providers.some(([k]) => provider.value === k) && permissions(provider.value).some(([p]) => permission.value === p);
     const missing = !repos.length && term ? NO_PROJECT + "." : !folder ? "Choose a project." : !valid ? "Choose an agent and permissions." :
       (model.value === "*" && !modelName(modelId())) ? "Enter a valid model ID from this provider." :
@@ -374,6 +402,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   }
   function wrote() {
     touched = true;
+    carry = true;
     written.set(wordsKey(), source && prompt.value === source.draft ? "" : prompt.value);
     note = "";
     retry = false;
@@ -539,8 +568,6 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
         summary.textContent = "From “" + from.title + "”. Starts a new thread. Only the text below goes with it. Files, permissions and unsent changes stay here.";
         arrange(true);
       }
-      const words = written.get(wordsKey());
-      prompt.value = (words && words !== going.get(wordsKey()) ? words : "") || (from?.draft ?? "");
       choices(provider, providers, preferredKind === "claude" ? "claude" : "codex");
       choices(permission, permissions(provider.value), "ask");
       dialog.showModal();
@@ -554,6 +581,33 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     reset,
     /** Where the words in its box are kept just now; "" while it is closed. */
     key: (): string => dialog.open ? wordsKey() : "",
+    begin(): string {
+      carry = false;
+      return dialog.open ? wordsKey() : "";
+    },
+    takeWords(key: string, text: string) {
+      if (!dialog.open || showing !== key || busy === "starting") return;
+      carry = false;
+      prompt.value = text;
+      refresh();
+    },
+    land(key: string, was: string, text: string) {
+      const here = dialog.open && showing === key && busy !== "starting";
+      const now = written.get(key) ?? (here ? source?.draft : "") ?? "";
+      const got = landWords(now, was, text);
+      written.set(key, got.words);
+      const message = got.both ? BOTH_EDITS : got.notice ? "The first message changed. Check your threads." : "";
+      if (!here) {
+        if (message) notices.set(key, message);
+        return;
+      }
+      prompt.value = got.words;
+      touched = true;
+      carry = !host || !folder;
+      retry = false;
+      note = message;
+      refresh();
+    },
     prompt,
   };
 }
