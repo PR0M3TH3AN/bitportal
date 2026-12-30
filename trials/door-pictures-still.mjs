@@ -68,6 +68,7 @@ const watcher = () => {
     for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"])
       own(name, (was) => (...a) => {
         W.gl = gl; // the one that draws last in a frame is the room's
+        W.draws = (W.draws ?? 0) + 1;
         if (using && pictures.has(using)) { W.pictureDraws = (W.pictureDraws ?? 0) + 1; if (W.noDraw === "both" || (W.noDraw === "right" && W.right)) return; }
         was(...a);
       });
@@ -87,7 +88,7 @@ const watcher = () => {
 };
 
 /** In the page: `frames` frames of `path`, each door's opening read after each. */
-const run = async ({ path, frames, skipEvery, skips, keep, veilsOut }) => {
+const run = async ({ path, frames, skipEvery, skips, keep, veilsOut, toward = 0 }) => {
   const h = window.__bitportalTest, W = window.__still;
   let { rig, camera } = h.view ?? {};
   if (!camera || !rig) {
@@ -113,7 +114,7 @@ const run = async ({ path, frames, skipEvery, skips, keep, veilsOut }) => {
   const copiesBefore = W.copies ?? 0;
   const pose = (n) => {
     const s = n / frames;
-    let yaw = 0, pitch = 0, x = 0, y = 1.6, z = 0;
+    let yaw = toward, pitch = 0, x = 0, y = 1.6, z = 0;
     // Small steps however few the frames: at most `TURN` degrees and `GO` metres a frame, by a shorter way. A hint that hangs
     // before the eyes then passes a door over many frames, not one, and isn't taken for a blink.
     const TURN = 0.4, GO = 0.02;
@@ -137,7 +138,7 @@ const run = async ({ path, frames, skipEvery, skips, keep, veilsOut }) => {
   const heights = [0.6, 0.85, 1.1, 1.35, 1.6], sides = [-0.3, 0, 0.3];
   return new Promise((done, fail) => {
     const tick = {
-      before: () => { pose(n); if (veilsOut) veils().visible = n % 5 !== 2; W.noDraw = !!skipEvery && n > 5 && n % skipEvery === 0 && (skips ?? "both"); W.pictureDraws = 0; },
+      before: () => { pose(n); if (veilsOut) veils().visible = n % 5 !== 2; W.noDraw = !!skipEvery && n > 5 && n % skipEvery === 0 && (skips ?? "both"); W.pictureDraws = 0; W.draws = 0; },
       after: () => {
         try {
           const gl = W.gl;
@@ -159,6 +160,8 @@ const run = async ({ path, frames, skipEvery, skips, keep, veilsOut }) => {
           out.size = [w, hh];
           out.drawn = Math.max(out.drawn ?? 0, W.pictureDraws);
           if (!W.pictureDraws) out.noPicture++;
+          (out.draws ??= []).push(W.draws);
+          (out.calls ??= []).push(h.renderInfo?.().calls ?? null);
           if (keep) {
             const c = ring.length < 4 ? document.createElement("canvas") : ring.shift();
             c.width = w; c.height = hh;
@@ -276,7 +279,7 @@ const run = async ({ path, frames, skipEvery, skips, keep, veilsOut }) => {
           }
           scene.traverse((o) => { if (o.name === "nswp portal windows") { const s = `${o.visible ? "drawn" : "not"} ${o.count}`; out.shared[s] = (out.shared[s] ?? 0) + 1; } });
           n++;
-          if (n >= frames) { W.on = null; if (veilsOut) veils().visible = true; W.noDraw = false; pose(0); out.frames = n; out.ms = Math.round(performance.now() - started); out.doorsSeen = seen.size; done(out); }
+          if (n >= frames) { W.on = null; if (veilsOut) veils().visible = true; W.noDraw = false; pose(0); out.frames = n; out.ms = Math.round(performance.now() - started); out.doorsSeen = seen.size; for (const k of ["draws", "calls"]) out[k] = [...(out[k] ?? [])].sort((a, b) => a - b)[out[k]?.length >> 1] ?? null; if (toward || path === "look") out.view = ring.at(-1)?.toDataURL("image/png"); done(out); }
         } catch (e) { W.on = null; W.noDraw = false; fail(e); }
       },
     };
@@ -344,9 +347,10 @@ try {
   }, 30000);
   check("a real press on Enter VR starts a session", !!(await until(() => ev(() => window.__bitportalTest.state.xr === "presenting"), 30000)));
 
-  const go = async (name, path, frames, { judged = true, skipEvery = 0, skips = "both", veilsOut = false } = {}) => {
-    const r = await ev(run, { path, frames: Math.max(40, Math.round(frames * share)), skipEvery, skips, veilsOut, keep: !!SHOTS });
-    const { pictures, blinks, steps, eyes, ...rest } = r;
+  const go = async (name, path, frames, { judged = true, skipEvery = 0, skips = "both", veilsOut = false, toward = 0 } = {}) => {
+    const r = await ev(run, { path, frames: Math.max(40, Math.round(frames * share)), skipEvery, skips, veilsOut, toward, keep: !!SHOTS });
+    const { pictures, blinks, steps, eyes, view, ...rest } = r;
+    if (view) writeFileSync(join(SHOTS, `${name.replace(/[^a-z]+/gi, "-")}.png`), Buffer.from(view.split(",")[1], "base64"));
     if (STEREO) {
       const share = (x) => (eyes.read ? Math.round((x / eyes.read) * 1000) / 10 : null);
       console.log(`EYES ${JSON.stringify({ name, doorsRead: eyes.read, agreeAtItsDepth: share(eyes.agree), agreeIfFlat: share(eyes.flat), apart: eyes.apart.length })}`);
@@ -388,6 +392,9 @@ try {
   const backs = Object.keys(without.doors ?? {}).filter((d) => d.endsWith("(from behind)"));
   if (process.env.BEHIND === "picture") check("seen from behind: the picture, not the veil", backs.length >= 2 && !without.blinks.some((b) => !b.faces), { backs, blinks: without.blinks.slice(0, 4) });
   else check("and a veil left out is seen, in a door from behind", without.blinks.some((b) => !b.faces), without.doors);
+  // What somebody sees on arriving, both eyes side by side, and how many draws a frame takes there: to look at, and to
+  // hold one kit beside another.
+  if (SHOTS) for (const [side, toward] of [["ahead", 0], ["toward the saved doors", 40], ["toward the Feed", -40]]) await go(`start, ${side}`, "look", 40, { judged: false, toward });
   // Into the Feed, between its first doors, facing along it.
   const along = await ev(() => {
     const doors = window.__bitportalTest.cyberspace().doorsAt.filter((d) => d.arm === "feed");
