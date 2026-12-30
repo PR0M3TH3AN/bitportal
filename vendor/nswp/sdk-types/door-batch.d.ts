@@ -12,6 +12,11 @@
  * - The shaders are the doorway's own, with its colour and aim read from the instance instead of a uniform; the
  *   clock is every doorway's (they were all handed the same one). The lights add, so their order never mattered;
  *   the veils are solid.
+ * - A veil a picture covers is not drawn (`covered`): the window stands 4 mm before it, too little where distance is kept
+ *   in 16 bits. It is there again in the first drawing the window isn't in.
+ * - Each point is brought before the eye first and projected then: `projectionMatrix * (viewMatrix * …)`. Without the
+ *   brackets the card multiplies the matrices first, and 600 m from the world's middle that loses more than those 4 mm:
+ *   the veil stood before the picture, a whole door at a time, and changed with every move of the head.
  * - Their frames too: every polished arch (alloy) one draw, every neon one (`frame: "wire"`) another, each in its
  *   doorway's colour and answering its aim, as its own material did.
  * - The main place's door is not here: its frame, hyperspace, light and sign are its own two draws (main-door.ts).

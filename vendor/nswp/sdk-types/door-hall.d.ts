@@ -30,6 +30,7 @@
  */
 import * as THREE from "three";
 import { type FoundThrough, type NostrEvent, type PortalDestination } from "@nswp/core";
+import { type FarNames } from "./far-names.js";
 import { type PortalGate } from "./home.js";
 import { type GlowWalls, type GlowWallsOptions } from "./glow-walls.js";
 /** One door a feeder hands the hall. The words on its sign beyond `label` and `why` are the kit's. */
@@ -162,6 +163,11 @@ export interface DoorHallOptions {
      */
     walls?: boolean | Pick<GlowWallsOptions, "color" | "height" | "density" | "fade" | "motes" | "moteColor">;
     /**
+     * Whether the nearest of its far doors show their name alone, large enough to read from where the visitor stands
+     * (far-names.ts). On, unless `false`.
+     */
+    farNames?: boolean;
+    /**
      * What feeds it, where it gathers worlds (`FoundThrough`, @nswp/core's discovery.ts): `"search"`, `"feed"`,
      * `"ranked"`, `"starter"`, `"shop"` or `{ list: <its signer> }`. A door whose own announcement says it is found only
      * through doors (`["discovery", "doors"]`) is then left out (`hallMayShow`). Left out, a hall of the world's own doors,
@@ -271,6 +277,8 @@ export interface DoorHall {
         };
         /** Its glowing walls (`walls`), or null where it has none. */
         walls: ReturnType<GlowWalls["info"]> | null;
+        /** Its far doors that show their name alone, or nothing (`farNames`). */
+        names: ReturnType<FarNames["info"]>;
         settled: boolean;
         /** The hall's own clock, in seconds: what its arriving is timed by, whatever the page's frame rate. For trials. */
         time: number;

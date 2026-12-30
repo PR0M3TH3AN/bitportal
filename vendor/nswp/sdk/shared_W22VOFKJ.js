@@ -13,18 +13,19 @@ import {
   soundTo16k
 } from "./shared_DBCC6XTV.js";
 import {
+  pressMeans,
   skinOf,
   tabMovedAway,
   wholeTabShown,
   wholeTabsBand
-} from "./shared_4QKFJ262.js";
+} from "./shared_DSK6ISAW.js";
 import {
   PAYMENT_FIRST,
   outOfVr,
   refusedWords,
   whenScreenGone,
   worldSigner
-} from "./shared_GTUV7KI5.js";
+} from "./shared_H45I4FTA.js";
 import {
   DEFAULT_THEME,
   FAINT_KEY,
@@ -43,7 +44,7 @@ import {
   sayStays,
   sayWhole,
   scrollMore
-} from "./shared_RNP6YJ24.js";
+} from "./shared_DTEHATQB.js";
 import {
   copiedRefused,
   holdFullscreen,
@@ -65,7 +66,7 @@ var PRESS_EXACT = `
   bitlogin-asks-* bitlogin-asks-yes bitlogin-asks-no bitlogin-asks-more bitlogin-asks-close bitlogin-asks-again bitlogin-own-page vr-way *-tip *-tip-* gate-buy gate-buy-* bag-buy your-look-hat-buy
   wallet-receive wallet-send wallet-take following-let following-key following-toggle following-write person-follow person-write
   messages-let messages-setup scores-post-* achievements-show feed *-ask-* camera-picture camera-selfie camera-clip camera-save
-  room-mic room-screen room-invite room-join sound-share juke-add juke-remove wavlake-whole panel-file
+  room-mic room-screen room-invite room-join room-everyone sound-share juke-add juke-remove wavlake-whole panel-file
   person-block person-mute person-mute-items person-music person-simple person-watch unblock-* guests-allow-* guests-block-* guests-copied
   bag-items bag-items-on bag-shows-bought bag-files-makers files-own-hosts people-models people-pictures room-chat-show room-arrive-unseen
   bag-*-* bag-kept-*-* bag-try-* bag-offer-*-* bag-tint-* bag-add bag-away bag-hold bag-keep bag-off bag-remove bag-take bag-wear
@@ -331,6 +332,7 @@ function createSaidLine(controls) {
   object.raycast = () => {
   };
   let words = "";
+  let line = "";
   let more = "";
   let opened = false;
   let painted = 1;
@@ -356,18 +358,18 @@ function createSaidLine(controls) {
     c.font = `500 ${TEXT}px ${SHEET_LOOK.text.family}`;
     const room = SAID_LINE.px - 2 * PAD[1] - 4;
     const rows = [];
-    let line = "";
+    let line2 = "";
     const asks2 = !!more && !opened;
     const most = opened ? SAID_LINE.opened : SAID_LINE.rows;
     for (const word of `${words}${asks2 ? " More" : ""}`.replace(/\s+/g, " ").trim().split(" ")) {
-      const next = line ? `${line} ${word}` : word;
-      if (!line || c.measureText(next).width <= room) line = next;
+      const next = line2 ? `${line2} ${word}` : word;
+      if (!line2 || c.measureText(next).width <= room) line2 = next;
       else {
-        rows.push(line);
-        line = word;
+        rows.push(line2);
+        line2 = word;
       }
     }
-    if (line) rows.push(line);
+    if (line2) rows.push(line2);
     if (rows.length > most) {
       rows.length = most;
       let last = rows[most - 1];
@@ -424,11 +426,16 @@ function createSaidLine(controls) {
     asks = false;
     aside = null;
     before = controls.rowsNow?.waits ?? "";
-    words = next;
+    words = line = next;
     more = String(rest ?? "").trim();
     opened = false;
     until = now() + sayStays(sayWhole(next, more)) / 1e3;
     paint();
+  });
+  controls.onUnsay?.((text) => {
+    if (text.trim() !== line) return;
+    if (aside) aside = null;
+    else if (words && !asks) until = Math.min(until, now() + SAID_LINE.fadeOut);
   });
   controls.onSignal((name) => {
     if (name !== "said:more" || !more || opened || !words) return;
@@ -892,8 +899,8 @@ function createMenuAim(parent, o) {
     down(raycaster, hand) {
       const there = /* @__PURE__ */ new Map();
       for (const [who, its] of layers()) {
-        const known = there.get(who) ?? { page: who.onPage ?? "", buttons: /* @__PURE__ */ new Set() };
-        for (const b of its) for (const box of b.boxes) known.buttons.add(box.id);
+        const known = there.get(who) ?? { page: who.onPage ?? "", buttons: /* @__PURE__ */ new Map() };
+        for (const b of its) for (const box of b.boxes) known.buttons.set(box.id, box.means);
         there.set(who, known);
       }
       pulls.set(hand, there);
@@ -911,7 +918,10 @@ function createMenuAim(parent, o) {
       if (!on?.button) return false;
       const who = whoseIs(on);
       const was2 = who && began.get(who);
-      return !was2?.buttons.has(on.id) || on.id !== SAID_MORE && was2.page !== (who.onPage ?? "");
+      if (!was2?.buttons.has(on.id)) return true;
+      const now = layers().filter(([its]) => its === who).flatMap(([, b]) => b).flatMap((b) => b.boxes).find((b) => b.id === on.id);
+      if (now && now.means !== was2.buttons.get(on.id)) return true;
+      return on.id !== SAID_MORE && was2.page !== (who.onPage ?? "");
     },
     drop(hand) {
       pulls.delete(hand);
@@ -1479,6 +1489,7 @@ function arriveImmersive(o = {}) {
   });
   if (!asked && (came.immersive || o.immersive === true)) ask("arrival");
 }
+var headsetComing = () => !!asked;
 function takeArrival() {
   if (!asked || taken) return null;
   taken = true;
@@ -3397,6 +3408,43 @@ function lightAimed(g, box, ink, b, r, fill = SHEET_LOOK.aimed.fill) {
   g.lineWidth = 1;
 }
 var groundOf = (o) => o.writing ? 1 : o.glass ?? 0.95;
+function layClock(view, says, measure) {
+  useSkin(view, "console");
+  const C = SHEET_LOOK.clock;
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const across = 1 + C.pad[1];
+  const day = measure(says.day, font(scale, C.day));
+  const time = measure(says.time, font(scale, C.time, C.weight));
+  return {
+    width: Math.ceil(2 * across + day + C.between + time),
+    height: Math.ceil(2 + 2 * C.pad[0] + C.time * S * scale * C.line),
+    day: { words: says.day, font: C.day, x: across },
+    time: { words: says.time, font: C.time, x: across + day + C.between }
+  };
+}
+function drawClock(g, view, L, o) {
+  const C0 = useSkin(view, "console");
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const C = SHEET_LOOK.clock;
+  g.setTransform(o.scale, 0, 0, o.scale, o.at?.[0] ?? 0, o.at?.[1] ?? 0);
+  g.clearRect(0, 0, L.width, L.height);
+  g.beginPath();
+  g.roundRect(0.5, 0.5, L.width - 1, L.height - 1, corners(C.corners));
+  g.fillStyle = `rgba(${rgb(C0.glass)}, ${groundOf(o)})`;
+  g.fill();
+  g.lineWidth = 1;
+  g.strokeStyle = `rgba(${rgb(C0.accent)}, ${SHEET_LOOK.glass.edge})`;
+  g.stroke();
+  g.textAlign = "left";
+  g.textBaseline = "alphabetic";
+  const base = L.height / 2 + C.time * S * scale * 0.36;
+  g.font = font(scale, C.day);
+  g.fillStyle = `rgba(${rgb(C0.ink)}, ${C.dayInk})`;
+  g.fillText(L.day.words, L.day.x, base);
+  g.font = font(scale, C.time, C.weight);
+  g.fillStyle = `rgba(${rgb(C0.ink)}, 1)`;
+  g.fillText(L.time.words, L.time.x, base);
+}
 function drawSheet(g, view, L, o) {
   const C0 = useSkin(view, "console");
   const k = o.scale;
@@ -4179,6 +4227,9 @@ function createMenuDrawing(controls, opts = {}) {
     saysOpened = false;
     saysUntil = performance.now() + sayStays(sayWhole(says, saysRest));
   });
+  controls.onUnsay?.((text) => {
+    if (text === says) saysUntil = 0;
+  });
   controls.onSignal((name) => {
     if (name !== "said:more" || !saysRest || saysOpened || !saidNow()) return;
     saysOpened = true;
@@ -4711,12 +4762,16 @@ function sliderTrack(b, words, measure, scale) {
   const tw = measure(words, font(scale, D.time, 400, true));
   return { left: b.x + 1 + D.pad[1], wide: b.w - 2 - 2 * D.pad[1] - tw - D.gap[1] };
 }
+var meansOf = (b) => {
+  const words = b.kind === "nowkey" ? b.lines?.[0] : b.item?.label;
+  return words ? { means: pressMeans(words) } : {};
+};
 function sheetPresses(L, rowsScroll) {
   const out = [];
   const plain = (id) => ["close", "pin", "tabs-left", "tabs-right"].includes(id) || id.startsWith("tab:");
   const careful = (b) => b.careful ?? (b.item ? carefulRow(b.item) : !!L.workspace && !plain(b.id));
   const add = (b) => {
-    if (b && b.w > 0 && b.h > 0) out.push({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...careful(b) ? { careful: true } : {}, ...b.off ? { off: true } : {} });
+    if (b && b.w > 0 && b.h > 0) out.push({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...careful(b) ? { careful: true } : {}, ...b.off ? { off: true } : {}, ...meansOf(b) });
   };
   for (const t of L.tabs) add(L.local ? { ...t, x: t.x - L.tabsScroll } : boxAt(L, t.id, rowsScroll));
   for (const id of ["tabs-left", "tabs-right"]) add(boxAt(L, id, rowsScroll));
@@ -4735,7 +4790,7 @@ function sheetPresses(L, rowsScroll) {
   if (L.says.id === "says-more") add(L.says);
   return out;
 }
-var barPresses = (B) => B.keys.map((k) => ({ id: k.id, x: k.x, y: k.y - 6, w: k.w, h: k.h + 6, ...carefulRow(k.item) ? { careful: true } : {} }));
+var barPresses = (B) => B.keys.map((k) => ({ id: k.id, x: k.x, y: k.y - 6, w: k.w, h: k.h + 6, ...carefulRow(k.item) ? { careful: true } : {}, ...meansOf(k) }));
 var chatPresses = (L) => {
   const links = L.links.map((k) => k.box);
   return [...L.tabs, L.close, L.write, L.send, ...links].map((b) => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...b.id === "chat-suggestion" || links.includes(b) ? { careful: true } : {} }));
@@ -5583,7 +5638,7 @@ function commentRows(o) {
   ];
 }
 function addCommentRows(controls, o, late = {}) {
-  const load = late.load ?? askAgain(() => import("./shared_KT6EEEH7.js"), import.meta.url);
+  const load = late.load ?? askAgain(() => import("./shared_56WUNPGW.js"), import.meta.url);
   const S2 = COMMENT_ROW_SAYS;
   let tool = null;
   let coming = null;
@@ -5658,6 +5713,8 @@ export {
   caretAt,
   headsetBar,
   boxAt,
+  layClock,
+  drawClock,
   drawSheet,
   drawBar,
   createMenuDrawing,
@@ -5708,6 +5765,7 @@ export {
   sessionInit,
   ARRIVE_CARD,
   arriveImmersive,
+  headsetComing,
   takeArrival,
   sayInputSources,
   STARS_TURN,
@@ -5718,6 +5776,7 @@ export {
   reloadAfresh,
   runningBuild,
   watchFresh,
+  onceQuiet,
   RUN,
   runsFor,
   floorIsClear,

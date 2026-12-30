@@ -2,7 +2,79 @@ import {
   LOOK_CONTRAST,
   readableOn,
   rgb
-} from "./shared_RNP6YJ24.js";
+} from "./shared_DTEHATQB.js";
+
+// packages/sdk/src/ui/same-press.ts
+function pressMeans(label) {
+  const words = label.replace(/\s+/g, " ").trim();
+  return /\bsats?\b|[₿$€£]/i.test(words) ? words : /^[^\d:]*/.exec(words)[0].trim();
+}
+function samePressed(a, b) {
+  if (!a || !b) return a === b;
+  if (a.on !== b.on && (a.id === null || b.id === null)) return a.id === b.id && a.label === b.label;
+  return a.id === b.id && pressMeans(a.label) === pressMeans(b.label);
+}
+var PRESS_THEN_CLICK_MS = 1e3;
+function pressKept() {
+  const from = /* @__PURE__ */ new Map();
+  let last = null;
+  let space = null;
+  const take = (pointer) => {
+    const was = from.get(pointer);
+    from.delete(pointer);
+    return was;
+  };
+  return {
+    down(pointer, on, first) {
+      if (first) from.clear();
+      from.set(pointer, on);
+      last = null;
+    },
+    up(pointer, now) {
+      if (from.has(pointer)) last = { pointer, at: now };
+    },
+    cancel: (pointer) => void from.delete(pointer),
+    spaceDown: (on) => void (space = { on }),
+    spaceOver: () => void (space = null),
+    meant(pointer, on, now) {
+      let was;
+      if (pointer === null) {
+        was = space?.on;
+        space = null;
+      } else if (pointer !== void 0) was = take(pointer);
+      else if (last && now - last.at <= PRESS_THEN_CLICK_MS) was = take(last.pointer);
+      return was === void 0 || samePressed(was, on);
+    }
+  };
+}
+var pressable = (e) => {
+  const on = e.composedPath().find((n) => n.nodeType === 1 && n.matches("button, a, summary, [role=button]"));
+  return on ? { on, id: on.dataset.press ?? null, label: on.dataset.means ?? on.getAttribute("aria-label") ?? on.textContent ?? "" } : null;
+};
+function keepPresses(root) {
+  const kept = pressKept();
+  const now = () => performance.now();
+  const heard = [
+    [root, "pointerdown", (e) => kept.down(e.pointerId, pressable(e), e.isPrimary)],
+    [globalThis, "pointerup", (e) => kept.up(e.pointerId, now())],
+    [globalThis, "pointercancel", (e) => kept.cancel(e.pointerId)],
+    [root, "keydown", (e) => {
+      if (e.key === " " && !e.repeat) kept.spaceDown(pressable(e));
+      else if (e.key === "Enter" && e.repeat && pressable(e)) e.preventDefault();
+    }],
+    // The click comes with the key's coming up. Off a button, or where the key was somebody else's (a jump), none does.
+    [globalThis, "keyup", (e) => void (e.key === " " && setTimeout(kept.spaceOver, 0))],
+    [root, "click", (e) => {
+      if (kept.meant(e.detail === 0 ? null : e.pointerId, pressable(e), now())) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }]
+  ];
+  for (const [on, type, fn] of heard) on.addEventListener(type, fn, true);
+  return () => {
+    for (const [on, type, fn] of heard) on.removeEventListener(type, fn, true);
+  };
+}
 
 // packages/sdk/src/ui/tabs-whole.ts
 function wholeTabsBand(tabs, scroll, width, more, arrow) {
@@ -36,7 +108,7 @@ var CORNER_ROUNDNESS = { round: 1, soft: 0.5, square: 0 };
 var ICON_WEIGHT = { line: 1, bold: 1.6 };
 var PIECE_SELECTORS = {
   bar: ".bar, .hotbar, .id, .menu, .quiet, .full",
-  console: ".sheet",
+  console: ".sheet, .clock",
   panels: ".chat",
   prompts: ".says, .as",
   meters: ".loading, .target"
@@ -81,6 +153,8 @@ function skinOf(looks, piece, theme) {
 }
 
 export {
+  pressMeans,
+  keepPresses,
   wholeTabsBand,
   tabMovedAway,
   wholeTabShown,

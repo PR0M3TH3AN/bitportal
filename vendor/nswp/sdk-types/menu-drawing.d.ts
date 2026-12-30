@@ -15,6 +15,7 @@
 import { type Layer } from "./keys.js";
 import { type PressBox } from "./press-boxes.js";
 import { type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
+import type { ClockSays } from "./ui/clock.js";
 import type { UiPiece } from "@nswp/core";
 /** How wide words are, in CSS pixels, in a CSS font (`"500 13px …"`). A browser's canvas measures; a test counts. */
 export type Measure = (text: string, font: string) => number;
@@ -225,6 +226,28 @@ export interface MenuPart {
 }
 type G = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 /** Paint a laid-out sheet onto `g`, at `o.scale`. The canvas is the layout's size times the scale. */
+/** The clock's plate (ui/clock.ts), in the flat menu's pixels. */
+export interface ClockLayout {
+    width: number;
+    height: number;
+    day: {
+        words: string;
+        font: number;
+        x: number;
+    };
+    time: {
+        words: string;
+        font: number;
+        x: number;
+    };
+}
+export declare function layClock(view: UiView, says: ClockSays, measure: Measure): ClockLayout;
+/** Draw it, `at` so many of the canvas's own pixels in from its top left. */
+export declare function drawClock(g: G, view: UiView, L: ClockLayout, o: {
+    scale: number;
+    glass?: number;
+    at?: readonly [number, number];
+}): void;
 export declare function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): void;
 /** Paint a laid-out bar onto `g`, at `o.scale`. */
 export declare function drawBar(g: G, view: UiView, L: ReturnType<typeof layBar>, o: DrawOptions & {

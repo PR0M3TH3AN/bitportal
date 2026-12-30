@@ -71,6 +71,7 @@ export interface SheetMenu {
         lines: string[];
         note: string;
         card: string;
+        clock: string;
         section: string;
     };
     /** For tests: press the thing with these words. */
