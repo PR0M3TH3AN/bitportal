@@ -3,9 +3,10 @@ import { expect, it } from "vitest";
 /**
  * The most code the room's page (Cyberspace's too) may ask for as it starts, in packed KB. Weighed on 2026-12-28: 976.
  * It was 1076 before BitAgents' tab came to be fetched later (src/shared/agents-later.ts). Lower it with every change
- * that makes it less.
+ * that makes it less. 2026-12-30: 981 with kit 0.188.0, once the account's copy no longer brought the agents' format
+ * along (src/shared/agent-words.ts).
  */
-const MOST_KB = 990;
+const MOST_KB = 985;
 
 it(`the room and Cyberspace ask for at most ${MOST_KB} KB of code before the first step`, async () => {
   const { execFileSync } = (await import(/* @vite-ignore */ ["node", "child_process"].join(":"))) as { execFileSync(file: string, args: string[], o: { encoding: string }): string };
