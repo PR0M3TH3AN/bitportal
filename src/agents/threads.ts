@@ -1,5 +1,6 @@
 import { recentText } from "./continuation.js";
 import { newThread, NEW_WORDS } from "./new-thread.js";
+import { landWords } from "./land-words.js";
 import { voiceNote } from "./voice-note.js";
 import { interactionPanel } from "../shared/agent-interaction.js";
 import { threadChoices } from "./thread-choices.js";
@@ -2230,6 +2231,27 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         draft.dispatchEvent(new Event("input"));
       }
       if (was.models && selected) draw();
+      return true;
+    },
+    /** Under which name the words of this box are kept; "" for any other field. */
+    boxOf: (field: Element): string => field === draft ? selected?.key ?? "" : field === create.prompt ? create.key() : "",
+    /**
+     * What they wrote for that box on a headset's keys, whatever is in front by now, in sight or not (land-words.ts).
+     * False: somebody else is signed in here, and nothing of it is kept.
+     */
+    land(who: string, key: string, was: string, text: string): boolean {
+      if (!key || owner !== who) return false;
+      const box = selected?.key === key ? draft : create.key() === key && !create.prompt.disabled ? create.prompt : undefined;
+      const got = landWords(box ? box.value : drafts.get(key) ?? "", was, text);
+      if (got.words) drafts.set(key, got.words);
+      else drafts.delete(key);
+      if (got.both && !key.startsWith(NEW_WORDS)) unsent.set(key, "Other words came in while you wrote. Both are here.");
+      if (box) {
+        if (box === draft) hint = unsent.get(key) ?? "", unsent.delete(key);
+        box.value = got.words;
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+        draw();
+      }
       return true;
     },
     /** Words another place of theirs on this device wrote, sent or cleared (drafts.ts). Never over what is written here. */

@@ -219,10 +219,17 @@ export function agentsPanel(o:Options) {
       || el instanceof HTMLTextAreaElement) {
       const at=epoch, selected=selection, value=el.value;
       if (el.readOnly) return;
+      const box=render.boxOf(el), who=owner;
       const title=el.id==="draft" ? "Message · "+shadow.getElementById("title")!.textContent :
         el.getAttribute("aria-label") || el.placeholder || "Type";
       const answer=await o.ask({title,value,multiline:el instanceof HTMLTextAreaElement,maxLength:el.maxLength>0?el.maxLength:4000});
-      if (answer===null || at!==epoch || selected!==selection || !o.visible() || owner!==account() ||
+      if (answer===null) return;
+      // Words of a chat or a new thread go back to it, whatever is in front by now: they are never thrown away.
+      if (box && who) {
+        if (answer!==value && o.account()===who && render.land(who,box,value,answer)) void words.save();
+        return invalidate();
+      }
+      if (at!==epoch || selected!==selection || !o.visible() || owner!==account() ||
           !el.isConnected || !el.getClientRects().length || el.disabled || el.value!==value) return;
       el.value=answer;
       for (const name of ["input","change"]) el.dispatchEvent(new Event(name,{bubbles:true}));

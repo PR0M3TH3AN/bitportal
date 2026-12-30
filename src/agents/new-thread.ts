@@ -552,5 +552,8 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     },
     refresh,
     reset,
+    /** Where the words in its box are kept just now; "" while it is closed. */
+    key: (): string => dialog.open ? wordsKey() : "",
+    prompt,
   };
 }
