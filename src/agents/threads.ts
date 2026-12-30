@@ -497,8 +497,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     stopAudio();
     void note.press();
   };
-  function stopAudio() {
-    note.cancel();
+  /** `leaving`: the page only goes out of sight, and may be back in a moment. */
+  function stopAudio(leaving = false) {
+    if (leaving) note.leave(); else note.cancel();
     local.cancel();
     keyboardReady = false;
     speech.stop();
@@ -561,7 +562,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       mobileChat = false;
       expand(false);
       // Beside the list the conversation is still there, on a tablet or a headset's wide panel: what runs in it goes on.
-      if (narrow()) pause();
+      if (narrow()) pause(false);
     }
   });
   // Beside its list a thread is in front as well: narrowed to one of the two, as a phone turned upright, it is the thread
@@ -2101,17 +2102,18 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       offerKeyboard("Couldn’t start dictation.");
     }
   };
-  const pause = () => {
+  const pause = (leaving: boolean) => {
     releaseEditor();
     cancelChat();
     cancelGroups();
     generation++;
-    stopAudio();
-    hint = "";
+    // What was said of listening is over; "Not sent" and the like stay until they are read.
+    if (voice || local.busy()) hint = "";
+    stopAudio(leaving);
     draw();
   };
-  document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
-  window.addEventListener("pagehide", pause);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) pause(true); });
+  window.addEventListener("pagehide", () => pause(false));
   const render: { (account: string | null, visible: boolean): void; placed?: () => void } = (account, visible) => {
     if (owner!==account || !visible) {
       for (const dialog of panel.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();

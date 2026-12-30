@@ -330,8 +330,8 @@ export interface Agents {
   send(host: string, session: string, text: string, model?: string, steerTurn?: string): Promise<SendResult>;
   /** Start an idle session's turn, with the waker's fixed line. */
   wake(host: string, session: string): Promise<{ ok: boolean; said: string }>;
-  /** The visitor is looking at Agents now: lists are kept fresh while they do. */
-  looking(reason?: "resume" | "check"): void;
+  /** The visitor is looking at Agents now: lists are kept fresh while they do. `glance`: they looked away only for a moment. */
+  looking(reason?: "resume" | "glance" | "check"): void;
   onChange(fn: () => void): () => void;
   /** Connect to every relay needed, where someone is signed in. Again whenever their computers change. */
   start(): void;
@@ -2096,7 +2096,10 @@ export function createAgents(o: AgentsOptions): Agents {
       if (!running || !(o.ready?.() ?? true)) return;
       const was = lookedAt;
       lookedAt = now();
-      const resume = reason === "resume" || now() - was > LOOKING_MS;
+      // After a moment away no list is asked for: what changed was told meanwhile, and the round below goes on. Not
+      // where a connection went; one that has failed again and again is no reason.
+      const all = [...conns.values()], here = all.some((c) => c.open) && all.every((c) => c.open || c.tries > 3);
+      const resume = reason === "resume" || (reason === "glance" && !here) || now() - was > LOOKING_MS;
       if (resume) {
         sync(true);
         stillThere();
