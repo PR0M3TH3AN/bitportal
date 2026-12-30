@@ -2,7 +2,7 @@
 import { deflateRawSync } from "node:zlib";
 import { expect, it, vi } from "vitest";
 import type { NostrEvent } from "@nswp/core";
-import { byThemselves, cardOf, dueLine, heldBy, inStage, moves, readCopy, stateLine, titleOf, toTry, withMine, type Entry } from "../src/shared/board.js";
+import { byThemselves, cardOf, dueLine, findIn, heldBy, inStage, moves, readCopy, stateLine, titleOf, toTry, withMine, type Entry } from "../src/shared/board.js";
 import { boardDesk, readKeptBoard, UNDO_MS, type BoardKept } from "../src/shared/board-desk.js";
 
 const NOW = Math.floor(new Date(2026, 11, 29, 16, 40).getTime() / 1000), ME = "1".repeat(64), PC = "2".repeat(64);
@@ -218,4 +218,63 @@ it("keeps the words typed and not added yet", async () => {
   expect(later.desk.draft()).toBe("Half a sente");
   await later.desk.write("");
   expect(w.store.kept.draft).toBeUndefined();
+});
+
+// ---- A board too large for one note (nswp-agents D444) ----
+const shelfText = (k: number, cards: unknown[], at = NOW) => JSON.stringify({ v: 1, at, z: deflateRawSync(new TextEncoder().encode(JSON.stringify({ shelf: k, cards }))).toString("base64") });
+const noteOf = (d: string, content: string, at = NOW, pubkey = PC): NostrEvent => ({ id: `${d}${at}${pubkey[0]}`.padEnd(64, "0"), pubkey, kind: 30078, created_at: at, tags: [["d", d]], content, sig: "" });
+const many = async (notes: () => NostrEvent[] | null, storage = new Map<string, string>(), ask?: (c: Record<string, unknown>) => Promise<Record<string, unknown> | null>) => {
+  let kept: BoardKept = { entries: [] };
+  const vault = async () => ({ open: async (n: { content: string }) => n.content }) as never;
+  return boardDesk({
+    me: () => ME, vault, computers: () => [PC], now: () => NOW * 1000, fetch: async () => notes(), leave: async () => true, ...(ask ? { ask } : {}),
+    box: () => ({ lock() {}, use: async (_: string, fn?: (k: BoardKept) => void) => { fn?.(kept); return kept = structuredClone(kept); } }) as never,
+    storage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => void storage.set(k, v), removeItem: (k) => void storage.delete(k) },
+  });
+};
+
+it("puts a large board together from its shelves, the board's own copy first, and has it all again without the relay", async () => {
+  const C = "c1b2c3d4e5f6", store = new Map<string, string>();
+  const main = noteOf("bitportal/board", text([raw(A, { status: "ready" })], { shelved: 2 }));
+  const notes = [main, noteOf("bitportal/board/2", shelfText(2, [raw(A), raw(B)], NOW - 60), NOW - 60), noteOf("bitportal/board/4", shelfText(4, [raw(C)]), NOW), noteOf("bitportal/board/5", shelfText(6, [raw("f1b2c3d4e5f6")]), NOW), noteOf("bitportal/board/6", shelfText(6, [raw("f2b2c3d4e5f6")]), NOW, "9".repeat(64))];
+  const desk = await many(() => notes, store);
+  await desk.open();
+  expect(desk.cards().map((c) => [c.id, c.status]).sort()).toEqual([[A, "ready"], [B, "proposed"], [C, "proposed"]]);
+  expect(desk.missing()).toBe(0);
+  const again = await many(() => null, store);
+  await again.open();
+  expect(again.cards()).toHaveLength(3);
+});
+
+it("says how many are on the way where a shelf didn't come, and leaves old shelves alone once the board fits again", async () => {
+  let notes = [noteOf("bitportal/board", text([], { shelved: 3 })), noteOf("bitportal/board/3", shelfText(3, [raw(B)]))];
+  const store = new Map<string, string>(), desk = await many(() => notes, store);
+  await desk.open();
+  expect(desk.asOf(true)).toMatch(/^As of \d\d:\d\d\. 2 more are on the way\.$/);
+  notes = [noteOf("bitportal/board", text([raw(A)], {}, NOW + 9), NOW + 9), notes[1]!];
+  const next = await many(() => notes, store);
+  await next.open();
+  expect(next.cards().map((c) => c.id)).toEqual([A]);
+});
+
+it("fetches the words a copy had no room for, and forgets them when the card changes", async () => {
+  const asked: unknown[] = [], notes = [noteOf("bitportal/board", text([raw(A, { body: "The begin…", cut: true })]))];
+  let answer: Record<string, unknown> | null = null;
+  const desk = await many(() => notes, new Map(), async (c) => { asked.push(c); return answer; });
+  await desk.open();
+  const c = desk.cards()[0]!;
+  expect(await desk.rest(c)).toBe(false);
+  answer = { ok: true, item: raw(A, { body: "The beginning and the end" }) };
+  expect(await desk.rest(c)).toBe(true);
+  expect(asked[0]).toEqual({ op: "get", id: A });
+  expect(desk.whole(c)).toMatchObject({ body: "The beginning and the end", cut: false });
+  expect(desk.whole({ ...c, updated: c.updated + 1 })).toMatchObject({ body: "The begin…", cut: true });
+});
+
+it("finds cards by all the words, wherever they stand", async () => {
+  const { cards } = await readCopy(text([raw(A, { title: "A gate", said: "It should close by itself" }), raw(B, { title: "Ivy", ref: "GARDEN-FFF" })]));
+  expect(findIn(cards, " CLOSE gate ").map((c) => c.id)).toEqual([A]);
+  expect(findIn(cards, "garden-fff").map((c) => c.id)).toEqual([B]);
+  expect(findIn(cards, "gate ivy")).toEqual([]);
+  expect(findIn(cards, " ")).toHaveLength(2);
 });
