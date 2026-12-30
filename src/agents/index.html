@@ -13,6 +13,7 @@
 <link rel="apple-touch-icon" href="/mark/mark-tile-192.png">
 <link rel="stylesheet" href="/bitportal.css">
 <link rel="stylesheet" href="/agents.css">
+<link rel="stylesheet" href="/agents-board.css">
 <link rel="stylesheet" href="/agents-browser.css">
 </head>
 <body class="walk agents-page">
@@ -41,6 +42,7 @@
   <aside aria-label="Threads">
     <header><span class="glyph" aria-hidden="true"></span><strong>BitAgents</strong><button id="new-group" aria-label="New group" title="New group">+ Group</button></header>
     <button id="new-thread" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5H5a2 2 0 0 0-2 2v12c0 1 .9 2 2 2h12a2 2 0 0 0 2-2v-7M17 3l4 4-10 10-5 1 1-5zM15 5l4 4"/></svg>New thread</button>
+    <button id="board-open" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v11h-4zM16 4h4v7h-4z"/></svg>Board</button>
     <button id="requests-open" type="button" aria-haspopup="dialog" hidden>My requests</button>
     <div id="chat-alerts" role="status" hidden></div>
     <nav aria-label="Filter by agent">
@@ -57,7 +59,7 @@
     <details id="copies" hidden><summary>Agent messages</summary><small>Signed copies. Check the sender before trusting a message.</small><div></div></details>
     <button id="computers">Computers<small id="visit-badge" hidden> · This visit only</small></button>
     <div class="workspace-tools"><button id="hardware">Hardware and jobs</button>
-      <button id="backlog-open">Backlog</button><button id="new-version" hidden></button></div>
+      <button id="backlog-open" hidden>Backlog</button><button id="new-version" hidden></button></div>
   </aside>
   <section id="chat" aria-label="Conversation">
     <header>
@@ -141,6 +143,7 @@
     <p id="compute-status" role="status"></p>
     <form method="dialog"><button type="button" id="compute-refresh">Refresh</button><button>Close</button></form>
   </dialog>
+  <dialog id="board" aria-labelledby="board-title"></dialog>
   <dialog id="backlog" aria-labelledby="backlog-title">
     <h2 id="backlog-title">Backlog</h2>
     <p class="compute-intro">Shared by your computers and agents on your relays. Agents can take only items you mark ready, one agent each.</p>

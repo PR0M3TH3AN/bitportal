@@ -30,7 +30,7 @@ export async function checkPanel(page, check) {
     await page.setViewportSize(size);
     const layout = await page.evaluate(() => {
       const targets = ["new-thread", "new-group", "search", "toggle", "continue-in", "attach", "voice", "send",
-        "refresh-groups", "computers", "hardware", "backlog-open"];
+        "refresh-groups", "computers", "hardware", "board-open"];
       const missed = targets.filter(id => {
         const button = document.getElementById(id);
         if (!button) return true;

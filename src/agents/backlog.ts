@@ -419,6 +419,15 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
     },
     open() {
       say("");
+      dialog.classList.remove("people-only");
+      dialog.showModal();
+      void load();
+    },
+    /** Who takes part, by itself: from the board, which has the requests. */
+    people() {
+      say("");
+      dialog.classList.add("people-only");
+      roster.open = true;
       dialog.showModal();
       void load();
     },

@@ -33,7 +33,7 @@ import { readJobs, readResources, readRun, type JobInfo, type Resources, type Ru
 /** The NIP-32 namespace every agent wrap carries outside (nswp-agents D345): BitRelay's category for it. */
 export const AGENTS_LABEL = "bitblocks.agents";
 /** Commands that carry the visitor's words or answers are messages; every other command is status (D345). */
-const MESSAGE_VERBS: ReadonlySet<AgentVerb> = new Set<AgentVerb>(["send", "steer", "start", "answer", "dictate", "takeover"]);
+const MESSAGE_VERBS: ReadonlySet<AgentVerb> = new Set<AgentVerb>(["send", "steer", "start", "answer", "dictate", "takeover", "board"]);
 export const wrapCategory = (verb: AgentVerb): "message" | "status" => (MESSAGE_VERBS.has(verb) ? "message" : "status");
 
 /** What signs, seals and opens for the visitor: `quietVault`'s. */
@@ -308,6 +308,10 @@ export interface Agents {
   glance?(host: string, session: string): void;
   /** One backlog command through a computer his roster names a runner (nswp-agents D348); a roster through a selected computer. */
   backlog?(content: Record<string, unknown>, selectedRunner?: string): Promise<HostAnswer>;
+  /** Leaves one entry of theirs from the board for each computer that may take it, for up to seven days (nswp-agents D440). */
+  leaveEntry?(content: Record<string, unknown>): Promise<boolean>;
+  /** Hears a computer's word on such an entry, also days later. */
+  onEntry?(fn: (content: Record<string, unknown>) => void): void;
   /** Ask each computer (or one) for its list, with changes to follow while the visitor looks. */
   list(host?: string): Promise<void>;
   /** Follow a session's record: now, and as it changes, while it is shown. */
@@ -367,6 +371,8 @@ export function oneRowEach(st: HostState): HostState {
   return one;
 }
 
+/** How long an entry of the board waits on the relay for a computer. */
+const ENTRY_S = 7 * 86400;
 /** How long a session's record is followed for (`open`), and how often it is asked again while shown. */
 const OPEN_S = 300;
 /** How long a message waits for a closed chat's limits. Without them nothing goes. */
@@ -523,7 +529,7 @@ export function createAgents(o: AgentsOptions): Agents {
   const asking = new Map<string, AgentHost>();
   /** Per host: when it was first asked on this page, and what `status` said (null: not yet; false: nothing in time). */
   const firstAsked = new Map<string, number>();
-  const statusOf = new Map<string, { version: string; temporaryFiles: boolean; files?: unknown; dictation:boolean; codexUsage:boolean; switches:boolean; readers:boolean; compute:boolean; backlog?: HostView["backlog"] } | false>();
+  const statusOf = new Map<string, { version: string; temporaryFiles: boolean; files?: unknown; dictation:boolean; codexUsage:boolean; switches:boolean; readers:boolean; compute:boolean; board:boolean; backlog?: HostView["backlog"] } | false>();
   /** Commands whose answers keep coming (a run's lines, then its end): their callback stays until it says it's done. */
   const streaming = new Set<string>();
   const answered = (id: string | undefined, content: Record<string, unknown>): boolean => {
@@ -738,6 +744,8 @@ export function createAgents(o: AgentsOptions): Agents {
       // A result from a previous page can only update a local recovery note,
       // never an active callback, pending approval, transcript or send route.
       const r = readResult(reply.content);
+      // Known by the entry it names, so also one sent before this page was loaded, from any of their devices.
+      if (typeof reply.content.entry === "string") return entryFns.forEach((fn) => fn(reply.content));
       if (!asked) {
         const h = hostBy(host);
         if (h && h.owner === o.me() && reply.answers && typeof reply.content.ok === "boolean" &&
@@ -1275,7 +1283,7 @@ export function createAgents(o: AgentsOptions): Agents {
   // ---- Commands ----
   /** A message as it was made: its own id, and the wrap it goes in. */
   interface Made { id: string; wrap: NostrEvent; at: number }
-  const command = async (host: AgentHost, verb: AgentVerb, content: Record<string, unknown>, session: string | null, line?: string, onId?: (id: string) => void, stillPending?:()=>boolean, kept?: Made): Promise<{ ok: boolean; said: string; unsure?: Made }> => {
+  const command = async (host: AgentHost, verb: AgentVerb, content: Record<string, unknown>, session: string | null, line?: string, onId?: (id: string) => void, stillPending?:()=>boolean, kept?: Made, lastsS = 300): Promise<{ ok: boolean; said: string; unsure?: Made }> => {
     const me = o.me();
     if (!me || me !== host.owner) return { ok: false, said: "Sign in first." };
     // A signer can complete after sign-out and a return to the same account.
@@ -1307,7 +1315,7 @@ export function createAgents(o: AgentsOptions): Agents {
       try {
         const envelope = wrapSeal(seal, host.pubkey, { now: sec(), secretKey: once });
         wrap = envelope && finalizeEvent({ kind: envelope.kind, created_at: envelope.created_at, content: envelope.content,
-          tags: [...envelope.tags, ["expiration", String(sec() + 300)], ["L", AGENTS_LABEL], ["l", wrapCategory(verb), AGENTS_LABEL]] }, once);
+          tags: [...envelope.tags, ["expiration", String(sec() + lastsS)], ["L", AGENTS_LABEL], ["l", wrapCategory(verb), AGENTS_LABEL]] }, once);
       } finally { once.fill(0); }
     } catch {
       return { ok: false, said: "Your sign-in address wouldn't send it." };
@@ -1380,7 +1388,7 @@ export function createAgents(o: AgentsOptions): Agents {
         unsaid.add(h.pubkey);
         if (statusOf.get(h.pubkey) || r.why || waiting.has(h.pubkey)) return changed();
       }
-      statusOf.set(h.pubkey, r.answered && r.ok ? { compute:typeof r.content.protocol === "number" && r.content.protocol >= 4, codexUsage:r.content.codexUsage === 1, switches:r.content.switches === 1, readers:r.content.readers===1, dictation:r.content.dictation === 1, temporaryFiles: r.content.temporaryFiles === 1, files: r.content.files, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "", backlog: readBacklogPart(r.content.backlog) } : false);
+      statusOf.set(h.pubkey, r.answered && r.ok ? { compute:typeof r.content.protocol === "number" && r.content.protocol >= 4, codexUsage:r.content.codexUsage === 1, switches:r.content.switches === 1, readers:r.content.readers===1, board:r.content.board === 1, dictation:r.content.dictation === 1, temporaryFiles: r.content.temporaryFiles === 1, files: r.content.files, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "", backlog: readBacklogPart(r.content.backlog) } : false);
       const mine = hostBy(h.pubkey);
       if (r.answered && r.ok && running && mine) hearMove(mine, r.content.moveTo ?? r.content.relays);
       if (running && hostBy(h.pubkey)) void askCompute(h);
@@ -1388,6 +1396,7 @@ export function createAgents(o: AgentsOptions): Agents {
     });
   };
   const awaitingStatus = new Set<string>();
+  const entryFns = new Set<(content: Record<string, unknown>) => void>();
   /** Those whose last `status` brought no answer. */
   const unsaid = new Set<string>();
 
@@ -2035,6 +2044,13 @@ export function createAgents(o: AgentsOptions): Agents {
       }
       return r;
     },
+    leaveEntry: async (content) => {
+      // One that is known not to take them (an older program) isn't sent any. One that is off may.
+      const to = o.hosts().filter((h) => { const st = statusOf.get(h.pubkey); return !st || st.board; });
+      const got = await Promise.all(to.map((h) => command(h, "board", content, null, undefined, undefined, undefined, undefined, ENTRY_S)));
+      return got.some((r) => r.ok);
+    },
+    onEntry: (fn) => void entryFns.add(fn),
     startedSession(host,ticket,kind) {
       const hit=startedSessions.get(ticket), h=hostBy(host);
       if (h && h.owner===o.me() && hit?.host===host && hit.paired===h.addedAt && hit.kind===kind) return hit.session;

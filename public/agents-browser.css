@@ -10,7 +10,7 @@
    and world menu dimensions where a panel minimum has not been set. */
 @container style(--agent-target: 59px) {
   #threads #new-thread-dialog :is(input, select),
-  #threads :is(#new-thread, #start-here, #new-group, #toggle, #machines,
+  #threads :is(#new-thread, #board-open, #board .chips button, #start-here, #new-group, #toggle, #machines,
     #continue-in, #return-source, #model, #search, #computers, .refresh, nav button,
     dialog button, .workspace-tools button, .compose-actions button, #delivery button),
   #actions :is(button, input) { min-height: var(--agent-target) }
