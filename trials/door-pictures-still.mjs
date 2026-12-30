@@ -114,9 +114,13 @@ const run = async ({ path, frames, skipEvery, skips, keep }) => {
   const pose = (n) => {
     const s = n / frames;
     let yaw = 0, pitch = 0, x = 0, y = 1.6, z = 0;
-    if (path === "turn") { yaw = 60 * Math.sin(2 * Math.PI * s); pitch = 8 * Math.sin(6 * Math.PI * s); }
-    if (path === "lean") { x = 0.35 * Math.sin(4 * Math.PI * s); y = 1.6 + 0.12 * Math.sin(6 * Math.PI * s); z = 0.35 * Math.sin(2 * Math.PI * s); yaw = 12 * Math.sin(2 * Math.PI * s); }
-    if (path === "walk") { z = -12 * s; yaw = 35 * Math.sin(4 * Math.PI * s); x = 0.15 * Math.sin(8 * Math.PI * s); y = 1.6 + 0.02 * Math.sin(40 * Math.PI * s); }
+    // Small steps however few the frames: at most `TURN` degrees and `GO` metres a frame, by a shorter way. A hint that hangs
+    // before the eyes then passes a door over many frames, not one, and isn't taken for a blink.
+    const TURN = 0.4, GO = 0.02;
+    const swing = (most, step, times, at = s) => Math.min(most, (step * frames) / (2 * Math.PI * times)) * Math.sin(2 * Math.PI * times * at);
+    if (path === "turn") { yaw = swing(60, TURN, 1); pitch = swing(8, TURN / 4, 3); }
+    if (path === "lean") { x = swing(0.35, GO, 2); y = 1.6 + swing(0.12, GO / 2, 3); z = swing(0.35, GO, 1); yaw = swing(12, TURN, 1); }
+    if (path === "walk") { z = -Math.min(12, 0.03 * frames) * s; yaw = swing(35, TURN, 2); x = swing(0.15, GO / 2, 4); y = 1.6 + swing(0.02, GO / 4, 20); }
     const a = (yaw * Math.PI) / 360, b = (pitch * Math.PI) / 360;
     d.position.x = x; d.position.y = y; d.position.z = z;
     d.quaternion.x = Math.cos(a) * Math.sin(b); d.quaternion.y = Math.sin(a) * Math.cos(b); d.quaternion.z = -Math.sin(a) * Math.sin(b); d.quaternion.w = Math.cos(a) * Math.cos(b);
