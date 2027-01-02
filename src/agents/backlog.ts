@@ -9,6 +9,7 @@ import type { Agents } from "../shared/agents.js";
 import { publishRoster, readRoster, saveRoster } from "../shared/agent-roster.js";
 import { quietVault, canReviewRoster, reviewRoster } from "../shared/session.js";
 import { placeFor } from "./compute.js";
+import { sessionAccess } from "./session-access.js";
 import { linkLabel, locator, taskLink, type TaskLink } from "../shared/agent-backlog.js";
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = ""): HTMLElementTagNameMap[K] => {
@@ -396,7 +397,7 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
       } catch (err) { failure(err); }
       finally { save.disabled = false; }
     });
-    out.push(lease, claims, save, preview);
+    out.push(lease, claims, save, preview, sessionAccess(agents, owner, dialog));
     box.replaceChildren(...out);
   }
 
