@@ -6,8 +6,8 @@
  */
 import { STATUSES, byArea, holderWords, readItem, readList, BITRELAY, rosterTemplate, startText, type BacklogItem } from "../shared/agent-backlog.js";
 import type { Agents } from "../shared/agents.js";
-import { readRoster, saveRoster } from "../shared/agent-roster.js";
-import { canReviewRoster, reviewRoster } from "../shared/session.js";
+import { publishRoster, readRoster, saveRoster } from "../shared/agent-roster.js";
+import { quietVault, canReviewRoster, reviewRoster } from "../shared/session.js";
 import { placeFor } from "./compute.js";
 import { linkLabel, locator, taskLink, type TaskLink } from "../shared/agent-backlog.js";
 
@@ -377,10 +377,15 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
           approve.textContent = "Waiting for confirmation…";
           try {
             await saveRoster({ op: "roster", owner: me, event }, previous, reviewRoster,
-              async signed => !!(await agents.backlog?.({ op: "roster", event: signed }, runners[0]))?.ok, active);
+              async signed => {
+                const vault = await quietVault(me);
+                if (!vault) throw Error("Open BitLogin with the account that reviewed the roster.");
+                try { return await publishRoster(signed, vault, active); }
+                finally { vault.close(); }
+              }, active);
             if (active()) {
               say("");
-              preview.replaceChildren(make("p", "Roster verified on BitRelay. Refresh to load your backlog."));
+              preview.replaceChildren(make("p", "Roster verified on BitRelay. Your computers check for changes every five minutes. Refresh after they check in."));
             }
           } catch (err) { failure(err); }
           finally { save.disabled = false; }
