@@ -86,8 +86,18 @@ export async function openArmMenu(ev, wait, until) {
   return opener;
 }
 
-/** The made-up head, turned to look straight at `at` from `near` metres off: for a picture of the menu as it is read. */
-export async function lookAt(ev, at, near = 0.55) {
+/**
+ * The made-up head, put square in front of the open menu, `near` metres off its middle, for a picture of it. The menu
+ * lies in the forearm's plane and never turns to the eyes, so it is found from four things on it: `side` (two words, left
+ * then right on one row) and `down` (two words, upper then lower). False where one of them isn't shown.
+ *
+ * At 0.157 m the made-up headset's picture (760 high, taken as 90 degrees) has as many pixels to the letters as a Quest
+ * 3S has at the 45 cm a forearm is from the eyes. At a person's own distance the picture is a third as sharp.
+ */
+export async function squareTo(ev, side, down, near = 0.157) {
+  const at = [];
+  for (const label of [...side, ...down]) at.push(await whereIs(ev, label));
+  if (at.some((x) => !x)) return false;
   await ev(([at, near]) => {
     const h = window.__bitportalTest;
     // Found as `pointRight` finds them.
@@ -99,15 +109,22 @@ export async function lookAt(ev, at, near = 0.55) {
       rig = camera.parent;
     }
     rig.updateMatrixWorld(true);
-    const eyes = camera.getWorldPosition(camera.position.clone());
-    const from = rig.worldToLocal(eyes.clone());
-    const d = rig.worldToLocal(eyes.clone().set(at[0], at[1], at[2])).sub(from);
-    const step = Math.max(0, d.length() - near);
-    d.normalize();
+    const v = () => camera.position.clone();
+    const [left, right, upper, lower] = at.map((p) => rig.worldToLocal(v().set(p[0], p[1], p[2])));
+    const x = right.clone().sub(left).normalize();
+    const down = lower.clone().sub(upper);
+    const y = down.addScaledVector(x, -down.dot(x)).normalize().negate();
+    const z = v().crossVectors(x, y);
+    // Its middle: half way between the two words across, half way between the two down.
+    const across = left.clone().add(right).multiplyScalar(0.5);
+    const half = upper.clone().add(lower).multiplyScalar(0.5).sub(across);
+    const to = across.addScaledVector(y, half.dot(y)).addScaledVector(z, near);
+    const eyes = rig.worldToLocal(camera.getWorldPosition(v()));
     const head = h.device.position;
-    head.x += d.x * step; head.y += d.y * step; head.z += d.z * step;
-    const [yaw, pitch] = [Math.atan2(-d.x, -d.z) / 2, Math.asin(d.y) / 2];
+    head.x += to.x - eyes.x; head.y += to.y - eyes.y; head.z += to.z - eyes.z;
+    const turn = camera.quaternion.clone().setFromRotationMatrix(camera.matrix.clone().makeBasis(x, y, z));
     const q = h.device.quaternion;
-    q.x = Math.cos(yaw) * Math.sin(pitch); q.y = Math.sin(yaw) * Math.cos(pitch); q.z = -Math.sin(yaw) * Math.sin(pitch); q.w = Math.cos(yaw) * Math.cos(pitch);
+    q.x = turn.x; q.y = turn.y; q.z = turn.z; q.w = turn.w;
   }, [at, near]);
+  return true;
 }
