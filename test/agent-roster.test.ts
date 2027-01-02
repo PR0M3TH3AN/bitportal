@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
-import { finalizeEvent, getPublicKey, type NostrEvent } from "@nswp/core";
+import { type EventTemplate, verifyEvent, finalizeEvent, getPublicKey, type NostrEvent } from "@nswp/core";
 import { BITRELAY, rosterTemplate } from "../src/shared/agent-backlog.js";
-import { readRoster, saveRoster } from "../src/shared/agent-roster.js";
+import { publishRoster, readRoster, saveRoster } from "../src/shared/agent-roster.js";
 import type { AgentsSocket } from "../src/shared/agents.js";
 import { permissionsFor } from "../src/shared/session.js";
 
@@ -69,4 +69,83 @@ it("stops on account changes and concurrent replacements before forwarding",asyn
   live=true;
   await expect(saveRoster(request,null,review,send,()=>live,async()=>{live=false;return null;})).rejects.toThrow();
   expect(send).not.toHaveBeenCalled();
+});
+
+it("publishes the reviewed roster with the owner's allowance on the same BitRelay connection", async () => {
+  const sent: [string,NostrEvent][] = [];
+  let stored: NostrEvent|null = null;
+  const addresses: string[] = [];
+  class Relay {
+    onopen?: () => void;
+    onmessage?: (m:{data:string}) => void;
+    constructor(url: string) { addresses.push(url); queueMicrotask(()=>this.onopen?.()); }
+    deliver(frame:unknown[]) { queueMicrotask(()=>this.onmessage?.({data:JSON.stringify(frame)})); }
+    close() {}
+    send(raw:string) {
+      const [verb,note] = JSON.parse(raw);
+      sent.push([verb,note]);
+      if (sent.length===1) {
+        this.deliver(["AUTH","proof-for-this-connection"]);
+        this.deliver(["OK",note.id,false,"auth-required: sign in as the author"]);
+      } else if (verb==="AUTH") {
+        this.deliver(["OK",note.id,note.pubkey===owner && verifyEvent(note),""]);
+      } else {
+        stored=note;
+        this.deliver(["OK",note.id,true,""]);
+      }
+    }
+  }
+  const sign=vi.fn(async(t:EventTemplate)=>finalizeEvent(t,key));
+  vi.stubGlobal("WebSocket",Relay);
+  try {
+    const reviewOnce=vi.fn(review);
+    await saveRoster(request,null,reviewOnce,e=>publishRoster(e,{pubkey:owner,sign},active),active,async()=>stored);
+    expect(addresses).toEqual([BITRELAY]);
+    expect(reviewOnce).toHaveBeenCalledOnce();
+    expect(sign).toHaveBeenCalledOnce();
+    expect(sent.map(([verb,e])=>[verb,e.kind])).toEqual([["EVENT",30441],["AUTH",22242],["EVENT",30441]]);
+    expect(sent[0]![1]).toEqual(signed);
+    expect(sent[2]![1]).toEqual(signed);
+    expect(sent[1]![1].tags).toEqual([["relay",BITRELAY],["challenge","proof-for-this-connection"]]);
+  } finally { vi.unstubAllGlobals(); }
+});
+it("never sends a roster through another account or an inactive review",async()=>{
+  const socket=vi.fn();
+  vi.stubGlobal("WebSocket",socket);
+  try {
+    const sign=vi.fn(async(t:EventTemplate)=>finalizeEvent(t,key));
+    await expect(publishRoster(signed,{pubkey:getPublicKey(runner),sign},active)).rejects.toThrow(/account/);
+    await expect(publishRoster(signed,{pubkey:owner,sign},()=>false)).rejects.toThrow(/account/);
+    expect(socket).not.toHaveBeenCalled();
+    expect(sign).not.toHaveBeenCalled();
+  } finally {vi.unstubAllGlobals();}
+});
+it("stops if the account changes while answering a challenge and reports a full signed-in allowance",async()=>{
+  for(const mode of ["switched","other","full"]) {
+    let live=true;
+    const frames:string[]=[];
+    class Relay {
+      onopen?:()=>void;
+      onmessage?:(m:{data:string})=>void;
+      constructor(){ queueMicrotask(()=>this.onopen?.()); }
+      close(){}
+      send(raw:string) {
+        const [verb,note]=JSON.parse(raw);
+        frames.push(verb);
+        const receive=(frame:unknown[])=>queueMicrotask(()=>this.onmessage?.({data:JSON.stringify(frame)}));
+        receive(["AUTH","check"]);
+        receive(["OK",note.id,false,mode==="full"?"restricted: storage-full":"auth-required: please sign in"]);
+      }
+    }
+    vi.stubGlobal("WebSocket",Relay);
+    try {
+      const sign=vi.fn(async(t:EventTemplate)=>{
+        if(mode==="switched")live=false;
+        return finalizeEvent(t,mode==="other"?runner:key);
+      });
+      await expect(publishRoster(signed,{pubkey:owner,sign},()=>live)).rejects.toThrow(mode==="full"?/storage is full/:/sign-in/);
+      expect(frames).toEqual(["EVENT"]);
+      expect(sign).toHaveBeenCalledTimes(mode==="full"?0:1);
+    } finally { vi.unstubAllGlobals(); }
+  }
 });

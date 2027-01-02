@@ -1,4 +1,5 @@
-import { verifyEvent, type EventTemplate, type NostrEvent } from "@nswp/core";
+import { relaySignIn, type RelaySigner } from "./relay-sign-in.js";
+import { publishEvent, verifyEvent, type EventTemplate, type NostrEvent } from "@nswp/core";
 import { BITRELAY } from "./agent-backlog.js";
 import type { AgentsSocket } from "./agents.js";
 
@@ -70,4 +71,26 @@ export async function saveRoster(request: RosterReview, previous: NostrEvent | n
   check();
   if (!accepted || saved?.id !== signed.id)
     throw Error("Could not confirm the saved roster. Check BitRelay before retrying.");
+}
+
+// The reviewed roster and the relay challenge are separate signatures. BitRelay
+// applies the owner's storage allowance only on a connection signed in as them.
+export async function publishRoster(event: NostrEvent, signer: RelaySigner & {pubkey:string}, active: () => boolean) {
+  if (!active() || signer.pubkey !== event.pubkey || event.kind !== 30441 || !verifyEvent(event) ||
+      event.content !== "" || event.tags.find(t => t[0] === "d")?.[1] !== address ||
+      event.tags.some(t => (t[0] === "relay" || t[0] === "decider") && t[1] !== BITRELAY))
+    throw Error("Review the roster with the current account.");
+  const signIn = relaySignIn(signer, [BITRELAY]);
+  const result = await publishEvent([BITRELAY], event, 8000, {
+    auth: async (url, challenge) => {
+      if (!active() || !challenge || challenge.length > 256) return null;
+      const proof = await signIn(url, challenge);
+      return active() && proof?.pubkey === event.pubkey ? proof : null;
+    },
+  });
+  const status = result.relays[BITRELAY] ?? "";
+  if (status.startsWith("rejected: auth-required:")) throw Error("BitRelay could not confirm your sign-in. Check relay sign-in in BitLogin.");
+  if (status.startsWith("rejected: restricted: storage-full")) throw Error("Your BitRelay storage is full. The roster was not saved.");
+  if (status.startsWith("rejected: rate-limited: daily-write-limit")) throw Error("BitRelay’s daily write limit was reached. Try again after midnight UTC.");
+  return status === "ok";
 }
