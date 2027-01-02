@@ -58,6 +58,7 @@ import { forgetBack, keepBack, staysTheirs, takeBack, type Back } from "../share
 import { ownTurn, arrivalTurn, BEFORE_TAPPED, doorEdges, nearestViewFirst, phoneLanding, turnToShow, turnTowards } from "./arrival-turn.js";
 import { createDoorWalk } from "./door-walk.js";
 import { createCornerWalk, reachOf, type Spot } from "./round-corners.js";
+import { aimTargets } from "./aim-targets.js";
 import { keepTipLine } from "./tip-line.js";
 import * as kitThree from "nswp-sdk/three";
 import { forgetLook, goesAsGuest, inlineLook, keptOf, loadLook, lookOf, newSeed, storeLook, type KeptLook } from "../shared/look.js";
@@ -174,7 +175,7 @@ interface Door {
 /** Anything in the room that can be pointed at and selected. */
 interface Clickable {
   /** Null for something on the headset console, which isn't one of the room's own meshes. */
-  mesh: THREE.Mesh | null;
+  readonly mesh: THREE.Mesh | null;
   /** What it is called on the console, when it is there. */
   onConsole?: string;
   /** What it is called on one of the visitor's panels, when it is there. */
@@ -2301,32 +2302,8 @@ async function start(): Promise<void> {
    * the door), and a hidden one was dropped after the hit before, so what's chosen is the same (the performance
    * session's profile, 2026-12-16: the scan was 140 µs a frame, its rays 80).
    */
-  let aimedList: Clickable[] | null = null;
-  const keptMeshes: (THREE.Object3D | null)[] = [];
-  const byMesh = new Map<THREE.Object3D, Clickable>();
-  const showing: THREE.Object3D[] = [];
-  /** Showing, and in nothing that is hidden: inside Cyberspace the room's things are hidden by their groups. */
-  const inSight = (o: THREE.Object3D): boolean => {
-    for (let at: THREE.Object3D | null = o; at; at = at.parent) if (!at.visible) return false;
-    return true;
-  };
-  const aimable = (): THREE.Object3D[] => {
-    let same = aimedList === clickables && keptMeshes.length === clickables.length;
-    for (let i = 0; same && i < clickables.length; i++) same = keptMeshes[i] === clickables[i]!.mesh;
-    if (!same) {
-      aimedList = clickables;
-      keptMeshes.length = 0;
-      byMesh.clear();
-      for (const c of clickables) {
-        keptMeshes.push(c.mesh);
-        // The first clickable for a mesh, as `find` gave.
-        if (c.mesh && !byMesh.has(c.mesh)) byMesh.set(c.mesh, c);
-      }
-    }
-    showing.length = 0;
-    for (const m of keptMeshes) if (m && inSight(m)) showing.push(m);
-    return showing;
-  };
+  const { byMesh, showing, collect } = aimTargets<Clickable>();
+  const aimable = () => collect(clickables);
   const scan = (way?: PressWay): { hit: PressHit; thing: Clickable | null; door: Clickable | null } => {
     farDoorStop = null;
     // While the keyboard is up it is in front of everything, the console's own button included.
