@@ -357,7 +357,7 @@ function readBacklogPart(v: unknown): NonNullable<HostView["backlog"]> | null {
   return { runner: b.runner === true, agents, bitRelayOnly: Array.isArray(b.relays) && b.relays.length === 1 && b.relays[0] === BITRELAY };
 }
 
-export type AskVerb = "pair" | "unpair" | "status" | "resources" | "jobs" | "cancel" | "start" | "backlog" | "dictate" | "usage" | "download" | "pictures" | "leaves" | "takeback";
+export type AskVerb = "session-access" | "pair" | "unpair" | "status" | "resources" | "jobs" | "cancel" | "start" | "backlog" | "dictate" | "usage" | "download" | "pictures" | "leaves" | "takeback";
 
 /** A chat that another AI goes on with has one row: the one that goes on. */
 const rowsOf = new WeakMap<HostState, HostState>();
